@@ -4,8 +4,6 @@ All notable changes to mod_pagespeed are documented in this file.
 
 ## Unreleased
 
-Fixed: on the worker setup, visitors with a WordPress or WooCommerce session cookie could be served the cached anonymous version of a page. They now get the page from the origin.
-
 ## 2.10.0 - 2026-11-23
 
 Security: fixed an issue that could let content not meant to be shared reach optimized pages served to other visitors. Affected: 2.9.2 and earlier. Update recommended.
