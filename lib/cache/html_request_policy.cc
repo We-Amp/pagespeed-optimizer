@@ -278,9 +278,10 @@ bool SessionMatches(std::string_view name, std::string_view pattern) {
   return SessionEquals(name, pattern);
 }
 
-// THE session-name test: ClassifyHtmlCookies, HtmlCookiesCarrySessionOrMalformed
-// and HtmlIgnoreCookieGuard all ask it, so a name one of them treats as a
-// session cookie is one for all three.
+// THE session-name test: ClassifyHtmlCookies and
+// HtmlCookiesCarrySessionOrMalformed block on it, and HtmlIgnoreCookieGuard
+// warns on it, so a name one of them treats as a session cookie is one for
+// all three.
 bool IsSessionName(std::string_view name) {
   for (std::string_view pattern : kSessionPatterns) {
     if (SessionMatches(name, pattern)) return true;
@@ -288,16 +289,54 @@ bool IsSessionName(std::string_view name) {
   return false;
 }
 
-// Whether the ignore-list prefix `base*` overlaps a session pattern: either
-// fixed leading part extends the other, read as IsSessionName reads them.  A
-// pattern with no fixed leading part (`*_session`) is left to
-// classification, which tests it first.
-bool SessionPrefixOverlaps(std::string_view base) {
-  for (std::string_view pattern : kSessionPatterns) {
+// THE FROZEN REFUSAL SET.  HtmlIgnoreCookieGuard refuses exactly the
+// additions the PS_API 1.16 library refused, so a configuration that loaded
+// once keeps loading after an upgrade: a front end refuses its configuration
+// on a refused addition.  These are the session patterns that library knew,
+// compared as it compared them (ASCII case folded, `.` and `_` distinct).
+// This is the 1.16 test verbatim, and the refusal set of the export
+// ps_html_ignore_cookie_guard never grows: a module built against an older
+// library calls the same symbol on every newer one.  Session coverage added
+// later reaches the guard as a warning on an accepted addition; a new
+// refusal needs a new export.  ClassifyHtmlCookies filters its additions
+// through the same guard, so an addition that loads also takes effect for
+// every name that is not a session name.
+constexpr std::array<std::string_view, 18> kRefusalPatterns116 = {
+    "PHPSESSID",
+    "JSESSIONID",
+    "ASP.NET_SessionId",
+    ".ASPXAUTH",
+    ".AspNetCore.*",
+    "laravel_session",
+    "connect.sid",
+    "sessionid",
+    "csrftoken",
+    "XSRF-TOKEN",
+    "SESS*",
+    "SSESS*",
+    "wordpress_*",
+    "wp-postpass_*",
+    "comment_author_*",
+    "woocommerce_*",
+    "wp_woocommerce_session_*",
+    "*_session"};
+
+// Whether the 1.16 guard refused `base` (with `prefix`, the addition
+// `base*`) as a session name or a prefix that overlaps one: a name that
+// matches a pattern, or a prefix whose fixed leading part and a pattern's
+// extend one another.  A pattern with no fixed leading part (`*_session`) is
+// left to classification, which tests it first.
+bool RefusedAsSession116(std::string_view base, bool prefix) {
+  for (std::string_view pattern : kRefusalPatterns116) {
+    if (!prefix) {
+      if (MatchesPattern(base, pattern, /*fold=*/true)) return true;
+      continue;
+    }
     std::string_view lead = pattern;
     if (!lead.empty() && lead.front() == '*') continue;
     if (!lead.empty() && lead.back() == '*') lead.remove_suffix(1);
-    if (SessionStartsWith(lead, base) || SessionStartsWith(base, lead)) {
+    if (StartsWith(lead, base, /*fold=*/true) ||
+        StartsWith(base, lead, /*fold=*/true)) {
       return true;
     }
   }
@@ -405,9 +444,12 @@ HtmlIgnoreCookieGuardVerdict HtmlIgnoreCookieGuard(std::string_view addition) {
   for (char c : base) {
     if (!IsTokenChar(c) || c == '*') return v;
   }
-  if (prefix ? SessionPrefixOverlaps(base) : IsSessionName(base)) return v;
+  if (RefusedAsSession116(base, prefix)) return v;
   v.accepted = true;
-  v.warning = prefix;
+  // A prefix may match a session name; an exact name the session test now
+  // knows (`sid`, `wordpress.logged_in_x`) is accepted, as 1.16 accepted it,
+  // and has no effect, because classification tests session names first.
+  v.warning = prefix || IsSessionName(base);
   return v;
 }
 

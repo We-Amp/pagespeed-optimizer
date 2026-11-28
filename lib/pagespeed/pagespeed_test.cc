@@ -6753,6 +6753,7 @@ void RunStampRow(const nlohmann::json& in, const nlohmann::json& expect,
   if (!StampOf(in.at("a"), &a, run) || !StampOf(in.at("b"), &b, run)) return;
   ExpectField<bool>(expect, "equal", a == b, run);
   ExpectField<bool>(expect, "nonzero", a != 0 && b != 0, run);
+  ExpectField<std::string>(expect, "a_value", StampHex(a), run);
 }
 
 void RunInvalidateRow(const nlohmann::json& in, const nlohmann::json& expect,

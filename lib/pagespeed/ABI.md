@@ -375,23 +375,46 @@ stamp, so a change to it re-records every page once. Widening a list
 (refusing more) is a MINOR change; narrowing one is a contract change.
 
 The session names widened within PS_API 1.16, with no export added and no
-struct changed, so no version moved: `ps_html_classify_cookies` and
-`ps_html_ignore_cookie_guard` (and the library's own session test, which they
-share) also treat as session names the exact names `sid`, `auth`, `token` and
-`jwt` (any case; no prefix or suffix of them), and read `.` as `_` in the name
-and the pattern alike, because PHP rewrites a `.` in a cookie name to `_`
-(`wordpress.logged_in_x` is a WordPress login cookie). Only the session test
-reads `.` that way; the ignore lists still compare names as sent, so
-`_pk_id.*` matches as before. The change only refuses more: a request that
-carries such a cookie is blocking where it was ignorable-only, and an
-addition naming one (`sid`, `wordpress.logged_in*`), or a prefix that covers
-one (`sidebar*`, `token_*`), is refused where it was accepted. A configuration
-that holds such an addition and loaded under an earlier library is refused
-by a front end that refuses its whole configuration on a refused addition
-(as `ps_html_ignore_cookie_guard` describes), so such a front end stops
-loading that configuration when it loads this library. `PS_HTML_COOKIE_LIST_VERSION` is unchanged: it versions the
-built-in ignore list, which did not change, and a page stored before is not
-re-recorded.
+struct changed: `ps_html_classify_cookies` (and the library's own session
+test, which it shares) also treats as session names the exact names `sid`,
+`auth`, `token` and `jwt` (any case; no prefix or suffix of them), and reads
+`.` as `_` in the name and the pattern alike, because PHP rewrites a `.` in a
+cookie name to `_` (`wordpress.logged_in_x` is a WordPress login cookie).
+Only the session test reads `.` that way; the ignore lists still compare
+names as sent, so `_pk_id.*` matches as before. A request that carries such
+a cookie is blocking where it was ignorable-only. The API minor did not
+move, so a front end cannot tell a 1.16 library with this change from one
+without it: a statement that these names are never ignored holds from the
+library release that carries `PS_HTML_COOKIE_LIST_VERSION` 2 on.
+
+**The refusal set of `ps_html_ignore_cookie_guard` is frozen, for good.** It
+refuses exactly what the 1.16 library refused before this change: the same
+18 session patterns, compared with ASCII case folded and `.` and `_`
+distinct. A front end refuses its whole configuration on a refused addition,
+and a front end built against an older library calls this same symbol on
+every newer one, so the set of this export never grows, at any minor: a
+configuration that loads on one library keeps loading on every later one, on
+every port. A new refusal needs a new export, or a front end that first
+demotes refusals to warnings. New session coverage arrives as a warning
+instead: an addition that names one of the new session names (`sid`,
+`connect_sid`, `wordpress.logged_in_x`) is accepted with `*out_warning` set
+and has no effect on that name, because classification tests session names
+first; a prefix (`sidebar*`, `token_*`, `wordpress.logged_in*`) is accepted
+with the warning it always carried, and keeps ignoring the names it matches
+that are not session names. `ps_html_classify_cookies` filters its additions
+through the same frozen check, so an addition that loads takes effect. The
+rule above that widening a list (refusing more) is a MINOR change is
+therefore not triggered: the guard refuses nothing more, and the
+classifier's blocking set is versioned by `PS_HTML_COOKIE_LIST_VERSION`.
+
+`PS_HTML_COOKIE_LIST_VERSION` is 2. It is the version of the cookie rule
+(which requests are anonymous: the built-in ignore list, the session names
+and how names are compared), not of the built-in ignore list alone, and it
+enters every policy stamp through the library's own copy as well as the
+caller's value. A page recorded under version 1, possibly from a request
+whose `sid` or `token` cookie an operator's addition made look anonymous,
+carries a stamp the current policy does not produce, so it falls through as
+`policy_mismatch` and is recorded again on the next miss.
 
 `PS_NOTIFY_FLAG_HTML_STORED` (0x8, PS_API 1.14) was added to the wire's flags byte
 without a version bump: a worker that predates it refuses the frames that

@@ -166,7 +166,8 @@
     "(1.15) call stamp: ps_html_policy_stamp for two settings a and b, each",
     "{credentialed anonymous-only | explicit-public, ignore_builtin, list_version",
     "current | next (the built-in list's version plus one), additions}. expect:",
-    "equal (the two stamps), nonzero (both).",
+    "equal (the two stamps), nonzero (both), a_value (stamp a as 16 lowercase hex",
+    "digits, which pins the stamp a library at this list version computes).",
     "",
     "(1.15) call invalidate: ps_html_unsafe_method_invalidates(method, status).",
     "input: method (a string, or null for NULL), status. expect: invalidates.",
@@ -11262,6 +11263,79 @@
       }
     },
     {
+      "id": "stamp-cookie-list-version-2",
+      "runners": ["policy"],
+      "why": "policy stamp: cookie list version 2 gives a new stamp for the same settings",
+      "policy": {
+        "call": "stamp",
+        "input": {
+          "a": {
+            "credentialed": "anonymous-only",
+            "ignore_builtin": true,
+            "list_version": "current",
+            "additions": ["sid"]
+          },
+          "b": {
+            "credentialed": "anonymous-only",
+            "ignore_builtin": true,
+            "list_version": "current",
+            "additions": ["sid"]
+          }
+        },
+        "expect": {
+          "equal": true,
+          "nonzero": true,
+          "a_value": "02b3fd6f43467dfb"
+        }
+      }
+    },
+    {
+      "id": "entry-cookie-list-version-1-does-not-serve",
+      "runners": ["policy"],
+      "why": "entry: a page stamped under cookie list version 1 does not serve",
+      "policy": {
+        "call": "serve",
+        "input": {
+          "mode": "serve-cached-html",
+          "serve_scope": "agents",
+          "agent_class": 3,
+          "request_flags": ["fresh_only"],
+          "policy_stamp": "02b3fd6f43467dfb",
+          "request": {
+            "method": "GET",
+            "accept": ["text/html,application/xhtml+xml;q=0.9,*/*;q=0.8"],
+            "now_s": 1790000300
+          },
+          "stored": {
+            "present": true,
+            "stored_at": 1790000000,
+            "age_at_store": 0,
+            "lifetime_s": 3600,
+            "needs_validation": false,
+            "explicit_shared": false,
+            "headers_not_reproducible": false,
+            "sidecar_required": false,
+            "sidecar_present": false,
+            "purged": false,
+            "cc_flags": [],
+            "variant_present": true,
+            "binding_live": true,
+            "withheld": false,
+            "render_ttl_s": 86400,
+            "binding_hash": "79d58b741cf7cd8208244aa41115a070a4a3c509571d4424c904e29188966c32",
+            "markdown_hash": "558f11876c6b1b24ef8133ddceb169bc51e941da83cf589d2bdc88ef8724b41a",
+            "store_v2": true,
+            "anonymous_recorded": true,
+            "entry_policy_stamp": "466b9922e8416bf5"
+          }
+        },
+        "expect": {
+          "action": "fall_through",
+          "reason": "policy_mismatch"
+        }
+      }
+    },
+    {
       "id": "m2-markdown-entry-policy-mismatch",
       "runners": ["policy"],
       "why": "entry: Markdown, policy stamp differs",
@@ -15209,92 +15283,92 @@
       }
     },
     {
-      "id": "ignore-guard-refuses-dotted-session-prefix",
+      "id": "ignore-guard-warns-dotted-session-prefix",
       "runners": ["policy"],
-      "why": "ignore list guard: a prefix that covers wordpress_ once a dot reads as an underscore",
+      "why": "ignore list guard: a prefix over wordpress_ once a dot reads as an underscore is accepted with a warning",
       "policy": {
         "call": "ignore_guard",
         "input": {
           "addition": "wordpress.logged_in*"
         },
         "expect": {
-          "accepted": false,
-          "warning": false
+          "accepted": true,
+          "warning": true
         }
       }
     },
     {
-      "id": "ignore-guard-refuses-exact-sid",
+      "id": "ignore-guard-warns-exact-sid",
       "runners": ["policy"],
-      "why": "ignore list guard: the session name sid",
+      "why": "ignore list guard: the session name sid is accepted with a warning (frozen refusals)",
       "policy": {
         "call": "ignore_guard",
         "input": {
           "addition": "sid"
         },
         "expect": {
-          "accepted": false,
-          "warning": false
+          "accepted": true,
+          "warning": true
         }
       }
     },
     {
-      "id": "ignore-guard-refuses-exact-sid-upper",
+      "id": "ignore-guard-warns-exact-sid-upper",
       "runners": ["policy"],
-      "why": "ignore list guard: the session name sid, any case",
+      "why": "ignore list guard: the session name sid, any case, is accepted with a warning",
       "policy": {
         "call": "ignore_guard",
         "input": {
           "addition": "SID"
         },
         "expect": {
-          "accepted": false,
-          "warning": false
+          "accepted": true,
+          "warning": true
         }
       }
     },
     {
-      "id": "ignore-guard-refuses-exact-auth",
+      "id": "ignore-guard-warns-exact-auth",
       "runners": ["policy"],
-      "why": "ignore list guard: the session name auth",
+      "why": "ignore list guard: the session name auth is accepted with a warning",
       "policy": {
         "call": "ignore_guard",
         "input": {
           "addition": "auth"
         },
         "expect": {
-          "accepted": false,
-          "warning": false
+          "accepted": true,
+          "warning": true
         }
       }
     },
     {
-      "id": "ignore-guard-refuses-exact-token",
+      "id": "ignore-guard-warns-exact-token",
       "runners": ["policy"],
-      "why": "ignore list guard: the session name token",
+      "why": "ignore list guard: the session name token is accepted with a warning",
       "policy": {
         "call": "ignore_guard",
         "input": {
           "addition": "token"
         },
         "expect": {
-          "accepted": false,
-          "warning": false
+          "accepted": true,
+          "warning": true
         }
       }
     },
     {
-      "id": "ignore-guard-refuses-exact-jwt",
+      "id": "ignore-guard-warns-exact-jwt",
       "runners": ["policy"],
-      "why": "ignore list guard: the session name jwt",
+      "why": "ignore list guard: the session name jwt is accepted with a warning",
       "policy": {
         "call": "ignore_guard",
         "input": {
           "addition": "jwt"
         },
         "expect": {
-          "accepted": false,
-          "warning": false
+          "accepted": true,
+          "warning": true
         }
       }
     },
@@ -15325,6 +15399,51 @@
         "expect": {
           "accepted": true,
           "warning": false
+        }
+      }
+    },
+    {
+      "id": "ignore-guard-warns-dot-folded-name",
+      "runners": ["policy"],
+      "why": "ignore list guard: connect_sid reads as connect.sid and is accepted with a warning",
+      "policy": {
+        "call": "ignore_guard",
+        "input": {
+          "addition": "connect_sid"
+        },
+        "expect": {
+          "accepted": true,
+          "warning": true
+        }
+      }
+    },
+    {
+      "id": "ignore-guard-warns-prefix-over-short-name",
+      "runners": ["policy"],
+      "why": "ignore list guard: the prefix sidebar* is accepted with a warning",
+      "policy": {
+        "call": "ignore_guard",
+        "input": {
+          "addition": "sidebar*"
+        },
+        "expect": {
+          "accepted": true,
+          "warning": true
+        }
+      }
+    },
+    {
+      "id": "ignore-guard-warns-prefix-token",
+      "runners": ["policy"],
+      "why": "ignore list guard: token_* is accepted with a warning",
+      "policy": {
+        "call": "ignore_guard",
+        "input": {
+          "addition": "token_*"
+        },
+        "expect": {
+          "accepted": true,
+          "warning": true
         }
       }
     },

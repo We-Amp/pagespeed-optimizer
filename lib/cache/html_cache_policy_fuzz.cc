@@ -298,11 +298,13 @@ std::optional<bool> SessionOrMalformedByClassifier(
     std::span<const std::string_view> lines) {
   if (lines.empty()) return false;
   // Each round makes the first blocking name ignorable with an exact
-  // addition, so the classifier moves on to the next blocking cookie.  An
-  // addition the guard refuses is a session name (the name is a token, so
-  // nothing else refuses it), unless the name holds a `*`, which an addition
-  // cannot spell exactly.  A session name or a malformed pair blocks whatever
-  // the additions, so the walk ends on one exactly when the line holds one.
+  // addition, so the classifier moves on to the next blocking cookie.  A
+  // name that still blocks once an accepted exact addition names it, or one
+  // the guard refuses (the name is a token, so nothing but a session pattern
+  // refuses it), is a session name.  A name holding a `*` cannot be spelled
+  // exactly by an addition.  A session name or a malformed pair blocks
+  // whatever the additions, so the walk ends on one exactly when the lines
+  // hold one.
   std::vector<std::string> names;
   constexpr size_t kMaxRounds = 64;
   for (size_t round = 0; round <= kMaxRounds; ++round) {
@@ -314,6 +316,7 @@ std::optional<bool> SessionOrMalformedByClassifier(
     const std::string_view name = lines[v.first_blocking.line].substr(
         v.first_blocking.offset, v.first_blocking.length);
     if (name.find('*') != std::string_view::npos) return std::nullopt;
+    if (!names.empty() && names.back() == name) return true;
     if (!HtmlIgnoreCookieGuard(name).accepted) return true;
     names.emplace_back(name);
   }
