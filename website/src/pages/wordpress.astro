@@ -267,13 +267,17 @@ const jsonLd = [
         </li>
       </ol>
       <p class="mt-6 text-sm text-text-annotation">
-        For the optimizer worker, the admin API must be enabled with
-        <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">--api-port</code>. Logged-in and
-        cart visitors get their own page: the plugin marks those responses no-store, and with the
-        optimizer worker, current releases of mod_pagespeed send requests that carry a session
-        cookie to the origin. If you also run nginx proxy_cache in front, the wizard offers an
-        optional cookie-bypass map block for it, and its live check warns if a logged-in request is
-        served from cache.
+        For the optimizer worker, enable the admin API with{' '}
+        <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">--api-port</code>. With the
+        optimizer worker, logged-in and cart visitors get their own page: the plugin marks those
+        responses <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">no-store</code>, and
+        current releases of mod_pagespeed send page requests that carry a session cookie to the
+        origin. A front cache such as nginx{' '}
+        <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">proxy_cache</code>, Varnish or a
+        CDN needs its own cookie bypass; for nginx{' '}
+        <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">proxy_cache</code> the wizard
+        offers an optional map block. The wizard's live check warns if a logged-in test request is
+        answered from mod_pagespeed's cache.
       </p>
     </section>
 
