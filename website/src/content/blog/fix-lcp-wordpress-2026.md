@@ -1,8 +1,8 @@
 ---
-title: 'Improve LCP, FCP and TTFB on WordPress at the server (2026)'
+title: 'Improve LCP and FCP on WordPress at the server (2026)'
 description: 'How to fix LCP on WordPress: diagnose the hero, inline critical CSS at the server, convert JPEG to WebP, and verify in Search Console. Step-by-step, 2026.'
 date: 2026-04-08
-lastUpdated: 2026-10-22
+lastUpdated: 2026-11-28
 author: 'Otto van der Schaaf'
 tags: ['core-web-vitals', 'lcp', 'wordpress', 'critical-css']
 draft: false
@@ -36,7 +36,7 @@ faq:
 - q: Why is my WordPress LCP worse on mobile than on desktop?
   a: Field LCP reflects real visitors on slower hardware and connections than your editing machine, and on mobile the hero image competes with a longer render-blocking CSS chain. Reproduce it by testing with mobile throttling — Slow 4G plus 4x CPU slowdown.
 - q: Can a plugin fix WordPress LCP on its own?
-  a: A plugin fixes one site at a time and re-runs its work on every page load. mod_pagespeed rewrites HTML at the nginx or Apache layer and serves optimized image variants from a shared cache, so the fix applies to every URL at once — including pages published later.
+  a: Often, yes. Optimization plugins such as WP Rocket, LiteSpeed Cache or Autoptimize can handle caching, CSS and image work from inside WordPress, and for many sites that is enough. mod_pagespeed works at the nginx or Apache layer instead, so the same rewrites apply to every URL the server sends, including pages published later and images from page builders.
 
 ---
 
@@ -44,15 +44,17 @@ WordPress LCP regressions almost always trace back to one of three things: an un
 
 This guide is part of our [Core Web Vitals series](/core-web-vitals/).
 
+If the slow part is the server's response time (TTFB) rather than the render, start with [WordPress speed](/wordpress/speed/) instead.
+
 ## What LCP measures
 
 LCP — Largest Contentful Paint — is the render time of the largest above-the-fold element on a page. On most WordPress sites that is the post's featured image, a hero block from the page builder, or the H1. Anything under 2.5 s counts as "good"; anything over 4 s is "poor". The field measurement comes from Chrome's CrUX dataset — real users over the trailing 28 days — while the lab measurement comes from Lighthouse and PageSpeed Insights, and the two routinely disagree because real visitors run slower hardware on slower connections than your editing machine. See [web.dev/articles/lcp](https://web.dev/articles/lcp) for the canonical definition.
 
-## LCP, FCP and TTFB: how they stack
+## LCP, FCP and the first byte: how they stack
 
 TTFB, FCP and LCP are three points on one timeline. TTFB (time to first byte) is how long the server takes to start sending the HTML. FCP (First Contentful Paint) is when the browser paints the first text or image. LCP is when the largest above-the-fold element paints. Each one comes after the one before it, so a slow TTFB pushes FCP and LCP back with it.
 
-On WordPress that gives a fix order. TTFB first: if the server takes over a second to start the response, cache the HTML with a [server-side page cache](/blog/wordpress-server-side-page-cache-plugin/) before anything else; [how to reduce TTFB](/blog/reduce-ttfb-server-layer-2026/) covers the rest of the server layer. FCP next: the render-blocking stylesheet chain described below holds back the first paint, and inlining critical CSS at the server moves FCP and LCP together. The rest of this guide covers that step and the hero image, which is usually what separates LCP from FCP.
+On WordPress that gives a fix order. The first byte comes first: if the server takes over a second to start the response, fix that before anything else. [WordPress speed](/wordpress/speed/) covers server response time on WordPress, and [how to reduce TTFB](/blog/reduce-ttfb-server-layer-2026/) covers the nginx side. FCP next: the render-blocking stylesheet chain described below holds back the first paint, and inlining critical CSS at the server moves FCP and LCP together. The rest of this guide covers that step and the hero image, which is usually what separates LCP from FCP.
 
 ## The most common LCP failures on WordPress
 
@@ -60,7 +62,7 @@ On WordPress, three things blow LCP:
 
 1. **The hero image isn't preloaded.** Themes (Twenty Twenty-Five, Astra free, Kadence) render the LCP element through `the_post_thumbnail()`. WordPress 6.4+ ships `wp_get_loading_optimization_attributes()`, which is supposed to set `fetchpriority="high"` on the first large image. In practice it misfires on pages where the LCP is set by a page-builder hero block (Elementor, Bricks, GenerateBlocks). The image then waits behind the CSS chain and LCP slips past 4 s on mobile.
 
-2. **Render-blocking plugins inject CSS and JS from `wp_head`.** Yoast SEO, WooCommerce (even on non-shop pages), Contact Form 7, and Elementor all enqueue stylesheets unconditionally. A typical un-tuned WordPress install ships 8–14 `<link rel="stylesheet">` tags in `<head>`, every one of them render-blocking. LCP cannot fire until the last one resolves.
+2. **Render-blocking plugins inject CSS and JS from `wp_head`.** Yoast SEO, WooCommerce (even on non-shop pages), Contact Form 7, and Elementor all enqueue stylesheets unconditionally. An untuned install often ships a long run of `<link rel="stylesheet">` tags in `<head>`, every one of them render-blocking. LCP cannot fire until the last one resolves.
 
 3. **Editor-pasted images have no `width` or `height`.** Classic-editor content and many shortcode-generated galleries omit the dimension attributes. The browser can't reserve a layout box early, which delays LCP candidacy until the image decodes. This also costs CLS, but the LCP impact is direct: the image is not counted as a paint until it has a known size.
 
@@ -77,11 +79,11 @@ Output you're hunting for: a baseline LCP value and a named element. If the name
 
 ## Inline above-the-fold CSS with prioritize_critical_css
 
-mod_pagespeed runs as an nginx module (or Apache module) in front of WordPress. It rewrites HTML on the way out and serves optimized image variants from a shared cache. The filters that move LCP on WordPress:
+mod_pagespeed's native module runs inside nginx or Apache, in front of WordPress. It rewrites HTML on the way out and serves optimized image variants from a shared cache. The filters that move LCP on WordPress:
 
 - `prioritize_critical_css` — inlines the above-the-fold CSS rules into the document `<head>` and defers the rest. This eliminates the multi-stylesheet `<head>` chain that failure mode #2 creates. The extractor is heuristic, not headless-browser-based, so it runs in single-digit milliseconds per page; see [Critical CSS without a headless browser](/blog/critical-css-heuristics/) for the algorithm.
-- `recompress_images` + `convert_jpeg_to_webp` — shrinks the hero JPEG by 30–60% with zero theme changes, then transcodes to WebP for browsers that advertise support. The variant is served from the cache on subsequent requests at HIT speed. See [the economics of image optimization](/blog/economics-of-image-optimization/) for why WebP conversion pays for itself on image-heavy pages.
-- `inline_preview_images` — for phone-camera-grade JPEGs that still cost time even after recompression, this filter ships a sub-1 KB low-quality image placeholder inline in the HTML. The user sees something in under 100 ms while the full image continues loading.
+- `recompress_images` + `convert_jpeg_to_webp` — recompresses the hero JPEG with no theme changes, then transcodes to WebP for browsers that advertise support. The variant is served from the cache on subsequent requests at HIT speed. See [the economics of image optimization](/blog/economics-of-image-optimization/) for why WebP conversion pays for itself on image-heavy pages.
+- `inline_preview_images` — for phone-camera-grade JPEGs that still cost time even after recompression, this filter ships a sub-1 KB low-quality image placeholder inline in the HTML. The user sees a placeholder early while the full image continues loading.
 
 The case for fixing this at the server layer is operational. Chasing the plugin and theme ecosystem one update at a time is a rolling cost; a rewriter in front of the HTML applies the fix uniformly to every page — including the ones published tomorrow.
 
@@ -106,7 +108,7 @@ What you can do inside WordPress to stack additional wins without mod_pagespeed:
 
 - In `functions.php`, dequeue WooCommerce styles on non-shop pages: `if ( ! is_woocommerce() ) wp_dequeue_style( 'woocommerce-general' );`. Same pattern for Yoast SEO assets on non-content templates.
 - Add an explicit `<link rel="preload" as="image" fetchpriority="high" href="<hero-url>">` in the theme's `header.php` for known hero URLs. Page builders usually expose a hook for the hero image URL.
-- Set `loading="eager"` on the LCP image and `loading="lazy"` on everything else. WordPress's auto-detection gets this wrong on roughly 20% of templates — fix it in the theme.
+- Set `loading="eager"` on the LCP image and `loading="lazy"` on everything else. WordPress's auto-detection gets this wrong on some templates, page-builder heroes especially; fix it in the theme.
 - On Elementor: test with "Improved Asset Loading" toggled both ways. Counter-intuitively it sometimes bundles CSS in a way that defers above-the-fold rules; the right setting depends on your template.
 - Use a blocks-based theme (Twenty Twenty-Five) where you can. Page-builder wrapper divs add layout passes that block paint compared to native block markup.
 
@@ -158,7 +160,7 @@ The full directive reference lives in the [configuration reference](/docs/config
 Cases where mod_pagespeed alone isn't enough on WordPress:
 
 - **The hero is rendered by JavaScript after page load.** Some page builders (especially React-based heroes in Bricks or Breakdance) inject the LCP image via JS after the initial HTML response. mod_pagespeed rewrites the static HTML; it cannot rewrite content that doesn't exist until the browser executes JS. Fix: move the hero into the server-rendered template, or hard-code a `<link rel="preload">` for the hero URL.
-- **TTFB is the long pole.** If PSI shows time-to-first-byte over 1 s, no amount of HTML rewriting will get LCP under 2.5 s — the browser is already 1 s in when the first byte arrives. Fix: a [server-side page cache](/blog/wordpress-server-side-page-cache-plugin/) (LiteSpeed, WP Super Cache, or Varnish in front of nginx), database query tuning, or a faster hosting plan.
+- **TTFB is the long pole.** If PSI shows time-to-first-byte over 1 s, no amount of HTML rewriting will get LCP under 2.5 s — the browser is already 1 s in when the first byte arrives. Fix: a server-side page cache, then the PHP and database work behind it, or a faster hosting plan. With the optimizer worker, mod_pagespeed and the [WordPress plugin](/wordpress/) cache anonymous pages and serve them in front of PHP ([how it works](/blog/wordpress-server-side-page-cache-plugin/)). The native module (the nginx and Apache packages) does not cache HTML; with it, use a page-cache plugin such as WP Super Cache, or Varnish in front (a front cache before the native module needs `ModifyCachingHeaders off` so the plugin's headers reach it). [WordPress speed](/wordpress/speed/) covers the rest of the server response time.
 - **The LCP is a third-party embed.** Lazy-loaded YouTube embeds and CMP-injected video posters often become the LCP element on landing pages. mod_pagespeed cannot rewrite a third-party iframe's contents. Fix: use a `<facade>` pattern (a static thumbnail that replaces itself with the iframe on click) so the LCP is your own image, not a third-party load.
 
 ## Common questions
@@ -167,10 +169,12 @@ Cases where mod_pagespeed alone isn't enough on WordPress:
 
 **Why is my WordPress LCP worse on mobile than on desktop?** Field LCP reflects real visitors on slower hardware and connections than your editing machine, and on mobile the hero image competes with a longer render-blocking CSS chain. Reproduce it by testing with mobile throttling — Slow 4G plus 4x CPU slowdown.
 
-**Can a plugin fix WordPress LCP on its own?** A plugin fixes one site at a time and re-runs its work on every page load. mod_pagespeed rewrites HTML at the nginx or Apache layer and serves optimized image variants from a shared cache, so the fix applies to every URL at once — including pages published later.
+**Can a plugin fix WordPress LCP on its own?** Often, yes. Optimization plugins such as WP Rocket, LiteSpeed Cache or Autoptimize can handle caching, CSS and image work from inside WordPress, and for many sites that is enough. mod_pagespeed works at the nginx or Apache layer instead, so the same rewrites apply to every URL the server sends, including pages published later and images from page builders.
 
 ## Related
 
+- [How to speed up a slow WordPress site](/wordpress/speed/): server response time, caching and hosting
+- [How to reduce TTFB at the server layer](/blog/reduce-ttfb-server-layer-2026/)
 - [WordPress full-page caching plugin](/wordpress/)
 - [How to fix INP on WordPress](/blog/fix-inp-wordpress-2026/)
 - [How to fix CLS on WordPress](/blog/fix-cls-wordpress-2026/)
@@ -182,4 +186,4 @@ Cases where mod_pagespeed alone isn't enough on WordPress:
 - [The full LCP guide](/core-web-vitals/lcp/)
 - [Test your page in the analyzer](/analyze/)
 
-mod_pagespeed runs as an nginx or Apache module and optimizes by default. See [pricing](/pricing/) and [license terms](/license/).
+mod_pagespeed runs as an nginx or Apache module and optimizes by default. See [support options](/pricing/) and [license terms](/license/).

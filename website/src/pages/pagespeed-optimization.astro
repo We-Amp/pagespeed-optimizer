@@ -29,7 +29,7 @@ const reviewedLabel = new Date(`${reviewed}T00:00:00Z`).toLocaleDateString('en-G
 
 const title = 'PageSpeed optimization: what to fix and what to automate';
 const description =
-  'What PageSpeed optimization involves in 2026, which fixes a web server can apply automatically on nginx, Apache and IIS, and which stay in your code.';
+  'How to improve website loading speed: what PageSpeed optimization involves, which fixes a server applies on nginx, Apache and IIS, and which stay in code.';
 const h1 = 'PageSpeed optimization: what to fix, and what a server can do for you';
 
 const filter = (name: string) => {
@@ -377,6 +377,22 @@ const articleJsonLd = {
 // plain text; an optional source link is shown under the answer.
 const faqEntries: { q: string; a: string; source?: { href: string; label: string } }[] = [
   {
+    q: 'What are common website performance optimization techniques?',
+    a: 'The common techniques are server-side caching and a fast server response, compressing and resizing images, serving modern formats such as WebP and AVIF, minifying HTML, CSS and JavaScript, removing render-blocking resources, setting long cache lifetimes on static files, using a CDN, and cutting third-party scripts. A server module can automate most of these; a CDN and cutting third-party scripts stay with you.',
+  },
+  {
+    q: 'How do I minify HTML?',
+    a: 'Minify HTML by removing bytes the browser does not need: whitespace runs and comments. The mod_pagespeed collapse_whitespace filter folds each run of whitespace to a single character, leaving pre, code, script, style and textarea content untouched, and remove_comments strips HTML comments. Gzip or Brotli already shrinks whitespace, so the on-the-wire gain is smaller than the source saving.',
+    source: {
+      href: '/docs/filters/collapse_whitespace/',
+      label: 'The collapse_whitespace filter guide',
+    },
+  },
+  {
+    q: 'How do I reduce webpage size?',
+    a: 'Measure it first: the DevTools Network panel shows the transferred size of every resource on the page. Images are usually the largest part, so resize and convert them first, then compress text with Brotli or gzip, minify HTML, CSS and JavaScript, and drop scripts and fonts the page does not use.',
+  },
+  {
     q: 'What is PageSpeed optimization?',
     a: 'PageSpeed optimization is the work of making web pages load, render and respond faster, judged by Lighthouse lab tests and Core Web Vitals field data. In practice it means smaller images, less render-blocking CSS and JavaScript, better caching, a faster server response and less main-thread work in the browser.',
   },
@@ -478,8 +494,14 @@ const badgeBase =
     <!-- Working order -->
     <section class="mt-12">
       <h2 id="seven-steps" class="h2-section text-text-body">
-        PageSpeed optimization in seven steps
+        How to improve website loading speed in seven steps
       </h2>
+      <p class="mt-4 text-text-body">
+        To improve website loading speed, measure first with field data, then fix the largest cost
+        in this order: server response time, caching, images, render-blocking CSS and JavaScript,
+        and third-party scripts. Re-measure after each change. A server module can do most of the
+        automatable work; the rest is your application and your page design.
+      </p>
       <p class="mt-4 text-text-body">
         Each step is marked with who does it: you, or software at the web server.
       </p>
@@ -1051,8 +1073,8 @@ ModPagespeedEnableFilters lazyload_images,insert_image_dimensions`}</code></pre>
       <p class="mt-3 text-text-body">
         The module works below the application, so it needs no plugin, and every application on the
         server shares one configuration. The
-        <a href="/wordpress/" class={link}>
-          WordPress page
+        <a href="/wordpress/speed/" class={link}>
+          WordPress speed guide
         </a>{' '}
         covers that stack, and the
         <a href="/core-web-vitals/" class={link}>

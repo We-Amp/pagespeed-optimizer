@@ -135,6 +135,12 @@ export const SURFACES = [
         description:
           'What PageSpeed optimization involves, by resource type: which optimizations a web server module applies automatically, the filter for each, and what stays in application code.',
       },
+      {
+        path: '/wordpress/speed/',
+        title: 'Speed up a slow WordPress site',
+        description:
+          'Why WordPress is slow or unpredictable and how to fix it: server response time, page caching, PHP, plugins, images, CSS and JavaScript, and what mod_pagespeed does not fix.',
+      },
     ],
   },
   {

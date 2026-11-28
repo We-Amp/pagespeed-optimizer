@@ -1,0 +1,842 @@
+---
+import { ORGANIZATION_PUBLISHER } from '../../data/organization';
+import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageHero from '../../components/PageHero.astro';
+import { FILTERS } from '../../data/filters';
+import { LICENSE_CLAUSE } from '../../data/product-facts.mjs';
+
+// /wordpress/speed/ — hub guide for speeding up a slow or inconsistent
+// WordPress site. Scoped honestly: HTML page caching comes from the
+// optimizer worker setup (pagespeed-nginx image, combined image, Helm,
+// NuGet sidecar); the native module (apt/yum nginx, Apache, IIS, 1.15)
+// does not cache HTML. The PHP-side fixes
+// (object cache, autoloaded options, wp-cron, Heartbeat, slow plugins,
+// PHP-FPM, hosting) are named as fixes mod_pagespeed does not make.
+// No benchmark numbers: there is no WordPress benchmark to cite.
+
+const published = '2026-11-28';
+const reviewed = '2026-11-28';
+const reviewedLabel = new Date(`${reviewed}T00:00:00Z`).toLocaleDateString('en-GB', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+const title = 'Speed up a slow WordPress site: a server-side guide';
+const description =
+  'Why WordPress gets slow or inconsistent, and how to fix it: page caching, TTFB, images, CSS and plugin JavaScript, measured with Core Web Vitals.';
+const h1 = 'How to speed up a slow WordPress site';
+const url = 'https://modpagespeed.com/wordpress/speed/';
+
+// Throws at build time on an unknown filter name, so a renamed filter cannot
+// leave a dead link on this page.
+const filter = (name: string) => {
+  const f = FILTERS.find((x) => x.name === name);
+  if (!f) throw new Error(`wordpress/speed: no filter named "${name}" in filters.json`);
+  return { name: f.name, href: f.topic };
+};
+const fWebp = filter('convert_jpeg_to_webp');
+const fAvif = filter('convert_jpeg_to_avif');
+const fResize = filter('resize_images');
+const fDims = filter('insert_image_dimensions');
+const fLazy = filter('lazyload_images');
+const fCritical = filter('prioritize_critical_css');
+const fRewriteCss = filter('rewrite_css');
+const fDefer = filter('defer_javascript');
+const fMinJs = filter('rewrite_javascript_external');
+
+const curlSplit = `curl -o /dev/null -s -w \\
+  'dns     %{time_namelookup}\\nconnect %{time_connect}\\ntls     %{time_appconnect}\\nttfb    %{time_starttransfer}\\ntotal   %{time_total}\\n' \\
+  https://example.com/a-post/`;
+
+const curlPercentiles = `for i in $(seq 100); do
+  curl -o /dev/null -s -w '%{time_starttransfer}\\n' https://example.com/a-post/
+done | sort -n | awk '{t[NR]=$1} END {print "p50", t[int(NR*0.50)], "p95", t[int(NR*0.95)]}'`;
+
+const curlHeaders = `curl -sI https://example.com/a-post/ | grep -i '^cache-control'
+curl -sI -H 'Cookie: _ga=GA1.1.123.456' https://example.com/a-post/ | grep -i '^cache-control'`;
+
+const wpOptions = `# total size of everything WordPress loads on every request
+wp option list --autoload=on --format=total_bytes
+
+# the twenty largest autoloaded options
+wp option list --autoload=on --fields=option_name,size_bytes --format=csv \\
+  | sort -t, -k2 -n -r | head -20`;
+
+const wpCron = `wp cron event list --fields=hook,next_run_relative,recurrence
+wp config set DISABLE_WP_CRON true --raw`;
+
+const wpCronTab = `*/5 * * * * cd /var/www/example && wp cron event run --due-now --quiet`;
+
+type Coverage = 'yes' | 'worker' | 'partly' | 'no';
+const coverageBadge: Record<Coverage, { label: string; cls: string }> = {
+  yes: { label: 'Yes', cls: 'bg-success-wash text-success' },
+  worker: { label: 'With worker', cls: 'bg-success-wash text-success' },
+  partly: { label: 'Partly', cls: 'bg-accent-wash text-accent' },
+  no: { label: 'No', cls: 'bg-bg-elevated text-text-muted' },
+};
+
+const fixTable: { problem: string; coverage: Coverage; note: string }[] = [
+  {
+    problem: 'Full-page cache for anonymous HTML',
+    coverage: 'worker',
+    note: 'Yes with the optimizer worker: it caches full HTML pages in front of PHP once the WordPress plugin marks them public. No with the native module (the nginx or Apache package, IIS); add a front cache.',
+  },
+  {
+    problem: 'Purge on publish',
+    coverage: 'worker',
+    note: 'With the optimizer worker, the WordPress plugin calls the purge endpoint on publish, update, delete, comment and stock changes and the stored pages are dropped. With the native module the same calls evict optimized images, CSS and JavaScript, not pages; a front cache needs its own purge.',
+  },
+  {
+    problem: 'Images: WebP, AVIF, resizing, dimensions, lazy-loading',
+    coverage: 'yes',
+    note: 'Applied at the server to the images your own site serves, theme and plugin images included; images hosted on other domains are left alone.',
+  },
+  {
+    problem: 'Render-blocking CSS',
+    coverage: 'yes',
+    note: 'Minification, on by default. Critical CSS is on by default with the worker, and opt-in and test first in the native module.',
+  },
+  {
+    problem: 'Plugin JavaScript and INP',
+    coverage: 'partly',
+    note: 'Minifies and can defer scripts; with the optimizer worker, only where browser analysis has found it safe. It cannot remove a plugin’s event handlers or make them faster.',
+  },
+  {
+    problem: 'Object cache',
+    coverage: 'no',
+    note: 'Install Redis or Memcached with an object-cache drop-in.',
+  },
+  {
+    problem: 'Autoloaded options, wp-cron, admin-ajax and Heartbeat',
+    coverage: 'no',
+    note: 'WordPress configuration and plugin choices; see the fix ladder above.',
+  },
+  {
+    problem: 'Slow plugins and database queries',
+    coverage: 'no',
+    note: 'Find them with Query Monitor, Code Profiler or an APM, then replace or fix them.',
+  },
+  {
+    problem: 'PHP-FPM sizing and OPcache',
+    coverage: 'no',
+    note: 'PHP configuration on your server.',
+  },
+  {
+    problem: 'Cart, checkout and account pages',
+    coverage: 'no',
+    note: 'Their responses are marked no-store and are not stored, on purpose. Their speed is PHP, plugins and hosting.',
+  },
+  {
+    problem: 'Overloaded or shared hosting',
+    coverage: 'no',
+    note: 'A noisy neighbour or an undersized plan needs a different host or plan.',
+  },
+];
+
+// One array feeds the visible list and the FAQPage JSON-LD; answers are plain
+// text so the structured data says exactly what the page says.
+const faqEntries = [
+  {
+    q: 'Why is my WordPress site slow only sometimes?',
+    a: 'Because some requests hit a cache and some run PHP. Cache misses after a purge or expiry, pages marked no-store such as cart and checkout, wp-cron jobs running inside a visitor request, and PHP-FPM workers all busy with bots or editors each produce slow outliers. Compare TTFB at p50 and p95: a good median with a bad p95 points at misses, uncacheable pages or saturation, not at the theme.',
+  },
+  {
+    q: 'What is a good TTFB for WordPress?',
+    a: 'Google rates a time to first byte of 0.8 seconds or less at the 75th percentile as good. For a WordPress page served from a full-page cache, TTFB should sit close to the network round trip; if it does not, the page is not being cached. Measure the uncached PHP render time separately, because that is what every cache miss and every no-store page, such as cart and checkout, costs.',
+  },
+  {
+    q: 'Do I need a caching plugin if the server caches?',
+    a: 'You do not need a second page cache in PHP; two page caches stacked make purging harder. You do need something that tells the server which pages are cacheable and purges them when content changes. WordPress sends no Cache-Control: public on anonymous pages, so without that the server cache has nothing it may store. With mod_pagespeed and the optimizer worker, the free WordPress plugin sets those headers and sends the purges; the worker does the caching.',
+  },
+  {
+    q: 'How do I reduce server response time on a WordPress site?',
+    a: 'Serve anonymous pages from a full-page cache so PHP does not run (with mod_pagespeed, that is the optimizer worker), purge that cache on publish, then make the requests the cache cannot answer cheaper: add a persistent object cache, trim autoloaded options, move wp-cron to the system crontab, fix slow plugins and size PHP-FPM.',
+  },
+  {
+    q: 'Which plugins slow WordPress down?',
+    a: 'The usual culprits are plugins that run work on every request: page builders that load their assets sitewide, related-posts and statistics plugins that query or write the database on every view, social plugins that call external APIs, security plugins that log each request to the database, and plugins that store large autoloaded options. Query Monitor or Code Profiler shows which ones cost time on your site.',
+  },
+  {
+    q: 'Does page speed affect conversions?',
+    a: 'It can, because a faster first paint and response keep more visitors on the page long enough to act, but the size of the effect depends on your site. Measure it: record field LCP, TTFB and conversion rate, make one change, and compare a 28-day field window before and after. Hold back a set of URLs from caching as a control if you want a cleaner comparison.',
+  },
+];
+
+const articleJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'TechArticle',
+  headline: h1,
+  description,
+  url,
+  mainEntityOfPage: url,
+  datePublished: published,
+  dateModified: reviewed,
+  image: OG_DEFAULT_IMAGE_URL,
+  author: { '@type': 'Organization', name: 'We-Amp B.V.' },
+  publisher: ORGANIZATION_PUBLISHER,
+};
+
+const faqJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faqEntries.map((entry) => ({
+    '@type': 'Question',
+    name: entry.q,
+    acceptedAnswer: { '@type': 'Answer', text: entry.a },
+  })),
+};
+
+const sections = [
+  { id: 'why-slow', label: 'Why it is slow' },
+  { id: 'what-to-install', label: 'What to install' },
+  { id: 'measure', label: 'Measure first' },
+  { id: 'ttfb', label: 'Server response time' },
+  { id: 'images', label: 'Images' },
+  { id: 'css', label: 'CSS' },
+  { id: 'javascript', label: 'JavaScript and INP' },
+  { id: 'articles', label: 'Reduce article page load times' },
+  { id: 'conversions', label: 'Improve conversions' },
+  { id: 'what-it-fixes', label: 'What mod_pagespeed fixes' },
+  { id: 'common-questions', label: 'Common questions' },
+];
+
+const link = 'text-interactive hover:text-interactive-hover underline';
+const code = 'rounded bg-bg-elevated px-1 py-0.5 text-xs';
+const pre = 'mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-sm';
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  jsonLd={[articleJsonLd, faqJsonLd]}
+  breadcrumbLeafName="Speed"
+>
+  <PageHero id="wp-speed" width="prose" eyebrow="WordPress guide" title={h1}>
+    <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">
+      <a href="/" class="hover:text-text-body">
+        Home
+      </a>
+      <span class="mx-1">/</span>
+      <a href="/wordpress/" class="hover:text-text-body">
+        WordPress
+      </a>
+      <span class="mx-1">/</span>
+      <span>Speed</span>
+    </nav>
+    <Fragment slot="lede">
+      <p>
+        A slow WordPress site is usually slow in PHP: every uncached request runs WordPress, its
+        plugins and the database before the first byte. It feels unpredictable because some visitors
+        get a cached page and others wait for PHP. Measure TTFB, cache anonymous HTML at the server,
+        purge on publish, then fix cron, autoloaded options, slow plugins and PHP-FPM.
+      </p>
+    </Fragment>
+    <div class="mt-8 flex flex-wrap gap-3">
+      <a href="/analyze/" class="btn-primary" data-umami-event="cta_wp_speed_hero_analyze">
+        Analyze a page &rarr;
+      </a>
+      <a href="#what-to-install" class="btn-secondary" data-umami-event="cta_wp_speed_hero_install">
+        What to install
+      </a>
+    </div>
+    <p class="mt-6 font-mono text-xs text-text-annotation" data-pagefind-ignore>
+      Last reviewed <time datetime={reviewed}>{reviewedLabel}</time>
+    </p>
+  </PageHero>
+
+  <article class="container-prose pb-16">
+    <nav aria-label="Sections on this page" class="print:hidden" data-pagefind-ignore>
+      <p class="text-xs font-semibold uppercase tracking-wide text-text-annotation">On this page</p>
+      <ul class="mt-3 flex flex-wrap gap-2">
+        {sections.map((s) => (
+          <li>
+            <a
+              href={`#${s.id}`}
+              class="inline-flex items-center rounded-md border border-border bg-bg-elevated px-2.5 py-1 text-xs text-text-body hover:border-interactive/40"
+            >
+              {s.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+
+    <section class="mt-12">
+      <h2 id="why-slow" class="h2-section text-text-body">
+        Why WordPress is slow, and why it&rsquo;s unpredictable
+      </h2>
+      <p class="mt-4 text-text-body">
+        WordPress builds every page on request. PHP boots WordPress, loads every autoloaded option,
+        runs each active plugin&rsquo;s hooks and queries the database, and only then sends HTML.
+        That cost is paid on every request that a cache does not answer, and each active plugin can
+        add a query or an external API call to that path.
+      </p>
+      <p class="mt-4 text-text-body">
+        The unpredictable part comes from mixing two kinds of request. A cached page comes back
+        fast; an uncached one waits for PHP. Which kind a visitor gets depends on things they cannot
+        see: whether the page was purged a minute ago, whether the page is one the cache may store
+        at all, whether wp-cron picked their request to run a backup, and whether every PHP-FPM
+        worker is busy with a crawler. A quick test from your desk can therefore look fine while
+        customers get slow pages.
+      </p>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section>
+      <h2 id="what-to-install" class="h2-section text-text-body">
+        What to install
+      </h2>
+      <ul class="mt-4 list-disc space-y-3 pl-5 text-text-body">
+        <li>
+          <strong class="font-semibold">Page caching and optimization:</strong> the pagespeed-nginx
+          Docker image (<code class={code}>ghcr.io/we-amp/pagespeed-nginx</code>) as a reverse proxy
+          in front of your web server (see the{' '}
+          <a href="/docs/installation-docker/" class={link}>
+            Docker install guide
+          </a>
+          ), plus the free
+          <strong class="font-semibold">WeAmp Cache Control for ModPageSpeed</strong>
+          plugin from the WordPress.org directory. Turn the plugin on in its setup wizard; it is off
+          by default. The proxy stores anonymous pages and serves them without running PHP. The
+          plugin marks which pages it may store and purges them on publish.
+        </li>
+        <li>
+          <strong class="font-semibold">Optimization only:</strong> the nginx or Apache package, or
+          the IIS module, inside the server you already run. It rewrites images, CSS and scripts but
+          doesn&rsquo;t store pages; pair it with nginx <code class={code}>proxy_cache</code>,
+          Varnish or a CDN for page caching.
+        </li>
+      </ul>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section>
+      <h2 id="measure" class="h2-section text-text-body">
+        Measure first
+      </h2>
+      <p class="mt-4 text-text-body">
+        Lab tools such as Lighthouse and{' '}
+        <a href="/pagespeed-insights/" class={link}>
+          PageSpeed Insights
+        </a>{' '}
+        run one test from one machine. Field data, the Chrome User Experience Report, is real Chrome
+        users at the 75th percentile over the previous 28 days. Use the lab to find causes and the
+        field to judge results; the
+        <a href="/core-web-vitals/" class={link}>
+          Core Web Vitals
+        </a>{' '}
+        guide covers the thresholds (LCP 2.5 s, INP 200 ms, CLS 0.1). For a quick read of one URL,
+        run it through the
+        <a href="/analyze/" class={link}>
+          free analyzer
+        </a>
+        ; it needs no account.
+      </p>
+      <p class="mt-4 text-text-body">
+        Then split the response time into its parts. curl reports each phase as a cumulative time
+        from the start of the request:
+      </p>
+      <pre class={pre}><code class="text-text-body">{curlSplit}</code></pre>
+      <p class="mt-4 text-text-body">
+        A large gap between <code class={code}>tls</code> and <code class={code}>ttfb</code> is
+        server time: PHP, the database or a queue in front of them. Now run the same request a
+        hundred times and read two percentiles:
+      </p>
+      <pre class={pre}><code class="text-text-body">{curlPercentiles}</code></pre>
+      <p class="mt-4 text-text-body">
+        For an inconsistent site, the gap between the two is what to read. A good p50 with a bad p95
+        means most requests are cached and some are not: cache misses, pages that are not cacheable,
+        or saturated PHP workers. A bad p50 means the cache is not working at all, or the server is
+        slow for everyone. Check the headers too, with and without a cookie:
+      </p>
+      <pre class={pre}><code class="text-text-body">{curlHeaders}</code></pre>
+      <p class="mt-4 text-text-body">
+        Run these against WordPress itself, not through the cache. Through mod_pagespeed&rsquo;s
+        Docker proxy, read the <code class={code}>X-PageSpeed</code> header on a normal GET instead,
+        for example with{' '}
+        <code class={code}>
+          curl -s -o /dev/null -D - https://example.com/a-post/ | grep -i '^x-pagespeed'
+        </code>
+        . It shows <code class={code}>MISS</code>, then <code class={code}>HIT</code> once the page
+        is cached. A <code class={code}>curl -I</code> HEAD request is never stored, so it stays on
+        <code class={code}>MISS</code>. Stock WordPress sends no{' '}
+        <code class={code}>Cache-Control: public</code> on anonymous pages, so a server cache has
+        nothing it may store. Most real visitors carry an analytics cookie, so the second request
+        shows whether the header is still there for that traffic.
+      </p>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section>
+      <h2 id="ttfb" class="h2-section text-text-body">
+        Reduce server response time (TTFB) on WordPress
+      </h2>
+      <p class="mt-4 text-text-body">
+        To reduce server response time on a WordPress site, serve anonymous pages from a full-page
+        cache so PHP does not run, purge that cache on publish, then make the requests the cache
+        cannot answer cheaper: add a persistent object cache, trim autoloaded options, move wp-cron
+        to the system crontab, fix slow plugins and size PHP-FPM.
+      </p>
+      <p class="mt-4 text-text-body">
+        Work down this ladder in order: the first steps remove the most PHP work. Each is marked
+        with whether mod_pagespeed does it. The longer version is in{' '}
+        <a href="/blog/reduce-ttfb-server-layer-2026/" class={link}>
+          where TTFB goes and the server-layer fix
+        </a>
+        .
+      </p>
+      <ol class="mt-6 space-y-6 text-text-body">
+        <li>
+          <h3 class="font-semibold">
+            1. Full-page cache for anonymous HTML{' '}
+            <span
+              class={`ml-1 rounded-md px-2 py-0.5 text-micro font-semibold uppercase tracking-wide ${coverageBadge.yes.cls}`}
+            >
+              mod_pagespeed with the worker
+            </span>
+          </h3>
+          <p class="mt-2">
+            Serving a stored page skips PHP entirely, so this is the biggest single lever. With the
+            optimizer worker set up as in{' '}
+            <a href="#what-to-install" class={link}>
+              What to install
+            </a>
+            , the plugin adds <code class={code}>Cache-Control: public, max-age</code> to anonymous
+            pages and <code class={code}>no-store</code> to logged-in, cart, session and non-GET
+            responses, which are then not stored. With the native module, put nginx{' '}
+            <code class={code}>proxy_cache</code>, Varnish or a CDN in front. The
+            <a href="/blog/wordpress-server-side-page-cache-plugin/" class={link}>
+              server-side page cache
+            </a>{' '}
+            post explains why the cache belongs on the server and not in PHP.
+          </p>
+        </li>
+        <li>
+          <h3 class="font-semibold">
+            2. Purge on publish{' '}
+            <span
+              class={`ml-1 rounded-md px-2 py-0.5 text-micro font-semibold uppercase tracking-wide ${coverageBadge.yes.cls}`}
+            >
+              mod_pagespeed with the worker
+            </span>
+          </h3>
+          <p class="mt-2">
+            Without purging, lifetimes have to stay short, which means more misses. The plugin calls
+            the purge endpoint when a post is published, updated or deleted, and on comment and
+            stock changes, so anonymous pages can carry a longer lifetime. Which headers to set is
+            covered in{' '}
+            <a href="/docs/cache-control/" class={link}>
+              Cache-Control and purging
+            </a>
+            . With the native module and a front cache, purge that cache separately.
+          </p>
+        </li>
+        <li>
+          <h3 class="font-semibold">
+            3. Persistent object cache{' '}
+            <span
+              class={`ml-1 rounded-md px-2 py-0.5 text-micro font-semibold uppercase tracking-wide ${coverageBadge.no.cls}`}
+            >
+              not mod_pagespeed
+            </span>
+          </h3>
+          <p class="mt-2">
+            Every request a page cache cannot answer still runs PHP: the admin screens, carts,
+            checkouts, cache misses. Redis or Memcached with an object-cache drop-in keeps query
+            results between requests. <code class={code}>wp cache type</code> shows whether one is
+            active.
+          </p>
+        </li>
+        <li>
+          <h3 class="font-semibold">
+            4. Autoloaded options, wp-cron and Heartbeat{' '}
+            <span
+              class={`ml-1 rounded-md px-2 py-0.5 text-micro font-semibold uppercase tracking-wide ${coverageBadge.no.cls}`}
+            >
+              not mod_pagespeed
+            </span>
+          </h3>
+          <p class="mt-2">
+            WordPress loads every autoloaded option on every uncached request. Plugins leave large
+            ones behind, sometimes after they are removed:
+          </p>
+          <pre class={pre}><code class="text-text-body">{wpOptions}</code></pre>
+          <p class="mt-4">
+            wp-cron runs scheduled jobs inside visitor requests, so one unlucky visitor waits for a
+            backup or a feed import. Turn it off and run it from the system crontab:
+          </p>
+          <pre class={pre}><code class="text-text-body">{wpCron}</code></pre>
+          <p class="mt-4">
+            Then add this line to the web server user&rsquo;s crontab, opened with{' '}
+            <code class={code}>sudo crontab -u www-data -e</code>; the web server user is{' '}
+            <code class={code}>www-data</code> on Debian and Ubuntu:
+          </p>
+          <pre class={pre}><code class="text-text-body">{wpCronTab}</code></pre>
+          <p class="mt-4">
+            Heartbeat polls <code class={code}>admin-ajax.php</code> every 15 seconds while the post
+            editor is open, and no page cache can answer those requests. Ten editors with open tabs
+            are a steady PHP load. On the front end it runs only when a plugin loads it.
+          </p>
+        </li>
+        <li>
+          <h3 class="font-semibold">
+            5. Slow plugins and queries{' '}
+            <span
+              class={`ml-1 rounded-md px-2 py-0.5 text-micro font-semibold uppercase tracking-wide ${coverageBadge.no.cls}`}
+            >
+              not mod_pagespeed
+            </span>
+          </h3>
+          <p class="mt-2">
+            Query Monitor shows the queries, hooks and HTTP calls each plugin adds to a page. Code
+            Profiler or an APM gives time per plugin and function. The old P3 profiler is no longer
+            maintained.
+          </p>
+        </li>
+        <li>
+          <h3 class="font-semibold">
+            6. PHP-FPM sizing and OPcache{' '}
+            <span
+              class={`ml-1 rounded-md px-2 py-0.5 text-micro font-semibold uppercase tracking-wide ${coverageBadge.no.cls}`}
+            >
+              not mod_pagespeed
+            </span>
+          </h3>
+          <p class="mt-2">
+            When every FPM worker is busy, new requests queue, and the queue shows up as a p95
+            spike. Size <code class={code}>pm.max_children</code> to the memory you can give PHP
+            divided by a worker&rsquo;s resident size. Enable the FPM status page and watch
+            <code class={code}>listen queue</code> and{' '}
+            <code class={code}>max children reached</code>; set{' '}
+            <code class={code}>request_slowlog_timeout</code> to get stack traces of slow requests.
+            Make sure OPcache is on and its memory is not full.
+          </p>
+        </li>
+        <li>
+          <h3 class="font-semibold">
+            7. Transport and CDN{' '}
+            <span
+              class={`ml-1 rounded-md px-2 py-0.5 text-micro font-semibold uppercase tracking-wide ${coverageBadge.no.cls}`}
+            >
+              not mod_pagespeed
+            </span>
+          </h3>
+          <p class="mt-2">
+            HTTP/2 or HTTP/3, TLS session resumption and Brotli or gzip are web server
+            configuration. A CDN shortens the distance to far-away visitors, and it works with the
+            server cache rather than replacing it. A CDN in front of mod_pagespeed must pass the
+            <code class={code}>Accept</code> header and vary on it, so each browser gets the image
+            format it supports.
+          </p>
+        </li>
+      </ol>
+      <p class="mt-8 text-text-body">
+        To find what is slowing a page down,{' '}
+        <a href="/analyze/" class={link} data-umami-event="cta_wp_speed_mid_analyze">
+          analyze it
+        </a>{' '}
+        (free, no account) or{' '}
+        <a
+          href="/docs/installation-docker/"
+          class={link}
+          data-umami-event="cta_wp_speed_mid_docker"
+        >
+          get the nginx Docker image
+        </a>
+        .
+      </p>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section>
+      <h2 id="images" class="h2-section text-text-body">
+        Images
+      </h2>
+      <p class="mt-4 text-text-body">
+        Images are usually the heaviest bytes on a WordPress page and often the LCP element.
+        WordPress generates sizes on upload and adds <code class={code}>srcset</code>, but it does
+        not convert formats for most themes, and images from page builders and sliders often skip
+        that path. mod_pagespeed works on the HTML the server sends, so it reaches every image your
+        own site serves, theme and plugin images included (images on other domains are left alone).
+        The filters:
+        <a href={fWebp.href} class={link}>
+          {fWebp.name}
+        </a>{' '}
+        and
+        <a href={fAvif.href} class={link}>
+          {fAvif.name}
+        </a>{' '}
+        for modern formats,
+        <a href={fResize.href} class={link}>
+          {fResize.name}
+        </a>{' '}
+        for oversized files,
+        <a href={fDims.href} class={link}>
+          {fDims.name}
+        </a>{' '}
+        against layout shift, and
+        <a href={fLazy.href} class={link}>
+          {fLazy.name}
+        </a>{' '}
+        for images below the fold. Do not lazy-load the hero image. The step-by-step versions are in
+        <a href="/blog/fix-lcp-wordpress-2026/" class={link}>
+          fix LCP on WordPress
+        </a>{' '}
+        and
+        <a href="/blog/fix-cls-wordpress-2026/" class={link}>
+          fix CLS on WordPress
+        </a>
+        . The general method is in{' '}
+        <a href="/self-hosted-image-optimization/#how-to-optimize-images" class={link}>
+          how to optimize images for websites
+        </a>
+        .
+      </p>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section>
+      <h2 id="css" class="h2-section text-text-body">
+        CSS and render-blocking
+      </h2>
+      <p class="mt-4 text-text-body">
+        Themes and plugins each enqueue their own stylesheets, and the browser paints nothing until
+        it has downloaded all of them. mod_pagespeed has two filters for this.
+        <a href={fRewriteCss.href} class={link}>
+          {fRewriteCss.name}
+        </a>{' '}
+        minifies the CSS.
+        <a href={fCritical.href} class={link}>
+          {fCritical.name}
+        </a>{' '}
+        inlines the rules the first screen needs and loads the rest later, which removes the
+        stylesheet chain from the first paint. The optimizer worker inlines critical CSS by default.
+        In the native module it is opt-in and marked test first, so try it on a staging copy before
+        turning it on site-wide. Either way, check pages whose layout depends on late CSS, such as
+        menus and sliders. Removing stylesheets a page never uses is still a plugin and theme
+        decision.
+      </p>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section>
+      <h2 id="javascript" class="h2-section text-text-body">
+        Plugin JavaScript and INP
+      </h2>
+      <p class="mt-4 text-text-body">
+        INP measures how long the page takes to respond to a click or tap. On WordPress the cost is
+        usually plugin script: jQuery and its migrate shim, analytics, sliders, chat widgets and
+        delegated click handlers that run on every interaction. mod_pagespeed can minify scripts
+        with{' '}
+        <a href={fMinJs.href} class={link}>
+          {fMinJs.name}
+        </a>{' '}
+        and push their execution past the first render with{' '}
+        <a href={fDefer.href} class={link}>
+          {fDefer.name}
+        </a>
+        , which is test first because it changes execution order; with the optimizer worker, scripts
+        are deferred only where browser analysis has found it safe. Neither setup can remove a
+        handler or make one faster. For that, find the slow interaction in the DevTools Performance
+        panel, then replace or remove the plugin behind it. The full method is in
+        <a href="/blog/fix-inp-wordpress-2026/" class={link}>
+          fix INP on WordPress
+        </a>
+        .
+      </p>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section>
+      <h2 id="articles" class="h2-section text-text-body">
+        Reduce article page load times
+      </h2>
+      <p class="mt-4 text-text-body">
+        To reduce article page load times, make sure anonymous readers get a cache hit, and that
+        publishing and comments purge the page instead of shortening its lifetime. Then look at what
+        the article itself carries: large inline images, video embeds above the fold, a
+        related-posts block that runs its own query, and ad or share scripts. Run the percentile
+        loop above on a post URL, not only the home page, since posts are where most search traffic
+        lands.
+      </p>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section>
+      <h2 id="conversions" class="h2-section text-text-body">
+        Improve conversions on a slow WordPress site: measure first
+      </h2>
+      <p class="mt-4 text-text-body">
+        Speed affects conversions through the visitors who leave before a page is usable. How much
+        it matters on your site has to be measured. Record field LCP, TTFB and the conversion rate,
+        make one change, and compare a 28-day field window before and after. For a cleaner
+        comparison, hold back a set of URLs with the plugin&rsquo;s excluded URL patterns and use
+        them as a control.
+      </p>
+      <p class="mt-4 text-text-body">
+        Cart and checkout responses are marked no-store, so those pages are never cached. If
+        checkout is slow, the cause is PHP, a plugin or the hosting, and the object cache and
+        PHP-FPM steps above are where to look.
+      </p>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section>
+      <h2 id="what-it-fixes" class="h2-section text-text-body">
+        What mod_pagespeed does and doesn&rsquo;t fix
+      </h2>
+      <p class="mt-4 text-text-body">
+        mod_pagespeed works at the web server, below WordPress. That covers the bytes a page sends
+        and, with the optimizer worker, the page cache in front of PHP. It does not change what PHP
+        does when it runs.
+      </p>
+      <div class="mt-6 overflow-x-auto" tabindex="0" role="region" aria-labelledby="wp-fix-caption">
+        <table class="w-full border-collapse text-sm">
+          <caption id="wp-fix-caption" class="sr-only">
+            WordPress speed problems and whether mod_pagespeed fixes them
+          </caption>
+          <thead>
+            <tr class="border-b border-border">
+              <th scope="col" class="py-3 pr-4 text-left font-semibold text-text-body">
+                Problem
+              </th>
+              <th scope="col" class="px-3 py-3 text-left font-semibold text-text-body">
+                mod_pagespeed
+              </th>
+              <th scope="col" class="px-3 py-3 text-left font-semibold text-text-body">
+                Notes
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {fixTable.map((row) => (
+              <tr class="border-b border-border align-top">
+                <th scope="row" class="py-3 pr-4 text-left font-medium text-text-body">
+                  {row.problem}
+                </th>
+                <td class="px-3 py-3">
+                  <span
+                    class={`inline-flex rounded-md px-2 py-0.5 text-micro font-semibold uppercase tracking-wide ${coverageBadge[row.coverage].cls}`}
+                  >
+                    {coverageBadge[row.coverage].label}
+                  </span>
+                </td>
+                <td class="px-3 py-3 text-text-muted">{row.note}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section>
+      <h2 id="common-questions" class="h2-section text-text-body">
+        Common questions
+      </h2>
+      <dl class="mt-8 space-y-6">
+        {faqEntries.map((entry) => (
+          <div class="border-b border-border pb-6">
+            <dt class="font-semibold text-text-body">{entry.q}</dt>
+            <dd class="mt-2 text-sm text-text-muted">{entry.a}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+
+    <section class="mt-16">
+      <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-8">
+        <h2 class="h2-section text-text-body">Start with a measurement</h2>
+        <p class="mt-3 text-text-body">
+          Run a page through the analyzer to see what is slowing it down. For server-side page
+          caching, run mod_pagespeed&rsquo;s nginx Docker image as a reverse proxy in front of
+          WordPress, then add the WordPress plugin so anonymous pages are cached and purged on
+          publish. The nginx and Apache packages optimize pages but don&rsquo;t cache them.
+          mod_pagespeed is {LICENSE_CLAUSE}.
+        </p>
+        <div class="mt-6 flex flex-wrap gap-3">
+          <a href="/analyze/" class="btn-primary" data-umami-event="cta_wp_speed_analyze">
+            Analyze a page
+          </a>
+          <a
+            href="/docs/installation-docker/"
+            class="btn-secondary"
+            data-umami-event="cta_wp_speed_docker"
+          >
+            Get the nginx Docker image
+          </a>
+          <a
+            href="/wordpress/#install"
+            class="btn-secondary"
+            data-umami-event="cta_wp_speed_install"
+          >
+            Install the plugin
+          </a>
+        </div>
+        <p class="mt-4 text-xs text-text-annotation">
+          Need help with a rollout? See the{' '}
+          <a href="/pricing/" class={link}>
+            support options
+          </a>
+          .
+        </p>
+      </div>
+    </section>
+
+    <section class="mt-16 border-t border-border pt-8">
+      <p class="text-base font-semibold uppercase tracking-wide text-text-body">See also:</p>
+      <ul class="mt-4 space-y-2 text-sm">
+        <li>
+          <a href="/wordpress/" class={link}>
+            The WordPress plugin
+          </a>
+          : cache headers and purge on publish
+        </li>
+        <li>
+          <a href="/blog/wordpress-server-side-page-cache-plugin/" class={link}>
+            Server-side page caching for WordPress
+          </a>
+        </li>
+        <li>
+          <a href="/blog/reduce-ttfb-server-layer-2026/" class={link}>
+            Reduce TTFB at the server layer
+          </a>
+        </li>
+        <li>
+          <a href="/pagespeed-optimization/" class={link}>
+            PageSpeed optimization
+          </a>
+          : every optimization by resource type, and which a server applies
+        </li>
+        <li>
+          <a href="/core-web-vitals/" class={link}>
+            Core Web Vitals
+          </a>
+          : LCP, CLS and INP by platform
+        </li>
+        <li>
+          <a href="/docs/cache-control/" class={link}>
+            Cache-Control and purging
+          </a>
+        </li>
+      </ul>
+      <p class="mt-8 text-xs text-text-annotation">
+        WordPress is a trademark of the WordPress Foundation. We-Amp B.V. is not affiliated with or
+        endorsed by the WordPress Foundation.
+      </p>
+    </section>
+  </article>
+</BaseLayout>
