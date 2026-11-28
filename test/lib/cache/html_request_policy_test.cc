@@ -291,7 +291,7 @@ TEST(HtmlRequestPolicyTest, GuardWarnsOnNewSessionNamesInsteadOfRefusing) {
 // never change; a name the session test learned since is accepted with a
 // warning.
 TEST(HtmlRequestPolicyTest, GuardVerdictsGolden) {
-  enum Verdict { kRefused, kAccepted, kWarned };
+  enum Verdict : std::uint8_t { kRefused, kAccepted, kWarned };
   const std::pair<std::string_view, Verdict> kGolden[] = {
       // 1.16 refusals.
       {"", kRefused},
