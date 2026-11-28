@@ -76,7 +76,7 @@ const itemListElements = metrics.flatMap((metric, mi) =>
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'CollectionPage',
-  name: 'Core Web Vitals: fix LCP and CLS at the server layer, and where INP lives',
+  name: 'Fix Core Web Vitals: LCP, CLS and INP by platform',
   description:
     'Diagnose and fix LCP, CLS, and INP across WordPress, WooCommerce, Magento, nginx, and ASP.NET Core. A per-platform guide for each Core Web Vital.',
   url: 'https://modpagespeed.com/core-web-vitals/',
@@ -95,12 +95,16 @@ const jsonLd = {
 // user-visible content.
 const faqEntries = [
   {
+    q: 'What are Core Web Vitals, and how do you optimize them?',
+    a: 'Core Web Vitals are the three field metrics Google uses to measure real-world page experience: Largest Contentful Paint (loading), Cumulative Layout Shift (visual stability) and Interaction to Next Paint (responsiveness). Optimize them by fetching the LCP image early, reserving space for late content, and cutting long JavaScript tasks.',
+  },
+  {
     q: 'What are the three Core Web Vitals?',
     a: 'Largest Contentful Paint (LCP), which measures loading; Cumulative Layout Shift (CLS), which measures visual stability; and Interaction to Next Paint (INP), which measures responsiveness. INP replaced First Input Delay as a Core Web Vital in March 2024.',
   },
   {
     q: 'What is a good Core Web Vitals score?',
-    a: 'A page passes when the 75th percentile of real users meets all three thresholds: LCP under 2.5 seconds, CLS under 0.1, and INP under 200 milliseconds. Meeting these at the 75th percentile means three out of four visits are good or better.',
+    a: 'A page passes when the 75th percentile of real users meets all three thresholds: LCP of 2.5 seconds or less, CLS of 0.1 or less, and INP of 200 milliseconds or less. Meeting these at the 75th percentile means three out of four visits are good or better.',
   },
   {
     q: 'Are Core Web Vitals a Google ranking factor?',
@@ -133,7 +137,7 @@ const faqJsonLd = {
 
 <BaseLayout
   title="Fix Core Web Vitals: LCP, CLS and INP by platform"
-  description="What a server optimizer fixes for LCP and CLS, and where INP lives — with per-platform guides for WordPress, WooCommerce, Magento, nginx, and ASP.NET Core."
+  description="Core Web Vitals definition and optimization techniques: what a server fixes for LCP and CLS, where INP lives, and per-platform fix guides."
   jsonLd={[jsonLd, faqJsonLd]}
 >
   <PageHero
@@ -257,12 +261,93 @@ const faqJsonLd = {
       </div>
     </section>
 
+    <!-- Optimization techniques: direct answer + per-metric bullets -->
+    <section class="mt-16">
+      <h2 class="h2-section text-text-body">Core Web Vitals optimization techniques</h2>
+      <p class="mt-4 text-text-body">
+        Core Web Vitals are Google&rsquo;s three field metrics for loading, visual stability and
+        responsiveness. A page passes when 75% of real visits have an LCP of 2.5 seconds or less, a
+        CLS of 0.1 or less and an INP of 200 ms or less. Fix them by fetching the LCP image early,
+        reserving space for late content and cutting long JavaScript tasks.
+      </p>
+      <div class="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
+        <div class="rounded-card border border-border bg-bg-elevated p-6">
+          <h3 class="font-semibold text-text-body">LCP</h3>
+          <ul class="mt-3 list-disc space-y-2 pl-5 text-sm text-text-muted">
+            <li>Preload the LCP image and do not lazy-load it.</li>
+            <li>Inline critical CSS and defer the rest of the render-blocking stylesheets.</li>
+            <li>Serve the hero image as WebP or AVIF at the size the viewport needs.</li>
+            <li>Cut server response time, because every millisecond of TTFB is added to LCP.</li>
+          </ul>
+          <p class="mt-4 text-sm">
+            <a
+              href="/core-web-vitals/lcp/"
+              class="text-interactive hover:text-interactive-hover underline"
+            >
+              LCP guides &rarr;
+            </a>
+          </p>
+        </div>
+        <div class="rounded-card border border-border bg-bg-elevated p-6">
+          <h3 class="font-semibold text-text-body">CLS</h3>
+          <ul class="mt-3 list-disc space-y-2 pl-5 text-sm text-text-muted">
+            <li>Set explicit width and height on images and embeds.</li>
+            <li>Reserve space for ads, banners and other content injected late.</li>
+            <li>Match fallback and web font metrics so text does not reflow on swap.</li>
+            <li>Never insert content above what the visitor is already reading.</li>
+          </ul>
+          <p class="mt-4 text-sm">
+            <a
+              href="/core-web-vitals/cls/"
+              class="text-interactive hover:text-interactive-hover underline"
+            >
+              CLS guides &rarr;
+            </a>
+          </p>
+        </div>
+        <div class="rounded-card border border-border bg-bg-elevated p-6">
+          <h3 class="font-semibold text-text-body">INP</h3>
+          <ul class="mt-3 list-disc space-y-2 pl-5 text-sm text-text-muted">
+            <li>Break long main-thread tasks into smaller ones.</li>
+            <li>Keep event handlers light and defer non-urgent work until after the next paint.</li>
+            <li>Remove or delay third-party scripts that compete for the main thread.</li>
+            <li>
+              Server-side optimization helps only indirectly, by trimming startup script. The fix
+              lives in your application code.
+            </li>
+          </ul>
+          <p class="mt-4 text-sm">
+            <a
+              href="/core-web-vitals/inp/"
+              class="text-interactive hover:text-interactive-hover underline"
+            >
+              INP guides &rarr;
+            </a>
+          </p>
+        </div>
+      </div>
+      <p class="mt-6 text-text-body">
+        The full list of optimizations, with which ones a server can apply for you, is in{' '}
+        <a
+          href="/pagespeed-optimization/#optimizations"
+          class="text-interactive hover:text-interactive-hover underline"
+        >
+          the PageSpeed optimization guide
+        </a>
+        .
+      </p>
+    </section>
+
     <!-- Fix matrix: 3 metrics × 5 platforms -->
     <section class="mt-16">
       <h2 class="h2-section text-text-body">Per-platform fix guides</h2>
       <p class="mt-4 text-text-body">
         The same metric fails for different reasons on different stacks. Pick your platform and your
-        metric to read the diagnosis and the concrete fix.
+        metric to read the diagnosis and the concrete fix. On WordPress, start with{' '}
+        <a href="/wordpress/speed/" class="text-interactive hover:text-interactive-hover underline">
+          the WordPress speed guide
+        </a>
+        .
       </p>
       <div
         class="mt-8 overflow-x-auto"

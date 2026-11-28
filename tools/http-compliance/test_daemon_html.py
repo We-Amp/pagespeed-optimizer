@@ -222,9 +222,10 @@ class TestStandInLayout:
             **module_standin.PREFIX_STRUCTS,
         }.items():
             spec = golden[name]
-            offsets = {f[0]: getattr(cls, f[0]).offset for f in cls._fields_}
             for field, offset in spec["fields"].items():
-                assert offsets[field] == offset, f"{name}.{field}"
+                # getattr also finds a member of an anonymous union.
+                assert hasattr(cls, field), f"{name}.{field} is missing"
+                assert getattr(cls, field).offset == offset, f"{name}.{field}"
             if name in module_standin.STRUCTS:
                 assert ctypes.sizeof(cls) == spec["size"], name
 
