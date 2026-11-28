@@ -2966,6 +2966,37 @@ static bool ngx_http_pagespeed_request_has_cookie(ngx_http_request_t* r) {
   return false;
 }
 
+// Does this request carry a session cookie (cookie_cache_gate.h, THE SESSION
+// RULE)?  Hands every Cookie line's value, and whether a Cookie2 line was
+// sent, to the pure gate, which reads them with the HTML cache policy's
+// classifier.  Called only for a request that carries a cookie.
+static bool ngx_http_pagespeed_request_has_session_cookie(
+    ngx_http_request_t* r) {
+  std::vector<std::string_view> lines;
+  bool has_cookie2 = false;
+  ngx_list_part_t* part = &r->headers_in.headers.part;
+  auto* h = static_cast<ngx_table_elt_t*>(part->elts);
+  for (ngx_uint_t i = 0;; i++) {
+    if (i >= part->nelts) {
+      if (part->next == nullptr) {
+        break;
+      }
+      part = part->next;
+      h = static_cast<ngx_table_elt_t*>(part->elts);
+      i = 0;
+    }
+    if (h[i].key.len == 6 &&
+        ngx_strncasecmp(h[i].key.data, (u_char*)"Cookie", 6) == 0) {
+      lines.emplace_back(reinterpret_cast<const char*>(h[i].value.data),
+                         h[i].value.len);
+    } else if (h[i].key.len == 7 &&
+               ngx_strncasecmp(h[i].key.data, (u_char*)"Cookie2", 7) == 0) {
+      has_cookie2 = true;
+    }
+  }
+  return pagespeed::RequestCarriesSessionCookie(lines, has_cookie2);
+}
+
 // Derive the origin's Cache-Control state from the response's header lines.
 //
 // The derivation itself lives in lib/cache
@@ -4969,7 +5000,9 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
     // from the stored page, so it is covered by the same refusal.  Same
     // mechanism as the §3.5 gate above: uncacheable keeps the worker
     // un-notified.  The lifetime is read as the record path stores it:
-    // Expires counts only when no Cache-Control line was sent.
+    // Expires counts only when no Cache-Control line was sent.  A request
+    // with a session cookie never records a page, whatever its mark: the
+    // origin rendered it for a signed-in visitor.
     if (ngx_http_pagespeed_request_has_cookie(r)) {
       uint16_t cookie_cc_flags = parsed_cc.cc_flags;
       uint32_t cookie_max_age = parsed_cc.max_age;
@@ -4983,7 +5016,7 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
       }
       const ngx_str_t& ct = r->headers_out.content_type;
       if (!pagespeed::CookieCacheGateAllowsStore(
-              true,
+              true, ngx_http_pagespeed_request_has_session_cookie(r),
               std::string_view(reinterpret_cast<const char*>(ct.data), ct.len),
               cookie_cc_flags, cookie_max_age, parsed_cc.s_maxage)) {
         ctx->uncacheable = 1;
@@ -5573,10 +5606,14 @@ void RenderCounterDoc(bool exact, std::string* out) {
 // Is the page recorded under `key` (the default-mask entry the record path
 // writes) marked shareable for a cookie-bearing request?  For what the cache
 // derives from that page and stores without Cache-Control of its own: the
-// Markdown copy and the Early Hints set.  No recorded page: false (fail
-// closed).
+// Markdown copy and the Early Hints set.  No recorded page, or a request with
+// a session cookie: false (fail closed).
 static bool ngx_http_pagespeed_recorded_page_shared(
-    PageSpeedCache& cache, const cyclone::CacheKey& key) {
+    PageSpeedCache& cache, const cyclone::CacheKey& key,
+    bool request_has_session_cookie) {
+  if (request_has_session_cookie) {
+    return false;
+  }
   const AlternateId recorded_id =
       MaskToAlternateId(static_cast<uint8_t>(CapabilityMask().Encode() & 0xFF));
   auto recorded = cache.ReadAlternateByKey(key, recorded_id);
@@ -5584,7 +5621,7 @@ static bool ngx_http_pagespeed_recorded_page_shared(
     return false;
   }
   return pagespeed::CookieCacheGateAllowsServe(
-      true, pagespeed::CookieShareClass::kPage,
+      true, false, pagespeed::CookieShareClass::kPage,
       recorded->metadata.origin_cc_flags, recorded->metadata.origin_s_maxage);
 }
 
@@ -5951,6 +5988,7 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
     // pass through, the origin serves its own /llms.txt (or 404).
     if (!pagespeed::CookieCacheGateAllowsServe(
             ngx_http_pagespeed_request_has_cookie(r),
+            /*request_has_session_cookie=*/false,
             pagespeed::CookieShareClass::kPage, /*origin_cc_flags=*/0,
             /*origin_s_maxage=*/0)) {
       return NGX_DECLINED;
@@ -6130,14 +6168,17 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
   }
   // Cookie rule (src/nginx/cookie_cache_gate.h): a stored page is served to
   // a request carrying a Cookie header only when the stored entry is marked
-  // public or has an s-maxage above zero; static assets are served as
-  // before.  Gated here, with the same reach as the §3.5 bypass above: the
+  // public or has an s-maxage above zero, and never to a request carrying a
+  // session cookie (or a Cookie2 line, or a pair that does not parse);
+  // static assets are served as before.  Gated here, with the same reach as the §3.5 bypass above: the
   // conditional revalidation, stale-if-error and coalesced-stale serves only
   // ever use an entry this HIT path stashed.  The Markdown copy stores no
   // Cache-Control of its own; it is rendered from the recorded page, so the
   // recorded page decides for it (none recorded: fail closed).  The extra
   // read happens only for a cookie-bearing request that selected the copy.
   const bool request_has_cookie = ngx_http_pagespeed_request_has_cookie(r);
+  const bool request_has_session_cookie =
+      request_has_cookie && ngx_http_pagespeed_request_has_session_cookie(r);
   bool cookie_cache_bypass = false;
   if (read_result.has_value() && read_result->is_valid() &&
       request_has_cookie) {
@@ -6145,11 +6186,11 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
         (read_result->metadata.full_mask & 0xFF) ==
         static_cast<uint32_t>(SentinelId::kAgentMarkdown);
     if (selected_markdown) {
-      cookie_cache_bypass =
-          !ngx_http_pagespeed_recorded_page_shared(*cache, cache_key);
+      cookie_cache_bypass = !ngx_http_pagespeed_recorded_page_shared(
+          *cache, cache_key, request_has_session_cookie);
     } else {
       cookie_cache_bypass = !pagespeed::CookieCacheGateAllowsServe(
-          true,
+          true, request_has_session_cookie,
           pagespeed::StoredEntryCookieClass(
               read_result->metadata.origin_content_type,
               read_result->metadata.content_type),
@@ -6158,9 +6199,9 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
     }
     if (cookie_cache_bypass) {
       ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
-                     "pagespeed: request carries a cookie and the stored "
-                     "page is not marked public or s-maxage — bypassing "
-                     "cache for %V",
+                     "pagespeed: request carries a session cookie, or a "
+                     "cookie and the stored page is not marked public or "
+                     "s-maxage — bypassing cache for %V",
                      &r->uri);
     }
   }
@@ -7165,7 +7206,8 @@ cache_miss:
   if (pagespeed::AuthzCacheGateAllows(request_has_authorization,
                                       /*no stored CC signal*/ 0) &&
       (!request_has_cookie ||
-       ngx_http_pagespeed_recorded_page_shared(*cache, cache_key))) {
+       ngx_http_pagespeed_recorded_page_shared(*cache, cache_key,
+                                               request_has_session_cookie))) {
     // Key on the content type, not only the extension: a clean URL such as
     // "/about" has no extension, but its stored hint set (written for HTML
     // only) is still wanted when the client asks for HTML.

@@ -48,7 +48,7 @@ Set `COMPLIANCE_NO_LIFECYCLE=1` to skip Docker build/up/down (for CI or external
 | File | Coverage |
 |------|----------|
 | `test_authorization.py` | RFC 9111 §3.5 Authorization gate: pass-through without a permit, public/s-maxage/must-revalidate permits, stale tightening, anonymous isolation |
-| `test_cookie_request.py` | Cookie-bearing requests: pages (HTML, XHTML, upper-case types, JSON) stored and served only when marked public or s-maxage above zero (s-maxage=0 and malformed values are not marks); scripts without a stated lifetime not stored from a cookie request; revalidated, stale-if-error and coalesced stale serves; Authorization and Cookie together pass both rules |
+| `test_cookie_request.py` | Cookie-bearing requests: pages (HTML, XHTML, upper-case types, JSON) stored and served only when marked public or s-maxage above zero (s-maxage=0 and malformed values are not marks); scripts without a stated lifetime not stored from a cookie request; session cookies (WordPress/WooCommerce), a malformed pair or `Cookie2` bypass even a stored public page and record nothing, analytics-only cookies still HIT; revalidated, stale-if-error and coalesced stale serves; Authorization and Cookie together pass both rules |
 | `test_cache_control.py` | no-store, no-cache, private, max-age, must-revalidate, s-maxage |
 | `test_conditional_requests.py` | ETag forwarding, If-None-Match, 304 responses |
 | `test_content_length.py` | Content-Length accuracy on HIT and MISS |
