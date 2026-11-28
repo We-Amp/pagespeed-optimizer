@@ -2079,6 +2079,8 @@ max-age=N`, HTML caching honours the origin's max-age (capped by
 
 A request that carries a cookie is served a cached page only when the
 origin marked that page `public` or gave it an `s-maxage` above zero.
+
+:::next-release{after="2.10.0"}
 A request that carries a session cookie, such as the WordPress
 (`wordpress_logged_in_*`), WooCommerce (`woocommerce_*`,
 `wp_woocommerce_session_*`), PHP (`PHPSESSID`), Java (`JSESSIONID`) or
@@ -2086,6 +2088,7 @@ ASP.NET session cookies, is never served a cached page and goes to the
 origin, so signed-in visitors and shoppers see their own page. Analytics
 cookies such as `_ga` or `_fbp` are not session cookies: a request carrying
 only those is still served a page marked `public` or `s-maxage`.
+:::
 
 The `Cache-Control` header on the optimized HTML response is always
 `no-cache` regardless of cache mode, so downstream browsers and CDNs
