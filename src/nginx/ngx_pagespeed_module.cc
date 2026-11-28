@@ -3003,8 +3003,10 @@ static bool ngx_http_pagespeed_scan_session_cookie(ngx_http_request_t* r) {
 }
 
 // The session-cookie verdict, computed at most once per request and kept in
-// `ctx` (nullptr: computed without keeping it).  Call it only where the rule
-// applies (a page-class response or entry), so other requests pay nothing.
+// `ctx` (nullptr: computed without keeping it).  The record and HIT paths
+// call it only for a page-class response or entry.  The miss-path Early
+// Hints check calls it for any cookie-bearing miss before the HTML check, so
+// a static-asset miss with cookies still pays one linear scan.
 static bool ngx_http_pagespeed_session_cookie(ngx_http_request_t* r,
                                               ngx_http_pagespeed_ctx_t* ctx) {
   if (ctx != nullptr && ctx->session_cookie_known) {
