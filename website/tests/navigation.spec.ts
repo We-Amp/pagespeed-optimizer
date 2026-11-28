@@ -376,6 +376,7 @@ test.describe('Navigation', () => {
       '/pagespeed-markers/',
       '/pagespeed-insights/',
       '/wordpress/',
+      '/wordpress/speed/',
       '/aspnet-core-performance/',
       '/self-hosted-image-optimization/',
       '/psol/',

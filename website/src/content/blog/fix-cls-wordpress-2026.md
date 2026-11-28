@@ -5,7 +5,7 @@ date: 2026-04-10
 author: 'Otto van der Schaaf'
 tags: ['core-web-vitals', 'cls', 'wordpress']
 draft: false
-lastUpdated: 2026-10-22
+lastUpdated: 2026-11-28
 product: '1.1'
 howTo:
   name: How to fix CLS on WordPress
@@ -31,6 +31,15 @@ howTo:
     text: 'For content the rewriter cannot predict because it is injected by JavaScript, reserve space in CSS: give cookie banners fixed positioning with bottom padding, set ad containers a min-height matching the largest creative, and apply aspect-ratio to divs wrapping images of unknown size.'
   - name: Measure the lift in the field
     text: Re-run PSI and confirm the layout-shift diagnostic drops to zero or near-zero, then re-record a DevTools trace. After 28 days, check the Search Console Core Web Vitals report and watch the field CrUX CLS rather than the lab Lighthouse number.
+faq:
+- q: 'What is a good CLS score for WordPress?'
+  a: '0.1 or less at the 75th percentile of real visits is good, and above 0.25 is poor. The number that counts is the field CLS from Chrome users over the trailing 28 days, not a single Lighthouse run.'
+- q: 'Why do my WordPress images cause layout shift?'
+  a: 'The browser reserves no space for an image without width and height attributes, so the text below it jumps when the image arrives. WordPress fills them in for content images it can match to a media-library attachment; externally hosted images, page-builder output and hand-written template markup often go without them.'
+- q: 'Does lazy loading cause CLS on WordPress?'
+  a: 'Not when the image has its dimensions. A lazy-loaded image with width and height keeps its box reserved while it loads, so nothing moves. The shift comes from images that have no dimensions at all, whether they are lazy-loaded or not.'
+- q: 'Can mod_pagespeed fix cookie banner and ad shifts?'
+  a: 'No. A banner or ad that JavaScript injects after load does not exist in the HTML the rewriter sees. Reserve the space in CSS instead: fixed positioning for the banner, and a min-height on each ad container that matches the largest creative it can show.'
 
 ---
 
@@ -50,7 +59,7 @@ Most WordPress CLS pain comes from three patterns.
 
 **Featured images and inline `<img>` tags without dimensions.** WordPress 5.5+ tries to set width and height attributes from media-library metadata, but it only does this for images inserted through the block editor with a valid attachment ID. Classic-editor content, externally hosted images, and images inserted via `<img src="...">` in custom templates skip the auto-detection path. The browser reserves zero space for these images, paints the text, then jumps the layout by the rendered image height when bytes arrive. The shift is visually obvious — you can see it in DevTools' Layout Shift overlay as a red rectangle on every paragraph below the image.
 
-**Web fonts with `font-display: swap`.** Twenty Twenty-Two, Twenty Twenty-Three, Twenty Twenty-Four, and Twenty Twenty-Five all ship Google Fonts via `wp_enqueue_style` with the default `display=swap` parameter. Fallback metrics (line-height, x-height, character width) differ from the web font's; when the web font swaps in, every text block re-flows by a few pixels in both axes. On a content-heavy article this adds up to a 0.15–0.25 CLS hit on its own.
+**Web fonts with `font-display: swap`.** Many themes and page builders load Google Fonts with the `display=swap` parameter. Fallback metrics (line-height, x-height, character width) differ from the web font's; when the web font swaps in, every text block re-flows by a few pixels in both axes. On a content-heavy article that alone can push CLS past the threshold.
 
 **Cookie banners injected via `wp_footer`.** CookieYes, Complianz, and similar plugins inject a fixed-position banner at the end of the body. If the banner is fixed-position at the bottom _and_ it doesn't push content, you're fine; if it's part of the document flow and pushes the footer up by 100–200 px on first visit, CLS records every shift inside the session window. Mediavine and AdSense ad units that lazy-mount into content slots have the same shape.
 
@@ -85,7 +94,7 @@ What this does not fix: web fonts (the swap window is a browser concern), cookie
 These changes stack with the server-layer fix.
 
 - Switch font loading from `font-display: swap` to `font-display: optional` in your theme's `functions.php`. `optional` gives the web font 100 ms to load; if it misses, the fallback stays for the whole page lifetime. Counterintuitively this _reduces_ CLS because no swap happens after the initial paint.
-- Self-host Google Fonts via the `Olympus` or `OMGF` plugin. The Google Fonts CDN occasionally returns different `font-face` declarations to different users; self-hosting eliminates that variance.
+- Self-host Google Fonts: download the font files into the theme and declare them with `@font-face`, or use a plugin such as OMGF (Optimize My Google Fonts) to do it for you. Serving the fonts from your own origin removes the extra connections to Google's font hosts and lets you preload the one font the first paint needs.
 - For cookie banners, configure the plugin to use fixed positioning (`position: fixed; bottom: 0;`) rather than pushing the footer. Reserve viewport-bottom padding: `body { padding-bottom: 60px; }` while the banner is visible.
 - For ad slots, set the container's `min-height` to the largest ad creative the network can return for that slot. AdSense documents recommended slot sizes; setting `min-height: 280px` on a 300×250 container blocks the shift entirely.
 - Use the CSS `aspect-ratio` property on container divs that wrap images of unknown dimensions: `.wp-block-image > div { aspect-ratio: 16 / 9; }`. The browser reserves the box even when the image has not loaded.
@@ -131,8 +140,19 @@ Some CLS sources are outside mod_pagespeed's reach.
 - If CLS attribution names a font-swap shift even after `prioritize_critical_css` is enabled, the fonts are still loading from a third-party CDN. Self-host fonts and switch to `font-display: optional`.
 - If you see CLS in the lab Lighthouse run but not in CrUX, the lab is testing under throttled CPU that exposes a font-swap window real users do not see. Trust the field number.
 
+## Common questions
+
+**What is a good CLS score for WordPress?** 0.1 or less at the 75th percentile of real visits is good, and above 0.25 is poor. The number that counts is the field CLS from Chrome users over the trailing 28 days, not a single Lighthouse run.
+
+**Why do my WordPress images cause layout shift?** The browser reserves no space for an image without width and height attributes, so the text below it jumps when the image arrives. WordPress fills them in for content images it can match to a media-library attachment; externally hosted images, page-builder output and hand-written template markup often go without them.
+
+**Does lazy loading cause CLS on WordPress?** Not when the image has its dimensions. A lazy-loaded image with width and height keeps its box reserved while it loads, so nothing moves. The shift comes from images that have no dimensions at all, whether they are lazy-loaded or not.
+
+**Can mod_pagespeed fix cookie banner and ad shifts?** No. A banner or ad that JavaScript injects after load does not exist in the HTML the rewriter sees. Reserve the space in CSS instead: fixed positioning for the banner, and a min-height on each ad container that matches the largest creative it can show.
+
 ## Related
 
+- [How to speed up a slow WordPress site](/wordpress/speed/): server response time, caching and hosting
 - [WordPress full-page caching plugin](/wordpress/)
 - [WordPress server-side page-cache plugin](/blog/wordpress-server-side-page-cache-plugin/)
 - [How to fix LCP on WordPress](/blog/fix-lcp-wordpress-2026/)
@@ -144,4 +164,4 @@ Some CLS sources are outside mod_pagespeed's reach.
 - [The full CLS guide](/core-web-vitals/cls/)
 - [Test your page in the analyzer](/analyze/)
 
-mod_pagespeed runs as an nginx or Apache module. It optimizes out of the box. See [pricing](/pricing/) and [license terms](/license/).
+mod_pagespeed runs as an nginx or Apache module. It optimizes out of the box. See [support options](/pricing/) and [license terms](/license/).
