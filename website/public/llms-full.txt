@@ -369,7 +369,7 @@ sudo systemctl restart apache2                 # httpd on Enterprise Linux
 sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx
 ```
 
-Apache optimizes immediately: the package enables the module, its default
+Apache starts optimizing from the first requests: the package enables the module, its default
 `pagespeed.conf`, and the configuration that points it at the worker. On nginx,
 the package loads the module itself (through `/etc/nginx/modules-enabled/` on
 Debian and Ubuntu, `/usr/share/nginx/modules/` on Enterprise Linux), so do not

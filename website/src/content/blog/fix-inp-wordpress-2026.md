@@ -49,7 +49,7 @@ This guide is part of our [Core Web Vitals series](/core-web-vitals/).
 
 ## What INP measures
 
-Interaction to Next Paint (INP) is the time from a click, tap or key press to the next frame the browser paints. A page's INP is close to its slowest interaction (one outlier is ignored per 50 interactions). Good is **≤ 200 ms**, "needs improvement" goes up to 500 ms, and anything above 500 ms fails. Real-user numbers come from CrUX; the Lighthouse-via-PSI lab number is unreliable because the lab never clicks anything — and on WordPress, where the cost lands on the first real nav or search click, the field number is what to watch. See [web.dev/inp](https://web.dev/articles/inp).
+Interaction to Next Paint (INP) is the time from a click, tap or key press to the next frame the browser paints. A page's INP is close to its slowest interaction (the browser ignores one outlier for every 50 interactions). Good is **≤ 200 ms**, "needs improvement" goes up to 500 ms, and anything above 500 ms fails. Real-user numbers come from CrUX; the Lighthouse-via-PSI lab number is unreliable because the lab never clicks anything — and on WordPress, where the cost lands on the first real nav or search click, the field number is what to watch. See [web.dev/inp](https://web.dev/articles/inp).
 
 ## The most common INP failures on WordPress
 

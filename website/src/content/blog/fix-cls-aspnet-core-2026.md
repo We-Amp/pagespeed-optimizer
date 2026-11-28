@@ -34,7 +34,7 @@ CLS on ASP.NET Core splits into two markup-hygiene problems: `<img>` tags missin
 
 ## What CLS measures
 
-Cumulative Layout Shift is the largest burst of unexpected layout shifts while the page is open, each scored by how much of the viewport moved and how far. Per [web.dev/cls](https://web.dev/articles/cls), under 0.1 is "good" and 0.25 is where "poor" begins.
+Cumulative Layout Shift scores the largest burst of unexpected layout shifts while the page is open; each shift counts by how much of the viewport moved and how far. Per [web.dev/cls](https://web.dev/articles/cls), under 0.1 is "good" and 0.25 is where "poor" begins.
 
 Shifts inside 500 ms of a user interaction are excluded. The metric you optimize is the field 75th-percentile CLS from CrUX, shown in PSI's "Origin" or "Page" CrUX panel. Lighthouse lab CLS is a single synthetic run and often disagrees with the field — especially for ASP.NET Core sites where async view components hydrate on a timing the lab doesn't reproduce.
 

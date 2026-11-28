@@ -38,7 +38,7 @@ This guide is part of our [Core Web Vitals series](/core-web-vitals/).
 
 ## What CLS measures
 
-Cumulative Layout Shift is the largest burst of unexpected layout shifts while the page is open, each scored by how much of the viewport moved and how far. Per [web.dev/cls](https://web.dev/articles/cls), under 0.1 is "good" and "poor" starts at 0.25.
+Cumulative Layout Shift scores the largest burst of unexpected layout shifts while the page is open; each shift counts by how much of the viewport moved and how far. Per [web.dev/cls](https://web.dev/articles/cls), under 0.1 is "good" and "poor" starts at 0.25.
 
 Shifts inside 500 ms of a user interaction don't count, which matters on Magento because the mini-cart populates from `localStorage` shortly after page interactive — _not_ in response to a click — and any header re-flow it causes lands inside the CLS window. PSI shows the field 75th-percentile CLS from CrUX; Lighthouse shows a single lab run that often disagrees. Optimize toward the field number.
 

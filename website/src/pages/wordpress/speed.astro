@@ -82,12 +82,12 @@ const fixTable: { problem: string; coverage: Coverage; note: string }[] = [
   {
     problem: 'Full-page cache for anonymous HTML',
     coverage: 'worker',
-    note: 'Yes with the optimizer worker’s reverse proxy (the pagespeed-nginx image): it caches full HTML pages in front of PHP once the WordPress plugin marks them public. No with the native module (the nginx or Apache package, IIS); add a front cache and set ModifyCachingHeaders off so the plugin’s headers reach that cache.',
+    note: 'Yes with the worker proxy: it caches full HTML pages in front of PHP once the WordPress plugin marks them public. No with the native module (the nginx or Apache package, IIS); add a front cache and set ModifyCachingHeaders off so the plugin’s headers reach it.',
   },
   {
     problem: 'Purge on publish',
     coverage: 'worker',
-    note: 'With the optimizer worker’s reverse proxy (the pagespeed-nginx image), the WordPress plugin calls the purge endpoint on publish, update, delete, comment and stock changes and the stored pages are dropped. With the native module the same calls evict optimized images, CSS and JavaScript, not pages; a front cache needs its own purge.',
+    note: 'With the worker proxy, the plugin’s purge calls on publish, update, delete, comment and stock changes drop the stored pages. With the native module the same calls evict optimized images, CSS and JavaScript, not pages; a front cache needs its own purge.',
   },
   {
     problem: 'Images: WebP, AVIF, resizing, dimensions, lazy-loading',
@@ -149,11 +149,11 @@ const faqEntries = [
   },
   {
     q: 'Do I need a caching plugin if the server caches?',
-    a: 'You do not need a second page cache in PHP; two page caches stacked make purging harder. You do need something that tells the server which pages are cacheable and purges them when content changes. WordPress sends no Cache-Control: public on anonymous pages, so without that the server cache has nothing it may store. With mod_pagespeed and the optimizer worker’s reverse proxy (the pagespeed-nginx image), the free WordPress plugin sets those headers and sends the purges; the worker setup does the caching.',
+    a: 'You do not need a second page cache in PHP; two page caches stacked make purging harder. You do need something that tells the server which pages are cacheable and purges them when content changes. WordPress sends no Cache-Control: public on anonymous pages, so without that the server cache has nothing it may store. With mod_pagespeed’s worker proxy, the free WordPress plugin sets those headers and sends the purges, and the proxy does the caching.',
   },
   {
     q: 'How do I reduce server response time on a WordPress site?',
-    a: 'Keep PHP out of anonymous requests with a full-page cache; with mod_pagespeed, that is the optimizer worker’s reverse proxy (the pagespeed-nginx image). Purge it on publish rather than shortening lifetimes. Then make the requests no cache can answer cheaper: a persistent object cache, fewer autoloaded options, wp-cron on the system crontab, faster plugins and a correctly sized PHP-FPM pool.',
+    a: 'Keep PHP out of anonymous requests with a full-page cache (with mod_pagespeed, the worker proxy). Purge it on publish rather than shortening lifetimes. Then make the requests no cache can answer cheaper: a persistent object cache, fewer autoloaded options, wp-cron on the system crontab, faster plugins and a correctly sized PHP-FPM pool.',
   },
   {
     q: 'Which plugins slow WordPress down?',
@@ -292,9 +292,10 @@ const pre = 'mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-
       </h2>
       <ul class="mt-4 list-disc space-y-3 pl-5 text-text-body">
         <li>
-          <strong class="font-semibold">Page caching and optimization:</strong> the pagespeed-nginx
-          Docker image (<code class={code}>ghcr.io/we-amp/pagespeed-nginx</code>) as a reverse proxy
-          in front of your web server (see the{' '}
+          <strong class="font-semibold">Page caching and optimization:</strong> the optimizer
+          worker&rsquo;s reverse proxy (the <code class={code}>pagespeed-nginx</code> Docker image,{' '}
+          <code class={code}>ghcr.io/we-amp/pagespeed-nginx</code>) in front of your web server (see
+          the{' '}
           <a href="/docs/installation-docker/" class={link}>
             Docker install guide
           </a>
@@ -359,10 +360,11 @@ const pre = 'mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-
       <pre class={pre}><code class="text-text-body">{curlHeaders}</code></pre>
       <p class="mt-4 text-text-body">
         Run these against WordPress itself, not through the cache; for example, request the backend
-        directly:{' '}
-        <code class={code}>curl -sI -H 'Host: example.com' http://127.0.0.1:8080/a-post/</code>.
-        Through mod_pagespeed&rsquo;s Docker proxy, read the <code class={code}>X-PageSpeed</code>{' '}
-        header on a normal GET instead, for example with{' '}
+        directly, changing the address to wherever WordPress listens:{' '}
+        <code class={code}>curl -sI -H 'Host: example.com' http://127.0.0.1:8080/a-post/</code>. On
+        an https site, the backend may answer with a redirect; add the scheme header your setup
+        expects. Through mod_pagespeed&rsquo;s Docker proxy, read the{' '}
+        <code class={code}>X-PageSpeed</code> header on a normal GET instead, for example with{' '}
         <code class={code}>
           curl -s -o /dev/null -D - https://example.com/a-post/ | grep -i '^x-pagespeed'
         </code>
@@ -407,15 +409,15 @@ const pre = 'mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-
           </h3>
           <p class="mt-2">
             Serving a stored page skips PHP entirely, so this is the biggest single lever. With the
-            optimizer worker set up as in{' '}
+            worker proxy set up as in{' '}
             <a href="#what-to-install" class={link}>
               What to install
             </a>
             , the plugin adds <code class={code}>Cache-Control: public, max-age</code> to anonymous
             pages. Logged-in, cart, session and non-GET responses are sent{' '}
-            <code class={code}>no-store</code> (WordPress core already does this for logged-in
-            users; the plugin adds the rest) and are not stored. With the native module, put nginx{' '}
-            <code class={code}>proxy_cache</code>, Varnish or a CDN in front and set{' '}
+            <code class={code}>no-store</code> (WordPress 6.3 and later already does this for
+            logged-in users; the plugin covers the rest) and are not stored. With the native module,
+            put nginx <code class={code}>proxy_cache</code>, Varnish or a CDN in front and set{' '}
             <code class={code}>ModifyCachingHeaders off</code> so the plugin&rsquo;s headers reach
             that cache. The
             <a href="/blog/wordpress-server-side-page-cache-plugin/" class={link}>
@@ -538,15 +540,14 @@ const pre = 'mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-
           <p class="mt-2">
             HTTP/2 or HTTP/3, TLS session resumption and Brotli or gzip are web server
             configuration. A CDN shortens the distance to far-away visitors, and it works with the
-            server cache rather than replacing it. A CDN in front of mod_pagespeed must forward and
-            vary on the same request headers the proxy varies on for images:{' '}
+            server cache rather than replacing it. The proxy varies images on{' '}
             <code class={code}>Accept</code>, <code class={code}>Save-Data</code>,{' '}
-            <code class={code}>User-Agent</code> and <code class={code}>Sec-CH-DPR</code>, so each
-            browser gets the format and size it supports. The{' '}
+            <code class={code}>User-Agent</code> and <code class={code}>Sec-CH-DPR</code>, so a CDN
+            in front has to keep those variants apart; the{' '}
             <a href="/docs/cdn-integration/" class={link}>
-              CDN integration
+              CDN integration guide
             </a>{' '}
-            guide has the per-CDN cache-key settings.
+            has the cache-key settings per CDN.
           </p>
         </li>
       </ol>
@@ -714,8 +715,8 @@ const pre = 'mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-
       </h2>
       <p class="mt-4 text-text-body">
         mod_pagespeed works at the web server, below WordPress. That covers the bytes a page sends
-        and, with the optimizer worker&rsquo;s reverse proxy (the pagespeed-nginx image), the page
-        cache in front of PHP. It does not change what PHP does when it runs.
+        and, with the worker proxy, the page cache in front of PHP. It does not change what PHP does
+        when it runs.
       </p>
       <div class="mt-6 overflow-x-auto" tabindex="0" role="region" aria-labelledby="wp-fix-caption">
         <table class="w-full border-collapse text-sm">

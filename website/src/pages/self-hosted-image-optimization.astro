@@ -251,7 +251,7 @@ const faqJsonLd = {
 
 <BaseLayout
   title="Self-hosted image optimization: no CDN egress bill"
-  description="How to optimize images for websites: resize, WebP and AVIF, perceptual quality, dimensions and lazy-loading on your own server, with no per-transform fee."
+  description="How to optimize images for websites: resize, convert to WebP and AVIF, set dimensions and lazy-load, on your own server with no per-transform fee."
   jsonLd={[articleJsonLd, softwareJsonLd, faqJsonLd, howToJsonLd]}
   breadcrumbLeafName="Self-hosted image optimization"
 >
@@ -647,7 +647,7 @@ dotnet add package ${PKG_ASPNETCORE}`}</code></pre>
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-8">
         <h2 class="h2-section text-text-body">Run it on your own images</h2>
         <p class="mt-3 text-text-body">
-          Download mod_pagespeed and point it at your origin; it starts optimizing on the first
+          Download mod_pagespeed and point it at your origin; it starts optimizing from the first
           requests.
           {FREE_TO_RUN_LINE}
         </p>
