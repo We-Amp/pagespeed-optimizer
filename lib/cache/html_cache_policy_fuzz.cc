@@ -289,9 +289,6 @@ std::vector<std::string_view> Views(const std::vector<std::string>& v) {
   return std::vector<std::string_view>(v.begin(), v.end());
 }
 
-// The cookie fact a caller derives: a blocking Cookie line, or the harness's
-// own `:cookie` switch.  Checks the classification's own invariants on the
-// way.
 }  // namespace
 
 std::optional<bool> SessionOrMalformedByClassifier(
@@ -325,6 +322,9 @@ std::optional<bool> SessionOrMalformedByClassifier(
 
 namespace {
 
+// The cookie fact a caller derives: a blocking Cookie line, or the harness's
+// own `:cookie` switch.  Checks the classification's own invariants on the
+// way.
 bool BlockingCookie(const ParsedBlob& parsed) {
   if (parsed.cookie_lines.empty()) return parsed.cookie;
   const std::vector<std::string_view> lines = Views(parsed.cookie_lines);

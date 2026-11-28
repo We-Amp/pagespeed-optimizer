@@ -233,7 +233,7 @@ const StringSet kWrittenBy115 = {"front", "module_v1", "module_v2_no_stamp",
 const StringSet kGuardReasons115 = {"none", "request_header", "path"};
 const StringSet kCookieClasses115 = {"none", "ignorable_only", "blocking"};
 const StringSet kCredentialed115 = {"anonymous-only", "explicit-public"};
-const StringSet kListVersions115 = {"current", "next"};
+const StringSet kListVersions115 = {"current", "next", "previous"};
 // The calls only the 1.15 surface answers.
 const StringSet kCalls115 = {"store_write",  "guard", "cookies",
                              "ignore_guard", "stamp", "invalidate",

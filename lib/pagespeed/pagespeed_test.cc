@@ -6731,9 +6731,10 @@ bool StampOf(const nlohmann::json& setting, uint64_t* out, RowRun* run) {
   const std::vector<std::string> additions =
       StringList(setting.at("additions"));
   const std::vector<const char*> ptrs = Pointers(additions);
-  const uint32_t list_version = version == "next"
-                                    ? PS_HTML_COOKIE_LIST_VERSION + 1
-                                    : PS_HTML_COOKIE_LIST_VERSION;
+  const uint32_t list_version =
+      version == "next"       ? PS_HTML_COOKIE_LIST_VERSION + 1
+      : version == "previous" ? PS_HTML_COOKIE_LIST_VERSION - 1
+                              : PS_HTML_COOKIE_LIST_VERSION;
   if (ps_html_policy_stamp(credentialed == "explicit-public"
                                ? PS_HTML_CREDENTIALED_EXPLICIT_PUBLIC
                                : PS_HTML_CREDENTIALED_ANONYMOUS_ONLY,

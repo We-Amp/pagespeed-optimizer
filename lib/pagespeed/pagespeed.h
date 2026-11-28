@@ -2254,8 +2254,9 @@ PS_EXPORT int ps_html_ignore_cookie_guard(const char* addition,
 #define PS_HTML_CREDENTIALED_EXPLICIT_PUBLIC 1
 
 /* The stamp of a credentialed policy: a non-zero 64-bit value of
- * `credentialed` (PS_HTML_CREDENTIALED_*), the built-in list switch and
- * version (pass PS_HTML_COOKIE_LIST_VERSION) and the additions as a set
+ * `credentialed` (PS_HTML_CREDENTIALED_*), the built-in list switch, the
+ * cookie rule's version (pass PS_HTML_COOKIE_LIST_VERSION) and the additions
+ * as a set
  * (order and repeats do not change it). Compute it once per configuration,
  * write it with every page (PS_SIDECAR_WRITE_POLICY_BLOCK) and send it with
  * every serve request; an entry stored under another stamp is not served.

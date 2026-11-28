@@ -165,7 +165,8 @@
     "",
     "(1.15) call stamp: ps_html_policy_stamp for two settings a and b, each",
     "{credentialed anonymous-only | explicit-public, ignore_builtin, list_version",
-    "current | next (the built-in list's version plus one), additions}. expect:",
+    "current | next | previous (the cookie rule's version, plus or minus one),",
+    "additions}. expect:",
     "equal (the two stamps), nonzero (both), a_value (stamp a as 16 lowercase hex",
     "digits, which pins the stamp a library at this list version computes).",
     "",
@@ -11290,9 +11291,36 @@
       }
     },
     {
+      "id": "stamp-caller-previous-cookie-list-version",
+      "runners": ["policy"],
+      "why": "policy stamp: a caller built with list version 1 gets a stamp of its own, not the version 1 one",
+      "policy": {
+        "call": "stamp",
+        "input": {
+          "a": {
+            "credentialed": "anonymous-only",
+            "ignore_builtin": true,
+            "list_version": "previous",
+            "additions": ["sid"]
+          },
+          "b": {
+            "credentialed": "anonymous-only",
+            "ignore_builtin": true,
+            "list_version": "current",
+            "additions": ["sid"]
+          }
+        },
+        "expect": {
+          "equal": false,
+          "nonzero": true,
+          "a_value": "6cecd9dedea0bca1"
+        }
+      }
+    },
+    {
       "id": "entry-cookie-list-version-1-does-not-serve",
       "runners": ["policy"],
-      "why": "entry: a page stamped under cookie list version 1 does not serve",
+      "why": "entry: 466b9922e8416bf5, the list version 1 stamp of anonymous-only, built-in on, additions [sid], does not serve",
       "policy": {
         "call": "serve",
         "input": {

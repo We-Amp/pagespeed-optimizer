@@ -175,13 +175,13 @@ HtmlCookieVerdict ClassifyHtmlCookies(
     std::span<const std::string_view> additions);
 
 // Does any Cookie line hold a session cookie (a name that matches a SESSION
-// PATTERN above, read as ClassifyHtmlCookies reads it) or a pair ClassifyHtmlCookies would
-// call malformed, or is any line without a pair?  The same parse and the
-// same session test as ClassifyHtmlCookies, without the ignore lists: a
-// well-formed cookie that is not a session cookie, analytics or not, does
-// not count.  One pass over the bytes, so the cost is linear in the header
-// size.  False for no lines.  For a front end that refuses the stored page
-// to a signed-in visitor whatever its sharing mark.
+// PATTERN above, read as ClassifyHtmlCookies reads it) or a pair
+// ClassifyHtmlCookies would call malformed, or is any line without a pair?
+// The same parse and the same session test as ClassifyHtmlCookies, without
+// the ignore lists: a well-formed cookie that is not a session cookie,
+// analytics or not, does not count.  One pass over the bytes, so the cost is
+// linear in the header size.  False for no lines.  For a front end that
+// refuses the stored page to a signed-in visitor whatever its sharing mark.
 bool HtmlCookiesCarrySessionOrMalformed(
     std::span<const std::string_view> cookie_lines);
 
@@ -224,8 +224,9 @@ enum class HtmlCredentialedPolicy : uint8_t {
 };
 
 // A non-zero 64-bit stamp of the credentialed policy: the policy value, the
-// built-in list switch and version, and the additions as a set (order and
-// repeats do not matter).  Equal inputs give equal stamps on every build.
+// built-in list switch, the cookie rule's version (kHtmlCookieListVersion),
+// and the additions as a set (order and repeats do not matter).  Equal
+// inputs give equal stamps on every build.
 uint64_t HtmlPolicyStamp(HtmlCredentialedPolicy credentialed,
                          bool ignore_builtin, uint32_t list_version,
                          std::span<const std::string_view> additions);
