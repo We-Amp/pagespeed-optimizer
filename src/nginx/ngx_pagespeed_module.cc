@@ -1337,6 +1337,11 @@ typedef struct {
   // The stored lines include a Vary / an X-Content-Type-Options line.
   unsigned sidecar_carried_vary : 1;
   unsigned sidecar_carried_nosniff : 1;
+  // The session-cookie verdict (cookie_cache_gate.h, THE SESSION RULE),
+  // computed once per request and reused by the handler and the header
+  // filter: `session_cookie` is valid once `session_cookie_known` is set.
+  unsigned session_cookie_known : 1;
+  unsigned session_cookie : 1;
 } ngx_http_pagespeed_ctx_t;
 
 // One snapshotted origin header line (see ctx->origin_headers).
@@ -2969,9 +2974,9 @@ static bool ngx_http_pagespeed_request_has_cookie(ngx_http_request_t* r) {
 // Does this request carry a session cookie (cookie_cache_gate.h, THE SESSION
 // RULE)?  Hands every Cookie line's value, and whether a Cookie2 line was
 // sent, to the pure gate, which reads them with the HTML cache policy's
-// classifier.  Called only for a request that carries a cookie.
-static bool ngx_http_pagespeed_request_has_session_cookie(
-    ngx_http_request_t* r) {
+// session test in one linear pass.  Use the memoizing
+// ngx_http_pagespeed_session_cookie() below instead.
+static bool ngx_http_pagespeed_scan_session_cookie(ngx_http_request_t* r) {
   std::vector<std::string_view> lines;
   bool has_cookie2 = false;
   ngx_list_part_t* part = &r->headers_in.headers.part;
@@ -2995,6 +3000,22 @@ static bool ngx_http_pagespeed_request_has_session_cookie(
     }
   }
   return pagespeed::RequestCarriesSessionCookie(lines, has_cookie2);
+}
+
+// The session-cookie verdict, computed at most once per request and kept in
+// `ctx` (nullptr: computed without keeping it).  Call it only where the rule
+// applies (a page-class response or entry), so other requests pay nothing.
+static bool ngx_http_pagespeed_session_cookie(ngx_http_request_t* r,
+                                              ngx_http_pagespeed_ctx_t* ctx) {
+  if (ctx != nullptr && ctx->session_cookie_known) {
+    return ctx->session_cookie;
+  }
+  const bool session = ngx_http_pagespeed_scan_session_cookie(r);
+  if (ctx != nullptr) {
+    ctx->session_cookie = session ? 1 : 0;
+    ctx->session_cookie_known = 1;
+  }
+  return session;
 }
 
 // Derive the origin's Cache-Control state from the response's header lines.
@@ -5015,10 +5036,15 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
         }
       }
       const ngx_str_t& ct = r->headers_out.content_type;
+      const std::string_view ct_view(reinterpret_cast<const char*>(ct.data),
+                                     ct.len);
+      const bool session_cookie =
+          pagespeed::CookieShareClassForContentType(ct_view) ==
+              pagespeed::CookieShareClass::kPage &&
+          ngx_http_pagespeed_session_cookie(r, ctx);
       if (!pagespeed::CookieCacheGateAllowsStore(
-              true, ngx_http_pagespeed_request_has_session_cookie(r),
-              std::string_view(reinterpret_cast<const char*>(ct.data), ct.len),
-              cookie_cc_flags, cookie_max_age, parsed_cc.s_maxage)) {
+              true, session_cookie, ct_view, cookie_cc_flags, cookie_max_age,
+              parsed_cc.s_maxage)) {
         ctx->uncacheable = 1;
       }
     }
@@ -6177,8 +6203,6 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
   // recorded page decides for it (none recorded: fail closed).  The extra
   // read happens only for a cookie-bearing request that selected the copy.
   const bool request_has_cookie = ngx_http_pagespeed_request_has_cookie(r);
-  const bool request_has_session_cookie =
-      request_has_cookie && ngx_http_pagespeed_request_has_session_cookie(r);
   bool cookie_cache_bypass = false;
   if (read_result.has_value() && read_result->is_valid() &&
       request_has_cookie) {
@@ -6187,14 +6211,17 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
         static_cast<uint32_t>(SentinelId::kAgentMarkdown);
     if (selected_markdown) {
       cookie_cache_bypass = !ngx_http_pagespeed_recorded_page_shared(
-          *cache, cache_key, request_has_session_cookie);
+          *cache, cache_key, ngx_http_pagespeed_session_cookie(r, ctx));
     } else {
-      cookie_cache_bypass = !pagespeed::CookieCacheGateAllowsServe(
-          true, request_has_session_cookie,
+      const pagespeed::CookieShareClass entry_class =
           pagespeed::StoredEntryCookieClass(
               read_result->metadata.origin_content_type,
-              read_result->metadata.content_type),
-          read_result->metadata.origin_cc_flags,
+              read_result->metadata.content_type);
+      cookie_cache_bypass = !pagespeed::CookieCacheGateAllowsServe(
+          true,
+          entry_class == pagespeed::CookieShareClass::kPage &&
+              ngx_http_pagespeed_session_cookie(r, ctx),
+          entry_class, read_result->metadata.origin_cc_flags,
           read_result->metadata.origin_s_maxage);
     }
     if (cookie_cache_bypass) {
@@ -7206,8 +7233,8 @@ cache_miss:
   if (pagespeed::AuthzCacheGateAllows(request_has_authorization,
                                       /*no stored CC signal*/ 0) &&
       (!request_has_cookie ||
-       ngx_http_pagespeed_recorded_page_shared(*cache, cache_key,
-                                               request_has_session_cookie))) {
+       ngx_http_pagespeed_recorded_page_shared(
+           *cache, cache_key, ngx_http_pagespeed_session_cookie(r, ctx)))) {
     // Key on the content type, not only the extension: a clean URL such as
     // "/about" has no extension, but its stored hint set (written for HTML
     // only) is still wanted when the client asks for HTML.

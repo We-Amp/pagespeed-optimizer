@@ -64,7 +64,7 @@ page /smaxage-dup "max-age=600, s-maxage=600, s-maxage=600" \
   "<html><body>stored smaxage-dup</body></html>"
 
 # Early Hints sets: one for a URL with no stored page (every request is a
-# miss), one for a stored page without a sharing mark.
+# miss), one for a stored page without a sharing mark, one for a public page.
 hints() {  # hints URL
   "$SEED" "${SITE[@]}" --cache "$vol" --url "$1" --host localhost --scheme http \
     --mask 0x1C --content "/hint.css"
@@ -72,6 +72,11 @@ hints() {  # hints URL
 hints /hints-nopage
 page /hints-unmarked "max-age=600" "<html><body>stored hints</body></html>"
 hints /hints-unmarked
+# A public page with a hint set: a session-cookie request misses it and must
+# not get the hints either.
+page /hints-public "public, max-age=600" \
+  "<html><body>stored hints public</body></html>"
+hints /hints-public
 
 # The /llms.txt index (0x8C).
 "$SEED" "${SITE[@]}" --cache "$vol" --url /llms.txt --host localhost --scheme http \

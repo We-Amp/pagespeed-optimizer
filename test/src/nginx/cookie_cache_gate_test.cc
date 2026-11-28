@@ -168,13 +168,14 @@ TEST(CookieCacheGateTest, MalformedCookieIsTreatedAsSession) {
   EXPECT_TRUE(Session({"_ga=GA1.2.3.4", "theme"}));
 }
 
-TEST(CookieCacheGateTest, NameThatLooksLikeAPatternIsNotIgnored) {
-  // `*` is a token character, so these parse; a name an exact ignore entry
-  // cannot express is not let through.
-  EXPECT_TRUE(Session({"a*b=1"}));
-  EXPECT_TRUE(Session({"ab*=1"}));
-  // `wor*` would cover wordpress_*: refused as an ignore entry, so blocking.
-  EXPECT_TRUE(Session({"wor*=1"}));
+TEST(CookieCacheGateTest, NamesWithAStarAreNotSessionCookies) {
+  // `*` is a token character, so these parse, and none is a session name.
+  EXPECT_FALSE(Session({"a*b=1"}));
+  EXPECT_FALSE(Session({"ab*=1"}));
+  EXPECT_FALSE(Session({"abc*=1"}));
+  EXPECT_FALSE(Session({"wor*=1"}));
+  // A star name next to a session cookie does not hide it.
+  EXPECT_TRUE(Session({"wor*=1; wordpress_logged_in_x=1"}));
 }
 
 TEST(CookieCacheGateTest, Cookie2AloneIsTreatedAsSession) {

@@ -21,7 +21,7 @@ Headers inspected before recording to cache:
 | Request carries `Authorization` + response CC lacks `public`/`must-revalidate`/`s-maxage` | NOT cached, no worker notification (RFC 9111 §3.5) |
 | `Cache-Control: no-transform` | Cached but NO worker notification |
 | `Set-Cookie` | NOT cached (implicitly private) |
-| Request carries a session cookie (`wordpress_*`, `woocommerce_*`, `PHPSESSID`, ... per `ClassifyHtmlCookies`), a malformed cookie pair, or `Cookie2` | Page NOT cached and stored page NOT served (origin fetch); static assets keep the cookie rule (`cookie_cache_gate.h`) |
+| Request carries a session cookie (`wordpress_*`, `woocommerce_*`, `PHPSESSID`, ... per `HtmlCookiesCarrySessionOrMalformed`), a malformed cookie pair, or `Cookie2` | Page NOT cached and stored page NOT served (origin fetch); static assets keep the cookie rule (`cookie_cache_gate.h`) |
 | `Vary: *` or any Vary token other than `Accept-Encoding` (incl. `User-Agent`, `Accept`, `Save-Data`, `Origin`) | NOT cached: one original per URL, so it would reach clients that sent another value |
 | `Vary: Accept-Encoding` | Allowed (identity stored, coding chosen per request) |
 | HEAD requests | NOT cached |
@@ -106,7 +106,7 @@ closed); `/llms.txt` is never served to a cookie-bearing request. The 304
 restamp declines to extend an entry once the rule is no longer met.
 **Session cookies** (`RequestCarriesSessionCookie`): a request whose Cookie
 lines hold a session-pattern cookie (the HTML cache policy's list, read
-through `ClassifyHtmlCookies` in `lib/cache/html_request_policy.h`:
+through `HtmlCookiesCarrySessionOrMalformed` in `lib/cache/html_request_policy.h`, the classifier's parse and session test in one linear pass, computed once per request and kept in `ctx`:
 `wordpress_*`, `woocommerce_*`, `wp_woocommerce_session_*`, `PHPSESSID`,
 `JSESSIONID`, `*_session`, ...), a pair that does not parse, or any `Cookie2`
 line never records a page and is never served a stored page, the Markdown copy

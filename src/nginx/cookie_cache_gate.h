@@ -35,8 +35,9 @@
 // Laravel or Express session is the sign of a signed-in visitor, and the
 // page the origin renders for them (admin bar, cart, nonces) is not the
 // stored anonymous one.  Which names are session cookies is the HTML cache
-// policy's list, read through its classifier (lib/cache/html_request_policy.h,
-// ClassifyHtmlCookies), so the port and the policy cannot drift.  A stored
+// policy's list, read through HtmlCookiesCarrySessionOrMalformed
+// (lib/cache/html_request_policy.h), which shares ClassifyHtmlCookies' parse
+// and session test, so the port and the policy cannot drift.  A stored
 // static asset is served as before.
 //
 // Independent of the Authorization gate (authz_cache_gate.h): a request
@@ -57,8 +58,8 @@ CookieShareClass StoredEntryCookieClass(std::string_view origin_content_type,
                                         ContentType stored_type);
 
 // Does the request carry a session cookie?  `cookie_lines` is the value of
-// every Cookie line; `has_cookie2` says a Cookie2 line was present.  True
-// (fail closed) when:
+// every Cookie line; `has_cookie2` says a Cookie2 line was present.  Linear
+// in the header size.  True (fail closed) when:
 //   - a cookie's name matches one of the policy's session patterns
 //     (wordpress_*, woocommerce_*, wp_woocommerce_session_*, PHPSESSID, ...);
 //   - a pair does not parse, or a line holds no pair (the classifier's

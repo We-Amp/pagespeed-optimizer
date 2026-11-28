@@ -1,1 +1,1 @@
-Fixed: on the worker setup, visitors with a WordPress or WooCommerce session cookie could be served the cached anonymous version of a page. They now get the page from the origin.
+Fixed: a visitor with a session cookie from WordPress, WooCommerce or a common web framework could be served the cached anonymous version of a page when your origin marked that page `public` or gave it an `s-maxage`. Such visitors now get the page from the origin, and their pages are not cached.
