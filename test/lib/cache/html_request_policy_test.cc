@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -144,6 +145,69 @@ TEST(HtmlRequestPolicyTest, ARefusedAdditionIsIgnored) {
   const std::string_view prefix[] = {"abtest_*"};
   EXPECT_EQ(ClassifyHtmlCookies(upper, true, prefix).cookie_class,
             HtmlCookieClass::kBlocking);
+}
+
+bool SessionOrMalformed(std::vector<std::string_view> lines) {
+  return HtmlCookiesCarrySessionOrMalformed(lines);
+}
+
+TEST(HtmlRequestPolicyTest, SessionOrMalformedFindsSessionNames) {
+  EXPECT_FALSE(SessionOrMalformed({}));
+  EXPECT_TRUE(SessionOrMalformed({"wordpress_logged_in_abc=x"}));
+  EXPECT_TRUE(SessionOrMalformed({"WOOCOMMERCE_cart_hash=1"}));
+  EXPECT_TRUE(SessionOrMalformed({"_ga=GA1.2.3.4; theme=dark; PHPSESSID=a"}));
+  EXPECT_TRUE(SessionOrMalformed({"theme=dark", "my_session=1"}));
+  EXPECT_FALSE(SessionOrMalformed({"_ga=GA1.2.3.4; theme=dark; visitor=bob"}));
+  EXPECT_FALSE(SessionOrMalformed({"abc*=1; a*b=2; wor*=3"}));
+  EXPECT_FALSE(SessionOrMalformed({"_ga=1;; theme=\"dark\";"}));
+}
+
+TEST(HtmlRequestPolicyTest, SessionOrMalformedFailsClosedOnMalformed) {
+  for (const char* line : {"", ";", "theme", "=dark", "theme=a,b", "theme=a b",
+                           "theme=\"a", "the(me=dark"}) {
+    EXPECT_TRUE(SessionOrMalformed({line})) << '"' << line << '"';
+  }
+}
+
+TEST(HtmlRequestPolicyTest, SessionOrMalformedAgreesWithTheClassifier) {
+  // With the built-in list, a request ClassifyHtmlCookies calls
+  // ignorable-only carries no session cookie and nothing malformed; a
+  // malformed verdict is always reported.
+  for (const char* line : {"_ga=1; _gid=2", "_fbp=x", "_ga=1; PHPSESSID=2",
+                           "_ga=1; theme", "_ga=1;;", "x=1, y=2"}) {
+    const std::vector<std::string_view> lines = {line};
+    const HtmlCookieVerdict v = ClassifyHtmlCookies(lines, true, {});
+    if (v.cookie_class == HtmlCookieClass::kIgnorableOnly) {
+      EXPECT_FALSE(HtmlCookiesCarrySessionOrMalformed(lines)) << line;
+    }
+    if (v.malformed) {
+      EXPECT_TRUE(HtmlCookiesCarrySessionOrMalformed(lines)) << line;
+    }
+  }
+}
+
+TEST(HtmlRequestPolicyTest, SessionOrMalformedIsLinear) {
+  // 10,000 repeated short pairs, the cheapest header to send in bulk, and
+  // 10,000 distinct names, scanned ten times.  Linear work takes a few
+  // milliseconds; work quadratic in the pairs takes seconds.  The bound is
+  // loose enough for sanitizer builds.
+  std::string repeated;
+  std::string distinct;
+  for (int i = 0; i < 10000; ++i) {
+    repeated += "a=;";
+    distinct += "c" + std::to_string(i) + "=1; ";
+  }
+  const std::vector<std::string_view> lines = {repeated, distinct};
+  const auto start = std::chrono::steady_clock::now();
+  for (int i = 0; i < 10; ++i) {
+    EXPECT_FALSE(HtmlCookiesCarrySessionOrMalformed(lines));
+  }
+  const auto elapsed = std::chrono::steady_clock::now() - start;
+  EXPECT_LT(elapsed, std::chrono::seconds(2));
+  // The session cookie behind them is still found.
+  const std::string tail = distinct + "wordpress_logged_in_x=1";
+  const std::vector<std::string_view> with_session = {repeated, tail};
+  EXPECT_TRUE(HtmlCookiesCarrySessionOrMalformed(with_session));
 }
 
 TEST(HtmlRequestPolicyTest, StampIsStableAndNeverZero) {

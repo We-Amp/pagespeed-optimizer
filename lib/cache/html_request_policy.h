@@ -24,6 +24,9 @@ namespace pagespeed {
 //                             store and the serve side alike;
 //   ClassifyHtmlCookies       the Cookie lines sorted into none,
 //                             ignorable-only or blocking;
+//   HtmlCookiesCarrySessionOrMalformed
+//                             whether the Cookie lines hold a session
+//                             cookie or a pair that does not parse;
 //   HtmlIgnoreCookieGuard     the config-load check on an operator's
 //                             addition to the ignore list;
 //   HtmlPolicyStamp           the stamp of the credentialed policy in force;
@@ -161,6 +164,17 @@ struct HtmlCookieVerdict {
 HtmlCookieVerdict ClassifyHtmlCookies(
     std::span<const std::string_view> cookie_lines, bool ignore_builtin,
     std::span<const std::string_view> additions);
+
+// Does any Cookie line hold a session cookie (a name that matches a SESSION
+// PATTERN above, case-insensitively) or a pair ClassifyHtmlCookies would
+// call malformed, or is any line without a pair?  The same parse and the
+// same session test as ClassifyHtmlCookies, without the ignore lists: a
+// well-formed cookie that is not a session cookie, analytics or not, does
+// not count.  One pass over the bytes, so the cost is linear in the header
+// size.  False for no lines.  For a front end that refuses the stored page
+// to a signed-in visitor whatever its sharing mark.
+bool HtmlCookiesCarrySessionOrMalformed(
+    std::span<const std::string_view> cookie_lines);
 
 struct HtmlIgnoreCookieGuardVerdict {
   bool accepted = false;

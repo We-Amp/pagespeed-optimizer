@@ -252,6 +252,34 @@ bool IsCookieOctet(char c) {
          (u >= 0x3C && u <= 0x5B) || (u >= 0x5D && u <= 0x7E);
 }
 
+// One `;`-separated member of a Cookie line, already trimmed and non-empty:
+// split into name and value, the value's surrounding quotes removed.  False
+// for a pair that does not parse: no `=`, an empty or non-token name, or a
+// value outside the RFC 6265 cookie-octets (section 4.1.1).  A value is
+// quoted as a whole or not at all, and holds cookie-octets only (no space,
+// comma, backslash, quote, control byte or byte above 0x7E): origin parsers
+// split a value outside that grammar differently, some on a comma or a
+// space, so it can hide a second cookie.
+bool ParseCookieMember(std::string_view member, std::string_view* name,
+                       std::string_view* value) {
+  const size_t eq = member.find('=');
+  if (eq == std::string_view::npos) return false;
+  *name = TrimOws(member.substr(0, eq));
+  *value = TrimOws(member.substr(eq + 1));
+  if (name->empty()) return false;
+  for (char c : *name) {
+    if (!IsTokenChar(c)) return false;
+  }
+  if (!value->empty() && value->front() == '"') {
+    if (value->size() < 2 || value->back() != '"') return false;
+    *value = value->substr(1, value->size() - 2);
+  }
+  for (char c : *value) {
+    if (!IsCookieOctet(c)) return false;
+  }
+  return true;
+}
+
 }  // namespace
 
 HtmlGuardVerdict HtmlRequestGuard(std::string_view raw_path,
@@ -369,27 +397,10 @@ HtmlCookieVerdict ClassifyHtmlCookies(
       const std::string_view member = TrimOws(rest.substr(0, semi));
       if (!member.empty()) {
         ++pairs;
-        const size_t eq = member.find('=');
-        if (eq == std::string_view::npos) return block(li, line, {}, true);
-        const std::string_view name = TrimOws(member.substr(0, eq));
-        std::string_view value = TrimOws(member.substr(eq + 1));
-        if (name.empty()) return block(li, line, {}, true);
-        for (char c : name) {
-          if (!IsTokenChar(c)) return block(li, line, {}, true);
-        }
-        // RFC 6265 section 4.1.1: a value is quoted as a whole or not at
-        // all, and holds cookie-octets only (no space, comma, backslash,
-        // quote, control byte or byte above 0x7E). Origin parsers split a
-        // value outside that grammar differently, some on a comma or a
-        // space, so it can hide a second cookie.
-        if (!value.empty() && value.front() == '"') {
-          if (value.size() < 2 || value.back() != '"') {
-            return block(li, line, {}, true);
-          }
-          value = value.substr(1, value.size() - 2);
-        }
-        for (char c : value) {
-          if (!IsCookieOctet(c)) return block(li, line, {}, true);
+        std::string_view name;
+        std::string_view value;
+        if (!ParseCookieMember(member, &name, &value)) {
+          return block(li, line, {}, true);
         }
         bool ignorable = false;
         if (!IsSessionName(name)) {
@@ -414,6 +425,29 @@ HtmlCookieVerdict ClassifyHtmlCookies(
     if (pairs == 0) return block(li, line, {}, true);
   }
   return v;
+}
+
+bool HtmlCookiesCarrySessionOrMalformed(
+    std::span<const std::string_view> cookie_lines) {
+  for (std::string_view line : cookie_lines) {
+    size_t pairs = 0;
+    std::string_view rest = line;
+    while (true) {
+      const size_t semi = rest.find(';');
+      const std::string_view member = TrimOws(rest.substr(0, semi));
+      if (!member.empty()) {
+        ++pairs;
+        std::string_view name;
+        std::string_view value;
+        if (!ParseCookieMember(member, &name, &value)) return true;
+        if (IsSessionName(name)) return true;
+      }
+      if (semi == std::string_view::npos) break;
+      rest = rest.substr(semi + 1);
+    }
+    if (pairs == 0) return true;
+  }
+  return false;
 }
 
 uint64_t HtmlPolicyStamp(HtmlCredentialedPolicy credentialed,
