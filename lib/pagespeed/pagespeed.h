@@ -2192,12 +2192,15 @@ typedef struct {
  * _hjRecordingEnabled, _hjRecordingLastActivity, _hjUserAttributesHash,
  * _hjClosedSurveyInvites, _hjDonePolls, _clck, _clsk, _pk_id.*, _pk_ses.*,
  * _pk_ref.*, _uetsid, _uetvid, _uetmsclkid (exact names, and the prefixes
- * the vendors document). Session names, matched in any case and never ignorable:
- * PHPSESSID, JSESSIONID, ASP.NET_SessionId, .ASPXAUTH, .AspNetCore.*,
- * laravel_session, connect.sid, sessionid, csrftoken, XSRF-TOKEN, SESS*,
- * SSESS*, wordpress_*, wp-postpass_*, comment_author_*, woocommerce_*,
- * wp_woocommerce_session_*, *_session. Any other cookie is blocking, and so
- * is an empty or unparseable line.
+ * the vendors document). Session names, matched in any case with `.` and `_`
+ * read as the same character (PHP rewrites a `.` in a cookie name to `_`),
+ * and never ignorable: PHPSESSID, JSESSIONID, ASP.NET_SessionId, .ASPXAUTH,
+ * .AspNetCore.*, laravel_session, connect.sid, sessionid, csrftoken,
+ * XSRF-TOKEN, SESS*, SSESS*, wordpress_*, wp-postpass_*, comment_author_*,
+ * woocommerce_*, wp_woocommerce_session_*, *_session, and the exact names
+ * sid, auth, token and jwt (no prefix or suffix of them). Only the session
+ * test reads `.` as `_`; the ignore lists compare names as sent. Any other
+ * cookie is blocking, and so is an empty or unparseable line.
  *
  * `ignorable_values` receives the listed cookies' values (without
  * surrounding quotes), for the caller's check that none of them is echoed
@@ -2224,8 +2227,9 @@ PS_EXPORT int ps_html_classify_cookies(const char* const* lines,
  * accepted, 0 when it is refused, -1 for a NULL addition. Refused: empty; `*`
  * alone; a `*` other than one trailing one; fewer than 3 characters before
  * the `*`; a character outside an RFC 9110 token; a name that matches a
- * session name (any case); a prefix that would cover the fixed leading part
- * of one, or lies inside it. `*out_warning`, when not NULL, is 1 for an
+ * session name (any case, `.` read as `_`); a prefix that would cover the
+ * fixed leading part of one, or lies inside it (an exact session name is its
+ * own leading part, so `sidebar*` is refused and `sidebar` accepted). `*out_warning`, when not NULL, is 1 for an
  * accepted prefix: it may still match a session-shaped name, which
  * classification then blocks. A front end refuses the whole configuration on
  * a refused addition and names it. */

@@ -53,8 +53,8 @@
 // lifetime, each also on the HTML fallback, and a serve-side decision line
 // built from each verdict.  (6) HtmlRequestGuard over the path and the
 // request header lines (a refusal is the store verdict, as a caller composes
-// it), ClassifyHtmlCookies, HtmlIgnoreCookieGuard, HtmlPolicyStamp and
-// HtmlUnsafeMethodInvalidates.
+// it), ClassifyHtmlCookies, HtmlCookiesCarrySessionOrMalformed,
+// HtmlIgnoreCookieGuard, HtmlPolicyStamp and HtmlUnsafeMethodInvalidates.
 //
 // ORACLES.  Crash-free, with the sanitizer as the memory-safety backstop, and
 // these invariants, each of which aborts on violation:
@@ -292,6 +292,36 @@ std::vector<std::string_view> Views(const std::vector<std::string>& v) {
 // The cookie fact a caller derives: a blocking Cookie line, or the harness's
 // own `:cookie` switch.  Checks the classification's own invariants on the
 // way.
+}  // namespace
+
+std::optional<bool> SessionOrMalformedByClassifier(
+    std::span<const std::string_view> lines) {
+  if (lines.empty()) return false;
+  // Each round makes the first blocking name ignorable with an exact
+  // addition, so the classifier moves on to the next blocking cookie.  An
+  // addition the guard refuses is a session name (the name is a token, so
+  // nothing else refuses it), unless the name holds a `*`, which an addition
+  // cannot spell exactly.  A session name or a malformed pair blocks whatever
+  // the additions, so the walk ends on one exactly when the line holds one.
+  std::vector<std::string> names;
+  constexpr size_t kMaxRounds = 64;
+  for (size_t round = 0; round <= kMaxRounds; ++round) {
+    const std::vector<std::string_view> additions(names.begin(), names.end());
+    const HtmlCookieVerdict v =
+        ClassifyHtmlCookies(lines, /*ignore_builtin=*/false, additions);
+    if (v.cookie_class != HtmlCookieClass::kBlocking) return false;
+    if (v.malformed) return true;
+    const std::string_view name = lines[v.first_blocking.line].substr(
+        v.first_blocking.offset, v.first_blocking.length);
+    if (name.find('*') != std::string_view::npos) return std::nullopt;
+    if (!HtmlIgnoreCookieGuard(name).accepted) return true;
+    names.emplace_back(name);
+  }
+  return std::nullopt;
+}
+
+namespace {
+
 bool BlockingCookie(const ParsedBlob& parsed) {
   if (parsed.cookie_lines.empty()) return parsed.cookie;
   const std::vector<std::string_view> lines = Views(parsed.cookie_lines);
@@ -317,13 +347,27 @@ bool BlockingCookie(const ParsedBlob& parsed) {
   for (const HtmlCookieSpan& span : v.ignorable_values) {
     if (!inside(span)) Violation("an ignorable value span lies outside");
   }
+  // The session-or-malformed test agrees with the classifier: it finds what
+  // the classifier blocks on whatever the ignore lists say.
+  const bool session_or_malformed = HtmlCookiesCarrySessionOrMalformed(lines);
+  if (v.malformed && !session_or_malformed) {
+    Violation("a malformed Cookie line passed the session test");
+  }
+  if (session_or_malformed && v.cookie_class != HtmlCookieClass::kBlocking) {
+    Violation("a session or malformed Cookie line classified ignorable");
+  }
+  const std::optional<bool> by_classifier =
+      SessionOrMalformedByClassifier(lines);
+  if (by_classifier.has_value() && *by_classifier != session_or_malformed) {
+    Violation("the session test disagrees with the classifier");
+  }
   for (std::string_view a : additions) {
     const HtmlIgnoreCookieGuardVerdict g = HtmlIgnoreCookieGuard(a);
     if (!g.accepted) continue;
     // An accepted addition never makes a session name ignorable.
     for (std::string_view session :
          {"PHPSESSID", "JSESSIONID", "sessionid", "wordpress_logged_in_x",
-          "SESSabc", "my_session"}) {
+          "wordpress.logged_in_x", "SESSabc", "my_session", "SID", "jwt"}) {
       const std::string line = std::string(session) + "=v";
       const std::string_view line_view[] = {line};
       const std::string_view add[] = {a};
@@ -975,6 +1019,12 @@ std::vector<std::string> BuildSeeds() {
       Blob({":cookie-line: abtest_home=b; =x", ":ignore-cookie: abtest_*",
             ":ignore-cookie: sess*", kType, kAge}));
   seeds.push_back(Blob({":cookie-line: \"", ":cookie-line: ;;", kType, kAge}));
+  seeds.push_back(
+      Blob({":cookie-line: sidebar=1; tokenizer=2; wordpress.logged_in_x=a",
+            ":ignore-cookie: sidebar", ":ignore-cookie: tokenizer",
+            ":ignore-cookie: wordpress.logged_in*", kType, kAge}));
+  seeds.push_back(Blob({":cookie-line: _pk_id.1.abc=x; SID=1",
+                        ":ignore-cookie: sid", kType, kAge}));
   seeds.push_back(
       Blob({":req-accept: text/html", ":scope: agents", ":agent-class: 3",
             ":fresh-only: 1", ":cap: 60", kType, kAge}));

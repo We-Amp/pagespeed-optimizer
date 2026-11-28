@@ -374,6 +374,25 @@ built-in list carries `PS_HTML_COOKIE_LIST_VERSION`, which enters the policy
 stamp, so a change to it re-records every page once. Widening a list
 (refusing more) is a MINOR change; narrowing one is a contract change.
 
+The session names widened within PS_API 1.16, with no export added and no
+struct changed, so no version moved: `ps_html_classify_cookies` and
+`ps_html_ignore_cookie_guard` (and the library's own session test, which they
+share) also treat as session names the exact names `sid`, `auth`, `token` and
+`jwt` (any case; no prefix or suffix of them), and read `.` as `_` in the name
+and the pattern alike, because PHP rewrites a `.` in a cookie name to `_`
+(`wordpress.logged_in_x` is a WordPress login cookie). Only the session test
+reads `.` that way; the ignore lists still compare names as sent, so
+`_pk_id.*` matches as before. The change only refuses more: a request that
+carries such a cookie is blocking where it was ignorable-only, and an
+addition naming one (`sid`, `wordpress.logged_in*`), or a prefix that covers
+one (`sidebar*`, `token_*`), is refused where it was accepted. A configuration
+that holds such an addition and loaded under an earlier library is refused
+by a front end that refuses its whole configuration on a refused addition
+(as `ps_html_ignore_cookie_guard` describes), so such a front end stops
+loading that configuration when it loads this library. `PS_HTML_COOKIE_LIST_VERSION` is unchanged: it versions the
+built-in ignore list, which did not change, and a page stored before is not
+re-recorded.
+
 `PS_NOTIFY_FLAG_HTML_STORED` (0x8, PS_API 1.14) was added to the wire's flags byte
 without a version bump: a worker that predates it refuses the frames that
 carry it, and only those, which is why a front end sends it only to a worker

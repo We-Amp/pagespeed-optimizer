@@ -15073,6 +15073,262 @@
       }
     },
     {
+      "id": "session-name-dot-as-underscore",
+      "runners": ["policy"],
+      "why": "session names: a dot reads as an underscore (wordpress.logged_in_x)",
+      "policy": {
+        "call": "cookies",
+        "input": {
+          "cookie_lines": ["wordpress.logged_in_x=1"],
+          "ignore_builtin": true,
+          "additions": ["wordpress.logged_in_x"]
+        },
+        "expect": {
+          "class": "blocking",
+          "first_blocking": "wordpress.logged_in_x"
+        }
+      }
+    },
+    {
+      "id": "session-name-exact-sid",
+      "runners": ["policy"],
+      "why": "session names: the exact name sid, any case",
+      "policy": {
+        "call": "cookies",
+        "input": {
+          "cookie_lines": ["SID=abc123"],
+          "ignore_builtin": true,
+          "additions": ["SID"]
+        },
+        "expect": {
+          "class": "blocking",
+          "first_blocking": "SID"
+        }
+      }
+    },
+    {
+      "id": "session-name-exact-auth",
+      "runners": ["policy"],
+      "why": "session names: the exact name auth",
+      "policy": {
+        "call": "cookies",
+        "input": {
+          "cookie_lines": ["auth=abc123"],
+          "ignore_builtin": true,
+          "additions": ["auth"]
+        },
+        "expect": {
+          "class": "blocking",
+          "first_blocking": "auth"
+        }
+      }
+    },
+    {
+      "id": "session-name-exact-token",
+      "runners": ["policy"],
+      "why": "session names: the exact name token",
+      "policy": {
+        "call": "cookies",
+        "input": {
+          "cookie_lines": ["Token=abc123"],
+          "ignore_builtin": true,
+          "additions": ["Token"]
+        },
+        "expect": {
+          "class": "blocking",
+          "first_blocking": "Token"
+        }
+      }
+    },
+    {
+      "id": "session-name-exact-jwt",
+      "runners": ["policy"],
+      "why": "session names: the exact name jwt",
+      "policy": {
+        "call": "cookies",
+        "input": {
+          "cookie_lines": ["jwt=abc123"],
+          "ignore_builtin": true,
+          "additions": ["jwt"]
+        },
+        "expect": {
+          "class": "blocking",
+          "first_blocking": "jwt"
+        }
+      }
+    },
+    {
+      "id": "session-name-dot-fold-not-in-ignore-list",
+      "runners": ["policy"],
+      "why": "cookie list: _pk_id.1.abc still matches the prefix _pk_id.*",
+      "policy": {
+        "call": "cookies",
+        "input": {
+          "cookie_lines": ["_pk_id.1.abc=value1234"],
+          "ignore_builtin": true,
+          "additions": []
+        },
+        "expect": {
+          "class": "ignorable_only",
+          "ignorable_values": ["value1234"]
+        }
+      }
+    },
+    {
+      "id": "session-name-exact-not-prefix-sidebar",
+      "runners": ["policy"],
+      "why": "session names: sidebar is not the exact name sid",
+      "policy": {
+        "call": "cookies",
+        "input": {
+          "cookie_lines": ["sidebar=1"],
+          "ignore_builtin": true,
+          "additions": ["sidebar"]
+        },
+        "expect": {
+          "class": "ignorable_only",
+          "ignorable_values": ["1"]
+        }
+      }
+    },
+    {
+      "id": "session-name-exact-not-prefix-tokenizer",
+      "runners": ["policy"],
+      "why": "session names: tokenizer is not the exact name token",
+      "policy": {
+        "call": "cookies",
+        "input": {
+          "cookie_lines": ["tokenizer=1"],
+          "ignore_builtin": true,
+          "additions": ["tokenizer"]
+        },
+        "expect": {
+          "class": "ignorable_only",
+          "ignorable_values": ["1"]
+        }
+      }
+    },
+    {
+      "id": "ignore-guard-refuses-dotted-session-prefix",
+      "runners": ["policy"],
+      "why": "ignore list guard: a prefix that covers wordpress_ once a dot reads as an underscore",
+      "policy": {
+        "call": "ignore_guard",
+        "input": {
+          "addition": "wordpress.logged_in*"
+        },
+        "expect": {
+          "accepted": false,
+          "warning": false
+        }
+      }
+    },
+    {
+      "id": "ignore-guard-refuses-exact-sid",
+      "runners": ["policy"],
+      "why": "ignore list guard: the session name sid",
+      "policy": {
+        "call": "ignore_guard",
+        "input": {
+          "addition": "sid"
+        },
+        "expect": {
+          "accepted": false,
+          "warning": false
+        }
+      }
+    },
+    {
+      "id": "ignore-guard-refuses-exact-sid-upper",
+      "runners": ["policy"],
+      "why": "ignore list guard: the session name sid, any case",
+      "policy": {
+        "call": "ignore_guard",
+        "input": {
+          "addition": "SID"
+        },
+        "expect": {
+          "accepted": false,
+          "warning": false
+        }
+      }
+    },
+    {
+      "id": "ignore-guard-refuses-exact-auth",
+      "runners": ["policy"],
+      "why": "ignore list guard: the session name auth",
+      "policy": {
+        "call": "ignore_guard",
+        "input": {
+          "addition": "auth"
+        },
+        "expect": {
+          "accepted": false,
+          "warning": false
+        }
+      }
+    },
+    {
+      "id": "ignore-guard-refuses-exact-token",
+      "runners": ["policy"],
+      "why": "ignore list guard: the session name token",
+      "policy": {
+        "call": "ignore_guard",
+        "input": {
+          "addition": "token"
+        },
+        "expect": {
+          "accepted": false,
+          "warning": false
+        }
+      }
+    },
+    {
+      "id": "ignore-guard-refuses-exact-jwt",
+      "runners": ["policy"],
+      "why": "ignore list guard: the session name jwt",
+      "policy": {
+        "call": "ignore_guard",
+        "input": {
+          "addition": "jwt"
+        },
+        "expect": {
+          "accepted": false,
+          "warning": false
+        }
+      }
+    },
+    {
+      "id": "ignore-guard-accepts-sidebar",
+      "runners": ["policy"],
+      "why": "ignore list guard: sidebar is not a session name",
+      "policy": {
+        "call": "ignore_guard",
+        "input": {
+          "addition": "sidebar"
+        },
+        "expect": {
+          "accepted": true,
+          "warning": false
+        }
+      }
+    },
+    {
+      "id": "ignore-guard-accepts-tokenizer",
+      "runners": ["policy"],
+      "why": "ignore list guard: tokenizer is not a session name",
+      "policy": {
+        "call": "ignore_guard",
+        "input": {
+          "addition": "tokenizer"
+        },
+        "expect": {
+          "accepted": true,
+          "warning": false
+        }
+      }
+    },
+    {
       "id": "m2-stamp-same-inputs",
       "runners": ["policy"],
       "why": "policy stamp: the same inputs give the same stamp",

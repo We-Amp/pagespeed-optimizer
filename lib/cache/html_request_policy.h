@@ -151,11 +151,16 @@ struct HtmlCookieVerdict {
 //   _uetmsclkid
 // (exact names, and the prefixes the vendors document).
 // SESSION PATTERNS are tested first and are never ignorable, whatever the
-// additions (compared case-insensitively):
+// additions (compared case-insensitively, with `.` and `_` read as the same
+// character in the name and the pattern, because PHP rewrites a `.` in a
+// cookie name to `_`):
 //   PHPSESSID JSESSIONID ASP.NET_SessionId .ASPXAUTH .AspNetCore.*
 //   laravel_session connect.sid sessionid csrftoken XSRF-TOKEN SESS* SSESS*
 //   wordpress_* wp-postpass_* comment_author_* woocommerce_*
 //   wp_woocommerce_session_* *_session
+// and the exact names sid auth token jwt (no prefix or suffix of them).
+// Only the session test reads `.` as `_`: the ignore lists compare names as
+// sent.
 // An addition that HtmlIgnoreCookieGuard refuses is ignored.  Pairs are split
 // on `;`, with optional whitespace around names and values (a value is then
 // RFC 6265 cookie-octets, optionally quoted as a whole); empty members are
@@ -166,7 +171,7 @@ HtmlCookieVerdict ClassifyHtmlCookies(
     std::span<const std::string_view> additions);
 
 // Does any Cookie line hold a session cookie (a name that matches a SESSION
-// PATTERN above, case-insensitively) or a pair ClassifyHtmlCookies would
+// PATTERN above, read as ClassifyHtmlCookies reads it) or a pair ClassifyHtmlCookies would
 // call malformed, or is any line without a pair?  The same parse and the
 // same session test as ClassifyHtmlCookies, without the ignore lists: a
 // well-formed cookie that is not a session cookie, analytics or not, does
@@ -186,9 +191,11 @@ struct HtmlIgnoreCookieGuardVerdict {
 // The config-load check on one operator addition: a cookie name, or a prefix
 // with one trailing `*`.  Refused: empty; `*` alone; a `*` other than one
 // trailing one; fewer than 3 characters before the `*`; a character outside
-// an RFC 9110 token; a name that matches a session pattern (any case); a
-// prefix that would cover a session pattern's fixed leading part, or lies
-// inside it (any case).
+// an RFC 9110 token; a name that matches a session pattern (read as
+// ClassifyHtmlCookies reads it: any case, `.` as `_`); a prefix that would
+// cover a session pattern's fixed leading part, or lies inside it (read the
+// same way; an exact session name counts as its own leading part, so
+// `sidebar*` and `token_*` are refused while `sidebar` is accepted).
 HtmlIgnoreCookieGuardVerdict HtmlIgnoreCookieGuard(std::string_view addition);
 
 // ---- the policy stamp ------------------------------------------------------

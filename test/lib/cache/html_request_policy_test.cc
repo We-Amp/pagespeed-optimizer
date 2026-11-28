@@ -11,11 +11,15 @@
 
 #include <chrono>
 #include <cstdint>
+#include <optional>
+#include <random>
 #include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#include "lib/cache/html_cache_policy_fuzz.h"
 
 namespace pagespeed {
 namespace {
@@ -208,6 +212,153 @@ TEST(HtmlRequestPolicyTest, SessionOrMalformedIsLinear) {
   const std::string tail = distinct + "wordpress_logged_in_x=1";
   const std::vector<std::string_view> with_session = {repeated, tail};
   EXPECT_TRUE(HtmlCookiesCarrySessionOrMalformed(with_session));
+}
+
+TEST(HtmlRequestPolicyTest, ShortSessionNamesAreExact) {
+  for (const char* line : {"sid=1", "SID=1", "Auth=x", "TOKEN=x", "jwt=a.b.c",
+                           "theme=dark; token=abc"}) {
+    EXPECT_TRUE(SessionOrMalformed({line})) << line;
+  }
+  for (const char* line : {"sidebar=1", "tokenizer=1", "author=1", "jwt_hint=1",
+                           "my_token=1", "x_sid=1", "authz=1", "s.id=1"}) {
+    EXPECT_FALSE(SessionOrMalformed({line})) << line;
+  }
+}
+
+TEST(HtmlRequestPolicyTest, SessionTestReadsADotAsAnUnderscore) {
+  // PHP hands `wordpress.logged_in_x` to WordPress as `wordpress_logged_in_x`.
+  EXPECT_TRUE(SessionOrMalformed({"wordpress.logged_in_x=1"}));
+  EXPECT_TRUE(SessionOrMalformed({"wp.woocommerce.session.x=1"}));
+  EXPECT_TRUE(SessionOrMalformed({"laravel.session=1"}));
+  EXPECT_TRUE(SessionOrMalformed({"abtest.session=1"}));
+  // The dotted patterns keep matching, and their underscore spellings too.
+  EXPECT_TRUE(SessionOrMalformed({"ASP.NET_SessionId=1"}));
+  EXPECT_TRUE(SessionOrMalformed({"ASP_NET_SessionId=1"}));
+  EXPECT_TRUE(SessionOrMalformed({"connect_sid=1"}));
+  EXPECT_TRUE(SessionOrMalformed({".AspNetCore.Cookies=1"}));
+  // The ignore lists still compare names as sent.
+  const std::string_view matomo[] = {"_pk_id.1.abc=x; _pk_ses.1.abc=1"};
+  EXPECT_EQ(ClassifyHtmlCookies(matomo, true, {}).cookie_class,
+            HtmlCookieClass::kIgnorableOnly);
+  EXPECT_FALSE(HtmlCookiesCarrySessionOrMalformed(matomo));
+  const std::string_view underscored[] = {"_pk_id_1_abc=x"};
+  EXPECT_EQ(ClassifyHtmlCookies(underscored, true, {}).cookie_class,
+            HtmlCookieClass::kBlocking);
+}
+
+TEST(HtmlRequestPolicyTest, GuardRefusesWhatTheSessionTestBlocks) {
+  for (std::string_view refused :
+       {"sid", "SID", "auth", "Token", "jwt", "wordpress.logged_in_x",
+        "wordpress.logged_in*", "Wordpress.*", "connect_sid", "sidebar*",
+        "token_*", "laravel.session"}) {
+    EXPECT_FALSE(HtmlIgnoreCookieGuard(refused).accepted) << refused;
+  }
+  for (std::string_view accepted :
+       {"sidebar", "tokenizer", "author", "my_token", "_pk_id.*", "_ga_x"}) {
+    EXPECT_TRUE(HtmlIgnoreCookieGuard(accepted).accepted) << accepted;
+  }
+  // An accepted exact addition makes its own name ignorable.
+  const std::string_view lines[] = {"sidebar=1; tokenizer=2"};
+  const std::string_view additions[] = {"sidebar", "tokenizer"};
+  EXPECT_EQ(ClassifyHtmlCookies(lines, true, additions).cookie_class,
+            HtmlCookieClass::kIgnorableOnly);
+}
+
+// Cookie lines built from names near the session patterns, the built-in
+// list and the ignore-list syntax, with values and separators that do and do
+// not parse.
+std::string GeneratedCookieLine(std::mt19937& rng) {
+  static constexpr std::string_view kNames[] = {"sid",
+                                                "SID",
+                                                "Sid",
+                                                "sidebar",
+                                                "auth",
+                                                "AUTH",
+                                                "author",
+                                                "token",
+                                                "tokenizer",
+                                                "jwt",
+                                                "jwt_",
+                                                "xjwt",
+                                                "PHPSESSID",
+                                                "phpsessid",
+                                                "ASP.NET_SessionId",
+                                                "ASP_NET_SessionId",
+                                                "connect.sid",
+                                                "connect_sid",
+                                                "wordpress_x",
+                                                "wordpress.logged_in_x",
+                                                "wordpress",
+                                                "wp-postpass_1",
+                                                "wp-postpass.1",
+                                                "SESSabc",
+                                                "sess",
+                                                "my_session",
+                                                "my.session",
+                                                "my_sessionx",
+                                                "_ga",
+                                                "_ga_ABC",
+                                                "_pk_id.1.abc",
+                                                "_pk_id_1_abc",
+                                                "_hjid",
+                                                "theme",
+                                                "visitor",
+                                                "a*b",
+                                                "abc*",
+                                                "x.y_z"};
+  static constexpr std::string_view kAlphabet = "aSsIdD._-*tJw";
+  static constexpr std::string_view kValues[] = {
+      "1", "", "\"quoted\"", "GA1.2.3", "a b", "a,b", "\"open", "x=y"};
+  std::uniform_int_distribution<int> pick(0, 99);
+  std::string line;
+  const int members = 1 + pick(rng) % 5;
+  for (int m = 0; m < members; ++m) {
+    if (m > 0) line += (pick(rng) % 4 == 0) ? ";;" : "; ";
+    const int how = pick(rng);
+    if (how < 3) continue;  // an empty member
+    if (how < 6) {          // a member without `=`
+      line += "flag";
+      continue;
+    }
+    std::string name;
+    if (how < 80) {
+      name = kNames[static_cast<size_t>(pick(rng)) % std::size(kNames)];
+    } else {
+      const int length = 1 + pick(rng) % 8;
+      for (int i = 0; i < length; ++i) {
+        name += kAlphabet[static_cast<size_t>(pick(rng)) % kAlphabet.size()];
+      }
+    }
+    line += name;
+    line += '=';
+    line += kValues[pick(rng) < 85
+                        ? 0
+                        : static_cast<size_t>(pick(rng)) % std::size(kValues)];
+  }
+  return line;
+}
+
+TEST(HtmlRequestPolicyTest,
+     SessionOrMalformedMatchesTheClassifierDifferential) {
+  std::mt19937 rng(20261128);
+  size_t compared = 0;
+  size_t found = 0;
+  for (int i = 0; i < 20000; ++i) {
+    std::vector<std::string> owned = {GeneratedCookieLine(rng)};
+    if (i % 3 == 0) owned.push_back(GeneratedCookieLine(rng));
+    const std::vector<std::string_view> lines(owned.begin(), owned.end());
+    const std::optional<bool> expected =
+        fuzz::SessionOrMalformedByClassifier(lines);
+    if (!expected.has_value()) continue;
+    ++compared;
+    if (*expected) ++found;
+    ASSERT_EQ(HtmlCookiesCarrySessionOrMalformed(lines), *expected)
+        << owned[0] << (owned.size() > 1 ? " | " + owned[1] : "");
+  }
+  // Most lines are compared, and both verdicts are common.
+  EXPECT_GT(compared, 15000u);
+  EXPECT_GT(found, compared / 10);
+  EXPECT_LT(found, compared - compared / 10);
 }
 
 TEST(HtmlRequestPolicyTest, StampIsStableAndNeverZero) {

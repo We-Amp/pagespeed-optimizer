@@ -218,7 +218,10 @@ constexpr std::array<std::string_view, 40> kBuiltinIgnorable = {
     // Microsoft Advertising.
     "_uetsid", "_uetvid", "_uetmsclkid"};
 
-constexpr std::array<std::string_view, 18> kSessionPatterns = {
+// The session patterns, `*` a wildcard at one end.  The last four are exact
+// names only: no prefix or suffix of them is a session name, so `sidebar`
+// and `tokenizer` are not.
+constexpr std::array<std::string_view, 22> kSessionPatterns = {
     "PHPSESSID",
     "JSESSIONID",
     "ASP.NET_SessionId",
@@ -236,11 +239,67 @@ constexpr std::array<std::string_view, 18> kSessionPatterns = {
     "comment_author_*",
     "woocommerce_*",
     "wp_woocommerce_session_*",
-    "*_session"};
+    "*_session",
+    "sid",
+    "auth",
+    "token",
+    "jwt"};
 
+// How the session test reads a character, in the name and the pattern alike:
+// ASCII case folded, and `.` read as `_`, because PHP rewrites a `.` in an
+// incoming cookie name to `_` before the application sees it, so
+// `wordpress.logged_in_x` reaches WordPress as `wordpress_logged_in_x`.  Only
+// the session test folds `.`: the ignore lists compare names as sent, so
+// `_pk_id.*` keeps matching Matomo's names and nothing else.
+char SessionFold(char c) { return c == '.' ? '_' : LowerAscii(c); }
+
+bool SessionEquals(std::string_view a, std::string_view b) {
+  if (a.size() != b.size()) return false;
+  for (size_t i = 0; i < a.size(); ++i) {
+    if (SessionFold(a[i]) != SessionFold(b[i])) return false;
+  }
+  return true;
+}
+
+bool SessionStartsWith(std::string_view s, std::string_view prefix) {
+  return s.size() >= prefix.size() &&
+         SessionEquals(s.substr(0, prefix.size()), prefix);
+}
+
+bool SessionMatches(std::string_view name, std::string_view pattern) {
+  if (!pattern.empty() && pattern.back() == '*') {
+    return SessionStartsWith(name, pattern.substr(0, pattern.size() - 1));
+  }
+  if (!pattern.empty() && pattern.front() == '*') {
+    const std::string_view suffix = pattern.substr(1);
+    return name.size() >= suffix.size() &&
+           SessionEquals(name.substr(name.size() - suffix.size()), suffix);
+  }
+  return SessionEquals(name, pattern);
+}
+
+// THE session-name test: ClassifyHtmlCookies, HtmlCookiesCarrySessionOrMalformed
+// and HtmlIgnoreCookieGuard all ask it, so a name one of them treats as a
+// session cookie is one for all three.
 bool IsSessionName(std::string_view name) {
   for (std::string_view pattern : kSessionPatterns) {
-    if (MatchesPattern(name, pattern, /*fold=*/true)) return true;
+    if (SessionMatches(name, pattern)) return true;
+  }
+  return false;
+}
+
+// Whether the ignore-list prefix `base*` overlaps a session pattern: either
+// fixed leading part extends the other, read as IsSessionName reads them.  A
+// pattern with no fixed leading part (`*_session`) is left to
+// classification, which tests it first.
+bool SessionPrefixOverlaps(std::string_view base) {
+  for (std::string_view pattern : kSessionPatterns) {
+    std::string_view lead = pattern;
+    if (!lead.empty() && lead.front() == '*') continue;
+    if (!lead.empty() && lead.back() == '*') lead.remove_suffix(1);
+    if (SessionStartsWith(lead, base) || SessionStartsWith(base, lead)) {
+      return true;
+    }
   }
   return false;
 }
@@ -346,22 +405,7 @@ HtmlIgnoreCookieGuardVerdict HtmlIgnoreCookieGuard(std::string_view addition) {
   for (char c : base) {
     if (!IsTokenChar(c) || c == '*') return v;
   }
-  for (std::string_view pattern : kSessionPatterns) {
-    if (!prefix) {
-      if (MatchesPattern(base, pattern, /*fold=*/true)) return v;
-      continue;
-    }
-    // A prefix overlaps a pattern when either fixed leading part extends the
-    // other; a pattern with no fixed leading part (`*_session`) is left to
-    // classification, which tests it first.
-    std::string_view lead = pattern;
-    if (!lead.empty() && lead.front() == '*') continue;
-    if (!lead.empty() && lead.back() == '*') lead.remove_suffix(1);
-    if (StartsWith(lead, base, /*fold=*/true) ||
-        StartsWith(base, lead, /*fold=*/true)) {
-      return v;
-    }
-  }
+  if (prefix ? SessionPrefixOverlaps(base) : IsSessionName(base)) return v;
   v.accepted = true;
   v.warning = prefix;
   return v;
