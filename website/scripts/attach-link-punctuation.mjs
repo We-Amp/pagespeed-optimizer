@@ -15,6 +15,16 @@
  *
  * Inline <code> is rewritten the same way; the content of <pre>, <script>,
  * <style> and <textarea> is not.
+ *
+ * The same formatter puts a link's text on its own line, so most links hold
+ * whitespace at both edges: `<a href="/x/">\n  PageSpeed Insights\n</a> run`.
+ * The site builds with compressHTML off (see astro.config.mjs), so that
+ * whitespace reaches the page, and where it is the first of its run it is
+ * rendered inside the link: the underline runs past the last word. Whitespace
+ * at the edges of an <a>, <code> or <strong> is therefore moved to just outside
+ * the element, where it still separates the words but is not part of the
+ * link, the code chip or the bold run. Nothing is removed, so a word gap is
+ * never lost, and whitespace between words inside the element is untouched.
  */
 
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
@@ -27,6 +37,48 @@ const DIST = fileURLToPath(new URL('../dist/client', import.meta.url));
 // The lookbehind makes a match start at the beginning of a whitespace run, so
 // long runs stay linear.
 const GAP = /(?<![ \t\n\r\f])[ \t\n\r\f]*<\/(a|code)>[ \t\n\r\f]+(?=[.,;:)!?])/g;
+
+// The elements whose inner edges are normalized, and their start and end tags.
+// Attribute values are quoted or bare, as in mark-code-untranslated.mjs, so a
+// '>' inside a quoted value does not end the tag.
+const INLINE = 'a|code|strong';
+const WS = '[ \\t\\n\\r\\f]';
+const START = `<(?:${INLINE})(?:${WS}+[^\\s"'=<>\`/]+(?:${WS}*=${WS}*(?:"[^"]*"|'[^']*'|[^\\s"'=<>\`]+))?)*${WS}*>`;
+const END = `</(?:${INLINE})${WS}*>`;
+// A run of start tags with only whitespace between them, then whitespace:
+// all of it is at the leading edge of the innermost element.
+const LEADING = new RegExp(`${START}(?:${WS}*${START})*${WS}*`, 'gi');
+// Whitespace, then a run of end tags with only whitespace between them. The
+// lookbehind makes a match start at the beginning of a whitespace run, so
+// long runs stay linear, as in GAP.
+const TRAILING = new RegExp(`(?<!${WS})${WS}*${END}(?:${WS}*${END})*`, 'gi');
+const TAG = new RegExp(`(${START}|${END})`, 'i');
+
+/** Split a match into its tags and its whitespace. @param {string} m */
+const split = (m) => {
+  const tags = [];
+  const spaces = [];
+  m.split(TAG).forEach((part, i) => (i % 2 ? tags : spaces).push(part));
+  return { tags: tags.join(''), spaces: spaces.join('') };
+};
+
+/**
+ * Move whitespace at the inner edges of <a>, <code> and <strong> to just
+ * outside them, keeping every whitespace character. Text only: the caller
+ * keeps literal regions out.
+ * @param {string} text
+ */
+export function moveEdgeWhitespace(text) {
+  return text
+    .replace(LEADING, (m) => {
+      const { tags, spaces } = split(m);
+      return spaces + tags;
+    })
+    .replace(TRAILING, (m) => {
+      const { tags, spaces } = split(m);
+      return tags + spaces;
+    });
+}
 
 const RAW_TEXT = ['pre', 'script', 'style', 'textarea'];
 
@@ -74,7 +126,7 @@ function literalEnd(html, lower, at) {
 
 /** @param {string} html */
 export function attachLinkPunctuation(html) {
-  const fix = (/** @type {string} */ text) => text.replace(GAP, '</$1>');
+  const fix = (/** @type {string} */ text) => moveEdgeWhitespace(text).replace(GAP, '</$1>');
   const lower = asciiLower(html);
   let out = '';
   let pos = 0;
