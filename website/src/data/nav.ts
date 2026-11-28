@@ -329,6 +329,7 @@ export const footerGroups: Array<{ title: string; links: FooterLink[] }> = [
       { href: '/pagespeed-markers/', label: 'PageSpeed markers' },
       { href: '/pagespeed-insights/', label: 'PageSpeed Insights' },
       { href: '/wordpress/', label: 'WordPress caching' },
+      { href: '/wordpress/speed/', label: 'WordPress speed' },
       { href: '/aspnet-core-performance/', label: 'ASP.NET Core performance' },
       { href: '/self-hosted-image-optimization/', label: 'Self-hosted image optimization' },
       { href: '/psol/', label: 'PSOL', umamiEvent: 'nav-psol-footer' },

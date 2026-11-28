@@ -18,6 +18,7 @@ import {
   RELEASE_KEY_PAGE_URL,
   RELEASE_VERIFY_URL,
   REPOSITORY_KEY,
+  V1_LINE,
   formatFingerprint,
 } from '../data/product-facts.mjs';
 import { productJsonLd } from '../data/software-jsonld';
@@ -311,12 +312,48 @@ const jsonLd = await productJsonLd({
       <a href="/docs/install-envoy/" class="text-interactive underline">
         Envoy HTTP filter
       </a>{' '}
-      (experimental, built from source) and the{' '}
-      <a href="/wordpress/" class="text-interactive underline">
-        WordPress plugin
-      </a>
-      .
+      (experimental, built from source).
     </p>
+
+    <!-- WordPress: not an eighth integration (the plugin runs on top of one of the
+         cards above), so it sits outside the grid as a plain card with two links. -->
+    <div id="wordpress" class="card mt-6">
+      <h3 class="text-xl font-semibold text-text-body">WordPress</h3>
+      <p class="mt-2 text-micro font-semibold uppercase tracking-wide text-text-body">
+        Plugin · on top of the nginx, Apache, IIS or Docker install
+      </p>
+      <p class="mt-4 text-body text-text-body">
+        Install mod_pagespeed from the nginx, Apache, IIS or nginx (Docker) card above (pick{' '}
+        <strong class="font-semibold">nginx (Docker)</strong> if you want page caching), then add{' '}
+        <strong class="font-semibold">WeAmp Cache Control for ModPageSpeed</strong> from the
+        WordPress.org directory and turn it on in its setup wizard (it is off by default). The
+        plugin marks anonymous pages{' '}
+        <code class="rounded bg-bg-elevated px-1 py-0.5 text-small">Cache-Control: public</code>,
+        marks logged-in, cart and similar responses
+        <code class="rounded bg-bg-elevated px-1 py-0.5 text-small">no-store</code>, and sends purge
+        requests when you publish or update a post.
+      </p>
+      <p class="mt-3 text-small text-text-annotation">
+        The native packages (nginx, Apache, IIS, {V1_LINE}) optimize pages but don&rsquo;t cache
+        them; add nginx proxy_cache, Varnish or a CDN in front.
+      </p>
+      <p class="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-small">
+        <a
+          href="/wordpress/#install"
+          data-umami-event="cta_download_wordpress_install"
+          class="link-arrow"
+        >
+          Install the plugin
+        </a>
+        <a
+          href="/wordpress/speed/"
+          data-umami-event="cta_download_wordpress_speed"
+          class="link-arrow"
+        >
+          Speed up WordPress
+        </a>
+      </p>
+    </div>
     <p class="mt-6 text-small text-text-annotation">
       The Apache and nginx packages keep their existing 1.15-line names — your apt/dnf upgrades them
       in place, no rename needed.
