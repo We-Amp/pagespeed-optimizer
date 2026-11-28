@@ -2,7 +2,7 @@
 title: 'A WordPress server-side page cache plugin: control plane'
 description: 'How a WordPress server-side page cache plugin sets Cache-Control on anonymous pages and purges the mod_pagespeed cache on publish, not caching in PHP.'
 date: 2026-06-13
-lastUpdated: 2026-11-28
+lastUpdated: 2026-11-29
 author: 'Otto van der Schaaf'
 tags: ["caching", "wordpress", "architecture", "operations", "nginx", "ttfb"]
 draft: false
@@ -35,6 +35,10 @@ The interesting engineering is not adding the header. It is knowing when **not**
 WooCommerce gets explicit handling because WooCommerce's own headers are not enough. Its `prevent_caching()` emits `no-cache, must-revalidate, max-age=0` (not `no-store`) for cart, checkout, and account pages, and it does not cover product pages for users with items in cart, Blocks-based cart and checkout, or Subscriptions pages. The plugin calls `is_cart()`, `is_checkout()`, and `is_account_page()` itself and emits `no-store` regardless.
 
 There is one server-side prerequisite the plugin cannot do from PHP, and the documentation is blunt about it. mod_pagespeed's cache key is scheme plus hostname plus URL, with no cookie variation. Without an nginx-level bypass, a cached anonymous response can still be served to a logged-in user inside the TTL window, because the cache does not know the cookie changed. So the operator adds a `map` block keyed on `$http_cookie` and wires `proxy_no_cache` / `proxy_cache_bypass` on the module's location. The setup wizard hands you the exact snippet and verifies it is active. This is real activation friction: five to seven steps versus two for a pure-PHP cache. The plugin does not pretend otherwise.
+
+:::next-release{after="2.10.0"}
+On the optimizer worker, mod_pagespeed handles the cookie side itself: a page request that carries a session cookie, or a cookie header that does not parse, is never served a stored page, and the page fetched for it is never stored. Analytics cookies such as `_ga` do not count as a session, so those visitors still get the cached anonymous page.
+:::
 
 ## Purging the header: invalidating the cache
 
