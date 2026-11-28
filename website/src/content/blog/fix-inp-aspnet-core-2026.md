@@ -32,7 +32,7 @@ ASP.NET Core has two different INP profiles depending on the frontend. Razor Pag
 
 ## What INP measures
 
-Interaction to Next Paint (INP) is the worst-case latency between a user input — click, tap, keypress — and the next frame the browser paints in response. Chrome watches every interaction across the page's lifetime and reports the 98th-percentile slowest one as that page's INP. Good is **≤ 200 ms**, "needs improvement" runs to 500 ms, and past 500 ms is failing. Real-user numbers come from CrUX; the lab approximation in PSI is unreliable here because Lighthouse drives no human input — so on ASP.NET Core, where Blazor's interaction model never even runs in the lab, the field number is the only one that matters. See [web.dev/inp](https://web.dev/articles/inp).
+Interaction to Next Paint (INP) is the time from a click, tap or key press to the next frame the browser paints. A page's INP is close to its slowest interaction (one outlier is ignored per 50 interactions). Good is **≤ 200 ms**, "needs improvement" runs to 500 ms, and past 500 ms is failing. Real-user numbers come from CrUX; the lab approximation in PSI is unreliable here because Lighthouse drives no human input — so on ASP.NET Core, where Blazor's interaction model never even runs in the lab, the field number is the only one that matters. See [web.dev/inp](https://web.dev/articles/inp).
 
 ## The most common INP failures on ASP.NET Core
 

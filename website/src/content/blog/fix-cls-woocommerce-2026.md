@@ -44,7 +44,7 @@ This guide is part of our [Core Web Vitals series](/core-web-vitals/).
 
 ## What CLS measures
 
-Cumulative Layout Shift tallies every unexpected movement of visible content from load start until the page goes interactive. Each shift scores as the fraction of the viewport that moved times the distance it travelled; the worst session window's running total is the page's CLS. A "good" score per [web.dev/cls](https://web.dev/articles/cls) sits under 0.1.
+Cumulative Layout Shift is the largest burst of unexpected layout shifts while the page is open, each scored by how much of the viewport moved and how far. A "good" score per [web.dev/cls](https://web.dev/articles/cls) sits under 0.1.
 
 Shifts inside 500 ms of a user click are excluded — important on WooCommerce because a click on a variation swatch will not register a CLS hit _if the image swap completes within the window_. The variation swap becomes a problem when the network is slow or the swapped-in image has different dimensions than what the layout reserved. PSI shows you the 75th-percentile CLS from real Chrome users; Lighthouse shows the lab single run. Optimize toward the field number.
 

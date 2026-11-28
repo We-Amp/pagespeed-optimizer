@@ -291,7 +291,7 @@ const metrics = [
     name: 'Interaction to Next Paint (INP)',
     good: '200 ms or less',
     poor: 'over 500 ms',
-    weight: '0',
+    weight: '0%',
   },
   { name: 'Cumulative Layout Shift (CLS)', good: '0.1 or less', poor: 'over 0.25', weight: '25%' },
   {
@@ -333,7 +333,16 @@ const places = [
 
 const steps = [
   { who: 'You', text: 'Measure. Run a lab test and read the field data if the site has any.' },
-  { who: 'You', text: 'Fix server response time if it is slow.' },
+  {
+    who: 'You',
+    text: 'Fix server response time if it is slow.',
+    more: {
+      before:
+        'With the optimizer worker’s reverse proxy in front, anonymous HTML can be cached at the server; see the ',
+      label: 'WordPress speed guide',
+      href: '/wordpress/speed/',
+    },
+  },
   {
     who: 'Server',
     text: 'Optimize images: recompress, convert, resize, lazy-load, reserve their space.',
@@ -509,7 +518,19 @@ const badgeBase =
         {steps.map((s, i) => (
           <li class="flex gap-4 border-b border-border pb-3">
             <span class="font-mono text-sm text-text-annotation">{i + 1}</span>
-            <span class="flex-1 text-text-body">{s.text}</span>
+            <span class="flex-1 text-text-body">
+              {s.text}
+              {s.more && (
+                <>
+                  {' '}
+                  {s.more.before}
+                  <a href={s.more.href} class={link}>
+                    {s.more.label}
+                  </a>
+                  .
+                </>
+              )}
+            </span>
             <span
               class={`h-fit shrink-0 rounded-md px-2 py-0.5 text-micro font-semibold uppercase tracking-wide ${
                 s.who === 'Server' ? coverageBadge.yes.cls : coverageBadge.no.cls
@@ -800,7 +821,11 @@ const badgeBase =
           <code set:html={withBreaks('resize_rendered_image_dimensions')} />
         </a>
         , which resizes to the size browsers report. Art direction, the choice of the LCP image and
-        the size of the files people upload stay manual.
+        the size of the files people upload stay manual. The method, step by step, is in{' '}
+        <a href="/self-hosted-image-optimization/#how-to-optimize-images" class={link}>
+          how to optimize images for websites
+        </a>
+        .
       </p>
 
       <h3 class="mt-10 text-xl font-semibold text-text-body">CSS</h3>

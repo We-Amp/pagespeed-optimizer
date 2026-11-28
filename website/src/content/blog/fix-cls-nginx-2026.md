@@ -44,7 +44,7 @@ This guide is part of our [Core Web Vitals series](/core-web-vitals/).
 
 ## What CLS measures
 
-Cumulative Layout Shift measures how much visible content jumps around unexpectedly between load start and the moment the page becomes interactive. Every shift is scored by the viewport fraction that moved times the distance travelled, and the heaviest session window sets the value. The [web.dev/cls](https://web.dev/articles/cls) thresholds: under 0.1 is "good", 0.25 is where "poor" begins.
+Cumulative Layout Shift measures the largest burst of unexpected layout shifts while the page is open, each scored by how much of the viewport moved and how far. The [web.dev/cls](https://web.dev/articles/cls) thresholds: under 0.1 is "good", 0.25 is where "poor" begins.
 
 Shifts within 500 ms of, _and attributable to_, a user input don't count — a shift that happens to land in the window but wasn't caused by the click still scores. PSI shows the field 75th-percentile CLS from CrUX; Lighthouse shows a single lab run. The two often disagree for static-HTML sites: the lab serves the HTML faster than real users do, so font swaps and lazy-image jumps don't fire in lab but do in field. Trust the field number.
 
