@@ -23,10 +23,18 @@ import { attachLinkPunctuation } from '../scripts/attach-link-punctuation.mjs';
 
 const DIST = fileURLToPath(new URL('../dist/client', import.meta.url));
 const GAP = /<\/(?:a|code)>\s+[.,;:)!?]/;
-// A start tag of <a>, <code> or <strong> followed by whitespace, or whitespace
-// followed by their end tag.
-const EDGE =
-  /<(?:a|code|strong)(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>[ \t\n\r\f]|[ \t\n\r\f]<\/(?:a|code|strong)>/i;
+// A start tag of <a> or <strong> followed by whitespace, or whitespace followed
+// by their end tag; for <code>, only an edge run that holds a line break (a
+// space-only edge inside code is code text and stays).
+const EDGE = new RegExp(
+  [
+    `<(?:a|strong)(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>[ \\t\\n\\r\\f]`,
+    `[ \\t\\n\\r\\f]<\\/(?:a|strong)>`,
+    `<code(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>[ \\t\\n\\r\\f]*\\n`,
+    `\\n[ \\t\\n\\r\\f]*<\\/code>`,
+  ].join('|'),
+  'i',
+);
 // Comments and the elements whose content is literal text. They are replaced
 // by a NUL, not removed, so a comment between a start tag and whitespace
 // (`<a><!-- prettier-ignore -->\n<span>`) is not read as an edge.
@@ -123,8 +131,27 @@ describe('moveEdgeWhitespace via attachLinkPunctuation (unit)', () => {
     expect(attachLinkPunctuation('<strong>strongly </strong>encouraged')).toBe(
       '<strong>strongly</strong> encouraged',
     );
-    expect(attachLinkPunctuation('<a href="/x/"><code> x </code></a>z')).toBe(
-      ' <a href="/x/"><code>x</code></a> z',
+    expect(attachLinkPunctuation('<a href="/x/"><code>\n x\n</code></a>z')).toBe(
+      '\n <a href="/x/"><code>x</code></a>\nz',
+    );
+  });
+
+  it('keeps a space-only edge inside inline code: it is part of the code', () => {
+    for (const html of [
+      'a rule that ends in <code>$ </code> never matches',
+      'the escape <code>\\3c </code>, then',
+      'a heading starts with <code># </code>.',
+      '<a href="/x/"><code> x </code></a>z',
+    ]) {
+      expect(attachLinkPunctuation(html)).toBe(html);
+    }
+    expect(attachLinkPunctuation('<code>\\3c </code>\n, then')).toBe('<code>\\3c </code>, then');
+  });
+
+  it('moves an edge run with a line break out of inline code', () => {
+    expect(attachLinkPunctuation('<code>\n  x\n</code>')).toBe('\n  <code>x</code>\n');
+    expect(attachLinkPunctuation('<a href="/x/">\n<code> x</code></a>')).toBe(
+      '\n<a href="/x/"><code> x</code></a>',
     );
   });
 
@@ -168,7 +195,7 @@ describe('moveEdgeWhitespace via attachLinkPunctuation (unit)', () => {
     const start = performance.now();
     const out = attachLinkPunctuation(html);
     expect(performance.now() - start).toBeLessThan(500);
-    expect(out).toBe(`${ws}<a>x</a>${ws}${ws}</b>${ws}<code>`);
+    expect(out).toBe(`${ws}<a>x</a>${ws}${ws}</b><code>${ws}`);
   });
 });
 
