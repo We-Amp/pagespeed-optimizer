@@ -144,6 +144,8 @@ class SidecarWriteParams(ctypes.Structure):
         ("scheme", c_str),
         ("site", c_str),
         ("origin_html_hash", c_u8p),
+        ("policy_stamp", ctypes.c_uint64),
+        ("write_flags", ctypes.c_uint32),
     ]
 
 
@@ -164,7 +166,16 @@ class NotifyParams(ctypes.Structure):
     ]
 
 
+class _ServeRequestEncoding(ctypes.Union):
+    # PS_API 1.16 names the word 1.15 reserved; both names stay.
+    _fields_ = [
+        ("markdown_encoding", ctypes.c_uint32),
+        ("reserved", ctypes.c_uint32),
+    ]
+
+
 class ServeRequest(ctypes.Structure):
+    _anonymous_ = ("_encoding",)
     _fields_ = [
         ("struct_size", c_size),
         ("mode", ctypes.c_int),
@@ -175,6 +186,11 @@ class ServeRequest(ctypes.Structure):
         ("if_none_match", c_str),
         ("request_flags", ctypes.c_uint32),
         ("now_seconds", ctypes.c_uint32),
+        ("serve_scope", ctypes.c_int),
+        ("agent_class", ctypes.c_int),
+        ("html_max_lifetime_s", ctypes.c_uint32),
+        ("_encoding", _ServeRequestEncoding),
+        ("policy_stamp", ctypes.c_uint64),
     ]
 
 
@@ -189,6 +205,7 @@ class StoredFacts(ctypes.Structure):
         ("withheld_reason", ctypes.c_int),
         ("binding_hash", ctypes.c_uint8 * 32),
         ("markdown_hash", ctypes.c_uint8 * 32),
+        ("entry_policy_stamp", ctypes.c_uint64),
     ]
 
 
@@ -202,6 +219,8 @@ class ServeVerdict(ctypes.Structure):
         ("age_s", ctypes.c_uint32),
         ("not_modified", ctypes.c_int),
         ("etag", ctypes.c_char * 32),
+        ("markdown_encoding", ctypes.c_int),
+        ("reserved_1_16", ctypes.c_int),
     ]
 
 

@@ -718,8 +718,10 @@ TEST(HeadersSidecarTest, AMalformedPolicyBlockIsAMiss) {
 }
 
 TEST(HeadersSidecarTest, APolicyBlockOverTheCeilingIsNotBuilt) {
-  const std::string big(kMaxHeadersSidecarPayloadBytes, 'a');
-  const Fields headers = {{"Cache-Control", "max-age=30, x=" + big}};
+  // HeaderField holds views: the value has to outlive `headers`.
+  const std::string value =
+      "max-age=30, x=" + std::string(kMaxHeadersSidecarPayloadBytes, 'a');
+  const Fields headers = {{"Cache-Control", value}};
   EXPECT_FALSE(PolicyHeadersSidecarPayload(Classify(headers).payload, headers,
                                            TestHash(6), 1)
                    .has_value());
