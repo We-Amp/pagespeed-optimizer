@@ -2655,6 +2655,108 @@ TEST(HtmlScannerTest, FirstBaseHrefWins) {
   EXPECT_EQ("/first/", result.base_href);
 }
 
+// Browsers ignore a <base> inside a <template> (a declarative shadow root
+// included): template content is not part of the document. They also ignore
+// one inside a <noscript>, <noembed> or <noframes>, whose content a browser
+// running scripts reads as text. Such a <base> neither sets the document base
+// nor counts as the page's <base>; the first <base href> outside them does.
+void ExpectBaseIgnored(const char* ignored) {
+  HtmlScanner scanner;
+  HtmlScanResult scan =
+      scanner.Scan("https://example.com/a/p.html",
+                   absl::StrCat("<html><head>", ignored,
+                                "<link rel=\"stylesheet\" href=\"/css/a.css\">"
+                                "</head><body></body></html>"));
+  ASSERT_TRUE(scan.success) << ignored;
+  EXPECT_FALSE(scan.has_base_href) << ignored;
+  EXPECT_TRUE(scan.base_href.empty()) << ignored;
+  const DocumentBase base =
+      DocumentBaseOf("https://example.com/a/p.html", scan);
+  EXPECT_EQ("example.com", base.host) << ignored;
+  EXPECT_FALSE(base.cross_host) << ignored;
+  EXPECT_EQ("/css/a.css", ResolveAgainstBase(base, "/css/a.css")) << ignored;
+
+  // A later <base href> outside them is the page's.
+  HtmlScanner later;
+  HtmlScanResult with_later =
+      later.Scan("https://example.com/a/p.html",
+                 absl::StrCat("<html><head>", ignored, "<base href=\"/sub/\">",
+                              "</head><body></body></html>"));
+  ASSERT_TRUE(with_later.success) << ignored;
+  EXPECT_TRUE(with_later.has_base_href) << ignored;
+  EXPECT_EQ("/sub/", with_later.base_href) << ignored;
+}
+
+TEST(HtmlScannerTest, BaseBrowsersIgnoreDoesNotSetTheDocumentBase) {
+  for (const char* ignored : {
+           "<template><base href=\"https://other.example.org/\"></template>",
+           "<div><template shadowrootmode=\"open\">"
+           "<base href=\"https://other.example.org/\"></template></div>",
+           "<template><div><base href=\"https://other.example.org/\"></div>"
+           "</template>",
+           "<noscript><base href=\"https://other.example.org/\"></noscript>",
+           "<noembed><base href=\"https://other.example.org/\"></noembed>",
+           "<noframes><base href=\"https://other.example.org/\"></noframes>",
+       }) {
+    ExpectBaseIgnored(ignored);
+  }
+}
+
+// A <base> after a closed <template> or <noscript> is the page's, and an
+// earlier page <base> still wins over one inside a <template>.
+TEST(HtmlScannerTest, BaseOutsideIgnoredSubtreesIsThePageBase) {
+  HtmlScanner scanner;
+  HtmlScanResult after = scanner.Scan(
+      "https://example.com/",
+      "<html><head><template><p>x</p></template><noscript><p>y</p></noscript>"
+      "<base href=\"https://cdn.example.com/\"></head><body></body></html>");
+  ASSERT_TRUE(after.success);
+  EXPECT_TRUE(after.has_base_href);
+  EXPECT_EQ("https://cdn.example.com/", after.base_href);
+
+  HtmlScanner scanner2;
+  HtmlScanResult first = scanner2.Scan(
+      "https://example.com/",
+      "<html><head><base href=\"/first/\"><template>"
+      "<base href=\"https://other.example.org/\"></template></head>"
+      "<body></body></html>");
+  ASSERT_TRUE(first.success);
+  EXPECT_EQ("/first/", first.base_href);
+}
+
+// A <base> in SVG or MathML content is not the HTML <base> element.
+TEST(HtmlScannerTest, ForeignBaseIsNotThePageBase) {
+  for (const char* tag : {"svg", "math"}) {
+    HtmlScanner scanner;
+    HtmlScanResult scan = scanner.Scan(
+        "https://example.com/",
+        absl::StrCat("<html><body><", tag,
+                     "><base href=\"https://other.example.org/\"/></", tag,
+                     "></body></html>"));
+    ASSERT_TRUE(scan.success) << tag;
+    EXPECT_FALSE(scan.has_base_href) << tag;
+  }
+}
+
+// The SRI pins and stylesheet hrefs of a page whose only <base> is one
+// browsers ignore resolve against the page itself.
+TEST(HtmlScannerTest, SheetUrlsResolveAgainstThePageWhenTheOnlyBaseIsIgnored) {
+  HtmlScanner scanner;
+  const std::string page = "https://example.com/a/p.html";
+  HtmlScanResult scan = scanner.Scan(
+      page,
+      "<html><head><template><base href=\"https://other.example.org/\">"
+      "</template><link rel=\"stylesheet\" href=\"s.css\" "
+      "integrity=\"sha384-x\"></head><body></body></html>");
+  ASSERT_TRUE(scan.success);
+  ASSERT_EQ(std::vector<std::string>{"s.css"}, Hrefs(scan));
+  ASSERT_EQ(1u, scan.integrity_pinned_urls.size());
+  const DocumentBase base = DocumentBaseOf(page, scan);
+  EXPECT_FALSE(base.cross_host);
+  EXPECT_EQ("https://example.com/a/s.css",
+            ResolveAgainstBase(base, scan.integrity_pinned_urls[0]));
+}
+
 }  // namespace
 
 // The hidden bit is the markup's own visibility evidence, so consumers that

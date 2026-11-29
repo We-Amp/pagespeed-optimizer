@@ -663,8 +663,13 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     // Author <base href> detection.  An href-less <base target> sets no base
     // URL, so it must not suppress the analysis-time base injection.  Only the
     // first base-with-href sets the document base URL (HTML spec), so the
-    // captured value is first-wins.
-    if (keyword == net_instaweb::HtmlName::kBase && !result_->has_base_href) {
+    // captured value is first-wins.  Browsers ignore a <base> inside a
+    // <template> (a declarative shadow root included), which is not part of
+    // the document, and one inside a <noscript>, <noembed> or <noframes>,
+    // whose content a browser running scripts reads as text: such a <base>
+    // neither sets the base URL nor counts as the page's <base>.
+    if (keyword == net_instaweb::HtmlName::kBase && !result_->has_base_href &&
+        !BrowsersIgnoreBase(*element)) {
       const char* base_href =
           element->AttributeValue(net_instaweb::HtmlName::kHref);
       if (base_href != nullptr) {
@@ -1600,6 +1605,23 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
 };
 
 }  // namespace
+
+bool BrowsersIgnoreBase(const net_instaweb::HtmlElement& base) {
+  using net_instaweb::HtmlName;
+  for (const net_instaweb::HtmlElement* p = base.parent(); p != nullptr;
+       p = p->parent()) {
+    switch (p->keyword()) {
+      case HtmlName::kTemplate:
+      case HtmlName::kNoscript:
+      case HtmlName::kNoembed:
+      case HtmlName::kNoframes:
+        return true;
+      default:
+        break;
+    }
+  }
+  return false;
+}
 
 DocumentBase DocumentBaseOf(std::string_view page_url,
                             const HtmlScanResult& scan,

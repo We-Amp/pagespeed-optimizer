@@ -1,0 +1,1 @@
+Fixed: a `<base href>` inside a `<template>` (a declarative shadow root included), `<noscript>`, `<noembed>` or `<noframes>` no longer sets the page's base URL for the worker's stylesheet and preload handling. Browsers ignore such a `<base>`; the first `<base href>` outside those elements is the page's base, as before.
