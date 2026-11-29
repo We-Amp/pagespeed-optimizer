@@ -1,6 +1,6 @@
 ---
 title: 'mod_pagespeed and scoped CSS: shadow DOM, @scope'
-description: 'How mod_pagespeed handles <style scoped>, styles in declarative shadow DOM and the CSS @scope rule: which filters move them, and the workaround.'
+description: 'Which mod_pagespeed filters move <style scoped>, styles in declarative shadow DOM and the CSS @scope rule, what changed, and the workaround for older versions.'
 date: 2026-11-29
 author: 'Otto van der Schaaf'
 tags: ['css', 'mod_pagespeed', 'web-components', 'filters', 'history']
@@ -18,14 +18,14 @@ scoped style block into `<head>`. A 2016 comment on #965 pointed out that the
 HTML parser did not know about `<template>` at all. The archive is read-only,
 so #965 still shows as open.
 
-Where each feature stands:
+Status today:
 
 - `<style scoped>`: left where you put it. No current browser scopes it.
 - Styles inside `<template>`, including declarative shadow DOM: before
   mod_pagespeed VERSION_TBD, four CSS filters can pull a `<style>` or
   stylesheet `<link>` out of a shadow root. Fixed in VERSION_TBD
-  ([We-Amp/mod_pagespeed#1013](https://github.com/We-Amp/mod_pagespeed/issues/1013));
-  for earlier versions the [workaround](#workaround-for-earlier-versions) is
+  ([We-Amp/mod_pagespeed#1013](https://github.com/We-Amp/mod_pagespeed/issues/1013)).
+  For earlier versions the [workaround](#workaround-for-earlier-versions) is
   one `DisableFilters` line.
 - `@scope`: passes through CSS rewriting unchanged. From VERSION_TBD an inline
   `<style>` holding a prelude-less `@scope` stays in place; a linked
@@ -48,20 +48,20 @@ apply only to that section:
 <p>Not red.</p>
 ```
 
-The meaning of that `<style>` element depends on where it sits, which is a
-problem for an optimizer. Filters such as `move_css_to_head` assume a
+That element means something different depending on where it sits, and an
+optimizer moves elements around. Filters such as `move_css_to_head` assume a
 stylesheet means the same thing anywhere in the document, so gathering
 stylesheets into `<head>` changes only when they load. Move a scoped block to
 `<head>` and its rules cover the whole page.
 
-The attribute never shipped broadly: Firefox had it from version 21 to 54,
-Chrome only behind a flag from 20 to 36. The
+The attribute never shipped broadly. Firefox had it from version 21 to 54,
+and Chrome only behind a flag from 20 to 36. The
 HTML standard dropped it, and [caniuse](https://caniuse.com/style-scoped)
 lists it as deprecated with `@scope` as the replacement.
 
 ## What replaced it
 
-Shadow DOM. A web component attaches a shadow root, and styles inside that
+Shadow DOM took its place. A web component attaches a shadow root, and styles inside that
 root apply only to the shadow tree. Page styles do not reach in, apart from
 inherited and custom properties, and the component's styles do not leak out.
 For server-rendered pages there is declarative shadow DOM: a
@@ -96,9 +96,8 @@ scope limit restrict which elements a block of rules can match:
 }
 ```
 
-That styles images inside `.article-body`, but not images inside a `<figure>`
-within it. `@scope` is supported in Chrome and Edge 118, Safari 17.4 and
-Firefox 146 ([caniuse](https://caniuse.com/css-cascade-scope)); MDN marks it
+Images inside `.article-body` get the border, except those in a `<figure>`. `@scope` is supported in Chrome and Edge 118, Safari 17.4 and
+Firefox 146 ([caniuse](https://caniuse.com/css-cascade-scope)). MDN marks it
 [Baseline 2026, newly available](https://developer.mozilla.org/en-US/docs/Web/CSS/@scope).
 
 Leave the prelude out and you get the old positional meaning back. The scope
@@ -121,25 +120,21 @@ That block means "the section I am in", as `<style scoped>` did.
 ## What an optimizer must not do
 
 Template content is inert. The parser puts the children of a `<template>`
-into a separate document fragment: nothing in it renders and no stylesheet in
+into a separate document fragment. Nothing in it renders, and no stylesheet in
 it applies to the page. For a
 declarative shadow root, the parser attaches a shadow root to the parent
-element right away and puts the template's content in it. That content belongs
-to the shadow tree.
+element right away and puts the template's content there.
 
-A shadow boundary changes what a style means. A `<style>` inside a shadow
-root styles the shadow tree; the same `<style>` in `<head>` styles the
-document. Move the `<style>` from the `<user-card>` example to `<head>` and the
-card's paragraph loses its styles, while every `<p>` on the page gets
+Moving a style across a shadow boundary changes what it styles. Take the
+`<style>` from the `<user-card>` example to `<head>` and the card's paragraph loses its styles, while every `<p>` on the page gets
 `margin: 0` and weight 600. A stylesheet `<link>` inside the template breaks
 the same way when it is merged into a page-level combined stylesheet.
 
-Position-dependent styles stay put. A `<style scoped>` block and a
-prelude-less `@scope` block get their scope from their parent element, so
-moving them changes what they style.
+A `<style scoped>` block or a prelude-less `@scope` block takes its scope from
+its parent element, so it has to stay where it is.
 
-Rewriting a stylesheet in place is fine: minifying a `<style>` inside a
-template does not change which elements it applies to.
+Rewriting in place is safe. Minifying a `<style>` inside a template doesn't
+change which elements it matches.
 
 ## What mod_pagespeed does with each
 
@@ -148,8 +143,8 @@ template does not change which elements it applies to.
 The two filters that relocate stylesheets,
 [`move_css_to_head`](/docs/filters/move_css_to_head/) and
 [`move_css_above_scripts`](/docs/filters/move_css_above_scripts/), treat a
-`<style scoped>` block as a barrier, the same way they treat `<noscript>`: the
-block stays where the author put it, and later styles are not moved past it.
+`<style scoped>` block as a barrier, as they do `<noscript>`. The block stays
+where the author put it and later styles are not moved past it.
 `outline_css`, `inline_import_to_link` and the critical CSS filters skip scoped
 blocks too. That is what #965 asked for.
 
@@ -162,9 +157,9 @@ prelude-less `@scope` block out of its section. From VERSION_TBD they leave
 such a `<style>` where it is and do not move later styles past it, since that
 would reorder rules in the cascade. `combine_css` no longer appends such a
 stylesheet to a combination that starts with another one, and
-`prioritize_critical_css` leaves it as it is.
+`prioritize_critical_css` leaves it alone.
 
-Two cases are not covered. A linked stylesheet holding such a rule can still be
+This misses two cases. A linked stylesheet holding such a rule can still be
 moved, because the move filters decide before the stylesheet's content is
 fetched. A stylesheet pulled in through `@import` is not checked. Give the rule
 an explicit prelude (`@scope (.pricing)`) and it means the same thing wherever
@@ -186,11 +181,11 @@ stylesheets into, out of or across any `<template>`, with or without
 the place to move page styles to. Markup around a template is optimized as
 before.
 
-Two parser fixes in the same release back this up: a stray end tag inside a
-template no longer closes it early
+The same release fixes two parser bugs around templates. A stray end tag
+inside a template no longer closes it early
 ([#1015](https://github.com/We-Amp/mod_pagespeed/pull/1015)), and a
-`</template>` inside SVG `<foreignObject>` now closes the template, as in a
-browser ([#1018](https://github.com/We-Amp/mod_pagespeed/pull/1018)).
+`</template>` inside SVG `<foreignObject>` now closes the template, as a
+browser does ([#1018](https://github.com/We-Amp/mod_pagespeed/pull/1018)).
 
 ### Scripts and images inside templates
 
@@ -199,13 +194,13 @@ Some script and image filters still treat template content as page content.
 `defer_javascript` rewrites scripts it cannot find again at run time, and
 `lazyload_images`, `dedup_inlined_images`, `defer_iframe` and
 `inline_preview_images` can put their helper script inside a template, where it
-never runs. That is tracked in
-[#1014](https://github.com/We-Amp/mod_pagespeed/issues/1014).
+never runs.
+[#1014](https://github.com/We-Amp/mod_pagespeed/issues/1014) tracks this.
 
 ## Workaround for earlier versions
 
-On versions before VERSION_TBD, four CSS filters are involved. Check with a
-single request:
+Before VERSION_TBD, four CSS filters are involved. To test, turn them off for
+one request:
 
 ```
 https://example.com/page/?PageSpeedFilters=-move_css_to_head,-move_css_above_scripts,-combine_css,-prioritize_critical_css
@@ -259,16 +254,16 @@ If a component still changes with these off, remove the other
 [Filter selection](/docs/filter-selection/#disablefilters) explains how
 `DisableFilters` combines with the rest of your configuration.
 
-## Checklist for site owners
+## What to check on your site
 
 - Search your templates for `<style scoped>`. Browsers ignore the attribute, so
   its rules already apply to the whole page. Replace it with `@scope` or a
   component.
-- If your pages run `move_css_to_head` or `move_css_above_scripts`, use
-  `@scope (selector)` rather than a prelude-less `@scope`, especially in a
-  linked stylesheet.
+- If your pages run `move_css_to_head` or `move_css_above_scripts`, give
+  each `@scope` a selector (`@scope (.pricing)`), especially in a linked
+  stylesheet.
 - If you server-render web components, view the source of an optimized page and
-  confirm each `<template shadowrootmode>` still holds its own `<style>`,
+  check that each `<template shadowrootmode>` still holds its own `<style>`,
   `<link>` and `<script>` elements.
 - Run the query-parameter comparison before and after an upgrade
   ([Is it working?](/docs/is-it-working/) has the steps).
