@@ -366,8 +366,8 @@ const toneClasses: Record<'neutral' | 'caution' | 'live', string> = {
           <p class="mt-3 text-sm text-text-muted">
             The maintained continuation of the original module, {LICENSE_CLAUSE}. Same directives,
             same filter names, so your existing configuration carries over. Runs on Apache and
-            nginx, with a separate optimizer worker process doing the heavy lifting outside the web
-            server.
+            nginx, with a separate optimizer worker that runs its own optimization engine in a
+            separate process.
           </p>
           <p class="mt-4 text-sm">
             <a

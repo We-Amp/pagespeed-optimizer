@@ -11,9 +11,9 @@ Transcoding a single image can take tens to hundreds of milliseconds. A photo-he
 
 ## The trap: the second request is the slow one
 
-When mod_pagespeed first shipped in 2010, it optimized resources in the line of the HTML request. The first time anyone loaded a page, the original images had not been processed yet, so the page rendered quickly with unoptimized assets while the server fetched them in the background. That part was fine.
+The first design, from 2010 and replaced by asynchronous rewriting in 2011, optimized resources in the line of the HTML request. The first time anyone loaded a page, the original images had not been processed yet, so the page rendered quickly with unoptimized assets while the server fetched them in the background. That part was fine.
 
-The second request was the problem. By then the original images were sitting in cache, so the optimizer recompressed and resized every one of them as the HTML streamed through. The last byte of HTML could not leave the server until the last image finished encoding. The second visitor to an image-rich page paid for everyone's optimization. The fast path and the slow path were swapped from what you would want.
+The second request was the problem. By then the original images were sitting in cache, so the optimizer recompressed and resized every one of them as the HTML streamed through. The last byte of HTML could not leave the server until the last image finished encoding. The second visitor to an image-rich page paid for everyone's optimization. The fast path and the slow path were swapped from what you would want. That was the pre-2011 design; the asynchronous rewriting below replaced it.
 
 This is the counterintuitive shape of the problem, and it is worth stating plainly: a naive server optimizer makes the *cached* case slow, because that is the case where it actually has the bytes to work on. The fix has to make sure that doing optimization work never blocks a response that could have been served immediately.
 

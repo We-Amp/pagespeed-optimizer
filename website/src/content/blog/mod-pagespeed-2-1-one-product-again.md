@@ -28,8 +28,8 @@ surface — swap the packages and your `pagespeed.conf` carries over. On the
 supported Linux deb/rpm channels the module and the `pagespeed-optimizer`
 worker install from the same signed repository at packages.modpagespeed.com.
 
-The optimizer moved out. The heavy work — image transcoding and the rest of
-the rewrite pipeline — now runs in the worker, in its own process, writing
+The optimizer moved out. The worker runs its own optimization engine — image
+transcoding and the rest of the rewrite pipeline — in a separate process, writing
 optimized variants back to the Cyclone cache that the Apache module, and
 nginx in the reverse-proxy deployment, serve from. That
 worker _is_ the ModPageSpeed 2.0 engine: the image pipeline with ML-predicted

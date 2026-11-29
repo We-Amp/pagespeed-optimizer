@@ -57,10 +57,10 @@ const siteData = sites.map((site) => {
         number below is measured.
       </p>
       <p class="mt-4 text-small text-text-annotation">
-        This is mod_pagespeed optimizing whole sites: the optimizer worker doing the heavy work
-        behind the module. The module is the other half — in-process inside Apache, nginx or IIS,
-        with granular per-filter control so you switch each optimization on or off yourself. See
-        that filter-by-filter on the
+        This is mod_pagespeed optimizing whole sites: the optimizer worker running its own
+        optimization engine in a separate process behind the module. The module is the other half —
+        in-process inside Apache, nginx or IIS, with granular per-filter control so you switch each
+        optimization on or off yourself. See that filter-by-filter on the
         <a class="text-interactive underline underline-offset-2" href="/examples/">
           filter examples
         </a>

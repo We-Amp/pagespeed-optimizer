@@ -24,7 +24,7 @@ The original mod_pagespeed 1.13.x was built around the RewriteDriver -- over 2,0
 
 The architecture was designed for Apache. It hooked into Apache's output filter chain, and the nginx port (`ngx_pagespeed`) adapted the filter pipeline to nginx's event-driven model. This translation layer added significant maintenance overhead, particularly around subrequest handling and connection lifecycle management.
 
-ModPageSpeed 2.0 takes a different architectural approach. The underlying optimization libraries -- the HTML parser, CSS minifier, JS minifier, and image codecs -- are individually well-tested and capable (and form the foundation of 2.0). The key change is moving orchestration out of the request path entirely, into a separate worker that optimizes content asynchronously.
+ModPageSpeed 2.0 takes a different architectural approach. The underlying optimization libraries -- the HTML parser, CSS minifier, JS minifier, and image codecs -- are individually well-tested and capable (and form the foundation of 2.0). The key change is moving orchestration out of the web server process, into a separate worker that optimizes content asynchronously.
 
 2.0 is a ground-up rethink: it keeps the proven PSOL optimization libraries and replaces the architecture around them. If you are running the archived mod_pagespeed 1.13.x today, this guide will walk you through what changed and how to migrate.
 

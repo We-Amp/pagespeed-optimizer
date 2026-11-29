@@ -218,7 +218,7 @@ const faqEntries = [
   },
   {
     q: 'Does self-hosting image optimization cost more in CPU?',
-    a: 'Optimization runs once per image variant and the result is cached, so steady-state cost is a cache read, not a re-encode. The HTML never waits for an optimization to finish: the native module runs it on background threads and the optimizer worker in its own process, and both serve the original image until the optimized variant is in the cache. The quality model used to pick encoder settings runs on CPU — no GPU is required.',
+    a: 'Optimization runs once per image variant and the result is cached, so steady-state cost is a cache read, not a re-encode. A page never waits for an image to be optimized: the native module runs it on background threads and the optimizer worker in its own process, and both serve the original image until the optimized variant is in the cache. The quality model used to pick encoder settings runs on CPU — no GPU is required.',
   },
   {
     q: 'What image formats and sizes does it generate?',

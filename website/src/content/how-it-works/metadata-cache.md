@@ -60,7 +60,7 @@ Both parts split caching into a metadata tier and a data tier, but the process m
 
 For how the Cyclone data tier compares to the classic file-per-entry cache it replaced — measured across concurrency, latency tails, and eviction on fast and realistic storage — see the [Cyclone vs. the file cache benchmark](/blog/cyclone-cache-vs-file-cache-benchmark/).
 
-In both cases the metadata tier is the small, hot lookup this page has described, and the data tier holds the actual optimized bytes behind their content-hashed URLs. Neither part makes the HTML wait for an optimization to finish. In the module, `RewriteDeadlinePerFlushMs` (10 ms by default) caps how long a flush waits for a rewrite; if the rewrite is still running then, the page goes out with the original URL and the rewrite finishes in the background, cached for next time. The optimizer worker serves the original and optimizes in its own process. Either way, the metadata cache is what makes "next time" fast.
+In both cases the metadata tier is the small, hot lookup this page has described, and the data tier holds the actual optimized bytes behind their content-hashed URLs. Neither part makes a page wait for a resource optimization to finish. In the module, `RewriteDeadlinePerFlushMs` (10 ms by default) caps how long a flush waits for a rewrite; if the rewrite is still running then, the page goes out with the original URL and the rewrite finishes in the background, cached for next time. The optimizer worker serves the original and optimizes in its own process. Either way, the metadata cache is what makes "next time" fast.
 
 ## The shape of a second request
 

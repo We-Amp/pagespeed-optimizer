@@ -9,7 +9,7 @@ faq:
   - q: 'Which response header tells me mod_pagespeed is active?'
     a: 'It depends on the integration. The Apache module adds `X-Mod-Pagespeed`, the nginx and IIS modules add `X-Page-Speed`, each carrying `on` by default from 2.7.0 (the version only when you set `ExposeVersionInHeaders`). The Docker reverse proxy and the ASP.NET Core middleware add `X-PageSpeed` with the cache outcome: `MISS` on the first request, `HIT` once the worker has written the optimized variant.'
   - q: 'Why is the first request a MISS and the second a HIT?'
-    a: 'Optimization happens off the request path. The first request serves the original bytes, stores them in the cache and notifies the worker; the worker writes the optimized variant; the next request for the same URL and client class is served from the cache.'
+    a: 'A page never waits for an image, stylesheet or script to be optimized. The first request for such a file serves the original bytes, stores them in the cache and notifies the worker; the worker writes the optimized variant; the next request for the same URL and client class is served from the cache.'
   - q: 'How do I see a page without optimization for one request?'
     a: 'On the Apache, nginx and IIS modules, append `?PageSpeed=off` to the URL; `?ModPagespeed=off` is the older spelling and is accepted on every platform too. The values `on`, `off`, `unplugged` and `noscript` need no token. The Docker reverse proxy does not read these parameters.'
 ---
@@ -58,8 +58,9 @@ version in `X-PageSpeed`; they report only the cache outcome.
 
 ## First MISS, then HIT
 
-On every integration the HTML never waits for an optimization to finish. With the Docker
-reverse proxy and the ASP.NET Core middleware, the first request for a URL serves the original bytes, stores
+On every integration a page never waits for an image, stylesheet or script to be
+optimized. With the Docker reverse proxy and the ASP.NET Core middleware, the first
+request for such a file serves the original bytes, stores
 them in the cache and notifies the worker; the worker builds the optimized
 variants in the background; the next request for the same URL and client
 class is served from the cache with `X-PageSpeed: HIT`. A second `MISS` a

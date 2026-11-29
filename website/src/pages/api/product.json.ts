@@ -55,7 +55,7 @@ const productData = {
     module_package_version: MODULE_PACKAGE_VERSION,
   },
   description:
-    'Self-hosted web performance optimization: a native web-server module for Apache and nginx, with a separate optimizer worker process doing the heavy optimization work outside the web server. No application code changes required.',
+    'Self-hosted web performance optimization: a native web-server module for Apache and nginx, with a separate optimizer worker that runs its own optimization engine outside the web server. Both optimize images, CSS and JavaScript in the background and serve the original until the optimized copy is cached. No application code changes required.',
   // The software license (SPDX id) and the state of the source, both from the
   // single source of truth in product-facts.mjs.
   license: SOURCE_PUBLICATION.licenseId,
