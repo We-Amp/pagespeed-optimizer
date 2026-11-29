@@ -191,27 +191,75 @@ TEST(HtmlRequestPolicyTest, SessionOrMalformedAgreesWithTheClassifier) {
   }
 }
 
-TEST(HtmlRequestPolicyTest, SessionOrMalformedIsLinear) {
-  // 10,000 repeated short pairs, the cheapest header to send in bulk, and
-  // 10,000 distinct names, scanned ten times.  Linear work takes a few
-  // milliseconds; work quadratic in the pairs takes seconds.  The bound is
-  // loose enough for sanitizer builds.
+// True in AddressSanitizer and ThreadSanitizer builds, which run this scan
+// roughly an order of magnitude slower (the detection forms of
+// test/test_util/worker_quiescence.h, whose header pulls in the worker).
+#if defined(__SANITIZE_THREAD__) || defined(__SANITIZE_ADDRESS__)
+constexpr bool kSanitizerBuild = true;
+#elif defined(__clang__)
+#if __has_feature(thread_sanitizer) || __has_feature(address_sanitizer)
+constexpr bool kSanitizerBuild = true;
+#else
+constexpr bool kSanitizerBuild = false;
+#endif
+#else
+constexpr bool kSanitizerBuild = false;
+#endif
+
+// The fastest of several timings of a few scans of `lines`: the minimum
+// drops the samples a loaded host or a preempted thread stretched.
+std::chrono::nanoseconds FastestScan(
+    const std::vector<std::string_view>& lines) {
+  constexpr int kSamples = 5;
+  constexpr int kCalls = 3;
+  auto best = std::chrono::nanoseconds::max();
+  for (int s = 0; s < kSamples; ++s) {
+    const auto start = std::chrono::steady_clock::now();
+    for (int i = 0; i < kCalls; ++i) {
+      EXPECT_FALSE(HtmlCookiesCarrySessionOrMalformed(lines));
+    }
+    best = std::min(best, std::chrono::duration_cast<std::chrono::nanoseconds>(
+                              std::chrono::steady_clock::now() - start));
+  }
+  return best;
+}
+
+// `pairs` repeated short pairs (the cheapest header to send in bulk) on one
+// line and `pairs` distinct names on another.
+std::vector<std::string> CookieLines(int pairs) {
   std::string repeated;
   std::string distinct;
-  for (int i = 0; i < 10000; ++i) {
+  for (int i = 0; i < pairs; ++i) {
     repeated += "a=;";
     distinct += "c" + std::to_string(i) + "=1; ";
   }
-  const std::vector<std::string_view> lines = {repeated, distinct};
-  const auto start = std::chrono::steady_clock::now();
-  for (int i = 0; i < 10; ++i) {
-    EXPECT_FALSE(HtmlCookiesCarrySessionOrMalformed(lines));
+  return {repeated, distinct};
+}
+
+TEST(HtmlRequestPolicyTest, SessionOrMalformedIsLinear) {
+  // Twice the pairs costs about twice as much when the scan is linear and
+  // about four times as much when it is quadratic.  The verdict is a ratio
+  // of the fastest timings, so a slow build or a loaded host scales both
+  // sides alike.
+  const std::vector<std::string> small = CookieLines(5000);
+  const std::vector<std::string> large = CookieLines(10000);
+  const std::vector<std::string_view> small_lines(small.begin(), small.end());
+  const std::vector<std::string_view> large_lines(large.begin(), large.end());
+  FastestScan(large_lines);  // warm up
+  const auto small_time = FastestScan(small_lines);
+  const auto large_time = FastestScan(large_lines);
+  ASSERT_GT(small_time.count(), 0);
+  const double ratio = static_cast<double>(large_time.count()) /
+                       static_cast<double>(small_time.count());
+  EXPECT_LT(ratio, 3.0) << "twice the pairs took " << ratio << "x as long";
+  // A loose absolute sanity bound, in builds without a sanitizer only: three
+  // scans of 20,000 pairs take about 40 ms unoptimized and far less at -O2.
+  if (!kSanitizerBuild) {
+    EXPECT_LT(large_time, std::chrono::milliseconds(500));
   }
-  const auto elapsed = std::chrono::steady_clock::now() - start;
-  EXPECT_LT(elapsed, std::chrono::seconds(2));
   // The session cookie behind them is still found.
-  const std::string tail = distinct + "wordpress_logged_in_x=1";
-  const std::vector<std::string_view> with_session = {repeated, tail};
+  const std::string tail = large[1] + "wordpress_logged_in_x=1";
+  const std::vector<std::string_view> with_session = {large[0], tail};
   EXPECT_TRUE(HtmlCookiesCarrySessionOrMalformed(with_session));
 }
 
