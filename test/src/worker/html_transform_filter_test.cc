@@ -3577,6 +3577,34 @@ TEST(HtmlTransformFilterTest, AsyncCssConvertsLinkToNonBlocking) {
   EXPECT_EQ(result.find("fetchpriority=\"low\""), std::string::npos);
 }
 
+// A <link> after a <plaintext> start tag is text in browsers, wherever the
+// parser closes the <plaintext>: it is left as it is. A sheet before the
+// <plaintext> is still deferred.
+TEST(HtmlTransformFilterTest, AsyncCssLeavesALinkAfterPlaintext) {
+  HtmlTransformConfig config;
+  config.enable_critical_css = true;
+  config.enable_lazy_load = false;
+  config.enable_image_dimensions = false;
+  config.enable_lcp_preload = false;
+  config.enable_preconnect_injection = false;
+  config.enable_async_css = true;
+
+  std::string result = TransformHtml(
+      "<html><head><link rel=\"stylesheet\" href=\"/style.css\"></head>"
+      "<body><plaintext></plaintext>"
+      "<link rel=\"stylesheet\" href=\"/late.css\"></body></html>",
+      "http://example.com/", config, "body { color: red; }");
+
+  EXPECT_NE(result.find("data-pagespeed-critical"), std::string::npos)
+      << result;
+  EXPECT_EQ(CountOccurrences(result, "data-pagespeed-async=\"\""), 1u)
+      << result;
+  EXPECT_NE(result.find("<link rel=\"stylesheet\" href=\"/late.css\">"),
+            std::string::npos)
+      << result;
+  EXPECT_EQ(CountOccurrences(result, "/late.css"), 1u) << result;
+}
+
 TEST(HtmlTransformFilterTest, AsyncCssAddsNoscriptFallback) {
   HtmlTransformConfig config;
   config.enable_critical_css = true;

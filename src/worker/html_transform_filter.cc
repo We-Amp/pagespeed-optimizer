@@ -341,10 +341,13 @@ void HtmlTransformFilter::StartElement(net_instaweb::HtmlElement* element) {
   // scanner does not count it as a source the block was measured against,
   // and converting it would hand no-JS clients a preload plus a nested
   // <noscript> copy instead of the author's plain stylesheet.
+  // Nor a link after a <plaintext> start tag: browsers read it as text, and
+  // InsideNonDocumentSubtree, which walks the ancestors, misses one the
+  // parser has already closed.
   if (config_.enable_async_css && !critical_css_.empty() &&
       MetaCspAllowsInlineStyle() && keyword == HtmlName::kLink &&
       element->FindAttribute("data-pagespeed-async-fallback") == nullptr &&
-      !InSelect() && !InsideNonDocumentSubtree(element)) {
+      !InSelect() && !plaintext_seen_ && !InsideNonDocumentSubtree(element)) {
     ApplyAsyncCss(element);
   }
 

@@ -2843,6 +2843,40 @@ TEST(HtmlScannerTest, BaseBeforePlaintextOrAfterATextPlaintextCounts) {
   }
 }
 
+// Inside an SVG <foreignObject> the HTML rules apply again, so a
+// <plaintext> there is the HTML element and makes the rest of the page text.
+TEST(HtmlScannerTest, PlaintextInForeignObjectHidesALaterBase) {
+  HtmlScanner scanner;
+  HtmlScanResult scan =
+      scanner.Scan("https://example.com/",
+                   "<html><head></head><body><svg><foreignObject><plaintext>"
+                   "</foreignObject></svg><base href=\"/sub/\"></body></html>");
+  ASSERT_TRUE(scan.success);
+  EXPECT_FALSE(scan.has_base_href);
+  EXPECT_TRUE(scan.base_href.empty());
+}
+
+// An <img> after a <plaintext> start tag is text in browsers, so it is not
+// the LCP candidate; one before it is.
+TEST(HtmlScannerTest, ImageAfterPlaintextIsNotTheLcpCandidate) {
+  HtmlScanner scanner;
+  HtmlScanResult after = scanner.Scan(
+      "http://example.com/",
+      "<html><body><plaintext></plaintext>"
+      "<section class=\"hero\"><img src=\"/images/hero.jpg\"></section>"
+      "</body></html>");
+  ASSERT_TRUE(after.success);
+  EXPECT_TRUE(after.lcp_candidate.src.empty()) << after.lcp_candidate.src;
+
+  HtmlScanResult before = scanner.Scan(
+      "http://example.com/",
+      "<html><body>"
+      "<section class=\"hero\"><img src=\"/images/hero.jpg\"></section>"
+      "<plaintext><img src=\"/images/other.jpg\"></body></html>");
+  ASSERT_TRUE(before.success);
+  EXPECT_EQ("/images/hero.jpg", before.lcp_candidate.src);
+}
+
 // Everything after a <plaintext> start tag is text in browsers, wherever the
 // parser closes the element: no stylesheet, <style> or <script> from there
 // on is the page's, and the elements stay out of `elements`. The
