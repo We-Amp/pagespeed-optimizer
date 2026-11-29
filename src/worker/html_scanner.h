@@ -203,9 +203,12 @@ bool IsInvisibleElement(const net_instaweb::HtmlElement& element);
 // Whether browsers ignore this HTML <base> when they compute the document base
 // URL: one inside a <template> (a declarative shadow root included) is not
 // part of the document, one inside a <noscript>, <noembed> or <noframes>
-// is text to a browser that runs scripts, and one after a <plaintext> is text
+// is text to a browser that runs scripts, and one inside a <plaintext> is text
 // to every browser. A <base> in SVG or MathML content has no keyword and is
-// not the HTML <base> element at all.
+// not the HTML <base> element at all. This walks the ancestors only: browsers
+// read everything after a <plaintext> start tag as text, but the parser lets
+// an end tag close a <plaintext>, so a <base> after a closed one is not
+// caught here. HtmlScanner tracks that case itself.
 bool BrowsersIgnoreBase(const net_instaweb::HtmlElement& base);
 
 // The narrowest phone viewport, in CSS px. A width the markup states up to

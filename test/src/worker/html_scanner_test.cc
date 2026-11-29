@@ -2797,6 +2797,80 @@ TEST(HtmlScannerTest, BaseAfterAClosedSlashStartTagIsThePageBase) {
   }
 }
 
+// Browsers read everything after a <plaintext> start tag as text, to the end
+// of the input, so a <base> there has no effect. The parser lets an end tag
+// close a <plaintext> (its own, or an ancestor's such as </head>) and honours
+// a slash on its start tag, so the <base> is no longer inside it; it is still
+// not the page's <base>.
+TEST(HtmlScannerTest, BaseAnywhereAfterPlaintextIsNotThePageBase) {
+  for (const char* opener :
+       {"<plaintext></plaintext>", "<plaintext></head>", "<plaintext/>",
+        "<PLAINTEXT></PLAINTEXT>", "<template><plaintext></template>"}) {
+    HtmlScanner scanner;
+    HtmlScanResult scan =
+        scanner.Scan("https://example.com/a/p.html",
+                     absl::StrCat("<html><head>", opener,
+                                  "<base href=\"https://other.example.org/\">"
+                                  "</head><body></body></html>"));
+    ASSERT_TRUE(scan.success) << opener;
+    EXPECT_FALSE(scan.has_base_href) << opener;
+    EXPECT_TRUE(scan.base_href.empty()) << opener;
+    const DocumentBase base =
+        DocumentBaseOf("https://example.com/a/p.html", scan);
+    EXPECT_EQ("example.com", base.host) << opener;
+    EXPECT_FALSE(base.cross_host) << opener;
+  }
+}
+
+// A <base> before the <plaintext> is the page's base. So is one after a
+// <plaintext> that a browser running scripts reads as text (in <noscript>,
+// <noembed> or <noframes>) or that is not the HTML element (in SVG).
+TEST(HtmlScannerTest, BaseBeforePlaintextOrAfterATextPlaintextCounts) {
+  for (const std::string& html :
+       {std::string("<html><head><base href=\"/sub/\"><plaintext>"
+                    "<base href=\"/other/\">"),
+        std::string("<html><head><noscript><plaintext></noscript>"
+                    "<base href=\"/sub/\"></head><body></body></html>"),
+        std::string("<html><head></head><body><noembed><plaintext></noembed>"
+                    "<base href=\"/sub/\"></body></html>"),
+        std::string("<html><head></head><body><svg><plaintext/></svg>"
+                    "<base href=\"/sub/\"></body></html>")}) {
+    HtmlScanner scanner;
+    HtmlScanResult scan = scanner.Scan("https://example.com/", html);
+    ASSERT_TRUE(scan.success) << html;
+    EXPECT_TRUE(scan.has_base_href) << html;
+    EXPECT_EQ("/sub/", scan.base_href) << html;
+  }
+}
+
+// Everything after a <plaintext> start tag is text in browsers, wherever the
+// parser closes the element: no stylesheet, <style> or <script> from there
+// on is the page's, and the elements stay out of `elements`. The
+// <plaintext> itself renders and stays in.
+TEST(HtmlScannerTest, ElementsAfterPlaintextAreInert) {
+  HtmlScanner scanner;
+  HtmlScanResult result = scanner.Scan(
+      "https://example.com/",
+      "<html><head><link rel=\"stylesheet\" href=\"/a.css\">"
+      "<plaintext></head><body><link rel=\"stylesheet\" href=\"/b.css\">"
+      "<style>.x{color:red}</style><div class=\"after\"></div>"
+      "</body></html>");
+  ASSERT_TRUE(result.success);
+  std::vector<std::string> tags;
+  for (const auto& e : result.elements) {
+    tags.push_back(e.tag_name);
+    for (const auto& cls : e.classes) EXPECT_NE(cls, "after");
+  }
+  EXPECT_EQ(tags,
+            (std::vector<std::string>{"html", "head", "link", "plaintext"}));
+  std::vector<std::string> inert;
+  for (const auto& e : result.inert_elements) inert.push_back(e.tag_name);
+  EXPECT_EQ(inert, (std::vector<std::string>{"body", "link", "style", "div"}));
+  ASSERT_EQ(1u, result.stylesheets.size());
+  EXPECT_EQ("/a.css", result.stylesheets[0].href);
+  EXPECT_TRUE(result.inline_css.empty());
+}
+
 // In HTML content browsers read "<![CDATA[" as a bogus comment that ends at
 // the first ">", so a <base> after that ">" is an element and the page's
 // base. In SVG content the CDATA section runs to "]]>" and holds only text.

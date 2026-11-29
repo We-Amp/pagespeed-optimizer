@@ -1696,6 +1696,71 @@ TEST(HtmlTransformFilterTest, InjectsSpeculationRules) {
   EXPECT_LT(script_pos, body_end);
 }
 
+// Browsers read everything after a <plaintext> start tag as text, so a
+// preload, preconnect or speculation rules element inserted there has no
+// effect and only adds text to the page. None is inserted once a
+// <plaintext> has been seen, wherever the parser closes it; one before it is
+// inserted as usual.
+TEST(HtmlTransformFilterTest, NoHintsInsertedAfterPlaintext) {
+  HtmlTransformConfig config;
+  config.enable_critical_css = false;
+  config.enable_lazy_load = false;
+  config.enable_image_dimensions = false;
+  config.enable_lcp_preload = true;
+  config.enable_preconnect_injection = true;
+  config.enable_font_preload = true;
+  config.enable_speculation_rules = true;
+
+  LcpCandidate lcp;
+  lcp.src = "/images/hero.jpg";
+  const std::vector<PreconnectOrigin> origins = {
+      {"https://cdn.example.com", /*crossorigin=*/false}};
+  const std::vector<std::string> spec_urls = {"https://example.com/page1"};
+  const std::vector<std::string> font_urls = {"/fonts/inter.woff2"};
+  auto transform = [&](std::string_view html) {
+    return TransformHtml(html, "http://example.com/", config, "", nullptr, "",
+                         lcp, origins, spec_urls, {}, font_urls);
+  };
+
+  for (std::string_view page : {
+           // In <head>: </head> closes the <plaintext>.
+           std::string_view("<html><head><title>T</title><plaintext>a</head>"
+                            "<body><img src=\"/images/hero.jpg\"></body>"
+                            "</html>"),
+           // Closed by its own end tag.
+           std::string_view("<html><head><plaintext></plaintext></head>"
+                            "<body><img src=\"/images/hero.jpg\"></body>"
+                            "</html>"),
+           // A start tag with a slash.
+           std::string_view("<html><head><plaintext/></head>"
+                            "<body><img src=\"/images/hero.jpg\"></body>"
+                            "</html>"),
+       }) {
+    const std::string result = transform(page);
+    EXPECT_EQ(result.find("data-pagespeed-hint"), std::string::npos) << result;
+    EXPECT_EQ(result.find("speculationrules"), std::string::npos) << result;
+  }
+
+  // In <body>: the head hints are already in place, the speculation rules
+  // before </body> are not.
+  const std::string in_body = transform(
+      "<html><head><title>T</title></head><body>"
+      "<img src=\"/images/hero.jpg\"><plaintext>a</body></html>");
+  EXPECT_NE(in_body.find("rel=\"preconnect\""), std::string::npos) << in_body;
+  EXPECT_NE(in_body.find("as=\"font\""), std::string::npos) << in_body;
+  EXPECT_NE(in_body.find("as=\"image\""), std::string::npos) << in_body;
+  EXPECT_EQ(in_body.find("speculationrules"), std::string::npos) << in_body;
+
+  // Without a <plaintext> every hint is inserted.
+  const std::string control = transform(
+      "<html><head><title>T</title></head><body>"
+      "<img src=\"/images/hero.jpg\"></body></html>");
+  EXPECT_NE(control.find("rel=\"preconnect\""), std::string::npos) << control;
+  EXPECT_NE(control.find("as=\"font\""), std::string::npos) << control;
+  EXPECT_NE(control.find("as=\"image\""), std::string::npos) << control;
+  EXPECT_NE(control.find("speculationrules"), std::string::npos) << control;
+}
+
 // Past the parser's page limit the rest of a page is passed through as text,
 // and the elements still open (here <body> and <html>) end at the end of
 // input. Their real end tags are in that text, so nothing is injected "before
