@@ -438,7 +438,30 @@ TEST_F(SubresourceCollectorFilterTest, BaseBrowsersIgnoreDoesNotSetTheBase) {
     EXPECT_TRUE(result.base_url.empty()) << ignored;
     ASSERT_EQ(1u, result.subresources.size()) << ignored;
     EXPECT_EQ("/style.css", result.subresources[0].url) << ignored;
+
+    // A <base href> after it is the page's.
+    auto later = Scan(std::string(ignored) +
+                      "<base href=\"http://cdn.example.com/\">"
+                      "<link rel=\"stylesheet\" href=\"/style.css\">");
+    EXPECT_EQ("http://cdn.example.com/", later.base_url) << ignored;
+    ASSERT_EQ(1u, later.subresources.size()) << ignored;
+    EXPECT_EQ("http://cdn.example.com/style.css", later.subresources[0].url)
+        << ignored;
   }
+}
+
+// Only the first <base href> sets the base URL, as in a browser; an
+// href-less <base target> before it does not count.
+TEST_F(SubresourceCollectorFilterTest, FirstBaseHrefWins) {
+  auto result = Scan(
+      "<base target=\"_blank\">"
+      "<base href=\"http://cdn.example.com/first/\">"
+      "<base href=\"http://cdn.example.com/second/\">"
+      "<link rel=\"stylesheet\" href=\"style.css\">");
+  EXPECT_EQ("http://cdn.example.com/first/", result.base_url);
+  ASSERT_EQ(1u, result.subresources.size());
+  EXPECT_EQ("http://cdn.example.com/first/style.css",
+            result.subresources[0].url);
 }
 
 }  // namespace net_instaweb

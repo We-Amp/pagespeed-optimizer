@@ -200,27 +200,6 @@ struct StyleScope {
   }
 };
 
-// Whether browsers ignore this HTML <base> when they compute the document base
-// URL: inside a <template>, or inside a <noscript>, <noembed> or <noframes>
-// (see StyleScope). A <base> in SVG or MathML content has no keyword and never
-// reaches this check.
-bool BrowsersIgnoreBase(const net_instaweb::HtmlElement& base) {
-  using net_instaweb::HtmlName;
-  for (const net_instaweb::HtmlElement* p = base.parent(); p != nullptr;
-       p = p->parent()) {
-    switch (p->keyword()) {
-      case HtmlName::kTemplate:
-      case HtmlName::kNoscript:
-      case HtmlName::kNoembed:
-      case HtmlName::kNoframes:
-        return true;
-      default:
-        break;
-    }
-  }
-  return false;
-}
-
 enum class ElementNs : std::uint8_t { kHtml, kSvg, kMath };
 
 bool NameIs(const net_instaweb::HtmlElement& element, std::string_view name) {
@@ -1626,6 +1605,23 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
 };
 
 }  // namespace
+
+bool BrowsersIgnoreBase(const net_instaweb::HtmlElement& base) {
+  using net_instaweb::HtmlName;
+  for (const net_instaweb::HtmlElement* p = base.parent(); p != nullptr;
+       p = p->parent()) {
+    switch (p->keyword()) {
+      case HtmlName::kTemplate:
+      case HtmlName::kNoscript:
+      case HtmlName::kNoembed:
+      case HtmlName::kNoframes:
+        return true;
+      default:
+        break;
+    }
+  }
+  return false;
+}
 
 DocumentBase DocumentBaseOf(std::string_view page_url,
                             const HtmlScanResult& scan,

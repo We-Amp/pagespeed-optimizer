@@ -200,6 +200,13 @@ struct LcpCandidate {
 // element with no size info and no hiding markers is NOT invisible.
 bool IsInvisibleElement(const net_instaweb::HtmlElement& element);
 
+// Whether browsers ignore this HTML <base> when they compute the document base
+// URL: one inside a <template> (a declarative shadow root included) is not
+// part of the document, and one inside a <noscript>, <noembed> or <noframes>
+// is text to a browser that runs scripts. A <base> in SVG or MathML content
+// has no keyword and is not the HTML <base> element at all.
+bool BrowsersIgnoreBase(const net_instaweb::HtmlElement& base);
+
 // The narrowest phone viewport, in CSS px. A width the markup states up to
 // this fits every phone.
 inline constexpr int kNarrowestPhoneViewportPx = 320;

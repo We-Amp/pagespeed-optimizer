@@ -588,8 +588,10 @@ void HtmlTransformFilter::TrackCriticalCssAnchor(
   // placement (a page with
   // a stylesheet ahead of its charset declaration is rare, and every fix
   // would move the block ahead of the prelude).
+  // A <base> browsers ignore (BrowsersIgnoreBase) resolves nothing, so it does
+  // not reset the anchor.
   if (keyword == HtmlName::kBase) {
-    critical_css_anchor_ = nullptr;
+    if (!BrowsersIgnoreBase(*element)) critical_css_anchor_ = nullptr;
     return;
   }
   if (keyword == HtmlName::kMeta) {

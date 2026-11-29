@@ -2740,7 +2740,7 @@ TEST(HtmlScannerTest, ForeignBaseIsNotThePageBase) {
 
 // The SRI pins and stylesheet hrefs of a page whose only <base> is one
 // browsers ignore resolve against the page itself.
-TEST(HtmlScannerTest, IgnoredBaseDoesNotMoveSheetsToAnotherHost) {
+TEST(HtmlScannerTest, SheetUrlsResolveAgainstThePageWhenTheOnlyBaseIsIgnored) {
   HtmlScanner scanner;
   const std::string page = "https://example.com/a/p.html";
   HtmlScanResult scan = scanner.Scan(

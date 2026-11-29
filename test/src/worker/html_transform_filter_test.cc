@@ -5122,6 +5122,28 @@ TEST(HtmlTransformFilterTest, CriticalCssNeverMovesAheadOfCharsetCspOrBase) {
   EXPECT_LT(p.block, p.head_end) << result;
 }
 
+// A <base> browsers ignore (inside a <template>, <noscript>, <noembed> or
+// <noframes>) resolves no URL after it, so the first stylesheet source stays
+// the anchor.
+TEST(HtmlTransformFilterTest, CriticalCssAnchorIgnoresABaseBrowsersIgnore) {
+  for (const char* ignored :
+       {"<template><base href=\"https://example.com/\"></template>",
+        "<noscript><base href=\"https://example.com/\"></noscript>",
+        "<noembed><base href=\"https://example.com/\"></noembed>",
+        "<noframes><base href=\"https://example.com/\"></noframes>"}) {
+    std::string html = std::string("<html><head>") +
+                       "<link rel=\"stylesheet\" href=\"/early.css\">" +
+                       ignored + "<title>T</title>" +
+                       "<link rel=\"stylesheet\" href=\"/late.css\">"
+                       "</head><body></body></html>";
+    std::string result =
+        TransformHtml(html, "http://example.com/", PlacementConfig(), ".a{}");
+    size_t block = result.find("data-pagespeed-critical");
+    ASSERT_NE(block, std::string::npos) << ignored << "\n" << result;
+    EXPECT_LT(block, result.find("early.css")) << ignored << "\n" << result;
+  }
+}
+
 TEST(HtmlTransformFilterTest, CriticalCssAnchorsOnATokenListRel) {
   std::string result = TransformHtml(
       "<html><head><title>T</title>"
