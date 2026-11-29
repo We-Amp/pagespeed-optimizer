@@ -22,16 +22,21 @@ The short answer, per feature:
 
 - **`<style scoped>`**: mod_pagespeed leaves it where you put it. No current
   browser scopes it, so its rules already apply to the whole page.
-- **Styles inside `<template>`, including declarative shadow DOM**: up to
-  mod_pagespeed VERSION_TBD, `move_css_to_head`, `move_css_above_scripts` and
-  `combine_css` can pull a `<style>` or stylesheet `<link>` out of a shadow
-  root. The component loses its styles and the page picks them up. Fixed in
-  VERSION_TBD ([We-Amp/mod_pagespeed#1013](https://github.com/We-Amp/mod_pagespeed/issues/1013));
+- **Styles inside `<template>`, including declarative shadow DOM**: before
+  mod_pagespeed VERSION_TBD, `move_css_to_head`, `move_css_above_scripts`,
+  `combine_css` and `prioritize_critical_css` can pull a `<style>` or
+  stylesheet `<link>` out of a shadow root. The component loses its styles and
+  the page picks them up. Fixed in VERSION_TBD
+  ([We-Amp/mod_pagespeed#1013](https://github.com/We-Amp/mod_pagespeed/issues/1013));
   the [workaround](#workaround-for-earlier-versions) for earlier versions is
   one `DisableFilters` line.
 - **`@scope`**: CSS rewriting passes it through unchanged. A prelude-less
-  `@scope` in the body takes its scope from its parent element, so the move
-  filters can change what it styles. Give it an explicit selector.
+  `@scope` takes its scope from its parent element. From VERSION_TBD an inline
+  `<style>` holding one stays in place; a linked stylesheet holding one can
+  still move. Give the rule an explicit selector.
+- **Scripts and images inside `<template>`**: not fixed yet
+  ([#1014](https://github.com/We-Amp/mod_pagespeed/issues/1014)); the
+  workaround covers it.
 
 ## What scoped CSS meant in 2013
 
@@ -156,13 +161,18 @@ blocks too. That is what #965 asked for.
 
 **`@scope`.** The CSS parser keeps at-rules it does not interpret as verbatim
 text, so an `@scope` block passes through `rewrite_css` unchanged: the rules
-inside it are not minified, and not damaged either. The move filters do not
-look inside a stylesheet, though. If a prelude-less `@scope` block sits in a
-body `<style>` or `<link>` and you run either move filter, the stylesheet can
-be moved out of its section and the rules then apply to the whole document.
-#1013 tracks this case as well. Give the rule an explicit prelude
-(`@scope (.pricing)`) and it means the same thing wherever the stylesheet ends
-up.
+inside it are not minified, and not damaged either. Before VERSION_TBD the move
+filters could lift a body `<style>` holding a prelude-less `@scope` block out
+of its section. From VERSION_TBD they leave such a `<style>` where it is and do
+not move later styles past it, since that would change the order of rules in
+the cascade. `combine_css` does not append such a stylesheet to a combination that
+starts with another one, and `prioritize_critical_css` leaves it as it is.
+
+Two cases are not covered. A linked stylesheet holding such a rule can still be
+moved, because the move filters decide before the stylesheet's content is
+fetched. A stylesheet pulled in through `@import` is not checked. So the advice
+stays the same: give the rule an explicit prelude (`@scope (.pricing)`) and it
+means the same thing wherever the stylesheet ends up.
 
 **Templates and declarative shadow DOM.** Before the fix for
 [We-Amp/mod_pagespeed#1013](https://github.com/We-Amp/mod_pagespeed/issues/1013),
@@ -170,17 +180,36 @@ the CSS filters did not treat `<template>` as a boundary. The move filters
 could lift a `<style>` or stylesheet `<link>` out of a declarative shadow
 root, and `combine_css`, which is a core filter, could merge a `<link>` inside
 a template with stylesheet links before it. The result is the failure described
-above: an unstyled component and its rules applied to the page. This is fixed
-in mod_pagespeed VERSION_TBD. Stylesheets inside a template are no longer
-moved or combined across the template boundary, and the markup around the
-template is optimized as before.
+above: an unstyled component and its rules applied to the page.
+
+This is fixed in mod_pagespeed VERSION_TBD. CSS filters no longer move,
+combine or defer stylesheets into, out of or across any `<template>`, with or
+without `shadowrootmode`. That covers `move_css_to_head`,
+`move_css_above_scripts`, `combine_css` and `prioritize_critical_css`. A
+`<script>` or `</head>` inside a template is never used as the place to move
+page styles to. The markup around a template is optimized as before.
+
+Two parser fixes back this up: a stray end tag inside a template no longer
+closes it early ([#1015](https://github.com/We-Amp/mod_pagespeed/pull/1015)),
+and a `</template>` inside SVG `<foreignObject>` now closes the template, as in
+a browser ([#1018](https://github.com/We-Amp/mod_pagespeed/pull/1018)).
+
+**Scripts and images inside templates.** Some script and image filters still
+treat template content as page content. `combine_javascript` can merge a
+template's script with page scripts, `defer_javascript` rewrites scripts it
+cannot find again at run time, and `lazyload_images`, `dedup_inlined_images`,
+`defer_iframe` and `inline_preview_images` can put their helper script inside
+a template, where it never runs. That is tracked in
+[#1014](https://github.com/We-Amp/mod_pagespeed/issues/1014) and not fixed
+yet.
 
 ## Workaround for earlier versions
 
-Check first with a single request:
+On versions before VERSION_TBD, four CSS filters are involved. Check first
+with a single request:
 
 ```
-https://example.com/page/?PageSpeedFilters=-move_css_to_head,-move_css_above_scripts,-combine_css
+https://example.com/page/?PageSpeedFilters=-move_css_to_head,-move_css_above_scripts,-combine_css,-prioritize_critical_css
 ```
 
 If you set a [`RequestOptionOverride`](/docs/configuration/#requestoptionoverride)
@@ -188,13 +217,13 @@ token, add `&PageSpeedRequestOptionOverride=<token>` or the module ignores the
 filter list.
 
 If the component renders correctly with that query and not without it, turn
-the three filters off for the paths that serve web components. On Apache, in
+the four filters off for the paths that serve web components. On Apache, in
 the matching `<Location>` or `<Directory>` block, or in that directory's
 `.htaccess` without the wrapper:
 
 ```apache
 <Location /app/>
-    ModPagespeedDisableFilters move_css_to_head,move_css_above_scripts,combine_css
+    ModPagespeedDisableFilters move_css_to_head,move_css_above_scripts,combine_css,prioritize_critical_css
 </Location>
 ```
 
@@ -202,7 +231,7 @@ On nginx, in the `location` block:
 
 ```nginx
 location /app/ {
-    pagespeed DisableFilters move_css_to_head,move_css_above_scripts,combine_css;
+    pagespeed DisableFilters move_css_to_head,move_css_above_scripts,combine_css,prioritize_critical_css;
 }
 ```
 
@@ -210,12 +239,25 @@ On IIS, under a `path:` match rule in `pagespeed.config`:
 
 ```text
 path:^/app/.*
-pagespeed DisableFilters move_css_to_head,move_css_above_scripts,combine_css
+pagespeed DisableFilters move_css_to_head,move_css_above_scripts,combine_css,prioritize_critical_css
 ```
 
-If a component still changes with all three off, remove the other CSS filters
-one at a time through the same query parameter and disable the one that makes
-the difference. The [CSS filters reference](/docs/css-filters/) lists them, and
+On any version, if a page has scripts or lazy-loaded images inside
+templates, also disable the script and image filters from the list above on
+those paths until #1014 ships. Only the ones you have enabled matter;
+`combine_javascript` is a core filter. For nginx:
+
+```nginx
+location /app/ {
+    pagespeed DisableFilters combine_javascript,defer_javascript,lazyload_images,dedup_inlined_images,defer_iframe,inline_preview_images;
+}
+```
+
+The Apache and IIS forms follow the same pattern as above.
+
+If a component still changes with these off, remove the other CSS filters one
+at a time through the same query parameter and disable the one that makes the
+difference. The [CSS filters reference](/docs/css-filters/) lists them, and
 [Filter selection](/docs/filter-selection/#disablefilters) explains how
 `DisableFilters` combines with the rest of your configuration.
 
@@ -224,11 +266,12 @@ the difference. The [CSS filters reference](/docs/css-filters/) lists them, and
 - Search your templates for `<style scoped>`. Browsers ignore the attribute, so
   the rules already apply to the whole page. Replace it with `@scope` or a
   component.
-- Prefer `@scope (selector)` over a prelude-less `@scope` in a body stylesheet
-  if your pages run `move_css_to_head` or `move_css_above_scripts`.
+- Prefer `@scope (selector)` over a prelude-less `@scope`, above all in a
+  linked stylesheet, if your pages run `move_css_to_head` or
+  `move_css_above_scripts`.
 - If you server-render web components, view the source of an optimized page and
-  confirm each `<template shadowrootmode>` still holds its own `<style>` and
-  `<link>` elements.
+  confirm each `<template shadowrootmode>` still holds its own `<style>`,
+  `<link>` and `<script>` elements.
 - Run the query-parameter comparison above before and after an upgrade.
   [Is it working?](/docs/is-it-working/) has the steps for checking what the
   module changed.
