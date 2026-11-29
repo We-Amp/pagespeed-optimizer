@@ -64,6 +64,11 @@ class HtmlElement : public HtmlNode {
     BRIEF_CLOSE,     // E.g. <head/>
     UNCLOSED,        // Was never closed in source, so don't serialize close-tag
     INVISIBLE,       // Programatically hidden element
+    // Still open at the end of the input, so closed by the parser without an
+    // end tag.  HtmlWriterFilter writes the end tag only when more output
+    // follows the element (content added after it by a filter), because
+    // browsers would otherwise parse that content inside the element.
+    UNCLOSED_AT_EOF,
   };
 
   // Various ways things can be quoted (or not)
@@ -365,6 +370,14 @@ class HtmlElement : public HtmlNode {
     return data_->begins_in_first_1024_bytes_;
   }
 
+  // Whether the start tag ended in "/>" although the element stayed open.
+  // An HTML parser ignores that slash on an element that is neither void nor
+  // foreign, so <template/> opens a template and <script/> a script; the
+  // writer writes the slash back. False for an element no parse created.
+  bool start_tag_has_ignored_slash() const {
+    return data_->start_tag_has_ignored_slash_;
+  }
+
  protected:
   void SynthesizeEvents(const HtmlEventListIterator& iter,
                         HtmlEventList* queue) override;
@@ -396,8 +409,9 @@ class HtmlElement : public HtmlNode {
     // deleting element->data_.  Flushing an ElementClose deletes
     // data_ but HtmlElement knows that null data_ implies !live().
     unsigned begin_line_number_ : 24;
-    unsigned live_ : 7;
+    unsigned live_ : 6;
     unsigned begins_in_first_1024_bytes_ : 1;
+    unsigned start_tag_has_ignored_slash_ : 1;
     unsigned end_line_number_ : 24;
     Style style_ : 8;
 
@@ -416,6 +430,9 @@ class HtmlElement : public HtmlNode {
   void set_begin_line_number(int line) { data_->begin_line_number_ = line; }
   void set_begins_in_first_1024_bytes(bool x) {
     data_->begins_in_first_1024_bytes_ = x;
+  }
+  void set_start_tag_has_ignored_slash(bool x) {
+    data_->start_tag_has_ignored_slash_ = x;
   }
   void set_end_line_number(int line) { data_->end_line_number_ = line; }
 
@@ -436,6 +453,18 @@ class HtmlElement : public HtmlNode {
   HtmlElement(const HtmlElement&) = delete;
   HtmlElement& operator=(const HtmlElement&) = delete;
 };
+
+// Returns the nearest <template> element that node is inside of, or null.
+// This includes a declarative shadow root (<template shadowrootmode>).
+// The content of a plain <template> is inert: it is not part of the document
+// until script attaches it (its scripts do not run, its stylesheets apply
+// nowhere). A declarative shadow root's content becomes only that shadow
+// tree: its scripts run as the page is parsed, but its stylesheets style
+// only the shadow tree, and the page's styles do not reach into it. So
+// rewriters must not move, combine or defer elements across that boundary.
+// Parent pointers stay valid across flush windows, so this may be called for
+// any node the caller holds.
+const HtmlElement* NearestTemplateAncestor(const HtmlNode* node);
 
 }  // namespace net_instaweb
 

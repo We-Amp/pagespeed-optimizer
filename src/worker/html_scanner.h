@@ -202,9 +202,10 @@ bool IsInvisibleElement(const net_instaweb::HtmlElement& element);
 
 // Whether browsers ignore this HTML <base> when they compute the document base
 // URL: one inside a <template> (a declarative shadow root included) is not
-// part of the document, and one inside a <noscript>, <noembed> or <noframes>
-// is text to a browser that runs scripts. A <base> in SVG or MathML content
-// has no keyword and is not the HTML <base> element at all.
+// part of the document, one inside a <noscript>, <noembed> or <noframes>
+// is text to a browser that runs scripts, and one after a <plaintext> is text
+// to every browser. A <base> in SVG or MathML content has no keyword and is
+// not the HTML <base> element at all.
 bool BrowsersIgnoreBase(const net_instaweb::HtmlElement& base);
 
 // The narrowest phone viewport, in CSS px. A width the markup states up to
@@ -363,8 +364,8 @@ struct HtmlScanResult {
   // The author <base href> value (raw attribute, possibly relative).  Per the
   // HTML spec only the FIRST base-with-href sets the document base URL, so
   // later ones are ignored.  A <base> browsers ignore (inside a <template>,
-  // <noscript>, <noembed> or <noframes>) counts for neither field.  Empty
-  // when has_base_href is false.
+  // <noscript>, <noembed>, <noframes> or <plaintext>) counts for neither
+  // field.  Empty when has_base_href is false.
   std::string base_href;
 };
 
