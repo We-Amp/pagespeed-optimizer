@@ -2,7 +2,7 @@
 
 > Self-hosted web performance optimization for Apache and nginx. Open source under the Apache License 2.0. The current mod_pagespeed converges the mod_pagespeed lineage and the engine from the 2.0 re-architecture into one product: a native web-server module with a separate optimizer worker.
 
-We-Amp B.V. develops mod_pagespeed, the converged continuation of the open-source mod_pagespeed project, originally developed at Google. It automatically optimizes web content (images, CSS, JavaScript, HTML): a native in-process module for Apache and nginx handles serving, and a separate optimizer worker does the heavy optimization work outside the web server. Drop-in compatible with the classic module: the same configuration directives and filters carry over, and no application code changes are required. The current mod_pagespeed converges the 1.15 module line (renumbered from 1.1, the forward-semver successor to the last upstream release, 1.14.36.1) with the ModPageSpeed 2.0 engine, which continues as the optimizer worker; both predecessor lines upgrade to it in place.
+We-Amp B.V. develops mod_pagespeed, the converged continuation of the open-source mod_pagespeed project, originally developed at Google. It automatically optimizes web content (images, CSS, JavaScript, HTML): a native in-process module for Apache and nginx serves and rewrites pages, and a separate optimizer worker runs its own optimization engine outside the web server. Both optimize images, CSS and JavaScript in the background and serve the original until the optimized copy is cached. Drop-in compatible with the classic module: the same configuration directives and filters carry over, and no application code changes are required. The current mod_pagespeed converges the 1.15 module line (renumbered from 1.1, the forward-semver successor to the last upstream release, 1.14.36.1) with the ModPageSpeed 2.0 engine, which continues as the optimizer worker; both predecessor lines upgrade to it in place.
 
 Heritage: mod_pagespeed, the open-source optimization core this product continues, powers 231,341 live sites (per BuiltWith, May 2026; 1.9 million+ across its history). These are not We-Amp customers; they are the proof the optimization core works at scale.
 
@@ -315,7 +315,7 @@ Pick an integration and get mod_pagespeed serving optimized pages: Apache or ngi
 Canonical URL: https://modpagespeed.com/docs/getting-started/
 
 mod_pagespeed is one product in two parts: a module that runs inside your
-web server and an optimizer worker that does the heavy work beside it. Pick the
+web server and an optimizer worker that runs its own optimization engine in a separate process beside it. Pick the
 integration that matches how you serve pages, run the few lines under it, then
 check the result with the same two requests. Every path below is free to
 install and run; the software is licensed under the Apache License 2.0.
@@ -600,8 +600,9 @@ version in `X-PageSpeed`; they report only the cache outcome.
 
 ## First MISS, then HIT
 
-The Docker reverse proxy and the ASP.NET Core middleware optimize off the
-request path. The first request for a URL serves the original bytes, stores
+On every integration a page never waits for an image, stylesheet or script to be
+optimized. With the Docker reverse proxy and the ASP.NET Core middleware, the first
+request for such a file serves the original bytes, stores
 them in the cache and notifies the worker; the worker builds the optimized
 variants in the background; the next request for the same URL and client
 class is served from the cache with `X-PageSpeed: HIT`. A second `MISS` a
@@ -701,7 +702,7 @@ It depends on the integration. The Apache module adds `X-Mod-Pagespeed`, the ngi
 
 **Why is the first request a MISS and the second a HIT?**
 
-Optimization happens off the request path. The first request serves the original bytes, stores them in the cache and notifies the worker; the worker writes the optimized variant; the next request for the same URL and client class is served from the cache.
+A page never waits for an image, stylesheet or script to be optimized. The first request for such a file serves the original bytes, stores them in the cache and notifies the worker; the worker writes the optimized variant; the next request for the same URL and client class is served from the cache.
 
 **How do I see a page without optimization for one request?**
 
@@ -14732,7 +14733,7 @@ Decoding happens for each image being rewritten, so peak memory grows with the l
 
 The image filters above descend from a 2010 design for server-side image rewriting. Four invariants from that design still shape how `rewrite_images` works:
 
-1. **Fetch and cache the original bytes asynchronously.** A rewrite never blocks the response. On the first request the original image is served and the optimization runs in the background (bounded by `RewriteDeadlinePerFlushMs`); the optimized variant is served from cache on subsequent requests.
+1. **Fetch and cache the original bytes asynchronously.** The response never waits for a rewrite to finish. It waits at most the per-flush deadline, 10 ms by default and set with `RewriteDeadlinePerFlushMs`, and then goes out with the original image; the optimization finishes in the background, and the optimized variant is served from cache on subsequent requests.
 2. **Compare displayed dimensions to natural dimensions.** When the page uses an image smaller than the source, `resize_images` rescales it to the size actually rendered instead of shipping full-resolution pixels the browser will only shrink.
 3. **Recompress per format, and only keep a smaller result.** Each format has its own codec strategy (`recompress_jpeg`, `recompress_png`, `recompress_webp`). A conversion (`convert_jpeg_to_webp`, `convert_png_to_jpeg`, `convert_gif_to_png`) or recompression is kept only when the output is smaller, which is what `ImageLimitOptimizedPercent` enforces.
 4. **Cache the negative result too.** If no variant is meaningfully smaller, the original URL is kept, and mod_pagespeed remembers that so it does not re-attempt a losing rewrite on every request.

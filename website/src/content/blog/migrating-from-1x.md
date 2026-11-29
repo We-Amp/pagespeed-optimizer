@@ -5,7 +5,7 @@ date: 2026-02-10
 author: 'Otto van der Schaaf'
 tags: ['migration', 'guide', 'nginx']
 draft: false
-lastUpdated: 2026-10-22
+lastUpdated: 2026-11-29
 product: '2.0'
 faq:
   - q: "Can I run the archived 1.13.x and 2.0 side by side?"
@@ -24,22 +24,22 @@ The original mod_pagespeed 1.13.x was built around the RewriteDriver -- over 2,0
 
 The architecture was designed for Apache. It hooked into Apache's output filter chain, and the nginx port (`ngx_pagespeed`) adapted the filter pipeline to nginx's event-driven model. This translation layer added significant maintenance overhead, particularly around subrequest handling and connection lifecycle management.
 
-ModPageSpeed 2.0 takes a different architectural approach. The underlying optimization libraries -- the HTML parser, CSS minifier, JS minifier, and image codecs -- are individually well-tested and capable (and form the foundation of 2.0). The key change is moving orchestration out of the request path entirely, into a separate worker that optimizes content asynchronously.
+ModPageSpeed 2.0 takes a different architectural approach. The underlying optimization libraries -- the HTML parser, CSS minifier, JS minifier, and image codecs -- are individually well-tested and capable (and form the foundation of 2.0). The key change is moving orchestration out of the web server process, into a separate worker that optimizes content asynchronously.
 
 2.0 is a ground-up rethink: it keeps the proven PSOL optimization libraries and replaces the architecture around them. If you are running the archived mod_pagespeed 1.13.x today, this guide will walk you through what changed and how to migrate.
 
 ## Architecture comparison
 
-The original mod_pagespeed 1.13.x processed everything synchronously within the request:
+The original mod_pagespeed 1.13.x ran its whole filter pipeline inside the web server process, with resource optimization on background threads:
 
 ```
-Client -> Apache/Nginx -> mod_pagespeed filters (sync) -> Origin
+Client -> Apache/Nginx -> mod_pagespeed filters (in-process) -> Origin
                           [RewriteDriver orchestration]
                           [60+ filters in pipeline]
                           [Rewrite cache for sub-resources]
 ```
 
-The 2.0 re-architecture introduced a three-component architecture where optimization happens outside the request path:
+The 2.0 re-architecture introduced a three-component architecture where optimization runs in a separate process:
 
 ```
 Client -> Nginx interceptor -> Cyclone Cache (mmap) -> Client
@@ -55,7 +55,7 @@ Client -> Nginx interceptor -> Cyclone Cache (mmap) -> Client
 
 The differences are significant:
 
-**Synchronous vs. asynchronous.** In the original 1.13.x, every response was transformed in-flight, adding latency to every request. In 2.0, the first request gets the original response (served from cache with `X-PageSpeed: MISS`), and the worker optimizes it in the background. Subsequent requests get the optimized variant (`X-PageSpeed: HIT`) with zero processing overhead -- just a memory-mapped cache read.
+**Background threads vs. a background process.** The original 1.13.x already kept optimization off the request path: the HTML never waited for a rewrite to finish. A rewrite not done within a short per-flush deadline, 10 ms by default and set with `RewriteDeadlinePerFlushMs`, left the original resource URL in that response and finished on a background thread. In 2.0, the first request gets the original response (served from cache with `X-PageSpeed: MISS`), and the worker optimizes it in the background in its own process. Subsequent requests get the optimized variant (`X-PageSpeed: HIT`) with zero processing overhead -- just a memory-mapped cache read.
 
 **Single-process vs. multi-process.** In the original 1.13.x, the optimization code ran inside the web server process. In 2.0, the nginx interceptor is a thin cache layer, and the worker is a separate process. They share a single Cyclone cache file with memory-mapped directories (`enable_mmap_directory = true`), so writes from either process are immediately visible to the other.
 

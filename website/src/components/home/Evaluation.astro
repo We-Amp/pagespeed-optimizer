@@ -36,7 +36,7 @@ import SectionHeader from '../instrument/SectionHeader.astro';
             the current mod_pagespeed is the maintained, open-source (Apache-2.0) continuation: the
             same directives and filters, with security fixes and a current toolchain, plus a
             separate optimizer worker with variant-aware caching that serves optimized variants
-            straight from cache and optimizes off the request path. The software is free; what
+            straight from cache. The software is free; what
             We-Amp sells is support plans from the people who build it.
           </dd>
         </div>
@@ -44,7 +44,7 @@ import SectionHeader from '../instrument/SectionHeader.astro';
           <dt class="text-base font-semibold text-text-body">Does it add latency?</dt>
           <dd class="mt-2 text-body text-text-muted">
             No. On cache hit, serving is a hash lookup and an mmap pointer. On cache miss, the
-            original content gets served while the worker optimizes in the background.
+            original content gets served while the optimization runs in the background.
           </dd>
         </div>
         <div>

@@ -2,7 +2,7 @@
 title: 'AVIF vs WebP in 2026: which to serve, and how to serve both'
 description: 'AVIF beats WebP on size but is slower to encode. Serve AVIF, WebP or the original per request off the Accept header instead of one format for everyone.'
 date: 2026-06-06
-lastUpdated: 2026-10-22
+lastUpdated: 2026-11-29
 tags: ['avif', 'webp', 'image-optimization', 'content-negotiation', 'performance']
 product: '2.0'
 howTo:
@@ -34,7 +34,7 @@ At visually-equivalent quality, AVIF files are roughly 20–30% smaller than Web
 
 The cost is encode time. WebP encodes quickly. AVIF, at comparable effort, is slower: at default encoder settings the gap is roughly an order of magnitude, and high-effort AVIF settings widen it further. For a single image that does not matter. Encoding a 10,000-image catalog synchronously, in the request path with a browser waiting, does. AVIF's compression comes from spending CPU, and that CPU has to be spent somewhere.
 
-This is why the encode happens [outside the request path](/blog/economics-of-image-optimization/) in the mod_pagespeed optimizer worker. The worker decodes the source once and runs the encoders asynchronously. The first visitor gets the original immediately; the AVIF and WebP variants land in the cache shortly after, for everyone who follows. A slow encoder costs nothing when no request waits on it.
+This is why mod_pagespeed runs the encode [outside the request path](/blog/economics-of-image-optimization/): on background threads in the native module, and in a separate process in the optimizer worker. The worker decodes the source once and runs the encoders asynchronously. The first visitor gets the original immediately; the AVIF and WebP variants land in the cache shortly after, for everyone who follows. A slow encoder costs nothing when no request waits on it.
 
 ## Browser support in 2026
 

@@ -2,7 +2,7 @@
 title: 'How to reduce TTFB: server-layer wins before a CDN'
 description: 'Reduce TTFB on nginx: split origin compute, network, and cache, then fix keep-alive, HTTP/2 or HTTP/3, TLS resumption, and variant-aware caching.'
 date: 2026-06-06
-lastUpdated: 2026-11-28
+lastUpdated: 2026-11-29
 tags: ['performance', 'ttfb', 'nginx', 'core-web-vitals']
 product: '2.0'
 howTo:
@@ -77,7 +77,7 @@ These are the changes that live entirely in nginx and cost nothing per request.
 
 There is a quieter TTFB cost most people never measure: doing optimization work in the request path. If your stack re-encodes an image, minifies CSS, or inlines critical CSS on the fly per request, that work lands inside TTFB for every uncached response.
 
-This is the part [the optimizer worker](/features/) is built around. Optimization happens out of the request path. On a cache miss, nginx serves the original immediately and sends a notification to the worker; the worker reads the original, optimizes it, and writes the result into the [Cyclone cache](/blog/content-hash-urls/). The next matching request is a cache hit served via zero-copy `mmap`, with no re-encoding on the request path.
+mod_pagespeed keeps that work out of the request path, in the native module and with [the optimizer worker](/features/) alike. The native module optimizes on background threads and serves the original until the optimized copy is cached. With the worker, on a cache miss nginx serves the original immediately and sends a notification to the worker; the worker reads the original, optimizes it, and writes the result into the [Cyclone cache](/blog/content-hash-urls/). The next matching request is a cache hit served via zero-copy `mmap`, with no re-encoding on the request path.
 
 The cache is variant-aware, which matters for TTFB specifically. A naive cache that keys only on the URL either serves the wrong format to some clients or recomputes per client. Cyclone stores multiple variants under one URL key — WebP and AVIF and the optimized original, across viewport and density and Save-Data — each tagged with the client capability it matches. A request gets the best-fit variant from cache with no recomputation, and falls back to a closer variant or the original if its exact match is not warm yet. The optimization cost is paid once, asynchronously, instead of landing inside TTFB on every request. This is the same mechanism behind the LCP work in our [nginx LCP guide](/blog/fix-lcp-nginx-2026/); the TTFB benefit comes from the same design.
 

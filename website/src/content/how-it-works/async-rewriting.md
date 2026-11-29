@@ -1,9 +1,9 @@
 ---
 title: 'How a server optimizer avoids adding latency'
-description: "How mod_pagespeed optimizes images, CSS, and JS without slowing the request: the second-request problem, and the optimizer worker that solves it."
+description: "How mod_pagespeed optimizes images, CSS, and JS without slowing the request: the second-request problem and how the module and worker avoid it."
 order: 10
 datePublished: 2026-06-13
-lastUpdated: 2026-10-22
+lastUpdated: 2026-11-29
 ---
 A server-side optimizer has one hard constraint that never goes away: it sits in the request path. Every page the user asks for passes through it on the way to the browser. So the moment the optimizer decides to compress an image or minify a stylesheet, the user is waiting for that work to finish. Do it inline, and you have traded a smaller page for a slower one.
 
@@ -11,9 +11,9 @@ Transcoding a single image can take tens to hundreds of milliseconds. A photo-he
 
 ## The trap: the second request is the slow one
 
-When mod_pagespeed first shipped in 2010, it optimized resources in the line of the HTML request. The first time anyone loaded a page, the original images had not been processed yet, so the page rendered quickly with unoptimized assets while the server fetched them in the background. That part was fine.
+The first design, from 2010 and replaced by asynchronous rewriting in 2011, optimized resources in the line of the HTML request. The first time anyone loaded a page, the original images had not been processed yet, so the page rendered quickly with unoptimized assets while the server fetched them in the background. That part was fine.
 
-The second request was the problem. By then the original images were sitting in cache, so the optimizer recompressed and resized every one of them as the HTML streamed through. The last byte of HTML could not leave the server until the last image finished encoding. The second visitor to an image-rich page paid for everyone's optimization. The fast path and the slow path were swapped from what you would want.
+The second request was the problem. By then the original images were sitting in cache, so the optimizer recompressed and resized every one of them as the HTML streamed through. The last byte of HTML could not leave the server until the last image finished encoding. The second visitor to an image-rich page paid for everyone's optimization. The fast path and the slow path were swapped from what you would want. That was the pre-2011 design; the asynchronous rewriting below replaced it.
 
 This is the counterintuitive shape of the problem, and it is worth stating plainly: a naive server optimizer makes the *cached* case slow, because that is the case where it actually has the bytes to work on. The fix has to make sure that doing optimization work never blocks a response that could have been served immediately.
 
@@ -27,7 +27,7 @@ The Apache PageSpeed project worked through this in a 2011 design by Joshua Mara
 
 There was a second pressure behind the design. The team was adapting mod_pagespeed to work in front of distributed caches, where a single lookup might take 20 milliseconds. A page with 200 resources cannot do 200 lookups in series — that is four seconds of pure cache latency before anything paints. So lookups had to batch and run in parallel rather than one at a time. The asynchronous framework existed to make all of that possible without buffering the whole page first.
 
-That machinery — the in-process state machine, the slots and contexts that tracked each resource through the pipeline — was specific to that architecture. It is not how 2.0 works internally, and the old class names do not describe anything in the current product. What carried forward is the two principles above: cache the decision, and keep optimization off the path of anything that could be served now.
+That machinery — the in-process state machine, the slots and contexts that track each resource through the pipeline — still runs in the native module for Apache, nginx and IIS: it optimizes on background threads, and when a rewrite is not finished within its deadline the page goes out with the original resource URL. It is not how the optimizer worker works internally. What carried forward into the worker is the two principles above: cache the decision, and keep optimization off the path of anything that could be served now.
 
 ## How ModPageSpeed 2.0 solves the same problem
 

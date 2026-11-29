@@ -3,7 +3,7 @@ title: 'How the metadata cache avoids re-optimizing'
 description: "How mod_pagespeed avoids re-optimizing on every request: a metadata cache keyed by the output URL maps to the answer and skips rewrites that don't shrink."
 order: 20
 datePublished: 2026-06-13
-lastUpdated: 2026-10-22
+lastUpdated: 2026-11-29
 ---
 
 A web optimizer faces an awkward bootstrapping problem. To rewrite a `<link>` or `<img>` tag, it has to know the optimized resource's URL. But that URL carries a [content hash](/blog/content-hash-urls/) computed from the optimized bytes — and you cannot compute those bytes without doing the full optimization. So on the surface, every page load looks like it requires re-optimizing every asset just to learn where the optimized version lives.
@@ -60,7 +60,7 @@ Both parts split caching into a metadata tier and a data tier, but the process m
 
 For how the Cyclone data tier compares to the classic file-per-entry cache it replaced — measured across concurrency, latency tails, and eviction on fast and realistic storage — see the [Cyclone vs. the file cache benchmark](/blog/cyclone-cache-vs-file-cache-benchmark/).
 
-In both cases the metadata tier is the small, hot lookup this page has described, and the data tier holds the actual optimized bytes behind their content-hashed URLs. The deadline that governs the first request — serve the original now, finish optimizing, cache the result for next time — is `RewriteDeadlinePerFlushMs` in the module; the optimizer worker gets the same effect by optimizing off the request path entirely. Either way, the metadata cache is what makes "next time" fast.
+In both cases the metadata tier is the small, hot lookup this page has described, and the data tier holds the actual optimized bytes behind their content-hashed URLs. Neither part makes a page wait for a resource optimization to finish. In the module, `RewriteDeadlinePerFlushMs` (10 ms by default) caps how long a flush waits for a rewrite; if the rewrite is still running then, the page goes out with the original URL and the rewrite finishes in the background, cached for next time. The optimizer worker serves the original and optimizes in its own process. Either way, the metadata cache is what makes "next time" fast.
 
 ## The shape of a second request
 
@@ -72,7 +72,7 @@ Put together, here is what the second load of a page costs:
 4. If the optimizable bit says a resource was not worth rewriting, it is left alone with no codec work.
 5. The browser later requests the content-hashed URL, and the data tier serves the optimized bytes.
 
-The expensive part — minifying, transcoding, decoding, measuring — happened once, on the first request. Everything after that is table lookups against entries measured in bytes.
+The expensive part — minifying, transcoding, decoding, measuring — happened once, in the background after the first request. Everything after that is table lookups against entries measured in bytes.
 
 ## Where the design came from
 
