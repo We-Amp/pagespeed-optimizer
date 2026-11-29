@@ -200,6 +200,27 @@ struct StyleScope {
   }
 };
 
+// Whether browsers ignore this HTML <base> when they compute the document base
+// URL: inside a <template>, or inside a <noscript>, <noembed> or <noframes>
+// (see StyleScope). A <base> in SVG or MathML content has no keyword and never
+// reaches this check.
+bool BrowsersIgnoreBase(const net_instaweb::HtmlElement& base) {
+  using net_instaweb::HtmlName;
+  for (const net_instaweb::HtmlElement* p = base.parent(); p != nullptr;
+       p = p->parent()) {
+    switch (p->keyword()) {
+      case HtmlName::kTemplate:
+      case HtmlName::kNoscript:
+      case HtmlName::kNoembed:
+      case HtmlName::kNoframes:
+        return true;
+      default:
+        break;
+    }
+  }
+  return false;
+}
+
 enum class ElementNs : std::uint8_t { kHtml, kSvg, kMath };
 
 bool NameIs(const net_instaweb::HtmlElement& element, std::string_view name) {
@@ -663,8 +684,13 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     // Author <base href> detection.  An href-less <base target> sets no base
     // URL, so it must not suppress the analysis-time base injection.  Only the
     // first base-with-href sets the document base URL (HTML spec), so the
-    // captured value is first-wins.
-    if (keyword == net_instaweb::HtmlName::kBase && !result_->has_base_href) {
+    // captured value is first-wins.  Browsers ignore a <base> inside a
+    // <template> (a declarative shadow root included), which is not part of
+    // the document, and one inside a <noscript>, <noembed> or <noframes>,
+    // whose content a browser running scripts reads as text: such a <base>
+    // neither sets the base URL nor counts as the page's <base>.
+    if (keyword == net_instaweb::HtmlName::kBase && !result_->has_base_href &&
+        !BrowsersIgnoreBase(*element)) {
       const char* base_href =
           element->AttributeValue(net_instaweb::HtmlName::kHref);
       if (base_href != nullptr) {

@@ -355,7 +355,9 @@ struct HtmlScanResult {
 
   // The author <base href> value (raw attribute, possibly relative).  Per the
   // HTML spec only the FIRST base-with-href sets the document base URL, so
-  // later ones are ignored.  Empty when has_base_href is false.
+  // later ones are ignored.  A <base> browsers ignore (inside a <template>,
+  // <noscript>, <noembed> or <noframes>) counts for neither field.  Empty
+  // when has_base_href is false.
   std::string base_href;
 };
 

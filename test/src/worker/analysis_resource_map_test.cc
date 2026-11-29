@@ -527,6 +527,27 @@ TEST(InjectBaseHrefIfAbsent, HrefLessBaseDoesNotSuppressInjection) {
             out.find("<base href=\"https://example.com/p.html\">"));
 }
 
+// A <base> browsers ignore (inside a <template>, <noscript>, <noembed> or
+// <noframes>) does not stop the injection: the analysis browser would not use
+// it either.
+TEST(InjectBaseHrefIfAbsent, BaseBrowsersIgnoreDoesNotSuppressInjection) {
+  const char* const kIgnored[] = {
+      "<template><base href=\"https://other.example.org/\"></template>",
+      "<noscript><base href=\"https://other.example.org/\"></noscript>",
+      "<noembed><base href=\"https://other.example.org/\"></noembed>",
+      "<noframes><base href=\"https://other.example.org/\"></noframes>",
+  };
+  for (const char* ignored : kIgnored) {
+    std::string html = std::string("<html><head>") + ignored +
+                       "<script src=\"a.js\"></script></head></html>";
+    std::string out =
+        InjectBaseHrefIfAbsent(html, "/p.html", "example.com", "https");
+    EXPECT_EQ(out.find("<head>") + 6,
+              out.find("<base href=\"https://example.com/p.html\">"))
+        << ignored;
+  }
+}
+
 TEST(InjectBaseHrefIfAbsent, HeadWithAttributes) {
   std::string html = "<html><head lang=\"en\"><title>t</title></head></html>";
   std::string out =

@@ -422,4 +422,23 @@ TEST_F(SubresourceCollectorFilterTest, SubresourceLimitViaScript) {
             result.subresources[499].type);
 }
 
+// Browsers ignore a <base> inside a <noscript>, <noembed> or <noframes> (a
+// browser running scripts reads their content as text), and one inside a
+// <template>.
+TEST_F(SubresourceCollectorFilterTest, BaseBrowsersIgnoreDoesNotSetTheBase) {
+  const char* const kIgnored[] = {
+      "<noscript><base href=\"http://other.example.org/\"></noscript>",
+      "<noembed><base href=\"http://other.example.org/\"></noembed>",
+      "<noframes><base href=\"http://other.example.org/\"></noframes>",
+      "<template><base href=\"http://other.example.org/\"></template>",
+  };
+  for (const char* ignored : kIgnored) {
+    auto result = Scan(std::string(ignored) +
+                       "<link rel=\"stylesheet\" href=\"/style.css\">");
+    EXPECT_TRUE(result.base_url.empty()) << ignored;
+    ASSERT_EQ(1u, result.subresources.size()) << ignored;
+    EXPECT_EQ("/style.css", result.subresources[0].url) << ignored;
+  }
+}
+
 }  // namespace net_instaweb
