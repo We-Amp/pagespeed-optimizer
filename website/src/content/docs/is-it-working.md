@@ -3,7 +3,7 @@ title: 'Is it working?'
 description: 'Confirm mod_pagespeed is active: the response header per server, MISS then HIT, ?PageSpeed=off, the admin console and the worker health endpoint.'
 order: 2
 group: 'Start here'
-lastUpdated: 2026-10-30
+lastUpdated: 2026-11-29
 datePublished: 2026-10-08
 faq:
   - q: 'Which response header tells me mod_pagespeed is active?'
@@ -58,8 +58,8 @@ version in `X-PageSpeed`; they report only the cache outcome.
 
 ## First MISS, then HIT
 
-The Docker reverse proxy and the ASP.NET Core middleware optimize off the
-request path. The first request for a URL serves the original bytes, stores
+No integration makes a response wait for optimization. With the Docker
+reverse proxy and the ASP.NET Core middleware, the first request for a URL serves the original bytes, stores
 them in the cache and notifies the worker; the worker builds the optimized
 variants in the background; the next request for the same URL and client
 class is served from the cache with `X-PageSpeed: HIT`. A second `MISS` a

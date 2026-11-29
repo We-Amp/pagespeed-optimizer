@@ -5,7 +5,7 @@ date: 2026-05-20
 author: 'Otto van der Schaaf'
 tags: ['deprecation', 'migration', 'security']
 draft: false
-lastUpdated: 2026-10-24
+lastUpdated: 2026-11-29
 ---
 
 _Disclosure: I founded We-Amp, which develops mod_pagespeed._
@@ -83,7 +83,7 @@ The binaries work; the ecosystem around them is decaying.
 
 We-Amp B.V. — the team that helped build ngx_pagespeed, maintained mod_pagespeed, and drove the project's Apache incubation — develops the converged continuation, `mod_pagespeed 2`: the native in-process module, joined by a separate optimizer worker, licensed under Apache-2.0.
 
-The worker architecture moves optimization work out of the request path: a separate worker process reads originals from a shared cache, generates the optimized variants, and writes them back, so the request path no longer waits on encoding.
+The optimizer worker runs the newer optimization engine in its own process: it reads originals from a shared cache, generates the optimized variants, and writes them back. As in the native module, the request path never waits on encoding.
 
 The optimization libraries (the parts that decide how to recompress a JPEG, how to fold a stylesheet, how to extract critical CSS) are the same ones mod_pagespeed proved at scale. The architecture around them is new.
 

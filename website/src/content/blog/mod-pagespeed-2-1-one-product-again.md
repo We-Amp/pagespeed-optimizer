@@ -5,7 +5,7 @@ date: 2026-09-17
 author: 'Otto van der Schaaf'
 tags: ['announcement', 'release']
 draft: false
-lastUpdated: 2026-10-22
+lastUpdated: 2026-11-29
 ---
 
 > Editor's note (22 October 2026): this post is kept as written for the 2.1.0 launch. The product is now called mod_pagespeed, with no version in its name; "2.1" below refers to the 2.1.0 release. For the current release, start with [getting started](/docs/getting-started/).
@@ -29,7 +29,7 @@ supported Linux deb/rpm channels the module and the `pagespeed-optimizer`
 worker install from the same signed repository at packages.modpagespeed.com.
 
 The optimizer moved out. The heavy work — image transcoding and the rest of
-the rewrite pipeline — now runs in the worker, off the request path, writing
+the rewrite pipeline — now runs in the worker, in its own process, writing
 optimized variants back to the Cyclone cache that the Apache module, and
 nginx in the reverse-proxy deployment, serve from. That
 worker _is_ the ModPageSpeed 2.0 engine: the image pipeline with ML-predicted

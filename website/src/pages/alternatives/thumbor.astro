@@ -147,8 +147,8 @@ const jsonLd = [
       <ul class="mt-4 space-y-2 list-disc pl-6 text-text-body">
         <li>You want one process handling images, CSS, JS, and HTML, the way mod_pagespeed did.</li>
         <li>
-          You're on nginx and want optimization in the response path, not as a separate transform
-          service.
+          You're on nginx and want optimization inside the server that already serves the site, not
+          as a separate transform service.
         </li>
         <li>You care about critical CSS for LCP &mdash; Thumbor doesn't extract or inline CSS.</li>
         <li>

@@ -2,7 +2,7 @@
 title: 'mod_pagespeed and ngx_pagespeed alternatives in 2026'
 description: 'Google mod_pagespeed and ngx_pagespeed are no longer actively developed. mod_pagespeed 2 is the maintained continuation. Here is how the paths compare.'
 date: 2026-03-16
-lastUpdated: 2026-10-22
+lastUpdated: 2026-11-29
 author: 'Otto van der Schaaf'
 tags: ['migration', 'comparison', 'alternatives']
 draft: false
@@ -36,7 +36,7 @@ I maintained the original project for years. When Google moved on, I continued t
 
 ### The native in-process module
 
-mod_pagespeed 2 runs inside Apache and nginx as a native in-process module, with no reverse-proxy hop and the heavy optimization work handed to a separate optimizer worker. If you are running the archived mod_pagespeed today and want the closest drop-in replacement, this is it.
+mod_pagespeed 2 runs inside Apache and nginx as a native in-process module, with no reverse-proxy hop. It optimizes on background threads, and a separate optimizer worker can take over in-place optimization of CSS, JavaScript and images. If you are running the archived mod_pagespeed today and want the closest drop-in replacement, this is it.
 
 **What stayed the same:** The filter architecture. The Apache and nginx module integration. The configuration directives. Your existing `ModPagespeed*` directives work. Your Disallow patterns work. The optimization pipeline you know (rewrite_images, rewrite_css, rewrite_javascript, prioritize_critical_css) is the same pipeline, actively maintained and tested.
 
@@ -74,7 +74,7 @@ The practical effect: the first request gets the original content (`X-PageSpeed:
 | **Web servers**                           | Apache, nginx                                                       | Any HTTP origin (Docker Compose, or Helm on Kubernetes)               |
 | **Install channel**                       | Signed apt/yum packages                                             | Published container images                                            |
 | **Configuration**                         | `ModPagespeed*` directives (familiar)                               | Compose or Helm values + nginx directives                             |
-| **Optimization model**                    | Optimizer worker, off the request path                              | Optimizer worker, off the request path                                |
+| **Optimization model**                    | In the background: module threads, plus the worker when paired      | In the background, in the optimizer worker                            |
 | **Image formats**                         | WebP, AVIF, JPEG, PNG, GIF                                          | WebP, AVIF, JPEG, PNG, GIF                                            |
 | **Image variants**                        | 32-bit capability mask (up to 37 variants per image)                | 32-bit capability mask (up to 37 variants per image)                  |
 | **Cache**                                 | Cyclone (shared)                                                    | Cyclone (shared)                                                      |
@@ -89,7 +89,7 @@ The practical effect: the first request gets the original content (`X-PageSpeed:
 
 **If you are running ngx_pagespeed** and you are tired of downloading the matching nginx source tree and recompiling the module on every upgrade, mod_pagespeed 2 ships a prebuilt, signed `nginx-module-pagespeed` for Debian 12 and 13 and Ubuntu 22.04 and 24.04, on both amd64 and arm64 — no compiling. AlmaLinux/RHEL/Rocky 9 (x86_64 + aarch64) and 10 (x86_64) are covered via the yum repo. Each module is pinned to its distro's stock nginx; if you run a different nginx version, [contact us](/contact/) for a matching build. See [/download/](/download/).
 
-**If you want a reverse proxy in front of any HTTP origin,** the same product deploys as a container, running the optimizer worker outside the request path so optimization adds no latency to the response. The 32-bit capability mask generates up to 37 variants per image, matched to each visitor's browser, viewport, density, and Save-Data preference.
+**If you want a reverse proxy in front of any HTTP origin,** the same product deploys as a container with the optimizer worker beside it. As with the native module, optimization runs in the background, so the response never waits for it. The 32-bit capability mask generates up to 37 variants per image, matched to each visitor's browser, viewport, density, and Save-Data preference.
 
 ## Other alternatives
 

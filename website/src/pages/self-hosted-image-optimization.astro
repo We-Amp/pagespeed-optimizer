@@ -214,11 +214,11 @@ const faqEntries = [
   },
   {
     q: 'How is this different from Cloudinary, imgproxy, or Thumbor?',
-    a: 'Cloudinary is a hosted service billed per transformation, per stored asset, and per byte of egress. imgproxy and Thumbor are self-hosted services you run as a separate image server and call by rewriting your image URLs to point at them. mod_pagespeed sits in the response path of the site you already serve, optimizes the images the page references without URL rewriting on your part, and caches the variants — so it is self-hosted like imgproxy and Thumbor, but with nothing to wire into your markup.',
+    a: 'Cloudinary is a hosted service billed per transformation, per stored asset, and per byte of egress. imgproxy and Thumbor are self-hosted services you run as a separate image server and call by rewriting your image URLs to point at them. mod_pagespeed runs inside the server that already serves your site, optimizes the images the page references without URL rewriting on your part, and caches the variants — so it is self-hosted like imgproxy and Thumbor, but with nothing to wire into your markup.',
   },
   {
     q: 'Does self-hosting image optimization cost more in CPU?',
-    a: 'Optimization runs once per image variant and the result is cached, so steady-state cost is a cache read, not a re-encode. With the optimizer worker the encode runs out of the request path, so a slow or heavy transcode cannot stall the web server: the first request for an image is served as the original and the optimized variant appears on later requests. The native module encodes in-process and serves the original until the variant is ready. The quality model used to pick encoder settings runs on CPU — no GPU is required.',
+    a: 'Optimization runs once per image variant and the result is cached, so steady-state cost is a cache read, not a re-encode. No response waits for an encode to finish: the native module runs it on background threads and the optimizer worker in its own process, and both serve the original image until the optimized variant is in the cache. The quality model used to pick encoder settings runs on CPU — no GPU is required.',
   },
   {
     q: 'What image formats and sizes does it generate?',
@@ -338,7 +338,7 @@ const faqJsonLd = {
         >
           Thumbor
         </a>
-        , with one difference: it sits in the response path of the site you already serve, so you
+        , with one difference: it runs inside the server that already serves your site, so you
         don&rsquo;t rewrite image URLs to point at a separate image server.
       </p>
     </section>
@@ -505,9 +505,9 @@ const faqJsonLd = {
         Variants are generated lazily, once, and cached &mdash; the cache stores them as alternates
         of a single key and the request path selects the best match. A browser that only takes WebP
         on a 1&times; mobile screen never causes the AVIF or 2&times; variants to be served, but
-        they are there when a different client needs them. The optimizer worker runs the encode out
-        of the request path, so the first request for an image is served as the original while the
-        worker optimizes in the background; later requests get the cached variant.
+        they are there when a different client needs them. The encode never runs in the request
+        path: the first request for an image is served as the original while the optimization runs
+        in the background, and later requests get the cached variant.
       </p>
     </section>
 
@@ -532,8 +532,8 @@ pagespeed FileCachePath /var/cache/ngx_pagespeed;`}</code></pre>
         variants, and writes them back; the nginx reverse proxy serves the matching variant from the
         memory-mapped cache. To turn image work off you set a worker flag,{' '}
         <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">--disable-image</code>, not an
-        nginx directive. The native module runs its image filters in-process as part of the default
-        CoreFilters set.
+        nginx directive. The native module runs its image filters itself, on background threads, as
+        part of the default CoreFilters set.
       </p>
       <p class="mt-6 text-text-body">
         For .NET, the same engine ships as ASP.NET Core middleware &mdash; one package, native
@@ -556,7 +556,7 @@ dotnet add package ${PKG_ASPNETCORE}`}</code></pre>
         >
           ASP.NET configuration
         </a>{' '}
-        for the middleware. The module also transcodes WebP and AVIF in-process (SVG
+        for the middleware. The native module also transcodes to WebP and AVIF on its own (SVG
         auto-vectorization, Jpegli and the learned-quality model run in the optimizer worker); its
         prebuilt, signed packages cover {NGINX_APT_MATRIX} for {NGINX_APT_ARCHES} via{' '}
         <a

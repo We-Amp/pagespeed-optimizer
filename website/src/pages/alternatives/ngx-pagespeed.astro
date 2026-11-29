@@ -241,12 +241,12 @@ pagespeed RewriteLevel CoreFilters;`}</code></pre>
       <h2>If you want the container-native shape: the Docker reverse proxy</h2>
       <p>
         The same product has a second integration. Instead of loading into your nginx, it runs as a
-        Docker reverse proxy in front of nginx (or any HTTP origin), which keeps optimization work
-        off the request path. The proxy checks the cache and serves the variant via zero-copy{' '}
-        <code>mmap</code> on a hit. On a miss it serves the original and notifies the optimizer
-        worker. The worker decodes once and generates up to 37 variants per asset: WebP, AVIF,
-        viewport sizes, pixel densities, save-data, plus SVG for eligible images. It writes them to
-        the variant-aware cache, which the next request reads from a hit.
+        Docker reverse proxy in front of nginx (or any HTTP origin). The proxy checks the cache and
+        serves the variant via zero-copy <code>mmap</code> on a hit. On a miss it serves the
+        original and notifies the optimizer worker. The worker decodes once and generates up to 37
+        variants per asset: WebP, AVIF, viewport sizes, pixel densities, save-data, plus SVG for
+        eligible images. It writes them to the variant-aware cache, which the next request reads
+        from a hit.
       </p>
       <p>
         The optimization core underneath is the same PSOL core that ngx_pagespeed used. The
@@ -362,8 +362,8 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}</code></pre>
       </p>
       <p>
         Choosing the reverse proxy instead is a deployment change rather than a config port: the
-        directive surface is intentionally smaller and the worker model differs from inline
-        rewriting. The
+        directive surface is intentionally smaller and the worker model differs from the module's
+        in-process rewriting. The
         <a href="/blog/migrating-from-1x/">migration notes</a> cover what stays, what changes, and
         how the worker model works.
       </p>

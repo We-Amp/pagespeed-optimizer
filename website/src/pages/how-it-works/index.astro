@@ -96,7 +96,8 @@ const jsonLd = {
           mod_pagespeed docs
         </a>{' '}
         cover both parts &mdash; the in-process module for Apache, nginx and IIS, and the optimizer
-        worker that does the heavy optimization off the request path.
+        worker that runs its own optimization engine in a separate process. Both optimize in the
+        background and serve the original until the optimized copy is cached.
       </p>
       <p class="mt-3 text-sm text-text-muted">
         Measuring your own pages?{' '}
