@@ -71,6 +71,9 @@ class HtmlLexer {
   // Determines whether a tag should be terminated in HTML.
   bool IsImplicitlyClosedTag(HtmlName::Keyword keyword) const;
 
+  // Whether a "/>" ending the start tag of element leaves it open.
+  bool StartTagSlashIsIgnored(const HtmlElement& element) const;
+
   // Determines whether a tag should be interpreted as a 'literal'
   // tag. That is, a tag whose contents are not parsed until a
   // corresponding matching end tag is encountered.
@@ -174,10 +177,14 @@ class HtmlLexer {
   void EmitComment();
   // Emits text, and any text not yet emitted, as characters, unparsed.
   void PassThrough(const char* text, int size);
-  void EmitLiteral();
+  // Emits literal_ as characters.  is_text is false for a bogus comment,
+  // which does not fix the document mode.
+  void EmitLiteral(bool is_text = true);
   void EmitTagOpen(bool allow_implicit_close);  // expects element_ != NULL.
   void EmitTagClose(HtmlElement::Style style);
   void EmitTagBriefClose();
+  void EmitEndTagWithAttributes();
+  void StartBogusComment(char c);
   void EmitDirective();
   void Restart(char c);
 
@@ -218,9 +225,24 @@ class HtmlLexer {
     // MathML annotation-xml.
     bool annotation_xml = false;
     // A foreign element in the parser's 'special' category: the integration
-    // points above plus every MathML annotation-xml.  HTML end tags never
-    // close past one of these.
+    // points above plus every MathML annotation-xml.  HTML end tags other
+    // than </template> and the table end tags never close past one of these.
     bool special = false;
+    // An HTML table element (caption, table, tbody, td, tfoot, th, thead or
+    // tr) that browsers have closed although it is still open here: a later
+    // table start tag inside foreign content nests in this parser, where
+    // browsers close the cell, row, section, caption or table around it.
+    // Set by MarkTableElementsClosedByStartTag(); it changes no event, and
+    // only keeps FindTableEndTagTarget() from closing such an element.
+    // Also set on a <p> that browsers closed at a block start tag this
+    // parser left it open for (see CloseParagraphForStartTag()).  An end tag
+    // does not match an element with this bit set.
+    bool closed_in_browsers = false;
+    // A <p> that browsers may have closed (a <table> start tag under a
+    // doctype whose mode is not worked out), or that may be out of their
+    // scope (a button scope boundary closed at its "/>" here): a later block
+    // start tag closes nothing past it, but its end tag still matches.
+    bool possibly_closed_in_browsers = false;
   };
 
   // Pushes element onto the stack, with its namespace information.
@@ -240,6 +262,49 @@ class HtmlLexer {
   // Computes the namespace information for a new element in namespace ns.
   static OpenElementInfo MakeOpenElementInfo(const HtmlElement& element,
                                              ElementNamespace ns);
+  // Index of the topmost open HTML table element (see closed_in_browsers)
+  // that browsers still have open, searching down to the nearest template;
+  // -1 when there is none.
+  int TopmostOpenTableElement() const;
+  // For an HTML start tag named name, sets closed_in_browsers on the open
+  // table elements that browsers close when they see it.
+  void MarkTableElementsClosedByStartTag(StringPiece name);
+  // For an HTML start tag that closes an open paragraph (a block such as
+  // <div>, <ul> or <h1>, or <table> in no-quirks mode), closes the
+  // <p> in button scope and the elements above it, without end tags.  Where
+  // browsers close it but this parser cannot follow (a formatting element in
+  // between, <table> when the mode is not known), marks the
+  // <p> closed_in_browsers instead, and a later start tag closes nothing
+  // past it.
+  void CloseParagraphForStartTag();
+  // For a button scope boundary element closed at its "/>" (the top of the
+  // stack), marks the <p> in button scope possibly_closed_in_browsers.
+  void MarkParagraphForBriefScopeBoundary();
+  // Whether the open element at stack index i bounds the button scope, as
+  // browsers have it (see the implementation for what is left out).
+  bool IsButtonScopeBoundary(int i) const;
+  // Records that the document mode can no longer change: an element, an end
+  // tag or text has been seen.
+  void DecideDocumentMode();
+  // Whether a doctype directive may set the force-quirks flag, or names a
+  // system identifier that browsers treat as quirks.
+  static bool DoctypeMayForceQuirks(StringPiece directive);
+  // Whether an HTML <template> is open.
+  bool TemplateOpen() const;
+  // Whether browsers ignore a <form> start tag here (the form element
+  // pointer is known to be set, outside template contents).
+  bool FormStartTagIgnored() const;
+  // Whether an HTML noscript, noembed, noframes or plaintext element is
+  // open, whose content browsers parse as text.
+  bool TextInBrowsersOpen() const;
+  // Bookkeeping for an end tag named name, from either end tag path: fixes
+  // the document mode and clears the form element pointer for </form>.
+  void NoteEndTag(StringPiece name);
+  // For a table end tag (</caption>, </table>, </tbody>, </td>, </tfoot>,
+  // </th>, </thead> or </tr>) handled by the HTML rules, the stack index of
+  // the element it closes past an SVG or MathML integration point, where
+  // browsers close it too; -1 to leave the end tag to the usual matching.
+  int FindTableEndTagTarget(StringPiece tag) const;
 
   // Minimal i18n analysis.  With utf-8 and gb2312 we can do this
   // context-free, and thus the method can be static.  If we add
@@ -250,6 +315,8 @@ class HtmlLexer {
   static inline bool IsLegalTagFirstChar(char c);
   // ... or subsequent char.
   static inline bool IsLegalTagChar(char c);
+  // Whether c can be part of a tag name after its first letter.
+  static bool IsTagNameChar(char c);
 
   // Determines whether a character can be used in an attribute name.
   static inline bool IsLegalAttrNameChar(char c);
@@ -325,9 +392,27 @@ class HtmlLexer {
   // in some cases we have to drop what looks like attributes on a closing
   // tag as part of error recovery.
   bool discard_until_start_state_for_error_recovery_;
+  // Set while the attributes of an end tag are read (see EvalTagClose).
+  bool end_tag_with_attributes_;
+  GoogleString end_tag_name_;
 
   ContentType content_type_;
   DocType doctype_;
+  // Whether the document mode is fixed (an element, end tag or text has been
+  // seen), and the mode: quirks without a leading doctype, no-quirks (or
+  // limited-quirks) for a doctype DocType recognizes, unknown otherwise.
+  enum class DocumentMode : std::uint8_t { kQuirks, kNoQuirks, kUnknown };
+  bool document_mode_known_ = false;
+  DocumentMode document_mode_ = DocumentMode::kQuirks;
+  // The HTML Standard's form element pointer, as a state: set at a <form>
+  // start tag outside template contents, cleared at </form>; not known after
+  // a <form> or </form> inside an element whose content browsers may parse
+  // as text (noscript, noembed, noframes, plaintext).
+  enum class FormPointer : std::uint8_t { kUnset, kSet, kUnknown };
+  FormPointer form_element_pointer_ = FormPointer::kUnset;
+  // True until the first byte of the input has been handled, for a leading
+  // byte order mark.
+  bool document_start_ = true;
 
   std::vector<HtmlElement*> element_stack_;
   std::vector<OpenElementInfo> open_element_info_;  // parallel to the above

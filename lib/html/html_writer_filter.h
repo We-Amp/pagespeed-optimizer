@@ -28,6 +28,8 @@
 #ifndef PAGESPEED_KERNEL_HTML_HTML_WRITER_FILTER_H_
 #define PAGESPEED_KERNEL_HTML_HTML_WRITER_FILTER_H_
 
+#include <vector>
+
 #include "lib/base/basictypes.h"
 #include "lib/html/compat/string.h"
 #include "lib/html/compat/string_util.h"
@@ -75,11 +77,18 @@ class HtmlWriterFilter : public HtmlFilter {
 
   Writer* writer() { return writer_; }
 
+  // Whether a "/>" after element's attributes needs a space before it.
+  static bool NeedsSpaceBeforeSlash(const HtmlElement& element);
+
   // Terminates the current lazy close element if it is not already terminated.
   void TerminateLazyCloseElement();
 
  private:
+  // Writes str, first writing any pending end tags when str is not empty.
   void EmitBytes(const StringPiece& str);
+  void EmitPendingEndTags();
+  // Writes str to writer_ and tracks the column.
+  void WriteBytes(const StringPiece& str);
 
   // Emits an HTML name, possibly case-folded depending on the
   // caller-specified option.
@@ -100,6 +109,12 @@ class HtmlWriterFilter : public HtmlFilter {
   // we can emit />.  If something else comes first, then we have to
   // first emit the delayed ">" before continuing.
   HtmlElement* lazy_close_element_;
+
+  // End tags of elements the parser closed at the end of the input
+  // (UNCLOSED_AT_EOF), innermost first.  They are written before the next
+  // byte of output; if nothing follows, they are never written, so the
+  // output matches the input.
+  std::vector<GoogleString> pending_end_tags_;
 
   int column_;
   int max_column_;

@@ -666,8 +666,9 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     // captured value is first-wins.  Browsers ignore a <base> inside a
     // <template> (a declarative shadow root included), which is not part of
     // the document, and one inside a <noscript>, <noembed> or <noframes>,
-    // whose content a browser running scripts reads as text: such a <base>
-    // neither sets the base URL nor counts as the page's <base>.
+    // whose content a browser running scripts reads as text, or after a
+    // <plaintext>, where all that follows is text: such a <base> neither sets
+    // the base URL nor counts as the page's <base>.
     if (keyword == net_instaweb::HtmlName::kBase && !result_->has_base_href &&
         !BrowsersIgnoreBase(*element)) {
       const char* base_href =
@@ -1615,6 +1616,7 @@ bool BrowsersIgnoreBase(const net_instaweb::HtmlElement& base) {
       case HtmlName::kNoscript:
       case HtmlName::kNoembed:
       case HtmlName::kNoframes:
+      case HtmlName::kPlaintext:
         return true;
       default:
         break;

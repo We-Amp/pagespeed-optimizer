@@ -107,6 +107,7 @@ HtmlElement::Data::Data(const HtmlName& name,
     : begin_line_number_(0),
       live_(1),
       begins_in_first_1024_bytes_(0),
+      start_tag_has_ignored_slash_(0),
       end_line_number_(0),
       style_(AUTO_CLOSE),
       name_(name),
@@ -227,6 +228,7 @@ GoogleString HtmlElement::ToString() const {
       StrAppend(&buf, "/>");
       break;
     case UNCLOSED:
+    case UNCLOSED_AT_EOF:
       StrAppend(&buf, "> (unclosed)");
       break;
     case INVISIBLE:
@@ -380,6 +382,16 @@ void HtmlElement::Attribute::ComputeDecodedValue() const {
       HtmlKeywords::Unescape(escaped_value_.get(), &buf, &decoding_error_);
   CopyValue(unescaped_value, &decoded_value_);
   decoded_value_computed_ = true;
+}
+
+const HtmlElement* NearestTemplateAncestor(const HtmlNode* node) {
+  for (const HtmlElement* ancestor = node->parent(); ancestor != nullptr;
+       ancestor = ancestor->parent()) {
+    if (ancestor->keyword() == HtmlName::kTemplate) {
+      return ancestor;
+    }
+  }
+  return nullptr;
 }
 
 }  // namespace net_instaweb

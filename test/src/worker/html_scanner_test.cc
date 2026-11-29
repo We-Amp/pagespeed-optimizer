@@ -2757,6 +2757,68 @@ TEST(HtmlScannerTest, SheetUrlsResolveAgainstThePageWhenTheOnlyBaseIsIgnored) {
             ResolveAgainstBase(base, scan.integrity_pinned_urls[0]));
 }
 
+// A "/>" on a start tag does not close an HTML element that is neither void
+// nor foreign: browsers ignore the slash. After <template/> or <noscript/> a
+// <base> is inside that element, after <title/> or <script/> it is text up to
+// the end tag, and after <plaintext> everything is text. None of them is the
+// page's <base>.
+TEST(HtmlScannerTest, BaseAfterAnIgnoredStartTagSlashIsNotThePageBase) {
+  for (const char* opener :
+       {"<template/>", "<noscript/>", "<title/>", "<script/>", "<plaintext>"}) {
+    HtmlScanner scanner;
+    HtmlScanResult scan = scanner.Scan(
+        "https://example.com/a/p.html",
+        absl::StrCat("<html><head>", opener,
+                     "<base href=\"https://other.example.org/\">"
+                     "<link rel=\"stylesheet\" href=\"/css/a.css\">"
+                     "</head><body></body></html>"));
+    ASSERT_TRUE(scan.success) << opener;
+    EXPECT_FALSE(scan.has_base_href) << opener;
+    EXPECT_TRUE(scan.base_href.empty()) << opener;
+    const DocumentBase base =
+        DocumentBaseOf("https://example.com/a/p.html", scan);
+    EXPECT_EQ("example.com", base.host) << opener;
+    EXPECT_FALSE(base.cross_host) << opener;
+  }
+}
+
+// Once the element is closed by its end tag, a later <base> is the page's.
+TEST(HtmlScannerTest, BaseAfterAClosedSlashStartTagIsThePageBase) {
+  for (const char* closed : {"<template/></template>", "<noscript/></noscript>",
+                             "<title/></title>", "<script/></script>"}) {
+    HtmlScanner scanner;
+    HtmlScanResult scan = scanner.Scan(
+        "https://example.com/",
+        absl::StrCat("<html><head>", closed,
+                     "<base href=\"/sub/\"></head><body></body></html>"));
+    ASSERT_TRUE(scan.success) << closed;
+    EXPECT_TRUE(scan.has_base_href) << closed;
+    EXPECT_EQ("/sub/", scan.base_href) << closed;
+  }
+}
+
+// In HTML content browsers read "<![CDATA[" as a bogus comment that ends at
+// the first ">", so a <base> after that ">" is an element and the page's
+// base. In SVG content the CDATA section runs to "]]>" and holds only text.
+TEST(HtmlScannerTest, CdataInHtmlEndsAtTheFirstGreaterThan) {
+  HtmlScanner scanner;
+  HtmlScanResult scan =
+      scanner.Scan("https://example.com/",
+                   "<html><head><![CDATA[ > <base href=\"/cdata/\"> ]]></head>"
+                   "<body></body></html>");
+  ASSERT_TRUE(scan.success);
+  EXPECT_TRUE(scan.has_base_href);
+  EXPECT_EQ("/cdata/", scan.base_href);
+
+  HtmlScanner svg_scanner;
+  HtmlScanResult in_svg = svg_scanner.Scan(
+      "https://example.com/",
+      "<html><body><svg><![CDATA[ > <base href=\"/cdata/\"> ]]></svg>"
+      "</body></html>");
+  ASSERT_TRUE(in_svg.success);
+  EXPECT_FALSE(in_svg.has_base_href);
+}
+
 }  // namespace
 
 // The hidden bit is the markup's own visibility evidence, so consumers that
