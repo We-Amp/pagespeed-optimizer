@@ -831,6 +831,26 @@ TEST(NoscriptStripTest, ATemplateInSvgIsLeftOutOfTheListLikeTheScanner) {
       r, scanner.Scan("http://example.com/", page).elements));
 }
 
+// Browsers read everything after a <plaintext> start tag as text, and so
+// does the removal. The scanner leaves every element after one out of its
+// elements, wherever the parser closes the <plaintext>, so the two lists
+// agree on such a page.
+TEST(NoscriptStripTest, ElementsAfterPlaintextAreLeftOutLikeTheScanner) {
+  std::string page =
+      "<html><head></head><body><noscript><p>n</p></noscript>"
+      "<div class=hero>HERO</div><plaintext></plaintext>";
+  for (int i = 0; i < 40; ++i) absl::StrAppend(&page, "<span>x</span>");
+  page += "</body></html>";
+  NoscriptStripResult r = StripNoscriptElements(page);
+  ASSERT_TRUE(r.reliable);
+  EXPECT_EQ(r.removed, 1u);
+  EXPECT_EQ(r.rendered_tags, (std::vector<std::string>{"html", "head", "body",
+                                                       "div", "plaintext"}));
+  HtmlScanner scanner;
+  EXPECT_TRUE(NoscriptStripAgreesWithScan(
+      r, scanner.Scan("http://example.com/", page).elements));
+}
+
 // More review cases: the removal itself must read misnested end
 // tags as the tree builder does, and the name check must catch a reading
 // that still goes wrong.

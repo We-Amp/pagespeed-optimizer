@@ -341,10 +341,13 @@ void HtmlTransformFilter::StartElement(net_instaweb::HtmlElement* element) {
   // scanner does not count it as a source the block was measured against,
   // and converting it would hand no-JS clients a preload plus a nested
   // <noscript> copy instead of the author's plain stylesheet.
+  // Nor a link after a <plaintext> start tag: browsers read it as text, and
+  // InsideNonDocumentSubtree, which walks the ancestors, misses one the
+  // parser has already closed.
   if (config_.enable_async_css && !critical_css_.empty() &&
       MetaCspAllowsInlineStyle() && keyword == HtmlName::kLink &&
       element->FindAttribute("data-pagespeed-async-fallback") == nullptr &&
-      !InSelect() && !InsideNonDocumentSubtree(element)) {
+      !InSelect() && !plaintext_seen_ && !InsideNonDocumentSubtree(element)) {
     ApplyAsyncCss(element);
   }
 
@@ -417,22 +420,30 @@ void HtmlTransformFilter::EndElement(net_instaweb::HtmlElement* element) {
   } else if (keyword == HtmlName::kBody && end_tag_passed_through) {
     in_body_ = false;
   } else if (keyword == HtmlName::kHead) {
-    if (config_.enable_font_preload && !font_preload_injected_) {
-      InjectFontPreload(element);
-    }
-    if (config_.enable_preconnect_injection && !preconnect_injected_) {
-      InjectPreconnectLinks(element);
-    }
-    if (config_.enable_lcp_preload && !lcp_preload_injected_) {
-      InjectLcpPreload(element);
+    // Browsers read everything after a <plaintext> start tag as text, so
+    // markup inserted there would only add text to the page. The parser may
+    // have closed the <plaintext> by now (an end tag pops it), so the gate is
+    // plaintext_seen_, as for the critical CSS block (InjectCriticalCss).
+    if (!plaintext_seen_) {
+      if (config_.enable_font_preload && !font_preload_injected_) {
+        InjectFontPreload(element);
+      }
+      if (config_.enable_preconnect_injection && !preconnect_injected_) {
+        InjectPreconnectLinks(element);
+      }
+      if (config_.enable_lcp_preload && !lcp_preload_injected_) {
+        InjectLcpPreload(element);
+      }
     }
     if (config_.enable_critical_css && !critical_css_injected_) {
       InjectCriticalCss(element);
     }
     in_head_ = false;
   } else if (keyword == HtmlName::kBody) {
-    // Inject speculation rules before </body>.
-    if (config_.enable_speculation_rules && !speculation_rules_injected_) {
+    // Inject speculation rules before </body>, unless a <plaintext> made the
+    // rest of the page text (see </head> above).
+    if (config_.enable_speculation_rules && !speculation_rules_injected_ &&
+        !plaintext_seen_) {
       InjectSpeculationRules(element);
     }
     // Fallback: inject before </body> if not injected yet.

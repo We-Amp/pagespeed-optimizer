@@ -314,7 +314,8 @@ class HtmlTransformFilter : public net_instaweb::EmptyHtmlFilter {
   bool select_sticky_ = false;
   [[nodiscard]] bool InSelect() const { return in_select_ || select_sticky_; }
   // A <plaintext> (the rest of the page is text) or a <frameset> has been
-  // seen: no block for the rest of the document.
+  // seen: no block for the rest of the document. After a <plaintext> no
+  // preload, preconnect or speculation rules markup is inserted either.
   bool plaintext_seen_ = false;
   bool frameset_seen_ = false;
   // The block InjectCriticalCss inserted, so a later <frameset> can take it

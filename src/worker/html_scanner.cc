@@ -392,6 +392,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     open_hero_containers_.clear();
     ancestor_is_hero_.clear();
     ancestor_inert_.clear();
+    plaintext_seen_ = false;
     noscript_render_.clear();
     noscript_links_.clear();
     seen_origins_.clear();
@@ -483,6 +484,12 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     // SVG and MathML content, where the parser gives them no keyword, stay out
     // too (streaming markup puts a <template> in an <svg>), as
     // StripNoscriptElements expects for its cross-check.
+    //
+    // Browsers read everything after a <plaintext> start tag as text, to the
+    // end of the input, while the parser treats <plaintext> as an ordinary
+    // element that an end tag closes. So every element after one is inert,
+    // whatever closed it. The <plaintext> itself is not: it renders, and
+    // StripNoscriptElements counts it.
     const bool inert_name =
         keyword == net_instaweb::HtmlName::kNotAKeyword &&
         (NameIs(*element, "noscript") || NameIs(*element, "template") ||
@@ -492,8 +499,16 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
                        keyword == net_instaweb::HtmlName::kTemplate ||
                        keyword == net_instaweb::HtmlName::kNoembed ||
                        keyword == net_instaweb::HtmlName::kNoframes ||
-                       inert_name;
+                       inert_name || plaintext_seen_;
     ancestor_inert_.push_back(inert);
+    // A <plaintext> in SVG or MathML content has no keyword and is not the
+    // HTML element. One inside <noscript>, <noembed> or <noframes> is text to
+    // a browser running scripts, which ends that element at its end tag and
+    // reads what follows as markup.
+    if (keyword == net_instaweb::HtmlName::kPlaintext &&
+        !InsideTextInBrowsersElement(*element)) {
+      plaintext_seen_ = true;
+    }
     TrackNoscriptRender(element, keyword, worker_injected);
     if (!worker_injected &&
         result_->elements.size() + result_->inert_elements.size() < 100000) {
@@ -566,7 +581,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
         // reach the combined stylesheet the inlined critical block is derived
         // from and be served to every browser. The one kept exception, the
         // loadCSS twin, is resolved in EndDocument once every preload is known.
-        const StyleScope scope = ScopeOf(element);
+        const StyleScope scope = ScopeAt(element);
         if (!LinkTypeIsCss(
                 element->AttributeValue(net_instaweb::HtmlName::kType))) {
           // Not fetched as CSS by the browser, wherever it stands.
@@ -601,7 +616,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
         const char* href =
             element->AttributeValue(net_instaweb::HtmlName::kHref);
         if (href != nullptr && href[0] != '\0' &&
-            ScopeOf(element).LinkApplies()) {
+            ScopeAt(element).LinkApplies()) {
           StylesheetLink link;
           link.href = href;
           const char* media =
@@ -666,11 +681,14 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     // captured value is first-wins.  Browsers ignore a <base> inside a
     // <template> (a declarative shadow root included), which is not part of
     // the document, and one inside a <noscript>, <noembed> or <noframes>,
-    // whose content a browser running scripts reads as text, or after a
-    // <plaintext>, where all that follows is text: such a <base> neither sets
-    // the base URL nor counts as the page's <base>.
+    // whose content a browser running scripts reads as text, or anywhere after
+    // a <plaintext> start tag, where all that follows is text: such a <base>
+    // neither sets the base URL nor counts as the page's <base>. The parser
+    // lets an end tag close a <plaintext>, so BrowsersIgnoreBase, which walks
+    // the ancestors, covers only a <base> still inside one; plaintext_seen_
+    // covers the rest.
     if (keyword == net_instaweb::HtmlName::kBase && !result_->has_base_href &&
-        !BrowsersIgnoreBase(*element)) {
+        !plaintext_seen_ && !BrowsersIgnoreBase(*element)) {
       const char* base_href =
           element->AttributeValue(net_instaweb::HtmlName::kHref);
       if (base_href != nullptr) {
@@ -688,7 +706,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
       if (element->FindAttribute("data-pagespeed-critical") == nullptr &&
           StyleTypeIsCss(
               element->AttributeValue(net_instaweb::HtmlName::kType)) &&
-          ScopeOf(element).StyleApplies()) {
+          ScopeAt(element).StyleApplies()) {
         in_style_ = true;
         // A <style> with a media attribute applies under that media only, so
         // its body joins `inline_css` inside an @media block of the same
@@ -759,7 +777,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
           if (rel != nullptr &&
               (std::string_view(rel) == "stylesheet" ||
                (std::string_view(rel) == "preload" && deferred_primary)) &&
-              ScopeOf(element).LinkApplies()) {
+              ScopeAt(element).LinkApplies()) {
             priority = kPriorityRenderBlocking;
           } else {
             priority = in_body_ ? kPriorityBodyResource : kPriorityHeadResource;
@@ -861,7 +879,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
         // hidden image) in the same landmark is not the author's copy of
         // the hero and confirms nothing.
         if (lazy_hero_container_ != nullptr && !lazy_hero_twin_seen_ &&
-            ScopeOf(element).noscript && !IsUnlikelyLcpImage(*element)) {
+            ScopeAt(element).noscript && !IsUnlikelyLcpImage(*element)) {
           if (lazy_hero_stand_in_src_.empty()) {
             lazy_hero_twin_seen_ = true;
           } else if (const char* twin_src =
@@ -1220,7 +1238,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
           element->FindAttribute("data-pagespeed-hint") != nullptr ||
           deferred_primary ||
           !LinkTypeIsCss(element->AttributeValue(HtmlName::kType)) ||
-          !ScopeOf(element).LinkApplies()) {
+          !ScopeAt(element).LinkApplies()) {
         return;
       }
       const bool applies =
@@ -1266,7 +1284,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
   void StartScript(net_instaweb::HtmlElement* element) {
     using net_instaweb::HtmlName;
     script_capture_ = false;
-    if (!ScopeOf(element).LinkApplies()) return;
+    if (!ScopeAt(element).LinkApplies()) return;
     const char* type = element->AttributeValue(HtmlName::kType);
     const bool module =
         type != nullptr && net_instaweb::StringCaseEqual(
@@ -1404,6 +1422,32 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
   // Per open element: it is inside, or is, a subtree no browser running
   // scripts renders (see the `inert` rule in StartElement).
   std::vector<bool> ancestor_inert_;
+  // An HTML <plaintext> start tag has been seen: browsers read the rest of
+  // the input as text, so no element from here on is part of the page.
+  bool plaintext_seen_{false};
+
+  // ScopeOf, with everything after a <plaintext> start tag inert: ScopeOf
+  // walks the ancestors, and the parser may have closed the <plaintext>.
+  [[nodiscard]] StyleScope ScopeAt(
+      const net_instaweb::HtmlElement* element) const {
+    StyleScope scope = ScopeOf(element);
+    if (plaintext_seen_) scope.inert = true;
+    return scope;
+  }
+
+  static bool InsideTextInBrowsersElement(
+      const net_instaweb::HtmlElement& element) {
+    using net_instaweb::HtmlName;
+    for (const net_instaweb::HtmlElement* p = element.parent(); p != nullptr;
+         p = p->parent()) {
+      const HtmlName::Keyword k = p->keyword();
+      if (k == HtmlName::kNoscript || k == HtmlName::kNoembed ||
+          k == HtmlName::kNoframes) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   // Does the page's <noscript> content change what a render
   // with script execution disabled shows? The analysis renders now leave it
@@ -1430,7 +1474,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
       // the worker's own fallback copy, not in foreign content or inert
       // subtrees, where nothing changes).
       if (keyword == HtmlName::kNoscript && !worker_injected &&
-          ScopeOf(element).LinkApplies()) {
+          ScopeAt(element).LinkApplies()) {
         state = NoscriptRender::kVisible;
       }
       noscript_render_.push_back(state);
