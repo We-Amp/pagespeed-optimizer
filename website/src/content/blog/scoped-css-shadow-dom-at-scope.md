@@ -30,8 +30,8 @@ Status today:
 - `@scope`: passes through CSS rewriting unchanged. From VERSION_TBD an inline
   `<style>` holding a prelude-less `@scope` stays in place; a linked
   stylesheet can still move, so give the rule a selector.
-- Scripts and images inside `<template>`: not fixed yet
-  ([#1014](https://github.com/We-Amp/mod_pagespeed/issues/1014)).
+- Scripts and images inside `<template>`: left alone from VERSION_TBD
+  ([#1019](https://github.com/We-Amp/mod_pagespeed/pull/1019)).
 
 ## What scoped CSS meant in 2013
 
@@ -189,13 +189,20 @@ browser does ([#1018](https://github.com/We-Amp/mod_pagespeed/pull/1018)).
 
 ### Scripts and images inside templates
 
-Some script and image filters still treat template content as page content.
-`combine_javascript` can merge a template's script with page scripts,
-`defer_javascript` rewrites scripts it cannot find again at run time, and
-`lazyload_images`, `dedup_inlined_images`, `defer_iframe` and
+Before VERSION_TBD, some script and image filters treat template content as
+page content. `combine_javascript` can merge a template's script with page
+scripts, `defer_javascript` rewrites scripts it cannot find again at run time,
+and `lazyload_images`, `dedup_inlined_images`, `defer_iframe` and
 `inline_preview_images` can put their helper script inside a template, where it
 never runs.
-[#1014](https://github.com/We-Amp/mod_pagespeed/issues/1014) tracks this.
+
+From VERSION_TBD these filters, `lazyload_images` in native mode included,
+leave content inside a template alone and never insert a helper script inside
+one ([#1019](https://github.com/We-Amp/mod_pagespeed/pull/1019)). With
+`defer_javascript` on, scripts in a declarative shadow root are not deferred.
+They run while the page is parsed, before the page's deferred scripts, so they
+cannot rely on a deferred page script having run. Before VERSION_TBD they did
+not run at all.
 
 ## Workaround for earlier versions
 
@@ -236,9 +243,9 @@ path:^/app/.*
 pagespeed DisableFilters move_css_to_head,move_css_above_scripts,combine_css,prioritize_critical_css
 ```
 
-On any version, if a page has scripts or lazy-loaded images inside templates,
-also disable whichever of the script and image filters above you have enabled
-on those paths until #1014 ships (`combine_javascript` is a core filter). On
+On the same versions, if a page has scripts or lazy-loaded images inside
+templates, also disable whichever of the script and image filters above you
+have enabled on those paths (`combine_javascript` is a core filter). On
 nginx:
 
 ```nginx
@@ -265,6 +272,8 @@ If a component still changes with these off, remove the other
 - If you server-render web components, view the source of an optimized page and
   check that each `<template shadowrootmode>` still holds its own `<style>`,
   `<link>` and `<script>` elements.
+- If you use `defer_javascript`, check that scripts inside a declarative
+  shadow root do not depend on a deferred page script.
 - Run the query-parameter comparison before and after an upgrade
   ([Is it working?](/docs/is-it-working/) has the steps).
 - Purge cached HTML in any CDN after you upgrade or change filters.
