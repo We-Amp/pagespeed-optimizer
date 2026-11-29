@@ -2891,6 +2891,7 @@ TEST(HtmlScannerTest, ElementsAfterPlaintextAreInert) {
       "</body></html>");
   ASSERT_TRUE(result.success);
   std::vector<std::string> tags;
+  tags.reserve(result.elements.size());
   for (const auto& e : result.elements) {
     tags.push_back(e.tag_name);
     for (const auto& cls : e.classes) EXPECT_NE(cls, "after");
@@ -2898,6 +2899,7 @@ TEST(HtmlScannerTest, ElementsAfterPlaintextAreInert) {
   EXPECT_EQ(tags,
             (std::vector<std::string>{"html", "head", "link", "plaintext"}));
   std::vector<std::string> inert;
+  inert.reserve(result.inert_elements.size());
   for (const auto& e : result.inert_elements) inert.push_back(e.tag_name);
   EXPECT_EQ(inert, (std::vector<std::string>{"body", "link", "style", "div"}));
   ASSERT_EQ(1u, result.stylesheets.size());
