@@ -8333,11 +8333,11 @@ TEST_F(HtmlParseTest, AllNodeTypesInOneDocument) {
   parser.AddFilter(&writer_filter);
   parser.StartParse("http://test.com/");
   parser.ParseText(
-      "<!DOCTYPE html>"                   // Directive
-      "<!-- a comment -->"                // Comment
-      "<!--[if IE]>ie stuff<![endif]-->"  // IE Directive
+      "<!DOCTYPE html>"                     // Directive
+      "<!-- a comment -->"                  // Comment
+      "<!--[if IE]>ie stuff<![endif]-->"    // IE Directive
       "<svg><![CDATA[cdata stuff]]></svg>"  // CDATA (only in foreign content)
-      "<div>characters</div>"             // Characters + elements
+      "<div>characters</div>"               // Characters + elements
   );
   parser.FinishParse();
   EXPECT_EQ(1, tracker.directive_count);

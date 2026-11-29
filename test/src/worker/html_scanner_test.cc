@@ -2763,8 +2763,8 @@ TEST(HtmlScannerTest, SheetUrlsResolveAgainstThePageWhenTheOnlyBaseIsIgnored) {
 // the end tag, and after <plaintext> everything is text. None of them is the
 // page's <base>.
 TEST(HtmlScannerTest, BaseAfterAnIgnoredStartTagSlashIsNotThePageBase) {
-  for (const char* opener : {"<template/>", "<noscript/>", "<title/>",
-                             "<script/>", "<plaintext>"}) {
+  for (const char* opener :
+       {"<template/>", "<noscript/>", "<title/>", "<script/>", "<plaintext>"}) {
     HtmlScanner scanner;
     HtmlScanResult scan = scanner.Scan(
         "https://example.com/a/p.html",
@@ -2784,9 +2784,8 @@ TEST(HtmlScannerTest, BaseAfterAnIgnoredStartTagSlashIsNotThePageBase) {
 
 // Once the element is closed by its end tag, a later <base> is the page's.
 TEST(HtmlScannerTest, BaseAfterAClosedSlashStartTagIsThePageBase) {
-  for (const char* closed :
-       {"<template/></template>", "<noscript/></noscript>", "<title/></title>",
-        "<script/></script>"}) {
+  for (const char* closed : {"<template/></template>", "<noscript/></noscript>",
+                             "<title/></title>", "<script/></script>"}) {
     HtmlScanner scanner;
     HtmlScanResult scan = scanner.Scan(
         "https://example.com/",
@@ -2803,10 +2802,10 @@ TEST(HtmlScannerTest, BaseAfterAClosedSlashStartTagIsThePageBase) {
 // base. In SVG content the CDATA section runs to "]]>" and holds only text.
 TEST(HtmlScannerTest, CdataInHtmlEndsAtTheFirstGreaterThan) {
   HtmlScanner scanner;
-  HtmlScanResult scan = scanner.Scan(
-      "https://example.com/",
-      "<html><head><![CDATA[ > <base href=\"/cdata/\"> ]]></head>"
-      "<body></body></html>");
+  HtmlScanResult scan =
+      scanner.Scan("https://example.com/",
+                   "<html><head><![CDATA[ > <base href=\"/cdata/\"> ]]></head>"
+                   "<body></body></html>");
   ASSERT_TRUE(scan.success);
   EXPECT_TRUE(scan.has_base_href);
   EXPECT_EQ("/cdata/", scan.base_href);
