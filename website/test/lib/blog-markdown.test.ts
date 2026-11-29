@@ -73,3 +73,26 @@ describe('renderPostMarkdown on hostile input', () => {
     expect(labelled).not.toContain('scrolls');
   });
 });
+
+describe('renderPostMarkdown callouts', () => {
+  it('renders a next-release marker as a titled blockquote, without its after', () => {
+    const md = render(
+      ['Before.', '', ':::next-release{after="2.8.2"}', 'New.', ':::', '', 'After.'].join('\n'),
+    );
+    expect(md).toContain('Before.\n\n> **From the next release**\n>\n> New.\n\nAfter.');
+    expect(md).not.toContain(':::');
+    expect(md).not.toContain('after=');
+  });
+
+  it('renders a tip with its links made absolute, and takes a [label] over the title', () => {
+    const md = render(':::tip\nSee [the docs](/docs/getting-started/).\n:::');
+    expect(md).toContain(
+      '> **Tip**\n>\n> See [the docs](https://modpagespeed.com/docs/getting-started/).',
+    );
+    expect(render(':::next-release[Coming]{after="2.8.2"}\nNew.\n:::')).toContain('> **Coming**');
+  });
+
+  it('leaves an unknown ::: name as text', () => {
+    expect(render(':::unknown\nText.\n:::')).toContain(':::unknown');
+  });
+});
