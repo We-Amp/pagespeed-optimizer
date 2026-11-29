@@ -89,7 +89,7 @@ The practical effect: the first request gets the original content (`X-PageSpeed:
 
 **If you are running ngx_pagespeed** and you are tired of downloading the matching nginx source tree and recompiling the module on every upgrade, mod_pagespeed 2 ships a prebuilt, signed `nginx-module-pagespeed` for Debian 12 and 13 and Ubuntu 22.04 and 24.04, on both amd64 and arm64 — no compiling. AlmaLinux/RHEL/Rocky 9 (x86_64 + aarch64) and 10 (x86_64) are covered via the yum repo. Each module is pinned to its distro's stock nginx; if you run a different nginx version, [contact us](/contact/) for a matching build. See [/download/](/download/).
 
-**If you want a reverse proxy in front of any HTTP origin,** the same product deploys as a container with the optimizer worker beside it. As with the native module, optimization runs in the background, so the response never waits for it. The 32-bit capability mask generates up to 37 variants per image, matched to each visitor's browser, viewport, density, and Save-Data preference.
+**If you want a reverse proxy in front of any HTTP origin,** the same product deploys as a container with the optimizer worker beside it. As with the native module, the original is served and the optimized copy follows: the HTML never waits for an optimization to finish. The 32-bit capability mask generates up to 37 variants per image, matched to each visitor's browser, viewport, density, and Save-Data preference.
 
 ## Other alternatives
 

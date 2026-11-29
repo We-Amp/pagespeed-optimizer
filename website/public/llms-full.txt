@@ -600,7 +600,7 @@ version in `X-PageSpeed`; they report only the cache outcome.
 
 ## First MISS, then HIT
 
-No integration makes a response wait for optimization. With the Docker
+On every integration the HTML never waits for an optimization to finish. With the Docker
 reverse proxy and the ASP.NET Core middleware, the first request for a URL serves the original bytes, stores
 them in the cache and notifies the worker; the worker builds the optimized
 variants in the background; the next request for the same URL and client
@@ -14732,7 +14732,7 @@ Decoding happens for each image being rewritten, so peak memory grows with the l
 
 The image filters above descend from a 2010 design for server-side image rewriting. Four invariants from that design still shape how `rewrite_images` works:
 
-1. **Fetch and cache the original bytes asynchronously.** A rewrite never blocks the response. On the first request the original image is served and the optimization runs in the background (bounded by `RewriteDeadlinePerFlushMs`); the optimized variant is served from cache on subsequent requests.
+1. **Fetch and cache the original bytes asynchronously.** The response never waits for a rewrite to finish. It waits at most the per-flush deadline, 10 ms by default and set with `RewriteDeadlinePerFlushMs`, and then goes out with the original image; the optimization finishes in the background, and the optimized variant is served from cache on subsequent requests.
 2. **Compare displayed dimensions to natural dimensions.** When the page uses an image smaller than the source, `resize_images` rescales it to the size actually rendered instead of shipping full-resolution pixels the browser will only shrink.
 3. **Recompress per format, and only keep a smaller result.** Each format has its own codec strategy (`recompress_jpeg`, `recompress_png`, `recompress_webp`). A conversion (`convert_jpeg_to_webp`, `convert_png_to_jpeg`, `convert_gif_to_png`) or recompression is kept only when the output is smaller, which is what `ImageLimitOptimizedPercent` enforces.
 4. **Cache the negative result too.** If no variant is meaningfully smaller, the original URL is kept, and mod_pagespeed remembers that so it does not re-attempt a losing rewrite on every request.

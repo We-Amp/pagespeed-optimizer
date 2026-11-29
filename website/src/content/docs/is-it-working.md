@@ -58,7 +58,7 @@ version in `X-PageSpeed`; they report only the cache outcome.
 
 ## First MISS, then HIT
 
-No integration makes a response wait for optimization. With the Docker
+On every integration the HTML never waits for an optimization to finish. With the Docker
 reverse proxy and the ASP.NET Core middleware, the first request for a URL serves the original bytes, stores
 them in the cache and notifies the worker; the worker builds the optimized
 variants in the background; the next request for the same URL and client

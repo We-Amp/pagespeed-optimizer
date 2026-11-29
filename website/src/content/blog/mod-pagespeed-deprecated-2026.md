@@ -83,7 +83,7 @@ The binaries work; the ecosystem around them is decaying.
 
 We-Amp B.V. — the team that helped build ngx_pagespeed, maintained mod_pagespeed, and drove the project's Apache incubation — develops the converged continuation, `mod_pagespeed 2`: the native in-process module, joined by a separate optimizer worker, licensed under Apache-2.0.
 
-The optimizer worker runs the newer optimization engine in its own process: it reads originals from a shared cache, generates the optimized variants, and writes them back. As in the native module, the request path never waits on encoding.
+The optimizer worker runs the newer optimization engine in its own process: it reads originals from a shared cache, generates the optimized variants, and writes them back. As in the native module, the original is served and the optimized copy follows, so the HTML never waits for an optimization to finish.
 
 The optimization libraries (the parts that decide how to recompress a JPEG, how to fold a stylesheet, how to extract critical CSS) are the same ones mod_pagespeed proved at scale. The architecture around them is new.
 
