@@ -24,7 +24,7 @@ howTo:
   - name: Insert image dimensions at the server with mod_pagespeed
     text: 'Enable insert_image_dimensions in mod_pagespeed (nginx or Apache): the rewriter reads each image''s real pixel size and writes matching width/height attributes uniformly across every page, so the browser reserves the slot. Test it on responsive templates before going site-wide.'
   - name: Reserve critical CSS and lazyload placeholders
-    text: Enable prioritize_critical_css to inline above-the-fold CSS and avoid the flash-of-unstyled-content shift, and lazyload_images so offscreen images defer behind a correctly sized placeholder. These stop the layout shifts the rewriter can see in the initial HTML.
+    text: Enable prioritize_critical_css to inline above-the-fold CSS and avoid the flash-of-unstyled-content shift, and lazyload_images so offscreen images defer; insert_image_dimensions keeps their slot reserved. These stop the layout shifts the rewriter can see in the initial HTML.
   - name: Fix font-swap shifts in WordPress
     text: 'Because the swap window is a browser concern the rewriter cannot fix, switch font loading to font-display: optional in functions.php and self-host Google Fonts. This keeps the fallback for the page lifetime instead of reflowing text after the web font arrives.'
   - name: Reserve space for cookie banners and ad slots
@@ -49,7 +49,7 @@ This guide is part of our [Core Web Vitals series](/core-web-vitals/).
 
 ## What CLS measures
 
-Cumulative Layout Shift captures every unexpected jump of visible content between load start and the moment the page becomes interactive. Each jump is scored by the viewport fraction that moved multiplied by how far it moved, and the highest-summing session window becomes the page's CLS. Per [web.dev/cls](https://web.dev/articles/cls), under 0.1 is "good" and anything above 0.25 is "poor".
+Cumulative Layout Shift scores the largest burst of unexpected layout shifts while the page is open; each shift counts by how much of the viewport moved and how far. Per [web.dev/cls](https://web.dev/articles/cls), under 0.1 is "good" and anything above 0.25 is "poor".
 
 Two things matter for the rest of this post. First, only _unexpected_ shifts count — a shift inside 500 ms of, _and attributable to_, a user input is excluded (a shift that happens to land in the window but wasn't caused by the click still scores). Second, the field number you see in PSI is the 75th-percentile CLS from CrUX (real Chrome users); the lab number from Lighthouse is a single synthetic run and often disagrees with the field. Optimize toward the field number.
 
@@ -77,13 +77,13 @@ The output you want before changing anything: a baseline CLS score, the element 
 
 CLS is the metric mod_pagespeed is most effective on. Three filters do most of the work.
 
-`insert_image_dimensions` is the headline filter. The HTML rewriter inspects every `<img>` tag, fetches the underlying file (cached after first hit), reads the actual pixel dimensions, and inserts matching `width` and `height` attributes. Combined with a CSS rule like `img { max-width: 100%; height: auto; }` (which every WordPress theme already ships), modern browsers compute the correct aspect-ratio box before the image loads and reserve the layout slot. The image-jump shift disappears uniformly across every page on the site, including classic-editor content, externally hosted images, and templates that bypass `wp_filter_content_tags`.
+`insert_image_dimensions` is the headline filter. The HTML rewriter inspects every `<img>` tag, fetches the underlying file (cached after first hit), reads the actual pixel dimensions, and inserts matching `width` and `height` attributes. Combined with a CSS rule like `img { max-width: 100%; height: auto; }` (which every WordPress theme already ships), modern browsers compute the correct aspect-ratio box before the image loads and reserve the layout slot. The image-jump shift disappears uniformly across every page on the site, including classic-editor content and templates that bypass `wp_filter_content_tags`. Images on other domains are left alone unless you authorize that domain.
 
 Test `insert_image_dimensions` on your responsive templates before enabling it site-wide. Writing fixed `width`/`height` onto markup that was relying on CSS to size the image can interfere with some responsive layouts — the `img { max-width: 100%; height: auto; }` rule that themes ship covers the common case, but page-builder and custom-template markup vary.
 
 `prioritize_critical_css` inlines above-the-fold CSS into the document head and defers the rest. This prevents the flash-of-unstyled-content shift that hits during the brief window between HTML parse and external stylesheet load — a shift that compounds the font-swap CLS on slow connections. For how the filter derives the above-the-fold set, see [server-side critical CSS on nginx](/blog/server-side-critical-css-nginx/).
 
-`lazyload_images` reserves a sized placeholder for offscreen images while deferring the load. This is the layout-shift-safe lazy-loading: the placeholder has the correct dimensions, the browser holds the slot, the real image swaps in without shifting anything.
+`lazyload_images` defers offscreen images; the slot stays reserved only when the image has width and height, which `insert_image_dimensions` supplies.
 
 Why a rewriter beats a theme audit on WordPress: you can audit every theme update, plugin update, and editor-pasted image for missing dimensions, or you can put a rewriter in front of the HTML and have the fix apply uniformly. WordPress's plugin ecosystem guarantees the audit approach loses ground every release cycle.
 

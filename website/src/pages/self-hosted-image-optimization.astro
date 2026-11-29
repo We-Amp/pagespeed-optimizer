@@ -218,7 +218,7 @@ const faqEntries = [
   },
   {
     q: 'Does self-hosting image optimization cost more in CPU?',
-    a: 'Optimization runs once per image variant and the result is cached, so steady-state cost is a cache read, not a re-encode. In mod_pagespeed the encode happens in the optimizer worker, out of the request path, so a slow or heavy transcode cannot stall the web server — the first request for an image is served as the original and the optimized variant appears on later requests. The quality model used to pick encoder settings runs on CPU — no GPU is required.',
+    a: 'Optimization runs once per image variant and the result is cached, so steady-state cost is a cache read, not a re-encode. With the optimizer worker the encode runs out of the request path, so a slow or heavy transcode cannot stall the web server: the first request for an image is served as the original and the optimized variant appears on later requests. The native module encodes in-process and serves the original until the variant is ready. The quality model used to pick encoder settings runs on CPU — no GPU is required.',
   },
   {
     q: 'What image formats and sizes does it generate?',
@@ -251,7 +251,7 @@ const faqJsonLd = {
 
 <BaseLayout
   title="Self-hosted image optimization: no CDN egress bill"
-  description="Optimize images on your own server: WebP and AVIF transcoding, viewport-aware resizing and perceptual-quality targeting. No per-transform fee, no egress."
+  description="How to optimize images for websites: resize, convert to WebP and AVIF, set dimensions and lazy-load, on your own server with no per-transform fee."
   jsonLd={[articleJsonLd, softwareJsonLd, faqJsonLd, howToJsonLd]}
   breadcrumbLeafName="Self-hosted image optimization"
 >
@@ -520,14 +520,20 @@ const faqJsonLd = {
         Image transcoding, resizing, and recompression are on as soon as it is enabled &mdash; there
         is no per-filter list to assemble. On nginx, mod_pagespeed is two directives:
       </p>
-      <pre class="mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-sm"><code class="text-text-body">{`# nginx — mod_pagespeed
+      <pre class="mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-sm"><code class="text-text-body">{`# With the optimizer worker (pagespeed-nginx image)
 pagespeed on;
-pagespeed_cache_path /var/lib/pagespeed/cache.vol;`}</code></pre>
+pagespeed_cache_path /var/lib/pagespeed/cache.vol;
+
+# With the native module (nginx package)
+pagespeed on;
+pagespeed FileCachePath /var/cache/ngx_pagespeed;`}</code></pre>
       <p class="mt-4 text-text-body">
         That is the whole image pipeline: the worker reads originals from the cache, generates the
         variants, and writes them back; the nginx reverse proxy serves the matching variant from the
-        memory-mapped cache. To turn image work off you set a worker flag (
-        <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">--disable-image</code>), not on.
+        memory-mapped cache. To turn image work off you set a worker flag,{' '}
+        <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">--disable-image</code>, not an
+        nginx directive. The native module runs its image filters in-process as part of the default
+        CoreFilters set.
       </p>
       <p class="mt-6 text-text-body">
         For .NET, the same engine ships as ASP.NET Core middleware &mdash; one package, native
@@ -641,7 +647,8 @@ dotnet add package ${PKG_ASPNETCORE}`}</code></pre>
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-8">
         <h2 class="h2-section text-text-body">Run it on your own images</h2>
         <p class="mt-3 text-text-body">
-          Download mod_pagespeed and point it at your origin &mdash; it optimizes immediately.
+          Download mod_pagespeed and point it at your origin; it starts optimizing from the first
+          requests.
           {FREE_TO_RUN_LINE}
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
@@ -684,6 +691,15 @@ dotnet add package ${PKG_ASPNETCORE}`}</code></pre>
             Image SaaS bills vs self-hosting: where break-even sits
           </a>{' '}
           &mdash; why hosted image bills grow with traffic, the trade-offs, and the crossover point
+        </li>
+        <li>
+          <a
+            href="/wordpress/speed/"
+            class="text-interactive hover:text-interactive-hover underline"
+          >
+            How to speed up a slow WordPress site
+          </a>{' '}
+          &mdash; images in the context of caching, PHP and hosting
         </li>
         <li>
           <a

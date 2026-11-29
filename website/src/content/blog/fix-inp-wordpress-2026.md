@@ -1,5 +1,5 @@
 ---
-title: 'Fix INP on WordPress: plugin discipline'
+title: 'Fix INP on WordPress: plugin discipline and script deferral'
 description: 'How to fix INP on WordPress: diagnose the responsible interaction, defer non-critical JS at the server layer, then trim plugin handlers and jQuery.'
 date: 2026-04-14
 lastUpdated: 2026-11-28
@@ -37,7 +37,7 @@ faq:
 - q: 'Why does PageSpeed Insights show poor INP when Lighthouse looks fine?'
   a: 'Lighthouse loads the page without interacting with it, so it cannot measure INP. The field section of PageSpeed Insights comes from real Chrome users who click menus, search forms and buttons, and that is where plugin click handlers and jQuery start-up cost show up.'
 - q: 'Does WordPress Heartbeat hurt INP for visitors?'
-  a: 'Only on pages where it runs. Heartbeat polls every 15 seconds in the post editor, which affects editors rather than visitors. On the front end it runs only when a plugin or theme loads it, so check whether heartbeat.js is on your public pages before tuning it.'
+  a: 'Only on pages where it runs. Heartbeat polls every 10 seconds in the post editor (15 before WordPress 6.7), which affects editors rather than visitors. On the front end it runs only when a plugin or theme loads it, so check whether heartbeat.js is on your public pages before tuning it.'
 - q: 'Will a page cache fix INP on WordPress?'
   a: 'No. A page cache makes the first byte arrive sooner, which helps LCP. INP measures how long the browser takes to respond to a click or tap after the page has loaded, and that time goes into JavaScript on the main thread. Fix it by removing or deferring the scripts and handlers that do the work.'
 
@@ -49,14 +49,14 @@ This guide is part of our [Core Web Vitals series](/core-web-vitals/).
 
 ## What INP measures
 
-Interaction to Next Paint (INP) is the worst-case latency between a user input — click, tap, keypress — and the next frame the browser paints in response. Chrome records every interaction throughout the page's lifetime and reports the 98th-percentile slowest one as that page's INP. Good is **≤ 200 ms**, "needs improvement" goes up to 500 ms, and anything above 500 ms fails. Real-user numbers come from CrUX; the Lighthouse-via-PSI lab number is unreliable because the lab never clicks anything — and on WordPress, where the cost lands on the first real nav or search click, the field number is what to watch. See [web.dev/inp](https://web.dev/articles/inp).
+Interaction to Next Paint (INP) is the time from a click, tap or key press to the next frame the browser paints. A page's INP is close to its slowest interaction (the browser ignores one outlier for every 50 interactions). Good is **≤ 200 ms**, "needs improvement" goes up to 500 ms, and anything above 500 ms fails. Real-user numbers come from CrUX; the Lighthouse-via-PSI lab number is unreliable because the lab never clicks anything — and on WordPress, where the cost lands on the first real nav or search click, the field number is what to watch. See [web.dev/inp](https://web.dev/articles/inp).
 
 ## The most common INP failures on WordPress
 
 1. **Plugin event handlers chain on every click of the nav.** WPML, Polylang, Rank Math, and Yoast attach delegated `click` handlers to `document` that fire on every click — analytics tracking, language detection, breadcrumb logging. The first nav click after page load triggers them all in series, and INP is measured on that exact interaction.
-2. **`admin-ajax.php` calls block the main thread on form submit.** Search forms, login forms, and any plugin using `wp_ajax_` hooks send a synchronous `XMLHttpRequest` to `/wp-admin/admin-ajax.php`. The network round-trip itself is fast on a healthy host, but the response JSON parse plus the handler chain on the client adds to INP on the form-submit interaction, and more so on low-end Android.
+2. **`admin-ajax.php` calls block the main thread on form submit.** Search forms, login forms, and any plugin using `wp_ajax_` hooks send an `XMLHttpRequest` to `/wp-admin/admin-ajax.php`. The network round-trip itself is fast on a healthy host, but the response JSON parse plus the handler chain on the client adds to INP on the form-submit interaction, and more so on low-end Android.
 3. **jQuery + jQuery Migrate still ship on most WP sites.** Even on WP 6.x with a block theme, many plugins force-enqueue `jquery`, which can pull in `jquery-migrate` too. jQuery's startup and the `ready` handlers plugins attach to it cost main-thread time, most of all on mid-range Android phones. When that work is still running at the user's first click, the click waits for it.
-4. **WP Heartbeat, where a plugin loads it on the front end, can collide with a click.** `wp-includes/js/heartbeat.js` polls every 15 s in the post editor. On the front end it runs only when a plugin or theme loads it, so check whether it is on your public pages at all. Where it does run, a tick that coincides with a click makes the click handler wait behind it, and INP records the wait.
+4. **WP Heartbeat, where a plugin loads it on the front end, can collide with a click.** `wp-includes/js/heartbeat.js` polls every 10 seconds in the post editor (15 before WordPress 6.7). On the front end it runs only when a plugin or theme loads it, so check whether it is on your public pages at all. Where it does run, a tick that coincides with a click makes the click handler wait behind it, and INP records the wait.
 
 ## Find the offending handler
 
@@ -88,13 +88,13 @@ pagespeed EnableFilters combine_javascript;
 pagespeed EnableFilters rewrite_javascript;
 ```
 
-After enabling, re-run PSI and re-record the Performance trace from the Diagnose step. INP attribution should move from "long task: jquery.min.js parse" to a smaller handler — that is the signal that the parse-cost dimension is no longer the bottleneck. If attribution stays on a specific plugin's handler after that, MPS has done what it can — the plugin-discipline work below picks up from there.
+After enabling, re-run PSI and re-record the Performance trace from the Diagnose step. INP attribution should move from "long task: jquery.min.js parse" to a smaller handler — that is the signal that the parse-cost dimension is no longer the bottleneck. If attribution stays on a specific plugin's handler after that, mod_pagespeed has done what it can — the plugin-discipline work below picks up from there.
 
 ## Plugin discipline
 
 This is where the real INP wins live on WordPress. Server-layer minification cannot remove a handler that runs 200 ms of analytics logic on every click.
 
-- Find the plugins responsible for most of the front-end JS. [Query Monitor](https://wordpress.org/plugins/query-monitor/) lists every enqueued script and the plugin that added it; [Code Profiler](https://wordpress.org/plugins/code-profiler/) or an APM shows which plugins cost the most PHP time. Replace or disable the worst offenders. Almost every WP site has at least one offender that does no user-visible work. Chrome's coverage tool tells the same story from the other side — see [finding unused JavaScript with Chrome Coverage](/blog/remove-unused-javascript-chrome-coverage/).
+- Find the plugins responsible for most of the front-end JS. [Query Monitor](https://wordpress.org/plugins/query-monitor/) lists every enqueued script with its handle and source URL, which shows the plugin directory it came from; [Code Profiler](https://wordpress.org/plugins/code-profiler/) or an APM shows which plugins cost the most PHP time. Replace or disable the worst offenders. Almost every WP site has at least one offender that does no user-visible work. Chrome's coverage tool tells the same story from the other side — see [finding unused JavaScript with Chrome Coverage](/blog/remove-unused-javascript-chrome-coverage/).
 - Drop jQuery if you can. Themes built on Gutenberg blocks (Twenty Twenty-Four onwards) ship jQuery-free; the legacy `jquery` enqueue chain is usually pulled in by a single plugin you do not need.
 - Move analytics tags (GA4, Meta Pixel) into Google Tag Manager with a "fire after `pageshow + 3s`" trigger. The first user interaction is then no longer competing with analytics init.
 - If a plugin loads WP Heartbeat on the front end, throttle it there: `add_filter( 'heartbeat_settings', fn($s) => array_merge($s, ['interval' => 60]) );`. Or disable it entirely on the frontend.
@@ -139,7 +139,7 @@ Where mod_pagespeed runs out of leverage. The INP failure modes below live in th
 
 - **Third-party scripts you do not control.** If INP attribution lands on Intercom, HotJar, a chat widget, or a tag-manager-injected analytics script, the rewrite layer cannot help — those scripts are loaded from a different origin and executed in their own scheduler. Defer them via tag-manager config (fire after first paint or after first idle), or remove them.
 - **Plugins that hard-depend on synchronous jQuery init.** Some older form plugins, image-gallery plugins, and ecommerce add-ons attach handlers inside `jQuery(document).ready(...)` and assume jQuery is loaded synchronously. `defer_javascript` will break these. Test on staging; if breakage shows up, the plugin needs replacing, not the filter disabling.
-- **Plugin-side analytics that run on every click.** A handful of plugins instrument every nav click for their own dashboards. MPS minifies them but cannot remove the work they do. Replace the plugin or disable its tracking option.
+- **Plugin-side analytics that run on every click.** A handful of plugins instrument every nav click for their own dashboards. mod_pagespeed minifies them but cannot remove the work they do. Replace the plugin or disable its tracking option.
 - **A 90 ms handler is still a 90 ms handler.** INP is bounded below by the slowest individual handler the user can trigger. If your theme's hamburger-menu toggle does 90 ms of DOM thrashing, no server-layer filter will get you below 90 ms on the click that fires it. Fix the handler.
 
 WordPress INP is mostly a plugin-discipline problem. mod_pagespeed reduces the parse-and-transfer overhead so the underlying handler cost becomes visible — then the work moves to the application.
@@ -150,7 +150,7 @@ WordPress INP is mostly a plugin-discipline problem. mod_pagespeed reduces the p
 
 **Why does PageSpeed Insights show poor INP when Lighthouse looks fine?** Lighthouse loads the page without interacting with it, so it cannot measure INP. The field section of PageSpeed Insights comes from real Chrome users who click menus, search forms and buttons, and that is where plugin click handlers and jQuery start-up cost show up.
 
-**Does WordPress Heartbeat hurt INP for visitors?** Only on pages where it runs. Heartbeat polls every 15 seconds in the post editor, which affects editors rather than visitors. On the front end it runs only when a plugin or theme loads it, so check whether heartbeat.js is on your public pages before tuning it.
+**Does WordPress Heartbeat hurt INP for visitors?** Only on pages where it runs. Heartbeat polls every 10 seconds in the post editor (15 before WordPress 6.7), which affects editors rather than visitors. On the front end it runs only when a plugin or theme loads it, so check whether heartbeat.js is on your public pages before tuning it.
 
 **Will a page cache fix INP on WordPress?** No. A page cache makes the first byte arrive sooner, which helps LCP. INP measures how long the browser takes to respond to a click or tap after the page has loaded, and that time goes into JavaScript on the main thread. Fix it by removing or deferring the scripts and handlers that do the work.
 

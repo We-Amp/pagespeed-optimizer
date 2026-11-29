@@ -39,7 +39,7 @@ TTFB is not itself a Core Web Vital. The three are [LCP](/core-web-vitals/lcp/),
 Two thresholds matter, and people mix them up:
 
 - **The lab audit.** [PageSpeed Insights](/pagespeed-insights/) and Lighthouse run a "Reduce initial server response time" audit. It flags red above **600 ms**, measured under Lighthouse's throttled lab conditions. That is the warning that prompts most people to read this kind of post.
-- **The field metric.** [web.dev](https://web.dev/articles/ttfb) treats real-user TTFB as **good at 0.8 s or less** and **poor above 1.8 s**, at the 75th percentile across the trailing 28 days. This is the number Chrome's CrUX dataset and Search Console report, and it is the one that actually correlates with your LCP in the wild.
+- **The field metric.** [web.dev](https://web.dev/articles/ttfb) treats real-user TTFB as **good at 0.8 s or less** and **poor above 1.8 s**, at the 75th percentile across the trailing 28 days. This is the number CrUX and the field section of PageSpeed Insights report, and it is the one that actually correlates with your LCP in the wild.
 
 Fix the field number and the lab audit follows.
 
@@ -63,7 +63,7 @@ Run the timing against both a cached and an uncached path. If the cached request
 
 These are the changes that live entirely in nginx and cost nothing per request.
 
-**Keep-alive to the upstream.** By default nginx opens a fresh connection to your backend for every request. An `upstream` block with `keepalive 32;` and `proxy_http_version 1.1;` reuses connections, which removes a TCP (and possibly TLS) handshake from the server-think portion of every dynamic response. This is the single most common forgotten setting on reverse-proxy setups.
+**Keep-alive to the upstream.** Before nginx 1.29.7, nginx opened a fresh connection to your backend for every request unless you added an `upstream` block with `keepalive 32;`, plus `proxy_http_version 1.1;` and `proxy_set_header Connection "";` in the proxying `location`. From 1.29.7, and so in the 1.30 stable branch, upstream keep-alive is on by default. Distribution packages still ship older versions, so check yours: reusing connections removes a TCP (and possibly TLS) handshake from every dynamic response.
 
 **HTTP/2 or HTTP/3.** On HTTP/1.1, the client serializes requests across a handful of connections and the document can queue behind earlier assets. HTTP/2 multiplexes them over one connection. Use the current directive form (`listen 443 ssl;` plus `http2 on;`) rather than the deprecated `listen ... http2`. HTTP/3 over QUIC removes head-of-line blocking at the transport level and adds 0-RTT resumption for returning visitors; nginx has shipped QUIC since 1.25.0, and every stable branch from 1.26 on includes it. Enable it with a `quic` listener and an `Alt-Svc` header advertising `h3`. None of this helps the first byte of a single isolated request much, but it cuts the wait when the document competes with other in-flight requests, which is the real-world case.
 
@@ -71,7 +71,7 @@ These are the changes that live entirely in nginx and cost nothing per request.
 
 **Pre-compressed assets.** `gzip on;` compresses on the fly, spending CPU on every response, and under load that work competes with everything else the nginx workers do. Pre-compress your static assets at build time and serve them with `gzip_static on;` and `brotli_static on;`, which hands nginx a `.gz` or `.br` file straight off disk. Brotli at a high level produces smaller files than gzip, and because you compressed once at build time you can afford the higher level.
 
-**A sane upstream / FastCGI cache.** For dynamic responses that [stay fresh for even a few seconds](/blog/default-cache-ttl-heuristic-freshness/), `proxy_cache` or `fastcgi_cache` with `proxy_cache_use_stale updating;` lets nginx serve a cached response while it revalidates in the background. The slow origin render happens off the request path. A short `s-maxage` with `stale-while-revalidate` does the same thing for any CDN sitting in front.
+**A sane upstream / FastCGI cache.** For dynamic responses that [stay fresh for even a few seconds](/blog/default-cache-ttl-heuristic-freshness/), `proxy_cache` or `fastcgi_cache` with `proxy_cache_use_stale updating;` lets nginx serve a cached response while it revalidates in the background. The slow origin render happens off the request path. A short `s-maxage` with `stale-while-revalidate` does the same thing for any CDN sitting in front. With mod_pagespeed, the optimizer worker's reverse proxy (the `pagespeed-nginx` image) also caches full HTML pages that the origin marks public.
 
 ## Serve optimized variants from cache, don't recompute them
 

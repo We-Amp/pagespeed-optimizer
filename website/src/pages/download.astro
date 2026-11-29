@@ -127,7 +127,7 @@ const integrations = [
     badge: 'Reverse proxy',
     description:
       'Run the optimizer worker and an nginx with the thin nginx module as Docker containers in front of your origin. The image brings its own nginx and module, so your nginx binary and config stay as they are.',
-    requirements: `Any host with Docker 24+ (Linux, macOS, Windows). Images: ${rel21.artifacts.docker.image}:${rel21DockerTag} and ${rel21.artifacts.docker.worker_image}:${rel21DockerTag}.`,
+    requirements: `Any host with Docker 24+ (Linux, macOS, Windows). Images: ${rel21.artifacts.docker.image}:${rel21DockerTag} and ${rel21.artifacts.docker.worker_image}:${rel21DockerTag}. The one-container pagespeed-combined quick try suits evaluation and small single hosts; for production, run these two images as separate services.`,
     href: '/docs/installation-docker/',
     cta: 'Install guide',
     umamiEvent: 'cta_download_nginx_docker',
@@ -329,13 +329,15 @@ const jsonLd = await productJsonLd({
         WordPress.org directory and turn it on in its setup wizard (it is off by default). The
         plugin marks anonymous pages{' '}
         <code class="rounded bg-bg-elevated px-1 py-0.5 text-small">Cache-Control: public</code>,
-        marks logged-in, cart and similar responses
+        marks logged-in, cart, session and non-GET responses
         <code class="rounded bg-bg-elevated px-1 py-0.5 text-small">no-store</code>, and sends purge
         requests when you publish or update a post.
       </p>
       <p class="mt-3 text-small text-text-annotation">
         The native packages (nginx, Apache, IIS, {V1_LINE}) optimize pages but don&rsquo;t cache
-        them; add nginx proxy_cache, Varnish or a CDN in front.
+        them; add nginx proxy_cache, Varnish or a CDN in front and set{' '}
+        <code class="rounded bg-bg-elevated px-1 py-0.5 text-small">ModifyCachingHeaders off</code>
+        so the plugin&rsquo;s headers reach that cache.
       </p>
       <p class="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-small">
         <a

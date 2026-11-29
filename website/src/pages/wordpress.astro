@@ -109,8 +109,8 @@ const jsonLd = [
         <strong class="font-semibold text-text-body">WeAmp Cache Control for ModPageSpeed</strong>
         is the control panel that closes that gap: it sets the right cache headers and purges the
         mod_pagespeed cache the moment your content changes. The caching itself happens server-side,
-        in front of PHP: the optimizer worker caches full HTML pages, or a front cache does it for
-        the native module.
+        in front of PHP: the optimizer worker&rsquo;s reverse proxy (the pagespeed-nginx image)
+        caches full HTML pages, or a front cache does it for the native module.
       </p>
       <p class="mt-4">
         If the site is slow for other reasons, such as PHP, the database, or hosting, the{' '}
@@ -142,9 +142,7 @@ const jsonLd = [
     <!-- What it does -->
     <section>
       <h2 class="h2-section text-text-body">What the plugin does</h2>
-      <p class="mt-4 text-text-body">
-        It is a control plane, not a cache. Three responsibilities, all server-aware:
-      </p>
+      <p class="mt-4 text-text-body">The plugin stores no pages itself. It does three things:</p>
       <div class="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
         <div class="rounded-card border border-border bg-bg-elevated p-6">
           <p class="text-xs font-semibold uppercase tracking-wide text-interactive">
@@ -190,7 +188,7 @@ const jsonLd = [
     <!-- Honesty: 1.1 vs 2.0 -->
     <section class="mt-16">
       <h2 class="h2-section text-text-body">
-        Works with the module and the optimizer worker &mdash; with one real difference
+        How it works with the optimizer worker and the native module
       </h2>
       <p class="mt-4 text-text-body">
         The plugin detects what your server runs and behaves accordingly. How full-page caching

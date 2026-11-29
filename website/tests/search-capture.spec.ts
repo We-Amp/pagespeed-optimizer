@@ -28,6 +28,7 @@ const titles: Array<[string, string]> = [
     'Image CDN cost comparison: Cloudflare, Cloudinary, imgix',
   ],
   ['/blog/fix-lcp-wordpress-2026/', 'Improve LCP and FCP on WordPress at the server (2026)'],
+  ['/blog/fix-inp-wordpress-2026/', 'Fix INP on WordPress: plugin discipline and script deferral'],
   [
     '/blog/ssimulacra2-image-quality-verification/',
     'SSIMULACRA2: how to verify image quality after compression',

@@ -35,7 +35,7 @@ This guide is part of our [Core Web Vitals series](/core-web-vitals/).
 
 ## What INP measures
 
-Interaction to Next Paint (INP) is the worst-case latency between a user input (click, tap, keypress) and the next frame the browser paints in response. Chrome records every interaction across the page's lifetime and reports the 98th-percentile slowest one as that page's INP. Good is **≤ 200 ms**, "needs improvement" runs up to 500 ms, and beyond 500 ms is failing. Real-user numbers come from CrUX; the lab approximation from Lighthouse via PSI is unreliable because the lab clicks nothing — and on WooCommerce, where the worst INP is a real variation-swatch or add-to-cart tap, the field number is the one that counts. See [web.dev/inp](https://web.dev/articles/inp).
+Interaction to Next Paint (INP) is the time from a click, tap or key press to the next frame the browser paints. A page's INP is close to its slowest interaction (the browser ignores one outlier for every 50 interactions). Good is **≤ 200 ms**, "needs improvement" runs up to 500 ms, and beyond 500 ms is failing. Real-user numbers come from CrUX; the lab approximation from Lighthouse via PSI is unreliable because the lab clicks nothing — and on WooCommerce, where the worst INP is a real variation-swatch or add-to-cart tap, the field number is the one that counts. See [web.dev/inp](https://web.dev/articles/inp).
 
 ## The most common INP failures on WooCommerce
 

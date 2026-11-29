@@ -65,7 +65,7 @@ Output you're hunting for: protocol, compression, cache headers, and the LCP ele
 mod_pagespeed loads as an nginx module (`ngx_pagespeed`). It rewrites HTML on the way out and serves optimized image variants from a shared cache. nginx is the canonical deployment target, so this is the most direct configuration. The filters that move LCP here:
 
 - `recompress_images` + `convert_jpeg_to_webp` — re-encodes hero images at a configured quality and transcodes to WebP for browsers that advertise support.
-- `inline_preview_images` — ships a sub-1 KB LQIP placeholder inline in the HTML for the hero, so the first paint shows something during the network wait.
+- `inline_preview_images` — ships a small low-quality placeholder inline in the HTML for the hero, so the first paint shows something during the network wait.
 - `prioritize_critical_css` — extracts above-the-fold rules and inlines them into the document `<head>`, defers the rest. Kills the multi-stylesheet `<head>` chain that backend-emitted HTML usually carries.
 - `hint_preload_subresources` — emits `Link: rel=preload` response headers for resources the rewriter has identified as needed for above-the-fold rendering. The browser starts fetching them before the document body parses. See [server-injected resource hints](/blog/server-injected-resource-hints-speculation-rules/) for how the rewriter picks what to preload.
 - `lazyload_images` — defers offscreen image loading; this is marked "Test first" in the [filters reference](/docs/filters/) and changes load order. Enable it for image-heavy pages, but keep the LCP image out of the lazy set — the rewriter's beacon-based detection identifies above-the-fold images automatically; verify with `?PageSpeedFilters=+debug`.
