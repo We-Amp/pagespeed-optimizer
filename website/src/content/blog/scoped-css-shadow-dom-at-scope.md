@@ -1,6 +1,6 @@
 ---
-title: 'mod_pagespeed and scoped CSS: shadow DOM and @scope'
-description: 'What happened to <style scoped>, how mod_pagespeed treats shadow DOM, declarative shadow roots and the CSS @scope rule, and what to check on your pages.'
+title: 'mod_pagespeed and scoped CSS: shadow DOM, @scope'
+description: 'How mod_pagespeed handles <style scoped>, styles in declarative shadow DOM and the CSS @scope rule: which filters move them, and the workaround.'
 date: 2026-11-29
 author: 'Otto van der Schaaf'
 tags: ['css', 'mod_pagespeed', 'web-components', 'filters', 'history']
@@ -8,24 +8,35 @@ product: '1.1'
 draft: true
 ---
 
-If you searched for mod_pagespeed and scoped CSS, you probably landed on one of
-two issues in the archived Apache Incubator tracker. [#625, "Handle scoped CSS
-when browsers support it"](https://github.com/apache/incubator-pagespeed-mod/issues/625),
-was filed in 2013 when `<style scoped>` was still in the HTML draft. It was
-merged into [#965, "Don't relocate scoped style tags"](https://github.com/apache/incubator-pagespeed-mod/issues/965),
-a 2014 report of a page whose layout broke because a scoped style block was
-moved into `<head>`. The archive is read-only, so #965 still shows as open.
+Two issues in the archived Apache Incubator tracker cover mod_pagespeed and
+scoped CSS. [#625, "Handle scoped CSS when browsers support it"](https://github.com/apache/incubator-pagespeed-mod/issues/625)
+was filed in 2013, when `<style scoped>` was still in the HTML draft, and it
+already named web components as the harder case. It was merged into
+[#965, "Don't relocate scoped style tags"](https://github.com/apache/incubator-pagespeed-mod/issues/965),
+a 2014 report of a page whose layout broke because mod_pagespeed moved a
+scoped style block into `<head>`. A 2016 comment on #965 pointed out that the
+HTML parser was not `<template>`-aware at all. The archive is read-only, so
+#965 still shows as open.
 
-The short answer: `<style scoped>` is gone from the web platform, and
-mod_pagespeed leaves it where you put it. The idea behind it lives on in shadow
-DOM and in the CSS `@scope` rule, and both have their own rules about what an
-HTML optimizer may move. This post covers each one, what mod_pagespeed does with
-it, and what to check on your own pages.
+The short answer, per feature:
+
+- **`<style scoped>`**: mod_pagespeed leaves it where you put it. No current
+  browser scopes it, so its rules already apply to the whole page.
+- **Styles inside `<template>`, including declarative shadow DOM**: up to
+  mod_pagespeed VERSION_TBD, `move_css_to_head`, `move_css_above_scripts` and
+  `combine_css` can pull a `<style>` or stylesheet `<link>` out of a shadow
+  root. The component loses its styles and the page picks them up. Fixed in
+  VERSION_TBD ([We-Amp/mod_pagespeed#1013](https://github.com/We-Amp/mod_pagespeed/issues/1013));
+  the [workaround](#workaround-for-earlier-versions) for earlier versions is
+  one `DisableFilters` line.
+- **`@scope`**: CSS rewriting passes it through unchanged. A prelude-less
+  `@scope` in the body takes its scope from its parent element, so the move
+  filters can change what it styles. Give it an explicit selector.
 
 ## What scoped CSS meant in 2013
 
-The proposal was simple. Put a `<style scoped>` element inside a section of the
-page, and its rules apply only to that section:
+Put a `<style scoped>` element inside a section of the page, and its rules
+apply only to that section:
 
 ```html
 <article>
@@ -37,20 +48,18 @@ page, and its rules apply only to that section:
 <p>Not red.</p>
 ```
 
-The meaning of that `<style>` element depends on where it sits. That is the
-whole problem for an optimizer. Filters such as `move_css_to_head` work on the
-assumption that a stylesheet means the same thing anywhere in the document, so
-gathering stylesheets into `<head>` changes when they load and nothing else.
-Move a scoped block to `<head>` and its rules now cover the whole page.
+The meaning of that `<style>` element depends on where it sits, and that is the
+problem for an optimizer. Filters such as `move_css_to_head` assume a
+stylesheet means the same thing anywhere in the document, so gathering
+stylesheets into `<head>` changes when they load and nothing else. Move a
+scoped block to `<head>` and its rules cover the whole page.
 
 The attribute never shipped broadly. Firefox supported it from version 21 to 54
-and then removed it; Chrome kept it behind a flag and dropped it. The HTML
-standard removed it, and [caniuse](https://caniuse.com/style-scoped) lists it as
-deprecated with `@scope` as the replacement.
+and then removed it; Chrome had it behind a flag from version 20 to 36 and
+dropped it. The HTML standard removed it, and [caniuse](https://caniuse.com/style-scoped)
+lists it as deprecated with `@scope` as the replacement.
 
 ## What replaced it
-
-Two features now cover what `<style scoped>` was for.
 
 **Shadow DOM.** A web component attaches a shadow root, and styles inside that
 root apply only to the shadow tree. Page styles do not reach in, apart from
@@ -72,13 +81,13 @@ shadow root on its parent element.
 ```
 
 Chrome and Edge have supported `shadowrootmode` since version 111, Safari since
-16.4 and Firefox since 123, so every major engine has it since 2024 ([caniuse](https://caniuse.com/declarative-shadow-dom),
-[web.dev](https://web.dev/articles/declarative-shadow-dom)). Lit's server-side
-renderer emits each component's shadow root this way and hydrates it on the
-client ([Lit docs](https://lit.dev/docs/ssr/client-usage/)), and other
-frameworks that render web components on the server do the same.
+16.4 and Firefox since 123, so all three engines have supported it since February 2024
+([caniuse](https://caniuse.com/declarative-shadow-dom),
+[web.dev](https://web.dev/articles/declarative-shadow-dom)). Lit's server
+renderer (`@lit-labs/ssr`) emits each component's shadow root this way and the
+client hydrates it ([Lit docs](https://lit.dev/docs/ssr/client-usage/)).
 
-**The `@scope` at-rule.** This is the CSS-only successor. A scope root and an
+**The `@scope` at-rule.** The CSS-only successor. A scope root and an
 optional scope limit restrict which elements a block of rules can match:
 
 ```css
@@ -92,9 +101,9 @@ within it. `@scope` is supported in Chrome and Edge 118, Safari 17.4 and
 Firefox 146 ([caniuse](https://caniuse.com/css-cascade-scope)); MDN marks it
 [Baseline 2026, newly available](https://developer.mozilla.org/en-US/docs/Web/CSS/@scope).
 
-There is one form of `@scope` that brings back the old positional meaning. In an
-inline `<style>` element you can leave the prelude out, and the scope root
-becomes the style element's parent:
+Leave the prelude out and you get the old positional meaning back. The scope
+root becomes the parent element of the stylesheet's owner node, the `<style>`
+or `<link>` that holds the rule ([CSS Cascade 6](https://drafts.csswg.org/css-cascade-6/#scope-limits)):
 
 ```html
 <section class="pricing">
@@ -107,7 +116,7 @@ becomes the style element's parent:
 </section>
 ```
 
-That block means "the section I am in", exactly like `<style scoped>` did.
+That block means "the section I am in", as `<style scoped>` did.
 
 ## What an optimizer must not do
 
@@ -115,27 +124,25 @@ Three rules follow from how browsers treat this markup.
 
 **Template content is inert.** The parser puts the children of a `<template>`
 into a separate document fragment. Nothing in it renders, no stylesheet in it
-applies to the page, and scripts can clone or rewrite it before it is ever
-used. A declarative shadow root is the special case where the parser attaches
-that content to the parent element right away, but it still belongs to the
-shadow tree, not to the page.
+applies to the page, and scripts can clone or rewrite it before it is used. A
+declarative shadow root is the case where the parser attaches a shadow root to
+the parent element right away and puts the template's content in it. That
+content belongs to the shadow tree, not to the page.
 
 **A shadow boundary changes what a style means.** A `<style>` inside a shadow
 root styles the shadow tree. The same `<style>` in `<head>` styles the
 document. Moving it across the boundary is not a load-order change. Take the
 `<user-card>` example above and move its `<style>` to `<head>`: the card's
 paragraph loses its styles, and every `<p>` on the page gets `margin: 0` and
-bold text. A stylesheet `<link>` inside the template has the same problem.
-Combining it with page stylesheets or inlining it into a page-level `<style>`
-breaks it the same way.
+weight 600. A stylesheet `<link>` inside the template behaves the same way, and
+merging it into a combined page-level stylesheet breaks it the same way.
 
 **Position-dependent styles stay put.** A `<style scoped>` block and a
 prelude-less `@scope` block get their scope from their parent element. Move
-them and they apply somewhere else, or nowhere.
+them and they apply somewhere else.
 
-What an optimizer can still do is rewrite the bytes of a stylesheet in place:
-minifying a `<style>` inside a template does not change which elements it
-applies to.
+Rewriting a stylesheet in place is still fine: minifying a `<style>` inside a
+template does not change which elements it applies to.
 
 ## What mod_pagespeed does with each
 
@@ -144,43 +151,50 @@ applies to.
 [`move_css_above_scripts`](/docs/filters/move_css_above_scripts/), treat a
 `<style scoped>` block as a barrier, the same way they treat `<noscript>`: the
 block stays where the author put it, and styles after it are not moved past it.
-The filters that outline styles into files, inline `@import`s or compute critical
-CSS skip scoped blocks too. This is the fix #965 asked for, and the browsers
-have since dropped the feature anyway.
+`outline_css`, `inline_import_to_link` and the critical CSS filters skip scoped
+blocks too. That is what #965 asked for.
 
-**`@scope`.** The CSS parser keeps at-rules it does not interpret verbatim, so an
-`@scope` block passes through CSS rewriting unchanged. The rules inside it are not
-minified, but they are not damaged either. The move filters do not look inside a
-`<style>` element, though. If a prelude-less `@scope` block sits in the `<body>`
-and you run either move filter, the block can be moved out of its section. Give
-the rule an explicit prelude (`@scope (.pricing)`) and it means the same thing
-wherever it ends up.
+**`@scope`.** The CSS parser keeps at-rules it does not interpret as verbatim
+text, so an `@scope` block passes through `rewrite_css` unchanged: the rules
+inside it are not minified, and not damaged either. The move filters do not
+look inside a stylesheet, though. If a prelude-less `@scope` block sits in a
+body `<style>` or `<link>` and you run either move filter, the stylesheet can
+be moved out of its section and the rules then apply to the whole document.
+#1013 tracks this case as well. Give the rule an explicit prelude
+(`@scope (.pricing)`) and it means the same thing wherever the stylesheet ends
+up.
 
 **Templates and declarative shadow DOM.** Before the fix for
 [We-Amp/mod_pagespeed#1013](https://github.com/We-Amp/mod_pagespeed/issues/1013),
-CSS filters such as `move_css_to_head` could move a `<style>` or a stylesheet
-`<link>` out of a `<template>`, including a declarative shadow root. The result
-is the failure described above: an unstyled component and its rules applied to
-the page. This is fixed in mod_pagespeed VERSION_TBD. Stylesheets inside a
-template are no longer moved, combined or inlined across the template boundary,
-and the markup around the template is optimized as before.
+the CSS filters did not treat `<template>` as a boundary. The move filters
+could lift a `<style>` or stylesheet `<link>` out of a declarative shadow
+root, and `combine_css`, which is a core filter, could merge a `<link>` inside
+a template with stylesheet links before it. The result is the failure described
+above: an unstyled component and its rules applied to the page. This is fixed
+in mod_pagespeed VERSION_TBD. Stylesheets inside a template are no longer
+moved or combined across the template boundary, and the markup around the
+template is optimized as before.
 
-## Workaround for older versions
+## Workaround for earlier versions
 
-Neither move filter is a core filter, so on a default configuration you only
-see this if you enabled one of them. Check first with a single request:
+Check first with a single request:
 
 ```
-https://example.com/page/?PageSpeedFilters=-move_css_to_head,-move_css_above_scripts
+https://example.com/page/?PageSpeedFilters=-move_css_to_head,-move_css_above_scripts,-combine_css
 ```
 
-If the component renders correctly with that query and not without it, turn the
-two filters off for the paths that serve web components. On Apache, inside the
-matching `<Location>` or `<Directory>` block, or in `.htaccess`:
+If you set a [`RequestOptionOverride`](/docs/configuration/#requestoptionoverride)
+token, add `&PageSpeedRequestOptionOverride=<token>` or the module ignores the
+filter list.
+
+If the component renders correctly with that query and not without it, turn
+the three filters off for the paths that serve web components. On Apache, in
+the matching `<Location>` or `<Directory>` block, or in that directory's
+`.htaccess` without the wrapper:
 
 ```apache
 <Location /app/>
-    ModPagespeedDisableFilters move_css_to_head,move_css_above_scripts
+    ModPagespeedDisableFilters move_css_to_head,move_css_above_scripts,combine_css
 </Location>
 ```
 
@@ -188,7 +202,7 @@ On nginx, in the `location` block:
 
 ```nginx
 location /app/ {
-    pagespeed DisableFilters move_css_to_head,move_css_above_scripts;
+    pagespeed DisableFilters move_css_to_head,move_css_above_scripts,combine_css;
 }
 ```
 
@@ -196,31 +210,33 @@ On IIS, under a `path:` match rule in `pagespeed.config`:
 
 ```text
 path:^/app/.*
-pagespeed DisableFilters move_css_to_head,move_css_above_scripts
+pagespeed DisableFilters move_css_to_head,move_css_above_scripts,combine_css
 ```
 
-If a component still changes with both filters off, compare responses with
-other CSS filters removed one at a time through the same query parameter, and
-disable the one that makes the difference. The full list of CSS filters is in
-the [CSS filters reference](/docs/css-filters/). See
-[Filter selection](/docs/filter-selection/#disablefilters) for how
+If a component still changes with all three off, remove the other CSS filters
+one at a time through the same query parameter and disable the one that makes
+the difference. The [CSS filters reference](/docs/css-filters/) lists them, and
+[Filter selection](/docs/filter-selection/#disablefilters) explains how
 `DisableFilters` combines with the rest of your configuration.
 
 ## Checklist for site owners
 
-- Search your templates for `<style scoped>`. No current browser scopes it, so
+- Search your templates for `<style scoped>`. Browsers ignore the attribute, so
   the rules already apply to the whole page. Replace it with `@scope` or a
   component.
-- Prefer `@scope (selector)` over a prelude-less `@scope` in a body `<style>`
+- Prefer `@scope (selector)` over a prelude-less `@scope` in a body stylesheet
   if your pages run `move_css_to_head` or `move_css_above_scripts`.
 - If you server-render web components, view the source of an optimized page and
   confirm each `<template shadowrootmode>` still holds its own `<style>` and
   `<link>` elements.
-- Compare a component page with and without `?PageSpeedFilters=-move_css_to_head,-move_css_above_scripts`
-  before and after an upgrade. [Is it working?](/docs/is-it-working/) has the
-  steps for checking which filters ran.
+- Run the query-parameter comparison above before and after an upgrade.
+  [Is it working?](/docs/is-it-working/) has the steps for checking what the
+  module changed.
 - Purge cached HTML in any CDN after you upgrade or change filters, so visitors
   stop getting pages rewritten under the old configuration.
+
+For the other archived upstream issues and the versions that fixed them, see
+[Long-standing upstream issues, resolved](/blog/long-standing-upstream-issues-resolved/).
 
 ---
 
