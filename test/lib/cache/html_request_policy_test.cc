@@ -9,13 +9,18 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <optional>
+#include <random>
 #include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#include "lib/cache/html_cache_policy_fuzz.h"
 
 namespace pagespeed {
 namespace {
@@ -208,6 +213,409 @@ TEST(HtmlRequestPolicyTest, SessionOrMalformedIsLinear) {
   const std::string tail = distinct + "wordpress_logged_in_x=1";
   const std::vector<std::string_view> with_session = {repeated, tail};
   EXPECT_TRUE(HtmlCookiesCarrySessionOrMalformed(with_session));
+}
+
+TEST(HtmlRequestPolicyTest, ShortSessionNamesAreExact) {
+  for (const char* line : {"sid=1", "SID=1", "Auth=x", "TOKEN=x", "jwt=a.b.c",
+                           "theme=dark; token=abc"}) {
+    EXPECT_TRUE(SessionOrMalformed({line})) << line;
+  }
+  for (const char* line : {"sidebar=1", "tokenizer=1", "author=1", "jwt_hint=1",
+                           "my_token=1", "x_sid=1", "authz=1", "s.id=1"}) {
+    EXPECT_FALSE(SessionOrMalformed({line})) << line;
+  }
+}
+
+TEST(HtmlRequestPolicyTest, SessionTestReadsADotAsAnUnderscore) {
+  // PHP hands `wordpress.logged_in_x` to WordPress as `wordpress_logged_in_x`.
+  EXPECT_TRUE(SessionOrMalformed({"wordpress.logged_in_x=1"}));
+  EXPECT_TRUE(SessionOrMalformed({"wp.woocommerce.session.x=1"}));
+  EXPECT_TRUE(SessionOrMalformed({"laravel.session=1"}));
+  EXPECT_TRUE(SessionOrMalformed({"abtest.session=1"}));
+  // The dotted patterns keep matching, and their underscore spellings too.
+  EXPECT_TRUE(SessionOrMalformed({"ASP.NET_SessionId=1"}));
+  EXPECT_TRUE(SessionOrMalformed({"ASP_NET_SessionId=1"}));
+  EXPECT_TRUE(SessionOrMalformed({"connect_sid=1"}));
+  EXPECT_TRUE(SessionOrMalformed({".AspNetCore.Cookies=1"}));
+  // The ignore lists still compare names as sent.
+  const std::string_view matomo[] = {"_pk_id.1.abc=x; _pk_ses.1.abc=1"};
+  EXPECT_EQ(ClassifyHtmlCookies(matomo, true, {}).cookie_class,
+            HtmlCookieClass::kIgnorableOnly);
+  EXPECT_FALSE(HtmlCookiesCarrySessionOrMalformed(matomo));
+  const std::string_view underscored[] = {"_pk_id_1_abc=x"};
+  EXPECT_EQ(ClassifyHtmlCookies(underscored, true, {}).cookie_class,
+            HtmlCookieClass::kBlocking);
+}
+
+TEST(HtmlRequestPolicyTest, GuardWarnsOnNewSessionNamesInsteadOfRefusing) {
+  // Session coverage added after 1.16 is accepted with a warning: the
+  // refusal set is frozen, so a configuration that loaded keeps loading.
+  for (std::string_view warned :
+       {"sid", "SID", "auth", "Token", "jwt", "wordpress.logged_in_x",
+        "wordpress.logged_in*", "Wordpress.*", "connect_sid", "sidebar*",
+        "token_*", "author*", "jwt*", "laravel.session"}) {
+    const HtmlIgnoreCookieGuardVerdict g = HtmlIgnoreCookieGuard(warned);
+    EXPECT_TRUE(g.accepted) << warned;
+    EXPECT_TRUE(g.warning) << warned;
+  }
+  for (std::string_view plain :
+       {"sidebar", "tokenizer", "author", "my_token", "_ga_x"}) {
+    const HtmlIgnoreCookieGuardVerdict g = HtmlIgnoreCookieGuard(plain);
+    EXPECT_TRUE(g.accepted) << plain;
+    EXPECT_FALSE(g.warning) << plain;
+  }
+  // The 1.16 refusals stand.
+  for (std::string_view refused :
+       {"PHPSESSID", "connect.sid", "wordpress_x", "wordpress*", "SESSx",
+        "abc_session", "*", "ab*", "a*b", ""}) {
+    EXPECT_FALSE(HtmlIgnoreCookieGuard(refused).accepted) << refused;
+  }
+  // A warned addition has no effect: the session cookie still blocks.
+  const std::string_view lines[] = {"sid=1; wordpress.logged_in_x=2"};
+  const std::string_view additions[] = {"sid", "wordpress.logged_in*"};
+  const HtmlCookieVerdict v = ClassifyHtmlCookies(lines, true, additions);
+  EXPECT_EQ(v.cookie_class, HtmlCookieClass::kBlocking);
+  EXPECT_EQ(Text(lines, v.first_blocking), "sid");
+  const std::string_view second[] = {"wordpress.logged_in_x=2"};
+  EXPECT_EQ(ClassifyHtmlCookies(second, true, additions).cookie_class,
+            HtmlCookieClass::kBlocking);
+  // An accepted exact addition makes its own name ignorable.
+  const std::string_view plain_lines[] = {"sidebar=1; tokenizer=2"};
+  const std::string_view plain_additions[] = {"sidebar", "tokenizer"};
+  EXPECT_EQ(
+      ClassifyHtmlCookies(plain_lines, true, plain_additions).cookie_class,
+      HtmlCookieClass::kIgnorableOnly);
+}
+
+// GOLDEN: the guard's verdicts, pinned.  The refusals are the 1.16 ones and
+// never change; a name the session test learned since is accepted with a
+// warning.
+TEST(HtmlRequestPolicyTest, GuardVerdictsGolden) {
+  enum Verdict : std::uint8_t { kRefused, kAccepted, kWarned };
+  const std::pair<std::string_view, Verdict> kGolden[] = {
+      // 1.16 refusals.
+      {"", kRefused},
+      {"*", kRefused},
+      {"ab*", kRefused},
+      {"a*b", kRefused},
+      {"a b", kRefused},
+      {"PHPSESSID", kRefused},
+      {"phpsessid", kRefused},
+      {"ASP.NET_SessionId", kRefused},
+      {".AspNetCore.Cookies", kRefused},
+      {"connect.sid", kRefused},
+      {"XSRF-TOKEN", kRefused},
+      {"SESSabc", kRefused},
+      {"wordpress_logged_in_x", kRefused},
+      {"wordpress*", kRefused},
+      {"wordpress_*", kRefused},
+      {"woo*", kRefused},
+      {"abtest_session", kRefused},
+      // Accepted, no warning.
+      {"sidebar", kAccepted},
+      {"tokenizer", kAccepted},
+      {"author", kAccepted},
+      {"my_token", kAccepted},
+      {"_my_analytics", kAccepted},
+      // Accepted with a warning: a prefix, or a session-shaped name that
+      // has no effect.
+      {"sidebar*", kWarned},
+      {"token_*", kWarned},
+      {"author*", kWarned},
+      {"jwt*", kWarned},
+      {"abtest_*", kWarned},
+      {"_pk_id.*", kWarned},
+      {"sid", kWarned},
+      {"SID", kWarned},
+      {"auth", kWarned},
+      {"token", kWarned},
+      {"jwt", kWarned},
+      {"connect_sid", kWarned},
+      {"ASP_NET_SessionId", kWarned},
+      {"wordpress.logged_in_x", kWarned},
+      {"wordpress.logged_in*", kWarned},
+      {"laravel.session", kWarned},
+  };
+  for (const auto& [addition, want] : kGolden) {
+    const HtmlIgnoreCookieGuardVerdict g = HtmlIgnoreCookieGuard(addition);
+    const Verdict got = !g.accepted ? kRefused
+                        : g.warning ? kWarned
+                                    : kAccepted;
+    EXPECT_EQ(got, want) << '"' << addition << '"';
+  }
+  // A loaded prefix takes effect for the names it matches that are not
+  // session names: sidebar* still ignores sidebar_x, and token_* token_x.
+  const std::string_view lines[] = {"sidebar_x=1; token_x=2"};
+  const std::string_view additions[] = {"sidebar*", "token_*"};
+  EXPECT_EQ(ClassifyHtmlCookies(lines, true, additions).cookie_class,
+            HtmlCookieClass::kIgnorableOnly);
+}
+
+// A frozen copy of the PS_API 1.16 ignore-list guard, kept verbatim in
+// behaviour: the guard must refuse exactly what it refused.
+namespace guard116 {
+
+char Lower(char c) {
+  return (c >= 'A' && c <= 'Z') ? static_cast<char>(c | 0x20) : c;
+}
+
+bool EqualsFold(std::string_view a, std::string_view b) {
+  if (a.size() != b.size()) return false;
+  for (size_t i = 0; i < a.size(); ++i) {
+    if (Lower(a[i]) != Lower(b[i])) return false;
+  }
+  return true;
+}
+
+bool StartsFold(std::string_view s, std::string_view prefix) {
+  return s.size() >= prefix.size() &&
+         EqualsFold(s.substr(0, prefix.size()), prefix);
+}
+
+bool Matches(std::string_view name, std::string_view pattern) {
+  if (!pattern.empty() && pattern.back() == '*') {
+    return StartsFold(name, pattern.substr(0, pattern.size() - 1));
+  }
+  if (!pattern.empty() && pattern.front() == '*') {
+    const std::string_view suffix = pattern.substr(1);
+    return name.size() >= suffix.size() &&
+           EqualsFold(name.substr(name.size() - suffix.size()), suffix);
+  }
+  return EqualsFold(name, pattern);
+}
+
+bool IsToken(char c) {
+  const auto u = static_cast<unsigned char>(c);
+  if ((u >= '0' && u <= '9') || (u >= 'a' && u <= 'z') ||
+      (u >= 'A' && u <= 'Z')) {
+    return true;
+  }
+  return std::string_view("!#$%&'*+-.^_`|~").find(c) != std::string_view::npos;
+}
+
+constexpr std::string_view kPatterns[] = {"PHPSESSID",
+                                          "JSESSIONID",
+                                          "ASP.NET_SessionId",
+                                          ".ASPXAUTH",
+                                          ".AspNetCore.*",
+                                          "laravel_session",
+                                          "connect.sid",
+                                          "sessionid",
+                                          "csrftoken",
+                                          "XSRF-TOKEN",
+                                          "SESS*",
+                                          "SSESS*",
+                                          "wordpress_*",
+                                          "wp-postpass_*",
+                                          "comment_author_*",
+                                          "woocommerce_*",
+                                          "wp_woocommerce_session_*",
+                                          "*_session"};
+
+HtmlIgnoreCookieGuardVerdict Guard(std::string_view addition) {
+  HtmlIgnoreCookieGuardVerdict v;
+  if (addition.empty()) return v;
+  const size_t stars =
+      static_cast<size_t>(std::count(addition.begin(), addition.end(), '*'));
+  const bool prefix = stars == 1 && addition.back() == '*';
+  if (stars > 1 || (stars == 1 && !prefix)) return v;
+  const std::string_view base =
+      prefix ? addition.substr(0, addition.size() - 1) : addition;
+  if (base.empty() || (prefix && base.size() < 3)) return v;
+  for (char c : base) {
+    if (!IsToken(c) || c == '*') return v;
+  }
+  for (std::string_view pattern : kPatterns) {
+    if (!prefix) {
+      if (Matches(base, pattern)) return v;
+      continue;
+    }
+    std::string_view lead = pattern;
+    if (!lead.empty() && lead.front() == '*') continue;
+    if (!lead.empty() && lead.back() == '*') lead.remove_suffix(1);
+    if (StartsFold(lead, base) || StartsFold(base, lead)) return v;
+  }
+  v.accepted = true;
+  v.warning = prefix;
+  return v;
+}
+
+}  // namespace guard116
+
+void ExpectFrozen(std::string_view addition) {
+  const HtmlIgnoreCookieGuardVerdict old = guard116::Guard(addition);
+  const HtmlIgnoreCookieGuardVerdict now = HtmlIgnoreCookieGuard(addition);
+  ASSERT_EQ(now.accepted, old.accepted) << '"' << addition << '"';
+  if (old.warning) ASSERT_TRUE(now.warning) << '"' << addition << '"';
+}
+
+TEST(HtmlRequestPolicyTest, GuardRefusalSetIsFrozenAt116) {
+  // Every string up to three characters over an alphabet that reaches each
+  // branch, and longer ones built around every session pattern's spelling.
+  constexpr std::string_view kAlphabet = "sSiIdD._-*aA tw(";
+  std::vector<std::string> additions = {""};
+  for (size_t length = 1; length <= 3; ++length) {
+    std::vector<std::string> next;
+    for (const std::string& head : additions) {
+      if (head.size() != length - 1) continue;
+      for (char c : kAlphabet) next.push_back(head + c);
+    }
+    additions.insert(additions.end(), next.begin(), next.end());
+  }
+  for (std::string_view pattern : {"PHPSESSID",
+                                   "JSESSIONID",
+                                   "ASP.NET_SessionId",
+                                   ".ASPXAUTH",
+                                   ".AspNetCore.",
+                                   "laravel_session",
+                                   "connect.sid",
+                                   "sessionid",
+                                   "csrftoken",
+                                   "XSRF-TOKEN",
+                                   "SESS",
+                                   "SSESS",
+                                   "wordpress_",
+                                   "wp-postpass_",
+                                   "comment_author_",
+                                   "woocommerce_",
+                                   "wp_woocommerce_session_",
+                                   "_session",
+                                   "sid",
+                                   "auth",
+                                   "token",
+                                   "jwt",
+                                   "sidebar",
+                                   "tokenizer",
+                                   "_pk_id.",
+                                   "_ga_"}) {
+    const std::string p(pattern);
+    std::string dotted = p;
+    std::string underscored = p;
+    for (char& c : dotted) c = c == '_' ? '.' : c;
+    for (char& c : underscored) c = c == '.' ? '_' : c;
+    for (const std::string& base : {p, dotted, underscored}) {
+      for (size_t cut = 1; cut <= base.size(); ++cut) {
+        const std::string head = base.substr(0, cut);
+        for (const std::string& a :
+             {head, head + "*", head + "x", head + "x*", "x" + head,
+              "my" + head, "MY" + head + "*"}) {
+          additions.push_back(a);
+        }
+      }
+    }
+  }
+  std::mt19937 rng(116);
+  constexpr std::string_view kRandom = "aSsEeIiDd._-*tTkKoOnNwWjJ!~ ";
+  for (int i = 0; i < 20000; ++i) {
+    std::string a;
+    const size_t length = rng() % 12;
+    for (size_t j = 0; j < length; ++j) a += kRandom[rng() % kRandom.size()];
+    additions.push_back(a);
+  }
+  size_t accepted = 0;
+  for (const std::string& a : additions) {
+    ExpectFrozen(a);
+    if (guard116::Guard(a).accepted) ++accepted;
+  }
+  EXPECT_GT(accepted, additions.size() / 4);
+  EXPECT_LT(accepted, additions.size() - additions.size() / 4);
+}
+
+// Cookie lines built from names near the session patterns, the built-in
+// list and the ignore-list syntax, with values and separators that do and do
+// not parse.
+std::string GeneratedCookieLine(std::mt19937& rng) {
+  static constexpr std::string_view kNames[] = {"sid",
+                                                "SID",
+                                                "Sid",
+                                                "sidebar",
+                                                "auth",
+                                                "AUTH",
+                                                "author",
+                                                "token",
+                                                "tokenizer",
+                                                "jwt",
+                                                "jwt_",
+                                                "xjwt",
+                                                "PHPSESSID",
+                                                "phpsessid",
+                                                "ASP.NET_SessionId",
+                                                "ASP_NET_SessionId",
+                                                "connect.sid",
+                                                "connect_sid",
+                                                "wordpress_x",
+                                                "wordpress.logged_in_x",
+                                                "wordpress",
+                                                "wp-postpass_1",
+                                                "wp-postpass.1",
+                                                "SESSabc",
+                                                "sess",
+                                                "my_session",
+                                                "my.session",
+                                                "my_sessionx",
+                                                "_ga",
+                                                "_ga_ABC",
+                                                "_pk_id.1.abc",
+                                                "_pk_id_1_abc",
+                                                "_hjid",
+                                                "theme",
+                                                "visitor",
+                                                "a*b",
+                                                "abc*",
+                                                "x.y_z"};
+  static constexpr std::string_view kAlphabet = "aSsIdD._-*tJw";
+  static constexpr std::string_view kValues[] = {
+      "1", "", "\"quoted\"", "GA1.2.3", "a b", "a,b", "\"open", "x=y"};
+  std::uniform_int_distribution<int> pick(0, 99);
+  std::string line;
+  const int members = 1 + pick(rng) % 5;
+  for (int m = 0; m < members; ++m) {
+    if (m > 0) line += (pick(rng) % 4 == 0) ? ";;" : "; ";
+    const int how = pick(rng);
+    if (how < 3) continue;  // an empty member
+    if (how < 6) {          // a member without `=`
+      line += "flag";
+      continue;
+    }
+    std::string name;
+    if (how < 80) {
+      name = kNames[static_cast<size_t>(pick(rng)) % std::size(kNames)];
+    } else {
+      const int length = 1 + pick(rng) % 8;
+      for (int i = 0; i < length; ++i) {
+        name += kAlphabet[static_cast<size_t>(pick(rng)) % kAlphabet.size()];
+      }
+    }
+    line += name;
+    line += '=';
+    line += kValues[pick(rng) < 85
+                        ? 0
+                        : static_cast<size_t>(pick(rng)) % std::size(kValues)];
+  }
+  return line;
+}
+
+TEST(HtmlRequestPolicyTest,
+     SessionOrMalformedMatchesTheClassifierDifferential) {
+  std::mt19937 rng(20261128);
+  size_t compared = 0;
+  size_t found = 0;
+  for (int i = 0; i < 20000; ++i) {
+    std::vector<std::string> owned = {GeneratedCookieLine(rng)};
+    if (i % 3 == 0) owned.push_back(GeneratedCookieLine(rng));
+    const std::vector<std::string_view> lines(owned.begin(), owned.end());
+    const std::optional<bool> expected =
+        fuzz::SessionOrMalformedByClassifier(lines);
+    if (!expected.has_value()) continue;
+    ++compared;
+    if (*expected) ++found;
+    ASSERT_EQ(HtmlCookiesCarrySessionOrMalformed(lines), *expected)
+        << owned[0] << (owned.size() > 1 ? " | " + owned[1] : "");
+  }
+  // Most lines are compared, and both verdicts are common.
+  EXPECT_GT(compared, 15000u);
+  EXPECT_GT(found, compared / 10);
+  EXPECT_LT(found, compared - compared / 10);
 }
 
 TEST(HtmlRequestPolicyTest, StampIsStableAndNeverZero) {

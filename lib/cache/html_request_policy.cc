@@ -218,7 +218,90 @@ constexpr std::array<std::string_view, 40> kBuiltinIgnorable = {
     // Microsoft Advertising.
     "_uetsid", "_uetvid", "_uetmsclkid"};
 
-constexpr std::array<std::string_view, 18> kSessionPatterns = {
+// The session patterns, `*` a wildcard at one end.  The last four are exact
+// names only: no prefix or suffix of them is a session name, so `sidebar`
+// and `tokenizer` are not.
+constexpr std::array<std::string_view, 22> kSessionPatterns = {
+    "PHPSESSID",
+    "JSESSIONID",
+    "ASP.NET_SessionId",
+    ".ASPXAUTH",
+    ".AspNetCore.*",
+    "laravel_session",
+    "connect.sid",
+    "sessionid",
+    "csrftoken",
+    "XSRF-TOKEN",
+    "SESS*",
+    "SSESS*",
+    "wordpress_*",
+    "wp-postpass_*",
+    "comment_author_*",
+    "woocommerce_*",
+    "wp_woocommerce_session_*",
+    "*_session",
+    "sid",
+    "auth",
+    "token",
+    "jwt"};
+
+// How the session test reads a character, in the name and the pattern alike:
+// ASCII case folded, and `.` read as `_`, because PHP rewrites a `.` in an
+// incoming cookie name to `_` before the application sees it, so
+// `wordpress.logged_in_x` reaches WordPress as `wordpress_logged_in_x`.  Only
+// the session test folds `.`: the ignore lists compare names as sent, so
+// `_pk_id.*` keeps matching Matomo's names and nothing else.
+char SessionFold(char c) { return c == '.' ? '_' : LowerAscii(c); }
+
+bool SessionEquals(std::string_view a, std::string_view b) {
+  if (a.size() != b.size()) return false;
+  for (size_t i = 0; i < a.size(); ++i) {
+    if (SessionFold(a[i]) != SessionFold(b[i])) return false;
+  }
+  return true;
+}
+
+bool SessionStartsWith(std::string_view s, std::string_view prefix) {
+  return s.size() >= prefix.size() &&
+         SessionEquals(s.substr(0, prefix.size()), prefix);
+}
+
+bool SessionMatches(std::string_view name, std::string_view pattern) {
+  if (!pattern.empty() && pattern.back() == '*') {
+    return SessionStartsWith(name, pattern.substr(0, pattern.size() - 1));
+  }
+  if (!pattern.empty() && pattern.front() == '*') {
+    const std::string_view suffix = pattern.substr(1);
+    return name.size() >= suffix.size() &&
+           SessionEquals(name.substr(name.size() - suffix.size()), suffix);
+  }
+  return SessionEquals(name, pattern);
+}
+
+// THE session-name test: ClassifyHtmlCookies and
+// HtmlCookiesCarrySessionOrMalformed block on it, and HtmlIgnoreCookieGuard
+// warns on it, so a name one of them treats as a session cookie is one for
+// all three.
+bool IsSessionName(std::string_view name) {
+  for (std::string_view pattern : kSessionPatterns) {
+    if (SessionMatches(name, pattern)) return true;
+  }
+  return false;
+}
+
+// THE FROZEN REFUSAL SET.  HtmlIgnoreCookieGuard refuses exactly the
+// additions the PS_API 1.16 library refused, so a configuration that loaded
+// once keeps loading after an upgrade: a front end refuses its configuration
+// on a refused addition.  These are the session patterns that library knew,
+// compared as it compared them (ASCII case folded, `.` and `_` distinct).
+// This is the 1.16 test verbatim, and the refusal set of the export
+// ps_html_ignore_cookie_guard never grows: a module built against an older
+// library calls the same symbol on every newer one.  Session coverage added
+// later reaches the guard as a warning on an accepted addition; a new
+// refusal needs a new export.  ClassifyHtmlCookies filters its additions
+// through the same guard, so an addition that loads also takes effect for
+// every name that is not a session name.
+constexpr std::array<std::string_view, 18> kRefusalPatterns116 = {
     "PHPSESSID",
     "JSESSIONID",
     "ASP.NET_SessionId",
@@ -238,9 +321,24 @@ constexpr std::array<std::string_view, 18> kSessionPatterns = {
     "wp_woocommerce_session_*",
     "*_session"};
 
-bool IsSessionName(std::string_view name) {
-  for (std::string_view pattern : kSessionPatterns) {
-    if (MatchesPattern(name, pattern, /*fold=*/true)) return true;
+// Whether the 1.16 guard refused `base` (with `prefix`, the addition
+// `base*`) as a session name or a prefix that overlaps one: a name that
+// matches a pattern, or a prefix whose fixed leading part and a pattern's
+// extend one another.  A pattern with no fixed leading part (`*_session`) is
+// left to classification, which tests it first.
+bool RefusedAsSession116(std::string_view base, bool prefix) {
+  for (std::string_view pattern : kRefusalPatterns116) {
+    if (!prefix) {
+      if (MatchesPattern(base, pattern, /*fold=*/true)) return true;
+      continue;
+    }
+    std::string_view lead = pattern;
+    if (!lead.empty() && lead.front() == '*') continue;
+    if (!lead.empty() && lead.back() == '*') lead.remove_suffix(1);
+    if (StartsWith(lead, base, /*fold=*/true) ||
+        StartsWith(base, lead, /*fold=*/true)) {
+      return true;
+    }
   }
   return false;
 }
@@ -346,24 +444,12 @@ HtmlIgnoreCookieGuardVerdict HtmlIgnoreCookieGuard(std::string_view addition) {
   for (char c : base) {
     if (!IsTokenChar(c) || c == '*') return v;
   }
-  for (std::string_view pattern : kSessionPatterns) {
-    if (!prefix) {
-      if (MatchesPattern(base, pattern, /*fold=*/true)) return v;
-      continue;
-    }
-    // A prefix overlaps a pattern when either fixed leading part extends the
-    // other; a pattern with no fixed leading part (`*_session`) is left to
-    // classification, which tests it first.
-    std::string_view lead = pattern;
-    if (!lead.empty() && lead.front() == '*') continue;
-    if (!lead.empty() && lead.back() == '*') lead.remove_suffix(1);
-    if (StartsWith(lead, base, /*fold=*/true) ||
-        StartsWith(base, lead, /*fold=*/true)) {
-      return v;
-    }
-  }
+  if (RefusedAsSession116(base, prefix)) return v;
   v.accepted = true;
-  v.warning = prefix;
+  // A prefix may match a session name; an exact name the session test now
+  // knows (`sid`, `wordpress.logged_in_x`) is accepted, as 1.16 accepted it,
+  // and has no effect, because classification tests session names first.
+  v.warning = prefix || IsSessionName(base);
   return v;
 }
 

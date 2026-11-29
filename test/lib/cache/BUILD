@@ -229,7 +229,10 @@ gtest_test(
 gtest_test(
     name = "html_request_policy_test",
     srcs = ["html_request_policy_test.cc"],
-    deps = ["//lib/cache:html_request_policy"],
+    deps = [
+        "//lib/cache:html_cache_policy_fuzz_harness",
+        "//lib/cache:html_request_policy",
+    ],
 )
 
 gtest_test(

@@ -105,9 +105,13 @@ HtmlGuardVerdict HtmlRequestGuard(std::string_view raw_path,
 
 // ---- cookies ---------------------------------------------------------------
 
-// The built-in ignore list's version.  It is part of the policy stamp, so a
-// change to the list re-records every page once.
-inline constexpr uint32_t kHtmlCookieListVersion = 1;
+// The version of the cookie RULE: which requests count as anonymous (the
+// built-in ignore list, the session patterns and how names are compared).
+// It is part of the policy stamp, so a change to the rule re-records every
+// page once.
+// 2: the exact session names sid, auth, token and jwt, and `.` read as `_`
+// in the session test.
+inline constexpr uint32_t kHtmlCookieListVersion = 2;
 
 enum class HtmlCookieClass : uint8_t {
   kNone = 0,           // no Cookie line
@@ -151,11 +155,16 @@ struct HtmlCookieVerdict {
 //   _uetmsclkid
 // (exact names, and the prefixes the vendors document).
 // SESSION PATTERNS are tested first and are never ignorable, whatever the
-// additions (compared case-insensitively):
+// additions (compared case-insensitively, with `.` and `_` read as the same
+// character in the name and the pattern, because PHP rewrites a `.` in a
+// cookie name to `_`):
 //   PHPSESSID JSESSIONID ASP.NET_SessionId .ASPXAUTH .AspNetCore.*
 //   laravel_session connect.sid sessionid csrftoken XSRF-TOKEN SESS* SSESS*
 //   wordpress_* wp-postpass_* comment_author_* woocommerce_*
 //   wp_woocommerce_session_* *_session
+// and the exact names sid auth token jwt (no prefix or suffix of them).
+// Only the session test reads `.` as `_`: the ignore lists compare names as
+// sent.
 // An addition that HtmlIgnoreCookieGuard refuses is ignored.  Pairs are split
 // on `;`, with optional whitespace around names and values (a value is then
 // RFC 6265 cookie-octets, optionally quoted as a whole); empty members are
@@ -166,29 +175,45 @@ HtmlCookieVerdict ClassifyHtmlCookies(
     std::span<const std::string_view> additions);
 
 // Does any Cookie line hold a session cookie (a name that matches a SESSION
-// PATTERN above, case-insensitively) or a pair ClassifyHtmlCookies would
-// call malformed, or is any line without a pair?  The same parse and the
-// same session test as ClassifyHtmlCookies, without the ignore lists: a
-// well-formed cookie that is not a session cookie, analytics or not, does
-// not count.  One pass over the bytes, so the cost is linear in the header
-// size.  False for no lines.  For a front end that refuses the stored page
-// to a signed-in visitor whatever its sharing mark.
+// PATTERN above, read as ClassifyHtmlCookies reads it) or a pair
+// ClassifyHtmlCookies would call malformed, or is any line without a pair?
+// The same parse and the same session test as ClassifyHtmlCookies, without
+// the ignore lists: a well-formed cookie that is not a session cookie,
+// analytics or not, does not count.  One pass over the bytes, so the cost is
+// linear in the header size.  False for no lines.  For a front end that
+// refuses the stored page to a signed-in visitor whatever its sharing mark.
 bool HtmlCookiesCarrySessionOrMalformed(
     std::span<const std::string_view> cookie_lines);
 
 struct HtmlIgnoreCookieGuardVerdict {
   bool accepted = false;
-  // An accepted prefix: it may still match a session-shaped name, which
-  // classification then blocks.
+  // An accepted addition that may name a session cookie: a prefix, which may
+  // still match a session-shaped name, or a name the session test knows but
+  // the frozen refusal set does not.  Classification blocks such a cookie
+  // first, so the addition has no effect on it.
   bool warning = false;
 };
 
 // The config-load check on one operator addition: a cookie name, or a prefix
 // with one trailing `*`.  Refused: empty; `*` alone; a `*` other than one
 // trailing one; fewer than 3 characters before the `*`; a character outside
-// an RFC 9110 token; a name that matches a session pattern (any case); a
-// prefix that would cover a session pattern's fixed leading part, or lies
-// inside it (any case).
+// an RFC 9110 token; a name that matches, in any case, one of the session
+// patterns of PS_API 1.16 (the SESSION PATTERNS above without the exact
+// names sid auth token jwt, and with `.` and `_` distinct); a prefix that
+// would cover one of those patterns' fixed leading part, or lies inside it
+// (any case).
+//
+// THE REFUSAL SET IS FROZEN at what the 1.16 library refused, for good:
+// a front end refuses its configuration on a refused addition, and a front
+// end built against an older library calls this same check (through
+// ps_html_ignore_cookie_guard) on every newer one, so a configuration that
+// loaded keeps loading after any upgrade.  A new refusal needs a new entry
+// point.  Session coverage added since (the exact names, `.` read as `_`)
+// arrives as a warning: such an addition is accepted with `warning`, and has
+// no effect on the session names it covers, since classification tests
+// session names first (`sid`, `wordpress.logged_in*` and `sidebar*` are
+// accepted with a warning; `sidebar` is accepted without one).
+// ClassifyHtmlCookies applies exactly the additions this check accepts.
 HtmlIgnoreCookieGuardVerdict HtmlIgnoreCookieGuard(std::string_view addition);
 
 // ---- the policy stamp ------------------------------------------------------
@@ -199,8 +224,9 @@ enum class HtmlCredentialedPolicy : uint8_t {
 };
 
 // A non-zero 64-bit stamp of the credentialed policy: the policy value, the
-// built-in list switch and version, and the additions as a set (order and
-// repeats do not matter).  Equal inputs give equal stamps on every build.
+// built-in list switch, the cookie rule's version (kHtmlCookieListVersion),
+// and the additions as a set (order and repeats do not matter).  Equal
+// inputs give equal stamps on every build.
 uint64_t HtmlPolicyStamp(HtmlCredentialedPolicy credentialed,
                          bool ignore_builtin, uint32_t list_version,
                          std::span<const std::string_view> additions);

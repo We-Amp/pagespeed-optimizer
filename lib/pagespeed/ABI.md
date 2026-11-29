@@ -34,6 +34,8 @@ There is no "unstable until 1.0" window left to spend. The rules apply now.
 | Append a field to a struct that carries `struct_size` | MINOR |
 | Anything invisible from outside | PATCH |
 
+A version counter is the one exception to the constant rule: `PS_HTML_COOKIE_LIST_VERSION` exists to change, and raising it is not a MAJOR change, because `ps_html_policy_stamp` accepts any value a caller passes, compares it with nothing, and mixes the library's own copy into every stamp, so a caller compiled with an older value keeps working and its pages are recorded again once. Lowering it or reusing a value is a contract change.
+
 On Linux the export list is a versioned symbol map: symbols first exported at
 1.2 live in the `PAGESPEED_1.2` node, which inherits `PAGESPEED_1.0`. New nodes
 are additive — a consumer linked against the older node keeps resolving to
@@ -370,9 +372,57 @@ The request policy entry points (`ps_html_request_guard`,
 like the classifiers. Their lists (the unkeyed request headers, the AJAX
 markers, the cache-deception paths, the built-in ignore list and the session
 names) are the library's, so every front end refuses the same requests; the
-built-in list carries `PS_HTML_COOKIE_LIST_VERSION`, which enters the policy
-stamp, so a change to it re-records every page once. Widening a list
+cookie rule (the built-in list, the session names and how names are
+compared) carries `PS_HTML_COOKIE_LIST_VERSION`, the cookie rule's version,
+which enters the policy stamp, so a change to the rule re-records every page
+once. Widening a list
 (refusing more) is a MINOR change; narrowing one is a contract change.
+
+The session names widened within PS_API 1.16, with no export added and no
+struct changed: `ps_html_classify_cookies` (and the library's own session
+test, which it shares) also treats as session names the exact names `sid`,
+`auth`, `token` and `jwt` (any case; no prefix or suffix of them), and reads
+`.` as `_` in the name and the pattern alike, because PHP rewrites a `.` in a
+cookie name to `_` (`wordpress.logged_in_x` is a WordPress login cookie).
+Only the session test reads `.` that way; the ignore lists still compare
+names as sent, so `_pk_id.*` matches as before. A request that carries such
+a cookie is blocking where it was ignorable-only. The API minor did not
+move, so a front end cannot tell a 1.16 library with this change from one
+without it: a statement that these names are never ignored holds from the
+library release that carries `PS_HTML_COOKIE_LIST_VERSION` 2 on.
+
+**The refusal set of `ps_html_ignore_cookie_guard` is frozen, for good.** It
+refuses exactly what the 1.16 library refused before this change: the same
+18 session patterns, compared with ASCII case folded and `.` and `_`
+distinct. A front end refuses its whole configuration on a refused addition,
+and a front end built against an older library calls this same symbol on
+every newer one, so the set of this export never grows, at any minor: a
+configuration that loads on one library keeps loading on every later one, on
+every port. A new refusal needs a new export, or a front end that first
+demotes refusals to warnings. New session coverage arrives as a warning
+instead: an addition that names one of the new session names (`sid`,
+`connect_sid`, `wordpress.logged_in_x`) is accepted with `*out_warning` set
+and has no effect on that name, because classification tests session names
+first, and so has a prefix that matches only session names
+(`wordpress.logged_in*`); a prefix such as `sidebar*` or `token_*` is
+accepted with the warning it always carried, and keeps ignoring the names it
+matches that are not session names (`sidebar_x`, `token_x`). `ps_html_classify_cookies` filters its additions
+through the same frozen check, so an addition that loads takes effect. The
+rule above that widening a list (refusing more) is a MINOR change is about
+the guard's refusals here, and they did not widen. The classifier's session
+set widened in the strict direction (it blocks more requests, never fewer):
+a verdict change allowed within a minor and recorded in the changelog, like
+the 1.15 cookie-rule change, and versioned by `PS_HTML_COOKIE_LIST_VERSION`,
+whose new value re-records what the old rule recorded.
+
+`PS_HTML_COOKIE_LIST_VERSION` is 2. It is the version of the cookie rule
+(which requests are anonymous: the built-in ignore list, the session names
+and how names are compared), not of the built-in ignore list alone, and it
+enters every policy stamp through the library's own copy as well as the
+caller's value. A page recorded under version 1, possibly from a request
+whose `sid` or `token` cookie an operator's addition made look anonymous,
+carries a stamp the current policy does not produce, so it falls through as
+`policy_mismatch` and is recorded again on the next miss.
 
 `PS_NOTIFY_FLAG_HTML_STORED` (0x8, PS_API 1.14) was added to the wire's flags byte
 without a version bump: a worker that predates it refuses the frames that

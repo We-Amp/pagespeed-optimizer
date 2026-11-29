@@ -2147,8 +2147,11 @@ PS_EXPORT int ps_html_request_guard(const char* raw_path,
 #define PS_HTML_COOKIES_IGNORABLE_ONLY 1
 #define PS_HTML_COOKIES_BLOCKING 2
 
-/* The built-in ignore list's version, an input to ps_html_policy_stamp. */
-#define PS_HTML_COOKIE_LIST_VERSION 1
+/* The version of the cookie rule (which requests are anonymous: the built-in
+ * ignore list, the session names and how names are compared), an input to
+ * ps_html_policy_stamp. 2: the exact session names sid, auth, token and jwt,
+ * and `.` read as `_` in the session test. */
+#define PS_HTML_COOKIE_LIST_VERSION 2
 
 /* A byte range in one of the caller's cookie lines. */
 typedef struct {
@@ -2192,12 +2195,15 @@ typedef struct {
  * _hjRecordingEnabled, _hjRecordingLastActivity, _hjUserAttributesHash,
  * _hjClosedSurveyInvites, _hjDonePolls, _clck, _clsk, _pk_id.*, _pk_ses.*,
  * _pk_ref.*, _uetsid, _uetvid, _uetmsclkid (exact names, and the prefixes
- * the vendors document). Session names, matched in any case and never ignorable:
- * PHPSESSID, JSESSIONID, ASP.NET_SessionId, .ASPXAUTH, .AspNetCore.*,
- * laravel_session, connect.sid, sessionid, csrftoken, XSRF-TOKEN, SESS*,
- * SSESS*, wordpress_*, wp-postpass_*, comment_author_*, woocommerce_*,
- * wp_woocommerce_session_*, *_session. Any other cookie is blocking, and so
- * is an empty or unparseable line.
+ * the vendors document). Session names, matched in any case with `.` and `_`
+ * read as the same character (PHP rewrites a `.` in a cookie name to `_`),
+ * and never ignorable: PHPSESSID, JSESSIONID, ASP.NET_SessionId, .ASPXAUTH,
+ * .AspNetCore.*, laravel_session, connect.sid, sessionid, csrftoken,
+ * XSRF-TOKEN, SESS*, SSESS*, wordpress_*, wp-postpass_*, comment_author_*,
+ * woocommerce_*, wp_woocommerce_session_*, *_session, and the exact names
+ * sid, auth, token and jwt (no prefix or suffix of them). Only the session
+ * test reads `.` as `_`; the ignore lists compare names as sent. Any other
+ * cookie is blocking, and so is an empty or unparseable line.
  *
  * `ignorable_values` receives the listed cookies' values (without
  * surrounding quotes), for the caller's check that none of them is echoed
@@ -2223,12 +2229,23 @@ PS_EXPORT int ps_html_classify_cookies(const char* const* lines,
 /* The config-load check on one ignore-list addition. Returns 1 when it is
  * accepted, 0 when it is refused, -1 for a NULL addition. Refused: empty; `*`
  * alone; a `*` other than one trailing one; fewer than 3 characters before
- * the `*`; a character outside an RFC 9110 token; a name that matches a
- * session name (any case); a prefix that would cover the fixed leading part
- * of one, or lies inside it. `*out_warning`, when not NULL, is 1 for an
- * accepted prefix: it may still match a session-shaped name, which
- * classification then blocks. A front end refuses the whole configuration on
- * a refused addition and names it. */
+ * the `*`; a character outside an RFC 9110 token; a name that matches, in any
+ * case, a session name of PS_API 1.16 (the session names above without sid,
+ * auth, token and jwt, with `.` and `_` distinct); a prefix that would cover
+ * the fixed leading part of one, or lies inside it. `*out_warning`, when not
+ * NULL, is 1 for an accepted prefix (it may still match a session-shaped
+ * name, which classification then blocks), and also for an accepted
+ * addition that has no effect because it is session-shaped: a name or
+ * prefix the current session test covers but the frozen refusal set does
+ * not (`sid`, `connect_sid`, `wordpress.logged_in*`). A front end refuses
+ * the whole configuration on a refused addition and names it, and should log
+ * the warning, naming the addition.
+ *
+ * The refusal set of this entry point is frozen at PS_API 1.16 and never
+ * grows: a front end built against an older library calls it on every newer
+ * one, so a configuration that loaded keeps loading after any upgrade. New
+ * session coverage arrives as warnings; a new refusal needs a new entry
+ * point. ps_html_classify_cookies applies exactly the additions this accepts. */
 PS_EXPORT int ps_html_ignore_cookie_guard(const char* addition,
                                           int* out_warning);
 
@@ -2237,8 +2254,9 @@ PS_EXPORT int ps_html_ignore_cookie_guard(const char* addition,
 #define PS_HTML_CREDENTIALED_EXPLICIT_PUBLIC 1
 
 /* The stamp of a credentialed policy: a non-zero 64-bit value of
- * `credentialed` (PS_HTML_CREDENTIALED_*), the built-in list switch and
- * version (pass PS_HTML_COOKIE_LIST_VERSION) and the additions as a set
+ * `credentialed` (PS_HTML_CREDENTIALED_*), the built-in list switch, the
+ * cookie rule's version (pass PS_HTML_COOKIE_LIST_VERSION) and the additions
+ * as a set
  * (order and repeats do not change it). Compute it once per configuration,
  * write it with every page (PS_SIDECAR_WRITE_POLICY_BLOCK) and send it with
  * every serve request; an entry stored under another stamp is not served.

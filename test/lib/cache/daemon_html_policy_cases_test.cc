@@ -233,7 +233,7 @@ const StringSet kWrittenBy115 = {"front", "module_v1", "module_v2_no_stamp",
 const StringSet kGuardReasons115 = {"none", "request_header", "path"};
 const StringSet kCookieClasses115 = {"none", "ignorable_only", "blocking"};
 const StringSet kCredentialed115 = {"anonymous-only", "explicit-public"};
-const StringSet kListVersions115 = {"current", "next"};
+const StringSet kListVersions115 = {"current", "next", "previous"};
 // The calls only the 1.15 surface answers.
 const StringSet kCalls115 = {"store_write",  "guard", "cookies",
                              "ignore_guard", "stamp", "invalidate",
@@ -589,9 +589,15 @@ void CheckStampCall(Checker& c, const std::string& w, const json& in,
     c.OneOf(sw, s, "list_version", kListVersions115);
     c.Strings(sw, s, "additions");
   }
-  c.Keys(w + " expect", ex, {"equal", "nonzero"}, {"equal"});
+  c.Keys(w + " expect", ex, {"equal", "nonzero", "a_value"}, {"equal"});
   c.Bool(w + " expect", ex, "equal");
   c.Bool(w + " expect", ex, "nonzero");
+  if (ex.contains("a_value") &&
+      (!ex["a_value"].is_string() ||
+       !std::regex_match(ex["a_value"].get<std::string>(),
+                         std::regex("[0-9a-f]{16}")))) {
+    c.Fail(w + " expect", "a_value is not 16 lowercase hex digits");
+  }
 }
 
 void CheckInvalidate(Checker& c, const std::string& w, const json& in,

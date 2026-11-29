@@ -6731,9 +6731,10 @@ bool StampOf(const nlohmann::json& setting, uint64_t* out, RowRun* run) {
   const std::vector<std::string> additions =
       StringList(setting.at("additions"));
   const std::vector<const char*> ptrs = Pointers(additions);
-  const uint32_t list_version = version == "next"
-                                    ? PS_HTML_COOKIE_LIST_VERSION + 1
-                                    : PS_HTML_COOKIE_LIST_VERSION;
+  const uint32_t list_version =
+      version == "next"       ? PS_HTML_COOKIE_LIST_VERSION + 1
+      : version == "previous" ? PS_HTML_COOKIE_LIST_VERSION - 1
+                              : PS_HTML_COOKIE_LIST_VERSION;
   if (ps_html_policy_stamp(credentialed == "explicit-public"
                                ? PS_HTML_CREDENTIALED_EXPLICIT_PUBLIC
                                : PS_HTML_CREDENTIALED_ANONYMOUS_ONLY,
@@ -6753,6 +6754,7 @@ void RunStampRow(const nlohmann::json& in, const nlohmann::json& expect,
   if (!StampOf(in.at("a"), &a, run) || !StampOf(in.at("b"), &b, run)) return;
   ExpectField<bool>(expect, "equal", a == b, run);
   ExpectField<bool>(expect, "nonzero", a != 0 && b != 0, run);
+  ExpectField<std::string>(expect, "a_value", StampHex(a), run);
 }
 
 void RunInvalidateRow(const nlohmann::json& in, const nlohmann::json& expect,
