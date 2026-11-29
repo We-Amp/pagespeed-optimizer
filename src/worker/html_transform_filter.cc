@@ -26,6 +26,7 @@
 #include "src/worker/async_css_loader.h"
 #include "src/worker/cascade_layer_order.h"
 #include "src/worker/html_css_injector.h"
+#include "src/worker/html_scanner.h"
 
 namespace pagespeed {
 
