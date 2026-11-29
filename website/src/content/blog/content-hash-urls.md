@@ -64,4 +64,4 @@ If you are running a Google build of mod_pagespeed that is no longer actively de
 
 ---
 
-*Adapted in part from the original mod_pagespeed design documentation (Google, 2010–2018) — specifically [Resource Cache Extension](https://github.com/we-amp/mod_pagespeed/wiki/Design-Doc:-Resource-Cache-Extension) — an open-source project now maintained by We-Amp B.V. Original material © Google Inc., released under the Apache License 2.0. mod_pagespeed and PageSpeed are trademarks of Google LLC; We-Amp B.V. is not affiliated with, endorsed by, or sponsored by Google, and maintains the open-source mod_pagespeed project independently.*
+*Adapted in part from the original mod_pagespeed design documentation (Google, 2010–2018) — specifically [Resource Cache Extension](https://github.com/we-amp/mod_pagespeed/wiki/Design-Doc:-Resource-Cache-Extension) — an open-source project now maintained by We-Amp B.V. Original material © Google Inc., released under the Apache License 2.0. mod_pagespeed is an open-source project originally developed at Google; the current mod_pagespeed is developed by We-Amp B.V. and is not affiliated with or endorsed by Google.*
