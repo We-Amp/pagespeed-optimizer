@@ -21,7 +21,7 @@ howTo:
   - WordPress
   steps:
   - name: Rule out a slow first byte
-    text: 'Read TTFB in the PageSpeed Insights breakdown. If the server takes over a second to start the response, serve anonymous pages from a full-page cache in front of PHP before working on the render, because FCP and LCP cannot happen before the first byte.'
+    text: 'Read TTFB in the PageSpeed Insights breakdown. If TTFB is over 0.8 s, serve anonymous pages from a full-page cache in front of PHP before working on the render, because FCP and LCP cannot happen before the first byte.'
   - name: Identify the LCP element
     text: 'Run PageSpeed Insights on the affected URL and read the Largest Contentful Paint element box, then confirm the attribution in Chrome DevTools Performance panel under mobile throttling. The named element decides what you fix: an image needs preload and CSS work, a text block needs the CSS chain and fonts.'
   - name: Inline critical CSS at the server
@@ -53,7 +53,9 @@ To improve LCP, FCP and TTFB on WordPress, work in the order the browser does. E
 3. **Then LCP.** Find the LCP element. If it is an image, make it smaller (recompressed, WebP) and let the browser find it early (preload, `fetchpriority="high"`, not lazy-loaded). Good is 2.5 s or less.
 4. **Verify** in PageSpeed Insights, then in Search Console's field data after 28 days.
 
-**mod_pagespeed**, an nginx or Apache module, does steps 2 and 3 at the server for every URL: `prioritize_critical_css` inlines critical CSS and `recompress_images` with `convert_jpeg_to_webp` shrinks the hero. For step 1, the free [mod_pagespeed WordPress plugin](/wordpress/) sets cache headers on anonymous pages and purges the cache when you publish. The page cache itself is the optimizer worker setup (the `pagespeed-nginx` image as a reverse proxy), or a front cache such as nginx `proxy_cache` or Varnish when you run the native module.
+**mod_pagespeed**, an nginx or Apache module, handles the CSS in step 2 and the image bytes in step 3 at the server. `prioritize_critical_css` is opt-in and learns which rules a page needs from visitors' browsers, so it takes effect after the first few page views. `recompress_images` with `convert_jpeg_to_webp` shrinks the hero. The preload and `fetchpriority` hints go in the theme.
+
+For step 1, the page cache is the optimizer worker setup: the `pagespeed-nginx` image as a reverse proxy, which caches HTML in front of PHP. There the free [mod_pagespeed WordPress plugin](/wordpress/) sets cache headers on anonymous pages and purges pages when you publish. The native module does not cache HTML. With it, add a front cache such as nginx `proxy_cache` or Varnish, and set `ModifyCachingHeaders off` so the plugin's headers reach that cache. Either way, logged-in users need a cookie bypass; the [plugin page](/wordpress/) covers the setup.
 
 This guide is part of our [Core Web Vitals series](/core-web-vitals/). For server response time in depth (caching, PHP, database, hosting), see [WordPress speed](/wordpress/speed/).
 
@@ -65,7 +67,7 @@ LCP — Largest Contentful Paint — is the render time of the largest above-the
 
 TTFB, FCP and LCP are three points on one timeline. TTFB (time to first byte) is how long the server takes to start sending the HTML. FCP (First Contentful Paint) is when the browser paints the first text or image. LCP is when the largest above-the-fold element paints. A slow TTFB pushes FCP and LCP back with it.
 
-**TTFB.** If the server takes over a second to start the response, fix that before anything else. On WordPress the usual fix is a page cache in front of PHP; [WordPress speed](/wordpress/speed/) covers it, and [how to reduce TTFB](/blog/reduce-ttfb-server-layer-2026/) covers the nginx side.
+**TTFB.** If TTFB is over 0.8 s, fix that before anything else. On WordPress the usual fix is a page cache in front of PHP; [WordPress speed](/wordpress/speed/) covers it, and [how to reduce TTFB](/blog/reduce-ttfb-server-layer-2026/) covers the nginx side.
 
 **FCP.** The render-blocking stylesheet chain described below holds back the first paint. Inlining critical CSS at the server moves FCP and LCP together. Preloading the one web font the first screen uses helps text paint sooner.
 
