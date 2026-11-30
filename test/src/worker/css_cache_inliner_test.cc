@@ -867,5 +867,55 @@ TEST(InlineCachedStylesheets, RootRelativeBaseHrefMovesTheDirectory) {
   EXPECT_NE(std::string::npos, result.find("p { margin: 0; }"));
 }
 
+// Where the document base is not known (a <base> after a table, or one in
+// text the parse passed through), a sheet whose href depends on the base is
+// not inlined: its <link> stays, so the analysis browser loads the sheet the
+// page names. A sheet every possible base resolves alike is inlined, and so
+// is a relative one under a known base.
+TEST(InlineCachedStylesheets, BaseDependentSheetIsNotInlinedWhenBaseIsUnknown) {
+  auto lookup = MakeLookup(
+      {{"https://example.com/theme.css", "h1 { color: red; }"},
+       {"https://cdn.example.com/assets/theme.css", "h1 { color: blue; }"},
+       {"https://cdn.example.com/abs.css", "p { margin: 0; }"}});
+  const std::string links =
+      "<link rel=\"stylesheet\" href=\"theme.css\">"
+      "<link rel=\"stylesheet\" href=\"https://cdn.example.com/abs.css\">";
+  for (const std::string& html :
+       {"<html><head>" + links +
+            "</head><body><table></table>"
+            "<base href=\"https://cdn.example.com/assets/\"></body></html>",
+        "<html><head>" + links +
+            "<noscript><!--</noscript>-->"
+            "<base href=\"https://cdn.example.com/assets/\"></head></html>"}) {
+    std::vector<std::string> looked_up;
+    css::CssLookupFn recording =
+        [&](std::string_view url) -> std::optional<std::string> {
+      looked_up.emplace_back(url);
+      return lookup(url);
+    };
+    CssInliningStats stats;
+    std::string result = InlineCachedStylesheets(
+        html, "https://example.com/page.html", recording, &stats);
+    EXPECT_EQ(std::vector<std::string>{"https://cdn.example.com/abs.css"},
+              looked_up)
+        << html;
+    EXPECT_EQ(1u, stats.stylesheets_cached) << html;
+    EXPECT_NE(std::string::npos, result.find("p { margin: 0; }")) << html;
+    EXPECT_EQ(std::string::npos, result.find("color: red")) << html;
+    EXPECT_EQ(std::string::npos, result.find("color: blue")) << html;
+    EXPECT_NE(std::string::npos, result.find("href=\"theme.css\"")) << html;
+  }
+
+  // The <base> before the table is the page's: the relative sheet is inlined
+  // from the base's directory.
+  CssInliningStats stats;
+  std::string result = InlineCachedStylesheets(
+      "<html><head><base href=\"https://cdn.example.com/assets/\">" + links +
+          "</head><body><table></table></body></html>",
+      "https://example.com/page.html", lookup, &stats);
+  EXPECT_EQ(2u, stats.stylesheets_cached);
+  EXPECT_NE(std::string::npos, result.find("color: blue"));
+}
+
 }  // namespace
 }  // namespace pagespeed

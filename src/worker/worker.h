@@ -1304,8 +1304,8 @@ class Worker {
   // an integrity attribute.  Optimized variants at the same URL would fail
   // the browser's hash check.  The scan's integrity_pinned_urls are
   // unresolved href/src values, resolved against the document base (the page
-  // URL or its <base href>, DocumentBaseOf; every possible base when the scan
-  // passed through, ResolvedIntegrityPinnedUrls); also for a scan that
+  // URL or its <base href>, DocumentBaseOf; every possible base when the
+  // base is not known, ResolvedIntegrityPinnedUrls); also for a scan that
   // failed, which still holds what it collected; notification is the HTML page's
   // notification (provides the page URL, hostname, scheme).  On first
   // registration of a URL, any already-written variant is dropped (whole

@@ -530,6 +530,20 @@ TEST(InjectBaseHrefIfAbsent, PassedThroughBeforeAnyBaseLeftUntouched) {
   EXPECT_EQ(html, out);
 }
 
+// After a <table> or <select> start tag, browsers may move or drop the
+// author <base>, so which one is the page's is not known and nothing is
+// injected (it could override the author's).
+TEST(InjectBaseHrefIfAbsent, BaseAfterATableOrSelectLeftUntouched) {
+  for (const char* body : {"<table></table><base href=\"/author/\">",
+                           "<select><base href=\"/author/\"></select>"}) {
+    std::string html = std::string("<html><head></head><body>") + body +
+                       "<script src=\"a.js\"></script></body></html>";
+    std::string out =
+        InjectBaseHrefIfAbsent(html, "/blog/post.html", "example.com", "https");
+    EXPECT_EQ(html, out) << body;
+  }
+}
+
 TEST(InjectBaseHrefIfAbsent, HrefLessBaseDoesNotSuppressInjection) {
   std::string html =
       "<html><head><base target=\"_blank\"></head><body></body></html>";
