@@ -4,6 +4,7 @@
 #ifndef PAGESPEED_LIB_CLASSIFY_URL_NORMALIZER_H_
 #define PAGESPEED_LIB_CLASSIFY_URL_NORMALIZER_H_
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -46,14 +47,40 @@ std::string FrontEndKeyUrl(std::string_view url);
 // path holds an encoded '/', '?', '#', '%' or NUL (%2F, %3F, %23, %25, %00:
 // front ends decode those differently, or the decoded byte changes where the
 // key's path ends), or an empty segment ("//", which nginx merges and other
-// front ends keep).
+// front ends keep), or when the decoded path still holds a '%' before two
+// hex digits.
 bool FrontEndKeyIsExact(std::string_view url);
+
+// The one key a cache read for `url` uses, before NormalizeCacheUrl:
+// FrontEndKeyUrl, the decoded path with its empty segments kept ("//"). No
+// front end stores another resource under that key: ASP.NET Core keys the
+// request so, and nginx, which merges "//", keys it elsewhere (the read
+// misses). `url` as written is not read: nginx keys "/a%20b.css" as written
+// for a request of "/a%2520b.css". Nothing when the path holds an encoded
+// '/', '?', '#', '%' or NUL (%2F, %3F, %23, %25, %00), where the decoded key
+// may be another resource's, nor when the decoded path still holds a '%'
+// before two hex digits ("/a%%34%31.css" decodes to "/a%41.css", which
+// NormalizeCacheUrl would read as "/aA.css").
+std::optional<std::string> FrontEndReadKeyUrl(std::string_view url);
+
+// r->uri for a request of `path` (the path as sent, from its first '/'), as
+// ngx_http_parse_complex_uri builds it on a POSIX host: each %XX decoded, a
+// decoded '%', '#' or '?' kept as a byte, any other decoded byte (a '/' or
+// '.') read as if sent so, "." and ".." segments removed and, with
+// `merge_slashes` (nginx's default), "//" merged. Nothing where nginx
+// rejects the request (a '%' without two hex digits, %00, a ".." above the
+// root, a path not starting with '/'). "/a%2F..%2Fb.js" is "/b.js" and
+// "/%2Fx/y.js" is "/x/y.js".
+std::optional<std::string> NginxRequestUri(std::string_view path,
+                                           bool merge_slashes);
 
 // Every form a front end may key the request for `url` under, before
 // NormalizeCacheUrl, distinct and most likely first: FrontEndKeyUrl, `url`
-// itself without its fragment (as written), and FrontEndKeyUrl with empty
-// path segments merged (nginx's merge_slashes). For pins (each one) and
-// cache reads (the first that holds an entry).
+// itself without its fragment (as written), FrontEndKeyUrl with empty path
+// segments merged (nginx's merge_slashes; a decoded path that starts with
+// "//" is still all path), and nginx's r->uri (NginxRequestUri, with and
+// without merge_slashes) with the query as sent. For pins (each one); a
+// cache read uses FrontEndReadKeyUrl.
 std::vector<std::string> FrontEndKeyUrlForms(std::string_view url);
 
 // The request target to send for a key URL (a FrontEndKeyUrl or a cache

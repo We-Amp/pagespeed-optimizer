@@ -167,7 +167,17 @@ std::string ResolveReference(std::string_view base_url,
   // in data:, blob:, javascript: and other URLs whose scheme is not special.
   const std::string_view scheme = UrlScheme(resolved);
   if (scheme.empty() ? resolved.starts_with('/') : UrlSchemeIsSpecial(scheme)) {
-    return RemoveUrlDotSegments(resolved);
+    resolved = RemoveUrlDotSegments(resolved);
+  }
+  // Only a protocol-relative reference, or a path-relative one under a
+  // protocol-relative base, names a host. A hostless path the dot-segment
+  // removal left starting with "//" ("/.//x/y.js", "/a/..//x/y.js") is a path
+  // on the base's host, written "/.//x/y.js" (as the URL Standard serializes
+  // such a path) so that it never reads as "//host/path"; ResolveAgainstBase
+  // puts it on the base's host.
+  if (resolved.starts_with("//") && !reference.starts_with("//") &&
+      (reference.starts_with('/') || !base_url.starts_with("//"))) {
+    resolved.insert(0, "/.");
   }
   return resolved;
 }
@@ -602,11 +612,17 @@ bool LinkTypeIsCss(const char* type) {
 // never fetched.
 std::string SheetIdentity(std::string_view base_dir, std::string_view base_host,
                           std::string_view href) {
-  std::string resolved =
-      ResolvePath(base_dir, CleanUrlReference(href, UrlScheme(base_dir)));
+  const std::string reference = CleanUrlReference(href, UrlScheme(base_dir));
+  std::string resolved = ResolvePath(base_dir, reference);
   std::string_view rest = resolved;
   std::string host;
-  const size_t authority = AuthorityStart(rest);
+  // A hostless path the dot-segment removal left starting with "//"
+  // ("..//x/a.css" under "/css/") is a path on the base's host, not host x.
+  const bool names_host =
+      !rest.starts_with("//") || reference.starts_with("//") ||
+      (!reference.starts_with('/') && base_dir.starts_with("//"));
+  const size_t authority =
+      names_host ? AuthorityStart(rest) : std::string_view::npos;
   if (authority != std::string_view::npos) {
     rest.remove_prefix(authority);
     size_t host_end = rest.find_first_of("/?#");
@@ -2380,6 +2396,15 @@ std::string ResolveAgainstBase(const DocumentBase& base,
   std::string resolved =
       ResolveReference(base.url, base.dir, base.scheme, href);
   if (UrlHasScheme(resolved)) return resolved;
+  // A path on the base's host that starts with "//" (ResolveReference writes
+  // it "/.//x/y.js"): the base's host and path "//x/y.js", as the browser
+  // fetches it. Where that host is not known it stays hostless, never
+  // "//x/y.js", which would name host x.
+  if (resolved.starts_with("/.//")) {
+    if (base.host.empty()) return resolved;
+    return absl::StrCat(base.scheme.empty() ? "https" : base.scheme, "://",
+                        base.host, std::string_view(resolved).substr(2));
+  }
   if (resolved.starts_with("//")) {
     // A protocol-relative reference takes the document's scheme, <base> or
     // not; without one the cache key could not be split into host and path

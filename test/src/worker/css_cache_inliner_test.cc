@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "absl/strings/str_cat.h"
@@ -900,10 +901,9 @@ TEST(InlineCachedStylesheets, SheetIsLookedUpUnderTheFrontEndKey) {
 }
 
 // An href whose front-end key is ambiguous ("/a%2Fb.css" decodes to the key
-// of another sheet, /a/b.css; "/a//b.css" merges to it) is not looked up,
-// and its <link> stays.
+// of another sheet, /a/b.css) is not looked up, and its <link> stays.
 TEST(InlineCachedStylesheets, AmbiguousFrontEndKeyIsNotLookedUp) {
-  for (const char* href : {"/a%2Fb.css", "/a//b.css"}) {
+  for (const char* href : {"/a%2Fb.css", "/a%25b.css"}) {
     std::string html =
         absl::StrCat("<html><head><link rel=\"stylesheet\" href=\"", href,
                      "\"></head><body></body></html>");
@@ -918,6 +918,31 @@ TEST(InlineCachedStylesheets, AmbiguousFrontEndKeyIsNotLookedUp) {
     EXPECT_TRUE(looked_up.empty()) << href;
     EXPECT_EQ(std::string::npos, result.find("color: black")) << href;
     EXPECT_NE(std::string::npos, result.find(href)) << href;
+  }
+}
+
+// A "//" path is looked up only under its decoded key with "//" kept, not
+// the merged one; an encoded href only under its decoded key, never as
+// written ("/c%20d.css" as a key is a request for "/c%2520d.css").
+TEST(InlineCachedStylesheets, SheetIsLookedUpUnderTheReadKeyOnly) {
+  for (const auto& [href, key] :
+       std::vector<std::pair<std::string, std::string>>{
+           {"/assets//css/a.css", "/assets//css/a.css"},
+           {"/c%20d.css", "/c d.css"}}) {
+    std::string html =
+        absl::StrCat("<html><head><link rel=\"stylesheet\" href=\"", href,
+                     "\"></head><body></body></html>");
+    std::vector<std::string> looked_up;
+    css::CssLookupFn lookup =
+        [&](std::string_view url) -> std::optional<std::string> {
+      looked_up.emplace_back(url);
+      if (url == key) return "p { color: black; }";
+      return std::nullopt;
+    };
+    std::string result =
+        InlineCachedStylesheets(html, "https://example.com/page.html", lookup);
+    EXPECT_EQ(std::vector<std::string>{key}, looked_up) << href;
+    EXPECT_NE(std::string::npos, result.find("color: black")) << href;
   }
 }
 

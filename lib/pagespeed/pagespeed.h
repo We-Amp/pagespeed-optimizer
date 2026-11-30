@@ -3029,6 +3029,12 @@ PS_EXPORT int ps_html_result_has_critical_css(const ps_html_result_t* result);
 PS_EXPORT const char* ps_html_result_early_hints(const ps_html_result_t* result,
                                                  size_t* out_len);
 
+/* 1 when a stylesheet the page references was left out of the gathered CSS
+ * (not in the cache, or left out for its media value or the size cap), so
+ * processing the page again later may give a better result; 0 otherwise and
+ * for a NULL result. A stylesheet that can never be read (its URL names the
+ * page itself or is not known for certain, or its path holds an encoded '/',
+ * '?', '#', '%' or NUL) does not set it. */
 PS_EXPORT int ps_html_result_needs_revalidation(const ps_html_result_t* result);
 
 PS_EXPORT void ps_html_result_free(ps_html_result_t* result);
