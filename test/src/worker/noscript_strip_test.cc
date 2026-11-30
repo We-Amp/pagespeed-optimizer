@@ -593,8 +593,11 @@ TEST(NoscriptStripTest, TheMisnestedPageKeepsItsFoldAndAgrees) {
   ASSERT_TRUE(r.reliable);
   EXPECT_EQ(r.removed, 1u);
   EXPECT_NE(r.html.find("<div class=hero>HERO</div><span>"), std::string::npos);
+  // The </span> inside the <svg> closes past a <div>, so the parser passes
+  // the rest of the page through as text: the scan stops there and the two
+  // no longer agree, which refuses the coverage render.
   HtmlScanner scanner;
-  EXPECT_TRUE(NoscriptStripAgreesWithScan(
+  EXPECT_FALSE(NoscriptStripAgreesWithScan(
       r, scanner.Scan("http://example.com/", page).elements));
 }
 
@@ -710,7 +713,9 @@ TEST(NoscriptStripTest, PairedAwayDeletionsAreRefused) {
           fold);
   NoscriptStripResult r = StripNoscriptElements(g1);
   EXPECT_NE(r.html.find(fold), std::string::npos);
-  EXPECT_TRUE(NoscriptStripAgreesWithScan(
+  // As in TheMisnestedPageKeepsItsFoldAndAgrees, the parser passes the rest
+  // through at the </span> inside the <svg>, so this is refused too.
+  EXPECT_FALSE(NoscriptStripAgreesWithScan(
       r, scanner.Scan("http://example.com/", g1).elements));
 }
 
@@ -809,8 +814,10 @@ TEST(NoscriptStripTest, TheW02PageKeepsItsFoldAndAgrees) {
   EXPECT_NE(r.html.find("<div class=hero>HERO</div><div class=f0>FOLD0</div>"
                         "<span>"),
             std::string::npos);
+  // The parser passes the rest through at the </span> inside the <svg> (see
+  // TheMisnestedPageKeepsItsFoldAndAgrees), so the scan no longer agrees.
   HtmlScanner scanner;
-  EXPECT_TRUE(NoscriptStripAgreesWithScan(
+  EXPECT_FALSE(NoscriptStripAgreesWithScan(
       r, scanner.Scan("http://example.com/", page).elements));
 }
 

@@ -250,7 +250,8 @@ class HtmlParse {
   // Note: Will not work if called from StartElement() event.
   // Also returns false, without moving, when the node and new_parent are not
   // inside the same <template> (or both outside any): see
-  // NearestTemplateAncestor().
+  // NearestTemplateAncestor(); and likewise for <noscript>, <noembed> and
+  // <noframes>: see NearestSometimesLiteralAncestor().
   //
   // This differs from AppendChild() because it moves the current node,
   // which is already in the DOM, rather than adding a new node.
@@ -259,7 +260,7 @@ class HtmlParse {
   // Moves current node (and all children) directly before existing_node.
   // Note: Will not work if called from StartElement() event.
   // Returns false, without moving, when the node is not moved (as for
-  // MoveCurrentInto, including the <template> rule).
+  // MoveCurrentInto, including the <template> and <noscript> rules).
   //
   // This differs from InsertNodeBeforeNode() because it moves the
   // current node, which is already in the DOM, rather than adding a new node.
@@ -496,6 +497,11 @@ class HtmlParse {
   // Whether the parse has got that far. Filters that edit text leave it alone
   // from then on, as the text no longer follows the document structure.
   bool passing_through() const;
+  // Whether browsers end a noscript, noembed or noframes element at an end
+  // tag that this parser reads as something else, such as one inside a
+  // comment or a textarea; set as soon as it is read, and the rest of the
+  // document is then passed through.  See HtmlLexer.
+  bool hidden_end_tag_seen() const;
 
   // For debugging purposes. If this vector is supplied, DetermineEnabledFilters
   // will populate it with the list of Filters that were disabled, plus the

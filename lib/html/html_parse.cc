@@ -803,6 +803,15 @@ bool HtmlParse::MoveCurrentInto(HtmlElement* new_parent) {
       // moving it changes what runs and what is styled.
       return false;
     }
+    const HtmlElement* new_literal =
+        IsSometimesLiteralElement(new_parent)
+            ? new_parent
+            : NearestSometimesLiteralAncestor(new_parent);
+    if (NearestSometimesLiteralAncestor(current_node) != new_literal) {
+      // Likewise never move a node into, out of or across a <noscript>,
+      // <noembed> or <noframes>, whose content browsers may read as text.
+      return false;
+    }
     if (MoveCurrentBeforeEvent(new_parent->end())) {
       current_node->set_parent(new_parent);
       moved = true;
@@ -822,6 +831,12 @@ bool HtmlParse::MoveCurrentBefore(HtmlNode* element) {
     if (NearestTemplateAncestor(current_node) !=
         NearestTemplateAncestor(element)) {
       // Never move a node into, out of or across a <template> (see
+      // MoveCurrentInto).
+      return false;
+    }
+    if (NearestSometimesLiteralAncestor(current_node) !=
+        NearestSometimesLiteralAncestor(element)) {
+      // Nor across a <noscript>, <noembed> or <noframes> (see
       // MoveCurrentInto).
       return false;
     }
@@ -1279,6 +1294,10 @@ void HtmlParse::set_pass_through_after(int64 x) {
 }
 
 bool HtmlParse::passing_through() const { return lexer_->passing_through(); }
+
+bool HtmlParse::hidden_end_tag_seen() const {
+  return lexer_->hidden_end_tag_seen();
+}
 
 bool HtmlParse::InsertComment(StringPiece unescaped) {
   HtmlElement* parent = nullptr;

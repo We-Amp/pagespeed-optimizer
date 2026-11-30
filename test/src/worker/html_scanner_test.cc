@@ -519,13 +519,22 @@ TEST(HtmlScannerTest, SkipsNestedNonDocumentSubtrees) {
       "<html><head></head><body>"
       "<template><noscript><style>.tn{}</style></noscript></template>"
       "<noscript><template><style>.nt{}</style></template></noscript>"
-      "<noscript><div><svg><style>.ns{}</style></svg></div></noscript>"
       "<div><noscript><p><style>.deep{}</style></p></noscript></div>"
       // Closed subtrees do not leak: this one is collected.
       "<style>.after{}</style></body></html>");
   ASSERT_TRUE(result.success);
   EXPECT_EQ(".after{}", result.inline_css);
   EXPECT_TRUE(result.stylesheets.empty());
+
+  // SVG inside a <noscript>: the parser passes the rest of the page through
+  // as text, so nothing after it is collected either.
+  result = scanner.Scan(
+      "http://example.com/",
+      "<html><head></head><body>"
+      "<noscript><div><svg><style>.ns{}</style></svg></div></noscript>"
+      "<style>.after{}</style></body></html>");
+  ASSERT_TRUE(result.success);
+  EXPECT_EQ("", result.inline_css);
 }
 
 // A `type` the browser does not treat as CSS: the element is ignored, so its
@@ -797,7 +806,10 @@ TEST(HtmlScannerTest, ReprocessedOutputScansLikeTheRawPage) {
     HtmlScanResult result = scanner.Scan("http://example.com/", html);
     ASSERT_TRUE(result.success);
     EXPECT_EQ(std::vector<std::string>{"/a.css"}, Hrefs(result)) << html;
-    EXPECT_EQ(".b{}", result.inline_css) << html;
+    // Browsers end the legacy page's outer <noscript> at the nested twin's
+    // end tag, so the parser passes the rest through from there and the
+    // <style> after it is not collected.
+    EXPECT_EQ(html == legacy ? "" : ".b{}", result.inline_css) << html;
   }
 }
 
@@ -2165,16 +2177,13 @@ TEST(HtmlScannerTest, LcpSkipsImgInsideTemplateNoembedNoframes) {
   EXPECT_EQ(result.elements.back().element_index, 8);
 }
 
-// The scanner's inert scope is the lexer's markup parse of
-// <noscript> (kSometimesLiteralTags in lib/html/html_lexer.cc), so a nested
-// <noscript> closes only the inner element and /outer.jpg stays inside the
-// outer one. A browser's RAWTEXT rule ends the outer <noscript> at the FIRST
+// A browser's RAWTEXT rule ends the outer <noscript> at the FIRST
 // `</noscript>` byte sequence, so Chromium 145 creates /outer.jpg
-// (document.images = [/outer.jpg, /real.jpg]). This test pins the scanner's
-// side of that divergence: the longer scope skips an image the browser does
-// create and the next real image is the candidate, which is the less harmful
-// side.
-TEST(HtmlScannerTest, LcpNestedNoscriptScopeIsTheLexersNotTheBrowsers) {
+// (document.images = [/outer.jpg, /real.jpg]). The parser reads a nested
+// <noscript> as markup, so it would end the outer one later; it passes the
+// rest of the page through as text from the inner end tag instead, and the
+// scan picks no candidate from what follows.
+TEST(HtmlScannerTest, LcpNestedNoscriptPassesTheRestThrough) {
   HtmlScanner scanner;
   HtmlScanResult result = scanner.Scan(
       "http://example.com/",
@@ -2185,12 +2194,11 @@ TEST(HtmlScannerTest, LcpNestedNoscriptScopeIsTheLexersNotTheBrowsers) {
       "</body></html>");
 
   ASSERT_TRUE(result.success);
-  EXPECT_EQ("/real.jpg", result.lcp_candidate.src);
-  // html(0) body(1) [noscript(2) noscript(3) img(4) img(5)] main(6) img(7).
-  EXPECT_EQ(result.lcp_candidate.element_index, 7);
+  EXPECT_EQ("", result.lcp_candidate.src);
+  EXPECT_EQ(result.lcp_candidate.element_index, -1);
+  // html(0) body(1) [noscript(2) noscript(3) img(4)], then text.
   ASSERT_FALSE(result.elements.empty());
-  EXPECT_EQ(result.elements.back().id, "real");
-  EXPECT_EQ(result.elements.back().element_index, 7);
+  EXPECT_EQ(result.elements.back().element_index, 1);
 }
 
 // The fallback considers the first 50 body images; images a

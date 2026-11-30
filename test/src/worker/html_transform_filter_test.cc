@@ -5343,8 +5343,10 @@ TEST(HtmlTransformFilterTest, AuthorNoscriptStylesheetIsNotDeferred) {
     EXPECT_EQ("", scan.inline_css) << html;
   }
 
-  // Output of a build that did defer the author's <noscript> link converges
-  // on the same page.
+  // Output of a build that did defer the author's <noscript> link gets the
+  // author's markup back. Browsers end its outer <noscript> at the nested
+  // fallback's end tag, so the parser passes the rest of the page through
+  // from there and nothing is deferred or injected.
   const std::string legacy =
       "<html><head><title>T</title>"
       "<link rel=\"stylesheet\" href=\"/a.css\">"
@@ -5356,8 +5358,8 @@ TEST(HtmlTransformFilterTest, AuthorNoscriptStylesheetIsNotDeferred) {
       "<style>.n{display:block!important}</style></noscript>"
       "<template><link rel=\"stylesheet\" href=\"/t.css\"></template>"
       "</head><body><p>x</p></body></html>";
-  EXPECT_EQ(once, TransformHtml(legacy, "http://example.com/", config,
-                                "p{color:red}"));
+  EXPECT_EQ(raw, TransformHtml(legacy, "http://example.com/", config,
+                               "p{color:red}"));
 }
 
 // Cascade layers: a layer's position is fixed by its first
