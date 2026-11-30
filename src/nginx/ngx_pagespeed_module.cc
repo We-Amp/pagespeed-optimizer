@@ -78,8 +78,10 @@ extern "C" {
 #include "src/proto/notification_sender.h"
 #include "src/proto/worker_ipc.h"
 #include "src/worker/async_css_loader.h"
+#include "src/worker/html_mode.h"
 #include "src/worker/serve_stats.h"
 
+using pagespeed::AcceptMarkdownPreference;
 using pagespeed::AlternateId;
 using pagespeed::AlternateMetadata;
 using pagespeed::BuildCacheControlHeader;
@@ -100,7 +102,6 @@ using pagespeed::ReadResult;
 using pagespeed::ResetPersistentConnection;
 using pagespeed::SendNotificationPersistent;
 using pagespeed::SentinelId;
-using pagespeed::WantsAgentMarkdown;
 
 // Saved next filters in the body/header filter chains
 static ngx_http_output_body_filter_pt ngx_http_next_body_filter;
@@ -150,7 +151,10 @@ static constexpr time_t kGenerationCheckIntervalSec = 1;
 // Keep in sync with src/worker/shared_config.h — same fields and defaults.
 struct SharedConfig {
   std::string socket_path = "/run/pagespeed-optimizer/notify.sock";
-  bool disable_html = false;
+  // The worker's HTML mode, resolved from the html_mode and legacy
+  // disable_html keys by the same rule (ResolveHtmlMode) as the optimizer's
+  // own parser.
+  pagespeed::HtmlMode html_mode = pagespeed::kDefaultHtmlMode;
   // Serve-side markdown gate.  Since 2.1 this is
   // the operator's agent_optimize flag as published by the worker; the wire
   // key keeps its historical name.
@@ -283,6 +287,8 @@ static SharedConfig ReadSharedConfig(std::string_view cache_path,
   // Parse key=value lines (same logic as ParseSharedConfig in
   // src/worker/shared_config.cc).
   int version = -1;
+  std::optional<pagespeed::HtmlMode> html_mode;
+  std::optional<bool> disable_html;
   std::string_view sv(content);
   size_t pos = 0;
   while (pos < sv.size()) {
@@ -333,7 +339,11 @@ static SharedConfig ReadSharedConfig(std::string_view cache_path,
         config.socket_path = std::string(value);
       }
     } else if (key == "disable_html") {
-      config.disable_html = (value == "true" || value == "1");
+      disable_html = (value == "true" || value == "1");
+    } else if (key == "html_mode") {
+      if (auto mode = pagespeed::ParseHtmlMode(value)) {
+        html_mode = mode;
+      }
     } else if (key == "agent_optimize_entitled") {
       config.agent_optimize_entitled = (value == "true" || value == "1");
     } else if (key == "agent_optimize_llms_txt_enabled") {
@@ -386,15 +396,15 @@ static SharedConfig ReadSharedConfig(std::string_view cache_path,
     }
     // Unknown keys silently ignored.
   }
+  config.html_mode = pagespeed::ResolveHtmlMode(html_mode, disable_html);
 
-  ngx_log_error(
-      NGX_LOG_NOTICE, log, 0,
-      "pagespeed: shared config loaded from %s "
-      "(socket=%s, disable_html=%s, agent_optimize=%s, cache_mode=%s)",
-      conf_path.c_str(), config.socket_path.c_str(),
-      config.disable_html ? "true" : "false",
-      config.agent_optimize_entitled ? "true" : "false",
-      config.cache_mode.empty() ? "safe" : config.cache_mode.c_str());
+  ngx_log_error(NGX_LOG_NOTICE, log, 0,
+                "pagespeed: shared config loaded from %s "
+                "(socket=%s, html_mode=%s, agent_optimize=%s, cache_mode=%s)",
+                conf_path.c_str(), config.socket_path.c_str(),
+                std::string(pagespeed::HtmlModeName(config.html_mode)).c_str(),
+                config.agent_optimize_entitled ? "true" : "false",
+                config.cache_mode.empty() ? "safe" : config.cache_mode.c_str());
 
   return config;
 }
@@ -1280,7 +1290,7 @@ typedef struct {
   unsigned serve_stale_body : 1;       // Body filter: serve cached content
   unsigned mask_valid : 1;             // Whether mask has been classified
   unsigned force_refresh : 1;          // Client sent force-refresh signal
-  unsigned agent_wants_markdown : 1;   // Accept: text/markdown
+  unsigned agent_wants_markdown : 1;   // Accept prefers text/markdown
   unsigned served_agent_markdown : 1;  // served the 0x7C variant
   // Issue #652: this request re-fetched expired origin content (stale
   // verdict full re-fetch, or conditional revalidation answered 200) while
@@ -1327,6 +1337,11 @@ typedef struct {
   // The stored lines include a Vary / an X-Content-Type-Options line.
   unsigned sidecar_carried_vary : 1;
   unsigned sidecar_carried_nosniff : 1;
+  // The session-cookie verdict (cookie_cache_gate.h, THE SESSION RULE),
+  // computed once per request and reused by the handler and the header
+  // filter: `session_cookie` is valid once `session_cookie_known` is set.
+  unsigned session_cookie_known : 1;
+  unsigned session_cookie : 1;
 } ngx_http_pagespeed_ctx_t;
 
 // One snapshotted origin header line (see ctx->origin_headers).
@@ -1817,6 +1832,34 @@ static ngx_str_t ngx_http_pagespeed_get_header(ngx_http_request_t* r,
   return value;
 }
 
+// Whether the request's Accept header lines, all of them in order, select the
+// agent_optimize Markdown copy (AcceptMarkdownPreference: explicit
+// `text/markdown` with a q above 0 and above the q `text/html` resolves to).
+static bool ngx_http_pagespeed_accept_prefers_markdown(ngx_http_request_t* r) {
+  static const ngx_str_t accept_name = ngx_string("Accept");
+  AcceptMarkdownPreference preference;
+  ngx_list_part_t* part = &r->headers_in.headers.part;
+  ngx_table_elt_t* h = static_cast<ngx_table_elt_t*>(part->elts);
+  for (ngx_uint_t i = 0;; i++) {
+    if (i >= part->nelts) {
+      if (part->next == nullptr) {
+        break;
+      }
+      part = part->next;
+      h = static_cast<ngx_table_elt_t*>(part->elts);
+      i = 0;
+    }
+    if (h[i].key.len == accept_name.len &&
+        ngx_strncasecmp(h[i].key.data, accept_name.data, accept_name.len) ==
+            0) {
+      preference.AddLine(std::string_view(
+          h[i].value.data ? reinterpret_cast<const char*>(h[i].value.data) : "",
+          h[i].value.data ? h[i].value.len : 0));
+    }
+  }
+  return preference.PrefersMarkdown();
+}
+
 // Determine ContentType from Content-Type response header
 static ContentType ngx_http_pagespeed_detect_content_type(
     ngx_http_request_t* r) {
@@ -1885,7 +1928,8 @@ static ngx_int_t ngx_http_pagespeed_classify(ngx_http_request_t* r,
   ctx->mask_valid = 1;
   // Does this request ask for the agent_optimize markdown variant?
   // ANDed with the serve-side entitlement (g_shared_config) at the cache read.
-  ctx->agent_wants_markdown = WantsAgentMarkdown(accept_sv) ? 1 : 0;
+  ctx->agent_wants_markdown =
+      ngx_http_pagespeed_accept_prefers_markdown(r) ? 1 : 0;
 
   // Observe-only Web Bot Auth classification.  Default off —
   // one bool check when the operator has not enabled it.  The verdict is a
@@ -2927,6 +2971,55 @@ static bool ngx_http_pagespeed_request_has_cookie(ngx_http_request_t* r) {
   return false;
 }
 
+// Does this request carry a session cookie (cookie_cache_gate.h, THE SESSION
+// RULE)?  Hands every Cookie line's value, and whether a Cookie2 line was
+// sent, to the pure gate, which reads them with the HTML cache policy's
+// session test in one linear pass.  Use the memoizing
+// ngx_http_pagespeed_session_cookie() below instead.
+static bool ngx_http_pagespeed_scan_session_cookie(ngx_http_request_t* r) {
+  std::vector<std::string_view> lines;
+  bool has_cookie2 = false;
+  ngx_list_part_t* part = &r->headers_in.headers.part;
+  auto* h = static_cast<ngx_table_elt_t*>(part->elts);
+  for (ngx_uint_t i = 0;; i++) {
+    if (i >= part->nelts) {
+      if (part->next == nullptr) {
+        break;
+      }
+      part = part->next;
+      h = static_cast<ngx_table_elt_t*>(part->elts);
+      i = 0;
+    }
+    if (h[i].key.len == 6 &&
+        ngx_strncasecmp(h[i].key.data, (u_char*)"Cookie", 6) == 0) {
+      lines.emplace_back(reinterpret_cast<const char*>(h[i].value.data),
+                         h[i].value.len);
+    } else if (h[i].key.len == 7 &&
+               ngx_strncasecmp(h[i].key.data, (u_char*)"Cookie2", 7) == 0) {
+      has_cookie2 = true;
+    }
+  }
+  return pagespeed::RequestCarriesSessionCookie(lines, has_cookie2);
+}
+
+// The session-cookie verdict, computed at most once per request and kept in
+// `ctx` (nullptr: computed without keeping it).  The record and HIT paths
+// call it only for a page-class response or entry.  The miss-path Early
+// Hints check calls it for any cookie-bearing miss before the HTML check, so
+// a static-asset miss with cookies still pays one linear scan.
+static bool ngx_http_pagespeed_session_cookie(ngx_http_request_t* r,
+                                              ngx_http_pagespeed_ctx_t* ctx) {
+  if (ctx != nullptr && ctx->session_cookie_known) {
+    return ctx->session_cookie;
+  }
+  const bool session = ngx_http_pagespeed_scan_session_cookie(r);
+  if (ctx != nullptr) {
+    ctx->session_cookie = session ? 1 : 0;
+    ctx->session_cookie_known = 1;
+  }
+  return session;
+}
+
 // Derive the origin's Cache-Control state from the response's header lines.
 //
 // The derivation itself lives in lib/cache
@@ -3797,14 +3890,15 @@ static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
   // Skip for no-transform: original is cached but must not be optimized.
   // `origin_varies_accept` is never set now (a `Vary: Accept` response is not
   // stored at all); it stays in the condition for the marker's readers.
-  // Skip HTML notifications when disable_html is set in shared config.
+  // Skip HTML notifications when the worker's html_mode is off.
   // Skip for non-2xx responses: error pages (4xx/5xx) should not trigger
   // worker optimization.  Without this, bots hitting non-existent URLs
   // cause a flood of notifications for cached error pages (see Issue 1
   // in docs/staging-fixes-plan.md).
   bool skip_notification =
       ctx->no_transform || ctx->origin_varies_accept ||
-      (ct == ContentType::kHtml && g_shared_config.disable_html) ||
+      (ct == ContentType::kHtml &&
+       !pagespeed::HtmlModeNotifiesHtmlStore(g_shared_config.html_mode)) ||
       r->headers_out.status < 200 || r->headers_out.status >= 300 ||
       ngx_http_pagespeed_withhold_html_notify(ct, host_vouched);
   if (!g_shared_config.socket_path.empty() && !skip_notification) {
@@ -4929,7 +5023,9 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
     // from the stored page, so it is covered by the same refusal.  Same
     // mechanism as the §3.5 gate above: uncacheable keeps the worker
     // un-notified.  The lifetime is read as the record path stores it:
-    // Expires counts only when no Cache-Control line was sent.
+    // Expires counts only when no Cache-Control line was sent.  A request
+    // with a session cookie never records a page, whatever its mark: the
+    // origin rendered it for a signed-in visitor.
     if (ngx_http_pagespeed_request_has_cookie(r)) {
       uint16_t cookie_cc_flags = parsed_cc.cc_flags;
       uint32_t cookie_max_age = parsed_cc.max_age;
@@ -4942,10 +5038,15 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
         }
       }
       const ngx_str_t& ct = r->headers_out.content_type;
+      const std::string_view ct_view(reinterpret_cast<const char*>(ct.data),
+                                     ct.len);
+      const bool session_cookie =
+          pagespeed::CookieShareClassForContentType(ct_view) ==
+              pagespeed::CookieShareClass::kPage &&
+          ngx_http_pagespeed_session_cookie(r, ctx);
       if (!pagespeed::CookieCacheGateAllowsStore(
-              true,
-              std::string_view(reinterpret_cast<const char*>(ct.data), ct.len),
-              cookie_cc_flags, cookie_max_age, parsed_cc.s_maxage)) {
+              true, session_cookie, ct_view, cookie_cc_flags, cookie_max_age,
+              parsed_cc.s_maxage)) {
         ctx->uncacheable = 1;
       }
     }
@@ -5533,10 +5634,14 @@ void RenderCounterDoc(bool exact, std::string* out) {
 // Is the page recorded under `key` (the default-mask entry the record path
 // writes) marked shareable for a cookie-bearing request?  For what the cache
 // derives from that page and stores without Cache-Control of its own: the
-// Markdown copy and the Early Hints set.  No recorded page: false (fail
-// closed).
+// Markdown copy and the Early Hints set.  No recorded page, or a request with
+// a session cookie: false (fail closed).
 static bool ngx_http_pagespeed_recorded_page_shared(
-    PageSpeedCache& cache, const cyclone::CacheKey& key) {
+    PageSpeedCache& cache, const cyclone::CacheKey& key,
+    bool request_has_session_cookie) {
+  if (request_has_session_cookie) {
+    return false;
+  }
   const AlternateId recorded_id =
       MaskToAlternateId(static_cast<uint8_t>(CapabilityMask().Encode() & 0xFF));
   auto recorded = cache.ReadAlternateByKey(key, recorded_id);
@@ -5544,7 +5649,7 @@ static bool ngx_http_pagespeed_recorded_page_shared(
     return false;
   }
   return pagespeed::CookieCacheGateAllowsServe(
-      true, pagespeed::CookieShareClass::kPage,
+      true, false, pagespeed::CookieShareClass::kPage,
       recorded->metadata.origin_cc_flags, recorded->metadata.origin_s_maxage);
 }
 
@@ -5911,6 +6016,7 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
     // pass through, the origin serves its own /llms.txt (or 404).
     if (!pagespeed::CookieCacheGateAllowsServe(
             ngx_http_pagespeed_request_has_cookie(r),
+            /*request_has_session_cookie=*/false,
             pagespeed::CookieShareClass::kPage, /*origin_cc_flags=*/0,
             /*origin_s_maxage=*/0)) {
       return NGX_DECLINED;
@@ -6090,8 +6196,9 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
   }
   // Cookie rule (src/nginx/cookie_cache_gate.h): a stored page is served to
   // a request carrying a Cookie header only when the stored entry is marked
-  // public or has an s-maxage above zero; static assets are served as
-  // before.  Gated here, with the same reach as the §3.5 bypass above: the
+  // public or has an s-maxage above zero, and never to a request carrying a
+  // session cookie (or a Cookie2 line, or a pair that does not parse);
+  // static assets are served as before.  Gated here, with the same reach as the §3.5 bypass above: the
   // conditional revalidation, stale-if-error and coalesced-stale serves only
   // ever use an entry this HIT path stashed.  The Markdown copy stores no
   // Cache-Control of its own; it is rendered from the recorded page, so the
@@ -6105,22 +6212,25 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
         (read_result->metadata.full_mask & 0xFF) ==
         static_cast<uint32_t>(SentinelId::kAgentMarkdown);
     if (selected_markdown) {
-      cookie_cache_bypass =
-          !ngx_http_pagespeed_recorded_page_shared(*cache, cache_key);
+      cookie_cache_bypass = !ngx_http_pagespeed_recorded_page_shared(
+          *cache, cache_key, ngx_http_pagespeed_session_cookie(r, ctx));
     } else {
-      cookie_cache_bypass = !pagespeed::CookieCacheGateAllowsServe(
-          true,
+      const pagespeed::CookieShareClass entry_class =
           pagespeed::StoredEntryCookieClass(
               read_result->metadata.origin_content_type,
-              read_result->metadata.content_type),
-          read_result->metadata.origin_cc_flags,
+              read_result->metadata.content_type);
+      cookie_cache_bypass = !pagespeed::CookieCacheGateAllowsServe(
+          true,
+          entry_class == pagespeed::CookieShareClass::kPage &&
+              ngx_http_pagespeed_session_cookie(r, ctx),
+          entry_class, read_result->metadata.origin_cc_flags,
           read_result->metadata.origin_s_maxage);
     }
     if (cookie_cache_bypass) {
       ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
-                     "pagespeed: request carries a cookie and the stored "
-                     "page is not marked public or s-maxage — bypassing "
-                     "cache for %V",
+                     "pagespeed: request carries a session cookie, or a "
+                     "cookie and the stored page is not marked public or "
+                     "s-maxage — bypassing cache for %V",
                      &r->uri);
     }
   }
@@ -6978,8 +7088,14 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
           ((meta.content_type == ContentType::kHtml ||
             meta.content_type == ContentType::kCss) &&
            (meta.flags & pagespeed::AlternateMetadata::kFlagNeedsRevalidation));
+      // Off never re-notifies for HTML; a markdown-* mode writes no HTML
+      // variant, so it re-notifies only for an agent request (the demand
+      // signal for the Markdown copy).
       bool html_disabled = (meta.content_type == ContentType::kHtml &&
-                            g_shared_config.disable_html);
+                            !pagespeed::HtmlModeRenotifiesHtmlHit(
+                                g_shared_config.html_mode,
+                                ctx->agent_wants_markdown &&
+                                    g_shared_config.agent_optimize_entitled));
       // The kAgentMarkdown variant is worker-written, terminal, and
       // intentionally never matches the client mask (0x7C carries sentinel
       // viewport bits), so it would otherwise spuriously fire a fallback re-
@@ -7119,7 +7235,8 @@ cache_miss:
   if (pagespeed::AuthzCacheGateAllows(request_has_authorization,
                                       /*no stored CC signal*/ 0) &&
       (!request_has_cookie ||
-       ngx_http_pagespeed_recorded_page_shared(*cache, cache_key))) {
+       ngx_http_pagespeed_recorded_page_shared(
+           *cache, cache_key, ngx_http_pagespeed_session_cookie(r, ctx)))) {
     // Key on the content type, not only the extension: a clean URL such as
     // "/about" has no extension, but its stored hint set (written for HTML
     // only) is still wanted when the client asks for HTML.

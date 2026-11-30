@@ -168,3 +168,50 @@ PAGESPEED_1.12 {
     ps_cache_read_alternate_site;
     ps_cache_write_original_site;
 } PAGESPEED_1.11;
+
+PAGESPEED_1.13 {
+  global:
+    /* site-scoped HTML store: sidecar, removal, purge epoch */
+    ps_cache_write_headers_sidecar_site;
+    ps_headers_sidecar_read;
+    ps_header_block_count;
+    ps_header_block_get;
+    ps_header_block_pairing_hash;
+    ps_header_block_pairing;
+    ps_header_block_free;
+    ps_cache_remove_site;
+    ps_cache_write_site_purge_epoch;
+    ps_cache_read_site_purge_epoch;
+} PAGESPEED_1.12;
+
+PAGESPEED_1.14 {
+  global:
+    ps_html_serve_classify;
+    ps_html_serve_reason_name;
+    ps_html_store_write_params;
+    ps_html_stored_facts_from_reads;
+    ps_html_markdown_etag;
+    ps_if_none_match_matches_weak;
+    ps_read_shared_config_html_mode;
+} PAGESPEED_1.13;
+
+PAGESPEED_1.15 {
+  global:
+    /* serving cached HTML: request policy, policy stamp, header block stamp */
+    ps_header_block_policy_stamp;
+    ps_html_stored_facts_from_reads_ex;
+    ps_html_request_guard;
+    ps_html_classify_cookies;
+    ps_html_ignore_cookie_guard;
+    ps_html_policy_stamp;
+    ps_html_unsafe_method_invalidates;
+} PAGESPEED_1.14;
+
+PAGESPEED_1.16 {
+  global:
+    /* compressed Markdown copies: coding choice, coded facts, coded tag */
+    ps_markdown_select_encoding;
+    ps_html_stored_facts_from_reads_coded;
+    ps_html_markdown_etag_coded;
+    ps_read_shared_config_markdown_codings;
+} PAGESPEED_1.15;

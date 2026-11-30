@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "lib/cache/headers_sidecar.h"
+#include "lib/cache/markdown_coding.h"
 
 namespace pagespeed {
 
@@ -82,14 +83,25 @@ namespace pagespeed {
 //   7. Cache-Control (RFC 9111 §5.2.2).  `private` in either form (bare, or
 //      qualified as `private="Set-Cookie"`, §5.2.2.7) is refused: the
 //      qualified form restricts only the named fields, but the cheap error is
-//      the one this leans toward.  `no-store` (§5.2.2.5) is refused.
-//   8. Cookie request.  A request that carried a Cookie header is stored only
-//      when the response is explicitly shareable: `public` (§5.2.2.9) or
-//      an `s-maxage` above zero (§5.2.2.10, which also makes the response
-//      shareable; `s-maxage=0` or a malformed value asserts nothing).  A
-//      page that varies on the cookie it was fetched with could otherwise be
-//      served to clients holding a different cookie.  See THE COOKIE RULE
-//      below.
+//      the one this leans toward.  `no-store` (§5.2.2.5) is refused.  The
+//      targeted cache controls `Surrogate-Control` and `CDN-Cache-Control`
+//      (RFC 9213) refuse the same way when any line of theirs carries
+//      `private` or `no-store` (a member's value or parameters do not
+//      matter); the detail is the line's name in lowercase.  No other value
+//      of theirs is read, so none extends or shortens the lifetime; they are
+//      not carried by the sidecar, so rule 10 still refuses a response that
+//      sends one.
+//   8. Cookie request.  `has_cookie` means the request carried a cookie the
+//      caller could not ignore (the caller sorts the Cookie lines with
+//      ClassifyHtmlCookies and sets it only for a blocking one).  Such a
+//      request is never stored unless the operator chose the explicit-public
+//      policy (`explicit_public`), and then only when the response is
+//      explicitly shareable: `public` (§5.2.2.9) or an `s-maxage` above zero
+//      (§5.2.2.10, which also makes the response shareable; `s-maxage=0` or
+//      a malformed value asserts nothing).  A page that varies on the cookie
+//      it was fetched with could otherwise be served to clients holding a
+//      different cookie.  A request with no credential and no blocking cookie
+//      is reported as `request_anonymous`, which the stored entry records.
 //   9. Vary (RFC 9110 §12.5.5).  Every Vary line is joined with `, ` and
 //      split into lowercase tokens (RFC 9110 §5.3, §5.6.1).  The set must be
 //      a subset of {accept-encoding}.  Any other token, including `*` and
@@ -144,17 +156,40 @@ namespace pagespeed {
 //      `enforce` false: report-only stores nothing, so it has no would-serve
 //      answer to give.  `kServeVariants` and `kServeCachedHtml` report with
 //      `enforce` true.
+//   1a. Request shape.  Only GET and HEAD are answered from the cache
+//      (kMethod; RFC 9111 section 4: a cache answers a request whose method
+//      it stored the response for, and HEAD from a stored GET, RFC 9110
+//      section 9.3.2).  A request with Range or If-Range (kRange: the cache
+//      holds no partial content and assembles none) or with Origin (kCors:
+//      a cross-origin request expects CORS response headers the stored entry
+//      was never asked for) falls through.
 //   2. Absent entry.  Nothing stored, nothing to serve.
+//   2a. Skew.  An entry stored more than kHtmlServeSkewSeconds after the
+//      request's time is not served (kSkew).  Its age cannot be computed, and
+//      counting it as age 0 would make a clock step look like freshness.
 //   3. Credentials.  A request with Authorization or an authenticated user is
 //      never answered from the cache (RFC 9111 §3.5).
-//   4. Cookie request.  A request with a Cookie header is answered only from
-//      an entry that was explicitly shareable.
+//   4. Cookie request.  A request with a blocking cookie is answered only
+//      under the explicit-public policy, and then only from an entry that was
+//      explicitly shareable.
 //   5. Client no-cache (RFC 9111 §5.2.1.4).  `Cache-Control: no-cache` on the
 //      request, or `Pragma: no-cache` when the request carries no
 //      Cache-Control at all (§5.4), bypasses the cache.
 //   6. Purged.  An entry the caller's purge state covers is not served.
 //   7. Header replay.  An entry whose headers cannot be reproduced, or whose
 //      stored header block could not be read, is not served.
+//   7a. The entry's own record, for both bodies.  An entry this policy did
+//      not record (`store_v2` clear) is `legacy_entry`; one recorded under
+//      another credentialed policy (`entry_policy_stamp` differs from the
+//      request's `policy_stamp`; zero on both sides is equal) is
+//      `policy_mismatch`; one recorded from a request that was not anonymous
+//      is `credentialed`, unless the explicit-public policy is in force and
+//      the entry was explicitly shareable.  Each is a fall-through, so the
+//      next clean miss records the page again.
+//   7b. Serve scope (the HTML path of kServeCachedHtml only).  Scope `all`
+//      admits every request; scope `agents` admits a known agent class (1 to
+//      3) and, on the HTML fallback, a request whose Accept prefers
+//      Markdown.  Anything else is `scope`.
 //   8. Freshness (RFC 9111 §4.2, §4.2.3).  The current age is the age at
 //      store plus the time since it was stored.  The caller supplies an
 //      initial age already corrected for the origin's Age and the apparent
@@ -172,18 +207,36 @@ namespace pagespeed {
 //      `kServeCachedHtml`;
 //      `kServeVariants` has no validation step, so there the flag is not
 //      consulted and the entry is as fresh as its stored lifetime says.
+//      `fresh_only` removes the validation step: a not-fresh entry falls
+//      through instead of kValidate, and the 304 flag is not consulted; its
+//      reason is kNeedsValidation only for an entry stored with
+//      `needs_validation`, and kStale otherwise (a lifetime of 0 included).  On the HTML path the operator's cap
+//      (`html_max_lifetime_s`, 0 = none) then applies: an entry whose age has
+//      reached the cap falls through as `capped`.  The cap only ever shortens
+//      the origin's lifetime; the Markdown path never reads it.
 //   9. Markdown.  A request for the Markdown copy is served it only while the
 //      HTML parent is fresh, the copy exists, its recorded parent hash still
 //      matches the live content, and the copy is within its own lifetime
 //      (age below the smaller of the parent's lifetime and the copy's
 //      render lifetime; for a parent the origin confirmed this request, only
-//      the render lifetime bounds it).  A Markdown request on a parent that
+//      the render lifetime bounds it).  The bound is the PARENT's age: the
+//      copy is not separately limited by its own age, because the binding
+//      hash already covers a content change.  A parent stored with
+//      `no-transform` (RFC 9111 section 5.2.2.6), or asked for by a request
+//      carrying `no-transform` (section 5.2.1.6), never has its copy served
+//      (kNoTransform), and a parent whose copy the deriver withheld for this
+//      content (`withheld`) falls through with kWithheld; both are checked
+//      before the copy itself.  A Markdown request on a parent that
 //      is not fresh is its own outcome, `kParentStale` (validated first in
 //      `kServeCachedHtml`, a fall-through in `kServeVariants`), not the HTML
 //      request's stale or needs-validation reason, so the Markdown path is
 //      countable on its own.  A Markdown fall-through never degrades to
-//      serving HTML here: the caller serves the origin path.
-//  10. HTML.  In `kServeCachedHtml` a fresh entry is served.  In
+//      serving HTML here: the caller serves the origin path, or asks again
+//      with `html_fallback` set, which takes the HTML path (rules 7b, 8 and
+//      10) for the same request and repeats every refusal the two share.
+//  10. HTML.  In `kServeCachedHtml` a fresh entry is served, unless the
+//      request carried `Cache-Control: no-transform` (`no_transform`) or a
+//      conditional (`conditional`: the origin answers it).  In
 //      `kServeVariants` the HTML still comes from the origin.
 
 enum class HtmlCacheMode : uint8_t {
@@ -227,17 +280,25 @@ enum class HtmlStoreReason : uint8_t {
   kPersonalisationSignal,
   kNoTransform,
   kMode,
+  // Appended (C API 1.15).  The numeric values are ABI: append only.  Both
+  // come from HtmlRequestGuard, which a caller runs before the classifier.
+  kRequestHeader,
+  kPath,
 };
 
-inline constexpr uint8_t kHtmlStoreReasonCount = 21;
+inline constexpr uint8_t kHtmlStoreReasonCount = 23;
 
 struct HtmlStoreRequest {
   std::string_view method;          // "GET"; the caller normalises case
   std::string_view url_path;        // path as the cache key would see it
   bool has_authorization = false;   // Authorization or Proxy-Authorization
   bool authenticated_user = false;  // the server authenticated the request
-  bool has_cookie = false;          // Cookie or Cookie2 present
+  // A blocking cookie (ClassifyHtmlCookies), not merely a Cookie header.
+  bool has_cookie = false;
   bool request_no_store = false;  // the request carried Cache-Control: no-store
+  // The operator's credentialed policy is explicit-public: a request with a
+  // blocking cookie may be stored when the response is explicitly shareable.
+  bool explicit_public = false;
 };
 
 struct HtmlStoreResponse {
@@ -274,7 +335,10 @@ struct HtmlStoreVerdict {
   bool needs_validation = false;  // lifetime 0, or no-cache in either form
   bool has_validators = false;    // a non-empty ETag or Last-Modified present
   bool explicit_shared = false;   // public, or an s-maxage above zero
-  uint16_t cc_flags = 0;          // the accumulated kCCOrigin* bits
+  // No credential and no blocking cookie on the request: the entry stored
+  // from this response is recorded as anonymous.
+  bool request_anonymous = false;
+  uint16_t cc_flags = 0;                 // the accumulated kCCOrigin* bits
   std::vector<std::string> vary_tokens;  // lowercased, from the Vary lines
   // True once the header set reached the sidecar gate (rule 9); before that
   // `sidecar` holds its default and means nothing.
@@ -344,13 +408,50 @@ enum class HtmlServeReason : uint8_t {
   kAbsent,
   kBindingStale,
   kParentStale,
+  // Appended (C API 1.14).  The numeric values are ABI: append only.
+  kMethod,
+  kRange,
+  kCors,
+  kNoTransform,
+  kWithheld,
+  kSkew,
+  // Appended (C API 1.15).
+  kScope,
+  kCapped,
+  kConditional,
+  kCredentialed,
+  kLegacyEntry,
+  kPolicyMismatch,
+  kRequestHeader,
+  kPath,
+  // Appended (C API 1.16).
+  kNoAcceptableEncoding,
 };
 
-inline constexpr uint8_t kHtmlServeReasonCount = 13;
+inline constexpr uint8_t kHtmlServeReasonCount = 28;
+
+// Who the HTML path of kServeCachedHtml answers (rule 7b).
+enum class HtmlServeScope : uint8_t {
+  kAgents = 0,  // known agent classes, and a Markdown preference on fallback
+  kAll = 1,     // every request
+};
+
+// The highest known agent class; 0 is unknown and anything above this reads
+// as 0.
+inline constexpr uint8_t kHtmlMaxAgentClass = 3;
+
+// How far in the future an entry's stored_at may lie before serve rule 2a
+// refuses it.  Covers clock disagreement between the processes that write and
+// read one volume.
+inline constexpr uint32_t kHtmlServeSkewSeconds = 5;
 
 struct HtmlServeRequest {
   HtmlCacheMode mode = HtmlCacheMode::kOff;
   bool wants_markdown = false;  // Accept resolved to text/markdown by caller
+  // Rule 1a.  `method_cacheable` is true for GET and HEAD.
+  bool method_cacheable = true;
+  bool has_range = false;  // Range or If-Range present
+  bool has_origin = false;
   bool has_authorization = false;
   bool authenticated_user = false;
   bool has_cookie = false;
@@ -359,7 +460,33 @@ struct HtmlServeRequest {
   bool pragma_no_cache = false;  // counts only when has_cache_control is false
   int64_t max_age = -1;          // request max-age, -1 when absent
   int64_t min_fresh = -1;        // request min-fresh, -1 when absent
+  // The request's Cache-Control carried no-transform (RFC 9111 section
+  // 5.2.1.6): the Markdown copy is a transformation, so it is not served.
+  bool request_no_transform = false;
   uint32_t now_seconds = 0;
+  // Rule 7b.  `agent_class` above kHtmlMaxAgentClass reads as 0.
+  HtmlServeScope scope = HtmlServeScope::kAgents;
+  uint8_t agent_class = 0;
+  // Rule 8: the HTML path's cap on the entry's age, 0 = no cap.
+  uint32_t html_max_lifetime_s = 0;
+  // Rule 8: no validation step; kValidate becomes a fall-through.
+  bool fresh_only = false;
+  // Rule 9: ask for HTML after a Markdown fall-through (kServeCachedHtml).
+  bool html_fallback = false;
+  // Rule 10: the request arrived with If-None-Match, If-Modified-Since,
+  // If-Match or If-Unmodified-Since.
+  bool conditional = false;
+  // Rules 4 and 7a: the operator's credentialed policy is explicit-public.
+  bool explicit_public = false;
+  // Rule 7a: the stamp of the policy in force, 0 = none.
+  uint64_t policy_stamp = 0;
+  // Rule 9a: the coding of the Markdown copy the request asks for, the first
+  // of its preference order (SelectMarkdownCoding).
+  MarkdownCoding markdown_coding = MarkdownCoding::kIdentity;
+  // Rule 9a: the plain copy is acceptable when the coded one is not bound.
+  bool identity_ok = false;
+  // Rule 9a: the request accepts no coding a copy exists in.
+  bool no_acceptable_coding = false;
 };
 
 struct StoredHtmlFacts {
@@ -382,7 +509,30 @@ struct StoredHtmlFacts {
   bool variant_present = false;   // a Markdown copy exists
   bool binding_live = false;      // the copy's parent hash equals live content
   uint32_t render_ttl_s = 86400;  // the copy's own lifetime bound
+  // The parent was stored with Cache-Control: no-transform (rule 9).
+  bool no_transform = false;
+  // The deriver refused to build a copy for this parent's content (rule 9).
+  bool withheld = false;
+  // Rule 7a.  Both default to false: an entry is only what it can prove.
+  bool store_v2 = false;            // recorded under this policy
+  bool anonymous_recorded = false;  // recorded from an anonymous request
+  uint64_t entry_policy_stamp = 0;  // the policy stamp it was recorded under
+  // Rule 9a: the gzip or brotli copy is present and bound to this page and
+  // to the plain copy it was compressed from.
+  bool gzip_copy_bound = false;
+  bool brotli_copy_bound = false;
 };
+
+// Fold a request's Cache-Control value (every line joined with ", ") into
+// `request`: `no-cache` sets cache_control_no_cache, `no-transform` sets
+// request_no_transform, `max-age` and `min-fresh` set their fields, and
+// has_cache_control is set.  Directive names
+// are matched case-insensitively (RFC 9111 section 5.2).  A `max-age` or
+// `min-fresh` whose argument is not delta-seconds counts as max-age=0 (only
+// an entry of age 0 still answers) rather than guessing; a value too large for the field
+// saturates (RFC 9111 section 1.2.2).  Other directives are ignored.
+void ApplyHtmlRequestCacheControl(std::string_view cache_control,
+                                  HtmlServeRequest* request);
 
 struct HtmlServeVerdict {
   HtmlServeAction action = HtmlServeAction::kFallThrough;
@@ -391,6 +541,8 @@ struct HtmlServeVerdict {
   bool enforce = false;
   // RFC 9111 §4.2.3: age_at_store + max(0, now - stored_at), saturated.
   uint32_t age_s = 0;
+  // With kServeMarkdown, the coding of the copy the caller sends.
+  MarkdownCoding markdown_coding = MarkdownCoding::kIdentity;
   [[nodiscard]] std::string reason_code() const;
 };
 

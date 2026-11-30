@@ -16,10 +16,19 @@
 #include "test/src/worker/worker_test_fixture.h"
 // clang-format on
 
+#include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <ctime>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -27,13 +36,21 @@
 #include "lib/base/message_handler.h"
 #include "lib/cache/cache.h"
 #include "lib/cache/freshness.h"
+#include "lib/cache/html_withheld_marker.h"
+#include "lib/cache/markdown_coding.h"
 #include "lib/classify/alternate_id.h"
 #include "lib/classify/alternate_metadata.h"
 #include "lib/classify/capability_mask.h"
+#include "lib/net/upstream_pin.h"
+#include "sha256.hpp"
+#include "src/browser/analysis_queue.h"
+#include "src/browser/page_analysis.h"
 #include "src/proto/worker_ipc.h"
 #include "src/worker/browser_analysis_manager.h"
 #include "src/worker/browser_analysis_manager_internal.h"
 #include "src/worker/html_scanner.h"
+#include "src/worker/subresource_gate.h"
+#include "src/worker/text_compressor.h"
 #include "src/worker/worker.h"
 #include "test/test_util/worker_quiescence.h"
 
@@ -156,6 +173,141 @@ TEST_F(WorkerTest, ContentHashIdempotency_OptimizedIdentityDoesNotSelfPurge) {
       cache_url, "", "https",
       MaskToAlternateId(static_cast<uint8_t>(opt_mask.Encode() & 0xFF))))
       << "Variant set must survive a no-change reprocess";
+}
+
+// A markdown-* html_mode writes no optimized HTML variant for the front
+// sender, while the page is still read and the content hash the Markdown copy
+// binds to is still written.  `mode` full is the positive control: the same
+// page and config do write the variant.
+class HtmlModeVariantTest : public WorkerTest {
+ protected:
+  static constexpr const char* kCacheUrl = "/mode.html";
+
+  static CacheNotification PageNotification() {
+    CacheNotification notification;
+    notification.url = "http://example.com/mode.html";
+    notification.scheme = "https";
+    notification.content_type = ContentType::kHtml;
+    notification.capability_mask = CapabilityMask().Encode();
+    return notification;
+  }
+
+  WorkerConfig ModeConfig(HtmlMode mode) {
+    WorkerConfig config = MakeAgentOptimizeConfig(socket_path_, cache_path_);
+    config.unsafe_force_async_css = true;
+    config.html_mode = mode;
+    return config;
+  }
+
+  void Run(HtmlMode mode, bool expect_variant) {
+    NullMessageHandler handler;
+    Worker worker(ModeConfig(mode), &handler);
+    ASSERT_TRUE(worker.Initialize());
+    CacheOriginal(worker.cache(), kCacheUrl, kAgentHtml);
+    std::thread worker_thread([&worker]() { worker.Run(); });
+    WorkerStopper stopper(worker, worker_thread);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+    SendNotification(PageNotification());
+    ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(
+        worker, 1, kWorkerStallBudget));
+
+    EXPECT_FALSE(
+        ReadSentinel(worker.cache(), kCacheUrl, SentinelId::kContentHash)
+            .empty())
+        << HtmlModeName(mode) << ": the page was not read";
+    // The analysis that renders the agent copy was still queued.
+    EXPECT_TRUE(worker.TestBrowserManager()->TestDequeue().has_value())
+        << HtmlModeName(mode) << ": no analysis was queued";
+    // The identity slot holds the raw origin until the worker replaces it
+    // with its own output, so "a variant" is an entry the worker wrote.
+    auto slot =
+        ReadVariantWithMeta(worker.cache(), kCacheUrl, CapabilityMask());
+    ASSERT_TRUE(slot.has_value()) << HtmlModeName(mode);
+    const bool has_variant =
+        (slot->metadata.flags & AlternateMetadata::kFlagWorkerProcessed) != 0;
+    EXPECT_EQ(has_variant, expect_variant) << HtmlModeName(mode);
+    EXPECT_EQ(worker.stats().html_processed.load(), expect_variant ? 1u : 0u)
+        << HtmlModeName(mode);
+    EXPECT_EQ(worker.stats().variants_written.load() > 0, expect_variant)
+        << HtmlModeName(mode);
+    if (!expect_variant) {
+      // The raw entry carries its source-binding stamp (the derived ETag for
+      // a validator-less origin), with its bytes unchanged.
+      static constexpr std::array<std::byte, 32> kZeroHash{};
+      EXPECT_NE(slot->metadata.origin_html_hash, kZeroHash)
+          << HtmlModeName(mode) << ": raw entry not stamped";
+      EXPECT_EQ(slot->content, kAgentHtml) << HtmlModeName(mode);
+    }
+  }
+};
+
+// A markdown-* html_mode writes no optimized HTML variant for the front
+// sender, while the page is still read, its content hash written, its raw
+// entry stamped and its analysis queued.  Full is the positive control: the
+// same page and config do write the variant.
+TEST_F(HtmlModeVariantTest, FullWritesTheHtmlVariant) {
+  Run(HtmlMode::kFull, /*expect_variant=*/true);
+}
+
+TEST_F(HtmlModeVariantTest, MarkdownStaticWritesNoHtmlVariant) {
+  Run(HtmlMode::kMarkdownStatic, /*expect_variant=*/false);
+}
+
+TEST_F(HtmlModeVariantTest, MarkdownRenderedWritesNoHtmlVariant) {
+  Run(HtmlMode::kMarkdownRendered, /*expect_variant=*/false);
+}
+
+// In a markdown-* mode no variant marks the page processed, so a repeat for
+// an unchanged page is skipped by its origin hash; a changed origin is not.
+TEST_F(HtmlModeVariantTest, MarkdownRepeatSkippedUntilTheOriginChanges) {
+  NullMessageHandler handler;
+  Worker worker(ModeConfig(HtmlMode::kMarkdownStatic), &handler);
+  ASSERT_TRUE(worker.Initialize());
+  CacheOriginal(worker.cache(), kCacheUrl, kAgentHtml);
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  SendNotification(PageNotification());
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 1,
+                                                           kWorkerStallBudget));
+  ASSERT_TRUE(worker.TestBrowserManager()->TestDequeue().has_value());
+  const std::string first_hash =
+      ReadSentinel(worker.cache(), kCacheUrl, SentinelId::kContentHash);
+  ASSERT_EQ(first_hash.size(), 32u);
+
+  // Same bytes, repeated: skipped before the scan and the analysis lookup.
+  const uint64_t skipped_before =
+      worker.stats().notifications_skipped_dedup.load();
+  for (int i = 0; i < 3; ++i) {
+    SendNotification(PageNotification());
+    ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(
+        worker, 2 + i, kWorkerStallBudget));
+  }
+  EXPECT_EQ(worker.stats().notifications_skipped_dedup.load(),
+            skipped_before + 3);
+  EXPECT_FALSE(worker.TestBrowserManager()->TestDequeue().has_value())
+      << "an unchanged page was queued again";
+
+  // A changed origin is processed: the content hash moves to the new bytes
+  // and the page is queued again.
+  const std::string changed =
+      "<html><head><style>body { margin: 1px; }</style></head>"
+      "<body><h1>Changed</h1></body></html>";
+  CacheOriginal(worker.cache(), kCacheUrl, changed);
+  SendNotification(PageNotification());
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 5,
+                                                           kWorkerStallBudget));
+  EXPECT_EQ(worker.stats().notifications_skipped_dedup.load(),
+            skipped_before + 3)
+      << "a changed origin was skipped";
+  const std::string second_hash =
+      ReadSentinel(worker.cache(), kCacheUrl, SentinelId::kContentHash);
+  EXPECT_EQ(second_hash.size(), 32u);
+  EXPECT_NE(second_hash, first_hash);
+  EXPECT_TRUE(worker.TestBrowserManager()->TestDequeue().has_value())
+      << "the changed page was not queued";
 }
 
 TEST_F(WorkerTest, ContentHashIdempotency_RealOriginChangeStillPurges) {
@@ -921,6 +1073,1257 @@ TEST_F(WorkerTest, UnvouchedLlmsTxtRequestStartsNoBuild) {
     reached |= w.find("llms.txt: empty hostname") != std::string::npos;
   }
   EXPECT_TRUE(reached) << "the vouched request reaches the build";
+}
+
+// The agent render uses the page only when the gate admits the page's own
+// URL for a shared copy: an answer that sets a cookie, is private/no-store or
+// varies on a request field is refused; an unconfirmed (memo-only) answer is
+// not admitted either.
+TEST(AgentPageAdmittedTest, AsksTheSharedCopyQuestionAboutThePage) {
+  std::map<std::string, int> status;
+  std::vector<std::string> asked;
+  SubresourceGate gate(
+      [](const std::string&, const std::string&) -> std::optional<int> {
+        ADD_FAILURE() << "the ordinary HEAD must not answer for the page";
+        return 200;
+      },
+      [] { return std::int64_t{0}; });
+  gate.SetSharedCopyHead(
+      [&status, &asked](
+          const std::string&, const std::string& url,
+          const std::vector<PinnedUpstream>&) -> std::optional<int> {
+        asked.push_back(url);
+        auto it = status.find(url);
+        return it == status.end() ? std::optional<int>() : it->second;
+      });
+  status["https://example.com/open.html"] = 200;
+  status["https://example.com/held.html"] = kRefusedStatus;
+  AnalysisQueue::Item item;
+  item.hostname = "example.com";
+  item.scheme = "https";
+  item.host_vouched = true;
+  const std::vector<PinnedUpstream> none;
+
+  item.url = "/open.html";
+  EXPECT_FALSE(browser_internal::AgentPageAdmitted(&gate, item, false, none))
+      << "memo only and never asked: not admitted";
+  EXPECT_TRUE(browser_internal::AgentPageAdmitted(&gate, item, true, none));
+  EXPECT_TRUE(browser_internal::AgentPageAdmitted(&gate, item, false, none))
+      << "the warmed answer serves the render and the write";
+
+  item.url = "/held.html";
+  EXPECT_FALSE(browser_internal::AgentPageAdmitted(&gate, item, true, none));
+  EXPECT_FALSE(browser_internal::AgentPageAdmitted(&gate, item, false, none));
+
+  status["https://example.com/other.html"] = 200;
+  item.url = "/other.html";  // never asked: an unvouched item is not asked
+  item.host_vouched = false;
+  EXPECT_FALSE(browser_internal::AgentPageAdmitted(&gate, item, true, none));
+  EXPECT_FALSE(browser_internal::AgentPageAdmitted(nullptr, item, true, none));
+  EXPECT_EQ(asked.size(), 2u);
+}
+
+// =============================================================================
+// Pages stored by the module's HTML store: the Markdown copy is derived from
+// the stored bytes, without a browser and without a request leaving the worker.
+// =============================================================================
+
+// A page with enough text to clear the fidelity floor.
+constexpr char kModuleRichPage[] =
+    "<html><head><title>Module page</title></head><body><main>"
+    "<h1>Stored by the module</h1>"
+    "<p>This paragraph is long enough that the Markdown copy derived from it "
+    "clears the fidelity floor with room to spare. It talks about caching, "
+    "about agents that ask for text instead of markup, and about the worker "
+    "that turns one into the other without opening a browser.</p>"
+    "<p>A second paragraph adds more words, so that no reasonable floor could "
+    "call this page a shell: it has a heading, two paragraphs and a list.</p>"
+    "<ul><li>first item</li><li>second item</li></ul>"
+    "</main></body></html>";
+
+// A script-rendered shell: nothing to read without running it.
+constexpr char kModuleShellPage[] =
+    "<html><head><title>App</title></head><body><div id=\"app\"></div>"
+    "<script src=\"/app.js\"></script></body></html>";
+
+std::array<std::byte, 32> Sha256Of(std::string_view s) {
+  return cyclone::crypto::SHA256::hash(std::span<const std::byte>(
+      reinterpret_cast<const std::byte*>(s.data()), s.size()));
+}
+
+// What the module's HTML store writes for a test page.
+struct ModuleStoredPage {
+  std::string content_type = "text/html; charset=utf-8";
+  ContentType type = ContentType::kHtml;
+  uint8_t flags = AlternateMetadata::kFlagHeadersClassified;
+  uint16_t cc_flags = 0;
+  std::optional<std::array<std::byte, 32>> stamp;  // default: SHA-256(body)
+};
+
+struct ModuleStoredEntry {
+  std::string content;
+  AlternateMetadata metadata;
+};
+
+class ModuleHtmlTest : public WorkerTest {
+ protected:
+  static constexpr const char* kPath = "/page.html";
+  static constexpr const char* kHost = "example.com";
+  const std::string site_ = std::string(kSiteIdChars, 'c');
+
+  using StoredPage = ModuleStoredPage;
+  using Entry = ModuleStoredEntry;
+
+  void TearDown() override {
+    stopper_.reset();
+    worker_.reset();
+    WorkerTest::TearDown();
+  }
+
+  WorkerConfig Config(HtmlMode mode = HtmlMode::kMarkdownStatic) {
+    WorkerConfig config = MakeAgentOptimizeConfig(socket_path_, cache_path_);
+    config.html_mode = mode;
+    return config;
+  }
+
+  // `before_run` runs after Initialize and before the event loop starts.
+  void Start(const WorkerConfig& config,
+             const std::function<void(Worker&)>& before_run = nullptr) {
+    worker_ = std::make_unique<Worker>(config, &handler_);
+    ASSERT_TRUE(worker_->Initialize());
+    if (before_run) before_run(*worker_);
+    thread_ = std::thread([this]() { worker_->Run(); });
+    stopper_ = std::make_unique<WorkerStopper>(*worker_, thread_);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  }
+
+  PageSpeedCache* cache() { return worker_->cache(); }
+  const WorkerStats& stats() { return worker_->stats(); }
+
+  // What the module's HTML store writes: the page at the durable-original id,
+  // in its site, classified, stamped with its content hash.
+  void Store(std::string_view body, const StoredPage& page = {}) {
+    AlternateMetadata meta;
+    meta.full_mask = static_cast<uint32_t>(SentinelId::kOriginalContent);
+    meta.content_type = page.type;
+    meta.origin_content_type = page.content_type;
+    meta.flags = page.flags;
+    meta.origin_cc_flags = static_cast<uint16_t>(
+        page.cc_flags | AlternateMetadata::kCCOriginHeaderPresent |
+        AlternateMetadata::kCCOriginPublic);
+    meta.origin_max_age = 3600;
+    meta.cache_inserted_at = static_cast<uint32_t>(std::time(nullptr));
+    meta.origin_html_hash = page.stamp.value_or(Sha256Of(body));
+    auto wh = cache()->WriteOriginalAlternate(kPath, kHost, "https",
+                                              body.size(), meta, site_);
+    ASSERT_TRUE(wh.has_value());
+    ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(body))).has_value());
+    ASSERT_TRUE(wh->close_sync().has_value());
+  }
+
+  [[nodiscard]] CacheNotification Frame(bool agent_request) const {
+    CacheNotification n;
+    n.url = std::string("http://example.com") + kPath;
+    n.hostname = kHost;
+    n.scheme = "https";
+    n.content_type = ContentType::kHtml;
+    n.capability_mask = CapabilityMask().Encode();
+    n.site = site_;
+    n.from_module = true;
+    n.host_vouched = true;
+    n.html_stored = true;
+    n.agent_request = agent_request;
+    return n;
+  }
+
+  // Sends and waits for every frame sent so far to retire.
+  void Send(const CacheNotification& n) {
+    SendNotification(n);
+    ++sent_;
+    ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(
+        *worker_, sent_, kWorkerStallBudget));
+  }
+
+  std::optional<Entry> Read(SentinelId id) {
+    const auto alt = static_cast<AlternateId>(id);
+    cache()->EvictAlternateFromRamCache(kPath, kHost, "https", alt, site_);
+    auto r = cache()->ReadAlternate(kPath, kHost, "https", alt, site_);
+    if (!r.has_value()) return std::nullopt;
+    auto c = r->content();
+    return Entry{std::string(reinterpret_cast<const char*>(c.data()), c.size()),
+                 r->metadata};
+  }
+
+  std::optional<HtmlWithheldMarker> Marker() {
+    auto e = Read(SentinelId::kAgentMarkdownWithheld);
+    if (!e.has_value()) return std::nullopt;
+    return DecodeHtmlWithheldMarker(std::span<const uint8_t>(
+        reinterpret_cast<const uint8_t*>(e->content.data()),
+        e->content.size()));
+  }
+
+  void WriteMarker(const HtmlWithheldMarker& marker) {
+    const std::string payload = EncodeHtmlWithheldMarker(marker);
+    auto wh = cache()->WriteSentinel(kPath, kHost, "https",
+                                     SentinelId::kAgentMarkdownWithheld,
+                                     payload.size(), site_);
+    ASSERT_TRUE(wh.has_value());
+    ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(payload))).has_value());
+    ASSERT_TRUE(wh->close_sync().has_value());
+  }
+
+  // The copy is present, bound to `body`, stamped with its own content hash
+  // and actually Markdown of the page.
+  void ExpectCopyOf(std::string_view body) {
+    auto copy = Read(SentinelId::kAgentMarkdown);
+    ASSERT_TRUE(copy.has_value()) << "no Markdown copy was written";
+    EXPECT_EQ(copy->metadata.origin_html_hash, Sha256Of(body));
+    EXPECT_EQ(copy->metadata.render_source_hash, Sha256Of(copy->content))
+        << "the copy's content hash, which its entity tag is made from";
+    EXPECT_NE(copy->content.find("Stored by the module"), std::string::npos);
+    EXPECT_FALSE(MarkdownBelowFidelityFloor(copy->content));
+  }
+
+  // A permanent refusal: no copy, and a marker for this content, the current
+  // deriver and `reason`, which the library's serve-side test applies.
+  void ExpectWithheld(std::string_view stamp_of, HtmlWithheldReason reason) {
+    EXPECT_FALSE(Read(SentinelId::kAgentMarkdown).has_value());
+    auto marker = Marker();
+    ASSERT_TRUE(marker.has_value()) << "no withheld marker";
+    EXPECT_EQ(marker->reason, reason);
+    EXPECT_EQ(marker->deriver_version, kHtmlMarkdownDeriverVersion);
+    const auto h = Sha256Of(stamp_of);
+    EXPECT_EQ(std::memcmp(marker->parent_hash.data(), h.data(), h.size()), 0);
+    auto raw = Read(SentinelId::kAgentMarkdownWithheld);
+    ASSERT_TRUE(raw.has_value());
+    EXPECT_TRUE(HtmlWithheldMarkerApplies(
+        std::span<const uint8_t>(
+            reinterpret_cast<const uint8_t*>(raw->content.data()),
+            raw->content.size()),
+        std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(h.data()),
+                                 h.size())))
+        << "the serve side would not read this marker as withheld";
+  }
+
+  NullMessageHandler handler_;
+  std::unique_ptr<Worker> worker_;
+  std::thread thread_;
+  std::unique_ptr<WorkerStopper> stopper_;
+  uint64_t sent_ = 0;
+};
+
+// A store frame records the content hash and builds nothing; the agent frame
+// that follows (the lost-copy notification for a present page) builds the
+// copy.  No HTML variant, no analysis.
+TEST_F(ModuleHtmlTest, StoreFrameRecordsAndAgentFrameDerives) {
+  ASSERT_NO_FATAL_FAILURE(Start(Config()));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/false)));
+  auto recorded = Read(SentinelId::kContentHash);
+  ASSERT_TRUE(recorded.has_value());
+  const auto h = Sha256Of(kModuleRichPage);
+  EXPECT_EQ(recorded->content,
+            std::string(reinterpret_cast<const char*>(h.data()), h.size()));
+  EXPECT_FALSE(Read(SentinelId::kAgentMarkdown).has_value())
+      << "a copy nobody asked for was built";
+
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectCopyOf(kModuleRichPage);
+  EXPECT_EQ(stats().module_markdown_derived.load(), 1u);
+  EXPECT_EQ(stats().notifications_rejected_module_render.load(), 0u);
+  EXPECT_EQ(stats().variants_written.load(), 0u) << "no HTML variant";
+  EXPECT_EQ(stats().html_processed.load(), 0u);
+  EXPECT_FALSE(worker_->TestBrowserManager()->TestDequeue().has_value());
+  // The stored page is untouched.
+  auto page = Read(SentinelId::kOriginalContent);
+  ASSERT_TRUE(page.has_value());
+  EXPECT_EQ(page->content, kModuleRichPage);
+}
+
+// The agent request that arrives while the store frame is still being
+// processed is held, not dropped, and a later store frame that replaces it in
+// the hold keeps its agent request: the copy is built once the first pass
+// ends.  The first pass is held at a known point so both frames are certain to
+// meet the in-flight guard.
+TEST_F(ModuleHtmlTest, AgentFrameBehindAnInFlightStoreFrameIsHeldNotDropped) {
+  std::atomic<bool> entered{false};
+  std::atomic<bool> release{false};
+  std::atomic<bool> first{true};
+  ASSERT_NO_FATAL_FAILURE(Start(Config(), [&](Worker& worker) {
+    worker.test_hook_module_html_after_copy_ = [&]() {
+      if (!first.exchange(false)) return;
+      entered = true;
+      for (int i = 0; i < 2000 && !release; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      }
+    };
+  }));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  SendNotification(Frame(/*agent_request=*/false));
+  for (int i = 0; i < 2000 && !entered; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  ASSERT_TRUE(entered) << "the first pass never started";
+  SendNotification(Frame(/*agent_request=*/true));
+  SendNotification(Frame(/*agent_request=*/false));
+  for (int i = 0; i < 2000 && stats().notifications_skipped_inflight.load() < 2;
+       ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  EXPECT_EQ(stats().notifications_skipped_inflight.load(), 2u);
+  EXPECT_FALSE(Read(SentinelId::kAgentMarkdown).has_value())
+      << "a copy appeared before the held frame ran";
+  release = true;
+  // Three frames sent; the held one is dispatched again when the first ends.
+  sent_ = 4;
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(*worker_, sent_,
+                                                           kWorkerStallBudget));
+  ExpectCopyOf(kModuleRichPage);
+  EXPECT_EQ(stats().module_markdown_derived.load(), 1u);
+  EXPECT_FALSE(
+      worker_->GetCooldownForUrl(kPath, kHost, "https", std::string_view(site_))
+          .has_value())
+      << "the page was left under a cooldown";
+}
+
+// A page stored again between the checks and the writes is checked again:
+// the same bytes, now with no-transform, get neither a copy nor a marker.
+TEST_F(ModuleHtmlTest, AnEntryThatTurnsNoTransformBeforeTheWriteGetsNothing) {
+  for (const char* body : {kModuleRichPage, kModuleShellPage}) {
+    SCOPED_TRACE(body == kModuleRichPage ? "copy" : "marker");
+    TearDown();
+    SetUp();
+    sent_ = 0;
+    ASSERT_NO_FATAL_FAILURE(Start(Config(), [this, body](Worker& worker) {
+      worker.test_hook_module_html_after_copy_ = [this, body]() {
+        StoredPage refusing;
+        refusing.cc_flags = AlternateMetadata::kCCOriginNoTransform;
+        Store(body, refusing);
+      };
+    }));
+    ASSERT_NO_FATAL_FAILURE(Store(body));
+    ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+    EXPECT_FALSE(Read(SentinelId::kAgentMarkdown).has_value());
+    EXPECT_FALSE(Read(SentinelId::kAgentMarkdownWithheld).has_value());
+    EXPECT_EQ(stats().module_markdown_derived.load(), 0u);
+    EXPECT_EQ(stats().module_markdown_withheld.load(), 0u);
+  }
+}
+
+// Every condition of the stored-page shape and of this worker's mode is a
+// refusal at the event loop, counted.
+TEST_F(ModuleHtmlTest, RefusedUnlessStoredAndTheWorkerDerivesCopies) {
+  struct Case {
+    const char* name;
+    HtmlMode mode;
+    bool agent_optimize;
+    bool html_stored;
+    uint32_t mask;
+  };
+  const uint32_t plain = CapabilityMask().Encode();
+  const Case cases[] = {
+      {"full", HtmlMode::kFull, true, true, plain},
+      {"off", HtmlMode::kOff, true, true, plain},
+      {"agent_optimize off", HtmlMode::kMarkdownStatic, false, true, plain},
+      {"not stored by the module", HtmlMode::kMarkdownStatic, true, false,
+       plain},
+      {"warmup mask", HtmlMode::kMarkdownStatic, true, true, kWarmupSentinel},
+      {"origin-refresh mask", HtmlMode::kMarkdownStatic, true, true,
+       kOriginRefreshedSentinel},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.name);
+    TearDown();
+    SetUp();
+    sent_ = 0;
+    WorkerConfig config = Config(c.mode);
+    config.browser_analysis.agent_optimize = c.agent_optimize;
+    ASSERT_NO_FATAL_FAILURE(Start(config));
+    ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+    CacheNotification n = Frame(/*agent_request=*/true);
+    n.capability_mask = c.mask;
+    if (!c.html_stored) {
+      // Without the stored-page flag the module may not vouch or ask for a
+      // copy either (the wire refuses that shape).
+      n.html_stored = false;
+      n.host_vouched = false;
+      n.agent_request = false;
+    }
+    ASSERT_NO_FATAL_FAILURE(Send(n));
+    EXPECT_EQ(stats().notifications_rejected_module_render.load(), 1u);
+    EXPECT_FALSE(Read(SentinelId::kContentHash).has_value());
+    EXPECT_FALSE(Read(SentinelId::kAgentMarkdown).has_value());
+    EXPECT_FALSE(Read(SentinelId::kAgentMarkdownWithheld).has_value());
+  }
+}
+
+// What the stored entry says it is decides before a byte is copied: a
+// missing page, one that is not HTML, one the HTML store did not write, one
+// that forbids transformation and one without a content hash are refused,
+// counted, and leave nothing behind.
+TEST_F(ModuleHtmlTest, StoredEntryRefusedBeforeAnyCopy) {
+  struct Case {
+    const char* name;
+    bool store;
+    StoredPage page;
+  };
+  StoredPage not_html;
+  not_html.content_type = "text/plain";
+  StoredPage not_html_type;
+  not_html_type.type = ContentType::kOther;
+  StoredPage unflagged;
+  unflagged.flags = 0;
+  StoredPage no_transform;
+  no_transform.cc_flags = AlternateMetadata::kCCOriginNoTransform;
+  StoredPage unstamped;
+  unstamped.stamp = std::array<std::byte, 32>{};
+  const Case cases[] = {
+      {"missing", false, {}},
+      {"text/plain", true, not_html},
+      {"not an HTML entry", true, not_html_type},
+      {"not classified", true, unflagged},
+      {"no-transform", true, no_transform},
+      {"no content hash", true, unstamped},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.name);
+    TearDown();
+    SetUp();
+    sent_ = 0;
+    ASSERT_NO_FATAL_FAILURE(Start(Config()));
+    if (c.store) ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage, c.page));
+    ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+    EXPECT_EQ(stats().notifications_rejected_module_render.load(), 1u);
+    // The content-hash record is written after the copy and its checks, so
+    // its absence shows the pass stopped before copying.
+    EXPECT_FALSE(Read(SentinelId::kContentHash).has_value());
+    EXPECT_FALSE(Read(SentinelId::kAgentMarkdown).has_value());
+    EXPECT_FALSE(Read(SentinelId::kAgentMarkdownWithheld).has_value());
+    EXPECT_EQ(stats().module_markdown_derived.load(), 0u);
+  }
+}
+
+// New content drops the copies derived from the old content, keeps the
+// module's stored page and header block, and derives again.
+TEST_F(ModuleHtmlTest, ChangedContentKeepsTheStoredPageAndRederives) {
+  ASSERT_NO_FATAL_FAILURE(Start(Config()));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  {
+    const std::string block = std::string(1, '\x01') + "X-Kept: yes\r\n";
+    auto wh = cache()->WriteSentinel(kPath, kHost, "https",
+                                     SentinelId::kHeadersSidecar, block.size(),
+                                     site_);
+    ASSERT_TRUE(wh.has_value());
+    ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(block))).has_value());
+    ASSERT_TRUE(wh->close_sync().has_value());
+  }
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectCopyOf(kModuleRichPage);
+
+  std::string changed = kModuleRichPage;
+  changed.replace(changed.find("first item"), 10, "other item");
+  ASSERT_NO_FATAL_FAILURE(Store(changed));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectCopyOf(changed);
+  auto page = Read(SentinelId::kOriginalContent);
+  ASSERT_TRUE(page.has_value()) << "the stored page was purged";
+  EXPECT_EQ(page->content, changed);
+  EXPECT_TRUE(Read(SentinelId::kHeadersSidecar).has_value())
+      << "the header block was purged";
+  EXPECT_EQ(stats().module_markdown_derived.load(), 2u);
+}
+
+// A copy left behind for older content (one written after the page changed,
+// for example) is never bound to the new content: the next frame for the new
+// content replaces it, even without an agent request.
+TEST_F(ModuleHtmlTest, ACopyForOlderContentIsRebuiltNotServed) {
+  ASSERT_NO_FATAL_FAILURE(Start(Config()));
+  std::string changed = kModuleRichPage;
+  changed.replace(changed.find("first item"), 10, "other item");
+  ASSERT_NO_FATAL_FAILURE(Store(changed));
+  {
+    AlternateMetadata meta;
+    meta.full_mask = static_cast<uint32_t>(SentinelId::kAgentMarkdown);
+    meta.content_type = ContentType::kOther;
+    meta.origin_content_type = "text/markdown";
+    meta.flags = AlternateMetadata::kFlagWorkerProcessed;
+    meta.origin_html_hash = Sha256Of(kModuleRichPage);
+    const std::string old_copy = "# the old page\n";
+    auto wh = cache()->WriteAgentAlternate(kPath, kHost, "https",
+                                           old_copy.size(), meta, site_);
+    ASSERT_TRUE(wh.has_value());
+    ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(old_copy))).has_value());
+    ASSERT_TRUE(wh->close_sync().has_value());
+  }
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/false)));
+  ExpectCopyOf(changed);
+}
+
+// A purge (or a refresh) that leaves the same bytes behind is processed
+// again: nothing about "same content" skips a page whose copy is gone.
+TEST_F(ModuleHtmlTest, SameBytesAfterAPurgeStillDerive) {
+  ASSERT_NO_FATAL_FAILURE(Start(Config()));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectCopyOf(kModuleRichPage);
+
+  // The module's purge removes the whole key in its site; it then stores the
+  // same page again.
+  ASSERT_TRUE(cache()->Remove(kPath, kHost, "https", site_).has_value());
+  EXPECT_FALSE(Read(SentinelId::kAgentMarkdown).has_value());
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectCopyOf(kModuleRichPage);
+  EXPECT_EQ(stats().module_markdown_derived.load(), 2u);
+
+  // A refresh with the same bytes while the copy is in place keeps it.
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectCopyOf(kModuleRichPage);
+  EXPECT_EQ(stats().module_markdown_derived.load(), 2u)
+      << "a bound copy was rebuilt";
+}
+
+// Each permanent refusal writes no copy but a marker with its reason, and a
+// second agent frame for the same content does no derivation.
+TEST_F(ModuleHtmlTest, PermanentRefusalsWriteAMarkerAndAreNotRepeated) {
+  struct Case {
+    const char* name;
+    std::string body;
+    StoredPage page;
+    size_t max_html_size;
+    HtmlWithheldReason reason;
+  };
+  StoredPage mismatched;
+  mismatched.stamp = Sha256Of("some other page");
+  const std::string gzip_body =
+      std::string("\x1f\x8b\x08\x00", 4) + std::string(64, 'x');
+  const Case cases[] = {
+      {"below floor",
+       kModuleShellPage,
+       {},
+       1 << 20,
+       HtmlWithheldReason::kBelowFloor},
+      {"too large", kModuleRichPage, {}, 64, HtmlWithheldReason::kTooLarge},
+      {"encoded", gzip_body, {}, 1 << 20, HtmlWithheldReason::kEncoded},
+      {"hash mismatch", kModuleRichPage, mismatched, 1 << 20,
+       HtmlWithheldReason::kHashMismatch},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.name);
+    TearDown();
+    SetUp();
+    sent_ = 0;
+    WorkerConfig config = Config();
+    config.max_html_size = c.max_html_size;
+    ASSERT_NO_FATAL_FAILURE(Start(config));
+    ASSERT_NO_FATAL_FAILURE(Store(c.body, c.page));
+    ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+    const std::string stamp_of = c.reason == HtmlWithheldReason::kHashMismatch
+                                     ? "some other page"
+                                     : c.body;
+    ExpectWithheld(stamp_of, c.reason);
+    if (c.reason == HtmlWithheldReason::kTooLarge) {
+      EXPECT_EQ(Marker()->size_cap, c.max_html_size);
+    }
+    EXPECT_EQ(stats().module_markdown_withheld.load(), 1u);
+    const uint64_t floor_before = stats().agent_markdown_below_floor.load();
+
+    ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+    EXPECT_EQ(stats().module_markdown_withheld_skips.load(), 1u);
+    EXPECT_EQ(stats().module_markdown_withheld.load(), 1u);
+    EXPECT_EQ(stats().agent_markdown_below_floor.load(), floor_before)
+        << "the second frame ran the extractor";
+    EXPECT_EQ(stats().module_markdown_derived.load(), 0u);
+
+    // A marker never reads as a page: neither a selection for an agent
+    // request nor one for a browser returns it.
+    CapabilityMask agent;
+    auto best =
+        cache()->ReadBestAlternateAgent(kPath, kHost, "https", agent,
+                                        /*agent_request_entitled=*/true, site_);
+    EXPECT_FALSE(best.has_value()) << "a selection read returned an entry";
+    auto plain = cache()->ReadBestAlternate(kPath, kHost, "https",
+                                            CapabilityMask(), false, site_);
+    EXPECT_FALSE(plain.has_value()) << "a selection read returned an entry";
+  }
+}
+
+// A marker from an older deriver is not obeyed: the page is derived and the
+// marker goes, so the serve side stops withholding the copy.
+TEST_F(ModuleHtmlTest, AMarkerFromAnOlderDeriverIsIgnored) {
+  ASSERT_NO_FATAL_FAILURE(Start(Config()));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/false)));
+  HtmlWithheldMarker old;
+  old.reason = HtmlWithheldReason::kBelowFloor;
+  old.deriver_version = kHtmlMarkdownDeriverVersion - 1;
+  const auto h = Sha256Of(kModuleRichPage);
+  std::memcpy(old.parent_hash.data(), h.data(), h.size());
+  ASSERT_NO_FATAL_FAILURE(WriteMarker(old));
+
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectCopyOf(kModuleRichPage);
+  EXPECT_FALSE(Read(SentinelId::kAgentMarkdownWithheld).has_value());
+}
+
+// A size refusal is about the cap it was made under: raise the cap and the
+// page derives.
+TEST_F(ModuleHtmlTest, ATooLargeMarkerIsIgnoredAfterTheCapIsRaised) {
+  WorkerConfig config = Config();
+  config.max_html_size = 64;
+  ASSERT_NO_FATAL_FAILURE(Start(config));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectWithheld(kModuleRichPage, HtmlWithheldReason::kTooLarge);
+
+  config.max_html_size = 1 << 20;
+  worker_->UpdateConfig(std::make_shared<const WorkerConfig>(config));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectCopyOf(kModuleRichPage);
+  EXPECT_FALSE(Read(SentinelId::kAgentMarkdownWithheld).has_value());
+}
+
+// A refusal for bytes that did not match their hash is undone when the
+// module stores the page again: the store removes the marker, and the next
+// agent request derives the copy.
+TEST_F(ModuleHtmlTest, AHashMismatchMarkerIsClearedByTheNextStore) {
+  ASSERT_NO_FATAL_FAILURE(Start(Config()));
+  StoredPage mismatched;
+  mismatched.stamp = Sha256Of("some other page");
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage, mismatched));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectWithheld("some other page", HtmlWithheldReason::kHashMismatch);
+
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  EXPECT_FALSE(Read(SentinelId::kAgentMarkdownWithheld).has_value())
+      << "the store did not clear the marker";
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectCopyOf(kModuleRichPage);
+}
+
+// markdown-rendered derives module pages statically too: the module's
+// frames may never start a browser.
+TEST_F(ModuleHtmlTest, RenderedModeDerivesModulePagesStatically) {
+  ASSERT_NO_FATAL_FAILURE(Start(Config(HtmlMode::kMarkdownRendered)));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectCopyOf(kModuleRichPage);
+  EXPECT_FALSE(worker_->TestBrowserManager()->TestDequeue().has_value());
+}
+
+// The network stub: with no browser, no sub-resource check allowed and no
+// test override in place, a module page still gets its copy, and nothing
+// that fetches, analyses or renders ran.
+TEST_F(ModuleHtmlTest, DerivesWithoutAnyRequestLeavingTheWorker) {
+  // The fixture's blanket "admitted" override would hide a gate call.
+  SubresourceGate::SetVerdictOverrideForTest(nullptr);
+  std::atomic<int> heads{0};
+  ASSERT_NO_FATAL_FAILURE(Start(Config(), [&heads](Worker& worker) {
+    worker.TestSubresourceGate()->SetHead(
+        [&heads](const std::string&,
+                 const std::string& url) -> std::optional<int> {
+          ++heads;
+          ADD_FAILURE() << "HEAD sent for " << url;
+          return std::nullopt;
+        });
+    worker.TestSubresourceGate()->SetSharedCopyHead(
+        [&heads](const std::string&, const std::string& url,
+                 const std::vector<PinnedUpstream>&) -> std::optional<int> {
+          ++heads;
+          ADD_FAILURE() << "shared-copy HEAD sent for " << url;
+          return std::nullopt;
+        });
+  }));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/false)));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectCopyOf(kModuleRichPage);
+
+  EXPECT_EQ(heads.load(), 0);
+  const BrowserStats& bs = worker_->TestBrowserManager()->stats();
+  EXPECT_EQ(bs.queue_enqueued.load(), 0u) << "an analysis was queued";
+  EXPECT_EQ(bs.queue_processed.load(), 0u) << "an analysis ran";
+  EXPECT_EQ(bs.profiles_generated.load(), 0u);
+  EXPECT_EQ(bs.chrome_restarts.load(), 0u) << "a browser was started";
+  EXPECT_EQ(bs.script_fetches_served.load(), 0u);
+  EXPECT_EQ(bs.script_fetches_blocked.load(), 0u);
+  EXPECT_FALSE(worker_->TestBrowserManager()->TestDequeue().has_value());
+  EXPECT_EQ(stats().notifications_unvouched_render_skipped.load(), 0u);
+  // Nothing on this path builds the /llms.txt index, the only user of the
+  // agent fetcher.
+  EXPECT_FALSE(Read(SentinelId::kLlmsTxt).has_value());
+}
+
+// =============================================================================
+// The compressed copies of the Markdown copy: brotli and gzip, written once
+// when the copy is derived, and backfilled by the compress task.
+// =============================================================================
+
+class MarkdownCodedCopiesTest : public ModuleHtmlTest {
+ protected:
+  static constexpr SentinelId kBr = SentinelId::kAgentMarkdownBrotli;
+  static constexpr SentinelId kGz = SentinelId::kAgentMarkdownGzip;
+
+  WorkerConfig Levels(int gzip_level, int brotli_level) {
+    WorkerConfig config = Config();
+    config.gzip_level = gzip_level;
+    config.brotli_level = brotli_level;
+    return config;
+  }
+
+  [[nodiscard]] CacheNotification CompressFrame() const {
+    CacheNotification n = Frame(/*agent_request=*/false);
+    n.markdown_compress = true;
+    return n;
+  }
+
+  void Idle() {
+    ASSERT_TRUE(worker_->WaitForMarkdownCompressIdle(kWorkerStallBudget))
+        << "the compress task never finished";
+  }
+
+  // A coded copy present under `id`, bound to `body` and to the plain copy
+  // stored now, that decodes to exactly the plain bytes.
+  void ExpectCodedCopy(SentinelId id, std::string_view body) {
+    auto plain = Read(SentinelId::kAgentMarkdown);
+    ASSERT_TRUE(plain.has_value());
+    auto coded = Read(id);
+    ASSERT_TRUE(coded.has_value())
+        << "no coded copy 0x" << std::hex << static_cast<int>(id);
+    EXPECT_EQ(coded->metadata.full_mask & 0xFF, static_cast<uint32_t>(id));
+    EXPECT_EQ(coded->metadata.origin_content_type, "text/markdown");
+    EXPECT_EQ(coded->metadata.origin_html_hash, Sha256Of(body));
+    EXPECT_EQ(coded->metadata.render_source_hash, Sha256Of(plain->content))
+        << "the coded copy names the plain bytes it was compressed from";
+    ASSERT_FALSE(coded->content.empty());
+    EXPECT_LT(coded->content.size(), plain->content.size());
+    const std::string decoded = id == kGz ? GzipDecompress(coded->content)
+                                          : BrotliDecompress(coded->content);
+    EXPECT_EQ(decoded, plain->content);
+  }
+
+  // The plain copy rewritten as another derivation would leave it: other
+  // bytes for the same page.
+  void RewritePlain(std::string_view body, std::string_view markdown) {
+    AlternateMetadata meta;
+    meta.full_mask = static_cast<uint32_t>(SentinelId::kAgentMarkdown);
+    meta.content_type = ContentType::kOther;
+    meta.origin_content_type = "text/markdown";
+    meta.flags = AlternateMetadata::kFlagWorkerProcessed;
+    meta.origin_html_hash = Sha256Of(body);
+    meta.render_source_hash = Sha256Of(markdown);
+    auto wh = cache()->WriteAgentAlternate(kPath, kHost, "https",
+                                           markdown.size(), meta, site_);
+    ASSERT_TRUE(wh.has_value());
+    ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(markdown))).has_value());
+    ASSERT_TRUE(wh->close_sync().has_value());
+  }
+
+  void RemoveCoded(SentinelId id) {
+    ASSERT_TRUE(cache()
+                    ->RemoveAlternate(kPath, kHost, "https",
+                                      static_cast<AlternateId>(id), site_)
+                    .has_value());
+  }
+};
+
+TEST_F(MarkdownCodedCopiesTest, OneDeriveWritesThePlainAndBothCodedCopies) {
+  ASSERT_NO_FATAL_FAILURE(Start(Config()));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectCopyOf(kModuleRichPage);
+  ExpectCodedCopy(kBr, kModuleRichPage);
+  ExpectCodedCopy(kGz, kModuleRichPage);
+  EXPECT_EQ(stats().agent_markdown_encoded_written_br.load(), 1u);
+  EXPECT_EQ(stats().agent_markdown_encoded_written_gzip.load(), 1u);
+  EXPECT_EQ(stats().agent_markdown_encoded_not_smaller.load(), 0u);
+  EXPECT_EQ(stats().agent_markdown_compress_tasks_queued.load(), 0u)
+      << "the derive writes the copies itself";
+  // A second agent request for the bound copy asks for nothing.
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  EXPECT_EQ(stats().agent_markdown_compress_tasks_queued.load(), 0u);
+  EXPECT_EQ(stats().agent_markdown_encoded_written_br.load(), 1u);
+}
+
+TEST_F(MarkdownCodedCopiesTest, ALevelOfZeroWritesNoCopyOfThatCoding) {
+  struct Case {
+    int gzip_level;
+    int brotli_level;
+  };
+  for (const Case c : {Case{0, 6}, Case{6, 0}, Case{0, 0}}) {
+    SCOPED_TRACE(std::to_string(c.gzip_level) + "/" +
+                 std::to_string(c.brotli_level));
+    TearDown();
+    SetUp();
+    sent_ = 0;
+    ASSERT_NO_FATAL_FAILURE(Start(Levels(c.gzip_level, c.brotli_level)));
+    ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+    ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+    ExpectCopyOf(kModuleRichPage);
+    EXPECT_EQ(Read(kGz).has_value(), c.gzip_level > 0);
+    EXPECT_EQ(Read(kBr).has_value(), c.brotli_level > 0);
+    // Nor is a disabled coding ever asked for, on either demand path.
+    ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+    ASSERT_NO_FATAL_FAILURE(Send(CompressFrame()));
+    ASSERT_NO_FATAL_FAILURE(Idle());
+    EXPECT_EQ(stats().agent_markdown_compress_tasks_queued.load(), 0u);
+    EXPECT_EQ(Read(kGz).has_value(), c.gzip_level > 0);
+    EXPECT_EQ(Read(kBr).has_value(), c.brotli_level > 0);
+  }
+}
+
+TEST_F(MarkdownCodedCopiesTest, ANotSmallerCopyIsRecordedOnceAndNeverAskedFor) {
+  std::atomic<bool> inflate{true};
+  ASSERT_NO_FATAL_FAILURE(Start(Config(), [&inflate](Worker& worker) {
+    worker.test_hook_markdown_coded_bytes_ = [&inflate](AlternateId,
+                                                        std::string* bytes) {
+      if (inflate) bytes->append(size_t{64} * 1024, 'x');
+    };
+  }));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectCopyOf(kModuleRichPage);
+  for (SentinelId id : {kBr, kGz}) {
+    auto record = Read(id);
+    ASSERT_TRUE(record.has_value()) << "the record is stored under the id";
+    EXPECT_TRUE(record->content.empty()) << "a record carries no copy";
+    EXPECT_EQ(record->metadata.render_source_hash,
+              Sha256Of(Read(SentinelId::kAgentMarkdown)->content));
+  }
+  EXPECT_EQ(stats().agent_markdown_encoded_not_smaller.load(), 2u);
+  EXPECT_EQ(stats().agent_markdown_encoded_written_br.load(), 0u);
+  EXPECT_EQ(stats().agent_markdown_encoded_written_gzip.load(), 0u);
+
+  // Neither demand path queues anything for the same plain copy.
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ASSERT_NO_FATAL_FAILURE(Send(CompressFrame()));
+  ASSERT_NO_FATAL_FAILURE(Idle());
+  EXPECT_EQ(stats().agent_markdown_compress_tasks_queued.load(), 0u);
+  EXPECT_EQ(stats().agent_markdown_encoded_not_smaller.load(), 2u)
+      << "recorded once";
+
+  // A new plain copy (other content) clears the record.
+  inflate = false;
+  const std::string changed =
+      std::string(kModuleRichPage)
+          .replace(std::string(kModuleRichPage).find("first item"), 10,
+                   "other item");
+  ASSERT_NO_FATAL_FAILURE(Store(changed));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectCopyOf(changed);
+  ExpectCodedCopy(kBr, changed);
+  ExpectCodedCopy(kGz, changed);
+}
+
+TEST_F(MarkdownCodedCopiesTest, APurgeBetweenWritesLeavesNoCodedCopy) {
+  std::atomic<int> calls{0};
+  Worker* raw = nullptr;
+  ASSERT_NO_FATAL_FAILURE(Start(Config(), [&](Worker& worker) {
+    raw = &worker;
+    worker.test_hook_markdown_coded_before_write_ = [&](AlternateId) {
+      if (calls.fetch_add(1) == 0) {
+        raw->PurgeUrlForTesting(kPath, kHost, "https", site_);
+      }
+    };
+  }));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  const uint64_t fenced = stats().alternate_writes_fenced.load();
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  EXPECT_FALSE(Read(kBr).has_value());
+  EXPECT_FALSE(Read(kGz).has_value());
+  EXPECT_EQ(calls.load(), 1) << "no write after the purge";
+  EXPECT_GT(stats().alternate_writes_fenced.load(), fenced);
+  EXPECT_EQ(stats().agent_markdown_encoded_written_br.load(), 0u);
+  EXPECT_EQ(stats().agent_markdown_encoded_written_gzip.load(), 0u);
+}
+
+TEST_F(MarkdownCodedCopiesTest, AWithheldPageHasNoCodedCopies) {
+  // A page with nothing to read: a marker, and no copy of any coding.
+  ASSERT_NO_FATAL_FAILURE(Start(Config()));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleShellPage));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectWithheld(kModuleShellPage, HtmlWithheldReason::kBelowFloor);
+  EXPECT_FALSE(Read(kBr).has_value());
+  EXPECT_FALSE(Read(kGz).has_value());
+}
+
+TEST_F(MarkdownCodedCopiesTest, WithholdingRemovesExistingCodedCopies) {
+  ASSERT_NO_FATAL_FAILURE(Start(Config()));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectCodedCopy(kBr, kModuleRichPage);
+  ExpectCodedCopy(kGz, kModuleRichPage);
+
+  // The same page is now over the size cap: withheld, and the coded copies
+  // of its earlier plain copy go with the refusal.
+  stopper_.reset();
+  worker_.reset();
+  WorkerConfig small = Config();
+  small.max_html_size = 16;
+  sent_ = 0;
+  ASSERT_NO_FATAL_FAILURE(Start(small));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  auto marker = Marker();
+  ASSERT_TRUE(marker.has_value());
+  EXPECT_EQ(marker->reason, HtmlWithheldReason::kTooLarge);
+  EXPECT_FALSE(Read(kBr).has_value());
+  EXPECT_FALSE(Read(kGz).has_value());
+}
+
+TEST_F(MarkdownCodedCopiesTest, AReDeriveLeavesNoBoundCopyOfTheOldBytes) {
+  ASSERT_NO_FATAL_FAILURE(Start(Config()));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  const std::string old_plain = Read(SentinelId::kAgentMarkdown)->content;
+  // This process holds the coded copies in its RAM tier now.
+  for (SentinelId id : {kBr, kGz}) {
+    ASSERT_TRUE(cache()
+                    ->ReadAlternate(kPath, kHost, "https",
+                                    static_cast<AlternateId>(id), site_)
+                    .has_value());
+  }
+
+  const std::string changed =
+      std::string(kModuleRichPage)
+          .replace(std::string(kModuleRichPage).find("second item"), 11,
+                   "changed item");
+  ASSERT_NO_FATAL_FAILURE(Store(changed));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectCopyOf(changed);
+  const std::string new_plain = Read(SentinelId::kAgentMarkdown)->content;
+  ASSERT_NE(new_plain, old_plain);
+  for (SentinelId id : {kBr, kGz}) {
+    ExpectCodedCopy(id, changed);
+    // Read as a reader of this process would, without evicting first: the
+    // RAM tier holds nothing of the old bytes.
+    auto in_process = cache()->ReadAlternate(
+        kPath, kHost, "https", static_cast<AlternateId>(id), site_);
+    ASSERT_TRUE(in_process.has_value());
+    EXPECT_EQ(in_process->metadata.render_source_hash, Sha256Of(new_plain));
+    EXPECT_NE(in_process->metadata.render_source_hash, Sha256Of(old_plain));
+  }
+}
+
+TEST_F(MarkdownCodedCopiesTest,
+       APlainCopyChangedBetweenWritesStopsTheCodedOnes) {
+  // The plain copy changes after the first coded copy's checks: the second
+  // coded copy is not written for bytes that are no longer the plain copy.
+  std::atomic<int> calls{0};
+  ASSERT_NO_FATAL_FAILURE(Start(Config(), [&](Worker& worker) {
+    worker.test_hook_markdown_coded_before_write_ = [&](AlternateId) {
+      if (calls.fetch_add(1) == 0) {
+        RewritePlain(kModuleRichPage, "# Rewritten\n\nOther Markdown bytes.\n");
+      }
+    };
+  }));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  EXPECT_EQ(calls.load(), 1) << "a coded copy was written after the change";
+  EXPECT_FALSE(Read(kGz).has_value());
+  auto br = Read(kBr);
+  ASSERT_TRUE(br.has_value()) << "the first write passed its checks";
+  EXPECT_NE(br->metadata.render_source_hash,
+            Sha256Of(Read(SentinelId::kAgentMarkdown)->content))
+      << "and is not bound to the plain copy stored now";
+}
+
+// ---- backfill ----------------------------------------------------------------
+
+TEST_F(MarkdownCodedCopiesTest, ABoundPlainCopyGetsCodedCopiesFromOneDemand) {
+  ASSERT_NO_FATAL_FAILURE(Start(Config()));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  // As a plain copy derived before coded copies existed.
+  ASSERT_NO_FATAL_FAILURE(RemoveCoded(kBr));
+  ASSERT_NO_FATAL_FAILURE(RemoveCoded(kGz));
+
+  // The worker's own demand path: an agent request for the bound copy.
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ASSERT_NO_FATAL_FAILURE(Idle());
+  EXPECT_EQ(stats().agent_markdown_compress_tasks_queued.load(), 1u);
+  EXPECT_EQ(stats().agent_markdown_compress_tasks_done.load(), 1u);
+  ExpectCodedCopy(kBr, kModuleRichPage);
+  ExpectCodedCopy(kGz, kModuleRichPage);
+  EXPECT_EQ(stats().module_markdown_derived.load(), 1u)
+      << "the plain copy was not derived again";
+
+  // The front end's notify path.
+  ASSERT_NO_FATAL_FAILURE(RemoveCoded(kBr));
+  ASSERT_NO_FATAL_FAILURE(RemoveCoded(kGz));
+  ASSERT_NO_FATAL_FAILURE(Send(CompressFrame()));
+  ASSERT_NO_FATAL_FAILURE(Idle());
+  EXPECT_EQ(stats().agent_markdown_compress_tasks_queued.load(), 2u);
+  ExpectCodedCopy(kBr, kModuleRichPage);
+  ExpectCodedCopy(kGz, kModuleRichPage);
+}
+
+TEST_F(MarkdownCodedCopiesTest, ACodedCopyRemovedOnItsOwnIsReCreated) {
+  ASSERT_NO_FATAL_FAILURE(Start(Config()));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ASSERT_NO_FATAL_FAILURE(RemoveCoded(kBr));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ASSERT_NO_FATAL_FAILURE(Idle());
+  ExpectCodedCopy(kBr, kModuleRichPage);
+  ExpectCodedCopy(kGz, kModuleRichPage);
+  EXPECT_EQ(stats().agent_markdown_encoded_written_br.load(), 2u);
+  EXPECT_EQ(stats().agent_markdown_encoded_written_gzip.load(), 1u)
+      << "the copy that was still bound is not written again";
+}
+
+TEST_F(MarkdownCodedCopiesTest, TenDemandsForOneKeyQueueOneTask) {
+  std::atomic<bool> entered{false};
+  std::atomic<bool> release{false};
+  ASSERT_NO_FATAL_FAILURE(Start(Config(), [&](Worker& worker) {
+    worker.test_hook_markdown_compress_start_ = [&] {
+      entered = true;
+      for (int i = 0; i < 4000 && !release; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      }
+    };
+  }));
+  const std::string url = kPath;
+  for (int i = 0; i < 10; ++i) {
+    worker_->DemandMarkdownCompress(url, kHost, "https", site_);
+    if (i == 0) {
+      for (int j = 0; j < 2000 && !entered; ++j) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      }
+      ASSERT_TRUE(entered) << "the first task never started";
+    }
+  }
+  EXPECT_EQ(stats().agent_markdown_compress_tasks_queued.load(), 1u);
+  EXPECT_EQ(stats().agent_markdown_compress_tasks_deduplicated.load(), 9u);
+  release = true;
+  ASSERT_NO_FATAL_FAILURE(Idle());
+  EXPECT_EQ(stats().agent_markdown_compress_tasks_done.load(), 1u);
+  // Once done, the key may be queued again.
+  EXPECT_EQ(worker_->DemandMarkdownCompress(url, kHost, "https", site_),
+            Worker::MarkdownCompressDemand::kQueued);
+  ASSERT_NO_FATAL_FAILURE(Idle());
+}
+
+TEST_F(MarkdownCodedCopiesTest, AFullQueueDropsAndCounts) {
+  std::atomic<bool> entered{false};
+  std::atomic<bool> release{false};
+  ASSERT_NO_FATAL_FAILURE(Start(Config(), [&](Worker& worker) {
+    worker.markdown_compress_queue_limit_ = 2;
+    worker.test_hook_markdown_compress_start_ = [&] {
+      entered = true;
+      for (int i = 0; i < 4000 && !release; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      }
+    };
+  }));
+  using D = Worker::MarkdownCompressDemand;
+  EXPECT_EQ(worker_->DemandMarkdownCompress("/0.html", kHost, "https", site_),
+            D::kQueued);
+  for (int j = 0; j < 2000 && !entered; ++j) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  ASSERT_TRUE(entered);
+  EXPECT_EQ(worker_->DemandMarkdownCompress("/1.html", kHost, "https", site_),
+            D::kQueued);
+  EXPECT_EQ(worker_->DemandMarkdownCompress("/2.html", kHost, "https", site_),
+            D::kQueued);
+  EXPECT_EQ(worker_->DemandMarkdownCompress("/3.html", kHost, "https", site_),
+            D::kDropped);
+  EXPECT_EQ(stats().agent_markdown_compress_tasks_dropped.load(), 1u);
+  EXPECT_EQ(stats().agent_markdown_compress_tasks_queued.load(), 3u);
+  release = true;
+  ASSERT_NO_FATAL_FAILURE(Idle());
+  EXPECT_EQ(stats().agent_markdown_compress_tasks_done.load(), 3u);
+}
+
+TEST_F(MarkdownCodedCopiesTest, TheTaskWritesNothingForACopyNoLongerBound) {
+  std::atomic<bool> restore{false};
+  ASSERT_NO_FATAL_FAILURE(Start(Config(), [&](Worker& worker) {
+    worker.test_hook_markdown_compress_start_ = [&] {
+      if (restore.exchange(false)) {
+        // The page is stored again with other bytes before the task reads
+        // anything: its plain copy belongs to the old content now.
+        Store("<html><body><p>Entirely different content.</p></body></html>");
+      }
+    };
+  }));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ASSERT_NO_FATAL_FAILURE(RemoveCoded(kBr));
+  ASSERT_NO_FATAL_FAILURE(RemoveCoded(kGz));
+  restore = true;
+  EXPECT_EQ(worker_->DemandMarkdownCompress(kPath, kHost, "https", site_),
+            Worker::MarkdownCompressDemand::kQueued);
+  ASSERT_NO_FATAL_FAILURE(Idle());
+  EXPECT_EQ(stats().agent_markdown_compress_tasks_done.load(), 1u);
+  EXPECT_FALSE(Read(kBr).has_value());
+  EXPECT_FALSE(Read(kGz).has_value());
+  EXPECT_EQ(stats().agent_markdown_encoded_written_br.load(), 1u)
+      << "only the derive's own write";
+}
+
+TEST_F(MarkdownCodedCopiesTest,
+       TheTaskStopsWhenThePlainCopyChangesBetweenWrites) {
+  std::atomic<bool> armed{false};
+  std::atomic<int> calls{0};
+  ASSERT_NO_FATAL_FAILURE(Start(Config(), [&](Worker& worker) {
+    worker.test_hook_markdown_coded_before_write_ = [&](AlternateId) {
+      if (armed && calls.fetch_add(1) == 0) {
+        RewritePlain(kModuleRichPage, "# Rewritten\n\nOther Markdown bytes.\n");
+      }
+    };
+  }));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ASSERT_NO_FATAL_FAILURE(RemoveCoded(kBr));
+  ASSERT_NO_FATAL_FAILURE(RemoveCoded(kGz));
+  armed = true;
+  EXPECT_EQ(worker_->DemandMarkdownCompress(kPath, kHost, "https", site_),
+            Worker::MarkdownCompressDemand::kQueued);
+  ASSERT_NO_FATAL_FAILURE(Idle());
+  EXPECT_EQ(calls.load(), 1);
+  EXPECT_FALSE(Read(kGz).has_value())
+      << "the task wrote a copy of bytes that are no longer the plain copy";
+}
+
+TEST_F(MarkdownCodedCopiesTest, APurgeBetweenTheTasksWritesLeavesNoCodedCopy) {
+  std::atomic<bool> armed{false};
+  std::atomic<int> calls{0};
+  Worker* raw = nullptr;
+  ASSERT_NO_FATAL_FAILURE(Start(Config(), [&](Worker& worker) {
+    raw = &worker;
+    worker.test_hook_markdown_coded_before_write_ = [&](AlternateId) {
+      if (armed && calls.fetch_add(1) == 0) {
+        raw->PurgeUrlForTesting(kPath, kHost, "https", site_);
+      }
+    };
+  }));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ASSERT_NO_FATAL_FAILURE(RemoveCoded(kBr));
+  ASSERT_NO_FATAL_FAILURE(RemoveCoded(kGz));
+  const uint64_t fenced = stats().alternate_writes_fenced.load();
+  armed = true;
+  EXPECT_EQ(worker_->DemandMarkdownCompress(kPath, kHost, "https", site_),
+            Worker::MarkdownCompressDemand::kQueued);
+  ASSERT_NO_FATAL_FAILURE(Idle());
+  EXPECT_EQ(calls.load(), 1) << "no write after the purge";
+  EXPECT_FALSE(Read(kBr).has_value());
+  EXPECT_FALSE(Read(kGz).has_value());
+  EXPECT_GT(stats().alternate_writes_fenced.load(), fenced);
+}
+
+TEST_F(MarkdownCodedCopiesTest, ACompressDemandNeedsAWorkerThatDerivesCopies) {
+  // A worker that derives no Markdown copies refuses the frame at the door.
+  ASSERT_NO_FATAL_FAILURE(Start(Config(HtmlMode::kFull)));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  SendNotification(CompressFrame());
+  ++sent_;
+  for (int i = 0;
+       i < 2000 && stats().notifications_rejected_module_render.load() == 0;
+       ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  EXPECT_EQ(stats().notifications_rejected_module_render.load(), 1u);
+  EXPECT_EQ(stats().agent_markdown_compress_tasks_queued.load(), 0u);
+}
+
+// The rendered path keeps no copy below the fidelity floor, and remembers it
+// for that content so the page is not rendered again for every request.
+TEST_F(WorkerTest, RenderedCopyBelowTheFloorIsNotKept) {
+  WorkerConfig config = MakeAgentOptimizeConfig(socket_path_, cache_path_);
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+  BrowserAnalysisManager* manager = worker.TestBrowserManager();
+  ASSERT_NE(manager, nullptr);
+
+  AnalysisQueue::Item item;
+  item.url = "/rendered.html";
+  item.hostname = "example.com";
+  item.scheme = "https";
+  item.host_vouched = true;
+  item.has_origin_html_hash = true;
+  item.origin_html_hash = Sha256Of("the rendered page");
+  {
+    auto wh = worker.cache()->WriteSentinel(
+        item.url, item.hostname, item.scheme, SentinelId::kContentHash, 32);
+    ASSERT_TRUE(wh.has_value());
+    ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(item.origin_html_hash)))
+                    .has_value());
+    ASSERT_TRUE(wh->close_sync().has_value());
+  }
+  const auto copy = [&]() {
+    const auto id = static_cast<AlternateId>(SentinelId::kAgentMarkdown);
+    worker.cache()->EvictAlternateFromRamCache(item.url, item.hostname,
+                                               item.scheme, id);
+    return worker.cache()
+        ->ReadAlternate(item.url, item.hostname, item.scheme, id)
+        .has_value();
+  };
+
+  PageAnalysisResult shell;
+  shell.agent_markdown = "# App\n\nLoading...\n";
+  manager->TestAgentRenderDone(item, shell);
+  EXPECT_FALSE(copy()) << "a copy below the floor was kept";
+  EXPECT_EQ(manager->stats().agent_markdown_below_floor.load(), 1u);
+  EXPECT_TRUE(manager->AgentCopyBelowFloor(item.url, item.hostname, item.scheme,
+                                           item.site, item.origin_html_hash));
+  EXPECT_FALSE(manager->AgentCopyBelowFloor(item.url, item.hostname,
+                                            item.scheme, item.site,
+                                            Sha256Of("changed content")))
+      << "a changed page must be rendered again";
+
+  // Positive control: the same render with a real body is kept.
+  PageAnalysisResult page;
+  page.agent_markdown = "# Page\n\n" + std::string(300, 'w') + "\n";
+  manager->TestAgentRenderDone(item, page);
+  EXPECT_TRUE(copy());
+}
+
+// In full mode an agent request for a warm template queues a forced render
+// whenever the page has no copy.  After a render of the same content fell
+// below the floor it queues none, so a shell page costs one render per retry
+// window, not one per request.
+TEST_F(WorkerTest, BelowFloorRenderIsNotRepeatedInFullMode) {
+  WorkerConfig config = MakeAgentOptimizeConfig(socket_path_, cache_path_);
+  ASSERT_EQ(config.html_mode, HtmlMode::kFull);
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+  const std::string url = "http://example.com/shell.html";
+  CacheOriginal(worker.cache(), "/shell.html", kAgentHtml);
+  SeedProfileFor(worker, url, kAgentHtml);
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  SendNotification(AgentHtmlNotification(url, /*host_vouched=*/true));
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 1,
+                                                           kWorkerStallBudget));
+  auto queued = worker.TestBrowserManager()->TestDequeue();
+  ASSERT_TRUE(queued.has_value());
+  ASSERT_TRUE(queued->force_agent_render);
+  ASSERT_TRUE(queued->has_origin_html_hash);
+
+  // Without a record, the next request queues the render again.
+  worker.ClearDedupAndCooldown(queued->url, queued->hostname, queued->scheme);
+  SendNotification(AgentHtmlNotification(url, /*host_vouched=*/true));
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 2,
+                                                           kWorkerStallBudget));
+  ASSERT_TRUE(worker.TestBrowserManager()->TestDequeue().has_value());
+
+  // The render fell below the floor: the next request queues nothing.
+  worker.TestBrowserManager()->NoteAgentCopyBelowFloor(
+      queued->url, queued->hostname, queued->scheme, queued->site,
+      queued->origin_html_hash);
+  worker.ClearDedupAndCooldown(queued->url, queued->hostname, queued->scheme);
+  SendNotification(AgentHtmlNotification(url, /*host_vouched=*/true));
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 3,
+                                                           kWorkerStallBudget));
+  EXPECT_FALSE(worker.TestBrowserManager()->TestDequeue().has_value())
+      << "a render of content known to fall below the floor was queued";
 }
 
 }  // namespace

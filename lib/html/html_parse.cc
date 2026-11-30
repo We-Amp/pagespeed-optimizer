@@ -793,6 +793,25 @@ bool HtmlParse::MoveCurrentInto(HtmlElement* new_parent) {
     LOG(DFATAL) << "MoveCurrentInto() called at queue_.end()";
   } else if (new_parent->live()) {
     HtmlNode* current_node = (*current_)->GetNode();
+    const HtmlElement* new_template =
+        new_parent->keyword() == HtmlName::kTemplate
+            ? new_parent
+            : NearestTemplateAncestor(new_parent);
+    if (NearestTemplateAncestor(current_node) != new_template) {
+      // Never move a node into, out of or across a <template>: a template's
+      // content is inert or (a declarative shadow root) a separate tree, so
+      // moving it changes what runs and what is styled.
+      return false;
+    }
+    const HtmlElement* new_literal =
+        IsSometimesLiteralElement(new_parent)
+            ? new_parent
+            : NearestSometimesLiteralAncestor(new_parent);
+    if (NearestSometimesLiteralAncestor(current_node) != new_literal) {
+      // Likewise never move a node into, out of or across a <noscript>,
+      // <noembed> or <noframes>, whose content browsers may read as text.
+      return false;
+    }
     if (MoveCurrentBeforeEvent(new_parent->end())) {
       current_node->set_parent(new_parent);
       moved = true;
@@ -809,6 +828,18 @@ bool HtmlParse::MoveCurrentBefore(HtmlNode* element) {
     LOG(DFATAL) << "MoveCurrentBefore() called at queue_.end()";
   } else if (element->live()) {
     HtmlNode* current_node = (*current_)->GetNode();
+    if (NearestTemplateAncestor(current_node) !=
+        NearestTemplateAncestor(element)) {
+      // Never move a node into, out of or across a <template> (see
+      // MoveCurrentInto).
+      return false;
+    }
+    if (NearestSometimesLiteralAncestor(current_node) !=
+        NearestSometimesLiteralAncestor(element)) {
+      // Nor across a <noscript>, <noembed> or <noframes> (see
+      // MoveCurrentInto).
+      return false;
+    }
     if (MoveCurrentBeforeEvent(element->begin())) {
       current_node->set_parent(element->parent());
       moved = true;
@@ -1263,6 +1294,10 @@ void HtmlParse::set_pass_through_after(int64 x) {
 }
 
 bool HtmlParse::passing_through() const { return lexer_->passing_through(); }
+
+bool HtmlParse::hidden_end_tag_seen() const {
+  return lexer_->hidden_end_tag_seen();
+}
 
 bool HtmlParse::InsertComment(StringPiece unescaped) {
   HtmlElement* parent = nullptr;

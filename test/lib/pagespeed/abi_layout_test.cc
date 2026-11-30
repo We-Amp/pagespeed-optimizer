@@ -60,9 +60,9 @@ static_assert(offsetof(ps_notify_params_t, notify_flags) == 80);
 
 // ---------------------------------------------------------------------------
 // ps_write_params_t -- 1.1 prefix through origin_ct, origin state appended
-// at 1.2.
+// at 1.2, origin_html_hash appended at 1.13 after the 1.2 _reserved tail.
 // ---------------------------------------------------------------------------
-static_assert(sizeof(ps_write_params_t) == 80);
+static_assert(sizeof(ps_write_params_t) == 88);
 static_assert(offsetof(ps_write_params_t, struct_size) == 0);
 static_assert(offsetof(ps_write_params_t, alternate_id) == 8);
 static_assert(offsetof(ps_write_params_t, content_length) == 16);
@@ -77,6 +77,22 @@ static_assert(offsetof(ps_write_params_t, origin_max_age) == 60);
 static_assert(offsetof(ps_write_params_t, origin_s_maxage) == 64);
 static_assert(offsetof(ps_write_params_t, origin_last_modified) == 68);
 static_assert(offsetof(ps_write_params_t, origin_cc_flags) == 72);
+// --- appended at 1.13; nothing above may move ---
+static_assert(offsetof(ps_write_params_t, origin_html_hash) == 80);
+
+// ---------------------------------------------------------------------------
+// ps_sidecar_write_params_t -- added whole at 1.13.
+// ---------------------------------------------------------------------------
+static_assert(sizeof(ps_sidecar_write_params_t) == 64);
+static_assert(offsetof(ps_sidecar_write_params_t, struct_size) == 0);
+static_assert(offsetof(ps_sidecar_write_params_t, url) == 8);
+static_assert(offsetof(ps_sidecar_write_params_t, hostname) == 16);
+static_assert(offsetof(ps_sidecar_write_params_t, scheme) == 24);
+static_assert(offsetof(ps_sidecar_write_params_t, site) == 32);
+static_assert(offsetof(ps_sidecar_write_params_t, origin_html_hash) == 40);
+// --- appended at 1.15; nothing above may move ---
+static_assert(offsetof(ps_sidecar_write_params_t, policy_stamp) == 48);
+static_assert(offsetof(ps_sidecar_write_params_t, write_flags) == 56);
 
 // ---------------------------------------------------------------------------
 // ps_cache_config_t -- mirrored field-by-field by the .NET binding.
@@ -216,6 +232,80 @@ static_assert(offsetof(ps_cache_control_t, struct_size) == 0);
 static_assert(offsetof(ps_cache_control_t, max_age) == 8);
 static_assert(offsetof(ps_cache_control_t, s_maxage) == 12);
 static_assert(offsetof(ps_cache_control_t, cc_flags) == 16);
+
+// ---------------------------------------------------------------------------
+// HTML serve policy structs (new at 1.14). Each carries struct_size; fields
+// are appended only. The two hash arrays of the facts struct and the entity
+// tag buffer of the verdict are fixed-size, so no pointer crosses the
+// boundary in either direction for them.
+// ---------------------------------------------------------------------------
+static_assert(sizeof(ps_html_serve_request_t) == 88);
+static_assert(offsetof(ps_html_serve_request_t, struct_size) == 0);
+static_assert(offsetof(ps_html_serve_request_t, mode) == 8);
+static_assert(offsetof(ps_html_serve_request_t, method) == 16);
+static_assert(offsetof(ps_html_serve_request_t, accept) == 24);
+static_assert(offsetof(ps_html_serve_request_t, cache_control) == 32);
+static_assert(offsetof(ps_html_serve_request_t, pragma) == 40);
+static_assert(offsetof(ps_html_serve_request_t, if_none_match) == 48);
+static_assert(offsetof(ps_html_serve_request_t, request_flags) == 56);
+static_assert(offsetof(ps_html_serve_request_t, now_seconds) == 60);
+// --- appended at 1.15; nothing above may move ---
+static_assert(offsetof(ps_html_serve_request_t, serve_scope) == 64);
+static_assert(offsetof(ps_html_serve_request_t, agent_class) == 68);
+static_assert(offsetof(ps_html_serve_request_t, html_max_lifetime_s) == 72);
+static_assert(offsetof(ps_html_serve_request_t, reserved) == 76);
+static_assert(offsetof(ps_html_serve_request_t, policy_stamp) == 80);
+// --- 1.16 names the reserved word; it does not move and the size stays ---
+static_assert(offsetof(ps_html_serve_request_t, markdown_encoding) == 76);
+
+static_assert(sizeof(ps_html_stored_facts_t) == 104);
+static_assert(offsetof(ps_html_stored_facts_t, struct_size) == 0);
+static_assert(offsetof(ps_html_stored_facts_t, flags) == 8);
+static_assert(offsetof(ps_html_stored_facts_t, stored_at) == 12);
+static_assert(offsetof(ps_html_stored_facts_t, age_at_store) == 16);
+static_assert(offsetof(ps_html_stored_facts_t, lifetime_s) == 20);
+static_assert(offsetof(ps_html_stored_facts_t, render_ttl_s) == 24);
+static_assert(offsetof(ps_html_stored_facts_t, withheld_reason) == 28);
+static_assert(offsetof(ps_html_stored_facts_t, binding_hash) == 32);
+static_assert(offsetof(ps_html_stored_facts_t, markdown_hash) == 64);
+// --- appended at 1.15; nothing above may move ---
+static_assert(offsetof(ps_html_stored_facts_t, entry_policy_stamp) == 96);
+
+static_assert(sizeof(ps_html_serve_verdict_t) == 72);
+static_assert(offsetof(ps_html_serve_verdict_t, struct_size) == 0);
+static_assert(offsetof(ps_html_serve_verdict_t, action) == 8);
+static_assert(offsetof(ps_html_serve_verdict_t, reason) == 12);
+static_assert(offsetof(ps_html_serve_verdict_t, enforce) == 16);
+static_assert(offsetof(ps_html_serve_verdict_t, wants_markdown) == 20);
+static_assert(offsetof(ps_html_serve_verdict_t, age_s) == 24);
+static_assert(offsetof(ps_html_serve_verdict_t, not_modified) == 28);
+static_assert(offsetof(ps_html_serve_verdict_t, etag) == 32);
+// --- appended at 1.16; nothing above may move ---
+static_assert(offsetof(ps_html_serve_verdict_t, markdown_encoding) == 64);
+static_assert(offsetof(ps_html_serve_verdict_t, reserved_1_16) == 68);
+// No implicit tail padding: the next append starts at 72.
+
+// ---------------------------------------------------------------------------
+// HTML request policy structs (new at 1.15). Each carries struct_size; fields
+// are appended only.
+// ---------------------------------------------------------------------------
+static_assert(sizeof(ps_html_request_guard_t) == 24);
+static_assert(offsetof(ps_html_request_guard_t, struct_size) == 0);
+static_assert(offsetof(ps_html_request_guard_t, reason) == 8);
+static_assert(offsetof(ps_html_request_guard_t, header_index) == 12);
+static_assert(offsetof(ps_html_request_guard_t, xfp) == 16);
+
+static_assert(sizeof(ps_html_cookie_span_t) == 24);
+static_assert(offsetof(ps_html_cookie_span_t, line) == 0);
+static_assert(offsetof(ps_html_cookie_span_t, offset) == 8);
+static_assert(offsetof(ps_html_cookie_span_t, length) == 16);
+
+static_assert(sizeof(ps_html_cookie_class_t) == 48);
+static_assert(offsetof(ps_html_cookie_class_t, struct_size) == 0);
+static_assert(offsetof(ps_html_cookie_class_t, cookie_class) == 8);
+static_assert(offsetof(ps_html_cookie_class_t, malformed) == 12);
+static_assert(offsetof(ps_html_cookie_class_t, first_blocking) == 16);
+static_assert(offsetof(ps_html_cookie_class_t, ignorable_count) == 40);
 
 // ---------------------------------------------------------------------------
 // The version triple itself is part of the contract: the gate reads it from

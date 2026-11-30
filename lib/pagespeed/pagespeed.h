@@ -53,6 +53,50 @@ extern "C" {
  * and `notify_flags` fields of ps_notify_params_t, and
  * ps_cache_read_best_site, ps_cache_read_alternate_site and
  * ps_cache_write_original_site; and the `scheme` field of ps_html_config_t.
+ * 1.13 adds the site-scoped HTML store surface: the `origin_html_hash` field
+ * of ps_write_params_t, ps_cache_write_headers_sidecar_site with its
+ * ps_sidecar_write_params_t, ps_headers_sidecar_read and the
+ * ps_header_block_* accessors, ps_cache_remove_site,
+ * ps_cache_write_site_purge_epoch and ps_cache_read_site_purge_epoch, and
+ * publishes PS_SENTINEL_MARKDOWN_WITHHELD, PS_FLAG_HEADERS_CLASSIFIED and
+ * PS_FLAG_HEADERS_SIDECAR_REQUIRED.
+ * 1.14 adds the HTML serve policy: ps_html_serve_classify with its request,
+ * stored-facts and verdict structs, ps_html_serve_reason_name,
+ * ps_html_store_write_params, ps_html_stored_facts_from_reads,
+ * ps_html_markdown_etag, ps_if_none_match_matches_weak and
+ * ps_read_shared_config_html_mode; the serve mode values of
+ * ps_html_cache_mode_t, which ps_html_store_classify now accepts with the
+ * store actions 1 and 2; and PS_NOTIFY_FLAG_HTML_STORED.
+ * 1.15 adds serving cached HTML: the serve scope, agent class, freshness
+ * cap and policy stamp fields of ps_html_serve_request_t, the
+ * entry_policy_stamp field of ps_html_stored_facts_t, the
+ * PS_HTML_SERVE_REQUEST_FRESH_ONLY, _HTML_FALLBACK, _CONDITIONAL and
+ * _EXPLICIT_PUBLIC bits, PS_HTML_STORE_REQUEST_EXPLICIT_PUBLIC,
+ * PS_HTML_STORE_FLAG_REQUEST_ANONYMOUS, PS_HTML_FACTS_STORE_V2 and
+ * PS_HTML_FACTS_ANONYMOUS_RECORDED, PS_FLAG_HTML_STORE_V2 and
+ * PS_FLAG_ANONYMOUS_RECORDED, the new serve and store reasons, the
+ * policy_stamp and write_flags fields of ps_sidecar_write_params_t (header
+ * block format 3), ps_header_block_policy_stamp,
+ * ps_html_stored_facts_from_reads_ex, ps_html_request_guard,
+ * ps_html_classify_cookies, ps_html_ignore_cookie_guard,
+ * ps_html_policy_stamp and ps_html_unsafe_method_invalidates. It also makes
+ * the store and serve verdicts for a cookie-bearing request stricter in every
+ * serve mode (see ps_html_store_classify).
+ * 1.16 adds compressed Markdown copies: PS_SENTINEL_MARKDOWN_BR and
+ * PS_SENTINEL_MARKDOWN_GZIP, the PS_MARKDOWN_ENCODING_* values,
+ * ps_markdown_select_encoding, the markdown_encoding field of
+ * ps_html_serve_request_t (the former reserved word) with
+ * PS_HTML_SERVE_REQUEST_IDENTITY_OK and _ENCODING_NONE, the markdown_encoding
+ * field of ps_html_serve_verdict_t, the serve reason no_acceptable_encoding,
+ * the PS_HTML_FACTS_*_COPY_BOUND and *_NOT_SMALLER bits,
+ * ps_html_stored_facts_from_reads_coded, ps_html_markdown_etag_coded,
+ * PS_NOTIFY_FLAG_MARKDOWN_COMPRESS and ps_read_shared_config_markdown_codings.
+ * It also narrows the two new ids for an embedder: ps_cache_write_sentinel
+ * refuses them, and an exact-id read of either returns PS_ERR_NOT_FOUND
+ * unless the entry carries entry metadata (data an embedder stored there is
+ * no longer readable and may be replaced). From 1.16 the header needs C11
+ * (anonymous unions) or any C++; a C99 compiler needs anonymous-union
+ * support as an extension.
  *
  * A published constant is ABI surface too (see ABI.md), so a minor that adds
  * only one still moves the number: it is what a consumer compiles against to
@@ -66,7 +110,7 @@ extern "C" {
  * checked-in record of the current surface and is what the gate compares
  * against. */
 #define PS_API_VERSION_MAJOR 1
-#define PS_API_VERSION_MINOR 12
+#define PS_API_VERSION_MINOR 16
 #define PS_API_VERSION_PATCH 0
 
 PS_EXPORT int ps_version_major(void);
@@ -133,9 +177,13 @@ PS_EXPORT uint32_t ps_classify(const char* accept, const char* user_agent,
                                const char* save_data,
                                const char* accept_encoding);
 
-/* 1 if the Accept header requests text/markdown (the agent-optimize
- * negotiation signal; presence-only, token-bounded, never matched by a wildcard
- * accept), else 0.  The capability mask has no free bit, so this is standalone. */
+/* 1 if the Accept header ranks text/markdown at least as high as text/html
+ * (the agent-optimize negotiation signal), else 0.  text/markdown must be
+ * named explicitly with a q above 0 and at least the q text/html resolves to;
+ * a wildcard never selects it, equal q selects Markdown, and a malformed
+ * header selects HTML.
+ * Pass several Accept lines joined with ", ".  The capability mask has no free
+ * bit, so this is standalone. */
 PS_EXPORT int ps_wants_agent_markdown(const char* accept);
 
 PS_EXPORT uint32_t ps_mask_set_viewport_from_width(uint32_t mask,
@@ -176,6 +224,31 @@ PS_EXPORT int ps_normalize_hostname(const char* hostname, char* out_buf,
  * does not know the version must treat the entry as absent rather than guess
  * at the bytes behind it. */
 #define PS_SENTINEL_HEADERS_SIDECAR 0x6C
+
+/* The withheld marker: the record that the Markdown copy of a page was
+ * permanently refused for one stored original, so a serve path answers
+ * "withheld" and stops asking for it. It is never a Markdown entry and never
+ * readable as one: the id is sentinel-shaped, so ps_cache_read_best (any mask,
+ * any agent flag) never returns it, and only a reader that asks for this id
+ * gets it. Listed so a serve path can read it by id, with
+ * ps_cache_read_alternate_site(..., PS_SENTINEL_MARKDOWN_WITHHELD, &r); NOT
+ * writable through ps_cache_write_sentinel. A durable original written for
+ * the key (ps_cache_write_original, ps_cache_write_original_site) removes the
+ * key's marker in the same call. Available from PS_API 1.13. */
+#define PS_SENTINEL_MARKDOWN_WITHHELD 0xCC
+
+/* The brotli and the gzip copy of a page's Markdown copy (0x7C): the same
+ * bytes, compressed once by the optimizer when it derives the copy (or later,
+ * on demand, for a copy derived before), never per request. Each carries the
+ * entry metadata of the plain copy's family, binding it to the stored page and
+ * to the plain copy it was compressed from; read one by id with
+ * ps_cache_read_alternate_site and hand it to
+ * ps_html_stored_facts_from_reads_coded, which decides whether it may be
+ * sent. Never selectable: ps_cache_read_best never returns either id. NOT
+ * writable through ps_cache_write_sentinel: the optimizer is their only
+ * writer. Available from PS_API 1.16. */
+#define PS_SENTINEL_MARKDOWN_BR 0xDC
+#define PS_SENTINEL_MARKDOWN_GZIP 0xEC
 
 /* ---------- flags ---------- */
 
@@ -246,6 +319,45 @@ PS_EXPORT int ps_normalize_hostname(const char* hostname, char* out_buf,
  *
  * Available from PS_API 1.8. */
 #define PS_FLAG_ORIGIN_HEADERS_NOT_REPRODUCIBLE 0x08
+
+/* The writer ran the response through the headers-sidecar gate when it
+ * recorded the entry. Together with PS_FLAG_HEADERS_SIDECAR_REQUIRED it puts
+ * an entry in one of three states: neither bit (recorded without the gate;
+ * serve as before), CLASSIFIED alone (headers checked, nothing to carry), and
+ * CLASSIFIED plus SIDECAR_REQUIRED (a non-empty sidecar was stored for the
+ * key; a serve path must read and replay it, and must treat a sidecar it
+ * cannot read as a miss).
+ *
+ * STAMPED BY THE WRITER at record time. The optimizer copies both bits into
+ * every variant it derives from the entry, except the Markdown copy. Both
+ * bits feed the weak ETag of a hit, like every flag bit.
+ *
+ * The optimizer never sets either bit on an HTML durable original: it copies
+ * a front end's own recording into PS_SENTINEL_ORIGINAL only for images. So a
+ * PS_SENTINEL_ORIGINAL of HTML content type carrying
+ * PS_FLAG_HEADERS_CLASSIFIED was written by a front end's own HTML store.
+ * SIDECAR_REQUIRED is meaningful only together with CLASSIFIED.
+ *
+ * Available from PS_API 1.13 (the bits themselves are older; 1.13 publishes
+ * them). */
+#define PS_FLAG_HEADERS_CLASSIFIED 0x10
+#define PS_FLAG_HEADERS_SIDECAR_REQUIRED 0x20
+
+/* An HTML durable original recorded by ps_html_store_write_params under the
+ * PS_API 1.15 credentialed policy, and whether the request it was recorded
+ * from was anonymous (no Authorization, no authenticated user, no cookie
+ * outside the ignore list in force). ps_html_stored_facts_from_reads reports
+ * them as PS_HTML_FACTS_STORE_V2 and PS_HTML_FACTS_ANONYMOUS_RECORDED, and
+ * ps_html_serve_classify answers only from an entry that carries the first
+ * (`legacy_entry` otherwise) and, under the anonymous-only policy, the
+ * second (`credentialed` otherwise). A front end does not set them itself.
+ *
+ * PS_FLAG_ANONYMOUS_RECORDED is the bit other front ends already stamp on
+ * an entry recorded from an anonymous request, with the same meaning; on an
+ * HTML original it counts only together with PS_FLAG_HTML_STORE_V2.
+ * Available from PS_API 1.15. */
+#define PS_FLAG_ANONYMOUS_RECORDED 0x40
+#define PS_FLAG_HTML_STORE_V2 0x80
 
 /* ---------- origin Cache-Control flags ---------- */
 
@@ -767,6 +879,15 @@ typedef struct {
   /* Reserved; must be zero. Present so the struct's size is the same on every
    * compiler rather than whatever tail padding each one chooses. */
   uint8_t _reserved[6];
+
+  /* --- appended at PS_API 1.13 --- */
+
+  /* The SHA-256 (32 bytes) of the bytes being stored, stamped on the entry as
+   * its content binding and read back with ps_read_origin_html_hash. NULL, or
+   * 32 zero bytes, means unbound — the pre-1.13 behaviour. Copied during the
+   * call. A headers sidecar written with the same hash
+   * (ps_cache_write_headers_sidecar_site) is paired with this entry. */
+  const uint8_t* origin_html_hash;
 } ps_write_params_t;
 
 /* Zero `size` bytes at `params` and stamp struct_size = size.
@@ -829,9 +950,17 @@ ps_cache_write_begin(ps_cache_t* cache, const char* url, const char* hostname,
  * rules a raw sentinel write would skip (PS_SENTINEL_ORIGINAL: use
  * ps_cache_write_original; PS_SENTINEL_HEADERS_SIDECAR: use
  * ps_cache_write_headers_sidecar, whose rules are the admission gate itself,
- * so a raw write there stores exactly the header blocks the gate refuses).
+ * so a raw write there stores exactly the header blocks the gate refuses;
+ * PS_SENTINEL_MARKDOWN_WITHHELD, PS_SENTINEL_MARKDOWN_BR and
+ * PS_SENTINEL_MARKDOWN_GZIP, which only the optimizer writes).
  * Sentinel-shaped ids that name no class at all stay
- * writable: a free slot is yours to use, a claimed one is not. The ids
+ * writable: a free slot is yours to use, a claimed one is not. PS_API 1.16
+ * claimed 0xDC and 0xEC, which were free before: an exact-id read of
+ * either now returns PS_ERR_NOT_FOUND for an entry without entry metadata,
+ * so data an embedder stored there under an earlier library is no longer
+ * readable, is never read as a Markdown copy (see
+ * ps_html_stored_facts_from_reads_coded), and may be replaced by the
+ * optimizer. The ids
  * writable here are PS_SENTINEL_EARLY_HINTS, PS_SENTINEL_WARMUP,
  * PS_SENTINEL_CONTENT_HASH, PS_SENTINEL_SUBRESOURCE and
  * PS_SENTINEL_BROWSER_PROFILE.
@@ -1083,13 +1212,153 @@ PS_EXPORT PS_NODISCARD ps_error_t ps_cache_write_headers_sidecar(
     const char* scheme, const char* const* names, const char* const* values,
     size_t count, int* out_verdict, int* out_stored);
 
+/* ---------- site-scoped headers sidecar (PS_API 1.13) ---------- */
+
+/* Where a sited sidecar goes, and what it is paired with.
+ *
+ * struct_size convention: zero the struct and set struct_size to
+ * sizeof(ps_sidecar_write_params_t) as your build sees it; fields are
+ * append-only. A struct_size below the 1.13 size is PS_ERR_INVALID_ARG.
+ *
+ * `site` is NULL or "" for the unsited keyspace, or PS_SITE_ID_CHARS lowercase
+ * hex characters (see ps_cache_read_best_site). `origin_html_hash` is the
+ * 32-byte stamp of the durable original this block belongs to (the
+ * `origin_html_hash` that original was written with), or NULL for an unpaired
+ * block. 32 zero bytes are refused: zero is the "unbound" value, and a block
+ * paired with it could never be told apart from one paired with nothing. */
+typedef struct {
+  size_t struct_size;
+  const char* url;
+  const char* hostname;
+  const char* scheme;
+  const char* site;
+  const uint8_t* origin_html_hash;
+  /* PS_API 1.15, read only with PS_SIDECAR_WRITE_POLICY_BLOCK: the stamp of
+   * the credentialed policy the page is stored under (ps_html_policy_stamp),
+   * 0 for none. */
+  uint64_t policy_stamp;
+  /* PS_API 1.15: PS_SIDECAR_WRITE_* bits. Unknown bits are refused. */
+  uint32_t write_flags;
+} ps_sidecar_write_params_t;
+
+/* Store the block as header block format 3, for a front end's own HTML store
+ * (the module's): it carries `policy_stamp`, and the response's
+ * Cache-Control and Expires lines verbatim in their received order among the
+ * other carried lines, so a hit can replay the origin's own freshness lines
+ * rather than a rebuilt one. Needs a pairing hash. A reader before PS_API
+ * 1.15 reads a format-3 block as absent (PS_ERR_NOT_FOUND from
+ * ps_headers_sidecar_read), which a serve path treats as a missing block. A
+ * block that would exceed the size ceiling with those lines is not stored
+ * and reported as PS_SIDECAR_FALL_THROUGH. Available from PS_API 1.15. */
+#define PS_SIDECAR_WRITE_POLICY_BLOCK 1u
+
+/* ps_cache_write_headers_sidecar in the keyspace of one site, optionally
+ * paired with a durable original. Available from PS_API 1.13.
+ *
+ * Everything ps_cache_write_headers_sidecar says holds here — the gate, the
+ * verdicts, a refusal being PS_OK with `*out_stored` 0, the replacement
+ * window — with one addition: a PAIRED write (non-NULL `origin_html_hash`)
+ * stores a block even when the response has nothing for it to carry, so that
+ * "this original needs no extra headers" is a fact a reader can prove rather
+ * than infer from a miss. `*out_stored` is then 1.
+ *
+ * ORDER, for a writer that stores both: write the sidecar FIRST and the
+ * durable original second. Between the two a reader finds the new block
+ * beside the old original, and pairing makes that visible
+ * (PS_SIDECAR_UNPAIRED) instead of replaying the new block's headers with the
+ * old bytes. A sidecar write that succeeds before a failed original write
+ * stays unpaired until the next store.
+ *
+ * PS_ERR_INVALID_ARG for a NULL cache or params, a struct_size below the 1.13
+ * size, a NULL url or hostname, a malformed site, an all-zero hash, or a holed
+ * header array, and (PS_API 1.15) an unknown write_flags bit or
+ * PS_SIDECAR_WRITE_POLICY_BLOCK without a pairing hash; neither out-param is
+ * written then. A struct_size below the 1.15 size reads write_flags and
+ * policy_stamp as 0. */
+PS_EXPORT PS_NODISCARD ps_error_t ps_cache_write_headers_sidecar_site(
+    ps_cache_t* cache, const ps_sidecar_write_params_t* params,
+    const char* const* names, const char* const* values, size_t count,
+    int* out_verdict, int* out_stored);
+
+/* A stored headers sidecar, parsed and owned: it holds its own copy of the
+ * block, so it stays valid after the cache read that produced it, and needs
+ * nothing else freed. Free it with ps_header_block_free. */
+typedef struct ps_header_block_s ps_header_block_t;
+
+/* Read the headers sidecar of a URL in one site's keyspace (`site` as for
+ * ps_cache_read_best_site). Available from PS_API 1.13.
+ *
+ * PS_OK with `*out` set when a block this build can parse is stored, paired
+ * or not. PS_ERR_NOT_FOUND when there is none — including a block in a format
+ * this build does not know, which a reader must treat as absent. That case is
+ * "sidecar missing"; a block that is present but belongs to a different
+ * original is "sidecar unpaired", which ps_header_block_pairing answers.
+ * Other errors are cache failures. `*out` is NULL on every non-PS_OK return. */
+PS_EXPORT PS_NODISCARD ps_error_t ps_headers_sidecar_read(
+    ps_cache_t* cache, const char* url, const char* hostname,
+    const char* scheme, const char* site, ps_header_block_t** out);
+
+/* The number of header lines in the block; 0 for NULL. A paired block may
+ * hold none. */
+PS_EXPORT size_t ps_header_block_count(const ps_header_block_t* block);
+
+/* Header line `index` (0 <= index < count), as stored: name and value
+ * verbatim, each NUL-terminated (a stored value never contains NUL, CR or
+ * LF), with their lengths. The pointers stay valid until the block is freed.
+ * Any out-pointer may be NULL. PS_ERR_INVALID_ARG for a NULL block or an
+ * index out of range; nothing is written then. */
+PS_EXPORT PS_NODISCARD ps_error_t ps_header_block_get(
+    const ps_header_block_t* block, size_t index, const char** out_name,
+    size_t* out_name_len, const char** out_value, size_t* out_value_len);
+
+/* The block's pairing hash (32 bytes), or NULL when the block is unpaired
+ * (written without one, or by a build before 1.13) or `block` is NULL. Valid
+ * until the block is freed. */
+PS_EXPORT const uint8_t* ps_header_block_pairing_hash(
+    const ps_header_block_t* block);
+
+/* What ps_header_block_pairing returns. */
+#define PS_SIDECAR_UNPAIRED 0
+#define PS_SIDECAR_PAIRED 1
+
+/* Whether the block belongs to the durable original whose stamp is
+ * `entry_hash` (32 bytes, from ps_read_origin_html_hash on that original).
+ * PS_SIDECAR_PAIRED only when the block carries a pairing hash and it equals
+ * `entry_hash` byte for byte; PS_SIDECAR_UNPAIRED otherwise, including an
+ * unpaired block and a NULL `entry_hash` (an unbound original), because
+ * neither can prove the two belong together. -1 for a NULL block.
+ *
+ * Unpaired is a normal state, not a fault: every re-store passes through it
+ * (new sidecar before new original), and it lasts until the original's write
+ * commits. A serve path falls through on it, the same as on a missing block,
+ * but counts it apart from one: a missing block where one is required is a
+ * fault, an unpaired one is the expected window. */
+PS_EXPORT int ps_header_block_pairing(const ps_header_block_t* block,
+                                      const uint8_t* entry_hash);
+
+/* The policy stamp a format-3 block carries (PS_SIDECAR_WRITE_POLICY_BLOCK).
+ * Returns 1 with `*out` set when the block carries one, 0 with `*out` set to
+ * 0 for a block of an earlier format, and -1 for a NULL argument. Available
+ * from PS_API 1.15. */
+PS_EXPORT int ps_header_block_policy_stamp(const ps_header_block_t* block,
+                                           uint64_t* out);
+
+/* Free a block from ps_headers_sidecar_read. No-op for NULL. */
+PS_EXPORT void ps_header_block_free(ps_header_block_t* block);
+
 /* ---------- HTML cacheability policy ---------- */
 
-/* The `mode` ps_html_store_classify takes. Any other value is a malformed call.
- * Nothing in this API writes or serves cached HTML. */
+/* The `mode` ps_html_store_classify and ps_html_serve_classify take. Any
+ * other value is a malformed call. The library decides; it never writes or
+ * serves cached HTML itself. */
 typedef enum ps_html_cache_mode_t {
   PS_HTML_CACHE_OFF = 0,         /* refuse every response */
   PS_HTML_CACHE_REPORT_ONLY = 1, /* decide and report, never act */
+  /* PS_API 1.14. Store HTML and serve its Markdown copy; HTML itself still
+     comes from the origin. */
+  PS_HTML_CACHE_SERVE_VARIANTS = 2,
+  /* PS_API 1.14. Also serve the stored HTML while it is fresh. */
+  PS_HTML_CACHE_SERVE_CACHED_HTML = 3,
   /* Pins the enum to int width, like every other published enum here.
      Published C API identifier: the double underscore is regrettable,
      but it matches ps_error_t / ps_content_type_t above.
@@ -1097,8 +1366,13 @@ typedef enum ps_html_cache_mode_t {
   PS_HTML_CACHE__FORCE_INT = 0x7FFFFFFF
 } ps_html_cache_mode_t;
 
-/* What ps_html_store_classify returns. The values 1 and 2 are reserved. */
+/* What ps_html_store_classify returns. 1 and 2 (PS_API 1.14) are returned
+ * only in a serve mode, and only they mean "store"; 3 and 4 are the
+ * report-only answers and mean that nothing may be written. */
 #define PS_HTML_STORE_ACTION_REFUSE 0
+#define PS_HTML_STORE_ACTION_STORE 1
+/* Store, but do not notify the optimizer (the response said no-transform). */
+#define PS_HTML_STORE_ACTION_STORE_NO_NOTIFY 2
 #define PS_HTML_STORE_ACTION_WOULD_STORE 3
 #define PS_HTML_STORE_ACTION_WOULD_STORE_NO_NOTIFY 4
 
@@ -1109,12 +1383,17 @@ typedef enum ps_html_cache_mode_t {
 #define PS_HTML_STORE_FLAG_EXPLICIT_SHARED 8u
 #define PS_HTML_STORE_FLAG_SIDECAR_EVALUATED 16u
 #define PS_HTML_STORE_FLAG_CC_EVALUATED 32u
+/* PS_API 1.15: the request carried no credential and no blocking cookie.
+ * ps_html_store_write_params records it on the entry. */
+#define PS_HTML_STORE_FLAG_REQUEST_ANONYMOUS 64u
 
 /* Bits of the `request_flags` argument of ps_html_store_classify. */
 #define PS_HTML_STORE_REQUEST_HAS_AUTHORIZATION 1u
 #define PS_HTML_STORE_REQUEST_AUTHENTICATED_USER 2u
 #define PS_HTML_STORE_REQUEST_HAS_COOKIE 4u
 #define PS_HTML_STORE_REQUEST_NO_STORE 8u
+/* PS_API 1.15: the operator's credentialed policy is explicit-public. */
+#define PS_HTML_STORE_REQUEST_EXPLICIT_PUBLIC 16u
 
 /* Report whether a text/html response would be stored. Available from
  * PS_API 1.12. A pure function of its arguments: no cache handle, no I/O, no
@@ -1126,8 +1405,17 @@ typedef enum ps_html_cache_mode_t {
  * NUL-terminated. `request_flags` carries the
  * PS_HTML_STORE_REQUEST_* bits: the request carried Authorization or
  * Proxy-Authorization (1), the server authenticated the request (2), the
- * request carried a Cookie or Cookie2 header (4), the request's Cache-Control
- * carried no-store (8, RFC 9111 section 5.2.1.5). Unknown bits are ignored.
+ * request carried a blocking cookie (4: from PS_API 1.15 set it only when
+ * ps_html_classify_cookies says blocking), the request's Cache-Control
+ * carried no-store (8, RFC 9111 section 5.2.1.5), the operator's
+ * credentialed policy is explicit-public (16, PS_API 1.15). Unknown bits are
+ * ignored.
+ *
+ * PS_API 1.15 CHANGES THE COOKIE RULE in every serve mode: a request with a
+ * blocking cookie is refused (`cookie_request`) unless bit 16 is set and the
+ * response is explicitly shareable (`public` or a valid s-maxage). Before
+ * 1.15 such a response was stored without bit 16. A caller should also run
+ * ps_html_request_guard on the request first, and refuse with its reason.
  * `names[i]` / `values[i]` are the
  * origin's response header lines AS RECEIVED, one entry per line, before any
  * header your server adds, in the form ps_headers_sidecar_classify takes (the
@@ -1139,13 +1427,16 @@ typedef enum ps_html_cache_mode_t {
  * `body_prefix`.
  * `max_body_bytes` is the operator's size cap, clamped to a 16 MiB ceiling.
  *
- * Returns a PS_HTML_STORE_ACTION_* value: refuse, would store, or would store
- * without notifying the optimizer (the response said no-transform). No value
- * means "store", and the caller must not write anything. A body with a
+ * Returns a PS_HTML_STORE_ACTION_* value. In report-only that is refuse,
+ * would store, or would store without notifying the optimizer (the response
+ * said no-transform), and the caller must not write anything. In a serve mode
+ * (PS_API 1.14) it is refuse, store, or store without notifying; the rules
+ * are the same in every mode, so a serve mode stores exactly what report-only
+ * reports it would. A body with a
  * per-client marker is refused with the reason `personalisation_signal`, whose
  * detail names the marker. In the off mode every response is refused with the
  * reason `mode`. Returns -1 for a malformed call (a `mode` outside the
- * enumerated set, a NULL `method`, `url_path` or out-parameter other than the detail buffer;
+ * enumerated set (a library before 1.14 also refuses the serve modes), a NULL `method`, `url_path` or out-parameter other than the detail buffer;
  * NULL arrays or elements with `count` > 0; a NULL `body_prefix` with a
  * non-zero length; a NULL `detail_buf` with a non-zero capacity); no
  * out-parameter is written then.
@@ -1154,13 +1445,16 @@ typedef enum ps_html_cache_mode_t {
  * turns it into the closed set of names (none, method, status, incomplete,
  * auth_request, cookie_request, set_cookie, private, no_store, no_lifetime,
  * vary, headers, nonce_csp, nonce_link, content_type, encoding, size, url,
- * personalisation_signal, no_transform, mode). The detail (the header name for
+ * personalisation_signal, no_transform, mode; PS_API 1.15 appends
+ * request_header and path, which ps_html_request_guard decides and this call
+ * never returns). The detail (the header name for
  * `headers`, the Vary token for `vary`, `request` for a no_store caused
  * by the request, the signal name for `personalisation_signal`) is copied into `detail_buf`, NUL-terminated and
  * truncated to `detail_capacity`; `*out_detail_len` is the untruncated length
  * (the detail is RFC 9110 token characters only, anything else having become `_`, at most 128 bytes, so a reason code built from it always fits the `reason` grammar of ps_html_decision_format). `detail_buf` may be NULL
  * with `detail_capacity` 0. `*out_lifetime_s` is the explicit freshness
- * lifetime (0 when none), `*out_flags` carries the PS_HTML_STORE_FLAG_* bits,
+ * lifetime (0 when none), `*out_flags` carries the PS_HTML_STORE_FLAG_* bits
+ * (PS_HTML_STORE_FLAG_REQUEST_ANONYMOUS is reported for every mode but off),
  * `*out_cc_flags` the parsed Cache-Control bits (PS_CC_ORIGIN_*), meaningful
  * only with PS_HTML_STORE_FLAG_CC_EVALUATED, and `*out_sidecar` the header-set
  * verdict as ps_headers_sidecar_classify reports it, meaningful only with
@@ -1171,8 +1465,9 @@ typedef enum ps_html_cache_mode_t {
  * its own lifetime or carries a validator, never on a guessed one (two
  * max-age or two s-maxage directives conflict and count as lifetime 0); the
  * request and the response must show no sign of being personalised (a
- * request with a cookie is stored only when the response is explicitly
- * public or carries a valid s-maxage); and the only Vary
+ * request with a blocking cookie is stored only under the explicit-public
+ * policy and when the response is explicitly public or carries a valid
+ * s-maxage); and the only Vary
  * it admits is Accept-Encoding. Those rules are not configurable. */
 PS_EXPORT int ps_html_store_classify(
     int mode, const char* method, const char* url_path, uint32_t request_flags,
@@ -1211,6 +1506,38 @@ PS_EXPORT int ps_html_store_classify(
  * `?`, `#`, `%` or `;`). A value is never empty: a fact that is absent is a key that is
  * left out.
  *
+ * PS_API 1.14 widens the line, appending only, so every line a 1.12 caller
+ * formats comes out byte for byte as before:
+ *   - a new key, vhost_added, after the ones above (and after the serve
+ *     keys variant, binding and age_s): the names of the headers the
+ *     server's own configuration added after the store snapshot, as a
+ *     comma-separated list of tokens of at most 1024 bytes, names only;
+ *   - request may also carry accept_markdown on every line, and no_cache
+ *     on a serve-side line (the order is authorization, cookie, no_cache,
+ *     accept_markdown);
+ *   - reason may also carry purge_race, budget and url_disagree, which a
+ *     front end's own engine decides, not the policy;
+ *   - a line whose mode is serve-variants or serve-cached-html is a serve-side
+ *     line and may carry every key and value the grammar admits: the serve
+ *     actions (would_serve, stored, served_html, served_markdown, validated,
+ *     purged, invalidated and the verdict names of ps_html_serve_classify),
+ *     the serve reasons (ps_html_serve_reason_name, plus validated,
+ *     validation_failed, invalidated, sidecar_unpaired and
+ *     transport_conflict), variant (0x7C or markdown), binding (live or
+ *     stale) and age_s (a canonical decimal integer, written as a number).
+ * Any other line (mode off, report-only or absent) still states only the
+ * store side: a report-only line takes a report-only action, a store reason
+ * and no serve key, as above.
+ *
+ * PS_API 1.15 appends three keys, after vhost_added, admitted only on a
+ * serve-side line: scope (agents or all), agent_class (0 to 3) and detail
+ * (the NAME of the cookie or request header a refusal is about, an RFC 9110
+ * token of at most 128 bytes, never a value). Every 1.15 serve and store
+ * reason name is admitted where the reasons of its side are, and reason may
+ * also carry cookie_echo, which a front end's own engine decides. One reason
+ * per refused cookie or header, with the name in detail: a caller needs no
+ * reason of its own per name.
+ *
  * The line (no trailing newline) is written to `buf` NUL-terminated, and
  * `*out_len` receives its length. Returns 0 on success; -1 for a malformed
  * call (NULL arrays or elements with `count` > 0, a NULL `out_len`, a NULL
@@ -1232,6 +1559,753 @@ PS_EXPORT int ps_html_decision_format(const char* const* keys,
  * not be freed, or NULL for a value outside the enumerated set. */
 PS_EXPORT const char* ps_html_store_reason_name(int reason);
 
+/* ---------- HTML serve policy (PS_API 1.14) ----------
+ *
+ * Whether a stored HTML page, or its Markdown copy, may answer a request, and
+ * the pieces a front end needs to store a page so that this question can be
+ * answered later. Every verdict is the library's: a front end gathers facts
+ * and acts on the answer, and decides nothing about caching itself, so every
+ * front end answers the same request the same way.
+ *
+ * Like the store classifier these are pure: no cache handle (except where a
+ * read result is the input), no I/O, no clock read (the caller passes the
+ * time), no state, and the last-error message is never touched. The one
+ * exception is ps_read_shared_config_html_mode, which reads a file and
+ * behaves like the other shared-config readers.
+ *
+ * The three structs below carry struct_size as their first field. The caller
+ * sets it to sizeof() as the caller's build sees it. A request or facts struct
+ * smaller than its PS_API 1.14 size is a malformed call; a larger one is read
+ * only as far as this library knows it. The verdict is written only as far as
+ * the smaller of the two sizes reaches.
+ *
+ * A request or facts struct of the PS_API 1.14 size (or any size short of the
+ * 1.15 one) reads every 1.15 field as zero and ignores the 1.15 request bits:
+ * scope agents, agent class unknown, no cap, no policy stamp. In
+ * PS_HTML_CACHE_SERVE_CACHED_HTML that refuses every HTML request (`scope`).
+ *
+ * A CALLER MUST NOT SEND PS_HTML_CACHE_SERVE_CACHED_HTML TO A LIBRARY BELOW
+ * PS_API 1.15 (check ps_version_minor() at run time). An older library reads
+ * only the 1.14 prefix of a larger struct, so it would ignore the scope, the
+ * agent class, the cap and the fresh-only bit, and serve HTML to every
+ * request it has a fresh entry for. */
+
+/* What ps_html_serve_classify returns in `action`. */
+#define PS_HTML_SERVE_ACTION_FALL_THROUGH 0
+#define PS_HTML_SERVE_ACTION_SERVE_HTML 1
+#define PS_HTML_SERVE_ACTION_SERVE_MARKDOWN 2
+/* The entry must be validated with the origin first. Returned only in
+ * PS_HTML_CACHE_SERVE_CACHED_HTML; a caller without a validation step treats
+ * it as a fall-through. */
+#define PS_HTML_SERVE_ACTION_VALIDATE 3
+
+/* Bits of ps_html_serve_request_t::request_flags. Unknown bits are ignored. */
+#define PS_HTML_SERVE_REQUEST_HAS_AUTHORIZATION 1u /* or Proxy-Authorization */
+#define PS_HTML_SERVE_REQUEST_AUTHENTICATED_USER 2u
+#define PS_HTML_SERVE_REQUEST_HAS_COOKIE 4u /* Cookie or Cookie2 */
+#define PS_HTML_SERVE_REQUEST_HAS_RANGE 8u
+#define PS_HTML_SERVE_REQUEST_HAS_IF_RANGE 16u
+#define PS_HTML_SERVE_REQUEST_HAS_ORIGIN 32u
+/* PS_API 1.15. No validation step: a not-fresh entry falls through with its
+ * reason instead of PS_HTML_SERVE_ACTION_VALIDATE, and
+ * PS_HTML_FACTS_VALIDATED_THIS_REQUEST is not consulted. */
+#define PS_HTML_SERVE_REQUEST_FRESH_ONLY 64u
+/* PS_API 1.15. Ask again for HTML after a Markdown fall-through, with the
+ * same Accept and facts (PS_HTML_CACHE_SERVE_CACHED_HTML only). */
+#define PS_HTML_SERVE_REQUEST_HTML_FALLBACK 128u
+/* PS_API 1.15. The request arrived with If-None-Match, If-Modified-Since,
+ * If-Match or If-Unmodified-Since (before any front end removed its own
+ * tags). HTML falls through (`conditional`); the Markdown path is unchanged. */
+#define PS_HTML_SERVE_REQUEST_CONDITIONAL 256u
+/* PS_API 1.15. The operator's credentialed policy is explicit-public. */
+#define PS_HTML_SERVE_REQUEST_EXPLICIT_PUBLIC 512u
+/* PS_API 1.16. The request accepts the plain (identity) Markdown copy: when
+ * the coded copy named by markdown_encoding is not bound, the plain copy is
+ * served instead of falling through. Set it when identity is in the order
+ * ps_markdown_select_encoding returned. */
+#define PS_HTML_SERVE_REQUEST_IDENTITY_OK 1024u
+/* PS_API 1.16. ps_markdown_select_encoding found no acceptable coding: the
+ * Markdown path falls through with no_acceptable_encoding. */
+#define PS_HTML_SERVE_REQUEST_ENCODING_NONE 2048u
+
+/* ps_html_serve_request_t::serve_scope (PS_API 1.15). Any other value reads
+ * as PS_HTML_SERVE_SCOPE_AGENTS. */
+#define PS_HTML_SERVE_SCOPE_AGENTS 0
+#define PS_HTML_SERVE_SCOPE_ALL 1
+
+/* The highest ps_html_serve_request_t::agent_class (PS_API 1.15). 0 is an
+ * unknown client; 1 to 3 are the known-agent classes a front end assigns; a
+ * larger value reads as 0. */
+#define PS_HTML_AGENT_CLASS_MAX 3
+
+/* One request, as ps_html_serve_classify sees it. Zero everywhere is a valid
+ * request in the off mode. Header values are the request's lines AS
+ * RECEIVED, every line of one field joined with ", " (RFC 9110 section 5.3);
+ * NULL means the field was absent. */
+typedef struct {
+  size_t struct_size;
+  int mode;           /* a ps_html_cache_mode_t value */
+  const char* method; /* required; GET and HEAD are answered, nothing else */
+  const char* accept;
+  const char* cache_control;
+  const char* pragma;
+  /* The client's If-None-Match as it arrived, before any front end removed
+   * its own entity tags from it for the request to the origin. */
+  const char* if_none_match;
+  uint32_t request_flags; /* PS_HTML_SERVE_REQUEST_* */
+  uint32_t now_seconds;   /* the request's time */
+  /* PS_API 1.15. */
+  int serve_scope; /* PS_HTML_SERVE_SCOPE_*: who the HTML path answers */
+  int agent_class; /* 0 unknown, 1 to PS_HTML_AGENT_CLASS_MAX */
+  /* The operator's cap on a served HTML entry's age, in seconds; 0 = none.
+   * It only shortens the origin's lifetime. The Markdown path ignores it. */
+  uint32_t html_max_lifetime_s;
+  /* PS_API 1.16, in the word 1.15 reserved (zero): the PS_MARKDOWN_ENCODING_*
+   * coding of the Markdown copy asked for, the first of the order
+   * ps_markdown_select_encoding returned. 0 (a 1.15 caller) is identity, the
+   * plain copy, as before; a value above 2 reads as identity. Both names
+   * refer to the same word. */
+  union {
+    uint32_t markdown_encoding;
+    uint32_t reserved;
+  };
+  /* The stamp of the credentialed policy in force (ps_html_policy_stamp);
+   * 0 = none. Compared with the entry's own. */
+  uint64_t policy_stamp;
+} ps_html_serve_request_t;
+
+/* Bits of ps_html_stored_facts_t::flags. */
+#define PS_HTML_FACTS_PRESENT 0x1u /* the HTML entry exists */
+#define PS_HTML_FACTS_NEEDS_VALIDATION 0x2u
+#define PS_HTML_FACTS_EXPLICIT_SHARED 0x4u
+#define PS_HTML_FACTS_HEADERS_NOT_REPRODUCIBLE 0x8u
+#define PS_HTML_FACTS_SIDECAR_REQUIRED 0x10u
+#define PS_HTML_FACTS_SIDECAR_PRESENT 0x20u
+/* The caller's purge state covers the entry. The caller sets it; nothing the
+ * library reads can know it. */
+#define PS_HTML_FACTS_PURGED 0x40u
+/* The origin confirmed the entry with a 304 for this request. Consulted only
+ * in PS_HTML_CACHE_SERVE_CACHED_HTML. */
+#define PS_HTML_FACTS_VALIDATED_THIS_REQUEST 0x80u
+#define PS_HTML_FACTS_VARIANT_PRESENT 0x100u /* a Markdown copy exists */
+/* The copy was derived from exactly the stored content. */
+#define PS_HTML_FACTS_BINDING_LIVE 0x200u
+/* The page was stored with Cache-Control: no-transform. */
+#define PS_HTML_FACTS_NO_TRANSFORM 0x400u
+/* The deriver refused to build a copy for this content. */
+#define PS_HTML_FACTS_WITHHELD 0x800u
+/* PS_API 1.15: the entry carries PS_FLAG_HTML_STORE_V2 and
+ * PS_FLAG_ANONYMOUS_RECORDED. */
+#define PS_HTML_FACTS_STORE_V2 0x1000u
+#define PS_HTML_FACTS_ANONYMOUS_RECORDED 0x2000u
+/* PS_API 1.16, set by ps_html_stored_facts_from_reads_coded only: the coded
+ * copy it was given parses as a copy of that coding and is bound to the
+ * stored page and to the plain copy (whose binding is live). */
+#define PS_HTML_FACTS_GZIP_COPY_BOUND 0x4000u
+#define PS_HTML_FACTS_BR_COPY_BOUND 0x8000u
+/* PS_API 1.16: the optimizer recorded that this coding of the current plain
+ * copy is not smaller than the plain copy, so no such copy will be written
+ * and none needs to be asked for. */
+#define PS_HTML_FACTS_GZIP_NOT_SMALLER 0x10000u
+#define PS_HTML_FACTS_BR_NOT_SMALLER 0x20000u
+
+/* Why a copy was withheld (ps_html_stored_facts_t::withheld_reason). */
+#define PS_HTML_WITHHELD_BELOW_FLOOR 1   /* too little text to be useful */
+#define PS_HTML_WITHHELD_TOO_LARGE 2     /* over the deriver's size cap */
+#define PS_HTML_WITHHELD_ENCODED 3       /* the stored bytes are encoded */
+#define PS_HTML_WITHHELD_HASH_MISMATCH 4 /* the bytes do not match the stamp */
+#define PS_HTML_WITHHELD_EXTRACT_FAILED 5
+
+/* Length of a content hash, the binding and Markdown hashes below. */
+#define PS_HTML_HASH_BYTES 32
+
+/* What is stored for one URL. Fill it with ps_html_stored_facts_from_reads
+ * and then set PS_HTML_FACTS_PURGED from your purge state; filling it by hand
+ * is possible, but the reads are where the facts come from. Zero means "no
+ * entry", which falls through. */
+typedef struct {
+  size_t struct_size;
+  uint32_t flags;        /* PS_HTML_FACTS_* */
+  uint32_t stored_at;    /* the entry's insert time, Unix seconds */
+  uint32_t age_at_store; /* 0 when the insert time is already Age-adjusted */
+  uint32_t lifetime_s;   /* the stored freshness lifetime */
+  /* The copy's own lifetime bound; 0 means the default, 86400. */
+  uint32_t render_ttl_s;
+  int withheld_reason; /* PS_HTML_WITHHELD_* with PS_HTML_FACTS_WITHHELD */
+  /* The content hash stamped on the stored HTML; all zero when unbound. */
+  uint8_t binding_hash[PS_HTML_HASH_BYTES];
+  /* The hash of the Markdown copy's bytes; all zero when not known, in which
+   * case no entity tag can be made and no 304 is answered. */
+  uint8_t markdown_hash[PS_HTML_HASH_BYTES];
+  /* PS_API 1.15: the policy stamp the entry's header block carries
+   * (ps_header_block_policy_stamp); 0 = none. */
+  uint64_t entry_policy_stamp;
+} ps_html_stored_facts_t;
+
+/* Characters in a Markdown entity tag, W/"psm-" plus 16 hex digits and the
+ * closing quote, not counting a terminating NUL. */
+#define PS_HTML_MARKDOWN_ETAG_CHARS 24
+
+/* The content codings a stored Markdown copy exists in (PS_API 1.16): the
+ * plain copy (id 0x7C) and its gzip and brotli copies
+ * (PS_SENTINEL_MARKDOWN_GZIP, PS_SENTINEL_MARKDOWN_BR). */
+#define PS_MARKDOWN_ENCODING_IDENTITY 0
+#define PS_MARKDOWN_ENCODING_GZIP 1
+#define PS_MARKDOWN_ENCODING_BR 2
+
+/* The codings among br, gzip and identity a request accepts for a Markdown
+ * copy, in the order it prefers them. Available from PS_API 1.16.
+ *
+ * `accept_encoding_lines` are the request's Accept-Encoding field lines AS
+ * RECEIVED, `count` of them (0 when the field was absent). `out_order` has
+ * room for 3 values and receives PS_MARKDOWN_ENCODING_* values, most
+ * preferred first: q descending, ties br, then gzip, then identity.
+ *   - coding names compare case-insensitively; x-gzip is gzip;
+ *   - a q-value of 0 (q=0, q=0.0, q=0.000) excludes a coding;
+ *   - `*` gives its q to every coding the field does not name, identity
+ *     included;
+ *   - identity is acceptable unless identity;q=0, or *;q=0 with identity not
+ *     named; identity that nothing names ranks after every coding named;
+ *   - an element whose q-value does not parse is dropped; a coding named
+ *     more than once takes its lowest q;
+ *   - an absent field, or one with no element, means identity only. That is
+ *     stricter than RFC 9110 section 12.5.3, which reads an absent field as
+ *     "any coding", and deliberate: these copies are never compressed on the
+ *     fly, so nothing is lost by sending the plain copy.
+ *
+ * Returns the number of values written (1 to 3), 0 when no coding is
+ * acceptable ("none acceptable": send no Markdown copy, set
+ * PS_HTML_SERVE_REQUEST_ENCODING_NONE), or -1 for a NULL out_order or NULL
+ * lines with a non-zero count. A NULL line is skipped. Pure. */
+PS_EXPORT int ps_markdown_select_encoding(
+    const char* const* accept_encoding_lines, size_t count, int* out_order);
+
+/* The answer. */
+typedef struct {
+  size_t struct_size;
+  int action;         /* PS_HTML_SERVE_ACTION_* */
+  int reason;         /* see ps_html_serve_reason_name */
+  int enforce;        /* 0 in off and report-only, where nothing is acted on */
+  int wants_markdown; /* the request selected the Markdown copy */
+  uint32_t age_s;     /* the entry's current age; 0 when no entry */
+  /* 1 when the action is PS_HTML_SERVE_ACTION_SERVE_MARKDOWN and the request's
+   * If-None-Match matches `etag`: answer 304 instead of the copy. Never 1
+   * for any other action, so a tag can only be confirmed by a copy this
+   * request would have been served. */
+  int not_modified;
+  /* With PS_HTML_SERVE_ACTION_SERVE_MARKDOWN and both hashes known, the
+   * copy's entity tag (ps_html_markdown_etag), NUL-terminated; otherwise the
+   * empty string. A caller whose struct_size ends inside this field gets
+   * only NUL bytes in the part it has, never a partial tag. */
+  char etag[PS_HTML_MARKDOWN_ETAG_CHARS + 8];
+  /* PS_API 1.16. With PS_HTML_SERVE_ACTION_SERVE_MARKDOWN, the
+   * PS_MARKDOWN_ENCODING_* coding of the copy to send (its bytes, its length,
+   * Content-Encoding, and `etag` is that copy's tag); 0 otherwise. A caller
+   * whose struct_size ends before this field never has it written, and is
+   * only ever sent identity. */
+  int markdown_encoding;
+  /* PS_API 1.16. Zero; makes the struct's tail explicit, so it has no
+   * padding. The next field appended to this struct starts at byte 72. */
+  int reserved_1_16;
+} ps_html_serve_verdict_t;
+
+/* Decide whether a stored HTML page, or its Markdown copy, answers a request.
+ * Available from PS_API 1.14.
+ *
+ * The rules, in the order they are applied (the first that decides is the
+ * reason):
+ *   1. The mode. Off and report-only always fall through with reason `mode`
+ *      and `enforce` 0.
+ *   2. The request. A method other than GET or HEAD falls through (`method`);
+ *      Range or If-Range (`range`); Origin (`cors`, the stored entry carries
+ *      no CORS answer).
+ *   3. No entry (`absent`). An entry stored more than 5 seconds after the
+ *      request's time (`skew`): its age cannot be known, and calling it 0
+ *      would turn a clock step into freshness.
+ *   4. Credentials (`auth_request`); a blocking cookie unless the
+ *      explicit-public policy is in force and the entry was explicitly
+ *      shared (`cookie_request`); the client's no-cache, or Pragma: no-cache
+ *      with no Cache-Control (`client_no_cache`); the caller's purge
+ *      (`purged`); headers the entry cannot reproduce
+ *      (`headers_not_reproducible`, `sidecar_missing`).
+ *   4a. (PS_API 1.15, both bodies) The entry's record: no
+ *      PS_HTML_FACTS_STORE_V2 (`legacy_entry`); an entry_policy_stamp other
+ *      than the request's policy_stamp, where zero on both sides is equal
+ *      (`policy_mismatch`); no PS_HTML_FACTS_ANONYMOUS_RECORDED unless the
+ *      explicit-public policy is in force and the entry was explicitly
+ *      shared (`credentialed`).
+ *   4b. (PS_API 1.15, the HTML path) The scope: `all` admits every request,
+ *      `agents` an agent class from 1 to 3 or, with
+ *      PS_HTML_SERVE_REQUEST_HTML_FALLBACK, a Markdown preference (`scope`).
+ *   5. Freshness (RFC 9111 section 4.2). Stale entries are never served. The
+ *      request's max-age and min-fresh are honoured; max-stale is not. With
+ *      PS_HTML_SERVE_REQUEST_FRESH_ONLY a not-fresh entry falls through with
+ *      its reason (`stale`, `needs_validation`, `parent_stale`) instead of
+ *      validating. On the HTML path an entry whose age has reached
+ *      html_max_lifetime_s then falls through (`capped`).
+ *   6. Markdown. The request selects it only by preference (the rule of
+ *      ps_wants_agent_markdown, applied here to `accept`). The copy is served
+ *      only from a fresh parent (else `parent_stale`); never for a parent
+ *      stored with no-transform or a request whose Cache-Control carries
+ *      no-transform (`no_transform`) or whose copy was withheld
+ *      (`withheld`); only when it exists (`absent`) and was derived from
+ *      exactly the stored content (`binding_stale`); and only while the
+ *      PARENT's age is below the smaller of the parent's lifetime and the
+ *      copy's render lifetime (`parent_stale`). The copy is not separately
+ *      limited by its own age: the binding hash is what ties it to the
+ *      content it was made from, so a change of content unbinds it.
+ *   7. HTML is served only in PS_HTML_CACHE_SERVE_CACHED_HTML, on the HTML
+ *      path: a request without a Markdown preference, or one carrying
+ *      PS_HTML_SERVE_REQUEST_HTML_FALLBACK, which skips rule 6 and repeats
+ *      every refusal the two paths share. A stored no-transform does not
+ *      refuse HTML (the page passes the same rewriter as a miss, which
+ *      honours it); a request whose Cache-Control carries no-transform does
+ *      (`no_transform`), and so does a conditional request (`conditional`):
+ *      the origin answers it. wants_markdown is 0 on the HTML path.
+ *   6a. (PS_API 1.16, after rule 6 admits the copy) The coding: with
+ *      PS_HTML_SERVE_REQUEST_ENCODING_NONE the path falls through
+ *      (`no_acceptable_encoding`). Otherwise `markdown_encoding` names the
+ *      coding asked for: identity is served as before; gzip or br is served
+ *      when the facts say that copy is bound (PS_HTML_FACTS_GZIP_COPY_BOUND,
+ *      PS_HTML_FACTS_BR_COPY_BOUND); else the plain copy when the request
+ *      carries PS_HTML_SERVE_REQUEST_IDENTITY_OK; else it falls through
+ *      (`no_acceptable_encoding`). The verdict's markdown_encoding names the
+ *      coding to send. A caller whose verdict struct ends before that field
+ *      is always answered in identity. The coding never changes which
+ *      representation is sent, only how its bytes are coded. The verdict
+ *      speaks for the one coding asked for: when it falls through with
+ *      `no_acceptable_encoding` or falls back to identity and another coded
+ *      coding is in the order, read that copy and ask again with it.
+ *
+ * HEAD gets exactly the verdict GET would get, entity tag included, and the
+ * caller sends no body; a HEAD whose If-None-Match matches may be answered
+ * 304 (RFC 9110 section 9.3.2).
+ *
+ * If-None-Match is compared weakly (ps_if_none_match_matches_weak) against
+ * the copy's own tag only, the tag of the coding the verdict names
+ * (ps_html_markdown_etag_coded): a plain copy's tag never confirms a coded
+ * copy, nor the reverse. A Markdown tag (W/"psm-...") never confirms HTML,
+ * and no other tag confirms Markdown.
+ *
+ * Returns 0 with `*out` written. Returns -1 for a malformed call (NULL
+ * request, facts or out; a struct_size below the PS_API 1.14 size of
+ * request or facts, or below the width of struct_size for out; a mode outside
+ * the enumerated set; a NULL method); `*out` is not written then. */
+PS_EXPORT int ps_html_serve_classify(const ps_html_serve_request_t* request,
+                                     const ps_html_stored_facts_t* facts,
+                                     ps_html_serve_verdict_t* out);
+
+/* The closed-set name for a reason ps_html_serve_classify wrote: fresh, mode,
+ * auth_request, cookie_request, client_no_cache, needs_validation, stale,
+ * headers_not_reproducible, sidecar_missing, purged, absent, binding_stale,
+ * parent_stale, method, range, cors, no_transform, withheld, skew; PS_API
+ * 1.15 appends scope, capped, conditional, credentialed, legacy_entry,
+ * policy_mismatch, request_header and path (the last two decided by
+ * ps_html_request_guard, never returned here); PS_API 1.16 appends
+ * no_acceptable_encoding. New reasons are appended. Returns a static string, or NULL for a value outside
+ * the set; a caller must treat a reason it does not know as a fall-through.
+ * Available from PS_API 1.14. */
+PS_EXPORT const char* ps_html_serve_reason_name(int reason);
+
+/* Fill the write parameters for storing one HTML page as its durable
+ * original (ps_cache_write_original_site), from the verdict
+ * ps_html_store_classify returned for it. Available from PS_API 1.14.
+ *
+ * This is the ONE place the insert time is computed. `capture_start_ms` is
+ * when the request was sent to the origin (or entered the handler), in Unix
+ * milliseconds, never a later moment such as the commit; the library floors
+ * it to seconds. The time is then moved back by the response's inbound Age:
+ * `age_lines` / `age_count` are the response's Age header lines AS RECEIVED,
+ * in order (count 0 when there was none). An insert time that is too early
+ * makes the entry expire early and fall behind a purge sooner; one that is
+ * too late would let a page captured before a purge pass as captured after
+ * it, or an old page pass as fresh. So the Age is never ignored: lines that
+ * repeat one value count once, and a value that is not delta-seconds
+ * (negative, fractional, empty, any other byte), two lines that disagree, a
+ * value above 2147483647, or a value at or above the capture time make the
+ * call fail, and the caller stores nothing. The Age is folded into the
+ * insert time once; the stored entry records no separate age.
+ *
+ * `action` must be PS_HTML_STORE_ACTION_STORE or
+ * PS_HTML_STORE_ACTION_STORE_NO_NOTIFY; `lifetime_s`, `store_flags` and
+ * `cc_flags` are the classifier's out-parameters for the same response.
+ * `sidecar_stored` is non-zero when the header block for the page was
+ * stored, which makes a serve that cannot read it fall through. `params` must
+ * be initialized with ps_write_params_init_auto, and only the fields up to its
+ * struct_size are written; a field appended later (such as a content hash) is
+ * the caller's to set. The class, the content type, the origin state and the
+ * flags are set; the caller's own content_length is replaced by
+ * `content_length`. From PS_API 1.15 the flags always carry
+ * PS_FLAG_HTML_STORE_V2, and PS_FLAG_ANONYMOUS_RECORDED when `store_flags`
+ * carries PS_HTML_STORE_FLAG_REQUEST_ANONYMOUS.
+ *
+ * Returns 0, or -1 for a malformed call or an Age the rules above refuse (an
+ * action that does not store, a capture_start_ms below 1000, a NULL params or
+ * origin_content_type, NULL lines with a non-zero count, or a struct_size
+ * smaller than the PS_API 1.2 struct); nothing is written then. */
+PS_EXPORT int ps_html_store_write_params(
+    int action, uint32_t lifetime_s, uint32_t store_flags, uint16_t cc_flags,
+    int sidecar_stored, int64_t capture_start_ms, const char* const* age_lines,
+    size_t age_count, uint64_t content_length, const char* origin_content_type,
+    ps_write_params_t* params);
+
+/* Build the stored facts for one URL from what the cache holds for it.
+ * Available from PS_API 1.14.
+ *
+ * `original` is the exact-id read of the HTML entry (PS_SENTINEL_ORIGINAL,
+ * site-scoped), `markdown` the exact-id read of its Markdown copy, and
+ * `withheld_marker` the read of the deriver's withheld record; each is NULL
+ * when the read missed. `sidecar_present` is non-zero when the page's header
+ * block was read and parsed.
+ *
+ * The HTML entry counts as present only when it is an HTML page this API
+ * stored: an origin content type of text/html and the flags
+ * ps_html_store_write_params sets. Anything else at that id is absent here.
+ * PS_HTML_FACTS_STORE_V2 and PS_HTML_FACTS_ANONYMOUS_RECORDED mirror the
+ * entry's PS_FLAG_HTML_STORE_V2 and PS_FLAG_ANONYMOUS_RECORDED (PS_API 1.15),
+ * so an entry stored before 1.15, or by another front end, has neither.
+ * This form reports entry_policy_stamp 0; ps_html_stored_facts_from_reads_ex
+ * reads it from the header block.
+ *
+ * The withheld record is tested FIRST: one for the stored content's hash and
+ * this library's own deriver version sets PS_HTML_FACTS_WITHHELD and leaves
+ * the binding clear, whatever copy is also present, so a copy that may not be
+ * served is never called live. A record for other content, or for an older
+ * deriver, is ignored and a new derivation may run. Otherwise
+ * PS_HTML_FACTS_BINDING_LIVE is set only when the copy's recorded parent hash
+ * equals the stored content hash and that hash is not all zero.
+ *
+ * PS_HTML_FACTS_PURGED is never set here: the caller adds it from its purge
+ * state. `markdown_hash` is the content hash the optimizer stamped on the
+ * copy when it wrote it, filled only when the binding is live; it stays all
+ * zero otherwise, and for a copy written without one, so no entity tag is
+ * made and no 304 is answered for a copy that may not be served. Returns 0
+ * with `*out` written up to its struct_size, or -1 for a NULL out or a
+ * struct_size below the PS_API 1.14 size. */
+PS_EXPORT int ps_html_stored_facts_from_reads(
+    const ps_read_result_t* original, const ps_read_result_t* markdown,
+    const ps_read_result_t* withheld_marker, int sidecar_present,
+    ps_html_stored_facts_t* out);
+
+/* ps_html_stored_facts_from_reads, with the page's header block: `sidecar`
+ * is the block ps_headers_sidecar_read returned (NULL when there was none),
+ * and entry_policy_stamp is filled from it (ps_header_block_policy_stamp; 0
+ * for a block without one). Everything else is as above. Available from
+ * PS_API 1.15. */
+PS_EXPORT int ps_html_stored_facts_from_reads_ex(
+    const ps_read_result_t* original, const ps_read_result_t* markdown,
+    const ps_read_result_t* withheld_marker, int sidecar_present,
+    const ps_header_block_t* sidecar, ps_html_stored_facts_t* out);
+
+/* ps_html_stored_facts_from_reads_ex, with the read of one coded Markdown
+ * copy: `coded` is the exact-id read of PS_SENTINEL_MARKDOWN_GZIP (`coding`
+ * PS_MARKDOWN_ENCODING_GZIP) or PS_SENTINEL_MARKDOWN_BR (`coding`
+ * PS_MARKDOWN_ENCODING_BR), NULL when the read missed or was not made.
+ * Everything else is as above. Available from PS_API 1.16.
+ *
+ * PS_HTML_FACTS_GZIP_COPY_BOUND or PS_HTML_FACTS_BR_COPY_BOUND is set only
+ * when the plain copy's binding is live and its hash is known, and the coded
+ * entry carries entry metadata that names exactly that coding's id, the
+ * text/markdown content type, the stored page's content hash and, as the
+ * hash it was compressed from, the plain copy's hash; and it holds bytes.
+ * The bit is the library's answer: a front end never compares the hashes
+ * itself. An entry under either id that does not parse, names another id or
+ * type, or holds another page's or another plain copy's binding is treated
+ * as missing, so bytes another embedder wrote there are never sent. An entry
+ * with entry metadata, those bindings and no bytes is the optimizer's record
+ * that this coding is not smaller than the plain copy: it sets
+ * PS_HTML_FACTS_GZIP_NOT_SMALLER or PS_HTML_FACTS_BR_NOT_SMALLER, and never
+ * the bound bit. To ask about the other coding, call again with that read;
+ * the bits of both codings may be combined.
+ *
+ * Returns as ps_html_stored_facts_from_reads, and also -1 for a non-NULL
+ * `coded` with a `coding` other than gzip or br. */
+PS_EXPORT int ps_html_stored_facts_from_reads_coded(
+    const ps_read_result_t* original, const ps_read_result_t* markdown,
+    const ps_read_result_t* withheld_marker, int sidecar_present,
+    const ps_header_block_t* sidecar, const ps_read_result_t* coded, int coding,
+    ps_html_stored_facts_t* out);
+
+/* The Markdown copy's weak entity tag: W/"psm-" followed by 16 lowercase hex
+ * digits, the first 8 bytes of SHA-256(binding_hash || markdown_hash), and a
+ * closing quote. Both hashes are PS_HTML_HASH_BYTES long. The tag changes
+ * when either the stored page or the copy changes. It is computed from two
+ * stored hashes, so it costs the same for every copy whatever its size.
+ * Available from PS_API 1.14.
+ *
+ * Written to `buf` NUL-terminated, with `*out_len` its length. Returns 0;
+ * -1 for a NULL or all-zero hash, a NULL out_len, or a NULL buf with a
+ * non-zero capacity; -3 when the buffer is too small (`*out_len` is then the
+ * length needed and a non-empty buffer holds the empty string). */
+PS_EXPORT int ps_html_markdown_etag(const uint8_t* binding_hash,
+                                    const uint8_t* markdown_hash, char* buf,
+                                    size_t capacity, size_t* out_len);
+
+/* The entity tag of the Markdown copy in one coding. For
+ * PS_MARKDOWN_ENCODING_IDENTITY it is exactly ps_html_markdown_etag. For gzip
+ * and br the coding's name ("gzip", "br") is appended to the hash input, so
+ * the three tags of one copy differ and a tag confirms only the coding it was
+ * sent with; the form and length (PS_HTML_MARKDOWN_ETAG_CHARS) are the same.
+ * Available from PS_API 1.16.
+ *
+ * Returns as ps_html_markdown_etag, and also -1 for a coding outside the
+ * PS_MARKDOWN_ENCODING_* values. */
+PS_EXPORT int ps_html_markdown_etag_coded(const uint8_t* binding_hash,
+                                          const uint8_t* markdown_hash,
+                                          int coding, char* buf,
+                                          size_t capacity, size_t* out_len);
+
+/* Does an If-None-Match field value match `etag` under the weak comparison
+ * (RFC 9110 sections 8.8.3.2 and 13.1.2)? `if_none_match` is the field's lines
+ * joined with ", ", `etag` one entity-tag. Returns 1 when any member of the
+ * list is weakly equal to `etag`, 0 otherwise.
+ *
+ * A field that is exactly `*` (surrounding whitespace aside) matches (RFC
+ * 9110 section 13.1.2: any current representation); a caller asks only about
+ * a representation it is about to send, and ps_html_serve_classify asks only
+ * for a copy it would serve. Fail-safe in one direction, toward sending the
+ * full response: a list that does not parse matches nothing, and `*` inside
+ * a list is such a list. Returns 0 for a NULL `if_none_match`, and -1 for a
+ * NULL or malformed `etag`.
+ * Available from PS_API 1.14. */
+PS_EXPORT int ps_if_none_match_matches_weak(const char* if_none_match,
+                                            const char* etag);
+
+/* ---------- HTML request policy (PS_API 1.15) ----------
+ *
+ * The checks a front end runs on the REQUEST before it reads or records a
+ * page, decided by the library so every front end answers the same way. Pure
+ * functions, like the classifiers: no I/O, no state, no clock, and the
+ * last-error message is never touched. */
+
+/* What ps_html_request_guard reports in `reason`. */
+#define PS_HTML_GUARD_NONE 0
+#define PS_HTML_GUARD_REQUEST_HEADER 1
+#define PS_HTML_GUARD_PATH 2
+
+typedef struct {
+  size_t struct_size;
+  int reason; /* PS_HTML_GUARD_* */
+  /* The index of the refused line in the caller's header arrays, or -1 (a
+   * path refusal, or none). Log its NAME, never its value. */
+  int header_index;
+  /* 1 when the refusal is an X-Forwarded-Proto that does not name the keyed
+   * scheme: behind a TLS-terminating proxy the server must be told to trust
+   * the header, and a caller may say so once. */
+  int xfp;
+} ps_html_request_guard_t;
+
+/* Whether a request may be stored or answered at all, judged by headers the
+ * cache key does not contain and by the shape of its path. Call it once per
+ * request, before any read, for the store side and the serve side alike, and
+ * treat a refusal as the verdict: `request_header` or `path`, a refusal for
+ * the store and a fall-through for the serve.
+ *
+ * `raw_path` is the request target as received (path and query, not
+ * normalised); the caller passes the target its cache key is built from, and
+ * the X-Original-URL exception below is sound only when that holds (a caller
+ * whose key is built from a normalised reading of the target refuses a
+ * request carrying X-Original-URL itself when the two differ).
+ * `names[i]` / `values[i]` are every request header line as received, one
+ * entry per line.
+ * `keyed_scheme` is the scheme the cache key uses ("http" or "https").
+ *
+ * Refused, `request_header`: X-Forwarded-Host, X-Host, X-Original-Host,
+ * X-Original-URL, X-Rewrite-URL, X-Forwarded-Port, X-Forwarded-Scheme,
+ * X-Forwarded-Prefix, X-HTTP-Method-Override, X-Method-Override, Forwarded,
+ * X-Forwarded-Ssl, Front-End-Https, X-HTTP-Method, X-Forwarded-Protocol,
+ * X-Url-Scheme, X-Forwarded-Server, X-Original-URI and X-Forwarded-Uri, with
+ * any value, except X-Original-URL when every line of it holds `raw_path`
+ * byte for byte once trimmed and the value has no empty path segment (the
+ * `_` spelling is always refused); an
+ * X-Forwarded-Proto line whose trimmed value is not the keyed scheme
+ * (case-insensitively; any line when the keyed scheme is neither http nor
+ * https); X-Requested-With whose value contains XMLHttpRequest (any
+ * case); X-MicrosoftAjax or X-Prototype-Version with a non-empty
+ * value. X-Forwarded-For and X-Real-IP are allowed. Every name is compared
+ * case-insensitively with `_` read as `-`: CGI-style origins map both
+ * spellings to the same variable.
+ *
+ * Refused, `path`, before any header: a `;` in the path; `%2F` or `%5C` in
+ * any case, or a raw backslash; a `.` or `..` segment, also with a dot
+ * written %2e; a last path segment with a static-asset extension (css js png
+ * jpg jpeg gif svg webp ico woff woff2 json txt xml, any case), read after
+ * percent-decoding the segment and dropping trailing dots and spaces. The
+ * query is not examined.
+ *
+ * Returns 0 with `*out` written up to its struct_size; -1 for a NULL
+ * raw_path, keyed_scheme or out, NULL arrays or elements with `count` > 0, or
+ * a struct_size below the size of this struct. */
+PS_EXPORT int ps_html_request_guard(const char* raw_path,
+                                    const char* const* names,
+                                    const char* const* values, size_t count,
+                                    const char* keyed_scheme,
+                                    ps_html_request_guard_t* out);
+
+/* What ps_html_classify_cookies reports in `cookie_class`. */
+#define PS_HTML_COOKIES_NONE 0
+#define PS_HTML_COOKIES_IGNORABLE_ONLY 1
+#define PS_HTML_COOKIES_BLOCKING 2
+
+/* The version of the cookie rule (which requests are anonymous: the built-in
+ * ignore list, the session names and how names are compared), an input to
+ * ps_html_policy_stamp. 2: the exact session names sid, auth, token and jwt,
+ * and `.` read as `_` in the session test. */
+#define PS_HTML_COOKIE_LIST_VERSION 2
+
+/* A byte range in one of the caller's cookie lines. */
+typedef struct {
+  size_t line;
+  size_t offset;
+  size_t length;
+} ps_html_cookie_span_t;
+
+typedef struct {
+  size_t struct_size;
+  int cookie_class; /* PS_HTML_COOKIES_* */
+  /* 1 when the request is blocking because a pair did not parse (no `=`, an
+   * empty or non-token name, a value outside the RFC 6265 cookie-octets once
+   * its surrounding quotes are removed: a space, comma, backslash, quote,
+   * control byte or byte above 0x7E) or a line held no pair: log
+   * `malformed`, not a name. */
+  int malformed;
+  /* The first blocking cookie's NAME; length 0 when there is none to name. */
+  ps_html_cookie_span_t first_blocking;
+  /* How many ignore-listed values the request carried; the first
+   * `ignorable_capacity` of them are written to the caller's array. When it
+   * exceeds the capacity the verdict is PS_HTML_COOKIES_BLOCKING (with
+   * `malformed` 0 and no name): the caller could not check every value. */
+  size_t ignorable_count;
+} ps_html_cookie_class_t;
+
+/* Sort the request's Cookie lines (`lines[i]`, every Cookie line as received,
+ * in order) into none, ignorable-only or blocking. Set
+ * PS_HTML_STORE_REQUEST_HAS_COOKIE and PS_HTML_SERVE_REQUEST_HAS_COOKIE only
+ * for blocking: an ignorable-only request is anonymous.
+ *
+ * A cookie is ignorable when its name is on the built-in list (with
+ * `ignore_builtin` non-zero) or matches one of the operator's `additions`
+ * (exact names, or prefixes with one trailing `*`; an addition
+ * ps_html_ignore_cookie_guard refuses is ignored), and it is not a session
+ * cookie. The built-in list, case-sensitive: _ga, _ga_*, _gid, _gat, _gat_*, _gcl_*, __utma, __utmb, __utmc, __utmt,
+ * __utmt_*, __utmv, __utmz, _fbp, _fbc, _hjid, _hjSession_*,
+ * _hjSessionUser_*, _hjFirstSeen, _hjAbsoluteSessionInProgress,
+ * _hjIncludedInPageviewSample, _hjIncludedInSessionSample, _hjTLDTest,
+ * _hjLocalStorageTest, _hjSessionStorageTest, _hjCookieTest, _hjViewportId,
+ * _hjRecordingEnabled, _hjRecordingLastActivity, _hjUserAttributesHash,
+ * _hjClosedSurveyInvites, _hjDonePolls, _clck, _clsk, _pk_id.*, _pk_ses.*,
+ * _pk_ref.*, _uetsid, _uetvid, _uetmsclkid (exact names, and the prefixes
+ * the vendors document). Session names, matched in any case with `.` and `_`
+ * read as the same character (PHP rewrites a `.` in a cookie name to `_`),
+ * and never ignorable: PHPSESSID, JSESSIONID, ASP.NET_SessionId, .ASPXAUTH,
+ * .AspNetCore.*, laravel_session, connect.sid, sessionid, csrftoken,
+ * XSRF-TOKEN, SESS*, SSESS*, wordpress_*, wp-postpass_*, comment_author_*,
+ * woocommerce_*, wp_woocommerce_session_*, *_session, and the exact names
+ * sid, auth, token and jwt (no prefix or suffix of them). Only the session
+ * test reads `.` as `_`; the ignore lists compare names as sent. Any other
+ * cookie is blocking, and so is an empty or unparseable line.
+ *
+ * `ignorable_values` receives the listed cookies' values (without
+ * surrounding quotes), for the caller's check that none of them is echoed
+ * into a page it stores. It may be NULL with `ignorable_capacity` 0. FAILS
+ * CLOSED: a request with more listed values than `ignorable_capacity` is
+ * reported blocking, because the values past the capacity could not be
+ * checked; pass room for every value the front end will check (a front end
+ * that wants only the class still needs a capacity for the listed cookies
+ * it may meet, or treats such a request as blocking).
+ *
+ * Returns 0 with `*out` written up to its struct_size; -1 for NULL lines or
+ * elements with `line_count` > 0, NULL additions or elements with
+ * `addition_count` > 0, a NULL out or a struct_size below this struct's, or
+ * a NULL ignorable_values with a non-zero capacity. */
+PS_EXPORT int ps_html_classify_cookies(const char* const* lines,
+                                       size_t line_count, int ignore_builtin,
+                                       const char* const* additions,
+                                       size_t addition_count,
+                                       ps_html_cookie_span_t* ignorable_values,
+                                       size_t ignorable_capacity,
+                                       ps_html_cookie_class_t* out);
+
+/* The config-load check on one ignore-list addition. Returns 1 when it is
+ * accepted, 0 when it is refused, -1 for a NULL addition. Refused: empty; `*`
+ * alone; a `*` other than one trailing one; fewer than 3 characters before
+ * the `*`; a character outside an RFC 9110 token; a name that matches, in any
+ * case, a session name of PS_API 1.16 (the session names above without sid,
+ * auth, token and jwt, with `.` and `_` distinct); a prefix that would cover
+ * the fixed leading part of one, or lies inside it. `*out_warning`, when not
+ * NULL, is 1 for an accepted prefix (it may still match a session-shaped
+ * name, which classification then blocks), and also for an accepted
+ * addition that has no effect because it is session-shaped: a name or
+ * prefix the current session test covers but the frozen refusal set does
+ * not (`sid`, `connect_sid`, `wordpress.logged_in*`). A front end refuses
+ * the whole configuration on a refused addition and names it, and should log
+ * the warning, naming the addition.
+ *
+ * The refusal set of this entry point is frozen at PS_API 1.16 and never
+ * grows: a front end built against an older library calls it on every newer
+ * one, so a configuration that loaded keeps loading after any upgrade. New
+ * session coverage arrives as warnings; a new refusal needs a new entry
+ * point. ps_html_classify_cookies applies exactly the additions this accepts. */
+PS_EXPORT int ps_html_ignore_cookie_guard(const char* addition,
+                                          int* out_warning);
+
+/* The operator's credentialed policy (ps_html_policy_stamp). */
+#define PS_HTML_CREDENTIALED_ANONYMOUS_ONLY 0
+#define PS_HTML_CREDENTIALED_EXPLICIT_PUBLIC 1
+
+/* The stamp of a credentialed policy: a non-zero 64-bit value of
+ * `credentialed` (PS_HTML_CREDENTIALED_*), the built-in list switch, the
+ * cookie rule's version (pass PS_HTML_COOKIE_LIST_VERSION) and the additions
+ * as a set
+ * (order and repeats do not change it). Compute it once per configuration,
+ * write it with every page (PS_SIDECAR_WRITE_POLICY_BLOCK) and send it with
+ * every serve request; an entry stored under another stamp is not served.
+ * Returns 0 with `*out` set; -1 for an unknown `credentialed`, NULL
+ * additions or elements with `addition_count` > 0, or a NULL out. */
+PS_EXPORT int ps_html_policy_stamp(int credentialed, int ignore_builtin,
+                                   uint32_t list_version,
+                                   const char* const* additions,
+                                   size_t addition_count, uint64_t* out);
+
+/* Whether the response to a request invalidates the stored page for its URL
+ * (RFC 9111 section 4.4): 1 when the final status is 200 to 399 and the
+ * method is not GET, HEAD, OPTIONS or TRACE (compared case-sensitively, RFC
+ * 9110 section 9.1; NULL or empty counts as unsafe), 0 otherwise. Finding the
+ * targets (the request URL, and same-host Location and Content-Location)
+ * and fencing them are the caller's. Available from PS_API 1.15. */
+PS_EXPORT int ps_html_unsafe_method_invalidates(const char* method, int status);
+
+/* The worker's HTML mode, as published in the shared config. */
+#define PS_HTML_MODE_OFF 0
+#define PS_HTML_MODE_MARKDOWN_STATIC 1
+#define PS_HTML_MODE_MARKDOWN_RENDERED 2
+#define PS_HTML_MODE_FULL 3
+
+/* Read the worker's HTML mode from the shared config under cache_path (the
+ * same string the worker was configured with; see
+ * ps_read_shared_config_volume_size). Returns a PS_HTML_MODE_* value, or -1
+ * for a NULL cache_path. The worker's own precedence applies: a valid
+ * html_mode key wins, otherwise disable_html=true is off and false is full;
+ * a missing or unreadable config, or one with neither key, reads as the
+ * worker's default, PS_HTML_MODE_FULL. Only a PS_HTML_MODE_MARKDOWN_* value means the
+ * worker derives Markdown copies of pages a front end stores; a front end
+ * gates its store and notify on it, reading it on a timer rather than per
+ * request (it reads a file). Available from PS_API 1.14. */
+PS_EXPORT int ps_read_shared_config_html_mode(const char* cache_path);
+
+/* The codings the worker writes compressed Markdown copies in, as published
+ * in the shared config under cache_path (as for ps_read_shared_config_html_mode).
+ * Returns a bit set: (1 << PS_MARKDOWN_ENCODING_GZIP) when it writes gzip
+ * copies, (1 << PS_MARKDOWN_ENCODING_BR) when it writes brotli copies; 0
+ * when it writes neither (both levels 0). -1 when the worker publishes no
+ * codings (a worker built before PS_API 1.16, one whose HTML mode derives no
+ * Markdown copies, or a missing or unreadable config) or for a NULL
+ * cache_path: such a worker writes no coded copies and refuses
+ * PS_NOTIFY_FLAG_MARKDOWN_COMPRESS. A coding name this library does not know
+ * (one a later worker adds) is skipped and the known ones are kept. A front end reads it on a timer,
+ * not per request (it reads a file). Available from PS_API 1.16. */
+PS_EXPORT int ps_read_shared_config_markdown_codings(const char* cache_path);
+
 PS_EXPORT PS_NODISCARD ps_error_t ps_write_data(ps_write_handle_t* handle,
                                                 const void* data,
                                                 size_t length);
@@ -1251,6 +2325,78 @@ PS_EXPORT PS_NODISCARD ps_error_t ps_cache_remove(ps_cache_t* cache,
                                                   const char* url,
                                                   const char* hostname,
                                                   const char* scheme);
+
+/* ps_cache_remove in the keyspace of one site (`site` as for
+ * ps_cache_read_best_site): the whole key — the durable original, its
+ * sidecar, the withheld marker, the content-hash record, the Markdown copy
+ * and every variant — in that site only. Available from PS_API 1.13.
+ *
+ * PS_OK when the key was removed; PS_ERR_NOT_FOUND when nothing was stored
+ * under it, which a caller removing an entry may treat as success.
+ *
+ * PER PROCESS for the RAM tier: this process's RAM copies of the key are
+ * evicted with it, but another process that already holds a copy in its own
+ * RAM tier can keep answering from it. A purge must fence peer processes
+ * itself (for example with the per-site purge epoch below); a removal is
+ * not a cross-process invalidation.
+ *
+ * NOT FENCED against the optimizer: a derivation already in flight for the
+ * key can still write its result after this returns. Such a copy is bound to
+ * the removed original's hash, so it is not served unless an original with
+ * the same bytes is stored again — and then serving it is correct. */
+PS_EXPORT PS_NODISCARD ps_error_t ps_cache_remove_site(ps_cache_t* cache,
+                                                       const char* url,
+                                                       const char* hostname,
+                                                       const char* scheme,
+                                                       const char* site);
+
+/* ---------- per-site purge epoch (PS_API 1.13) ---------- */
+
+/* The time (Unix seconds) of the last global purge a site's front end
+ * observed: an entry the front end stored at or before the epoch counts as
+ * purged. `site` must be PS_SITE_ID_CHARS lowercase hex; NULL and "" are
+ * PS_ERR_INVALID_ARG.
+ *
+ * WHERE IT LIVES: one small file per site beside the cache volume,
+ * `<volume_path>.purge-epoch.<site>`, where `volume_path` is the path this
+ * cache was opened with. It is NOT in the volume, so the volume's own
+ * reclamation cannot drop it, and a wipe of a front end's own caches leaves
+ * it. ps_cache_remove and ps_cache_remove_site never touch it. It is created
+ * 0660 and updated in place (never renamed or replaced), so every user of the
+ * cache group can update it once it exists; the volume's directory must let
+ * them create it the first time.
+ *
+ * WRITE IS A MAX-MERGE. Under an OS advisory lock the current value is read,
+ * and only a larger value is written, as one fixed-width record at the start
+ * of the file, then flushed, so racing writers — threads or processes — end
+ * at the largest value. A value at or below the stored epoch is a successful
+ * no-op. A value later than the current time plus 5 seconds is
+ * PS_ERR_INVALID_ARG, so a clock step or a file touched with a future time
+ * cannot become a permanent epoch: pass min(observed, now). PS_ERR_IO when
+ * the file cannot be opened or written, or its lock is not free within about
+ * 2 seconds.
+ *
+ * READ gives PS_OK and 0 when the site has no epoch file. ANY OTHER RESULT
+ * THAN PS_OK — PS_ERR_CORRUPTED for a file that does not hold a whole record
+ * (the first write was torn by a power loss, or the file is foreign),
+ * PS_ERR_IO, anything —
+ * means the caller must treat every entry of the site as purged; the
+ * out-parameter is left untouched then and must not be used. The next write
+ * replaces a corrupted record with the larger of its value and the current
+ * time.
+ *
+ * THE EPOCH NEVER DECREASES. A stored value in the future (a power-loss tear
+ * of an overwrite, which never reads below the previous value, or a write
+ * made while the clock ran fast) is a valid value: it is returned as it is
+ * and over-fences until the clock passes it, by design.
+ *
+ * The file is not tied to the volume's generation: a recreated volume holds
+ * no entry from before, so an epoch that outlives the recreate can only
+ * fence more than needed, never un-purge an entry. */
+PS_EXPORT PS_NODISCARD ps_error_t ps_cache_write_site_purge_epoch(
+    ps_cache_t* cache, const char* site, uint64_t epoch_s);
+PS_EXPORT PS_NODISCARD ps_error_t ps_cache_read_site_purge_epoch(
+    ps_cache_t* cache, const char* site, uint64_t* out_epoch_s);
 
 /* ---------- cache alternate listing ---------- */
 
@@ -1703,9 +2849,37 @@ typedef struct {
 #define PS_NOTIFY_FLAG_HOST_VOUCHED 0x1u
 
 /* The sender is the mod_pagespeed in-place arm. Such a notification must
- * carry a site, and must not carry PS_CONTENT_HTML, an agent request, the
- * llms.txt mask or PS_NOTIFY_FLAG_HOST_VOUCHED; each is PS_ERR_INVALID_ARG. */
+ * carry a site and must not carry the llms.txt mask. It may carry
+ * PS_CONTENT_HTML (and with it an agent request) only together with BOTH
+ * PS_NOTIFY_FLAG_HOST_VOUCHED and PS_NOTIFY_FLAG_HTML_STORED (PS_API 1.14);
+ * otherwise it must carry neither PS_CONTENT_HTML, an agent request nor
+ * PS_NOTIFY_FLAG_HOST_VOUCHED. Each violation is PS_ERR_INVALID_ARG. */
 #define PS_NOTIFY_FLAG_FROM_MODULE 0x2u
+
+/* PS_API 1.14. The notification names a present entry this module's HTML
+ * store wrote in this volume generation (ps_cache_write_original_site with
+ * ps_html_store_write_params): the worker may work from those stored bytes,
+ * which it checks before it reads any of them. Valid only with
+ * PS_NOTIFY_FLAG_FROM_MODULE and PS_CONTENT_HTML; anywhere else it is
+ * PS_ERR_INVALID_ARG. A worker built before this flag refuses a
+ * notification carrying it, so send it only to a worker that publishes a
+ * Markdown HTML mode (ps_read_shared_config_html_mode). */
+#define PS_NOTIFY_FLAG_HTML_STORED 0x8u
+
+/* PS_API 1.16. Ask the optimizer to compress the stored Markdown copy of the
+ * page this notification names: the front end served the plain copy because
+ * a coded copy was missing or not bound. The optimizer checks that the plain
+ * copy is still bound to the stored page and writes whichever coded copies
+ * are missing, once per key however often it is asked. Valid only together
+ * with PS_NOTIFY_FLAG_FROM_MODULE, PS_NOTIFY_FLAG_HOST_VOUCHED,
+ * PS_NOTIFY_FLAG_HTML_STORED and PS_CONTENT_HTML; anywhere else it is
+ * PS_ERR_INVALID_ARG. A worker built before this flag refuses a
+ * notification carrying it, so send it only to a worker for which BOTH
+ * ps_read_shared_config_markdown_codings returns 0 or more AND
+ * ps_read_shared_config_html_mode returns a PS_HTML_MODE_MARKDOWN_* value
+ * (the HTML-stored flag it rides with needs that), and not for a coding that
+ * is disabled there or reported not smaller (PS_HTML_FACTS_*_NOT_SMALLER). */
+#define PS_NOTIFY_FLAG_MARKDOWN_COMPRESS 0x10u
 
 /* Zero `size` bytes at `params` and stamp struct_size = size. Always pass
  * sizeof(ps_notify_params_t) as YOUR build sees it — use the _auto spelling

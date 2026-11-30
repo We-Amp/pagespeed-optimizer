@@ -11,17 +11,24 @@
 #include <cstdlib>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <stdexcept>
+#include <string>
+#include <vector>
 
+#include "absl/strings/ascii.h"
 #include "absl/strings/str_cat.h"
+#include "absl/strings/str_split.h"
 #include "lib/base/json_message_handler.h"
 #include "lib/base/message_handler.h"
+#include "src/browser/agent_fetcher.h"
 #include "src/browser/browser_sandbox.h"
 #include "src/product_version/build_commit.h"
 #include "src/product_version/version.h"
 #include "src/worker/cache_dir.h"
 #include "src/worker/config_file.h"
 #include "src/worker/cpu_budget.h"
+#include "src/worker/html_mode.h"
 #include "src/worker/http_server.h"
 #include "src/worker/shared_config.h"
 #include "src/worker/syscall_selftest.h"
@@ -106,6 +113,8 @@ void PrintUsage(const char* program) {
          "(default: 30000)\n"
       << "  --shutdown-timeout MS      Graceful shutdown timeout "
          "in ms (default: 5000)\n"
+      << "  --html-mode MODE           What the worker does with HTML: "
+         "off, markdown-static, markdown-rendered or full (default: full)\n"
       << "  --disable-html             Disable HTML optimization\n"
       << "  --disable-css              Disable CSS minification\n"
       << "  --disable-js               Disable JS minification\n"
@@ -312,6 +321,15 @@ void PrintUsage(const char* program) {
          "names (no\n"
          "                             wildcards), still SSRF-guarded "
          "(default: none)\n"
+      << "  --agent-render-private-origins ORIGINS  Own origins the agent "
+         "render may\n"
+         "                             fetch at a loopback or private "
+         "address:\n"
+         "                             comma-separated scheme://host[:port] "
+         "or\n"
+         "                             host[:port], no wildcards; "
+         "repeatable\n"
+         "                             (default: none)\n"
       << "\n"
       << "Web Bot Auth (observe-only — off by default):\n"
       << "  --web-bot-auth             Classify RFC 9421-signed agent "
@@ -674,6 +692,8 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
   }
 
   // Pass 2: Full CLI parsing. CLI flags override config file values.
+  std::optional<pagespeed::HtmlMode> cli_html_mode;
+  bool cli_disable_html = false;
   try {
     for (int i = 1; i < argc; ++i) {
       std::string arg = argv[i];
@@ -738,8 +758,24 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
           std::cerr << "Error: --shutdown-timeout must be >= 0\n";
           return 1;
         }
-      } else if (arg == "--disable-html") {
-        config.disable_html = true;
+      } else if (arg == "--disable-html" || arg == "--html-mode") {
+        // One branch for both spellings (see the C1061 note above).  Resolved
+        // after the loop: --html-mode wins over --disable-html in either
+        // order, and either overrides the config file.
+        if (arg == "--disable-html") {
+          cli_disable_html = true;
+        } else if (i + 1 < argc) {
+          cli_html_mode = pagespeed::ParseHtmlMode(argv[++i]);
+          if (!cli_html_mode.has_value()) {
+            std::cerr << "Unknown --html-mode: " << argv[i] << " (use "
+                      << pagespeed::kHtmlModeValues << ")\n";
+            return 1;
+          }
+        } else {
+          std::cerr << "--html-mode needs a value ("
+                    << pagespeed::kHtmlModeValues << ")\n";
+          return 1;
+        }
       } else if (arg == "--disable-css") {
         config.disable_css = true;
       } else if (arg == "--disable-js") {
@@ -989,6 +1025,24 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
           }
           pos = comma + 1;
         }
+      } else if (arg == "--agent-render-private-origins" && i + 1 < argc) {
+        // Comma-separated own origins ("scheme://host[:port]" or a bare
+        // "host[:port]" for both schemes, no wildcards) the agent render and
+        // /llms.txt may fetch although they resolve to a loopback or private
+        // address.  Repeatable: each use adds to the list.
+        std::vector<std::string> origins =
+            absl::StrSplit(argv[++i], ',', absl::SkipWhitespace());
+        if (!pagespeed::ParseOperatorOrigins(origins).has_value()) {
+          std::cerr << "Error: --agent-render-private-origins takes "
+                       "comma-separated origins (scheme://host[:port] or "
+                       "host[:port], no wildcards)\n";
+          return 1;
+        }
+        auto& list = config.browser_analysis.agent_render_private_origins;
+        for (std::string& o : origins) {
+          std::string_view t = absl::StripAsciiWhitespace(o);
+          if (!t.empty()) list.emplace_back(t);
+        }
       } else if (arg == "--agent-optimize-llms-txt") {
         // Enable the synthesized /llms.txt site-index. OFF by
         // default; also requires --agent-optimize.
@@ -1144,6 +1198,11 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
     std::cerr << "Value out of range: " << e.what() << "\n";
     PrintUsage(argv[0]);
     return 1;
+  }
+  if (cli_html_mode.has_value() || cli_disable_html) {
+    config.html_mode = pagespeed::ResolveHtmlMode(
+        cli_html_mode,
+        cli_disable_html ? std::optional<bool>(true) : std::optional<bool>());
   }
 
   // Final cache-path resolution (normally already settled in pass 1):

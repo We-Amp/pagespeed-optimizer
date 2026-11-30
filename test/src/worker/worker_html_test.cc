@@ -970,6 +970,82 @@ TEST_F(WorkerTest, HtmlVariantWriteSuccessLogs) {
       << "Lazy load should be applied to later images";
 }
 
+// Where the document base is not known (a <base> after a table, or one in
+// text the parse passed through), a stylesheet or LCP image whose href
+// depends on the base gets no Early Hint: the browser may fetch another
+// resource. One every possible base resolves alike is still hinted, and
+// under a known base the root-relative sheet is hinted on the base's host.
+TEST_F(WorkerTest, EarlyHintsSkipBaseDependentUrlsWhenBaseIsUnknown) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  config.disable_async_css = true;
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  const std::string links =
+      "<link rel=\"stylesheet\" href=\"/main.css\">"
+      "<link rel=\"stylesheet\" href=\"https://cdn.example.com/vendor.css\">";
+  const std::string base = "<base href=\"https://other.example.org/x/\">";
+  const std::string image =
+      "<img src=\"/hero.jpg\" fetchpriority=\"high\"><p>Content</p>";
+  struct Case {
+    const char* name;
+    std::string html;
+    bool base_known;
+  };
+  const Case cases[] = {
+      {"table",
+       "<html><head>" + links + "</head><body><table></table>" + base + image +
+           "</body></html>",
+       false},
+      {"passed",
+       "<html><head>" + links + "</head><body>" + image +
+           "<noscript><!--</noscript>-->" + base + "</body></html>",
+       false},
+      {"known",
+       "<html><head>" + base + links + "</head><body>" + image +
+           "<table></table></body></html>",
+       true},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.name);
+    const std::string url =
+        std::string("http://example.com/hints-") + c.name + ".html";
+    CacheOriginal(worker.cache(), url, c.html, "example.com");
+    CacheNotification notification;
+    notification.url = url;
+    notification.hostname = "example.com";
+    notification.scheme = "https";
+    notification.content_type = ContentType::kHtml;
+    notification.capability_mask = CapabilityMask().Encode();
+    SendNotification(notification);
+    std::string hints;
+    for (int i = 0; i < 40 * kSanitizerBudgetScale; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      hints = ReadSentinel(worker.cache(), url, SentinelId::kEarlyHints,
+                           "example.com");
+      if (!hints.empty()) break;
+    }
+    ASSERT_FALSE(hints.empty());
+    EXPECT_NE(hints.find("https://cdn.example.com/vendor.css"),
+              std::string::npos)
+        << hints;
+    if (c.base_known) {
+      EXPECT_NE(hints.find("https://other.example.org/main.css"),
+                std::string::npos)
+          << hints;
+    } else {
+      EXPECT_EQ(hints.find("main.css"), std::string::npos) << hints;
+      EXPECT_EQ(hints.find("hero.jpg"), std::string::npos) << hints;
+    }
+  }
+}
+
 TEST_F(WorkerTest, HtmlEarlyHintsSentinelWriteContent) {
   // Verify that the early hints sentinel contains stylesheet URLs,
   // LCP image with image: prefix, and preconnect origins — all in

@@ -10,6 +10,8 @@
 #ifndef PAGESPEED_SRC_WORKER_HTML_SCANNER_H_
 #define PAGESPEED_SRC_WORKER_HTML_SCANNER_H_
 
+#include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -42,7 +44,11 @@ struct CollectedElement {
 
 // Information about an external stylesheet link
 struct StylesheetLink {
+  // The href as the browser reads it (StylesheetHrefOf).
   std::string href;
+  // The href is not empty, but which URL the browser fetches is not known
+  // (StylesheetHrefOf): the sheet is not read and counts as missing.
+  bool href_unknown = false;
   std::string media;  // media attribute if present
   // True when the browser may reach first paint without waiting for this
   // sheet: it is applied by script (an author preload with an onload handler,
@@ -200,6 +206,17 @@ struct LcpCandidate {
 // element with no size info and no hiding markers is NOT invisible.
 bool IsInvisibleElement(const net_instaweb::HtmlElement& element);
 
+// Whether browsers ignore this HTML <base> when they compute the document base
+// URL: one inside a <template> (a declarative shadow root included) is not
+// part of the document, one inside a <noscript>, <noembed> or <noframes>
+// is text to a browser that runs scripts, and one inside a <plaintext> is text
+// to every browser. A <base> in SVG or MathML content has no keyword and is
+// not the HTML <base> element at all. This walks the ancestors only: browsers
+// read everything after a <plaintext> start tag as text, but the parser lets
+// an end tag close a <plaintext>, so a <base> after a closed one is not
+// caught here. HtmlScanner tracks that case itself.
+bool BrowsersIgnoreBase(const net_instaweb::HtmlElement& base);
+
 // The narrowest phone viewport, in CSS px. A width the markup states up to
 // this fits every phone.
 inline constexpr int kNarrowestPhoneViewportPx = 320;
@@ -355,8 +372,59 @@ struct HtmlScanResult {
 
   // The author <base href> value (raw attribute, possibly relative).  Per the
   // HTML spec only the FIRST base-with-href sets the document base URL, so
-  // later ones are ignored.  Empty when has_base_href is false.
+  // later ones are ignored.  A <base> browsers ignore (inside a <template>,
+  // <noscript>, <noembed>, <noframes> or <plaintext>) counts for neither
+  // field, nor does one base_order_unknown names.  A valueless href
+  // (`<base href>`) is "", as `<base href="">` is: browsers resolve both to
+  // the page URL.  Empty when has_base_href is false.
   std::string base_href;
+
+  // True when the parser passed the rest of the document through as text
+  // (past its size or nesting limit, or where browsers end a <noscript>,
+  // <noembed> or <noframes> at an end tag the parser reads as something
+  // else). Nothing past that point was scanned, so a text sweep of the
+  // document adds the href/src of every <link> and <script> tag with an
+  // integrity attribute it finds to integrity_pinned_urls.
+  bool passed_through = false;
+
+  // True when a table, select or frameset start tag leaves it not known
+  // which <base> browsers use (net_instaweb::BaseOrderTracker): a <base href>
+  // after an HTML <table> or <select> start tag outside a <template>, or
+  // after a <frameset>, with no <base href> adopted before all of them; a
+  // <frameset> after the adopted <base href> (here or in the text a
+  // passed-through parse did not scan), which may drop it; or a <base href>
+  // the parser reads as SVG or MathML after a table, select or frameset.
+  // Such a <base> is not adopted (has_base_href stays as it was); its href
+  // joins candidate_base_hrefs. Also the page's <base href> when the parser
+  // cannot decode its value: its PercentEncodedUrlAttribute form joins
+  // candidate_base_hrefs, and no later <base> is adopted.
+  bool base_order_unknown = false;
+
+  // True when a <base href> inside a <noscript> (and not inside a
+  // <template>, <noembed> or <noframes>) came before any adopted <base
+  // href>: a browser that runs no scripts reads it as an element and uses
+  // it, one that runs scripts does not. It is not adopted (a later <base
+  // href> still is); its href joins candidate_base_hrefs.
+  bool noscript_base = false;
+
+  // When the document base is not known (base_known() is false), the href of
+  // each <base> that may set it: each one base_order_unknown or
+  // noscript_base names, and, when passed_through, each <base> tag the sweep
+  // finds. Empty otherwise. See PossibleDocumentBases.
+  std::vector<std::string> candidate_base_hrefs;
+
+  // Whether the document base is the one DocumentBaseOf computes, in a
+  // browser that runs scripts. False when the parse passed through without
+  // adopting a <base href> first, and when base_order_unknown.
+  [[nodiscard]] bool base_known_with_scripts() const {
+    return !base_order_unknown && (has_base_href || !passed_through);
+  }
+
+  // Whether the document base is the one DocumentBaseOf computes in every
+  // browser: base_known_with_scripts(), and no noscript_base.
+  [[nodiscard]] bool base_known() const {
+    return base_known_with_scripts() && !noscript_base;
+  }
 };
 
 // What a reference in a scanned document resolves against:
@@ -365,7 +433,10 @@ struct HtmlScanResult {
 // of a scan: the scanner's sheet and image identities, the combined-stylesheet
 // gather and the CSS inliner (both sides of the critical-CSS validation), the
 // stylesheet hints and the SRI pins all resolve through DocumentBaseOf and
-// ResolveAgainstBase, so they name the same sheet.
+// ResolveAgainstBase, so they name the same sheet. Where the base is not
+// known (HtmlScanResult::base_known), the gather, the inliner and the hints
+// use only references every possible base resolves alike
+// (ResolveUnderEveryBase), and the SRI pins cover every possible base.
 struct DocumentBase {
   // The base URL. ResolvePath returns a root-relative <base href="/sub/"> as
   // it is, so this is hostless for such a base.
@@ -392,9 +463,46 @@ DocumentBase DocumentBaseOf(std::string_view page_url,
                             std::string_view page_host = {},
                             std::string_view page_scheme = {});
 
-// `href` resolved against the document base, for fetching. A reference with a
-// scheme (an absolute URL, a data: or javascript: href) is returned as it is.
-// Otherwise ResolvePath on base.dir, then a protocol-relative result gets the
+// The most integrity pin keys one page may register: the pinned URLs times
+// the bases each may resolve against (PossibleDocumentBases). A scan that
+// would need more fails instead (HtmlScanResult::success is false), as does
+// one whose sweep finds more than kMaxCandidateBaseHrefs <base> hrefs or
+// spends its work budget; the page is then not optimized.
+inline constexpr size_t kMaxIntegrityPinsPerPage = 1000;
+inline constexpr size_t kMaxCandidateBaseHrefs = 16;
+
+// Every base the document's references may resolve against: DocumentBaseOf
+// first, then, when the base is not known (HtmlScanResult::base_known), the
+// page URL itself when the scan adopted a <base href> (browsers may drop it)
+// and one for each of scan.candidate_base_hrefs. For callers that must cover
+// every resolution, such as the SRI pins (pinning more URLs than needed is
+// safe).
+std::vector<DocumentBase> PossibleDocumentBases(
+    std::string_view page_url, const HtmlScanResult& scan,
+    std::string_view page_host = {}, std::string_view page_scheme = {});
+
+// How many bases PossibleDocumentBases returns for `scan`.
+size_t PossibleDocumentBaseCount(const HtmlScanResult& scan);
+
+// The integrity-pinned references of a scan, resolved (ResolveAgainstBase):
+// in document order, each of scan.integrity_pinned_urls under every one of
+// PossibleDocumentBases before the next reference (a URL two bases resolve
+// alike once), at most kMaxIntegrityPinsPerPage in all. So past the cap a
+// whole trailing reference is left out, never one base of an earlier one.
+// Also for a scan that failed: what it collected before it stopped is still
+// pinned.
+std::vector<std::string> ResolvedIntegrityPinnedUrls(
+    std::string_view page_url, const HtmlScanResult& scan,
+    std::string_view page_host = {}, std::string_view page_scheme = {});
+
+// `href` resolved against the document base, for fetching. The reference is
+// read as the URL parser reads it (CleanUrlReference: surrounding C0 controls
+// and spaces, and every tab, LF and CR removed, and '\' before the query read
+// as '/'). A reference with a scheme (UrlHasScheme: an absolute URL, a data:
+// or javascript: href) is returned as it is; a "://" later in a relative
+// reference does not make it absolute. An empty, query-only or fragment-only
+// reference resolves against base.url (its file name included). Otherwise
+// ResolvePath on base.dir, then a protocol-relative result gets the
 // document's scheme (with or without a <base>: "//cdn.example.com/c.css" is
 // the CDN's "/c.css", where before it was looked up on the page host under a
 // key nginx never stores), and under a cross-host base a hostless result gets
@@ -403,6 +511,50 @@ DocumentBase DocumentBaseOf(std::string_view page_url,
 // root-relative path), and the caller fetches it from the page's own host as
 // it always has.
 std::string ResolveAgainstBase(const DocumentBase& base, std::string_view href);
+
+// `href` resolved (ResolveAgainstBase) when every one of `bases` (from
+// PossibleDocumentBases) resolves it to the same URL; nullopt when they
+// differ: the base is not known and the reference depends on it, so which
+// resource the browser fetches is not known either. With one base, always
+// the resolved URL. A reference with a scheme never depends on the base; a
+// protocol-relative one does when the bases differ in scheme, a root-relative
+// one when they differ in host, and a relative one when they differ in
+// directory.
+std::optional<std::string> ResolveUnderEveryBase(
+    const std::vector<DocumentBase>& bases, std::string_view href);
+
+// The URL a browser reads from a URL attribute's raw (escaped) value:
+// character references decoded as browsers decode them in an attribute
+// (named ones through the parser's tables, a named one without its ';'
+// followed by '=' kept as written; numeric 0x80-0x9F as Windows-1252, NUL,
+// surrogates and values past U+10FFFF as U+FFFD) and written as UTF-8, the
+// page's own bytes kept (read as UTF-8), and every byte above 0x7F
+// percent-encoded, as the URL parser encodes a UTF-8 page's URLs
+// ("/блог/" is "/%D0%B1%D0%BB%D0%BE%D0%B3/", "/m&uuml;.js" is
+// "/m%C3%BC.js"). `exact`, when given, is set false when the value holds a
+// terminated named reference neither table knows ("&sol;"), which browsers
+// may decode: the result may then not be the URL they fetch.
+std::string PercentEncodedUrlAttribute(std::string_view escaped,
+                                       bool* exact = nullptr);
+
+// The href of a stylesheet <link> as the browser reads it
+// (PercentEncodedUrlAttribute of the raw value, which is the parser's
+// decoding wherever the two agree: "/css/größe.css" is
+// "/css/gr%C3%B6%C3%9Fe.css"). Empty for a missing, valueless or empty href.
+// `unknown` is set when that may not be the URL the browser fetches.
+std::string StylesheetHrefOf(const net_instaweb::HtmlElement& element,
+                             bool* unknown);
+
+// The names of the named references above U+00FF that
+// PercentEncodedUrlAttribute decodes, in its table's (byte-wise) order.
+std::vector<std::string_view> MultiByteReferenceNames();
+
+// True when `href` names the document it stands in, not another resource: it
+// is empty once read as the URL parser reads it (CleanUrlReference), or it
+// is query- or fragment-only. A stylesheet link with such an href is never
+// read as CSS: browsers fetch no sheet for an empty href, and for the others
+// the response is the page's HTML.
+bool IsDocumentOnlyReference(std::string_view href);
 
 // HTML Scanner that collects element information without modification.
 //

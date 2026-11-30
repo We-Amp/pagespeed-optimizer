@@ -9,6 +9,7 @@
 #include "lib/pagespeed/pagespeed.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdarg>
 #include <cstddef>
 #include <cstdint>
@@ -31,6 +32,9 @@
 #include "lib/cache/headers_sidecar.h"
 #include "lib/cache/html_cache_decision.h"
 #include "lib/cache/html_cache_policy.h"
+#include "lib/cache/html_request_policy.h"
+#include "lib/cache/html_withheld_marker.h"
+#include "lib/cache/markdown_coding.h"
 #include "lib/cache/origin_cache_control.h"
 #include "lib/cache/vary_storability.h"
 #include "lib/classify/alternate_id.h"
@@ -40,6 +44,7 @@
 #include "lib/classify/hostname.h"
 #include "lib/classify/option_context.h"
 #include "lib/classify/pagespeed_selector.h"
+#include "lib/classify/url_normalizer.h"
 #include "lib/css/css_import_flattener.h"
 #include "lib/css/css_minify.h"
 #include "lib/html/compat/message_handler.h"
@@ -47,6 +52,7 @@
 #include "lib/html/html_parse.h"
 #include "lib/html/html_writer_filter.h"
 #include "lib/pagespeed/pagespeed_internal.h"
+#include "sha256.hpp"
 #include "src/product_version/build_commit.h"
 #include "src/product_version/version.h"
 #include "src/proto/notification_sender.h"
@@ -54,6 +60,7 @@
 #include "src/worker/async_css_loader.h"
 #include "src/worker/critical_css_extractor.h"
 #include "src/worker/html_css_injector.h"
+#include "src/worker/html_mode.h"
 #include "src/worker/html_scanner.h"
 #include "src/worker/html_transform_filter.h"
 #include "src/worker/serve_stats.h"
@@ -657,6 +664,52 @@ extern "C" uint64_t ps_read_shared_config_volume_size(const char* cache_path) {
   }
 }
 
+static_assert(PS_HTML_MODE_OFF == static_cast<int>(pagespeed::HtmlMode::kOff),
+              "the published HTML mode values are the worker's");
+static_assert(PS_HTML_MODE_MARKDOWN_STATIC ==
+                  static_cast<int>(pagespeed::HtmlMode::kMarkdownStatic),
+              "the published HTML mode values are the worker's");
+static_assert(PS_HTML_MODE_MARKDOWN_RENDERED ==
+                  static_cast<int>(pagespeed::HtmlMode::kMarkdownRendered),
+              "the published HTML mode values are the worker's");
+static_assert(PS_HTML_MODE_FULL == static_cast<int>(pagespeed::HtmlMode::kFull),
+              "the published HTML mode values are the worker's");
+
+extern "C" int ps_read_shared_config_html_mode(const char* cache_path) {
+  ClearLastError();
+  if (cache_path == nullptr) return -1;
+  try {
+    std::string path = pagespeed::SharedConfigFilePath(cache_path);
+    if (path.empty()) return PS_HTML_MODE_FULL;
+    // The shared-config reader applies the worker's own precedence rule
+    // (ResolveHtmlMode): a valid html_mode wins, otherwise disable_html
+    // decides, and a missing or unreadable file reads as the default, full.
+    const pagespeed::SharedConfig sc = pagespeed::ReadSharedConfigFile(path);
+    return static_cast<int>(sc.html_mode);
+  } catch (const std::exception& e) {
+    SetLastError(e.what());
+    return PS_HTML_MODE_FULL;
+  } catch (...) {
+    return PS_HTML_MODE_FULL;
+  }
+}
+
+extern "C" int ps_read_shared_config_markdown_codings(const char* cache_path) {
+  ClearLastError();
+  if (cache_path == nullptr) return -1;
+  try {
+    std::string path = pagespeed::SharedConfigFilePath(cache_path);
+    if (path.empty()) return -1;
+    const pagespeed::SharedConfig sc = pagespeed::ReadSharedConfigFile(path);
+    return sc.markdown_codings;
+  } catch (const std::exception& e) {
+    SetLastError(e.what());
+    return -1;
+  } catch (...) {
+    return -1;
+  }
+}
+
 extern "C" uint32_t ps_read_shared_config_generation(const char* cache_path) {
   ClearLastError();
   if (cache_path == nullptr) return 0;
@@ -1024,6 +1077,16 @@ static_assert(kWriteParamsSizeV1_1 == 48,
 static_assert(sizeof(ps_write_params_t) >= kWriteParamsSizeV1_1,
               "ps_write_params_t may only grow");
 
+// The size ps_write_params_t had from PS_API 1.2 through 1.12, ending with the
+// _reserved tail. A caller built against those headers passes exactly this
+// much, and gets the 1.13 origin_html_hash as NULL (unbound).
+constexpr size_t kWriteParamsSizeV1_2 =
+    offsetof(ps_write_params_t, origin_html_hash);
+static_assert(sizeof(void*) != 8 || kWriteParamsSizeV1_2 == 80,
+              "ps_write_params_t's 1.2 size is part of the shipped ABI: 80 "
+              "bytes on LP64. origin_html_hash is appended after it.");
+static_assert(kWriteParamsSizeV1_2 > kWriteParamsSizeV1_1);
+
 // Snap a caller-declared struct_size DOWN to the largest published size that
 // does not exceed it.
 //
@@ -1057,7 +1120,7 @@ size_t ClampToPublishedSize(size_t declared, const size_t* ladder,
 // apart on the one piece of this API that is a live overread if it is wrong.
 // Returns false when struct_size names no shape this library ever published.
 bool CopyWriteParams(const ps_write_params_t* params, ps_write_params_t* out) {
-  const size_t kPublishedSizes[] = {kWriteParamsSizeV1_1,
+  const size_t kPublishedSizes[] = {kWriteParamsSizeV1_1, kWriteParamsSizeV1_2,
                                     sizeof(ps_write_params_t)};
   const size_t usable = ClampToPublishedSize(
       params->struct_size, kPublishedSizes,
@@ -1087,6 +1150,12 @@ AlternateMetadata MetadataFromParams(const ps_write_params_t& p) {
   meta.cache_inserted_at = p.cache_inserted_at != 0
                                ? p.cache_inserted_at
                                : static_cast<uint32_t>(std::time(nullptr));
+  // 1.13: the content binding. NULL leaves the stamp all-zero (unbound), and
+  // 32 zero bytes are the same value.
+  if (p.origin_html_hash != nullptr) {
+    std::memcpy(meta.origin_html_hash.data(), p.origin_html_hash,
+                AlternateMetadata::kHashSize);
+  }
   return meta;
 }
 
@@ -1323,7 +1392,9 @@ extern "C" int ps_html_store_classify(
     uint32_t* out_flags, uint16_t* out_cc_flags, int* out_sidecar,
     char* detail_buf, size_t detail_capacity, size_t* out_detail_len) {
   try {
-    if (mode != PS_HTML_CACHE_OFF && mode != PS_HTML_CACHE_REPORT_ONLY) {
+    if (mode != PS_HTML_CACHE_OFF && mode != PS_HTML_CACHE_REPORT_ONLY &&
+        mode != PS_HTML_CACHE_SERVE_VARIANTS &&
+        mode != PS_HTML_CACHE_SERVE_CACHED_HTML) {
       return -1;
     }
     if (method == nullptr || url_path == nullptr || out_reason == nullptr ||
@@ -1348,6 +1419,8 @@ extern "C" int ps_html_store_classify(
         (request_flags & PS_HTML_STORE_REQUEST_HAS_COOKIE) != 0;
     request.request_no_store =
         (request_flags & PS_HTML_STORE_REQUEST_NO_STORE) != 0;
+    request.explicit_public =
+        (request_flags & PS_HTML_STORE_REQUEST_EXPLICIT_PUBLIC) != 0;
     pagespeed::HtmlStoreResponse response;
     response.status = status;
     response.headers = fields;
@@ -1373,6 +1446,7 @@ extern "C" int ps_html_store_classify(
     if (v.explicit_shared) flags |= PS_HTML_STORE_FLAG_EXPLICIT_SHARED;
     if (v.sidecar_evaluated) flags |= PS_HTML_STORE_FLAG_SIDECAR_EVALUATED;
     if (v.cc_evaluated) flags |= PS_HTML_STORE_FLAG_CC_EVALUATED;
+    if (v.request_anonymous) flags |= PS_HTML_STORE_FLAG_REQUEST_ANONYMOUS;
     *out_flags = flags;
     *out_cc_flags = v.cc_flags;
     *out_sidecar =
@@ -1407,7 +1481,7 @@ extern "C" int ps_html_decision_format(const char* const* keys,
       }
     }
     *out_len = 0;
-    if (!pagespeed::HtmlCacheDecisionIsStoreSide(fields)) return -2;
+    if (!pagespeed::HtmlCacheDecisionCApiAdmits(fields)) return -2;
     const std::optional<std::string> line =
         pagespeed::FormatHtmlCacheDecisionLine(fields);
     if (!line.has_value()) return -2;
@@ -1431,6 +1505,893 @@ extern "C" const char* ps_html_store_reason_name(int reason) {
   return pagespeed::HtmlStoreReasonName(
              static_cast<pagespeed::HtmlStoreReason>(reason))
       .data();
+}
+
+// ---- HTML serve policy (PS_API 1.14) ----
+//
+// Thin adapters again: the C structs become the C++ request and facts, and
+// the verdict comes back through the out struct.  Nothing here holds state or
+// touches the last-error message.
+
+namespace {
+
+// The PS_API 1.14 sizes: the end of the last field, rounded up to the
+// struct's alignment.  Pinned so that a later append keeps accepting callers
+// built against 1.14 (the >= rule), and so that the sizes are stated, not
+// assumed: they are also pinned in the ABI golden.
+template <typename T>
+constexpr size_t RoundUpToAlign(size_t n) {
+  return (n + alignof(T) - 1) / alignof(T) * alignof(T);
+}
+constexpr size_t kServeRequestSizeV1_13 =
+    RoundUpToAlign<ps_html_serve_request_t>(
+        offsetof(ps_html_serve_request_t, now_seconds) + sizeof(uint32_t));
+constexpr size_t kStoredFactsSizeV1_13 = RoundUpToAlign<ps_html_stored_facts_t>(
+    offsetof(ps_html_stored_facts_t, markdown_hash) + PS_HTML_HASH_BYTES);
+// The PS_API 1.15 sizes: a struct at least this large carries every 1.15
+// field; a smaller one (a 1.14 caller) reads them all as zero.
+constexpr size_t kServeRequestSizeV1_15 =
+    RoundUpToAlign<ps_html_serve_request_t>(
+        offsetof(ps_html_serve_request_t, policy_stamp) + sizeof(uint64_t));
+constexpr size_t kStoredFactsSizeV1_15 = RoundUpToAlign<ps_html_stored_facts_t>(
+    offsetof(ps_html_stored_facts_t, entry_policy_stamp) + sizeof(uint64_t));
+static_assert(kServeRequestSizeV1_13 <= sizeof(ps_html_serve_request_t),
+              "ps_html_serve_request_t only ever grows");
+static_assert(kStoredFactsSizeV1_13 <= sizeof(ps_html_stored_facts_t),
+              "ps_html_stored_facts_t only ever grows");
+static_assert(kServeRequestSizeV1_15 == sizeof(ps_html_serve_request_t),
+              "ps_html_serve_request_t grew: keep this constant at its 1.15 "
+              "value and relax to the >= form");
+static_assert(kStoredFactsSizeV1_15 == sizeof(ps_html_stored_facts_t),
+              "ps_html_stored_facts_t grew: keep this constant at its 1.15 "
+              "value and relax to the >= form");
+static_assert(offsetof(ps_html_serve_request_t, serve_scope) >=
+                  kServeRequestSizeV1_13,
+              "the 1.15 request fields lie past the 1.14 prefix");
+static_assert(offsetof(ps_html_stored_facts_t, entry_policy_stamp) >=
+                  kStoredFactsSizeV1_13,
+              "the 1.15 facts field lies past the 1.14 prefix");
+static_assert(sizeof(void*) != 8 || kServeRequestSizeV1_13 == 64,
+              "ps_html_serve_request_t was 64 bytes at 1.14 on 64-bit targets");
+static_assert(sizeof(size_t) != 8 || kStoredFactsSizeV1_13 == 96,
+              "ps_html_stored_facts_t was 96 bytes at 1.14 on 64-bit targets");
+static_assert(sizeof(void*) != 8 || sizeof(ps_html_serve_request_t) == 88,
+              "ps_html_serve_request_t is 88 bytes on 64-bit targets");
+static_assert(sizeof(ps_html_stored_facts_t) == 104 || sizeof(size_t) != 8,
+              "ps_html_stored_facts_t is 104 bytes on 64-bit targets");
+// The PS_API 1.15 verdict ends with `etag`; 1.16 appends markdown_encoding.
+constexpr size_t kServeVerdictSizeV1_15 =
+    offsetof(ps_html_serve_verdict_t, etag) +
+    sizeof(ps_html_serve_verdict_t::etag);
+constexpr size_t kServeVerdictSizeV1_16 =
+    offsetof(ps_html_serve_verdict_t, markdown_encoding) + sizeof(int);
+static_assert(offsetof(ps_html_serve_verdict_t, markdown_encoding) >=
+                  kServeVerdictSizeV1_15,
+              "the 1.16 verdict field lies past the 1.15 struct");
+static_assert(sizeof(size_t) != 8 || kServeVerdictSizeV1_15 == 64,
+              "ps_html_serve_verdict_t was 64 bytes at 1.15 on 64-bit targets");
+static_assert(sizeof(ps_html_serve_verdict_t) == 72 || sizeof(size_t) != 8,
+              "ps_html_serve_verdict_t is 72 bytes on 64-bit targets");
+static_assert(offsetof(ps_html_serve_verdict_t, reserved_1_16) + sizeof(int) ==
+                  sizeof(ps_html_serve_verdict_t),
+              "the verdict has no implicit tail padding");
+static_assert(offsetof(ps_html_serve_request_t, markdown_encoding) ==
+                      offsetof(ps_html_serve_request_t, reserved) &&
+                  sizeof(ps_html_serve_request_t::markdown_encoding) ==
+                      sizeof(ps_html_serve_request_t::reserved),
+              "markdown_encoding is the word 1.15 reserved");
+static_assert(PS_MARKDOWN_ENCODING_GZIP ==
+                      static_cast<int>(pagespeed::MarkdownCoding::kGzip) &&
+                  PS_MARKDOWN_ENCODING_BR ==
+                      static_cast<int>(pagespeed::MarkdownCoding::kBrotli) &&
+                  PS_MARKDOWN_ENCODING_IDENTITY ==
+                      static_cast<int>(pagespeed::MarkdownCoding::kIdentity),
+              "the published codings are the library's");
+static_assert(PS_SENTINEL_MARKDOWN_BR ==
+                      static_cast<int>(SentinelId::kAgentMarkdownBrotli) &&
+                  PS_SENTINEL_MARKDOWN_GZIP ==
+                      static_cast<int>(SentinelId::kAgentMarkdownGzip),
+              "the published ids are the registry's");
+
+static_assert(PS_HTML_HASH_BYTES == pagespeed::kHtmlParentHashBytes,
+              "the published hash length and the marker's must agree");
+static_assert(PS_HTML_WITHHELD_BELOW_FLOOR ==
+                  static_cast<int>(pagespeed::HtmlWithheldReason::kBelowFloor),
+              "withheld reason values are shared with the stored marker");
+static_assert(
+    PS_HTML_WITHHELD_EXTRACT_FAILED ==
+        static_cast<int>(pagespeed::HtmlWithheldReason::kExtractFailed),
+    "withheld reason values are shared with the stored marker");
+static_assert(PS_HTML_SERVE_ACTION_SERVE_MARKDOWN ==
+                  static_cast<int>(pagespeed::HtmlServeAction::kServeMarkdown),
+              "serve action values are the policy's");
+static_assert(PS_HTML_SERVE_ACTION_VALIDATE ==
+                  static_cast<int>(pagespeed::HtmlServeAction::kValidate),
+              "serve action values are the policy's");
+static_assert(PS_HTML_STORE_ACTION_STORE ==
+                  static_cast<int>(pagespeed::HtmlStoreAction::kStore),
+              "store action values are the policy's");
+static_assert(PS_HTML_STORE_ACTION_STORE_NO_NOTIFY ==
+                  static_cast<int>(pagespeed::HtmlStoreAction::kStoreNoNotify),
+              "store action values are the policy's");
+static_assert(PS_HTML_SERVE_SCOPE_AGENTS ==
+                      static_cast<int>(pagespeed::HtmlServeScope::kAgents) &&
+                  PS_HTML_SERVE_SCOPE_ALL ==
+                      static_cast<int>(pagespeed::HtmlServeScope::kAll),
+              "serve scope values are the policy's");
+static_assert(PS_HTML_AGENT_CLASS_MAX == pagespeed::kHtmlMaxAgentClass,
+              "the agent classes are the policy's");
+static_assert(PS_HTML_COOKIE_LIST_VERSION == pagespeed::kHtmlCookieListVersion,
+              "the published list version is the policy's");
+static_assert(
+    PS_HTML_GUARD_REQUEST_HEADER ==
+            static_cast<int>(pagespeed::HtmlGuardReason::kRequestHeader) &&
+        PS_HTML_GUARD_PATH ==
+            static_cast<int>(pagespeed::HtmlGuardReason::kPath),
+    "guard reason values are the policy's");
+static_assert(PS_HTML_COOKIES_BLOCKING ==
+                  static_cast<int>(pagespeed::HtmlCookieClass::kBlocking),
+              "cookie class values are the policy's");
+// The entry bits are the metadata's own, and 0x80 was the last free one.
+static_assert(PS_FLAG_ANONYMOUS_RECORDED ==
+                  AlternateMetadata::kFlagAnonymousRecorded,
+              "PS_FLAG_ANONYMOUS_RECORDED is the metadata's anonymous bit");
+static_assert(PS_FLAG_HTML_STORE_V2 == AlternateMetadata::kFlagHtmlStoreV2,
+              "PS_FLAG_HTML_STORE_V2 is the metadata's store-v2 bit");
+// The 1.15 request and facts bits do not overlap the 1.14 ones.
+static_assert(
+    ((PS_HTML_SERVE_REQUEST_FRESH_ONLY | PS_HTML_SERVE_REQUEST_HTML_FALLBACK |
+      PS_HTML_SERVE_REQUEST_CONDITIONAL |
+      PS_HTML_SERVE_REQUEST_EXPLICIT_PUBLIC) &
+     (PS_HTML_SERVE_REQUEST_HAS_AUTHORIZATION |
+      PS_HTML_SERVE_REQUEST_AUTHENTICATED_USER |
+      PS_HTML_SERVE_REQUEST_HAS_COOKIE | PS_HTML_SERVE_REQUEST_HAS_RANGE |
+      PS_HTML_SERVE_REQUEST_HAS_IF_RANGE | PS_HTML_SERVE_REQUEST_HAS_ORIGIN)) ==
+        0,
+    "the 1.15 serve request bits are new bits");
+static_assert(((PS_HTML_FACTS_STORE_V2 | PS_HTML_FACTS_ANONYMOUS_RECORDED) &
+               (PS_HTML_FACTS_PRESENT | PS_HTML_FACTS_NEEDS_VALIDATION |
+                PS_HTML_FACTS_EXPLICIT_SHARED |
+                PS_HTML_FACTS_HEADERS_NOT_REPRODUCIBLE |
+                PS_HTML_FACTS_SIDECAR_REQUIRED | PS_HTML_FACTS_SIDECAR_PRESENT |
+                PS_HTML_FACTS_PURGED | PS_HTML_FACTS_VALIDATED_THIS_REQUEST |
+                PS_HTML_FACTS_VARIANT_PRESENT | PS_HTML_FACTS_BINDING_LIVE |
+                PS_HTML_FACTS_NO_TRANSFORM | PS_HTML_FACTS_WITHHELD)) == 0,
+              "the 1.15 facts bits are new bits");
+
+// The copy's default lifetime bound, for a caller that leaves render_ttl_s 0.
+// Inside the policy 0 is a real bound (it refuses every copy), so the
+// translation is made here, where 0 means "not supplied".
+constexpr uint32_t kDefaultRenderTtlSeconds = 86400;
+
+bool IsHtmlContentType(std::string_view ct) {
+  constexpr std::string_view kHtml = "text/html";
+  if (ct.size() < kHtml.size()) return false;
+  for (size_t i = 0; i < kHtml.size(); ++i) {
+    char c = ct[i];
+    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c | 0x20);
+    if (c != kHtml[i]) return false;
+  }
+  if (ct.size() == kHtml.size()) return true;
+  const char next = ct[kHtml.size()];
+  return next == ';' || next == ' ' || next == '\t';
+}
+
+bool AllZeroBytes(const uint8_t* p, size_t n) {
+  for (size_t i = 0; i < n; ++i) {
+    if (p[i] != 0) return false;
+  }
+  return true;
+}
+
+// The Markdown entity tag into `out` (PS_HTML_MARKDOWN_ETAG_CHARS bytes plus
+// a NUL).  Both hashes are known to be non-zero.
+// For a coded copy the coding's name follows the two hashes in the input, so
+// each coding has its own tag; identity hashes exactly the two hashes, as
+// before 1.16.
+void MakeMarkdownEtag(
+    const uint8_t* binding_hash, const uint8_t* markdown_hash, char* out,
+    pagespeed::MarkdownCoding coding = pagespeed::MarkdownCoding::kIdentity) {
+  std::array<std::byte, 2 * PS_HTML_HASH_BYTES + 8> input{};
+  std::memcpy(input.data(), binding_hash, PS_HTML_HASH_BYTES);
+  std::memcpy(input.data() + PS_HTML_HASH_BYTES, markdown_hash,
+              PS_HTML_HASH_BYTES);
+  size_t input_size = 2 * PS_HTML_HASH_BYTES;
+  if (coding != pagespeed::MarkdownCoding::kIdentity) {
+    const std::string_view name = pagespeed::MarkdownCodingName(coding);
+    std::memcpy(input.data() + input_size, name.data(), name.size());
+    input_size += name.size();
+  }
+  const auto digest = cyclone::crypto::SHA256::hash(
+      std::span<const std::byte>(input.data(), input_size));
+  static constexpr char kHex[] = "0123456789abcdef";
+  std::memcpy(out, "W/\"psm-", 7);
+  for (size_t i = 0; i < 8; ++i) {
+    const auto b = static_cast<uint8_t>(digest[i]);
+    out[7 + 2 * i] = kHex[b >> 4];
+    out[8 + 2 * i] = kHex[b & 0x0F];
+  }
+  out[23] = '"';
+  out[24] = '\0';
+}
+
+// RFC 9110 section 8.8.3: entity-tag = [ "W/" ] DQUOTE *etagc DQUOTE, with
+// etagc = %x21 / %x23-7E / obs-text.  Consumes one tag from the front of `s`
+// and returns its opaque-tag (the quotes included), or nullopt.
+std::optional<std::string_view> TakeEntityTag(std::string_view* s) {
+  std::string_view v = *s;
+  if (v.substr(0, 2) == "W/") v.remove_prefix(2);
+  if (v.empty() || v.front() != '"') return std::nullopt;
+  size_t i = 1;
+  while (i < v.size() && v[i] != '"') {
+    const auto u = static_cast<unsigned char>(v[i]);
+    if (u < 0x21 || u == 0x7F) return std::nullopt;
+    ++i;
+  }
+  if (i >= v.size()) return std::nullopt;
+  const std::string_view opaque = v.substr(0, i + 1);
+  *s = v.substr(i + 1);
+  return opaque;
+}
+
+std::string_view TrimOwsView(std::string_view s) {
+  while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) {
+    s.remove_prefix(1);
+  }
+  while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) {
+    s.remove_suffix(1);
+  }
+  return s;
+}
+
+// -1 malformed etag, 0 no match, 1 match.
+int IfNoneMatchMatchesWeak(std::string_view inm, std::string_view etag) {
+  std::string_view tag_view = etag;
+  const std::optional<std::string_view> wanted = TakeEntityTag(&tag_view);
+  if (!wanted.has_value() || !tag_view.empty()) return -1;
+  // RFC 9110 section 13.1.2: the field is "*" or a list of entity-tags. `*`
+  // matches any current representation; the caller asks only about a copy it
+  // would send, so that is this one.
+  if (TrimOwsView(inm) == "*") return 1;
+  // RFC 9110 section 5.6.1: empty list members are allowed and ignored.
+  bool matched = false;
+  std::string_view rest = inm;
+  while (true) {
+    rest = TrimOwsView(rest);
+    if (rest.empty()) break;
+    if (rest.front() == ',') {
+      rest.remove_prefix(1);
+      continue;
+    }
+    // `*` is a list of its own (RFC 9110 section 13.1.2: "*" /
+    // #entity-tag), handled above; inside a list it is malformed.
+    if (rest.front() == '*') return 0;
+    const std::optional<std::string_view> tag = TakeEntityTag(&rest);
+    if (!tag.has_value())
+      return 0;  // a list that does not parse matches nothing
+    if (*tag == *wanted) matched = true;
+    rest = TrimOwsView(rest);
+    if (!rest.empty() && rest.front() != ',') return 0;
+  }
+  return matched ? 1 : 0;
+}
+
+}  // namespace
+
+extern "C" int ps_html_serve_classify(const ps_html_serve_request_t* request,
+                                      const ps_html_stored_facts_t* facts,
+                                      ps_html_serve_verdict_t* out) {
+  try {
+    if (request == nullptr || facts == nullptr || out == nullptr) return -1;
+    if (request->struct_size < kServeRequestSizeV1_13 ||
+        facts->struct_size < kStoredFactsSizeV1_13 ||
+        out->struct_size < sizeof(size_t)) {
+      return -1;
+    }
+    if (request->mode < PS_HTML_CACHE_OFF ||
+        request->mode > PS_HTML_CACHE_SERVE_CACHED_HTML) {
+      return -1;
+    }
+    if (request->method == nullptr) return -1;
+
+    const std::string_view method(request->method);
+    pagespeed::HtmlServeRequest r;
+    r.mode = static_cast<pagespeed::HtmlCacheMode>(request->mode);
+    r.wants_markdown = request->accept != nullptr &&
+                       pagespeed::WantsAgentMarkdown(request->accept);
+    r.method_cacheable = method == "GET" || method == "HEAD";
+    const uint32_t rf = request->request_flags;
+    r.has_range = (rf & (PS_HTML_SERVE_REQUEST_HAS_RANGE |
+                         PS_HTML_SERVE_REQUEST_HAS_IF_RANGE)) != 0;
+    r.has_origin = (rf & PS_HTML_SERVE_REQUEST_HAS_ORIGIN) != 0;
+    r.has_authorization = (rf & PS_HTML_SERVE_REQUEST_HAS_AUTHORIZATION) != 0;
+    r.authenticated_user = (rf & PS_HTML_SERVE_REQUEST_AUTHENTICATED_USER) != 0;
+    r.has_cookie = (rf & PS_HTML_SERVE_REQUEST_HAS_COOKIE) != 0;
+    if (request->cache_control != nullptr) {
+      pagespeed::ApplyHtmlRequestCacheControl(request->cache_control, &r);
+    }
+    if (request->pragma != nullptr) {
+      // RFC 9111 section 5.4: Pragma: no-cache, consulted only when the
+      // request carries no Cache-Control at all (the policy applies that).
+      std::string_view rest(request->pragma);
+      while (!rest.empty()) {
+        const size_t comma = rest.find(',');
+        std::string_view item = TrimOwsView(rest.substr(0, comma));
+        if (item.size() == 8) {
+          std::string lower(item);
+          for (char& c : lower) {
+            if (c >= 'A' && c <= 'Z') c = static_cast<char>(c | 0x20);
+          }
+          if (lower == "no-cache") r.pragma_no_cache = true;
+        }
+        if (comma == std::string_view::npos) break;
+        rest.remove_prefix(comma + 1);
+      }
+    }
+    r.now_seconds = request->now_seconds;
+    // The 1.15 fields and bits, only from a caller that sent them: a shorter
+    // struct is a 1.14 caller, whose request reads as scope agents with an
+    // unknown class, no cap, no stamp and none of the new bits.
+    if (request->struct_size >= kServeRequestSizeV1_15) {
+      r.scope = request->serve_scope == PS_HTML_SERVE_SCOPE_ALL
+                    ? pagespeed::HtmlServeScope::kAll
+                    : pagespeed::HtmlServeScope::kAgents;
+      r.agent_class = (request->agent_class >= 1 &&
+                       request->agent_class <= PS_HTML_AGENT_CLASS_MAX)
+                          ? static_cast<uint8_t>(request->agent_class)
+                          : 0;
+      r.html_max_lifetime_s = request->html_max_lifetime_s;
+      r.policy_stamp = request->policy_stamp;
+      r.fresh_only = (rf & PS_HTML_SERVE_REQUEST_FRESH_ONLY) != 0;
+      r.html_fallback = (rf & PS_HTML_SERVE_REQUEST_HTML_FALLBACK) != 0;
+      r.conditional = (rf & PS_HTML_SERVE_REQUEST_CONDITIONAL) != 0;
+      r.explicit_public = (rf & PS_HTML_SERVE_REQUEST_EXPLICIT_PUBLIC) != 0;
+      // 1.16, in the word 1.15 reserved: a 1.15 caller's zero is identity.
+      // A caller whose verdict cannot carry the coding is only ever answered
+      // in identity, so it is never sent bytes it cannot label.
+      if (out->struct_size >= kServeVerdictSizeV1_16) {
+        const uint32_t enc = request->markdown_encoding;
+        r.markdown_coding = enc == PS_MARKDOWN_ENCODING_GZIP
+                                ? pagespeed::MarkdownCoding::kGzip
+                            : enc == PS_MARKDOWN_ENCODING_BR
+                                ? pagespeed::MarkdownCoding::kBrotli
+                                : pagespeed::MarkdownCoding::kIdentity;
+        r.identity_ok = (rf & PS_HTML_SERVE_REQUEST_IDENTITY_OK) != 0;
+        r.no_acceptable_coding =
+            (rf & PS_HTML_SERVE_REQUEST_ENCODING_NONE) != 0;
+      }
+    }
+
+    const uint32_t ff = facts->flags;
+    pagespeed::StoredHtmlFacts f;
+    f.present = (ff & PS_HTML_FACTS_PRESENT) != 0;
+    f.stored_at = facts->stored_at;
+    f.age_at_store = facts->age_at_store;
+    f.lifetime_s = facts->lifetime_s;
+    f.needs_validation = (ff & PS_HTML_FACTS_NEEDS_VALIDATION) != 0;
+    f.explicit_shared = (ff & PS_HTML_FACTS_EXPLICIT_SHARED) != 0;
+    f.headers_not_reproducible =
+        (ff & PS_HTML_FACTS_HEADERS_NOT_REPRODUCIBLE) != 0;
+    f.sidecar_required = (ff & PS_HTML_FACTS_SIDECAR_REQUIRED) != 0;
+    f.sidecar_present = (ff & PS_HTML_FACTS_SIDECAR_PRESENT) != 0;
+    f.purged = (ff & PS_HTML_FACTS_PURGED) != 0;
+    f.validated_this_request = (ff & PS_HTML_FACTS_VALIDATED_THIS_REQUEST) != 0;
+    f.variant_present = (ff & PS_HTML_FACTS_VARIANT_PRESENT) != 0;
+    f.binding_live = (ff & PS_HTML_FACTS_BINDING_LIVE) != 0;
+    f.no_transform = (ff & PS_HTML_FACTS_NO_TRANSFORM) != 0;
+    f.withheld = (ff & PS_HTML_FACTS_WITHHELD) != 0;
+    f.render_ttl_s = facts->render_ttl_s == 0 ? kDefaultRenderTtlSeconds
+                                              : facts->render_ttl_s;
+    f.store_v2 = (ff & PS_HTML_FACTS_STORE_V2) != 0;
+    f.anonymous_recorded = (ff & PS_HTML_FACTS_ANONYMOUS_RECORDED) != 0;
+    f.entry_policy_stamp = facts->struct_size >= kStoredFactsSizeV1_15
+                               ? facts->entry_policy_stamp
+                               : 0;
+    f.gzip_copy_bound = (ff & PS_HTML_FACTS_GZIP_COPY_BOUND) != 0;
+    f.brotli_copy_bound = (ff & PS_HTML_FACTS_BR_COPY_BOUND) != 0;
+
+    const pagespeed::HtmlServeVerdict v = pagespeed::ClassifyHtmlForServe(r, f);
+
+    ps_html_serve_verdict_t result{};
+    result.struct_size = out->struct_size;
+    result.action = static_cast<int>(v.action);
+    result.reason = static_cast<int>(v.reason);
+    result.enforce = v.enforce ? 1 : 0;
+    // The HTML path (a request without a Markdown preference, or the HTML
+    // fallback in kServeCachedHtml) does not select the copy.
+    const bool html_path =
+        r.mode == pagespeed::HtmlCacheMode::kServeCachedHtml && r.html_fallback;
+    result.wants_markdown = r.wants_markdown && !html_path ? 1 : 0;
+    result.age_s = v.age_s;
+    if (v.action == pagespeed::HtmlServeAction::kServeMarkdown) {
+      result.markdown_encoding = static_cast<int>(v.markdown_coding);
+    }
+    // The tag of the coding the verdict names, and If-None-Match compared
+    // against that tag only.
+    if (v.action == pagespeed::HtmlServeAction::kServeMarkdown &&
+        !AllZeroBytes(facts->binding_hash, PS_HTML_HASH_BYTES) &&
+        !AllZeroBytes(facts->markdown_hash, PS_HTML_HASH_BYTES)) {
+      MakeMarkdownEtag(facts->binding_hash, facts->markdown_hash, result.etag,
+                       v.markdown_coding);
+      if (request->if_none_match != nullptr &&
+          IfNoneMatchMatchesWeak(request->if_none_match, result.etag) == 1) {
+        result.not_modified = 1;
+      }
+    }
+    // The tag is written whole or not at all: a caller whose struct ends
+    // inside it gets only NUL bytes there, never a cut-off tag.
+    if (out->struct_size <
+        offsetof(ps_html_serve_verdict_t, etag) + sizeof(result.etag)) {
+      std::memset(result.etag, 0, sizeof(result.etag));
+    }
+    std::memcpy(out, &result, std::min(out->struct_size, sizeof(result)));
+    return 0;
+  } catch (...) {
+    return -1;
+  }
+}
+
+extern "C" const char* ps_html_serve_reason_name(int reason) {
+  if (reason < 0 || reason >= pagespeed::kHtmlServeReasonCount) return nullptr;
+  return pagespeed::HtmlServeReasonName(
+             static_cast<pagespeed::HtmlServeReason>(reason))
+      .data();
+}
+
+namespace {
+
+// The inbound Age, by the rules on ps_html_store_write_params: nullopt when
+// it must refuse the store, 0 when there is none.
+std::optional<uint32_t> InboundAgeSeconds(const char* const* lines,
+                                          size_t count) {
+  std::optional<uint32_t> age;
+  for (size_t i = 0; i < count; ++i) {
+    if (lines[i] == nullptr) return std::nullopt;
+    const std::string_view v = TrimOwsView(lines[i]);
+    if (v.empty() || v.size() > 10) return std::nullopt;
+    uint64_t n = 0;
+    for (char c : v) {
+      if (c < '0' || c > '9') return std::nullopt;
+      n = n * 10 + static_cast<uint64_t>(c - '0');
+    }
+    if (n > 2147483647u) return std::nullopt;
+    if (age.has_value() && *age != n) return std::nullopt;
+    age = static_cast<uint32_t>(n);
+  }
+  return age.value_or(0);
+}
+
+}  // namespace
+
+extern "C" int ps_html_store_write_params(
+    int action, uint32_t lifetime_s, uint32_t store_flags, uint16_t cc_flags,
+    int sidecar_stored, int64_t capture_start_ms, const char* const* age_lines,
+    size_t age_count, uint64_t content_length, const char* origin_content_type,
+    ps_write_params_t* params) {
+  if (action != PS_HTML_STORE_ACTION_STORE &&
+      action != PS_HTML_STORE_ACTION_STORE_NO_NOTIFY) {
+    return -1;
+  }
+  if (capture_start_ms < 1000 || params == nullptr ||
+      origin_content_type == nullptr ||
+      (age_lines == nullptr && age_count != 0)) {
+    return -1;
+  }
+  const int64_t capture_s = capture_start_ms / 1000;  // floored: ms >= 1000
+  if (capture_s > static_cast<int64_t>(UINT32_MAX)) return -1;
+  const std::optional<uint32_t> age = InboundAgeSeconds(age_lines, age_count);
+  // An Age at or above the capture time says the page is older than the
+  // epoch: a value no origin produces, so nothing is stored.
+  if (!age.has_value() || static_cast<int64_t>(*age) >= capture_s) return -1;
+  // The origin-state fields arrived at 1.2; a struct without them cannot
+  // carry a page this policy may serve.
+  constexpr size_t kWithOriginState =
+      offsetof(ps_write_params_t, origin_cc_flags) + sizeof(uint16_t);
+  if (params->struct_size < kWithOriginState) return -1;
+
+  params->alternate_id = PS_SENTINEL_ORIGINAL;
+  params->content_length = content_length;
+  params->full_mask = PS_SENTINEL_ORIGINAL;
+  params->content_type = PS_CONTENT_HTML;
+  // Recorded under the 1.15 credentialed policy, and anonymous only when the
+  // classifier said the request was.
+  uint8_t flags = PS_FLAG_HEADERS_CLASSIFIED | PS_FLAG_HTML_STORE_V2;
+  if (sidecar_stored != 0) flags |= PS_FLAG_HEADERS_SIDECAR_REQUIRED;
+  if ((store_flags & PS_HTML_STORE_FLAG_REQUEST_ANONYMOUS) != 0) {
+    flags |= PS_FLAG_ANONYMOUS_RECORDED;
+  }
+  params->flags = flags;
+  params->origin_ct = origin_content_type;
+  params->origin_etag = nullptr;
+  // Age < capture_s, so the result is at least 1: never the 0 the write
+  // path reads as "not supplied".
+  params->cache_inserted_at = static_cast<uint32_t>(capture_s - *age);
+  // The lifetime the policy computed (s-maxage, else max-age, else Expires
+  // minus Date) is what a later serve compares against, so it is what is
+  // stored; s-maxage is kept only when it is what made the page shareable.
+  params->origin_max_age = lifetime_s;
+  const bool shared_by_s_maxage =
+      (store_flags & PS_HTML_STORE_FLAG_EXPLICIT_SHARED) != 0 &&
+      (cc_flags & PS_CC_ORIGIN_PUBLIC) == 0;
+  params->origin_s_maxage = shared_by_s_maxage ? lifetime_s : 0;
+  params->origin_last_modified = 0;
+  params->origin_cc_flags = cc_flags;
+  return 0;
+}
+
+namespace {
+
+// What one read under a coded id says about the plain copy: the copy itself
+// (bound), the record that this coding is not smaller (not_smaller), or
+// neither.  `binding_hash` and `markdown_hash` are the page's stamp and the
+// plain copy's hash, both known non-zero.
+struct CodedCopyFacts {
+  bool bound = false;
+  bool not_smaller = false;
+};
+
+CodedCopyFacts ClassifyCodedCopy(const ps_read_result_t* coded,
+                                 pagespeed::MarkdownCoding coding,
+                                 const uint8_t* binding_hash,
+                                 const uint8_t* markdown_hash) {
+  CodedCopyFacts f;
+  if (coded == nullptr || !coded->result.has_metadata_prefix()) return f;
+  const AlternateMetadata& m = coded->result.metadata;
+  if ((m.full_mask & 0xFF) != pagespeed::MarkdownCopyId(coding)) return f;
+  if (m.origin_content_type != "text/markdown") return f;
+  if (std::memcmp(m.origin_html_hash.data(), binding_hash,
+                  PS_HTML_HASH_BYTES) != 0 ||
+      std::memcmp(m.render_source_hash.data(), markdown_hash,
+                  PS_HTML_HASH_BYTES) != 0) {
+    return f;
+  }
+  if (coded->result.content_length() == 0) {
+    f.not_smaller = true;
+  } else {
+    f.bound = true;
+  }
+  return f;
+}
+
+int StoredFactsFromReads(
+    const ps_read_result_t* original, const ps_read_result_t* markdown,
+    const ps_read_result_t* withheld_marker, int sidecar_present,
+    uint64_t entry_policy_stamp, ps_html_stored_facts_t* out,
+    const ps_read_result_t* coded = nullptr,
+    pagespeed::MarkdownCoding coding = pagespeed::MarkdownCoding::kIdentity) {
+  try {
+    if (out == nullptr || out->struct_size < kStoredFactsSizeV1_13) return -1;
+    ps_html_stored_facts_t facts{};
+    facts.struct_size = out->struct_size;
+
+    const AlternateMetadata* meta =
+        original != nullptr ? &original->result.metadata : nullptr;
+    const bool is_html_store =
+        meta != nullptr && IsHtmlContentType(meta->origin_content_type) &&
+        (meta->flags & AlternateMetadata::kFlagHeadersClassified) != 0;
+    if (is_html_store) {
+      uint32_t flags = PS_HTML_FACTS_PRESENT;
+      facts.stored_at = meta->cache_inserted_at;
+      facts.age_at_store = 0;  // the insert time is already Age-adjusted
+      facts.lifetime_s = meta->origin_max_age;
+      const uint16_t cc = meta->origin_cc_flags;
+      if (facts.lifetime_s == 0 ||
+          (cc & (PS_CC_ORIGIN_NO_CACHE | PS_CC_ORIGIN_NO_CACHE_BARE |
+                 PS_CC_ORIGIN_NO_CACHE_QUALIFIED)) != 0) {
+        flags |= PS_HTML_FACTS_NEEDS_VALIDATION;
+      }
+      if (pagespeed::HtmlExplicitlyShared(cc, meta->origin_s_maxage)) {
+        flags |= PS_HTML_FACTS_EXPLICIT_SHARED;
+      }
+      if ((meta->flags &
+           AlternateMetadata::kFlagOriginHeadersNotReproducible) != 0) {
+        flags |= PS_HTML_FACTS_HEADERS_NOT_REPRODUCIBLE;
+      }
+      if ((meta->flags & AlternateMetadata::kFlagHeadersSidecarRequired) != 0) {
+        flags |= PS_HTML_FACTS_SIDECAR_REQUIRED;
+      }
+      if (sidecar_present != 0) flags |= PS_HTML_FACTS_SIDECAR_PRESENT;
+      if ((cc & PS_CC_ORIGIN_NO_TRANSFORM) != 0) {
+        flags |= PS_HTML_FACTS_NO_TRANSFORM;
+      }
+      if ((meta->flags & AlternateMetadata::kFlagHtmlStoreV2) != 0) {
+        flags |= PS_HTML_FACTS_STORE_V2;
+      }
+      if ((meta->flags & AlternateMetadata::kFlagAnonymousRecorded) != 0) {
+        flags |= PS_HTML_FACTS_ANONYMOUS_RECORDED;
+      }
+      facts.entry_policy_stamp = entry_policy_stamp;
+      std::memcpy(facts.binding_hash, meta->origin_html_hash.data(),
+                  PS_HTML_HASH_BYTES);
+      const bool bound = !AllZeroBytes(facts.binding_hash, PS_HTML_HASH_BYTES);
+
+      if (markdown != nullptr) flags |= PS_HTML_FACTS_VARIANT_PRESENT;
+      // The withheld record first: a copy that may not be served is never
+      // called live, whatever else is stored beside it.
+      bool withheld = false;
+      if (withheld_marker != nullptr && bound) {
+        const std::span<const std::byte> payload =
+            withheld_marker->result.content();
+        const std::span<const uint8_t> bytes(
+            reinterpret_cast<const uint8_t*>(payload.data()), payload.size());
+        if (pagespeed::HtmlWithheldMarkerApplies(
+                bytes, std::span<const uint8_t>(facts.binding_hash,
+                                                PS_HTML_HASH_BYTES))) {
+          withheld = true;
+          flags |= PS_HTML_FACTS_WITHHELD;
+          facts.withheld_reason = static_cast<int>(
+              pagespeed::DecodeHtmlWithheldMarker(bytes)->reason);
+        }
+      }
+      if (!withheld && markdown != nullptr && bound) {
+        const auto& copy_hash = markdown->result.metadata.origin_html_hash;
+        if (std::memcmp(copy_hash.data(), facts.binding_hash,
+                        PS_HTML_HASH_BYTES) == 0) {
+          flags |= PS_HTML_FACTS_BINDING_LIVE;
+          // The copy's own content hash, stamped by the optimizer when it
+          // wrote the copy, so the entity tag costs no pass over the copy.
+          // A copy without one leaves it zero: no tag, no 304.
+          std::memcpy(facts.markdown_hash,
+                      markdown->result.metadata.render_source_hash.data(),
+                      PS_HTML_HASH_BYTES);
+          // A coded copy binds only to a plain copy whose hash is known: the
+          // coded copy names the plain bytes it was compressed from.
+          if (coding != pagespeed::MarkdownCoding::kIdentity &&
+              !AllZeroBytes(facts.markdown_hash, PS_HTML_HASH_BYTES)) {
+            const CodedCopyFacts c = ClassifyCodedCopy(
+                coded, coding, facts.binding_hash, facts.markdown_hash);
+            const bool gzip = coding == pagespeed::MarkdownCoding::kGzip;
+            if (c.bound) {
+              flags |= gzip ? PS_HTML_FACTS_GZIP_COPY_BOUND
+                            : PS_HTML_FACTS_BR_COPY_BOUND;
+            }
+            if (c.not_smaller) {
+              flags |= gzip ? PS_HTML_FACTS_GZIP_NOT_SMALLER
+                            : PS_HTML_FACTS_BR_NOT_SMALLER;
+            }
+          }
+        }
+      }
+      facts.flags = flags;
+    }
+    std::memcpy(out, &facts, std::min(out->struct_size, sizeof(facts)));
+    return 0;
+  } catch (...) {
+    return -1;
+  }
+}
+
+}  // namespace
+
+extern "C" int ps_html_stored_facts_from_reads(
+    const ps_read_result_t* original, const ps_read_result_t* markdown,
+    const ps_read_result_t* withheld_marker, int sidecar_present,
+    ps_html_stored_facts_t* out) {
+  return StoredFactsFromReads(original, markdown, withheld_marker,
+                              sidecar_present, 0, out);
+}
+
+extern "C" int ps_html_markdown_etag_coded(const uint8_t* binding_hash,
+                                           const uint8_t* markdown_hash,
+                                           int coding, char* buf,
+                                           size_t capacity, size_t* out_len) {
+  if (coding != PS_MARKDOWN_ENCODING_IDENTITY &&
+      coding != PS_MARKDOWN_ENCODING_GZIP &&
+      coding != PS_MARKDOWN_ENCODING_BR) {
+    return -1;
+  }
+  if (binding_hash == nullptr || markdown_hash == nullptr ||
+      out_len == nullptr || (buf == nullptr && capacity != 0)) {
+    return -1;
+  }
+  if (AllZeroBytes(binding_hash, PS_HTML_HASH_BYTES) ||
+      AllZeroBytes(markdown_hash, PS_HTML_HASH_BYTES)) {
+    return -1;
+  }
+  *out_len = PS_HTML_MARKDOWN_ETAG_CHARS;
+  if (capacity < PS_HTML_MARKDOWN_ETAG_CHARS + 1) {
+    if (capacity != 0) buf[0] = '\0';
+    return -3;
+  }
+  MakeMarkdownEtag(binding_hash, markdown_hash, buf,
+                   static_cast<pagespeed::MarkdownCoding>(coding));
+  return 0;
+}
+
+extern "C" int ps_markdown_select_encoding(
+    const char* const* accept_encoding_lines, size_t count, int* out_order) {
+  if (out_order == nullptr ||
+      (accept_encoding_lines == nullptr && count != 0)) {
+    return -1;
+  }
+  try {
+    std::vector<std::string_view> lines;
+    lines.reserve(count);
+    for (size_t i = 0; i < count; ++i) {
+      if (accept_encoding_lines[i] != nullptr) {
+        lines.emplace_back(accept_encoding_lines[i]);
+      }
+    }
+    const pagespeed::MarkdownCodingOrder order =
+        pagespeed::SelectMarkdownCoding(lines);
+    for (size_t i = 0; i < order.count; ++i) {
+      out_order[i] = static_cast<int>(order.order[i]);
+    }
+    return static_cast<int>(order.count);
+  } catch (...) {
+    return -1;
+  }
+}
+
+extern "C" int ps_html_markdown_etag(const uint8_t* binding_hash,
+                                     const uint8_t* markdown_hash, char* buf,
+                                     size_t capacity, size_t* out_len) {
+  if (binding_hash == nullptr || markdown_hash == nullptr ||
+      out_len == nullptr || (buf == nullptr && capacity != 0)) {
+    return -1;
+  }
+  if (AllZeroBytes(binding_hash, PS_HTML_HASH_BYTES) ||
+      AllZeroBytes(markdown_hash, PS_HTML_HASH_BYTES)) {
+    return -1;
+  }
+  *out_len = PS_HTML_MARKDOWN_ETAG_CHARS;
+  if (capacity < PS_HTML_MARKDOWN_ETAG_CHARS + 1) {
+    if (capacity != 0) buf[0] = '\0';
+    return -3;
+  }
+  MakeMarkdownEtag(binding_hash, markdown_hash, buf);
+  return 0;
+}
+
+extern "C" int ps_if_none_match_matches_weak(const char* if_none_match,
+                                             const char* etag) {
+  if (etag == nullptr) return -1;
+  try {
+    if (if_none_match == nullptr) {
+      // Still refuse a malformed etag, so the answer does not depend on
+      // whether the client sent the field.
+      std::string_view tag(etag);
+      const std::optional<std::string_view> t = TakeEntityTag(&tag);
+      return (t.has_value() && tag.empty()) ? 0 : -1;
+    }
+    return IfNoneMatchMatchesWeak(if_none_match, etag);
+  } catch (...) {
+    return -1;
+  }
+}
+
+// ---- HTML request policy (PS_API 1.15) ----
+//
+// Thin adapters over lib/cache/html_request_policy.h.  Pure: nothing here
+// touches the last-error message.
+
+namespace {
+
+// NULL arrays, or a NULL element, with a non-zero count are malformed.
+bool CollectStrings(const char* const* items, size_t count,
+                    std::vector<std::string_view>* out) {
+  if (count == 0) return true;
+  if (items == nullptr) return false;
+  out->reserve(count);
+  for (size_t i = 0; i < count; ++i) {
+    if (items[i] == nullptr) return false;
+    out->emplace_back(items[i]);
+  }
+  return true;
+}
+
+}  // namespace
+
+extern "C" int ps_html_request_guard(const char* raw_path,
+                                     const char* const* names,
+                                     const char* const* values, size_t count,
+                                     const char* keyed_scheme,
+                                     ps_html_request_guard_t* out) {
+  try {
+    if (raw_path == nullptr || keyed_scheme == nullptr || out == nullptr ||
+        out->struct_size < sizeof(ps_html_request_guard_t)) {
+      return -1;
+    }
+    std::vector<HeaderField> fields;
+    if (!CollectHeaderFields(names, values, count, &fields)) return -1;
+    const pagespeed::HtmlGuardVerdict v =
+        pagespeed::HtmlRequestGuard(raw_path, fields, keyed_scheme);
+    ps_html_request_guard_t result{};
+    result.struct_size = out->struct_size;
+    result.reason = static_cast<int>(v.reason);
+    result.header_index = static_cast<int>(v.header_index);
+    result.xfp = v.xfp ? 1 : 0;
+    std::memcpy(out, &result, sizeof(result));
+    return 0;
+  } catch (...) {
+    return -1;
+  }
+}
+
+extern "C" int ps_html_classify_cookies(const char* const* lines,
+                                        size_t line_count, int ignore_builtin,
+                                        const char* const* additions,
+                                        size_t addition_count,
+                                        ps_html_cookie_span_t* ignorable_values,
+                                        size_t ignorable_capacity,
+                                        ps_html_cookie_class_t* out) {
+  try {
+    if (out == nullptr || out->struct_size < sizeof(ps_html_cookie_class_t)) {
+      return -1;
+    }
+    if (ignorable_values == nullptr && ignorable_capacity != 0) return -1;
+    std::vector<std::string_view> line_views;
+    std::vector<std::string_view> addition_views;
+    if (!CollectStrings(lines, line_count, &line_views) ||
+        !CollectStrings(additions, addition_count, &addition_views)) {
+      return -1;
+    }
+    const pagespeed::HtmlCookieVerdict v = pagespeed::ClassifyHtmlCookies(
+        line_views, ignore_builtin != 0, addition_views);
+    ps_html_cookie_class_t result{};
+    result.struct_size = out->struct_size;
+    result.cookie_class = static_cast<int>(v.cookie_class);
+    result.malformed = v.malformed ? 1 : 0;
+    result.first_blocking = {v.first_blocking.line, v.first_blocking.offset,
+                             v.first_blocking.length};
+    result.ignorable_count = v.ignorable_values.size();
+    // Values the caller has no room for cannot be checked for an echo, so the
+    // request is not treated as anonymous: fail closed.
+    if (v.cookie_class == pagespeed::HtmlCookieClass::kIgnorableOnly &&
+        v.ignorable_values.size() > ignorable_capacity) {
+      result.cookie_class = PS_HTML_COOKIES_BLOCKING;
+      result.malformed = 0;
+      result.first_blocking = {0, 0, 0};
+    }
+    for (size_t i = 0; i < v.ignorable_values.size() && i < ignorable_capacity;
+         ++i) {
+      const pagespeed::HtmlCookieSpan& span = v.ignorable_values[i];
+      ignorable_values[i] = {span.line, span.offset, span.length};
+    }
+    std::memcpy(out, &result, sizeof(result));
+    return 0;
+  } catch (...) {
+    return -1;
+  }
+}
+
+extern "C" int ps_html_ignore_cookie_guard(const char* addition,
+                                           int* out_warning) {
+  if (addition == nullptr) return -1;
+  const pagespeed::HtmlIgnoreCookieGuardVerdict v =
+      pagespeed::HtmlIgnoreCookieGuard(addition);
+  if (out_warning != nullptr) *out_warning = v.warning ? 1 : 0;
+  return v.accepted ? 1 : 0;
+}
+
+extern "C" int ps_html_policy_stamp(int credentialed, int ignore_builtin,
+                                    uint32_t list_version,
+                                    const char* const* additions,
+                                    size_t addition_count, uint64_t* out) {
+  try {
+    if (out == nullptr) return -1;
+    if (credentialed != PS_HTML_CREDENTIALED_ANONYMOUS_ONLY &&
+        credentialed != PS_HTML_CREDENTIALED_EXPLICIT_PUBLIC) {
+      return -1;
+    }
+    std::vector<std::string_view> addition_views;
+    if (!CollectStrings(additions, addition_count, &addition_views)) return -1;
+    *out = pagespeed::HtmlPolicyStamp(
+        static_cast<pagespeed::HtmlCredentialedPolicy>(credentialed),
+        ignore_builtin != 0, list_version, addition_views);
+    return 0;
+  } catch (...) {
+    return -1;
+  }
+}
+
+extern "C" int ps_html_unsafe_method_invalidates(const char* method,
+                                                 int status) {
+  return pagespeed::HtmlUnsafeMethodInvalidates(
+             method == nullptr ? std::string_view() : std::string_view(method),
+             status)
+             ? 1
+             : 0;
 }
 
 extern "C" ps_error_t ps_cache_write_headers_sidecar(
@@ -1472,6 +2433,248 @@ extern "C" ps_error_t ps_cache_write_headers_sidecar(
     SetLastError("Unknown exception in ps_cache_write_headers_sidecar");
     return PS_ERR_INTERNAL;
   }
+}
+
+// ---- Site-scoped headers sidecar (PS_API 1.13) ----
+
+namespace {
+
+constexpr size_t kSidecarWriteParamsSizeV1_13 =
+    offsetof(ps_sidecar_write_params_t, origin_html_hash) +
+    sizeof(const uint8_t*);
+// The 1.15 fields are read only when struct_size covers them.
+constexpr size_t kSidecarWriteParamsSizeV1_15 =
+    RoundUpToAlign<ps_sidecar_write_params_t>(
+        offsetof(ps_sidecar_write_params_t, write_flags) + sizeof(uint32_t));
+static_assert(kSidecarWriteParamsSizeV1_13 <= sizeof(ps_sidecar_write_params_t),
+              "ps_sidecar_write_params_t only ever grows");
+static_assert(offsetof(ps_sidecar_write_params_t, policy_stamp) >=
+                  kSidecarWriteParamsSizeV1_13,
+              "the 1.15 fields lie past the 1.13 prefix");
+static_assert(kSidecarWriteParamsSizeV1_15 == sizeof(ps_sidecar_write_params_t),
+              "ps_sidecar_write_params_t grew: keep this constant at its 1.15 "
+              "size and read a new field only when struct_size covers it.");
+
+}  // namespace
+
+extern "C" ps_error_t ps_cache_write_headers_sidecar_site(
+    ps_cache_t* cache, const ps_sidecar_write_params_t* params,
+    const char* const* names, const char* const* values, size_t count,
+    int* out_verdict, int* out_stored) {
+  ClearLastError();
+  if (cache == nullptr || params == nullptr) return PS_ERR_INVALID_ARG;
+  if (params->struct_size < kSidecarWriteParamsSizeV1_13) {
+    SetLastError(
+        "ps_cache_write_headers_sidecar_site: params->struct_size is smaller "
+        "than the 1.13 ps_sidecar_write_params_t");
+    return PS_ERR_INVALID_ARG;
+  }
+  // Only as much as the caller's struct holds: a field past its size reads
+  // as zero.
+  ps_sidecar_write_params_t p;
+  std::memset(&p, 0, sizeof(p));
+  std::memcpy(&p, params, std::min(params->struct_size, sizeof(p)));
+  // A 1.13 caller's struct ends before policy_stamp and write_flags, so both
+  // stay zero: the one gate is the copy above.
+  if ((p.write_flags & ~PS_SIDECAR_WRITE_POLICY_BLOCK) != 0) {
+    SetLastError(
+        "ps_cache_write_headers_sidecar_site: unknown write_flags bits");
+    return PS_ERR_INVALID_ARG;
+  }
+  const bool policy_block =
+      (p.write_flags & PS_SIDECAR_WRITE_POLICY_BLOCK) != 0;
+  if (policy_block && p.origin_html_hash == nullptr) {
+    SetLastError(
+        "ps_cache_write_headers_sidecar_site: a policy block must be paired "
+        "with its original (origin_html_hash)");
+    return PS_ERR_INVALID_ARG;
+  }
+
+  ps_error_t err = ValidateUrlHostname(p.url, p.hostname);
+  if (err != PS_OK) return err;
+  std::string_view site_view;
+  err = ParseSiteArg(p.site, &site_view);
+  if (err != PS_OK) return err;
+
+  std::span<const std::byte> pairing;
+  if (p.origin_html_hash != nullptr) {
+    pairing = std::span<const std::byte>(
+        reinterpret_cast<const std::byte*>(p.origin_html_hash),
+        AlternateMetadata::kHashSize);
+    if (std::all_of(pairing.begin(), pairing.end(),
+                    [](std::byte b) { return b == std::byte{0}; })) {
+      SetLastError(
+          "ps_cache_write_headers_sidecar_site: origin_html_hash is all zero, "
+          "the unbound value; pass NULL for an unpaired block");
+      return PS_ERR_INVALID_ARG;
+    }
+  }
+
+  std::vector<HeaderField> fields;
+  if (!CollectHeaderFields(names, values, count, &fields)) {
+    SetLastError(
+        "ps_cache_write_headers_sidecar_site: names/values must be non-NULL "
+        "arrays of non-NULL strings when count is non-zero");
+    return PS_ERR_INVALID_ARG;
+  }
+
+  try {
+    auto result = cache->cache->WriteHeadersSidecar(
+        p.url, p.hostname, p.scheme != nullptr ? p.scheme : "", fields,
+        site_view, pairing,
+        policy_block ? std::optional<uint64_t>(p.policy_stamp) : std::nullopt);
+    if (!result.has_value()) {
+      SetLastError("WriteHeadersSidecar failed");
+      return MapError(result.error());
+    }
+    if (out_verdict != nullptr) {
+      *out_verdict = static_cast<int>(result->verdict);
+    }
+    if (out_stored != nullptr) *out_stored = result->stored ? 1 : 0;
+    return PS_OK;
+  } catch (const std::exception& e) {
+    SetLastError(e.what());
+    return PS_ERR_INTERNAL;
+  } catch (...) {
+    SetLastError("Unknown exception in ps_cache_write_headers_sidecar_site");
+    return PS_ERR_INTERNAL;
+  }
+}
+
+// The parsed block owns its bytes: the payload is copied out of the read
+// result, so the block holds no lease on the volume and outlives the read.
+struct ps_header_block_s {
+  std::vector<std::string> names;
+  std::vector<std::string> values;
+  bool paired = false;
+  std::array<uint8_t, AlternateMetadata::kHashSize> pairing_hash{};
+  bool has_policy_stamp = false;  // a format-3 block
+  uint64_t policy_stamp = 0;
+};
+
+extern "C" ps_error_t ps_headers_sidecar_read(
+    ps_cache_t* cache, const char* url, const char* hostname,
+    const char* scheme, const char* site, ps_header_block_t** out) {
+  ClearLastError();
+  if (out != nullptr) *out = nullptr;
+  if (cache == nullptr || out == nullptr) return PS_ERR_INVALID_ARG;
+  ps_error_t err = ValidateUrlHostname(url, hostname);
+  if (err != PS_OK) return err;
+  std::string_view site_view;
+  err = ParseSiteArg(site, &site_view);
+  if (err != PS_OK) return err;
+
+  try {
+    auto read = cache->cache->ReadHeadersSidecar(
+        url, hostname, scheme != nullptr ? scheme : "", site_view);
+    if (!read.has_value()) return MapError(read.error());
+    const std::string payload(
+        pagespeed::PageSpeedCache::HeadersSidecarPayload(*read));
+    read->release();
+    auto parsed = pagespeed::ParseHeadersSidecarBlock(payload);
+    // ReadHeadersSidecar already refuses a block it cannot parse; this is
+    // the same check on the bytes now owned.
+    if (!parsed.has_value()) return PS_ERR_NOT_FOUND;
+    auto block = std::make_unique<ps_header_block_s>();
+    block->names.reserve(parsed->fields.size());
+    block->values.reserve(parsed->fields.size());
+    for (const HeaderField& f : parsed->fields) {
+      block->names.emplace_back(f.name);
+      block->values.emplace_back(f.value);
+    }
+    if (parsed->pairing_hash.has_value()) {
+      block->paired = true;
+      std::memcpy(block->pairing_hash.data(), parsed->pairing_hash->data(),
+                  block->pairing_hash.size());
+    }
+    if (parsed->policy_stamp.has_value()) {
+      block->has_policy_stamp = true;
+      block->policy_stamp = *parsed->policy_stamp;
+    }
+    *out = block.release();
+    return PS_OK;
+  } catch (const std::exception& e) {
+    SetLastError(e.what());
+    return PS_ERR_INTERNAL;
+  } catch (...) {
+    SetLastError("Unknown exception in ps_headers_sidecar_read");
+    return PS_ERR_INTERNAL;
+  }
+}
+
+extern "C" size_t ps_header_block_count(const ps_header_block_t* block) {
+  return block == nullptr ? 0 : block->names.size();
+}
+
+extern "C" ps_error_t ps_header_block_get(const ps_header_block_t* block,
+                                          size_t index, const char** out_name,
+                                          size_t* out_name_len,
+                                          const char** out_value,
+                                          size_t* out_value_len) {
+  if (block == nullptr || index >= block->names.size()) {
+    return PS_ERR_INVALID_ARG;
+  }
+  if (out_name != nullptr) *out_name = block->names[index].c_str();
+  if (out_name_len != nullptr) *out_name_len = block->names[index].size();
+  if (out_value != nullptr) *out_value = block->values[index].c_str();
+  if (out_value_len != nullptr) *out_value_len = block->values[index].size();
+  return PS_OK;
+}
+
+extern "C" const uint8_t* ps_header_block_pairing_hash(
+    const ps_header_block_t* block) {
+  if (block == nullptr || !block->paired) return nullptr;
+  return block->pairing_hash.data();
+}
+
+extern "C" int ps_header_block_pairing(const ps_header_block_t* block,
+                                       const uint8_t* entry_hash) {
+  if (block == nullptr) return -1;
+  if (!block->paired || entry_hash == nullptr) return PS_SIDECAR_UNPAIRED;
+  return std::memcmp(block->pairing_hash.data(), entry_hash,
+                     block->pairing_hash.size()) == 0
+             ? PS_SIDECAR_PAIRED
+             : PS_SIDECAR_UNPAIRED;
+}
+
+extern "C" void ps_header_block_free(ps_header_block_t* block) { delete block; }
+
+extern "C" int ps_header_block_policy_stamp(const ps_header_block_t* block,
+                                            uint64_t* out) {
+  if (block == nullptr || out == nullptr) return -1;
+  *out = block->has_policy_stamp ? block->policy_stamp : 0;
+  return block->has_policy_stamp ? 1 : 0;
+}
+
+extern "C" int ps_html_stored_facts_from_reads_ex(
+    const ps_read_result_t* original, const ps_read_result_t* markdown,
+    const ps_read_result_t* withheld_marker, int sidecar_present,
+    const ps_header_block_t* sidecar, ps_html_stored_facts_t* out) {
+  const uint64_t stamp = (sidecar != nullptr && sidecar->has_policy_stamp)
+                             ? sidecar->policy_stamp
+                             : 0;
+  return StoredFactsFromReads(original, markdown, withheld_marker,
+                              sidecar_present, stamp, out);
+}
+
+extern "C" int ps_html_stored_facts_from_reads_coded(
+    const ps_read_result_t* original, const ps_read_result_t* markdown,
+    const ps_read_result_t* withheld_marker, int sidecar_present,
+    const ps_header_block_t* sidecar, const ps_read_result_t* coded, int coding,
+    ps_html_stored_facts_t* out) {
+  pagespeed::MarkdownCoding c = pagespeed::MarkdownCoding::kIdentity;
+  if (coding == PS_MARKDOWN_ENCODING_GZIP) {
+    c = pagespeed::MarkdownCoding::kGzip;
+  } else if (coding == PS_MARKDOWN_ENCODING_BR) {
+    c = pagespeed::MarkdownCoding::kBrotli;
+  } else if (coded != nullptr) {
+    return -1;
+  }
+  const uint64_t stamp = (sidecar != nullptr && sidecar->has_policy_stamp)
+                             ? sidecar->policy_stamp
+                             : 0;
+  return StoredFactsFromReads(original, markdown, withheld_marker,
+                              sidecar_present, stamp, out, coded, c);
 }
 
 extern "C" ps_error_t ps_cache_write_sentinel(
@@ -1662,6 +2865,108 @@ extern "C" ps_error_t ps_cache_remove(ps_cache_t* cache, const char* url,
   }
 }
 
+// ---- Site-scoped removal and the per-site purge epoch (PS_API 1.13) ----
+
+extern "C" ps_error_t ps_cache_remove_site(ps_cache_t* cache, const char* url,
+                                           const char* hostname,
+                                           const char* scheme,
+                                           const char* site) {
+  ClearLastError();
+  if (cache == nullptr) return PS_ERR_INVALID_ARG;
+  ps_error_t err = ValidateUrlHostname(url, hostname);
+  if (err != PS_OK) return err;
+  std::string_view site_view;
+  err = ParseSiteArg(site, &site_view);
+  if (err != PS_OK) return err;
+
+  try {
+    auto result = cache->cache->Remove(
+        url, hostname, scheme != nullptr ? scheme : "", site_view);
+    if (!result.has_value()) return MapError(result.error());
+    return PS_OK;
+  } catch (const std::exception& e) {
+    SetLastError(e.what());
+    return PS_ERR_INTERNAL;
+  } catch (...) {
+    SetLastError("Unknown exception in ps_cache_remove_site");
+    return PS_ERR_INTERNAL;
+  }
+}
+
+namespace {
+
+// The epoch entry points take a site and nothing else, and the unsited
+// keyspace has no epoch: NULL and "" are refused here, unlike ParseSiteArg.
+ps_error_t ParseEpochSiteArg(const char* site, std::string_view* out) {
+  if (site == nullptr || site[0] == '\0') {
+    SetLastError("site must be PS_SITE_ID_CHARS lowercase hex");
+    return PS_ERR_INVALID_ARG;
+  }
+  return ParseSiteArg(site, out);
+}
+
+}  // namespace
+
+extern "C" ps_error_t ps_cache_write_site_purge_epoch(ps_cache_t* cache,
+                                                      const char* site,
+                                                      uint64_t epoch_s) {
+  ClearLastError();
+  if (cache == nullptr) return PS_ERR_INVALID_ARG;
+  std::string_view site_view;
+  ps_error_t err = ParseEpochSiteArg(site, &site_view);
+  if (err != PS_OK) return err;
+  try {
+    const auto now = static_cast<uint64_t>(std::time(nullptr));
+    auto result = cache->cache->WriteSitePurgeEpoch(site_view, epoch_s, now);
+    if (!result.has_value()) {
+      if (result.error() == cyclone::CacheError::InvalidArgument) {
+        SetLastError(
+            "purge epoch is later than the current time plus the allowed "
+            "skew; pass min(observed, now)");
+      } else {
+        SetLastError("the purge epoch file could not be read or written");
+      }
+      return MapError(result.error());
+    }
+    return PS_OK;
+  } catch (const std::exception& e) {
+    SetLastError(e.what());
+    return PS_ERR_INTERNAL;
+  } catch (...) {
+    SetLastError("Unknown exception in ps_cache_write_site_purge_epoch");
+    return PS_ERR_INTERNAL;
+  }
+}
+
+extern "C" ps_error_t ps_cache_read_site_purge_epoch(ps_cache_t* cache,
+                                                     const char* site,
+                                                     uint64_t* out_epoch_s) {
+  ClearLastError();
+  if (cache == nullptr || out_epoch_s == nullptr) return PS_ERR_INVALID_ARG;
+  std::string_view site_view;
+  ps_error_t err = ParseEpochSiteArg(site, &site_view);
+  if (err != PS_OK) return err;
+  try {
+    auto result = cache->cache->ReadSitePurgeEpoch(site_view);
+    if (!result.has_value()) {
+      if (result.error() == cyclone::CacheError::Corrupted) {
+        SetLastError(
+            "the purge epoch file is unreadable; treat every entry of the "
+            "site as purged");
+      }
+      return MapError(result.error());
+    }
+    *out_epoch_s = *result;
+    return PS_OK;
+  } catch (const std::exception& e) {
+    SetLastError(e.what());
+    return PS_ERR_INTERNAL;
+  } catch (...) {
+    SetLastError("Unknown exception in ps_cache_read_site_purge_epoch");
+    return PS_ERR_INTERNAL;
+  }
+}
+
 extern "C" ps_error_t ps_cache_list_alternates(
     ps_cache_t* cache, const char* url, const char* hostname,
     const char* scheme, ps_alternate_info_t** out_alternates,
@@ -1840,6 +3145,19 @@ static_assert(PS_FLAG_ORIGIN_HEADERS_NOT_REPRODUCIBLE ==
 static_assert((PS_FLAG_ORIGIN_HEADERS_NOT_REPRODUCIBLE &
                (PS_FLAG_NEEDS_REVALIDATION | PS_FLAG_WORKER_PROCESSED |
                 PS_FLAG_ORIGIN_VARIES_ACCEPT)) == 0);
+// 1.13 publishes the two headers-sidecar bits a front end stamps and reads
+// back; the same two-layer argument applies.
+static_assert(PS_FLAG_HEADERS_CLASSIFIED ==
+              AlternateMetadata::kFlagHeadersClassified);
+static_assert(PS_FLAG_HEADERS_SIDECAR_REQUIRED ==
+              AlternateMetadata::kFlagHeadersSidecarRequired);
+static_assert(PS_SENTINEL_MARKDOWN_WITHHELD ==
+              static_cast<int>(SentinelId::kAgentMarkdownWithheld));
+static_assert(pagespeed::IsSentinel(PS_SENTINEL_MARKDOWN_WITHHELD),
+              "the withheld marker must never be selectable");
+static_assert(
+    !pagespeed::IsEmbedderWritableSentinel(PS_SENTINEL_MARKDOWN_WITHHELD),
+    "ps_cache_write_sentinel must refuse the withheld marker");
 
 // Copy the caller's prefix of an input struct into a zeroed local of this
 // build's shape. Absent fields read as zero; fields this build does not know
@@ -2160,6 +3478,11 @@ static_assert(PS_NOTIFY_FLAG_HOST_VOUCHED == pagespeed::kNotifyFlagHostVouched,
               "the published flag and the wire bit must agree");
 static_assert(PS_NOTIFY_FLAG_FROM_MODULE == pagespeed::kNotifyFlagFromModule,
               "the published flag and the wire bit must agree");
+static_assert(PS_NOTIFY_FLAG_HTML_STORED == pagespeed::kNotifyFlagHtmlStored,
+              "the published flag and the wire bit must agree");
+static_assert(PS_NOTIFY_FLAG_MARKDOWN_COMPRESS ==
+                  pagespeed::kNotifyFlagMarkdownCompress,
+              "the published flag and the wire bit must agree");
 
 namespace {
 
@@ -2177,7 +3500,8 @@ static_assert(sizeof(void*) != 8 || kNotifyParamsSiteSize == 88,
 // The flags a caller may set. Bit 0x4 is the library's own (the wire's
 // legacy-caller bit); every other bit is reserved.
 constexpr uint32_t kCallerNotifyFlags =
-    PS_NOTIFY_FLAG_HOST_VOUCHED | PS_NOTIFY_FLAG_FROM_MODULE;
+    PS_NOTIFY_FLAG_HOST_VOUCHED | PS_NOTIFY_FLAG_FROM_MODULE |
+    PS_NOTIFY_FLAG_HTML_STORED | PS_NOTIFY_FLAG_MARKDOWN_COMPRESS;
 
 // Once per process: a caller of ps_notify_worker_ex whose parameters predate
 // the site fields. The notification is still sent, unsited and unvouched,
@@ -2282,19 +3606,48 @@ extern "C" ps_error_t ps_notify_worker_ex(const char* socket_path,
     return PS_ERR_INVALID_ARG;
   }
   const bool agent_request = has_agent_request && params->agent_request != 0;
-  if ((flags & PS_NOTIFY_FLAG_FROM_MODULE) != 0) {
-    // The module's notifications name a site, never ask for page rendering,
-    // and never vouch for a host.
+  const bool from_module = (flags & PS_NOTIFY_FLAG_FROM_MODULE) != 0;
+  const bool vouched = (flags & PS_NOTIFY_FLAG_HOST_VOUCHED) != 0;
+  const bool html_stored = (flags & PS_NOTIFY_FLAG_HTML_STORED) != 0;
+  const bool is_html = params->content_type == PS_CONTENT_HTML;
+  const bool markdown_compress =
+      (flags & PS_NOTIFY_FLAG_MARKDOWN_COMPRESS) != 0;
+  // The compress demand names a page the module's HTML store wrote, so it
+  // rides only on the stored-page shape (checked below with the others).
+  if (markdown_compress && !html_stored) {
+    SetLastError(
+        "the Markdown-compress flag is valid only with the HTML-stored flag");
+    return PS_ERR_INVALID_ARG;
+  }
+  // The HTML-stored flag names a page the module's HTML store wrote, so it
+  // means nothing on any other notification.
+  if (html_stored && (!from_module || !is_html)) {
+    SetLastError(
+        "the HTML-stored flag is valid only on an HTML notification from the "
+        "module");
+    return PS_ERR_INVALID_ARG;
+  }
+  if (from_module) {
+    // The module's notifications name a site and never ask for llms.txt.
     if (site_empty) {
       SetLastError("a notification from the module must carry a site");
       return PS_ERR_INVALID_ARG;
     }
-    if (params->content_type == PS_CONTENT_HTML || agent_request ||
-        params->mask == pagespeed::kLlmsTxtSentinel ||
-        (flags & PS_NOTIFY_FLAG_HOST_VOUCHED) != 0) {
+    if (params->mask == pagespeed::kLlmsTxtSentinel) {
       SetLastError(
-          "a notification from the module may not carry HTML, an agent "
-          "request, the llms.txt mask or the host-vouched flag");
+          "a notification from the module may not carry the "
+          "llms.txt mask");
+      return PS_ERR_INVALID_ARG;
+    }
+    // HTML, and with it an agent request, only for a page the module stored
+    // itself, for a host it vouched for. Every other module notification
+    // keeps the rule it had before: no HTML, no agent request, no vouching.
+    const bool stored_page = is_html && vouched && html_stored;
+    if (!stored_page && (is_html || agent_request || vouched)) {
+      SetLastError(
+          "a notification from the module may carry HTML or an agent request "
+          "only with both the host-vouched and the HTML-stored flags, and "
+          "may carry the host-vouched flag only then");
       return PS_ERR_INVALID_ARG;
     }
   }
@@ -2310,6 +3663,8 @@ extern "C" ps_error_t ps_notify_worker_ex(const char* socket_path,
     if (!site_empty) notif.site = site;
     notif.host_vouched = (flags & PS_NOTIFY_FLAG_HOST_VOUCHED) != 0;
     notif.from_module = (flags & PS_NOTIFY_FLAG_FROM_MODULE) != 0;
+    notif.html_stored = html_stored;
+    notif.markdown_compress = markdown_compress;
     notif.legacy_ex_caller = legacy_caller;
     if (context != nullptr) {
       notif.option_context.assign(context, context_length);
@@ -3056,6 +4411,15 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
         // Skip bare hrefs (matches the worker gather loop); an empty href is
         // not a real external sheet and must not poison external_css_missing.
         if (ss.href.empty()) continue;
+        // An href that names the page's own URL, whose URL in the browser
+        // is not known (StylesheetLink::href_unknown), or whose front-end key
+        // is not exact (FrontEndKeyIsExact: another sheet may hold it) is not
+        // read; the sheet counts as missing (see the worker gather loop).
+        if (ss.href_unknown || pagespeed::IsDocumentOnlyReference(ss.href) ||
+            !pagespeed::FrontEndKeyIsExact(ss.href)) {
+          external_css_missing = true;
+          continue;
+        }
         // The sheet's rules join the combined sheet under its media, so a
         // print sheet's rules stay print rules and never reach the screen
         // block as unconditional ones. A media value that cannot be written
@@ -3068,8 +4432,16 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
           external_css_missing = true;
           continue;
         }
-        auto read_result = cache->cache->ReadBestAlternate(
-            ss.href, hostname, scheme, CapabilityMask());
+        // Under each key a front end may have stored the sheet under
+        // (FrontEndKeyUrlForms: a front end keys the percent-decoded path).
+        decltype(cache->cache->ReadBestAlternate(ss.href, hostname, scheme,
+                                                 CapabilityMask())) read_result;
+        for (const std::string& form :
+             pagespeed::FrontEndKeyUrlForms(ss.href)) {
+          read_result = cache->cache->ReadBestAlternate(form, hostname, scheme,
+                                                        CapabilityMask());
+          if (read_result.has_value()) break;
+        }
         if (read_result.has_value()) {
           auto content = read_result->content();
           if (combined_css.size() +
@@ -3190,7 +4562,8 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
     // page can be served by either.)  Print sheets are never render-blocking
     // for screen, so they get no hint either way.
     for (const auto& ss : scan_result.stylesheets) {
-      if (!ss.href.empty() && !pagespeed::StylesheetMediaIsPrint(ss.media)) {
+      if (!ss.href.empty() && !ss.href_unknown &&
+          !pagespeed::StylesheetMediaIsPrint(ss.media)) {
         if (!early_hints.empty()) early_hints += '\n';
         early_hints += sanitize_hint(ss.href);
       }

@@ -2,7 +2,7 @@
 title: 'The memory-mapped cache: zero-copy serving from nginx'
 description: 'How mod_pagespeed shares one memory-mapped cache between nginx and the worker: large hits zero-copy via sendfile, small ones with a single copy.'
 date: 2026-06-13
-lastUpdated: 2026-10-22
+lastUpdated: 2026-11-29
 author: 'Otto van der Schaaf'
 tags: ['architecture', 'caching', 'performance', 'deep-dive', 'nginx']
 draft: false
@@ -14,9 +14,9 @@ faq:
     a: 'The sendfile syscall has fixed setup overhead. Above about 32 KB, avoiding the payload copy is worth that overhead; below it, copying the few kilobytes out of mapped memory is cheaper than setting up the kernel transfer. The crossover is empirically tuned.'
 ---
 
-In mod_pagespeed 1.x, a request for `/styles/site.css` or `/photo.jpg` paid for its own optimization. The web server ran the rewrite in-flight, on the request thread, and only then sent bytes to the client. The work was cached afterwards, but the architecture meant transformation latency sat on the critical path of real requests, in every web server process, every time the cache was cold.
+In mod_pagespeed 1.x, the optimization of `/styles/site.css` or `/photo.jpg` ran inside the web server process: the module served the original, rewrote the file on a background thread, and served the cached result to later requests.
 
-The mod_pagespeed optimizer worker takes that work off the request path entirely. The optimizing process and the serving process are separate, and they meet at a single memory-mapped cache: one disk file that both nginx and the worker `mmap` into their own address space. When a request hits a cached variant, nginx hands the client a buffer that points straight at the mapped pages. No copy, no re-parse. The bytes the worker wrote are the bytes nginx serves.
+The mod_pagespeed optimizer worker moves that work out of the web server entirely. The optimizing process and the serving process are separate, and they meet at a single memory-mapped cache: one disk file that both nginx and the worker `mmap` into their own address space. When a request hits a cached variant, nginx hands the client a buffer that points straight at the mapped pages. No copy, no re-parse. The bytes the worker wrote are the bytes nginx serves.
 
 ## Two processes, one memory-mapped cache
 
@@ -88,4 +88,4 @@ The two-container Docker Compose stack (an nginx interceptor and an optimizer wo
 
 ---
 
-_mod_pagespeed and PageSpeed are trademarks of Google LLC; We-Amp B.V. is not affiliated with, endorsed by, or sponsored by Google, and maintains the open-source mod_pagespeed project independently._
+_mod_pagespeed is an open-source project originally developed at Google; the current mod_pagespeed is developed by We-Amp B.V. and is not affiliated with or endorsed by Google._

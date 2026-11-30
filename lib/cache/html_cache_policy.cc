@@ -133,6 +133,23 @@ size_t CountDirective(std::string_view line, std::string_view name) {
   return count;
 }
 
+// Does this targeted cache-control line (Surrogate-Control, or
+// CDN-Cache-Control per RFC 9213) carry the directive `name`?  A member is
+// matched by its name alone: a value (`=...`) or parameters (`;...`, such as
+// a Surrogate-Control target) do not change it, and a match is ASCII
+// case-insensitive, as for Cache-Control.
+bool TargetedLineHasDirective(std::string_view line, std::string_view name) {
+  while (!line.empty()) {
+    const size_t comma = line.find(',');
+    std::string_view token = line.substr(0, comma);
+    line = comma == std::string_view::npos ? std::string_view()
+                                           : line.substr(comma + 1);
+    token = TrimOws(token.substr(0, token.find_first_of("=;")));
+    if (EqualsIgnoreCase(token, name)) return true;
+  }
+  return false;
+}
+
 HtmlStoreVerdict Refuse(HtmlStoreVerdict v, HtmlStoreReason reason,
                         std::string detail = std::string()) {
   v.action = HtmlStoreAction::kRefuse;
@@ -460,7 +477,9 @@ std::string_view HtmlStoreReasonName(HtmlStoreReason reason) {
        "url",
        "personalisation_signal",
        "no_transform",
-       "mode"};
+       "mode",
+       "request_header",
+       "path"};
   const auto index = static_cast<size_t>(reason);
   return index < kNames.size() ? kNames[index] : "unknown";
 }
@@ -481,13 +500,34 @@ std::string_view HtmlServeActionName(HtmlServeAction action) {
 
 std::string_view HtmlServeReasonName(HtmlServeReason reason) {
   static constexpr std::array<std::string_view, kHtmlServeReasonCount> kNames =
-      {"fresh",           "mode",
-       "auth_request",    "cookie_request",
-       "client_no_cache", "needs_validation",
-       "stale",           "headers_not_reproducible",
-       "sidecar_missing", "purged",
-       "absent",          "binding_stale",
-       "parent_stale"};
+      {"fresh",
+       "mode",
+       "auth_request",
+       "cookie_request",
+       "client_no_cache",
+       "needs_validation",
+       "stale",
+       "headers_not_reproducible",
+       "sidecar_missing",
+       "purged",
+       "absent",
+       "binding_stale",
+       "parent_stale",
+       "method",
+       "range",
+       "cors",
+       "no_transform",
+       "withheld",
+       "skew",
+       "scope",
+       "capped",
+       "conditional",
+       "credentialed",
+       "legacy_entry",
+       "policy_mismatch",
+       "request_header",
+       "path",
+       "no_acceptable_encoding"};
   const auto index = static_cast<size_t>(reason);
   return index < kNames.size() ? kNames[index] : "unknown";
 }
@@ -710,6 +750,8 @@ HtmlStoreVerdict ApplyStoreRules(const HtmlStoreRequest& request,
                                  const HtmlStoreResponse& response,
                                  const HtmlStorePolicy& policy) {
   HtmlStoreVerdict v;
+  v.request_anonymous = !request.has_authorization &&
+                        !request.authenticated_user && !request.has_cookie;
   const std::span<const HeaderField> headers = response.headers;
 
   // 1. Method, status, completeness.
@@ -784,9 +826,27 @@ HtmlStoreVerdict ApplyStoreRules(const HtmlStoreRequest& request,
   if ((cc.cc_flags & Meta::kCCOriginNoStore) != 0) {
     return Refuse(std::move(v), HtmlStoreReason::kNoStore);
   }
+  // Targeted cache controls: `private` or `no-store` in one refuses, in that
+  // order as for Cache-Control, with the line's name as the detail.  No other
+  // value of theirs is read here, so none extends or shortens the lifetime.
+  static constexpr std::array<std::pair<std::string_view, HtmlStoreReason>, 2>
+      kTargetedRefusals = {{{"private", HtmlStoreReason::kPrivate},
+                            {"no-store", HtmlStoreReason::kNoStore}}};
+  for (const auto& [directive, reason] : kTargetedRefusals) {
+    for (const HeaderField& h : headers) {
+      const bool targeted = EqualsIgnoreCase(h.name, "surrogate-control") ||
+                            EqualsIgnoreCase(h.name, "cdn-cache-control");
+      if (targeted && TargetedLineHasDirective(h.value, directive)) {
+        return Refuse(std::move(v), reason, Lower(h.name));
+      }
+    }
+  }
 
-  // 8. Cookie request.
-  if (!HtmlCookieRequestMayShare(request.has_cookie, v.explicit_shared)) {
+  // 8. Cookie request: a blocking cookie stores only under the
+  // explicit-public policy, and only an explicitly shareable response.
+  if (request.has_cookie &&
+      !(request.explicit_public &&
+        HtmlCookieRequestMayShare(request.has_cookie, v.explicit_shared))) {
     return Refuse(std::move(v), HtmlStoreReason::kCookieRequest);
   }
 
@@ -947,9 +1007,26 @@ HtmlServeVerdict ClassifyHtmlForServe(const HtmlServeRequest& request,
     return done(kFall, HtmlServeReason::kMode);
   }
   const bool cached_html = request.mode == HtmlCacheMode::kServeCachedHtml;
+  // The path this request takes: the HTML one in kServeCachedHtml for a
+  // request without a Markdown preference, or one asking again after a
+  // Markdown fall-through; the Markdown one for every other preference.
+  const bool html_path =
+      cached_html && (!request.wants_markdown || request.html_fallback);
+  const bool markdown_path = request.wants_markdown && !html_path;
+
+  // 1a. Request shape.
+  if (!request.method_cacheable) return done(kFall, HtmlServeReason::kMethod);
+  if (request.has_range) return done(kFall, HtmlServeReason::kRange);
+  if (request.has_origin) return done(kFall, HtmlServeReason::kCors);
 
   // 2. Absent entry.
   if (!stored.present) return done(kFall, HtmlServeReason::kAbsent);
+
+  // 2a. Skew.
+  if (static_cast<int64_t>(stored.stored_at) >
+      static_cast<int64_t>(request.now_seconds) + kHtmlServeSkewSeconds) {
+    return done(kFall, HtmlServeReason::kSkew);
+  }
 
   const int64_t elapsed =
       std::max<int64_t>(0, static_cast<int64_t>(request.now_seconds) -
@@ -961,8 +1038,12 @@ HtmlServeVerdict ClassifyHtmlForServe(const HtmlServeRequest& request,
   if (request.has_authorization || request.authenticated_user) {
     return done(kFall, HtmlServeReason::kAuthRequest);
   }
-  // 4. Cookie request.
-  if (!HtmlCookieRequestMayShare(request.has_cookie, stored.explicit_shared)) {
+  // 4. Cookie request: a blocking cookie is answered only under the
+  // explicit-public policy, and only from an explicitly shareable entry.
+  if (request.has_cookie &&
+      !(request.explicit_public &&
+        HtmlCookieRequestMayShare(request.has_cookie,
+                                  stored.explicit_shared))) {
     return done(kFall, HtmlServeReason::kCookieRequest);
   }
   // 5. Client no-cache.
@@ -980,6 +1061,27 @@ HtmlServeVerdict ClassifyHtmlForServe(const HtmlServeRequest& request,
     return done(kFall, HtmlServeReason::kSidecarMissing);
   }
 
+  // 7a. The entry's own record, the same for both bodies.
+  if (!stored.store_v2) return done(kFall, HtmlServeReason::kLegacyEntry);
+  if (stored.entry_policy_stamp != request.policy_stamp) {
+    return done(kFall, HtmlServeReason::kPolicyMismatch);
+  }
+  if (!stored.anonymous_recorded &&
+      !(request.explicit_public && stored.explicit_shared)) {
+    return done(kFall, HtmlServeReason::kCredentialed);
+  }
+
+  // 7b. Serve scope, on the HTML path.  An agent class outside the known
+  // range is unknown.
+  if (html_path) {
+    const bool known_agent =
+        request.agent_class >= 1 && request.agent_class <= kHtmlMaxAgentClass;
+    const bool admitted = request.scope == HtmlServeScope::kAll ||
+                          known_agent ||
+                          (request.html_fallback && request.wants_markdown);
+    if (!admitted) return done(kFall, HtmlServeReason::kScope);
+  }
+
   // 8. Freshness.  Stale entries are never served.
   const bool must_validate = stored.needs_validation || stored.lifetime_s == 0;
   const int64_t lifetime = static_cast<int64_t>(stored.lifetime_s);
@@ -993,25 +1095,41 @@ HtmlServeVerdict ClassifyHtmlForServe(const HtmlServeRequest& request,
       fresh = false;
     }
   }
-  // A 304 the origin answered just now counts only in kServeCachedHtml, which
-  // has a validation step; kServeVariants has none, so the flag is not
-  // consulted there.
-  const bool validated = cached_html && stored.validated_this_request;
+  // A 304 the origin answered just now counts only in kServeCachedHtml with
+  // its validation step; kServeVariants and fresh-only serving have none, so
+  // the flag is not consulted there.
+  const bool validates = cached_html && !request.fresh_only;
+  const bool validated = validates && stored.validated_this_request;
   if (!fresh && !validated) {
     const HtmlServeAction action =
-        cached_html ? HtmlServeAction::kValidate : kFall;
-    if (request.wants_markdown) {
-      return done(action, HtmlServeReason::kParentStale);
-    }
-    return done(action, must_validate ? HtmlServeReason::kNeedsValidation
-                                      : HtmlServeReason::kStale);
+        validates ? HtmlServeAction::kValidate : kFall;
+    if (markdown_path) return done(action, HtmlServeReason::kParentStale);
+    // With a validation step, a lifetime of 0 is the same condition as
+    // no-cache.  Without one (fresh-only), only an entry that itself asks to
+    // be validated says so; one whose lifetime has run out, 0 included, is
+    // stale.
+    const bool needs =
+        request.fresh_only ? stored.needs_validation : must_validate;
+    return done(action, needs ? HtmlServeReason::kNeedsValidation
+                              : HtmlServeReason::kStale);
+  }
+  // The operator's cap, on the HTML path only: it shortens the origin's
+  // lifetime and never extends it (an entry past its lifetime is stale
+  // above, whatever the cap).
+  if (html_path && request.html_max_lifetime_s != 0 &&
+      age >= static_cast<int64_t>(request.html_max_lifetime_s)) {
+    return done(kFall, HtmlServeReason::kCapped);
   }
 
   // 9. Markdown.  The copy is served only while age < min(lifetime,
   // render_ttl_s).  An entry the origin confirmed this request drops the
   // parent-lifetime term (the parent was just confirmed) and keeps the
   // render bound, so a copy older than its own lifetime is still refused.
-  if (request.wants_markdown) {
+  if (markdown_path) {
+    if (stored.no_transform || request.request_no_transform) {
+      return done(kFall, HtmlServeReason::kNoTransform);
+    }
+    if (stored.withheld) return done(kFall, HtmlServeReason::kWithheld);
     if (!stored.variant_present) return done(kFall, HtmlServeReason::kAbsent);
     if (!stored.binding_live)
       return done(kFall, HtmlServeReason::kBindingStale);
@@ -1019,14 +1137,98 @@ HtmlServeVerdict ClassifyHtmlForServe(const HtmlServeRequest& request,
         validated ? static_cast<int64_t>(stored.render_ttl_s)
                   : std::min<int64_t>(lifetime, stored.render_ttl_s);
     if (age >= bound) return done(kFall, HtmlServeReason::kParentStale);
+    // 9a. The coding.  The requested coding when its copy is bound to this
+    // page and to the plain copy; else the plain copy when the request
+    // accepts identity; else nothing this request accepts exists.  Asking
+    // for identity is accepting it.  A coding never changes which
+    // representation is sent, only how its bytes are coded.
+    if (request.no_acceptable_coding) {
+      return done(kFall, HtmlServeReason::kNoAcceptableEncoding);
+    }
+    const bool coded_bound =
+        (request.markdown_coding == MarkdownCoding::kGzip &&
+         stored.gzip_copy_bound) ||
+        (request.markdown_coding == MarkdownCoding::kBrotli &&
+         stored.brotli_copy_bound);
+    if (request.markdown_coding == MarkdownCoding::kIdentity) {
+      v.markdown_coding = MarkdownCoding::kIdentity;
+    } else if (coded_bound) {
+      v.markdown_coding = request.markdown_coding;
+    } else if (request.identity_ok) {
+      v.markdown_coding = MarkdownCoding::kIdentity;
+    } else {
+      return done(kFall, HtmlServeReason::kNoAcceptableEncoding);
+    }
     return done(HtmlServeAction::kServeMarkdown, HtmlServeReason::kFresh);
   }
 
-  // 10. HTML.
-  if (cached_html) {
+  // 10. HTML.  A stored no-transform does not refuse: the stored page goes
+  // through the same rewriter as a miss, which honours it.  A request that
+  // forbids transformation, or that is conditional, goes to the origin.
+  if (html_path) {
+    if (request.request_no_transform) {
+      return done(kFall, HtmlServeReason::kNoTransform);
+    }
+    if (request.conditional) return done(kFall, HtmlServeReason::kConditional);
     return done(HtmlServeAction::kServeHtml, HtmlServeReason::kFresh);
   }
   return done(kFall, HtmlServeReason::kMode);
+}
+
+namespace {
+
+// RFC 9111 section 1.2.2 delta-seconds, saturating at INT32_MAX (2^31, the
+// section's own ceiling, minus one so it fits the signed field); -1 when the
+// value is not delta-seconds at all.  A quoted value is accepted, as section
+// 5.2 asks of a recipient.
+int64_t ParseDeltaSeconds(std::string_view v) {
+  v = TrimOws(v);
+  if (v.size() >= 2 && v.front() == '"' && v.back() == '"') {
+    v = v.substr(1, v.size() - 2);
+  }
+  if (v.empty()) return -1;
+  int64_t out = 0;
+  for (char c : v) {
+    if (c < '0' || c > '9') return -1;
+    out = std::min<int64_t>(out * 10 + (c - '0'), INT32_MAX);
+  }
+  return out;
+}
+
+}  // namespace
+
+void ApplyHtmlRequestCacheControl(std::string_view cache_control,
+                                  HtmlServeRequest* request) {
+  request->has_cache_control = true;
+  while (true) {
+    const size_t comma = cache_control.find(',');
+    const std::string_view item = TrimOws(cache_control.substr(0, comma));
+    const size_t eq = item.find('=');
+    const std::string_view name = TrimOws(item.substr(0, eq));
+    const std::string_view arg =
+        eq == std::string_view::npos ? std::string_view() : item.substr(eq + 1);
+    if (EqualsIgnoreCase(name, "no-cache")) {
+      request->cache_control_no_cache = true;
+    } else if (EqualsIgnoreCase(name, "no-transform")) {
+      request->request_no_transform = true;
+    } else if (EqualsIgnoreCase(name, "max-age") ||
+               EqualsIgnoreCase(name, "min-fresh")) {
+      const int64_t seconds = ParseDeltaSeconds(arg);
+      if (seconds < 0) {
+        // Not delta-seconds: read as max-age=0, the strictest value, so only
+        // an entry of age 0 can still answer.
+        request->max_age = 0;
+      } else if (EqualsIgnoreCase(name, "max-age")) {
+        request->max_age = request->max_age < 0
+                               ? seconds
+                               : std::min(request->max_age, seconds);
+      } else {
+        request->min_fresh = std::max(request->min_fresh, seconds);
+      }
+    }
+    if (comma == std::string_view::npos) return;
+    cache_control = cache_control.substr(comma + 1);
+  }
 }
 
 }  // namespace pagespeed

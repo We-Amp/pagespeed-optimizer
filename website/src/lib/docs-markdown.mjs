@@ -356,7 +356,7 @@ const FENCE = /^(\s*)(`{3,}|~{3,})/;
 // `:::name[Label]{attributes}`: the attributes (the `after` of a next-release
 // marker) are not part of the Markdown copy.
 const CALLOUT_OPEN = /^:::([a-z][a-z-]*)(?:\[([^\]]*)\])?(?:\{[^}]*\})?\s*$/;
-const CALLOUT_CLOSE = /^:::\s*$/;
+export const CALLOUT_CLOSE = /^:::\s*$/;
 const CALLOUT_TITLES = {
   note: 'Note',
   tip: 'Tip',
@@ -366,6 +366,19 @@ const CALLOUT_TITLES = {
   important: 'Important',
   'next-release': 'From the next release',
 };
+
+/**
+ * The blockquote title of a callout's opening line (`[Label]` wins over the
+ * type's title), or null when the line does not open a known callout. Shared
+ * with the blog's Markdown copies.
+ * @param {string} line
+ * @returns {string | null}
+ */
+export function calloutTitle(line) {
+  const open = line.match(CALLOUT_OPEN);
+  if (!open || !(open[1] in CALLOUT_TITLES)) return null;
+  return open[2]?.trim() || CALLOUT_TITLES[/** @type {keyof typeof CALLOUT_TITLES} */ (open[1])];
+}
 
 /**
  * Rewrite the Markdown links of one prose line to absolute URLs: a
@@ -466,11 +479,9 @@ export function renderDocMarkdown(doc, m) {
       pre = [];
       continue;
     }
-    const open = line.match(CALLOUT_OPEN);
-    if (open && !inCallout && open[1] in CALLOUT_TITLES) {
+    const title = inCallout ? null : calloutTitle(line);
+    if (title) {
       inCallout = true;
-      const title =
-        open[2]?.trim() || CALLOUT_TITLES[/** @type {keyof typeof CALLOUT_TITLES} */ (open[1])];
       push(`**${title}**`);
       push('');
       continue;

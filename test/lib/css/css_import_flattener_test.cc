@@ -1569,6 +1569,27 @@ TEST(FlattenImportsTest, MultiLevelRebaseKeepsBackslashUrlIntact) {
   EXPECT_EQ(result.css.find(R"(\\\\)"), std::string::npos) << result.css;
 }
 
+// A "://" in a relative url()'s query does not make it absolute: an
+// imported sheet's url(i.png?u=http://x) is rebased to the import's
+// directory, as a browser resolves it there. An absolute one is kept.
+TEST(FlattenImportsTest, RebasesRelativeUrlWithASchemeInItsQuery) {
+  auto lookup = [](std::string_view url) -> std::optional<std::string> {
+    if (url == "/a/leaf.css") {
+      return R"(.l { background: url(i.png?u=http://x); })"
+             R"(.m { background: url("http://cdn.example.com/j.png"); })";
+    }
+    return std::nullopt;
+  };
+  auto result =
+      FlattenImports(R"(@import "a/leaf.css";body { })", "/style.css", lookup);
+  EXPECT_FALSE(result.skipped_unresolved_import);
+  EXPECT_NE(result.css.find(R"(url("a/i.png?u=http://x"))"), std::string::npos)
+      << result.css;
+  EXPECT_NE(result.css.find("http://cdn.example.com/j.png"), std::string::npos)
+      << result.css;
+  EXPECT_EQ(result.css.find("a/http:"), std::string::npos) << result.css;
+}
+
 TEST(FlattenImportsTest, RebaseIsIdempotentAcrossThreeLevels) {
   // Escaping must be a fixed point, not grow with depth.
   auto lookup = [](std::string_view url) -> std::optional<std::string> {

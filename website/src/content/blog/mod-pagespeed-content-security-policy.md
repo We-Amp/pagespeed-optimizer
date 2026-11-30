@@ -86,4 +86,4 @@ If you want to try it — mod_pagespeed is licensed under Apache-2.0 and free to
 
 ---
 
-*This article draws on the original Apache PageSpeed design documentation (2010–2018), in particular Maksim Orlovich's 2016 note on PageSpeed and Content-Security-Policy. Original material released under the Apache License 2.0. mod_pagespeed and PageSpeed are trademarks of Google LLC; We-Amp B.V. is not affiliated with Google and maintains mod_pagespeed independently.*
+*This article draws on the original Apache PageSpeed design documentation (2010–2018), in particular Maksim Orlovich's 2016 note on PageSpeed and Content-Security-Policy. Original material released under the Apache License 2.0. mod_pagespeed is an open-source project originally developed at Google; the current mod_pagespeed is developed by We-Amp B.V. and is not affiliated with or endorsed by Google.*

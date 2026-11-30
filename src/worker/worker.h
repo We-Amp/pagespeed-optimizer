@@ -13,6 +13,8 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -21,6 +23,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -35,6 +38,7 @@
 #include "src/worker/browser_analysis_manager.h"
 #include "src/worker/cascade_layer_order.h"
 #include "src/worker/config_persister.h"
+#include "src/worker/html_mode.h"
 #include "src/worker/image_transcoder.h"
 #include "src/worker/serve_stats.h"
 #include "src/worker/subresource_gate.h"
@@ -168,8 +172,13 @@ struct WorkerStats {
   std::atomic<uint64_t> notifications_rejected_option_context{0};
   // Site and sender (wire v6), checked at dispatch right after the option
   // context.  A notification from the module must name a site
-  // (rejected_empty_site) and must not ask for page work: HTML, the llms.txt
-  // build, an agent request, or a vouched host (rejected_module_render).
+  // (rejected_empty_site) and must not ask for page work: the llms.txt build,
+  // or an agent request or a vouched host on anything but a stored page
+  // (rejected_module_render).  HTML from the module is accepted only for a
+  // page its HTML store wrote, for a host it vouched for, while this worker
+  // derives Markdown copies (a markdown-* html_mode with agent_optimize on);
+  // the same counter takes every refusal of such a page, including the ones
+  // made after reading the stored entry and before copying a byte of it.
   std::atomic<uint64_t> notifications_rejected_empty_site{0};
   std::atomic<uint64_t> notifications_rejected_module_render{0};
   // Not a refusal: frames libpagespeed built for a caller whose parameters
@@ -442,6 +451,30 @@ struct WorkerStats {
   // because the variant had already been lost in a prior churn — the
   // multi-churn demand-gating race that would otherwise leave it absent.
   std::atomic<uint64_t> agent_markdown_rebuild_forced{0};
+  // below_floor: a Markdown copy was not kept because its body fell below
+  // the fidelity floor (kHtmlMarkdownFloorBytes), on the static path.  The
+  // browser path counts its own in BrowserStats; the stats page shows the sum.
+  std::atomic<uint64_t> agent_markdown_below_floor{0};
+  // Markdown copies derived without a browser from a page the module's HTML
+  // store wrote: copies written, permanent refusals recorded as a withheld
+  // marker, and frames that found a marker for the page already in place
+  // and did no derivation.
+  std::atomic<uint64_t> module_markdown_derived{0};
+  std::atomic<uint64_t> module_markdown_withheld{0};
+  std::atomic<uint64_t> module_markdown_withheld_skips{0};
+  // The gzip and brotli copies of a Markdown copy, compressed once when the
+  // copy is derived or by the "compress the Markdown copy" task: copies
+  // written per coding, and codings whose compressed bytes were not smaller
+  // than the plain copy (recorded, so nothing asks for them again).
+  std::atomic<uint64_t> agent_markdown_encoded_written_gzip{0};
+  std::atomic<uint64_t> agent_markdown_encoded_written_br{0};
+  std::atomic<uint64_t> agent_markdown_encoded_not_smaller{0};
+  // The compress task queue: tasks queued, demands for a key already queued
+  // or running, demands dropped because the queue was full, tasks run.
+  std::atomic<uint64_t> agent_markdown_compress_tasks_queued{0};
+  std::atomic<uint64_t> agent_markdown_compress_tasks_deduplicated{0};
+  std::atomic<uint64_t> agent_markdown_compress_tasks_dropped{0};
+  std::atomic<uint64_t> agent_markdown_compress_tasks_done{0};
 };
 
 // Purge fence baseline captured when a notification is dispatched
@@ -493,8 +526,13 @@ struct WorkerConfig {
   // "aggressive" (long TTLs, public).
   std::string cache_mode = "safe";
 
+  // HTML mode (src/worker/html_mode.h): off, markdown-static,
+  // markdown-rendered or full.  Replaces the old disable_html boolean, which
+  // every input surface still accepts (true = off, false = full) and every
+  // writer still emits, derived, for readers that predate html_mode.
+  HtmlMode html_mode = kDefaultHtmlMode;
+
   // Content-type toggles
-  bool disable_html = false;
   bool disable_css = false;
   bool disable_js = false;
   bool disable_image = false;
@@ -820,6 +858,57 @@ class Worker {
   // notification.
   std::function<void()> test_hook_after_html_origin_read_;
 
+  // TEST-ONLY seam.  When set, invoked on the worker-pool thread by the
+  // module HTML handler right after its owned copy of the stored page is
+  // taken and the borrow released, so a test can change the stored entry, or
+  // hold the pass, at the point between the checks and the writes.  Never
+  // set in production.
+  std::function<void()> test_hook_module_html_after_copy_;
+
+  // TEST-ONLY seam.  When set, invoked on the compress-task thread at the
+  // start of each "compress the Markdown copy" task, so a test can hold the
+  // queue at a known point.  Never set in production.
+  std::function<void()> test_hook_markdown_compress_start_;
+
+  // TEST-ONLY seam.  When set, invoked before each compressed Markdown copy
+  // is written, after its purge and binding checks, with the copy's id, so a
+  // test can land a purge between the check and the commit.  Never set in
+  // production.
+  std::function<void(AlternateId)> test_hook_markdown_coded_before_write_;
+  // TEST-ONLY seam.  When set, may replace the compressed bytes of a copy
+  // before the size comparison, so a test can produce a coding that is not
+  // smaller than the plain copy.  Never set in production.
+  std::function<void(AlternateId, std::string*)>
+      test_hook_markdown_coded_bytes_;
+
+  // TEST-ONLY: the purge a front end's removal triggers here (generation
+  // bump and whole-key removal), for a pre-normalized key.
+  int PurgeUrlForTesting(const std::string& url, const std::string& host,
+                         const std::string& scheme, std::string_view site) {
+    return PurgeUrlAndBumpGeneration(url, host, scheme, site);
+  }
+
+  // What a demand for the compressed copies of one key's Markdown copy did.
+  enum class MarkdownCompressDemand : uint8_t {
+    kQueued,        // a task was queued
+    kDeduplicated,  // a task for the key is already queued or running
+    kDropped,       // the queue was full
+    kStopped,       // the worker is shutting down
+  };
+  // Queue the "compress the Markdown copy" task for one key (URL, host,
+  // scheme and site, already normalized).  At most one task per key is
+  // queued or running; the queue holds at most markdown_compress_queue_limit_
+  // tasks.  Any thread.
+  MarkdownCompressDemand DemandMarkdownCompress(const std::string& url,
+                                                const std::string& host,
+                                                const std::string& scheme,
+                                                const std::string& site);
+  // Blocks until no compress task is queued or running, or `timeout` passes.
+  // For tests.
+  bool WaitForMarkdownCompressIdle(std::chrono::milliseconds timeout);
+  // The compress queue's bound.  Settable before Run, for tests.
+  size_t markdown_compress_queue_limit_ = 256;
+
   // TEST-ONLY seam.  When set, invoked on the worker-pool thread before each
   // image variant write; returning true makes that write fail as a cache
   // write would, so a test can produce an incomplete variant matrix on
@@ -906,6 +995,11 @@ class Worker {
   BrowserAnalysisManager* TestBrowserManager() {
     return browser_manager_.get();
   }
+
+  // Test-only seam: the gate that answers whether a sub-resource is served
+  // to an anonymous client, so a test can replace the HEADs it sends (after
+  // Initialize, which installs the production ones).
+  SubresourceGate* TestSubresourceGate() { return subresource_gate_.get(); }
 
   // Get the shared mmap'd serve-time stats (nullptr until created).
   ServeStats* serve_stats() const { return serve_stats_; }
@@ -1091,10 +1185,13 @@ class Worker {
   // serves that URL to an anonymous client (SubresourceGate).  Not admitted
   // reads as absent.  `may_fetch` false answers from the gate's memo only,
   // for callers that must not block.
+  // `shared_copy`: the bytes go into a copy served to other clients
+  // (/llms.txt), so the gate asks with its shared-copy HEAD.
   bool SubresourceAdmitted(const CacheNotification& notification,
                            std::string_view read_url,
                            std::string_view read_host, bool may_fetch = true,
-                           const AlternateMetadata* entry = nullptr);
+                           const AlternateMetadata* entry = nullptr,
+                           bool shared_copy = false);
 
   // The best cached entry for `read_url` (keyed under `read_host` and the
   // notification's site) when it may go into an output built for
@@ -1109,6 +1206,15 @@ class Worker {
       const CacheNotification& notification, std::string_view read_url,
       std::string_view read_host, bool may_fetch = true,
       bool* refused = nullptr);
+
+  // ReadAdmittedSubresource for a resolved URL (with or without scheme and
+  // host), under each key a front end may store it under
+  // (FrontEndKeyUrlForms, normalized), the first that holds an entry or is
+  // refused. Nothing when the front-end key is not exact
+  // (FrontEndKeyIsExact): another resource may hold that key.
+  std::optional<ReadResult> ReadAdmittedSubresourceAnyKey(
+      const CacheNotification& notification, std::string_view url,
+      std::string_view read_host, bool may_fetch, bool* refused = nullptr);
 
   // Write a minified text variant (CSS or JS) to cache, or compressed-only
   // when the minified output is not smaller than the original.
@@ -1207,12 +1313,17 @@ class Worker {
   // an integrity attribute.  Optimized variants at the same URL would fail
   // the browser's hash check.  The scan's integrity_pinned_urls are
   // unresolved href/src values, resolved against the document base (the page
-  // URL or its <base href>, DocumentBaseOf); notification is the HTML page's
+  // URL or its <base href>, DocumentBaseOf; every possible base when the
+  // base is not known, ResolvedIntegrityPinnedUrls); also for a scan that
+  // failed, which still holds what it collected; notification is the HTML page's
   // notification (provides the page URL, hostname, scheme).  On first
   // registration of a URL, any already-written variant is dropped (whole
   // cache key) so nginx re-caches the original.
   void RegisterIntegrityPinnedUrls(const HtmlScanResult& scan_result,
                                    const CacheNotification& notification);
+  // One reference, already resolved against a document base.
+  void RegisterIntegrityPinnedUrl(std::string resolved,
+                                  const CacheNotification& notification);
 
   // True if the notification's URL was registered as integrity-pinned.
   bool IsIntegrityPinned(const CacheNotification& notification) const;
@@ -1262,6 +1373,87 @@ class Worker {
   // False when the cache is unavailable or the original is absent: there is
   // nothing to optimize from either way.
   bool OriginNegotiatesByAccept(const CacheNotification& notification) const;
+
+  // Whether a notification from the module that names an HTML page may be
+  // processed at all: the page must be one the module's HTML store wrote
+  // (html_stored), for a host it vouched for, in a site, without the
+  // llms.txt mask, and this worker must derive Markdown copies (a markdown-*
+  // html_mode with agent_optimize on).  Every condition is a refusal.
+  static bool ModuleHtmlFrameAccepted(const CacheNotification& notification,
+                                      const WorkerConfig& cfg);
+
+  // A stored HTML page from the module (ModuleHtmlFrameAccepted): derive its
+  // Markdown copy without a browser.  Reads the stored page by exact id,
+  // refuses one that is not a classified HTML page or that forbids
+  // transformation before copying a byte, drops the derived copies when the
+  // content changed (the stored page and its header block stay), and
+  // extracts the copy only on demand.  A permanent refusal writes a withheld
+  // marker for the page's content hash.  Never fetches, renders or writes an
+  // HTML variant.  Runs on the thread pool, ahead of the dedup and cooldown.
+  void HandleModuleHtmlNotification(const CacheNotification& notification,
+                                    const PurgeDispatchGen& purge_gen,
+                                    const WorkerConfig& cfg);
+
+  // A compress demand from the module (PS_NOTIFY_FLAG_MARKDOWN_COMPRESS): the
+  // front end served the plain Markdown copy because a coded copy was
+  // missing or not bound.  Queues the compress task when an enabled coding
+  // has neither a bound copy nor a "not smaller" record for the current
+  // plain copy.  Runs on the thread pool.
+  void HandleMarkdownCompressNotification(const CacheNotification& notification,
+                                          const WorkerConfig& cfg);
+
+  // Whether any enabled coding of the key's Markdown copy, bound to `stamp`
+  // with plain hash `plain_hash`, still needs writing: neither a bound copy
+  // nor a "not smaller" record is stored for it.
+  bool MarkdownCodedCopiesWanted(const std::string& url,
+                                 const std::string& host,
+                                 const std::string& scheme,
+                                 const std::string& site,
+                                 const std::array<std::byte, 32>& stamp,
+                                 const std::array<std::byte, 32>& plain_hash,
+                                 const WorkerConfig& cfg);
+
+  // Compress `markdown` (the plain copy, SHA-256 `plain_hash`, bound to the
+  // page stamp `stamp`) once per enabled coding and write each copy under
+  // the key, fenced like the plain copy: `purged` and `still_bound` are
+  // checked before every write, and a copy written across a purge is taken
+  // back.  A coding whose bytes are not smaller is recorded instead.  With
+  // `only_missing`, a coding that already has a bound copy or record is
+  // skipped.
+  void WriteMarkdownCodedCopies(
+      const std::string& url, const std::string& host,
+      const std::string& scheme, const std::string& site,
+      const std::array<std::byte, 32>& stamp, std::string_view markdown,
+      const std::array<std::byte, 32>& plain_hash, const WorkerConfig& cfg,
+      const std::function<bool()>& purged,
+      const std::function<bool()>& still_bound, bool only_missing);
+
+  // True while the key's plain Markdown copy is bound to `stamp` and has the
+  // content hash `plain_hash`.
+  static bool PlainMarkdownCopyStillBound(
+      PageSpeedCache* cache, const std::string& url, const std::string& host,
+      const std::string& scheme, const std::string& site,
+      const std::array<std::byte, 32>& stamp,
+      const std::array<std::byte, 32>& plain_hash);
+
+  // Remove both coded copies of a key's Markdown copy (and their RAM-tier
+  // entries).
+  void RemoveMarkdownCodedCopies(const std::string& url,
+                                 const std::string& host,
+                                 const std::string& scheme,
+                                 const std::string& site);
+
+  // One "compress the Markdown copy" task, on the compress thread.
+  struct MarkdownCompressTask {
+    std::string url;
+    std::string host;
+    std::string scheme;
+    std::string site;
+    std::string key;
+  };
+  void RunMarkdownCompressTask(const MarkdownCompressTask& task);
+  void MarkdownCompressLoop();
+  void StopMarkdownCompress();
 
   // Handle a warmup request (sentinel mask 0xFFFFFFFE): generate
   // full format variant matrix for images, ensure minified versions
@@ -1314,7 +1506,7 @@ class Worker {
   // config_ at startup; runtime reads go through live_config_.
   // Hot-reloadable fields: quality settings (jpeg_quality, webp_quality,
   // avif_quality, savedata_*), viewport widths, content toggles
-  // (disable_html, etc.), SSIMULACRA2 thresholds.
+  // (html_mode, disable_css, etc.), SSIMULACRA2 thresholds.
   // Uses AtomicSharedPtr for portable RCU semantics.
   AtomicSharedPtr<const WorkerConfig> live_config_;
 
@@ -1338,6 +1530,23 @@ class Worker {
   // Origin-refreshed sentinels turned away by the in-flight guard, one per
   // in-flight key, dispatched from OnNotificationDone.  Event loop only.
   std::unordered_map<std::string, CacheNotification> pending_origin_refresh_;
+  // The same for a stored-page notification from the module: a store frame
+  // is often followed within milliseconds by the agent request that wants
+  // its copy, and dropping that one would leave the copy unbuilt until the
+  // module asks again.  One per key; a later frame replaces it, keeping its
+  // agent request.  Event loop only.
+  std::unordered_map<std::string, CacheNotification> pending_module_html_;
+
+  // The compress task queue (DemandMarkdownCompress).  One thread, started
+  // with the first task, joined when the worker stops.  `compress_keys_`
+  // holds every key queued or running.
+  std::mutex compress_mutex_;
+  std::condition_variable compress_cv_;
+  std::deque<MarkdownCompressTask> compress_queue_;
+  std::unordered_set<std::string> compress_keys_;
+  bool compress_running_ = false;
+  bool compress_stop_ = false;
+  std::thread compress_thread_;
 
   // Health check socket
   std::unique_ptr<uv_pipe_s> health_server_;
@@ -1602,6 +1811,28 @@ class Worker {
   // monotonicity — issue #652 review), then rotate the maps on overflow.
   // REQUIRES purge_gen_mutex_ held by the caller.
   void BumpPurgeGenerationLocked(const std::string& gen_key);
+
+  // html_mode markdown-*: the last full pass per URL (internal key), with the
+  // origin hash it saw.  A repeat notification for the same hash within
+  // kMarkdownPassRetrySecs skips the scan and analysis lookup (see the HTML
+  // branch); a different hash, or a missing content-hash record, always
+  // processes.  The window lets a copy that failed to build be retried.
+  // markdown_pass_mutex_ is always taken alone.
+  struct MarkdownPass {
+    std::array<std::byte, 32> origin_hash;
+    std::chrono::steady_clock::time_point at;
+  };
+  static constexpr int kMarkdownPassRetrySecs = 600;
+  static constexpr size_t kMaxMarkdownPassEntries = 4096;
+  bool MarkdownModePassIsCurrent(const CacheNotification& notification,
+                                 const std::array<std::byte, 32>& origin_hash);
+  void RecordMarkdownModePass(const CacheNotification& notification,
+                              const std::array<std::byte, 32>& origin_hash);
+  mutable std::mutex markdown_pass_mutex_;
+  std::unordered_map<std::string, MarkdownPass> markdown_pass_last_;
+
+  // Logged once: markdown-rendered derives module pages statically.
+  std::atomic<bool> module_rendered_mode_logged_{false};
 
   // Outcome of RecheckRecordedOriginal.
   enum class OriginRecheck : uint8_t {

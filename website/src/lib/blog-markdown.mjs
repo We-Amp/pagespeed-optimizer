@@ -19,7 +19,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { SITE, absolutizeLinks, websiteRoot } from './docs-markdown.mjs';
+import {
+  CALLOUT_CLOSE,
+  SITE,
+  absolutizeLinks,
+  calloutTitle,
+  websiteRoot,
+} from './docs-markdown.mjs';
 
 /**
  * @typedef {{
@@ -137,11 +143,16 @@ export function renderPostMarkdown(post) {
   ];
   /** @type {{ marker: string } | null} */
   let fence = null;
+  let inCallout = false;
 
-  /** @param {string} line */
+  /**
+   * Emit a line, inside a blockquote while in a callout (`:::tip`,
+   * `:::next-release{after=…}`, …), as the docs copies do.
+   * @param {string} line
+   */
   const push = (line) => {
     if (!fence && !line && !out[out.length - 1]) return;
-    out.push(line);
+    out.push(inCallout ? (line ? `> ${line}` : '>') : line);
   };
 
   const lines = body.replace(/\r\n/g, '\n').split('\n');
@@ -185,6 +196,18 @@ export function renderPostMarkdown(post) {
       line = lines[j].slice(close + 3).trim();
       i = j;
       if (!line) continue;
+    }
+    const title = inCallout ? null : calloutTitle(line);
+    if (title) {
+      inCallout = true;
+      push(`**${title}**`);
+      push('');
+      continue;
+    }
+    if (inCallout && CALLOUT_CLOSE.test(line)) {
+      inCallout = false;
+      out.push('');
+      continue;
     }
     const open = line.match(BLOCK_OPEN);
     if (open) {

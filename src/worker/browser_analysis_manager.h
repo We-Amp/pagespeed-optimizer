@@ -94,6 +94,11 @@ struct BrowserAnalysisConfig {
   // allow-list names opt-in third-party hosts reachable through the G2 SSRF guard.
   bool agent_optimize = false;
   std::vector<std::string> agent_render_allow_hosts;
+  // Own origins the operator allows to resolve to a loopback or private
+  // address for the agent render and /llms.txt fetches (entries as
+  // ParseOperatorOrigins reads them; validated at startup).  Any other own
+  // origin that resolves there is not fetched.
+  std::vector<std::string> agent_render_private_origins;
 
   // The off-by-default /llms.txt site-index. Synthesis is gated on
   // the operator flags agent_optimize && agent_optimize_llms_txt.
@@ -146,6 +151,15 @@ struct BrowserStats {
   std::atomic<uint64_t> css_inlining_stylesheets_cached{0};
   std::atomic<uint64_t> css_inlining_bytes_inlined{0};
   std::atomic<uint64_t> reanalyses_scheduled{0};
+  // Agent renders (or their Markdown writes) skipped because the page's own
+  // anonymous answer was not confirmed as shareable.
+  std::atomic<uint64_t> agent_render_page_refused{0};
+  // Rendered Markdown copies not kept because their body fell below the
+  // fidelity floor (kHtmlMarkdownFloorBytes).
+  std::atomic<uint64_t> agent_markdown_below_floor{0};
+  // Agent renders not started because the same content fell below the floor
+  // within the retry window.
+  std::atomic<uint64_t> agent_render_floor_skips{0};
   // Analyses queued because a template's validation record no longer matched
   // the stylesheet its page is served with (RequestRevalidation), and requests
   // the per-template rate limit turned away.
@@ -256,6 +270,24 @@ class BrowserAnalysisManager {
   // assert what EnqueueAnalysis stored on it (e.g. the owned original_html
   // copy) without driving a live Chrome render through RunAnalysis.
   std::optional<AnalysisQueue::Item> TestDequeue() { return queue_.Dequeue(); }
+
+  // Test-only seam: finish an agent render for `item` with `result`, as the
+  // render's own callback does, without a browser.
+  void TestAgentRenderDone(AnalysisQueue::Item item,
+                           absl::StatusOr<PageAnalysisResult> result);
+
+  // Whether the last agent render of this page, for this origin content,
+  // fell below the fidelity floor within the retry window.  A render of the
+  // same content would almost certainly fall below it again, so callers do
+  // not ask for one; a changed page, or the end of the window, asks again.
+  // Thread-safe.
+  bool AgentCopyBelowFloor(std::string_view url, std::string_view hostname,
+                           std::string_view scheme, std::string_view site,
+                           const std::array<std::byte, 32>& origin_hash) const;
+  // Records such a render.  Thread-safe.
+  void NoteAgentCopyBelowFloor(std::string_view url, std::string_view hostname,
+                               std::string_view scheme, std::string_view site,
+                               const std::array<std::byte, 32>& origin_hash);
 
   // The stylesheet bytes a page is judged against, supplied by the serve path's
   // own assembly rather than reimplemented here.  See the alias definitions in
@@ -399,9 +431,16 @@ class BrowserAnalysisManager {
   std::shared_ptr<SubresourceGate> subresource_gate_;
   // A cache lookup for the analysis of `item` that returns only what the
   // gate admits; the lookup's url is a cache URL (or an absolute URL whose
-  // host keys the read).  `may_fetch` false: memo only.
+  // host keys the read).  `may_fetch` false: memo only.  `shared_copy`: the
+  // bytes go into the agent render's document, so the gate asks with its
+  // shared-copy HEAD (SubresourceRead::shared_copy).
   std::function<std::optional<std::string>(std::string_view)> GatedLookup(
-      const AnalysisQueue::Item& item, bool may_fetch);
+      const AnalysisQueue::Item& item, bool may_fetch,
+      bool shared_copy = false);
+  // The operator's private-address origins, parsed.
+  std::vector<PinnedUpstream> AgentPrivateOrigins() const;
+  // Logs a shared-copy refusal (private address not named by the operator).
+  void LogPrivateAddressRefusal(const std::string& message);
   ValidationRunner validation_runner_;
   // Set only while TestValidateOneViewport is driving: stops the pipeline at
   // the end of the viewport rather than advancing the schedule, which would
@@ -473,6 +512,19 @@ class BrowserAnalysisManager {
   std::mutex revalidation_mutex_;
   std::unordered_map<uint64_t, RevalidationBudget> revalidation_budgets_;
 
+  // Agent renders that fell below the fidelity floor, by page, with the
+  // origin hash they were made for (AgentCopyBelowFloor).  Bounded; only
+  // expired records are swept, and a full table records nothing new, which
+  // costs a repeat render, never a skipped one.
+  struct BelowFloorRecord {
+    std::array<std::byte, 32> origin_hash;
+    std::chrono::steady_clock::time_point at;
+  };
+  static constexpr int kBelowFloorRetrySecs = 600;
+  static constexpr size_t kMaxBelowFloorRecords = 4096;
+  mutable std::mutex below_floor_mutex_;
+  std::unordered_map<std::string, BelowFloorRecord> below_floor_;
+
   TemplateDetector template_detector_;
 
   bool analysis_in_progress_ = false;
@@ -488,6 +540,10 @@ class BrowserAnalysisManager {
     // is already in it, so a "critical only" candidate built from it would
     // carry the whole sheet as well.
     std::string html_content;
+    // The agent render's document: as html_content, but built only from
+    // sub-resources the gate admits for a shared copy.  Set when
+    // agent_optimize is on.
+    std::string agent_html;
     // The CSS coverage render's document: html_content without its <noscript>
     // elements (that render runs with script execution
     // disabled). Empty when `coverage_refusal` says why it may not be

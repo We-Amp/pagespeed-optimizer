@@ -11,17 +11,23 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <chrono>
 #include <cinttypes>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <ctime>
+#include <exception>
 #include <filesystem>
 #include <functional>
+#include <new>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
+#include <system_error>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -35,6 +41,8 @@
 #include "lib/base/string_writer.h"
 #include "lib/base/tee_message_handler.h"
 #include "lib/base/url_util.h"
+#include "lib/cache/html_withheld_marker.h"
+#include "lib/cache/markdown_coding.h"
 #include "lib/classify/alternate_id.h"
 #include "lib/classify/alternate_metadata.h"
 #include "lib/classify/capability_mask.h"
@@ -47,6 +55,7 @@
 #include "lib/html/html_keywords.h"
 #include "lib/html/html_parse.h"
 #include "lib/html/html_writer_filter.h"
+#include "lib/html/markdown_extractor_filter.h"
 #include "lib/image/content_analyzer.h"
 #include "lib/image/image_util.h"
 #include "lib/image/svg_vectorizer.h"
@@ -298,6 +307,12 @@ constexpr uint8_t kVariantInheritedFlags =
     AlternateMetadata::kFlagHeadersClassified |
     AlternateMetadata::kFlagHeadersSidecarRequired |
     AlternateMetadata::kFlagAnonymousRecorded;
+
+// The HTML store's policy bit belongs to the original it was recorded on and
+// says nothing about a derived variant.
+static_assert((kVariantInheritedFlags & AlternateMetadata::kFlagHtmlStoreV2) ==
+                  0,
+              "a variant never inherits the HTML store-v2 bit");
 
 uint8_t InheritedVariantFlags(const AlternateMetadata& source) {
   return source.flags & kVariantInheritedFlags;
@@ -1368,6 +1383,8 @@ int Worker::api_port() const {
 }
 
 Worker::~Worker() {
+  // The compress thread reads and writes the cache: it stops first.
+  StopMarkdownCompress();
   Shutdown();
 
   // Idempotent: normally already done by BeginGracefulShutdown.  Must happen
@@ -1416,6 +1433,15 @@ class UmaskGuard {
 #endif
 
 bool Worker::Initialize() {
+  // Gate reads that feed a shared copy (the agent render's document,
+  // /llms.txt) ask with the shared-copy HEAD: the same refusals as the
+  // render's own fetches.
+  subresource_gate_->SetSharedCopyHead(MakeSharedCopyHeadFn(
+      [this](const std::string& m) { LogWarning("%s", m.c_str()); }));
+  // The ordinary HEAD logs its first refusal per origin with the reason.
+  subresource_gate_->SetHead(MakeAnonymousHeadFn(
+      nullptr, nullptr,
+      [this](const std::string& m) { LogWarning("%s", m.c_str()); }));
 #ifdef _WIN32
   // On Windows, libuv passes pipe names directly to CreateNamedPipeW without
   // prepending a prefix. Convert Unix-style socket paths to Windows Named Pipe
@@ -1506,7 +1532,11 @@ bool Worker::Initialize() {
     // compiled with, so a peer built against a different N fails the
     // handshake loudly instead of cold-starting in a silent split-brain.
     shared.cache_dir_generation = kCacheDirGeneration;
-    shared.disable_html = config_.disable_html;
+    shared.html_mode = config_.html_mode;
+    shared.markdown_codings =
+        PublishedMarkdownCodings(HtmlModeIsMarkdown(config_.html_mode) &&
+                                     config_.browser_analysis.agent_optimize,
+                                 config_.gzip_level, config_.brotli_level);
     // agent_optimize: the serve-side
     // toggle nginx reads to gate the markdown variant is simply the operator's
     // opt-in flag.  The wire key keeps its historical name.
@@ -3222,16 +3252,45 @@ bool Worker::AcceptSiteAndSender(const CacheNotification& notification) {
         1, std::memory_order_relaxed);
     return false;
   }
-  // The module records no HTML and asks for no page work.  Work that fetches
+  // HTML from the module: only a page its HTML store wrote, for a host it
+  // vouched for, and only while this worker derives Markdown copies.  The
+  // stored entry itself is checked on the thread pool, before any byte of it
+  // is copied (HandleModuleHtmlNotification): no cache read happens here.
+  if (notification.content_type == ContentType::kHtml) {
+    if (ModuleHtmlFrameAccepted(notification, *live_config_.load())) {
+      return true;
+    }
+    stats_.notifications_rejected_module_render.fetch_add(
+        1, std::memory_order_relaxed);
+    return false;
+  }
+  // Anything else from the module asks for no page work.  Work that fetches
   // from the notification's host never starts from a module notification.
-  if (notification.content_type == ContentType::kHtml ||
-      notification.capability_mask == kLlmsTxtSentinel ||
+  if (notification.capability_mask == kLlmsTxtSentinel ||
       notification.agent_request || notification.host_vouched) {
     stats_.notifications_rejected_module_render.fetch_add(
         1, std::memory_order_relaxed);
     return false;
   }
   return true;
+}
+
+bool Worker::ModuleHtmlFrameAccepted(const CacheNotification& notification,
+                                     const WorkerConfig& cfg) {
+  // Every flag of the stored-page shape, not just html_stored: the wire
+  // check (HtmlStoredShapeValid) already refuses html_stored without the
+  // others, and this does not rely on it.
+  // A plain capability mask only: a sentinel-shaped one (viewport bits 3:
+  // llms.txt, warmup, origin-refresh and every reserved class) names work
+  // this path does not do, and a warmup mask would also bypass the in-flight
+  // guard that keeps one pass per page.
+  const bool plain_mask = ((notification.capability_mask >> 2) & 0x03U) != 3;
+  return notification.from_module &&
+         notification.content_type == ContentType::kHtml &&
+         notification.html_stored && notification.host_vouched &&
+         !notification.site.empty() && plain_mask &&
+         HtmlModeIsMarkdown(cfg.html_mode) &&
+         cfg.browser_analysis.agent_optimize;
 }
 
 bool Worker::KnownSitesIncomplete() const {
@@ -3286,7 +3345,10 @@ void Worker::DispatchNotification(const CacheNotification& notification) {
   // and the same URL may need both normal and warmup processing.
   std::string dedup_key;
   bool tracked = false;
-  if (normalized.capability_mask != kWarmupSentinel) {
+  // A compress demand is deduplicated by its own queue, and must neither
+  // wait behind nor replace a stored-page frame for the same key.
+  if (normalized.capability_mask != kWarmupSentinel &&
+      !normalized.markdown_compress) {
     dedup_key = ComposeInternalKey(normalized.url, normalized.hostname,
                                    normalized.scheme, normalized.site);
     auto [it, inserted] = in_flight_urls_.insert(dedup_key);
@@ -3300,6 +3362,17 @@ void Worker::DispatchNotification(const CacheNotification& notification) {
       // still not allowed to run beside the item in flight.
       if (normalized.capability_mask == kOriginRefreshedSentinel) {
         pending_origin_refresh_[dedup_key] = std::move(normalized);
+      } else if (normalized.from_module &&
+                 normalized.content_type == ContentType::kHtml) {
+        // Held, not dropped: see pending_module_html_.  A held agent request
+        // is not given up for a later store frame.
+        auto [held, fresh] =
+            pending_module_html_.try_emplace(dedup_key, normalized);
+        if (!fresh) {
+          const bool agent = held->second.agent_request;
+          held->second = std::move(normalized);
+          held->second.agent_request = held->second.agent_request || agent;
+        }
       }
       return;
     }
@@ -3357,12 +3430,18 @@ void Worker::OnNotificationDone(uv_work_t* req, int status) {
 
   Worker* worker = ctx->worker;
   std::optional<CacheNotification> held_refresh;
+  std::optional<CacheNotification> held_module_html;
   if (!ctx->dedup_key.empty()) {
     worker->in_flight_urls_.erase(ctx->dedup_key);
     auto held = worker->pending_origin_refresh_.find(ctx->dedup_key);
     if (held != worker->pending_origin_refresh_.end()) {
       held_refresh = std::move(held->second);
       worker->pending_origin_refresh_.erase(held);
+    }
+    auto module_held = worker->pending_module_html_.find(ctx->dedup_key);
+    if (module_held != worker->pending_module_html_.end()) {
+      held_module_html = std::move(module_held->second);
+      worker->pending_module_html_.erase(module_held);
     }
   }
   delete ctx;
@@ -3371,6 +3450,9 @@ void Worker::OnNotificationDone(uv_work_t* req, int status) {
   // never observed idle between the two.
   if (held_refresh) {
     worker->DispatchNotification(*held_refresh);
+  }
+  if (held_module_html) {
+    worker->DispatchNotification(*held_module_html);
   }
 
   worker->in_flight_work_.fetch_sub(1, std::memory_order_relaxed);
@@ -3487,65 +3569,77 @@ void Worker::SetWriteFailureCooldown(const std::string& url,
 
 void Worker::RegisterIntegrityPinnedUrls(
     const HtmlScanResult& scan_result, const CacheNotification& notification) {
-  const std::vector<std::string>& raw_urls = scan_result.integrity_pinned_urls;
-  if (raw_urls.empty()) return;
-  const DocumentBase document_base =
-      DocumentBaseOf(notification.url, scan_result, notification.hostname,
-                     notification.scheme);
-  for (const auto& raw : raw_urls) {
-    if (raw.empty()) continue;
-    // Same resolution as the critical-CSS stylesheet lookup: resolve
-    // against the document base (the page, or its <base href>), normalize,
-    // and key by the subresource's own hostname (falling back to the page
-    // hostname for relative URLs).
-    std::string resolved = ResolveAgainstBase(document_base, raw);
-    // Protocol-relative references ("//host/path") inherit the page's
-    // scheme (ResolveAgainstBase gives them the document's; this is the
-    // fallback for a page URL without one); without it
-    // NormalizeCacheUrl/UrlHostname can't split hostname from path and the
-    // pin key would never match.
-    if (resolved.starts_with("//")) {
-      resolved = absl::StrCat(notification.scheme, ":", resolved);
+  // When the document base is not known (HtmlScanResult::base_known: the
+  // scan passed through before any <base href>, or a table, select or
+  // frameset leaves it open which <base> browsers use), each reference is
+  // pinned under every base it may resolve against (PossibleDocumentBases),
+  // all of one reference's keys before the next, up to
+  // kMaxIntegrityPinsPerPage keys. Pinning a URL that needs no pin only
+  // leaves it unoptimized.
+  // Each is pinned under every key a front end may store it under
+  // (FrontEndKeyUrlForms: nginx keys the percent-decoded path, so
+  // "/m%C3%BC.js" is the entry "/m\xC3\xBC.js").
+  for (const std::string& resolved : ResolvedIntegrityPinnedUrls(
+           notification.url, scan_result, notification.hostname,
+           notification.scheme)) {
+    for (std::string& form : FrontEndKeyUrlForms(resolved)) {
+      RegisterIntegrityPinnedUrl(std::move(form), notification);
     }
-    std::string norm_url = NormalizeCacheUrl(resolved, url_norm_config_);
-    std::string_view res_host = UrlHostname(resolved);
-    std::string norm_host =
-        res_host.empty() ? notification.hostname
-                         : NormalizeCacheHostname(res_host, url_norm_config_);
-    std::string key = ComposeInternalKey(
-        norm_url, norm_host, notification.scheme, notification.site);
-    bool inserted = false;
-    {
-      std::lock_guard<std::mutex> lock(integrity_pinned_mutex_);
-      if (integrity_pinned_urls_.size() >= kMaxIntegrityPinnedEntries &&
-          !integrity_pinned_urls_.contains(key)) {
-        continue;  // Bounded; new pins beyond the cap are dropped.
-      }
-      inserted = integrity_pinned_urls_.insert(key).second;
+  }
+}
+
+void Worker::RegisterIntegrityPinnedUrl(std::string resolved,
+                                        const CacheNotification& notification) {
+  // Same resolution as the critical-CSS stylesheet lookup: resolved
+  // against the document base (the page, or its <base href>), normalized,
+  // and keyed by the subresource's own hostname (falling back to the page
+  // hostname for relative URLs).
+  // Protocol-relative references ("//host/path") inherit the page's
+  // scheme (ResolveAgainstBase gives them the document's; this is the
+  // fallback for a page URL without one); without it
+  // NormalizeCacheUrl/UrlHostname can't split hostname from path and the
+  // pin key would never match.
+  if (resolved.starts_with("//")) {
+    resolved = absl::StrCat(notification.scheme, ":", resolved);
+  }
+  std::string norm_url = NormalizeCacheUrl(resolved, url_norm_config_);
+  std::string_view res_host = UrlHostname(resolved);
+  std::string norm_host =
+      res_host.empty() ? notification.hostname
+                       : NormalizeCacheHostname(res_host, url_norm_config_);
+  std::string key = ComposeInternalKey(norm_url, norm_host, notification.scheme,
+                                       notification.site);
+  bool inserted = false;
+  {
+    std::lock_guard<std::mutex> lock(integrity_pinned_mutex_);
+    if (integrity_pinned_urls_.size() >= kMaxIntegrityPinnedEntries &&
+        !integrity_pinned_urls_.contains(key)) {
+      return;  // Bounded; new pins beyond the cap are dropped.
     }
-    if (inserted) {
-      // A minified variant may already exist (the subresource notification
-      // can be processed before the first HTML scan registers the pin).
-      // Drop the whole cache key so nginx re-caches the original on the
-      // next request, and clear dedup so that path isn't blocked.
-      if (cache_) {
-        (void)cache_->Remove(norm_url, norm_host, notification.scheme,
-                             notification.site);
-        // Remove changed this subresource's alternate set; refresh its cached
-        // count so /v1/cache/urls does not report a stale-high value.  The
-        // HandleNotification count guard only refreshes notification.url, not
-        // this resolved subresource key, and a now-pinned subresource may not
-        // re-notify promptly.  No-op if the subresource is not tracked.
-        RefreshAlternateCount(norm_url, norm_host, notification.scheme,
-                              notification.site);
-      }
-      ClearDedupAndCooldown(norm_url, norm_host, notification.scheme,
+    inserted = integrity_pinned_urls_.insert(key).second;
+  }
+  if (inserted) {
+    // A minified variant may already exist (the subresource notification
+    // can be processed before the first HTML scan registers the pin).
+    // Drop the whole cache key so nginx re-caches the original on the
+    // next request, and clear dedup so that path isn't blocked.
+    if (cache_) {
+      (void)cache_->Remove(norm_url, norm_host, notification.scheme,
+                           notification.site);
+      // Remove changed this subresource's alternate set; refresh its cached
+      // count so /v1/cache/urls does not report a stale-high value.  The
+      // HandleNotification count guard only refreshes notification.url, not
+      // this resolved subresource key, and a now-pinned subresource may not
+      // re-notify promptly.  No-op if the subresource is not tracked.
+      RefreshAlternateCount(norm_url, norm_host, notification.scheme,
                             notification.site);
-      LogInfo(
-          "SRI: excluding %s from text optimization (referenced with "
-          "integrity attribute)",
-          norm_url.c_str());
     }
+    ClearDedupAndCooldown(norm_url, norm_host, notification.scheme,
+                          notification.site);
+    LogInfo(
+        "SRI: excluding %s from text optimization (referenced with "
+        "integrity attribute)",
+        norm_url.c_str());
   }
 }
 
@@ -4426,9 +4520,19 @@ bool Worker::BorrowCopyUntorn(ReadResult& rr, bool leases_enabled) {
 bool Worker::SubresourceAdmitted(const CacheNotification& notification,
                                  std::string_view read_url,
                                  std::string_view read_host, bool may_fetch,
-                                 const AlternateMetadata* entry) {
+                                 const AlternateMetadata* entry,
+                                 bool shared_copy) {
   if (subresource_gate_ == nullptr) return false;
   SubresourceRead read;
+  std::vector<pagespeed::PinnedUpstream> private_origins;
+  if (shared_copy) {
+    const auto cfg = live_config_.load();
+    private_origins = pagespeed::ParseOperatorOrigins(
+                          cfg->browser_analysis.agent_render_private_origins)
+                          .value_or(std::vector<pagespeed::PinnedUpstream>{});
+    read.shared_copy = true;
+    read.private_address_origins = &private_origins;
+  }
   read.site = notification.site;
   read.scheme = notification.scheme;
   read.host = read_host;
@@ -4440,6 +4544,7 @@ bool Worker::SubresourceAdmitted(const CacheNotification& notification,
   if (entry != nullptr) {
     read.entry_read = true;
     read.entry_flags = entry->flags;
+    read.entry_cc_flags = entry->origin_cc_flags;
     read.entry_site = notification.site;
   }
   const SubresourceVerdict verdict = subresource_gate_->Check(read, may_fetch);
@@ -4483,7 +4588,39 @@ std::optional<ReadResult> Worker::ReadAdmittedSubresource(
   }
   auto entry = read();
   if (!entry.has_value()) return std::nullopt;
+  // The entry read after the answer may be another than the one asked
+  // about: its own recorded Cache-Control decides too.
+  if (!CcFlagsAllowShared(entry->metadata.origin_cc_flags)) {
+    if (refused != nullptr) *refused = true;
+    return std::nullopt;
+  }
   return std::optional<ReadResult>(std::move(*entry));
+}
+
+std::optional<ReadResult> Worker::ReadAdmittedSubresourceAnyKey(
+    const CacheNotification& notification, std::string_view url,
+    std::string_view read_host, bool may_fetch, bool* refused) {
+  if (refused != nullptr) *refused = false;
+  // Where front ends may key the URL differently (FrontEndKeyIsExact: an
+  // encoded '/', '?', '#', '%' or NUL, or "//" in the path), none of its
+  // forms is known to be this resource: "/a%2Fb.css" decoded is the key of
+  // another sheet, "/a/b.css". Nothing is read.
+  if (!FrontEndKeyIsExact(url)) return std::nullopt;
+  std::vector<std::string> keys;
+  for (const std::string& form : FrontEndKeyUrlForms(url)) {
+    std::string key = NormalizeCacheUrl(form, url_norm_config_);
+    if (std::find(keys.begin(), keys.end(), key) != keys.end()) continue;
+    bool key_refused = false;
+    auto entry = ReadAdmittedSubresource(notification, key, read_host,
+                                         may_fetch, &key_refused);
+    if (entry.has_value()) return entry;
+    if (key_refused) {
+      if (refused != nullptr) *refused = true;
+      return std::nullopt;
+    }
+    keys.push_back(std::move(key));
+  }
+  return std::nullopt;
 }
 
 Worker::CombinedCssResult Worker::BuildCombinedCss(
@@ -4506,6 +4643,14 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
       DocumentBaseOf(notification.url, scan_result, notification.hostname,
                      notification.scheme);
   const std::string& inline_base_url = document_base.url;
+  // When the document base is not known (HtmlScanResult::base_known), a
+  // reference that resolves differently under the bases the page may use
+  // (ResolveUnderEveryBase) names a sheet the browser may not load: it is
+  // left out and counts as missing, so the stylesheets stay render-blocking
+  // and no critical CSS is learned from a sheet the page may not use.
+  const std::vector<DocumentBase> possible_bases =
+      PossibleDocumentBases(notification.url, scan_result,
+                            notification.hostname, notification.scheme);
   static constexpr size_t kMaxCombinedCssBytes =
       static_cast<size_t>(10 * 1024 * 1024);
 
@@ -4517,11 +4662,10 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
   if (!cfg.disable_css_import_flattening) {
     import_lookup = [&](std::string_view url) -> std::optional<std::string> {
       count_lookup();
-      std::string norm_url = NormalizeCacheUrl(url, url_norm_config_);
       std::string_view host = UrlHostname(url);
       if (host.empty()) host = notification.hostname;
-      auto result =
-          ReadAdmittedSubresource(notification, norm_url, host, gate_may_fetch);
+      auto result = ReadAdmittedSubresourceAnyKey(notification, url, host,
+                                                  gate_may_fetch);
       if (!result.has_value()) return std::nullopt;
       auto span = result->content();
       return std::string(reinterpret_cast<const char*>(span.data()),
@@ -4529,8 +4673,20 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
     };
 
     // Flatten @imports in inline CSS against the document's base URL: the page
-    // URL, or its <base href> when it has one.
-    if (!combined_css.empty()) {
+    // URL, or its <base href> when it has one. An @import that depends on a
+    // base that is not known is not flattened, and counts as missing.
+    bool inline_import_base_unknown = false;
+    if (possible_bases.size() > 1 && !combined_css.empty()) {
+      for (const css::CssImport& import : css::ExtractImports(combined_css)) {
+        if (!ResolveUnderEveryBase(possible_bases, import.url).has_value()) {
+          inline_import_base_unknown = true;
+          break;
+        }
+      }
+    }
+    if (inline_import_base_unknown) {
+      out.external_css_missing = true;
+    } else if (!combined_css.empty()) {
       auto flat =
           css::FlattenImports(combined_css, inline_base_url, import_lookup);
       // imports_resolved > 0 IS the all-or-nothing use-original
@@ -4564,6 +4720,23 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
   for (const auto& stylesheet : scan_result.stylesheets) {
     const size_t sheet_index = next_sheet++;
     if (stylesheet.href.empty()) continue;
+    // An href that names the page's own URL (empty once read as the URL
+    // parser reads it, query- or fragment-only) is not read: the response
+    // there may be the page's HTML. A query-only one is another URL the
+    // server may answer with CSS the browser applies, so the sheet counts as
+    // missing and the stylesheets stay render-blocking. It does not heal on
+    // a re-notify, so it is not revalidatable.
+    if (IsDocumentOnlyReference(stylesheet.href)) {
+      external_css_missing = true;
+      continue;
+    }
+    // An href whose URL in the browser is not known (StylesheetLink::
+    // href_unknown) is not read either; the sheet the browser loads is
+    // missing.
+    if (stylesheet.href_unknown) {
+      external_css_missing = true;
+      continue;
+    }
     // The sheet's rules join the combined sheet under its media, so a print
     // sheet's rules stay print rules and never reach a screen block as
     // unconditional ones. A media value that cannot be written safely as an
@@ -4578,11 +4751,15 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
     // Resolved against the document base, so under <base href="/sub/"> a
     // relative href is the sheet in /sub/, and under a cross-host <base> a
     // root-relative href is the base host's sheet, as the browser fetches it.
-    // A hostless result is the page's own path.
-    std::string resolved_href =
-        ResolveAgainstBase(document_base, stylesheet.href);
-    // Normalize for cache key consistency.
-    std::string norm_href = NormalizeCacheUrl(resolved_href, url_norm_config_);
+    // A hostless result is the page's own path. Where the base is not known
+    // and the href depends on it, the sheet is missing (see possible_bases).
+    std::optional<std::string> resolved_under_every_base =
+        ResolveUnderEveryBase(possible_bases, stylesheet.href);
+    if (!resolved_under_every_base.has_value()) {
+      external_css_missing = true;
+      continue;
+    }
+    std::string resolved_href = std::move(*resolved_under_every_base);
     count_lookup();
     // Use the CSS URL's hostname for lookup, falling back to the page
     // hostname for relative URLs.  Nginx stores CSS keyed by the Host
@@ -4596,15 +4773,20 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
     // (notification.hostname empty) we default to revalidatable — the
     // self-heal direction; nginx always sets it in production, so
     // cross-origin churn is still avoided there.
-    const bool css_revalidatable = css_host.empty() ||
-                                   notification.hostname.empty() ||
-                                   css_host == notification.hostname;
+    // Nor when the key a front end stores it under is not known for certain
+    // (FrontEndKeyIsExact): a miss there may never heal.
+    const bool css_revalidatable =
+        (css_host.empty() || notification.hostname.empty() ||
+         css_host == notification.hostname) &&
+        FrontEndKeyIsExact(resolved_href);
     if (css_host.empty()) css_host = notification.hostname;
     // A sheet the server does not serve to any client is absent, and its
     // absence does not heal on a re-notify: it is not revalidatable.
+    // Read under each key a front end may have stored the sheet under
+    // (nginx keys the percent-decoded path).
     bool css_refused = false;
-    auto css_read = ReadAdmittedSubresource(notification, norm_href, css_host,
-                                            gate_may_fetch, &css_refused);
+    auto css_read = ReadAdmittedSubresourceAnyKey(
+        notification, resolved_href, css_host, gate_may_fetch, &css_refused);
     if (css_refused) {
       external_css_missing = true;
       continue;
@@ -4706,11 +4888,10 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
       [&](std::string_view base_url,
           std::string_view href) -> std::optional<LayerOrderImport> {
     std::string resolved = ResolvePath(UrlDirectory(base_url), href);
-    std::string norm_url = NormalizeCacheUrl(resolved, url_norm_config_);
     std::string_view host = UrlHostname(resolved);
     if (host.empty()) host = notification.hostname;
-    auto result =
-        ReadAdmittedSubresource(notification, norm_url, host, gate_may_fetch);
+    auto result = ReadAdmittedSubresourceAnyKey(notification, resolved, host,
+                                                gate_may_fetch);
     if (!result.has_value()) return std::nullopt;
     auto span = result->content();
     return LayerOrderImport{
@@ -4720,6 +4901,41 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
   out.layer_order =
       ComputeCascadeLayerOrder(layer_sources, layer_import_lookup);
   return out;
+}
+
+bool Worker::MarkdownModePassIsCurrent(
+    const CacheNotification& notification,
+    const std::array<std::byte, 32>& origin_hash) {
+  const std::string key =
+      ComposeInternalKey(notification.url, notification.hostname,
+                         notification.scheme, notification.site);
+  const auto now = std::chrono::steady_clock::now();
+  std::lock_guard<std::mutex> lock(markdown_pass_mutex_);
+  auto it = markdown_pass_last_.find(key);
+  return it != markdown_pass_last_.end() &&
+         it->second.origin_hash == origin_hash &&
+         now - it->second.at < std::chrono::seconds(kMarkdownPassRetrySecs);
+}
+
+void Worker::RecordMarkdownModePass(
+    const CacheNotification& notification,
+    const std::array<std::byte, 32>& origin_hash) {
+  const std::string key =
+      ComposeInternalKey(notification.url, notification.hostname,
+                         notification.scheme, notification.site);
+  const auto now = std::chrono::steady_clock::now();
+  std::lock_guard<std::mutex> lock(markdown_pass_mutex_);
+  if (markdown_pass_last_.size() >= kMaxMarkdownPassEntries &&
+      !markdown_pass_last_.contains(key)) {
+    // Sweep only expired records.  When every record is live the pass is
+    // simply not recorded: the next request processes again, which is the
+    // behaviour without this bound, never a skip it cannot justify.
+    std::erase_if(markdown_pass_last_, [now](const auto& kv) {
+      return now - kv.second.at >= std::chrono::seconds(kMarkdownPassRetrySecs);
+    });
+    if (markdown_pass_last_.size() >= kMaxMarkdownPassEntries) return;
+  }
+  markdown_pass_last_[key] = MarkdownPass{origin_hash, now};
 }
 
 Worker::OriginRecheck Worker::RecheckRecordedOriginal(
@@ -4902,6 +5118,846 @@ Worker::OriginRecheck Worker::RecheckRecordedOriginal(
   return OriginRecheck::kPurgedRebuild;
 }
 
+namespace {
+
+// The stored page's declared media type is HTML: "text/html", alone or with
+// parameters.  The same test the library applies when it reads the entry for
+// a serve (ps_html_stored_facts_from_reads), so the deriver never derives a
+// copy for an entry the serve side would not call a stored page.
+bool DeclaresHtml(std::string_view content_type) {
+  constexpr std::string_view kHtml = "text/html";
+  if (content_type.size() < kHtml.size()) return false;
+  for (size_t i = 0; i < kHtml.size(); ++i) {
+    char c = content_type[i];
+    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c | 0x20);
+    if (c != kHtml[i]) return false;
+  }
+  if (content_type.size() == kHtml.size()) return true;
+  const char next = content_type[kHtml.size()];
+  return next == ';' || next == ' ' || next == '\t';
+}
+
+// The page's own URL, which the extractor resolves relative links against.
+// It is never fetched.
+std::string ModulePageUrl(const CacheNotification& n) {
+  if (!n.url.starts_with('/')) return n.url;
+  return absl::StrCat(n.scheme.empty() ? "http" : n.scheme, "://", n.hostname,
+                      n.url);
+}
+
+std::span<const uint8_t> AsBytes(const std::array<std::byte, 32>& h) {
+  return {reinterpret_cast<const uint8_t*>(h.data()), h.size()};
+}
+
+bool AllZeroHash(const std::array<std::byte, 32>& h) {
+  return std::all_of(h.begin(), h.end(),
+                     [](std::byte b) { return b == std::byte{0}; });
+}
+
+// Why a stored entry may not have a Markdown copy derived from it, or
+// nullptr when it may: it must be an HTML page the module's HTML store
+// wrote, allow transformation and carry its content hash.  Asked before any
+// byte is copied and again just before anything is written for it.
+const char* ModuleStoredEntryRefusal(const AlternateMetadata& meta) {
+  if (meta.content_type != ContentType::kHtml ||
+      !DeclaresHtml(meta.origin_content_type)) {
+    return "the stored entry is not an HTML page";
+  }
+  if ((meta.flags & AlternateMetadata::kFlagHeadersClassified) == 0) {
+    return "the stored entry was not written by the module's HTML store";
+  }
+  if ((meta.origin_cc_flags & AlternateMetadata::kCCOriginNoTransform) != 0) {
+    return "the origin forbids transformation (no-transform)";
+  }
+  if (AllZeroHash(meta.origin_html_hash)) {
+    return "the stored page carries no content hash, so no copy could bind";
+  }
+  return nullptr;
+}
+
+}  // namespace
+
+void Worker::HandleModuleHtmlNotification(const CacheNotification& notification,
+                                          const PurgeDispatchGen& purge_gen,
+                                          const WorkerConfig& cfg) {
+  const std::string& url = notification.url;
+  const std::string& host = notification.hostname;
+  const std::string& scheme = notification.scheme;
+  const std::string& site = notification.site;
+  constexpr auto kWithheldId =
+      static_cast<AlternateId>(SentinelId::kAgentMarkdownWithheld);
+  constexpr auto kMarkdownId =
+      static_cast<AlternateId>(SentinelId::kAgentMarkdown);
+  constexpr auto kContentHashId =
+      static_cast<AlternateId>(SentinelId::kContentHash);
+  constexpr auto kOriginalId =
+      static_cast<AlternateId>(SentinelId::kOriginalContent);
+
+  // This path never holds the page off with a cooldown: a lockout left by
+  // anything else must not hold off the next frame either.
+  ScopeExit clear_cooldown([this, &url, &host, &scheme, &site] {
+    const std::string key = ComposeInternalKey(url, host, scheme, site);
+    std::lock_guard<std::mutex> lock(write_cooldown_mutex_);
+    text_cooldown_expiry_.erase(key);
+  });
+  const auto refuse = [this, &url](const char* why) {
+    stats_.notifications_rejected_module_render.fetch_add(
+        1, std::memory_order_relaxed);
+    LogInfo("Module HTML for %s refused: %s", url.c_str(), why);
+  };
+
+  // Checked again against this pass's own configuration: the mode or
+  // agent_optimize may have changed since the event loop accepted the frame.
+  if (!ModuleHtmlFrameAccepted(notification, cfg)) {
+    refuse("not a stored page this worker derives a copy for");
+    return;
+  }
+  if (cfg.html_mode == HtmlMode::kMarkdownRendered &&
+      !module_rendered_mode_logged_.exchange(true, std::memory_order_relaxed)) {
+    LogInfo(
+        "html_mode markdown-rendered: pages stored by the module are derived "
+        "without a browser, as in markdown-static (logged once)");
+  }
+  if (!cache_) {
+    LogWarning("Cache not initialized, skipping module HTML for %s",
+               url.c_str());
+    return;
+  }
+
+  // The stored page, by EXACT id and only by exact id: a selection read could
+  // return something other than the entry the module's HTML store wrote.
+  // The module writes from another process, and this process's RAM tier is
+  // write-around, so every read below evicts first.  A miss is retried with
+  // the same backoff as every other source read, for the cross-process
+  // propagation delay on a cold volume.
+  std::optional<ReadResult> stored;
+  for (int attempt = 0, delay_ms = kCacheReadInitialDelayMs;; ++attempt) {
+    cache_->EvictAlternateFromRamCache(url, host, scheme, kOriginalId, site);
+    auto read = cache_->ReadOriginalAlternate(url, host, scheme, site);
+    if (read.has_value()) {
+      stored = std::move(*read);
+      break;
+    }
+    if (attempt >= kCacheReadMaxRetries ||
+        (read.error() != cyclone::CacheError::NotFound &&
+         read.error() != cyclone::CacheError::AlternateNotFound)) {
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
+    delay_ms *= kCacheReadBackoffMultiplier;
+  }
+  if (!stored.has_value()) {
+    refuse("no stored page");
+    return;
+  }
+
+  // Refused before a byte of the page is copied: what the entry says it is.
+  if (const char* why = ModuleStoredEntryRefusal(stored->metadata)) {
+    refuse(why);
+    return;
+  }
+  const std::array<std::byte, 32> stamp = stored->metadata.origin_html_hash;
+  const size_t stored_bytes = stored->content().size();
+
+  // A refusal already recorded for this content needs no second derivation.
+  cache_->EvictAlternateFromRamCache(url, host, scheme, kWithheldId, site);
+  bool marker_present = false;
+  if (auto marker = cache_->ReadAlternate(url, host, scheme, kWithheldId, site);
+      marker.has_value()) {
+    marker_present = true;
+    const auto payload = marker->content();
+    if (HtmlWithheldMarkerBlocksDerivation(
+            std::span<const uint8_t>(
+                reinterpret_cast<const uint8_t*>(payload.data()),
+                payload.size()),
+            AsBytes(stamp), cfg.max_html_size)) {
+      stats_.module_markdown_withheld_skips.fetch_add(
+          1, std::memory_order_relaxed);
+      LogInfo("Markdown copy of %s is withheld for this content; not derived",
+              url.c_str());
+      return;
+    }
+  }
+
+  // The purge fence for every write below.  Re-captured after this pass's
+  // own purge of the derived copies, so the pass is not fenced by its own
+  // bump, while a purge from anywhere else still fences it.
+  PurgeDispatchGen gen = purge_gen;
+  const auto purged = [this, &url, &host, &scheme, &site, &gen] {
+    return WasPurgedSinceDispatch(url, host, gen, scheme, site);
+  };
+  // True while the stored page still carries the content hash this pass
+  // read and still passes every entry check: a page stored again meanwhile,
+  // even with the same bytes but now refusing transformation, is another
+  // page's business.
+  const auto still_bound = [this, &url, &host, &scheme, &site, &stamp] {
+    cache_->EvictAlternateFromRamCache(url, host, scheme, kOriginalId, site);
+    auto now = cache_->ReadOriginalAlternate(url, host, scheme, site);
+    return now.has_value() &&
+           ModuleStoredEntryRefusal(now->metadata) == nullptr &&
+           now->metadata.origin_html_hash == stamp;
+  };
+  // A permanent refusal for this content: recorded, so the serve side
+  // answers "withheld" and asks for no copy again until the content, the
+  // deriver or (for a size refusal) the size cap changes.
+  const auto withhold = [&](HtmlWithheldReason reason) {
+    if (purged() || !still_bound()) return;
+    HtmlWithheldMarker marker;
+    marker.reason = reason;
+    marker.deriver_version = kHtmlMarkdownDeriverVersion;
+    std::memcpy(marker.parent_hash.data(), stamp.data(), stamp.size());
+    if (reason == HtmlWithheldReason::kTooLarge) {
+      marker.size_cap = cfg.max_html_size;
+    }
+    const std::string payload = EncodeHtmlWithheldMarker(marker);
+    auto wh = cache_->WriteSentinel(url, host, scheme,
+                                    SentinelId::kAgentMarkdownWithheld,
+                                    payload.size(), site);
+    const bool written =
+        wh.has_value() &&
+        wh->write_sync(std::as_bytes(std::span(payload.data(), payload.size())))
+            .has_value() &&
+        wh->close_sync().has_value();
+    cache_->EvictAlternateFromRamCache(url, host, scheme, kWithheldId, site);
+    const std::string_view name = HtmlWithheldReasonName(reason);
+    if (!written) {
+      stats_.errors.fetch_add(1, std::memory_order_relaxed);
+      LogWarning("Withheld marker write failed for %s (%.*s)", url.c_str(),
+                 static_cast<int>(name.size()), name.data());
+      return;
+    }
+    stats_.module_markdown_withheld.fetch_add(1, std::memory_order_relaxed);
+    LogInfo("Markdown copy of %s withheld: %.*s", url.c_str(),
+            static_cast<int>(name.size()), name.data());
+    // A withheld page keeps no compressed copy of an earlier plain copy.
+    RemoveMarkdownCodedCopies(url, host, scheme, site);
+  };
+
+  if (stored_bytes > cfg.max_html_size) {
+    LogWarning("HTML too large (%zu > %zu), no Markdown copy for %s",
+               stored_bytes, cfg.max_html_size, url.c_str());
+    withhold(HtmlWithheldReason::kTooLarge);
+    return;
+  }
+
+  // An owned copy, proven untorn, and the borrow released before anything
+  // else runs against the bytes (the same discipline as the HTML pipeline).
+  const auto borrowed = stored->content();
+  std::string html(reinterpret_cast<const char*>(borrowed.data()),
+                   borrowed.size());
+  if (!BorrowCopyUntorn(*stored, cfg.read_lease_duration_ms > 0)) {
+    stats_.read_borrow_wrap_discards.fetch_add(1, std::memory_order_relaxed);
+    LogWarning("Stored HTML borrow wrapped during the copy, skipping %s",
+               url.c_str());
+    return;
+  }
+  stored.reset();
+  if (test_hook_module_html_after_copy_) test_hook_module_html_after_copy_();
+
+  if (IsGzipCompressed(html)) {
+    stats_.errors_origin_misconfiguration.fetch_add(1,
+                                                    std::memory_order_relaxed);
+    LogWarning("Stored HTML for %s is compressed; no Markdown copy",
+               url.c_str());
+    withhold(HtmlWithheldReason::kEncoded);
+    return;
+  }
+  const std::array<std::byte, 32> h =
+      cyclone::crypto::SHA256::hash(std::span<const std::byte>(
+          reinterpret_cast<const std::byte*>(html.data()), html.size()));
+  if (h != stamp) {
+    LogWarning(
+        "Stored HTML for %s does not match its content hash; no Markdown copy",
+        url.c_str());
+    withhold(HtmlWithheldReason::kHashMismatch);
+    return;
+  }
+
+  // What is stored beside the page now.  Read from disk: a removal by the
+  // module, in another process, leaves this process's RAM copies behind.
+  cache_->EvictAlternateFromRamCache(url, host, scheme, kContentHashId, site);
+  cache_->EvictAlternateFromRamCache(url, host, scheme, kMarkdownId, site);
+  bool content_changed = true;
+  if (auto recorded =
+          cache_->ReadAlternate(url, host, scheme, kContentHashId, site);
+      recorded.has_value()) {
+    const auto c = recorded->content();
+    content_changed =
+        c.size() != h.size() || std::memcmp(c.data(), h.data(), h.size()) != 0;
+  }
+  bool copy_present = false;
+  bool copy_bound = false;
+  std::array<std::byte, 32> bound_copy_hash{};
+  if (auto copy = cache_->ReadAlternate(url, host, scheme, kMarkdownId, site);
+      copy.has_value()) {
+    copy_present = true;
+    copy_bound = copy->metadata.origin_html_hash == h;
+    if (copy_bound) bound_copy_hash = copy->metadata.render_source_hash;
+  }
+
+  if (content_changed) {
+    // A purge from anywhere else since dispatch: this pass is fenced, and
+    // its own purge below must not re-capture the fence past it.
+    if (purged()) {
+      LogInfo("Module HTML for %s not processed: purged meanwhile",
+              url.c_str());
+      return;
+    }
+    // New content, a first pass, or a removal in between.  Drop the copies
+    // derived from earlier content; the stored page and its header block are
+    // the module's and stay.  Never the whole key.  A copy already bound to
+    // exactly these bytes is kept: only the record went missing.
+    if (!copy_bound) {
+      if (copy_present) {
+        stats_.agent_markdown_purged_on_change.fetch_add(
+            1, std::memory_order_relaxed);
+      }
+      PurgeDerivedCopiesAndBumpGeneration(url, host, scheme, site);
+      gen = CapturePurgeGen(url, host, scheme, site);
+      marker_present = false;  // the purge removed it with the other copies
+    }
+    auto wh = cache_->WriteSentinel(url, host, scheme, SentinelId::kContentHash,
+                                    h.size(), site);
+    const bool recorded =
+        wh.has_value() &&
+        wh->write_sync(std::as_bytes(std::span(h.data(), h.size())))
+            .has_value() &&
+        wh->close_sync().has_value();
+    cache_->EvictAlternateFromRamCache(url, host, scheme, kContentHashId, site);
+    if (!recorded) {
+      // Without the record the next frame cannot tell this content from new
+      // content.  Leave the copy for that frame rather than build it now.
+      stats_.errors.fetch_add(1, std::memory_order_relaxed);
+      LogWarning("Content hash write failed for %s; no Markdown copy yet",
+                 url.c_str());
+      return;
+    }
+  }
+
+  // Demand: an agent asked for the copy and none is bound to this content,
+  // or a copy that was in use belongs to earlier content.
+  const bool demanded = notification.agent_request && !copy_bound;
+  const bool stale_copy = copy_present && !copy_bound;
+  if (!demanded && !stale_copy) {
+    // A bound copy an agent asked for: its compressed copies may be missing
+    // (derived before they existed, or evicted on their own).
+    if (notification.agent_request && copy_bound &&
+        !AllZeroHash(bound_copy_hash) &&
+        MarkdownCodedCopiesWanted(url, host, scheme, site, h, bound_copy_hash,
+                                  cfg)) {
+      DemandMarkdownCompress(url, host, scheme, site);
+    }
+    LogInfo("Module HTML for %s recorded; no Markdown copy requested",
+            url.c_str());
+    return;
+  }
+
+  // Extraction from the stored bytes alone: no request leaves this process.
+  std::string markdown;
+  try {
+    markdown =
+        net_instaweb::ExtractAgentMarkdown(html, ModulePageUrl(notification));
+  } catch (const std::bad_alloc&) {
+    // Memory pressure says nothing about the page: no marker, a later
+    // request tries again.
+    stats_.errors.fetch_add(1, std::memory_order_relaxed);
+    LogWarning("Markdown extraction for %s ran out of memory", url.c_str());
+    return;
+  } catch (const std::exception& e) {
+    LogWarning("Markdown extraction failed for %s: %s", url.c_str(), e.what());
+    withhold(HtmlWithheldReason::kExtractFailed);
+    return;
+  }
+  if (MarkdownBelowFidelityFloor(markdown)) {
+    stats_.agent_markdown_below_floor.fetch_add(1, std::memory_order_relaxed);
+    withhold(HtmlWithheldReason::kBelowFloor);
+    return;
+  }
+
+  if (purged()) {
+    stats_.alternate_writes_fenced.fetch_add(1, std::memory_order_relaxed);
+    LogInfo("Markdown copy of %s not written: purged meanwhile", url.c_str());
+    return;
+  }
+  if (!still_bound()) {
+    LogInfo("Markdown copy of %s not written: the page was stored again",
+            url.c_str());
+    return;
+  }
+  AlternateMetadata copy_meta;
+  copy_meta.full_mask = static_cast<uint32_t>(SentinelId::kAgentMarkdown);
+  copy_meta.content_type = ContentType::kOther;
+  copy_meta.origin_content_type = "text/markdown";
+  copy_meta.flags |= AlternateMetadata::kFlagWorkerProcessed;
+  copy_meta.origin_html_hash = h;
+  copy_meta.render_source_hash = cyclone::crypto::SHA256::hash(
+      std::as_bytes(std::span(markdown.data(), markdown.size())));
+  auto wh = cache_->WriteAgentAlternate(url, host, scheme, markdown.size(),
+                                        copy_meta, site);
+  const bool written =
+      wh.has_value() &&
+      wh->write_sync(std::as_bytes(std::span(markdown.data(), markdown.size())))
+          .has_value() &&
+      wh->close_sync().has_value();
+  cache_->EvictAlternateFromRamCache(url, host, scheme, kMarkdownId, site);
+  // The compressed copies of the previous plain copy are unbound now (their
+  // plain hash differs); this process must not keep answering from them.
+  for (MarkdownCoding coding :
+       {MarkdownCoding::kBrotli, MarkdownCoding::kGzip}) {
+    cache_->EvictAlternateFromRamCache(url, host, scheme,
+                                       MarkdownCopyId(coding), site);
+  }
+  if (!written) {
+    stats_.alternate_write_failures.fetch_add(1, std::memory_order_relaxed);
+    LogWarning("Markdown copy write failed for %s", url.c_str());
+    return;
+  }
+  if (purged()) {
+    // A purge landed between the check and the commit: take the copy back,
+    // and any compressed copy beside it.
+    if (!cache_->RemoveAlternate(url, host, scheme, kMarkdownId, site)
+             .has_value()) {
+      LogWarning("Markdown copy of %s written across a purge was not removed",
+                 url.c_str());
+    }
+    RemoveMarkdownCodedCopies(url, host, scheme, site);
+    stats_.alternate_writes_fenced.fetch_add(1, std::memory_order_relaxed);
+    return;
+  }
+  if (marker_present) {
+    // A marker this pass did not obey (an older deriver, or a size cap since
+    // raised) must not keep the serve side withholding the copy just built.
+    if (!cache_->RemoveAlternate(url, host, scheme, kWithheldId, site)
+             .has_value()) {
+      // The copy stays unserved until the next store clears the marker.
+      LogWarning(
+          "Withheld marker for %s was not removed after its copy was "
+          "written",
+          url.c_str());
+    }
+  }
+  stats_.module_markdown_derived.fetch_add(1, std::memory_order_relaxed);
+  LogInfo("Wrote %zu bytes of Markdown for %s from the stored page",
+          markdown.size(), url.c_str());
+
+  // Then the compressed copies, once, from the same bytes.
+  const std::array<std::byte, 32> plain_hash = copy_meta.render_source_hash;
+  const auto coded_still_bound = [this, &url, &host, &scheme, &site, &h,
+                                  &plain_hash, &still_bound] {
+    return still_bound() &&
+           PlainMarkdownCopyStillBound(cache_.get(), url, host, scheme, site, h,
+                                       plain_hash);
+  };
+  WriteMarkdownCodedCopies(url, host, scheme, site, h, markdown, plain_hash,
+                           cfg, purged, coded_still_bound,
+                           /*only_missing=*/false);
+}
+
+namespace {
+
+// What is stored under one coded id for a plain copy.
+enum class CodedCopyState : uint8_t { kMissing, kBound, kNotSmaller };
+
+CodedCopyState ReadCodedCopyState(PageSpeedCache* cache, std::string_view url,
+                                  std::string_view host,
+                                  std::string_view scheme,
+                                  std::string_view site, MarkdownCoding coding,
+                                  const std::array<std::byte, 32>& stamp,
+                                  const std::array<std::byte, 32>& plain_hash) {
+  const AlternateId id = MarkdownCopyId(coding);
+  cache->EvictAlternateFromRamCache(url, host, scheme, id, site);
+  auto r = cache->ReadAlternate(url, host, scheme, id, site);
+  if (!r.has_value() || !r->has_metadata_prefix()) {
+    return CodedCopyState::kMissing;
+  }
+  const AlternateMetadata& m = r->metadata;
+  if ((m.full_mask & 0xFF) != id || m.origin_content_type != "text/markdown" ||
+      m.origin_html_hash != stamp || m.render_source_hash != plain_hash) {
+    return CodedCopyState::kMissing;
+  }
+  return r->content_length() == 0 ? CodedCopyState::kNotSmaller
+                                  : CodedCopyState::kBound;
+}
+
+int LevelFor(const WorkerConfig& cfg, MarkdownCoding coding) {
+  return coding == MarkdownCoding::kGzip ? cfg.gzip_level : cfg.brotli_level;
+}
+
+constexpr MarkdownCoding kStoredCodings[] = {MarkdownCoding::kBrotli,
+                                             MarkdownCoding::kGzip};
+
+}  // namespace
+
+bool Worker::PlainMarkdownCopyStillBound(
+    PageSpeedCache* cache, const std::string& url, const std::string& host,
+    const std::string& scheme, const std::string& site,
+    const std::array<std::byte, 32>& stamp,
+    const std::array<std::byte, 32>& plain_hash) {
+  const auto id = static_cast<AlternateId>(SentinelId::kAgentMarkdown);
+  cache->EvictAlternateFromRamCache(url, host, scheme, id, site);
+  auto r = cache->ReadAlternate(url, host, scheme, id, site);
+  return r.has_value() && r->metadata.origin_html_hash == stamp &&
+         r->metadata.render_source_hash == plain_hash;
+}
+
+bool Worker::MarkdownCodedCopiesWanted(
+    const std::string& url, const std::string& host, const std::string& scheme,
+    const std::string& site, const std::array<std::byte, 32>& stamp,
+    const std::array<std::byte, 32>& plain_hash, const WorkerConfig& cfg) {
+  if (!cache_) return false;
+  for (MarkdownCoding coding : kStoredCodings) {
+    // A disabled coding is never asked for.
+    if (LevelFor(cfg, coding) <= 0) continue;
+    if (ReadCodedCopyState(cache_.get(), url, host, scheme, site, coding, stamp,
+                           plain_hash) == CodedCopyState::kMissing) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void Worker::RemoveMarkdownCodedCopies(const std::string& url,
+                                       const std::string& host,
+                                       const std::string& scheme,
+                                       const std::string& site) {
+  if (!cache_) return;
+  for (MarkdownCoding coding : kStoredCodings) {
+    const AlternateId id = MarkdownCopyId(coding);
+    auto removed = cache_->RemoveAlternate(url, host, scheme, id, site);
+    if (!removed.has_value() &&
+        removed.error() != cyclone::CacheError::NotFound &&
+        removed.error() != cyclone::CacheError::AlternateNotFound) {
+      LogWarning("Compressed Markdown copy 0x%02X of %s was not removed",
+                 static_cast<unsigned>(id), url.c_str());
+    }
+    cache_->EvictAlternateFromRamCache(url, host, scheme, id, site);
+  }
+}
+
+void Worker::WriteMarkdownCodedCopies(
+    const std::string& url, const std::string& host, const std::string& scheme,
+    const std::string& site, const std::array<std::byte, 32>& stamp,
+    std::string_view markdown, const std::array<std::byte, 32>& plain_hash,
+    const WorkerConfig& cfg, const std::function<bool()>& purged,
+    const std::function<bool()>& still_bound, bool only_missing) {
+  if (!cache_ || markdown.empty()) return;
+  for (MarkdownCoding coding : kStoredCodings) {
+    const int level = LevelFor(cfg, coding);
+    if (level <= 0) continue;  // a level of 0 disables the coding
+    if (only_missing &&
+        ReadCodedCopyState(cache_.get(), url, host, scheme, site, coding, stamp,
+                           plain_hash) != CodedCopyState::kMissing) {
+      continue;
+    }
+    std::string coded = coding == MarkdownCoding::kGzip
+                            ? GzipCompress(markdown, level)
+                            : BrotliCompress(markdown, level);
+    if (test_hook_markdown_coded_bytes_) {
+      test_hook_markdown_coded_bytes_(MarkdownCopyId(coding), &coded);
+    }
+    if (coded.empty()) {
+      // The slot stays missing, so the next demand asks again; a compressor
+      // that fails for these bytes every time costs one task per demand.
+      stats_.errors.fetch_add(1, std::memory_order_relaxed);
+      LogWarning("Compressing the Markdown copy of %s failed", url.c_str());
+      continue;
+    }
+    // A copy no smaller than the plain one is not worth sending: record that
+    // instead, so nothing asks for it again for these bytes.
+    const bool not_smaller = coded.size() >= markdown.size();
+    if (purged()) {
+      stats_.alternate_writes_fenced.fetch_add(1, std::memory_order_relaxed);
+      return;
+    }
+    if (!still_bound()) {
+      LogInfo("Compressed Markdown copies of %s not written: the copy changed",
+              url.c_str());
+      return;
+    }
+    const AlternateId id = MarkdownCopyId(coding);
+    if (test_hook_markdown_coded_before_write_) {
+      test_hook_markdown_coded_before_write_(id);
+    }
+    AlternateMetadata meta;
+    meta.full_mask = id;
+    meta.content_type = ContentType::kOther;
+    meta.origin_content_type = "text/markdown";
+    meta.flags |= AlternateMetadata::kFlagWorkerProcessed;
+    meta.origin_html_hash = stamp;
+    meta.render_source_hash = plain_hash;
+    const std::string_view bytes =
+        not_smaller ? std::string_view() : std::string_view(coded);
+    auto wh = cache_->WriteAgentCodedAlternate(url, host, scheme,
+                                               static_cast<uint8_t>(coding),
+                                               bytes.size(), meta, site);
+    const bool written =
+        wh.has_value() &&
+        (bytes.empty() ||
+         wh->write_sync(std::as_bytes(std::span(bytes.data(), bytes.size())))
+             .has_value()) &&
+        wh->close_sync().has_value();
+    cache_->EvictAlternateFromRamCache(url, host, scheme, id, site);
+    if (!written) {
+      stats_.alternate_write_failures.fetch_add(1, std::memory_order_relaxed);
+      LogWarning("Compressed Markdown copy 0x%02X write failed for %s",
+                 static_cast<unsigned>(id), url.c_str());
+      continue;
+    }
+    if (purged()) {
+      // A purge landed between the check and the commit: take it back.
+      if (!cache_->RemoveAlternate(url, host, scheme, id, site).has_value()) {
+        LogWarning(
+            "Compressed Markdown copy of %s written across a purge was not "
+            "removed",
+            url.c_str());
+      }
+      cache_->EvictAlternateFromRamCache(url, host, scheme, id, site);
+      stats_.alternate_writes_fenced.fetch_add(1, std::memory_order_relaxed);
+      return;
+    }
+    if (not_smaller) {
+      stats_.agent_markdown_encoded_not_smaller.fetch_add(
+          1, std::memory_order_relaxed);
+    } else if (coding == MarkdownCoding::kGzip) {
+      stats_.agent_markdown_encoded_written_gzip.fetch_add(
+          1, std::memory_order_relaxed);
+    } else {
+      stats_.agent_markdown_encoded_written_br.fetch_add(
+          1, std::memory_order_relaxed);
+    }
+  }
+}
+
+void Worker::HandleMarkdownCompressNotification(
+    const CacheNotification& notification, const WorkerConfig& cfg) {
+  const std::string& url = notification.url;
+  const std::string& host = notification.hostname;
+  const std::string& scheme = notification.scheme;
+  const std::string& site = notification.site;
+  if (!ModuleHtmlFrameAccepted(notification, cfg) || !cache_) {
+    stats_.notifications_rejected_module_render.fetch_add(
+        1, std::memory_order_relaxed);
+    return;
+  }
+  // Only for a plain copy bound to the stored page, and only for a coding
+  // that is enabled and has neither a bound copy nor a "not smaller" record.
+  constexpr auto kOriginalId =
+      static_cast<AlternateId>(SentinelId::kOriginalContent);
+  cache_->EvictAlternateFromRamCache(url, host, scheme, kOriginalId, site);
+  auto page = cache_->ReadOriginalAlternate(url, host, scheme, site);
+  if (!page.has_value() ||
+      ModuleStoredEntryRefusal(page->metadata) != nullptr) {
+    LogInfo("Compress demand for %s ignored: no stored page", url.c_str());
+    return;
+  }
+  const std::array<std::byte, 32> stamp = page->metadata.origin_html_hash;
+  page = std::unexpected(cyclone::CacheError::NotFound);  // release
+  constexpr auto kMarkdownId =
+      static_cast<AlternateId>(SentinelId::kAgentMarkdown);
+  cache_->EvictAlternateFromRamCache(url, host, scheme, kMarkdownId, site);
+  auto plain = cache_->ReadAlternate(url, host, scheme, kMarkdownId, site);
+  if (!plain.has_value() || plain->metadata.origin_html_hash != stamp ||
+      AllZeroHash(plain->metadata.render_source_hash)) {
+    LogInfo("Compress demand for %s ignored: no bound Markdown copy",
+            url.c_str());
+    return;
+  }
+  const std::array<std::byte, 32> plain_hash =
+      plain->metadata.render_source_hash;
+  plain = std::unexpected(cyclone::CacheError::NotFound);  // release
+  if (!MarkdownCodedCopiesWanted(url, host, scheme, site, stamp, plain_hash,
+                                 cfg)) {
+    LogInfo("Compress demand for %s: nothing to write", url.c_str());
+    return;
+  }
+  DemandMarkdownCompress(url, host, scheme, site);
+}
+
+Worker::MarkdownCompressDemand Worker::DemandMarkdownCompress(
+    const std::string& url, const std::string& host, const std::string& scheme,
+    const std::string& site) {
+  std::string key = ComposeInternalKey(url, host, scheme, site);
+  std::lock_guard<std::mutex> lock(compress_mutex_);
+  if (compress_stop_) return MarkdownCompressDemand::kStopped;
+  if (compress_keys_.contains(key)) {
+    stats_.agent_markdown_compress_tasks_deduplicated.fetch_add(
+        1, std::memory_order_relaxed);
+    return MarkdownCompressDemand::kDeduplicated;
+  }
+  if (compress_queue_.size() >= markdown_compress_queue_limit_) {
+    stats_.agent_markdown_compress_tasks_dropped.fetch_add(
+        1, std::memory_order_relaxed);
+    return MarkdownCompressDemand::kDropped;
+  }
+  // The thread first: if it cannot start, nothing is recorded for the key,
+  // so a later demand is not counted as a duplicate of a task that never
+  // runs.
+  if (!compress_thread_.joinable()) {
+    try {
+      compress_thread_ = std::thread([this] { MarkdownCompressLoop(); });
+    } catch (const std::system_error& e) {
+      stats_.errors.fetch_add(1, std::memory_order_relaxed);
+      LogWarning("Compress thread did not start: %s", e.what());
+      return MarkdownCompressDemand::kDropped;
+    }
+  }
+  compress_keys_.insert(key);
+  compress_queue_.push_back(
+      MarkdownCompressTask{url, host, scheme, site, std::move(key)});
+  stats_.agent_markdown_compress_tasks_queued.fetch_add(
+      1, std::memory_order_relaxed);
+  compress_cv_.notify_all();
+  return MarkdownCompressDemand::kQueued;
+}
+
+void Worker::MarkdownCompressLoop() {
+  std::unique_lock<std::mutex> lock(compress_mutex_);
+  while (true) {
+    compress_cv_.wait(
+        lock, [this] { return compress_stop_ || !compress_queue_.empty(); });
+    if (compress_stop_) break;
+    MarkdownCompressTask task = std::move(compress_queue_.front());
+    compress_queue_.pop_front();
+    compress_running_ = true;
+    lock.unlock();
+    try {
+      RunMarkdownCompressTask(task);
+    } catch (const std::exception& e) {
+      stats_.errors.fetch_add(1, std::memory_order_relaxed);
+      LogWarning("Compress task for %s failed: %s", task.url.c_str(), e.what());
+    } catch (...) {
+      stats_.errors.fetch_add(1, std::memory_order_relaxed);
+      LogWarning("Compress task for %s failed", task.url.c_str());
+    }
+    lock.lock();
+    compress_running_ = false;
+    compress_keys_.erase(task.key);
+    stats_.agent_markdown_compress_tasks_done.fetch_add(
+        1, std::memory_order_relaxed);
+    compress_cv_.notify_all();
+  }
+  compress_queue_.clear();
+  compress_keys_.clear();
+  compress_cv_.notify_all();
+}
+
+bool Worker::WaitForMarkdownCompressIdle(std::chrono::milliseconds timeout) {
+  std::unique_lock<std::mutex> lock(compress_mutex_);
+  return compress_cv_.wait_for(lock, timeout, [this] {
+    return compress_queue_.empty() && !compress_running_;
+  });
+}
+
+void Worker::StopMarkdownCompress() {
+  {
+    std::lock_guard<std::mutex> lock(compress_mutex_);
+    compress_stop_ = true;
+  }
+  compress_cv_.notify_all();
+  if (compress_thread_.joinable()) compress_thread_.join();
+}
+
+void Worker::RunMarkdownCompressTask(const MarkdownCompressTask& task) {
+  if (test_hook_markdown_compress_start_) test_hook_markdown_compress_start_();
+  if (!cache_) return;
+  const auto cfg = live_config_.load();
+  const std::string& url = task.url;
+  const std::string& host = task.host;
+  const std::string& scheme = task.scheme;
+  const std::string& site = task.site;
+  constexpr auto kOriginalId =
+      static_cast<AlternateId>(SentinelId::kOriginalContent);
+  constexpr auto kMarkdownId =
+      static_cast<AlternateId>(SentinelId::kAgentMarkdown);
+  constexpr auto kWithheldId =
+      static_cast<AlternateId>(SentinelId::kAgentMarkdownWithheld);
+
+  // The fence for every write below: a purge after this point wins.
+  const PurgeDispatchGen gen = CapturePurgeGen(url, host, scheme, site);
+  const std::function<bool()> purged = [this, &url, &host, &scheme, &site,
+                                        &gen] {
+    return WasPurgedSinceDispatch(url, host, gen, scheme, site);
+  };
+
+  cache_->EvictAlternateFromRamCache(url, host, scheme, kOriginalId, site);
+  auto page = cache_->ReadOriginalAlternate(url, host, scheme, site);
+  if (!page.has_value() ||
+      ModuleStoredEntryRefusal(page->metadata) != nullptr) {
+    LogInfo("Compress task for %s: no stored page", url.c_str());
+    return;
+  }
+  const std::array<std::byte, 32> stamp = page->metadata.origin_html_hash;
+  page = std::unexpected(cyclone::CacheError::NotFound);  // release
+
+  cache_->EvictAlternateFromRamCache(url, host, scheme, kWithheldId, site);
+  if (auto marker = cache_->ReadAlternate(url, host, scheme, kWithheldId, site);
+      marker.has_value()) {
+    const auto payload = marker->content();
+    if (HtmlWithheldMarkerBlocksDerivation(
+            std::span<const uint8_t>(
+                reinterpret_cast<const uint8_t*>(payload.data()),
+                payload.size()),
+            AsBytes(stamp), cfg->max_html_size)) {
+      LogInfo("Compress task for %s: the copy is withheld", url.c_str());
+      return;
+    }
+  }
+
+  cache_->EvictAlternateFromRamCache(url, host, scheme, kMarkdownId, site);
+  auto plain = cache_->ReadAlternate(url, host, scheme, kMarkdownId, site);
+  if (!plain.has_value() || plain->metadata.origin_html_hash != stamp ||
+      AllZeroHash(plain->metadata.render_source_hash)) {
+    LogInfo("Compress task for %s: the Markdown copy is no longer bound",
+            url.c_str());
+    return;
+  }
+  const std::array<std::byte, 32> plain_hash =
+      plain->metadata.render_source_hash;
+  const auto borrowed = plain->content();
+  const std::string markdown(reinterpret_cast<const char*>(borrowed.data()),
+                             borrowed.size());
+  if (!BorrowCopyUntorn(*plain, cfg->read_lease_duration_ms > 0)) {
+    stats_.read_borrow_wrap_discards.fetch_add(1, std::memory_order_relaxed);
+    return;
+  }
+  plain = std::unexpected(cyclone::CacheError::NotFound);  // release
+  if (cyclone::crypto::SHA256::hash(std::as_bytes(
+          std::span(markdown.data(), markdown.size()))) != plain_hash) {
+    LogWarning("Markdown copy of %s does not match its content hash",
+               url.c_str());
+    return;
+  }
+  const std::function<bool()> still_bound = [this, &url, &host, &scheme, &site,
+                                             &stamp, &plain_hash, &cfg] {
+    constexpr auto kPage =
+        static_cast<AlternateId>(SentinelId::kOriginalContent);
+    cache_->EvictAlternateFromRamCache(url, host, scheme, kPage, site);
+    auto now = cache_->ReadOriginalAlternate(url, host, scheme, site);
+    if (!now.has_value() ||
+        ModuleStoredEntryRefusal(now->metadata) != nullptr ||
+        now->metadata.origin_html_hash != stamp ||
+        !PlainMarkdownCopyStillBound(cache_.get(), url, host, scheme, site,
+                                     stamp, plain_hash)) {
+      return false;
+    }
+    // A withhold that landed since the task started keeps the page free of
+    // coded copies.
+    constexpr auto kMarker =
+        static_cast<AlternateId>(SentinelId::kAgentMarkdownWithheld);
+    cache_->EvictAlternateFromRamCache(url, host, scheme, kMarker, site);
+    auto marker = cache_->ReadAlternate(url, host, scheme, kMarker, site);
+    if (!marker.has_value()) return true;
+    const auto payload = marker->content();
+    return !HtmlWithheldMarkerBlocksDerivation(
+        std::span<const uint8_t>(
+            reinterpret_cast<const uint8_t*>(payload.data()), payload.size()),
+        AsBytes(stamp), cfg->max_html_size);
+  };
+  WriteMarkdownCodedCopies(url, host, scheme, site, stamp, markdown, plain_hash,
+                           *cfg, purged, still_bound,
+                           /*only_missing=*/true);
+}
+
 void Worker::HandleNotification(const CacheNotification& notification,
                                 const PurgeDispatchGen& purge_gen) {
   // Snapshot live config for this notification (RCU read).
@@ -4984,6 +6040,21 @@ void Worker::HandleNotification(const CacheNotification& notification,
       stats_.errors.fetch_add(1, std::memory_order_relaxed);
       return;
     }
+  }
+
+  // A stored HTML page from the module has a handler of its own, ahead of
+  // the dedup, the cooldown and the front end's repeat-pass skip below: none
+  // of them may swallow the agent request that follows a store frame, and
+  // nothing of the HTML pipeline after them (the scan, the stylesheet reads,
+  // browser analysis, an HTML variant) applies to it.
+  if (notification.from_module && notification.markdown_compress) {
+    HandleMarkdownCompressNotification(notification, *cfg);
+    return;
+  }
+  if (notification.from_module &&
+      notification.content_type == ContentType::kHtml) {
+    HandleModuleHtmlNotification(notification, purge_gen, *cfg);
+    return;
   }
 
   // Warmup sentinel: nginx sends mask=0xFFFFFFFE when a URL crosses
@@ -5371,8 +6442,8 @@ void Worker::HandleNotification(const CacheNotification& notification,
         text_cooldown_expiry_.erase(ck);
       };
 
-      if (cfg->disable_html) {
-        LogInfo("HTML processing disabled, skipping %s",
+      if (cfg->html_mode == HtmlMode::kOff) {
+        LogInfo("HTML processing disabled (html_mode off), skipping %s",
                 notification.url.c_str());
         clear_tentative_cooldown();
         return;
@@ -5532,6 +6603,9 @@ void Worker::HandleNotification(const CacheNotification& notification,
       };
 
       std::optional<std::array<std::byte, 32>> agent_origin_html_hash;
+      // Whether this pass found the content-hash record missing or different
+      // (an origin change, a first pass, or a purge in between).
+      bool agent_content_changed = true;
       if (cfg->browser_analysis.agent_optimize) {
         // Issue B: the read slot (0x08) FLIPS between the raw origin body
         // (written by nginx) and the worker's OWN optimized output (written
@@ -5591,6 +6665,7 @@ void Worker::HandleNotification(const CacheNotification& notification,
             content_changed = false;
           }
         }
+        agent_content_changed = content_changed;
         // Only purge on a GENUINE origin change, which can only be observed
         // when the read slot is raw (worker-processed reads never carry a new
         // origin).  Gating on !worker_processed_identity is the belt-and-braces
@@ -5654,6 +6729,26 @@ void Worker::HandleNotification(const CacheNotification& notification,
         }
       }
 
+      // A markdown-* mode writes no HTML variant, so the processed-variant
+      // dedup above never marks the page and every agent request that misses
+      // the Markdown copy would repeat the scan, the stylesheet reads and the
+      // analysis lookup below.  Skip a page this worker already passed with
+      // the same origin hash recently.  The skip needs the content-hash
+      // record to be present and equal to this read's hash, so an origin
+      // change, a purge or a refresh (all of which leave the record missing
+      // or different) is always processed.
+      if (!HtmlModeWritesHtmlVariant(cfg->html_mode) &&
+          agent_origin_html_hash.has_value() && !agent_content_changed &&
+          MarkdownModePassIsCurrent(notification, *agent_origin_html_hash)) {
+        LogInfo("html_mode %s: %s unchanged since its last pass, skipping",
+                std::string(HtmlModeName(cfg->html_mode)).c_str(),
+                notification.url.c_str());
+        stats_.notifications_skipped_dedup.fetch_add(1,
+                                                     std::memory_order_relaxed);
+        clear_tentative_cooldown();
+        return;
+      }
+
       // Scan HTML to collect elements, stylesheet links, inline CSS.
       HtmlScanner scanner;
       HtmlScanResult scan_result = scanner.Scan(notification.url, html_content);
@@ -5661,6 +6756,9 @@ void Worker::HandleNotification(const CacheNotification& notification,
       if (!scan_result.success) {
         LogWarning("HTML scanning failed for %s: %s", notification.url.c_str(),
                    scan_result.error_message.c_str());
+        // The page is not optimized, but what the scan collected before it
+        // stopped (its work budget, or a cap) is still pinned.
+        RegisterIntegrityPinnedUrls(scan_result, notification);
         clear_tentative_cooldown();
         return;
       }
@@ -5717,6 +6815,10 @@ void Worker::HandleNotification(const CacheNotification& notification,
         } else if (may_analyse && cfg->browser_analysis.agent_optimize &&
                    notification.agent_request &&
                    agent_origin_html_hash.has_value() &&
+                   !browser_manager_->AgentCopyBelowFloor(
+                       notification.url, notification.hostname,
+                       notification.scheme, notification.site,
+                       *agent_origin_html_hash) &&
                    AgentMarkdownNeedsBuild(
                        notification.url, notification.hostname,
                        notification.scheme, notification.site,
@@ -5734,6 +6836,24 @@ void Worker::HandleNotification(const CacheNotification& notification,
               /*original_html=*/html_content, agent_origin_html_hash,
               /*force_agent_render=*/true);
         }
+      }
+
+      // A markdown-* mode writes no optimized HTML variant, for any sender:
+      // what runs above (the content hash the Markdown copy binds to, and the
+      // analysis that renders it) is all this notification is for.  The raw
+      // entry still gets its source-binding stamp (identical bytes, no
+      // worker-processed flag), as an unchanged page does in full, so a
+      // validator-less origin keeps its derived ETag.
+      if (!HtmlModeWritesHtmlVariant(cfg->html_mode)) {
+        stamp_unchanged_html();
+        if (agent_origin_html_hash.has_value()) {
+          RecordMarkdownModePass(notification, *agent_origin_html_hash);
+        }
+        LogInfo("html_mode %s: no HTML variant for %s",
+                std::string(HtmlModeName(cfg->html_mode)).c_str(),
+                notification.url.c_str());
+        clear_tentative_cooldown();
+        return;
       }
 
       std::string& combined_css = combined.css;
@@ -6195,17 +7315,21 @@ void Worker::HandleNotification(const CacheNotification& notification,
         // Resolved as the combined-stylesheet gather resolves them (against
         // the document base), so the hint names the sheet the
         // browser fetches.
-        const DocumentBase hints_base =
-            DocumentBaseOf(notification.url, scan_result, notification.hostname,
-                           notification.scheme);
+        // Where the document base is not known, a reference that depends
+        // on it gets no hint: the browser may fetch another resource.
+        const std::vector<DocumentBase> hint_bases =
+            PossibleDocumentBases(notification.url, scan_result,
+                                  notification.hostname, notification.scheme);
         for (const auto& stylesheet : scan_result.stylesheets) {
-          if (stylesheet.href.empty()) continue;
+          if (stylesheet.href.empty() || stylesheet.href_unknown) continue;
           // A print sheet is never render-blocking for screen — hinting it
           // would only burn bandwidth priority.
           if (StylesheetMediaIsPrint(stylesheet.media)) continue;
+          const std::optional<std::string> hint_url =
+              ResolveUnderEveryBase(hint_bases, stylesheet.href);
+          if (!hint_url.has_value()) continue;
           if (!hints.empty()) hints += '\n';
-          hints += sanitize_hint_url(
-              ResolveAgainstBase(hints_base, stylesheet.href));
+          hints += sanitize_hint_url(*hint_url);
           ++hint_count;
         }
         // Add LCP image preload hint if detected.  An <img> inside <picture>
@@ -6215,8 +7339,9 @@ void Worker::HandleNotification(const CacheNotification& notification,
             !scan_result.lcp_candidate.in_picture) {
           // Validate URL scheme (same as InjectLcpPreload).
           std::string_view src = scan_result.lcp_candidate.src;
-          if (src.starts_with("https://") || src.starts_with("http://") ||
-              src.starts_with("//") || src.starts_with("/")) {
+          if ((src.starts_with("https://") || src.starts_with("http://") ||
+               src.starts_with("//") || src.starts_with("/")) &&
+              ResolveUnderEveryBase(hint_bases, src).has_value()) {
             if (!hints.empty()) hints += '\n';
             hints += "image:";
             hints += sanitize_hint_url(scan_result.lcp_candidate.src);
@@ -7703,6 +8828,15 @@ void Worker::HandleLlmsTxtBuild(const CacheNotification& notification,
   pagespeed::AgentFetcherDeps deps;
   deps.spawn = pagespeed::RealCurlSpawn();
   deps.resolve = pagespeed::RealHostResolver();
+  // The answers go into /llms.txt, served to other clients.
+  deps.shared_copy = true;
+  deps.private_address_origins =
+      pagespeed::ParseOperatorOrigins(
+          cfg->browser_analysis.agent_render_private_origins)
+          .value_or(std::vector<pagespeed::PinnedUpstream>{});
+  deps.on_private_address_refusal = [this](const std::string& m) {
+    LogWarning("%s", m.c_str());
+  };
 
   LlmsTxtFetchFn fetch = [policy, deps](const std::string& url) {
     pagespeed::AgentFetchOutcome o = pagespeed::FetchSubresource(
@@ -7732,7 +8866,10 @@ void Worker::HandleLlmsTxtBuild(const CacheNotification& notification,
     if (path.empty()) path = "/";
     // Another page's markdown goes into /llms.txt only when the server serves
     // that page to any client.
-    if (!SubresourceAdmitted(notification, path, host)) return std::nullopt;
+    if (!SubresourceAdmitted(notification, path, host, /*may_fetch=*/true,
+                             /*entry=*/nullptr, /*shared_copy=*/true)) {
+      return std::nullopt;
+    }
     auto md = cache_->ReadAlternate(
         path, host, scheme,
         static_cast<AlternateId>(SentinelId::kAgentMarkdown), site);
@@ -8318,6 +9455,9 @@ void Worker::HandleOriginRefreshed(const CacheNotification& notification) {
     }
     if (keep_markdown) {
       preserve.push_back(static_cast<AlternateId>(SentinelId::kAgentMarkdown));
+      // Its compressed copies are bound to the same bytes and stay with it.
+      preserve.push_back(MarkdownCopyId(MarkdownCoding::kBrotli));
+      preserve.push_back(MarkdownCopyId(MarkdownCoding::kGzip));
     }
     // The URL's headers sidecar (0x6C) lives and dies with the identity: the
     // refreshing record wrote the sidecar and the flagged identity just before

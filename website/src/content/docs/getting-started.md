@@ -5,7 +5,7 @@ seoTitle: 'Install mod_pagespeed: nginx, Apache, Docker, IIS'
 description: 'Pick an integration and get mod_pagespeed serving optimized pages: Apache or nginx module, Docker, IIS or ASP.NET Core, then run the same check.'
 order: 1
 group: 'Start here'
-lastUpdated: 2026-11-11
+lastUpdated: 2026-11-29
 faq:
   - q: 'Which mod_pagespeed integration should I pick?'
     a: 'The native module when you run Apache or nginx on Debian, Ubuntu or Enterprise Linux; the Docker reverse proxy when you are container-native or your origin is something else; the IIS module on Windows Server; the NuGet middleware inside an ASP.NET Core app. All four run the same optimization pipeline.'
@@ -20,7 +20,7 @@ faq:
 ---
 
 mod_pagespeed is one product in two parts: a module that runs inside your
-web server and an optimizer worker that does the heavy work beside it. Pick the
+web server and an optimizer worker that runs its own optimization engine in a separate process beside it. Pick the
 integration that matches how you serve pages, run the few lines under it, then
 check the result with the same two requests. Every path below is free to
 install and run; the software is licensed under the Apache License 2.0.
@@ -74,7 +74,7 @@ sudo systemctl restart apache2                 # httpd on Enterprise Linux
 sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx
 ```
 
-Apache optimizes immediately: the package enables the module, its default
+Apache starts optimizing from the first requests: the package enables the module, its default
 `pagespeed.conf`, and the configuration that points it at the worker. On nginx,
 the package loads the module itself (through `/etc/nginx/modules-enabled/` on
 Debian and Ubuntu, `/usr/share/nginx/modules/` on Enterprise Linux), so do not

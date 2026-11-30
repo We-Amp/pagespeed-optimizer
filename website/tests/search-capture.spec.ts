@@ -17,7 +17,7 @@ const titles: Array<[string, string]> = [
   ['/analyze/', 'Free PageSpeed Insights test, with the fix attached'],
   [
     '/alternatives/google-pagespeed-module/',
-    'What is the Google PageSpeed module, and what replaced it',
+    'What is the Google PageSpeed module, and where does it run?',
   ],
   ['/core-web-vitals/cls/', 'How to fix Cumulative Layout Shift (CLS) in 2026'],
   ['/core-web-vitals/lcp/', 'How to fix Largest Contentful Paint (LCP) in 2026'],
@@ -27,7 +27,8 @@ const titles: Array<[string, string]> = [
     '/blog/economics-of-image-optimization/',
     'Image CDN cost comparison: Cloudflare, Cloudinary, imgix',
   ],
-  ['/blog/fix-lcp-wordpress-2026/', 'Improve LCP, FCP and TTFB on WordPress at the server (2026)'],
+  ['/blog/fix-lcp-wordpress-2026/', 'How to improve LCP, FCP and TTFB on WordPress'],
+  ['/blog/fix-inp-wordpress-2026/', 'Fix INP on WordPress: plugin discipline and script deferral'],
   [
     '/blog/ssimulacra2-image-quality-verification/',
     'SSIMULACRA2: how to verify image quality after compression',
@@ -57,7 +58,7 @@ test.describe('search capture: titles', () => {
   }) => {
     await page.goto('/alternatives/google-pagespeed-module/');
     await expect(page.locator('main h1').first()).toHaveText(
-      'What is the Google PageSpeed module, and what replaced it',
+      'What is the Google PageSpeed module?',
     );
     await expect(page.getByRole('heading', { name: 'Is it still available?' })).toBeVisible();
     const extension = page.getByRole('heading', {

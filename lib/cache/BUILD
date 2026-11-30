@@ -55,6 +55,13 @@ cc_library(
 )
 
 cc_library(
+    name = "site_purge_epoch",
+    srcs = ["site_purge_epoch.cc"],
+    hdrs = ["site_purge_epoch.h"],
+    visibility = ["//:internal"],
+)
+
+cc_library(
     name = "origin_cache_control",
     srcs = ["origin_cache_control.cc"],
     hdrs = ["origin_cache_control.h"],
@@ -71,9 +78,38 @@ cc_library(
     visibility = ["//:internal"],
     deps = [
         ":headers_sidecar",
+        ":markdown_coding",
         ":origin_cache_control",
         "//lib/classify:alternate_metadata",
     ],
+)
+
+cc_library(
+    name = "html_request_policy",
+    srcs = ["html_request_policy.cc"],
+    hdrs = ["html_request_policy.h"],
+    visibility = ["//:internal"],
+    # Cyclone is here only for its bundled SHA-256 (the policy stamp); nothing
+    # in this target touches the cache.
+    deps = [
+        ":headers_sidecar",
+        "@cyclone",
+    ],
+)
+
+cc_library(
+    name = "html_withheld_marker",
+    srcs = ["html_withheld_marker.cc"],
+    hdrs = ["html_withheld_marker.h"],
+    visibility = ["//:internal"],
+)
+
+cc_library(
+    name = "markdown_coding",
+    srcs = ["markdown_coding.cc"],
+    hdrs = ["markdown_coding.h"],
+    visibility = ["//:internal"],
+    deps = ["//lib/classify:alternate_id"],
 )
 
 cc_library(
@@ -93,6 +129,7 @@ cc_library(
     visibility = ["//:internal"],
     deps = [
         ":headers_sidecar",
+        ":site_purge_epoch",
         "//lib/base:atomic_file_writer",
         "//lib/base:message_handler",
         "//lib/base:posix_compat",
@@ -125,9 +162,11 @@ cc_binary(
         ":headers_sidecar",
         ":html_cache_decision",
         ":html_cache_policy",
+        ":html_request_policy",
         ":origin_cache_control",
         ":vary_storability",
         "//lib/classify:alternate_metadata",
+        "//lib/classify:capability_mask",
     ],
 )
 
@@ -144,8 +183,10 @@ cc_library(
         ":headers_sidecar",
         ":html_cache_decision",
         ":html_cache_policy",
+        ":html_request_policy",
         ":origin_cache_control",
         ":vary_storability",
         "//lib/classify:alternate_metadata",
+        "//lib/classify:capability_mask",
     ],
 )

@@ -749,6 +749,137 @@ TEST_F(WorkerTest, IntegrityPinnedJsNotOptimized) {
       << "Control JS without integrity must still be minified";
 }
 
+// An integrity reference is pinned under the key nginx stores the script
+// under: r->uri, the percent-decoded path. src="/m&uuml;.js" is requested as
+// /m%C3%BC.js and keyed /m\xC3\xBC.js; src="/a%20b.js" is keyed "/a b.js";
+// src="/x.js?v=1&lang=en" is keyed as written (sorted). None of them gets a
+// minified variant; a control script without integrity does.
+TEST_F(WorkerTest, IntegrityPinsMatchTheFrontEndKey) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string js =
+      "function  hello( name )  {\n"
+      "  var  greeting  =  'Hello, '  +  name;\n"
+      "  return  greeting;\n"
+      "}\n";
+  const std::vector<std::string> pinned_keys = {"/m\xC3\xBC.js", "/a b.js",
+                                                "/x.js?lang=en&v=1"};
+  for (const std::string& key : pinned_keys) {
+    CacheOriginal(worker.cache(), key, js);
+  }
+  CacheOriginal(worker.cache(), "/free.js", js);
+  const std::string html =
+      "<html><head>"
+      "<script src=\"/m&uuml;.js\" integrity=\"sha384-a\"></script>"
+      "<script src=\"/a%20b.js\" integrity=\"sha384-b\"></script>"
+      "<script src=\"/x.js?v=1&lang=en\" integrity=\"sha384-c\"></script>"
+      "<script src=\"/free.js\"></script>"
+      "</head><body><p>Hello</p></body></html>";
+  CacheOriginal(worker.cache(), "/page.html", html);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification html_notif;
+  html_notif.url = "http://example.com/page.html";
+  html_notif.scheme = "https";
+  html_notif.content_type = ContentType::kHtml;
+  html_notif.capability_mask = CapabilityMask().Encode();
+  SendNotification(html_notif);
+
+  // Pin registration drops each pinned key — the completion signal.
+  CapabilityMask mask;
+  for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    bool all_dropped = true;
+    for (const std::string& key : pinned_keys) {
+      if (!ReadVariant(worker.cache(), key, mask).empty()) all_dropped = false;
+    }
+    if (all_dropped) break;
+  }
+  for (const std::string& key : pinned_keys) {
+    EXPECT_TRUE(ReadVariant(worker.cache(), key, mask).empty())
+        << "pin should drop the key " << key;
+    // nginx re-caches the original on the next request.
+    CacheOriginal(worker.cache(), key, js);
+  }
+
+  // JS notifications as nginx sends them: the key form.
+  for (const std::string& key : {pinned_keys[0], pinned_keys[1], pinned_keys[2],
+                                 std::string("/free.js")}) {
+    CacheNotification notif;
+    notif.url = "http://example.com" + key;
+    notif.scheme = "https";
+    notif.content_type = ContentType::kJs;
+    notif.capability_mask = CapabilityMask().Encode();
+    SendNotification(notif);
+  }
+  for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    if (worker.stats().js_processed.load() >= 1 &&
+        worker.in_flight_work() == 0) {
+      break;
+    }
+  }
+  EXPECT_EQ(worker.stats().js_processed.load(), 1u);
+  for (const std::string& key : pinned_keys) {
+    EXPECT_EQ(js, ReadVariant(worker.cache(), key, mask)) << key;
+  }
+  const std::string free_variant =
+      ReadVariant(worker.cache(), "/free.js", mask);
+  ASSERT_FALSE(free_variant.empty());
+  EXPECT_LT(free_variant.size(), js.size());
+}
+
+TEST_F(WorkerTest, FailedHtmlScanStillPinsItsEarlyReferences) {
+  // The scan of this page fails (its tail of unclosed tags spends the
+  // integrity sweep's work budget), so the page is not optimized; the SRI
+  // reference the scan collected before that is still pinned.
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string js = "function  a( b )  {  return  b;  }\n";
+  CacheOriginal(worker.cache(), "/pinned.js", js);
+  std::string html =
+      "<html><head>"
+      "<script src=\"/pinned.js\" integrity=\"sha384-abc\"></script>"
+      "<noscript><!--</noscript>-->";
+  while (html.size() < 1024 * 1024) html += "<link ";
+  CacheOriginal(worker.cache(), "/page.html", html);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification html_notif;
+  html_notif.url = "http://example.com/page.html";
+  html_notif.scheme = "https";
+  html_notif.content_type = ContentType::kHtml;
+  html_notif.capability_mask = CapabilityMask().Encode();
+  SendNotification(html_notif);
+
+  // Pin registration drops the pinned URL's cache key.
+  CapabilityMask mask;
+  for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    if (ReadVariant(worker.cache(), "/pinned.js", mask).empty()) break;
+  }
+  EXPECT_TRUE(ReadVariant(worker.cache(), "/pinned.js", mask).empty())
+      << "A failed scan should still pin what it collected";
+}
+
 // --- Phase 4.4: Compressed variant tests ---
 
 TEST_F(WorkerTest, CssNotificationWritesCompressedVariants) {

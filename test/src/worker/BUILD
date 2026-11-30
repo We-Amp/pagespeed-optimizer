@@ -14,6 +14,8 @@ gtest_test(
     name = "subresource_gate_test",
     deps = [
         "//lib/classify:alternate_metadata",
+        "//lib/net:upstream_pin",
+        "//src/browser:agent_fetcher",
         "//src/worker:subresource_gate",
     ],
 )
@@ -76,7 +78,9 @@ gtest_test(
 gtest_test(
     name = "html_scanner_test",
     deps = [
+        "//lib/html:html_keywords",
         "//src/worker:html_scanner",
+        "//test/test_util:worker_quiescence",
         "@com_google_absl//absl/strings",
     ],
 )
@@ -237,6 +241,13 @@ gtest_test(
     deps = [
         "//src/worker:config_file",
         "@nlohmann_json//:json",
+    ],
+)
+
+gtest_test(
+    name = "html_mode_test",
+    deps = [
+        "//src/worker:html_mode",
     ],
 )
 
@@ -507,11 +518,14 @@ gtest_test(
     deps = [
         "//lib/base:message_handler",
         "//lib/cache:freshness",
+        "//lib/cache:html_withheld_marker",
+        "//lib/cache:markdown_coding",
         "//lib/cache:pagespeed_cache",
         "//lib/classify:alternate_id",
         "//lib/classify:alternate_metadata",
         "//lib/classify:capability_mask",
         "//lib/classify:option_context",
+        "//lib/net:upstream_pin",
         "//src/browser:optimization_profile",
         "//src/browser:template_detector",
         # Early Hints line parser: the test asserts the sentinel a deferred

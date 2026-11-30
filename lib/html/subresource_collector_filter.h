@@ -90,6 +90,7 @@ class SubresourceCollectorFilter : public EmptyHtmlFilter {
   NginxScanResult* result_;
   int template_depth_;
   bool limit_reached_;
+  bool base_href_seen_ = false;  // a <base href> has set base_url
 };
 
 }  // namespace net_instaweb

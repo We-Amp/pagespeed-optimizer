@@ -214,6 +214,7 @@ class HtmlName {
     kPagespeedNoTransform,
     kParam,
     kPicture,
+    kPlaintext,
     kPlaysinline,
     kPoster,
     kPre,

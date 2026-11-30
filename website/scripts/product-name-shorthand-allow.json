@@ -134,7 +134,7 @@
     },
     {
       "file": "src/content/blog/mod-pagespeed-alternatives.md",
-      "line": "mod_pagespeed 2 runs inside Apache and nginx as a native in-process module, with no reverse-proxy hop and the heavy optimization work handed to a separate optimizer worker. If you are running the archived mod_pagespeed today and want the closest drop-in replacement, this is it.",
+      "line": "mod_pagespeed 2 runs inside Apache and nginx as a native in-process module, with no reverse-proxy hop. It optimizes on background threads, and a separate optimizer worker can take over in-place optimization of CSS, JavaScript and images. If you are running the archived mod_pagespeed today and want the closest drop-in replacement, this is it.",
       "why": "a dated blog post: it used the shorthand when it was published"
     },
     {

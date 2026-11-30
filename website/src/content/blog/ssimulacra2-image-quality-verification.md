@@ -2,7 +2,7 @@
 title: 'SSIMULACRA2: how to verify image quality after compression'
 description: 'How mod_pagespeed scores encoded images against a SSIMULACRA2 target in the optimizer worker and re-encodes until the result clears tolerance.'
 date: 2026-06-14
-lastUpdated: 2026-10-22
+lastUpdated: 2026-11-30
 author: 'Otto van der Schaaf'
 tags: ['images', 'image-optimization', 'performance', 'deep-dive']
 draft: false
@@ -14,6 +14,30 @@ SSIMULACRA2 is a perceptual image-quality metric: it rates the distortions image
 Set a JPEG encoder to quality 85 and you get whatever quality 85 happens to mean for that particular image. A flat illustration comes out near-lossless and bloated. A noisy night photo comes out with smeared shadows and visible blocking. The number on the dial is an input to the encoder, not a statement about how the result looks. The optimizer worker treats that gap as a bug to close: it measures the encoded output with a SSIMULACRA2 image quality score and, if the result misses the target band, re-encodes at a stepped quality until it lands inside. The function that does this is `VerifySsimulacra2Quality()` in `image_transcoder.cc`, and this post walks through exactly what it does and where it runs.
 
 This is the post-encode side of the story. A sister mechanism, [learned quality prediction](/blog/learned-quality-prediction/), tries to pick a good starting quality *before* the first encode. Prediction picks a likely starting point; verification confirms the result actually meets the target. The two run together, but they solve different halves of the problem.
+
+## What SSIMULACRA2 scores mean
+
+The metric's [reference implementation](https://github.com/cloudinary/ssimulacra2) maps scores to what an average observer sees at 1:1 from a normal viewing distance:
+
+| Score | Quality | What an observer notices | Typical libjpeg-turbo quality |
+| --- | --- | --- | --- |
+| below 0 | extremely low | very strong distortion | — |
+| 10 | very low | very obvious, annoying artifacts | 14 (4:2:0) |
+| 30 | low | obvious, annoying artifacts | 20 (4:2:0) |
+| 50 | medium | slightly annoying artifacts | 35 (4:2:0) |
+| 70 | high | artifacts barely noticeable, and only side by side with the original | 70 (4:2:0) |
+| 80 | very high | nothing in a side-by-side comparison | 85 (4:2:2) |
+| 85 | excellent | nothing when the two are swapped in place | 90 (4:4:4) |
+| 90 | visually lossless | nothing in a flicker test | 95 (4:4:4) |
+| 100 | mathematically lossless | identical pixels | — |
+
+The JPEG qualities are typical values from the same source, not guarantees: the point of the metric is that the quality setting that reaches a given score changes from image to image. mod_pagespeed's default target is 70.
+
+To score one pair of images yourself, the reference tool takes the original first and the compressed image second, and prints the score:
+
+```bash
+ssimulacra2 original.png distorted.png
+```
 
 ## Why SSIMULACRA2 instead of PSNR or SSIM
 
@@ -95,8 +119,17 @@ A couple of points worth keeping straight. Verification only kicks in when `qual
 - [How async rewriting works](/how-it-works/async-rewriting/)
 - [Largest Contentful Paint](/core-web-vitals/lcp/)
 
-If you want to see the verify loop run on your own images, [download mod_pagespeed](/download/) and watch the worker log: every scored encode prints its SSIMULACRA2 value, and a `re-encoded` note whenever the loop had to correct a miss. The defaults (`target_ssimulacra2 = 70`, four attempts, a step of 5) are a sensible starting point, and every one of those fields is a config knob you can move once you've seen the scores your traffic produces. The full set lives under image transcoding in the [configuration reference](/docs/configuration/). It is licensed under Apache-2.0 and free to run, so you can measure the wins on your own images.
+If you want to see the verify loop run on your own images, [download mod_pagespeed](/download/) and watch the worker log: every scored encode prints its SSIMULACRA2 value, and a `re-encoded` note whenever the loop had to correct a miss. The defaults (`target_ssimulacra2 = 70`, four attempts, a step of 5) are a sensible starting point, and every one of those fields is a config knob you can move once you've seen the scores your traffic produces. The full set lives under image transcoding in the [configuration reference](/docs/configuration/).
+
+On a deb or rpm install the target is a worker flag, set in `/etc/default/pagespeed-optimizer`. For example, to aim for "very high" instead of "high":
+
+```bash
+# /etc/default/pagespeed-optimizer
+OPTIMIZER_OPTS="--api-socket --target-ssimulacra2 80"
+```
+
+Restart the `pagespeed-optimizer` service afterwards. A higher target means larger files; the [worker configuration reference](/docs/worker-configuration/#ssimulacra2-quality-tuning) covers the tolerance band. mod_pagespeed is licensed under Apache-2.0 and free to run, so you can measure the wins yourself.
 
 ---
 
-*mod_pagespeed and PageSpeed are trademarks of Google LLC; We-Amp B.V. is not affiliated with, endorsed by, or sponsored by Google, and maintains the open-source mod_pagespeed project independently.*
+*mod_pagespeed is an open-source project originally developed at Google; the current mod_pagespeed is developed by We-Amp B.V. and is not affiliated with or endorsed by Google.*

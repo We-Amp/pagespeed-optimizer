@@ -1,7 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2024-2026 We-Amp B.V.
 
+load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//bazel:test.bzl", "gtest_test")
+
+# The shared HTML cache policy cases and their hash pin. A policy runner
+# depends on this target to read the file.
+cc_library(
+    name = "daemon_html_policy_cases",
+    testonly = True,
+    hdrs = ["daemon_html_policy_cases.h"],
+    data = ["daemon_html_policy_cases.json"],
+    visibility = ["//visibility:public"],
+)
+
+gtest_test(
+    name = "daemon_html_policy_cases_test",
+    data = ["//test/lib/classify:testdata/accept_markdown_vectors.txt"],
+    deps = [
+        ":daemon_html_policy_cases",
+        "@nlohmann_json//:json",
+    ],
+)
 
 gtest_test(
     name = "cache_control_header_test",
@@ -92,6 +112,22 @@ gtest_test(
         "//lib/cache:vary_storability",
         "//lib/classify:alternate_id",
         "//lib/classify:alternate_metadata",
+    ],
+)
+
+gtest_test(
+    name = "site_html_store_test",
+    size = "large",  # same volume/temp-dir shape as cache_test
+    srcs = ["site_html_store_test.cc"],
+    deps = [
+        "//lib/cache:headers_sidecar",
+        "//lib/cache:pagespeed_cache",
+        "//lib/cache:site_purge_epoch",
+        "//lib/classify:alternate_id",
+        "//lib/classify:alternate_metadata",
+        "//lib/classify:capability_mask",
+        "//test/test_util:temp_dir",
+        "@cyclone",
     ],
 )
 
@@ -191,6 +227,15 @@ gtest_test(
 )
 
 gtest_test(
+    name = "html_request_policy_test",
+    srcs = ["html_request_policy_test.cc"],
+    deps = [
+        "//lib/cache:html_cache_policy_fuzz_harness",
+        "//lib/cache:html_request_policy",
+    ],
+)
+
+gtest_test(
     name = "html_cache_decision_test",
     srcs = ["html_cache_decision_test.cc"],
     deps = [
@@ -226,5 +271,17 @@ gtest_test(
         "//lib/classify:option_context",
         "//test/test_util:temp_dir",
         "@cyclone",
+    ],
+)
+
+gtest_test(
+    name = "markdown_coding_test",
+    deps = ["//lib/cache:markdown_coding"],
+)
+
+gtest_test(
+    name = "html_withheld_marker_test",
+    deps = [
+        "//lib/cache:html_withheld_marker",
     ],
 )

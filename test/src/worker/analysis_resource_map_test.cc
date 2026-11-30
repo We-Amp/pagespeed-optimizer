@@ -67,6 +67,38 @@ TEST(BuildAnalysisResourceMap, RelativeSrcPathOnlyPageUrl) {
   EXPECT_EQ(std::string("console.log(1);").size(), stats.bytes_mapped);
 }
 
+// The map keys are the URLs Chrome requests, so the base href and srcs are
+// read as the URL parser reads them: <base href="\\static\\"> is /static/,
+// a tab in a src is dropped, and "/x/../js/b.js" is /js/b.js.
+TEST(BuildAnalysisResourceMap, BaseAndSrcsReadAsTheUrlParserDoes) {
+  RecordingLookup lookup;
+  lookup.entries["/static/a.js"] = "a";
+  lookup.entries["/js/b.js"] = "b";
+  auto map = BuildAnalysisResourceMap(
+      "<html><head><base href=\"\\static\\\">"
+      "<script src=\"a&#9;.js\"></script>"
+      "<script src=\"/x/../js/b.js\"></script></head></html>",
+      "/blog/post.html", "example.com", "https", lookup.fn(), NoNorm());
+  EXPECT_EQ(2u, map.size());
+  EXPECT_TRUE(map.contains("https://example.com/static/a.js"));
+  EXPECT_TRUE(map.contains("https://example.com/js/b.js"));
+}
+
+// A src whose front-end key is ambiguous ("/js/a%2Fb.js" decodes to the key
+// of another script, /js/a/b.js) is not looked up or mapped, and is not a
+// healable miss.
+TEST(BuildAnalysisResourceMap, AmbiguousFrontEndKeyIsNotMapped) {
+  RecordingLookup lookup;
+  lookup.entries["/js/a/b.js"] = "other";
+  AnalysisResourceMapStats stats;
+  auto map = BuildAnalysisResourceMap(
+      "<html><head><script src=\"/js/a%2Fb.js\"></script></head></html>",
+      "/blog/post.html", "example.com", "https", lookup.fn(), NoNorm(), &stats);
+  EXPECT_TRUE(map.empty());
+  EXPECT_TRUE(lookup.asked.empty());
+  EXPECT_EQ(0u, stats.scripts_uncached_same_origin);
+}
+
 TEST(BuildAnalysisResourceMap, RootRelativeSrc) {
   RecordingLookup lookup;
   lookup.entries["/js/app.js"] = "x";
@@ -518,6 +550,48 @@ TEST(InjectBaseHrefIfAbsent, AuthorBasePresentLeftUntouched) {
   EXPECT_EQ(html, out);
 }
 
+// Browsers end the <noscript> at the "</noscript>" in the comment and then
+// use the author <base>; the parser passes that part through as text, so the
+// base is not known and nothing is injected (it would override the author's).
+TEST(InjectBaseHrefIfAbsent, PassedThroughBeforeAnyBaseLeftUntouched) {
+  std::string html =
+      "<html><head><noscript><!--</noscript>-->"
+      "<base href=\"/author/\"><script src=\"a.js\"></script></head></html>";
+  std::string out =
+      InjectBaseHrefIfAbsent(html, "/blog/post.html", "example.com", "https");
+  EXPECT_EQ(html, out);
+}
+
+// After a <table> or <select> start tag, browsers may move or drop the
+// author <base>, so which one is the page's is not known and nothing is
+// injected (it could override the author's).
+TEST(InjectBaseHrefIfAbsent, BaseAfterATableOrSelectLeftUntouched) {
+  for (const char* body : {"<table></table><base href=\"/author/\">",
+                           "<select><base href=\"/author/\"></select>"}) {
+    std::string html = std::string("<html><head></head><body>") + body +
+                       "<script src=\"a.js\"></script></body></html>";
+    std::string out =
+        InjectBaseHrefIfAbsent(html, "/blog/post.html", "example.com", "https");
+    EXPECT_EQ(html, out) << body;
+  }
+}
+
+// An empty author <base href> (valueless, "" or spaces) is the page URL in
+// browsers, so the page URL is injected before it and the analysis render
+// resolves against the page as the browser does.
+TEST(InjectBaseHrefIfAbsent, EmptyAuthorBaseHrefDoesNotSuppressInjection) {
+  for (const char* base :
+       {"<base href>", "<base href=\"\">", "<base href=\" \">"}) {
+    std::string html = std::string("<html><head>") + base +
+                       "<script src=\"a.js\"></script></head></html>";
+    std::string out =
+        InjectBaseHrefIfAbsent(html, "/p.html", "example.com", "https");
+    EXPECT_EQ(out.find("<head>") + 6,
+              out.find("<base href=\"https://example.com/p.html\">"))
+        << base;
+  }
+}
+
 TEST(InjectBaseHrefIfAbsent, HrefLessBaseDoesNotSuppressInjection) {
   std::string html =
       "<html><head><base target=\"_blank\"></head><body></body></html>";
@@ -525,6 +599,27 @@ TEST(InjectBaseHrefIfAbsent, HrefLessBaseDoesNotSuppressInjection) {
       InjectBaseHrefIfAbsent(html, "/p.html", "example.com", "https");
   EXPECT_NE(std::string::npos,
             out.find("<base href=\"https://example.com/p.html\">"));
+}
+
+// A <base> browsers ignore (inside a <template>, <noscript>, <noembed> or
+// <noframes>) does not stop the injection: the analysis browser would not use
+// it either.
+TEST(InjectBaseHrefIfAbsent, BaseBrowsersIgnoreDoesNotSuppressInjection) {
+  const char* const kIgnored[] = {
+      "<template><base href=\"https://other.example.org/\"></template>",
+      "<noscript><base href=\"https://other.example.org/\"></noscript>",
+      "<noembed><base href=\"https://other.example.org/\"></noembed>",
+      "<noframes><base href=\"https://other.example.org/\"></noframes>",
+  };
+  for (const char* ignored : kIgnored) {
+    std::string html = std::string("<html><head>") + ignored +
+                       "<script src=\"a.js\"></script></head></html>";
+    std::string out =
+        InjectBaseHrefIfAbsent(html, "/p.html", "example.com", "https");
+    EXPECT_EQ(out.find("<head>") + 6,
+              out.find("<base href=\"https://example.com/p.html\">"))
+        << ignored;
+  }
 }
 
 TEST(InjectBaseHrefIfAbsent, HeadWithAttributes) {

@@ -7,10 +7,77 @@
 // src/lib/crawler-cost/ for the parsers and the maths.
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import ShareButtons from '../../components/ShareButtons.astro';
+import { ORGANIZATION_REF } from '../../data/organization';
 
-const title = 'AI crawler cost meter: estimate what AI crawlers cost you';
+const title = 'AI crawler cost meter: free log analysis in your browser';
 const description =
-  'Drop a server access log: estimated cost, requests and bytes per AI crawler, and the visits AI assistants send back. Nothing from it leaves your browser.';
+  'Free, no account: drop an nginx, Apache or IIS access log to see the cost, requests and bytes of each AI crawler. Nothing from the log leaves your browser.';
+const pageUrl = 'https://modpagespeed.com/ai-crawler-cost/';
+// Kinds of tool, not vendors: no names and no prices to go stale.
+const compared = [
+  {
+    name: 'This page',
+    price: 'Free, no account',
+    source: 'Your access log, read in your browser; nothing is uploaded',
+  },
+  {
+    name: 'Hosted bot-analytics services',
+    price: 'Usually a monthly subscription, sometimes with a free plan',
+    source: 'Events or logs sent from your site to their service',
+  },
+  {
+    name: 'SEO log-file analyzers',
+    price: 'Usually a paid licence or subscription',
+    source: 'Your logs, imported into their tool or service',
+  },
+  {
+    name: 'CDN bot dashboards',
+    price: 'Part of, or an add-on to, a CDN plan',
+    source: 'Only traffic that passes through that CDN',
+  },
+];
+// FAQ: the visible list and the FAQPage JSON-LD share this one source.
+const faq = [
+  {
+    q: 'What does the AI crawler cost meter cost?',
+    a: 'Nothing. It is a free page on modpagespeed.com, the mod_pagespeed project site. The meter has no account, no trial and no paid version.',
+  },
+  {
+    q: 'Is my access log uploaded?',
+    a: 'No. The log is parsed in your browser, and the analysis still runs with your network switched off. Nothing from the log is sent to this site or anywhere else.',
+  },
+  {
+    q: 'Which log formats does it read?',
+    a: 'nginx and Apache combined, Apache common and IIS W3C extended, plain or gzip. Rotated files can be dropped together.',
+  },
+  {
+    q: 'How do I act on what it finds?',
+    a: `Block crawlers with robots.txt or a server rule, rate-limit traffic that claims to be a crawler but comes from outside the operator's published ranges, or serve agents a smaller Markdown copy. The recipes below need only stock nginx or Apache. With the free, open-source mod_pagespeed optimizer worker behind nginx you can also serve agents a Markdown copy (experimental, off by default), and on nginx the module can label requests from crawlers that sign them (observe-only: it never blocks).`,
+  },
+];
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    name: 'AI crawler cost meter',
+    url: pageUrl,
+    description,
+    applicationCategory: 'DeveloperApplication',
+    operatingSystem: 'Any (runs in the browser)',
+    isAccessibleForFree: true,
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    publisher: ORGANIZATION_REF,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faq.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
 // Tightens the site policy for this page alone: the page can talk to its own
 // origin (site search) and to the analytics host, post nothing, and set no base.
 const csp = "connect-src 'self' https://umami.we-amp.com; form-action 'none'; base-uri 'none'";
@@ -20,6 +87,13 @@ const recipesUrl = 'https://github.com/ai-robots-txt/ai.robots.txt';
 const field =
   'mt-1 block w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 text-base sm:text-sm focus:border-interactive focus:ring-2 focus:ring-interactive';
 const next = [
+  {
+    target: 'module',
+    href: '/download/',
+    heading: 'Act on it at the origin with mod_pagespeed',
+    body: `With the mod_pagespeed optimizer worker behind nginx you can serve agents a Markdown copy of your pages (experimental, off by default). On nginx the module can also label requests from crawlers that sign them; it observes and never blocks. Both are free.`,
+    label: 'Download mod_pagespeed',
+  },
   {
     target: 'recipes',
     href: recipesUrl,
@@ -33,6 +107,13 @@ const next = [
     heading: 'Rate-limit traffic that claims to be a crawler but is not',
     body: 'A stock nginx recipe: compare the claimed user agent with the address ranges the crawler operators publish, and refuse only the requests above a limit that do not match.',
     label: 'Rate-limit impostor crawlers',
+  },
+  {
+    target: 'apache',
+    href: '/ai-crawler-cost/apache-verified-crawlers/',
+    heading: 'Check crawler claims in Apache instead of nginx',
+    body: 'A stock Apache httpd recipe: let a claimed crawler through only from its operator’s published ranges, log the mismatches first, then refuse them with 403.',
+    label: 'Verified crawlers in Apache',
   },
   {
     target: 'anubis',
@@ -79,7 +160,7 @@ const next = [
 ];
 ---
 
-<BaseLayout title={title} description={description} csp={csp}>
+<BaseLayout title={title} description={description} csp={csp} jsonLd={jsonLd}>
   <section class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 pt-12 sm:pt-16">
     <p class="text-xs font-semibold uppercase tracking-wider text-text-annotation">Tools</p>
     <h1 class="mt-2 text-3xl sm:text-4xl font-bold tracking-tight text-text-body">
@@ -88,6 +169,9 @@ const next = [
     <p class="mt-4 text-lg text-text-muted">
       Drop an access log. Nothing from it leaves your browser. The page reports what each AI crawler
       asked for, what that cost at the rate you set, and how many visits AI assistants sent back.
+    </p>
+    <p class="mt-3 text-sm text-text-muted">
+      Free, with no account and no paid version. Made by the mod_pagespeed project.
     </p>
 
     <div
@@ -272,6 +356,44 @@ const next = [
       </a>
       . Browser extensions can read any page, and that is outside what a page can promise.
     </p>
+  </section>
+
+  <section class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 pt-16">
+    <h2 class="text-2xl font-bold tracking-tight text-text-body">
+      What it costs, and how it compares
+    </h2>
+    <p class="mt-4 text-text-muted">
+      This page is free and reads the log locally. Other kinds of tool that report AI crawler
+      traffic work like this:
+    </p>
+    <div class="mt-4 overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="text-left text-xs uppercase tracking-wider text-text-annotation">
+          <tr>
+            <th class="py-2 pr-4">Tool</th>
+            <th class="py-2 pr-4">Price</th>
+            <th class="py-2">Where the data comes from</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-border text-text-muted">
+          {compared.map((c) => (
+            <tr>
+              <td class="py-2 pr-4 text-text-body">{c.name}</td>
+              <td class="py-2 pr-4">{c.price}</td>
+              <td class="py-2">{c.source}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <dl class="mt-8 space-y-6">
+      {faq.map((f) => (
+        <div>
+          <dt class="font-semibold text-text-body">{f.q}</dt>
+          <dd class="mt-2 text-text-muted">{f.a}</dd>
+        </div>
+      ))}
+    </dl>
   </section>
 
   <section class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 pt-12 pb-16">

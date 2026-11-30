@@ -354,6 +354,7 @@ std::optional<std::string> ExtractUrlFunction(std::string_view css,
 
 using pagespeed::ResolvePath;
 using pagespeed::UrlDirectory;
+using pagespeed::UrlHasScheme;
 
 namespace {
 
@@ -956,8 +957,7 @@ std::string ResolveUrlsInCss(std::string_view css, std::string_view import_url,
         size_t str_pos = after;
         auto url = ExtractQuotedString(css, str_pos);
         if (url && !url->empty() && (*url)[0] != '/' && (*url)[0] != '#' &&
-            url->find("://") == std::string::npos &&
-            !url->starts_with("data:")) {
+            !UrlHasScheme(*url) && !url->starts_with("data:")) {
           std::string resolved = ResolvePath(import_dir, *url);
           if (resolved.starts_with(parent_dir)) {
             resolved = resolved.substr(parent_dir.size());
@@ -984,7 +984,7 @@ std::string ResolveUrlsInCss(std::string_view css, std::string_view import_url,
       auto url = ExtractUrlFunction(css, pos);
 
       if (url && !url->empty() && (*url)[0] != '/' && (*url)[0] != '#' &&
-          url->find("://") == std::string::npos && !url->starts_with("data:")) {
+          !UrlHasScheme(*url) && !url->starts_with("data:")) {
         // Relative URL: resolve against import directory, then make
         // relative to parent directory.
         std::string resolved = ResolvePath(import_dir, *url);

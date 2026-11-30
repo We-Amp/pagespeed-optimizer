@@ -110,23 +110,291 @@ std::string ExtractPageOrigin(std::string_view page_url) {
   return ExtractOrigin(page_url);
 }
 
+// Where the host of `url` starts: after "scheme://" or a leading "//";
+// npos when it names no host. A "://" later in a path or query
+// ("/p?u=https://y") is no authority.
+size_t AuthorityStart(std::string_view url) {
+  if (UrlHasScheme(url)) {
+    const size_t colon = UrlScheme(url).size();
+    return url.substr(colon + 1).starts_with("//") ? colon + 3
+                                                   : std::string_view::npos;
+  }
+  return url.starts_with("//") ? 2 : std::string_view::npos;
+}
+
 // The directory a relative reference resolves against: the URL up to its
-// last '/', or the URL plus '/' when it has no path ("http://host").
+// last '/', or the URL (without its query and fragment) plus '/' when it
+// has no path ("http://host", "//cdn.example.com").
 std::string DirectoryOf(std::string_view url) {
-  size_t scheme_end = url.find("://");
-  if (scheme_end != std::string_view::npos &&
-      url.find('/', scheme_end + 3) == std::string_view::npos) {
-    return absl::StrCat(url, "/");
+  const size_t authority = AuthorityStart(url);
+  if (authority != std::string_view::npos) {
+    const size_t path = url.find_first_of("/?#", authority);
+    if (path == std::string_view::npos || url[path] != '/') {
+      return absl::StrCat(url.substr(0, path), "/");
+    }
   }
   return std::string(UrlDirectory(url));
 }
 
 // The scheme of an absolute URL ("http" of "http://host/p"), else empty.
 std::string_view SchemeOf(std::string_view url) {
-  size_t scheme_end = url.find("://");
-  if (scheme_end == std::string_view::npos) return {};
-  return url.substr(0, scheme_end);
+  if (AuthorityStart(url) == std::string_view::npos) return {};
+  return UrlScheme(url);
 }
+
+// `href` resolved against the base URL `base_url`, whose directory
+// (DirectoryOf) is `base_dir`, as the URL parser resolves it: read as
+// CleanUrlReference does under `base_scheme`; an empty reference is the base
+// URL without its fragment, a query-only one ("?v=2") the base URL's path,
+// file name included, with that query, and a fragment-only one the base URL
+// with that fragment. Any other goes through ResolvePath on `base_dir`.
+std::string ResolveReference(std::string_view base_url,
+                             std::string_view base_dir,
+                             std::string_view base_scheme,
+                             std::string_view href) {
+  std::string reference = CleanUrlReference(href, base_scheme);
+  if (reference.empty() || reference[0] == '#') {
+    return absl::StrCat(base_url.substr(0, base_url.find('#')), reference);
+  }
+  if (reference[0] == '?') {
+    return absl::StrCat(base_url.substr(0, base_url.find_first_of("?#")),
+                        reference);
+  }
+  std::string resolved = ResolvePath(base_dir, reference);
+  // ResolvePath returns a root-relative, protocol-relative or absolute
+  // reference as it is; in a special URL its "." and ".." path segments go
+  // as they do for a relative one ("/static/../js/a.js" is "/js/a.js"). Not
+  // in data:, blob:, javascript: and other URLs whose scheme is not special.
+  const std::string_view scheme = UrlScheme(resolved);
+  if (scheme.empty() ? resolved.starts_with('/') : UrlSchemeIsSpecial(scheme)) {
+    return RemoveUrlDotSegments(resolved);
+  }
+  return resolved;
+}
+
+// Appends the UTF-8 form of `code_point` to `out`.
+void AppendUtf8(uint32_t code_point, std::string* out) {
+  if (code_point < 0x80) {
+    out->push_back(static_cast<char>(code_point));
+  } else if (code_point < 0x800) {
+    out->push_back(static_cast<char>(0xC0 | (code_point >> 6)));
+    out->push_back(static_cast<char>(0x80 | (code_point & 0x3F)));
+  } else if (code_point < 0x10000) {
+    out->push_back(static_cast<char>(0xE0 | (code_point >> 12)));
+    out->push_back(static_cast<char>(0x80 | ((code_point >> 6) & 0x3F)));
+    out->push_back(static_cast<char>(0x80 | (code_point & 0x3F)));
+  } else {
+    out->push_back(static_cast<char>(0xF0 | (code_point >> 18)));
+    out->push_back(static_cast<char>(0x80 | ((code_point >> 12) & 0x3F)));
+    out->push_back(static_cast<char>(0x80 | ((code_point >> 6) & 0x3F)));
+    out->push_back(static_cast<char>(0x80 | (code_point & 0x3F)));
+  }
+}
+
+// What a numeric character reference stands for in browsers (HTML
+// "numeric character reference end state"): NUL, a surrogate or a value
+// past U+10FFFF is U+FFFD, and 0x80-0x9F are read as Windows-1252.
+uint32_t NumericReferenceCodePoint(uint32_t value) {
+  if (value == 0 || value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF)) {
+    return 0xFFFD;
+  }
+  if (value >= 0x80 && value <= 0x9F) {
+    static constexpr uint16_t kWindows1252[32] = {
+        0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+        0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008D, 0x017D, 0x008F,
+        0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+        0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178};
+    return kWindows1252[value - 0x80];
+  }
+  return value;
+}
+
+// The named character references above U+00FF that the HTML parser's
+// table knows (lib/html/html_keywords.cc, kHtmlKeywordsSequencesMultiByte),
+// with the code points browsers decode them to (the HTML5 values: "lang"
+// and "rang" are U+27E8 and U+27E9, not the HTML4 U+2329 and U+232A); the
+// parser decodes none of them. Sorted by name (byte order) for the binary
+// search; names are case-sensitive.
+struct NamedCodePoint {
+  std::string_view name;
+  uint32_t code_point;
+};
+constexpr NamedCodePoint kMultiByteReferences[] = {
+    {"Alpha", 913},   {"Beta", 914},     {"Chi", 935},     {"Dagger", 8225},
+    {"Delta", 916},   {"Epsilon", 917},  {"Eta", 919},     {"Gamma", 915},
+    {"Iota", 921},    {"Kappa", 922},    {"Lambda", 923},  {"Mu", 924},
+    {"Nu", 925},      {"OElig", 338},    {"Omega", 937},   {"Omicron", 927},
+    {"Phi", 934},     {"Pi", 928},       {"Prime", 8243},  {"Psi", 936},
+    {"Rho", 929},     {"Scaron", 352},   {"Sigma", 931},   {"Tau", 932},
+    {"Theta", 920},   {"Upsilon", 933},  {"Xi", 926},      {"Yuml", 376},
+    {"Zeta", 918},    {"alefsym", 8501}, {"alpha", 945},   {"and", 8743},
+    {"ang", 8736},    {"asymp", 8776},   {"bdquo", 8222},  {"beta", 946},
+    {"bull", 8226},   {"cap", 8745},     {"chi", 967},     {"circ", 710},
+    {"clubs", 9827},  {"cong", 8773},    {"crarr", 8629},  {"cup", 8746},
+    {"dArr", 8659},   {"dagger", 8224},  {"darr", 8595},   {"delta", 948},
+    {"diams", 9830},  {"empty", 8709},   {"emsp", 8195},   {"ensp", 8194},
+    {"epsilon", 949}, {"equiv", 8801},   {"eta", 951},     {"euro", 8364},
+    {"exist", 8707},  {"fnof", 402},     {"forall", 8704}, {"frasl", 8260},
+    {"gamma", 947},   {"ge", 8805},      {"hArr", 8660},   {"harr", 8596},
+    {"hearts", 9829}, {"hellip", 8230},  {"image", 8465},  {"infin", 8734},
+    {"int", 8747},    {"iota", 953},     {"isin", 8712},   {"kappa", 954},
+    {"lArr", 8656},   {"lambda", 955},   {"lang", 0x27E8}, {"larr", 8592},
+    {"lceil", 8968},  {"ldquo", 8220},   {"le", 8804},     {"lfloor", 8970},
+    {"lowast", 8727}, {"loz", 9674},     {"lrm", 8206},    {"lsaquo", 8249},
+    {"lsquo", 8216},  {"mdash", 8212},   {"minus", 8722},  {"mu", 956},
+    {"nabla", 8711},  {"ndash", 8211},   {"ne", 8800},     {"ni", 8715},
+    {"notin", 8713},  {"nsub", 8836},    {"nu", 957},      {"oelig", 339},
+    {"oline", 8254},  {"omega", 969},    {"omicron", 959}, {"oplus", 8853},
+    {"or", 8744},     {"otimes", 8855},  {"part", 8706},   {"permil", 8240},
+    {"perp", 8869},   {"phi", 966},      {"pi", 960},      {"piv", 982},
+    {"prime", 8242},  {"prod", 8719},    {"prop", 8733},   {"psi", 968},
+    {"rArr", 8658},   {"radic", 8730},   {"rang", 0x27E9}, {"rarr", 8594},
+    {"rceil", 8969},  {"rdquo", 8221},   {"real", 8476},   {"rfloor", 8971},
+    {"rho", 961},     {"rlm", 8207},     {"rsaquo", 8250}, {"rsquo", 8217},
+    {"sbquo", 8218},  {"scaron", 353},   {"sdot", 8901},   {"sigma", 963},
+    {"sigmaf", 962},  {"sim", 8764},     {"spades", 9824}, {"sub", 8834},
+    {"sube", 8838},   {"sum", 8721},     {"sup", 8835},    {"supe", 8839},
+    {"tau", 964},     {"there4", 8756},  {"theta", 952},   {"thetasym", 977},
+    {"thinsp", 8201}, {"tilde", 732},    {"trade", 8482},  {"uArr", 8657},
+    {"uarr", 8593},   {"upsih", 978},    {"upsilon", 965}, {"weierp", 8472},
+    {"xi", 958},      {"zeta", 950},     {"zwj", 8205},    {"zwnj", 8204},
+};
+
+// The code point of the named reference `name` (without '&' and ';'), or
+// nullopt when neither table knows it. `terminated`: written with its ';'.
+// Without one only a name of the parser's single-byte table (the legacy
+// references, all below U+0100) is read, as in browsers.
+std::optional<uint32_t> NamedReferenceCodePoint(std::string_view name,
+                                                bool terminated) {
+  if (terminated) {
+    const auto* end = std::end(kMultiByteReferences);
+    const auto* it = std::lower_bound(
+        std::begin(kMultiByteReferences), end, name,
+        [](const NamedCodePoint& a, std::string_view b) { return a.name < b; });
+    if (it != end && it->name == name) return it->code_point;
+  }
+  std::string buf;
+  bool decoding_error = false;
+  const std::string reference = absl::StrCat("&", name, terminated ? ";" : "");
+  const std::string decoded(
+      net_instaweb::HtmlKeywords::Unescape(reference, &buf, &decoding_error));
+  if (decoding_error || decoded.size() != 1 || decoded == reference) {
+    return std::nullopt;
+  }
+  return static_cast<unsigned char>(decoded[0]);
+}
+
+}  // namespace
+
+std::string StylesheetHrefOf(const net_instaweb::HtmlElement& element,
+                             bool* unknown) {
+  *unknown = false;
+  const net_instaweb::HtmlElement::Attribute* href =
+      element.FindAttribute(net_instaweb::HtmlName::kHref);
+  if (href == nullptr) return {};
+  const char* escaped = href->escaped_value();
+  if (escaped == nullptr || escaped[0] == '\0') return {};
+  bool exact = true;
+  std::string browser_form = PercentEncodedUrlAttribute(escaped, &exact);
+  *unknown = !exact;
+  return browser_form;
+}
+
+std::vector<std::string_view> MultiByteReferenceNames() {
+  std::vector<std::string_view> names;
+  names.reserve(std::size(kMultiByteReferences));
+  for (const NamedCodePoint& reference : kMultiByteReferences) {
+    names.push_back(reference.name);
+  }
+  return names;
+}
+
+bool IsDocumentOnlyReference(std::string_view href) {
+  const std::string reference = CleanUrlReference(href, {});
+  return reference.empty() || reference[0] == '?' || reference[0] == '#';
+}
+
+std::string PercentEncodedUrlAttribute(std::string_view escaped, bool* exact) {
+  if (exact != nullptr) *exact = true;
+  // Character references decoded to code points as browsers decode them in
+  // an attribute value, and written as UTF-8; the page's own bytes kept as
+  // they are (a UTF-8 page's).
+  std::string utf8;
+  utf8.reserve(escaped.size());
+  for (size_t i = 0; i < escaped.size(); ++i) {
+    if (escaped[i] != '&') {
+      utf8.push_back(escaped[i]);
+      continue;
+    }
+    size_t j = i + 1;
+    if (j < escaped.size() && escaped[j] == '#') {
+      ++j;
+      const bool hex =
+          j < escaped.size() && (escaped[j] == 'x' || escaped[j] == 'X');
+      if (hex) ++j;
+      const size_t digits = j;
+      uint32_t value = 0;
+      while (
+          j < escaped.size() &&
+          (hex ? absl::ascii_isxdigit(static_cast<unsigned char>(escaped[j]))
+               : absl::ascii_isdigit(static_cast<unsigned char>(escaped[j])))) {
+        const char c =
+            absl::ascii_tolower(static_cast<unsigned char>(escaped[j]));
+        const uint32_t digit = c <= '9' ? c - '0' : c - 'a' + 10;
+        if (value <= 0x10FFFF) value = value * (hex ? 16 : 10) + digit;
+        ++j;
+      }
+      if (j == digits) {
+        utf8.push_back('&');  // not a reference
+        continue;
+      }
+      if (j < escaped.size() && escaped[j] == ';') ++j;
+      AppendUtf8(NumericReferenceCodePoint(value), &utf8);
+      i = j - 1;
+      continue;
+    }
+    while (j < escaped.size() &&
+           absl::ascii_isalnum(static_cast<unsigned char>(escaped[j]))) {
+      ++j;
+    }
+    const std::string_view name = escaped.substr(i + 1, j - i - 1);
+    const bool terminated = j < escaped.size() && escaped[j] == ';';
+    // In an attribute value a reference without its ';' followed by '='
+    // (or a letter or digit, which the name already took) is text:
+    // "?a=1&copy=2" stays as written.
+    const bool followed_by_equals = j < escaped.size() && escaped[j] == '=';
+    const std::optional<uint32_t> code_point =
+        name.empty() || (!terminated && followed_by_equals)
+            ? std::nullopt
+            : NamedReferenceCodePoint(name, terminated);
+    if (!code_point.has_value()) {
+      // A terminated name neither table knows may be one browsers know
+      // (the HTML5 list is longer), so the URL is not known for certain.
+      if (terminated && !name.empty() && exact != nullptr) *exact = false;
+      utf8.push_back('&');
+      continue;
+    }
+    AppendUtf8(*code_point, &utf8);
+    i = terminated ? j : j - 1;
+  }
+  // The URL parser percent-encodes every byte above 0x7F.
+  std::string encoded;
+  encoded.reserve(utf8.size());
+  for (char c : utf8) {
+    const auto byte = static_cast<unsigned char>(c);
+    if (byte < 0x80) {
+      encoded.push_back(c);
+    } else {
+      static constexpr char kHex[] = "0123456789ABCDEF";
+      encoded.push_back('%');
+      encoded.push_back(kHex[byte >> 4]);
+      encoded.push_back(kHex[byte & 0xF]);
+    }
+  }
+  return encoded;
+}
+
+namespace {
 
 // `host` without an explicit default port for `scheme`, for deciding whether
 // a <base href> names the page's own host. Identities compare the port
@@ -334,16 +602,13 @@ bool LinkTypeIsCss(const char* type) {
 // never fetched.
 std::string SheetIdentity(std::string_view base_dir, std::string_view base_host,
                           std::string_view href) {
-  href = absl::StripAsciiWhitespace(href);
-  std::string resolved = ResolvePath(base_dir, href);
+  std::string resolved =
+      ResolvePath(base_dir, CleanUrlReference(href, UrlScheme(base_dir)));
   std::string_view rest = resolved;
   std::string host;
-  size_t scheme_end = rest.find("://");
-  const bool has_authority =
-      scheme_end != std::string_view::npos || rest.starts_with("//");
-  if (has_authority) {
-    rest.remove_prefix(scheme_end != std::string_view::npos ? scheme_end + 3
-                                                            : 2);
+  const size_t authority = AuthorityStart(rest);
+  if (authority != std::string_view::npos) {
+    rest.remove_prefix(authority);
     size_t host_end = rest.find_first_of("/?#");
     if (host_end == std::string_view::npos) host_end = rest.size();
     host = std::string(rest.substr(0, host_end));
@@ -392,6 +657,8 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     open_hero_containers_.clear();
     ancestor_is_hero_.clear();
     ancestor_inert_.clear();
+    plaintext_seen_ = false;
+    base_order_.Reset();
     noscript_render_.clear();
     noscript_links_.clear();
     seen_origins_.clear();
@@ -483,6 +750,12 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     // SVG and MathML content, where the parser gives them no keyword, stay out
     // too (streaming markup puts a <template> in an <svg>), as
     // StripNoscriptElements expects for its cross-check.
+    //
+    // Browsers read everything after a <plaintext> start tag as text, to the
+    // end of the input, while the parser treats <plaintext> as an ordinary
+    // element that an end tag closes. So every element after one is inert,
+    // whatever closed it. The <plaintext> itself is not: it renders, and
+    // StripNoscriptElements counts it.
     const bool inert_name =
         keyword == net_instaweb::HtmlName::kNotAKeyword &&
         (NameIs(*element, "noscript") || NameIs(*element, "template") ||
@@ -492,8 +765,16 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
                        keyword == net_instaweb::HtmlName::kTemplate ||
                        keyword == net_instaweb::HtmlName::kNoembed ||
                        keyword == net_instaweb::HtmlName::kNoframes ||
-                       inert_name;
+                       inert_name || plaintext_seen_;
     ancestor_inert_.push_back(inert);
+    // A <plaintext> in SVG or MathML content has no keyword and is not the
+    // HTML element. One inside <noscript>, <noembed> or <noframes> is text to
+    // a browser running scripts, which ends that element at its end tag and
+    // reads what follows as markup.
+    if (keyword == net_instaweb::HtmlName::kPlaintext &&
+        !InsideTextInBrowsersElement(*element)) {
+      plaintext_seen_ = true;
+    }
     TrackNoscriptRender(element, keyword, worker_injected);
     if (!worker_injected &&
         result_->elements.size() + result_->inert_elements.size() < 100000) {
@@ -535,11 +816,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
       if (is_stylesheet &&
           element->FindAttribute("data-pagespeed-async-fallback") == nullptr) {
         StylesheetLink link;
-        const char* href =
-            element->AttributeValue(net_instaweb::HtmlName::kHref);
-        if (href != nullptr) {
-          link.href = href;
-        }
+        SetStylesheetHref(*element, &link);
         // For a deferred primary the author's media lives in
         // data-pagespeed-media; the live `media` attribute was removed (on a
         // preload it is a fetch condition, not the sheet's applicability).
@@ -566,7 +843,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
         // reach the combined stylesheet the inlined critical block is derived
         // from and be served to every browser. The one kept exception, the
         // loadCSS twin, is resolved in EndDocument once every preload is known.
-        const StyleScope scope = ScopeOf(element);
+        const StyleScope scope = ScopeAt(element);
         if (!LinkTypeIsCss(
                 element->AttributeValue(net_instaweb::HtmlName::kType))) {
           // Not fetched as CSS by the browser, wherever it stands.
@@ -598,12 +875,9 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
         // applies HERE, in this element's position). A preload without one
         // is a fetch hint that no script applies; it never makes a
         // <noscript> twin count.
-        const char* href =
-            element->AttributeValue(net_instaweb::HtmlName::kHref);
-        if (href != nullptr && href[0] != '\0' &&
-            ScopeOf(element).LinkApplies()) {
-          StylesheetLink link;
-          link.href = href;
+        StylesheetLink link;
+        SetStylesheetHref(*element, &link);
+        if (!link.href.empty() && ScopeAt(element).LinkApplies()) {
           const char* media =
               element->AttributeValue(net_instaweb::HtmlName::kMedia);
           if (media != nullptr) link.media = media;
@@ -638,13 +912,30 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     if ((keyword == net_instaweb::HtmlName::kLink ||
          keyword == net_instaweb::HtmlName::kScript) &&
         element->FindAttribute(net_instaweb::HtmlName::kIntegrity) != nullptr &&
-        result_->integrity_pinned_urls.size() < 1000) {
-      const char* pinned_url =
-          element->AttributeValue(keyword == net_instaweb::HtmlName::kLink
-                                      ? net_instaweb::HtmlName::kHref
-                                      : net_instaweb::HtmlName::kSrc);
-      if (pinned_url != nullptr && pinned_url[0] != '\0') {
-        result_->integrity_pinned_urls.emplace_back(pinned_url);
+        result_->integrity_pinned_urls.size() <= kMaxIntegrityPinsPerPage) {
+      const net_instaweb::HtmlElement::Attribute* url_attribute =
+          element->FindAttribute(keyword == net_instaweb::HtmlName::kLink
+                                     ? net_instaweb::HtmlName::kHref
+                                     : net_instaweb::HtmlName::kSrc);
+      const char* pinned_url = url_attribute == nullptr
+                                   ? nullptr
+                                   : url_attribute->DecodedValueOrNull();
+      const char* escaped =
+          url_attribute == nullptr ? nullptr : url_attribute->escaped_value();
+      if (escaped != nullptr && escaped[0] != '\0') {
+        // The parser's decoding (or, where it cannot decode the value, the
+        // value as written), and, where it differs, what the browser reads
+        // (PercentEncodedUrlAttribute): "/m&uuml;.js" is "/m%C3%BC.js" to
+        // the browser, and "/m&euro;.js" is "/m%E2%82%AC.js".
+        const std::string_view parsed = pinned_url != nullptr
+                                            ? std::string_view(pinned_url)
+                                            : std::string_view(escaped);
+        std::string browser_form = PercentEncodedUrlAttribute(escaped);
+        if (!parsed.empty())
+          result_->integrity_pinned_urls.emplace_back(parsed);
+        if (browser_form != parsed) {
+          result_->integrity_pinned_urls.push_back(std::move(browser_form));
+        }
       }
     }
 
@@ -663,13 +954,69 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     // Author <base href> detection.  An href-less <base target> sets no base
     // URL, so it must not suppress the analysis-time base injection.  Only the
     // first base-with-href sets the document base URL (HTML spec), so the
-    // captured value is first-wins.
-    if (keyword == net_instaweb::HtmlName::kBase && !result_->has_base_href) {
-      const char* base_href =
-          element->AttributeValue(net_instaweb::HtmlName::kHref);
-      if (base_href != nullptr) {
-        result_->has_base_href = true;
-        result_->base_href = base_href;
+    // captured value is first-wins.  Browsers ignore a <base> inside a
+    // <template> (a declarative shadow root included), which is not part of
+    // the document, and one inside a <noscript>, <noembed> or <noframes>,
+    // whose content a browser running scripts reads as text, or anywhere after
+    // a <plaintext> start tag, where all that follows is text: such a <base>
+    // neither sets the base URL nor counts as the page's <base>. The parser
+    // lets an end tag close a <plaintext>, so BrowsersIgnoreBase, which walks
+    // the ancestors, covers only a <base> still inside one; plaintext_seen_
+    // covers the rest.
+    //
+    // After an HTML <table> or <select> start tag (outside a <template>) or a
+    // <frameset>, browsers may move or drop a <base>, or close an element
+    // the parser keeps open, so which <base> is the page's is not known
+    // unless one was adopted before all of them (BaseOrderTracker, shared
+    // with the module's filters). Such a <base href> is not adopted: the
+    // base is not known, and its href is a candidate (PossibleDocumentBases).
+    // A <frameset> after the adopted <base> may drop it, and a <base> the
+    // parser reads as SVG or MathML there may be HTML to browsers.
+    //
+    // A valueless or empty href (`<base href>`, `<base href="">`) is a
+    // <base href> like any other: browsers resolve it to the page URL, and
+    // a later <base> is not the page's.
+    //
+    // A browser that runs no scripts reads a <noscript>'s content as markup,
+    // so to it a <base href> there (outside a <template>, <noembed> or
+    // <noframes>) is the page's when no <base href> came before it: the base
+    // is not known (noscript_base), and its href is a candidate. It is not
+    // adopted, so a later <base href> still is, as in a browser that runs
+    // scripts.
+    if (base_order_.NoteStartTag(element)) {
+      result_->base_order_unknown = true;
+    } else if (base_order_.ForeignBaseIsUnknown(element)) {
+      result_->base_order_unknown = true;
+      AddCandidateBase(BaseHrefOf(*element));
+    }
+    if (keyword == net_instaweb::HtmlName::kBase && !BaseTaken() &&
+        !plaintext_seen_ && !BrowsersIgnoreBase(*element)) {
+      const std::optional<BaseHref> base_href = BaseHrefOf(*element);
+      if (base_href.has_value()) {
+        if (base_order_.Classify() !=
+            net_instaweb::BaseOrderTracker::Verdict::kCandidate) {
+          result_->base_order_unknown = true;
+          AddCandidateBase(base_href);
+        } else if (!base_href->decoded) {
+          // The page's <base>, but what it names is only known as the URL
+          // parser would encode it: the base is not known, that form is a
+          // candidate, and no later <base> is the page's.
+          result_->base_order_unknown = true;
+          AddCandidateBase(base_href);
+          undecodable_base_adopted_ = true;
+          base_order_.NoteAdopted();
+        } else {
+          result_->has_base_href = true;
+          result_->base_href = base_href->value;
+          base_order_.NoteAdopted();
+        }
+      }
+    } else if (keyword == net_instaweb::HtmlName::kBase && !BaseTaken() &&
+               !plaintext_seen_ && BaseIsThePagesWithoutScripts(*element)) {
+      const std::optional<BaseHref> base_href = BaseHrefOf(*element);
+      if (base_href.has_value()) {
+        result_->noscript_base = true;
+        AddCandidateBase(base_href);
       }
     }
 
@@ -682,7 +1029,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
       if (element->FindAttribute("data-pagespeed-critical") == nullptr &&
           StyleTypeIsCss(
               element->AttributeValue(net_instaweb::HtmlName::kType)) &&
-          ScopeOf(element).StyleApplies()) {
+          ScopeAt(element).StyleApplies()) {
         in_style_ = true;
         // A <style> with a media attribute applies under that media only, so
         // its body joins `inline_css` inside an @media block of the same
@@ -753,7 +1100,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
           if (rel != nullptr &&
               (std::string_view(rel) == "stylesheet" ||
                (std::string_view(rel) == "preload" && deferred_primary)) &&
-              ScopeOf(element).LinkApplies()) {
+              ScopeAt(element).LinkApplies()) {
             priority = kPriorityRenderBlocking;
           } else {
             priority = in_body_ ? kPriorityBodyResource : kPriorityHeadResource;
@@ -855,7 +1202,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
         // hidden image) in the same landmark is not the author's copy of
         // the hero and confirms nothing.
         if (lazy_hero_container_ != nullptr && !lazy_hero_twin_seen_ &&
-            ScopeOf(element).noscript && !IsUnlikelyLcpImage(*element)) {
+            ScopeAt(element).noscript && !IsUnlikelyLcpImage(*element)) {
           if (lazy_hero_stand_in_src_.empty()) {
             lazy_hero_twin_seen_ = true;
           } else if (const char* twin_src =
@@ -1214,7 +1561,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
           element->FindAttribute("data-pagespeed-hint") != nullptr ||
           deferred_primary ||
           !LinkTypeIsCss(element->AttributeValue(HtmlName::kType)) ||
-          !ScopeOf(element).LinkApplies()) {
+          !ScopeAt(element).LinkApplies()) {
         return;
       }
       const bool applies =
@@ -1260,7 +1607,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
   void StartScript(net_instaweb::HtmlElement* element) {
     using net_instaweb::HtmlName;
     script_capture_ = false;
-    if (!ScopeOf(element).LinkApplies()) return;
+    if (!ScopeAt(element).LinkApplies()) return;
     const char* type = element->AttributeValue(HtmlName::kType);
     const bool module =
         type != nullptr && net_instaweb::StringCaseEqual(
@@ -1398,6 +1745,109 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
   // Per open element: it is inside, or is, a subtree no browser running
   // scripts renders (see the `inert` rule in StartElement).
   std::vector<bool> ancestor_inert_;
+  // An HTML <plaintext> start tag has been seen: browsers read the rest of
+  // the input as text, so no element from here on is part of the page.
+  bool plaintext_seen_{false};
+  // Which <base> browsers may drop or move after a table, select or
+  // frameset start tag (see net_instaweb::BaseOrderTracker).
+  net_instaweb::BaseOrderTracker base_order_;
+
+  static void SetStylesheetHref(const net_instaweb::HtmlElement& element,
+                                StylesheetLink* link) {
+    link->href = StylesheetHrefOf(element, &link->href_unknown);
+  }
+
+  // A <base> href (see BaseHrefOf).
+  struct BaseHref {
+    std::string value;
+    bool decoded = true;
+  };
+
+  // Records `href` (a <base> the browser may use) in candidate_base_hrefs,
+  // once. Past kMaxCandidateBaseHrefs, Scan fails.
+  void AddCandidateBase(const std::optional<BaseHref>& href) {
+    if (!href.has_value()) return;
+    std::vector<std::string>& hrefs = result_->candidate_base_hrefs;
+    if (hrefs.size() > kMaxCandidateBaseHrefs) return;
+    if (std::find(hrefs.begin(), hrefs.end(), href->value) == hrefs.end()) {
+      hrefs.push_back(href->value);
+    }
+  }
+
+  // The href of a <base> as browsers read it: nullopt without an href
+  // attribute, and "" for a valueless one (`<base href>`), which browsers
+  // resolve to the page URL as they do `<base href="">`. The value is the
+  // browser's reading (PercentEncodedUrlAttribute); `decoded` is false when
+  // the parser cannot decode it.
+  static std::optional<BaseHref> BaseHrefOf(
+      const net_instaweb::HtmlElement& element) {
+    const net_instaweb::HtmlElement::Attribute* href =
+        element.FindAttribute(net_instaweb::HtmlName::kHref);
+    if (href == nullptr) return std::nullopt;
+    if (href->escaped_value() == nullptr) return BaseHref{};
+    // What a browser reads (PercentEncodedUrlAttribute) where it differs
+    // from the parser's decoding: a character reference to a non-ASCII
+    // character, such as "/m&uuml;/", is "/m%C3%BC/" to the browser.
+    std::string browser_form =
+        PercentEncodedUrlAttribute(href->escaped_value());
+    return BaseHref{std::move(browser_form),
+                    href->DecodedValueOrNull() != nullptr};
+  }
+
+  // The page's <base href> came already: an adopted one, or one the parser
+  // could not decode.
+  [[nodiscard]] bool BaseTaken() const {
+    return result_->has_base_href || undecodable_base_adopted_;
+  }
+  bool undecodable_base_adopted_{false};
+
+  // A <base> inside a <noscript>, and not inside a <template>, <noembed> or
+  // <noframes>: browsers running scripts ignore it (BrowsersIgnoreBase), and
+  // one running none reads it as an element.
+  static bool BaseIsThePagesWithoutScripts(
+      const net_instaweb::HtmlElement& base) {
+    using net_instaweb::HtmlName;
+    bool noscript = false;
+    for (const net_instaweb::HtmlElement* p = base.parent(); p != nullptr;
+         p = p->parent()) {
+      switch (p->keyword()) {
+        case HtmlName::kNoscript:
+          noscript = true;
+          break;
+        case HtmlName::kTemplate:
+        case HtmlName::kNoembed:
+        case HtmlName::kNoframes:
+        case HtmlName::kPlaintext:
+          return false;
+        default:
+          break;
+      }
+    }
+    return noscript;
+  }
+
+  // ScopeOf, with everything after a <plaintext> start tag inert: ScopeOf
+  // walks the ancestors, and the parser may have closed the <plaintext>.
+  [[nodiscard]] StyleScope ScopeAt(
+      const net_instaweb::HtmlElement* element) const {
+    StyleScope scope = ScopeOf(element);
+    if (plaintext_seen_) scope.inert = true;
+    return scope;
+  }
+
+  static bool InsideTextInBrowsersElement(
+      const net_instaweb::HtmlElement& element) {
+    using net_instaweb::HtmlName;
+    for (const net_instaweb::HtmlElement* p = element.parent(); p != nullptr;
+         p = p->parent()) {
+      const HtmlName::Keyword k = p->keyword();
+      if (k == HtmlName::kNoscript || k == HtmlName::kNoembed ||
+          k == HtmlName::kNoframes) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   // Does the page's <noscript> content change what a render
   // with script execution disabled shows? The analysis renders now leave it
@@ -1424,7 +1874,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
       // the worker's own fallback copy, not in foreign content or inert
       // subtrees, where nothing changes).
       if (keyword == HtmlName::kNoscript && !worker_injected &&
-          ScopeOf(element).LinkApplies()) {
+          ScopeAt(element).LinkApplies()) {
         state = NoscriptRender::kVisible;
       }
       noscript_render_.push_back(state);
@@ -1599,7 +2049,201 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
   std::vector<OriginEntry> origin_entries_;
 };
 
+// A conservative text sweep of `html` for the tags a scan that passed
+// through did not see: every "<link", "<script" and "<base" start tag
+// (ASCII case-insensitive), wherever it stands, with its attributes read up
+// to the '>' that ends the tag outside quotes. Matches in comments or text
+// only add pins, which is harmless.
+//
+// Each such start tag is read from its own '<', even inside another tag's
+// attributes, so overlapping tags are read more than once. The bytes the
+// attribute reads examine are bounded by a budget linear in the input
+// (kSweepBudgetFactor); Run returns false once it is spent, or once the page
+// holds more pins than the cap allows, and the caller fails the scan rather
+// than pin only part of the page. Past the candidate <base> cap Run keeps no
+// more <base> hrefs but goes on collecting pins; the caller fails that scan
+// too.
+class UnscannedTagSweep {
+ public:
+  explicit UnscannedTagSweep(std::string_view html)
+      : html_(html),
+        budget_(kSweepBudgetFactor * html.size() + kSweepBudgetSlack) {}
+
+  [[nodiscard]] bool Run(HtmlScanResult* result) {
+    // A <frameset> in the text the parse did not scan may drop the adopted
+    // <base> in browsers (net_instaweb::BaseOrderTracker). The sweep reads
+    // the whole input, so one in the scanned part counts too, which only
+    // adds pins.
+    if (result->has_base_href &&
+        absl::StrContainsIgnoreCase(html_, "<frameset")) {
+      result->base_order_unknown = true;
+    }
+    std::unordered_set<std::string> pinned(
+        result->integrity_pinned_urls.begin(),
+        result->integrity_pinned_urls.end());
+    for (size_t i = html_.find('<'); i != std::string_view::npos;
+         i = html_.find('<', i + 1)) {
+      size_t pos = i + 1;
+      const std::string_view name = ReadName(&pos);
+      const bool is_link = absl::EqualsIgnoreCase(name, "link");
+      const bool is_script = absl::EqualsIgnoreCase(name, "script");
+      const bool is_base = absl::EqualsIgnoreCase(name, "base");
+      if (!is_link && !is_script && !is_base) continue;
+      if (pos < html_.size() && !IsTagSpace(html_[pos]) && html_[pos] != '/' &&
+          html_[pos] != '>') {
+        continue;  // A longer name, such as <linkx>.
+      }
+      SweptAttributes attrs;
+      const size_t start = pos;
+      ReadAttributes(&pos, &attrs);
+      if (pos - start > budget_) return false;
+      budget_ -= pos - start;
+      if (is_base) {
+        // Past kMaxCandidateBaseHrefs no more are kept, and the caller fails
+        // the scan once the sweep is done: the references after them are
+        // still pinned.
+        if (attrs.href.has_value() && !result->base_known() &&
+            result->candidate_base_hrefs.size() <= kMaxCandidateBaseHrefs) {
+          AddDecoded(*attrs.href, &result->candidate_base_hrefs, nullptr);
+        }
+        continue;
+      }
+      if (!attrs.integrity) continue;
+      const std::optional<std::string_view>& url =
+          is_link ? attrs.href : attrs.src;
+      if (!url.has_value() || url->empty()) continue;
+      AddDecoded(*url, &result->integrity_pinned_urls, &pinned);
+      if (result->integrity_pinned_urls.size() > kMaxIntegrityPinsPerPage) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+ private:
+  // The attribute reads may examine this many bytes per input byte, plus the
+  // slack (a page of short, well-formed tags examines each byte about once).
+  static constexpr size_t kSweepBudgetFactor = 4;
+  static constexpr size_t kSweepBudgetSlack = 64 * 1024;
+
+  // The attributes of one swept tag that the sweep reads (views into the
+  // input).
+  struct SweptAttributes {
+    bool integrity = false;
+    std::optional<std::string_view> href;
+    std::optional<std::string_view> src;
+  };
+
+  static bool IsTagSpace(char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r';
+  }
+
+  std::string_view ReadName(size_t* pos) const {
+    const size_t start = *pos;
+    while (*pos < html_.size() &&
+           absl::ascii_isalnum(static_cast<unsigned char>(html_[*pos]))) {
+      ++*pos;
+    }
+    return html_.substr(start, *pos - start);
+  }
+
+  // Reads attributes until the tag's '>' (or the end of the input). The
+  // first of a repeated name wins, as in browsers.
+  void ReadAttributes(size_t* pos, SweptAttributes* attrs) {
+    size_t i = *pos;
+    while (i < html_.size()) {
+      while (i < html_.size() && (IsTagSpace(html_[i]) || html_[i] == '/')) {
+        ++i;
+      }
+      if (i >= html_.size() || html_[i] == '>') break;
+      const size_t name_start = i;
+      while (i < html_.size() && !IsTagSpace(html_[i]) && html_[i] != '/' &&
+             html_[i] != '>' && (html_[i] != '=' || i == name_start)) {
+        ++i;
+      }
+      const std::string_view attr_name =
+          html_.substr(name_start, i - name_start);
+      while (i < html_.size() && IsTagSpace(html_[i])) ++i;
+      std::string_view value;
+      if (i < html_.size() && html_[i] == '=') {
+        ++i;
+        while (i < html_.size() && IsTagSpace(html_[i])) ++i;
+        if (i < html_.size() && (html_[i] == '"' || html_[i] == '\'')) {
+          const char quote = html_[i++];
+          const size_t end = html_.find(quote, i);
+          const size_t stop =
+              end == std::string_view::npos ? html_.size() : end;
+          value = html_.substr(i, stop - i);
+          i = stop == html_.size() ? stop : stop + 1;
+        } else {
+          const size_t start = i;
+          while (i < html_.size() && !IsTagSpace(html_[i]) && html_[i] != '>') {
+            ++i;
+          }
+          value = html_.substr(start, i - start);
+        }
+      }
+      // Only the three names the sweep reads are kept (no allocation for
+      // the others); the first of a repeated name wins.
+      if (absl::EqualsIgnoreCase(attr_name, "integrity")) {
+        attrs->integrity = true;
+      } else if (absl::EqualsIgnoreCase(attr_name, "href")) {
+        if (!attrs->href.has_value()) attrs->href = value;
+      } else if (absl::EqualsIgnoreCase(attr_name, "src")) {
+        if (!attrs->src.has_value()) attrs->src = value;
+      }
+    }
+    *pos = i;
+  }
+
+  // Adds the raw value and, when they differ, its entity-decoded form (what
+  // the parser's AttributeValue gives) and the browser's reading
+  // (PercentEncodedUrlAttribute), skipping values already in `seen`.
+  static void AddDecoded(std::string_view raw_view,
+                         std::vector<std::string>* out,
+                         std::unordered_set<std::string>* seen) {
+    const std::string raw(raw_view);
+    std::string buf;
+    bool decoding_error = false;
+    const std::string decoded(
+        net_instaweb::HtmlKeywords::Unescape(raw, &buf, &decoding_error));
+    // And what a browser reads (PercentEncodedUrlAttribute), where it
+    // differs.
+    const std::string browser_form = PercentEncodedUrlAttribute(raw);
+    for (const std::string& v : {raw, decoded, browser_form}) {
+      if (v.empty() && !raw.empty()) continue;  // a value it cannot decode
+      if (seen != nullptr && !seen->insert(v).second) continue;
+      if (seen == nullptr &&
+          std::find(out->begin(), out->end(), v) != out->end()) {
+        continue;
+      }
+      out->push_back(v);
+    }
+  }
+
+  std::string_view html_;
+  size_t budget_;
+};
+
 }  // namespace
+
+bool BrowsersIgnoreBase(const net_instaweb::HtmlElement& base) {
+  using net_instaweb::HtmlName;
+  for (const net_instaweb::HtmlElement* p = base.parent(); p != nullptr;
+       p = p->parent()) {
+    switch (p->keyword()) {
+      case HtmlName::kTemplate:
+      case HtmlName::kNoscript:
+      case HtmlName::kNoembed:
+      case HtmlName::kNoframes:
+      case HtmlName::kPlaintext:
+        return true;
+      default:
+        break;
+    }
+  }
+  return false;
+}
 
 DocumentBase DocumentBaseOf(std::string_view page_url,
                             const HtmlScanResult& scan,
@@ -1615,7 +2259,8 @@ DocumentBase DocumentBaseOf(std::string_view page_url,
   DocumentBase base;
   base.url = std::string(page_url);
   if (scan.has_base_href) {
-    base.url = ResolvePath(DirectoryOf(page_url), scan.base_href);
+    base.url = ResolveReference(page_url, DirectoryOf(page_url), own_scheme,
+                                scan.base_href);
   }
   base.dir = DirectoryOf(base.url);
   base.scheme = std::string(SchemeOf(base.url));
@@ -1639,33 +2284,102 @@ DocumentBase DocumentBaseOf(std::string_view page_url,
   return base;
 }
 
-// True when `href` starts with a URL scheme ("https:", "data:", "javascript:",
-// "mailto:"): such a reference is absolute and resolves against nothing.
-bool HasScheme(std::string_view href) {
-  if (href.empty() ||
-      !absl::ascii_isalpha(static_cast<unsigned char>(href[0]))) {
-    return false;
+std::vector<DocumentBase> PossibleDocumentBases(std::string_view page_url,
+                                                const HtmlScanResult& scan,
+                                                std::string_view page_host,
+                                                std::string_view page_scheme) {
+  std::vector<DocumentBase> bases;
+  bases.reserve(PossibleDocumentBaseCount(scan));
+  bases.push_back(DocumentBaseOf(page_url, scan, page_host, page_scheme));
+  if (scan.base_known()) return bases;
+  if (scan.has_base_href) {
+    // Browsers may drop the adopted <base>: the page URL is the base then.
+    bases.push_back(
+        DocumentBaseOf(page_url, HtmlScanResult{}, page_host, page_scheme));
   }
-  for (size_t i = 1; i < href.size(); ++i) {
-    const char c = href[i];
-    if (c == ':') return true;
-    if (!absl::ascii_isalnum(static_cast<unsigned char>(c)) && c != '+' &&
-        c != '-' && c != '.') {
-      return false;
+  HtmlScanResult candidate;
+  candidate.has_base_href = true;
+  for (const std::string& href : scan.candidate_base_hrefs) {
+    candidate.base_href = href;
+    bases.push_back(
+        DocumentBaseOf(page_url, candidate, page_host, page_scheme));
+  }
+  return bases;
+}
+
+size_t PossibleDocumentBaseCount(const HtmlScanResult& scan) {
+  if (scan.base_known()) return 1;
+  return 1 + (scan.has_base_href ? 1 : 0) + scan.candidate_base_hrefs.size();
+}
+
+std::vector<std::string> ResolvedIntegrityPinnedUrls(
+    std::string_view page_url, const HtmlScanResult& scan,
+    std::string_view page_host, std::string_view page_scheme) {
+  std::vector<std::string> resolved;
+  if (scan.integrity_pinned_urls.empty()) return resolved;
+  const std::vector<DocumentBase> bases =
+      PossibleDocumentBases(page_url, scan, page_host, page_scheme);
+  // Every base of one reference before the next: past the cap the trailing
+  // references go whole, and each earlier one stays pinned under every base.
+  std::vector<std::string> keys;
+  keys.reserve(bases.size());
+  for (const std::string& raw : scan.integrity_pinned_urls) {
+    if (CleanUrlReference(raw, {}).empty()) continue;
+    keys.clear();
+    for (const DocumentBase& base : bases) {
+      std::string key = ResolveAgainstBase(base, raw);
+      if (std::find(keys.begin(), keys.end(), key) == keys.end()) {
+        keys.push_back(std::move(key));
+      }
+    }
+    if (resolved.size() + keys.size() > kMaxIntegrityPinsPerPage) {
+      return resolved;
+    }
+    for (std::string& key : keys) resolved.push_back(std::move(key));
+  }
+  return resolved;
+}
+
+namespace {
+
+// `resolved` (ResolveAgainstBase under `base`) with a hostless result given
+// the base's scheme and host, which is where the caller fetches it from, so
+// that "/dir/a.css" under a hostless <base href="/dir/"> and
+// "http://example.com/dir/a.css" under the page URL compare equal.
+std::string FetchedUrl(const DocumentBase& base, std::string resolved) {
+  if (!resolved.starts_with("/") || resolved.starts_with("//") ||
+      base.host.empty()) {
+    return resolved;
+  }
+  return absl::StrCat(base.scheme.empty() ? "" : base.scheme, "://", base.host,
+                      resolved);
+}
+
+}  // namespace
+
+std::optional<std::string> ResolveUnderEveryBase(
+    const std::vector<DocumentBase>& bases, std::string_view href) {
+  if (bases.empty()) return std::nullopt;
+  std::string resolved = ResolveAgainstBase(bases.front(), href);
+  if (bases.size() == 1) return resolved;
+  const std::string fetched = FetchedUrl(bases.front(), resolved);
+  for (size_t i = 1; i < bases.size(); ++i) {
+    if (FetchedUrl(bases[i], ResolveAgainstBase(bases[i], href)) != fetched) {
+      return std::nullopt;
     }
   }
-  return false;
+  return resolved;
 }
 
 std::string ResolveAgainstBase(const DocumentBase& base,
                                std::string_view href) {
-  href = absl::StripAsciiWhitespace(href);
-  // A reference with a scheme is already absolute: an https URL as it is, and
-  // a data: or javascript: href is not a location on any host (ResolvePath
-  // would prefix the base directory, and under a cross-host base the host).
-  if (HasScheme(href)) return std::string(href);
-  std::string resolved = ResolvePath(base.dir, href);
-  if (resolved.find("://") != std::string::npos) return resolved;
+  // A reference with a scheme (UrlHasScheme) is already absolute: an https
+  // URL as it is, and a data: or javascript: href is not a location on any
+  // host. A "://" later in a relative reference ("a.js?cb=http://x") does
+  // not make it one.
+  std::string resolved =
+      ResolveReference(base.url, base.dir, base.scheme, href);
+  if (UrlHasScheme(resolved)) return resolved;
   if (resolved.starts_with("//")) {
     // A protocol-relative reference takes the document's scheme, <base> or
     // not; without one the cache key could not be split into host and path
@@ -1999,6 +2713,39 @@ HtmlScanResult HtmlScanner::Scan(std::string_view url, std::string_view html) {
 
   parser->ParseText(html);
   parser->FinishParse();
+
+  // Past the point where the parser passed the rest through as text no tag
+  // was scanned: sweep the document's text for the SRI references and
+  // <base> tags it may hold (see HtmlScanResult::passed_through). The sweep
+  // runs before the checks below, so a scan that fails on them still pins
+  // the references in that text.
+  result.passed_through =
+      parser->passing_through() || parser->hidden_end_tag_seen();
+  if (result.passed_through && !UnscannedTagSweep(html).Run(&result)) {
+    result.success = false;
+    result.error_message =
+        "too much markup to sweep for integrity references past the point "
+        "the parse passed through";
+    return result;
+  }
+
+  // More <base> tags whose order is not known than the scan keeps (the parse
+  // and the sweep together): the scan fails rather than pin under only some
+  // of them.
+  if (result.candidate_base_hrefs.size() > kMaxCandidateBaseHrefs) {
+    result.success = false;
+    result.error_message = "too many <base> tags whose order is not known";
+    return result;
+  }
+  // Every pin is registered under each base it may resolve against
+  // (PossibleDocumentBases); past the per-page cap the scan fails rather
+  // than pin only part of the page.
+  if (result.integrity_pinned_urls.size() * PossibleDocumentBaseCount(result) >
+      kMaxIntegrityPinsPerPage) {
+    result.success = false;
+    result.error_message = "too many integrity references on the page";
+    return result;
+  }
 
   result.success = true;
   return result;

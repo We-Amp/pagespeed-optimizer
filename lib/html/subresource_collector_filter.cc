@@ -14,6 +14,26 @@
 
 namespace net_instaweb {
 
+namespace {
+
+// Whether element has a <noscript>, <noembed> or <noframes> ancestor.
+bool InsideNoscriptLikeElement(const HtmlElement* element) {
+  for (const HtmlElement* p = element->parent(); p != nullptr;
+       p = p->parent()) {
+    switch (p->keyword()) {
+      case HtmlName::kNoscript:
+      case HtmlName::kNoembed:
+      case HtmlName::kNoframes:
+        return true;
+      default:
+        break;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
 SubresourceCollectorFilter::SubresourceCollectorFilter(NginxScanResult* result)
     : result_(result), template_depth_(0), limit_reached_(false) {}
 
@@ -22,6 +42,7 @@ SubresourceCollectorFilter::~SubresourceCollectorFilter() = default;
 void SubresourceCollectorFilter::StartDocument() {
   template_depth_ = 0;
   limit_reached_ = false;
+  base_href_seen_ = false;
 }
 
 void SubresourceCollectorFilter::EndDocument() {}
@@ -45,10 +66,15 @@ void SubresourceCollectorFilter::StartElement(HtmlElement* element) {
     return;
   }
 
-  if (keyword == HtmlName::kBase) {
+  // Browsers ignore a <base> inside a <noscript>, <noembed> or <noframes>
+  // (a browser running scripts reads their content as text), as one inside a
+  // <template>: it does not set the base URL. Only the first <base href>
+  // sets it, as in a browser.
+  if (keyword == HtmlName::kBase && !InsideNoscriptLikeElement(element)) {
     // <base href="..."> — set the base URL for resolving relative URLs.
     const char* href = element->AttributeValue(HtmlName::kHref);
-    if (href != nullptr) {
+    if (href != nullptr && !base_href_seen_) {
+      base_href_seen_ = true;
       result_->base_url = href;
     }
     return;

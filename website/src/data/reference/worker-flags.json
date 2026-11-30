@@ -102,6 +102,14 @@
       "platform": null
     },
     {
+      "name": "--html-mode",
+      "arg": "MODE",
+      "default": "full",
+      "description": "What the worker does with HTML: off, markdown-static, markdown-rendered or full (default: full)",
+      "section": "Options",
+      "platform": null
+    },
+    {
       "name": "--disable-html",
       "arg": null,
       "default": null,
@@ -890,6 +898,14 @@
       "arg": "HOSTS",
       "default": "none",
       "description": "Third-party hosts the agent render may fetch: comma-separated, exact host names (no wildcards), still SSRF-guarded (default: none)",
+      "section": "Agent Optimize (EXPERIMENTAL — off by default)",
+      "platform": null
+    },
+    {
+      "name": "--agent-render-private-origins",
+      "arg": "ORIGINS",
+      "default": "none",
+      "description": "Own origins the agent render may fetch at a loopback or private address: comma-separated scheme://host[:port] or host[:port], no wildcards; repeatable (default: none)",
       "section": "Agent Optimize (EXPERIMENTAL — off by default)",
       "platform": null
     },

@@ -165,6 +165,7 @@ cc_library(
         "//lib/base:string_util",
         "//lib/base:string_writer",
         "//lib/base:url_util",
+        "//lib/classify:url_normalizer",
         "//lib/css:css_import_flattener",
         "//lib/html:compat",
         "//lib/html:empty_html_filter",
@@ -267,6 +268,7 @@ cc_library(
     deps = [
         "//lib/classify:alternate_metadata",
         "//lib/classify:hostname",
+        "//lib/classify:url_normalizer",
         "//lib/net:fetch_policy",
         "//lib/net:upstream_pin",
         "//src/browser:agent_fetcher",
@@ -338,6 +340,7 @@ cc_library(
         ":subresource_gate",
         ":uv_helpers",
         "//lib/base:message_handler",
+        "//lib/cache:html_withheld_marker",
         "//lib/cache:pagespeed_cache",
         "//lib/classify:alternate_id",
         "//lib/classify:alternate_metadata",
@@ -511,11 +514,21 @@ cc_library(
     hdrs = ["config_file.h"],
     visibility = ["//visibility:public"],
     deps = [
+        ":html_mode",
         ":json_dump",
         ":worker_types",
         "//lib/base:atomic_file_writer",
         "@nlohmann_json//:json",
     ],
+)
+
+# The worker's HTML mode (off, markdown-static, markdown-rendered, full) and
+# its mapping from the legacy disable_html boolean.  Header-only, no deps: the
+# nginx module's inline shared-config reader uses it too.
+cc_library(
+    name = "html_mode",
+    hdrs = ["html_mode.h"],
+    visibility = ["//visibility:public"],
 )
 
 # Shared config file (worker-written, nginx-read key=value config)
@@ -525,6 +538,7 @@ cc_library(
     hdrs = ["shared_config.h"],
     visibility = ["//visibility:public"],
     deps = [
+        ":html_mode",
         "//lib/base:atomic_file_writer",
         "//lib/base:message_handler",
         "//lib/base:posix_compat",
@@ -619,6 +633,7 @@ cc_library(
     deps = [
         ":browser_analysis_manager",
         ":config_persister",
+        ":html_mode",
         ":image_transcoder",
         ":serve_stats",
         ":webbotauth_warmer",
@@ -654,6 +669,7 @@ cc_library(
         ":worker_types",
         "//lib/base:message_handler",
         "//lib/classify:url_normalizer",
+        "//src/browser:agent_fetcher",
         "//src/product_version:build_commit",
         "//src/product_version:version",
         "@com_google_absl//absl/strings",
@@ -728,6 +744,7 @@ cc_library(
         ":font_url_extractor",
         ":host_aliases",
         ":html_css_injector",
+        ":html_mode",
         ":html_scanner",
         ":html_transform_filter",
         ":http_server",
@@ -753,6 +770,8 @@ cc_library(
         "//lib/base:string_writer",
         "//lib/base:tee_message_handler",
         "//lib/base:url_util",
+        "//lib/cache:html_withheld_marker",
+        "//lib/cache:markdown_coding",
         "//lib/cache:pagespeed_cache",
         "//lib/classify:alternate_id",
         "//lib/classify:alternate_metadata",
@@ -765,6 +784,7 @@ cc_library(
         "//lib/html:html_keywords",
         "//lib/html:html_parse",
         "//lib/html:html_writer_filter",
+        "//lib/html:markdown_extractor_filter",
         "//lib/image:content_analyzer",
         "//lib/image:image_util",
         "//lib/image:quality_verifier",
@@ -817,6 +837,7 @@ cc_binary(
         ":cache_dir",
         ":config_file",
         ":cpu_budget",
+        ":html_mode",
         ":http_server",
         ":shared_config",
         ":syscall_selftest",
@@ -825,6 +846,7 @@ cc_binary(
         ":worker_lib",
         "//lib/base:json_message_handler",
         "//lib/base:message_handler",
+        "//src/browser:agent_fetcher",
         "//src/browser:browser_sandbox",
         "//src/product_version:build_commit",
         "//src/product_version:version",

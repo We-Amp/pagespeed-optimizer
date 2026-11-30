@@ -10,11 +10,25 @@
  * underline running into it. The source cannot hold the adjacent form: the
  * formatter rewrites it on the next run. So the built pages are normalized
  * here, as part of `postbuild` and before the search index is built: the
- * whitespace between a link's end and a following . , ; : ) ! ? is removed, as
- * is trailing whitespace inside the link, which would be underlined.
+ * whitespace between a link's end and a following . , ; : ) ! ? is removed.
  *
  * Inline <code> is rewritten the same way; the content of <pre>, <script>,
  * <style> and <textarea> is not.
+ *
+ * The same formatter puts a link's text on its own line, so most links hold
+ * whitespace at both edges: `<a href="/x/">\n  PageSpeed Insights\n</a> run`.
+ * The site builds with compressHTML off (see astro.config.mjs), so that
+ * whitespace reaches the page, and where it is the first of its run it is
+ * rendered inside the link: the underline runs past the last word. Whitespace
+ * at the edges of an <a> or <strong> is therefore moved to just outside the
+ * element, where it still separates the words but is not part of the link or
+ * the bold run. Inside <code> an edge space can be part of the code (`$ `, a
+ * CSS escape `\3c `, a Markdown `# `), so there only a whitespace run that
+ * holds a line break, which is the formatter's, is moved; a run without one
+ * stays inside the element. Moving keeps every whitespace character; the only
+ * whitespace removed is the gap between an end tag and the punctuation after
+ * it, which never touches the text inside the element. Whitespace between
+ * words inside an element is untouched.
  */
 
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
@@ -24,9 +38,72 @@ import path from 'node:path';
 const DIST = fileURLToPath(new URL('../dist/client', import.meta.url));
 
 // ASCII whitespace only: a non-breaking space before punctuation is deliberate.
-// The lookbehind makes a match start at the beginning of a whitespace run, so
-// long runs stay linear.
-const GAP = /(?<![ \t\n\r\f])[ \t\n\r\f]*<\/(a|code)>[ \t\n\r\f]+(?=[.,;:)!?])/g;
+// Whitespace inside the element is not part of the match: moveEdgeWhitespace
+// has already moved what may move, and what is left inside <code> is code.
+const GAP = /<\/(a|code)>[ \t\n\r\f]+(?=[.,;:)!?])/g;
+
+// The elements whose inner edges are normalized, and their start and end tags.
+// Attribute values are quoted or bare, as in mark-code-untranslated.mjs, so a
+// '>' inside a quoted value does not end the tag.
+const INLINE = 'a|code|strong';
+const WS = '[ \\t\\n\\r\\f]';
+const START = `<(?:${INLINE})(?:${WS}+[^\\s"'=<>\`/]+(?:${WS}*=${WS}*(?:"[^"]*"|'[^']*'|[^\\s"'=<>\`]+))?)*${WS}*>`;
+const END = `</(?:${INLINE})${WS}*>`;
+// A run of start tags with only whitespace between them, then whitespace:
+// all of it is at the leading edge of the innermost element.
+const LEADING = new RegExp(`${START}(?:${WS}*${START})*${WS}*`, 'gi');
+// Whitespace, then a run of end tags with only whitespace between them. The
+// lookbehind makes a match start at the beginning of a whitespace run, so
+// long runs stay linear, as in GAP.
+const TRAILING = new RegExp(`(?<!${WS})${WS}*${END}(?:${WS}*${END})*`, 'gi');
+const TAG = new RegExp(`(${START}|${END})`, 'i');
+
+const isCodeStart = (/** @type {string} */ tag) => /^<code/i.test(tag);
+const isCodeEnd = (/** @type {string} */ tag) => /^<\/code/i.test(tag);
+/** A whitespace run inside <code> moves only when it holds a line break. */
+const keepInCode = (/** @type {string} */ ws) => ws !== '' && !ws.includes('\n');
+
+/**
+ * Move whitespace at the inner edges of <a>, <code> and <strong> to just
+ * outside them, keeping every whitespace character. Inside <code>, a run
+ * without a line break is code text and stays where it is. Text only: the
+ * caller keeps literal regions out.
+ * @param {string} text
+ */
+export function moveEdgeWhitespace(text) {
+  return text
+    .replace(LEADING, (m) => {
+      // [ws, tag, ws, tag, ..., ws]: a run after a <code> start tag is inside it.
+      const parts = m.split(TAG);
+      let moved = '';
+      let kept = '';
+      let inCode = false;
+      parts.forEach((part, i) => {
+        if (i % 2) {
+          kept += part;
+          inCode ||= isCodeStart(part);
+        } else if (inCode && keepInCode(part)) kept += part;
+        else moved += part;
+      });
+      return moved + kept;
+    })
+    .replace(TRAILING, (m) => {
+      // [ws, tag, ws, tag, ..., ws]: a run before a </code> end tag is inside it.
+      const parts = m.split(TAG);
+      let moved = '';
+      let kept = '';
+      let inCode = false;
+      for (let i = parts.length - 1; i >= 0; i--) {
+        const part = parts[i];
+        if (i % 2) {
+          kept = part + kept;
+          inCode ||= isCodeEnd(part);
+        } else if (inCode && keepInCode(part)) kept = part + kept;
+        else moved = part + moved;
+      }
+      return kept + moved;
+    });
+}
 
 const RAW_TEXT = ['pre', 'script', 'style', 'textarea'];
 
@@ -74,7 +151,7 @@ function literalEnd(html, lower, at) {
 
 /** @param {string} html */
 export function attachLinkPunctuation(html) {
-  const fix = (/** @type {string} */ text) => text.replace(GAP, '</$1>');
+  const fix = (/** @type {string} */ text) => moveEdgeWhitespace(text).replace(GAP, '</$1>');
   const lower = asciiLower(html);
   let out = '';
   let pos = 0;

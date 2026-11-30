@@ -23,6 +23,7 @@
 #include "lib/base/message_handler.h"
 #include "lib/classify/url_normalizer.h"
 #include "nlohmann/json.hpp"
+#include "src/browser/agent_fetcher.h"
 #include "src/product_version/build_commit.h"
 #include "src/product_version/version.h"
 #include "src/worker/config_file.h"
@@ -219,6 +220,16 @@ json BuildStatsJson(ApiContext& ctx) {
       // accepted and its work stored under the default context.
       {"accepted_non_default_option_context",
        s.notifications_accepted_non_default_option_context.load()}};
+  // Answers not used in shared output (sub-resource checks, agent render,
+  // /llms.txt), by reason, since start.
+  {
+    const SharedCopyRefusalCounts r = GetSharedCopyRefusalCounts();
+    j["subresource_refusals"] = {{"cookie", r.cookie},
+                                 {"no_store", r.no_store},
+                                 {"private", r.private_answer},
+                                 {"vary", r.vary},
+                                 {"private_address", r.private_address}};
+  }
   j["known_sites"] = {{"overflow", s.known_sites_overflow.load()},
                       {"incomplete", s.known_sites_incomplete.load() != 0}};
   j["variants"] = {{"written", s.variants_written.load()},
@@ -296,10 +307,36 @@ json BuildStatsJson(ApiContext& ctx) {
   // purged_on_change counts genuine content changes that dropped it, and
   // rebuild_forced counts multi-churn-race heals driven by the sticky intent
   // flag.  A healthy stable site shows preserved >> purged_on_change.
+  //
+  // below_floor counts copies not kept because their body fell below the
+  // fidelity floor, on both paths (static and rendered).  The module_* keys
+  // cover pages the module's HTML store wrote, derived without a browser:
+  // copies written, permanent refusals recorded as a withheld marker, and
+  // frames that found such a marker for the content and did no derivation.
+  uint64_t below_floor = s.agent_markdown_below_floor.load();
+  if (const BrowserAnalysisManager* bm =
+          ctx.browser_manager ? ctx.browser_manager() : nullptr) {
+    below_floor += bm->stats().agent_markdown_below_floor.load();
+  }
   j["agent_markdown"] = {
       {"preserved", s.agent_markdown_preserved.load()},
       {"purged_on_change", s.agent_markdown_purged_on_change.load()},
-      {"rebuild_forced", s.agent_markdown_rebuild_forced.load()}};
+      {"rebuild_forced", s.agent_markdown_rebuild_forced.load()},
+      {"below_floor", below_floor},
+      {"module_derived", s.module_markdown_derived.load()},
+      {"module_withheld", s.module_markdown_withheld.load()},
+      {"module_withheld_skips", s.module_markdown_withheld_skips.load()},
+      // The compressed copies: written per coding, codings recorded as not
+      // smaller than the plain copy, and the compress task queue.
+      {"encoded_written",
+       {{"gzip", s.agent_markdown_encoded_written_gzip.load()},
+        {"br", s.agent_markdown_encoded_written_br.load()}}},
+      {"encoded_not_smaller", s.agent_markdown_encoded_not_smaller.load()},
+      {"compress_tasks",
+       {{"queued", s.agent_markdown_compress_tasks_queued.load()},
+        {"deduplicated", s.agent_markdown_compress_tasks_deduplicated.load()},
+        {"dropped", s.agent_markdown_compress_tasks_dropped.load()},
+        {"done", s.agent_markdown_compress_tasks_done.load()}}}};
   j["selector_invocations"] = s.selector_invocations.load();
   j["source_reads_from_durable_original"] =
       s.source_reads_from_durable_original.load();
@@ -1348,7 +1385,11 @@ static int WriteSharedConfigFor(const WorkerConfig& updated) {
   // socket_path is non-reloadable so it is not checked for a change, but it
   // is always written to the file since nginx needs the current value.
   shared.socket_path = updated.socket_path;
-  shared.disable_html = updated.disable_html;
+  shared.html_mode = updated.html_mode;
+  shared.markdown_codings =
+      PublishedMarkdownCodings(HtmlModeIsMarkdown(updated.html_mode) &&
+                                   updated.browser_analysis.agent_optimize,
+                               updated.gzip_level, updated.brotli_level);
   // agent_optimize: the serve-side toggle is the operator flag.
   // agent_optimize is a startup flag (not PATCH-able), so this carries it
   // forward unchanged.
@@ -1441,8 +1482,11 @@ static ConfigPatchState PrepareConfigPatch(ApiContext& ctx,
   }
 
   st.persist = !st.applied.empty() && !updated->cache_path.empty();
-  st.shared_dirty = st.persist && (st.applied.contains("disable_html") ||
-                                   st.applied.contains("cache_mode"));
+  st.shared_dirty = st.persist && (st.applied.contains("html_mode") ||
+                                   st.applied.contains("disable_html") ||
+                                   st.applied.contains("cache_mode") ||
+                                   st.applied.contains("gzip_level") ||
+                                   st.applied.contains("brotli_level"));
   st.updated = std::move(updated);
   return st;
 }

@@ -29,6 +29,7 @@
 #define PAGESPEED_KERNEL_HTML_HTML_LEXER_H_
 
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "lib/base/basictypes.h"
@@ -70,6 +71,9 @@ class HtmlLexer {
 
   // Determines whether a tag should be terminated in HTML.
   bool IsImplicitlyClosedTag(HtmlName::Keyword keyword) const;
+
+  // Whether a "/>" ending the start tag of element leaves it open.
+  bool StartTagSlashIsIgnored(const HtmlElement& element) const;
 
   // Determines whether a tag should be interpreted as a 'literal'
   // tag. That is, a tag whose contents are not parsed until a
@@ -114,6 +118,14 @@ class HtmlLexer {
   // out as it came in, as characters, so the rest of the page is served
   // unchanged and costs no more parser memory than its own bytes.
   bool passing_through() const { return passing_through_; }
+
+  // Whether browsers end a noscript, noembed or noframes element at an end
+  // tag that this parser reads as something else (see
+  // WatchForHiddenEndTag()).  Set as soon as that end tag is read; the rest
+  // of the document is then passed through.  What browsers read after that
+  // end tag (and, in a noscript, a browser that runs no scripts) may hold
+  // markup that this parser did not see.
+  bool hidden_end_tag_seen() const { return hidden_end_tag_seen_; }
 
   // Maximum allowed HTML element nesting depth.  Pathologically deep nesting
   // (e.g. tens of thousands of nested <div> tags) would otherwise grow
@@ -174,10 +186,14 @@ class HtmlLexer {
   void EmitComment();
   // Emits text, and any text not yet emitted, as characters, unparsed.
   void PassThrough(const char* text, int size);
-  void EmitLiteral();
+  // Emits literal_ as characters.  is_text is false for a bogus comment,
+  // which does not fix the document mode.
+  void EmitLiteral(bool is_text = true);
   void EmitTagOpen(bool allow_implicit_close);  // expects element_ != NULL.
   void EmitTagClose(HtmlElement::Style style);
   void EmitTagBriefClose();
+  void EmitEndTagWithAttributes();
+  void StartBogusComment(char c);
   void EmitDirective();
   void Restart(char c);
 
@@ -194,7 +210,13 @@ class HtmlLexer {
   //
   // The tag name should be interned.
   // TODO(jmarantz): use type system
+  //
+  // With SVG or MathML content open, an end tag that matches nothing, or
+  // that closes SVG or MathML elements by the HTML rules, stops the parse
+  // after it (see PassThroughAfterToken()).
   HtmlElement* PopElementMatchingTag(const StringPiece& tag);
+  // The search itself, for PopElementMatchingTag().
+  HtmlElement* FindAndPopElementMatchingTag(const StringPiece& tag);
 
   HtmlElement* PopElement();
   void CloseElement(HtmlElement* element, HtmlElement::Style style);
@@ -218,9 +240,24 @@ class HtmlLexer {
     // MathML annotation-xml.
     bool annotation_xml = false;
     // A foreign element in the parser's 'special' category: the integration
-    // points above plus every MathML annotation-xml.  HTML end tags never
-    // close past one of these.
+    // points above plus every MathML annotation-xml.  HTML end tags other
+    // than </template> and the table end tags never close past one of these.
     bool special = false;
+    // An HTML table element (caption, table, tbody, td, tfoot, th, thead or
+    // tr) that browsers have closed although it is still open here: a later
+    // table start tag inside foreign content nests in this parser, where
+    // browsers close the cell, row, section, caption or table around it.
+    // Set by MarkTableElementsClosedByStartTag(); it changes no event, and
+    // only keeps FindTableEndTagTarget() from closing such an element.
+    // Also set on a <p> that browsers closed at a block start tag this
+    // parser left it open for (see CloseParagraphForStartTag()).  An end tag
+    // does not match an element with this bit set.
+    bool closed_in_browsers = false;
+    // A <p> that browsers may have closed (a <table> start tag under a
+    // doctype whose mode is not worked out), or that may be out of their
+    // scope (a button scope boundary closed at its "/>" here): a later block
+    // start tag closes nothing past it, but its end tag still matches.
+    bool possibly_closed_in_browsers = false;
   };
 
   // Pushes element onto the stack, with its namespace information.
@@ -240,6 +277,103 @@ class HtmlLexer {
   // Computes the namespace information for a new element in namespace ns.
   static OpenElementInfo MakeOpenElementInfo(const HtmlElement& element,
                                              ElementNamespace ns);
+  // Index of the topmost open HTML table element (see closed_in_browsers)
+  // that browsers still have open, searching down to the nearest template;
+  // -1 when there is none.
+  int TopmostOpenTableElement() const;
+  // For an HTML start tag named name, sets closed_in_browsers on the open
+  // table elements that browsers close when they see it.
+  void MarkTableElementsClosedByStartTag(StringPiece name);
+  // For an HTML start tag that closes an open paragraph (a block such as
+  // <div>, <ul> or <h1>, or <table> in no-quirks mode), closes the
+  // <p> in button scope and the elements above it, without end tags.  Where
+  // browsers close it but this parser cannot follow (a formatting element in
+  // between, <table> when the mode is not known), marks the
+  // <p> closed_in_browsers instead, and a later start tag closes nothing
+  // past it.
+  void CloseParagraphForStartTag();
+  // For a button scope boundary element closed at its "/>" (the top of the
+  // stack), marks the <p> in button scope possibly_closed_in_browsers.
+  void MarkParagraphForBriefScopeBoundary();
+  // Whether the open element at stack index i bounds the button scope, as
+  // browsers have it (see the implementation for what is left out).
+  bool IsButtonScopeBoundary(int i) const;
+  // Records that the document mode can no longer change: an element, an end
+  // tag or text has been seen.
+  void DecideDocumentMode();
+  // Whether a doctype directive may set the force-quirks flag, or names a
+  // system identifier that browsers treat as quirks.
+  static bool DoctypeMayForceQuirks(StringPiece directive);
+  // Whether an HTML <template> is open.
+  bool TemplateOpen() const;
+  // Whether browsers ignore a <form> start tag here (the form element
+  // pointer is known to be set, outside template contents).
+  bool FormStartTagIgnored() const;
+  // Whether an HTML noscript, noembed, noframes or plaintext element is
+  // open, whose content browsers parse as text.
+  bool TextInBrowsersOpen() const;
+  // Which of noembed (0), noframes (1) and noscript (2) the open element at
+  // stack index i is, as an HTML element; -1 for any other element.
+  int TextElementAt(int i) const;
+  // Whether such an element of kind f is open (at or above watched_index_).
+  bool TextElementOpen(int f) const;
+  // Sets watched_index_ when the element on top of the stack is the first of
+  // these elements to be open, in an HTML document.
+  void StartEndTagWatch(const HtmlElement& element);
+  // Reads c, the next input byte, before the state machine does.  Browsers
+  // read the content of the outermost noscript (when they run scripts),
+  // noembed or noframes element as text, which ends at the first "</" and
+  // the element's name (in any letter case) followed by white space, '/' or
+  // '>'.  When such an end tag, of an element of that name that is open, is
+  // not one this parser is reading as an end tag of that name (it is in a
+  // comment, an attribute value, or the text of a textarea, script or style,
+  // say), the rest of the document is passed through from there (see
+  // PassThroughFromHiddenEndTag()).
+  void WatchForHiddenEndTag(char c);
+  // Around each end tag: records the open noembed, noframes and noscript
+  // elements, and then sets hidden_end_tag_seen_ when browsers and this
+  // parser part at that end tag (see the implementation).  The rest of the
+  // document is then passed through from the next byte.
+  void NoteTextElementsBeforeEndTag();
+  void NoteTextElementsAfterEndTag(StringPiece name);
+  // Starts passing the input through once hidden_end_tag_seen_ is set.  The
+  // token that holds the end tag is not finished: its bytes, in literal_, go
+  // out as text with the rest, so no filter sees it as a comment, an element
+  // or the text of a literal element, which is closed without an end tag.
+  void PassThroughFromHiddenEndTag();
+  // Closes the literal element whose end tag had attributes, at the '>' that
+  // ends them (or at the end of the input).
+  void EmitPendingLiteralClose();
+  // Bookkeeping for an end tag named name, from either end tag path: fixes
+  // the document mode and clears the form element pointer for </form>.
+  void NoteEndTag(StringPiece name);
+  // For a table end tag (</caption>, </table>, </tbody>, </td>, </tfoot>,
+  // </th>, </thead> or </tr>) handled by the HTML rules, the stack index of
+  // the element it closes past an SVG or MathML integration point, where
+  // browsers close it too; -1 to leave the end tag to the usual matching.
+  int FindTableEndTagTarget(StringPiece tag) const;
+  // Whether an SVG or MathML element is open below stack index i.  With
+  // stop_at_template, the search ends at an HTML <template>.
+  bool ForeignElementBelow(int i, bool stop_at_template) const;
+  // Called for the open element at stack index i when it is closed here
+  // without an end tag of its own.  For an HTML formatting element inside
+  // SVG or MathML content, the parse stops after the current token.
+  void NoteClosedWithoutEndTag(int i);
+  // Whether browsers close an open element named open_name, the current
+  // node, at a start tag named next_name, as the auto-close rules here do.
+  bool AutoCloseIsBrowserStep(StringPiece open_name,
+                              StringPiece next_name) const;
+  // Stops the parse after the current token when an SVG or MathML element
+  // is open above stack index i.
+  void PassThroughIfForeignElementAbove(int i);
+  // For an HTML start tag named name, while SVG or MathML content is open:
+  // whether browsers ignore it, convert it, or close other elements for it
+  // in a way this parser does not follow.
+  bool StartTagHandledOtherwiseInBrowsers(StringPiece name) const;
+  // Stops the parse once the current token is done: from there on the input
+  // is passed through as text, as at the nesting cap.  For where this parser
+  // and browsers may no longer agree on the tree.
+  void PassThroughAfterToken();
 
   // Minimal i18n analysis.  With utf-8 and gb2312 we can do this
   // context-free, and thus the method can be static.  If we add
@@ -250,6 +384,8 @@ class HtmlLexer {
   static inline bool IsLegalTagFirstChar(char c);
   // ... or subsequent char.
   static inline bool IsLegalTagChar(char c);
+  // Whether c can be part of a tag name after its first letter.
+  static bool IsTagNameChar(char c);
 
   // Determines whether a character can be used in an attribute name.
   static inline bool IsLegalAttrNameChar(char c);
@@ -325,9 +461,50 @@ class HtmlLexer {
   // in some cases we have to drop what looks like attributes on a closing
   // tag as part of error recovery.
   bool discard_until_start_state_for_error_recovery_;
+  // Set while the attributes of an end tag are read (see EvalTagClose).
+  bool end_tag_with_attributes_;
+  GoogleString end_tag_name_;
 
   ContentType content_type_;
   DocType doctype_;
+  // Whether the document mode is fixed (an element, end tag or text has been
+  // seen), and the mode: quirks without a leading doctype, no-quirks (or
+  // limited-quirks) for a doctype DocType recognizes, unknown otherwise.
+  enum class DocumentMode : std::uint8_t { kQuirks, kNoQuirks, kUnknown };
+  bool document_mode_known_ = false;
+  DocumentMode document_mode_ = DocumentMode::kQuirks;
+  // The HTML Standard's form element pointer, as a state: set at a <form>
+  // start tag outside template contents, cleared at </form>; not known after
+  // a <form> or </form> inside an element whose content browsers may parse
+  // as text (noscript, noembed, noframes, plaintext).
+  enum class FormPointer : std::uint8_t { kUnset, kSet, kUnknown };
+  FormPointer form_element_pointer_ = FormPointer::kUnset;
+  // True until the first byte of the input has been handled, for a leading
+  // byte order mark.
+  bool document_start_ = true;
+
+  // The end-tag watch (see WatchForHiddenEndTag()): the stack index of the
+  // outermost open HTML noscript, noembed or noframes element (-1 when there
+  // is none), and for each of "</noembed", "</noframes" and "</noscript" how
+  // many bytes of it the input has just matched.  Kept across calls to
+  // Parse(), so an end tag split between them is found.
+  int watched_index_ = -1;
+  size_t end_tag_matched_[3] = {0, 0, 0};
+  // (stack index, kind) of the open noembed, noframes and noscript elements
+  // before an end tag, outermost first.
+  std::vector<std::pair<int, int>> text_elements_before_end_tag_;
+  // Set when the watch finds an end tag this parser does not read as one,
+  // or when this parser and browsers part at an end tag; the rest of the
+  // document is then passed through.
+  bool hidden_end_tag_seen_ = false;
+  // The name of a literal element (style, script, textarea, ...) whose end
+  // tag is followed by attributes, which are being read, and that end tag
+  // as it came, up to and including the byte after the name.  The element
+  // closes at the '>' that ends the attributes.
+  GoogleString pending_literal_close_;
+  GoogleString pending_literal_close_bytes_;
+  // The element's text, which goes out with its close.
+  GoogleString pending_literal_text_;
 
   std::vector<HtmlElement*> element_stack_;
   std::vector<OpenElementInfo> open_element_info_;  // parallel to the above
@@ -345,7 +522,12 @@ class HtmlLexer {
   int64 tag_start_byte_offset_ = -1;
   int64 size_limit_;
   bool passing_through_;
+  // Set by PassThroughAfterToken(); Parse() starts passing through when the
+  // current token is done.
+  bool pass_through_after_token_ = false;
   int64 pass_through_after_;
+  // The number of SVG and MathML elements on the stack.
+  int foreign_open_count_ = 0;
 
   HtmlLexer(const HtmlLexer&) = delete;
   HtmlLexer& operator=(const HtmlLexer&) = delete;

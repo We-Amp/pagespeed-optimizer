@@ -23,7 +23,7 @@ export const SUMMARY =
  * The paragraphs between the summary and the first link section. Plain
  * Markdown, no headings (the llms.txt convention reserves H2 for link lists).
  */
-export const ABOUT = `We-Amp B.V. develops {{PRODUCT_NAME}}, the converged continuation of the open-source mod_pagespeed project, originally developed at Google. It automatically optimizes web content (images, CSS, JavaScript, HTML): a native in-process module for Apache and nginx handles serving, and a separate optimizer worker does the heavy optimization work outside the web server. Drop-in compatible with the classic module: the same configuration directives and filters carry over, and no application code changes are required. The current {{PRODUCT_NAME}} converges the {{V1_LINE}} module line (renumbered from {{V1_RENUMBERED_FROM}}, the forward-semver successor to the last upstream release, {{LAST_UPSTREAM_VERSION}}) with the ModPageSpeed {{V2_LINE}} engine, which continues as the optimizer worker; both predecessor lines upgrade to it in place.
+export const ABOUT = `We-Amp B.V. develops {{PRODUCT_NAME}}, the converged continuation of the open-source mod_pagespeed project, originally developed at Google. It automatically optimizes web content (images, CSS, JavaScript, HTML): a native in-process module for Apache and nginx serves and rewrites pages, and a separate optimizer worker runs its own optimization engine outside the web server. Both optimize images, CSS and JavaScript in the background and serve the original until the optimized copy is cached. Drop-in compatible with the classic module: the same configuration directives and filters carry over, and no application code changes are required. The current {{PRODUCT_NAME}} converges the {{V1_LINE}} module line (renumbered from {{V1_RENUMBERED_FROM}}, the forward-semver successor to the last upstream release, {{LAST_UPSTREAM_VERSION}}) with the ModPageSpeed {{V2_LINE}} engine, which continues as the optimizer worker; both predecessor lines upgrade to it in place.
 
 Heritage: mod_pagespeed, the open-source optimization core this product continues, powers {{BUILTWITH_SITES}} live sites (per BuiltWith, {{BUILTWITH_AS_OF}}; {{BUILTWITH_HISTORICAL}} across its history). These are not We-Amp customers; they are the proof the optimization core works at scale.
 
@@ -129,6 +129,18 @@ export const SURFACES = [
         description:
           'The response headers and URL markers that show the product is active on a page.',
       },
+      {
+        path: '/pagespeed-optimization/',
+        title: 'PageSpeed optimization',
+        description:
+          'What PageSpeed optimization involves, by resource type: which optimizations a web server module applies automatically, the filter for each, and what stays in application code.',
+      },
+      {
+        path: '/wordpress/speed/',
+        title: 'Speed up a slow WordPress site',
+        description:
+          'Why WordPress is slow or unpredictable and how to fix it: server response time, page caching, PHP, plugins, images, CSS and JavaScript, and what mod_pagespeed does not fix.',
+      },
     ],
   },
   {
@@ -180,7 +192,7 @@ export const SURFACES = [
         path: '/contact/',
         title: 'Contact',
         description:
-          'Setup help, support subscriptions, the hosting partner program, consulting and IISpeed license transfers; replies within one business day (CET). Security disclosure has its own channel.',
+          'Setup help, support subscriptions, the hosting partner program, consulting and IISpeed license transfers; usually replies within one business day (CET). Security disclosure has its own channel.',
       },
       {
         path: '/mod-pagespeed-still-maintained/',

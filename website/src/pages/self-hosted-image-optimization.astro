@@ -74,6 +74,118 @@ const hostedComparison = [
   },
 ];
 
+// "How to optimize images for websites": the generic answer, one step per
+// technique, each saying whether mod_pagespeed does it for you. Single source
+// for the visible <ol> and the HowTo JSON-LD, so the two cannot drift: the
+// schema step text is `text` followed by `mps`, the same two paragraphs the
+// visible step shows (the visible status label and links are not in it).
+// Every mps claim is checked against docs/image-filters.md (the native
+// module's filters) and docs/worker-configuration.md (the optimizer worker).
+const howToAnswer =
+  'To optimize images for a website, serve each image at the size it is displayed, in the most efficient format the browser accepts (AVIF or WebP), at the lowest quality that still looks the same, with metadata removed and width and height declared. Lazy-load images below the fold, but never the largest image above it.';
+
+type HowToLink = { href: string; label: string };
+const howToSteps: Array<{
+  id: string;
+  name: string;
+  text: string;
+  status: string;
+  mps: string;
+  links: HowToLink[];
+}> = [
+  {
+    id: 'step-resize',
+    name: 'Resize to the displayed size',
+    text: 'A 2400 px photo shown in a 400 px column wastes most of its bytes. Export no larger than the largest size the layout shows, and give the browser smaller candidates in a srcset so a phone or a 1x screen picks a smaller file.',
+    status: 'Automatic',
+    mps: 'The optimizer worker resizes each image per viewport class and pixel density and serves the matching variant at the original URL, so there is no srcset to maintain. The native module resizes to the declared width and height by default (resize_images); its srcset filter, responsive_images, is opt-in.',
+    links: [
+      { href: '#variants', label: 'Variants per image' },
+      { href: '/docs/image-filters/#resize_images', label: 'Resizing filters' },
+      { href: '/docs/image-filters/#responsive_images', label: 'responsive_images' },
+    ],
+  },
+  {
+    id: 'step-format',
+    name: 'Serve WebP or AVIF by Accept negotiation',
+    text: 'Read the Accept header and send AVIF to browsers that name image/avif, WebP to the rest, and the original format as the fallback, with Vary: Accept so caches keep the formats apart. JPEG XL is a further option only for browsers that advertise image/jxl.',
+    status: 'WebP and AVIF automatic with the worker; no JPEG XL',
+    mps: 'With the optimizer worker, a request that names image/avif gets AVIF, other clients that accept WebP get WebP, and the optimized original is served when the converted file is not smaller. The native module converts to WebP by default; its AVIF filters are opt-in. mod_pagespeed does not produce JPEG XL; image/jxl in the Accept header is ignored.',
+    links: [
+      { href: '#what-it-does', label: 'What it does to each image' },
+      {
+        href: '/docs/cdn-integration/#image-format-negotiation',
+        label: 'Image format and the Accept header',
+      },
+      { href: '/docs/image-filters/#avif', label: 'AVIF filters' },
+    ],
+  },
+  {
+    id: 'step-quality',
+    name: 'Target perceptual quality, not a fixed q',
+    text: 'One quality number for every image over-compresses some and wastes bytes on others. Pick the encoder setting per image so the result scores at a target on a perceptual metric such as SSIMULACRA2.',
+    status: 'Automatic with the worker',
+    mps: 'The optimizer worker predicts the setting for a target SSIMULACRA2 score (default 70) with a learned quality model, measures the result, and re-encodes when it falls outside the tolerance band. The native module uses fixed per-format quality settings and keeps a re-encode only when it is smaller than the original.',
+    links: [
+      { href: '#what-it-does', label: 'Target quality' },
+      {
+        href: '/docs/worker-configuration/#ssimulacra2-quality-tuning',
+        label: 'SSIMULACRA2 quality tuning',
+      },
+      { href: '/docs/image-filters/#recompress_images', label: 'Recompression filters' },
+    ],
+  },
+  {
+    id: 'step-metadata',
+    name: 'Strip metadata',
+    text: 'Camera EXIF data, GPS coordinates, embedded thumbnails and editing history add bytes no visitor sees. Remove them from the served file, and check first whether you need to keep copyright information embedded in it.',
+    status: 'Automatic',
+    mps: 'The optimizer worker strips EXIF and ICC profiles other than sRGB. In the native module, strip_image_meta_data and strip_image_color_profile are on by default through rewrite_images. Both change only the served variant; the files on disk stay as they are.',
+    links: [
+      { href: '/docs/image-filters/#strip_metadata', label: 'Image stripping filters' },
+      { href: '/docs/worker-configuration/#image-pipeline', label: 'Worker image pipeline' },
+    ],
+  },
+  {
+    id: 'step-dimensions',
+    name: 'Set width and height to prevent layout shift',
+    text: 'Without width and height (or a CSS aspect-ratio) the browser cannot reserve the image box, and the text below it jumps when the file arrives. That shift counts toward Cumulative Layout Shift, which Google rates good at 0.1 or less.',
+    status: 'Automatic with the worker',
+    mps: 'The optimizer worker adds width and height to <img> tags that lack them. In the native module the same transform, insert_image_dimensions, is opt-in.',
+    links: [
+      { href: '/docs/worker-configuration/#image-dimensions', label: 'Worker image dimensions' },
+      { href: '/docs/image-filters/#insert_image_dimensions', label: 'insert_image_dimensions' },
+    ],
+  },
+  {
+    id: 'step-lazyload',
+    name: 'Lazy-load below the fold, never the LCP image',
+    text: 'Add loading="lazy" to images below the fold so they stay off the critical path. Never lazy-load the Largest Contentful Paint image: that delays the metric the technique is meant to help. Give it fetchpriority="high" instead.',
+    status: 'Automatic with the worker',
+    mps: 'The optimizer worker adds loading="lazy" below the predicted fold, excludes the LCP candidate, gives it fetchpriority="high" and preloads it. In the native module, lazyload_images is opt-in and leaves the first image alone while it has no data on which images are above the fold.',
+    links: [
+      { href: '#examples', label: 'Before/after examples' },
+      { href: '/docs/worker-configuration/#lazy-load-images', label: 'Worker lazy loading' },
+      { href: '/docs/image-filters/#lazyload_images', label: 'lazyload_images' },
+    ],
+  },
+];
+
+const pageUrl = 'https://modpagespeed.com/self-hosted-image-optimization/';
+const howToJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'HowTo',
+  name: 'How to optimize images for websites',
+  description: howToAnswer,
+  step: howToSteps.map((s, i) => ({
+    '@type': 'HowToStep',
+    position: i + 1,
+    name: s.name,
+    text: `${s.text} ${s.mps}`,
+    url: `${pageUrl}#${s.id}`,
+  })),
+};
+
 const articleJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'TechArticle',
@@ -98,15 +210,15 @@ const softwareJsonLd = await productJsonLd({
 const faqEntries = [
   {
     q: 'Can I optimize images without a CDN or an image service?',
-    a: 'Yes. mod_pagespeed runs the optimization on your own server — as an nginx module, behind an nginx reverse proxy, or as ASP.NET Core middleware. It transcodes to WebP and AVIF, resizes to the rendered size, and serves the result from a local cache. There is no upload step, no external service, and no per-image fee, because the work happens in your stack.',
+    a: 'Yes. mod_pagespeed runs the optimization on your own server — as a native nginx or Apache module, with the optimizer worker behind an nginx reverse proxy, or as ASP.NET Core middleware. It transcodes to WebP and AVIF, resizes to the rendered size, and serves the result from a local cache. There is no upload step, no external service, and no per-image fee, because the work happens in your stack.',
   },
   {
     q: 'How is this different from Cloudinary, imgproxy, or Thumbor?',
-    a: 'Cloudinary is a hosted service billed per transformation, per stored asset, and per byte of egress. imgproxy and Thumbor are self-hosted services you run as a separate image server and call by rewriting your image URLs to point at them. mod_pagespeed sits in the response path of the site you already serve, optimizes the images the page references without URL rewriting on your part, and caches the variants — so it is self-hosted like imgproxy and Thumbor, but with nothing to wire into your markup.',
+    a: 'Cloudinary is a hosted service billed per transformation, per stored asset, and per byte of egress. imgproxy and Thumbor are self-hosted services you run as a separate image server and call by rewriting your image URLs to point at them. mod_pagespeed runs inside the server that already serves your site, optimizes the images the page references without URL rewriting on your part, and caches the variants — so it is self-hosted like imgproxy and Thumbor, but with nothing to wire into your markup.',
   },
   {
     q: 'Does self-hosting image optimization cost more in CPU?',
-    a: 'Optimization runs once per image variant and the result is cached, so steady-state cost is a cache read, not a re-encode. In mod_pagespeed the encode happens in the optimizer worker, out of the request path, so a slow or heavy transcode cannot stall the web server — the first request for an image is served as the original and the optimized variant appears on later requests. The quality model used to pick encoder settings runs on CPU — no GPU is required.',
+    a: 'Optimization runs once per image variant and the result is cached, so steady-state cost is a cache read, not a re-encode. A page never waits for an image to be optimized: the native module runs it on background threads and the optimizer worker in its own process, and both serve the original image until the optimized variant is in the cache. The quality model used to pick encoder settings runs on CPU — no GPU is required.',
   },
   {
     q: 'What image formats and sizes does it generate?',
@@ -139,8 +251,8 @@ const faqJsonLd = {
 
 <BaseLayout
   title="Self-hosted image optimization: no CDN egress bill"
-  description="Optimize images on your own server: WebP and AVIF transcoding, viewport-aware resizing and perceptual-quality targeting. No per-transform fee, no egress."
-  jsonLd={[articleJsonLd, softwareJsonLd, faqJsonLd]}
+  description="How to optimize images for websites: resize, convert to WebP and AVIF, set dimensions and lazy-load, on your own server with no per-transform fee."
+  jsonLd={[articleJsonLd, softwareJsonLd, faqJsonLd, howToJsonLd]}
   breadcrumbLeafName="Self-hosted image optimization"
 >
   <PageHero
@@ -226,15 +338,56 @@ const faqJsonLd = {
         >
           Thumbor
         </a>
-        , with one difference: it sits in the response path of the site you already serve, so you
+        , with one difference: it runs inside the server that already serves your site, so you
         don&rsquo;t rewrite image URLs to point at a separate image server.
       </p>
     </section>
 
     <hr class="rule-ticked my-14" />
 
+    <!-- How to optimize images for websites: generic steps; visible list and
+         HowTo JSON-LD render from the same howToSteps array -->
+    <section id="how-to-optimize-images" class="mt-2">
+      <h2 class="h2-section text-text-body">How to optimize images for websites</h2>
+      <p class="mt-4 text-text-body">{howToAnswer}</p>
+      <p class="mt-4 text-text-body">
+        The six steps apply to any stack. Under each one is what mod_pagespeed does about it: the
+        optimizer worker is the setup this page describes, and the native module on Apache, nginx
+        and IIS is noted where it differs.
+      </p>
+      <ol class="mt-8 space-y-8">
+        {howToSteps.map((step, i) => (
+          <li id={step.id} class="border-l-2 border-border pl-5">
+            <h3 class="text-lg font-semibold text-text-body">
+              <span class="font-mono text-sm text-interactive">{i + 1}.</span> {step.name}
+            </h3>
+            <p class="mt-2 text-text-body">{step.text}</p>
+            <p class="mt-3 text-sm text-text-muted">
+              <span class="font-semibold text-text-body">mod_pagespeed: {step.status}.</span>{' '}
+              {step.mps}
+            </p>
+            <p class="mt-2 text-sm">
+              {step.links.map((link, j) => (
+                <>
+                  {j > 0 && <span class="mx-1 text-text-annotation">&middot;</span>}
+                  <a
+                    href={link.href}
+                    class="text-interactive hover:text-interactive-hover underline"
+                  >
+                    {link.label}
+                  </a>
+                </>
+              ))}
+            </p>
+          </li>
+        ))}
+      </ol>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
     <!-- What it actually does to an image -->
-    <section class="mt-2">
+    <section id="what-it-does" class="mt-2">
       <h2 class="h2-section text-text-body">What it does to each image</h2>
       <p class="mt-4 text-text-body">{savingsClaim}</p>
       <div class="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
@@ -277,7 +430,7 @@ const faqJsonLd = {
     </section>
 
     <!-- The variant matrix -->
-    <section class="mt-14">
+    <section id="variants" class="mt-14">
       <h2 class="h2-section text-text-body">
         Up to {MAX_VARIANTS} variants per image, served by capability
       </h2>
@@ -352,9 +505,9 @@ const faqJsonLd = {
         Variants are generated lazily, once, and cached &mdash; the cache stores them as alternates
         of a single key and the request path selects the best match. A browser that only takes WebP
         on a 1&times; mobile screen never causes the AVIF or 2&times; variants to be served, but
-        they are there when a different client needs them. The optimizer worker runs the encode out
-        of the request path, so the first request for an image is served as the original while the
-        worker optimizes in the background; later requests get the cached variant.
+        they are there when a different client needs them. The page never waits for an encode to
+        finish: the first request for an image is served as the original while the optimization runs
+        in the background, and later requests get the cached variant.
       </p>
     </section>
 
@@ -367,14 +520,20 @@ const faqJsonLd = {
         Image transcoding, resizing, and recompression are on as soon as it is enabled &mdash; there
         is no per-filter list to assemble. On nginx, mod_pagespeed is two directives:
       </p>
-      <pre class="mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-sm"><code class="text-text-body">{`# nginx — mod_pagespeed
+      <pre class="mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-sm"><code class="text-text-body">{`# With the optimizer worker (pagespeed-nginx image)
 pagespeed on;
-pagespeed_cache_path /var/lib/pagespeed/cache.vol;`}</code></pre>
+pagespeed_cache_path /var/lib/pagespeed/cache.vol;
+
+# With the native module (nginx package)
+pagespeed on;
+pagespeed FileCachePath /var/cache/ngx_pagespeed;`}</code></pre>
       <p class="mt-4 text-text-body">
         That is the whole image pipeline: the worker reads originals from the cache, generates the
         variants, and writes them back; the nginx reverse proxy serves the matching variant from the
-        memory-mapped cache. To turn image work off you set a worker flag (
-        <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">--disable-image</code>), not on.
+        memory-mapped cache. To turn image work off you set a worker flag,{' '}
+        <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">--disable-image</code>, not an
+        nginx directive. The native module runs its image filters itself, on background threads, as
+        part of the default CoreFilters set.
       </p>
       <p class="mt-6 text-text-body">
         For .NET, the same engine ships as ASP.NET Core middleware &mdash; one package, native
@@ -397,7 +556,7 @@ dotnet add package ${PKG_ASPNETCORE}`}</code></pre>
         >
           ASP.NET configuration
         </a>{' '}
-        for the middleware. The module also transcodes WebP and AVIF in-process (SVG
+        for the middleware. The native module also transcodes to WebP and AVIF on its own (SVG
         auto-vectorization, Jpegli and the learned-quality model run in the optimizer worker); its
         prebuilt, signed packages cover {NGINX_APT_MATRIX} for {NGINX_APT_ARCHES} via{' '}
         <a
@@ -412,7 +571,7 @@ dotnet add package ${PKG_ASPNETCORE}`}</code></pre>
     </section>
 
     <!-- See the result -->
-    <section class="mt-14">
+    <section id="examples" class="mt-14">
       <h2 class="h2-section text-text-body">See it on a real image</h2>
       <p class="mt-4 text-text-body">
         Each filter has a before/after example with the actual bytes. The image filters do most of
@@ -488,7 +647,8 @@ dotnet add package ${PKG_ASPNETCORE}`}</code></pre>
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-8">
         <h2 class="h2-section text-text-body">Run it on your own images</h2>
         <p class="mt-3 text-text-body">
-          Download mod_pagespeed and point it at your origin &mdash; it optimizes immediately.
+          Download mod_pagespeed and point it at your origin; it starts optimizing from the first
+          requests.
           {FREE_TO_RUN_LINE}
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
@@ -528,9 +688,18 @@ dotnet add package ${PKG_ASPNETCORE}`}</code></pre>
             href="/blog/self-hosted-image-optimization/"
             class="text-interactive hover:text-interactive-hover underline"
           >
-            Self-hosted image optimization, in depth
+            Image SaaS bills vs self-hosting: where break-even sits
           </a>{' '}
-          &mdash; the longer write-up behind this page
+          &mdash; why hosted image bills grow with traffic, the trade-offs, and the crossover point
+        </li>
+        <li>
+          <a
+            href="/wordpress/speed/"
+            class="text-interactive hover:text-interactive-hover underline"
+          >
+            How to speed up a slow WordPress site
+          </a>{' '}
+          &mdash; images in the context of caching, PHP and hosting
         </li>
         <li>
           <a

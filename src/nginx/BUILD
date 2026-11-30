@@ -17,7 +17,8 @@ cc_library(
 )
 
 # Shared-cache gate for cookie-bearing requests - pure C++, testable
-# without nginx headers.  The rule itself is the HTML cache policy's.
+# without nginx headers.  The rule and the session-cookie list are the HTML
+# cache policy's.
 cc_library(
     name = "cookie_cache_gate",
     srcs = ["cookie_cache_gate.cc"],
@@ -25,6 +26,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//lib/cache:html_cache_policy",
+        "//lib/cache:html_request_policy",
         "//lib/classify:content_type",
     ],
 )
@@ -257,6 +259,7 @@ cc_library(
         "//src/proto:notification_sender",
         "//src/proto:worker_ipc",
         "//src/worker:async_css_loader",
+        "//src/worker:html_mode",
         "//src/worker:serve_stats",
         "@nginx",
     ],

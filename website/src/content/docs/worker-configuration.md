@@ -393,6 +393,12 @@ for changes.
 | `disable_html`         | Whether HTML optimization is disabled (`true`/`false`)                                                                                      | `--disable-html` |
 | `cache_dir_generation` | Cache-directory generation N (skew = loud handshake failure; nginx turns its cache off, see [the check](#cache-directory-generation-check)) | (compiled in)    |
 
+:::next-release{after="2.10.0"}
+| Key         | Description                                                                                                                                                                  | Worker flag        |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| `html_mode` | `off`, `markdown-static`, `markdown-rendered` or `full` (absent = `full`). Wins over `disable_html`, which is still written (`true` exactly when the mode is `off`) for older readers | `--html-mode MODE` |
+:::
+
 The file is written atomically at mode 0640 `pagespeed:pagespeed`: readable
 by the worker and its group-`pagespeed` peers, not by the world.
 
@@ -415,7 +421,7 @@ Boolean `--no-…` flags switch off a transform that is on by default; the
 
 <!-- generated:begin worker-flags -->
 
-Sections: [General options](#flags-general-options) (88) · [Windows service](#flags-windows-service) (2) · [Cache key normalization](#flags-cache-key-normalization) (4) · [SVG auto-vectorization](#flags-svg-auto-vectorization) (11) · [Agent optimize (experimental, off by default)](#flags-agent-optimize-experimental-off-by-default) (8) · [Web Bot Auth (observe-only, off by default)](#flags-web-bot-auth-observe-only-off-by-default) (4) · [RSL-CAP enforcement (experimental, off by default)](#flags-rsl-cap-enforcement-experimental-off-by-default) (5).
+Sections: [General options](#flags-general-options) (88) · [Windows service](#flags-windows-service) (2) · [Cache key normalization](#flags-cache-key-normalization) (4) · [SVG auto-vectorization](#flags-svg-auto-vectorization) (11) · [Agent optimize (experimental, off by default)](#flags-agent-optimize-experimental-off-by-default) (9) · [Web Bot Auth (observe-only, off by default)](#flags-web-bot-auth-observe-only-off-by-default) (4) · [RSL-CAP enforcement (experimental, off by default)](#flags-rsl-cap-enforcement-experimental-off-by-default) (5).
 
 ### General options {#flags-general-options}
 
@@ -594,6 +600,35 @@ factory_worker --shutdown-timeout 10000  # 10 seconds
 
 On SIGTERM or SIGINT the worker stops accepting new connections and waits up to
 this long for active connections to drain before force-closing them.
+
+:::next-release{after="2.10.0"}
+#### --html-mode {#--html-mode}
+
+- **Syntax:** `--html-mode MODE`
+- **Default:** `full`
+
+What the worker does with HTML: off, markdown-static, markdown-rendered or full (default: full)
+
+`off` ignores HTML notifications, like `--disable-html`. `full` is today's
+behaviour: optimized HTML variants, plus the Markdown copy for agents when
+`--agent-optimize` is on. `markdown-static` and `markdown-rendered` write no
+optimized HTML variant; the Markdown copy for agents is the only output derived
+from a page. On pages the nginx front stores, the two `markdown-*` modes
+currently build the agent copy the same way. HTML variants stored under `full`
+keep being served after a switch until the page changes or is refreshed; purge
+after switching to drop them at once. When both `--html-mode` and `--disable-html` are given,
+`--html-mode` wins. The same setting is `html_mode` in `pagespeed.json` and
+`PATCH /v1/config`, where the legacy `disable_html` (`true` = `off`, `false` =
+`full`) is still accepted and still reported. Restoring a configuration saved by
+an older console, which carries only `disable_html`, therefore sets `off` or
+`full`; set `--html-mode` again after restoring one.
+
+For pages a web-server module stores itself, both `markdown-*` modes derive the
+Markdown copy from the stored page alone, with `--agent-optimize` on: no browser
+runs and no request leaves the worker. `off` and `full` refuse those pages.
+When upgrading, restart the optimizer before reloading the web server: an older
+optimizer refuses the module's notifications for stored pages.
+:::
 
 #### --disable-html {#--disable-html}
 
@@ -1496,7 +1531,7 @@ Min cluster area (default: 4)
 
 ### Agent optimize (experimental, off by default) {#flags-agent-optimize-experimental-off-by-default}
 
-[`--agent-optimize`](#--agent-optimize), [`--agent-optimize-paths`](#--agent-optimize-paths), [`--agent-optimize-llms-txt`](#--agent-optimize-llms-txt), [`--agent-optimize-sitemap-url`](#--agent-optimize-sitemap-url), [`--[no-]agent-optimize-respect-ai-directives`](#--no-agent-optimize-respect-ai-directives), [`--agent-optimize-llms-summary-fetch-cap`](#--agent-optimize-llms-summary-fetch-cap), [`--agent-optimize-cache-ttl`](#--agent-optimize-cache-ttl), [`--agent-render-allow-hosts`](#--agent-render-allow-hosts)
+[`--agent-optimize`](#--agent-optimize), [`--agent-optimize-paths`](#--agent-optimize-paths), [`--agent-optimize-llms-txt`](#--agent-optimize-llms-txt), [`--agent-optimize-sitemap-url`](#--agent-optimize-sitemap-url), [`--[no-]agent-optimize-respect-ai-directives`](#--no-agent-optimize-respect-ai-directives), [`--agent-optimize-llms-summary-fetch-cap`](#--agent-optimize-llms-summary-fetch-cap), [`--agent-optimize-cache-ttl`](#--agent-optimize-cache-ttl), [`--agent-render-allow-hosts`](#--agent-render-allow-hosts), [`--agent-render-private-origins`](#--agent-render-private-origins)
 
 #### --agent-optimize {#--agent-optimize}
 
@@ -1556,6 +1591,13 @@ Max summary fetches (default: 200)
 - **Default:** `none`
 
 Third-party hosts the agent render may fetch: comma-separated, exact host names (no wildcards), still SSRF-guarded (default: none)
+
+#### --agent-render-private-origins {#--agent-render-private-origins}
+
+- **Syntax:** `--agent-render-private-origins ORIGINS`
+- **Default:** `none`
+
+Own origins the agent render may fetch at a loopback or private address: comma-separated scheme://host[:port] or host[:port], no wildcards; repeatable (default: none)
 
 ### Web Bot Auth (observe-only, off by default) {#flags-web-bot-auth-observe-only-off-by-default}
 
@@ -2035,6 +2077,19 @@ opt that origin in; for origins that do send `Cache-Control: public,
 max-age=N`, HTML caching honours the origin's max-age (capped by
 [`pagespeed_max_age`](#pagespeed_max_age)).
 
+A request that carries a cookie is served a cached page only when the
+origin marked that page `public` or gave it an `s-maxage` above zero.
+
+:::next-release{after="2.10.0"}
+A request that carries a session cookie, such as the WordPress
+(`wordpress_logged_in_*`), WooCommerce (`woocommerce_*`,
+`wp_woocommerce_session_*`), PHP (`PHPSESSID`), Java (`JSESSIONID`) or
+ASP.NET session cookies, is never served a cached page and goes to the
+origin, so signed-in visitors and shoppers see their own page. Analytics
+cookies such as `_ga` or `_fbp` are not session cookies: a request carrying
+only those is still served a page marked `public` or `s-maxage`.
+:::
+
 The `Cache-Control` header on the optimized HTML response is always
 `no-cache` regardless of cache mode, so downstream browsers and CDNs
 revalidate on every navigation. Conditional revalidation
@@ -2377,8 +2432,9 @@ Invalidates all cached variants for a URL. `PURGE` is refused unless the
 connection was authenticated first: send `AUTH <token>` and then `PURGE`
 followed by the hostname and URL, on the same connection. The token is the
 worker's `PAGESPEED_PURGE_TOKEN` (the packages generate it into
-`/etc/pagespeed-optimizer/daemon.env`; the container images generate one per
-start and print it once in the container log unless you set it). It is not in
+`/etc/pagespeed-optimizer/daemon.env`; when you do not set it, the container
+images generate one per start and write it to `/data/generated-tokens`, mode
+0600). It is not in
 your shell by itself; [Purge and re-test a specific
 URL](/docs/troubleshooting/#purge-and-re-test-a-specific-url) shows how to
 read it per deployment before running:

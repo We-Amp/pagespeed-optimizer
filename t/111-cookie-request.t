@@ -7,7 +7,11 @@ use Test::Nginx::Socket 'no_plan';
 # Cookie header only when the stored page is marked public or s-maxage.
 # Without a cookie the same entries are served as before.  What the cache
 # derives from a stored page and keeps without a mark of its own (the Early
-# Hints set, the /llms.txt index) follows the same rule.  t/seed-111.sh
+# Hints set, the /llms.txt index) follows the same rule.  A request with a
+# session cookie (WordPress, WooCommerce, PHP, ...), a cookie pair that does
+# not parse or a Cookie2 header is never served a stored page, its Markdown
+# copy or its Early Hints, even when the page is marked; analytics cookies
+# are not session cookies.  t/seed-111.sh
 # stores the entries; every miss goes to the /origin location.
 #
 # The prologue plays the optimizer: a shared config with agent optimization
@@ -56,7 +60,7 @@ location /origin {
     add_header Cache-Control "no-store";
     return 200 "from origin";
 }
-location ~ ^/(plain|public|smaxage|mustrev|md-plain|md-public|smaxage-zero|smaxage-dup|hints-nopage|hints-unmarked|llms\.txt)$ {
+location ~ ^/(plain|public|smaxage|mustrev|md-plain|md-public|smaxage-zero|smaxage-dup|hints-nopage|hints-unmarked|hints-public|llms\.txt)$ {
     proxy_pass http://127.0.0.1:$server_port/origin;
     proxy_set_header Accept-Encoding "";
 }
@@ -81,7 +85,7 @@ X-PageSpeed: HIT
 === TEST 2: a stored page without a sharing mark is not served to a cookie
 --- config eval: $::config
 --- more_headers
-Cookie: session=one
+Cookie: visitor=one
 --- request
 GET /plain
 --- response_body chomp
@@ -103,7 +107,7 @@ from origin
 === TEST 4: a public page is served to a cookie
 --- config eval: $::config
 --- more_headers
-Cookie: session=one
+Cookie: visitor=one
 --- request
 GET /public
 --- response_body chomp
@@ -115,7 +119,7 @@ X-PageSpeed: HIT
 === TEST 5: an s-maxage page is served to a cookie
 --- config eval: $::config
 --- more_headers
-Cookie: session=one
+Cookie: visitor=one
 --- request
 GET /smaxage
 --- response_body chomp
@@ -127,7 +131,7 @@ X-PageSpeed: HIT
 === TEST 6: must-revalidate does not mark a page shareable
 --- config eval: $::config
 --- more_headers
-Cookie: session=one
+Cookie: visitor=one
 --- request
 GET /mustrev
 --- response_body chomp
@@ -148,7 +152,7 @@ GET /md-plain
 --- config eval: $::config
 --- more_headers
 Accept: text/markdown
-Cookie: session=one
+Cookie: visitor=one
 --- request
 GET /md-plain
 --- response_body chomp
@@ -159,7 +163,7 @@ from origin
 --- config eval: $::config
 --- more_headers
 Accept: text/markdown
-Cookie: session=one
+Cookie: visitor=one
 --- request
 GET /md-public
 --- response_body chomp
@@ -182,7 +186,7 @@ from origin
 === TEST 11: s-maxage=0 is not a sharing mark
 --- config eval: $::config
 --- more_headers
-Cookie: session=one
+Cookie: visitor=one
 --- request
 GET /smaxage-zero
 --- response_body chomp
@@ -209,7 +213,7 @@ Connection: close\r
 "GET /hints-nopage HTTP/1.1\r
 Host: localhost\r
 Accept: text/html\r
-Cookie: session=one\r
+Cookie: visitor=one\r
 Connection: close\r
 \r
 "
@@ -224,7 +228,7 @@ from origin
 "GET /hints-unmarked HTTP/1.1\r
 Host: localhost\r
 Accept: text/html\r
-Cookie: session=one\r
+Cookie: visitor=one\r
 Connection: close\r
 \r
 "
@@ -244,7 +248,7 @@ GET /llms.txt
 === TEST 16: the stored /llms.txt index is not served to a cookie
 --- config eval: $::config
 --- more_headers
-Cookie: session=one
+Cookie: visitor=one
 --- request
 GET /llms.txt
 --- response_body chomp
@@ -264,7 +268,7 @@ GET /plain
 --- config eval: $::config
 --- http2
 --- more_headers
-Cookie: session=one
+Cookie: visitor=one
 --- request
 GET /plain
 --- response_body chomp
@@ -274,8 +278,101 @@ from origin
 === TEST 19: a repeated s-maxage is not a sharing mark
 --- config eval: $::config
 --- more_headers
-Cookie: session=one
+Cookie: visitor=one
 --- request
 GET /smaxage-dup
+--- response_body chomp
+from origin
+
+
+
+=== TEST 20: a public page is not served to a signed-in WordPress visitor
+--- config eval: $::config
+--- more_headers
+Cookie: _ga=GA1.2.3.4; wordpress_logged_in_0123abcd=admin%7C1
+--- request
+GET /public
+--- response_body chomp
+from origin
+--- response_headers
+X-PageSpeed: MISS
+
+
+=== TEST 21: an s-maxage page is not served to a WooCommerce shopper
+--- config eval: $::config
+--- more_headers
+Cookie: visitor=one; wp_woocommerce_session_0123abcd=1%7C%7C2
+--- request
+GET /smaxage
+--- response_body chomp
+from origin
+
+
+=== TEST 22: a public page is served to a visitor with analytics cookies only
+--- config eval: $::config
+--- more_headers
+Cookie: _ga=GA1.2.3.4; _gid=GA1.2.5.6
+--- request
+GET /public
+--- response_body chomp
+<html><body>stored public</body></html>
+--- response_headers
+X-PageSpeed: HIT
+
+
+=== TEST 23: Cookie2 alone keeps a public page from being served
+--- config eval: $::config
+--- more_headers
+Cookie2: $Version="1"
+--- request
+GET /public
+--- response_body chomp
+from origin
+
+
+=== TEST 24: a cookie pair that does not parse keeps a public page from being served
+--- config eval: $::config
+--- more_headers
+Cookie: visitor=one, PHPSESSID=abc
+--- request
+GET /public
+--- response_body chomp
+from origin
+
+
+=== TEST 25: a Markdown copy of a public page is not served to a session cookie
+--- config eval: $::config
+--- more_headers
+Accept: text/markdown
+Cookie: wordpress_logged_in_0123abcd=admin%7C1
+--- request
+GET /md-public
+--- response_body chomp
+from origin
+
+
+=== TEST 26: a public page with Early Hints is served to a plain cookie
+--- config eval: $::config
+--- more_headers
+Cookie: visitor=one
+--- request
+GET /hints-public
+--- response_body chomp
+<html><body>stored hints public</body></html>
+--- response_headers
+X-PageSpeed: HIT
+
+
+=== TEST 27: a session-cookie miss on a public page gets no Early Hints
+--- config eval: $::config
+--- raw_request eval
+"GET /hints-public HTTP/1.1\r
+Host: localhost\r
+Accept: text/html\r
+Cookie: PHPSESSID=abc\r
+Connection: close\r
+\r
+"
+--- raw_response_headers_unlike: ^HTTP/1\.1 103
 --- response_body chomp
 from origin

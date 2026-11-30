@@ -64,6 +64,11 @@ class HtmlElement : public HtmlNode {
     BRIEF_CLOSE,     // E.g. <head/>
     UNCLOSED,        // Was never closed in source, so don't serialize close-tag
     INVISIBLE,       // Programatically hidden element
+    // Still open at the end of the input, so closed by the parser without an
+    // end tag.  HtmlWriterFilter writes the end tag only when more output
+    // follows the element (content added after it by a filter), because
+    // browsers would otherwise parse that content inside the element.
+    UNCLOSED_AT_EOF,
   };
 
   // Various ways things can be quoted (or not)
@@ -365,6 +370,14 @@ class HtmlElement : public HtmlNode {
     return data_->begins_in_first_1024_bytes_;
   }
 
+  // Whether the start tag ended in "/>" although the element stayed open.
+  // An HTML parser ignores that slash on an element that is neither void nor
+  // foreign, so <template/> opens a template and <script/> a script; the
+  // writer writes the slash back. False for an element no parse created.
+  bool start_tag_has_ignored_slash() const {
+    return data_->start_tag_has_ignored_slash_;
+  }
+
  protected:
   void SynthesizeEvents(const HtmlEventListIterator& iter,
                         HtmlEventList* queue) override;
@@ -396,8 +409,9 @@ class HtmlElement : public HtmlNode {
     // deleting element->data_.  Flushing an ElementClose deletes
     // data_ but HtmlElement knows that null data_ implies !live().
     unsigned begin_line_number_ : 24;
-    unsigned live_ : 7;
+    unsigned live_ : 6;
     unsigned begins_in_first_1024_bytes_ : 1;
+    unsigned start_tag_has_ignored_slash_ : 1;
     unsigned end_line_number_ : 24;
     Style style_ : 8;
 
@@ -416,6 +430,9 @@ class HtmlElement : public HtmlNode {
   void set_begin_line_number(int line) { data_->begin_line_number_ = line; }
   void set_begins_in_first_1024_bytes(bool x) {
     data_->begins_in_first_1024_bytes_ = x;
+  }
+  void set_start_tag_has_ignored_slash(bool x) {
+    data_->start_tag_has_ignored_slash_ = x;
   }
   void set_end_line_number(int line) { data_->end_line_number_ = line; }
 
@@ -436,6 +453,81 @@ class HtmlElement : public HtmlNode {
   HtmlElement(const HtmlElement&) = delete;
   HtmlElement& operator=(const HtmlElement&) = delete;
 };
+
+// Returns the nearest <template> element that node is inside of, or null.
+// This includes a declarative shadow root (<template shadowrootmode>).
+// The content of a plain <template> is inert: it is not part of the document
+// until script attaches it (its scripts do not run, its stylesheets apply
+// nowhere). A declarative shadow root's content becomes only that shadow
+// tree: its scripts run as the page is parsed, but its stylesheets style
+// only the shadow tree, and the page's styles do not reach into it. So
+// rewriters must not move, combine or defer elements across that boundary.
+// Parent pointers stay valid across flush windows, so this may be called for
+// any node the caller holds.
+const HtmlElement* NearestTemplateAncestor(const HtmlNode* node);
+
+// Whether element is a <noscript>, <noembed> or <noframes>: browsers read the
+// content of <noembed> and <noframes> as text, and that of <noscript> as text
+// when scripts are enabled. The parser still parses that content as markup.
+bool IsSometimesLiteralElement(const HtmlElement* element);
+
+// Returns the nearest <noscript>, <noembed> or <noframes> element that node
+// is inside of, or null (see IsSometimesLiteralElement). What browsers read
+// as text there is not part of the live page, so rewriters must not move,
+// combine or copy elements across that boundary. Like
+// NearestTemplateAncestor, this may be called for any node the caller holds.
+const HtmlElement* NearestSometimesLiteralAncestor(const HtmlNode* node);
+
+// Follows, in document order, the start tags after which browsers may drop
+// a <base>, move it, or drop the page's <base>, which this parser's tree does
+// not show reliably: an HTML <table> or <select> start tag outside a
+// <template> (browsers move a <base> out of a table, may close a cell or a
+// select where this parser does not, and drop a <base> inside a select under
+// the older select parsing), and a <frameset> start tag (see
+// IsFramesetBrowsersMayHonor), which drops a <base> after it and, where it
+// replaces the body, a <base> in the body. The rewriting filters and rule
+// packs share it, so that they agree on which <base> is the page's.
+class BaseOrderTracker {
+ public:
+  enum class Verdict {
+    kCandidate,  // may be the page's <base>, as on any page
+    kIgnore,     // not the page's: the adopted <base> comes first
+    kUnknown,    // whether it is the page's is not known
+  };
+
+  void Reset() { *this = BaseOrderTracker(); }
+
+  // Call for every start tag, before classifying a <base> it may be. Returns
+  // true when this start tag makes the page's base URL not known: a
+  // <frameset> after an adopted <base>.
+  bool NoteStartTag(const HtmlElement* element);
+
+  // For a <base> with an href that browsers do not otherwise ignore.
+  Verdict Classify() const;
+
+  // The page's <base> was adopted (a <base> classified kCandidate).
+  void NoteAdopted();
+
+  // Whether element is a <base> with an href that this parser reads as SVG
+  // or MathML, outside a <template>, after a table, select or frameset start
+  // tag and with no <base> adopted before them. Browsers may read it as HTML
+  // there (a <select> drops the <svg> start tag, say), so the page's base URL
+  // is not known.
+  bool ForeignBaseIsUnknown(const HtmlElement* element) const;
+
+ private:
+  bool seen_table_or_select_ = false;
+  bool seen_frameset_ = false;
+  bool adopted_ = false;
+};
+
+// Whether element is a <frameset> start tag that browsers may act on: an HTML
+// one. Browsers drop a <base> after one (or keep it where they ignore the
+// <frameset>). One inside a <noscript>, <noembed> or <noframes> counts, since
+// a browser may read that content as markup, and so does one inside a
+// <template>, which parsers do not all keep in the template; one in SVG or
+// MathML content (outside an HTML integration point) does not.
+bool IsFramesetBrowsersMayHonor(const HtmlElement* element);
 
 }  // namespace net_instaweb
 

@@ -107,6 +107,7 @@ HtmlElement::Data::Data(const HtmlName& name,
     : begin_line_number_(0),
       live_(1),
       begins_in_first_1024_bytes_(0),
+      start_tag_has_ignored_slash_(0),
       end_line_number_(0),
       style_(AUTO_CLOSE),
       name_(name),
@@ -227,6 +228,7 @@ GoogleString HtmlElement::ToString() const {
       StrAppend(&buf, "/>");
       break;
     case UNCLOSED:
+    case UNCLOSED_AT_EOF:
       StrAppend(&buf, "> (unclosed)");
       break;
     case INVISIBLE:
@@ -380,6 +382,104 @@ void HtmlElement::Attribute::ComputeDecodedValue() const {
       HtmlKeywords::Unescape(escaped_value_.get(), &buf, &decoding_error_);
   CopyValue(unescaped_value, &decoded_value_);
   decoded_value_computed_ = true;
+}
+
+const HtmlElement* NearestTemplateAncestor(const HtmlNode* node) {
+  for (const HtmlElement* ancestor = node->parent(); ancestor != nullptr;
+       ancestor = ancestor->parent()) {
+    if (ancestor->keyword() == HtmlName::kTemplate) {
+      return ancestor;
+    }
+  }
+  return nullptr;
+}
+
+bool IsSometimesLiteralElement(const HtmlElement* element) {
+  switch (element->keyword()) {
+    case HtmlName::kNoembed:
+    case HtmlName::kNoframes:
+    case HtmlName::kNoscript:
+      return true;
+    default:
+      return false;
+  }
+}
+
+const HtmlElement* NearestSometimesLiteralAncestor(const HtmlNode* node) {
+  for (const HtmlElement* ancestor = node->parent(); ancestor != nullptr;
+       ancestor = ancestor->parent()) {
+    if (IsSometimesLiteralElement(ancestor)) {
+      return ancestor;
+    }
+  }
+  return nullptr;
+}
+
+bool IsFramesetBrowsersMayHonor(const HtmlElement* element) {
+  if (element->keyword() != HtmlName::kNotAKeyword ||
+      !StringCaseEqual(element->name_str(), "frameset")) {
+    return false;
+  }
+  // The parser gives SVG and MathML elements keywordless names. The nearest
+  // svg or math ancestor makes this one foreign, unless an HTML integration
+  // point (or a MathML text integration point) lies in between.
+  for (const HtmlElement* ancestor = element->parent(); ancestor != nullptr;
+       ancestor = ancestor->parent()) {
+    if (ancestor->keyword() != HtmlName::kNotAKeyword) {
+      continue;
+    }
+    const StringPiece name = ancestor->name_str();
+    for (const char* point : {"annotation-xml", "desc", "foreignobject", "mi",
+                              "mn", "mo", "ms", "mtext", "title"}) {
+      if (StringCaseEqual(name, point)) {
+        return true;
+      }
+    }
+    if (StringCaseEqual(name, "svg") || StringCaseEqual(name, "math")) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool BaseOrderTracker::NoteStartTag(const HtmlElement* element) {
+  const HtmlName::Keyword keyword = element->keyword();
+  if ((keyword == HtmlName::kTable || keyword == HtmlName::kSelect) &&
+      NearestTemplateAncestor(element) == nullptr) {
+    seen_table_or_select_ = true;
+    return false;
+  }
+  if (IsFramesetBrowsersMayHonor(element)) {
+    seen_frameset_ = true;
+    // Where browsers act on it, the <frameset> replaces the body, and a
+    // <base> there with it. Whether browsers put the adopted <base> in the
+    // head or the body is not known reliably (text or another element before
+    // it may end the head), so any adopted <base> may be dropped.
+    return adopted_;
+  }
+  return false;
+}
+
+BaseOrderTracker::Verdict BaseOrderTracker::Classify() const {
+  if (adopted_) {
+    // The adopted <base> came before every table, select and frameset start
+    // tag (a later one is never adopted), so it stays ahead of any <base>
+    // browsers move.
+    return seen_table_or_select_ || seen_frameset_ ? Verdict::kIgnore
+                                                   : Verdict::kCandidate;
+  }
+  return seen_table_or_select_ || seen_frameset_ ? Verdict::kUnknown
+                                                 : Verdict::kCandidate;
+}
+
+void BaseOrderTracker::NoteAdopted() { adopted_ = true; }
+
+bool BaseOrderTracker::ForeignBaseIsUnknown(const HtmlElement* element) const {
+  return element->keyword() == HtmlName::kNotAKeyword &&
+         StringCaseEqual(element->name_str(), "base") &&
+         element->FindAttribute(HtmlName::kHref) != nullptr &&
+         Classify() == Verdict::kUnknown &&
+         NearestTemplateAncestor(element) == nullptr;
 }
 
 }  // namespace net_instaweb

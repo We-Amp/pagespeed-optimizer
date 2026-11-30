@@ -18,6 +18,7 @@ import {
   RELEASE_KEY_PAGE_URL,
   RELEASE_VERIFY_URL,
   REPOSITORY_KEY,
+  V1_LINE,
   formatFingerprint,
 } from '../data/product-facts.mjs';
 import { productJsonLd } from '../data/software-jsonld';
@@ -93,6 +94,9 @@ const rel21DockerTag = dockerTag(rel21);
 // Every card is the current release: the chip above the grid names it once.
 // Row order: current-line native integrations first (Apache, nginx), then
 // Docker, Helm, IIS, the ASP.NET Core middleware, and the sidecar.
+// Separate nginx.org lane package, named on the nginx card.
+const NGINXORG_PACKAGE = 'nginx-module-pagespeed-nginxorg';
+
 const integrations = [
   {
     id: 'apache',
@@ -113,6 +117,7 @@ const integrations = [
       "Prebuilt signed dynamic module from the apt/yum repository, pinned to each distro's stock nginx. Loads alongside your existing nginx binary — no rebuild, no traffic detour.",
     requirements: `${NGINX_APT_SHORT} (amd64 + arm64); RHEL/AlmaLinux/Rocky ${NGINX_RPM_SHORT} via dnf. Each module is pinned to its distro's exact stock nginx — running a different nginx version? Contact us for a matching build.`,
     href: '/download/apt-yum/',
+    nginxorg: true,
     cta: 'Install on nginx',
     umamiEvent: 'cta_download_nginx',
   },
@@ -122,7 +127,7 @@ const integrations = [
     badge: 'Reverse proxy',
     description:
       'Run the optimizer worker and an nginx with the thin nginx module as Docker containers in front of your origin. The image brings its own nginx and module, so your nginx binary and config stay as they are.',
-    requirements: `Any host with Docker 24+ (Linux, macOS, Windows). Images: ${rel21.artifacts.docker.image}:${rel21DockerTag} and ${rel21.artifacts.docker.worker_image}:${rel21DockerTag}.`,
+    requirements: `Any host with Docker 24+ (Linux, macOS, Windows). Images: ${rel21.artifacts.docker.image}:${rel21DockerTag} and ${rel21.artifacts.docker.worker_image}:${rel21DockerTag}. The one-container pagespeed-combined quick try suits evaluation and small single hosts; for production, run these two images as separate services.`,
     href: '/docs/installation-docker/',
     cta: 'Install guide',
     umamiEvent: 'cta_download_nginx_docker',
@@ -264,7 +269,26 @@ const jsonLd = await productJsonLd({
           {integration.note && (
             <p class="mt-3 text-small italic text-text-annotation">{integration.note}</p>
           )}
-          <p class="mt-3 text-small text-text-annotation flex-1">{integration.requirements}</p>
+          <p
+            class:list={['mt-3 text-small text-text-annotation', !integration.nginxorg && 'flex-1']}
+          >
+            {integration.requirements}
+          </p>
+          {integration.nginxorg && (
+            <p class="mt-3 text-small text-text-annotation flex-1">
+              Running nginx.org's stable nginx or the official nginx Docker image? Install{' '}
+              <code class="rounded bg-bg-elevated px-1 py-0.5 text-small">{NGINXORG_PACKAGE}</code>{' '}
+              instead; see{' '}
+              <a
+                href="/docs/installation-module/#nginxorgs-nginx-and-the-nginx-docker-image"
+                class="relative z-10 text-interactive hover:text-interactive-hover underline"
+              >
+                the nginx.org install steps
+              </a>
+              . It is built for stable only (no mainline build), amd64 only, with no Enterprise
+              Linux 10 build.
+            </p>
+          )}
           <p class="mt-6 text-small">
             <span class="link-arrow">{integration.cta}</span>
           </p>
@@ -288,12 +312,50 @@ const jsonLd = await productJsonLd({
       <a href="/docs/install-envoy/" class="text-interactive underline">
         Envoy HTTP filter
       </a>{' '}
-      (experimental, built from source) and the{' '}
-      <a href="/wordpress/" class="text-interactive underline">
-        WordPress plugin
-      </a>
-      .
+      (experimental, built from source).
     </p>
+
+    <!-- WordPress: not an eighth integration (the plugin runs on top of one of the
+         cards above), so it sits outside the grid as a plain card with two links. -->
+    <div id="wordpress" class="card mt-6">
+      <h3 class="text-xl font-semibold text-text-body">WordPress</h3>
+      <p class="mt-2 text-micro font-semibold uppercase tracking-wide text-text-body">
+        Plugin · on top of the nginx, Apache, IIS or Docker install
+      </p>
+      <p class="mt-4 text-body text-text-body">
+        Install mod_pagespeed from the nginx, Apache, IIS or nginx (Docker) card above (pick{' '}
+        <strong class="font-semibold">nginx (Docker)</strong> if you want page caching), then add{' '}
+        <strong class="font-semibold">WeAmp Cache Control for ModPageSpeed</strong> from the
+        WordPress.org directory and turn it on in its setup wizard (it is off by default). The
+        plugin marks anonymous pages{' '}
+        <code class="rounded bg-bg-elevated px-1 py-0.5 text-small">Cache-Control: public</code>,
+        marks logged-in, cart, session and non-GET responses
+        <code class="rounded bg-bg-elevated px-1 py-0.5 text-small">no-store</code>, and sends purge
+        requests when you publish or update a post.
+      </p>
+      <p class="mt-3 text-small text-text-annotation">
+        The native packages (nginx, Apache, IIS, {V1_LINE}) optimize pages but don&rsquo;t cache
+        them; add nginx proxy_cache, Varnish or a CDN in front and set{' '}
+        <code class="rounded bg-bg-elevated px-1 py-0.5 text-small">ModifyCachingHeaders off</code>
+        so the plugin&rsquo;s headers reach that cache.
+      </p>
+      <p class="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-small">
+        <a
+          href="/wordpress/#install"
+          data-umami-event="cta_download_wordpress_install"
+          class="link-arrow"
+        >
+          Install the plugin
+        </a>
+        <a
+          href="/wordpress/speed/"
+          data-umami-event="cta_download_wordpress_speed"
+          class="link-arrow"
+        >
+          Speed up WordPress
+        </a>
+      </p>
+    </div>
     <p class="mt-6 text-small text-text-annotation">
       The Apache and nginx packages keep their existing 1.15-line names — your apt/dnf upgrades them
       in place, no rename needed.

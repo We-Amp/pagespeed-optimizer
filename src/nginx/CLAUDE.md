@@ -21,6 +21,7 @@ Headers inspected before recording to cache:
 | Request carries `Authorization` + response CC lacks `public`/`must-revalidate`/`s-maxage` | NOT cached, no worker notification (RFC 9111 §3.5) |
 | `Cache-Control: no-transform` | Cached but NO worker notification |
 | `Set-Cookie` | NOT cached (implicitly private) |
+| Request carries a session cookie (`wordpress_*`, `woocommerce_*`, `PHPSESSID`, ... per `HtmlCookiesCarrySessionOrMalformed`), a malformed cookie pair, or `Cookie2` | Page NOT cached and stored page NOT served (origin fetch); static assets keep the cookie rule (`cookie_cache_gate.h`) |
 | `Vary: *` or any Vary token other than `Accept-Encoding` (incl. `User-Agent`, `Accept`, `Save-Data`, `Origin`) | NOT cached: one original per URL, so it would reach clients that sent another value |
 | `Vary: Accept-Encoding` | Allowed (identity stored, coding chosen per request) |
 | HEAD requests | NOT cached |
@@ -103,6 +104,14 @@ served as before. The Markdown copy and the Early Hints set on a miss are
 judged by the recorded page (the default-mask entry; none recorded = fail
 closed); `/llms.txt` is never served to a cookie-bearing request. The 304
 restamp declines to extend an entry once the rule is no longer met.
+**Session cookies** (`RequestCarriesSessionCookie`): a request whose Cookie
+lines hold a session-pattern cookie (the HTML cache policy's list, read
+through `HtmlCookiesCarrySessionOrMalformed` in `lib/cache/html_request_policy.h`, the classifier's parse and session test in one linear pass, computed once per request and kept in `ctx`:
+`wordpress_*`, `woocommerce_*`, `wp_woocommerce_session_*`, `PHPSESSID`,
+`JSESSIONID`, `*_session`, ...), a pair that does not parse, or any `Cookie2`
+line never records a page and is never served a stored page, the Markdown copy
+or the Early Hints set, whatever the sharing mark; stored static assets are
+served as before. Analytics and other names keep the plain cookie rule.
 Independent of the Authorization gate below; a request carrying both passes
 both. Entries stored before this rule are unreachable: the key namespace
 moved to `ks3:`, and to `ks4:` with the Vary store rule
@@ -321,8 +330,13 @@ every ~1 second for changes.
 
 **Fields read by nginx:**
 - `socket_path` — Unix socket for worker notifications
-- `disable_html` — Whether HTML optimization is disabled (`true`/`false`);
-  when `true`, nginx sets `pagespeed_critical_css off` behavior
+- `html_mode` (with the legacy `disable_html` as fallback, resolved by
+  `ResolveHtmlMode` in `src/worker/html_mode.h`, the same rule as the
+  optimizer's reader) — `off` sends no HTML notification and never re-notifies
+  on an HTML hit (the old `disable_html=true`); `full` is the old
+  `disable_html=false`; a `markdown-*` mode still sends the store notification
+  but re-notifies on an HTML variant miss only for an agent request, since no
+  HTML variant is ever written in that mode
 - `cache_dir_generation` — the optimizer's compiled-in cache-directory
   generation, compared with the module's own (`kCacheDirGeneration`, shared,
   not copied) by `src/nginx/cache_generation_check.h`. Mismatch = pass-through

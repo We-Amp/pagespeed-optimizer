@@ -496,6 +496,8 @@ jobs:
         run: tools/ci/test_bisect_job.sh
       - name: Release checksum signature self-test
         run: tools/ci/test_release_checksums_sig.sh
+      - name: SLSA provenance check - self-test
+        run: python3 -I tools/ci/check_slsa_provenance.py --self-test
       # To remove these four NuGet tests: in one PR drop these entries and add
       # the scripts to ALLOW_UNREGISTERED in tools/ci/check_ci_rot.py, since a
       # pull request runs this list from main; delete the scripts in the next.
@@ -678,7 +680,7 @@ jobs:
           if [ "${GITHUB_EVENT_NAME}" = "pull_request" ] || [ "${GITHUB_EVENT_NAME}" = "merge_group" ]; then
             changed="${RUNNER_TEMP}/changed-files.txt"
             git diff --no-renames --name-only "${BASE}...HEAD" > "${changed}"
-            if grep -qE '^(lib/css/|test/lib/css/|tools/ci/classify-css-fuzz-artifacts\.sh$|tools/ci/shadow-css-oracle\.sh$|tools/sbom/post-findings-issue\.sh$|docker/Dockerfile$|\.github/workflows/pipeline-pr\.yml$)' "${changed}"; then
+            if grep -qE '^(lib/css/|test/lib/css/|tools/ci/classify-css-fuzz-artifacts\.sh$|tools/ci/carry-css-fuzz-findings\.sh$|tools/ci/shadow-css-oracle\.sh$|tools/sbom/post-findings-issue\.sh$|docker/Dockerfile$|\.github/workflows/pipeline-pr\.yml$)' "${changed}"; then
               css=true
             fi
             if grep -qE '^(lib/js/|test/lib/js/|tools/ci/build-js-fuzz-direct\.sh$|MODULE\.bazel$|docker/Dockerfile$|\.github/workflows/pipeline-pr\.yml$)' "${changed}"; then
@@ -2664,6 +2666,11 @@ jobs:
       # request that could touch it.
       - name: Classifier self-test
         run: bash tools/ci/classify-css-fuzz-artifacts.sh --self-test
+
+      # The carry decides when a tracking issue may close (only once the
+      # units it reported replay clean), so it is fixture-tested the same way.
+      - name: Findings carry self-test
+        run: bash tools/ci/carry-css-fuzz-findings.sh --self-test
 
       - name: Remove this job's dev image tag
         if: always()

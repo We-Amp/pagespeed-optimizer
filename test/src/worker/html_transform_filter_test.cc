@@ -1696,6 +1696,71 @@ TEST(HtmlTransformFilterTest, InjectsSpeculationRules) {
   EXPECT_LT(script_pos, body_end);
 }
 
+// Browsers read everything after a <plaintext> start tag as text, so a
+// preload, preconnect or speculation rules element inserted there has no
+// effect and only adds text to the page. None is inserted once a
+// <plaintext> has been seen, wherever the parser closes it; one before it is
+// inserted as usual.
+TEST(HtmlTransformFilterTest, NoHintsInsertedAfterPlaintext) {
+  HtmlTransformConfig config;
+  config.enable_critical_css = false;
+  config.enable_lazy_load = false;
+  config.enable_image_dimensions = false;
+  config.enable_lcp_preload = true;
+  config.enable_preconnect_injection = true;
+  config.enable_font_preload = true;
+  config.enable_speculation_rules = true;
+
+  LcpCandidate lcp;
+  lcp.src = "/images/hero.jpg";
+  const std::vector<PreconnectOrigin> origins = {
+      {"https://cdn.example.com", /*crossorigin=*/false}};
+  const std::vector<std::string> spec_urls = {"https://example.com/page1"};
+  const std::vector<std::string> font_urls = {"/fonts/inter.woff2"};
+  auto transform = [&](std::string_view html) {
+    return TransformHtml(html, "http://example.com/", config, "", nullptr, "",
+                         lcp, origins, spec_urls, {}, font_urls);
+  };
+
+  for (std::string_view page : {
+           // In <head>: </head> closes the <plaintext>.
+           std::string_view("<html><head><title>T</title><plaintext>a</head>"
+                            "<body><img src=\"/images/hero.jpg\"></body>"
+                            "</html>"),
+           // Closed by its own end tag.
+           std::string_view("<html><head><plaintext></plaintext></head>"
+                            "<body><img src=\"/images/hero.jpg\"></body>"
+                            "</html>"),
+           // A start tag with a slash.
+           std::string_view("<html><head><plaintext/></head>"
+                            "<body><img src=\"/images/hero.jpg\"></body>"
+                            "</html>"),
+       }) {
+    const std::string result = transform(page);
+    EXPECT_EQ(result.find("data-pagespeed-hint"), std::string::npos) << result;
+    EXPECT_EQ(result.find("speculationrules"), std::string::npos) << result;
+  }
+
+  // In <body>: the head hints are already in place, the speculation rules
+  // before </body> are not.
+  const std::string in_body = transform(
+      "<html><head><title>T</title></head><body>"
+      "<img src=\"/images/hero.jpg\"><plaintext>a</body></html>");
+  EXPECT_NE(in_body.find("rel=\"preconnect\""), std::string::npos) << in_body;
+  EXPECT_NE(in_body.find("as=\"font\""), std::string::npos) << in_body;
+  EXPECT_NE(in_body.find("as=\"image\""), std::string::npos) << in_body;
+  EXPECT_EQ(in_body.find("speculationrules"), std::string::npos) << in_body;
+
+  // Without a <plaintext> every hint is inserted.
+  const std::string control = transform(
+      "<html><head><title>T</title></head><body>"
+      "<img src=\"/images/hero.jpg\"></body></html>");
+  EXPECT_NE(control.find("rel=\"preconnect\""), std::string::npos) << control;
+  EXPECT_NE(control.find("as=\"font\""), std::string::npos) << control;
+  EXPECT_NE(control.find("as=\"image\""), std::string::npos) << control;
+  EXPECT_NE(control.find("speculationrules"), std::string::npos) << control;
+}
+
 // Past the parser's page limit the rest of a page is passed through as text,
 // and the elements still open (here <body> and <html>) end at the end of
 // input. Their real end tags are in that text, so nothing is injected "before
@@ -2960,13 +3025,15 @@ class CacheHelper {
 
   // Write image data at the default mask (what nginx does on cache miss).
   void WriteImage(std::string_view url, std::string_view hostname,
-                  std::span<const uint8_t> image_data) {
+                  std::span<const uint8_t> image_data,
+                  std::uint16_t cc_flags = 0) {
     CapabilityMask mask;  // Default = Desktop/Identity = 0x08
     AlternateId id =
         MaskToAlternateId(static_cast<uint8_t>(mask.Encode() & 0xFF));
     AlternateMetadata meta;
     meta.full_mask = mask.Encode();
     meta.content_type = ContentType::kImage;
+    meta.origin_cc_flags = cc_flags;
 
     auto wh = cache_->WriteAlternate(url, hostname, "https", id,
                                      image_data.size(), meta);
@@ -3064,6 +3131,128 @@ TEST(HtmlTransformFilterTest, ImageDimensionsSkipRefusedImage) {
   EXPECT_NE(output.find("src=\"/open/b.png\" width=\"1\""), std::string::npos)
       << output;
   EXPECT_EQ(asked.size(), 2u);
+}
+
+// On the normal path, an image whose anonymous answer is marked private or
+// no-store, or sets a cookie, sizes nothing; a cacheable one still does, also
+// when the site is on this host (its name resolves to loopback).
+TEST(HtmlTransformFilterTest, ImageDimensionsUseOnlyCacheableAnswers) {
+  CacheHelper cache_helper;
+  ASSERT_TRUE(cache_helper.valid()) << "Cache creation failed";
+  const std::string hostname = "example.com";
+  for (const char* path :
+       {"/pub.png", "/priv.png", "/nostore.png", "/cookie.png"}) {
+    cache_helper.WriteImage(path, hostname,
+                            std::span<const uint8_t>(kMinimalPng));
+  }
+  auto spawn = [](const std::vector<std::string>& argv,
+                  std::size_t) -> CurlSpawnOutcome {
+    std::string url;
+    for (std::size_t i = 0; i + 1 < argv.size(); ++i) {
+      if (argv[i] == "--url") url = argv[i + 1];
+    }
+    std::string h = "Cache-Control: public, max-age=600\r\n";
+    if (url.find("/priv.png") != std::string::npos) {
+      h = "Cache-Control: private\r\n";
+    } else if (url.find("/nostore.png") != std::string::npos) {
+      h = "Cache-Control: no-store\r\n";
+    } else if (url.find("/cookie.png") != std::string::npos) {
+      h = "Set-Cookie: lb=1\r\n";
+    }
+    CurlSpawnOutcome o;
+    o.spawned = true;
+    o.exit_code = 0;
+    o.output = "HTTP/1.1 200 OK\r\n" + h + "\r\n";
+    return o;
+  };
+  SubresourceGate gate(
+      MakeAnonymousHeadFn(spawn,
+                          [](std::string_view) {
+                            return std::vector<std::string>{"127.0.0.1"};
+                          }),
+      [] { return std::int64_t{0}; });
+
+  HtmlTransformConfig config;
+  config.enable_critical_css = false;
+  config.enable_lazy_load = false;
+  config.enable_image_dimensions = true;
+  config.enable_lcp_preload = false;
+  config.enable_preconnect_injection = false;
+
+  net_instaweb::HtmlKeywords::Init();
+  net_instaweb::NullMessageHandler message_handler;
+  net_instaweb::HtmlParse parser(&message_handler);
+  HtmlTransformFilter transform(&parser, config, "", cache_helper.cache(),
+                                hostname, "https");
+  transform.set_subresource_gate(&gate, /*host_fetch_allowed=*/true);
+  parser.AddFilter(&transform);
+  std::string output;
+  net_instaweb::StringWriter writer(&output);
+  net_instaweb::HtmlWriterFilter writer_filter(&parser);
+  writer_filter.set_writer(&writer);
+  parser.AddFilter(&writer_filter);
+  ASSERT_TRUE(parser.StartParse("https://example.com/"));
+  parser.ParseText(
+      "<html><body><img src=\"/pub.png\"><img src=\"/priv.png\">"
+      "<img src=\"/nostore.png\"><img src=\"/cookie.png\"></body></html>");
+  parser.FinishParse();
+
+  EXPECT_NE(output.find("src=\"/pub.png\" width=\"1\""), std::string::npos)
+      << output;
+  EXPECT_NE(output.find("<img src=\"/priv.png\">"), std::string::npos)
+      << output;
+  EXPECT_NE(output.find("<img src=\"/nostore.png\">"), std::string::npos)
+      << output;
+  EXPECT_NE(output.find("<img src=\"/cookie.png\">"), std::string::npos)
+      << output;
+}
+
+// After the server admits a URL, the entry read for it still has to allow
+// a shared output: one recorded as private or no-store sizes nothing.
+TEST(HtmlTransformFilterTest, ImageDimensionsCheckTheReReadEntry) {
+  CacheHelper cache_helper;
+  ASSERT_TRUE(cache_helper.valid()) << "Cache creation failed";
+  const std::string hostname = "example.com";
+  cache_helper.WriteImage("/ok.png", hostname,
+                          std::span<const uint8_t>(kMinimalPng));
+  cache_helper.WriteImage("/p.png", hostname,
+                          std::span<const uint8_t>(kMinimalPng),
+                          AlternateMetadata::kCCOriginPrivate);
+  cache_helper.WriteImage("/ns.png", hostname,
+                          std::span<const uint8_t>(kMinimalPng),
+                          AlternateMetadata::kCCOriginNoStore);
+  SubresourceGate gate(
+      [](const std::string&, const std::string&) -> std::optional<int> {
+        return 200;
+      },
+      [] { return std::int64_t{0}; });
+  HtmlTransformConfig config;
+  config.enable_critical_css = false;
+  config.enable_lazy_load = false;
+  config.enable_image_dimensions = true;
+  config.enable_lcp_preload = false;
+  config.enable_preconnect_injection = false;
+  net_instaweb::HtmlKeywords::Init();
+  net_instaweb::NullMessageHandler message_handler;
+  net_instaweb::HtmlParse parser(&message_handler);
+  HtmlTransformFilter transform(&parser, config, "", cache_helper.cache(),
+                                hostname, "https");
+  transform.set_subresource_gate(&gate, /*host_fetch_allowed=*/true);
+  parser.AddFilter(&transform);
+  std::string output;
+  net_instaweb::StringWriter writer(&output);
+  net_instaweb::HtmlWriterFilter writer_filter(&parser);
+  writer_filter.set_writer(&writer);
+  parser.AddFilter(&writer_filter);
+  ASSERT_TRUE(parser.StartParse("https://example.com/"));
+  parser.ParseText(
+      "<html><body><img src=\"/ok.png\"><img src=\"/p.png\">"
+      "<img src=\"/ns.png\"></body></html>");
+  parser.FinishParse();
+  EXPECT_NE(output.find("src=\"/ok.png\" width=\"1\""), std::string::npos)
+      << output;
+  EXPECT_NE(output.find("<img src=\"/p.png\">"), std::string::npos) << output;
+  EXPECT_NE(output.find("<img src=\"/ns.png\">"), std::string::npos) << output;
 }
 
 // Without a gate, and for a sender that may not have the worker ask the
@@ -3386,6 +3575,34 @@ TEST(HtmlTransformFilterTest, AsyncCssConvertsLinkToNonBlocking) {
   EXPECT_NE(result.find(".js\""), std::string::npos);
   // The old deprioritize-only approach (link stayed render-blocking) is gone.
   EXPECT_EQ(result.find("fetchpriority=\"low\""), std::string::npos);
+}
+
+// A <link> after a <plaintext> start tag is text in browsers, wherever the
+// parser closes the <plaintext>: it is left as it is. A sheet before the
+// <plaintext> is still deferred.
+TEST(HtmlTransformFilterTest, AsyncCssLeavesALinkAfterPlaintext) {
+  HtmlTransformConfig config;
+  config.enable_critical_css = true;
+  config.enable_lazy_load = false;
+  config.enable_image_dimensions = false;
+  config.enable_lcp_preload = false;
+  config.enable_preconnect_injection = false;
+  config.enable_async_css = true;
+
+  std::string result = TransformHtml(
+      "<html><head><link rel=\"stylesheet\" href=\"/style.css\"></head>"
+      "<body><plaintext></plaintext>"
+      "<link rel=\"stylesheet\" href=\"/late.css\"></body></html>",
+      "http://example.com/", config, "body { color: red; }");
+
+  EXPECT_NE(result.find("data-pagespeed-critical"), std::string::npos)
+      << result;
+  EXPECT_EQ(CountOccurrences(result, "data-pagespeed-async=\"\""), 1u)
+      << result;
+  EXPECT_NE(result.find("<link rel=\"stylesheet\" href=\"/late.css\">"),
+            std::string::npos)
+      << result;
+  EXPECT_EQ(CountOccurrences(result, "/late.css"), 1u) << result;
 }
 
 TEST(HtmlTransformFilterTest, AsyncCssAddsNoscriptFallback) {
@@ -4998,6 +5215,28 @@ TEST(HtmlTransformFilterTest, CriticalCssNeverMovesAheadOfCharsetCspOrBase) {
   EXPECT_LT(p.block, p.head_end) << result;
 }
 
+// A <base> browsers ignore (inside a <template>, <noscript>, <noembed> or
+// <noframes>) resolves no URL after it, so the first stylesheet source stays
+// the anchor.
+TEST(HtmlTransformFilterTest, CriticalCssAnchorIgnoresABaseBrowsersIgnore) {
+  for (const char* ignored :
+       {"<template><base href=\"https://example.com/\"></template>",
+        "<noscript><base href=\"https://example.com/\"></noscript>",
+        "<noembed><base href=\"https://example.com/\"></noembed>",
+        "<noframes><base href=\"https://example.com/\"></noframes>"}) {
+    std::string html = std::string("<html><head>") +
+                       "<link rel=\"stylesheet\" href=\"/early.css\">" +
+                       ignored + "<title>T</title>" +
+                       "<link rel=\"stylesheet\" href=\"/late.css\">"
+                       "</head><body></body></html>";
+    std::string result =
+        TransformHtml(html, "http://example.com/", PlacementConfig(), ".a{}");
+    size_t block = result.find("data-pagespeed-critical");
+    ASSERT_NE(block, std::string::npos) << ignored << "\n" << result;
+    EXPECT_LT(block, result.find("early.css")) << ignored << "\n" << result;
+  }
+}
+
 TEST(HtmlTransformFilterTest, CriticalCssAnchorsOnATokenListRel) {
   std::string result = TransformHtml(
       "<html><head><title>T</title>"
@@ -5104,8 +5343,10 @@ TEST(HtmlTransformFilterTest, AuthorNoscriptStylesheetIsNotDeferred) {
     EXPECT_EQ("", scan.inline_css) << html;
   }
 
-  // Output of a build that did defer the author's <noscript> link converges
-  // on the same page.
+  // Output of a build that did defer the author's <noscript> link gets the
+  // author's markup back. Browsers end its outer <noscript> at the nested
+  // fallback's end tag, so the parser passes the rest of the page through
+  // from there and nothing is deferred or injected.
   const std::string legacy =
       "<html><head><title>T</title>"
       "<link rel=\"stylesheet\" href=\"/a.css\">"
@@ -5117,8 +5358,8 @@ TEST(HtmlTransformFilterTest, AuthorNoscriptStylesheetIsNotDeferred) {
       "<style>.n{display:block!important}</style></noscript>"
       "<template><link rel=\"stylesheet\" href=\"/t.css\"></template>"
       "</head><body><p>x</p></body></html>";
-  EXPECT_EQ(once, TransformHtml(legacy, "http://example.com/", config,
-                                "p{color:red}"));
+  EXPECT_EQ(raw, TransformHtml(legacy, "http://example.com/", config,
+                               "p{color:red}"));
 }
 
 // Cascade layers: a layer's position is fixed by its first
