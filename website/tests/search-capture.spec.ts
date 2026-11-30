@@ -17,7 +17,7 @@ const titles: Array<[string, string]> = [
   ['/analyze/', 'Free PageSpeed Insights test, with the fix attached'],
   [
     '/alternatives/google-pagespeed-module/',
-    'What is the Google PageSpeed module, and what replaced it',
+    'What is the Google PageSpeed module? Where it runs, install',
   ],
   ['/core-web-vitals/cls/', 'How to fix Cumulative Layout Shift (CLS) in 2026'],
   ['/core-web-vitals/lcp/', 'How to fix Largest Contentful Paint (LCP) in 2026'],
@@ -58,7 +58,7 @@ test.describe('search capture: titles', () => {
   }) => {
     await page.goto('/alternatives/google-pagespeed-module/');
     await expect(page.locator('main h1').first()).toHaveText(
-      'What is the Google PageSpeed module, and what replaced it',
+      'What is the Google PageSpeed module?',
     );
     await expect(page.getByRole('heading', { name: 'Is it still available?' })).toBeVisible();
     const extension = page.getByRole('heading', {
