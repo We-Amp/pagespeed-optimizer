@@ -10,8 +10,8 @@ draft: false
 faq:
   - q: 'Is self-hosted image optimization cheaper than an image CDN?'
     a: 'It depends mostly on how many unique image variants the CDN transforms each month. In the worked example in this post, on a server whose plan includes its traffic, a 10,000-image catalog costs less on an image CDN below about 1 to 4 million image requests a month and less self-hosted above that, because self-hosted mod_pagespeed costs the same at any volume while the CDN bill grows with traffic. With 50,000 images, self-hosting costs less at any volume. If your host bills egress per GB at CDN-like rates, delivery costs about the same either way, and the comparison comes down to transformations against the server.'
-  - q: 'Why do image CDN bills jump on renewal?'
-    a: 'Credit-based plans bill against consumable credits that scale with transformations and delivery. As your catalog and traffic grow, credit consumption grows with them and renewal quotes rise. Some plans restructure tiers or apply quota cutoffs rather than overage billing, so you can hit a hard cap instead of a predictable overage. A self-hosted model has no usage-based input, so the bill does not move with traffic.'
+  - q: 'Why can image CDN bills jump on renewal?'
+    a: 'On credit-based plans, credits are consumed by transformations and delivery. As your catalog and traffic grow, credit consumption grows with them and renewal quotes rise. Some plans restructure tiers or apply quota cutoffs rather than overage billing, so you can hit a hard cap instead of a predictable overage. A self-hosted model has no usage-based input, so the bill does not move with traffic.'
   - q: 'Is mod_pagespeed a DIY tool like Thumbor or imgproxy?'
     a: 'No. Thumbor and imgproxy are image-processing servers you wire into your stack with URL rewriting and API calls, which is the ops burden critics cite. mod_pagespeed is an nginx reverse proxy plus an async worker: Docker Compose in about five minutes, no URL rewriting, no API keys. It optimizes images on their original URLs automatically.'
   - q: 'Does self-hosting images help with GDPR and data sovereignty?'
@@ -103,23 +103,23 @@ Self-hosted optimization keeps the originals, the variants and the request logs 
 
 This holds only for the part you run. If a CDN already sits in front of your origin, that CDN still sees every request, optimized or not. Keeping request data in the EU means a CDN that processes and logs requests in the EU, or no CDN. Self-hosting changes where the data goes; it does not make a site compliant by itself, and what your obligations are is a question for your own legal advice.
 
-> **Data collected:** February 2026 · **Tested with:** ModPageSpeed 2.0 · **Pricing models re-verified:** June 2026 (image CDNs); September 2026 (mod_pagespeed)
+> **Data collected:** February 2026 · **Tested with:** ModPageSpeed 2.0 · **Pricing models re-verified:** November 2026 (image CDNs); September 2026 (mod_pagespeed)
 
 ## Image CDN cost comparison by pricing model
 
-If you are choosing between image CDNs rather than self-hosting, the pricing model matters more than the rate on the front page. Most plans fall into one of the categories below, and many combine two. The last column places each one in the [worked example](#a-worked-example) above.
+If you are choosing between image CDNs rather than self-hosting, the pricing model matters more than the headline rate. Most plans fall into one of the categories below, and many combine two. The last column places each one in the [worked example](#a-worked-example) above.
 
 | Pricing model | What you pay for | What grows the bill | In the worked example |
 | ------------- | ---------------- | ------------------- | --------------------- |
 | **Per-transformation or per-request CDN** | Each resize, format conversion or quality change. Some plans bill only the first transformation of each variant; others bill every request. Some add a fee per stored image. | The number of unique variants (images × formats × sizes) and how often they expire. On per-request plans, every request. | The $18 transformation line, with each of the 60,000 variants billed once a month. A plan that bills every request reaches the VM cost at lower traffic. |
-| **Bandwidth- or credit-priced CDN** | GB delivered, or a monthly bundle of credits that delivery, transformations and storage draw down. | Traffic first, then catalog growth. Past the bundle you pay overage, hit a cap or move up a tier. | The delivery line: $1 per 100,000 requests at $0.10 per GB, on top of the transformations. |
+| **Bandwidth- or credit-priced CDN** | GB delivered, or a monthly bundle of credits that delivery, transformations and storage draw down. | Traffic first, then catalog growth. Past the bundle you pay overage, hit a cap or move up a tier. | The delivery line: $1 per 100,000 requests (100 KB average at $0.10 per GB). The worked example combines this with the transformation line above. |
 | **Origin-side optimizer you run yourself** | A server and disk for the cache. mod_pagespeed itself is free to run under Apache-2.0. | Not traffic. A bigger server only if encode load or catalog churn outgrows it, and your host's egress if it bills per GB. | $30–60 a month for the VM at any volume. |
 
-**How to read this.** The first two models start low, which is why a small catalog with modest traffic often pays less on an image CDN than on its own server. In the worked example, a 10,000-image catalog costs less on a CDN up to about 1 to 4 million image requests a month. What decides it is _which input grows with your traffic_. Per-request and bandwidth or credit plans grow with every request; per-transformation plans grow with your catalog and with how often variants are re-encoded. The self-hosted model has no usage-based input, so past the break-even an extra request costs only the bandwidth your host already charges. For side-by-side comparisons with specific services, see [alternatives and comparisons](/alternatives/).
+**How to read this.** The first two models start low, which is why a site with a small catalog and modest traffic often pays less on an image CDN than on its own server. In the worked example, a 10,000-image catalog costs less on a CDN up to about 1 to 4 million image requests a month. What decides it is _which input grows with your traffic_. Per-request and bandwidth plans grow with traffic, and credit plans do too once the bundle is used up; per-transformation plans grow with your catalog and with how often variants are re-encoded. The self-hosted model has no per-request fee: at any volume an extra request costs only the bandwidth your host charges, until encode load or catalog churn calls for a bigger server. For side-by-side comparisons with specific services, see [alternatives and comparisons](/alternatives/).
 
 > **Pricing caveat.** These categories describe how image CDN plans are structured, not any plan's current rates. Plans change, tiers get restructured, and enterprise contracts are negotiated. Check the current rate card of any service you consider and put its rates into the formula in the [worked example](#a-worked-example).
 
-If global edge latency is your priority and your traffic is modest, an image CDN is a reasonable choice, and the [break-even analysis](#break-even-analysis) below shows where that stops. If your traffic is high, your data must stay on your own infrastructure, or you want a bill that does not move with traffic, self-hosting costs less. The two also combine: see [When self-hosted makes sense](#when-self-hosted-makes-sense).
+If global edge latency is your priority and your traffic is modest, an image CDN is a reasonable choice, and the [break-even analysis](#break-even-analysis) below shows where that stops. If your traffic is past the break-even, your data must stay on infrastructure you choose, or you want a bill that does not move with traffic, self-hosting is the better fit. The two also combine: see [When self-hosted makes sense](#when-self-hosted-makes-sense).
 
 ## What image optimization actually costs
 
@@ -131,9 +131,9 @@ A fair comparison accounts for four cost categories: **compute** (CPU time to tr
 
 ## CDN pricing models {#cdn-pricing-models}
 
-CDN-based image optimization services use several pricing structures, but they all share one trait: costs scale with traffic.
+CDN-based image optimization services use several pricing structures. Most charge for something that grows with traffic, the catalog, or both.
 
-**Per-transformation pricing** is the most common model. Services charge $1-5 per 10,000 transformations (resize, format conversion, quality adjustment). A product catalog with 10,000 images, each served in 3 format variants (original, WebP, AVIF) at 2 sizes (mobile, desktop), generates 60,000 unique transformations. At $3 per 10,000, that is $18 for the initial transformation pass. The real cost comes from ongoing transformations as new products are added and cached variants expire.
+**Per-transformation pricing** is widely used. Services charge $1-5 per 10,000 transformations (resize, format conversion, quality adjustment). A product catalog with 10,000 images, each served in 3 format variants (original, WebP, AVIF) at 2 sizes (mobile, desktop), generates 60,000 unique transformations. At $3 per 10,000, that is $18 for the initial transformation pass. The real cost comes from ongoing transformations as new products are added and cached variants expire.
 
 **Bandwidth-based pricing** charges for the optimized data transferred. Rates range from $0.05-0.20 per GB depending on the provider and region. A site serving 100 GB of optimized images per month pays $5-20 in bandwidth fees -- on top of the transformation charges. A self-hosted model has no vendor bandwidth fees at all: you pay only what your host charges, and you can still [serve smaller images on slow connections](/blog/save-data-bandwidth/) with Save-Data variants at no per-byte surcharge.
 
@@ -149,11 +149,11 @@ The mod_pagespeed optimizer worker transcodes images asynchronously in a separat
 
 **Storage cost.** Each image produces up to 3 cached variants (WebP, AVIF, optimized original -- see [AVIF vs WebP](/blog/avif-vs-webp-2026/) for when each format wins), and where you serve more than one size, the mobile and desktop renditions come from [viewport-aware image sizing](/blog/viewport-aware-image-optimization/) rather than separate billed transformations. Measured at the shipped encoder defaults, a 161 KB JPEG photograph produced desktop variants of 54 KB as optimized JPEG, 36 KB as WebP and 46 KB as AVIF: about 136 KB of variants per source image, or 0.84x the original size. For a catalog of 10,000 such images, the desktop variant set is approximately 1.4 GB; each additional viewport size adds its own, smaller set. The Cyclone cache pairs a disk tier (`cache_size_bytes`, default 1 GB, production deployments typically use 1-10 GB) with a small in-memory tier for hot variants, and evicts least-recently-used entries when full.
 
-**Software cost.** mod_pagespeed is licensed under Apache-2.0 and free to run in development and in production — every server behind the site, all optimizations, the module, the worker, and all updates. Support subscriptions are sold separately. In the model below the software line is flat (zero unless you add a support subscription) and it does not move with image traffic.
+**Software cost.** mod_pagespeed is licensed under Apache-2.0 and free to run in development and in production — every server behind the site, all optimizations, the module, the worker, and all updates. In the model below the software line is zero and it does not move with image traffic.
 
 **Infrastructure cost.** A 4-vCPU / 8 GB cloud VM costs $30-60/month depending on provider. This same VM can run both nginx and the worker, or they can be separated onto dedicated instances for higher traffic.
 
-**Total self-hosted cost is flat:** your VM ($30–60/month), plus a support subscription if you want one — and it does not rise with image traffic.
+**Total self-hosted cost is flat:** your VM ($30–60/month), and it does not rise with image traffic.
 
 ## Break-even analysis
 
@@ -173,7 +173,7 @@ In the worked example, the image CDN costs $18 a month for transformations plus 
 Below the crossing, the image CDN costs less. Above it, every extra request adds delivery to the CDN bill and nothing usage-based to the self-hosted one. At 10 million requests a month the CDN bill is about $118, two to four times the VM. For a catalog of this size the gap stays modest; the transformation line grows with the number of unique variants, so larger catalogs reach the crossing at lower traffic. A second server for redundancy doubles the VM line to $60–120 a month and moves the break-even to about 4.2–10.2 million requests.
 
 :::tip
-To see which side of the line you fall on, put your own catalog size, monthly image requests and plan rates into the formula in the [worked example](#a-worked-example). If you are past the break-even, [install in about five minutes](/docs/getting-started/) — Docker Compose, the Helm chart, or the NuGet middleware. Below it, a CDN is likely the cheaper call, and this post says so.
+To see which side of the line you fall on, put your own catalog size, monthly image requests and plan rates into the formula in the [worked example](#a-worked-example). If you are past the break-even, the [getting-started guide](/docs/getting-started/) covers setup. Below it, a CDN is likely the cheaper call, and this post says so.
 :::
 
 ## Hidden costs of third-party services
@@ -182,7 +182,7 @@ The sticker price of CDN image optimization understates the true cost of ownersh
 
 **Data processing agreements.** If your site serves users in the EU, every image request routed through a third-party service constitutes a data transfer to that processor. You need a Data Processing Agreement (DPA) with the service, documented legitimate interest or consent, and periodic reviews of their data handling practices. The legal and compliance overhead is real -- typically 10-20 hours of legal review for initial setup and 5-10 hours annually for review.
 
-**Vendor lock-in.** Image CDNs use their own URL schemes and transformation APIs. One puts the parameters in the path, as in `cdn.example.com/w_300,h_200/photo.jpg`; another puts them in the query string, as in `images.example.com/photo.jpg?w=300&fit=crop`. Migrating between providers means rewriting every image URL in your templates, CMS, and API responses. Self-hosted optimization uses the original URLs -- no rewriting needed, no lock-in. With mod_pagespeed the variant is chosen by a capability mask on the original request, not a proprietary URL transform, so there is nothing in your markup to rewrite on the way in and nothing to unwind on the way out.
+**Vendor lock-in.** Image CDNs use their own URL schemes and transformation APIs. One puts the parameters in the path, as in `cdn.example.com/resize/300x200/photo.jpg`; another puts them in the query string, as in `images.example.com/photo.jpg?width=300&mode=crop`. Migrating between providers means rewriting every image URL in your templates, CMS, and API responses. Self-hosted optimization uses the original URLs -- no rewriting needed, no lock-in. With mod_pagespeed the variant is chosen by a capability mask on the original request, not a proprietary URL transform, so there is nothing in your markup to rewrite on the way in and nothing to unwind on the way out.
 
 **Latency overhead.** Routing images through a third-party service adds a DNS lookup, TCP connection, and TLS handshake to every uncached request. Even with edge caching, the first request to each edge node incurs a round-trip to the transformation origin. mod_pagespeed serves optimized variants directly from the origin's local Cyclone cache with zero network hops for cached content.
 
@@ -218,9 +218,9 @@ CDN-based solutions remain the better option for small sites with low traffic (i
 
 It depends mostly on how many unique image variants the CDN transforms each month. In the worked example in this post, on a server whose plan includes its traffic, a 10,000-image catalog costs less on an image CDN below about 1 to 4 million image requests a month and less self-hosted above that, because self-hosted mod_pagespeed costs the same at any volume while the CDN bill grows with traffic. With 50,000 images, self-hosting costs less at any volume. If your host bills egress per GB at CDN-like rates, delivery costs about the same either way, and the comparison comes down to transformations against the server.
 
-**Why do image CDN bills jump on renewal?**
+**Why can image CDN bills jump on renewal?**
 
-Credit-based plans bill against consumable credits that scale with transformations and delivery. As your catalog and traffic grow, credit consumption grows with them and renewal quotes rise. Some plans restructure tiers or apply quota cutoffs rather than overage billing, so you can hit a hard cap instead of a predictable overage. A self-hosted model has no usage-based input, so the bill does not move with traffic.
+On credit-based plans, credits are consumed by transformations and delivery. As your catalog and traffic grow, credit consumption grows with them and renewal quotes rise. Some plans restructure tiers or apply quota cutoffs rather than overage billing, so you can hit a hard cap instead of a predictable overage. A self-hosted model has no usage-based input, so the bill does not move with traffic.
 
 **Is mod_pagespeed a DIY tool like Thumbor or imgproxy?**
 
