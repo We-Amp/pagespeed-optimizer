@@ -34,7 +34,7 @@ The site's analytics records page views, clicks on links and share buttons, and 
 If the numbers are large enough to act on, there are three recipes. The nginx and Apache ones need only the stock server. The Anubis one needs the mod_pagespeed nginx module in front of Anubis.
 
 1. [Rate-limit traffic that claims to be a crawler but is not](/ai-crawler-cost/rate-limit-impostor-crawlers/). nginx compares the claimed user agent with the address ranges the crawler operators publish, and refuses (429) only the requests above the limit that do not match.
-2. [Check crawler claims in Apache httpd](/ai-crawler-cost/apache-verified-crawlers/). A request that claims to be a listed crawler gets through only from that operator's published ranges. It logs the mismatches first, and once the log looks right it refuses them with 403. Stock Apache has no request-rate limit, so every mismatch is refused.
+2. [Check crawler claims in Apache httpd](/ai-crawler-cost/apache-verified-crawlers/). A request that claims to be a listed crawler gets through only from that operator's published ranges. You run it in log-only mode first, and switch it to refuse with 403 when the log looks right. Stock Apache has no request-rate limit, so every mismatch is refused.
 3. [Let signed AI agents past Anubis](/ai-crawler-cost/anubis-signed-agents/). If you run this proof-of-work gate, you can keep it for unknown traffic and let through agents whose request signatures nginx has verified.
 
 To serve crawlers a smaller copy instead of blocking them, see [serving Markdown to agents](/blog/serve-markdown-to-ai-agents/). To check which crawler is really making a request, see [verifying AI crawlers with Web Bot Auth](/blog/verify-ai-crawlers-web-bot-auth/).
