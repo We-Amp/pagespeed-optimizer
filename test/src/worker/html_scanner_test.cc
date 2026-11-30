@@ -12,6 +12,7 @@
 
 #include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
+#include "test/test_util/worker_quiescence.h"
 
 namespace pagespeed {
 namespace {
@@ -2691,7 +2692,10 @@ TEST(HtmlScannerTest, SweepOfUnclosedTagsIsBoundedAndFailsTheScan) {
     HtmlScanResult result = scanner.Scan("http://example.com/", html);
     const auto elapsed = std::chrono::steady_clock::now() - start;
     EXPECT_FALSE(result.success);
-    EXPECT_LT(elapsed, std::chrono::seconds(1));
+    // About 0.3 s in a fastbuild; quadratic work took minutes. Sanitizer
+    // builds run far slower, so their ceiling is wider.
+    EXPECT_LT(elapsed,
+              std::chrono::seconds(pagespeed::test::kSanitizerBuild ? 12 : 1));
   }
 }
 
@@ -2745,6 +2749,68 @@ TEST(HtmlScannerTest, TooManyIntegrityPinsFailTheScan) {
                    .Scan("http://example.com/",
                          scripts(kMaxIntegrityPinsPerPage / 2 + 1) + tail)
                    .success);
+}
+
+// A scan that fails on its sweep budget, the base cap or the pin cap still
+// holds what it collected before it stopped, and those references are
+// pinned (Worker::RegisterIntegrityPinnedUrls runs on a failed scan too).
+TEST(HtmlScannerTest, FailedScansStillPinTheirEarlyReferences) {
+  const std::string head =
+      "<html><head><script src=\"/early.js\" integrity=\"x\"></script>"
+      "<noscript><!--</noscript>-->";
+  std::string budget = head;
+  while (budget.size() < 1024 * 1024) budget += "<link ";
+  std::string bases = head;
+  for (size_t i = 0; i <= kMaxUnscannedBaseHrefs; ++i) {
+    absl::StrAppend(&bases, "<base href=\"/b", i, "/\">");
+  }
+  std::string pins = head;
+  for (size_t i = 0; i <= kMaxIntegrityPinsPerPage; ++i) {
+    absl::StrAppend(&pins, "<script src=\"/t", i,
+                    ".js\" integrity=\"x\"></script>");
+  }
+  HtmlScanner scanner;
+  for (const std::string* html : {&budget, &bases, &pins}) {
+    HtmlScanResult result = scanner.Scan("http://example.com/", *html);
+    EXPECT_FALSE(result.success);
+    const std::vector<std::string> resolved =
+        ResolvedIntegrityPinnedUrls("http://example.com/", result);
+    ASSERT_FALSE(resolved.empty());
+    EXPECT_EQ("/early.js", resolved.front());
+    EXPECT_LE(resolved.size(), kMaxIntegrityPinsPerPage);
+  }
+}
+
+// A page with more SRI references than the per-page cap fails its scan
+// but still pins the first kMaxIntegrityPinsPerPage of them.
+TEST(HtmlScannerTest, PinsTheFirstReferencesUpToTheCap) {
+  std::string html;
+  for (size_t i = 0; i < kMaxIntegrityPinsPerPage + 50; ++i) {
+    absl::StrAppend(&html, "<script src=\"/s", i,
+                    ".js\" integrity=\"x\"></script>");
+  }
+  HtmlScanner scanner;
+  HtmlScanResult result = scanner.Scan("http://example.com/", html);
+  EXPECT_FALSE(result.success);
+  const std::vector<std::string> resolved =
+      ResolvedIntegrityPinnedUrls("http://example.com/", result);
+  ASSERT_EQ(kMaxIntegrityPinsPerPage, resolved.size());
+  EXPECT_EQ("/s0.js", resolved.front());
+  EXPECT_EQ(absl::StrCat("/s", kMaxIntegrityPinsPerPage - 1, ".js"),
+            resolved.back());
+}
+
+// Under an unknown base the page-URL resolutions come first, so the cap
+// never drops one of them for a resolution under a tail <base>.
+TEST(HtmlScannerTest, PageUrlResolutionsComeFirstUnderTheCap) {
+  HtmlScanner scanner;
+  HtmlScanResult result = scanner.Scan(
+      "http://example.com/",
+      "<script src=\"a.js\" integrity=\"x\"></script>"
+      "<noscript><!--</noscript>--><base href=\"https://cdn.example.com/\">");
+  EXPECT_EQ((std::vector<std::string>{"http://example.com/a.js",
+                                      "https://cdn.example.com/a.js"}),
+            ResolvedIntegrityPinnedUrls("http://example.com/", result));
 }
 
 // ========== Script src collection + author <base> detection ==========

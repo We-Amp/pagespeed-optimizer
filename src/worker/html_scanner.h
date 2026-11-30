@@ -441,6 +441,15 @@ std::vector<DocumentBase> PossibleDocumentBases(
     std::string_view page_url, const HtmlScanResult& scan,
     std::string_view page_host = {}, std::string_view page_scheme = {});
 
+// The integrity-pinned references of a scan, resolved (ResolveAgainstBase):
+// each of scan.integrity_pinned_urls under the first of
+// PossibleDocumentBases, then under each other one, in document order and
+// at most kMaxIntegrityPinsPerPage in all. Also for a scan that failed:
+// what it collected before it stopped is still pinned.
+std::vector<std::string> ResolvedIntegrityPinnedUrls(
+    std::string_view page_url, const HtmlScanResult& scan,
+    std::string_view page_host = {}, std::string_view page_scheme = {});
+
 // `href` resolved against the document base, for fetching. A reference with a
 // scheme (an absolute URL, a data: or javascript: href) is returned as it is.
 // Otherwise ResolvePath on base.dir, then a protocol-relative result gets the

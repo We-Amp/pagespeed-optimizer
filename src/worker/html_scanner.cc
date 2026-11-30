@@ -1683,25 +1683,25 @@ class UnscannedTagSweep {
           html_[pos] != '>') {
         continue;  // A longer name, such as <linkx>.
       }
-      std::unordered_map<std::string, std::string> attrs;
+      SweptAttributes attrs;
       const size_t start = pos;
       ReadAttributes(&pos, &attrs);
       if (pos - start > budget_) return false;
       budget_ -= pos - start;
       if (is_base) {
-        auto href = attrs.find("href");
-        if (href != attrs.end() && !result->base_known()) {
-          AddDecoded(href->second, &result->unscanned_base_hrefs, nullptr);
+        if (attrs.href.has_value() && !result->base_known()) {
+          AddDecoded(*attrs.href, &result->unscanned_base_hrefs, nullptr);
           if (result->unscanned_base_hrefs.size() > kMaxUnscannedBaseHrefs) {
             return false;
           }
         }
         continue;
       }
-      if (!attrs.contains("integrity")) continue;
-      auto url = attrs.find(is_link ? "href" : "src");
-      if (url == attrs.end() || url->second.empty()) continue;
-      AddDecoded(url->second, &result->integrity_pinned_urls, &pinned);
+      if (!attrs.integrity) continue;
+      const std::optional<std::string_view>& url =
+          is_link ? attrs.href : attrs.src;
+      if (!url.has_value() || url->empty()) continue;
+      AddDecoded(*url, &result->integrity_pinned_urls, &pinned);
       if (result->integrity_pinned_urls.size() > kMaxIntegrityPinsPerPage) {
         return false;
       }
@@ -1714,6 +1714,14 @@ class UnscannedTagSweep {
   // slack (a page of short, well-formed tags examines each byte about once).
   static constexpr size_t kSweepBudgetFactor = 4;
   static constexpr size_t kSweepBudgetSlack = 64 * 1024;
+
+  // The attributes of one swept tag that the sweep reads (views into the
+  // input).
+  struct SweptAttributes {
+    bool integrity = false;
+    std::optional<std::string_view> href;
+    std::optional<std::string_view> src;
+  };
 
   static bool IsTagSpace(char c) {
     return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r';
@@ -1730,8 +1738,7 @@ class UnscannedTagSweep {
 
   // Reads attributes until the tag's '>' (or the end of the input). The
   // first of a repeated name wins, as in browsers.
-  void ReadAttributes(size_t* pos,
-                      std::unordered_map<std::string, std::string>* attrs) {
+  void ReadAttributes(size_t* pos, SweptAttributes* attrs) {
     size_t i = *pos;
     while (i < html_.size()) {
       while (i < html_.size() && (IsTagSpace(html_[i]) || html_[i] == '/')) {
@@ -1743,10 +1750,10 @@ class UnscannedTagSweep {
              html_[i] != '>' && (html_[i] != '=' || i == name_start)) {
         ++i;
       }
-      std::string attr_name(html_.substr(name_start, i - name_start));
-      absl::AsciiStrToLower(&attr_name);
+      const std::string_view attr_name =
+          html_.substr(name_start, i - name_start);
       while (i < html_.size() && IsTagSpace(html_[i])) ++i;
-      std::string value;
+      std::string_view value;
       if (i < html_.size() && html_[i] == '=') {
         ++i;
         while (i < html_.size() && IsTagSpace(html_[i])) ++i;
@@ -1755,25 +1762,35 @@ class UnscannedTagSweep {
           const size_t end = html_.find(quote, i);
           const size_t stop =
               end == std::string_view::npos ? html_.size() : end;
-          value = std::string(html_.substr(i, stop - i));
+          value = html_.substr(i, stop - i);
           i = stop == html_.size() ? stop : stop + 1;
         } else {
           const size_t start = i;
           while (i < html_.size() && !IsTagSpace(html_[i]) && html_[i] != '>') {
             ++i;
           }
-          value = std::string(html_.substr(start, i - start));
+          value = html_.substr(start, i - start);
         }
       }
-      attrs->emplace(std::move(attr_name), std::move(value));
+      // Only the three names the sweep reads are kept (no allocation for
+      // the others); the first of a repeated name wins.
+      if (absl::EqualsIgnoreCase(attr_name, "integrity")) {
+        attrs->integrity = true;
+      } else if (absl::EqualsIgnoreCase(attr_name, "href")) {
+        if (!attrs->href.has_value()) attrs->href = value;
+      } else if (absl::EqualsIgnoreCase(attr_name, "src")) {
+        if (!attrs->src.has_value()) attrs->src = value;
+      }
     }
     *pos = i;
   }
 
   // Adds the raw value and, when it differs, its entity-decoded form (what
   // the parser's AttributeValue gives), skipping values already in `seen`.
-  static void AddDecoded(const std::string& raw, std::vector<std::string>* out,
+  static void AddDecoded(std::string_view raw_view,
+                         std::vector<std::string>* out,
                          std::unordered_set<std::string>* seen) {
+    const std::string raw(raw_view);
     std::string buf;
     bool decoding_error = false;
     const std::string decoded(
@@ -1866,6 +1883,22 @@ std::vector<DocumentBase> PossibleDocumentBases(std::string_view page_url,
         DocumentBaseOf(page_url, candidate, page_host, page_scheme));
   }
   return bases;
+}
+
+std::vector<std::string> ResolvedIntegrityPinnedUrls(
+    std::string_view page_url, const HtmlScanResult& scan,
+    std::string_view page_host, std::string_view page_scheme) {
+  std::vector<std::string> resolved;
+  if (scan.integrity_pinned_urls.empty()) return resolved;
+  for (const DocumentBase& base :
+       PossibleDocumentBases(page_url, scan, page_host, page_scheme)) {
+    for (const std::string& raw : scan.integrity_pinned_urls) {
+      if (raw.empty()) continue;
+      if (resolved.size() >= kMaxIntegrityPinsPerPage) return resolved;
+      resolved.push_back(ResolveAgainstBase(base, raw));
+    }
+  }
+  return resolved;
 }
 
 // True when `href` starts with a URL scheme ("https:", "data:", "javascript:",

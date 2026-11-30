@@ -749,6 +749,48 @@ TEST_F(WorkerTest, IntegrityPinnedJsNotOptimized) {
       << "Control JS without integrity must still be minified";
 }
 
+TEST_F(WorkerTest, FailedHtmlScanStillPinsItsEarlyReferences) {
+  // The scan of this page fails (its tail of unclosed tags spends the
+  // integrity sweep's work budget), so the page is not optimized; the SRI
+  // reference the scan collected before that is still pinned.
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string js = "function  a( b )  {  return  b;  }\n";
+  CacheOriginal(worker.cache(), "/pinned.js", js);
+  std::string html =
+      "<html><head>"
+      "<script src=\"/pinned.js\" integrity=\"sha384-abc\"></script>"
+      "<noscript><!--</noscript>-->";
+  while (html.size() < 1024 * 1024) html += "<link ";
+  CacheOriginal(worker.cache(), "/page.html", html);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification html_notif;
+  html_notif.url = "http://example.com/page.html";
+  html_notif.scheme = "https";
+  html_notif.content_type = ContentType::kHtml;
+  html_notif.capability_mask = CapabilityMask().Encode();
+  SendNotification(html_notif);
+
+  // Pin registration drops the pinned URL's cache key.
+  CapabilityMask mask;
+  for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    if (ReadVariant(worker.cache(), "/pinned.js", mask).empty()) break;
+  }
+  EXPECT_TRUE(ReadVariant(worker.cache(), "/pinned.js", mask).empty())
+      << "A failed scan should still pin what it collected";
+}
+
 // --- Phase 4.4: Compressed variant tests ---
 
 TEST_F(WorkerTest, CssNotificationWritesCompressedVariants) {

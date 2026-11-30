@@ -79,6 +79,7 @@ gtest_test(
     name = "html_scanner_test",
     deps = [
         "//src/worker:html_scanner",
+        "//test/test_util:worker_quiescence",
         "@com_google_absl//absl/strings",
     ],
 )

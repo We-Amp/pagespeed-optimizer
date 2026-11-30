@@ -3569,31 +3569,24 @@ void Worker::SetWriteFailureCooldown(const std::string& url,
 
 void Worker::RegisterIntegrityPinnedUrls(
     const HtmlScanResult& scan_result, const CacheNotification& notification) {
-  const std::vector<std::string>& raw_urls = scan_result.integrity_pinned_urls;
-  if (raw_urls.empty()) return;
   // When the scan passed through before any <base href>, the document base
-  // is not known: pin each reference under every base it may resolve
-  // against (the page URL and each <base> found past that point). Pinning
-  // a URL that needs no pin only leaves it unoptimized.
-  const std::vector<DocumentBase> document_bases =
-      PossibleDocumentBases(notification.url, scan_result,
-                            notification.hostname, notification.scheme);
-  for (const DocumentBase& document_base : document_bases) {
-    for (const auto& raw : raw_urls) {
-      RegisterIntegrityPinnedUrl(document_base, raw, notification);
-    }
+  // is not known: each reference is pinned under every base it may resolve
+  // against (the page URL first, then each <base> found past that point),
+  // up to kMaxIntegrityPinsPerPage keys. Pinning a URL that needs no pin
+  // only leaves it unoptimized.
+  for (std::string& resolved : ResolvedIntegrityPinnedUrls(
+           notification.url, scan_result, notification.hostname,
+           notification.scheme)) {
+    RegisterIntegrityPinnedUrl(std::move(resolved), notification);
   }
 }
 
-void Worker::RegisterIntegrityPinnedUrl(const DocumentBase& document_base,
-                                        const std::string& raw,
+void Worker::RegisterIntegrityPinnedUrl(std::string resolved,
                                         const CacheNotification& notification) {
-  if (raw.empty()) return;
-  // Same resolution as the critical-CSS stylesheet lookup: resolve
-  // against the document base (the page, or its <base href>), normalize,
-  // and key by the subresource's own hostname (falling back to the page
+  // Same resolution as the critical-CSS stylesheet lookup: resolved
+  // against the document base (the page, or its <base href>), normalized,
+  // and keyed by the subresource's own hostname (falling back to the page
   // hostname for relative URLs).
-  std::string resolved = ResolveAgainstBase(document_base, raw);
   // Protocol-relative references ("//host/path") inherit the page's
   // scheme (ResolveAgainstBase gives them the document's; this is the
   // fallback for a page URL without one); without it
@@ -6686,6 +6679,9 @@ void Worker::HandleNotification(const CacheNotification& notification,
       if (!scan_result.success) {
         LogWarning("HTML scanning failed for %s: %s", notification.url.c_str(),
                    scan_result.error_message.c_str());
+        // The page is not optimized, but what the scan collected before it
+        // stopped (its work budget, or a cap) is still pinned.
+        RegisterIntegrityPinnedUrls(scan_result, notification);
         clear_tentative_cooldown();
         return;
       }
