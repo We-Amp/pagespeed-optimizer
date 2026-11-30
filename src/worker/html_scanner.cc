@@ -1649,6 +1649,129 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
   std::vector<OriginEntry> origin_entries_;
 };
 
+// A conservative text sweep of `html` for the tags a scan that passed
+// through did not see: every "<link", "<script" and "<base" start tag
+// (ASCII case-insensitive), wherever it stands, with its attributes read up
+// to the '>' that ends the tag outside quotes. Matches in comments or text
+// only add pins, which is harmless.
+class UnscannedTagSweep {
+ public:
+  explicit UnscannedTagSweep(std::string_view html) : html_(html) {}
+
+  void Run(HtmlScanResult* result) {
+    std::unordered_set<std::string> pinned(
+        result->integrity_pinned_urls.begin(),
+        result->integrity_pinned_urls.end());
+    for (size_t i = html_.find('<'); i != std::string_view::npos;
+         i = html_.find('<', i + 1)) {
+      size_t pos = i + 1;
+      const std::string_view name = ReadName(&pos);
+      const bool is_link = absl::EqualsIgnoreCase(name, "link");
+      const bool is_script = absl::EqualsIgnoreCase(name, "script");
+      const bool is_base = absl::EqualsIgnoreCase(name, "base");
+      if (!is_link && !is_script && !is_base) continue;
+      if (pos < html_.size() && !IsTagSpace(html_[pos]) && html_[pos] != '/' &&
+          html_[pos] != '>') {
+        continue;  // A longer name, such as <linkx>.
+      }
+      std::unordered_map<std::string, std::string> attrs;
+      ReadAttributes(&pos, &attrs);
+      if (is_base) {
+        auto href = attrs.find("href");
+        if (href != attrs.end() && !result->base_known() &&
+            result->unscanned_base_hrefs.size() < kMaxBases) {
+          AddDecoded(href->second, &result->unscanned_base_hrefs, nullptr);
+        }
+        continue;
+      }
+      if (!attrs.contains("integrity")) continue;
+      auto url = attrs.find(is_link ? "href" : "src");
+      if (url == attrs.end() || url->second.empty()) continue;
+      if (result->integrity_pinned_urls.size() >= kMaxPins) continue;
+      AddDecoded(url->second, &result->integrity_pinned_urls, &pinned);
+    }
+  }
+
+ private:
+  static constexpr size_t kMaxPins = 1000;
+  static constexpr size_t kMaxBases = 16;
+
+  static bool IsTagSpace(char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r';
+  }
+
+  std::string_view ReadName(size_t* pos) const {
+    const size_t start = *pos;
+    while (*pos < html_.size() &&
+           absl::ascii_isalnum(static_cast<unsigned char>(html_[*pos]))) {
+      ++*pos;
+    }
+    return html_.substr(start, *pos - start);
+  }
+
+  // Reads attributes until the tag's '>' (or the end of the input). The
+  // first of a repeated name wins, as in browsers.
+  void ReadAttributes(size_t* pos,
+                      std::unordered_map<std::string, std::string>* attrs) {
+    size_t i = *pos;
+    while (i < html_.size()) {
+      while (i < html_.size() && (IsTagSpace(html_[i]) || html_[i] == '/')) {
+        ++i;
+      }
+      if (i >= html_.size() || html_[i] == '>') break;
+      const size_t name_start = i;
+      while (i < html_.size() && !IsTagSpace(html_[i]) && html_[i] != '/' &&
+             html_[i] != '>' && (html_[i] != '=' || i == name_start)) {
+        ++i;
+      }
+      std::string attr_name(html_.substr(name_start, i - name_start));
+      absl::AsciiStrToLower(&attr_name);
+      while (i < html_.size() && IsTagSpace(html_[i])) ++i;
+      std::string value;
+      if (i < html_.size() && html_[i] == '=') {
+        ++i;
+        while (i < html_.size() && IsTagSpace(html_[i])) ++i;
+        if (i < html_.size() && (html_[i] == '"' || html_[i] == '\'')) {
+          const char quote = html_[i++];
+          const size_t end = html_.find(quote, i);
+          const size_t stop =
+              end == std::string_view::npos ? html_.size() : end;
+          value = std::string(html_.substr(i, stop - i));
+          i = stop == html_.size() ? stop : stop + 1;
+        } else {
+          const size_t start = i;
+          while (i < html_.size() && !IsTagSpace(html_[i]) && html_[i] != '>') {
+            ++i;
+          }
+          value = std::string(html_.substr(start, i - start));
+        }
+      }
+      attrs->emplace(std::move(attr_name), std::move(value));
+    }
+    *pos = i;
+  }
+
+  // Adds the raw value and, when it differs, its entity-decoded form (what
+  // the parser's AttributeValue gives), skipping values already in `seen`.
+  static void AddDecoded(const std::string& raw, std::vector<std::string>* out,
+                         std::unordered_set<std::string>* seen) {
+    std::string buf;
+    bool decoding_error = false;
+    const std::string decoded(
+        net_instaweb::HtmlKeywords::Unescape(raw, &buf, &decoding_error));
+    for (const std::string& v : {raw, decoded}) {
+      if (seen != nullptr && !seen->insert(v).second) continue;
+      if (seen == nullptr &&
+          std::find(out->begin(), out->end(), v) != out->end()) {
+        continue;
+      }
+      out->push_back(v);
+    }
+  }
+
+  std::string_view html_;
+};
+
 }  // namespace
 
 bool BrowsersIgnoreBase(const net_instaweb::HtmlElement& base) {
@@ -1705,6 +1828,24 @@ DocumentBase DocumentBaseOf(std::string_view page_url,
                                HostWithoutDefaultPort(own_host, own_scheme);
   base.host = std::move(base_host);
   return base;
+}
+
+std::vector<DocumentBase> PossibleDocumentBases(std::string_view page_url,
+                                                const HtmlScanResult& scan,
+                                                std::string_view page_host,
+                                                std::string_view page_scheme) {
+  std::vector<DocumentBase> bases;
+  bases.reserve(1 + (scan.base_known() ? 0 : scan.unscanned_base_hrefs.size()));
+  bases.push_back(DocumentBaseOf(page_url, scan, page_host, page_scheme));
+  if (scan.base_known()) return bases;
+  HtmlScanResult candidate;
+  candidate.has_base_href = true;
+  for (const std::string& href : scan.unscanned_base_hrefs) {
+    candidate.base_href = href;
+    bases.push_back(
+        DocumentBaseOf(page_url, candidate, page_host, page_scheme));
+  }
+  return bases;
 }
 
 // True when `href` starts with a URL scheme ("https:", "data:", "javascript:",
@@ -2067,6 +2208,13 @@ HtmlScanResult HtmlScanner::Scan(std::string_view url, std::string_view html) {
 
   parser->ParseText(html);
   parser->FinishParse();
+
+  // Past the point where the parser passed the rest through as text no tag
+  // was scanned: sweep the document's text for the SRI references and
+  // <base> tags it may hold (see HtmlScanResult::passed_through).
+  result.passed_through =
+      parser->passing_through() || parser->hidden_end_tag_seen();
+  if (result.passed_through) UnscannedTagSweep(html).Run(&result);
 
   result.success = true;
   return result;

@@ -2606,6 +2606,75 @@ TEST(HtmlScannerTest, NoIntegrityNoPinnedUrls) {
   EXPECT_TRUE(result.integrity_pinned_urls.empty());
 }
 
+// Browsers end the <noscript> at the "</noscript>" inside the comment, which
+// the parser reads as comment text, so it passes the rest through from there
+// and scans nothing after it. A text sweep still pins the SRI references
+// there.
+TEST(HtmlScannerTest, PinsIntegrityUrlsPastThePassThroughPoint) {
+  HtmlScanner scanner;
+  HtmlScanResult result = scanner.Scan(
+      "http://example.com/",
+      "<html><head><script src=\"/early.js\" integrity=\"sha384-a\">"
+      "</script><noscript><!--</noscript>-->"
+      "<SCRIPT integrity=sha384-b SRC='/tail.js?a=1&amp;b=2'></SCRIPT>"
+      "<link rel=stylesheet href=\"/tail.css\" integrity>"
+      "<script src=\"/free.js\"></script>"
+      "<linkx href=\"/not-a-link.css\" integrity=\"sha384-c\">"
+      "</head><body></body></html>");
+
+  ASSERT_TRUE(result.success);
+  EXPECT_TRUE(result.passed_through);
+  // No <base href> came first, so the base is not known; the tail has none.
+  EXPECT_FALSE(result.base_known());
+  EXPECT_TRUE(result.unscanned_base_hrefs.empty());
+  EXPECT_EQ((std::vector<std::string>{"/early.js", "/tail.js?a=1&amp;b=2",
+                                      "/tail.js?a=1&b=2", "/tail.css"}),
+            result.integrity_pinned_urls);
+}
+
+// A <base> past the pass-through point may set the document base, so an SRI
+// reference before it may resolve against either base: both are pinned.
+TEST(HtmlScannerTest, BaseIsUnknownWhenATailMayHoldIt) {
+  HtmlScanner scanner;
+  HtmlScanResult result = scanner.Scan(
+      "http://example.com/dir/page.html",
+      "<html><head><link rel=stylesheet href=\"a.css\" integrity=\"x\">"
+      "<noscript><!--</noscript>-->"
+      "<base href=\"https://cdn.example.com/x/\"></head></html>");
+
+  ASSERT_TRUE(result.success);
+  EXPECT_TRUE(result.passed_through);
+  EXPECT_FALSE(result.has_base_href);
+  EXPECT_FALSE(result.base_known());
+  EXPECT_EQ(std::vector<std::string>{"https://cdn.example.com/x/"},
+            result.unscanned_base_hrefs);
+  EXPECT_EQ(std::vector<std::string>{"a.css"}, result.integrity_pinned_urls);
+  const std::vector<DocumentBase> bases =
+      PossibleDocumentBases("http://example.com/dir/page.html", result);
+  ASSERT_EQ(2u, bases.size());
+  EXPECT_EQ("http://example.com/dir/a.css",
+            ResolveAgainstBase(bases[0], "a.css"));
+  EXPECT_EQ("https://cdn.example.com/x/a.css",
+            ResolveAgainstBase(bases[1], "a.css"));
+}
+
+// A <base href> adopted before the pass-through point is the document base
+// whatever follows (only the first one counts).
+TEST(HtmlScannerTest, BaseAdoptedBeforeThePassThroughPointIsKept) {
+  HtmlScanner scanner;
+  HtmlScanResult result =
+      scanner.Scan("http://example.com/",
+                   "<html><head><base href=\"/b/\"><noscript><!--</noscript>-->"
+                   "<base href=\"/c/\"></head></html>");
+
+  ASSERT_TRUE(result.success);
+  EXPECT_TRUE(result.passed_through);
+  EXPECT_TRUE(result.base_known());
+  EXPECT_EQ("/b/", result.base_href);
+  EXPECT_TRUE(result.unscanned_base_hrefs.empty());
+  EXPECT_EQ(1u, PossibleDocumentBases("http://example.com/", result).size());
+}
+
 // ========== Script src collection + author <base> detection ==========
 
 TEST(HtmlScannerTest, CollectsScriptSrcsInDocumentOrder) {
