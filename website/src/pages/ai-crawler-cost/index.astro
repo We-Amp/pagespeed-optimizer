@@ -158,6 +158,31 @@ const next = [
     label: 'Talk to us',
   },
 ];
+// Links inside "Pages fetched on a person's behalf". Their events are named
+// apart from the crawler-cost* events on purpose.
+const onBehalfNext = [
+  {
+    target: 'readability',
+    href: '/ai-readability/',
+    heading: 'Check what an assistant can read on a fetched page',
+    body: 'The AI readability checker takes one URL and reports how much of the page text is in the HTML without running JavaScript.',
+    label: 'Check a page',
+  },
+  {
+    target: 'markdown',
+    href: '/blog/serve-markdown-to-ai-agents/',
+    heading: 'Serve assistants a smaller copy',
+    body: 'A page that answers Accept: text/markdown with Markdown is usually much smaller than its HTML and is readable by agents that run no JavaScript.',
+    label: 'How to serve Markdown to agents',
+  },
+  {
+    target: 'impostors',
+    href: '/ai-crawler-cost/rate-limit-impostor-crawlers/',
+    heading: 'Limit requests that only claim to be an assistant',
+    body: 'A stock nginx recipe: compare the claimed user agent with the address ranges the crawler operators publish, and refuse only the requests above a limit that do not match.',
+    label: 'Rate-limit impostor crawlers',
+  },
+];
 ---
 
 <BaseLayout title={title} description={description} csp={csp} jsonLd={jsonLd}>
@@ -296,6 +321,95 @@ const next = [
         <tbody class="divide-y divide-border"></tbody>
       </table>
     </div>
+    <details id="ob-view" class="mt-8 rounded-lg border border-border bg-bg-secondary p-4">
+      <summary class="cursor-pointer">
+        <h3 class="inline text-lg font-semibold text-text-body">
+          Pages fetched on a person's behalf
+        </h3>
+      </summary>
+      <p class="mt-3 text-sm text-text-muted">
+        When someone asks an AI assistant a question, the assistant can fetch a page from your site
+        to answer it. Those requests carry their own user agents (kind "fetcher" in the table
+        above). This list shows which pages they fetched, by operator, next to the visits AI
+        assistants sent to the same pages.
+      </p>
+      <p id="ob-totals" class="mt-3 text-sm font-semibold text-text-body"></p>
+      <div
+        id="ob-table-wrap"
+        class="mt-3 overflow-x-auto"
+        role="region"
+        aria-labelledby="ob-caption"
+        tabindex="0"
+      >
+        <table id="ob-table" class="w-full min-w-xl text-sm">
+          <caption id="ob-caption" class="pb-2 text-left text-sm text-text-muted">
+            Fetches made on a person's behalf per page path and operator, and visits sent back
+          </caption>
+          <thead class="text-left text-xs uppercase tracking-wider text-text-annotation">
+            <tr></tr>
+          </thead>
+          <tbody class="divide-y divide-border text-text-muted"></tbody>
+        </table>
+      </div>
+      <p id="ob-more" class="mt-2 text-sm text-text-muted"></p>
+      <p id="ob-overflow" class="mt-2 text-sm text-text-muted"></p>
+      <h4 class="mt-6 text-sm font-semibold text-text-body">
+        What this shows, and what it does not
+      </h4>
+      <ul class="mt-2 list-disc space-y-2 pl-5 text-sm text-text-muted">
+        <li>
+          A fetch shows that an assistant requested the page while answering someone. It does not
+          show that the page was shown to that person, linked or cited in the answer. Fetches count
+          whatever status your server answered, as crawler page requests do, so a fetch of a missing
+          page counts too.
+        </li>
+        <li>
+          Google's AI Overviews and AI Mode answer from Google's search index, so they leave no
+          fetch of their own in your log; the visits they send look like ordinary Google search
+          visits.
+        </li>
+        <li>
+          Claude-User can only partly be verified by address. Anthropic publishes one address list
+          for its crawlers, so by address Claude-User may not be distinguishable from Anthropic's
+          other crawlers.
+        </li>
+        <li>
+          Every row rests on the user agent the request claimed. A request that copies an
+          assistant's user agent is counted as that assistant.
+        </li>
+        <li>Fetches answered from a CDN or proxy cache usually do not reach your server's log.</li>
+        <li>
+          Repeat fetches count once: for one operator and one path, a fetch less than 60 seconds
+          after a counted fetch is folded into it, whatever order the lines or files come in. Paths
+          are shown without query strings, fragments or ";" parameters, and /guide and /guide/ count
+          as one path. Only page paths are listed, as in the tables above.
+        </li>
+        <li>
+          Visits sent back follow the rule of the ratio above: a page request from a browser that
+          the server answered with 200 or 304, whose Referer names an AI assistant or whose query
+          carries a known marker.
+        </li>
+        <li>
+          The paths stay on this screen. Copy summary leaves them out, and no analytics event
+          carries them.
+        </li>
+      </ul>
+      <div class="mt-6 space-y-4">
+        {onBehalfNext.map((n) => (
+          <div>
+            <p class="text-sm font-semibold text-text-body">{n.heading}</p>
+            <p class="mt-1 text-sm text-text-muted">{n.body}</p>
+            <a
+              href={n.href}
+              data-umami-event={`onbehalf-next-${n.target}`}
+              class="mt-1 inline-block text-sm font-medium text-interactive hover:text-interactive-hover"
+            >
+              {n.label} &rarr;
+            </a>
+          </div>
+        ))}
+      </div>
+    </details>
     <div id="cc-notes" class="mt-6 space-y-2 text-sm text-text-muted"></div>
     <div class="mt-6 flex flex-wrap items-center gap-3">
       <button
@@ -348,9 +462,9 @@ const next = [
       site's own files (a font, or the search index if you open site search), plus any form on the
       page you fill in yourself. The analytics script loads from umami.we-amp.com, and its events
       are posted to this site's own /api/send, which forwards them: a page view, one event when an
-      analysis finishes, and a count when you click a link or a share button on this page. None of
-      these carries anything from your log: no counts, no hosts, no paths. The parsing code is
-      published at
+      analysis finishes, one when you open the list of pages fetched on a person's behalf, and a
+      count when you click a link or a share button on this page. None of these carries anything
+      from your log: no counts, no hosts, no paths. The parsing code is published at
       <a href={sourceUrl} class="text-interactive hover:text-interactive-hover">
         {sourceUrl}
       </a>
@@ -431,7 +545,8 @@ const next = [
         </li>
         <li>
           Fetches made on a person's behalf (kind "fetcher", for example ChatGPT-User) are listed
-          apart and left out of the headline ratio.
+          apart and left out of the headline ratio. "Pages fetched on a person's behalf" lists them
+          by page path.
         </li>
         <li>
           The headline ratio divides crawler page requests by visits sent back, so pages stand on
