@@ -38,12 +38,12 @@ check with the origin once it is stale. The definitions below quote
 - **`no-cache`** (response, Section 5.2.2.4): without an argument, "the response
   MUST NOT be used to satisfy any other request without forwarding it for
   validation and receiving a successful response." It does not forbid storing
-  the response; only `no-store` does that (Section 3). As a request directive
+  the response; `no-store` is the directive that does (Section 3). As a request directive
   (Section 5.2.1.4), "the client prefers a stored response not be used to
   satisfy the request without successful validation on the origin server."
 - **`must-revalidate`** (Section 5.2.2.2): "once the response has become stale,
   a cache MUST NOT reuse that response to satisfy another request until it has
-  been successfully validated by the origin." A cache that cannot reach the
+  been successfully validated by the origin" (Section 4.3). A cache that cannot reach the
   origin "MUST generate an error response rather than reuse the stale
   response", normally a 504.
 - **`proxy-revalidate`** (Section 5.2.2.8): the same rule for shared caches
@@ -55,15 +55,15 @@ check with the origin once it is stale. The definitions below quote
   (Section 4.2.4). Add `must-revalidate` or use `no-cache` to rule that out.
 
 The practical difference: `no-cache` and `max-age=0, must-revalidate` both
-send every reuse to the origin, and a `304 Not Modified` answer saves sending
-the body again. `no-store` leaves nothing to revalidate, so every request is a
+send every reuse to the origin, and when the response carries an `ETag` or
+`Last-Modified`, a `304 Not Modified` answer saves sending the body again. `no-store` leaves nothing to revalidate, so every request is a
 full fetch.
 
 What mod_pagespeed does with them: it does not cache `no-store` responses and
 passes them through unchanged. When the origin sends no `Cache-Control` on
 HTML, it serves the page with `no-cache` by default, and in the default safe
 [cache mode](#cache-mode) it adds `must-revalidate` to the `Cache-Control` of
-optimized responses.
+optimized CSS, JavaScript and images.
 
 ## Recommended headers by content type
 

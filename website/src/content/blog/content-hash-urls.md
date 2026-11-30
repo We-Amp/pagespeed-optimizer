@@ -18,7 +18,7 @@ app.js.pagespeed.jm.bQ3rZ1cYps.js
 
 The interesting part is the string in the middle. It is not a version number or a build timestamp we picked; it is a hash of the file's content. That lets the optimizer put a one-year cache lifetime on every asset and stop worrying about cache invalidation. The idea is old enough that I want to write down where it came from. Front-end build tools arrived at the same answer years later and gave it a name.
 
-The `data-pagespeed-url-hash` attribute you may see on image tags is a different hash: it is computed from the image's original URL, not its content, and the critical-image beacon uses it to name images back to the server ([details below](#reading-pagespeed-urls-and-data-pagespeed-url-hash)).
+Not to be confused with `data-pagespeed-url-hash` on image tags: that hash is computed from the image's original URL, not its content, and the critical-image beacon uses it to name images back to the server ([details below](#reading-pagespeed-urls-and-data-pagespeed-url-hash)).
 
 ## What the content hash actually is
 
