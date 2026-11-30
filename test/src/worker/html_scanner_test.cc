@@ -2690,19 +2690,51 @@ TEST(HtmlScannerTest, BaseAdoptedBeforeThePassThroughPointIsKept) {
 // page fails the scan, quickly, rather than being pinned in part.
 TEST(HtmlScannerTest, SweepOfUnclosedTagsIsBoundedAndFailsTheScan) {
   const std::string head = "<html><head><noscript><!--</noscript>-->";
+  // The sweep's work is counted, not timed: the wall-clock time of a scan is
+  // mostly the parse, which a slow build on a loaded host can stretch past a
+  // tight ceiling. Reading each unclosed tag to the end of the input
+  // would make the sweep's work quadratic, four times as much for twice the
+  // input; the budget keeps it linear.
+  auto swept_bytes = [&](const char* unit, size_t size) {
+    std::string html = head;
+    while (html.size() < size) html += unit;
+    HtmlScanner scanner;
+    HtmlScanResult result = scanner.Scan("http://example.com/", html);
+    EXPECT_FALSE(result.success);
+    EXPECT_TRUE(result.passed_through);
+    EXPECT_TRUE(absl::StrContains(result.error_message, "too much markup"))
+        << result.error_message;
+    EXPECT_GT(result.swept_bytes, 0u);
+    return result.swept_bytes;
+  };
   for (const char* unit : {"<link ", "<link/x=", "<script src="}) {
     SCOPED_TRACE(unit);
+    // Small enough that a quadratic sweep still ends, and the test fails
+    // rather than times out.
+    const size_t size = 64 * 1024;
+    const size_t once = swept_bytes(unit, size);
+    const size_t twice = swept_bytes(unit, 2 * size);
+    EXPECT_LE(once, 8 * size);
+    EXPECT_LE(twice, 8 * 2 * size);
+    EXPECT_LT(twice, 3 * once);
+  }
+  // A backstop for what the count does not see (the parse, and any sweep
+  // work outside the attribute reads): a whole scan of a large page ends
+  // well within a ceiling generous enough for a slow build on a busy host,
+  // which a quadratic scan of this size would not.
+  for (const char* unit : {"<link ", "<link/x=", "<script src="}) {
+    SCOPED_TRACE(unit);
+    const size_t size = 3 * 1024 * 1024;
     std::string html = head;
-    while (html.size() < 3 * 1024 * 1024) html += unit;
+    while (html.size() < size) html += unit;
     HtmlScanner scanner;
     const auto start = std::chrono::steady_clock::now();
     HtmlScanResult result = scanner.Scan("http://example.com/", html);
     const auto elapsed = std::chrono::steady_clock::now() - start;
     EXPECT_FALSE(result.success);
-    // About 0.3 s in a fastbuild; quadratic work took minutes. Sanitizer
-    // builds run far slower, so their ceiling is wider.
-    EXPECT_LT(elapsed,
-              std::chrono::seconds(pagespeed::test::kSanitizerBuild ? 12 : 1));
+    EXPECT_LE(result.swept_bytes, 8 * size);
+    EXPECT_LT(elapsed, std::chrono::seconds(
+                           pagespeed::test::kSanitizerBuild ? 240 : 60));
   }
 }
 
