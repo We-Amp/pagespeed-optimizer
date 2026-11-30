@@ -5,6 +5,7 @@
 
 #include "src/worker/html_scanner.h"
 
+#include <chrono>
 #include <optional>
 #include <string>
 #include <vector>
@@ -2673,6 +2674,77 @@ TEST(HtmlScannerTest, BaseAdoptedBeforeThePassThroughPointIsKept) {
   EXPECT_EQ("/b/", result.base_href);
   EXPECT_TRUE(result.unscanned_base_hrefs.empty());
   EXPECT_EQ(1u, PossibleDocumentBases("http://example.com/", result).size());
+}
+
+// The sweep reads each <link>, <script> and <base> start tag from its own
+// '<', so a run of tags that never close would be read to the end of the
+// input from every start. Its work budget is linear in the input: such a
+// page fails the scan, quickly, rather than being pinned in part.
+TEST(HtmlScannerTest, SweepOfUnclosedTagsIsBoundedAndFailsTheScan) {
+  const std::string head = "<html><head><noscript><!--</noscript>-->";
+  for (const char* unit : {"<link ", "<link/x=", "<script src="}) {
+    SCOPED_TRACE(unit);
+    std::string html = head;
+    while (html.size() < 3 * 1024 * 1024) html += unit;
+    HtmlScanner scanner;
+    const auto start = std::chrono::steady_clock::now();
+    HtmlScanResult result = scanner.Scan("http://example.com/", html);
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    EXPECT_FALSE(result.success);
+    EXPECT_LT(elapsed, std::chrono::seconds(1));
+  }
+}
+
+// More <base> tags past the pass-through point than the sweep keeps: the
+// scan fails rather than pin under only some of them.
+TEST(HtmlScannerTest, TooManyUnscannedBasesFailTheScan) {
+  auto page = [](size_t bases) {
+    std::string html =
+        "<html><head><script src=\"a.js\" integrity=\"x\"></script>"
+        "<noscript><!--</noscript>-->";
+    for (size_t i = 0; i < bases; ++i) {
+      absl::StrAppend(&html, "<base href=\"/b", i, "/\">");
+    }
+    return html + "</head></html>";
+  };
+  HtmlScanner scanner;
+  HtmlScanResult at_cap =
+      scanner.Scan("http://example.com/", page(kMaxUnscannedBaseHrefs));
+  ASSERT_TRUE(at_cap.success);
+  EXPECT_EQ(kMaxUnscannedBaseHrefs, at_cap.unscanned_base_hrefs.size());
+  EXPECT_FALSE(
+      scanner.Scan("http://example.com/", page(kMaxUnscannedBaseHrefs + 1))
+          .success);
+}
+
+// More pin keys than one page may register (pinned URLs times the bases
+// each may resolve against) fail the scan rather than pin only some.
+TEST(HtmlScannerTest, TooManyIntegrityPinsFailTheScan) {
+  auto scripts = [](size_t n) {
+    std::string html;
+    for (size_t i = 0; i < n; ++i) {
+      absl::StrAppend(&html, "<script src=\"/s", i,
+                      ".js\" integrity=\"x\"></script>");
+    }
+    return html;
+  };
+  HtmlScanner scanner;
+  EXPECT_TRUE(
+      scanner.Scan("http://example.com/", scripts(kMaxIntegrityPinsPerPage))
+          .success);
+  EXPECT_FALSE(
+      scanner.Scan("http://example.com/", scripts(kMaxIntegrityPinsPerPage + 1))
+          .success);
+  // Half the cap, each under the page URL and one tail <base>: at the cap.
+  const std::string tail = "<noscript><!--</noscript>--><base href=\"/b/\">";
+  EXPECT_TRUE(scanner
+                  .Scan("http://example.com/",
+                        scripts(kMaxIntegrityPinsPerPage / 2) + tail)
+                  .success);
+  EXPECT_FALSE(scanner
+                   .Scan("http://example.com/",
+                         scripts(kMaxIntegrityPinsPerPage / 2 + 1) + tail)
+                   .success);
 }
 
 // ========== Script src collection + author <base> detection ==========

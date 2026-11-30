@@ -10,6 +10,7 @@
 #ifndef PAGESPEED_SRC_WORKER_HTML_SCANNER_H_
 #define PAGESPEED_SRC_WORKER_HTML_SCANNER_H_
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -423,6 +424,14 @@ DocumentBase DocumentBaseOf(std::string_view page_url,
                             const HtmlScanResult& scan,
                             std::string_view page_host = {},
                             std::string_view page_scheme = {});
+
+// The most integrity pin keys one page may register: the pinned URLs times
+// the bases each may resolve against (PossibleDocumentBases). A scan that
+// would need more fails instead (HtmlScanResult::success is false), as does
+// one whose sweep finds more than kMaxUnscannedBaseHrefs <base> hrefs or
+// spends its work budget; the page is then not optimized.
+inline constexpr size_t kMaxIntegrityPinsPerPage = 1000;
+inline constexpr size_t kMaxUnscannedBaseHrefs = 16;
 
 // Every base the document's references may resolve against: DocumentBaseOf
 // first, then, when the base is not known (HtmlScanResult::base_known), one

@@ -653,7 +653,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     if ((keyword == net_instaweb::HtmlName::kLink ||
          keyword == net_instaweb::HtmlName::kScript) &&
         element->FindAttribute(net_instaweb::HtmlName::kIntegrity) != nullptr &&
-        result_->integrity_pinned_urls.size() < 1000) {
+        result_->integrity_pinned_urls.size() <= kMaxIntegrityPinsPerPage) {
       const char* pinned_url =
           element->AttributeValue(keyword == net_instaweb::HtmlName::kLink
                                       ? net_instaweb::HtmlName::kHref
@@ -1654,11 +1654,20 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
 // (ASCII case-insensitive), wherever it stands, with its attributes read up
 // to the '>' that ends the tag outside quotes. Matches in comments or text
 // only add pins, which is harmless.
+//
+// Each such start tag is read from its own '<', even inside another tag's
+// attributes, so overlapping tags are read more than once. The bytes the
+// attribute reads examine are bounded by a budget linear in the input
+// (kSweepBudgetFactor); Run returns false once it is spent, or once the page
+// holds more <base> tags or pins than the caps allow, and the caller fails
+// the scan rather than pin only part of the page.
 class UnscannedTagSweep {
  public:
-  explicit UnscannedTagSweep(std::string_view html) : html_(html) {}
+  explicit UnscannedTagSweep(std::string_view html)
+      : html_(html),
+        budget_(kSweepBudgetFactor * html.size() + kSweepBudgetSlack) {}
 
-  void Run(HtmlScanResult* result) {
+  [[nodiscard]] bool Run(HtmlScanResult* result) {
     std::unordered_set<std::string> pinned(
         result->integrity_pinned_urls.begin(),
         result->integrity_pinned_urls.end());
@@ -1675,26 +1684,36 @@ class UnscannedTagSweep {
         continue;  // A longer name, such as <linkx>.
       }
       std::unordered_map<std::string, std::string> attrs;
+      const size_t start = pos;
       ReadAttributes(&pos, &attrs);
+      if (pos - start > budget_) return false;
+      budget_ -= pos - start;
       if (is_base) {
         auto href = attrs.find("href");
-        if (href != attrs.end() && !result->base_known() &&
-            result->unscanned_base_hrefs.size() < kMaxBases) {
+        if (href != attrs.end() && !result->base_known()) {
           AddDecoded(href->second, &result->unscanned_base_hrefs, nullptr);
+          if (result->unscanned_base_hrefs.size() > kMaxUnscannedBaseHrefs) {
+            return false;
+          }
         }
         continue;
       }
       if (!attrs.contains("integrity")) continue;
       auto url = attrs.find(is_link ? "href" : "src");
       if (url == attrs.end() || url->second.empty()) continue;
-      if (result->integrity_pinned_urls.size() >= kMaxPins) continue;
       AddDecoded(url->second, &result->integrity_pinned_urls, &pinned);
+      if (result->integrity_pinned_urls.size() > kMaxIntegrityPinsPerPage) {
+        return false;
+      }
     }
+    return true;
   }
 
  private:
-  static constexpr size_t kMaxPins = 1000;
-  static constexpr size_t kMaxBases = 16;
+  // The attribute reads may examine this many bytes per input byte, plus the
+  // slack (a page of short, well-formed tags examines each byte about once).
+  static constexpr size_t kSweepBudgetFactor = 4;
+  static constexpr size_t kSweepBudgetSlack = 64 * 1024;
 
   static bool IsTagSpace(char c) {
     return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r';
@@ -1770,6 +1789,7 @@ class UnscannedTagSweep {
   }
 
   std::string_view html_;
+  size_t budget_;
 };
 
 }  // namespace
@@ -2214,7 +2234,23 @@ HtmlScanResult HtmlScanner::Scan(std::string_view url, std::string_view html) {
   // <base> tags it may hold (see HtmlScanResult::passed_through).
   result.passed_through =
       parser->passing_through() || parser->hidden_end_tag_seen();
-  if (result.passed_through) UnscannedTagSweep(html).Run(&result);
+  if (result.passed_through && !UnscannedTagSweep(html).Run(&result)) {
+    result.success = false;
+    result.error_message =
+        "too much markup to sweep for integrity references past the point "
+        "the parse passed through";
+    return result;
+  }
+  // Every pin is registered under each base it may resolve against
+  // (PossibleDocumentBases); past the per-page cap the scan fails rather
+  // than pin only part of the page.
+  if (result.integrity_pinned_urls.size() *
+          (1 + result.unscanned_base_hrefs.size()) >
+      kMaxIntegrityPinsPerPage) {
+    result.success = false;
+    result.error_message = "too many integrity references on the page";
+    return result;
+  }
 
   result.success = true;
   return result;
