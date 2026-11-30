@@ -1,8 +1,8 @@
 ---
-title: 'Image CDN cost comparison: Cloudflare, Cloudinary, imgix'
-description: 'Image CDNs run $35 to $3,500/mo as traffic grows; self-hosted mod_pagespeed stays flat. Break-even is ~100 to 170K requests/mo. The 2026 cost model.'
+title: 'Image CDN pricing vs self-hosted image optimization'
+description: 'Image CDNs bill per GB, per transform, per stored image or by plan. Self-hosted mod_pagespeed costs a server, nothing per request. Worked example inside.'
 date: 2026-02-07
-lastUpdated: 2026-10-25
+lastUpdated: 2026-11-30
 author: 'Otto van der Schaaf'
 coverImage: '/images/economics-of-image-optimization-card.png'
 tags: ['image optimization cost', 'image CDN', 'cloudinary', 'imgix', 'cloudflare images', 'self-hosted image cdn', 'gdpr', 'economics']
@@ -20,7 +20,53 @@ faq:
     a: 'No. There are no per-transformation, per-image, or vendor bandwidth fees. The software is licensed under Apache-2.0 and free to run; you pay for your own VM and the bandwidth your host already charges. Past the break-even point, additional image requests cost essentially nothing beyond that baseline host bandwidth.'
   - q: 'What happens to my images if the optimization service goes down?'
     a: 'With a rewriting CDN, an outage can slow or break image loading across the pages that depend on it. mod_pagespeed degrades gracefully: if the worker is down, nginx serves the original image from cache and the worker catches up on recovery, so images never fail to load.'
+  - q: 'Does self-hosted image optimization work with the CDN I already use?'
+    a: 'Yes. mod_pagespeed optimizes images at your origin, so the CDN in front caches and serves the optimized variants. An image keeps its URL and the format is chosen from the Accept header, so the CDN has to key its image cache on a normalized Accept value (AVIF, WebP or original), plus the device class and Save-Data where the optimizer worker sizes images per device. If your CDN cannot do that, bypass its cache for images. The CDN integration guide gives the settings.'
+  - q: 'Is there a free image CDN?'
+    a: 'Several image CDNs have a free tier, capped by transformations, GB delivered or stored images; past the cap you pay per unit or move to a paid plan. mod_pagespeed is free software under Apache-2.0 with no usage cap, but it is not a CDN. It runs on your own server, so you pay for that server, and a CDN in front of it adds edge delivery.'
 ---
+
+An image CDN bills by usage: per GB delivered, per transformation, per stored image, or a plan tier that caps those. A self-hosted optimizer such as mod_pagespeed bills nothing per request. You pay for the server CPU that encodes each image variant once and the disk that caches it. Below roughly 100,000 to 170,000 image requests a month an image CDN is usually the cheaper option; above that, the self-hosted cost stays flat while the CDN bill grows with traffic.
+
+## Image CDN vs self-hosted: what each one costs
+
+### How image CDNs bill
+
+Image CDNs combine some of these meters. Which ones your plan uses decides how the bill grows:
+
+- **Per GB delivered.** Every optimized byte that reaches a browser is counted. This line grows in step with traffic.
+- **Per transformation.** Each resize, format conversion or quality change is billed. Some plans bill only the first transformation of each variant and cache the result; others count far more.
+- **Per stored image.** You pay for originals and derived variants kept on the vendor's storage. This grows with your catalog, not your traffic.
+- **Plan tiers and credits.** A monthly fee buys a bundle of the units above. Go past it and you pay overage, hit a cap, or move up a tier.
+
+### What self-hosting costs
+
+- **Server CPU.** mod_pagespeed encodes each variant once, in the background, and caches it. The first request for an image gets the original; later requests get the cached variant. Steady-state cost is a cache read, not an encode.
+- **Disk for the cache.** The variants of a 10,000-image catalog take about 1.4 GB at desktop size (measured below).
+- **Software.** mod_pagespeed is licensed under Apache-2.0 and free to run in production.
+- **Bandwidth.** You pay your host for the bytes you serve, as you do today. The optimized variants are smaller than the originals, so this line usually goes down.
+
+### A worked example
+
+Assumptions, all round illustrative numbers rather than any vendor's rate card: 1,000,000 image requests a month, about 100 GB delivered, 10,000 source images, and the usage rates of the [cost model below](#cdn-pricing-models).
+
+| Cost line            | Image CDN (usage-billed)          | Self-hosted mod_pagespeed           |
+| -------------------- | --------------------------------- | ----------------------------------- |
+| Per request or GB    | About $350/month on the model     | $0: no per-request or per-GB meter |
+| Server               | None to run                       | One 4-vCPU VM, about $30–60/month   |
+| Storage              | Included or billed per image      | About 1.4 GB of local disk          |
+| Software             | Part of the CDN bill              | $0 (Apache-2.0)                     |
+| At 10× the traffic   | About 10× the usage lines         | Unchanged, apart from host bandwidth |
+
+The model below counts every request as a billed transformation, which is the high end. If your image CDN bills only the first transformation of each variant and caches the rest, its bill at this volume is lower and the break-even moves to a higher volume. Put your own plan's numbers into the same lines before you decide.
+
+### When an image CDN is the better choice
+
+- **You have no server to run it on.** On shared hosting or a managed platform that does not let you add a reverse proxy or a server module, a hosted service is the practical option.
+- **You need global edge delivery and do not have a CDN yet.** An image CDN gives you both in one bill. mod_pagespeed optimizes at the origin and does not run edge locations.
+- **Your traffic is low.** Under roughly 100,000 image requests a month, a free or entry tier often costs less than a VM.
+
+You can also combine the two: mod_pagespeed at the origin does the optimization, and an ordinary CDN in front caches the optimized variants. That CDN has to key its image cache on a normalized `Accept` value (AVIF, WebP or original), plus the device class and `Save-Data` where the optimizer worker sizes images per device, because the image keeps its URL and the format is chosen per request. The [CDN integration guide](/docs/cdn-integration/#image-format-negotiation) gives the settings. If your CDN cannot key on those, bypass its cache for images.
 
 > **Data collected:** February 2026 · **Tested with:** ModPageSpeed 2.0 · **Pricing re-verified:** June 2026 (vendors); September 2026 (mod_pagespeed)
 
@@ -50,7 +96,7 @@ The market for image optimization has split into two camps. On one side are CDN 
 
 A fair comparison accounts for four cost categories: **compute** (CPU time to transcode images), **bandwidth** (data transfer to clients), **storage** (cached variants on disk), and **operational overhead** (setup time, maintenance, monitoring, and incident response). The model below prices each category, then finds the crossover point where self-hosted optimization wins.
 
-## CDN pricing models
+## CDN pricing models {#cdn-pricing-models}
 
 CDN-based image optimization services use several pricing structures, but they all share one trait: costs scale with traffic.
 
@@ -168,3 +214,11 @@ No. There are no per-transformation, per-image, or vendor bandwidth fees. The so
 **What happens to my images if the optimization service goes down?**
 
 With a rewriting CDN, an outage can slow or break image loading across the pages that depend on it. mod_pagespeed degrades gracefully: if the worker is down, nginx serves the original image from cache and the worker catches up on recovery, so images never fail to load.
+
+**Does self-hosted image optimization work with the CDN I already use?**
+
+Yes. mod_pagespeed optimizes images at your origin, so the CDN in front caches and serves the optimized variants. An image keeps its URL and the format is chosen from the Accept header, so the CDN has to key its image cache on a normalized Accept value (AVIF, WebP or original), plus the device class and Save-Data where the optimizer worker sizes images per device. If your CDN cannot do that, bypass its cache for images. The CDN integration guide gives the settings.
+
+**Is there a free image CDN?**
+
+Several image CDNs have a free tier, capped by transformations, GB delivered or stored images; past the cap you pay per unit or move to a paid plan. mod_pagespeed is free software under Apache-2.0 with no usage cap, but it is not a CDN. It runs on your own server, so you pay for that server, and a CDN in front of it adds edge delivery.

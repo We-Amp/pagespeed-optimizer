@@ -23,10 +23,7 @@ const titles: Array<[string, string]> = [
   ['/core-web-vitals/lcp/', 'How to fix Largest Contentful Paint (LCP) in 2026'],
   ['/ai-readability/', 'AI readability checker: can ChatGPT read your page? (free)'],
   ['/ai-readability/hosted-builders/', 'AI readability on Wix, Squarespace and Shopify'],
-  [
-    '/blog/economics-of-image-optimization/',
-    'Image CDN cost comparison: Cloudflare, Cloudinary, imgix',
-  ],
+  ['/blog/economics-of-image-optimization/', 'Image CDN pricing vs self-hosted image optimization'],
   ['/blog/fix-lcp-wordpress-2026/', 'How to improve LCP, FCP and TTFB on WordPress'],
   ['/blog/fix-inp-wordpress-2026/', 'Fix INP on WordPress: plugin discipline and script deferral'],
   [
