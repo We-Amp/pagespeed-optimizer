@@ -2,7 +2,7 @@
 title: 'A WordPress server-side page cache plugin: control plane'
 description: 'How a WordPress server-side page cache plugin sets Cache-Control on anonymous pages and purges the mod_pagespeed cache on publish, not caching in PHP.'
 date: 2026-06-13
-lastUpdated: 2026-11-29
+lastUpdated: 2026-11-30
 author: 'Otto van der Schaaf'
 tags: ["caching", "wordpress", "architecture", "operations", "nginx", "ttfb"]
 draft: false
@@ -11,6 +11,8 @@ product: '2.0'
 Hit an anonymous WordPress page through nginx with `curl -I` and read the response headers. You will almost certainly find no `Cache-Control` header at all. WordPress does not mark anonymous pages as publicly cacheable by default. That single fact is why a server-layer page cache sitting in front of WordPress so often does nothing: it sees a response it is not allowed to store, and forwards every request to PHP.
 
 mod_pagespeed reads `Cache-Control` the way the spec says to. In the optimizer worker setup, the freshness logic honors RFC 9111 directly: `no-store` and `private` make a response uncacheable at MISS time, and `max-age=N` is used as the TTL. There is no custom header protocol to learn. So if WordPress emitted `Cache-Control: public, max-age=600` on an anonymous page, mod_pagespeed would cache that page for ten minutes. It does not, so mod_pagespeed falls back to `pagespeed_html_max_age`, which defaults to 0. That means `no-cache`: the page has to be revalidated with the origin on every request, so PHP still runs for every visitor.
+
+In RFC 9111 terms, `no-store` (Section 5.2.2.5) means a cache "MUST NOT store any part of either the immediate request or the response", while `no-cache` (Section 5.2.2.4) lets a cache keep the response but says it "MUST NOT be used to satisfy any other request without forwarding it for validation and receiving a successful response." The [Cache-Control docs](/docs/cache-control/#no-cache-no-store-must-revalidate) quote both, together with `must-revalidate`, `proxy-revalidate` and `max-age=0`.
 
 The fix is to teach WordPress to send the right header, and to tell the cache when to forget. That is the entire job of the WordPress server-side page cache plugin We-Amp publishes on WordPress.org: **WeAmp Cache Control for ModPageSpeed**, now [live in the plugin directory](https://wordpress.org/plugins/weamp-cache-control-for-modpagespeed/). This post is about what it is architecturally, not a feature tour.
 

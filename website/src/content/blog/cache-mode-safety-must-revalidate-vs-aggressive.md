@@ -2,7 +2,7 @@
 title: 'Cache mode safety: must-revalidate vs aggressive TTLs'
 description: 'Why must-revalidate, not max-age, is the real safety net in mod_pagespeed, and when aggressive TTLs with stale-if-error are the right call.'
 date: 2026-06-13
-lastUpdated: 2026-10-22
+lastUpdated: 2026-11-30
 author: 'Otto van der Schaaf'
 tags: ['caching', 'operations', 'performance', 'nginx', 'architecture']
 draft: false
@@ -23,6 +23,12 @@ doc cannot do, and what this post is for, is editorialize: the recovery time is
 the only number that matters, the safety mechanism is `must-revalidate` rather
 than the TTL, and a 504 on origin failure is the correct outcome, not a
 regression.
+
+The definition, from RFC 9111 Section 5.2.2.2: once a response with
+`must-revalidate` "has become stale, a cache MUST NOT reuse that response to
+satisfy another request until it has been successfully validated by the
+origin." For how it differs from `no-cache`, `no-store` and `max-age=0`, see
+[no-cache vs no-store vs must-revalidate](/docs/cache-control/#no-cache-no-store-must-revalidate).
 
 ## Cache mode safety: the mechanism is must-revalidate, not the TTL
 

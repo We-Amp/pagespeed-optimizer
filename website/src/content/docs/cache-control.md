@@ -1,9 +1,9 @@
 ---
 title: 'Set Cache-Control headers'
-description: 'Which Cache-Control headers to set on your origin, by content type and by framework, for correct caching with mod_pagespeed.'
+description: 'no-cache vs no-store vs must-revalidate, quoted from RFC 9111, and which Cache-Control headers to set on your origin for mod_pagespeed.'
 order: 21
 group: 'Configure'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-11-30
 ---
 
 :::note[Since 2.0]
@@ -21,6 +21,49 @@ configurable defaults (HTML: `no-cache`, CSS/JS: 300s, images: 1800s in
 [safe mode](/docs/cache-modes/)) and logs
 a warning. Explicit headers are better than relying on
 [these fallback TTLs](/blog/default-cache-ttl-heuristic-freshness/).
+
+## no-cache vs no-store vs must-revalidate (RFC 9111) {#no-cache-no-store-must-revalidate}
+
+`no-store` means a cache must not keep a copy at all. `no-cache` means a cache
+may keep a copy, but must check with the origin before every reuse.
+`must-revalidate` means a cache may reuse its copy while it is fresh, and must
+check with the origin once it is stale. The definitions below quote
+[RFC 9111](https://www.rfc-editor.org/rfc/rfc9111), the HTTP caching standard.
+
+- **`no-store`** (response, Section 5.2.2.5): "a cache MUST NOT store any part
+  of either the immediate request or the response and MUST NOT use the response
+  to satisfy any other request." It applies to private and shared caches. As a
+  request directive (Section 5.2.1.5), "a cache MUST NOT store any part of
+  either this request or any response to it."
+- **`no-cache`** (response, Section 5.2.2.4): without an argument, "the response
+  MUST NOT be used to satisfy any other request without forwarding it for
+  validation and receiving a successful response." It does not forbid storing
+  the response; only `no-store` does that (Section 3). As a request directive
+  (Section 5.2.1.4), "the client prefers a stored response not be used to
+  satisfy the request without successful validation on the origin server."
+- **`must-revalidate`** (Section 5.2.2.2): "once the response has become stale,
+  a cache MUST NOT reuse that response to satisfy another request until it has
+  been successfully validated by the origin." A cache that cannot reach the
+  origin "MUST generate an error response rather than reuse the stale
+  response", normally a 504.
+- **`proxy-revalidate`** (Section 5.2.2.8): the same rule for shared caches
+  only; it "does not apply to private caches."
+- **`max-age=0`** (Section 5.2.2.1): the response is "considered stale after its
+  age is greater than the specified number of seconds", so with 0 it is stale
+  at once. On its own it does not forbid serving stale: a cache that is
+  disconnected, or that the client allows with `max-stale`, may still use it
+  (Section 4.2.4). Add `must-revalidate` or use `no-cache` to rule that out.
+
+The practical difference: `no-cache` and `max-age=0, must-revalidate` both
+send every reuse to the origin, and a `304 Not Modified` answer saves sending
+the body again. `no-store` leaves nothing to revalidate, so every request is a
+full fetch.
+
+What mod_pagespeed does with them: it does not cache `no-store` responses and
+passes them through unchanged. When the origin sends no `Cache-Control` on
+HTML, it serves the page with `no-cache` by default, and in the default safe
+[cache mode](#cache-mode) it adds `must-revalidate` to the `Cache-Control` of
+optimized responses.
 
 ## Recommended headers by content type
 
