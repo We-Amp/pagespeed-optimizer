@@ -1208,10 +1208,9 @@ class Worker {
       bool* refused = nullptr);
 
   // ReadAdmittedSubresource for a resolved URL (with or without scheme and
-  // host), under each key a front end may store it under
-  // (FrontEndKeyUrlForms, normalized), the first that holds an entry or is
-  // refused. Nothing when the front-end key is not exact
-  // (FrontEndKeyIsExact): another resource may hold that key.
+  // host), under the key a front end stores it under (FrontEndReadKeyUrl,
+  // normalized). Nothing when the path holds an encoded '/', '?', '#', '%'
+  // or NUL: another resource may hold that key.
   std::optional<ReadResult> ReadAdmittedSubresourceAnyKey(
       const CacheNotification& notification, std::string_view url,
       std::string_view read_host, bool may_fetch, bool* refused = nullptr);
@@ -1321,9 +1320,11 @@ class Worker {
   // cache key) so nginx re-caches the original.
   void RegisterIntegrityPinnedUrls(const HtmlScanResult& scan_result,
                                    const CacheNotification& notification);
-  // One reference, already resolved against a document base.
+  // One reference, already resolved against a document base. A `hostless`
+  // one is a path on the page's host, even when it starts with "//".
   void RegisterIntegrityPinnedUrl(std::string resolved,
-                                  const CacheNotification& notification);
+                                  const CacheNotification& notification,
+                                  bool hostless = false);
 
   // True if the notification's URL was registered as integrity-pinned.
   bool IsIntegrityPinned(const CacheNotification& notification) const;

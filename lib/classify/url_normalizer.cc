@@ -4,6 +4,8 @@
 #include "lib/classify/url_normalizer.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -331,21 +333,207 @@ std::string FrontEndKeyUrl(std::string_view url) {
   return Assemble(parts, DecodedPath(parts.path), EncodedQuery(parts.query));
 }
 
-bool FrontEndKeyIsExact(std::string_view url) {
-  const UrlParts parts = SplitUrl(url);
-  if (parts.path.find("//") != std::string_view::npos) return false;
-  for (size_t i = parts.path.find('%'); i != std::string_view::npos;
-       i = parts.path.find('%', i + 1)) {
-    if (i + 2 >= parts.path.size()) continue;
-    const int hi = HexValue(parts.path[i + 1]);
-    const int lo = HexValue(parts.path[i + 2]);
+namespace {
+
+// Whether `path` holds an encoded '/', '?', '#', '%' or NUL.
+bool HasAmbiguousEscape(std::string_view path) {
+  for (size_t i = path.find('%'); i != std::string_view::npos;
+       i = path.find('%', i + 1)) {
+    if (i + 2 >= path.size()) continue;
+    const int hi = HexValue(path[i + 1]);
+    const int lo = HexValue(path[i + 2]);
     if (hi < 0 || lo < 0) continue;
     const int byte = hi * 16 + lo;
     if (byte == '/' || byte == '?' || byte == '#' || byte == '%' || byte == 0) {
-      return false;
+      return true;
     }
   }
-  return true;
+  return false;
+}
+
+// Whether the decoded `path` still holds a '%' before two hex digits: a
+// "%%34%31" decodes to "%41", which NormalizeCacheUrl would decode again.
+bool HasEscapeAfterDecoding(std::string_view path) {
+  for (size_t i = path.find('%'); i != std::string_view::npos;
+       i = path.find('%', i + 1)) {
+    if (i + 2 < path.size() && HexValue(path[i + 1]) >= 0 &&
+        HexValue(path[i + 2]) >= 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// `path` with each run of '/' written as one.
+std::string MergedSlashes(std::string_view path) {
+  std::string out;
+  out.reserve(path.size());
+  for (char c : path) {
+    if (c == '/' && !out.empty() && out.back() == '/') continue;
+    out.push_back(c);
+  }
+  return out;
+}
+
+}  // namespace
+
+bool FrontEndKeyIsExact(std::string_view url) {
+  const UrlParts parts = SplitUrl(url);
+  return parts.path.find("//") == std::string_view::npos &&
+         !HasAmbiguousEscape(parts.path) &&
+         !HasEscapeAfterDecoding(DecodedPath(parts.path));
+}
+
+std::optional<std::string> FrontEndReadKeyUrl(std::string_view url) {
+  const UrlParts parts = SplitUrl(url);
+  if (HasAmbiguousEscape(parts.path)) return std::nullopt;
+  std::string decoded = DecodedPath(parts.path);
+  if (HasEscapeAfterDecoding(decoded)) return std::nullopt;
+  return Assemble(parts, decoded, EncodedQuery(parts.query));
+}
+
+std::optional<std::string> NginxRequestUri(std::string_view path,
+                                           bool merge_slashes) {
+  // A transcription of ngx_http_parse_complex_uri (src/http/ngx_http_parse.c,
+  // nginx 1.30, without its NGX_WIN32 branches) over the path alone: a '?'
+  // or '#' sent as it is ends the path, and is not part of `path`.
+  if (!path.starts_with('/')) return std::nullopt;
+  enum class State : std::uint8_t {
+    kUsual,
+    kSlash,
+    kDot,
+    kDotDot,
+    kQuoted,
+    kQuotedSecond
+  };
+  State state = State::kUsual;
+  State quoted_state = State::kUsual;
+  int decoded = 0;
+  std::string u;
+  u.reserve(path.size());
+  // nginx's "u -= 4" and the scan back to the previous '/': `u` ends in
+  // "/..", and loses that and the segment before it. False where nginx
+  // rejects the request (a ".." above the root).
+  const auto up = [&u]() {
+    if (u.size() < 4) return false;
+    for (size_t i = u.size() - 4;; --i) {
+      if (u[i] == '/') {
+        u.resize(i + 1);
+        return true;
+      }
+      if (i == 0) return false;
+    }
+  };
+  size_t next = 0;
+  // The byte after the path is never read as part of it: the loop ends
+  // first, as nginx's does at r->uri_end.
+  const auto read = [&path, &next]() -> unsigned char {
+    const unsigned char c =
+        next < path.size() ? static_cast<unsigned char>(path[next]) : ' ';
+    ++next;
+    return c;
+  };
+  unsigned char ch = read();
+  while (next <= path.size()) {
+    switch (state) {
+      case State::kUsual:
+        if (ch == '/') {
+          state = State::kSlash;
+          u.push_back('/');
+        } else if (ch == '%') {
+          quoted_state = state;
+          state = State::kQuoted;
+        } else if (ch == '?' || ch == '#') {
+          return std::nullopt;
+        } else {
+          u.push_back(static_cast<char>(ch));
+        }
+        ch = read();
+        break;
+      case State::kSlash:
+        if (ch == '/') {
+          if (!merge_slashes) u.push_back('/');
+        } else if (ch == '.') {
+          state = State::kDot;
+          u.push_back('.');
+        } else if (ch == '%') {
+          quoted_state = state;
+          state = State::kQuoted;
+        } else if (ch == '?' || ch == '#') {
+          return std::nullopt;
+        } else {
+          state = State::kUsual;
+          u.push_back(static_cast<char>(ch));
+        }
+        ch = read();
+        break;
+      case State::kDot:
+        if (ch == '/') {
+          state = State::kSlash;
+          u.pop_back();
+        } else if (ch == '.') {
+          state = State::kDotDot;
+          u.push_back('.');
+        } else if (ch == '%') {
+          quoted_state = state;
+          state = State::kQuoted;
+        } else if (ch == '?' || ch == '#') {
+          return std::nullopt;
+        } else {
+          state = State::kUsual;
+          u.push_back(static_cast<char>(ch));
+        }
+        ch = read();
+        break;
+      case State::kDotDot:
+        if (ch == '/') {
+          if (!up()) return std::nullopt;
+          state = State::kSlash;
+        } else if (ch == '%') {
+          quoted_state = state;
+          state = State::kQuoted;
+        } else if (ch == '?' || ch == '#') {
+          return std::nullopt;
+        } else {
+          state = State::kUsual;
+          u.push_back(static_cast<char>(ch));
+        }
+        ch = read();
+        break;
+      case State::kQuoted:
+        decoded = HexValue(static_cast<char>(ch));
+        if (decoded < 0) return std::nullopt;
+        state = State::kQuotedSecond;
+        ch = read();
+        break;
+      case State::kQuotedSecond: {
+        const int lo = HexValue(static_cast<char>(ch));
+        if (lo < 0) return std::nullopt;
+        const auto byte = static_cast<unsigned char>(decoded * 16 + lo);
+        if (byte == 0) return std::nullopt;
+        if (byte == '%' || byte == '#' || byte == '?') {
+          // Kept as a byte, never read as one sent so.
+          state = State::kUsual;
+          u.push_back(static_cast<char>(byte));
+          ch = read();
+          break;
+        }
+        // Any other decoded byte is read again in the state before the '%'.
+        state = quoted_state;
+        ch = byte;
+        break;
+      }
+    }
+  }
+  if (state == State::kQuoted || state == State::kQuotedSecond) {
+    return std::nullopt;
+  }
+  if (state == State::kDot) {
+    u.pop_back();
+  } else if (state == State::kDotDot) {
+    if (!up()) return std::nullopt;
+  }
+  return u;
 }
 
 std::vector<std::string> FrontEndKeyUrlForms(std::string_view url) {
@@ -355,23 +543,24 @@ std::vector<std::string> FrontEndKeyUrlForms(std::string_view url) {
       forms.push_back(std::move(form));
     }
   };
-  std::string front_end = FrontEndKeyUrl(url);
-  // nginx's merge_slashes: "//" in the decoded path is one '/'.
-  const size_t path_start = PathStartOf(front_end);
-  size_t path_end = front_end.find('?', path_start);
-  if (path_end == std::string::npos) path_end = front_end.size();
-  std::string merged(front_end.substr(0, path_start));
-  for (size_t i = path_start; i < path_end; ++i) {
-    if (front_end[i] == '/' && !merged.empty() && merged.back() == '/' &&
-        merged.size() > path_start) {
-      continue;
-    }
-    merged.push_back(front_end[i]);
-  }
-  merged.append(front_end.substr(path_end));
-  add(std::move(front_end));
+  const UrlParts parts = SplitUrl(url);
+  const std::string decoded = DecodedPath(parts.path);
+  const std::string query = EncodedQuery(parts.query);
+  add(Assemble(parts, decoded, query));
   add(std::string(url.substr(0, url.find('#'))));
-  add(std::move(merged));
+  // nginx's merge_slashes: "//" in the decoded path is one '/'. The path
+  // starts where `url`'s does, so a decoded path that starts with "//"
+  // ("/%2Fx/y.js") is all path, and a decoded '?' does not end it.
+  add(Assemble(parts, MergedSlashes(decoded), query));
+  // nginx's r->uri, which also removes the "." and ".." segments a decoded
+  // '/' or '.' makes ("/a%2F..%2Fb.js" is "/b.js"). A URL without a path is
+  // requested as "/".
+  const std::string_view sent =
+      parts.path.empty() && !parts.prefix.empty() ? "/" : parts.path;
+  for (const bool merge_slashes : {true, false}) {
+    std::optional<std::string> uri = NginxRequestUri(sent, merge_slashes);
+    if (uri.has_value()) add(Assemble(parts, *uri, query));
+  }
   return forms;
 }
 

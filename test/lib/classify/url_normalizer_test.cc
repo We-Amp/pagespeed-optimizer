@@ -4,6 +4,7 @@
 #include "lib/classify/url_normalizer.h"
 
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -783,6 +784,84 @@ TEST(FrontEndKeyUrlTest, FormsListEveryKeyMostLikelyFirst) {
   // Control.
   EXPECT_EQ((std::vector<std::string>{"/x.css?v=1"}),
             FrontEndKeyUrlForms("/x.css?v=1"));
+}
+
+// A read uses one key: the decoded path with "//" kept. Not the path as
+// written ("/a%20b.css" as a key is a request for "/a%2520b.css" behind
+// nginx), and not the merged path (another resource's key behind ASP.NET
+// Core). Nothing where the decoded key may be another resource's.
+TEST(FrontEndKeyUrlTest, ReadKeyIsTheDecodedPathOnly) {
+  EXPECT_EQ("/a b.css", FrontEndReadKeyUrl("/a%20b.css"));
+  EXPECT_EQ("/m\xC3\xBC.js", FrontEndReadKeyUrl("/m%C3%BC.js"));
+  EXPECT_EQ("/assets//css/a.css", FrontEndReadKeyUrl("/assets//css/a.css"));
+  EXPECT_EQ("/a//b c.css", FrontEndReadKeyUrl("/a//b%20c.css#f"));
+  EXPECT_EQ("https://h//b.css", FrontEndReadKeyUrl("https://h//b.css"));
+  // The query does not make the key ambiguous; it is written as sent.
+  EXPECT_EQ("/x.css?a=%2F&b=%20", FrontEndReadKeyUrl("/x.css?a=%2F&b= "));
+  for (const char* url :
+       {"/a%2Fb.css", "/a%2fb.css", "/a%3Fb.css", "/a%23b.css", "/a%25C3.css",
+        "/a%00.css", "/a//b%2F.css", "https://h/a%2Fb.css"}) {
+    EXPECT_EQ(std::nullopt, FrontEndReadKeyUrl(url)) << url;
+  }
+  // A '%' before two hex digits after decoding would be decoded again by
+  // NormalizeCacheUrl ("/a%%34%31.css" is "/a%41.css", then "/aA.css").
+  EXPECT_EQ(std::nullopt, FrontEndReadKeyUrl("/a%%34%31.css"));
+  EXPECT_FALSE(FrontEndKeyIsExact("/a%%34%31.css"));
+  // Control: a '%' that is no escape after decoding is kept.
+  EXPECT_EQ("/a%%zz.css", FrontEndReadKeyUrl("/a%%zz.css"));
+  EXPECT_TRUE(FrontEndKeyIsExact("/a%%zz.css"));
+  // Control: a plain URL is its own key.
+  EXPECT_EQ("/x.css?v=1", FrontEndReadKeyUrl("/x.css?v=1"));
+}
+
+// nginx's r->uri (ngx_http_parse_complex_uri): a decoded '/' or '.' is read
+// as if sent so; a decoded '%', '#' or '?' is a byte.
+TEST(FrontEndKeyUrlTest, NginxRequestUriResolvesDecodedSegments) {
+  EXPECT_EQ("/b.js", NginxRequestUri("/a%2F..%2Fb.js", true));
+  EXPECT_EQ("/b.js", NginxRequestUri("/a%2F..%2Fb.js", false));
+  EXPECT_EQ("/d/b.js", NginxRequestUri("/d/a%2F..%2Fb.js", true));
+  EXPECT_EQ("/a/b.js", NginxRequestUri("/a%2F.%2Fb.js", true));
+  EXPECT_EQ("/y", NginxRequestUri("/x/%2E%2E/y", true));
+  EXPECT_EQ("/x/y.js", NginxRequestUri("/%2Fx/y.js", true));
+  EXPECT_EQ("//x/y.js", NginxRequestUri("/%2Fx/y.js", false));
+  EXPECT_EQ("/b", NginxRequestUri("/a//../b", true));
+  EXPECT_EQ("/a/b", NginxRequestUri("/a//../b", false));
+  EXPECT_EQ("/a/", NginxRequestUri("/a/b/..", true));
+  EXPECT_EQ("/a/b/", NginxRequestUri("/a/b/.", true));
+  EXPECT_EQ("/a b.css", NginxRequestUri("/a%20b.css", true));
+  // Decoded '%', '#' and '?' are bytes, never read as sent.
+  EXPECT_EQ("/a%2Fb", NginxRequestUri("/a%25%32%46b", true));
+  EXPECT_EQ("/a?../b", NginxRequestUri("/a%3F..%2Fb", true));
+  EXPECT_EQ("/a#/b", NginxRequestUri("/a%23%2Fb", true));
+  // Requests nginx rejects.
+  for (const char* path : {"/..", "/a/../..", "/a%2F..%2F..%2Fb", "/a%00",
+                           "/a%zz", "/a%2", "a.js", ""}) {
+    EXPECT_EQ(std::nullopt, NginxRequestUri(path, true)) << path;
+  }
+  // Control: a path without escapes, dots or "//" is as sent.
+  EXPECT_EQ("/plain/a.js", NginxRequestUri("/plain/a.js", true));
+}
+
+// Pins also cover nginx's r->uri, and a decoded path that starts with "//"
+// is merged as a path, not read as an authority.
+TEST(FrontEndKeyUrlTest, FormsCoverNginxDotSegmentsAndLeadingSlashes) {
+  EXPECT_EQ((std::vector<std::string>{"/a/../b.js", "/a%2F..%2Fb.js", "/b.js"}),
+            FrontEndKeyUrlForms("/a%2F..%2Fb.js"));
+  EXPECT_EQ((std::vector<std::string>{"//x/y.js", "/%2Fx/y.js", "/x/y.js"}),
+            FrontEndKeyUrlForms("/%2Fx/y.js"));
+  EXPECT_EQ((std::vector<std::string>{
+                "https://h/a/../b.js?q=%20",
+                "https://h/a%2F..%2Fb.js?q= ", "https://h/b.js?q=%20"}),
+            FrontEndKeyUrlForms("https://h/a%2F..%2Fb.js?q= "));
+  // A decoded '?' does not end the path the merge applies to.
+  EXPECT_EQ(
+      (std::vector<std::string>{"/a//b?c//d", "/a//b%3Fc//d", "/a/b?c/d"}),
+      FrontEndKeyUrlForms("/a//b%3Fc//d"));
+  // nginx rejects the request: no r->uri form.
+  EXPECT_EQ((std::vector<std::string>{"/../b.js", "/%2E%2E%2Fb.js"}),
+            FrontEndKeyUrlForms("/%2E%2E%2Fb.js"));
+  // Control.
+  EXPECT_EQ((std::vector<std::string>{"/x.js"}), FrontEndKeyUrlForms("/x.js"));
 }
 
 TEST(FrontEndKeyUrlTest, RequestTargetEncodesWhatAUrlCannotHold) {

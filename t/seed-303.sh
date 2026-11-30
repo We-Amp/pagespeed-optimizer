@@ -45,3 +45,33 @@ rm -f "${VOL}"* "${VOL%.vol}"-*.vol
   --content "s{color:blue}" \
   --content_type css \
   --mask 0x08
+
+# "/d/b.css", as r->uri holds a request of /d/a%2F..%2Fb.css.
+"$SEED" "${SITE[@]}" \
+  --cache "$VOL" \
+  --url "/d/b.css" \
+  --host "localhost" \
+  --scheme http \
+  --content "d{color:green}" \
+  --content_type css \
+  --mask 0x08
+
+# "/x/y.css", as r->uri holds a request of /%2Fx/y.css (merge_slashes on).
+"$SEED" "${SITE[@]}" \
+  --cache "$VOL" \
+  --url "/x/y.css" \
+  --host "localhost" \
+  --scheme http \
+  --content "x{color:teal}" \
+  --content_type css \
+  --mask 0x08
+
+# "//x/y.css", as r->uri holds a request of /%2Fx/y.css (merge_slashes off).
+"$SEED" "${SITE[@]}" \
+  --cache "$VOL" \
+  --url "//x/y.css" \
+  --host "localhost" \
+  --scheme http \
+  --content "xx{color:navy}" \
+  --content_type css \
+  --mask 0x08

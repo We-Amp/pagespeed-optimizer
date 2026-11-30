@@ -2877,6 +2877,50 @@ TEST(HtmlScannerTest, FirstBaseHrefWins) {
   EXPECT_EQ("/first/", result.base_href);
 }
 
+// A root- or path-relative reference whose dot segments leave a path that
+// starts with "//" ("/.//x/y.js", "/a/..//x/y.js", "/%2e//x/y.js") is a path
+// on the base's host, as the browser fetches it, never host x. Only a
+// protocol-relative reference, or a path-relative one under a
+// protocol-relative base, names a host.
+TEST(ResolveAgainstBaseTest, DotSegmentsLeavingDoubleSlashStayOnTheBaseHost) {
+  HtmlScanResult scan;
+  const DocumentBase page =
+      DocumentBaseOf("/a/p.html", scan, "example.com", "https");
+  for (const char* href : {"/.//x/y.js", "/a/..//x/y.js", "/%2e//x/y.js",
+                           "..//x/y.js", ".//x/y.js"}) {
+    // Control: ".//x/y.js" leaves "/a//x/y.js", a hostless path as any
+    // same-host reference is.
+    const std::string want = std::string_view(href).starts_with(".//")
+                                 ? "/a//x/y.js"
+                                 : "https://example.com//x/y.js";
+    EXPECT_EQ(want, ResolveAgainstBase(page, href)) << href;
+  }
+  // Where the page's host is not known it stays a hostless path.
+  const DocumentBase hostless = DocumentBaseOf("/a/p.html", scan);
+  EXPECT_EQ("/.//x/y.js", ResolveAgainstBase(hostless, "/.//x/y.js"));
+  // A <base href> that is such a path is on the page's host too.
+  HtmlScanResult based;
+  based.has_base_href = true;
+  based.base_href = "/.//x/";
+  const DocumentBase base =
+      DocumentBaseOf("/a/p.html", based, "example.com", "https");
+  EXPECT_EQ("example.com", base.host);
+  EXPECT_FALSE(base.cross_host);
+  EXPECT_EQ("https://example.com//x/a.js", ResolveAgainstBase(base, "a.js"));
+  // Controls: a protocol-relative reference names its host, and so does a
+  // path-relative one under a protocol-relative base.
+  EXPECT_EQ("https://cdn.example.com/x/y.js",
+            ResolveAgainstBase(page, "//cdn.example.com/x/y.js"));
+  HtmlScanResult cdn;
+  cdn.has_base_href = true;
+  cdn.base_href = "//cdn.example.com/d/";
+  EXPECT_EQ(
+      "https://cdn.example.com/d/a.js",
+      ResolveAgainstBase(
+          DocumentBaseOf("/a/p.html", cdn, "example.com", "https"), "a.js"));
+  EXPECT_EQ("/x/y.js", ResolveAgainstBase(page, "/./x/y.js"));
+}
+
 // Browsers ignore a <base> inside a <template> (a declarative shadow root
 // included): template content is not part of the document. They also ignore
 // one inside a <noscript>, <noembed> or <noframes>, whose content a browser

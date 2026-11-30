@@ -99,6 +99,48 @@ TEST(BuildAnalysisResourceMap, AmbiguousFrontEndKeyIsNotMapped) {
   EXPECT_EQ(0u, stats.scripts_uncached_same_origin);
 }
 
+// A "//" src is looked up under its decoded key with "//" kept, not the
+// merged one, and its miss is not a healable one (nginx never stores that
+// key). An encoded src is looked up only under its decoded key, never as
+// written.
+TEST(BuildAnalysisResourceMap, SrcsAreLookedUpUnderTheReadKeyOnly) {
+  RecordingLookup lookup;
+  lookup.entries["/js//a.js"] = "a";
+  lookup.entries["/js/c d.js"] = "c";
+  lookup.entries["/js/e%20f.js"] = "as written";
+  lookup.entries["/js/e.js"] = "merged";
+  AnalysisResourceMapStats stats;
+  auto map = BuildAnalysisResourceMap(
+      "<html><head><script src=\"/js//a.js\"></script>"
+      "<script src=\"/js/c%20d.js\"></script>"
+      "<script src=\"/js//e.js\"></script>"
+      "<script src=\"/js/e%20f.js\"></script></head></html>",
+      "/blog/post.html", "example.com", "https", lookup.fn(), NoNorm(), &stats);
+  EXPECT_EQ(2u, map.size());
+  EXPECT_EQ("a", map["https://example.com/js//a.js"]);
+  EXPECT_EQ("c", map["https://example.com/js/c%20d.js"]);
+  EXPECT_EQ((std::vector<std::string>{"/js//a.js", "/js/c d.js", "/js//e.js",
+                                      "/js/e f.js"}),
+            lookup.asked);
+  // Only "/js/e%20f.js" is a healable miss.
+  EXPECT_EQ(1u, stats.scripts_uncached_same_origin);
+}
+
+// A src whose dot segments leave a path that starts with "//" is a path on
+// the page's host, as the analysis browser requests it, not host x.
+TEST(BuildAnalysisResourceMap, DotSegmentsLeavingDoubleSlashStayOnThePage) {
+  RecordingLookup lookup;
+  lookup.entries["//x/y.js"] = "y";
+  auto map = BuildAnalysisResourceMap(
+      "<html><head><script src=\"/.//x/y.js\"></script>"
+      "<script src=\"//x/z.js\"></script></head></html>",
+      "/blog/post.html", "example.com", "https", lookup.fn(), NoNorm());
+  EXPECT_EQ(1u, map.size());
+  EXPECT_EQ("y", map["https://example.com//x/y.js"]);
+  // Control: "//x/z.js" names host x, a cross-origin script never looked up.
+  EXPECT_EQ((std::vector<std::string>{"//x/y.js"}), lookup.asked);
+}
+
 TEST(BuildAnalysisResourceMap, RootRelativeSrc) {
   RecordingLookup lookup;
   lookup.entries["/js/app.js"] = "x";

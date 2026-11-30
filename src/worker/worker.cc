@@ -3578,18 +3578,23 @@ void Worker::RegisterIntegrityPinnedUrls(
   // leaves it unoptimized.
   // Each is pinned under every key a front end may store it under
   // (FrontEndKeyUrlForms: nginx keys the percent-decoded path, so
-  // "/m%C3%BC.js" is the entry "/m\xC3\xBC.js").
+  // "/m%C3%BC.js" is the entry "/m\xC3\xBC.js"). The forms of a hostless
+  // reference are paths on the page's host, even one that starts with "//"
+  // ("/%2Fx/y.js" decoded is "//x/y.js").
   for (const std::string& resolved : ResolvedIntegrityPinnedUrls(
            notification.url, scan_result, notification.hostname,
            notification.scheme)) {
+    const bool hostless =
+        !UrlHasScheme(resolved) && !resolved.starts_with("//");
     for (std::string& form : FrontEndKeyUrlForms(resolved)) {
-      RegisterIntegrityPinnedUrl(std::move(form), notification);
+      RegisterIntegrityPinnedUrl(std::move(form), notification, hostless);
     }
   }
 }
 
 void Worker::RegisterIntegrityPinnedUrl(std::string resolved,
-                                        const CacheNotification& notification) {
+                                        const CacheNotification& notification,
+                                        bool hostless) {
   // Same resolution as the critical-CSS stylesheet lookup: resolved
   // against the document base (the page, or its <base href>), normalized,
   // and keyed by the subresource's own hostname (falling back to the page
@@ -3599,11 +3604,13 @@ void Worker::RegisterIntegrityPinnedUrl(std::string resolved,
   // fallback for a page URL without one); without it
   // NormalizeCacheUrl/UrlHostname can't split hostname from path and the
   // pin key would never match.
-  if (resolved.starts_with("//")) {
+  // A `hostless` key is all path, even one that starts with "//".
+  if (!hostless && resolved.starts_with("//")) {
     resolved = absl::StrCat(notification.scheme, ":", resolved);
   }
   std::string norm_url = NormalizeCacheUrl(resolved, url_norm_config_);
-  std::string_view res_host = UrlHostname(resolved);
+  std::string_view res_host =
+      hostless ? std::string_view() : UrlHostname(resolved);
   std::string norm_host =
       res_host.empty() ? notification.hostname
                        : NormalizeCacheHostname(res_host, url_norm_config_);
@@ -4601,26 +4608,16 @@ std::optional<ReadResult> Worker::ReadAdmittedSubresourceAnyKey(
     const CacheNotification& notification, std::string_view url,
     std::string_view read_host, bool may_fetch, bool* refused) {
   if (refused != nullptr) *refused = false;
-  // Where front ends may key the URL differently (FrontEndKeyIsExact: an
-  // encoded '/', '?', '#', '%' or NUL, or "//" in the path), none of its
-  // forms is known to be this resource: "/a%2Fb.css" decoded is the key of
-  // another sheet, "/a/b.css". Nothing is read.
-  if (!FrontEndKeyIsExact(url)) return std::nullopt;
-  std::vector<std::string> keys;
-  for (const std::string& form : FrontEndKeyUrlForms(url)) {
-    std::string key = NormalizeCacheUrl(form, url_norm_config_);
-    if (std::find(keys.begin(), keys.end(), key) != keys.end()) continue;
-    bool key_refused = false;
-    auto entry = ReadAdmittedSubresource(notification, key, read_host,
-                                         may_fetch, &key_refused);
-    if (entry.has_value()) return entry;
-    if (key_refused) {
-      if (refused != nullptr) *refused = true;
-      return std::nullopt;
-    }
-    keys.push_back(std::move(key));
-  }
-  return std::nullopt;
+  // Only under the key a front end stores this resource under
+  // (FrontEndReadKeyUrl: the decoded path, "//" kept). Where the path holds
+  // an encoded '/', '?', '#', '%' or NUL, the decoded key may be another
+  // resource's ("/a%2Fb.css" decoded is the key of another sheet,
+  // "/a/b.css"): nothing is read.
+  const std::optional<std::string> form = FrontEndReadKeyUrl(url);
+  if (!form.has_value()) return std::nullopt;
+  return ReadAdmittedSubresource(notification,
+                                 NormalizeCacheUrl(*form, url_norm_config_),
+                                 read_host, may_fetch, refused);
 }
 
 Worker::CombinedCssResult Worker::BuildCombinedCss(
@@ -4774,7 +4771,8 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
     // self-heal direction; nginx always sets it in production, so
     // cross-origin churn is still avoided there.
     // Nor when the key a front end stores it under is not known for certain
-    // (FrontEndKeyIsExact): a miss there may never heal.
+    // (FrontEndKeyIsExact): a miss there may never heal (a "//" path is read
+    // under its unmerged key, which nginx never stores).
     const bool css_revalidatable =
         (css_host.empty() || notification.hostname.empty() ||
          css_host == notification.hostname) &&
@@ -4782,8 +4780,8 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
     if (css_host.empty()) css_host = notification.hostname;
     // A sheet the server does not serve to any client is absent, and its
     // absence does not heal on a re-notify: it is not revalidatable.
-    // Read under each key a front end may have stored the sheet under
-    // (nginx keys the percent-decoded path).
+    // Read under the key a front end stores the sheet under (nginx keys the
+    // percent-decoded path).
     bool css_refused = false;
     auto css_read = ReadAdmittedSubresourceAnyKey(
         notification, resolved_href, css_host, gate_may_fetch, &css_refused);

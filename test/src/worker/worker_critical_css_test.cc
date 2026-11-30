@@ -2342,6 +2342,54 @@ TEST_F(WorkerTest, CombinedCssReadsSheetsUnderTheFrontEndKey) {
   EXPECT_EQ(".other{color:black}",
             gather("<link rel=\"stylesheet\" href=\"/a/b.css\">").css);
 
+  // A "//" path is read under its decoded key with "//" kept (ASP.NET Core
+  // keys it so; nginx merges it, and the read misses), and its miss is not
+  // revalidatable.
+  CacheOriginal(worker.cache(), "https://example.com/assets//css/a.css",
+                ".d{color:navy}", hostname);
+  BrowserAnalysisManager::CombinedCss doubled =
+      gather("<link rel=\"stylesheet\" href=\"/assets//css/a.css\">");
+  EXPECT_FALSE(doubled.external_css_missing);
+  EXPECT_EQ(".d{color:navy}", doubled.css);
+
+  // An href whose dot segments leave a path that starts with "//" is read on
+  // the page's host ("/.//x/y.css" is the entry "//x/y.css" there), never as
+  // host x's "/y.css".
+  CacheOriginal(worker.cache(), "https://example.com//x/y.css",
+                ".px{color:plum}", hostname);
+  CacheOriginal(worker.cache(), "https://x/y.css", ".hx{color:red}", "x");
+  BrowserAnalysisManager::CombinedCss dotted =
+      gather("<link rel=\"stylesheet\" href=\"/.//x/y.css\">");
+  EXPECT_EQ(".px{color:plum}", dotted.css);
+  // Control: "//x/y.css" is host x's sheet.
+  EXPECT_EQ(
+      std::string::npos,
+      gather("<link rel=\"stylesheet\" href=\"//x/y.css\">").css.find(".px"));
+
+  // The still-encoded form of an href is not read: behind nginx the entry
+  // "/c%20d.css" is a request for "/c%2520d.css". Nor is it in an @import.
+  CacheOriginal(worker.cache(), "https://example.com/c%20d.css",
+                ".enc{color:gray}", hostname);
+  BrowserAnalysisManager::CombinedCss encoded =
+      gather("<link rel=\"stylesheet\" href=\"/c%20d.css\">");
+  EXPECT_TRUE(encoded.external_css_missing);
+  EXPECT_TRUE(encoded.revalidatable_css_missing);
+  EXPECT_EQ(std::string::npos, encoded.css.find(".enc")) << encoded.css;
+  CacheOriginal(worker.cache(), "https://example.com/imp.css",
+                "@import url(/c%20d.css);.imp{color:teal}", hostname);
+  BrowserAnalysisManager::CombinedCss imported =
+      gather("<link rel=\"stylesheet\" href=\"/imp.css\">");
+  EXPECT_FALSE(imported.external_css_missing);
+  EXPECT_EQ(std::string::npos, imported.css.find(".enc")) << imported.css;
+  // Control: under its decoded key the sheet is read, and imported.
+  CacheOriginal(worker.cache(), "https://example.com/c d.css",
+                ".dec{color:olive}", hostname);
+  EXPECT_EQ(".dec{color:olive}",
+            gather("<link rel=\"stylesheet\" href=\"/c%20d.css\">").css);
+  EXPECT_NE(std::string::npos,
+            gather("<link rel=\"stylesheet\" href=\"/imp.css\">")
+                .css.find(".dec{color:olive}"));
+
   // Control: an empty href.
   BrowserAnalysisManager::CombinedCss empty =
       gather(grosse + "<link rel=\"stylesheet\" href=\"\">");
