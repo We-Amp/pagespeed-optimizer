@@ -58,8 +58,10 @@ test.describe('Pages fetched on a person’s behalf', () => {
     await expect(page.locator('#ob-more')).toHaveText(
       '6 more paths not shown: 5 fetches, 1 visit sent back.',
     );
-    await expect(page.locator('#ob-untracked')).toHaveText('');
-    await expect(view).toContainText('Google AI Overviews and AI Mode do not show up in logs.');
+    await expect(page.locator('#ob-overflow')).toHaveText('');
+    await expect(view).toContainText(
+      "Google's AI Overviews and AI Mode answer from Google's search index",
+    );
     await expect(view).toContainText('Claude-User can only partly be verified by address');
     await expect(view).toContainText('It does not show that the page was shown to that person');
     await expect(view).not.toContainText(/cited by|ranks you/i);
@@ -130,6 +132,11 @@ test.describe('Pages fetched on a person’s behalf', () => {
     for (const name of names) expect(name).toMatch(/^onbehalf-next-[a-z-]+$/);
   });
 
+  // What this proves: no request the page or its worker makes while the view
+  // renders and the summary is copied (own assets, any third party) carries a
+  // path, address or agent from the log. The analytics tracker only runs on the
+  // production hostnames, so it sends nothing here; the payload of its events
+  // is covered by the stubbed-tracker test above (fixed names, no data).
   test('no request carries log data while the view renders, and the summary stays path-free', async ({
     context,
     page,
@@ -186,5 +193,88 @@ test.describe('Pages fetched on a person’s behalf', () => {
     for (const needle of needles)
       if (needle.startsWith('/') && needle !== '/') expect(body).not.toContain(needle);
     expect(body).not.toContain('203.0.113');
+  });
+
+  test('hostile paths and agents render as text and inject nothing', async ({ page }) => {
+    await page.goto('/ai-crawler-cost/');
+    await expect(page.locator('#cc-drop[data-ready="1"]')).toBeAttached();
+    const ua = (extra: string) =>
+      `Mozilla/5.0 ${extra} compatible; ChatGPT-User/1.0; +https://openai.com/bot`;
+    const lines = [
+      ['/<img/src=x/onerror=window.__pwned=1>', ua('<script>window.__pwned=1</script>')],
+      ['/<script>window.__pwned=1</script>', ua('<img src=x onerror=window.__pwned=1>')],
+      ['/<svg/onload=window.__pwned=1>?q=<b>', ua('<svg onload=window.__pwned=1>')],
+    ].map(
+      ([path, agent], i) =>
+        `203.0.113.${i + 1} - - [10/Oct/2026:10:0${i}:00 +0000] "GET ${path} HTTP/1.1" 200 10 "-" "${agent}"`,
+    );
+    await page.setInputFiles('#cc-file', {
+      name: 'hostile-paths.log',
+      mimeType: 'text/plain',
+      buffer: Buffer.from(lines.join('\n') + '\n'),
+    });
+    await expect(page.locator('#cc-results')).toBeVisible();
+    await page.locator('#ob-view summary').click();
+    const table = page.locator('#ob-table');
+    await expect(table.locator('tbody tr')).toHaveCount(3);
+    await expect(table).toContainText('/<img/src=x/onerror=window.__pwned=1>');
+    await expect(table).toContainText('/<script>window.__pwned=1</script>');
+    await expect(table.locator('img, script, svg, b')).toHaveCount(0);
+    expect(
+      await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned),
+    ).toBeUndefined();
+  });
+
+  test('a log with more distinct paths than the list keeps says so and keeps the busy path', async ({
+    page,
+  }) => {
+    await page.goto('/ai-crawler-cost/');
+    await expect(page.locator('#cc-drop[data-ready="1"]')).toBeAttached();
+    const agent = 'Mozilla/5.0 compatible; ChatGPT-User/1.0; +https://openai.com/bot';
+    const lines: string[] = [];
+    const stamp = (sec: number) => {
+      const d = new Date(Date.UTC(2026, 9, 10) + sec * 1000);
+      const p = (x: number) => String(x).padStart(2, '0');
+      return `${p(d.getUTCDate())}/Oct/2026:${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())} +0000`;
+    };
+    for (let i = 0; i < 12_000; i++) {
+      lines.push(`203.0.113.7 - - [${stamp(i)}] "GET /scan/${i}/ HTTP/1.1" 404 10 "-" "${agent}"`);
+      if (i % 120 === 0)
+        lines.push(`203.0.113.8 - - [${stamp(i)}] "GET /busy/ HTTP/1.1" 200 10 "-" "${agent}"`);
+    }
+    await page.setInputFiles('#cc-file', {
+      name: 'many-paths.log',
+      mimeType: 'text/plain',
+      buffer: Buffer.from(lines.join('\n') + '\n'),
+    });
+    await expect(page.locator('#cc-results')).toBeVisible();
+    await page.locator('#ob-view summary').click();
+    await expect(page.locator('#ob-table tbody tr').first().locator('th')).toHaveText('/busy');
+    await expect(page.locator('#ob-totals')).toHaveText(/^About 12,100 fetches after folding/);
+    await expect(page.locator('#ob-overflow')).toContainText(
+      'This log has more distinct page paths than the 10,000 the list keeps in memory',
+    );
+    await expect(page.locator('#ob-overflow')).toContainText(
+      'Paths with few requests may be missing',
+    );
+  });
+
+  test('a failure inside the list leaves the result and the crawler-cost event as before', async ({
+    page,
+  }) => {
+    await stubUmami(page);
+    await page.goto('/ai-crawler-cost/');
+    await expect(page.locator('#cc-drop[data-ready="1"]')).toBeAttached();
+    // Remove a part the list renders into, so rendering it throws.
+    await page.evaluate(() => document.querySelector('#ob-table thead')?.remove());
+    await page.setInputFiles('#cc-file', fixture);
+    await expect(page.locator('#cc-results')).toBeVisible();
+    await expect(page.locator('#cc-table tbody tr').first()).toBeVisible();
+    await expect(page.locator('#ob-totals')).toHaveText(
+      'This list could not be shown for this log.',
+    );
+    await expect
+      .poll(async () => (await trackedEvents(page)).filter((e) => e.name === 'crawler-cost'))
+      .toHaveLength(1);
   });
 });

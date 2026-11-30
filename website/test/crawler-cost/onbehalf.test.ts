@@ -7,10 +7,13 @@ import { analyzeFiles } from '../../src/lib/crawler-cost/analyze';
 import type { LineSource } from '../../src/lib/crawler-cost/analyze';
 import {
   DEDUP_WINDOW_MS,
+  MAX_PATH_KEY,
   MAX_TRACKED_PATHS,
   OnBehalfCollector,
   TOP_PATHS,
+  cutSafe,
   displayPath,
+  foldTimes,
   normalisePath,
   onBehalfTable,
 } from '../../src/lib/crawler-cost/onbehalf';
@@ -52,18 +55,33 @@ describe('normalisePath', () => {
     ['/guide#top', '/guide'],
     ['/', '/'],
     ['//', '/'],
-    ['', '/'],
     ['/?q=1', '/'],
     ['https://example.com/guide/?a=1', '/guide'],
     ['http://example.com', '/'],
     ['/Guide/Intro.html', '/Guide/Intro.html'],
     ['/caf%C3%A9/', '/caf%C3%A9'],
+    ['/a%2Fb/', '/a%2Fb'],
+    ['/a/../b', '/a/../b'],
+    ['/..', '/..'],
+    ['/shop;jsessionid=ABC123', '/shop'],
+    ['/a;v=1/b;jsessionid=x/', '/a/b'],
+    ['/;jsessionid=x', '/'],
   ])('%s -> %s', (raw, want) => {
     expect(normalisePath(raw)).toBe(want);
   });
 
-  it('caps the key length', () => {
-    expect(normalisePath('/' + 'a'.repeat(5000)).length).toBeLessThanOrEqual(512);
+  it.each([['*'], [''], ['example.com:443'], ['garbage']])('%s is not a path', (raw) => {
+    expect(normalisePath(raw)).toBeNull();
+  });
+
+  it('caps the key length without splitting a surrogate pair', () => {
+    expect(normalisePath('/' + 'a'.repeat(5000))?.length).toBe(MAX_PATH_KEY);
+    // A non-BMP character straddling the cut is dropped whole.
+    const key = normalisePath('/' + 'a'.repeat(MAX_PATH_KEY - 2) + '\u{1F600}tail') ?? '';
+    expect(key.length).toBe(MAX_PATH_KEY - 1);
+    expect(key.at(-1)).toBe('a');
+    expect(cutSafe('ab\u{1F600}', 3)).toBe('ab');
+    expect(cutSafe('ab\u{1F600}', 4)).toBe('ab\u{1F600}');
   });
 
   it('displayPath cuts long paths with an ellipsis and keeps short ones', () => {
@@ -114,12 +132,25 @@ describe('OnBehalfCollector: repeat-fetch folding', () => {
     expect(c.result().fetches).toBe(3);
   });
 
-  it('folds out-of-order lines by absolute distance (rotated files in any order)', () => {
-    const c = new OnBehalfCollector();
-    c.addFetch('/a', 'OpenAI', T0 + 120_000);
-    c.addFetch('/a', 'OpenAI', T0 + 100_000); // 20 s earlier: folded
-    c.addFetch('/a', 'OpenAI', T0); // 120 s earlier: counted
-    expect(c.result().fetches).toBe(2);
+  it('gives the same count in every arrival order', () => {
+    const permutations = (xs: number[]): number[][] =>
+      xs.length <= 1
+        ? [xs]
+        : xs.flatMap((x, i) =>
+            permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p]),
+          );
+    for (const [secs, want] of [
+      [[0, 50, 100], 2],
+      [[0, 500, 990, 1020, 2000], 4],
+      [[0, 59, 60, 119, 120], 3],
+    ] as Array<[number[], number]>) {
+      for (const order of permutations(secs)) {
+        const c = new OnBehalfCollector();
+        for (const s of order) c.addFetch('/a', 'OpenAI', T0 + s * 1000);
+        expect(c.result().fetches, order.join(',')).toBe(want);
+      }
+      expect(foldTimes(secs.map((x) => x * 1000))).toBe(want);
+    }
   });
 });
 
@@ -166,22 +197,52 @@ describe('OnBehalfCollector: visits, order and caps', () => {
     ]);
   });
 
-  it('stops tracking new paths past the cap and counts the rest in totals only', () => {
-    const c = new OnBehalfCollector(3);
-    c.addFetch('/a', 'X', T0);
-    c.addFetch('/b', 'X', T0);
-    c.addVisit('/c');
-    c.addFetch('/d', 'X', T0);
-    c.addFetch('/d', 'X', T0);
-    c.addVisit('/e');
-    c.addFetch('/a', 'X', T0 + 1); // tracked path, still folded
+  it('pins the documented path limit', () => {
+    expect(MAX_TRACKED_PATHS).toBe(10_000);
+  });
+
+  it('keeps a busy path when a burst of one-off paths arrives first', () => {
+    const c = new OnBehalfCollector(8);
+    for (let i = 0; i < 100; i++) c.addFetch(`/junk/${i}`, 'X', T0 + i * 1000);
+    // Misra-Gries keeps any path with more than about N / (cap / 2) requests.
+    for (let i = 0; i < 30; i++) c.addFetch('/real', 'OpenAI', T0 + i * 120_000);
+    c.addVisit('/real');
+    for (let i = 100; i < 200; i++) c.addFetch(`/junk/${i}`, 'X', T0 + i * 1000);
     const r = c.result();
-    expect(r.paths).toBe(3);
-    expect(r.untracked).toEqual({ fetches: 2, visits: 1 });
-    expect(r.fetches).toBe(4);
-    expect(r.rawFetches).toBe(5);
-    expect(r.visits).toBe(2);
-    expect(MAX_TRACKED_PATHS).toBeGreaterThanOrEqual(1000);
+    expect(r.rows[0]).toMatchObject({ path: '/real', fetches: 30, visits: 1 });
+    expect(r.paths).toBeLessThanOrEqual(8);
+    expect(r.approximate).toBe(true);
+    expect(r.droppedPaths).toBeGreaterThan(0);
+    // Dropped paths keep their folded fetches in the totals.
+    expect(r.fetches).toBe(230);
+    expect(r.rawFetches).toBe(230);
+    expect(r.visits).toBe(1);
+  });
+
+  it('keeps a busy path when the one-off paths come before and after it', () => {
+    const c = new OnBehalfCollector(8);
+    for (let i = 0; i < 60; i++) c.addFetch('/real', 'OpenAI', T0 + i * 120_000);
+    for (let i = 0; i < 300; i++) c.addFetch(`/junk/${i}`, 'X', null);
+    expect(c.result().rows[0].path).toBe('/real');
+  });
+
+  it('counts fetches past the timestamp store without folding, and says so', () => {
+    const c = new OnBehalfCollector(MAX_TRACKED_PATHS, 2);
+    c.addFetch('/a', 'X', T0);
+    c.addFetch('/a', 'X', T0 + 1000);
+    c.addFetch('/a', 'X', T0 + 2000);
+    const r = c.result();
+    expect(r.fetches).toBe(2);
+    expect(r.unfoldedFetches).toBe(1);
+    expect(r.approximate).toBe(true);
+  });
+
+  it('leaves out targets that are not a path', () => {
+    const c = new OnBehalfCollector();
+    c.addFetch('*', 'X', T0);
+    c.addVisit('*');
+    const r = c.result();
+    expect(r).toMatchObject({ rawFetches: 0, visits: 0, paths: 0 });
   });
 });
 
@@ -265,8 +326,29 @@ describe('the fixture log', () => {
     expect(ob.rows[2].path).toBe('/docs/p01');
     expect(ob.rows[24].path).toBe('/docs/p23');
     expect(ob.more).toEqual({ paths: 6, fetches: 5, visits: 1 });
-    expect(ob.untracked).toEqual({ fetches: 0, visits: 0 });
+    expect(ob.approximate).toBe(false);
+    expect(ob.droppedPaths).toBe(0);
     for (const r of ob.rows) expect(r.path).not.toMatch(/[?#]/);
+  });
+});
+
+describe('rotated files', () => {
+  const at = (sec: number, path = '/guide/') => {
+    const d = new Date(T0 + sec * 1000);
+    const pad = (x: number) => String(x).padStart(2, '0');
+    const ts = `${pad(d.getUTCDate())}/Oct/2026:${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} +0000`;
+    return `203.0.113.9 - - [${ts}] "GET ${path} HTTP/1.1" 200 100 "-" "${CHATGPT_USER}"\n`;
+  };
+  it('give the same view whichever file is dropped first', async () => {
+    const a = [0, 500, 990, 0, 30].map((s, i) => at(s, i < 3 ? '/guide/' : '/b')).join('');
+    const b = [1020, 2000, 50, 100].map((s, i) => at(s, i < 2 ? '/guide/' : '/b')).join('');
+    const ab = await analyzeFiles([src('access.log.1', a), src('access.log', b)]);
+    const ba = await analyzeFiles([src('access.log', b), src('access.log.1', a)]);
+    expect(ab.onBehalf).toEqual(ba.onBehalf);
+    expect(ab.onBehalf.rows.map((r) => [r.path, r.fetches])).toEqual([
+      ['/guide', 4],
+      ['/b', 2],
+    ]);
   });
 });
 

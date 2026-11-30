@@ -54,8 +54,8 @@ function renderOnBehalf(a: Aggregate): void {
   const wrap = document.getElementById('ob-table-wrap');
   const table = document.getElementById('ob-table');
   const more = document.getElementById('ob-more');
-  const untracked = document.getElementById('ob-untracked');
-  if (!totals || !wrap || !table || !more || !untracked) return;
+  const overflow = document.getElementById('ob-overflow');
+  if (!totals || !wrap || !table || !more || !overflow) return;
   const head = table.querySelector('thead tr') as HTMLTableRowElement;
   const body = table.querySelector('tbody') as HTMLTableSectionElement;
   head.replaceChildren();
@@ -65,13 +65,15 @@ function renderOnBehalf(a: Aggregate): void {
       "No fetches made on a person's behalf and no visits from AI assistants in this log.";
     wrap.hidden = true;
     more.textContent = '';
-    untracked.textContent = '';
+    overflow.textContent = '';
     return;
   }
   totals.textContent =
     ob.rawFetches === 0
       ? `No fetches made on a person's behalf in this log; ${plural(ob.visits, 'visit', 'visits')} sent back, by page path below.`
-      : `${plural(ob.fetches, 'fetch', 'fetches')} after folding repeats (${plural(ob.rawFetches, 'request', 'requests')} in the log) and ${plural(ob.visits, 'visit', 'visits')} sent back, on ${plural(ob.paths, 'page path', 'page paths')}.`;
+      : ob.approximate
+        ? `About ${plural(ob.fetches, 'fetch', 'fetches')} after folding repeats (${plural(ob.rawFetches, 'request', 'requests')} in the log) and ${plural(ob.visits, 'visit', 'visits')} sent back, on ${ob.droppedPaths > 0 ? 'more than ' : ''}${plural(ob.paths, 'page path', 'page paths')}.`
+        : `${plural(ob.fetches, 'fetch', 'fetches')} after folding repeats (${plural(ob.rawFetches, 'request', 'requests')} in the log) and ${plural(ob.visits, 'visit', 'visits')} sent back, on ${plural(ob.paths, 'page path', 'page paths')}.`;
   wrap.hidden = false;
   const t = onBehalfTable(ob);
   const th = (text: string, numeric: boolean) => {
@@ -109,10 +111,16 @@ function renderOnBehalf(a: Aggregate): void {
     ob.more.paths === 0
       ? ''
       : `${plural(ob.more.paths, 'more path', 'more paths')} not shown: ${plural(ob.more.fetches, 'fetch', 'fetches')}, ${plural(ob.more.visits, 'visit', 'visits')} sent back.`;
-  untracked.textContent =
-    ob.untracked.fetches + ob.untracked.visits === 0
-      ? ''
-      : `This log has more than ${n(MAX_TRACKED_PATHS)} distinct page paths. ${plural(ob.untracked.fetches, 'fetch', 'fetches')} and ${plural(ob.untracked.visits, 'visit', 'visits')} on further paths are in the totals only, and those fetches are counted without folding repeats.`;
+  const notes: string[] = [];
+  if (ob.droppedPaths > 0)
+    notes.push(
+      `This log has more distinct page paths than the ${n(MAX_TRACKED_PATHS)} the list keeps in memory, so it kept the paths with the most fetches and visits and dropped paths with few as it read. Paths with few requests may be missing, the numbers for the listed paths may be a little low, and the folded total is approximate.`,
+    );
+  if (ob.unfoldedFetches > 0)
+    notes.push(
+      `${plural(ob.unfoldedFetches, 'fetch', 'fetches')} past the memory limit for timestamps ${ob.unfoldedFetches === 1 ? 'is' : 'are'} counted without folding repeats.`,
+    );
+  overflow.textContent = notes.join(' ');
 }
 
 export function initCrawlerCostMeter(): void {
@@ -316,7 +324,15 @@ export function initCrawlerCostMeter(): void {
         );
       if (f.error) notes.push(`${f.name}: ${f.error}`);
     }
-    renderOnBehalf(a);
+    // The list is extra: a failure in it must not stop the rest of the result
+    // or the analysis event from going out as before.
+    try {
+      renderOnBehalf(a);
+    } catch {
+      const totals = document.getElementById('ob-totals');
+      if (totals) totals.textContent = 'This list could not be shown for this log.';
+      document.getElementById('ob-table-wrap')?.setAttribute('hidden', '');
+    }
 
     el<HTMLElement>('cc-notes').replaceChildren(
       ...notes.map((n) => {

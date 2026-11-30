@@ -79,13 +79,15 @@ export interface OnBehalfRow {
 
 export interface OnBehalfReport {
   rows: OnBehalfRow[]; // top paths by fetches, then visits, then path
-  operators: Array<{ operator: string; fetches: number }>; // fetches desc, then name
-  fetches: number; // folded, all paths
-  rawFetches: number; // equals Aggregate.fetcherPageRequests
-  visits: number; // equals Aggregate.referredPageRequests
-  paths: number; // distinct tracked paths with a fetch or a visit
-  more: { paths: number; fetches: number; visits: number }; // tracked paths below the top rows
-  untracked: { fetches: number; visits: number }; // on paths past the tracking cap
+  operators: Array<{ operator: string; fetches: number }>; // folded fetches desc, then name
+  fetches: number; // folded, all paths (dropped paths included)
+  rawFetches: number; // fetcher-kind page requests on a path target
+  visits: number; // visits sent back to a path target
+  paths: number; // distinct paths kept (all of them unless approximate)
+  more: { paths: number; fetches: number; visits: number }; // kept paths below the top rows
+  approximate: boolean; // paths were dropped or fetches were counted without folding
+  droppedPaths: number; // paths dropped to keep memory bounded
+  unfoldedFetches: number; // fetches counted without folding (timestamp store full)
 }
 
 export interface Rates {

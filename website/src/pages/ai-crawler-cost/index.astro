@@ -172,14 +172,14 @@ const onBehalfNext = [
     target: 'markdown',
     href: '/blog/serve-markdown-to-ai-agents/',
     heading: 'Serve assistants a smaller copy',
-    body: 'A page that answers Accept: text/markdown with Markdown is usually much smaller than its HTML.',
+    body: 'A page that answers Accept: text/markdown with Markdown is usually much smaller than its HTML and is readable by agents that run no JavaScript.',
     label: 'How to serve Markdown to agents',
   },
   {
     target: 'impostors',
     href: '/ai-crawler-cost/rate-limit-impostor-crawlers/',
     heading: 'Limit requests that only claim to be an assistant',
-    body: 'A stock nginx recipe compares the claimed user agent with the address ranges the operators publish, and refuses only the requests above a limit that do not match.',
+    body: 'A stock nginx recipe: compare the claimed user agent with the address ranges the crawler operators publish, and refuse only the requests above a limit that do not match.',
     label: 'Rate-limit impostor crawlers',
   },
 ];
@@ -322,8 +322,10 @@ const onBehalfNext = [
       </table>
     </div>
     <details id="ob-view" class="mt-8 rounded-lg border border-border bg-bg-secondary p-4">
-      <summary class="cursor-pointer text-lg font-semibold text-text-body">
-        Pages fetched on a person's behalf
+      <summary class="cursor-pointer">
+        <h3 class="inline text-lg font-semibold text-text-body">
+          Pages fetched on a person's behalf
+        </h3>
       </summary>
       <p class="mt-3 text-sm text-text-muted">
         When someone asks an AI assistant a question, the assistant can fetch a page from your site
@@ -350,7 +352,7 @@ const onBehalfNext = [
         </table>
       </div>
       <p id="ob-more" class="mt-2 text-sm text-text-muted"></p>
-      <p id="ob-untracked" class="mt-2 text-sm text-text-muted"></p>
+      <p id="ob-overflow" class="mt-2 text-sm text-text-muted"></p>
       <h4 class="mt-6 text-sm font-semibold text-text-body">
         What this shows, and what it does not
       </h4>
@@ -360,28 +362,30 @@ const onBehalfNext = [
           that the page was shown to that person, linked or cited in the answer.
         </li>
         <li>
-          Google AI Overviews and AI Mode do not show up in logs. They answer from Google's index
-          without fetching the page, and the visits they send arrive as ordinary Google search
+          Google's AI Overviews and AI Mode answer from Google's search index, so they leave no
+          fetch of their own in your log; the visits they send look like ordinary Google search
           visits.
         </li>
         <li>
-          Claude-User can only partly be verified by address, and by address it cannot be told apart
-          from Anthropic's other bots.
+          Claude-User can only partly be verified by address. Anthropic publishes one address list
+          for its crawlers, so by address Claude-User may not be distinguishable from Anthropic's
+          other crawlers.
         </li>
         <li>
           Every row rests on the user agent the request claimed. A request that copies an
           assistant's user agent is counted as that assistant.
         </li>
-        <li>Fetches answered from a CDN or proxy cache never reach your server's log.</li>
+        <li>Fetches answered from a CDN or proxy cache usually do not reach your server's log.</li>
         <li>
-          Repeat fetches count once: requests by the same operator for the same path within 60
-          seconds of a counted fetch are folded into it. Paths are shown without query strings or
-          fragments, and /guide and /guide/ count as one path. Only page paths are listed, as in the
-          tables above.
+          Repeat fetches count once: for one operator and one path, a fetch less than 60 seconds
+          after a counted fetch is folded into it, whatever order the lines or files come in. Paths
+          are shown without query strings, fragments or ";" parameters, and /guide and /guide/ count
+          as one path. Only page paths are listed, as in the tables above.
         </li>
         <li>
-          Visits sent back follow the rule of the ratio above: a page request from a browser whose
-          Referer names an AI assistant, or whose query carries a known marker.
+          Visits sent back follow the rule of the ratio above: a page request from a browser that
+          the server answered with 200 or 304, whose Referer names an AI assistant or whose query
+          carries a known marker.
         </li>
         <li>
           The paths stay on this screen. Copy summary leaves them out, and no analytics event
