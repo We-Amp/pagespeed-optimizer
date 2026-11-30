@@ -5,9 +5,12 @@
 
 #include "src/worker/css_cache_inliner.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
+#include <vector>
 
 #include "lib/base/string_util.h"
 #include "lib/base/string_writer.h"
@@ -176,8 +179,12 @@ std::string InlineCachedStylesheets(std::string_view html,
   // has one, the same rule as the serve path's combined-stylesheet gather
   // (DocumentBaseOf), so the coverage render inlines the sheet
   // the browser fetches.
-  const DocumentBase document_base =
-      DocumentBaseOf(page_url, scan, page_host, page_scheme);
+  // Where the document base is not known (HtmlScanResult::base_known), an
+  // href that resolves differently under the bases the page may use
+  // (ResolveUnderEveryBase) is not inlined: its <link> stays, and the
+  // analysis browser loads the sheet the page names.
+  const std::vector<DocumentBase> bases =
+      PossibleDocumentBases(page_url, scan, page_host, page_scheme);
   std::string collected_styles;
   size_t cached_count = 0;
   size_t bytes_inlined = 0;
@@ -198,7 +205,10 @@ std::string InlineCachedStylesheets(std::string_view html,
 
     // Resolve against the document base; a hostless result is the page's own
     // path and the lookup keys it by the page host.
-    std::string resolved = ResolveAgainstBase(document_base, link.href);
+    std::optional<std::string> resolved_under_every_base =
+        ResolveUnderEveryBase(bases, link.href);
+    if (!resolved_under_every_base.has_value()) continue;
+    std::string resolved = std::move(*resolved_under_every_base);
 
     // Look up in cache.
     auto content = lookup(resolved);

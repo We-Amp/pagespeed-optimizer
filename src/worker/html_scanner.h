@@ -11,6 +11,7 @@
 #define PAGESPEED_SRC_WORKER_HTML_SCANNER_H_
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -369,7 +370,8 @@ struct HtmlScanResult {
   // HTML spec only the FIRST base-with-href sets the document base URL, so
   // later ones are ignored.  A <base> browsers ignore (inside a <template>,
   // <noscript>, <noembed>, <noframes> or <plaintext>) counts for neither
-  // field.  Empty when has_base_href is false.
+  // field, nor does one base_order_unknown names.  Empty when has_base_href
+  // is false.
   std::string base_href;
 
   // True when the parser passed the rest of the document through as text
@@ -380,15 +382,28 @@ struct HtmlScanResult {
   // integrity attribute it finds to integrity_pinned_urls.
   bool passed_through = false;
 
-  // When passed_through and no <base href> came before that point, the
-  // document base is not known: the href of each <base> tag the sweep finds
-  // (any of them may set it). Empty otherwise. See PossibleDocumentBases.
-  std::vector<std::string> unscanned_base_hrefs;
+  // True when a table, select or frameset start tag leaves it not known
+  // which <base> browsers use (net_instaweb::BaseOrderTracker): a <base href>
+  // after an HTML <table> or <select> start tag outside a <template>, or
+  // after a <frameset>, with no <base href> adopted before all of them; a
+  // <frameset> after the adopted <base href> (here or in the text a
+  // passed-through parse did not scan), which may drop it; or a <base href>
+  // the parser reads as SVG or MathML after a table, select or frameset.
+  // Such a <base> is not adopted (has_base_href stays as it was); its href
+  // joins candidate_base_hrefs.
+  bool base_order_unknown = false;
+
+  // When the document base is not known (base_known() is false), the href of
+  // each <base> that may set it: each one base_order_unknown names, and,
+  // when passed_through, each <base> tag the sweep finds. Empty otherwise.
+  // See PossibleDocumentBases.
+  std::vector<std::string> candidate_base_hrefs;
 
   // Whether the document base is the one DocumentBaseOf computes. False
-  // when the parse passed through without adopting a <base href> first.
+  // when the parse passed through without adopting a <base href> first, and
+  // when base_order_unknown.
   [[nodiscard]] bool base_known() const {
-    return has_base_href || !passed_through;
+    return !base_order_unknown && (has_base_href || !passed_through);
   }
 };
 
@@ -398,7 +413,10 @@ struct HtmlScanResult {
 // of a scan: the scanner's sheet and image identities, the combined-stylesheet
 // gather and the CSS inliner (both sides of the critical-CSS validation), the
 // stylesheet hints and the SRI pins all resolve through DocumentBaseOf and
-// ResolveAgainstBase, so they name the same sheet.
+// ResolveAgainstBase, so they name the same sheet. Where the base is not
+// known (HtmlScanResult::base_known), the gather, the inliner and the hints
+// use only references every possible base resolves alike
+// (ResolveUnderEveryBase), and the SRI pins cover every possible base.
 struct DocumentBase {
   // The base URL. ResolvePath returns a root-relative <base href="/sub/"> as
   // it is, so this is hostless for such a base.
@@ -428,24 +446,31 @@ DocumentBase DocumentBaseOf(std::string_view page_url,
 // The most integrity pin keys one page may register: the pinned URLs times
 // the bases each may resolve against (PossibleDocumentBases). A scan that
 // would need more fails instead (HtmlScanResult::success is false), as does
-// one whose sweep finds more than kMaxUnscannedBaseHrefs <base> hrefs or
+// one whose sweep finds more than kMaxCandidateBaseHrefs <base> hrefs or
 // spends its work budget; the page is then not optimized.
 inline constexpr size_t kMaxIntegrityPinsPerPage = 1000;
-inline constexpr size_t kMaxUnscannedBaseHrefs = 16;
+inline constexpr size_t kMaxCandidateBaseHrefs = 16;
 
 // Every base the document's references may resolve against: DocumentBaseOf
-// first, then, when the base is not known (HtmlScanResult::base_known), one
-// for each of scan.unscanned_base_hrefs. For callers that must cover every
-// resolution, such as the SRI pins (pinning more URLs than needed is safe).
+// first, then, when the base is not known (HtmlScanResult::base_known), the
+// page URL itself when the scan adopted a <base href> (browsers may drop it)
+// and one for each of scan.candidate_base_hrefs. For callers that must cover
+// every resolution, such as the SRI pins (pinning more URLs than needed is
+// safe).
 std::vector<DocumentBase> PossibleDocumentBases(
     std::string_view page_url, const HtmlScanResult& scan,
     std::string_view page_host = {}, std::string_view page_scheme = {});
 
+// How many bases PossibleDocumentBases returns for `scan`.
+size_t PossibleDocumentBaseCount(const HtmlScanResult& scan);
+
 // The integrity-pinned references of a scan, resolved (ResolveAgainstBase):
-// each of scan.integrity_pinned_urls under the first of
-// PossibleDocumentBases, then under each other one, in document order and
-// at most kMaxIntegrityPinsPerPage in all. Also for a scan that failed:
-// what it collected before it stopped is still pinned.
+// in document order, each of scan.integrity_pinned_urls under every one of
+// PossibleDocumentBases before the next reference (a URL two bases resolve
+// alike once), at most kMaxIntegrityPinsPerPage in all. So past the cap a
+// whole trailing reference is left out, never one base of an earlier one.
+// Also for a scan that failed: what it collected before it stopped is still
+// pinned.
 std::vector<std::string> ResolvedIntegrityPinnedUrls(
     std::string_view page_url, const HtmlScanResult& scan,
     std::string_view page_host = {}, std::string_view page_scheme = {});
@@ -461,6 +486,17 @@ std::vector<std::string> ResolvedIntegrityPinnedUrls(
 // root-relative path), and the caller fetches it from the page's own host as
 // it always has.
 std::string ResolveAgainstBase(const DocumentBase& base, std::string_view href);
+
+// `href` resolved (ResolveAgainstBase) when every one of `bases` (from
+// PossibleDocumentBases) resolves it to the same URL; nullopt when they
+// differ: the base is not known and the reference depends on it, so which
+// resource the browser fetches is not known either. With one base, always
+// the resolved URL. A reference with a scheme never depends on the base; a
+// protocol-relative one does when the bases differ in scheme, a root-relative
+// one when they differ in host, and a relative one when they differ in
+// directory.
+std::optional<std::string> ResolveUnderEveryBase(
+    const std::vector<DocumentBase>& bases, std::string_view href);
 
 // HTML Scanner that collects element information without modification.
 //

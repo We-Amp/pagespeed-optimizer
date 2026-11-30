@@ -2149,6 +2149,69 @@ TEST_F(WorkerTest, AsyncCssSuppressedWhenExternalCssMissing) {
       << "Phase 2: kFlagNeedsRevalidation should clear once the sheet caches";
 }
 
+// Where the document base is not known (a <base> after a table, or one in
+// text the parse passed through), the combined-stylesheet gather leaves out
+// every sheet whose href depends on the base, and an inline @import that
+// does, and counts them as missing: no critical CSS is learned from a sheet
+// the browser may not load, and the sheets stay render-blocking. A sheet
+// every possible base resolves alike is still gathered; under a known base
+// the relative sheet is gathered from the base's directory.
+TEST_F(WorkerTest, CombinedCssLeavesOutBaseDependentSheetsWhenBaseIsUnknown) {
+  WorkerConfig config = BrowserProfileConfig();
+  config.ram_cache_size = 0;  // single-process test; see the sibling tests.
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+  ASSERT_NE(worker.TestBrowserManager(), nullptr);
+  const auto& builder = worker.TestBrowserManager()->TestCombinedCssBuilder();
+  ASSERT_TRUE(builder);
+
+  const std::string hostname = "example.com";
+  CacheOriginal(worker.cache(), "https://example.com/css/site.css",
+                ".page{color:red}", hostname);
+  CacheOriginal(worker.cache(), "https://cdn.example.com/x/css/site.css",
+                ".cdn{color:blue}", "cdn.example.com");
+  CacheOriginal(worker.cache(), "https://cdn.example.com/abs.css",
+                ".abs{margin:0}", "cdn.example.com");
+  CacheOriginal(worker.cache(), "https://example.com/imp.css",
+                ".imp{color:green}", hostname);
+
+  auto gather = [&](const std::string& html) {
+    HtmlScanner scanner;
+    HtmlScanResult scan = scanner.Scan("/page.html", html);
+    EXPECT_TRUE(scan.success) << html;
+    return builder(scan, "/page.html", hostname, "https", /*site=*/"",
+                   /*host_vouched=*/false, /*from_module=*/false);
+  };
+  const std::string links =
+      "<link rel=\"stylesheet\" href=\"css/site.css\">"
+      "<link rel=\"stylesheet\" href=\"https://cdn.example.com/abs.css\">";
+  const std::string cdn_base = "<base href=\"https://cdn.example.com/x/\">";
+  for (const std::string& html :
+       {absl::StrCat("<html><head>", links, "</head><body><table></table>",
+                     cdn_base, "</body></html>"),
+        absl::StrCat("<html><head>", links, "<noscript><!--</noscript>-->",
+                     cdn_base, "</head></html>")}) {
+    BrowserAnalysisManager::CombinedCss combined = gather(html);
+    EXPECT_TRUE(combined.external_css_missing) << html;
+    EXPECT_EQ(".abs{margin:0}", combined.css) << html;
+  }
+
+  // An inline @import that depends on the base is not flattened.
+  BrowserAnalysisManager::CombinedCss inline_import = gather(absl::StrCat(
+      "<html><head><style>@import \"imp.css\";.a{color:red}</style>"
+      "</head><body><table></table>",
+      cdn_base, "</body></html>"));
+  EXPECT_TRUE(inline_import.external_css_missing);
+  EXPECT_EQ(std::string::npos, inline_import.css.find(".imp{"));
+
+  // Known base: the relative sheet is the base directory's.
+  BrowserAnalysisManager::CombinedCss known =
+      gather(absl::StrCat("<html><head>", cdn_base, links,
+                          "</head><body><table></table></body></html>"));
+  EXPECT_FALSE(known.external_css_missing);
+  EXPECT_EQ(".cdn{color:blue}\n.abs{margin:0}", known.css);
+}
+
 TEST_F(WorkerTest, AsyncCssGathersTheSheetFromTheBaseHrefHost) {
   // A page whose <base href> points at another host declares its
   // stylesheet with a root-relative href. The browser fetches it from the

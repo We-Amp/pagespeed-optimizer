@@ -393,6 +393,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     ancestor_is_hero_.clear();
     ancestor_inert_.clear();
     plaintext_seen_ = false;
+    base_order_.Reset();
     noscript_render_.clear();
     noscript_links_.clear();
     seen_origins_.clear();
@@ -687,13 +688,35 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     // lets an end tag close a <plaintext>, so BrowsersIgnoreBase, which walks
     // the ancestors, covers only a <base> still inside one; plaintext_seen_
     // covers the rest.
+    //
+    // After an HTML <table> or <select> start tag (outside a <template>) or a
+    // <frameset>, browsers may move or drop a <base>, or close an element
+    // the parser keeps open, so which <base> is the page's is not known
+    // unless one was adopted before all of them (BaseOrderTracker, shared
+    // with the module's filters). Such a <base href> is not adopted: the
+    // base is not known, and its href is a candidate (PossibleDocumentBases).
+    // A <frameset> after the adopted <base> may drop it, and a <base> the
+    // parser reads as SVG or MathML there may be HTML to browsers.
+    if (base_order_.NoteStartTag(element)) {
+      result_->base_order_unknown = true;
+    } else if (base_order_.ForeignBaseIsUnknown(element)) {
+      result_->base_order_unknown = true;
+      AddCandidateBase(element->AttributeValue(net_instaweb::HtmlName::kHref));
+    }
     if (keyword == net_instaweb::HtmlName::kBase && !result_->has_base_href &&
         !plaintext_seen_ && !BrowsersIgnoreBase(*element)) {
       const char* base_href =
           element->AttributeValue(net_instaweb::HtmlName::kHref);
       if (base_href != nullptr) {
-        result_->has_base_href = true;
-        result_->base_href = base_href;
+        if (base_order_.Classify() ==
+            net_instaweb::BaseOrderTracker::Verdict::kCandidate) {
+          result_->has_base_href = true;
+          result_->base_href = base_href;
+          base_order_.NoteAdopted();
+        } else {
+          result_->base_order_unknown = true;
+          AddCandidateBase(base_href);
+        }
       }
     }
 
@@ -1425,6 +1448,20 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
   // An HTML <plaintext> start tag has been seen: browsers read the rest of
   // the input as text, so no element from here on is part of the page.
   bool plaintext_seen_{false};
+  // Which <base> browsers may drop or move after a table, select or
+  // frameset start tag (see net_instaweb::BaseOrderTracker).
+  net_instaweb::BaseOrderTracker base_order_;
+
+  // Records `href` (a <base> the browser may use) in candidate_base_hrefs,
+  // once. Past kMaxCandidateBaseHrefs, Scan fails.
+  void AddCandidateBase(const char* href) {
+    if (href == nullptr) return;
+    std::vector<std::string>& hrefs = result_->candidate_base_hrefs;
+    if (hrefs.size() > kMaxCandidateBaseHrefs) return;
+    if (std::find(hrefs.begin(), hrefs.end(), href) == hrefs.end()) {
+      hrefs.emplace_back(href);
+    }
+  }
 
   // ScopeOf, with everything after a <plaintext> start tag inert: ScopeOf
   // walks the ancestors, and the parser may have closed the <plaintext>.
@@ -1668,6 +1705,14 @@ class UnscannedTagSweep {
         budget_(kSweepBudgetFactor * html.size() + kSweepBudgetSlack) {}
 
   [[nodiscard]] bool Run(HtmlScanResult* result) {
+    // A <frameset> in the text the parse did not scan may drop the adopted
+    // <base> in browsers (net_instaweb::BaseOrderTracker). The sweep reads
+    // the whole input, so one in the scanned part counts too, which only
+    // adds pins.
+    if (result->has_base_href &&
+        absl::StrContainsIgnoreCase(html_, "<frameset")) {
+      result->base_order_unknown = true;
+    }
     std::unordered_set<std::string> pinned(
         result->integrity_pinned_urls.begin(),
         result->integrity_pinned_urls.end());
@@ -1690,8 +1735,8 @@ class UnscannedTagSweep {
       budget_ -= pos - start;
       if (is_base) {
         if (attrs.href.has_value() && !result->base_known()) {
-          AddDecoded(*attrs.href, &result->unscanned_base_hrefs, nullptr);
-          if (result->unscanned_base_hrefs.size() > kMaxUnscannedBaseHrefs) {
+          AddDecoded(*attrs.href, &result->candidate_base_hrefs, nullptr);
+          if (result->candidate_base_hrefs.size() > kMaxCandidateBaseHrefs) {
             return false;
           }
         }
@@ -1872,12 +1917,17 @@ std::vector<DocumentBase> PossibleDocumentBases(std::string_view page_url,
                                                 std::string_view page_host,
                                                 std::string_view page_scheme) {
   std::vector<DocumentBase> bases;
-  bases.reserve(1 + (scan.base_known() ? 0 : scan.unscanned_base_hrefs.size()));
+  bases.reserve(PossibleDocumentBaseCount(scan));
   bases.push_back(DocumentBaseOf(page_url, scan, page_host, page_scheme));
   if (scan.base_known()) return bases;
+  if (scan.has_base_href) {
+    // Browsers may drop the adopted <base>: the page URL is the base then.
+    bases.push_back(
+        DocumentBaseOf(page_url, HtmlScanResult{}, page_host, page_scheme));
+  }
   HtmlScanResult candidate;
   candidate.has_base_href = true;
-  for (const std::string& href : scan.unscanned_base_hrefs) {
+  for (const std::string& href : scan.candidate_base_hrefs) {
     candidate.base_href = href;
     bases.push_back(
         DocumentBaseOf(page_url, candidate, page_host, page_scheme));
@@ -1885,17 +1935,65 @@ std::vector<DocumentBase> PossibleDocumentBases(std::string_view page_url,
   return bases;
 }
 
+size_t PossibleDocumentBaseCount(const HtmlScanResult& scan) {
+  if (scan.base_known()) return 1;
+  return 1 + (scan.has_base_href ? 1 : 0) + scan.candidate_base_hrefs.size();
+}
+
 std::vector<std::string> ResolvedIntegrityPinnedUrls(
     std::string_view page_url, const HtmlScanResult& scan,
     std::string_view page_host, std::string_view page_scheme) {
   std::vector<std::string> resolved;
   if (scan.integrity_pinned_urls.empty()) return resolved;
-  for (const DocumentBase& base :
-       PossibleDocumentBases(page_url, scan, page_host, page_scheme)) {
-    for (const std::string& raw : scan.integrity_pinned_urls) {
-      if (raw.empty()) continue;
-      if (resolved.size() >= kMaxIntegrityPinsPerPage) return resolved;
-      resolved.push_back(ResolveAgainstBase(base, raw));
+  const std::vector<DocumentBase> bases =
+      PossibleDocumentBases(page_url, scan, page_host, page_scheme);
+  // Every base of one reference before the next: past the cap the trailing
+  // references go whole, and each earlier one stays pinned under every base.
+  std::vector<std::string> keys;
+  keys.reserve(bases.size());
+  for (const std::string& raw : scan.integrity_pinned_urls) {
+    if (raw.empty()) continue;
+    keys.clear();
+    for (const DocumentBase& base : bases) {
+      std::string key = ResolveAgainstBase(base, raw);
+      if (std::find(keys.begin(), keys.end(), key) == keys.end()) {
+        keys.push_back(std::move(key));
+      }
+    }
+    if (resolved.size() + keys.size() > kMaxIntegrityPinsPerPage) {
+      return resolved;
+    }
+    for (std::string& key : keys) resolved.push_back(std::move(key));
+  }
+  return resolved;
+}
+
+namespace {
+
+// `resolved` (ResolveAgainstBase under `base`) with a hostless result given
+// the base's scheme and host, which is where the caller fetches it from, so
+// that "/dir/a.css" under a hostless <base href="/dir/"> and
+// "http://example.com/dir/a.css" under the page URL compare equal.
+std::string FetchedUrl(const DocumentBase& base, std::string resolved) {
+  if (!resolved.starts_with("/") || resolved.starts_with("//") ||
+      base.host.empty()) {
+    return resolved;
+  }
+  return absl::StrCat(base.scheme.empty() ? "" : base.scheme, "://", base.host,
+                      resolved);
+}
+
+}  // namespace
+
+std::optional<std::string> ResolveUnderEveryBase(
+    const std::vector<DocumentBase>& bases, std::string_view href) {
+  if (bases.empty()) return std::nullopt;
+  std::string resolved = ResolveAgainstBase(bases.front(), href);
+  if (bases.size() == 1) return resolved;
+  const std::string fetched = FetchedUrl(bases.front(), resolved);
+  for (size_t i = 1; i < bases.size(); ++i) {
+    if (FetchedUrl(bases[i], ResolveAgainstBase(bases[i], href)) != fetched) {
+      return std::nullopt;
     }
   }
   return resolved;
@@ -2262,6 +2360,14 @@ HtmlScanResult HtmlScanner::Scan(std::string_view url, std::string_view html) {
   parser->ParseText(html);
   parser->FinishParse();
 
+  // More <base> tags whose order is not known than the scan keeps: the scan
+  // fails rather than pin under only some of them.
+  if (result.candidate_base_hrefs.size() > kMaxCandidateBaseHrefs) {
+    result.success = false;
+    result.error_message = "too many <base> tags whose order is not known";
+    return result;
+  }
+
   // Past the point where the parser passed the rest through as text no tag
   // was scanned: sweep the document's text for the SRI references and
   // <base> tags it may hold (see HtmlScanResult::passed_through).
@@ -2277,8 +2383,7 @@ HtmlScanResult HtmlScanner::Scan(std::string_view url, std::string_view html) {
   // Every pin is registered under each base it may resolve against
   // (PossibleDocumentBases); past the per-page cap the scan fails rather
   // than pin only part of the page.
-  if (result.integrity_pinned_urls.size() *
-          (1 + result.unscanned_base_hrefs.size()) >
+  if (result.integrity_pinned_urls.size() * PossibleDocumentBaseCount(result) >
       kMaxIntegrityPinsPerPage) {
     result.success = false;
     result.error_message = "too many integrity references on the page";

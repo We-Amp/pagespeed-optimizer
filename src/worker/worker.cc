@@ -3569,11 +3569,13 @@ void Worker::SetWriteFailureCooldown(const std::string& url,
 
 void Worker::RegisterIntegrityPinnedUrls(
     const HtmlScanResult& scan_result, const CacheNotification& notification) {
-  // When the scan passed through before any <base href>, the document base
-  // is not known: each reference is pinned under every base it may resolve
-  // against (the page URL first, then each <base> found past that point),
-  // up to kMaxIntegrityPinsPerPage keys. Pinning a URL that needs no pin
-  // only leaves it unoptimized.
+  // When the document base is not known (HtmlScanResult::base_known: the
+  // scan passed through before any <base href>, or a table, select or
+  // frameset leaves it open which <base> browsers use), each reference is
+  // pinned under every base it may resolve against (PossibleDocumentBases),
+  // all of one reference's keys before the next, up to
+  // kMaxIntegrityPinsPerPage keys. Pinning a URL that needs no pin only
+  // leaves it unoptimized.
   for (std::string& resolved : ResolvedIntegrityPinnedUrls(
            notification.url, scan_result, notification.hostname,
            notification.scheme)) {
@@ -4610,6 +4612,14 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
       DocumentBaseOf(notification.url, scan_result, notification.hostname,
                      notification.scheme);
   const std::string& inline_base_url = document_base.url;
+  // When the document base is not known (HtmlScanResult::base_known), a
+  // reference that resolves differently under the bases the page may use
+  // (ResolveUnderEveryBase) names a sheet the browser may not load: it is
+  // left out and counts as missing, so the stylesheets stay render-blocking
+  // and no critical CSS is learned from a sheet the page may not use.
+  const std::vector<DocumentBase> possible_bases =
+      PossibleDocumentBases(notification.url, scan_result,
+                            notification.hostname, notification.scheme);
   static constexpr size_t kMaxCombinedCssBytes =
       static_cast<size_t>(10 * 1024 * 1024);
 
@@ -4633,8 +4643,20 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
     };
 
     // Flatten @imports in inline CSS against the document's base URL: the page
-    // URL, or its <base href> when it has one.
-    if (!combined_css.empty()) {
+    // URL, or its <base href> when it has one. An @import that depends on a
+    // base that is not known is not flattened, and counts as missing.
+    bool inline_import_base_unknown = false;
+    if (possible_bases.size() > 1 && !combined_css.empty()) {
+      for (const css::CssImport& import : css::ExtractImports(combined_css)) {
+        if (!ResolveUnderEveryBase(possible_bases, import.url).has_value()) {
+          inline_import_base_unknown = true;
+          break;
+        }
+      }
+    }
+    if (inline_import_base_unknown) {
+      out.external_css_missing = true;
+    } else if (!combined_css.empty()) {
       auto flat =
           css::FlattenImports(combined_css, inline_base_url, import_lookup);
       // imports_resolved > 0 IS the all-or-nothing use-original
@@ -4682,9 +4704,15 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
     // Resolved against the document base, so under <base href="/sub/"> a
     // relative href is the sheet in /sub/, and under a cross-host <base> a
     // root-relative href is the base host's sheet, as the browser fetches it.
-    // A hostless result is the page's own path.
-    std::string resolved_href =
-        ResolveAgainstBase(document_base, stylesheet.href);
+    // A hostless result is the page's own path. Where the base is not known
+    // and the href depends on it, the sheet is missing (see possible_bases).
+    std::optional<std::string> resolved_under_every_base =
+        ResolveUnderEveryBase(possible_bases, stylesheet.href);
+    if (!resolved_under_every_base.has_value()) {
+      external_css_missing = true;
+      continue;
+    }
+    std::string resolved_href = std::move(*resolved_under_every_base);
     // Normalize for cache key consistency.
     std::string norm_href = NormalizeCacheUrl(resolved_href, url_norm_config_);
     count_lookup();
@@ -7238,17 +7266,21 @@ void Worker::HandleNotification(const CacheNotification& notification,
         // Resolved as the combined-stylesheet gather resolves them (against
         // the document base), so the hint names the sheet the
         // browser fetches.
-        const DocumentBase hints_base =
-            DocumentBaseOf(notification.url, scan_result, notification.hostname,
-                           notification.scheme);
+        // Where the document base is not known, a reference that depends
+        // on it gets no hint: the browser may fetch another resource.
+        const std::vector<DocumentBase> hint_bases =
+            PossibleDocumentBases(notification.url, scan_result,
+                                  notification.hostname, notification.scheme);
         for (const auto& stylesheet : scan_result.stylesheets) {
           if (stylesheet.href.empty()) continue;
           // A print sheet is never render-blocking for screen — hinting it
           // would only burn bandwidth priority.
           if (StylesheetMediaIsPrint(stylesheet.media)) continue;
+          const std::optional<std::string> hint_url =
+              ResolveUnderEveryBase(hint_bases, stylesheet.href);
+          if (!hint_url.has_value()) continue;
           if (!hints.empty()) hints += '\n';
-          hints += sanitize_hint_url(
-              ResolveAgainstBase(hints_base, stylesheet.href));
+          hints += sanitize_hint_url(*hint_url);
           ++hint_count;
         }
         // Add LCP image preload hint if detected.  An <img> inside <picture>
@@ -7258,8 +7290,9 @@ void Worker::HandleNotification(const CacheNotification& notification,
             !scan_result.lcp_candidate.in_picture) {
           // Validate URL scheme (same as InjectLcpPreload).
           std::string_view src = scan_result.lcp_candidate.src;
-          if (src.starts_with("https://") || src.starts_with("http://") ||
-              src.starts_with("//") || src.starts_with("/")) {
+          if ((src.starts_with("https://") || src.starts_with("http://") ||
+               src.starts_with("//") || src.starts_with("/")) &&
+              ResolveUnderEveryBase(hint_bases, src).has_value()) {
             if (!hints.empty()) hints += '\n';
             hints += "image:";
             hints += sanitize_hint_url(scan_result.lcp_candidate.src);
