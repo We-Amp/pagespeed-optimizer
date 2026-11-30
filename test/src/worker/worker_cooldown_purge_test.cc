@@ -19,6 +19,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <thread>
@@ -29,9 +30,12 @@
 #include "lib/base/message_handler.h"
 #include "lib/cache/cache.h"
 #include "lib/cache/freshness.h"
+#include "lib/cache/route_index.h"
 #include "lib/classify/alternate_id.h"
 #include "lib/classify/alternate_metadata.h"
 #include "lib/classify/capability_mask.h"
+#include "lib/classify/content_type.h"
+#include "lib/classify/url_normalizer.h"
 #include "src/proto/worker_ipc.h"
 #include "src/worker/browser_analysis_manager.h"
 #include "src/worker/critical_css_extractor.h"
@@ -628,6 +632,78 @@ TEST_F(WorkerTest, AutoHealStatsInitiallyZero) {
   EXPECT_EQ(worker.stats().cache_auto_heals.load(), 0u);
   EXPECT_EQ(worker.stats().cache_auto_heal_exhausted.load(), 0u);
 
+  worker.Shutdown();
+}
+
+// A front end stores a rewritten request under the client's URL plus the
+// rewritten target, and lists that key in the route index under the plain
+// key.  Purging the URL removes the plain key and every listed key with all
+// their alternates, also for a worker started after the keys were stored
+// (the index is in the cache, not in the worker's memory).  A listed key of
+// another URL is left alone.
+TEST_F(WorkerTest, InvalidateUrlPurgesTheKeysOfRewrittenRequests) {
+  const UrlNormalizationConfig norm;
+  const std::string plain = "/blog/post";
+  const std::string marked_a = NormalizeCacheUrl(
+      RewrittenRequestKeyUrl(plain, "/index.php", "q=a"), norm);
+  const std::string marked_b = NormalizeCacheUrl(
+      RewrittenRequestKeyUrl(plain, "/de/index.php", ""), norm);
+  const std::string other = NormalizeCacheUrl(
+      RewrittenRequestKeyUrl("/other", "/index.php", ""), norm);
+
+  {
+    WorkerConfig config;
+    config.socket_path = socket_path_;
+    config.cache_path = cache_path_;
+    config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+    NullMessageHandler handler;
+    Worker worker(config, &handler);
+    ASSERT_TRUE(worker.Initialize());
+    CacheOriginal(worker.cache(), plain, "plain");
+    CacheOriginal(worker.cache(), marked_a, "a");
+    CacheOriginal(worker.cache(), marked_b, "b");
+    CacheOriginal(worker.cache(), other, "other");
+    // A variant under a listed key goes with it.
+    CapabilityMask webp;
+    webp.set_image_format(CapabilityMask::ImageFormat::kWebP);
+    AlternateMetadata meta;
+    meta.full_mask = webp.Encode();
+    meta.content_type = ContentType::kImage;
+    auto vh = worker.cache()->WriteAlternate(
+        marked_a, "", "https",
+        MaskToAlternateId(static_cast<uint8_t>(webp.Encode() & 0xFF)), 1, meta);
+    ASSERT_TRUE(vh.has_value());
+    ASSERT_TRUE(vh->write_sync(std::as_bytes(std::span("v", 1))).has_value());
+    ASSERT_TRUE(vh->close_sync().has_value());
+    // The index lists both keys of the URL and, wrongly, one of another URL.
+    std::optional<std::string> index =
+        EncodeRouteIndex({marked_a, marked_b, other});
+    ASSERT_TRUE(index.has_value());
+    auto ih = worker.cache()->WriteSentinel(
+        plain, "", "https", SentinelId::kRouteIndex, index->size());
+    ASSERT_TRUE(ih.has_value());
+    ASSERT_TRUE(ih->write_sync(std::as_bytes(std::span(*index))).has_value());
+    ASSERT_TRUE(ih->close_sync().has_value());
+    worker.Shutdown();
+  }
+
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+  EXPECT_GE(worker.InvalidateUrl(plain, ""), 3);
+
+  auto exists = [&](const std::string& url) {
+    auto alts = worker.cache()->ListAlternates(url, "", "https");
+    return alts.has_value() && !alts->empty();
+  };
+  EXPECT_FALSE(exists(plain));
+  EXPECT_FALSE(exists(marked_a));
+  EXPECT_FALSE(exists(marked_b));
+  EXPECT_TRUE(exists(other));
   worker.Shutdown();
 }
 

@@ -47,6 +47,7 @@ extern "C" {
 #include "lib/cache/freshness.h"
 #include "lib/cache/headers_sidecar.h"
 #include "lib/cache/origin_cache_control.h"
+#include "lib/cache/route_index.h"
 #include "lib/cache/vary_emission.h"
 #include "lib/cache/vary_storability.h"
 #include "lib/classify/alternate_id.h"
@@ -71,6 +72,7 @@ extern "C" {
 #include "src/nginx/headers_sidecar_replay.h"
 #include "src/nginx/host_vouch.h"
 #include "src/nginx/mime_util.h"
+#include "src/nginx/request_path_gate.h"
 #include "src/nginx/revalidation_storability.h"
 #include "src/nginx/site_identity.h"
 #include "src/nginx/zerocopy_barrier.h"
@@ -1274,13 +1276,28 @@ typedef struct {
   ngx_buf_t* aliased_buf;
   ngx_table_elt_t* saved_client_if_none_match;      // Client's original INM
   ngx_table_elt_t* saved_client_if_modified_since;  // Client's original IMS
+  // The key URL of the target the client sent (RequestTargetKeyUrl), in the
+  // request pool; empty until the handler has checked the request.
+  ngx_str_t key_url;
+  // What the key was chosen from: nginx's r->uri, r->args and content
+  // handler at that point.  The header filter compares them with the ones
+  // the response was produced for.
+  ngx_str_t key_routed_uri;
+  ngx_str_t key_routed_args;
+  ngx_http_handler_pt key_content_handler;
+  // The key carries the rewritten target (RewrittenRequestKeyUrl): recording
+  // under it first lists it in the route index under the client's plain key.
+  unsigned key_marked : 1;
   size_t recorded_bytes;   // Accumulated bytes buffered for recording
   unsigned recording : 1;  // Whether we're recording this response
   unsigned done : 1;       // Whether recording is complete
   unsigned waiting_for_worker : 1;
   unsigned served_from_cache : 1;  // Whether response was served from cache
   unsigned uncacheable : 1;        // no-store, private, or unsupported Vary
-  unsigned no_transform : 1;       // Cache-Control: no-transform
+  // The request's target (request_path_gate.h) or host does not stand for
+  // exactly one cache key: no read, store or drop under any key.
+  unsigned path_skips_cache : 1;
+  unsigned no_transform : 1;  // Cache-Control: no-transform
   // Origin Vary names Accept: the origin does its own content negotiation.
   // Stamped onto the stored original as kFlagOriginVariesAccept and, like
   // no_transform, keeps the entry out of the optimizer entirely.
@@ -2621,19 +2638,45 @@ static ngx_int_t ngx_http_pagespeed_rslcap_handler(ngx_http_request_t* r) {
   return http_status == 0 ? NGX_DECLINED : http_status;
 }
 
-// Build the full request URL (path + query string) for cache key
-// construction.  Nginx splits the URI into r->uri (path) and r->args
-// (query string); both must be included so that distinct query
-// parameters produce distinct cache entries.
-// URL normalization (param stripping, extension-based stripping, sorting)
-// is applied so that semantically equivalent URLs share cache entries.
-static std::string ngx_http_pagespeed_cache_url(ngx_http_request_t* r) {
-  std::string url(reinterpret_cast<const char*>(r->uri.data), r->uri.len);
-  if (r->args.len > 0) {
-    url.push_back('?');
-    url.append(reinterpret_cast<const char*>(r->args.data), r->args.len);
+// The cache key URL of a request, which the handler stores in the request
+// context: the URL the client asked for (the decoded path and the query as
+// sent, RequestTargetKeyUrl), and for a request the server rewrote
+// internally also the target it was rewritten to (RewrittenRequestKeyUrl).
+// For a request that is not rewritten it is r->uri plus "?" r->args, as it
+// always was.  Both parts are included
+// so that distinct query parameters produce distinct cache entries.  URL
+// normalization (param stripping, extension-based stripping, sorting) is
+// applied so that semantically equivalent URLs share cache entries.  Empty
+// when the request has no key (no context, or the handler kept it out of
+// the cache); callers that can run then must not touch the cache.
+// A copy of `value` in the request pool.  False when the pool is exhausted.
+static bool ngx_http_pagespeed_pool_copy(ngx_http_request_t* r,
+                                         std::string_view value,
+                                         ngx_str_t* out) {
+  out->len = 0;
+  out->data = nullptr;
+  if (value.empty()) {
+    return true;
   }
-  return pagespeed::NormalizeCacheUrl(url, g_url_norm_config);
+  out->data = static_cast<u_char*>(ngx_pnalloc(r->pool, value.size()));
+  if (out->data == nullptr) {
+    return false;
+  }
+  ngx_memcpy(out->data, value.data(), value.size());
+  out->len = value.size();
+  return true;
+}
+
+static std::string ngx_http_pagespeed_cache_url(ngx_http_request_t* r) {
+  const auto* ctx = static_cast<const ngx_http_pagespeed_ctx_t*>(
+      ngx_http_get_module_ctx(r, ngx_http_pagespeed_module));
+  if (ctx == nullptr || ctx->key_url.len == 0) {
+    return {};
+  }
+  return pagespeed::NormalizeCacheUrl(
+      std::string_view(reinterpret_cast<const char*>(ctx->key_url.data),
+                       ctx->key_url.len),
+      g_url_norm_config);
 }
 
 // Normalize hostname for cache key operations.
@@ -2707,6 +2750,17 @@ class SiteScopedCache {
     }
     return cache_.WriteAlternate(url, hostname, scheme, id, content_length,
                                  metadata, site_);
+  }
+  Result<pagespeed::WriteResult> WriteSentinel(std::string_view url,
+                                               std::string_view hostname,
+                                               std::string_view scheme,
+                                               SentinelId sentinel,
+                                               uint64_t content_length) {
+    if (site_.empty()) {
+      return std::unexpected(cyclone::CacheError::InvalidKey);
+    }
+    return cache_.WriteSentinel(url, hostname, scheme, sentinel, content_length,
+                                site_);
   }
   void EvictAlternateFromRamCache(std::string_view url,
                                   std::string_view hostname,
@@ -3320,6 +3374,9 @@ static void ngx_http_pagespeed_classify_origin_headers(
     return;
   }
   std::string url_str = ngx_http_pagespeed_cache_url(r);
+  if (url_str.empty()) {
+    return;
+  }
   std::string hostname = ngx_http_pagespeed_cache_hostname(r);
   CapabilityMask default_mask;
   const AlternateId identity_id =
@@ -3385,6 +3442,9 @@ static void ngx_http_pagespeed_drop_on_vary_refusal(ngx_http_request_t* r) {
     return;
   }
   std::string url_str = ngx_http_pagespeed_cache_url(r);
+  if (url_str.empty()) {
+    return;
+  }
   std::string hostname = ngx_http_pagespeed_cache_hostname(r);
   std::string_view scheme = ngx_http_pagespeed_scheme(r, conf);
   CapabilityMask default_mask;
@@ -3507,6 +3567,47 @@ static void ngx_http_pagespeed_replay_sidecar(ngx_http_request_t* r,
 }
 
 // Record completed response body to cache and notify worker
+// Lists `marked_url` (a normalized key that carries the rewritten target) in
+// the route index under the plain key of the client's URL.  True when it is
+// listed (already, or now); false when the index has no room or cannot be
+// written, and then nothing may be stored under `marked_url`.
+static bool ngx_http_pagespeed_list_route(
+    ngx_http_request_t* r, PageSpeedCache& cache, std::string_view marked_url,
+    std::string_view hostname, std::string_view scheme, std::string_view site) {
+  const std::string plain_url = pagespeed::StripRewrittenKeyParam(marked_url);
+  SiteScopedCache site_cache(cache, site);
+  const AlternateId index_id =
+      static_cast<AlternateId>(SentinelId::kRouteIndex);
+  std::optional<std::string> current;
+  auto read = site_cache.ReadAlternate(plain_url, hostname, scheme, index_id);
+  if (read.has_value()) {
+    auto bytes = read->content();
+    current.emplace(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+  }
+  std::string updated;
+  switch (pagespeed::AddToRouteIndex(current, marked_url, &updated)) {
+    case pagespeed::RouteIndexAdd::kListed:
+      return true;
+    case pagespeed::RouteIndexAdd::kFull:
+      ngx_log_error(NGX_LOG_INFO, r->connection->log, 0,
+                    "pagespeed: %V is rewritten to more targets than its "
+                    "route index holds; not caching this target",
+                    &r->unparsed_uri);
+      return false;
+    case pagespeed::RouteIndexAdd::kAdded:
+      break;
+  }
+  auto wh = site_cache.WriteSentinel(plain_url, hostname, scheme,
+                                     SentinelId::kRouteIndex, updated.size());
+  if (!wh.has_value() ||
+      !wh->write_sync(std::as_bytes(std::span(updated))).has_value() ||
+      !wh->close_sync().has_value()) {
+    return false;
+  }
+  site_cache.EvictAlternateFromRamCache(plain_url, hostname, scheme, index_id);
+  return true;
+}
+
 static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
                                                ngx_http_pagespeed_ctx_t* ctx) {
   ngx_http_pagespeed_loc_conf_t* conf =
@@ -3555,12 +3656,24 @@ static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
 
   // Write original content with default mask (0x08 = Desktop/Identity/Original).
   std::string url_str = ngx_http_pagespeed_cache_url(r);
+  if (url_str.empty()) {
+    return;
+  }
   std::string_view url(url_str);
   std::string hostname = ngx_http_pagespeed_cache_hostname(r);
   const std::string_view site = ngx_http_pagespeed_site(r);
   CapabilityMask default_mask;
   AlternateId id =
       MaskToAlternateId(static_cast<uint8_t>(default_mask.Encode() & 0xFF));
+
+  // A key that carries the rewritten target is listed in the route index
+  // under the client's plain key first, so purging that URL reaches it; when
+  // the index has no room, nothing is stored.
+  if (ctx->key_marked &&
+      !ngx_http_pagespeed_list_route(
+          r, *cache, url, hostname, ngx_http_pagespeed_scheme(r, conf), site)) {
+    return;
+  }
 
   ContentType ct = ngx_http_pagespeed_detect_content_type(r);
   AlternateMetadata meta;
@@ -4277,6 +4390,19 @@ static ngx_int_t ngx_http_pagespeed_serve_stale_on_error(
 }
 
 // Header filter: adds X-PageSpeed: MISS on proxied (non-cached) responses
+// True when nginx still routes `r` as it did when the handler chose its
+// cache key: the same r->uri, r->args and content handler.
+static bool ngx_http_pagespeed_key_still_applies(
+    ngx_http_request_t* r, const ngx_http_pagespeed_ctx_t* ctx) {
+  auto same = [](const ngx_str_t& a, const ngx_str_t& b) {
+    return a.len == b.len &&
+           (a.len == 0 || ngx_memcmp(a.data, b.data, a.len) == 0);
+  };
+  return same(r->uri, ctx->key_routed_uri) &&
+         same(r->args, ctx->key_routed_args) &&
+         r->content_handler == ctx->key_content_handler;
+}
+
 static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
   // Guard: skip if headers were already sent (avoids "header already sent"
   // crash under high concurrency).
@@ -4290,6 +4416,18 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
 
   auto* ctx = static_cast<ngx_http_pagespeed_ctx_t*>(
       ngx_http_get_module_ctx(r, ngx_http_pagespeed_module));
+
+  // The response must be the one the key was chosen for.  A try_files match
+  // changes r->uri in place after the handler ran (try_files $uri.webp $uri
+  // serves another file for the same pass), and a handler can change; then
+  // the response belongs to another target than the key names, and nothing
+  // is stored, dropped or reported under it.
+  if (ctx != nullptr && ctx->key_url.len > 0 &&
+      !ngx_http_pagespeed_key_still_applies(r, ctx)) {
+    ctx->key_url.len = 0;
+    ctx->uncacheable = 1;
+    ctx->path_skips_cache = 1;
+  }
 
   // Response-header sidecar (issue #208): snapshot the ORIGIN's header lines
   // before this filter adds any of its own below.  Covers the MISS and the
@@ -4413,8 +4551,8 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
       if (!ev_cache) {
         ev_cache = GetCache(cache_path_ev, r->connection->log);
       }
-      if (ev_cache) {
-        std::string ev_url_str = ngx_http_pagespeed_cache_url(r);
+      std::string ev_url_str = ngx_http_pagespeed_cache_url(r);
+      if (ev_cache && !ev_url_str.empty()) {
         (void)SiteScopedCache(*ev_cache, ngx_http_pagespeed_site(r))
             .Remove(ev_url_str, ngx_http_pagespeed_cache_hostname(r),
                     ngx_http_pagespeed_scheme(r, conf));
@@ -4528,8 +4666,11 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
     std::vector<pagespeed::HeaderField> views_304;
     pagespeed::RestampSidecarPlan sidecar_plan;
 
-    if (cache) {
-      std::string url_str = ngx_http_pagespeed_cache_url(r);
+    // No key (the request changed target while it was served): nothing is
+    // restamped or dropped.
+    const std::string url_str =
+        cache ? ngx_http_pagespeed_cache_url(r) : std::string();
+    if (cache && !url_str.empty()) {
       std::string_view url(url_str);
       std::string hostname = ngx_http_pagespeed_cache_hostname(r);
       std::string_view scheme = ngx_http_pagespeed_scheme(r, conf);
@@ -5071,7 +5212,11 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
         pagespeed::ClassifyVaryForStore(origin_vary);
     if (!vary_verdict.storable) {
       ctx->uncacheable = 1;
-      ngx_http_pagespeed_drop_on_vary_refusal(r);
+      // A request kept out of the cache by the handler's path and host check
+      // has no key of its own to drop entries under.
+      if (!ctx->path_skips_cache) {
+        ngx_http_pagespeed_drop_on_vary_refusal(r);
+      }
     }
     if (vary_verdict.varies_accept) {
       ctx->origin_varies_accept = 1;
@@ -5864,9 +6009,38 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
     }
   }
 
-  // Check URL disallow patterns
+  // The URL the client asked for, from the request target as received
+  // (request_path_gate.h).  nginx keeps r->unparsed_uri across rewrites and
+  // internal redirects (it is $request_uri), so a request the server
+  // rewrites (try_files, rewrite, error_page, a named location) derives the
+  // same key on every pass of this handler; the request context does not
+  // survive an internal redirect, so it is derived again on each pass.
+  const auto* core_srv = static_cast<const ngx_http_core_srv_conf_t*>(
+      ngx_http_get_module_srv_conf(r, ngx_http_core_module));
+  const std::optional<std::string> key_url = pagespeed::RequestTargetKeyUrl(
+      std::string_view(reinterpret_cast<const char*>(r->unparsed_uri.data),
+                       r->unparsed_uri.len),
+      core_srv->merge_slashes != 0);
+  // The path the client asked for, which is what the URL disallow patterns
+  // and the key name (r->uri may be a rewritten one).
+  std::string_view client_path;
+  if (key_url.has_value()) {
+    client_path = std::string_view(*key_url).substr(0, key_url->find('?'));
+  }
+
+  // Check URL disallow patterns, against the path the request is routed on
+  // and the one the client asked for.
   if (ngx_http_pagespeed_url_disallowed(conf, &r->uri)) {
     return NGX_DECLINED;
+  }
+  if (!client_path.empty()) {
+    ngx_str_t client_path_str;
+    client_path_str.data =
+        reinterpret_cast<u_char*>(const_cast<char*>(client_path.data()));
+    client_path_str.len = client_path.size();
+    if (ngx_http_pagespeed_url_disallowed(conf, &client_path_str)) {
+      return NGX_DECLINED;
+    }
   }
 
   // Get or create request context.  Done up front so that the header filter
@@ -5936,6 +6110,129 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
 
   // Detect client force-refresh (Ctrl+F5).
   ctx->force_refresh = ngx_http_pagespeed_is_force_refresh(r) ? 1 : 0;
+
+  // A request without a key of its own is passed to the origin uncached,
+  // like a no-store response: checked before the key is first used, so
+  // nothing is looked up, and uncacheable keeps the filters from recording,
+  // dropping or notifying.  That is a request whose target has no key
+  // (request_path_gate.h); one that is not rewritten whose key path is not
+  // nginx's r->uri byte for byte; one that reaches this handler again after
+  // an upstream answered it (an X-Accel-Redirect, or an error_page after an
+  // intercepted upstream error), where what is served follows the
+  // application's decision for that request; one served through an
+  // error_page, whose answer depends on why the request failed (access
+  // rules, limits, an upstream's state) rather than on its URL; and one whose
+  // Host header names another host than the request line.
+  //
+  // A request the server rewrote (an internal redirect, a rewrite, or a
+  // changed $args) is keyed by the client's URL together with the target it
+  // was rewritten to (RewrittenRequestKeyUrl): a rewrite may depend on a
+  // request header, a cookie, the client address or a file on disk, and
+  // clients rewritten to different targets must not share an entry.  The
+  // worker is notified with that same key URL, so everything it reads and
+  // writes for the request stays under it.
+  {
+    // The key's host comes from the Host header, while an absolute-form
+    // request line names the host nginx chose the server block, $host and
+    // the proxied request by.  When the two differ, the response belongs to
+    // another host than the key would say.
+    bool host_differs = false;
+    if (r->headers_in.host != nullptr && r->headers_in.server.len > 0) {
+      const std::string header_host = pagespeed::AuthorityHost(std::string_view(
+          reinterpret_cast<const char*>(r->headers_in.host->value.data),
+          r->headers_in.host->value.len));
+      host_differs =
+          header_host != std::string_view(reinterpret_cast<const char*>(
+                                              r->headers_in.server.data),
+                                          r->headers_in.server.len);
+    }
+    const std::string_view routed_path(
+        reinterpret_cast<const char*>(r->uri.data), r->uri.len);
+    const std::string_view routed_args(
+        reinterpret_cast<const char*>(r->args.data), r->args.len);
+    std::string_view client_args;
+    if (key_url.has_value()) {
+      const size_t question = key_url->find('?');
+      if (question != std::string::npos) {
+        client_args = std::string_view(*key_url).substr(question + 1);
+      }
+    }
+    const bool rewritten =
+        r->internal || !r->valid_unparsed_uri || routed_args != client_args;
+    std::string request_key;
+    bool marked = false;
+    if (!key_url.has_value()) {
+      // No key: skipped below.
+    } else if (!rewritten) {
+      // Not rewritten: the client's URL, which is nginx's r->uri and r->args
+      // byte for byte (anything else is skipped).
+      if (client_path == routed_path) {
+        request_key = *key_url;
+      }
+    } else if (r->content_handler == nullptr) {
+      // Rewritten to a location without a content handler of its own: a
+      // static file (or directory index) the server serves for the target,
+      // whoever asked.  Keyed under the target as nginx routes it, as a
+      // direct request for that file is.  A target that does not read back
+      // as one key (a '?', '#' or '%' in the path, a '#' in the query, a
+      // control byte) is skipped.
+      bool clean = !routed_path.empty() && routed_path.front() == '/';
+      for (char c : routed_path) {
+        const auto byte = static_cast<unsigned char>(c);
+        if (c == '?' || c == '#' || c == '%' || byte < 0x20 || byte == 0x7F) {
+          clean = false;
+        }
+      }
+      for (char c : routed_args) {
+        const auto byte = static_cast<unsigned char>(c);
+        if (c == '#' || byte <= 0x20 || byte == 0x7F) clean = false;
+      }
+      if (clean) {
+        request_key = std::string(routed_path);
+        if (!routed_args.empty()) {
+          request_key.push_back('?');
+          request_key.append(routed_args);
+        }
+      }
+    } else {
+      // Rewritten to a location whose handler (an application, a proxy)
+      // answers it: the answer may depend on the URL the client asked for
+      // and on whatever chose the target (a request header, a cookie, the
+      // client address, a file on disk), so it is keyed by both.  The plain
+      // key of the client's URL lists this key (the route index) before
+      // anything is stored under it, so a purge of that URL reaches it.
+      request_key =
+          pagespeed::RewrittenRequestKeyUrl(*key_url, routed_path, routed_args);
+      marked = true;
+      // A key whose marker NormalizeCacheUrl would drop (an operator
+      // query-strip rule for the extension) would fall back to the client's
+      // key alone, so it gets no key.
+      if (pagespeed::NormalizeCacheUrl(request_key, g_url_norm_config)
+              .find(pagespeed::kRewrittenKeyParam) == std::string::npos) {
+        request_key.clear();
+      }
+    }
+    if (request_key.empty() || host_differs || r->upstream != nullptr ||
+        r->error_page) {
+      ctx->uncacheable = 1;
+      ctx->path_skips_cache = 1;
+      return NGX_DECLINED;
+    }
+    // The key and what it was chosen from.  Everything this request does
+    // with the cache is under this key; the header filter checks that what
+    // it was chosen from has not changed while the request was served (a
+    // try_files match changes r->uri in place, without a new pass here).
+    if (!ngx_http_pagespeed_pool_copy(r, request_key, &ctx->key_url) ||
+        !ngx_http_pagespeed_pool_copy(r, routed_path, &ctx->key_routed_uri) ||
+        !ngx_http_pagespeed_pool_copy(r, routed_args, &ctx->key_routed_args)) {
+      ctx->key_url.len = 0;
+      ctx->uncacheable = 1;
+      ctx->path_skips_cache = 1;
+      return NGX_DECLINED;
+    }
+    ctx->key_content_handler = r->content_handler;
+    ctx->key_marked = marked ? 1 : 0;
+  }
 
   // --- Cache lookup via Cyclone native alternates ---
 

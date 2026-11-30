@@ -43,6 +43,7 @@
 #include "lib/base/url_util.h"
 #include "lib/cache/html_withheld_marker.h"
 #include "lib/cache/markdown_coding.h"
+#include "lib/cache/route_index.h"
 #include "lib/classify/alternate_id.h"
 #include "lib/classify/alternate_metadata.h"
 #include "lib/classify/capability_mask.h"
@@ -5138,9 +5139,12 @@ bool DeclaresHtml(std::string_view content_type) {
 // The page's own URL, which the extractor resolves relative links against.
 // It is never fetched.
 std::string ModulePageUrl(const CacheNotification& n) {
-  if (!n.url.starts_with('/')) return n.url;
+  // The URL the client asked for: the rewritten-target parameter is part of
+  // the cache key only.
+  std::string url = StripRewrittenKeyParam(n.url);
+  if (!url.starts_with('/')) return url;
   return absl::StrCat(n.scheme.empty() ? "http" : n.scheme, "://", n.hostname,
-                      n.url);
+                      url);
 }
 
 std::span<const uint8_t> AsBytes(const std::array<std::byte, 32>& h) {
@@ -6749,7 +6753,10 @@ void Worker::HandleNotification(const CacheNotification& notification,
 
       // Scan HTML to collect elements, stylesheet links, inline CSS.
       HtmlScanner scanner;
-      HtmlScanResult scan_result = scanner.Scan(notification.url, html_content);
+      // The page's URL is the one the client asked for (the rewritten-target
+      // parameter is part of the cache key only).
+      HtmlScanResult scan_result =
+          scanner.Scan(StripRewrittenKeyParam(notification.url), html_content);
 
       if (!scan_result.success) {
         LogWarning("HTML scanning failed for %s: %s", notification.url.c_str(),
@@ -7315,9 +7322,9 @@ void Worker::HandleNotification(const CacheNotification& notification,
         // browser fetches.
         // Where the document base is not known, a reference that depends
         // on it gets no hint: the browser may fetch another resource.
-        const std::vector<DocumentBase> hint_bases =
-            PossibleDocumentBases(notification.url, scan_result,
-                                  notification.hostname, notification.scheme);
+        const std::vector<DocumentBase> hint_bases = PossibleDocumentBases(
+            StripRewrittenKeyParam(notification.url), scan_result,
+            notification.hostname, notification.scheme);
         for (const auto& stylesheet : scan_result.stylesheets) {
           if (stylesheet.href.empty() || stylesheet.href_unknown) continue;
           // A print sheet is never render-blocking for screen — hinting it
@@ -7474,7 +7481,8 @@ void Worker::HandleNotification(const CacheNotification& notification,
       writer_filter.set_writer(&string_writer);
       transform_parser.AddFilter(&writer_filter);
 
-      if (!transform_parser.StartParse(notification.url)) {
+      if (!transform_parser.StartParse(
+              StripRewrittenKeyParam(notification.url))) {
         stats_.critical_css_aborted.fetch_add(1, std::memory_order_relaxed);
         LogWarning("HTML transform parse failed for %s",
                    notification.url.c_str());
@@ -9663,8 +9671,10 @@ void Worker::HandleWarmupRequest(const CacheNotification& notification,
   // Reconstruct full URL from hostname + normalized path so GetHotUrls
   // can filter by hostname (it parses scheme://host from the URL).
   if (cfg->enable_speculation_rules && !notification.hostname.empty()) {
+    // The URL the client asked for: the rewritten-target parameter of a
+    // front end's key never reaches a browser.
     RecordHotUrl(notification.scheme + "://" + notification.hostname +
-                 notification.url);
+                 StripRewrittenKeyParam(notification.url));
   }
 
   if (!cache_) {
@@ -10573,6 +10583,30 @@ int Worker::InvalidateUrl(const std::string& url, const std::string& hostname,
   std::string norm_url = NormalizeCacheUrl(url, url_norm_config_);
   std::string norm_host = NormalizeCacheHostname(hostname, url_norm_config_);
 
+  // The keys a front end stored this URL's rewritten requests under, listed
+  // in the route index under the plain key (lib/cache/route_index.h).  Read
+  // before the plain key goes, which takes the index with it.
+  std::vector<std::string> routed_keys;
+  {
+    auto index = cache_->ReadAlternate(
+        norm_url, norm_host, scheme,
+        static_cast<AlternateId>(SentinelId::kRouteIndex), site);
+    if (index.has_value()) {
+      auto bytes = index->content();
+      std::optional<std::vector<std::string>> keys =
+          DecodeRouteIndex(std::string_view(
+              reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+      if (keys.has_value()) {
+        for (std::string& key : *keys) {
+          // Only keys of this URL: the client part of each must be it.
+          if (key != norm_url && StripRewrittenKeyParam(key) == norm_url) {
+            routed_keys.push_back(std::move(key));
+          }
+        }
+      }
+    }
+  }
+
   // Bump the purge generation and Remove atomically so in-flight workers
   // can neither re-add stale dedup entries nor re-insert purged content
   // after this purge completes (issue #652).
@@ -10581,6 +10615,11 @@ int Worker::InvalidateUrl(const std::string& url, const std::string& hostname,
   // Clear dedup entries, retry tracking and cooldowns so the next
   // notification triggers re-processing.
   ClearUrlProcessingState(norm_url, norm_host, scheme, site);
+
+  for (const std::string& key : routed_keys) {
+    deleted += PurgeUrlAndBumpGeneration(key, norm_host, scheme, site);
+    ClearUrlProcessingState(key, norm_host, scheme, site);
+  }
 
   LogInfo("Purged variants for %s (%s)", norm_url.c_str(),
           (deleted != 0) ? "found" : "not found");

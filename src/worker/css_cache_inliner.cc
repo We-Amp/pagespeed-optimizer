@@ -157,7 +157,7 @@ std::string RemoveInlinedStylesheetLinks(
   writer_filter.set_writer(&writer);
   parse.AddFilter(&remover);
   parse.AddFilter(&writer_filter);
-  if (!parse.StartParse(page_url)) {
+  if (!parse.StartParse(StripRewrittenKeyParam(page_url))) {
     return std::string(html);
   }
   parse.ParseText(html);

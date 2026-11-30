@@ -773,6 +773,7 @@ cc_library(
         "//lib/cache:html_withheld_marker",
         "//lib/cache:markdown_coding",
         "//lib/cache:pagespeed_cache",
+        "//lib/cache:route_index",
         "//lib/classify:alternate_id",
         "//lib/classify:alternate_metadata",
         "//lib/classify:capability_mask",

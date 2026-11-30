@@ -2367,7 +2367,7 @@ TEST_F(WorkerTest, CombinedCssReadsSheetsUnderTheFrontEndKey) {
       gather("<link rel=\"stylesheet\" href=\"//x/y.css\">").css.find(".px"));
 
   // The still-encoded form of an href is not read: behind nginx the entry
-  // "/c%20d.css" is a request for "/c%2520d.css". Nor is it in an @import.
+  // "/c%20d.css" is not the resource's key. Nor is it in an @import.
   CacheOriginal(worker.cache(), "https://example.com/c%20d.css",
                 ".enc{color:gray}", hostname);
   BrowserAnalysisManager::CombinedCss encoded =

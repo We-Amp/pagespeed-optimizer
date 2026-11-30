@@ -280,6 +280,11 @@ gtest_test(
 )
 
 gtest_test(
+    name = "route_index_test",
+    deps = ["//lib/cache:route_index"],
+)
+
+gtest_test(
     name = "html_withheld_marker_test",
     deps = [
         "//lib/cache:html_withheld_marker",

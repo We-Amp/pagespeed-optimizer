@@ -108,6 +108,15 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# Which request paths stay out of the cache because their decoded form does
+# not stand for exactly one key - pure C++, testable without nginx headers.
+cc_library(
+    name = "request_path_gate",
+    srcs = ["request_path_gate.cc"],
+    hdrs = ["request_path_gate.h"],
+    visibility = ["//visibility:public"],
+)
+
 # The cache keyspace (site) of a server block, from its server names and
 # listening addresses - pure C++, testable without nginx headers.  Cyclone is
 # here only for its bundled SHA-256.
@@ -241,6 +250,7 @@ cc_library(
         ":headers_sidecar_replay",
         ":host_vouch",
         ":mime_util",
+        ":request_path_gate",
         ":revalidation_storability",
         ":site_identity",
         ":zerocopy_barrier",
@@ -248,6 +258,7 @@ cc_library(
         "//lib/cache:freshness",
         "//lib/cache:origin_cache_control",
         "//lib/cache:pagespeed_cache",
+        "//lib/cache:route_index",
         "//lib/cache:vary_emission",
         "//lib/cache:vary_storability",
         "//lib/classify:alternate_id",

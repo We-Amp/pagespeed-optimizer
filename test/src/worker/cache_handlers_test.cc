@@ -26,6 +26,7 @@
 #include "lib/classify/alternate_metadata.h"
 #include "lib/classify/capability_mask.h"
 #include "lib/classify/content_type.h"
+#include "lib/classify/url_normalizer.h"
 #include "nlohmann/json.hpp"
 #include "src/worker/known_sites.h"
 #include "test/test_util/tcp_client.h"
@@ -394,6 +395,34 @@ TEST_F(CacheHandlersTest, ListUrlsEndpoint) {
   // The reported key is the string the cache composes, namespace included.
   EXPECT_EQ(j["urls"][0]["cache_key"],
             "ks4:https://example.comhttp://example.com/b");
+}
+
+// A key a front end stores a rewritten request under is listed as it is (a
+// purge names it), with the client's URL and the rewritten target beside it.
+TEST_F(CacheHandlersTest, ListUrlsShowsTheClientUrlOfARewrittenKey) {
+  const std::string key = NormalizeCacheUrl(
+      RewrittenRequestKeyUrl("/blog/post?p=2", "/index.php", "p=2"),
+      UrlNormalizationConfig{});
+  url_registry_->Record(key, "example.com", "https");
+  url_registry_->Record("/plain", "example.com", "https");
+
+  std::string resp = SendRequest(
+      "GET /v1/cache/urls?offset=0&limit=10 HTTP/1.1\r\n"
+      "Host: localhost\r\n\r\n");
+  json j = ParseJsonBody(resp);
+  ASSERT_EQ(j["urls"].size(), 2u);
+  bool saw_marked = false;
+  for (const auto& u : j["urls"]) {
+    if (u["url"] == key) {
+      saw_marked = true;
+      EXPECT_EQ(u["client_url"], "/blog/post?p=2");
+      EXPECT_EQ(u["rewritten_target"], "/index.php?p=2");
+    } else {
+      EXPECT_EQ(u["client_url"], "/plain");
+      EXPECT_FALSE(u.contains("rewritten_target"));
+    }
+  }
+  EXPECT_TRUE(saw_marked);
 }
 
 TEST_F(CacheHandlersTest, ListUrlsAlternateCount) {

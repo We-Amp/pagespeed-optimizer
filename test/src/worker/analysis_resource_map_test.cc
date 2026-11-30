@@ -583,6 +583,18 @@ TEST(InjectBaseHrefIfAbsent, InjectsAbsoluteBaseAtHeadStart) {
   EXPECT_EQ(std::string::npos, out.find(expected, pos + 1));
 }
 
+// A page stored under a rewritten-target key gets the URL the client asked
+// for as its base, never the key.
+TEST(InjectBaseHrefIfAbsent, RewrittenKeyBaseIsTheClientUrl) {
+  std::string html = "<html><head><script src=\"a.js\"></script></head></html>";
+  const std::string key =
+      RewrittenRequestKeyUrl("/blog/post?p=2", "/index.php", "p=2");
+  std::string out = InjectBaseHrefIfAbsent(html, key, "example.com", "https");
+  EXPECT_NE(std::string::npos,
+            out.find("<base href=\"https://example.com/blog/post?p=2\">"));
+  EXPECT_EQ(std::string::npos, out.find("ps-rewritten"));
+}
+
 TEST(InjectBaseHrefIfAbsent, AuthorBasePresentLeftUntouched) {
   std::string html =
       "<html><head><base href=\"/other/\">"

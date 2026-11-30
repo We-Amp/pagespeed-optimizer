@@ -24,6 +24,7 @@
 #include <thread>
 #endif
 #include "lib/classify/alternate_metadata.h"
+#include "lib/classify/url_normalizer.h"
 #include "lib/net/upstream_pin.h"
 
 namespace pagespeed {
@@ -110,6 +111,17 @@ TEST_F(SubresourceGateTest, KeyWithControlBytesIsRequestedEncoded) {
   EXPECT_EQ(gate_.Check(Read("//a\r\nb/x.css"), true),
             SubresourceVerdict::kUnknown);
   EXPECT_EQ(server_.asked.size(), 1u);
+}
+
+// A page a front end stored under a rewritten-target key (the client's URL
+// plus the target) is asked about under the URL the client asked for.
+TEST_F(SubresourceGateTest, RewrittenKeyIsRequestedAsTheClientUrl) {
+  server_.status["https://example.com/blog/post?p=2"] = 200;
+  const std::string key =
+      RewrittenRequestKeyUrl("/blog/post?p=2", "/index.php", "p=2");
+  EXPECT_EQ(gate_.Check(Read(key), true), SubresourceVerdict::kAdmitted);
+  ASSERT_EQ(server_.asked.size(), 1u);
+  EXPECT_EQ(server_.asked[0], "https://example.com/blog/post?p=2");
 }
 
 TEST_F(SubresourceGateTest, RefusedToAnonymousClientIsRefused) {

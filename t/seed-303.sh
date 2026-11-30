@@ -46,7 +46,8 @@ rm -f "${VOL}"* "${VOL%.vol}"-*.vol
   --content_type css \
   --mask 0x08
 
-# "/d/b.css", as r->uri holds a request of /d/a%2F..%2Fb.css.
+# "/d/b.css": r->uri for a request of /d/a%2F..%2Fb.css, which is not
+# served from the cache (t/303 TEST 3); /d/b.css reads it (TEST 6).
 "$SEED" "${SITE[@]}" \
   --cache "$VOL" \
   --url "/d/b.css" \
@@ -56,7 +57,8 @@ rm -f "${VOL}"* "${VOL%.vol}"-*.vol
   --content_type css \
   --mask 0x08
 
-# "/x/y.css", as r->uri holds a request of /%2Fx/y.css (merge_slashes on).
+# "/x/y.css": r->uri for a request of /%2Fx/y.css (merge_slashes on), which
+# is not served from the cache.
 "$SEED" "${SITE[@]}" \
   --cache "$VOL" \
   --url "/x/y.css" \
@@ -66,7 +68,8 @@ rm -f "${VOL}"* "${VOL%.vol}"-*.vol
   --content_type css \
   --mask 0x08
 
-# "//x/y.css", as r->uri holds a request of /%2Fx/y.css (merge_slashes off).
+# "//x/y.css": r->uri for a request of /%2Fx/y.css (merge_slashes off),
+# which is not served from the cache.
 "$SEED" "${SITE[@]}" \
   --cache "$VOL" \
   --url "//x/y.css" \

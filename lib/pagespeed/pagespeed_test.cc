@@ -3398,8 +3398,9 @@ TEST_F(PageSpeedCacheApiTest, HtmlProcessReadsSheetsUnderTheFrontEndKey) {
   EXPECT_EQ(ps_html_result_needs_revalidation(merged_only), 1);
   ps_html_result_free(merged_only);
 
-  // The still-encoded form of an href is not read: "/c%20d.css" is the key of
-  // a request for "/c%2520d.css". Only "/c d.css" is.
+  // The still-encoded form of an href is not read: "/c%20d.css" is not the
+  // key of this resource (nginx keeps the one request that would key it,
+  // "/c%2520d.css", out of its cache). Only "/c d.css" is.
   write("/c%20d.css");
   ps_html_result_t* encoded =
       process("<link rel=\"stylesheet\" href=\"/c%20d.css\">");
