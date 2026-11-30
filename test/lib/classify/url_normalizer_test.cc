@@ -787,8 +787,9 @@ TEST(FrontEndKeyUrlTest, FormsListEveryKeyMostLikelyFirst) {
 }
 
 // A read uses one key: the decoded path with "//" kept. Not the path as
-// written ("/a%20b.css" as a key is a request for "/a%2520b.css" behind
-// nginx), and not the merged path (another resource's key behind ASP.NET
+// written ("/a%20b.css" is not the resource's key; behind nginx the only
+// request that would key it, "/a%2520b.css", is kept out of the cache), and
+// not the merged path (another resource's key behind ASP.NET
 // Core). Nothing where the decoded key may be another resource's.
 TEST(FrontEndKeyUrlTest, ReadKeyIsTheDecodedPathOnly) {
   EXPECT_EQ("/a b.css", FrontEndReadKeyUrl("/a%20b.css"));
@@ -884,4 +885,41 @@ TEST(FrontEndKeyUrlTest, RequestTargetEncodesWhatAUrlCannotHold) {
 }
 
 }  // namespace
+// The rewritten-target key parameter (kRewrittenKeyParam): part of the key
+// only, so stripping it gives back the client's URL, also after the key went
+// through NormalizeCacheUrl, and no URL built from a key carries it.
+TEST(RewrittenKeyParamTest, StripRoundTripsThroughNormalization) {
+  const UrlNormalizationConfig config;
+  for (const char* client : {"/l/x.css", "/l/x.css?b=2&a=1", "/", "/p?q"}) {
+    SCOPED_TRACE(client);
+    const std::string key =
+        RewrittenRequestKeyUrl(client, "/index.php", "q=1&r=%2F");
+    EXPECT_EQ(client, StripRewrittenKeyParam(key));
+    EXPECT_EQ(NormalizeCacheUrl(client, config),
+              StripRewrittenKeyParam(NormalizeCacheUrl(key, config)));
+    EXPECT_EQ("/index.php?q=1&r=%2F",
+              RewrittenKeyTarget(NormalizeCacheUrl(key, config)));
+  }
+  EXPECT_EQ("/plain?a=1", StripRewrittenKeyParam("/plain?a=1"));
+  EXPECT_EQ(std::nullopt, RewrittenKeyTarget("/plain?a=1"));
+}
+
+TEST(RewrittenKeyParamTest, QueryStripRuleDropsTheParameter) {
+  UrlNormalizationConfig config;
+  config.strip_query_extensions.insert(".css");
+  const std::string key = RewrittenRequestKeyUrl("/l/x.css", "/de/x.css", "");
+  EXPECT_EQ("/l/x.css", NormalizeCacheUrl(key, config));
+  EXPECT_EQ("/l/x.css", StripRewrittenKeyParam(NormalizeCacheUrl(key, config)));
+}
+
+TEST(RewrittenKeyParamTest, RequestTargetNeverCarriesTheParameter) {
+  const UrlNormalizationConfig config;
+  const std::string key = NormalizeCacheUrl(
+      RewrittenRequestKeyUrl("/l/x.css?v=1", "/de/x.css", ""), config);
+  EXPECT_EQ("/l/x.css?v=1", RequestTargetOfKeyUrl(key));
+  EXPECT_EQ("/l/a%20b.css", RequestTargetOfKeyUrl(RewrittenRequestKeyUrl(
+                                "/l/a b.css", "/index.php", "")));
+  EXPECT_EQ(std::string::npos, RequestTargetOfKeyUrl(key).find("ps-rewritten"));
+}
+
 }  // namespace pagespeed

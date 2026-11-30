@@ -564,7 +564,102 @@ std::vector<std::string> FrontEndKeyUrlForms(std::string_view url) {
   return forms;
 }
 
-std::string RequestTargetOfKeyUrl(std::string_view key_url) {
+namespace {
+
+bool IsUnreservedOrSlash(char c) { return IsUnreserved(c) || c == '/'; }
+
+void AppendKeyParamEscaped(std::string_view bytes, std::string* out) {
+  for (char c : bytes) {
+    if (IsUnreservedOrSlash(c)) {
+      out->push_back(c);
+    } else {
+      AppendPercentEncoded(static_cast<unsigned char>(c), out);
+    }
+  }
+}
+
+// The value of `key_url`'s kRewrittenKeyParam parameter, and the key without
+// that parameter.  A parameter is the text between '&' separators of the
+// query (the part after the first '?'), named by what precedes its '='.
+struct SplitRewrittenKey {
+  std::string client;
+  std::optional<std::string_view> target;
+};
+
+SplitRewrittenKey SplitRewrittenKeyParam(std::string_view key_url) {
+  SplitRewrittenKey out;
+  const size_t q = key_url.find('?');
+  if (q == std::string_view::npos ||
+      key_url.find(kRewrittenKeyParam, q) == std::string_view::npos) {
+    out.client = std::string(key_url);
+    return out;
+  }
+  out.client = std::string(key_url.substr(0, q));
+  std::string_view query = key_url.substr(q + 1);
+  bool first = true;
+  while (true) {
+    const size_t amp = query.find('&');
+    const std::string_view param = query.substr(0, amp);
+    const std::string_view name = param.substr(0, param.find('='));
+    if (name == kRewrittenKeyParam && param.size() > name.size()) {
+      out.target = param.substr(name.size() + 1);
+    } else if (name == kRewrittenKeyParam) {
+      out.target = std::string_view();
+    } else {
+      out.client.push_back(first ? '?' : '&');
+      out.client.append(param);
+      first = false;
+    }
+    if (amp == std::string_view::npos) break;
+    query = query.substr(amp + 1);
+  }
+  return out;
+}
+
+}  // namespace
+
+std::string RewrittenRequestKeyUrl(std::string_view client_key,
+                                   std::string_view rewritten_path,
+                                   std::string_view rewritten_args) {
+  std::string key(client_key);
+  key.push_back(client_key.find('?') == std::string_view::npos ? '?' : '&');
+  key.append(kRewrittenKeyParam);
+  key.push_back('=');
+  AppendKeyParamEscaped(rewritten_path, &key);
+  if (!rewritten_args.empty()) {
+    AppendKeyParamEscaped("?", &key);
+    AppendKeyParamEscaped(rewritten_args, &key);
+  }
+  return key;
+}
+
+std::string StripRewrittenKeyParam(std::string_view key_url) {
+  return SplitRewrittenKeyParam(key_url).client;
+}
+
+std::optional<std::string> RewrittenKeyTarget(std::string_view key_url) {
+  const SplitRewrittenKey split = SplitRewrittenKeyParam(key_url);
+  if (!split.target.has_value()) return std::nullopt;
+  std::string decoded;
+  const std::string_view v = *split.target;
+  for (size_t i = 0; i < v.size(); ++i) {
+    if (v[i] == '%' && i + 2 < v.size() && HexValue(v[i + 1]) >= 0 &&
+        HexValue(v[i + 2]) >= 0) {
+      decoded.push_back(
+          static_cast<char>((HexValue(v[i + 1]) << 4) | HexValue(v[i + 2])));
+      i += 2;
+    } else {
+      decoded.push_back(v[i]);
+    }
+  }
+  return decoded;
+}
+
+std::string RequestTargetOfKeyUrl(std::string_view key_url_in) {
+  // The rewritten-target parameter is part of the cache key only; a request
+  // names the URL the client asked for.
+  const std::string client_url = StripRewrittenKeyParam(key_url_in);
+  const std::string_view key_url = client_url;
   // Only a "scheme://authority" prefix is kept as it is; a key without one
   // is all path and query, even when it starts with "//" (a decoded
   // "/%2Fa/x.css" is the key "//a/x.css", a path on the page's host).

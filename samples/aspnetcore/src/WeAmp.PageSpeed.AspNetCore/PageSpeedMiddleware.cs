@@ -164,6 +164,16 @@ public sealed class PageSpeedMiddleware
             return;
         }
 
+        // A decoded path holding '%', '?' or '#' does not stand for exactly
+        // one cache key: the key would read them as an escape, a query or a
+        // fragment. Such a request goes to the application and is neither
+        // served from nor stored in the cache.
+        if (PathSkipsCache(context.Request))
+        {
+            await _next(context);
+            return;
+        }
+
         // Build URL and hostname for cache lookups.
         // URL must be path+query only (no scheme, no host) to match the
         // format used by the nginx/Apache modules and expected by the worker.
@@ -1847,6 +1857,55 @@ public sealed class PageSpeedMiddleware
         {
             await response.Body.WriteAsync(bytes);
         }
+    }
+
+    /// <summary>
+    /// True when the request's decoded path base or path holds '%', '?' or
+    /// '#', when its query or the request target as received holds '#', or
+    /// when the path of the request target holds %2F, %3F, %23, %25 or %00
+    /// (any case). The server decodes those from escapes
+    /// in the request target, and the cache key, built from the decoded path,
+    /// would read them as an escape, a query or a fragment (an encoded slash
+    /// may not be a separator to the application), so another URL could share
+    /// the key.
+    /// </summary>
+    internal static bool PathSkipsCache(HttpRequest request)
+    {
+        static bool Holds(string? s) =>
+            s != null && s.AsSpan().IndexOfAny('%', '?', '#') >= 0;
+        if (Holds(request.PathBase.Value) || Holds(request.Path.Value))
+            return true;
+        // The key reads a '#' in the query as the start of a fragment and
+        // drops the rest, while the application reads it as query text.
+        if (request.QueryString.Value?.Contains('#') == true)
+            return true;
+        var raw = request.HttpContext.Features
+            .Get<Microsoft.AspNetCore.Http.Features.IHttpRequestFeature>()?.RawTarget;
+        return raw != null &&
+               (raw.Contains('#') || RawPathHasSyntaxEscape(raw));
+    }
+
+    /// <summary>
+    /// True when the path part of <paramref name="rawTarget"/> (up to the
+    /// first '?') holds %2F, %3F, %23, %25 or %00, in any case.
+    /// </summary>
+    internal static bool RawPathHasSyntaxEscape(string rawTarget)
+    {
+        var path = rawTarget.AsSpan();
+        int query = path.IndexOf('?');
+        if (query >= 0) path = path[..query];
+        for (int i = path.IndexOf('%'); i >= 0 && i + 2 < path.Length;)
+        {
+            char hi = path[i + 1];
+            char lo = char.ToUpperInvariant(path[i + 2]);
+            if ((hi == '2' && (lo == 'F' || lo == '3' || lo == '5')) ||
+                (hi == '3' && lo == 'F') ||
+                (hi == '0' && lo == '0'))
+                return true;
+            int next = path[(i + 1)..].IndexOf('%');
+            i = next < 0 ? -1 : i + 1 + next;
+        }
+        return false;
     }
 
     private static bool IsExcluded(

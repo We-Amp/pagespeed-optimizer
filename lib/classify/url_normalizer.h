@@ -33,9 +33,10 @@ std::string NormalizeCacheUrl(std::string_view url,
 
 // The URL a front end keys the request for `url` under, before
 // NormalizeCacheUrl. A browser sends the path and query percent-encoded;
-// nginx keys the request by r->uri, the percent-DECODED path, and r->args,
-// the query as sent (ngx_http_pagespeed_cache_url), and ASP.NET Core by the
-// decoded Request.Path and the raw QueryString. So here every %XX of the
+// nginx keys the request by the percent-DECODED path and the query as the
+// client sent them (r->uri and r->args for a request it does not rewrite;
+// the client's URL also when it rewrites one, ngx_http_pagespeed_cache_url),
+// and ASP.NET Core by the decoded Request.Path and the raw QueryString. So here every %XX of the
 // path is decoded, and the query is written as the browser sends it: each
 // byte the URL parser percent-encodes in a query (a C0 control, space, '"',
 // '#', '<', '>', '\'', or a byte above 0x7E) is encoded. The fragment is
@@ -54,9 +55,11 @@ bool FrontEndKeyIsExact(std::string_view url);
 // The one key a cache read for `url` uses, before NormalizeCacheUrl:
 // FrontEndKeyUrl, the decoded path with its empty segments kept ("//"). No
 // front end stores another resource under that key: ASP.NET Core keys the
-// request so, and nginx, which merges "//", keys it elsewhere (the read
-// misses). `url` as written is not read: nginx keys "/a%20b.css" as written
-// for a request of "/a%2520b.css". Nothing when the path holds an encoded
+// request so, and nginx, which merges "//", keeps a request whose path it
+// merged out of its cache (the read misses). `url` as written is not read:
+// the only request nginx would key "/a%20b.css" for, "/a%2520b.css", is kept
+// out of its cache, and the key is not the resource's. Nothing when the path
+// holds an encoded
 // '/', '?', '#', '%' or NUL (%2F, %3F, %23, %25, %00), where the decoded key
 // may be another resource's, nor when the decoded path still holds a '%'
 // before two hex digits ("/a%%34%31.css" decodes to "/a%41.css", which
@@ -94,6 +97,34 @@ std::vector<std::string> FrontEndKeyUrlForms(std::string_view url);
 // "/m%C3%BC.js" and "//a\r\nb/x.css" as "//a%0D%0Ab/x.css". Identity for
 // a URL without such bytes.
 std::string RequestTargetOfKeyUrl(std::string_view key_url);
+
+// The query parameter a front end adds to the cache key of a request it
+// rewrote internally to a target an application answers (nginx: the client's
+// URL plus the target, so clients rewritten to different targets do not
+// share an entry).  Its name starts with a space, which no request target
+// holds, so no client request has a key with it.  The parameter is part of
+// the key only: every URL built from a key for a request, a <base href>, an
+// analysis or a listing is built from StripRewrittenKeyParam.
+inline constexpr std::string_view kRewrittenKeyParam = " ps-rewritten";
+
+// The key URL of a request rewritten to `rewritten_path` and
+// `rewritten_args`: `client_key` with one more query parameter,
+// kRewrittenKeyParam, whose value is the rewritten path and, when not empty,
+// '?' and the rewritten query, with every byte other than an unreserved
+// character or '/' percent-encoded in uppercase hex (so NormalizeCacheUrl
+// leaves the value as it is).
+std::string RewrittenRequestKeyUrl(std::string_view client_key,
+                                   std::string_view rewritten_path,
+                                   std::string_view rewritten_args);
+
+// `key_url` without its kRewrittenKeyParam parameter: the URL the client
+// asked for, as NormalizeCacheUrl keys it when `key_url` is normalized.
+// Identity for a key without one.
+std::string StripRewrittenKeyParam(std::string_view key_url);
+
+// The rewritten target (path and '?' query, decoded) that `key_url` carries
+// in its kRewrittenKeyParam parameter, or nothing when it has none.
+std::optional<std::string> RewrittenKeyTarget(std::string_view key_url);
 
 // NormalizeHostname() + host alias map lookup.
 std::string NormalizeCacheHostname(std::string_view hostname,

@@ -16,6 +16,7 @@
 #include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "lib/base/url_util.h"
+#include "lib/classify/url_normalizer.h"
 #include "src/worker/html_css_injector.h"
 #include "src/worker/html_scanner.h"
 
@@ -38,9 +39,13 @@ bool IsAbsoluteUrl(std::string_view url) {
 // Cache-normalized page URLs are path-only (scheme+authority stripped by
 // NormalizeCacheUrl); Chrome joins map keys on absolute request URLs, so all
 // resolution runs against this composed absolute form.
-std::string AbsolutePageUrl(std::string_view page_url,
+std::string AbsolutePageUrl(std::string_view page_key_url,
                             std::string_view page_hostname,
                             std::string_view scheme) {
+  // The rewritten-target parameter is part of the cache key only: the page's
+  // URL is the one the client asked for.
+  const std::string client_url = StripRewrittenKeyParam(page_key_url);
+  const std::string_view page_url = client_url;
   if (IsAbsoluteUrl(page_url)) {
     return std::string(page_url);
   }
@@ -124,7 +129,7 @@ absl::flat_hash_map<std::string, std::string> BuildAnalysisResourceMap(
   absl::flat_hash_map<std::string, std::string> map;
 
   HtmlScanner scanner;
-  HtmlScanResult scan = scanner.Scan(page_url, html);
+  HtmlScanResult scan = scanner.Scan(StripRewrittenKeyParam(page_url), html);
   if (!scan.success || scan.script_srcs.empty()) return map;
   if (stats != nullptr) stats->scripts_found = scan.script_srcs.size();
 
@@ -227,7 +232,7 @@ std::string InjectBaseHrefIfAbsent(std::string_view html,
                                    std::string_view page_hostname,
                                    std::string_view scheme) {
   HtmlScanner scanner;
-  HtmlScanResult scan = scanner.Scan(page_url, html);
+  HtmlScanResult scan = scanner.Scan(StripRewrittenKeyParam(page_url), html);
   // Author <base href> wins; on scan failure injection is skipped (relative
   // srcs then stay unresolvable — the prior status quo, never a divergence).
   // So it is when the parse passed the rest through as text before any

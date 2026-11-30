@@ -923,7 +923,7 @@ TEST(InlineCachedStylesheets, AmbiguousFrontEndKeyIsNotLookedUp) {
 
 // A "//" path is looked up only under its decoded key with "//" kept, not
 // the merged one; an encoded href only under its decoded key, never as
-// written ("/c%20d.css" as a key is a request for "/c%2520d.css").
+// written ("/c%20d.css" is not the resource's key).
 TEST(InlineCachedStylesheets, SheetIsLookedUpUnderTheReadKeyOnly) {
   for (const auto& [href, key] :
        std::vector<std::pair<std::string, std::string>>{

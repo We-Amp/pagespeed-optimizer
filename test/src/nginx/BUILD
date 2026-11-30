@@ -56,6 +56,14 @@ gtest_test(
 )
 
 gtest_test(
+    name = "request_path_gate_test",
+    deps = [
+        "//lib/classify:url_normalizer",
+        "//src/nginx:request_path_gate",
+    ],
+)
+
+gtest_test(
     name = "site_identity_test",
     deps = [
         "//src/nginx:site_identity",

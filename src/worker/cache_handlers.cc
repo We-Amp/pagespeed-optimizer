@@ -19,6 +19,7 @@
 #include "lib/classify/capability_mask.h"
 #include "lib/classify/content_type.h"
 #include "lib/classify/pagespeed_selector.h"
+#include "lib/classify/url_normalizer.h"
 #include "nlohmann/json.hpp"
 #include "src/proto/worker_ipc.h"
 #include "src/worker/json_dump.h"
@@ -174,6 +175,19 @@ static std::optional<HttpResponse> ReadSiteField(const CacheApiContext& ctx,
 // GET /v1/cache/alternates?url=...&hostname=...
 // ---------------------------------------------------------------------------
 
+// `url` is the exact cache key (what a purge or an inspection names).  A key
+// a front end stores a rewritten request under carries the rewritten target
+// as a parameter (kRewrittenKeyParam): for display, `client_url` is the URL
+// the client asked for and `rewritten_target` the target the server answered
+// it with.
+static void AddClientUrlFields(std::string_view url, json* out) {
+  const std::optional<std::string> target = RewrittenKeyTarget(url);
+  (*out)["client_url"] = StripRewrittenKeyParam(url);
+  if (target.has_value()) {
+    (*out)["rewritten_target"] = *target;
+  }
+}
+
 static HttpResponse HandleListAlternates(CacheApiContext& ctx,
                                          const HttpRequest& request) {
   auto url = request.QueryParam("url");
@@ -327,6 +341,7 @@ static HttpResponse HandleListAlternates(CacheApiContext& ctx,
 
   json resp;
   resp["url"] = url;
+  AddClientUrlFields(url, &resp);
   resp["hostname"] = hostname;
   resp["scheme"] = scheme;
 
@@ -396,6 +411,7 @@ static HttpResponse HandleListUrls(CacheApiContext& ctx,
               {"hostname", entry.hostname},
               {"scheme", entry.scheme},
               {"site", entry.site}};
+    AddClientUrlFields(entry.url, &j);
 
     // Alternate count is maintained in the registry by the worker on the
     // notification thread, so listing never touches the cache here.  This is
