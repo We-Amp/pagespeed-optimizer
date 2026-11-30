@@ -2,7 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import { offerJsonLd } from '../../data/offer-jsonld';
-import { FREE_TO_RUN_LINE, LICENSE_CLAUSE } from '../../data/product-facts.mjs';
+import { FREE_TO_RUN_LINE, LICENSE_CLAUSE, PKG_ASPNETCORE } from '../../data/product-facts.mjs';
 import { stripHtml } from '../../data/faq-shared';
 import { productJsonLd } from '../../data/software-jsonld';
 
@@ -86,8 +86,8 @@ const jsonLd = [
 ---
 
 <BaseLayout
-  title="What is the Google PageSpeed module? Where it runs, install"
-  description={`The PageSpeed module rewrites pages and images as the server sends them. It runs in Apache, nginx and IIS, and is ${LICENSE_CLAUSE}.`}
+  title="What is the Google PageSpeed module, and where does it run?"
+  description="Google's original PageSpeed module is archived. Its maintained, open-source continuation, mod_pagespeed, runs in Apache, nginx and IIS. How to install it."
   jsonLd={jsonLd}
 >
   <PageHero
@@ -98,22 +98,22 @@ const jsonLd = [
   >
     <Fragment slot="lede">
       <p>
-        The PageSpeed module is a web server module that rewrites pages and their assets as the
-        server sends them: it minifies CSS and JavaScript and recompresses images, with no change to
-        your application code. It is mod_pagespeed, {LICENSE_CLAUSE} and maintained. It runs inside
-        Apache, nginx and IIS, and as a middleware package in ASP.NET Core apps.
+        The PageSpeed module is a web server module that makes pages load faster with no change to
+        your application code: it rewrites the HTML as the server sends it and serves minified CSS
+        and JavaScript and recompressed images, optimizing those assets in the background so no page
+        waits for it. Google's original release is archived. Its maintained continuation is
+        mod_pagespeed, {LICENSE_CLAUSE}, which runs inside Apache, nginx and IIS, and as middleware
+        in ASP.NET Core apps.
       </p>
       <p class="mt-3">
         mod_pagespeed is an open-source project originally developed at Google. It shipped as
-        <code>mod_pagespeed</code> for Apache and <code>ngx_pagespeed</code> for nginx. The original
-        project is archived; the current mod_pagespeed is developed by We-Amp B.V. and is not
-        affiliated with or endorsed by Google.
+        <code>mod_pagespeed</code> for Apache and <code>ngx_pagespeed</code> for nginx. The current
+        mod_pagespeed is developed by We-Amp B.V. and is not affiliated with or endorsed by Google.
       </p>
     </Fragment>
     <p class="mt-4 max-w-2xl text-text-muted">
-      Two different Google products share the "PageSpeed" name. One is the server-side module that
-      rewrites your pages; the other is PageSpeed Insights, a diagnostic tool that scores them. Here
-      is what the module was, what continues it, and how not to confuse the two.
+      Two Google projects share the "PageSpeed" name: the original server module, now archived, and
+      PageSpeed Insights, a diagnostic tool that scores pages. Here is how not to confuse them.
     </p>
     <div class="mt-6 flex flex-wrap gap-3">
       <a href="/download/" class="btn-primary" data-umami-event="cta_alternatives_google_download">
@@ -136,8 +136,8 @@ const jsonLd = [
       <p>
         The module runs in-process in Apache, nginx and IIS. Apache and nginx install it from signed
         apt and yum packages, IIS from a signed MSI, and an ASP.NET Core app adds the
-        <code>WeAmp.PageSpeed.AspNetCore</code> middleware from NuGet. For any other origin, a
-        Docker image runs it as a reverse proxy in front. Pick a package on the
+        <code>{PKG_ASPNETCORE}</code> middleware from NuGet. For any other origin, a Docker image
+        runs it as a reverse proxy in front. Pick a package on the
         <a href="/download/">download page</a>, or follow
         <a href="/docs/getting-started/">getting started</a>.
       </p>
@@ -147,7 +147,8 @@ const jsonLd = [
       </p>
       <p>
         A WordPress site uses it at the server level, like any other site: install it on the server,
-        then add the <a href="/wordpress/">WordPress plugin</a> if you want cache purges on publish.
+        then add the <a href="/wordpress/">WordPress plugin</a> for cache headers on anonymous pages
+        and purges when you publish.
       </p>
 
       <h2>Two different things called PageSpeed</h2>
@@ -162,10 +163,10 @@ const jsonLd = [
         <tbody>
           <tr>
             <td>
-              <strong>PageSpeed Module</strong> (<code>mod_pagespeed</code>,{' '}
+              <strong>Google's original PageSpeed Module</strong> (<code>mod_pagespeed</code>,{' '}
               <code>ngx_pagespeed</code>)
             </td>
-            <td>Deprecated (last release 2020)</td>
+            <td>Archived (last release 2020; maintained continuation: mod_pagespeed)</td>
             <td>
               Server-side optimization module that rewrites HTML/CSS/JS/images at request time
             </td>

@@ -17,7 +17,7 @@ const titles: Array<[string, string]> = [
   ['/analyze/', 'Free PageSpeed Insights test, with the fix attached'],
   [
     '/alternatives/google-pagespeed-module/',
-    'What is the Google PageSpeed module? Where it runs, install',
+    'What is the Google PageSpeed module, and where does it run?',
   ],
   ['/core-web-vitals/cls/', 'How to fix Cumulative Layout Shift (CLS) in 2026'],
   ['/core-web-vitals/lcp/', 'How to fix Largest Contentful Paint (LCP) in 2026'],
