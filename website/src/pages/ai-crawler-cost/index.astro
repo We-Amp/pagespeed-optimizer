@@ -8,18 +8,12 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import ShareButtons from '../../components/ShareButtons.astro';
 import { ORGANIZATION_REF } from '../../data/organization';
-import { SUPPORT_TIERS, formatEur } from '../../data/product-facts.mjs';
 
 const title = 'AI crawler cost meter: free log analysis in your browser';
 const description =
   'Free, no account: drop an nginx, Apache or IIS access log to see the cost, requests and bytes of each AI crawler. Nothing from the log leaves your browser.';
 const pageUrl = 'https://modpagespeed.com/ai-crawler-cost/';
-const standardSupport = SUPPORT_TIERS.find((t) => t.id === 'standard');
-if (!standardSupport) throw new Error('product-facts: no standard support tier');
-const supportFrom = formatEur(standardSupport.prices.annualEur);
-// Prices as the vendors' own pages stated them on the date below. Re-read
-// before changing a row; leave a vendor out rather than quote an aggregator.
-const comparedOn = '2026-11-30';
+// Kinds of tool, not vendors: no names and no prices to go stale.
 const compared = [
   {
     name: 'This page',
@@ -27,22 +21,19 @@ const compared = [
     source: 'Your access log, read in your browser; nothing is uploaded',
   },
   {
-    name: 'Known Agents',
-    href: 'https://knownagents.com/pricing',
-    price: 'Free plan; Startup plan $29 a month',
-    source: 'Events from your site, sent to its service',
+    name: 'Hosted bot-analytics services',
+    price: 'Usually a monthly subscription, sometimes with a free plan',
+    source: 'Events or logs sent from your site to their service',
   },
   {
-    name: 'JetOctopus',
-    href: 'https://jetoctopus.com/pricing/',
-    price: 'Growth plan listed at €299 / $349; no free plan',
-    source: 'Your server logs, sent to its service',
+    name: 'SEO log-file analyzers',
+    price: 'Usually a paid licence or subscription',
+    source: 'Your logs, imported into their tool or service',
   },
   {
-    name: 'Cloudflare AI Crawl Control',
-    href: 'https://developers.cloudflare.com/ai-crawl-control/',
-    price: 'Available on all Cloudflare plans',
-    source: 'Traffic that passes through Cloudflare',
+    name: 'CDN bot dashboards',
+    price: 'Part of, or an add-on to, a CDN plan',
+    source: 'Only traffic that passes through that CDN',
   },
 ];
 // FAQ: the visible list and the FAQPage JSON-LD share this one source.
@@ -61,7 +52,7 @@ const faq = [
   },
   {
     q: 'How do I act on what it finds?',
-    a: `Block crawlers with robots.txt or a server rule, rate-limit traffic that claims to be a crawler but comes from outside the operator's published ranges, or serve agents a smaller Markdown copy. The recipes below need only stock nginx or Apache. With the free, open-source mod_pagespeed optimizer worker behind nginx you can also serve agents a Markdown copy (experimental, off by default), and on nginx the module can label requests from crawlers that sign them (observe-only: it never blocks). Support plans start at ${supportFrom} a year.`,
+    a: `Block crawlers with robots.txt or a server rule, rate-limit traffic that claims to be a crawler but comes from outside the operator's published ranges, or serve agents a smaller Markdown copy. The recipes below need only stock nginx or Apache. With the free, open-source mod_pagespeed optimizer worker behind nginx you can also serve agents a Markdown copy (experimental, off by default), and on nginx the module can label requests from crawlers that sign them (observe-only: it never blocks).`,
   },
 ];
 const jsonLd = [
@@ -100,7 +91,7 @@ const next = [
     target: 'module',
     href: '/download/',
     heading: 'Act on it at the origin with mod_pagespeed',
-    body: `With the mod_pagespeed optimizer worker behind nginx you can serve agents a Markdown copy of your pages (experimental, off by default). On nginx the module can also label requests from crawlers that sign them; it observes and never blocks. Both are free. Support plans start at ${supportFrom} a year.`,
+    body: `With the mod_pagespeed optimizer worker behind nginx you can serve agents a Markdown copy of your pages (experimental, off by default). On nginx the module can also label requests from crawlers that sign them; it observes and never blocks. Both are free.`,
     label: 'Download mod_pagespeed',
   },
   {
@@ -372,9 +363,8 @@ const next = [
       What it costs, and how it compares
     </h2>
     <p class="mt-4 text-text-muted">
-      This page is free and reads the log locally. The tools below charge, send your data to their
-      service, or need your traffic to pass through their network. Prices as each vendor's own page
-      stated them on {comparedOn}.
+      This page is free and reads the log locally. Other kinds of tool that report AI crawler
+      traffic work like this:
     </p>
     <div class="mt-4 overflow-x-auto">
       <table class="w-full text-sm">
@@ -388,15 +378,7 @@ const next = [
         <tbody class="divide-y divide-border text-text-muted">
           {compared.map((c) => (
             <tr>
-              <td class="py-2 pr-4 text-text-body">
-                {c.href ? (
-                  <a href={c.href} class="text-interactive hover:text-interactive-hover">
-                    {c.name}
-                  </a>
-                ) : (
-                  c.name
-                )}
-              </td>
+              <td class="py-2 pr-4 text-text-body">{c.name}</td>
               <td class="py-2 pr-4">{c.price}</td>
               <td class="py-2">{c.source}</td>
             </tr>

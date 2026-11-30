@@ -128,7 +128,7 @@ On a deb or rpm install the target is a worker flag, set in `/etc/default/pagesp
 OPTIMIZER_OPTS="--api-socket --target-ssimulacra2 80"
 ```
 
-Restart the `pagespeed-optimizer` service afterwards. A higher target means larger files; the [worker configuration reference](/docs/worker-configuration/#ssimulacra2-quality-tuning) covers the tolerance band. mod_pagespeed is licensed under Apache-2.0 and free to run, so you can measure the wins yourself. If you want help choosing a quality target, [get in touch](/contact/?topic=consulting).
+Restart the `pagespeed-optimizer` service afterwards. A higher target means larger files; the [worker configuration reference](/docs/worker-configuration/#ssimulacra2-quality-tuning) covers the tolerance band. mod_pagespeed is licensed under Apache-2.0 and free to run, so you can measure the wins yourself.
 
 ---
 
