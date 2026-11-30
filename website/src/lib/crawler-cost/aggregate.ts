@@ -5,6 +5,7 @@
 // address never enters here: nothing is sessionised, referred visits are
 // counted as landing page requests.
 import { classifyUserAgent, isPagePath, referralOperator } from './classify';
+import { OnBehalfCollector, emptyOnBehalf } from './onbehalf';
 import type { Aggregate, CrawlerRow, FileReport, ParsedLine } from './types';
 
 export function emptyAggregate(): Aggregate {
@@ -24,6 +25,7 @@ export function emptyAggregate(): Aggregate {
     fetcherPageRequests: 0,
     referredPageRequests: 0,
     referredByOperator: {},
+    onBehalf: emptyOnBehalf(),
     files: [],
   };
 }
@@ -31,6 +33,7 @@ export function emptyAggregate(): Aggregate {
 export class Aggregator {
   private readonly a = emptyAggregate();
   private readonly rows = new Map<string, CrawlerRow>();
+  private readonly onBehalf = new OnBehalfCollector();
 
   add(line: ParsedLine): void {
     const a = this.a;
@@ -63,8 +66,10 @@ export class Aggregator {
       a.crawlerBytes += line.bytes ?? 0;
       if (page) {
         row.pageRequests += 1;
-        if (crawler.kind === 'fetcher') a.fetcherPageRequests += 1;
-        else a.crawlerPageRequests += 1;
+        if (crawler.kind === 'fetcher') {
+          a.fetcherPageRequests += 1;
+          this.onBehalf.addFetch(line.path, crawler.operator, line.time);
+        } else a.crawlerPageRequests += 1;
       }
       return;
     }
@@ -73,6 +78,7 @@ export class Aggregator {
       if (operator) {
         a.referredPageRequests += 1;
         a.referredByOperator[operator] = (a.referredByOperator[operator] ?? 0) + 1;
+        this.onBehalf.addVisit(line.path);
       }
     }
   }
@@ -94,6 +100,7 @@ export class Aggregator {
       ...this.a,
       crawlers,
       referredByOperator: { ...this.a.referredByOperator },
+      onBehalf: this.onBehalf.result(),
       unparsedSamples: [...this.a.unparsedSamples],
       files: [...this.a.files],
     };
