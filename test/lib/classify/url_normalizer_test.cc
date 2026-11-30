@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <string>
+#include <vector>
 
 #include "gtest/gtest.h"
 
@@ -732,6 +733,75 @@ TEST(NormalizeCacheHostnameTest, TrailingDotThenAlias) {
   cfg.host_aliases["www.example.com"] = "example.com";
   // Trailing dot stripped first, then alias lookup.
   EXPECT_EQ(NormalizeCacheHostname("www.example.com.", cfg), "example.com");
+}
+
+// ---------------------------------------------------------------------------
+// Front-end key forms. nginx keys a request by r->uri (the percent-decoded
+// path) and r->args (the query as sent); ASP.NET Core by the decoded
+// Request.Path and the raw QueryString.
+// ---------------------------------------------------------------------------
+
+TEST(FrontEndKeyUrlTest, DecodesThePathAndKeepsTheQueryAsSent) {
+  // A browser requests /m%C3%BC.js; nginx keys it /m\xC3\xBC.js.
+  EXPECT_EQ("/m\xC3\xBC.js", FrontEndKeyUrl("/m%C3%BC.js"));
+  EXPECT_EQ("/a b.css", FrontEndKeyUrl("/a%20b.css"));
+  EXPECT_EQ("https://h.example/a b.css?x=%20%C3%BC",
+            FrontEndKeyUrl("https://h.example/a%20b.css?x=%20%C3%BC"));
+  // The query is written as the browser sends it.
+  EXPECT_EQ("/x.css?a=b%20c&d=%22e%22", FrontEndKeyUrl("/x.css?a=b c&d=\"e\""));
+  EXPECT_EQ("/x.css?q=%C3%BC", FrontEndKeyUrl("/x.css?q=\xC3\xBC"));
+  // The fragment is never sent.
+  EXPECT_EQ("/x.css", FrontEndKeyUrl("/x.css#f"));
+  // Controls: nothing to decode or encode.
+  EXPECT_EQ("/x.css?v=1&lang=en", FrontEndKeyUrl("/x.css?v=1&lang=en"));
+  EXPECT_EQ("/a%zz.css", FrontEndKeyUrl("/a%zz.css"));
+  // NormalizeCacheUrl on top gives the key nginx stores.
+  EXPECT_EQ("/m\xC3\xBC.js",
+            NormalizeCacheUrl(FrontEndKeyUrl("/m%C3%BC.js"), {}));
+}
+
+TEST(FrontEndKeyUrlTest, ExactUnlessFrontEndsMayDiffer) {
+  for (const char* url :
+       {"/m%C3%BC.js", "/a%20b.css", "/x.css?a=%2F", "https://h/x.css"}) {
+    EXPECT_TRUE(FrontEndKeyIsExact(url)) << url;
+  }
+  for (const char* url :
+       {"/a%2Fb.css", "/a%2fb.css", "/a%3Fb.css", "/a%23b.css", "/a%25C3.css",
+        "/a%00.css", "/a//b.css", "https://h//b.css"}) {
+    EXPECT_FALSE(FrontEndKeyIsExact(url)) << url;
+  }
+}
+
+TEST(FrontEndKeyUrlTest, FormsListEveryKeyMostLikelyFirst) {
+  EXPECT_EQ((std::vector<std::string>{"/m\xC3\xBC.js", "/m%C3%BC.js"}),
+            FrontEndKeyUrlForms("/m%C3%BC.js"));
+  EXPECT_EQ(
+      (std::vector<std::string>{"/a//b c.css", "/a//b%20c.css", "/a/b c.css"}),
+      FrontEndKeyUrlForms("/a//b%20c.css"));
+  EXPECT_EQ((std::vector<std::string>{"https://h/b.css"}),
+            FrontEndKeyUrlForms("https://h/b.css#x"));
+  // Control.
+  EXPECT_EQ((std::vector<std::string>{"/x.css?v=1"}),
+            FrontEndKeyUrlForms("/x.css?v=1"));
+}
+
+TEST(FrontEndKeyUrlTest, RequestTargetEncodesWhatAUrlCannotHold) {
+  EXPECT_EQ("/m%C3%BC.js", RequestTargetOfKeyUrl("/m\xC3\xBC.js"));
+  // A key without a scheme is all path, "//" included: no part of it is
+  // sent unencoded as an authority.
+  EXPECT_EQ("//a%0D%0Ab/x.css", RequestTargetOfKeyUrl("//a\r\nb/x.css"));
+  EXPECT_EQ("/a%09%7F%23b.css", RequestTargetOfKeyUrl("/a\t\x7F#b.css"));
+  // A '%' before two hex digits is a decoded "%25"; any other is sent as is.
+  EXPECT_EQ("/a%2541b.css", RequestTargetOfKeyUrl("/a%41b.css"));
+  EXPECT_EQ("/a%zz.css", RequestTargetOfKeyUrl("/a%zz.css"));
+  // The first '?' starts the query, as in the cache key.
+  EXPECT_EQ("/a?b%20c", RequestTargetOfKeyUrl("/a?b c"));
+  // A scheme and authority are kept; the path after them is encoded.
+  EXPECT_EQ("https://h//a%20b", RequestTargetOfKeyUrl("https://h//a b"));
+  EXPECT_EQ("https://h/a%20b.css?x=%27",
+            RequestTargetOfKeyUrl("https://h/a b.css?x='"));
+  // Control: an ordinary key is its own request target.
+  EXPECT_EQ("/x.css?v=1&lang=en", RequestTargetOfKeyUrl("/x.css?v=1&lang=en"));
 }
 
 }  // namespace

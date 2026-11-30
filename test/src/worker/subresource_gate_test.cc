@@ -89,6 +89,29 @@ TEST_F(SubresourceGateTest, ServedToAnonymousClientIsAdmitted) {
   EXPECT_EQ(gate_.refusals(), 0u);
 }
 
+// The read URL is a cache key, the front end's percent-decoded path; the
+// request sends it percent-encoded, as a browser does.
+TEST_F(SubresourceGateTest, KeyWithDecodedBytesIsRequestedEncoded) {
+  server_.status["https://example.com/m%C3%BC%20x.css"] = 200;
+  EXPECT_EQ(gate_.Check(Read("/m\xC3\xBC x.css"), true),
+            SubresourceVerdict::kAdmitted);
+  ASSERT_EQ(server_.asked.size(), 1u);
+  EXPECT_EQ(server_.asked[0], "https://example.com/m%C3%BC%20x.css");
+}
+
+// A decoded key with control bytes is requested with them encoded, and a
+// key that starts with "//" is never asked about.
+TEST_F(SubresourceGateTest, KeyWithControlBytesIsRequestedEncoded) {
+  server_.status["https://example.com/a%0D%0Ab.css"] = 200;
+  EXPECT_EQ(gate_.Check(Read("/a\r\nb.css"), true),
+            SubresourceVerdict::kAdmitted);
+  ASSERT_EQ(server_.asked.size(), 1u);
+  EXPECT_EQ(server_.asked[0], "https://example.com/a%0D%0Ab.css");
+  EXPECT_EQ(gate_.Check(Read("//a\r\nb/x.css"), true),
+            SubresourceVerdict::kUnknown);
+  EXPECT_EQ(server_.asked.size(), 1u);
+}
+
 TEST_F(SubresourceGateTest, RefusedToAnonymousClientIsRefused) {
   for (int code : {401, 403, 404, 500, 204, 302}) {
     SubresourceGate gate(server_.Head(), [this] { return now_ms_; });

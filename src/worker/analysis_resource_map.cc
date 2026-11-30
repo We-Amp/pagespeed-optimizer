@@ -5,10 +5,12 @@
 
 #include "src/worker/analysis_resource_map.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "absl/container/flat_hash_set.h"
 #include "absl/strings/ascii.h"
@@ -85,10 +87,10 @@ void LowercaseUrlHost(std::string& abs_url) {
   }
 }
 
-// Resolve `ref` against the absolute URL `abs_base` (RFC 3986 subset:
-// absolute / protocol-relative / root-relative / path-relative).  The
+// Resolve the cleaned `ref` against the absolute URL `abs_base` (RFC 3986
+// subset: absolute / protocol-relative / root-relative / path-relative).  The
 // protocol-relative branch inherits the base's scheme.
-std::string ResolveUrl(std::string_view abs_base, std::string_view ref) {
+std::string ResolveCleanUrl(std::string_view abs_base, std::string_view ref) {
   if (IsAbsoluteUrl(ref)) return std::string(ref);
   if (ref.starts_with("//")) {
     std::string_view base_scheme = abs_base.substr(0, abs_base.find("://"));
@@ -111,6 +113,16 @@ std::string ResolveUrl(std::string_view abs_base, std::string_view ref) {
     return absl::StrCat(doc, suffix);
   }
   return absl::StrCat(ResolvePath(UrlDirectory(abs_base), path), suffix);
+}
+
+// Resolve `ref_in` against the absolute URL `abs_base` as Chrome requests it:
+// the reference read as the URL parser reads it (CleanUrlReference), and in
+// a special URL the "." and ".." path segments removed.
+std::string ResolveUrl(std::string_view abs_base, std::string_view ref_in) {
+  const std::string cleaned = CleanUrlReference(ref_in, UrlScheme(abs_base));
+  std::string resolved = ResolveCleanUrl(abs_base, cleaned);
+  if (!UrlSchemeIsSpecial(UrlScheme(resolved))) return resolved;
+  return RemoveUrlDotSegments(resolved);
 }
 
 }  // namespace
@@ -167,10 +179,23 @@ absl::flat_hash_map<std::string, std::string> BuildAnalysisResourceMap(
       continue;
     }
 
-    // Look up under the worker's store-key normalization; the raw request
-    // form stays the map key.
-    auto content =
-        lookup(NormalizeCacheUrl(UrlPathAndQuery(resolved), url_norm));
+    // Look up under the worker's store-key normalization, in each form a
+    // front end may have keyed the script under (FrontEndKeyUrlForms: nginx
+    // keys the percent-decoded path); the raw request form stays the map key.
+    // Where front ends may key the URL differently (FrontEndKeyIsExact),
+    // another script may hold its key: unmapped (blocked -> keep-sync), and
+    // not a healable miss, as caching it would not make it readable.
+    if (!FrontEndKeyIsExact(UrlPathAndQuery(resolved))) continue;
+    std::optional<std::string> content;
+    std::vector<std::string> keys;
+    for (const std::string& form :
+         FrontEndKeyUrlForms(UrlPathAndQuery(resolved))) {
+      std::string key = NormalizeCacheUrl(form, url_norm);
+      if (std::find(keys.begin(), keys.end(), key) != keys.end()) continue;
+      content = lookup(key);
+      if (content.has_value()) break;
+      keys.push_back(std::move(key));
+    }
     if (!content.has_value()) {
       // Cache-cold same-origin script: unmapped (blocked -> keep-sync) but
       // healable — once it is fetched through the proxy and cached, a
@@ -219,8 +244,13 @@ std::string InjectBaseHrefIfAbsent(std::string_view html,
   // srcs then stay unresolvable — the prior status quo, never a divergence).
   // So it is when the parse passed the rest through as text before any
   // <base href>: an author <base> may sit in that text, and an injected one
-  // would override it (HtmlScanResult::base_known).
-  if (!scan.success || !scan.base_known() || scan.has_base_href) {
+  // would override it (HtmlScanResult::base_known_with_scripts: the
+  // analysis browser runs scripts, so a <base> inside a <noscript> is not
+  // its base). An empty author <base href> (`<base href>`, `<base href="">`)
+  // is the page URL itself, so the injected one, placed before it, keeps it
+  // so in the analysis render.
+  if (!scan.success || !scan.base_known_with_scripts() ||
+      (scan.has_base_href && !CleanUrlReference(scan.base_href, {}).empty())) {
     return std::string(html);
   }
 

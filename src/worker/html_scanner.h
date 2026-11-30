@@ -44,7 +44,11 @@ struct CollectedElement {
 
 // Information about an external stylesheet link
 struct StylesheetLink {
+  // The href as the browser reads it (StylesheetHrefOf).
   std::string href;
+  // The href is not empty, but which URL the browser fetches is not known
+  // (StylesheetHrefOf): the sheet is not read and counts as missing.
+  bool href_unknown = false;
   std::string media;  // media attribute if present
   // True when the browser may reach first paint without waiting for this
   // sheet: it is applied by script (an author preload with an onload handler,
@@ -370,8 +374,9 @@ struct HtmlScanResult {
   // HTML spec only the FIRST base-with-href sets the document base URL, so
   // later ones are ignored.  A <base> browsers ignore (inside a <template>,
   // <noscript>, <noembed>, <noframes> or <plaintext>) counts for neither
-  // field, nor does one base_order_unknown names.  Empty when has_base_href
-  // is false.
+  // field, nor does one base_order_unknown names.  A valueless href
+  // (`<base href>`) is "", as `<base href="">` is: browsers resolve both to
+  // the page URL.  Empty when has_base_href is false.
   std::string base_href;
 
   // True when the parser passed the rest of the document through as text
@@ -390,20 +395,35 @@ struct HtmlScanResult {
   // passed-through parse did not scan), which may drop it; or a <base href>
   // the parser reads as SVG or MathML after a table, select or frameset.
   // Such a <base> is not adopted (has_base_href stays as it was); its href
-  // joins candidate_base_hrefs.
+  // joins candidate_base_hrefs. Also the page's <base href> when the parser
+  // cannot decode its value: its PercentEncodedUrlAttribute form joins
+  // candidate_base_hrefs, and no later <base> is adopted.
   bool base_order_unknown = false;
 
+  // True when a <base href> inside a <noscript> (and not inside a
+  // <template>, <noembed> or <noframes>) came before any adopted <base
+  // href>: a browser that runs no scripts reads it as an element and uses
+  // it, one that runs scripts does not. It is not adopted (a later <base
+  // href> still is); its href joins candidate_base_hrefs.
+  bool noscript_base = false;
+
   // When the document base is not known (base_known() is false), the href of
-  // each <base> that may set it: each one base_order_unknown names, and,
-  // when passed_through, each <base> tag the sweep finds. Empty otherwise.
-  // See PossibleDocumentBases.
+  // each <base> that may set it: each one base_order_unknown or
+  // noscript_base names, and, when passed_through, each <base> tag the sweep
+  // finds. Empty otherwise. See PossibleDocumentBases.
   std::vector<std::string> candidate_base_hrefs;
 
-  // Whether the document base is the one DocumentBaseOf computes. False
-  // when the parse passed through without adopting a <base href> first, and
-  // when base_order_unknown.
-  [[nodiscard]] bool base_known() const {
+  // Whether the document base is the one DocumentBaseOf computes, in a
+  // browser that runs scripts. False when the parse passed through without
+  // adopting a <base href> first, and when base_order_unknown.
+  [[nodiscard]] bool base_known_with_scripts() const {
     return !base_order_unknown && (has_base_href || !passed_through);
+  }
+
+  // Whether the document base is the one DocumentBaseOf computes in every
+  // browser: base_known_with_scripts(), and no noscript_base.
+  [[nodiscard]] bool base_known() const {
+    return base_known_with_scripts() && !noscript_base;
   }
 };
 
@@ -475,9 +495,14 @@ std::vector<std::string> ResolvedIntegrityPinnedUrls(
     std::string_view page_url, const HtmlScanResult& scan,
     std::string_view page_host = {}, std::string_view page_scheme = {});
 
-// `href` resolved against the document base, for fetching. A reference with a
-// scheme (an absolute URL, a data: or javascript: href) is returned as it is.
-// Otherwise ResolvePath on base.dir, then a protocol-relative result gets the
+// `href` resolved against the document base, for fetching. The reference is
+// read as the URL parser reads it (CleanUrlReference: surrounding C0 controls
+// and spaces, and every tab, LF and CR removed, and '\' before the query read
+// as '/'). A reference with a scheme (UrlHasScheme: an absolute URL, a data:
+// or javascript: href) is returned as it is; a "://" later in a relative
+// reference does not make it absolute. An empty, query-only or fragment-only
+// reference resolves against base.url (its file name included). Otherwise
+// ResolvePath on base.dir, then a protocol-relative result gets the
 // document's scheme (with or without a <base>: "//cdn.example.com/c.css" is
 // the CDN's "/c.css", where before it was looked up on the page host under a
 // key nginx never stores), and under a cross-host base a hostless result gets
@@ -497,6 +522,39 @@ std::string ResolveAgainstBase(const DocumentBase& base, std::string_view href);
 // directory.
 std::optional<std::string> ResolveUnderEveryBase(
     const std::vector<DocumentBase>& bases, std::string_view href);
+
+// The URL a browser reads from a URL attribute's raw (escaped) value:
+// character references decoded as browsers decode them in an attribute
+// (named ones through the parser's tables, a named one without its ';'
+// followed by '=' kept as written; numeric 0x80-0x9F as Windows-1252, NUL,
+// surrogates and values past U+10FFFF as U+FFFD) and written as UTF-8, the
+// page's own bytes kept (read as UTF-8), and every byte above 0x7F
+// percent-encoded, as the URL parser encodes a UTF-8 page's URLs
+// ("/блог/" is "/%D0%B1%D0%BB%D0%BE%D0%B3/", "/m&uuml;.js" is
+// "/m%C3%BC.js"). `exact`, when given, is set false when the value holds a
+// terminated named reference neither table knows ("&sol;"), which browsers
+// may decode: the result may then not be the URL they fetch.
+std::string PercentEncodedUrlAttribute(std::string_view escaped,
+                                       bool* exact = nullptr);
+
+// The href of a stylesheet <link> as the browser reads it
+// (PercentEncodedUrlAttribute of the raw value, which is the parser's
+// decoding wherever the two agree: "/css/größe.css" is
+// "/css/gr%C3%B6%C3%9Fe.css"). Empty for a missing, valueless or empty href.
+// `unknown` is set when that may not be the URL the browser fetches.
+std::string StylesheetHrefOf(const net_instaweb::HtmlElement& element,
+                             bool* unknown);
+
+// The names of the named references above U+00FF that
+// PercentEncodedUrlAttribute decodes, in its table's (byte-wise) order.
+std::vector<std::string_view> MultiByteReferenceNames();
+
+// True when `href` names the document it stands in, not another resource: it
+// is empty once read as the URL parser reads it (CleanUrlReference), or it
+// is query- or fragment-only. A stylesheet link with such an href is never
+// read as CSS: browsers fetch no sheet for an empty href, and for the others
+// the response is the page's HTML.
+bool IsDocumentOnlyReference(std::string_view href);
 
 // HTML Scanner that collects element information without modification.
 //

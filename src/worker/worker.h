@@ -1207,6 +1207,15 @@ class Worker {
       std::string_view read_host, bool may_fetch = true,
       bool* refused = nullptr);
 
+  // ReadAdmittedSubresource for a resolved URL (with or without scheme and
+  // host), under each key a front end may store it under
+  // (FrontEndKeyUrlForms, normalized), the first that holds an entry or is
+  // refused. Nothing when the front-end key is not exact
+  // (FrontEndKeyIsExact): another resource may hold that key.
+  std::optional<ReadResult> ReadAdmittedSubresourceAnyKey(
+      const CacheNotification& notification, std::string_view url,
+      std::string_view read_host, bool may_fetch, bool* refused = nullptr);
+
   // Write a minified text variant (CSS or JS) to cache, or compressed-only
   // when the minified output is not smaller than the original.
   // Shared implementation for CSS and JS paths in HandleNotification.

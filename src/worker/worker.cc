@@ -3576,10 +3576,15 @@ void Worker::RegisterIntegrityPinnedUrls(
   // all of one reference's keys before the next, up to
   // kMaxIntegrityPinsPerPage keys. Pinning a URL that needs no pin only
   // leaves it unoptimized.
-  for (std::string& resolved : ResolvedIntegrityPinnedUrls(
+  // Each is pinned under every key a front end may store it under
+  // (FrontEndKeyUrlForms: nginx keys the percent-decoded path, so
+  // "/m%C3%BC.js" is the entry "/m\xC3\xBC.js").
+  for (const std::string& resolved : ResolvedIntegrityPinnedUrls(
            notification.url, scan_result, notification.hostname,
            notification.scheme)) {
-    RegisterIntegrityPinnedUrl(std::move(resolved), notification);
+    for (std::string& form : FrontEndKeyUrlForms(resolved)) {
+      RegisterIntegrityPinnedUrl(std::move(form), notification);
+    }
   }
 }
 
@@ -4592,6 +4597,32 @@ std::optional<ReadResult> Worker::ReadAdmittedSubresource(
   return std::optional<ReadResult>(std::move(*entry));
 }
 
+std::optional<ReadResult> Worker::ReadAdmittedSubresourceAnyKey(
+    const CacheNotification& notification, std::string_view url,
+    std::string_view read_host, bool may_fetch, bool* refused) {
+  if (refused != nullptr) *refused = false;
+  // Where front ends may key the URL differently (FrontEndKeyIsExact: an
+  // encoded '/', '?', '#', '%' or NUL, or "//" in the path), none of its
+  // forms is known to be this resource: "/a%2Fb.css" decoded is the key of
+  // another sheet, "/a/b.css". Nothing is read.
+  if (!FrontEndKeyIsExact(url)) return std::nullopt;
+  std::vector<std::string> keys;
+  for (const std::string& form : FrontEndKeyUrlForms(url)) {
+    std::string key = NormalizeCacheUrl(form, url_norm_config_);
+    if (std::find(keys.begin(), keys.end(), key) != keys.end()) continue;
+    bool key_refused = false;
+    auto entry = ReadAdmittedSubresource(notification, key, read_host,
+                                         may_fetch, &key_refused);
+    if (entry.has_value()) return entry;
+    if (key_refused) {
+      if (refused != nullptr) *refused = true;
+      return std::nullopt;
+    }
+    keys.push_back(std::move(key));
+  }
+  return std::nullopt;
+}
+
 Worker::CombinedCssResult Worker::BuildCombinedCss(
     const HtmlScanResult& scan_result, const CacheNotification& notification,
     const WorkerConfig& cfg, bool count_lookups, bool gate_may_fetch) {
@@ -4631,11 +4662,10 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
   if (!cfg.disable_css_import_flattening) {
     import_lookup = [&](std::string_view url) -> std::optional<std::string> {
       count_lookup();
-      std::string norm_url = NormalizeCacheUrl(url, url_norm_config_);
       std::string_view host = UrlHostname(url);
       if (host.empty()) host = notification.hostname;
-      auto result =
-          ReadAdmittedSubresource(notification, norm_url, host, gate_may_fetch);
+      auto result = ReadAdmittedSubresourceAnyKey(notification, url, host,
+                                                  gate_may_fetch);
       if (!result.has_value()) return std::nullopt;
       auto span = result->content();
       return std::string(reinterpret_cast<const char*>(span.data()),
@@ -4690,6 +4720,23 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
   for (const auto& stylesheet : scan_result.stylesheets) {
     const size_t sheet_index = next_sheet++;
     if (stylesheet.href.empty()) continue;
+    // An href that names the page's own URL (empty once read as the URL
+    // parser reads it, query- or fragment-only) is not read: the response
+    // there may be the page's HTML. A query-only one is another URL the
+    // server may answer with CSS the browser applies, so the sheet counts as
+    // missing and the stylesheets stay render-blocking. It does not heal on
+    // a re-notify, so it is not revalidatable.
+    if (IsDocumentOnlyReference(stylesheet.href)) {
+      external_css_missing = true;
+      continue;
+    }
+    // An href whose URL in the browser is not known (StylesheetLink::
+    // href_unknown) is not read either; the sheet the browser loads is
+    // missing.
+    if (stylesheet.href_unknown) {
+      external_css_missing = true;
+      continue;
+    }
     // The sheet's rules join the combined sheet under its media, so a print
     // sheet's rules stay print rules and never reach a screen block as
     // unconditional ones. A media value that cannot be written safely as an
@@ -4713,8 +4760,6 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
       continue;
     }
     std::string resolved_href = std::move(*resolved_under_every_base);
-    // Normalize for cache key consistency.
-    std::string norm_href = NormalizeCacheUrl(resolved_href, url_norm_config_);
     count_lookup();
     // Use the CSS URL's hostname for lookup, falling back to the page
     // hostname for relative URLs.  Nginx stores CSS keyed by the Host
@@ -4728,15 +4773,20 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
     // (notification.hostname empty) we default to revalidatable — the
     // self-heal direction; nginx always sets it in production, so
     // cross-origin churn is still avoided there.
-    const bool css_revalidatable = css_host.empty() ||
-                                   notification.hostname.empty() ||
-                                   css_host == notification.hostname;
+    // Nor when the key a front end stores it under is not known for certain
+    // (FrontEndKeyIsExact): a miss there may never heal.
+    const bool css_revalidatable =
+        (css_host.empty() || notification.hostname.empty() ||
+         css_host == notification.hostname) &&
+        FrontEndKeyIsExact(resolved_href);
     if (css_host.empty()) css_host = notification.hostname;
     // A sheet the server does not serve to any client is absent, and its
     // absence does not heal on a re-notify: it is not revalidatable.
+    // Read under each key a front end may have stored the sheet under
+    // (nginx keys the percent-decoded path).
     bool css_refused = false;
-    auto css_read = ReadAdmittedSubresource(notification, norm_href, css_host,
-                                            gate_may_fetch, &css_refused);
+    auto css_read = ReadAdmittedSubresourceAnyKey(
+        notification, resolved_href, css_host, gate_may_fetch, &css_refused);
     if (css_refused) {
       external_css_missing = true;
       continue;
@@ -4838,11 +4888,10 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
       [&](std::string_view base_url,
           std::string_view href) -> std::optional<LayerOrderImport> {
     std::string resolved = ResolvePath(UrlDirectory(base_url), href);
-    std::string norm_url = NormalizeCacheUrl(resolved, url_norm_config_);
     std::string_view host = UrlHostname(resolved);
     if (host.empty()) host = notification.hostname;
-    auto result =
-        ReadAdmittedSubresource(notification, norm_url, host, gate_may_fetch);
+    auto result = ReadAdmittedSubresourceAnyKey(notification, resolved, host,
+                                                gate_may_fetch);
     if (!result.has_value()) return std::nullopt;
     auto span = result->content();
     return LayerOrderImport{
@@ -7272,7 +7321,7 @@ void Worker::HandleNotification(const CacheNotification& notification,
             PossibleDocumentBases(notification.url, scan_result,
                                   notification.hostname, notification.scheme);
         for (const auto& stylesheet : scan_result.stylesheets) {
-          if (stylesheet.href.empty()) continue;
+          if (stylesheet.href.empty() || stylesheet.href_unknown) continue;
           // A print sheet is never render-blocking for screen — hinting it
           // would only burn bandwidth priority.
           if (StylesheetMediaIsPrint(stylesheet.media)) continue;

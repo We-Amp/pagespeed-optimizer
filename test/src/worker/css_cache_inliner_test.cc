@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
 
 namespace pagespeed {
@@ -864,6 +865,102 @@ TEST(InlineCachedStylesheets, RootRelativeBaseHrefMovesTheDirectory) {
       InlineCachedStylesheets(html, "https://example.com/page.html", lookup);
 
   EXPECT_EQ("/sub/a.css", looked_up_url);
+  EXPECT_NE(std::string::npos, result.find("p { margin: 0; }"));
+}
+
+// A stylesheet is looked up under the key nginx stores it under (the
+// percent-decoded path: href="/css/größe.css" is the entry
+// "/css/gr\xC3\xB6\xC3\x9Fe.css") and inlined, and its <link> is removed;
+// one whose URL is not known for certain is left to the browser.
+TEST(InlineCachedStylesheets, SheetIsLookedUpUnderTheFrontEndKey) {
+  std::string html =
+      "<html><head>"
+      "<link rel=\"stylesheet\" href=\"/css/gr\xC3\xB6\xC3\x9F"
+      "e.css\">"
+      "<link rel=\"stylesheet\" href=\"/a&sol;b.css\">"
+      "</head><body></body></html>";
+  std::vector<std::string> looked_up;
+  css::CssLookupFn lookup =
+      [&](std::string_view url) -> std::optional<std::string> {
+    looked_up.emplace_back(url);
+    if (url ==
+        "/css/gr\xC3\xB6\xC3\x9F"
+        "e.css")
+      return "p { margin: 0; }";
+    return std::nullopt;
+  };
+  std::string result =
+      InlineCachedStylesheets(html, "https://example.com/page.html", lookup);
+  EXPECT_EQ((std::vector<std::string>{"/css/gr\xC3\xB6\xC3\x9F"
+                                      "e.css"}),
+            looked_up);
+  EXPECT_NE(std::string::npos, result.find("p { margin: 0; }"));
+  EXPECT_EQ(std::string::npos, result.find("e.css\"")) << result;
+  EXPECT_NE(std::string::npos, result.find("/a&sol;b.css")) << result;
+}
+
+// An href whose front-end key is ambiguous ("/a%2Fb.css" decodes to the key
+// of another sheet, /a/b.css; "/a//b.css" merges to it) is not looked up,
+// and its <link> stays.
+TEST(InlineCachedStylesheets, AmbiguousFrontEndKeyIsNotLookedUp) {
+  for (const char* href : {"/a%2Fb.css", "/a//b.css"}) {
+    std::string html =
+        absl::StrCat("<html><head><link rel=\"stylesheet\" href=\"", href,
+                     "\"></head><body></body></html>");
+    std::vector<std::string> looked_up;
+    css::CssLookupFn lookup =
+        [&](std::string_view url) -> std::optional<std::string> {
+      looked_up.emplace_back(url);
+      return "p { color: black; }";
+    };
+    std::string result =
+        InlineCachedStylesheets(html, "https://example.com/page.html", lookup);
+    EXPECT_TRUE(looked_up.empty()) << href;
+    EXPECT_EQ(std::string::npos, result.find("color: black")) << href;
+    EXPECT_NE(std::string::npos, result.find(href)) << href;
+  }
+}
+
+// Two hrefs that record the same text, one known ("/a&amp;sol;b.css" is
+// /a&sol;b.css) and one not ("/a&sol;b.css", which browsers may decode):
+// inlining the first removes only its own <link>.
+TEST(InlineCachedStylesheets, UnknownHrefLinkIsNotRemovedWithAKnownTwin) {
+  std::string html =
+      "<html><head>"
+      "<link rel=\"stylesheet\" href=\"/a&amp;sol;b.css\">"
+      "<link rel=\"stylesheet\" href=\"/a&sol;b.css\">"
+      "</head><body></body></html>";
+  css::CssLookupFn lookup =
+      [&](std::string_view url) -> std::optional<std::string> {
+    if (url == "/a&sol;b.css") return "p { margin: 0; }";
+    return std::nullopt;
+  };
+  std::string result =
+      InlineCachedStylesheets(html, "https://example.com/page.html", lookup);
+  EXPECT_NE(std::string::npos, result.find("p { margin: 0; }"));
+  EXPECT_EQ(std::string::npos, result.find("href=\"/a&amp;sol;b.css\""))
+      << result;
+  EXPECT_NE(std::string::npos, result.find("href=\"/a&sol;b.css\"")) << result;
+}
+
+// A stylesheet href that names the page itself (spaces only, query- or
+// fragment-only) is never looked up: the page's HTML is not CSS. A real
+// sheet next to it is inlined.
+TEST(InlineCachedStylesheets, HrefNamingThePageIsNotLookedUp) {
+  std::string html =
+      "<html><head><link rel=\"stylesheet\" href=\" \">"
+      "<link rel=\"stylesheet\" href=\"?v=2\">"
+      "<link rel=\"stylesheet\" href=\"#x\">"
+      "<link rel=\"stylesheet\" href=\"a.css\"></head><body></body></html>";
+  std::vector<std::string> looked_up;
+  css::CssLookupFn lookup =
+      [&](std::string_view url) -> std::optional<std::string> {
+    looked_up.emplace_back(url);
+    return "p { margin: 0; }";
+  };
+  std::string result =
+      InlineCachedStylesheets(html, "https://example.com/page.html", lookup);
+  EXPECT_EQ((std::vector<std::string>{"https://example.com/a.css"}), looked_up);
   EXPECT_NE(std::string::npos, result.find("p { margin: 0; }"));
 }
 
