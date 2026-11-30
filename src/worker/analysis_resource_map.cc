@@ -5,12 +5,11 @@
 
 #include "src/worker/analysis_resource_map.h"
 
-#include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 #include "absl/container/flat_hash_set.h"
 #include "absl/strings/ascii.h"
@@ -52,16 +51,6 @@ std::string AbsolutePageUrl(std::string_view page_url,
   if (!page_url.starts_with('/')) abs.push_back('/');
   abs.append(page_url);
   return abs;
-}
-
-// "https://host/a/b?q" -> "/a/b?q": the cache-key form (ComposeKey prepends
-// scheme://hostname itself, so the lookup URL must be path-only).
-std::string_view UrlPathAndQuery(std::string_view abs_url) {
-  size_t scheme_end = abs_url.find("://");
-  if (scheme_end == std::string_view::npos) return abs_url;
-  size_t path_start = abs_url.find('/', scheme_end + 3);
-  if (path_start == std::string_view::npos) return "/";
-  return abs_url.substr(path_start);
 }
 
 // "https://host/a/b" -> "https://host" (no trailing slash).
@@ -179,28 +168,27 @@ absl::flat_hash_map<std::string, std::string> BuildAnalysisResourceMap(
       continue;
     }
 
-    // Look up under the worker's store-key normalization, in each form a
-    // front end may have keyed the script under (FrontEndKeyUrlForms: nginx
-    // keys the percent-decoded path); the raw request form stays the map key.
-    // Where front ends may key the URL differently (FrontEndKeyIsExact),
-    // another script may hold its key: unmapped (blocked -> keep-sync), and
-    // not a healable miss, as caching it would not make it readable.
-    if (!FrontEndKeyIsExact(UrlPathAndQuery(resolved))) continue;
-    std::optional<std::string> content;
-    std::vector<std::string> keys;
-    for (const std::string& form :
-         FrontEndKeyUrlForms(UrlPathAndQuery(resolved))) {
-      std::string key = NormalizeCacheUrl(form, url_norm);
-      if (std::find(keys.begin(), keys.end(), key) != keys.end()) continue;
-      content = lookup(key);
-      if (content.has_value()) break;
-      keys.push_back(std::move(key));
-    }
+    // Look up under the worker's store-key normalization, in the form a
+    // front end keys the script under (FrontEndReadKeyUrl: nginx keys the
+    // percent-decoded path); the raw request form stays the map key. The
+    // absolute URL is passed so a path that starts with "//" stays a path;
+    // NormalizeCacheUrl makes the key path-only (ComposeKey prepends
+    // scheme://hostname itself).
+    // Where the path holds an encoded '/', '?', '#', '%' or NUL, another
+    // script may hold its key: unmapped (blocked -> keep-sync), and not a
+    // healable miss, as caching it would not make it readable.
+    const std::optional<std::string> key = FrontEndReadKeyUrl(resolved);
+    if (!key.has_value()) continue;
+    std::optional<std::string> content =
+        lookup(NormalizeCacheUrl(*key, url_norm));
     if (!content.has_value()) {
       // Cache-cold same-origin script: unmapped (blocked -> keep-sync) but
       // healable — once it is fetched through the proxy and cached, a
-      // re-analysis can observe it.  This is the TTL-heal trigger.
-      if (stats != nullptr) ++stats->scripts_uncached_same_origin;
+      // re-analysis can observe it.  This is the TTL-heal trigger. Not for a
+      // path with "//" (FrontEndKeyIsExact), whose key nginx never stores.
+      if (stats != nullptr && FrontEndKeyIsExact(resolved)) {
+        ++stats->scripts_uncached_same_origin;
+      }
       continue;
     }
     if (content->empty()) {

@@ -201,14 +201,13 @@ std::string InlineCachedStylesheets(std::string_view html,
   std::unordered_set<std::string_view> inlined_hrefs;
   const css::CssLookupFn any_key_lookup =
       [&lookup](std::string_view url) -> std::optional<std::string> {
-    // Where front ends may key the URL differently (FrontEndKeyIsExact),
-    // another sheet may hold its key: nothing is read, and the <link> stays.
-    if (!FrontEndKeyIsExact(url)) return std::nullopt;
-    for (const std::string& form : FrontEndKeyUrlForms(url)) {
-      auto content = lookup(form);
-      if (content.has_value()) return content;
-    }
-    return std::nullopt;
+    // Under the key a front end stores the sheet under (FrontEndReadKeyUrl:
+    // the decoded path, "//" kept). Where the path holds an encoded '/',
+    // '?', '#', '%' or NUL, another sheet may hold that key: nothing is read,
+    // and the <link> stays.
+    const std::optional<std::string> key = FrontEndReadKeyUrl(url);
+    if (!key.has_value()) return std::nullopt;
+    return lookup(*key);
   };
 
   size_t limit = std::min(scan.stylesheets.size(), kMaxInlinedStylesheets);
@@ -232,8 +231,8 @@ std::string InlineCachedStylesheets(std::string_view html,
     if (!resolved_under_every_base.has_value()) continue;
     std::string resolved = std::move(*resolved_under_every_base);
 
-    // Look up in cache, under each key a front end may have stored the sheet
-    // under (FrontEndKeyUrlForms: nginx keys the percent-decoded path).
+    // Look up in cache, under the key a front end stores the sheet under
+    // (FrontEndReadKeyUrl: nginx keys the percent-decoded path).
     auto content = any_key_lookup(resolved);
     if (!content.has_value()) continue;
     if (content->empty()) continue;
