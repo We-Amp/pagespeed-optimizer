@@ -5,6 +5,9 @@
 
 #include "lib/base/url_util.h"
 
+#include <string>
+#include <string_view>
+
 #include "gtest/gtest.h"
 
 namespace pagespeed {
@@ -236,6 +239,140 @@ TEST(UrlUtilTest, ResolvePathTrailingDotDotExcessive) {
   std::string result = ResolvePath("/a/", "../../../..");
   EXPECT_EQ(result[0], '/');
   EXPECT_NE(result.substr(0, 3), "../");
+}
+
+// =============================================================================
+// URL parser input rules (WHATWG URL Standard). Each case: the input, what a
+// browser resolves it to, and a control that is unchanged.
+// =============================================================================
+
+TEST(UrlUtilTest, UrlHasSchemeOnlyAtTheStart) {
+  for (const char* url : {"https://x.example/", "data:text/css,x",
+                          "mailto:a@example.com", "a+b-c.d:x"}) {
+    EXPECT_TRUE(UrlHasScheme(url)) << url;
+  }
+  // A "://" after a path or query character is not a scheme.
+  for (const char* url : {"a.js?cb=http://x", "/p?u=https://y", "a/b:c", "1a:x",
+                          "", ":x", "//host/x", "a.js#http://x"}) {
+    EXPECT_FALSE(UrlHasScheme(url)) << url;
+  }
+  EXPECT_EQ("https", UrlScheme("https://x.example/"));
+  EXPECT_EQ("", UrlScheme("a.js?cb=http://x"));
+}
+
+// Browsers: "a.js?cb=http://x" under http://example.com/a/ is
+// http://example.com/a/a.js?cb=http://x, and "/p?u=https://y" is
+// http://example.com/p?u=https://y. Before, both were taken as absolute.
+TEST(UrlUtilTest, ResolvePathReferenceWithALaterSchemeIsRelative) {
+  EXPECT_EQ("http://example.com/a/a.js?cb=http://x",
+            ResolvePath("http://example.com/a/", "a.js?cb=http://x"));
+  EXPECT_EQ("/a/a.js?cb=http://x", ResolvePath("/a/", "a.js?cb=http://x"));
+  EXPECT_EQ("/p?u=https://y", ResolvePath("/a/", "/p?u=https://y"));
+  // Control: an absolute URL stays as it is.
+  EXPECT_EQ("http://x.example/a.js",
+            ResolvePath("http://example.com/a/", "http://x.example/a.js"));
+  EXPECT_EQ("data:text/css,a", ResolvePath("/a/", "data:text/css,a"));
+}
+
+TEST(UrlUtilTest, UrlHostnameNeedsTheSchemeAtTheStart) {
+  // Browsers fetch both from the page's host; before, "y" and "x" were read
+  // as the host.
+  EXPECT_EQ("", UrlHostname("/p?u=https://y/z"));
+  EXPECT_EQ("", UrlHostname("a.js?cb=http://x"));
+  // Control.
+  EXPECT_EQ("y", UrlHostname("https://y/z"));
+}
+
+// What a browser resolves `reference` to under `base_dir`: the reference
+// read as the URL parser does, then resolved.
+std::string Resolve(std::string_view base_dir, std::string_view reference) {
+  return ResolvePath(base_dir,
+                     CleanUrlReference(reference, UrlScheme(base_dir)));
+}
+
+// Browsers read '\' as '/' in http(s) URLs: "/\other.example/a.js" is
+// http://other.example/a.js, and "..\other\x.js" under /a/b/ is
+// /a/other/x.js. In the query it is itself.
+TEST(UrlUtilTest, CleanUrlReferenceReadsBackslashAsSlash) {
+  EXPECT_EQ("//other.example/a.js", Resolve("/a/b/", "/\\other.example/a.js"));
+  EXPECT_EQ("//other.example/a.js",
+            Resolve("http://example.com/a/", "\\\\other.example\\a.js"));
+  EXPECT_EQ("/a/other/x.js", Resolve("/a/b/", "..\\other\\x.js"));
+  EXPECT_EQ("http://other.example/a.js",
+            Resolve("/a/", "http:\\\\other.example\\a.js"));
+  EXPECT_EQ("/a/a.js?x=\\y", Resolve("/a/", "a.js?x=\\y"));
+  EXPECT_EQ("/a/a.js#\\y", Resolve("/a/", "a.js#\\y"));
+  // Not in a URL whose scheme is not special.
+  EXPECT_EQ("x-custom:\\a", Resolve("/a/", "x-custom:\\a"));
+  // Control.
+  EXPECT_EQ("/a/b/x.js", Resolve("/a/b/", "x.js"));
+}
+
+// Browsers remove every tab, LF and CR, and strip leading and trailing C0
+// controls and spaces: " /x/" is /x/, "a\t.js" is a.js.
+TEST(UrlUtilTest, CleanUrlReferenceRemovesTabsNewlinesAndSurroundingSpace) {
+  EXPECT_EQ("/x/", Resolve("/a/", " /x/"));
+  EXPECT_EQ("/a/a.js", Resolve("/a/", "a\t.js"));
+  EXPECT_EQ("/x/a.js", Resolve("/a/", "\n/x/a\r.js \x01"));
+  EXPECT_EQ("/a/", Resolve("/a/", " \t "));
+  EXPECT_EQ("a.js", CleanUrlReference(std::string("\0a.js\x1f", 6), {}));
+  // Control: a space inside the reference stays.
+  EXPECT_EQ("/a/a b.js", Resolve("/a/", "a b.js"));
+}
+
+// Browsers: "x/.." under /a/b/ is /a/b/, "x/." is /a/b/x/, and a query keeps
+// its "/../".
+TEST(UrlUtilTest, ResolvePathDotSegmentsInThePathOnly) {
+  EXPECT_EQ("/a/b/", ResolvePath("/a/b/", "x/.."));
+  EXPECT_EQ("/a/b/x/", ResolvePath("/a/b/", "x/."));
+  EXPECT_EQ("/a/a.js?p=/x/../y", ResolvePath("/a/", "a.js?p=/x/../y"));
+  EXPECT_EQ("http://example.com/c",
+            ResolvePath("http://example.com/a/b/", "../../../../c"));
+  EXPECT_EQ("//host/x", ResolvePath("//host/a/", "../../x"));
+  // A path without a root keeps its first segment, as before.
+  EXPECT_EQ("a/../b", ResolvePath("a/", "../b"));
+  EXPECT_EQ("a/c", ResolvePath("a/b/", "../c"));
+  EXPECT_EQ("./a.css", ResolvePath("", "./a.css"));
+}
+
+// Browsers remove dot segments from every special URL's path, including
+// root-relative and absolute ones, and read "%2e" as ".": "/x/../y.js" and
+// "https://h/x/%2e%2E/y.js" fetch /y.js.
+TEST(UrlUtilTest, RemoveUrlDotSegmentsAsTheUrlParserDoes) {
+  EXPECT_EQ("/y.js", RemoveUrlDotSegments("/x/../y.js"));
+  EXPECT_EQ("https://h/y.js", RemoveUrlDotSegments("https://h/x/../y.js"));
+  EXPECT_EQ("//h/y.js", RemoveUrlDotSegments("//h/x/./../y.js"));
+  for (const char* dots : {".%2e", "%2e.", "%2E%2e", ".."}) {
+    EXPECT_EQ(
+        "https://h/y.js",
+        RemoveUrlDotSegments(std::string("https://h/x/") + dots + "/y.js"))
+        << dots;
+  }
+  EXPECT_EQ("/a/y.js", RemoveUrlDotSegments("/a/%2E/y.js"));
+  EXPECT_EQ("/a/", RemoveUrlDotSegments("/a/b/%2e%2e"));
+  // The query and fragment are kept as they are.
+  EXPECT_EQ("/y.js?p=/a/../b#/c/../d",
+            RemoveUrlDotSegments("/x/../y.js?p=/a/../b#/c/../d"));
+  // Controls: no dot segments, and segments that only contain dots.
+  EXPECT_EQ("https://h/x/y.js", RemoveUrlDotSegments("https://h/x/y.js"));
+  EXPECT_EQ("/a/.../b%2e/.x", RemoveUrlDotSegments("/a/.../b%2e/.x"));
+  EXPECT_EQ("https://h", RemoveUrlDotSegments("https://h"));
+  EXPECT_TRUE(UrlSchemeIsSpecial("HTTPS"));
+  EXPECT_FALSE(UrlSchemeIsSpecial("data"));
+}
+
+// One pass over the path: 1 MB of "../" and of "./" resolves in the normal
+// test time (the earlier collapse was quadratic in it).
+TEST(UrlUtilTest, ResolvePathDotSegmentsInLinearTime) {
+  std::string dotdot;
+  while (dotdot.size() < 1024 * 1024) dotdot += "../";
+  EXPECT_EQ("/x.js", ResolvePath("/a/b/", dotdot + "x.js"));
+  std::string dot;
+  while (dot.size() < 1024 * 1024) dot += "./";
+  EXPECT_EQ("/a/b/x.js", ResolvePath("/a/b/", dot + "x.js"));
+  std::string deep;
+  while (deep.size() < 512 * 1024) deep += "d/";
+  EXPECT_EQ("/a/b/x.js", ResolvePath("/a/b/", deep + dotdot + "../a/b/x.js"));
 }
 
 }  // namespace

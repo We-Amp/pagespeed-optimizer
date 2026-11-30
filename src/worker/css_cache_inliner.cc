@@ -15,6 +15,7 @@
 #include "lib/base/string_util.h"
 #include "lib/base/string_writer.h"
 #include "lib/base/url_util.h"
+#include "lib/classify/url_normalizer.h"
 #include "lib/css/css_import_flattener.h"
 #include "lib/html/compat/message_handler.h"
 #include "lib/html/empty_html_filter.h"
@@ -85,7 +86,8 @@ bool ContainsStyleClose(std::string_view css) {
 // double-ship).  The predicate mirrors HtmlScanner's collection gate EXACTLY:
 // the same case-sensitive rel == "stylesheet" (or the async-deferred
 // rel == "preload" primary the scanner also collects), the same
-// data-pagespeed-async-fallback skip, and the same parser-decoded href.  The
+// data-pagespeed-async-fallback skip, and the same href (StylesheetHrefOf,
+// the browser's reading; one whose URL is not known is never removed).  The
 // preload arm bites only if this ever runs over a reprocessed variant rather
 // than raw origin bytes -- but the two gates silently diverging is exactly the
 // failure this comment asserts cannot happen.  Because
@@ -118,9 +120,13 @@ class StylesheetLinkRemover : public net_instaweb::EmptyHtmlFilter {
     if (element->FindAttribute("data-pagespeed-async-fallback") != nullptr) {
       return;
     }
-    // AttributeValue() is entity-decoded, matching the decoded hrefs set.
-    const char* href = element->AttributeValue(net_instaweb::HtmlName::kHref);
-    if (href != nullptr && hrefs_.contains(std::string_view(href))) {
+    // The href as the scanner records it (StylesheetLink::href). One whose
+    // URL is not known (StylesheetLink::href_unknown) is never inlined, and
+    // may record the same text as an inlined sheet's ("/a&amp;sol;b.css" and
+    // "/a&sol;b.css"): it stays.
+    bool unknown = false;
+    const std::string href = StylesheetHrefOf(*element, &unknown);
+    if (!unknown && !href.empty() && hrefs_.contains(std::string_view(href))) {
       parse_->DeleteNode(element);
     }
   }
@@ -188,10 +194,22 @@ std::string InlineCachedStylesheets(std::string_view html,
   std::string collected_styles;
   size_t cached_count = 0;
   size_t bytes_inlined = 0;
-  // Parser-decoded hrefs (HtmlScanner stores AttributeValue()) of the sheets we
-  // inline, so the matching external <link> can be removed afterwards.  Views
-  // are stable: they point into scan.stylesheets, which outlives this function.
+  // The recorded hrefs (StylesheetLink::href, the browser's reading) of the
+  // sheets we inline, so the matching external <link> can be removed
+  // afterwards.  Views are stable: they point into scan.stylesheets, which
+  // outlives this function.
   std::unordered_set<std::string_view> inlined_hrefs;
+  const css::CssLookupFn any_key_lookup =
+      [&lookup](std::string_view url) -> std::optional<std::string> {
+    // Where front ends may key the URL differently (FrontEndKeyIsExact),
+    // another sheet may hold its key: nothing is read, and the <link> stays.
+    if (!FrontEndKeyIsExact(url)) return std::nullopt;
+    for (const std::string& form : FrontEndKeyUrlForms(url)) {
+      auto content = lookup(form);
+      if (content.has_value()) return content;
+    }
+    return std::nullopt;
+  };
 
   size_t limit = std::min(scan.stylesheets.size(), kMaxInlinedStylesheets);
   for (size_t i = 0; i < limit; ++i) {
@@ -200,6 +218,10 @@ std::string InlineCachedStylesheets(std::string_view html,
     // Skip empty hrefs (an empty key would later match every valueless-href
     // <link> in RemoveInlinedStylesheetLinks) and data:/javascript: URIs.
     if (link.href.empty()) continue;
+    // An href that names the page itself (IsDocumentOnlyReference) is no
+    // sheet: the page's HTML is never inlined as CSS. One whose URL in the
+    // browser is not known (href_unknown) is left to the browser.
+    if (IsDocumentOnlyReference(link.href) || link.href_unknown) continue;
     if (link.href.starts_with("data:") || link.href.starts_with("javascript:"))
       continue;
 
@@ -210,8 +232,9 @@ std::string InlineCachedStylesheets(std::string_view html,
     if (!resolved_under_every_base.has_value()) continue;
     std::string resolved = std::move(*resolved_under_every_base);
 
-    // Look up in cache.
-    auto content = lookup(resolved);
+    // Look up in cache, under each key a front end may have stored the sheet
+    // under (FrontEndKeyUrlForms: nginx keys the percent-decoded path).
+    auto content = any_key_lookup(resolved);
     if (!content.has_value()) continue;
     if (content->empty()) continue;
     if (content->size() > kMaxInlinedCssSize) continue;
@@ -220,7 +243,7 @@ std::string InlineCachedStylesheets(std::string_view html,
     // the input byte-identical (imports intact, in valid prelude
     // position), so no explicit gate is needed here — this feeds only
     // the offline analysis browser, never served bytes.
-    auto flat = css::FlattenImports(*content, resolved, lookup);
+    auto flat = css::FlattenImports(*content, resolved, any_key_lookup);
 
     // XSS sanitize: strip null bytes.
     std::string sanitized = SanitizeCss(flat.css);

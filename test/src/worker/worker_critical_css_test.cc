@@ -2212,6 +2212,143 @@ TEST_F(WorkerTest, CombinedCssLeavesOutBaseDependentSheetsWhenBaseIsUnknown) {
   EXPECT_EQ(".cdn{color:blue}\n.abs{margin:0}", known.css);
 }
 
+// A stylesheet href that names the page's own URL (spaces only, query- or
+// fragment-only) is not read, so the page's HTML cached there never becomes
+// CSS; it counts as missing (a query-only URL may serve CSS the browser
+// applies), but not as revalidatable.
+TEST_F(WorkerTest, CombinedCssSkipsHrefsNamingThePage) {
+  WorkerConfig config = BrowserProfileConfig();
+  config.ram_cache_size = 0;  // single-process test; see the sibling tests.
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+  ASSERT_NE(worker.TestBrowserManager(), nullptr);
+  const auto& builder = worker.TestBrowserManager()->TestCombinedCssBuilder();
+  ASSERT_TRUE(builder);
+
+  const std::string hostname = "example.com";
+  CacheOriginal(worker.cache(), "https://example.com/page.html",
+                ".page-html{color:red}", hostname);
+  CacheOriginal(worker.cache(), "https://example.com/page.html?v=2",
+                ".page-query{color:red}", hostname);
+  CacheOriginal(worker.cache(), "https://example.com/site.css",
+                ".site{color:blue}", hostname);
+  HtmlScanner scanner;
+  const std::string html =
+      "<html><head><link rel=\"stylesheet\" href=\" \">"
+      "<link rel=\"stylesheet\" href=\"?v=2\">"
+      "<link rel=\"stylesheet\" href=\"#x\">"
+      "<link rel=\"stylesheet\" href=\"site.css\"></head></html>";
+  HtmlScanResult scan = scanner.Scan("/page.html", html);
+  ASSERT_TRUE(scan.success);
+  BrowserAnalysisManager::CombinedCss combined =
+      builder(scan, "/page.html", hostname, "https", /*site=*/"",
+              /*host_vouched=*/false, /*from_module=*/false);
+  EXPECT_TRUE(combined.external_css_missing);
+  EXPECT_FALSE(combined.revalidatable_css_missing);
+  EXPECT_EQ(".site{color:blue}", combined.css);
+  EXPECT_EQ(std::string::npos, combined.css.find("page-"));
+
+  // Control: the sheet alone is not missing.
+  HtmlScanResult alone = scanner.Scan(
+      "/page.html",
+      "<html><head><link rel=\"stylesheet\" href=\"site.css\"></head></html>");
+  ASSERT_TRUE(alone.success);
+  BrowserAnalysisManager::CombinedCss alone_css =
+      builder(alone, "/page.html", hostname, "https", /*site=*/"",
+              /*host_vouched=*/false, /*from_module=*/false);
+  EXPECT_FALSE(alone_css.external_css_missing);
+  EXPECT_EQ(".site{color:blue}", alone_css.css);
+}
+
+// A stylesheet is read under the key nginx stores it under: r->uri, the
+// percent-decoded path. href="/css/größe.css" is requested as
+// /css/gr%C3%B6%C3%9Fe.css and keyed /css/gr\xC3\xB6\xC3\x9Fe.css;
+// href="/a%20b.css" is keyed "/a b.css"; "x.css?v=1&lang=en" (a reference
+// without ';' before '=' stays as written) is keyed as written. One whose URL
+// is not known for certain ("/a&sol;b.css", "x.css?a&b;c") counts as missing,
+// and not as revalidatable. An empty href is no sheet and is not missing.
+TEST_F(WorkerTest, CombinedCssReadsSheetsUnderTheFrontEndKey) {
+  WorkerConfig config = BrowserProfileConfig();
+  config.ram_cache_size = 0;  // single-process test; see the sibling tests.
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+  ASSERT_NE(worker.TestBrowserManager(), nullptr);
+  const auto& builder = worker.TestBrowserManager()->TestCombinedCssBuilder();
+  ASSERT_TRUE(builder);
+  const std::string hostname = "example.com";
+  // The keys as nginx writes them.
+  CacheOriginal(worker.cache(),
+                "https://example.com/css/gr\xC3\xB6\xC3\x9F"
+                "e.css",
+                ".g{color:red}", hostname);
+  CacheOriginal(worker.cache(), "https://example.com/a b.css", ".s{color:blue}",
+                hostname);
+  CacheOriginal(worker.cache(), "https://example.com/x.css?lang=en&v=1",
+                ".l{color:green}", hostname);
+  // Another sheet, under the key "/a%2Fb.css" and "/a//b.css" decode or
+  // merge to.
+  CacheOriginal(worker.cache(), "https://example.com/a/b.css",
+                ".other{color:black}", hostname);
+  auto gather = [&](const std::string& links) {
+    HtmlScanner scanner;
+    HtmlScanResult scan = scanner.Scan(
+        "/page.html", absl::StrCat("<html><head>", links, "</head></html>"));
+    EXPECT_TRUE(scan.success) << links;
+    return builder(scan, "/page.html", hostname, "https", /*site=*/"",
+                   /*host_vouched=*/false, /*from_module=*/false);
+  };
+  const std::string grosse =
+      "<link rel=\"stylesheet\" href=\"/css/gr\xC3\xB6\xC3\x9F"
+      "e.css\">";
+  BrowserAnalysisManager::CombinedCss read = gather(grosse);
+  EXPECT_FALSE(read.external_css_missing);
+  EXPECT_EQ(".g{color:red}", read.css);
+
+  BrowserAnalysisManager::CombinedCss space =
+      gather("<link rel=\"stylesheet\" href=\"/a%20b.css\">");
+  EXPECT_FALSE(space.external_css_missing);
+  EXPECT_EQ(".s{color:blue}", space.css);
+
+  BrowserAnalysisManager::CombinedCss lang =
+      gather("<link rel=\"stylesheet\" href=\"x.css?v=1&lang=en\">");
+  EXPECT_FALSE(lang.external_css_missing);
+  EXPECT_EQ(".l{color:green}", lang.css);
+
+  for (const char* unknown_href : {"/a&sol;b.css", "x.css?a&b;c"}) {
+    BrowserAnalysisManager::CombinedCss unknown = gather(absl::StrCat(
+        grosse, "<link rel=\"stylesheet\" href=\"", unknown_href, "\">"));
+    EXPECT_TRUE(unknown.external_css_missing) << unknown_href;
+    EXPECT_FALSE(unknown.revalidatable_css_missing) << unknown_href;
+    EXPECT_EQ(".g{color:red}", unknown.css) << unknown_href;
+  }
+
+  // A non-ASCII sheet that is not cached yet is missing and heals once
+  // nginx caches it: its key is known.
+  BrowserAnalysisManager::CombinedCss cold =
+      gather("<link rel=\"stylesheet\" href=\"/k\xC3\xA4lt.css\">");
+  EXPECT_TRUE(cold.external_css_missing);
+  EXPECT_TRUE(cold.revalidatable_css_missing);
+  // One whose front-end key is ambiguous (an encoded '/', or "//") is not
+  // read, even with another sheet under its decoded or merged key: it is
+  // missing and not revalidatable.
+  for (const char* ambiguous : {"/a%2Fb.css", "/a//b.css"}) {
+    BrowserAnalysisManager::CombinedCss slash = gather(
+        absl::StrCat("<link rel=\"stylesheet\" href=\"", ambiguous, "\">"));
+    EXPECT_TRUE(slash.external_css_missing) << ambiguous;
+    EXPECT_FALSE(slash.revalidatable_css_missing) << ambiguous;
+    EXPECT_EQ(std::string::npos, slash.css.find(".other")) << ambiguous;
+  }
+  // Control: /a/b.css itself is read.
+  EXPECT_EQ(".other{color:black}",
+            gather("<link rel=\"stylesheet\" href=\"/a/b.css\">").css);
+
+  // Control: an empty href.
+  BrowserAnalysisManager::CombinedCss empty =
+      gather(grosse + "<link rel=\"stylesheet\" href=\"\">");
+  EXPECT_FALSE(empty.external_css_missing);
+  EXPECT_EQ(".g{color:red}", empty.css);
+}
+
 TEST_F(WorkerTest, AsyncCssGathersTheSheetFromTheBaseHrefHost) {
   // A page whose <base href> points at another host declares its
   // stylesheet with a root-relative href. The browser fetches it from the

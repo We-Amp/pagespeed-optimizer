@@ -45,6 +45,7 @@ cc_library(
         "//lib/classify:hostname",
         "//lib/classify:option_context",
         "//lib/classify:pagespeed_selector",
+        "//lib/classify:url_normalizer",
         "//lib/css:css_import_flattener",
         "//lib/css:css_minify",
         "//lib/html:empty_html_filter",

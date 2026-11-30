@@ -44,6 +44,7 @@
 #include "lib/classify/hostname.h"
 #include "lib/classify/option_context.h"
 #include "lib/classify/pagespeed_selector.h"
+#include "lib/classify/url_normalizer.h"
 #include "lib/css/css_import_flattener.h"
 #include "lib/css/css_minify.h"
 #include "lib/html/compat/message_handler.h"
@@ -4410,6 +4411,15 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
         // Skip bare hrefs (matches the worker gather loop); an empty href is
         // not a real external sheet and must not poison external_css_missing.
         if (ss.href.empty()) continue;
+        // An href that names the page's own URL, whose URL in the browser
+        // is not known (StylesheetLink::href_unknown), or whose front-end key
+        // is not exact (FrontEndKeyIsExact: another sheet may hold it) is not
+        // read; the sheet counts as missing (see the worker gather loop).
+        if (ss.href_unknown || pagespeed::IsDocumentOnlyReference(ss.href) ||
+            !pagespeed::FrontEndKeyIsExact(ss.href)) {
+          external_css_missing = true;
+          continue;
+        }
         // The sheet's rules join the combined sheet under its media, so a
         // print sheet's rules stay print rules and never reach the screen
         // block as unconditional ones. A media value that cannot be written
@@ -4422,8 +4432,16 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
           external_css_missing = true;
           continue;
         }
-        auto read_result = cache->cache->ReadBestAlternate(
-            ss.href, hostname, scheme, CapabilityMask());
+        // Under each key a front end may have stored the sheet under
+        // (FrontEndKeyUrlForms: a front end keys the percent-decoded path).
+        decltype(cache->cache->ReadBestAlternate(ss.href, hostname, scheme,
+                                                 CapabilityMask())) read_result;
+        for (const std::string& form :
+             pagespeed::FrontEndKeyUrlForms(ss.href)) {
+          read_result = cache->cache->ReadBestAlternate(form, hostname, scheme,
+                                                        CapabilityMask());
+          if (read_result.has_value()) break;
+        }
         if (read_result.has_value()) {
           auto content = read_result->content();
           if (combined_css.size() +
@@ -4544,7 +4562,8 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
     // page can be served by either.)  Print sheets are never render-blocking
     // for screen, so they get no hint either way.
     for (const auto& ss : scan_result.stylesheets) {
-      if (!ss.href.empty() && !pagespeed::StylesheetMediaIsPrint(ss.media)) {
+      if (!ss.href.empty() && !ss.href_unknown &&
+          !pagespeed::StylesheetMediaIsPrint(ss.media)) {
         if (!early_hints.empty()) early_hints += '\n';
         early_hints += sanitize_hint(ss.href);
       }

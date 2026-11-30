@@ -67,6 +67,38 @@ TEST(BuildAnalysisResourceMap, RelativeSrcPathOnlyPageUrl) {
   EXPECT_EQ(std::string("console.log(1);").size(), stats.bytes_mapped);
 }
 
+// The map keys are the URLs Chrome requests, so the base href and srcs are
+// read as the URL parser reads them: <base href="\\static\\"> is /static/,
+// a tab in a src is dropped, and "/x/../js/b.js" is /js/b.js.
+TEST(BuildAnalysisResourceMap, BaseAndSrcsReadAsTheUrlParserDoes) {
+  RecordingLookup lookup;
+  lookup.entries["/static/a.js"] = "a";
+  lookup.entries["/js/b.js"] = "b";
+  auto map = BuildAnalysisResourceMap(
+      "<html><head><base href=\"\\static\\\">"
+      "<script src=\"a&#9;.js\"></script>"
+      "<script src=\"/x/../js/b.js\"></script></head></html>",
+      "/blog/post.html", "example.com", "https", lookup.fn(), NoNorm());
+  EXPECT_EQ(2u, map.size());
+  EXPECT_TRUE(map.contains("https://example.com/static/a.js"));
+  EXPECT_TRUE(map.contains("https://example.com/js/b.js"));
+}
+
+// A src whose front-end key is ambiguous ("/js/a%2Fb.js" decodes to the key
+// of another script, /js/a/b.js) is not looked up or mapped, and is not a
+// healable miss.
+TEST(BuildAnalysisResourceMap, AmbiguousFrontEndKeyIsNotMapped) {
+  RecordingLookup lookup;
+  lookup.entries["/js/a/b.js"] = "other";
+  AnalysisResourceMapStats stats;
+  auto map = BuildAnalysisResourceMap(
+      "<html><head><script src=\"/js/a%2Fb.js\"></script></head></html>",
+      "/blog/post.html", "example.com", "https", lookup.fn(), NoNorm(), &stats);
+  EXPECT_TRUE(map.empty());
+  EXPECT_TRUE(lookup.asked.empty());
+  EXPECT_EQ(0u, stats.scripts_uncached_same_origin);
+}
+
 TEST(BuildAnalysisResourceMap, RootRelativeSrc) {
   RecordingLookup lookup;
   lookup.entries["/js/app.js"] = "x";
@@ -541,6 +573,22 @@ TEST(InjectBaseHrefIfAbsent, BaseAfterATableOrSelectLeftUntouched) {
     std::string out =
         InjectBaseHrefIfAbsent(html, "/blog/post.html", "example.com", "https");
     EXPECT_EQ(html, out) << body;
+  }
+}
+
+// An empty author <base href> (valueless, "" or spaces) is the page URL in
+// browsers, so the page URL is injected before it and the analysis render
+// resolves against the page as the browser does.
+TEST(InjectBaseHrefIfAbsent, EmptyAuthorBaseHrefDoesNotSuppressInjection) {
+  for (const char* base :
+       {"<base href>", "<base href=\"\">", "<base href=\" \">"}) {
+    std::string html = std::string("<html><head>") + base +
+                       "<script src=\"a.js\"></script></head></html>";
+    std::string out =
+        InjectBaseHrefIfAbsent(html, "/p.html", "example.com", "https");
+    EXPECT_EQ(out.find("<head>") + 6,
+              out.find("<base href=\"https://example.com/p.html\">"))
+        << base;
   }
 }
 
