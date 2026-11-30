@@ -2,7 +2,7 @@
 title: 'Image SaaS bills vs self-hosting: where break-even sits'
 description: 'Why image CDN bills grow with traffic, what self-hosting the optimization costs you (a server to run, no edge PoPs), and where the break-even sits.'
 date: 2026-06-06
-lastUpdated: 2026-11-28
+lastUpdated: 2026-11-30
 tags: ['image-optimization', 'self-hosted', 'cloudinary', 'performance']
 product: '2.0'
 draft: false
@@ -19,7 +19,7 @@ Image CDNs and SaaS transformation services price on the two inputs that grow wi
 - **Per-transformation fees.** Every resize, format conversion, or quality change is a billable transformation. A catalog of 10,000 images served as WebP, AVIF, and optimized original across two viewport sizes is 60,000 transformations on the first pass, and more as products change and cached derivatives expire.
 - **Egress.** Optimized bytes still leave someone's network to reach the browser. Whether it shows up as a per-GB delivery charge or as "credits" consumed, the bill rises with traffic.
 
-The [full cost model is in a separate post](/blog/economics-of-image-optimization/). A mid-sized catalog at roughly a million image requests a month lands near $350 on the median CDN model, and a high-traffic site at ten million requests near $3,500. What matters is less the absolute figure than the slope. The figure tracks your traffic, and self-hosting flattens it.
+The [full cost model is in a separate post](/blog/economics-of-image-optimization/). In its worked example, a 10,000-image catalog costs about $28 a month on an image CDN at a million image requests and about $118 at ten million, while the self-hosted VM stays at $30–60. What matters is less the absolute figure than the slope. The figure tracks your traffic, and self-hosting flattens it.
 
 ## What self-hosting buys you
 
@@ -27,7 +27,7 @@ A third-party transformation service can't structurally offer any of the followi
 
 **No third party in the request path.** The image is decoded, transcoded, and served without leaving your network. For a site serving EU users, that removes a data processor from the request path, and a Data Processing Agreement and audit surface with it. The bytes a browser receives came from your server.
 
-**Flat, usage-independent cost.** The software is free to run — your cost is the VMs it runs on, plus a support plan if you want one. Past a break-even point of roughly 200,000–500,000 image requests a month, an additional request costs nothing usage-based — only the bandwidth you would pay your host regardless. A second server for redundancy adds a VM, nothing else.
+**Flat, usage-independent cost.** The software is free to run — your cost is the VMs it runs on, plus a support plan if you want one. Past the break-even point (about 1 to 4 million image requests a month for a 10,000-image catalog in that cost model, and lower for larger catalogs), an additional request costs nothing usage-based — only the bandwidth you would pay your host regardless. A second server for redundancy adds a VM, nothing else.
 
 **Your URLs, your headers, your cache policy.** CDN image services use proprietary URL schemes — `res.cloudinary.com/demo/image/upload/w_300/sample.jpg`, `images.example.com/photo.jpg?w=300`. Migrating off one means rewriting every image URL in your templates, CMS, and API responses. Self-hosted optimization serves the original URL. You set the `Cache-Control`, you set `Vary`, and nothing in your markup has to change.
 
@@ -59,7 +59,7 @@ The two approaches work together. The common pattern is to run mod_pagespeed at 
 
 ## Where the break-even line sits
 
-The break-even depends on your request volume and how globally distributed your audience is. If you are under a few hundred thousand image requests a month and your users are spread across continents, an image CDN is often both cheaper and faster, and the economics post says so. Above the crossover, or when the content has to stay on your infrastructure, the free, self-hosted model comes out ahead and stays there as traffic grows.
+The break-even depends on your request volume and how globally distributed your audience is. If your catalog is small, you serve under about a million image requests a month and your users are spread across continents, an image CDN is often both cheaper and faster, and the economics post says so. Above the crossover, or when the content has to stay on your infrastructure, the free, self-hosted model comes out ahead and stays there as traffic grows.
 
 For a number based on your own traffic rather than a median, the [cost calculator](/calculator/) takes your request volume and shows where the two curves cross. For a feature-and-pricing comparison against the services people evaluate most, see [mod_pagespeed vs Cloudinary](/alternatives/cloudinary/) and [vs imgix](/alternatives/imgix/). For the product page — what it does to each image, the variant matrix, how to turn it on, and a step-by-step answer to [how to optimize images for websites](/self-hosted-image-optimization/#how-to-optimize-images) — see [self-hosted image optimization](/self-hosted-image-optimization/).
 
