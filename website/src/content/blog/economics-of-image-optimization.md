@@ -9,7 +9,7 @@ tags: ['image optimization cost', 'image CDN', 'cloudinary', 'imgix', 'cloudflar
 draft: false
 faq:
   - q: 'Is self-hosted image optimization cheaper than Cloudinary or imgix?'
-    a: 'It depends mostly on how many unique image variants the CDN transforms each month. In the worked example in this post, on a server whose plan includes its traffic, a 10,000-image catalog costs less on a CDN like Cloudinary or imgix below about 1 to 4 million image requests a month and less self-hosted above that, because self-hosted mod_pagespeed costs the same at any volume while the CDN bill grows with traffic. With 50,000 images, self-hosting costs less at any volume. If your host bills egress per GB at CDN-like rates, delivery costs about the same either way, and the comparison comes down to transformations against the server.'
+    a: 'It depends mostly on how many unique image variants the CDN transforms each month. In the worked example in this post, on a server whose plan includes its traffic, a 10,000-image catalog costs less on an image CDN below about 1 to 4 million image requests a month and less self-hosted above that, because self-hosted mod_pagespeed costs the same at any volume while the CDN bill grows with traffic. With 50,000 images, self-hosting costs less at any volume. If your host bills egress per GB at CDN-like rates, delivery costs about the same either way, and the comparison comes down to transformations against the server.'
   - q: 'Why do Cloudinary and imgix bills jump on renewal?'
     a: 'Both bill against consumable credits that scale with transformations and delivery. As your catalog and traffic grow, credit consumption grows with them and renewal quotes rise. Some plans restructure tiers or apply quota cutoffs rather than overage billing, so you can hit a hard cap instead of a predictable overage. A self-hosted model has no usage-based input, so the bill does not move with traffic.'
   - q: 'Is mod_pagespeed a DIY tool like Thumbor or imgproxy?'
@@ -218,7 +218,7 @@ CDN-based solutions remain the better option for small sites with low traffic (i
 
 **Is self-hosted image optimization cheaper than Cloudinary or imgix?**
 
-It depends mostly on how many unique image variants the CDN transforms each month. In the worked example in this post, on a server whose plan includes its traffic, a 10,000-image catalog costs less on a CDN like Cloudinary or imgix below about 1 to 4 million image requests a month and less self-hosted above that, because self-hosted mod_pagespeed costs the same at any volume while the CDN bill grows with traffic. With 50,000 images, self-hosting costs less at any volume. If your host bills egress per GB at CDN-like rates, delivery costs about the same either way, and the comparison comes down to transformations against the server.
+It depends mostly on how many unique image variants the CDN transforms each month. In the worked example in this post, on a server whose plan includes its traffic, a 10,000-image catalog costs less on an image CDN below about 1 to 4 million image requests a month and less self-hosted above that, because self-hosted mod_pagespeed costs the same at any volume while the CDN bill grows with traffic. With 50,000 images, self-hosting costs less at any volume. If your host bills egress per GB at CDN-like rates, delivery costs about the same either way, and the comparison comes down to transformations against the server.
 
 **Why do Cloudinary and imgix bills jump on renewal?**
 
