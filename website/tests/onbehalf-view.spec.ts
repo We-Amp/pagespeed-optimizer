@@ -64,6 +64,8 @@ test.describe('Pages fetched on a person’s behalf', () => {
     );
     await expect(view).toContainText('Claude-User can only partly be verified by address');
     await expect(view).toContainText('It does not show that the page was shown to that person');
+    await expect(view).toContainText('an assistant requested the page while answering someone');
+    await expect(view).toContainText('Fetches count whatever status your server answered');
     await expect(view).not.toContainText(/cited by|ranks you/i);
   });
 
@@ -256,6 +258,10 @@ test.describe('Pages fetched on a person’s behalf', () => {
     );
     await expect(page.locator('#ob-overflow')).toContainText(
       'Paths with few requests may be missing',
+    );
+    await expect(page.locator('#ob-overflow')).toContainText('the listed paths may be low');
+    await expect(page.locator('#ob-more')).toHaveText(
+      /^At least [\d,]+ more paths not shown: at least [\d,]+ fetches, at least 0 visits sent back\.$/,
     );
   });
 

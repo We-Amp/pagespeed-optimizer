@@ -41,6 +41,17 @@ export const MAX_PATH_KEY = 512;
 /** Longest path shown in a table cell before an ellipsis. */
 export const MAX_PATH_SHOWN = 120;
 
+/**
+ * A copy of s that shares no memory with the text it was cut from. A path
+ * parsed from the log is a slice of the decoded stream chunk, and V8 keeps the
+ * whole chunk alive for as long as the slice lives; a key kept for the whole
+ * analysis must not pin one chunk per path. Prepending a character makes a
+ * new string that V8 flattens into a fresh copy before slicing it back.
+ */
+export function detach(s: string): string {
+  return (' ' + s).slice(1);
+}
+
 /** Cuts a string to at most max code units without splitting a surrogate pair. */
 export function cutSafe(s: string, max: number): string {
   if (s.length <= max) return s;
@@ -156,7 +167,9 @@ export class OnBehalfCollector {
     if (!s) {
       if (this.paths.size >= this.maxPaths) this.prune();
       s = { weight: 0, rawFetches: 0, visits: 0, ops: new Map() };
-      this.paths.set(key, s);
+      // The operator names come from the agent table, not the log; the path
+      // is the only log-derived string kept, so it is detached here.
+      this.paths.set(detach(key), s);
     }
     s.weight += 1;
     return s;

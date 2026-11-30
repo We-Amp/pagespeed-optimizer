@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2024-2026 We-Amp B.V.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
+import { describe, expect, it, vi } from 'vitest';
 import { Aggregator, emptyAggregate } from '../../src/lib/crawler-cost/aggregate';
 import { analyzeFiles } from '../../src/lib/crawler-cost/analyze';
 import type { LineSource } from '../../src/lib/crawler-cost/analyze';
@@ -12,13 +14,19 @@ import {
   OnBehalfCollector,
   TOP_PATHS,
   cutSafe,
+  detach,
   displayPath,
   foldTimes,
   normalisePath,
   onBehalfTable,
 } from '../../src/lib/crawler-cost/onbehalf';
 import { formatSummary } from '../../src/lib/crawler-cost/summary';
-import type { ParsedLine } from '../../src/lib/crawler-cost/types';
+import type { Aggregate, OnBehalfReport, ParsedLine } from '../../src/lib/crawler-cost/types';
+
+function ob(a: Aggregate): OnBehalfReport {
+  if (!a.onBehalf) throw new Error('on-behalf result missing');
+  return a.onBehalf;
+}
 
 const fixtureText = readFileSync(
   new URL('../fixtures/crawler-cost/cc-onbehalf.log', import.meta.url),
@@ -282,10 +290,10 @@ describe('Aggregator feeds the view from the existing classification', () => {
       line({ path: '/guide/', userAgent: 'Mozilla/5.0 Chrome/130', referer: 'https://claude.ai/' }),
     );
     const r = ag.result();
-    expect(r.onBehalf.rawFetches).toBe(1);
-    expect(r.onBehalf.visits).toBe(1);
-    expect(r.onBehalf.visits).toBe(r.referredPageRequests);
-    expect(r.onBehalf.rawFetches).toBe(r.fetcherPageRequests);
+    expect(ob(r).rawFetches).toBe(1);
+    expect(ob(r).visits).toBe(1);
+    expect(ob(r).visits).toBe(r.referredPageRequests);
+    expect(ob(r).rawFetches).toBe(r.fetcherPageRequests);
   });
 
   it('an empty aggregate carries an empty view', () => {
@@ -296,39 +304,39 @@ describe('Aggregator feeds the view from the existing classification', () => {
 describe('the fixture log', () => {
   it('gives the golden view', async () => {
     const a = await analyzeFiles([src('cc-onbehalf.log', fixtureText)]);
-    const ob = a.onBehalf;
-    expect(ob.fetches).toBe(33);
-    expect(ob.rawFetches).toBe(36);
-    expect(ob.rawFetches).toBe(a.fetcherPageRequests);
-    expect(ob.visits).toBe(4);
-    expect(ob.visits).toBe(a.referredPageRequests);
-    expect(ob.paths).toBe(31);
-    expect(ob.operators).toEqual([
+    const report = ob(a);
+    expect(report.fetches).toBe(33);
+    expect(report.rawFetches).toBe(36);
+    expect(report.rawFetches).toBe(a.fetcherPageRequests);
+    expect(report.visits).toBe(4);
+    expect(report.visits).toBe(a.referredPageRequests);
+    expect(report.paths).toBe(31);
+    expect(report.operators).toEqual([
       { operator: 'Perplexity', fetches: 29 },
       { operator: 'OpenAI', fetches: 3 },
       { operator: 'Anthropic', fetches: 1 },
     ]);
-    expect(ob.rows).toHaveLength(TOP_PATHS);
-    expect(ob.rows[0]).toEqual({
+    expect(report.rows).toHaveLength(TOP_PATHS);
+    expect(report.rows[0]).toEqual({
       path: '/guide',
       fetches: 4,
       rawFetches: 6,
       byOperator: { OpenAI: 2, Perplexity: 1, Anthropic: 1 },
       visits: 2,
     });
-    expect(ob.rows[1]).toEqual({
+    expect(report.rows[1]).toEqual({
       path: '/pricing',
       fetches: 1,
       rawFetches: 2,
       byOperator: { OpenAI: 1 },
       visits: 1,
     });
-    expect(ob.rows[2].path).toBe('/docs/p01');
-    expect(ob.rows[24].path).toBe('/docs/p23');
-    expect(ob.more).toEqual({ paths: 6, fetches: 5, visits: 1 });
-    expect(ob.approximate).toBe(false);
-    expect(ob.droppedPaths).toBe(0);
-    for (const r of ob.rows) expect(r.path).not.toMatch(/[?#]/);
+    expect(report.rows[2].path).toBe('/docs/p01');
+    expect(report.rows[24].path).toBe('/docs/p23');
+    expect(report.more).toEqual({ paths: 6, fetches: 5, visits: 1 });
+    expect(report.approximate).toBe(false);
+    expect(report.droppedPaths).toBe(0);
+    for (const r of report.rows) expect(r.path).not.toMatch(/[?#]/);
   });
 });
 
@@ -345,10 +353,58 @@ describe('rotated files', () => {
     const ab = await analyzeFiles([src('access.log.1', a), src('access.log', b)]);
     const ba = await analyzeFiles([src('access.log', b), src('access.log.1', a)]);
     expect(ab.onBehalf).toEqual(ba.onBehalf);
-    expect(ab.onBehalf.rows.map((r) => [r.path, r.fetches])).toEqual([
+    expect(ob(ab).rows.map((r) => [r.path, r.fetches])).toEqual([
       ['/guide', 4],
       ['/b', 2],
     ]);
+  });
+});
+
+describe('memory', () => {
+  // A path parsed from the log is a slice of a large decoded chunk; a stored
+  // key that is still such a slice keeps the whole chunk alive.
+  setFlagsFromString('--expose-gc');
+  const gc = runInNewContext('gc') as () => void;
+
+  it('detach returns an equal string', () => {
+    const big = '/unique/7/page ' + 'x'.repeat(1000);
+    expect(detach(big.slice(0, 14))).toBe('/unique/7/page');
+    expect(detach('')).toBe('');
+  });
+
+  it('keeps no chunk of the log alive through a stored path', () => {
+    const c = new OnBehalfCollector();
+    gc();
+    const before = process.memoryUsage().heapUsed;
+    for (let i = 0; i < 40; i++) {
+      // One flat 2 MB chunk per path, as a decoded stream chunk would be.
+      const chunk = (`/unique/${i}/page ` + 'x'.repeat(2_000_000)).slice(0);
+      c.addFetch(chunk.slice(0, chunk.indexOf(' ')), 'OpenAI', T0 + i * 120_000);
+      c.addVisit(chunk.slice(0, chunk.indexOf(' ')) + '/');
+    }
+    gc();
+    const retained = process.memoryUsage().heapUsed - before;
+    expect(c.result().paths).toBe(40);
+    // 40 pinned chunks would be 80 MB; the keys themselves are a few KB.
+    expect(retained).toBeLessThan(8_000_000);
+  });
+});
+
+describe('a fault in the list', () => {
+  it('drops only the list and leaves every meter number as it was', async () => {
+    const good = await analyzeFiles([src('cc-onbehalf.log', fixtureText)]);
+    for (const method of ['addFetch', 'addVisit', 'result'] as const) {
+      const spy = vi.spyOn(OnBehalfCollector.prototype, method).mockImplementation(() => {
+        throw new Error('boom');
+      });
+      try {
+        const bad = await analyzeFiles([src('cc-onbehalf.log', fixtureText)]);
+        expect(bad.onBehalf, method).toBeNull();
+        expect({ ...bad, onBehalf: null }, method).toEqual({ ...good, onBehalf: null });
+      } finally {
+        spy.mockRestore();
+      }
+    }
   });
 });
 

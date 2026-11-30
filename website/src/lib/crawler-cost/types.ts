@@ -65,7 +65,7 @@ export interface Aggregate {
   fetcherPageRequests: number; // kind fetcher; page paths; any status
   referredPageRequests: number; // status 200 or 304, non-crawler agent, page path, AI referer or marker
   referredByOperator: Record<string, number>;
-  onBehalf: OnBehalfReport; // pages fetched on a person's behalf; shown on the page only
+  onBehalf: OnBehalfReport | null; // pages fetched on a person's behalf, shown on the page only; null if its collector failed
   files: FileReport[];
 }
 

@@ -358,8 +358,10 @@ const onBehalfNext = [
       </h4>
       <ul class="mt-2 list-disc space-y-2 pl-5 text-sm text-text-muted">
         <li>
-          A fetch shows that an assistant used the page while answering someone. It does not show
-          that the page was shown to that person, linked or cited in the answer.
+          A fetch shows that an assistant requested the page while answering someone. It does not
+          show that the page was shown to that person, linked or cited in the answer. Fetches count
+          whatever status your server answered, as crawler page requests do, so a fetch of a missing
+          page counts too.
         </li>
         <li>
           Google's AI Overviews and AI Mode answer from Google's search index, so they leave no

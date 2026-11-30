@@ -50,6 +50,7 @@ const plural = (v: number, one: string, many: string) => `${n(v)} ${v === 1 ? on
 
 function renderOnBehalf(a: Aggregate): void {
   const ob = a.onBehalf;
+  if (!ob) throw new Error('no on-behalf result');
   const totals = document.getElementById('ob-totals');
   const wrap = document.getElementById('ob-table-wrap');
   const table = document.getElementById('ob-table');
@@ -110,11 +111,13 @@ function renderOnBehalf(a: Aggregate): void {
   more.textContent =
     ob.more.paths === 0
       ? ''
-      : `${plural(ob.more.paths, 'more path', 'more paths')} not shown: ${plural(ob.more.fetches, 'fetch', 'fetches')}, ${plural(ob.more.visits, 'visit', 'visits')} sent back.`;
+      : ob.droppedPaths > 0
+        ? `At least ${plural(ob.more.paths, 'more path', 'more paths')} not shown: at least ${plural(ob.more.fetches, 'fetch', 'fetches')}, at least ${plural(ob.more.visits, 'visit', 'visits')} sent back.`
+        : `${plural(ob.more.paths, 'more path', 'more paths')} not shown: ${plural(ob.more.fetches, 'fetch', 'fetches')}, ${plural(ob.more.visits, 'visit', 'visits')} sent back.`;
   const notes: string[] = [];
   if (ob.droppedPaths > 0)
     notes.push(
-      `This log has more distinct page paths than the ${n(MAX_TRACKED_PATHS)} the list keeps in memory, so it kept the paths with the most fetches and visits and dropped paths with few as it read. Paths with few requests may be missing, the numbers for the listed paths may be a little low, and the folded total is approximate.`,
+      `This log has more distinct page paths than the ${n(MAX_TRACKED_PATHS)} the list keeps in memory, so it kept the paths with the most fetches and visits and dropped paths with few as it read. Paths with few requests may be missing, the numbers for the listed paths may be low, and the folded total is approximate.`,
     );
   if (ob.unfoldedFetches > 0)
     notes.push(
