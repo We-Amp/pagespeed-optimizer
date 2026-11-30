@@ -217,7 +217,12 @@ std::string InjectBaseHrefIfAbsent(std::string_view html,
   HtmlScanResult scan = scanner.Scan(page_url, html);
   // Author <base href> wins; on scan failure injection is skipped (relative
   // srcs then stay unresolvable — the prior status quo, never a divergence).
-  if (!scan.success || scan.has_base_href) return std::string(html);
+  // So it is when the parse passed the rest through as text before any
+  // <base href>: an author <base> may sit in that text, and an injected one
+  // would override it (HtmlScanResult::base_known).
+  if (!scan.success || !scan.base_known() || scan.has_base_href) {
+    return std::string(html);
+  }
 
   std::string href = AbsolutePageUrl(page_url, page_hostname, scheme);
   std::string tag;
