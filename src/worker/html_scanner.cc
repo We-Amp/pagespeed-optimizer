@@ -2096,8 +2096,10 @@ class UnscannedTagSweep {
       SweptAttributes attrs;
       const size_t start = pos;
       ReadAttributes(&pos, &attrs);
-      if (pos - start > budget_) return false;
-      budget_ -= pos - start;
+      const size_t read = pos - start;
+      result->swept_bytes += read;
+      if (read > budget_) return false;
+      budget_ -= read;
       if (is_base) {
         // Past kMaxCandidateBaseHrefs no more are kept, and the caller fails
         // the scan once the sweep is done: the references after them are

@@ -80,7 +80,6 @@ gtest_test(
     deps = [
         "//lib/html:html_keywords",
         "//src/worker:html_scanner",
-        "//test/test_util:worker_quiescence",
         "@com_google_absl//absl/strings",
     ],
 )

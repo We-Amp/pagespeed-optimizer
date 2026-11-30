@@ -413,6 +413,11 @@ struct HtmlScanResult {
   // finds. Empty otherwise. See PossibleDocumentBases.
   std::vector<std::string> candidate_base_hrefs;
 
+  // The bytes the sweep's attribute reads examined (0 when no sweep ran).
+  // The sweep stops once this passes a budget linear in the input, so it
+  // grows linearly with the input, never quadratically.
+  size_t swept_bytes = 0;
+
   // Whether the document base is the one DocumentBaseOf computes, in a
   // browser that runs scripts. False when the parse passed through without
   // adopting a <base href> first, and when base_order_unknown.
