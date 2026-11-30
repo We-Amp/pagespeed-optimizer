@@ -59,7 +59,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 ## Configure
 
 - [Configuration reference: Apache and nginx directives](https://modpagespeed.com/docs/configuration/): Every mod_pagespeed directive for Apache, nginx and IIS, generated from the module source: syntax, default and context, and where the config file lives.
-- [Set Cache-Control headers](https://modpagespeed.com/docs/cache-control/): Which Cache-Control headers to set on your origin, by content type and by framework, for correct caching with mod_pagespeed.
+- [Set Cache-Control headers](https://modpagespeed.com/docs/cache-control/): no-cache vs no-store vs must-revalidate, quoted from RFC 9111, and which Cache-Control headers to set on your origin for mod_pagespeed.
 - [Worker and reverse-proxy configuration](https://modpagespeed.com/docs/worker-configuration/): Every optimizer worker flag and thin nginx module directive of mod_pagespeed (the Docker and reverse-proxy shape), generated from the source.
 - [Choose a cache mode: safe vs aggressive](https://modpagespeed.com/docs/cache-modes/): Safe or aggressive Cache-Control for optimized responses in mod_pagespeed, plus the module cache reference: Cyclone, memcached, Redis, purging, IPRO.
 - [Integrate with a CDN](https://modpagespeed.com/docs/cdn-integration/): Run mod_pagespeed behind Cloudflare, CloudFront or Fastly: how Vary headers affect edge caching, per-CDN cache-key settings and keeping hit rates high.
@@ -263,7 +263,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [ngx_pagespeed won't build on modern nginx: cause and fix](https://modpagespeed.com/blog/ngx-pagespeed-wont-build-modern-nginx/): 2026-06-06. Why upstream ngx_pagespeed won't compile on nginx 1.25+ (sys_siglist, glibc, OpenSSL 3, toolchain drift) — and the prebuilt module to install instead.
 - [How to reduce TTFB: server-layer wins before a CDN](https://modpagespeed.com/blog/reduce-ttfb-server-layer-2026/): 2026-06-06. Reduce TTFB on nginx: split origin compute, network, and cache, then fix keep-alive, HTTP/2 or HTTP/3, TLS resumption, and variant-aware caching.
 - [Image SaaS bills vs self-hosting: where break-even sits](https://modpagespeed.com/blog/self-hosted-image-optimization/): 2026-06-06. Why image CDN bills grow with traffic, what self-hosting the optimization costs you (a server to run, no edge PoPs), and where the break-even sits.
-- [Content-hash URLs: why .pagespeed. URLs carry a hash](https://modpagespeed.com/blog/content-hash-urls/): 2026-06-05. A content hash in a .pagespeed. URL gives year-long caching with automatic cache busting, years before webpack contenthash. Plus data-pagespeed-url-hash.
+- [Content-hash URLs: why .pagespeed. URLs carry a hash](https://modpagespeed.com/blog/content-hash-urls/): 2026-06-05. A content-hash URL names a file by a hash of its bytes, so it can be cached for a year. How .pagespeed. URLs use one, and what data-pagespeed-url-hash is.
 - [Can AI read your website? We tested the top 1,000 sites](https://modpagespeed.com/blog/can-ai-read-your-website/): 2026-05-28. 40% of the top 1,000 sites serve almost nothing to non-JavaScript AI crawlers: ChatGPT, Perplexity and Claude see an empty page. The data, and the fix.
 - [ASP.NET Core image optimization in C#: WebP and AVIF](https://modpagespeed.com/blog/aspnet-core-image-optimization-c-sharp/): 2026-05-20. Serve WebP and AVIF from ASP.NET Core with no controller or Razor changes: WeAmp.PageSpeed middleware negotiates on Accept, sizes images, preloads LCP.
 - [Fix INP on ASP.NET Core: Razor vs Blazor](https://modpagespeed.com/blog/fix-inp-aspnet-core-2026/): 2026-05-20. How to fix INP on ASP.NET Core: Razor + jQuery responds well to bundling and the WeAmp.PageSpeed middleware; Blazor Server INP is architectural (WASM).
@@ -8037,7 +8037,7 @@ Scope the switch: `ModPagespeed off` inside a `<Location>` or `<Directory>` bloc
 
 # Set Cache-Control headers
 
-Which Cache-Control headers to set on your origin, by content type and by framework, for correct caching with mod_pagespeed.
+no-cache vs no-store vs must-revalidate, quoted from RFC 9111, and which Cache-Control headers to set on your origin for mod_pagespeed.
 
 Canonical URL: https://modpagespeed.com/docs/cache-control/
 
@@ -8056,6 +8056,49 @@ configurable defaults (HTML: `no-cache`, CSS/JS: 300s, images: 1800s in
 [safe mode](https://modpagespeed.com/docs/cache-modes/)) and logs
 a warning. Explicit headers are better than relying on
 [these fallback TTLs](https://modpagespeed.com/blog/default-cache-ttl-heuristic-freshness/).
+
+## no-cache vs no-store vs must-revalidate (RFC 9111)
+
+`no-store` means a cache must not keep a copy at all. `no-cache` means a cache
+may keep a copy, but must check with the origin before every reuse.
+`must-revalidate` means a cache may reuse its copy while it is fresh, and must
+check with the origin once it is stale. The definitions below quote
+[RFC 9111](https://www.rfc-editor.org/rfc/rfc9111), the HTTP caching standard.
+
+- **`no-store`** (response, Section 5.2.2.5): "a cache MUST NOT store any part
+  of either the immediate request or the response and MUST NOT use the response
+  to satisfy any other request." It applies to private and shared caches. As a
+  request directive (Section 5.2.1.5), "a cache MUST NOT store any part of
+  either this request or any response to it."
+- **`no-cache`** (response, Section 5.2.2.4): without an argument, "the response
+  MUST NOT be used to satisfy any other request without forwarding it for
+  validation and receiving a successful response." It does not forbid storing
+  the response; `no-store` is the directive that does (Section 3). As a request directive
+  (Section 5.2.1.4), "the client prefers a stored response not be used to
+  satisfy the request without successful validation on the origin server."
+- **`must-revalidate`** (Section 5.2.2.2): "once the response has become stale,
+  a cache MUST NOT reuse that response to satisfy another request until it has
+  been successfully validated by the origin" (Section 4.3). A cache that cannot reach the
+  origin "MUST generate an error response rather than reuse the stale
+  response", normally a 504.
+- **`proxy-revalidate`** (Section 5.2.2.8): the same rule for shared caches
+  only; it "does not apply to private caches."
+- **`max-age=0`** (Section 5.2.2.1): the response is "considered stale after its
+  age is greater than the specified number of seconds", so with 0 it is stale
+  at once. On its own it does not forbid serving stale: a cache that is
+  disconnected, or that the client allows with `max-stale`, may still use it
+  (Section 4.2.4). Add `must-revalidate` or use `no-cache` to rule that out.
+
+The practical difference: `no-cache` and `max-age=0, must-revalidate` both
+send every reuse to the origin, and when the response carries an `ETag` or
+`Last-Modified`, a `304 Not Modified` answer saves sending the body again. `no-store` leaves nothing to revalidate, so every request is a
+full fetch.
+
+What mod_pagespeed does with them: it does not cache `no-store` responses and
+passes them through unchanged. When the origin sends no `Cache-Control` on
+HTML, it serves the page with `no-cache` by default, and in the default safe
+[cache mode](https://modpagespeed.com/docs/cache-control/#cache-mode) it adds `must-revalidate` to the `Cache-Control` of
+optimized CSS, JavaScript and images.
 
 ## Recommended headers by content type
 

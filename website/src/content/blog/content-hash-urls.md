@@ -1,8 +1,8 @@
 ---
 title: 'Content-hash URLs: why .pagespeed. URLs carry a hash'
-description: 'A content hash in a .pagespeed. URL gives year-long caching with automatic cache busting, years before webpack contenthash. Plus data-pagespeed-url-hash.'
+description: 'A content-hash URL names a file by a hash of its bytes, so it can be cached for a year. How .pagespeed. URLs use one, and what data-pagespeed-url-hash is.'
 date: 2026-06-05
-lastUpdated: 2026-10-22
+lastUpdated: 2026-11-30
 author: 'Otto van der Schaaf'
 tags: ['caching', 'architecture', 'performance']
 draft: false
@@ -17,6 +17,8 @@ app.js.pagespeed.jm.bQ3rZ1cYps.js
 ```
 
 The interesting part is the string in the middle. It is not a version number or a build timestamp we picked; it is a hash of the file's content. That lets the optimizer put a one-year cache lifetime on every asset and stop worrying about cache invalidation. The idea is old enough that I want to write down where it came from. Front-end build tools arrived at the same answer years later and gave it a name.
+
+Not to be confused with `data-pagespeed-url-hash` on image tags: that hash is computed from the image's original URL, not its content, and the critical-image beacon uses it to name images back to the server ([details below](#reading-pagespeed-urls-and-data-pagespeed-url-hash)).
 
 ## What the content hash actually is
 
