@@ -1304,12 +1304,17 @@ class Worker {
   // an integrity attribute.  Optimized variants at the same URL would fail
   // the browser's hash check.  The scan's integrity_pinned_urls are
   // unresolved href/src values, resolved against the document base (the page
-  // URL or its <base href>, DocumentBaseOf); notification is the HTML page's
+  // URL or its <base href>, DocumentBaseOf; every possible base when the scan
+  // passed through, ResolvedIntegrityPinnedUrls); also for a scan that
+  // failed, which still holds what it collected; notification is the HTML page's
   // notification (provides the page URL, hostname, scheme).  On first
   // registration of a URL, any already-written variant is dropped (whole
   // cache key) so nginx re-caches the original.
   void RegisterIntegrityPinnedUrls(const HtmlScanResult& scan_result,
                                    const CacheNotification& notification);
+  // One reference, already resolved against a document base.
+  void RegisterIntegrityPinnedUrl(std::string resolved,
+                                  const CacheNotification& notification);
 
   // True if the notification's URL was registered as integrity-pinned.
   bool IsIntegrityPinned(const CacheNotification& notification) const;

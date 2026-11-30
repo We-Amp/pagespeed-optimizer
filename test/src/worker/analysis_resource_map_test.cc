@@ -518,6 +518,18 @@ TEST(InjectBaseHrefIfAbsent, AuthorBasePresentLeftUntouched) {
   EXPECT_EQ(html, out);
 }
 
+// Browsers end the <noscript> at the "</noscript>" in the comment and then
+// use the author <base>; the parser passes that part through as text, so the
+// base is not known and nothing is injected (it would override the author's).
+TEST(InjectBaseHrefIfAbsent, PassedThroughBeforeAnyBaseLeftUntouched) {
+  std::string html =
+      "<html><head><noscript><!--</noscript>-->"
+      "<base href=\"/author/\"><script src=\"a.js\"></script></head></html>";
+  std::string out =
+      InjectBaseHrefIfAbsent(html, "/blog/post.html", "example.com", "https");
+  EXPECT_EQ(html, out);
+}
+
 TEST(InjectBaseHrefIfAbsent, HrefLessBaseDoesNotSuppressInjection) {
   std::string html =
       "<html><head><base target=\"_blank\"></head><body></body></html>";

@@ -5,12 +5,14 @@
 
 #include "src/worker/html_scanner.h"
 
+#include <chrono>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
+#include "test/test_util/worker_quiescence.h"
 
 namespace pagespeed {
 namespace {
@@ -519,13 +521,22 @@ TEST(HtmlScannerTest, SkipsNestedNonDocumentSubtrees) {
       "<html><head></head><body>"
       "<template><noscript><style>.tn{}</style></noscript></template>"
       "<noscript><template><style>.nt{}</style></template></noscript>"
-      "<noscript><div><svg><style>.ns{}</style></svg></div></noscript>"
       "<div><noscript><p><style>.deep{}</style></p></noscript></div>"
       // Closed subtrees do not leak: this one is collected.
       "<style>.after{}</style></body></html>");
   ASSERT_TRUE(result.success);
   EXPECT_EQ(".after{}", result.inline_css);
   EXPECT_TRUE(result.stylesheets.empty());
+
+  // SVG inside a <noscript>: the parser passes the rest of the page through
+  // as text, so nothing after it is collected either.
+  result = scanner.Scan(
+      "http://example.com/",
+      "<html><head></head><body>"
+      "<noscript><div><svg><style>.ns{}</style></svg></div></noscript>"
+      "<style>.after{}</style></body></html>");
+  ASSERT_TRUE(result.success);
+  EXPECT_EQ("", result.inline_css);
 }
 
 // A `type` the browser does not treat as CSS: the element is ignored, so its
@@ -797,7 +808,10 @@ TEST(HtmlScannerTest, ReprocessedOutputScansLikeTheRawPage) {
     HtmlScanResult result = scanner.Scan("http://example.com/", html);
     ASSERT_TRUE(result.success);
     EXPECT_EQ(std::vector<std::string>{"/a.css"}, Hrefs(result)) << html;
-    EXPECT_EQ(".b{}", result.inline_css) << html;
+    // Browsers end the legacy page's outer <noscript> at the nested twin's
+    // end tag, so the parser passes the rest through from there and the
+    // <style> after it is not collected.
+    EXPECT_EQ(html == legacy ? "" : ".b{}", result.inline_css) << html;
   }
 }
 
@@ -2165,16 +2179,13 @@ TEST(HtmlScannerTest, LcpSkipsImgInsideTemplateNoembedNoframes) {
   EXPECT_EQ(result.elements.back().element_index, 8);
 }
 
-// The scanner's inert scope is the lexer's markup parse of
-// <noscript> (kSometimesLiteralTags in lib/html/html_lexer.cc), so a nested
-// <noscript> closes only the inner element and /outer.jpg stays inside the
-// outer one. A browser's RAWTEXT rule ends the outer <noscript> at the FIRST
+// A browser's RAWTEXT rule ends the outer <noscript> at the FIRST
 // `</noscript>` byte sequence, so Chromium 145 creates /outer.jpg
-// (document.images = [/outer.jpg, /real.jpg]). This test pins the scanner's
-// side of that divergence: the longer scope skips an image the browser does
-// create and the next real image is the candidate, which is the less harmful
-// side.
-TEST(HtmlScannerTest, LcpNestedNoscriptScopeIsTheLexersNotTheBrowsers) {
+// (document.images = [/outer.jpg, /real.jpg]). The parser reads a nested
+// <noscript> as markup, so it would end the outer one later; it passes the
+// rest of the page through as text from the inner end tag instead, and the
+// scan picks no candidate from what follows.
+TEST(HtmlScannerTest, LcpNestedNoscriptPassesTheRestThrough) {
   HtmlScanner scanner;
   HtmlScanResult result = scanner.Scan(
       "http://example.com/",
@@ -2185,12 +2196,11 @@ TEST(HtmlScannerTest, LcpNestedNoscriptScopeIsTheLexersNotTheBrowsers) {
       "</body></html>");
 
   ASSERT_TRUE(result.success);
-  EXPECT_EQ("/real.jpg", result.lcp_candidate.src);
-  // html(0) body(1) [noscript(2) noscript(3) img(4) img(5)] main(6) img(7).
-  EXPECT_EQ(result.lcp_candidate.element_index, 7);
+  EXPECT_EQ("", result.lcp_candidate.src);
+  EXPECT_EQ(result.lcp_candidate.element_index, -1);
+  // html(0) body(1) [noscript(2) noscript(3) img(4)], then text.
   ASSERT_FALSE(result.elements.empty());
-  EXPECT_EQ(result.elements.back().id, "real");
-  EXPECT_EQ(result.elements.back().element_index, 7);
+  EXPECT_EQ(result.elements.back().element_index, 1);
 }
 
 // The fallback considers the first 50 body images; images a
@@ -2596,6 +2606,211 @@ TEST(HtmlScannerTest, NoIntegrityNoPinnedUrls) {
 
   EXPECT_TRUE(result.success);
   EXPECT_TRUE(result.integrity_pinned_urls.empty());
+}
+
+// Browsers end the <noscript> at the "</noscript>" inside the comment, which
+// the parser reads as comment text, so it passes the rest through from there
+// and scans nothing after it. A text sweep still pins the SRI references
+// there.
+TEST(HtmlScannerTest, PinsIntegrityUrlsPastThePassThroughPoint) {
+  HtmlScanner scanner;
+  HtmlScanResult result = scanner.Scan(
+      "http://example.com/",
+      "<html><head><script src=\"/early.js\" integrity=\"sha384-a\">"
+      "</script><noscript><!--</noscript>-->"
+      "<SCRIPT integrity=sha384-b SRC='/tail.js?a=1&amp;b=2'></SCRIPT>"
+      "<link rel=stylesheet href=\"/tail.css\" integrity>"
+      "<script src=\"/free.js\"></script>"
+      "<linkx href=\"/not-a-link.css\" integrity=\"sha384-c\">"
+      "</head><body></body></html>");
+
+  ASSERT_TRUE(result.success);
+  EXPECT_TRUE(result.passed_through);
+  // No <base href> came first, so the base is not known; the tail has none.
+  EXPECT_FALSE(result.base_known());
+  EXPECT_TRUE(result.unscanned_base_hrefs.empty());
+  EXPECT_EQ((std::vector<std::string>{"/early.js", "/tail.js?a=1&amp;b=2",
+                                      "/tail.js?a=1&b=2", "/tail.css"}),
+            result.integrity_pinned_urls);
+}
+
+// A <base> past the pass-through point may set the document base, so an SRI
+// reference before it may resolve against either base: both are pinned.
+TEST(HtmlScannerTest, BaseIsUnknownWhenATailMayHoldIt) {
+  HtmlScanner scanner;
+  HtmlScanResult result = scanner.Scan(
+      "http://example.com/dir/page.html",
+      "<html><head><link rel=stylesheet href=\"a.css\" integrity=\"x\">"
+      "<noscript><!--</noscript>-->"
+      "<base href=\"https://cdn.example.com/x/\"></head></html>");
+
+  ASSERT_TRUE(result.success);
+  EXPECT_TRUE(result.passed_through);
+  EXPECT_FALSE(result.has_base_href);
+  EXPECT_FALSE(result.base_known());
+  EXPECT_EQ(std::vector<std::string>{"https://cdn.example.com/x/"},
+            result.unscanned_base_hrefs);
+  EXPECT_EQ(std::vector<std::string>{"a.css"}, result.integrity_pinned_urls);
+  const std::vector<DocumentBase> bases =
+      PossibleDocumentBases("http://example.com/dir/page.html", result);
+  ASSERT_EQ(2u, bases.size());
+  EXPECT_EQ("http://example.com/dir/a.css",
+            ResolveAgainstBase(bases[0], "a.css"));
+  EXPECT_EQ("https://cdn.example.com/x/a.css",
+            ResolveAgainstBase(bases[1], "a.css"));
+}
+
+// A <base href> adopted before the pass-through point is the document base
+// whatever follows (only the first one counts).
+TEST(HtmlScannerTest, BaseAdoptedBeforeThePassThroughPointIsKept) {
+  HtmlScanner scanner;
+  HtmlScanResult result =
+      scanner.Scan("http://example.com/",
+                   "<html><head><base href=\"/b/\"><noscript><!--</noscript>-->"
+                   "<base href=\"/c/\"></head></html>");
+
+  ASSERT_TRUE(result.success);
+  EXPECT_TRUE(result.passed_through);
+  EXPECT_TRUE(result.base_known());
+  EXPECT_EQ("/b/", result.base_href);
+  EXPECT_TRUE(result.unscanned_base_hrefs.empty());
+  EXPECT_EQ(1u, PossibleDocumentBases("http://example.com/", result).size());
+}
+
+// The sweep reads each <link>, <script> and <base> start tag from its own
+// '<', so a run of tags that never close would be read to the end of the
+// input from every start. Its work budget is linear in the input: such a
+// page fails the scan, quickly, rather than being pinned in part.
+TEST(HtmlScannerTest, SweepOfUnclosedTagsIsBoundedAndFailsTheScan) {
+  const std::string head = "<html><head><noscript><!--</noscript>-->";
+  for (const char* unit : {"<link ", "<link/x=", "<script src="}) {
+    SCOPED_TRACE(unit);
+    std::string html = head;
+    while (html.size() < 3 * 1024 * 1024) html += unit;
+    HtmlScanner scanner;
+    const auto start = std::chrono::steady_clock::now();
+    HtmlScanResult result = scanner.Scan("http://example.com/", html);
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    EXPECT_FALSE(result.success);
+    // About 0.3 s in a fastbuild; quadratic work took minutes. Sanitizer
+    // builds run far slower, so their ceiling is wider.
+    EXPECT_LT(elapsed,
+              std::chrono::seconds(pagespeed::test::kSanitizerBuild ? 12 : 1));
+  }
+}
+
+// More <base> tags past the pass-through point than the sweep keeps: the
+// scan fails rather than pin under only some of them.
+TEST(HtmlScannerTest, TooManyUnscannedBasesFailTheScan) {
+  auto page = [](size_t bases) {
+    std::string html =
+        "<html><head><script src=\"a.js\" integrity=\"x\"></script>"
+        "<noscript><!--</noscript>-->";
+    for (size_t i = 0; i < bases; ++i) {
+      absl::StrAppend(&html, "<base href=\"/b", i, "/\">");
+    }
+    return html + "</head></html>";
+  };
+  HtmlScanner scanner;
+  HtmlScanResult at_cap =
+      scanner.Scan("http://example.com/", page(kMaxUnscannedBaseHrefs));
+  ASSERT_TRUE(at_cap.success);
+  EXPECT_EQ(kMaxUnscannedBaseHrefs, at_cap.unscanned_base_hrefs.size());
+  EXPECT_FALSE(
+      scanner.Scan("http://example.com/", page(kMaxUnscannedBaseHrefs + 1))
+          .success);
+}
+
+// More pin keys than one page may register (pinned URLs times the bases
+// each may resolve against) fail the scan rather than pin only some.
+TEST(HtmlScannerTest, TooManyIntegrityPinsFailTheScan) {
+  auto scripts = [](size_t n) {
+    std::string html;
+    for (size_t i = 0; i < n; ++i) {
+      absl::StrAppend(&html, "<script src=\"/s", i,
+                      ".js\" integrity=\"x\"></script>");
+    }
+    return html;
+  };
+  HtmlScanner scanner;
+  EXPECT_TRUE(
+      scanner.Scan("http://example.com/", scripts(kMaxIntegrityPinsPerPage))
+          .success);
+  EXPECT_FALSE(
+      scanner.Scan("http://example.com/", scripts(kMaxIntegrityPinsPerPage + 1))
+          .success);
+  // Half the cap, each under the page URL and one tail <base>: at the cap.
+  const std::string tail = "<noscript><!--</noscript>--><base href=\"/b/\">";
+  EXPECT_TRUE(scanner
+                  .Scan("http://example.com/",
+                        scripts(kMaxIntegrityPinsPerPage / 2) + tail)
+                  .success);
+  EXPECT_FALSE(scanner
+                   .Scan("http://example.com/",
+                         scripts(kMaxIntegrityPinsPerPage / 2 + 1) + tail)
+                   .success);
+}
+
+// A scan that fails on its sweep budget, the base cap or the pin cap still
+// holds what it collected before it stopped, and those references are
+// pinned (Worker::RegisterIntegrityPinnedUrls runs on a failed scan too).
+TEST(HtmlScannerTest, FailedScansStillPinTheirEarlyReferences) {
+  const std::string head =
+      "<html><head><script src=\"/early.js\" integrity=\"x\"></script>"
+      "<noscript><!--</noscript>-->";
+  std::string budget = head;
+  while (budget.size() < 1024 * 1024) budget += "<link ";
+  std::string bases = head;
+  for (size_t i = 0; i <= kMaxUnscannedBaseHrefs; ++i) {
+    absl::StrAppend(&bases, "<base href=\"/b", i, "/\">");
+  }
+  std::string pins = head;
+  for (size_t i = 0; i <= kMaxIntegrityPinsPerPage; ++i) {
+    absl::StrAppend(&pins, "<script src=\"/t", i,
+                    ".js\" integrity=\"x\"></script>");
+  }
+  HtmlScanner scanner;
+  for (const std::string* html : {&budget, &bases, &pins}) {
+    HtmlScanResult result = scanner.Scan("http://example.com/", *html);
+    EXPECT_FALSE(result.success);
+    const std::vector<std::string> resolved =
+        ResolvedIntegrityPinnedUrls("http://example.com/", result);
+    ASSERT_FALSE(resolved.empty());
+    EXPECT_EQ("/early.js", resolved.front());
+    EXPECT_LE(resolved.size(), kMaxIntegrityPinsPerPage);
+  }
+}
+
+// A page with more SRI references than the per-page cap fails its scan
+// but still pins the first kMaxIntegrityPinsPerPage of them.
+TEST(HtmlScannerTest, PinsTheFirstReferencesUpToTheCap) {
+  std::string html;
+  for (size_t i = 0; i < kMaxIntegrityPinsPerPage + 50; ++i) {
+    absl::StrAppend(&html, "<script src=\"/s", i,
+                    ".js\" integrity=\"x\"></script>");
+  }
+  HtmlScanner scanner;
+  HtmlScanResult result = scanner.Scan("http://example.com/", html);
+  EXPECT_FALSE(result.success);
+  const std::vector<std::string> resolved =
+      ResolvedIntegrityPinnedUrls("http://example.com/", result);
+  ASSERT_EQ(kMaxIntegrityPinsPerPage, resolved.size());
+  EXPECT_EQ("/s0.js", resolved.front());
+  EXPECT_EQ(absl::StrCat("/s", kMaxIntegrityPinsPerPage - 1, ".js"),
+            resolved.back());
+}
+
+// Under an unknown base the page-URL resolutions come first, so the cap
+// never drops one of them for a resolution under a tail <base>.
+TEST(HtmlScannerTest, PageUrlResolutionsComeFirstUnderTheCap) {
+  HtmlScanner scanner;
+  HtmlScanResult result = scanner.Scan(
+      "http://example.com/",
+      "<script src=\"a.js\" integrity=\"x\"></script>"
+      "<noscript><!--</noscript>--><base href=\"https://cdn.example.com/\">");
+  EXPECT_EQ((std::vector<std::string>{"http://example.com/a.js",
+                                      "https://cdn.example.com/a.js"}),
+            ResolvedIntegrityPinnedUrls("http://example.com/", result));
 }
 
 // ========== Script src collection + author <base> detection ==========

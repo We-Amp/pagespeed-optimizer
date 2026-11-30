@@ -653,7 +653,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     if ((keyword == net_instaweb::HtmlName::kLink ||
          keyword == net_instaweb::HtmlName::kScript) &&
         element->FindAttribute(net_instaweb::HtmlName::kIntegrity) != nullptr &&
-        result_->integrity_pinned_urls.size() < 1000) {
+        result_->integrity_pinned_urls.size() <= kMaxIntegrityPinsPerPage) {
       const char* pinned_url =
           element->AttributeValue(keyword == net_instaweb::HtmlName::kLink
                                       ? net_instaweb::HtmlName::kHref
@@ -1649,6 +1649,166 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
   std::vector<OriginEntry> origin_entries_;
 };
 
+// A conservative text sweep of `html` for the tags a scan that passed
+// through did not see: every "<link", "<script" and "<base" start tag
+// (ASCII case-insensitive), wherever it stands, with its attributes read up
+// to the '>' that ends the tag outside quotes. Matches in comments or text
+// only add pins, which is harmless.
+//
+// Each such start tag is read from its own '<', even inside another tag's
+// attributes, so overlapping tags are read more than once. The bytes the
+// attribute reads examine are bounded by a budget linear in the input
+// (kSweepBudgetFactor); Run returns false once it is spent, or once the page
+// holds more <base> tags or pins than the caps allow, and the caller fails
+// the scan rather than pin only part of the page.
+class UnscannedTagSweep {
+ public:
+  explicit UnscannedTagSweep(std::string_view html)
+      : html_(html),
+        budget_(kSweepBudgetFactor * html.size() + kSweepBudgetSlack) {}
+
+  [[nodiscard]] bool Run(HtmlScanResult* result) {
+    std::unordered_set<std::string> pinned(
+        result->integrity_pinned_urls.begin(),
+        result->integrity_pinned_urls.end());
+    for (size_t i = html_.find('<'); i != std::string_view::npos;
+         i = html_.find('<', i + 1)) {
+      size_t pos = i + 1;
+      const std::string_view name = ReadName(&pos);
+      const bool is_link = absl::EqualsIgnoreCase(name, "link");
+      const bool is_script = absl::EqualsIgnoreCase(name, "script");
+      const bool is_base = absl::EqualsIgnoreCase(name, "base");
+      if (!is_link && !is_script && !is_base) continue;
+      if (pos < html_.size() && !IsTagSpace(html_[pos]) && html_[pos] != '/' &&
+          html_[pos] != '>') {
+        continue;  // A longer name, such as <linkx>.
+      }
+      SweptAttributes attrs;
+      const size_t start = pos;
+      ReadAttributes(&pos, &attrs);
+      if (pos - start > budget_) return false;
+      budget_ -= pos - start;
+      if (is_base) {
+        if (attrs.href.has_value() && !result->base_known()) {
+          AddDecoded(*attrs.href, &result->unscanned_base_hrefs, nullptr);
+          if (result->unscanned_base_hrefs.size() > kMaxUnscannedBaseHrefs) {
+            return false;
+          }
+        }
+        continue;
+      }
+      if (!attrs.integrity) continue;
+      const std::optional<std::string_view>& url =
+          is_link ? attrs.href : attrs.src;
+      if (!url.has_value() || url->empty()) continue;
+      AddDecoded(*url, &result->integrity_pinned_urls, &pinned);
+      if (result->integrity_pinned_urls.size() > kMaxIntegrityPinsPerPage) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+ private:
+  // The attribute reads may examine this many bytes per input byte, plus the
+  // slack (a page of short, well-formed tags examines each byte about once).
+  static constexpr size_t kSweepBudgetFactor = 4;
+  static constexpr size_t kSweepBudgetSlack = 64 * 1024;
+
+  // The attributes of one swept tag that the sweep reads (views into the
+  // input).
+  struct SweptAttributes {
+    bool integrity = false;
+    std::optional<std::string_view> href;
+    std::optional<std::string_view> src;
+  };
+
+  static bool IsTagSpace(char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r';
+  }
+
+  std::string_view ReadName(size_t* pos) const {
+    const size_t start = *pos;
+    while (*pos < html_.size() &&
+           absl::ascii_isalnum(static_cast<unsigned char>(html_[*pos]))) {
+      ++*pos;
+    }
+    return html_.substr(start, *pos - start);
+  }
+
+  // Reads attributes until the tag's '>' (or the end of the input). The
+  // first of a repeated name wins, as in browsers.
+  void ReadAttributes(size_t* pos, SweptAttributes* attrs) {
+    size_t i = *pos;
+    while (i < html_.size()) {
+      while (i < html_.size() && (IsTagSpace(html_[i]) || html_[i] == '/')) {
+        ++i;
+      }
+      if (i >= html_.size() || html_[i] == '>') break;
+      const size_t name_start = i;
+      while (i < html_.size() && !IsTagSpace(html_[i]) && html_[i] != '/' &&
+             html_[i] != '>' && (html_[i] != '=' || i == name_start)) {
+        ++i;
+      }
+      const std::string_view attr_name =
+          html_.substr(name_start, i - name_start);
+      while (i < html_.size() && IsTagSpace(html_[i])) ++i;
+      std::string_view value;
+      if (i < html_.size() && html_[i] == '=') {
+        ++i;
+        while (i < html_.size() && IsTagSpace(html_[i])) ++i;
+        if (i < html_.size() && (html_[i] == '"' || html_[i] == '\'')) {
+          const char quote = html_[i++];
+          const size_t end = html_.find(quote, i);
+          const size_t stop =
+              end == std::string_view::npos ? html_.size() : end;
+          value = html_.substr(i, stop - i);
+          i = stop == html_.size() ? stop : stop + 1;
+        } else {
+          const size_t start = i;
+          while (i < html_.size() && !IsTagSpace(html_[i]) && html_[i] != '>') {
+            ++i;
+          }
+          value = html_.substr(start, i - start);
+        }
+      }
+      // Only the three names the sweep reads are kept (no allocation for
+      // the others); the first of a repeated name wins.
+      if (absl::EqualsIgnoreCase(attr_name, "integrity")) {
+        attrs->integrity = true;
+      } else if (absl::EqualsIgnoreCase(attr_name, "href")) {
+        if (!attrs->href.has_value()) attrs->href = value;
+      } else if (absl::EqualsIgnoreCase(attr_name, "src")) {
+        if (!attrs->src.has_value()) attrs->src = value;
+      }
+    }
+    *pos = i;
+  }
+
+  // Adds the raw value and, when it differs, its entity-decoded form (what
+  // the parser's AttributeValue gives), skipping values already in `seen`.
+  static void AddDecoded(std::string_view raw_view,
+                         std::vector<std::string>* out,
+                         std::unordered_set<std::string>* seen) {
+    const std::string raw(raw_view);
+    std::string buf;
+    bool decoding_error = false;
+    const std::string decoded(
+        net_instaweb::HtmlKeywords::Unescape(raw, &buf, &decoding_error));
+    for (const std::string& v : {raw, decoded}) {
+      if (seen != nullptr && !seen->insert(v).second) continue;
+      if (seen == nullptr &&
+          std::find(out->begin(), out->end(), v) != out->end()) {
+        continue;
+      }
+      out->push_back(v);
+    }
+  }
+
+  std::string_view html_;
+  size_t budget_;
+};
+
 }  // namespace
 
 bool BrowsersIgnoreBase(const net_instaweb::HtmlElement& base) {
@@ -1705,6 +1865,40 @@ DocumentBase DocumentBaseOf(std::string_view page_url,
                                HostWithoutDefaultPort(own_host, own_scheme);
   base.host = std::move(base_host);
   return base;
+}
+
+std::vector<DocumentBase> PossibleDocumentBases(std::string_view page_url,
+                                                const HtmlScanResult& scan,
+                                                std::string_view page_host,
+                                                std::string_view page_scheme) {
+  std::vector<DocumentBase> bases;
+  bases.reserve(1 + (scan.base_known() ? 0 : scan.unscanned_base_hrefs.size()));
+  bases.push_back(DocumentBaseOf(page_url, scan, page_host, page_scheme));
+  if (scan.base_known()) return bases;
+  HtmlScanResult candidate;
+  candidate.has_base_href = true;
+  for (const std::string& href : scan.unscanned_base_hrefs) {
+    candidate.base_href = href;
+    bases.push_back(
+        DocumentBaseOf(page_url, candidate, page_host, page_scheme));
+  }
+  return bases;
+}
+
+std::vector<std::string> ResolvedIntegrityPinnedUrls(
+    std::string_view page_url, const HtmlScanResult& scan,
+    std::string_view page_host, std::string_view page_scheme) {
+  std::vector<std::string> resolved;
+  if (scan.integrity_pinned_urls.empty()) return resolved;
+  for (const DocumentBase& base :
+       PossibleDocumentBases(page_url, scan, page_host, page_scheme)) {
+    for (const std::string& raw : scan.integrity_pinned_urls) {
+      if (raw.empty()) continue;
+      if (resolved.size() >= kMaxIntegrityPinsPerPage) return resolved;
+      resolved.push_back(ResolveAgainstBase(base, raw));
+    }
+  }
+  return resolved;
 }
 
 // True when `href` starts with a URL scheme ("https:", "data:", "javascript:",
@@ -2067,6 +2261,29 @@ HtmlScanResult HtmlScanner::Scan(std::string_view url, std::string_view html) {
 
   parser->ParseText(html);
   parser->FinishParse();
+
+  // Past the point where the parser passed the rest through as text no tag
+  // was scanned: sweep the document's text for the SRI references and
+  // <base> tags it may hold (see HtmlScanResult::passed_through).
+  result.passed_through =
+      parser->passing_through() || parser->hidden_end_tag_seen();
+  if (result.passed_through && !UnscannedTagSweep(html).Run(&result)) {
+    result.success = false;
+    result.error_message =
+        "too much markup to sweep for integrity references past the point "
+        "the parse passed through";
+    return result;
+  }
+  // Every pin is registered under each base it may resolve against
+  // (PossibleDocumentBases); past the per-page cap the scan fails rather
+  // than pin only part of the page.
+  if (result.integrity_pinned_urls.size() *
+          (1 + result.unscanned_base_hrefs.size()) >
+      kMaxIntegrityPinsPerPage) {
+    result.success = false;
+    result.error_message = "too many integrity references on the page";
+    return result;
+  }
 
   result.success = true;
   return result;

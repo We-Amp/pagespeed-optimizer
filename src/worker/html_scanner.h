@@ -10,6 +10,7 @@
 #ifndef PAGESPEED_SRC_WORKER_HTML_SCANNER_H_
 #define PAGESPEED_SRC_WORKER_HTML_SCANNER_H_
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -370,6 +371,25 @@ struct HtmlScanResult {
   // <noscript>, <noembed>, <noframes> or <plaintext>) counts for neither
   // field.  Empty when has_base_href is false.
   std::string base_href;
+
+  // True when the parser passed the rest of the document through as text
+  // (past its size or nesting limit, or where browsers end a <noscript>,
+  // <noembed> or <noframes> at an end tag the parser reads as something
+  // else). Nothing past that point was scanned, so a text sweep of the
+  // document adds the href/src of every <link> and <script> tag with an
+  // integrity attribute it finds to integrity_pinned_urls.
+  bool passed_through = false;
+
+  // When passed_through and no <base href> came before that point, the
+  // document base is not known: the href of each <base> tag the sweep finds
+  // (any of them may set it). Empty otherwise. See PossibleDocumentBases.
+  std::vector<std::string> unscanned_base_hrefs;
+
+  // Whether the document base is the one DocumentBaseOf computes. False
+  // when the parse passed through without adopting a <base href> first.
+  [[nodiscard]] bool base_known() const {
+    return has_base_href || !passed_through;
+  }
 };
 
 // What a reference in a scanned document resolves against:
@@ -404,6 +424,31 @@ DocumentBase DocumentBaseOf(std::string_view page_url,
                             const HtmlScanResult& scan,
                             std::string_view page_host = {},
                             std::string_view page_scheme = {});
+
+// The most integrity pin keys one page may register: the pinned URLs times
+// the bases each may resolve against (PossibleDocumentBases). A scan that
+// would need more fails instead (HtmlScanResult::success is false), as does
+// one whose sweep finds more than kMaxUnscannedBaseHrefs <base> hrefs or
+// spends its work budget; the page is then not optimized.
+inline constexpr size_t kMaxIntegrityPinsPerPage = 1000;
+inline constexpr size_t kMaxUnscannedBaseHrefs = 16;
+
+// Every base the document's references may resolve against: DocumentBaseOf
+// first, then, when the base is not known (HtmlScanResult::base_known), one
+// for each of scan.unscanned_base_hrefs. For callers that must cover every
+// resolution, such as the SRI pins (pinning more URLs than needed is safe).
+std::vector<DocumentBase> PossibleDocumentBases(
+    std::string_view page_url, const HtmlScanResult& scan,
+    std::string_view page_host = {}, std::string_view page_scheme = {});
+
+// The integrity-pinned references of a scan, resolved (ResolveAgainstBase):
+// each of scan.integrity_pinned_urls under the first of
+// PossibleDocumentBases, then under each other one, in document order and
+// at most kMaxIntegrityPinsPerPage in all. Also for a scan that failed:
+// what it collected before it stopped is still pinned.
+std::vector<std::string> ResolvedIntegrityPinnedUrls(
+    std::string_view page_url, const HtmlScanResult& scan,
+    std::string_view page_host = {}, std::string_view page_scheme = {});
 
 // `href` resolved against the document base, for fetching. A reference with a
 // scheme (an absolute URL, a data: or javascript: href) is returned as it is.

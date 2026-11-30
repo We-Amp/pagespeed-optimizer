@@ -3569,65 +3569,70 @@ void Worker::SetWriteFailureCooldown(const std::string& url,
 
 void Worker::RegisterIntegrityPinnedUrls(
     const HtmlScanResult& scan_result, const CacheNotification& notification) {
-  const std::vector<std::string>& raw_urls = scan_result.integrity_pinned_urls;
-  if (raw_urls.empty()) return;
-  const DocumentBase document_base =
-      DocumentBaseOf(notification.url, scan_result, notification.hostname,
-                     notification.scheme);
-  for (const auto& raw : raw_urls) {
-    if (raw.empty()) continue;
-    // Same resolution as the critical-CSS stylesheet lookup: resolve
-    // against the document base (the page, or its <base href>), normalize,
-    // and key by the subresource's own hostname (falling back to the page
-    // hostname for relative URLs).
-    std::string resolved = ResolveAgainstBase(document_base, raw);
-    // Protocol-relative references ("//host/path") inherit the page's
-    // scheme (ResolveAgainstBase gives them the document's; this is the
-    // fallback for a page URL without one); without it
-    // NormalizeCacheUrl/UrlHostname can't split hostname from path and the
-    // pin key would never match.
-    if (resolved.starts_with("//")) {
-      resolved = absl::StrCat(notification.scheme, ":", resolved);
+  // When the scan passed through before any <base href>, the document base
+  // is not known: each reference is pinned under every base it may resolve
+  // against (the page URL first, then each <base> found past that point),
+  // up to kMaxIntegrityPinsPerPage keys. Pinning a URL that needs no pin
+  // only leaves it unoptimized.
+  for (std::string& resolved : ResolvedIntegrityPinnedUrls(
+           notification.url, scan_result, notification.hostname,
+           notification.scheme)) {
+    RegisterIntegrityPinnedUrl(std::move(resolved), notification);
+  }
+}
+
+void Worker::RegisterIntegrityPinnedUrl(std::string resolved,
+                                        const CacheNotification& notification) {
+  // Same resolution as the critical-CSS stylesheet lookup: resolved
+  // against the document base (the page, or its <base href>), normalized,
+  // and keyed by the subresource's own hostname (falling back to the page
+  // hostname for relative URLs).
+  // Protocol-relative references ("//host/path") inherit the page's
+  // scheme (ResolveAgainstBase gives them the document's; this is the
+  // fallback for a page URL without one); without it
+  // NormalizeCacheUrl/UrlHostname can't split hostname from path and the
+  // pin key would never match.
+  if (resolved.starts_with("//")) {
+    resolved = absl::StrCat(notification.scheme, ":", resolved);
+  }
+  std::string norm_url = NormalizeCacheUrl(resolved, url_norm_config_);
+  std::string_view res_host = UrlHostname(resolved);
+  std::string norm_host =
+      res_host.empty() ? notification.hostname
+                       : NormalizeCacheHostname(res_host, url_norm_config_);
+  std::string key = ComposeInternalKey(norm_url, norm_host, notification.scheme,
+                                       notification.site);
+  bool inserted = false;
+  {
+    std::lock_guard<std::mutex> lock(integrity_pinned_mutex_);
+    if (integrity_pinned_urls_.size() >= kMaxIntegrityPinnedEntries &&
+        !integrity_pinned_urls_.contains(key)) {
+      return;  // Bounded; new pins beyond the cap are dropped.
     }
-    std::string norm_url = NormalizeCacheUrl(resolved, url_norm_config_);
-    std::string_view res_host = UrlHostname(resolved);
-    std::string norm_host =
-        res_host.empty() ? notification.hostname
-                         : NormalizeCacheHostname(res_host, url_norm_config_);
-    std::string key = ComposeInternalKey(
-        norm_url, norm_host, notification.scheme, notification.site);
-    bool inserted = false;
-    {
-      std::lock_guard<std::mutex> lock(integrity_pinned_mutex_);
-      if (integrity_pinned_urls_.size() >= kMaxIntegrityPinnedEntries &&
-          !integrity_pinned_urls_.contains(key)) {
-        continue;  // Bounded; new pins beyond the cap are dropped.
-      }
-      inserted = integrity_pinned_urls_.insert(key).second;
-    }
-    if (inserted) {
-      // A minified variant may already exist (the subresource notification
-      // can be processed before the first HTML scan registers the pin).
-      // Drop the whole cache key so nginx re-caches the original on the
-      // next request, and clear dedup so that path isn't blocked.
-      if (cache_) {
-        (void)cache_->Remove(norm_url, norm_host, notification.scheme,
-                             notification.site);
-        // Remove changed this subresource's alternate set; refresh its cached
-        // count so /v1/cache/urls does not report a stale-high value.  The
-        // HandleNotification count guard only refreshes notification.url, not
-        // this resolved subresource key, and a now-pinned subresource may not
-        // re-notify promptly.  No-op if the subresource is not tracked.
-        RefreshAlternateCount(norm_url, norm_host, notification.scheme,
-                              notification.site);
-      }
-      ClearDedupAndCooldown(norm_url, norm_host, notification.scheme,
+    inserted = integrity_pinned_urls_.insert(key).second;
+  }
+  if (inserted) {
+    // A minified variant may already exist (the subresource notification
+    // can be processed before the first HTML scan registers the pin).
+    // Drop the whole cache key so nginx re-caches the original on the
+    // next request, and clear dedup so that path isn't blocked.
+    if (cache_) {
+      (void)cache_->Remove(norm_url, norm_host, notification.scheme,
+                           notification.site);
+      // Remove changed this subresource's alternate set; refresh its cached
+      // count so /v1/cache/urls does not report a stale-high value.  The
+      // HandleNotification count guard only refreshes notification.url, not
+      // this resolved subresource key, and a now-pinned subresource may not
+      // re-notify promptly.  No-op if the subresource is not tracked.
+      RefreshAlternateCount(norm_url, norm_host, notification.scheme,
                             notification.site);
-      LogInfo(
-          "SRI: excluding %s from text optimization (referenced with "
-          "integrity attribute)",
-          norm_url.c_str());
     }
+    ClearDedupAndCooldown(norm_url, norm_host, notification.scheme,
+                          notification.site);
+    LogInfo(
+        "SRI: excluding %s from text optimization (referenced with "
+        "integrity attribute)",
+        norm_url.c_str());
   }
 }
 
@@ -6674,6 +6679,9 @@ void Worker::HandleNotification(const CacheNotification& notification,
       if (!scan_result.success) {
         LogWarning("HTML scanning failed for %s: %s", notification.url.c_str(),
                    scan_result.error_message.c_str());
+        // The page is not optimized, but what the scan collected before it
+        // stopped (its work budget, or a cap) is still pinned.
+        RegisterIntegrityPinnedUrls(scan_result, notification);
         clear_tentative_cooldown();
         return;
       }

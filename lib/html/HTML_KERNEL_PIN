@@ -14,5 +14,5 @@
 # floor — for changes arriving via PR, the floor only moves forward.
 # Convention: on a routine pin bump, move the floor to the new pin in the
 # same commit. See lib/html/CLAUDE.md.
-9c1daa2db9526c23b8b341dfe13016a31d23e7e2  fix(html): a block start tag closes an open paragraph through inline elements (#1031)
-floor 9c1daa2db9526c23b8b341dfe13016a31d23e7e2
+65c7654e88d057fda777bf019def1dfd506e0f71  fix(html): serve the rest of the page as received where browsers end a noscript earlier (#1034)
+floor 65c7654e88d057fda777bf019def1dfd506e0f71
