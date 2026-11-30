@@ -12,8 +12,8 @@ faq:
     a: 'It depends mostly on how many unique image variants the CDN transforms each month. In the worked example in this post, on a server whose plan includes its traffic, a 10,000-image catalog costs less on an image CDN below about 1 to 4 million image requests a month and less self-hosted above that, because self-hosted mod_pagespeed costs the same at any volume while the CDN bill grows with traffic. With 50,000 images, self-hosting costs less at any volume. If your host bills egress per GB at CDN-like rates, delivery costs about the same either way, and the comparison comes down to transformations against the server.'
   - q: 'Why can image CDN bills jump on renewal?'
     a: 'On credit-based plans, credits are consumed by transformations and delivery. As your catalog and traffic grow, credit consumption grows with them and renewal quotes rise. Some plans restructure tiers or apply quota cutoffs rather than overage billing, so you can hit a hard cap instead of a predictable overage. A self-hosted model has no usage-based input, so the bill does not move with traffic.'
-  - q: 'Is mod_pagespeed a DIY tool like Thumbor or imgproxy?'
-    a: 'No. Thumbor and imgproxy are image-processing servers you wire into your stack with URL rewriting and API calls, which is the ops burden critics cite. mod_pagespeed is an nginx reverse proxy plus an async worker: Docker Compose in about five minutes, no URL rewriting, no API keys. It optimizes images on their original URLs automatically.'
+  - q: 'Is mod_pagespeed a DIY tool like a standalone image server?'
+    a: 'No. A standalone, self-hosted image server is another service to deploy and run, wired into your stack with URL rewriting and API calls, which is the ops burden critics cite. mod_pagespeed runs inside the web server you already have, or as an nginx reverse proxy in front of it, plus an async worker: Docker Compose in about five minutes, no URL rewriting, no API keys. It optimizes images on their original URLs automatically.'
   - q: 'Does self-hosting images help with GDPR and data sovereignty?'
     a: 'Routing image requests through a third-party CDN is a data transfer to a processor, which typically means a data processing agreement (DPA) and ongoing compliance review. mod_pagespeed decodes, transcodes, and serves images entirely on your own infrastructure, so user content never leaves your network — which is what GDPR and data-residency requirements are usually about.'
   - q: 'Are there bandwidth or per-transformation fees with self-hosted optimization?'
@@ -202,13 +202,13 @@ The sticker price of CDN image optimization understates the true cost of ownersh
 
 ### Self-hosted does not mean DIY ops
 
-The standard objection to self-hosting images is that it only pays off at large scale, once you have a platform team to run a [Thumbor](/alternatives/thumbor/) or [imgproxy](/alternatives/imgproxy/) deployment. That is true for Thumbor and imgproxy. It is not how mod_pagespeed works.
+The standard objection to self-hosting images is that it only pays off at large scale, once you have a platform team to run a standalone image server. That objection fits a standalone, self-hosted image server, which is one more service to deploy, scale and monitor. It does not fit mod_pagespeed.
 
-Thumbor and imgproxy are standalone image-processing servers. You route traffic through them, rewrite every image URL to a proxy prefix or query string, and build the content-negotiation layer yourself. That is the ops burden critics cite, and it is real for those tools.
+A standalone image server runs as its own service next to your web server. You deploy and update it, route image traffic through it, rewrite image URLs to its path or query-string format, and, depending on the server, set up format negotiation around it. That is the ops burden critics cite, and it is real for that kind of setup.
 
 mod_pagespeed is a Docker / nginx reverse proxy — the prebuilt `ngx_pagespeed_module.so` ships inside the image — plus an async worker process. You put it in front of the origin you already run. There is no separate transform service to route URLs through, no URL rewriting, and no API keys. Images are optimized on their original URLs: on a cache miss the module writes and serves the original itself, keyed by the request URL, and the worker fills in WebP, AVIF, and an optimized original against that same key. The right variant is chosen per request from the browser's `Accept` header, viewport, pixel density, and `Save-Data` -- content negotiation you would otherwise build by hand around a transform proxy.
 
-Setup is [Docker Compose in about five minutes](/blog/run-with-docker-compose/). Public Docker images on `ghcr.io`, a published Helm chart, and a NuGet package cover the packaging a DIY stack leaves to you. If you are weighing tools, [measure it against the alternatives](/blog/mod-pagespeed-alternatives/) rather than assuming the imgproxy ops profile applies.
+Setup is [Docker Compose in about five minutes](/blog/run-with-docker-compose/). Public Docker images on `ghcr.io`, a published Helm chart, and a NuGet package cover the packaging a DIY stack leaves to you. If you are weighing tools, [measure it against the alternatives](/blog/mod-pagespeed-alternatives/) rather than assuming the ops profile of a standalone image server applies.
 
 CDN-based solutions remain the better option for small sites with low traffic (in the worked example, a 10,000-image catalog under about 1 million image requests a month), teams without server administration expertise, and globally distributed audiences where edge-based transformation provides latency benefits that origin-based processing cannot match. Some teams use both: mod_pagespeed at the origin for optimization and a CDN in front for global distribution.
 
@@ -222,9 +222,9 @@ It depends mostly on how many unique image variants the CDN transforms each mont
 
 On credit-based plans, credits are consumed by transformations and delivery. As your catalog and traffic grow, credit consumption grows with them and renewal quotes rise. Some plans restructure tiers or apply quota cutoffs rather than overage billing, so you can hit a hard cap instead of a predictable overage. A self-hosted model has no usage-based input, so the bill does not move with traffic.
 
-**Is mod_pagespeed a DIY tool like Thumbor or imgproxy?**
+**Is mod_pagespeed a DIY tool like a standalone image server?**
 
-No. Thumbor and imgproxy are image-processing servers you wire into your stack with URL rewriting and API calls, which is the ops burden critics cite. mod_pagespeed is an nginx reverse proxy plus an async worker: Docker Compose in about five minutes, no URL rewriting, no API keys. It optimizes images on their original URLs automatically.
+No. A standalone, self-hosted image server is another service to deploy and run, wired into your stack with URL rewriting and API calls, which is the ops burden critics cite. mod_pagespeed runs inside the web server you already have, or as an nginx reverse proxy in front of it, plus an async worker: Docker Compose in about five minutes, no URL rewriting, no API keys. It optimizes images on their original URLs automatically.
 
 **Does self-hosting images help with GDPR and data sovereignty?**
 
