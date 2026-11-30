@@ -1,11 +1,11 @@
 ---
-title: 'Fix CLS on WordPress: dimensions at the server'
-description: 'How to fix CLS on WordPress: diagnose the shifts, set width/height on every image at the server layer, lock down fonts, reserve banner space.'
+title: 'How to fix CLS on WordPress: causes and fixes (2026)'
+description: 'Fix CLS on WordPress in five steps: find the shifting element, add image width and height, stop font-swap reflow, reserve banner and ad space, verify.'
 date: 2026-04-10
 author: 'Otto van der Schaaf'
 tags: ['core-web-vitals', 'cls', 'wordpress']
 draft: false
-lastUpdated: 2026-11-28
+lastUpdated: 2026-11-30
 product: '1.1'
 howTo:
   name: How to fix CLS on WordPress
@@ -43,7 +43,15 @@ faq:
 
 ---
 
-A 0.32 CLS on the WordPress home page, Search Console flagging it under Core Web Vitals, and forty plugins between you and the layout: the fastest path under 0.1 is not auditing every featured image by hand. Most WordPress CLS regressions come from `<img>` tags missing `width`/`height`, and the fix sits one layer below the theme — **mod_pagespeed** (an nginx or Apache module) rewrites the HTML on the way out the door and applies dimensions uniformly to every page on the site.
+To fix CLS on WordPress, find the element that moves and reserve its space before it loads:
+
+1. **Find the shift.** PageSpeed Insights' "Avoid large layout shifts" diagnostic names the elements; Chrome DevTools' Layout Shift Regions shows them on the page.
+2. **Give every image a width and height.** WordPress adds them only to images it can match to a media-library attachment. **mod_pagespeed**, an nginx or Apache module, adds them at the server with `insert_image_dimensions` to every `<img>` in the HTML that declares no size.
+3. **Stop font-swap reflow.** Self-host the web fonts, preload the main one, and use `font-display: optional`.
+4. **Reserve space for what JavaScript injects.** Cookie banners get fixed positioning; ad slots and embeds get a `min-height` or `aspect-ratio` in CSS.
+5. **Verify** in PageSpeed Insights, then in Search Console's field data after 28 days. Good CLS is 0.1 or less.
+
+Most WordPress CLS comes from step 2, which is why a server-side fix pays off: the rewriter applies dimensions to every page, including content published later, without a theme audit.
 
 This guide is part of our [Core Web Vitals series](/core-web-vitals/).
 
@@ -57,7 +65,7 @@ Two things matter for the rest of this post. First, only _unexpected_ shifts cou
 
 Most WordPress CLS pain comes from three patterns.
 
-**Featured images and inline `<img>` tags without dimensions.** WordPress 5.5+ tries to set width and height attributes from media-library metadata, but it only does this for images inserted through the block editor with a valid attachment ID. Classic-editor content, externally hosted images, and images inserted via `<img src="...">` in custom templates skip the auto-detection path. The browser reserves zero space for these images, paints the text, then jumps the layout by the rendered image height when bytes arrive. The shift is visually obvious — you can see it in DevTools' Layout Shift overlay as a red rectangle on every paragraph below the image.
+**Featured images and inline `<img>` tags without dimensions.** WordPress 5.5+ sets width and height attributes from media-library metadata, but only for content images it can match to an attachment. Externally hosted images, page-builder output, and images written as `<img src="...">` in custom templates skip that path. The browser reserves zero space for these images, paints the text, then jumps the layout by the rendered image height when bytes arrive. The shift is visually obvious — you can see it in DevTools' Layout Shift overlay as a red rectangle on every paragraph below the image.
 
 **Web fonts with `font-display: swap`.** Many themes and page builders load Google Fonts with the `display=swap` parameter. Fallback metrics (line-height, x-height, character width) differ from the web font's; when the web font swaps in, every text block re-flows by a few pixels in both axes. On a content-heavy article that alone can push CLS past the threshold.
 
@@ -77,7 +85,7 @@ The output you want before changing anything: a baseline CLS score, the element 
 
 CLS is the metric mod_pagespeed is most effective on. Three filters do most of the work.
 
-`insert_image_dimensions` is the headline filter. The HTML rewriter inspects every `<img>` tag, fetches the underlying file (cached after first hit), reads the actual pixel dimensions, and inserts matching `width` and `height` attributes. Combined with a CSS rule like `img { max-width: 100%; height: auto; }` (which every WordPress theme already ships), modern browsers compute the correct aspect-ratio box before the image loads and reserve the layout slot. The image-jump shift disappears uniformly across every page on the site, including classic-editor content and templates that bypass `wp_filter_content_tags`. Images on other domains are left alone unless you authorize that domain.
+`insert_image_dimensions` is the headline filter. For each `<img>` tag that declares no width or height (as an attribute or in its `style`), the rewriter fetches the underlying file (cached after first hit), reads the actual pixel dimensions, and inserts matching `width` and `height` attributes. Tags that already declare a size are left alone. Combined with a CSS rule like `img { max-width: 100%; height: auto; }` (which every WordPress theme already ships), modern browsers compute the correct aspect-ratio box before the image loads and reserve the layout slot. The image-jump shift disappears uniformly across every page on the site, including classic-editor content and templates that bypass `wp_filter_content_tags`. Images on other domains are left alone unless you authorize that domain.
 
 Test `insert_image_dimensions` on your responsive templates before enabling it site-wide. Writing fixed `width`/`height` onto markup that was relying on CSS to size the image can interfere with some responsive layouts — the `img { max-width: 100%; height: auto; }` rule that themes ship covers the common case, but page-builder and custom-template markup vary.
 
