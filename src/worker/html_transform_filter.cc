@@ -402,8 +402,9 @@ void HtmlTransformFilter::EndElement(net_instaweb::HtmlElement* element) {
   // Past the parser's page limit, or once browsers end a <noscript>,
   // <noembed> or <noframes> at an end tag the parser reads as something else,
   // the rest of the page is passed through as text, and an element still open
-  // there ends with the input: its real end tag is in that text. There is no "before </head>" or "before </body>" to
-  // inject at then, and anything inserted would follow the end of the page.
+  // there ends with the input: its real end tag is in that text. There is no
+  // "before </head>" or "before </body>" to inject at then, and anything
+  // inserted would follow the end of the page.
   const bool end_tag_passed_through =
       parser_->passing_through() &&
       element->style() == net_instaweb::HtmlElement::UNCLOSED;
