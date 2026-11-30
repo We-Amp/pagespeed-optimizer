@@ -210,7 +210,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 
 ## Blog
 
-- [What AI crawlers cost your server, from your access log](https://modpagespeed.com/blog/ai-crawler-cost-from-your-access-log/): 2026-12-01. A free page that reads your nginx, Apache or IIS access log in your browser: requests, bytes and estimated cost per AI crawler, and visits sent back.
+- [What AI crawlers cost your server, from your access log](https://modpagespeed.com/blog/ai-crawler-cost-from-your-access-log/): 2026-11-30. A free page that reads your nginx, Apache or IIS access log in your browser: requests, bytes and estimated cost per AI crawler, and visits sent back.
 - [How to benchmark a web server module's CPU cost: A/A first](https://modpagespeed.com/blog/measure-server-module-cpu-cost/): 2026-11-28. Before you judge what an nginx, Apache or IIS module, filter or upgrade costs in CPU, measure how much noise your benchmark has: run an A/A test first.
 - [PageSpeed for Envoy: what the proxy itself costs in CPU](https://modpagespeed.com/blog/envoy-cpu-series/): 2026-11-26. PageSpeed for Envoy runs inside Envoy, so every request also pays Envoy's own CPU. Findings from our Envoy CPU series and how to reproduce them.
 - [Why our releases have more gates now](https://modpagespeed.com/blog/why-our-releases-have-more-gates/): 2026-11-26. AI agents write, test and review the changes in every mod_pagespeed release. What a release must pass before it ships, and the release behind one gate.

@@ -1,43 +1,43 @@
 ---
 title: 'What AI crawlers cost your server, from your access log'
 description: 'A free page that reads your nginx, Apache or IIS access log in your browser: requests, bytes and estimated cost per AI crawler, and visits sent back.'
-date: 2026-12-01
+date: 2026-11-30
 author: 'Otto van der Schaaf'
 tags: ['ai-agents', 'nginx', 'apache', 'iis']
 draft: false
 tool: crawler-cost
 ---
 
-Your access log records every request an AI crawler makes to your site. What it does not tell you at a glance is what those requests cost, and whether the crawlers send anyone back.
+Your access log records every request an AI crawler makes to your site. It does not show what those requests cost you, or whether the crawlers send any visitors back.
 
-The [AI crawler cost meter](/ai-crawler-cost/) answers that from the log itself. Drop an access log on the page and it reports, per crawler:
+The [AI crawler cost meter](/ai-crawler-cost/) works that out from the log. Drop an access log on the page and it reports:
 
-- requests and response bytes, and their share of all traffic;
-- an estimated cost at the rate you enter (per GB, and per million requests if you pay for those);
-- visits that AI assistants sent back to your pages, and the ratio of crawler page requests to those visits.
+- for each crawler, its requests and response bytes, their share of all requests and bytes in the log, and an estimated cost at the rate you enter (per GB, and per million requests if you pay for those);
+- for each operator (the company that runs the crawlers), the visits AI assistants sent back to your pages, and how many crawler page requests there were per visit sent back.
 
-It reads nginx and Apache `combined`, Apache `common` and IIS W3C extended logs, plain or gzip. Rotated files can be dropped together.
+It reads nginx and Apache `combined`, Apache `common` and IIS W3C extended logs, plain or gzip. You can drop rotated files together.
 
 ## The log stays on your machine
 
 The page parses the file in your browser. Nothing from the log is uploaded, and the page stores nothing from it. You can check this yourself: load the page, switch your network off, then drop the file. The analysis still runs.
 
-The site's analytics counts page views, link clicks and one event when an analysis finishes. None of these carries anything from your log.
+The site's analytics records page views, clicks on links and share buttons, and one event when an analysis finishes. None of these carries anything from your log.
 
-## What the numbers mean, and what they do not
+## What the numbers mean
 
-- **Crawlers are identified by their claimed user agent.** A scraper can claim to be GPTBot, and a crawler can pretend to be a browser. Each per-crawler number is an estimate in both directions.
-- **"Visits sent back" are landing requests**, not sessions. The page never reads client addresses, so it cannot group requests into visits.
-- **Cost is your rate times your bytes.** A self-hosted server usually pays for traffic, not requests, so the per-request rate starts at zero.
+- **Crawlers are identified by the user agent they claim.** A scraper can claim to be GPTBot, and a crawler can send a browser user agent. Each per-crawler number is an estimate in both directions.
+- **A visit sent back is one landing request.** The page never reads client addresses, so it cannot group requests into sessions.
+- **Cost is your rate times your traffic.** Bytes are multiplied by the per-GB rate and requests by the per-million rate. A self-hosted server usually pays for bytes and not per request, so the per-request rate starts at zero.
 
-## Two things to do about it
+## Recipes
 
-The meter tells you how big the problem is. If it is big enough to act on, there are two recipes. The first needs only stock nginx. The second needs the mod_pagespeed nginx module in front of Anubis.
+If the numbers are large enough to act on, there are three recipes. The nginx and Apache ones need only the stock server. The Anubis one needs the mod_pagespeed nginx module in front of Anubis.
 
-1. [Rate-limit traffic that claims to be a crawler but is not](/ai-crawler-cost/rate-limit-impostor-crawlers/). nginx can compare the claimed user agent with the address ranges the crawler operators publish, and refuse (429) only the requests above the limit that do not match.
-2. [Let signed AI agents past Anubis](/ai-crawler-cost/anubis-signed-agents/). If you run a proof-of-work gate, you can keep it for unknown traffic and still let through agents whose request signatures your nginx has verified.
+1. [Rate-limit traffic that claims to be a crawler but is not](/ai-crawler-cost/rate-limit-impostor-crawlers/). nginx compares the claimed user agent with the address ranges the crawler operators publish, and refuses (429) only the requests above the limit that do not match.
+2. [Check crawler claims in Apache httpd](/ai-crawler-cost/apache-verified-crawlers/). A request that claims to be a listed crawler gets through only from that operator's published ranges. It logs the mismatches first, and once the log looks right it refuses them with 403. Stock Apache has no request-rate limit, so every mismatch is refused.
+3. [Let signed AI agents past Anubis](/ai-crawler-cost/anubis-signed-agents/). If you run this proof-of-work gate, you can keep it for unknown traffic and let through agents whose request signatures nginx has verified.
 
-If you would rather serve crawlers a smaller copy than block them, see [serving Markdown to agents](/blog/serve-markdown-to-ai-agents/). If you want to know which crawler is really knocking, see [verifying AI crawlers with Web Bot Auth](/blog/verify-ai-crawlers-web-bot-auth/).
+To serve crawlers a smaller copy instead of blocking them, see [serving Markdown to agents](/blog/serve-markdown-to-ai-agents/). To check which crawler is really making a request, see [verifying AI crawlers with Web Bot Auth](/blog/verify-ai-crawlers-web-bot-auth/).
 
 ## Tell me what you find
 
