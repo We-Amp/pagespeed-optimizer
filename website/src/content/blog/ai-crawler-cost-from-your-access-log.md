@@ -26,7 +26,7 @@ The site's analytics records page views, clicks on links and share buttons, and 
 ## What the numbers mean
 
 - **Crawlers are identified by the user agent they claim.** A scraper can claim to be GPTBot, and a crawler can send a browser user agent. Each per-crawler number is an estimate in both directions.
-- **Visits sent back are a floor.** A visit is one landing request whose referrer or query names an AI assistant. Many browsers strip the referrer, and answers inside Google or Bing search arrive as ordinary search traffic, so the real number is higher. The page never reads client addresses, so it cannot group requests into sessions.
+- **Visits sent back are a floor.** A visit is one landing request whose referrer or query names an AI assistant. Many AI apps and referrer policies withhold the referrer, and answers inside Google or Bing search arrive as ordinary search traffic, so the real number is higher. The page never reads client addresses, so it cannot group requests into sessions.
 - **Cost is your rate times your traffic.** Bytes are multiplied by the per-GB rate and requests by the per-million rate. A self-hosted server usually pays for bytes and not per request, so the per-request rate starts at zero.
 
 ## Recipes for nginx, Apache and Anubis
