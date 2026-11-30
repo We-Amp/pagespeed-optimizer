@@ -23,12 +23,12 @@ faq:
   - q: 'Does self-hosted image optimization work with the CDN I already use?'
     a: 'Yes. mod_pagespeed optimizes images at your origin, so the CDN in front caches and serves the optimized variants. An image keeps its URL and the format is chosen from the Accept header, so the CDN has to key its image cache on a normalized Accept value (AVIF, WebP or original), plus the device class and Save-Data where the optimizer worker sizes images per device. If your CDN cannot do that, bypass its cache for images. The CDN integration guide gives the settings.'
   - q: "Does an image CDN see my visitors' data?"
-    a: "Yes. Every image request goes to the CDN, so it processes the visitor's IP address, user agent and the referring page URL, and it holds copies of your images. Under the GDPR that makes it a data processor for your site. Self-hosted optimization keeps that data on infrastructure you choose. A CDN in front of your origin still sees the requests, so keeping them in the EU means an EU-based CDN or none."
+    a: "Yes. Every image request goes to the CDN, so it processes the visitor's IP address, user agent and referrer, and it holds copies of your images. Under the GDPR it is usually a data processor for your site. Self-hosted optimization keeps that data on infrastructure you choose. A CDN in front of your origin still sees the requests, so keeping them in the EU means a CDN that processes them in the EU, or none."
   - q: 'Is there a free image CDN?'
     a: 'Several image CDNs have a free tier, capped by transformations, GB delivered or stored images; past the cap you pay per unit or move to a paid plan. mod_pagespeed is free software under Apache-2.0 with no usage cap, but it is not a CDN. It runs on your own server, so you pay for that server, and a CDN in front of it adds edge delivery.'
 ---
 
-An image CDN bills by usage: per GB delivered, per transformation, per stored image, or a plan tier that caps those. A self-hosted optimizer such as mod_pagespeed bills nothing per request. You pay for the server CPU that encodes each image variant once and the disk that caches it. Which one costs less depends mostly on how many unique image variants the CDN transforms each month. In the worked example below, on a server whose plan includes its traffic, a 10,000-image catalog breaks even at about 1 to 4 million image requests a month, and with 50,000 images self-hosting costs less at any volume. If your host bills egress per GB at CDN-like rates, delivery costs about the same either way, and the comparison comes down to transformations against the server. Cost is not the only factor: self-hosting also keeps your images and your visitors' request data on infrastructure you choose.
+An image CDN bills by usage: per GB delivered, per transformation, per stored image, or a plan tier that caps those. A self-hosted optimizer such as mod_pagespeed bills nothing per request. You pay for the server CPU that encodes each image variant once and the disk that caches it. Which one costs less depends mostly on how many unique image variants the CDN transforms each month. In the worked example below, on a server whose plan includes its traffic, a 10,000-image catalog breaks even at about 1 to 4 million image requests a month, and with 50,000 images self-hosting costs less at any volume. If your host bills egress per GB at CDN-like rates, delivery costs about the same either way, and the comparison comes down to transformations against the server. Self-hosting also keeps your images and your visitors' request data on infrastructure you choose.
 
 ## Image CDN vs self-hosted: what each one costs
 
@@ -56,7 +56,7 @@ Assumptions, all round illustrative numbers rather than any vendor's rate card:
 - **Transformations:** $3 per 10,000, billed only for unique variants, because the CDN encodes each variant once and caches it. We count every variant once a month, to cover new images and cached variants that expire: 60,000 × $3 ÷ 10,000 = **$18 a month**, whatever the traffic.
 - **Delivery:** 100 KB per image on average, a round figure that leaves room for large hero and product images (the desktop variants measured below are 36–54 KB; a 50 KB average is in the table under "What moves it"), at $0.10 per GB (inside the [$0.05–0.20 range below](#cdn-pricing-models)): 100,000 requests are 10 GB, so **$1 per 100,000 requests**.
 - **Not counted:** per-stored-image fees and plan base fees, which both add to the CDN side, and your own host's bandwidth. Many VM plans include a traffic allowance. If yours bills egress per GB at a rate close to the CDN's, the delivery line cancels out and the comparison comes down to the $18 of transformations against the VM.
-- **Self-hosted:** one 4-vCPU VM at $30–60 a month, about 1.4 GB of cache disk, and no per-request or per-transformation fee.
+- **Self-hosted:** one 4-vCPU VM at $30–60 a month, a 2–4 GB cache (about 1.4 GB for the desktop variants alone), and no per-request or per-transformation fee.
 
 The image CDN then costs $18 + $1 per 100,000 requests a month:
 
@@ -95,13 +95,13 @@ Self-hosting is the stronger choice when your catalog and traffic are past the b
 
 You can also combine the two: mod_pagespeed at the origin does the optimization, and an ordinary CDN in front caches the optimized variants. That CDN has to key its image cache on a normalized `Accept` value (AVIF, WebP or original), plus the device class and `Save-Data` where the optimizer worker sizes images per device, because the image keeps its URL and the format is chosen per request. The [CDN integration guide](/docs/cdn-integration/#image-format-negotiation) gives the settings. If your CDN cannot key on those, bypass its cache for images.
 
-### Cost is not the only factor: where your images and visitor data go {#where-your-data-goes}
+### Where your images and visitor data go {#where-your-data-goes}
 
-An image CDN receives every image request your visitors make. For each one it processes the visitor's IP address, the user agent and, in the referrer, the URL of the page they were reading. It also holds copies of your original images and of the variants it makes. Under the GDPR that makes the provider a data processor for your site, which brings a data processing agreement. Many image CDNs are based or process data outside the EU, and then the international-transfer question comes with it.
+An image CDN receives every image request your visitors make. For each one it processes the visitor's IP address, the user agent and the referrer, which names your site and, depending on your referrer policy, the page they were reading. It also holds copies of your original images and of the variants it makes. Under the GDPR the provider is usually a data processor for your site, which calls for a data processing agreement. Many image CDNs are based outside the EU or process data there, which adds the rules on international data transfers.
 
 Self-hosted optimization keeps the originals, the variants and the request logs on infrastructure you choose, and that can be EU-only hosting. mod_pagespeed optimizes on your own server; nothing is uploaded to a third party to optimize an image.
 
-This holds only for the part you run. If a CDN already sits in front of your origin, that CDN still sees every request, optimized or not. Keeping request data in the EU means choosing an EU-based CDN or no CDN. Self-hosting changes where the data goes; it does not make a site compliant by itself, and what your obligations are is a question for your own legal advice.
+This holds only for the part you run. If a CDN already sits in front of your origin, that CDN still sees every request, optimized or not. Keeping request data in the EU means a CDN that processes and logs requests in the EU, or no CDN. Self-hosting changes where the data goes; it does not make a site compliant by itself, and what your obligations are is a question for your own legal advice.
 
 > **Data collected:** February 2026 · **Tested with:** ModPageSpeed 2.0 · **Pricing re-verified:** June 2026 (vendors); September 2026 (mod_pagespeed)
 
@@ -194,7 +194,7 @@ The sticker price of CDN image optimization understates the true cost of ownersh
 
 [Self-hosted image optimization](/blog/self-hosted-image-optimization/) is the right choice for:
 
-**Organizations with data sovereignty and GDPR requirements.** Government, healthcare, financial services, and EU-based companies that cannot or prefer not to route user content through third-party infrastructure. mod_pagespeed keeps all data on your servers -- images are decoded, transcoded, and served without ever leaving your network.
+**Organizations with data sovereignty and GDPR requirements.** Government, healthcare, financial services, and EU-based companies that cannot or prefer not to route user content through third-party infrastructure. mod_pagespeed optimizes on your own servers -- images are decoded and transcoded without leaving your network (a CDN in front still sees the requests; see [where your data goes](#where-your-data-goes)).
 
 **Large catalogs and high traffic.** E-commerce catalogs, media sites and marketplaces with many unique images and millions of image requests a month, where per-variant and per-GB fees add up while the server cost stays flat.
 
@@ -250,4 +250,4 @@ Several image CDNs have a free tier, capped by transformations, GB delivered or 
 
 **Does an image CDN see my visitors' data?**
 
-Yes. Every image request goes to the CDN, so it processes the visitor's IP address, user agent and the referring page URL, and it holds copies of your images. Under the GDPR that makes it a data processor for your site. Self-hosted optimization keeps that data on infrastructure you choose. A CDN in front of your origin still sees the requests, so keeping them in the EU means an EU-based CDN or none.
+Yes. Every image request goes to the CDN, so it processes the visitor's IP address, user agent and referrer, and it holds copies of your images. Under the GDPR it is usually a data processor for your site. Self-hosted optimization keeps that data on infrastructure you choose. A CDN in front of your origin still sees the requests, so keeping them in the EU means a CDN that processes them in the EU, or none.
