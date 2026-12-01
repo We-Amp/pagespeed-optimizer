@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2024-2026 We-Amp B.V.
 
+load("@rules_cc//cc:defs.bzl", "cc_binary")
 load("//bazel:test.bzl", "gtest_test")
 
 gtest_test(
@@ -567,4 +568,13 @@ gtest_test(
     deps = [
         "//src/worker:host_aliases",
     ],
+)
+
+# Throughput of URL resolution in the scanner, run by hand to compare two
+# builds (see the file header). Not a test; `manual` keeps it out of `//...`.
+cc_binary(
+    name = "url_resolution_bench",
+    srcs = ["url_resolution_bench.cc"],
+    tags = ["manual"],
+    deps = ["//src/worker:html_scanner"],
 )
