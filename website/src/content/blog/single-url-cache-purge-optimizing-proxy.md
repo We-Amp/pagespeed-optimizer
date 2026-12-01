@@ -11,7 +11,7 @@ You change one stylesheet on your origin, fire a purge for its URL, and expect t
 
 This matters more now than it used to. The [WeAmp Cache Control for ModPageSpeed](/wordpress/) plugin calls the purge API every time you publish, update, or delete a post, so a purge fires on routine edits, not just the occasional manual one. That plugin is a [control plane, not a cache](/blog/wordpress-server-side-page-cache-plugin/): it decides when to fire, and the proxy decides what the call reaches.
 
-mod_pagespeed ships in two deployments, and they purge in different ways. The native module (nginx from the apt and yum repositories, Apache, IIS, Envoy) records the purge and checks it at lookup time. The optimizer worker setup (a thin nginx module in front of the pagespeed-optimizer worker, as in the pagespeed-nginx image, the Helm chart and the sidecar) deletes the entry on the spot.
+mod_pagespeed ships in two deployments, and they purge in different ways. The native module (nginx from the apt and yum repositories, Apache, IIS) records the purge and checks it at lookup time. The optimizer worker setup (a thin nginx module in front of the pagespeed-optimizer worker, as in the pagespeed-nginx image, the Helm chart and the sidecar) deletes the entry on the spot.
 
 ## One source URL, many cache entries
 
