@@ -78,6 +78,8 @@ absl::flat_hash_map<std::string, std::string> BuildAnalysisResourceMap(
       }
     }
   }
+  // The base, parsed once for every src.
+  const UrlResolver base_resolver(abs_base);
   // The page's host as Chrome requests it (lowercased, no default port).
   const std::string page_host = UrlHostname(abs_page);
   size_t total_bytes = 0;
@@ -94,7 +96,7 @@ absl::flat_hash_map<std::string, std::string> BuildAnalysisResourceMap(
     // it (ResolveUrl: lowercased host, no default port, bytes a URL may not
     // hold percent-encoded), fragment stripped (Chrome strips fragments from
     // requests). A src that is no URL is never requested.
-    std::optional<std::string> parsed = ResolveUrl(abs_base, src);
+    std::optional<std::string> parsed = base_resolver.Resolve(src);
     if (!parsed.has_value()) continue;
     std::string resolved = std::move(*parsed);
     size_t frag = resolved.find('#');

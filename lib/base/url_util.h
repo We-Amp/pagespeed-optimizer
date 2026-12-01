@@ -17,6 +17,7 @@
 #define LIB_BASE_URL_UTIL_H_
 
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -60,23 +61,42 @@ std::optional<std::string> ResolveUrl(std::string_view base,
                                       std::string_view reference,
                                       std::string_view base_scheme = {});
 
+// ResolveUrl for many references against one base: the base is parsed once,
+// when the resolver is made, so resolving a reference costs the same however
+// long the base is. Copies share the parsed base. A default-made resolver
+// resolves nothing.
+class UrlResolver {
+ public:
+  UrlResolver();
+  explicit UrlResolver(std::string_view base,
+                       std::string_view base_scheme = {});
+
+  // ResolveUrl(base, reference, base_scheme).
+  [[nodiscard]] std::optional<std::string> Resolve(
+      std::string_view reference) const;
+
+  // Whether this resolver was made from a base (it may still be no URL).
+  [[nodiscard]] bool has_base() const { return impl_ != nullptr; }
+
+ private:
+  struct Impl;
+  std::shared_ptr<const Impl> impl_;
+};
+
 // `path`, a percent-decoded request path (the worker's page URL), with each
 // byte the URL parser would not read as itself percent-encoded: '\', space
 // and the control bytes, in the path (a query is kept as it is). So "/a\b/p.html" is "/a%5Cb/p.html", not
 // "/a/b/p.html". ResolveUrl does this to a path base itself.
 std::string EscapeDecodedPath(std::string_view path);
 
-// How many base spellings ResolveUrl has parsed on this thread: each is
-// parsed once and reused, for a test that counts the work.
+// How many base spellings ResolveUrl and UrlResolver have parsed on this
+// thread (a UrlResolver parses its base's once), for a test that counts the
+// work.
 size_t UrlBaseParsesForTest();
 
 // How many URLs (bases and references) the parser has parsed on this
 // thread, for a test that counts the work.
 size_t UrlParsesForTest();
-
-// The bytes the per-thread cache of parsed bases holds (each spelling
-// counted twice: its key and its parsed form), for a test of its bound.
-size_t UrlBaseCacheBytesForTest();
 
 // The host of the absolute URL `url`, as the URL Standard serializes it
 // (lowercased, IDNA-encoded), with its port when that is not the scheme's

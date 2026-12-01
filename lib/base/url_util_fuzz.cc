@@ -214,6 +214,7 @@ const std::vector<std::string>& UrlUtilFuzzSeeds() {
           "/a/p.html?q#f\n#g",
           "/a/\na b.css?q=a b'\"<>",
           "/a/\nhttps:foo",
+          "/\n//" + std::string(400, '\0') + "@h.example/x",
           "/a/p.html\nhttps:x",
           "/a\\b c/p.html\ns.css",
           "/a/\nhttp:foo",

@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "lib/base/string_util.h"
+#include "lib/base/url_util.h"
 
 namespace net_instaweb {
 class HtmlElement;
@@ -459,6 +460,9 @@ struct DocumentBase {
   // <base href>); an explicit default port (":443" on https, ":80" on http)
   // does not make a host foreign. False when the page's own host is unknown.
   bool cross_host = false;
+  // `url` under `scheme`, parsed once (DocumentBaseOf sets it), so that
+  // resolving a reference costs the same however long the base is.
+  UrlResolver resolver;
 };
 // `page_host` and `page_scheme` are what the caller knows about the page when
 // `page_url` carries no host or scheme of its own: the worker's notification
@@ -470,11 +474,15 @@ DocumentBase DocumentBaseOf(std::string_view page_url,
                             std::string_view page_scheme = {});
 
 // The most integrity pin keys one page may register: the pinned URLs times
-// the bases each may resolve against (PossibleDocumentBases). A scan that
-// would need more fails instead (HtmlScanResult::success is false), as does
+// the bases each may resolve against (PossibleDocumentBases) times
+// kIntegrityPinFormsPerBase. A scan that would need more fails instead (HtmlScanResult::success is false), as does
 // one whose sweep finds more than kMaxCandidateBaseHrefs <base> hrefs or
 // spends its work budget; the page is then not optimized.
 inline constexpr size_t kMaxIntegrityPinsPerPage = 1000;
+// The most keys ResolvedIntegrityPinnedUrls makes for one reference under one
+// base: the resolved URL, and with the query as written on it and on its
+// decoded path.
+inline constexpr size_t kIntegrityPinFormsPerBase = 3;
 inline constexpr size_t kMaxCandidateBaseHrefs = 16;
 
 // Every base the document's references may resolve against: DocumentBaseOf

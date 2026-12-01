@@ -494,9 +494,11 @@ as `//host/path`, an absolute one as its URL. An import whose target depends
 on the scheme (`https:x.css` is a path under https and a host under http) is
 not looked up. The path form names no host: a lookup that answers a path must
 answer it for css_url's host. An import whose URL browsers cannot parse is not
-looked up, and the stylesheet is returned unchanged. Asking in another form,
-or asking for the path form of an import on another origin, is a behaviour
-change to this contract.
+looked up, and the stylesheet is returned unchanged. A `css_url` that is
+neither an absolute URL nor a path (`style.css`, empty) is no URL to resolve
+against: no import is looked up, and the stylesheet is returned unchanged.
+Asking in another form, or asking for the path form of an import on another
+origin, is a behaviour change to this contract.
 
 ## The gate
 
