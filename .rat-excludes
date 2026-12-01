@@ -75,6 +75,8 @@ RELEASE-SIGNING-KEY\.asc
 .*\.txt
 .*\.csv
 .*\.tsv
+# sha256sum checksum files (one "<hex>  <name>" line; no room for a header).
+.*\.sha256
 .*\.svg
 
 # --- License and notice files (they ARE the license text) --------------------
