@@ -180,6 +180,10 @@ Cases where mod_pagespeed alone isn't enough on WordPress:
 - **TTFB is the long pole.** If PSI shows time-to-first-byte over 0.8 s, fix that first: LCP cannot happen before the first byte, so every millisecond of TTFB is spent before rewriting can help. Fix: a server-side page cache, then the PHP and database work behind it, or a faster hosting plan. With the optimizer worker's reverse proxy (the `pagespeed-nginx` image), mod_pagespeed and the [WordPress plugin](/wordpress/) cache anonymous pages and serve them in front of PHP; the [server-side page cache post](/blog/wordpress-server-side-page-cache-plugin/) explains how. The native module (the nginx and Apache packages) does not cache HTML; with it, use a page-cache plugin such as WP Super Cache, or Varnish in front (a front cache before the native module needs `ModifyCachingHeaders off` so the plugin's headers reach it). [WordPress speed](/wordpress/speed/) covers the rest of the server response time.
 - **The LCP is a third-party embed.** Lazy-loaded YouTube embeds and CMP-injected video posters often become the LCP element on landing pages. mod_pagespeed cannot rewrite a third-party iframe's contents. Fix: use a `<facade>` pattern (a static thumbnail that replaces itself with the iframe on click) so the LCP is your own image, not a third-party load.
 
+:::next-release{after="2.10.0"}
+The native module (the nginx and Apache packages) also has an HTML cache, available and opt-in with `DaemonHtmlCache serve-cached-html`. It needs `AgentOptimize on`, the optimizer worker set up as for the Markdown copies, an optimizer library that publishes C API 1.15 or later, and on nginx, nginx 1.13.10 or later. By default it serves only known AI agents and AI crawlers, and only anonymous requests, so for ordinary WordPress visitors the page cache is still the optimizer worker with the WordPress plugin, or a front cache before the native module.
+:::
+
 ## Common questions
 
 **What are good LCP, FCP and TTFB values for WordPress?** Per web.dev, LCP is good at 2.5 seconds or less, FCP at 1.8 seconds or less, and TTFB at 0.8 seconds or less, each measured at the 75th percentile of real visits.
