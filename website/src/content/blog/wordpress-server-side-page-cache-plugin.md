@@ -26,6 +26,10 @@ The native Apache and nginx modules also have an HTML cache, available and opt-i
 
 That split is deliberate. LiteSpeed Cache uses a similar model on its own server: the WordPress plugin is a bridge, and the server does the actual storage. LiteSpeed Cache is a strong plugin, and the two differ in the layer underneath. LiteSpeed Cache drives LiteSpeed Web Server, while WeAmp Cache Control drives mod_pagespeed's optimizer worker, which stores the pages. With the native Apache, nginx and IIS modules, its headers tell a front cache what it may store, and that cache needs its own purge.
 
+:::next-release{after="2.10.0"}
+On Apache and nginx, the module's own HTML cache, available and opt-in with `DaemonHtmlCache serve-cached-html`, also reads the plugin's headers and is cleared by its purge calls. It needs `AgentOptimize on`, the optimizer worker set up as for the Markdown copies, an optimizer library that publishes C API 1.15 or later, and on nginx, nginx 1.13.10 or later. By default it serves only known AI agents and AI crawlers and only anonymous requests, so for every visitor the optimizer worker remains the recommended page cache.
+:::
+
 It is also a different layer from the PHP-resident caches like W3 Total Cache and [WP Rocket](/alternatives/wp-rocket/). Those generate cached HTML inside PHP and serve it back through PHP (or via a generated nginx/Apache rule set). They work, and on shared hosting where you cannot install a server module, they are often the only option. WeAmp Cache Control assumes you control your server stack, because mod_pagespeed has to be installed there. That assumption narrows the audience to VPS and dedicated operators, and it is the cost of putting the cache in the server instead of in PHP.
 
 So the plugin has two responsibilities, and they map directly onto the two halves of any cache: writing and invalidating.

@@ -57,6 +57,10 @@ To improve LCP, FCP and TTFB on WordPress, work in the order the browser does. E
 
 For step 1, the page cache is the optimizer worker setup: the `pagespeed-nginx` image as a reverse proxy, which caches HTML in front of PHP. There the free [mod_pagespeed WordPress plugin](/wordpress/) sets cache headers on anonymous pages and purges pages when you publish. The native module does not cache HTML. With it, add a front cache such as nginx `proxy_cache` or Varnish, and set `ModifyCachingHeaders off` so the plugin's headers reach that cache. Either way, logged-in users need a cookie bypass; the [plugin page](/wordpress/) covers the setup.
 
+:::next-release{after="2.10.0"}
+The native nginx and Apache modules also have an HTML cache, available and opt-in with `DaemonHtmlCache serve-cached-html`. It needs `AgentOptimize on`, the optimizer worker set up as for the Markdown copies, an optimizer library that publishes C API 1.15 or later, and on nginx, nginx 1.13.10 or later. By default it serves only known AI agents and AI crawlers, and only anonymous requests, so a logged-in WordPress user always reaches PHP. For step 1 for every visitor, the optimizer worker setup remains the recommended page cache.
+:::
+
 This guide is part of our [Core Web Vitals series](/core-web-vitals/). For server response time in depth (caching, PHP, database, hosting), see [WordPress speed](/wordpress/speed/).
 
 ## What LCP measures

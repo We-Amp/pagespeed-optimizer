@@ -9,6 +9,7 @@ import {
   MODULE_PACKAGE_VERSION,
 } from '../data/product-facts.mjs';
 import { stripHtml } from '../data/faq-shared';
+import NextRelease from '../components/release/NextRelease.astro';
 
 // /wordpress/ — landing page for the WordPress control-plane plugin
 // (/ Track A4). Also the Plugin URI target declared in the
@@ -195,6 +196,23 @@ const jsonLd = [
         lands depends on whether you run the worker setup or the native module. Installing the
         native nginx package gives you optimization, not page caching.
       </p>
+      <NextRelease after="2.10.0">
+        <p>
+          The native nginx and Apache modules also have an HTML cache, available and opt-in with{' '}
+          <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">
+            DaemonHtmlCache serve-cached-html
+          </code>
+          . It needs{' '}
+          <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">AgentOptimize on</code>, the
+          optimizer worker set up as for the Markdown copies, an optimizer library that publishes C
+          API 1.15 or later, and on nginx, nginx 1.13.10 or later. WordPress pretty permalinks are
+          stored and served under the visitor's URL. By default it serves only known AI agents and
+          AI crawlers, and only anonymous requests: a logged-in WordPress user always reaches PHP,
+          because WordPress's session cookies are never ignored. A URL purge removes a stored page,
+          so the plugin's purge calls drop those pages too. For page caching for every visitor, the
+          worker setup remains the recommended path.
+        </p>
+      </NextRelease>
       <div class="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
         <div class="rounded-card border border-border bg-bg-elevated p-6">
           <p class="text-xs font-semibold uppercase tracking-wide text-interactive">
@@ -219,6 +237,14 @@ const jsonLd = [
             <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">ModifyCachingHeaders off</code>
             . The plugin's purge calls there evict optimized sub-resources, not pages.
           </p>
+          <NextRelease after="2.10.0">
+            <p class="text-sm text-text-muted">
+              On nginx and Apache the module also has an HTML cache, available and opt-in (optimizer
+              C API 1.15 or later, nginx 1.13.10 or later). By default it serves only known AI
+              agents and AI crawlers, and only anonymous requests; the plugin's purge calls remove
+              the pages it stored. For every visitor, use the worker setup or a front cache.
+            </p>
+          </NextRelease>
         </div>
       </div>
     </section>
@@ -264,6 +290,16 @@ const jsonLd = [
           </span>
         </li>
       </ol>
+      <NextRelease after="2.10.0">
+        <p class="text-sm">
+          For step 1: the native nginx and Apache packages also have an HTML cache, available and
+          opt-in (optimizer C API 1.15 or later, nginx 1.13.10 or later). By default it serves only
+          known AI agents and AI crawlers, and only anonymous requests, so for page caching for
+          every visitor the{' '}
+          <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">pagespeed-nginx</code> image or a
+          front cache is still the way.
+        </p>
+      </NextRelease>
       <p class="mt-6 text-sm text-text-annotation">
         For the optimizer worker, the admin API must be enabled (
         <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">--api-port</code>). For correct
@@ -285,6 +321,18 @@ const jsonLd = [
           </div>
         ))}
       </dl>
+      <NextRelease after="2.10.0">
+        <p class="text-sm">
+          On full-page caching with the native module: the nginx and Apache modules also have an
+          HTML cache, available and opt-in with{' '}
+          <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">
+            DaemonHtmlCache serve-cached-html
+          </code>{' '}
+          (optimizer C API 1.15 or later, nginx 1.13.10 or later). By default it serves only known
+          AI agents and AI crawlers, and only anonymous requests, so logged-in users always reach
+          PHP. For every visitor, the worker setup remains the recommended page cache.
+        </p>
+      </NextRelease>
     </section>
 
     <!-- CTA -->

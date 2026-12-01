@@ -3289,13 +3289,20 @@ function hardCodedFacts(): Array<{ label: string; literal: RegExp }> {
   ];
 }
 
+// A next-release marker's `after="X.Y.Z"` (`<NextRelease after=…>` on a page)
+// names the last released version when the block was written, on purpose: it
+// must not move with the fact, so test/next-release-markers.test.ts can expire
+// it. It is not a typed-out copy of the fact.
+const MARKER_AFTER = /\bafter="[^"]*"/g;
+
 function hardCodedFactHits(files: string[]): string[] {
   const rules = hardCodedFacts();
   const hits: string[] = [];
   for (const file of files) {
     readFileSync(file, 'utf8')
       .split('\n')
-      .forEach((line, i) => {
+      .forEach((raw, i) => {
+        const line = raw.replace(MARKER_AFTER, '');
         for (const r of rules) {
           if (r.literal.test(line)) {
             hits.push(`${path.relative(WEBSITE_ROOT, file)}:${i + 1}: ${r.label}`);
@@ -3309,7 +3316,8 @@ function hardCodedFactHits(files: string[]): string[] {
 describe('single-sourced facts: page sources import them, never type them out', () => {
   it('the matcher flags typed-out copies and passes the imported forms', () => {
     const rules = hardCodedFacts();
-    const flagged = (line: string) => rules.some((r) => r.literal.test(line));
+    const flagged = (line: string) =>
+      rules.some((r) => r.literal.test(line.replace(MARKER_AFTER, '')));
     for (const bad of [
       `<span>${facts.BUILTWITH_SITES} live sites</span>`,
       `the core behind ${roundedLiveSites()} live sites`,
@@ -3326,6 +3334,7 @@ describe('single-sourced facts: page sources import them, never type them out', 
       'Hacker News in May 2026',
       `version ${facts.MODULE_PACKAGE_VERSION}0`,
       'up to 3 people',
+      `<NextRelease after="${facts.MODULE_PACKAGE_VERSION}">`,
     ]) {
       expect(flagged(good), good).toBe(false);
     }
