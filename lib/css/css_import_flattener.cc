@@ -352,8 +352,8 @@ std::optional<std::string> ExtractUrlFunction(std::string_view css,
 
 }  // namespace
 
-using pagespeed::ResolveUrl;
 using pagespeed::UrlDirectory;
+using pagespeed::UrlResolver;
 
 namespace {
 
@@ -419,21 +419,19 @@ std::optional<std::string> KeepRawBytes(std::string_view url,
 // (KeepRawBytes).
 std::optional<std::string> RebasedUrl(std::string_view url,
                                       std::string_view import_url,
-                                      std::string_view parent_url,
+                                      const UrlResolver& import_resolver,
+                                      const UrlResolver& parent_resolver,
                                       std::string_view parent_dir,
-                                      std::string_view scheme,
                                       bool* unrebasable) {
   if (url.empty() || url.front() == '#') return std::nullopt;
-  std::optional<std::string> resolved = ResolveUrl(import_url, url, scheme);
-  if (!resolved.has_value() ||
-      ResolveUrl(parent_url, url, scheme) == resolved) {
+  std::optional<std::string> resolved = import_resolver.Resolve(url);
+  if (!resolved.has_value() || parent_resolver.Resolve(url) == resolved) {
     return std::nullopt;
   }
   std::string rebased = std::move(*resolved);
   if (!parent_dir.empty() && rebased.starts_with(parent_dir)) {
     std::string relative = rebased.substr(parent_dir.size());
-    if (!relative.empty() &&
-        ResolveUrl(parent_url, relative, scheme) == rebased) {
+    if (!relative.empty() && parent_resolver.Resolve(relative) == rebased) {
       rebased = std::move(relative);
     }
   }
@@ -773,6 +771,9 @@ FlattenResult FlattenImportsRecursive(
     return skipped;
   };
 
+  // The sheet's URL, parsed once for all its imports.
+  const UrlResolver css_resolver(css_url, scheme);
+
   // Build result by replacing @import statements.
   std::string output;
   output.reserve(css.size());
@@ -800,8 +801,7 @@ FlattenResult FlattenImportsRecursive(
 
     // Resolve the import URL relative to the current CSS file.
     // A URL browsers cannot parse fetches nothing: unresolvable.
-    std::optional<std::string> parsed_url =
-        ResolveUrl(css_url, imp.url, scheme);
+    std::optional<std::string> parsed_url = css_resolver.Resolve(imp.url);
     if (!parsed_url.has_value()) return serve_original();
     std::string resolved_url = std::move(*parsed_url);
 
@@ -1028,6 +1028,9 @@ std::string ResolveUrlsInCss(std::string_view css, std::string_view import_url,
                              std::string_view scheme, bool* unrebasable) {
   bool ignored = false;
   if (unrebasable == nullptr) unrebasable = &ignored;
+  // Both URLs parsed once for the sheet, not once per url() in it.
+  const UrlResolver import_resolver(import_url, scheme);
+  const UrlResolver parent_resolver(parent_url, scheme);
   const std::string_view import_dir = UrlDirectory(import_url);
   const std::string_view parent_dir = UrlDirectory(parent_url);
 
@@ -1054,8 +1057,8 @@ std::string ResolveUrlsInCss(std::string_view css, std::string_view import_url,
         size_t str_pos = after;
         auto url = ExtractQuotedString(css, str_pos);
         std::optional<std::string> rebased =
-            url ? RebasedUrl(*url, import_url, parent_url, parent_dir, scheme,
-                             unrebasable)
+            url ? RebasedUrl(*url, import_url, import_resolver, parent_resolver,
+                             parent_dir, unrebasable)
                 : std::nullopt;
         if (rebased.has_value()) {
           // "@import" plus any whitespace/comments, verbatim.
@@ -1080,8 +1083,8 @@ std::string ResolveUrlsInCss(std::string_view css, std::string_view import_url,
       auto url = ExtractUrlFunction(css, pos);
 
       std::optional<std::string> rebased =
-          url ? RebasedUrl(*url, import_url, parent_url, parent_dir, scheme,
-                           unrebasable)
+          url ? RebasedUrl(*url, import_url, import_resolver, parent_resolver,
+                           parent_dir, unrebasable)
               : std::nullopt;
       if (rebased.has_value()) {
         // Emit the rewritten URL in the quoted form, escaped once.

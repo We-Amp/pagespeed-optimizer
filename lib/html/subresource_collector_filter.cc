@@ -77,6 +77,7 @@ void SubresourceCollectorFilter::StartElement(HtmlElement* element) {
     if (href != nullptr && !base_href_seen_) {
       base_href_seen_ = true;
       result_->base_url = href;
+      base_resolver_ = pagespeed::UrlResolver(result_->base_url);
     }
     return;
   }
@@ -299,8 +300,7 @@ std::string SubresourceCollectorFilter::ResolveUrl(const char* url) const {
   // resolve anything else against, so without such a base, and for a
   // reference that does not resolve, the URL is kept as written.
   if (result_->base_url.empty()) return {url};
-  return pagespeed::ResolveUrl(result_->base_url, url)
-      .value_or(std::string(url));
+  return base_resolver_.Resolve(url).value_or(std::string(url));
 }
 
 }  // namespace net_instaweb

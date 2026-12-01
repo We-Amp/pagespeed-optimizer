@@ -91,16 +91,14 @@ std::string_view BaseOrRoot(std::string_view page_url) {
                                                                    : "/";
 }
 
-// The origin a fetch of the reference `src` on the page `page_url` (whose
-// scheme is `page_scheme` when the URL has none) goes to, for a preconnect
-// hint: "https://cdn.example.com", or "//cdn.example.com" for a
+// The origin a fetch of the reference `src` on the page goes to (`page`:
+// the page URL, under the page's scheme when the URL has none), for a
+// preconnect hint: "https://cdn.example.com", or "//cdn.example.com" for a
 // protocol-relative reference on a page whose scheme is not known. Empty for
 // a reference on the page's own host where that is not known (a hostless
 // page URL) and for one that is no URL.
-std::string FetchOrigin(std::string_view page_url, std::string_view page_scheme,
-                        std::string_view src) {
-  const std::optional<std::string> resolved =
-      ResolveUrl(BaseOrRoot(page_url), src, page_scheme);
+std::string FetchOrigin(const UrlResolver& page, std::string_view src) {
+  const std::optional<std::string> resolved = page.Resolve(src);
   if (!resolved.has_value()) return {};
   if (resolved->starts_with("//")) {
     // The host and port are the reference's own; only the scheme is unknown.
@@ -568,6 +566,8 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     page_url_ = std::string(url);
     page_scheme_ = std::string(scheme);
     page_host_ = std::string(host);
+    page_resolver_ = UrlResolver(BaseOrRoot(url), scheme);
+    base_cache_.reset();
   }
 
   void StartDocument() override {
@@ -1076,7 +1076,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
         // bit.  For a mixed-mode origin (fetched both no-cors and CORS),
         // warming one of its pools still beats the old always-crossorigin
         // behavior, and one entry per origin keeps the 4-entry budget simple.
-        std::string origin = FetchOrigin(page_url_, page_scheme_, src_url);
+        std::string origin = FetchOrigin(page_resolver_, src_url);
         if (!origin.empty() && origin != page_origin_ &&
             seen_origins_.find(origin) == seen_origins_.end()) {
           seen_origins_.insert(origin);
@@ -1329,7 +1329,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     // The worker's own twin (data-pagespeed-async-fallback) never gets here:
     // its primary is the deferred link, which is collected as the stylesheet
     // itself.
-    const DocumentBase base = BaseOf();
+    const DocumentBase& base = BaseOf();
     std::unordered_set<std::string> declared;
     std::unordered_map<std::string, std::string> twin_media;
     std::vector<std::string> identities;
@@ -1943,8 +1943,16 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
   // "/css/a.css" is the CDN's sheet. A root-relative <base href="/sub/"> on a
   // hostless page URL resolves hostless, so that base keeps the page's host;
   // a protocol-relative "//cdn.example.com/" keeps its own.
-  DocumentBase BaseOf() const {
-    return DocumentBaseOf(page_url_, *result_, page_host_, page_scheme_);
+  const DocumentBase& BaseOf() const {
+    // The document base changes only when the scan adopts a <base href>
+    // (once per page): computed once for each, not per reference.
+    if (!base_cache_.has_value() ||
+        base_cache_has_href_ != result_->has_base_href) {
+      base_cache_ =
+          DocumentBaseOf(page_url_, *result_, page_host_, page_scheme_);
+      base_cache_has_href_ = result_->has_base_href;
+    }
+    return *base_cache_;
   }
 
   // What identifies the image a `src` fetches, for comparing a stand-in with
@@ -1957,7 +1965,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
   // `/hero.jpg`; percent-encoding and an explicit default port are compared
   // literally.
   std::string ImageIdentity(std::string_view src) const {
-    const DocumentBase base = BaseOf();
+    const DocumentBase& base = BaseOf();
     return SheetIdentity(base, src);
   }
 
@@ -1980,6 +1988,11 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
   // and page_host).
   std::string page_scheme_;
   std::string page_host_;
+  // The page URL, parsed once (preconnect origins).
+  UrlResolver page_resolver_;
+  // BaseOf's result, and whether the scan had adopted a <base href> then.
+  mutable std::optional<DocumentBase> base_cache_;
+  mutable bool base_cache_has_href_ = false;
 
   // Origin extraction for preconnect hints
   std::string page_origin_;
@@ -2185,31 +2198,55 @@ bool BrowsersIgnoreBase(const net_instaweb::HtmlElement& base) {
   return false;
 }
 
-DocumentBase DocumentBaseOf(std::string_view page_url,
-                            const HtmlScanResult& scan,
-                            std::string_view page_host,
-                            std::string_view page_scheme) {
-  // The page's own host and scheme: the URL's when it has them, else what the
-  // caller knows (a cache-normalized page URL is the path alone).
-  std::string own_scheme = UrlScheme(page_url);
-  if (own_scheme.empty()) own_scheme = absl::AsciiStrToLower(page_scheme);
-  std::string own_host = UrlHostname(page_url);
-  if (own_host.empty()) own_host = CanonicalHost(page_host, own_scheme);
+namespace {
 
+// What every base of one page is read against: the page's own host and
+// scheme, and its URL, parsed once.
+struct PageBase {
+  std::string own_scheme;
+  std::string own_host;
+  std::string url;
+  UrlResolver resolver;
+};
+
+PageBase PageBaseOf(std::string_view page_url, std::string_view page_host,
+                    std::string_view page_scheme) {
+  PageBase page;
+  // The page's own host and scheme: the URL's when it has them, else what
+  // the caller knows (a cache-normalized page URL is the path alone).
+  page.own_scheme = UrlScheme(page_url);
+  if (page.own_scheme.empty()) {
+    page.own_scheme = absl::AsciiStrToLower(page_scheme);
+  }
+  page.own_host = UrlHostname(page_url);
+  if (page.own_host.empty()) {
+    page.own_host = CanonicalHost(page_host, page.own_scheme);
+  }
+  page.url = std::string(BaseOrRoot(page_url));
+  page.resolver = UrlResolver(page.url, page.own_scheme);
+  return page;
+}
+
+DocumentBase DocumentBaseUnder(const PageBase& page,
+                               const HtmlScanResult& scan) {
   DocumentBase base;
-  base.url = std::string(BaseOrRoot(page_url));
+  base.url = page.url;
+  bool adopted = false;
   if (scan.has_base_href) {
     // A <base href> that is no URL, or a data: or javascript: URL, leaves
     // the page URL the base, as in browsers (the document's fallback base
     // URL).
-    std::optional<std::string> resolved =
-        ResolveUrl(base.url, scan.base_href, own_scheme);
+    std::optional<std::string> resolved = page.resolver.Resolve(scan.base_href);
     if (resolved.has_value() && !IsIgnoredBaseUrl(*resolved)) {
       base.url = std::move(*resolved);
+      adopted = true;
     }
   }
   base.scheme = UrlScheme(base.url);
-  if (base.scheme.empty()) base.scheme = own_scheme;
+  if (base.scheme.empty()) base.scheme = page.own_scheme;
+  // The page URL is parsed already; only an adopted <base href> is parsed
+  // here.
+  base.resolver = adopted ? UrlResolver(base.url, base.scheme) : page.resolver;
   // A protocol-relative base ("//cdn.example.com/") names its host without a
   // scheme; UrlHostname needs one to find it.
   std::string base_host =
@@ -2218,12 +2255,21 @@ DocumentBase DocumentBaseOf(std::string_view page_url,
                 base.scheme.empty() ? "https" : base.scheme, ":", base.url))
           : UrlHostname(base.url);
   if (base_host.empty()) {
-    base.host = std::move(own_host);
+    base.host = page.own_host;
     return base;
   }
-  base.cross_host = !own_host.empty() && base_host != own_host;
+  base.cross_host = !page.own_host.empty() && base_host != page.own_host;
   base.host = std::move(base_host);
   return base;
+}
+
+}  // namespace
+
+DocumentBase DocumentBaseOf(std::string_view page_url,
+                            const HtmlScanResult& scan,
+                            std::string_view page_host,
+                            std::string_view page_scheme) {
+  return DocumentBaseUnder(PageBaseOf(page_url, page_host, page_scheme), scan);
 }
 
 std::vector<DocumentBase> PossibleDocumentBases(std::string_view page_url,
@@ -2232,19 +2278,18 @@ std::vector<DocumentBase> PossibleDocumentBases(std::string_view page_url,
                                                 std::string_view page_scheme) {
   std::vector<DocumentBase> bases;
   bases.reserve(PossibleDocumentBaseCount(scan));
-  bases.push_back(DocumentBaseOf(page_url, scan, page_host, page_scheme));
+  const PageBase page = PageBaseOf(page_url, page_host, page_scheme);
+  bases.push_back(DocumentBaseUnder(page, scan));
   if (scan.base_known()) return bases;
   if (scan.has_base_href) {
     // Browsers may drop the adopted <base>: the page URL is the base then.
-    bases.push_back(
-        DocumentBaseOf(page_url, HtmlScanResult{}, page_host, page_scheme));
+    bases.push_back(DocumentBaseUnder(page, HtmlScanResult{}));
   }
   HtmlScanResult candidate;
   candidate.has_base_href = true;
   for (const std::string& href : scan.candidate_base_hrefs) {
     candidate.base_href = href;
-    bases.push_back(
-        DocumentBaseOf(page_url, candidate, page_host, page_scheme));
+    bases.push_back(DocumentBaseUnder(page, candidate));
   }
   return bases;
 }
@@ -2347,7 +2392,9 @@ std::optional<std::string> ResolveUnderEveryBase(
 
 std::string ResolveAgainstBase(const DocumentBase& base,
                                std::string_view href) {
-  std::optional<std::string> resolved = ResolveUrl(base.url, href, base.scheme);
+  std::optional<std::string> resolved =
+      base.resolver.has_base() ? base.resolver.Resolve(href)
+                               : ResolveUrl(base.url, href, base.scheme);
   if (!resolved.has_value()) return {};
   // An absolute URL (with a scheme) is the URL it is: an https URL, and a
   // data: or javascript: href that is not a location on any host.
@@ -2714,9 +2761,12 @@ HtmlScanResult HtmlScanner::Scan(std::string_view url, std::string_view html,
     return result;
   }
   // Every pin is registered under each base it may resolve against
-  // (PossibleDocumentBases); past the per-page cap the scan fails rather
-  // than pin only part of the page.
-  if (result.integrity_pinned_urls.size() * PossibleDocumentBaseCount(result) >
+  // (PossibleDocumentBases), in up to kIntegrityPinFormsPerBase forms; past
+  // the per-page cap the scan fails rather than pin only part of the page,
+  // so ResolvedIntegrityPinnedUrls never reaches its own cap for a scan that
+  // succeeded.
+  if (result.integrity_pinned_urls.size() * PossibleDocumentBaseCount(result) *
+          kIntegrityPinFormsPerBase >
       kMaxIntegrityPinsPerPage) {
     result.success = false;
     result.error_message = "too many integrity references on the page";

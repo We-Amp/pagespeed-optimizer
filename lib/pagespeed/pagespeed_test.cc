@@ -2202,6 +2202,18 @@ TEST(PageSpeedCApi, CssFlattenLookupAsksNoDoubleSlashPath) {
                      "https://example.com/css/style.css", {}));
 }
 
+// A css_url that is neither an absolute URL nor a path is no URL to resolve
+// against: no import is looked up, and the sheet comes back unchanged.
+TEST(PageSpeedCApi, CssFlattenRootlessCssUrlFlattensNothing) {
+  const std::string css = "@import 'a.css';\nb { }";
+  for (const char* css_url : {"style.css", ""}) {
+    std::string out;
+    EXPECT_TRUE(AskedFor(css, css_url, {"a.css", "/a.css"}, &out).empty())
+        << css_url;
+    EXPECT_EQ(out, css) << css_url;
+  }
+}
+
 // (4) An import whose URL browsers cannot parse is not looked up, and the
 // original bytes come back.
 TEST(PageSpeedCApi, CssFlattenUnparseableImportIsNotLookedUp) {

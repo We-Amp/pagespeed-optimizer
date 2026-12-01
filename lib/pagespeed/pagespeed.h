@@ -3181,7 +3181,9 @@ typedef const char* (*ps_css_lookup_fn)(const char* url, size_t* out_len,
  * ("https:x.css" is a path under https and a host under http) is not looked
  * up. The path form names no host: a lookup that answers a path must answer it
  * for css_url's host. An import whose URL browsers cannot parse is not looked
- * up, and the stylesheet is returned unchanged.
+ * up, and the stylesheet is returned unchanged. A `css_url` that is neither an
+ * absolute URL nor a path ("style.css", empty) is no URL to resolve against:
+ * no import is looked up, and the stylesheet is returned unchanged.
  * All-or-nothing per stylesheet: when any import cannot be inlined,
  * *out_css is the ORIGINAL input bytes (imports intact), *out_resolved
  * is 0, and *out_unresolved is a bail-fast sentinel (>= 1 on skip, NOT

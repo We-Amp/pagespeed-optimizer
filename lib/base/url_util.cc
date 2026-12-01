@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -26,66 +27,116 @@ using AdaUrl = ada::url_aggregator;
 // Parses done on this thread (UrlParsesForTest).
 thread_local size_t parses = 0;
 
+// The longest host a URL is parsed with. A DNS name is at most 253 bytes and
+// an IPv6 literal far shorter, so no host a browser can fetch from is near
+// it; the bound keeps the parser's host processing (IDNA, whose cost grows
+// faster than the host's length) from running on a page's longest strings.
+constexpr size_t kMaxHostBytes = 1024;
+
+// Whether `scheme` (ASCII, any case) is one the URL Standard calls special:
+// the schemes whose host the parser reads as a domain (with IDNA).
+bool IsSpecialScheme(std::string_view scheme) {
+  static constexpr std::string_view kSpecial[] = {"http", "https", "ws",
+                                                  "wss",  "ftp",   "file"};
+  for (std::string_view special : kSpecial) {
+    if (scheme.size() != special.size()) continue;
+    bool equal = true;
+    for (size_t i = 0; i < scheme.size() && equal; ++i) {
+      char c = scheme[i];
+      if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+      equal = c == special[i];
+    }
+    if (equal) return true;
+  }
+  return false;
+}
+
+// An upper bound on the length of the host the URL parser reads from
+// `input`, found in one pass without parsing it: after the parser's own
+// preprocessing (C0 controls and spaces around it ignored, every tab, LF and
+// CR skipped), the span after a special scheme's ':' and any slashes or
+// backslashes, or after two or more leading ones, and after its last '@'
+// (the userinfo is not the host), up to the next '/', '\\', '?' or '#'.
+// Zero when `input` gives no such span (a path, or a
+// non-special URL, whose host the parser does not read as a domain).
+size_t HostSpanBound(std::string_view input) {
+  while (!input.empty() && static_cast<unsigned char>(input.front()) <= 0x20) {
+    input.remove_prefix(1);
+  }
+  while (!input.empty() && static_cast<unsigned char>(input.back()) <= 0x20) {
+    input.remove_suffix(1);
+  }
+  const auto skipped = [](char c) {
+    return c == '\t' || c == '\n' || c == '\r';
+  };
+  size_t i = 0;
+  // A scheme: ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) ":".
+  std::string scheme;
+  size_t j = 0;
+  bool has_scheme = false;
+  while (j < input.size()) {
+    const char c = input[j];
+    if (skipped(c)) {
+      ++j;
+      continue;
+    }
+    const bool alpha = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    const bool digit = c >= '0' && c <= '9';
+    if (c == ':' && !scheme.empty()) {
+      has_scheme = true;
+      ++j;
+      break;
+    }
+    if (!(alpha ||
+          (!scheme.empty() && (digit || c == '+' || c == '-' || c == '.')))) {
+      break;
+    }
+    if (scheme.size() > 16) break;  // longer than any special scheme
+    scheme.push_back(c);
+    ++j;
+  }
+  if (has_scheme) {
+    if (!IsSpecialScheme(scheme)) return 0;
+    i = j;
+  }
+  size_t slashes = 0;
+  while (i < input.size() &&
+         (input[i] == '/' || input[i] == '\\' || skipped(input[i]))) {
+    if (!skipped(input[i])) ++slashes;
+    ++i;
+  }
+  if (!has_scheme && slashes < 2) return 0;
+  // The host is what follows the last '@' (userinfo before it is not read
+  // as a host).
+  size_t length = 0;
+  for (; i < input.size(); ++i) {
+    const char c = input[i];
+    if (c == '/' || c == '\\' || c == '?' || c == '#') break;
+    if (c == '@') {
+      length = 0;
+    } else if (!skipped(c)) {
+      ++length;
+    }
+  }
+  return length;
+}
+
 std::optional<AdaUrl> Parse(std::string_view input,
                             const AdaUrl* base = nullptr) {
+  // A host no browser can fetch from is refused before the parser's host
+  // processing: no URL, as for any other host the parser refuses.
+  if (HostSpanBound(input) > kMaxHostBytes) return std::nullopt;
   ++parses;
   ada::result<AdaUrl> url = ada::parse<AdaUrl>(input, base);
   if (!url) return std::nullopt;
+  // The same bound on the host the parser wrote (IDNA may lengthen it), so
+  // a URL this returns is one it reads again.
+  if (url->get_host().size() > kMaxHostBytes) return std::nullopt;
   return std::move(*url);
 }
 
 // Parses of a base spelling done on this thread (UrlBaseParsesForTest).
 thread_local size_t base_parses = 0;
-
-// Base spellings parsed on this thread, so a page's references, which
-// resolve against the same few bases (each read under up to four
-// spellings), parse each spelling once rather than once per reference. A
-// page has at most 18 possible bases (html_scanner.h). The cache is bounded
-// in entries and in bytes, and a spelling longer than kMaxCachedBaseBytes
-// (a page may write a <base href> of any length) is parsed without being
-// kept. It is emptied only between ResolveUrl calls (TrimBaseCache), so a
-// pointer from ParseBase stays valid for the rest of the call that got it,
-// until the next ParseBase call for an uncached spelling.
-constexpr size_t kMaxCachedBases = 256;
-constexpr size_t kMaxCachedBaseBytes = 8 * 1024;
-constexpr size_t kMaxBaseCacheBytes = 1024 * 1024;
-
-struct BaseCache {
-  std::unordered_map<std::string, std::optional<AdaUrl>> entries;
-  size_t bytes = 0;  // the spellings' sizes, each counted twice (key, href)
-  std::optional<AdaUrl> uncached;
-};
-
-BaseCache& Cache() {
-  thread_local BaseCache cache;
-  return cache;
-}
-
-void TrimBaseCache() {
-  BaseCache& cache = Cache();
-  if (cache.entries.size() >= kMaxCachedBases ||
-      cache.bytes > kMaxBaseCacheBytes) {
-    cache.entries.clear();
-    cache.bytes = 0;
-  }
-}
-
-// `base` parsed (cached when it is short enough); null when it is no URL.
-const AdaUrl* ParseBase(const std::string& base) {
-  BaseCache& cache = Cache();
-  auto it = cache.entries.find(base);
-  if (it != cache.entries.end()) {
-    return it->second.has_value() ? &*it->second : nullptr;
-  }
-  ++base_parses;
-  if (base.size() > kMaxCachedBaseBytes) {
-    cache.uncached = Parse(base);
-    return cache.uncached.has_value() ? &*cache.uncached : nullptr;
-  }
-  cache.bytes += 2 * base.size();
-  it = cache.entries.emplace(base, Parse(base)).first;
-  return it->second.has_value() ? &*it->second : nullptr;
-}
 
 // Two hosts a hostless base is read under. A result that has the one its
 // base had, and the other under the other base, took its host from the base;
@@ -120,27 +171,25 @@ struct Reading {
   bool on_base_host = false;
 };
 
-// `reference` under `scheme` + "://" + host + `path`, read with kHostB and
-// with kHostA when `hostless`: a result with kHostB under the first and
-// kHostA under the second took its host from the base (a reference that
+// One scheme's spelling of a base without a scheme, parsed: with kHostB, and
+// for a path base also with kHostA. A result with kHostB under the first
+// and kHostA under the second took its host from the base (a reference that
 // names either host has it under both).
-Reading ReadUnder(std::string_view reference, const std::string& scheme,
-                  std::string_view path_or_authority, bool hostless) {
+struct Spelling {
+  std::optional<AdaUrl> with_host_b;
+  std::optional<AdaUrl> with_host_a;
+};
+
+Reading ReadUnder(std::string_view reference, const Spelling& spelling) {
   Reading reading;
-  const AdaUrl* base =
-      ParseBase(hostless ? scheme + "://" + std::string(kHostB) +
-                               std::string(path_or_authority)
-                         : scheme + ":" + std::string(path_or_authority));
-  if (base == nullptr) return reading;
-  reading.url = Parse(reference, base);
-  if (!hostless || !reading.url.has_value() ||
+  if (!spelling.with_host_b.has_value()) return reading;
+  reading.url = Parse(reference, &*spelling.with_host_b);
+  if (!spelling.with_host_a.has_value() || !reading.url.has_value() ||
       reading.url->get_host() != kHostB) {
     return reading;
   }
-  const AdaUrl* other = ParseBase(scheme + "://" + std::string(kHostA) +
-                                  std::string(path_or_authority));
-  if (other == nullptr) return reading;
-  const std::optional<AdaUrl> other_url = Parse(reference, other);
+  const std::optional<AdaUrl> other_url =
+      Parse(reference, &*spelling.with_host_a);
   reading.on_base_host =
       other_url.has_value() && other_url->get_host() == kHostA;
   return reading;
@@ -153,44 +202,10 @@ std::string Written(const Reading& reading) {
                               : std::string(reading.url->get_href());
 }
 
-// `reference` under a base without a scheme (`hostless`: a path; else
-// "//authority/path"), read under `scheme` when it is known. When it is not,
-// the reference is read under both http and https: where the two readings
-// name the same resource (the same path on the base's host, or the same URL
-// on a host the reference names, but for the scheme), that is the result;
-// where they do not ("https:x" is a path under an https base and a host
-// under an http one), the resource depends on the scheme, and there is no
-// result.
-std::optional<std::string> ResolveUnderUnknownParts(
-    std::string_view reference, std::string_view path_or_authority,
-    std::string_view scheme, bool hostless) {
-  if (!scheme.empty()) {
-    const Reading reading =
-        ReadUnder(reference, std::string(scheme), path_or_authority, hostless);
-    if (!reading.url.has_value()) return std::nullopt;
-    return Written(reading);
-  }
-  const Reading https =
-      ReadUnder(reference, "https", path_or_authority, hostless);
-  const Reading http =
-      ReadUnder(reference, "http", path_or_authority, hostless);
-  if (!https.url.has_value() || !http.url.has_value()) return std::nullopt;
-  if (https.on_base_host != http.on_base_host) return std::nullopt;
-  if (https.on_base_host) {
-    std::string written = HostlessForm(*https.url);
-    if (HostlessForm(*http.url) != written) return std::nullopt;
-    return written;
-  }
-  if (https.url->get_href() == http.url->get_href()) {
-    return std::string(https.url->get_href());
-  }
-  std::string schemeless = SchemelessForm(*https.url);
-  if (https.url->get_protocol() == "https:" &&
-      http.url->get_protocol() == "http:" &&
-      SchemelessForm(*http.url) == schemeless) {
-    return schemeless;
-  }
-  return std::nullopt;
+// `base` parsed (counted as a base parse).
+std::optional<AdaUrl> ParseBase(std::string_view base) {
+  ++base_parses;
+  return Parse(base);
 }
 
 // Bytes above 0x7F: the code points a UTF-8 page's URL percent-encodes in
@@ -215,32 +230,101 @@ std::string_view UrlDirectory(std::string_view url) {
   return url.substr(0, last_slash + 1);
 }
 
+// A base parsed once, in every spelling ResolveUrl reads it under.
+struct UrlResolver::Impl {
+  enum class Kind : std::uint8_t { kInvalid, kAbsolute, kSchemeless, kPath };
+  Kind kind = Kind::kInvalid;
+  std::optional<AdaUrl> absolute;
+  // Under the known scheme, or https when it is not known.
+  Spelling primary;
+  // Under http when the scheme is not known.
+  std::optional<Spelling> http;
+};
+
+UrlResolver::UrlResolver() = default;
+
+UrlResolver::UrlResolver(std::string_view base, std::string_view base_scheme) {
+  auto impl = std::make_shared<Impl>();
+  const bool known_scheme = !base_scheme.empty();
+  const std::string scheme(known_scheme ? base_scheme : "https");
+  if (base.starts_with("//")) {
+    impl->kind = Impl::Kind::kSchemeless;
+    impl->primary.with_host_b = ParseBase(scheme + ":" + std::string(base));
+    if (!known_scheme) {
+      impl->http = Spelling{ParseBase("http:" + std::string(base)), {}};
+    }
+  } else if (!base.starts_with('/')) {
+    impl->absolute = ParseBase(base);
+    if (impl->absolute.has_value()) impl->kind = Impl::Kind::kAbsolute;
+  } else {
+    // A path: on a host the caller knows and the parser is not told.
+    impl->kind = Impl::Kind::kPath;
+    const std::string path = EscapeDecodedPath(base);
+    const auto spell = [&path](const std::string& on_scheme) {
+      return Spelling{
+          ParseBase(on_scheme + "://" + std::string(kHostB) + path),
+          ParseBase(on_scheme + "://" + std::string(kHostA) + path)};
+    };
+    impl->primary = spell(scheme);
+    if (!known_scheme) impl->http = spell("http");
+  }
+  impl_ = std::move(impl);
+}
+
+std::optional<std::string> UrlResolver::Resolve(
+    std::string_view reference) const {
+  if (impl_ == nullptr) return std::nullopt;
+  const Impl& impl = *impl_;
+  switch (impl.kind) {
+    case Impl::Kind::kInvalid:
+      return std::nullopt;
+    case Impl::Kind::kAbsolute: {
+      const std::optional<AdaUrl> url = Parse(reference, &*impl.absolute);
+      if (!url.has_value()) return std::nullopt;
+      return std::string(url->get_href());
+    }
+    case Impl::Kind::kSchemeless:
+    case Impl::Kind::kPath:
+      break;
+  }
+  const Reading primary = ReadUnder(reference, impl.primary);
+  if (!primary.url.has_value()) return std::nullopt;
+  if (!impl.http.has_value()) return Written(primary);
+  // The scheme is not known: read under https (primary) and http. Where the
+  // two readings name the same resource (the same path on the base's host,
+  // or the same URL on a host the reference names, but for the scheme),
+  // that is the result; where they do not ("https:x" is a path under an
+  // https base and a host under an http one), the resource depends on the
+  // scheme, and there is no result.
+  const Reading http = ReadUnder(reference, *impl.http);
+  if (!http.url.has_value()) return std::nullopt;
+  if (primary.on_base_host != http.on_base_host) return std::nullopt;
+  if (primary.on_base_host) {
+    std::string written = HostlessForm(*primary.url);
+    if (HostlessForm(*http.url) != written) return std::nullopt;
+    return written;
+  }
+  if (primary.url->get_href() == http.url->get_href()) {
+    return std::string(primary.url->get_href());
+  }
+  std::string schemeless = SchemelessForm(*primary.url);
+  if (primary.url->get_protocol() == "https:" &&
+      http.url->get_protocol() == "http:" &&
+      SchemelessForm(*http.url) == schemeless) {
+    return schemeless;
+  }
+  return std::nullopt;
+}
+
 std::optional<std::string> ResolveUrl(std::string_view base,
                                       std::string_view reference,
                                       std::string_view base_scheme) {
-  TrimBaseCache();
-  if (base.starts_with("//")) {
-    return ResolveUnderUnknownParts(reference, base, base_scheme,
-                                    /*hostless=*/false);
-  }
-  if (!base.starts_with('/')) {
-    const AdaUrl* parsed = ParseBase(std::string(base));
-    if (parsed == nullptr) return std::nullopt;
-    const std::optional<AdaUrl> url = Parse(reference, parsed);
-    if (!url.has_value()) return std::nullopt;
-    return std::string(url->get_href());
-  }
-  // A path: on a host the caller knows and the parser is not told.
-  return ResolveUnderUnknownParts(reference, EscapeDecodedPath(base),
-                                  base_scheme,
-                                  /*hostless=*/true);
+  return UrlResolver(base, base_scheme).Resolve(reference);
 }
 
 size_t UrlBaseParsesForTest() { return base_parses; }
 
 size_t UrlParsesForTest() { return parses; }
-
-size_t UrlBaseCacheBytesForTest() { return Cache().bytes; }
 
 // A path base as the parser must read it to mean the path it names: the
 // worker's page URL is the percent-decoded request path, where '\' is a
@@ -308,10 +392,20 @@ DocumentReading ReadAgainstDocuments(std::string_view reference,
       std::string(scheme) + "://a.base.invalid/d/a?a";
   const std::string document_b =
       std::string(scheme) + "://a.base.invalid/d/b?b";
-  const AdaUrl* base_a = ParseBase(document_a);
-  const std::optional<AdaUrl> url_a = Parse(reference, base_a);
-  const AdaUrl* base_b = ParseBase(document_b);
-  const std::optional<AdaUrl> url_b = Parse(reference, base_b);
+  // The four documents, parsed once.
+  static const AdaUrl* const kHttpsA =
+      new AdaUrl(*Parse("https://a.base.invalid/d/a?a"));
+  static const AdaUrl* const kHttpsB =
+      new AdaUrl(*Parse("https://a.base.invalid/d/b?b"));
+  static const AdaUrl* const kHttpA =
+      new AdaUrl(*Parse("http://a.base.invalid/d/a?a"));
+  static const AdaUrl* const kHttpB =
+      new AdaUrl(*Parse("http://a.base.invalid/d/b?b"));
+  const bool https = scheme == "https";
+  const std::optional<AdaUrl> url_a =
+      Parse(reference, https ? kHttpsA : kHttpA);
+  const std::optional<AdaUrl> url_b =
+      Parse(reference, https ? kHttpsB : kHttpB);
   DocumentReading reading;
   if (!url_a.has_value() || !url_b.has_value()) return reading;
   const auto names = [](const AdaUrl& url, std::string_view document) {
@@ -330,7 +424,6 @@ DocumentReading ReadAgainstDocuments(std::string_view reference,
 // names the document on an http page only. Either counts (the scheme of the
 // page is not known here).
 DocumentReading ReadAgainstDocuments(std::string_view reference) {
-  TrimBaseCache();
   const DocumentReading https = ReadAgainstDocuments(reference, "https");
   const DocumentReading http = ReadAgainstDocuments(reference, "http");
   return {https.same_document || http.same_document,

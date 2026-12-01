@@ -6,6 +6,7 @@
 #include "lib/base/url_util.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -291,24 +292,91 @@ TEST(UrlUtilTest, ResolveUrlQueryAndFragmentOnly) {
   EXPECT_EQ("https://h/a/p.html?v=2", Resolve("https://h/a/p.html?q", "?v=2"));
 }
 
-// The per-thread cache of parsed bases is bounded in bytes: many long
-// distinct bases never grow it past about 1 MB, and a base longer than 8 KB
-// is not kept at all.
-TEST(UrlUtilTest, BaseCacheIsBoundedInBytes) {
-  for (int i = 0; i < 600; ++i) {
-    const std::string base =
-        "/" + std::string(4000, 'd') + std::to_string(i) + "/p.html";
-    ASSERT_EQ("/" + std::string(4000, 'd') + std::to_string(i) + "/a.css",
-              Resolve(base, "a.css", "https"));
-    EXPECT_LE(UrlBaseCacheBytesForTest(),
-              size_t{1024 * 1024 + 4 * 2 * 8 * 1024});
+// A UrlResolver parses its base once: resolving more references against a
+// long base parses only the references, and gives what ResolveUrl gives.
+TEST(UrlUtilTest, ResolverParsesItsBaseOnce) {
+  const std::string base =
+      "/" + std::string(size_t{64} * 1024, 'b') + "/p.html";
+  for (const char* scheme : {"https", ""}) {
+    const size_t before = UrlBaseParsesForTest();
+    const UrlResolver resolver(base, scheme);
+    const size_t base_parses = UrlBaseParsesForTest() - before;
+    EXPECT_LE(base_parses, 4u) << scheme;
+    for (int i = 0; i < 100; ++i) {
+      const std::string reference = "s" + std::to_string(i) + ".css";
+      EXPECT_EQ(ResolveUrl(base, reference, scheme),
+                resolver.Resolve(reference))
+          << scheme;
+    }
+    const size_t after_resolving = UrlBaseParsesForTest();
+    for (int i = 0; i < 100; ++i) {
+      EXPECT_NE(std::nullopt, resolver.Resolve("x.css")) << scheme;
+    }
+    EXPECT_EQ(after_resolving, UrlBaseParsesForTest()) << scheme;
   }
-  const std::string huge = "/" + std::string(9000, 'h') + "/p.html";
-  Resolve(huge, "a.css", "https");
-  const size_t before = UrlBaseCacheBytesForTest();
-  EXPECT_EQ("/" + std::string(9000, 'h') + "/a.css",
-            Resolve(huge, "a.css", "https"));
-  EXPECT_LE(UrlBaseCacheBytesForTest(), before);
+  EXPECT_EQ(std::nullopt, UrlResolver().Resolve("a.css"));
+  EXPECT_EQ(std::nullopt, UrlResolver("style.css").Resolve("a.css"));
+}
+
+// The UTF-8 bytes of `count` distinct CJK and Hangul code points, the host
+// that costs the URL parser's IDNA step the most per byte.
+std::string DistinctCjk(size_t count) {
+  std::string out;
+  for (uint32_t cp = 0x4E00; out.size() < count * 3; ++cp) {
+    if (cp == 0x9FFF) cp = 0xAC00;
+    out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+    out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+    out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+  }
+  return out;
+}
+
+// A host longer than any a browser can fetch from (over 1 KB; a DNS name is
+// at most 253 bytes) is refused before the parser's host processing, in
+// every spelling that names one: such a reference is no URL. The work is
+// counted, not timed: the parser is not called for it at all.
+TEST(UrlUtilTest, OverlongHostIsRefusedBeforeParsing) {
+  const std::string host = DistinctCjk(5285);  // about 15.9 KB
+  ASSERT_GT(host.size(), 15000u);
+  const std::string base = "https://example.com/a/p.html";
+  const UrlResolver resolver(base);  // the base, parsed once
+  ASSERT_EQ("https://example.com/a/x", resolver.Resolve("x"));
+  for (const std::string& reference :
+       {"https://" + host + "/a.js", "//" + host + "/a.js",
+        "https:" + host + "/a.js", " \\\\\t\\\\" + host + "/a.js",
+        "HTTP://" + host + "?q", "https://user@" + host + "/"}) {
+    const size_t before = UrlParsesForTest();
+    EXPECT_EQ(std::nullopt, resolver.Resolve(reference))
+        << reference.substr(0, 12);
+    EXPECT_EQ(before, UrlParsesForTest()) << reference.substr(0, 12);
+    EXPECT_EQ("<none>", Resolve(base, reference)) << reference.substr(0, 12);
+    EXPECT_EQ("<none>", Resolve("/a/p.html", reference, "https"))
+        << reference.substr(0, 12);
+    EXPECT_EQ("", UrlHostname(reference)) << reference.substr(0, 12);
+  }
+  // The bound: a 1,024-byte host is read, one byte more is not.
+  const std::string at_bound(1024, 'a');
+  EXPECT_EQ("https://" + at_bound + "/a.js",
+            Resolve(base, "https://" + at_bound + "/a.js"));
+  EXPECT_EQ("<none>", Resolve(base, "https://" + at_bound + "a/a.js"));
+  // Userinfo is not the host: long userinfo (written three times as long
+  // once encoded) does not count, so a resolved URL reads back as itself.
+  const std::string userinfo = "//" + std::string(400, '\x01') + "@h.example/x";
+  const std::string once = Resolve(base, userinfo);
+  ASSERT_NE("<none>", once);
+  EXPECT_EQ(once, Resolve(base, once));
+  // A host the parser writes longer than the bound (each "\xC3\xBC." label is
+  // written "xn--tda.") is refused too, so no result has a host this would
+  // not read again.
+  std::string labels;
+  for (int i = 0; i < 300; ++i) labels += "\xC3\xBC.";
+  ASSERT_LE(labels.size(), 1024u);
+  EXPECT_EQ("<none>", Resolve(base, "https://" + labels + "/a.js"));
+  // Not a host: a long path, query or non-special URL is read as before.
+  const std::string long_segment = DistinctCjk(2000);
+  EXPECT_NE("<none>", Resolve(base, "/" + long_segment + ".js"));
+  EXPECT_NE("<none>", Resolve(base, "a.js?" + long_segment));
+  EXPECT_NE("<none>", Resolve(base, "data:text/css," + long_segment));
 }
 
 // One pass over the path: 1 MB of "../" and of "./" resolves in the normal

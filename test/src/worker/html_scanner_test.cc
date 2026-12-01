@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -2813,23 +2814,22 @@ TEST(HtmlScannerTest, TooManyIntegrityPinsFailTheScan) {
     }
     return html;
   };
+  // Each reference counts kIntegrityPinFormsPerBase pins under each base.
+  constexpr size_t kReferences =
+      kMaxIntegrityPinsPerPage / kIntegrityPinFormsPerBase;
   HtmlScanner scanner;
   EXPECT_TRUE(
-      scanner.Scan("http://example.com/", scripts(kMaxIntegrityPinsPerPage))
+      scanner.Scan("http://example.com/", scripts(kReferences)).success);
+  EXPECT_FALSE(
+      scanner.Scan("http://example.com/", scripts(kReferences + 1)).success);
+  // Half that, each under the page URL and one tail <base>: at the cap.
+  const std::string tail = "<noscript><!--</noscript>--><base href=\"/b/\">";
+  EXPECT_TRUE(
+      scanner.Scan("http://example.com/", scripts(kReferences / 2) + tail)
           .success);
   EXPECT_FALSE(
-      scanner.Scan("http://example.com/", scripts(kMaxIntegrityPinsPerPage + 1))
+      scanner.Scan("http://example.com/", scripts(kReferences / 2 + 1) + tail)
           .success);
-  // Half the cap, each under the page URL and one tail <base>: at the cap.
-  const std::string tail = "<noscript><!--</noscript>--><base href=\"/b/\">";
-  EXPECT_TRUE(scanner
-                  .Scan("http://example.com/",
-                        scripts(kMaxIntegrityPinsPerPage / 2) + tail)
-                  .success);
-  EXPECT_FALSE(scanner
-                   .Scan("http://example.com/",
-                         scripts(kMaxIntegrityPinsPerPage / 2 + 1) + tail)
-                   .success);
 }
 
 // A scan that fails on its sweep budget, the base cap or the pin cap still
@@ -4608,6 +4608,96 @@ TEST(HtmlScannerTest, QueryAsWrittenIsPinnedOnTheDecodedPathToo) {
     const std::vector<std::string> pins = ResolvedIntegrityPinnedUrls(
         "/a b/p.html", scan, "example.com", "https");
     EXPECT_NE(std::find(pins.begin(), pins.end(), decoded), pins.end()) << src;
+  }
+}
+
+// The same count with a long <base href>: every reference resolves against
+// it, so the work is the base's parses times its length plus the
+// references' parses times theirs. A page whose base is 64 KiB long, with
+// many references, does work linear in its whole input: twice the
+// references, or a base twice as long, at most doubles it.
+TEST(HtmlScannerTest, ResolutionWorkGrowsLinearlyWithALongBase) {
+  constexpr size_t kRefLength = 32;
+  auto page = [](size_t base_length, size_t count) {
+    std::string html = absl::StrCat("<html><head><base href=\"/",
+                                    std::string(base_length, 'b'), "/\">");
+    for (size_t i = 0; i < count; ++i) {
+      std::string ref = absl::StrCat("css/s", i, ".css?v=");
+      ref.append(kRefLength - ref.size(), 'x');
+      absl::StrAppend(&html, "<link rel=\"stylesheet\" href=\"", ref, "\">");
+    }
+    return html + "</head><body></body></html>";
+  };
+  struct Work {
+    size_t input = 0;
+    size_t parsed = 0;
+  };
+  for (const char* scheme : {"https", ""}) {
+    SCOPED_TRACE(absl::StrCat("scheme=", scheme));
+    auto work = [&](size_t base_length, size_t count) {
+      const std::string html = page(base_length, count);
+      HtmlScanner scanner;
+      const size_t parses_before = UrlParsesForTest();
+      const size_t bases_before = UrlBaseParsesForTest();
+      const HtmlScanResult scan = scanner.Scan("/a/p.html", html, scheme);
+      EXPECT_TRUE(scan.success) << scan.error_message;
+      EXPECT_EQ(count, scan.stylesheets.size());
+      const size_t bases = UrlBaseParsesForTest() - bases_before;
+      const size_t parses = UrlParsesForTest() - parses_before;
+      return Work{html.size(),
+                  bases * (base_length + 2) + (parses - bases) * kRefLength};
+    };
+    const size_t base_length = 64 * 1024;
+    const size_t count = 200;
+    const Work once = work(base_length, count);
+    const Work more = work(base_length, 2 * count);
+    const Work longer = work(2 * base_length, count);
+    for (const Work& w : {once, more, longer}) {
+      EXPECT_LE(w.parsed, 16 * w.input) << w.parsed << " for " << w.input;
+    }
+    std::printf("long-base work scheme=%s: %zu/%zu, %zu/%zu, %zu/%zu\n", scheme,
+                once.parsed, once.input, more.parsed, more.input, longer.parsed,
+                longer.input);
+    EXPECT_LT(more.parsed, 3 * once.parsed) << once.parsed;
+    EXPECT_LT(longer.parsed, 3 * once.parsed) << once.parsed;
+  }
+}
+
+// A reference may be pinned in up to three forms under each base (the
+// resolved URL, and with the query as written on it and on its decoded
+// path). The scan counts them: a page whose pins would pass the cap fails,
+// so a page that is optimized is never only partly pinned.
+TEST(HtmlScannerTest, PinFormsCountTowardsTheCap) {
+  // A reference with a non-ASCII path and a query with '\'': the scan keeps
+  // it twice (as the parser decodes it and as the browser encodes it), and
+  // each resolves to three pin forms.
+  const auto page = [](size_t references) {
+    std::string html = "<head>";
+    for (size_t i = 0; i < references; ++i) {
+      absl::StrAppend(&html, "<script integrity=\"x\" src=\"/m\xC3\xBC", i,
+                      ".js?v='1'\"></script>");
+    }
+    return html + "</head>";
+  };
+  HtmlScanner scanner;
+  const size_t at_cap =
+      kMaxIntegrityPinsPerPage / (2 * kIntegrityPinFormsPerBase);  // 166
+  for (size_t references : {at_cap, at_cap + 1, size_t{200}}) {
+    const HtmlScanResult scan =
+        scanner.Scan("/a/p.html", page(references), "https", "example.com");
+    const std::vector<std::string> pins =
+        ResolvedIntegrityPinnedUrls("/a/p.html", scan, "example.com", "https");
+    if (scan.success) {
+      // Every reference pinned: its last one too.
+      EXPECT_EQ(2 * references * kIntegrityPinFormsPerBase, pins.size())
+          << references;
+      EXPECT_NE(
+          std::find(pins.begin(), pins.end(),
+                    absl::StrCat("/m\xC3\xBC", references - 1, ".js?v='1'")),
+          pins.end())
+          << references;
+    }
+    EXPECT_EQ(references <= at_cap, scan.success) << references;
   }
 }
 
