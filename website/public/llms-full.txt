@@ -21779,6 +21779,23 @@ content and set `*out_len` to its length. Return `NULL` if the URL cannot be
 resolved (counted as `unresolved`). The `user_data` pointer is passed through
 from `ps_css_flatten_imports()`.
 
+Each import is asked for by its URL as browsers resolve it against `css_url`
+(the WHATWG URL Standard: lowercase host, no default port, percent-encoded),
+without its fragment. Under an absolute `css_url`: first the absolute URL,
+then, for an import on css_url's own origin (scheme, host and port) that
+this does not find, its path and query (`/css/a.css?v=1`); a
+protocol-relative import is asked for with css_url's scheme. Under a
+`css_url` that is a path (`/css/style.css`): an import on that same host by
+its path and query only, a protocol-relative one as `//host/path`, an
+absolute one as its URL. An import whose target depends on the scheme
+(`https:x.css` is a path under https and a host under http) is not looked
+up. The path form names no host: a lookup that answers a path must answer it
+for css_url's host. An import whose URL browsers cannot parse is not looked
+up, and the stylesheet is returned unchanged. A `css_url` that is neither an
+absolute URL nor a path (`style.css`, empty) is no URL to resolve against:
+no import is looked up, and the stylesheet is returned unchanged. A lookup
+keyed by paths, or by absolute URLs in that form, needs no change.
+
 ### Worker notification
 
 ```c

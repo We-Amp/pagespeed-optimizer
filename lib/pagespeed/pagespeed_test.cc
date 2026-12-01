@@ -2095,6 +2095,202 @@ TEST(PageSpeedCApi, CssFlattenWithLookup) {
   ps_free(out);
 }
 
+// What ps_css_flatten_imports asks its lookup for, in order: a recording
+// lookup that answers only the URLs in `answers`.
+struct LookupRecord {
+  std::vector<std::string> answers;
+  std::string body = ".x { display: block; }";
+  std::vector<std::string> asked;
+};
+
+const char* RecordingLookup(const char* url, size_t* out_len, void* user_data) {
+  auto* record = static_cast<LookupRecord*>(user_data);
+  record->asked.emplace_back(url);
+  for (const std::string& answer : record->answers) {
+    if (answer == url) {
+      *out_len = record->body.size();
+      return record->body.c_str();
+    }
+  }
+  return nullptr;
+}
+
+// Flattens `css` under `css_url` with a lookup answering `answers`; returns
+// what the lookup was asked for. `*out` gets the output.
+std::vector<std::string> AskedFor(const std::string& css, const char* css_url,
+                                  std::vector<std::string> answers,
+                                  std::string* out = nullptr,
+                                  int* resolved = nullptr,
+                                  const char* body = nullptr) {
+  LookupRecord record;
+  record.answers = std::move(answers);
+  if (body != nullptr) record.body = body;
+  char* flat = nullptr;
+  size_t flat_len = 0;
+  int ok = 0;
+  int bad = 0;
+  EXPECT_EQ(
+      ps_css_flatten_imports(css.data(), css.size(), css_url, RecordingLookup,
+                             &record, 5, &flat, &flat_len, &ok, &bad),
+      PS_OK);
+  if (out != nullptr && flat != nullptr) out->assign(flat, flat_len);
+  if (resolved != nullptr) *resolved = ok;
+  ps_free(flat);
+  return record.asked;
+}
+
+using Asked = std::vector<std::string>;
+
+// (1) A lookup keyed by path: the absolute URL misses, then the path hits;
+// a relative import is asked the same way.
+TEST(PageSpeedCApi, CssFlattenLookupAsksAbsoluteThenPath) {
+  int resolved = 0;
+  EXPECT_EQ((Asked{"https://example.com/a.css", "/a.css",
+                   "https://example.com/css/b.css?v=1", "/css/b.css?v=1"}),
+            AskedFor("@import '/a.css';\n@import 'x/../b.css?v=1';\n",
+                     "https://example.com/css/style.css",
+                     {"/a.css", "/css/b.css?v=1"}, nullptr, &resolved));
+  EXPECT_EQ(resolved, 2);
+  // A lookup keyed by absolute URLs is asked once per import.
+  EXPECT_EQ((Asked{"https://example.com/a.css"}),
+            AskedFor("@import '/a.css';\n", "https://example.com/css/s.css",
+                     {"https://example.com/a.css"}));
+}
+
+// (2) Under https://EXAMPLE.com:443/... only the canonical spelling is asked.
+TEST(PageSpeedCApi, CssFlattenLookupAsksTheCanonicalSpelling) {
+  EXPECT_EQ((Asked{"https://example.com/a.css", "/a.css"}),
+            AskedFor("@import '/a.css';\n",
+                     "https://EXAMPLE.com:443/css/style.css", {}));
+  EXPECT_EQ((Asked{"https://example.com/a%20b.css", "/a%20b.css"}),
+            AskedFor("@import '/a b.css';\n", "https://example.com/s.css", {}));
+}
+
+// (3) A protocol-relative import is asked with the sheet's scheme, never as
+// "//...", and, being on another origin, never by its path.
+TEST(PageSpeedCApi, CssFlattenLookupAsksProtocolRelativeWithTheScheme) {
+  EXPECT_EQ((Asked{"http://cdn.example.com/c.css"}),
+            AskedFor("@import '//cdn.example.com/c.css';\n",
+                     "http://example.com/s.css", {}));
+}
+
+// Under a css_url that is a path: a same-host import by its path only, a
+// protocol-relative one as written, and one whose resource depends on the
+// page's scheme ("https:x.css" is a path on an https page and the host x on
+// an http one) not at all, the sheet coming back unchanged.
+TEST(PageSpeedCApi, CssFlattenLookupUnderAPathCssUrl) {
+  EXPECT_EQ((Asked{"/css/a.css", "//cdn.example.com/c.css"}),
+            AskedFor("@import 'a.css';\n@import '//cdn.example.com/c.css';\n",
+                     "/css/style.css", {"/css/a.css"}));
+  for (const char* import : {"https:x.css", "http:x.css"}) {
+    const std::string css = std::string("@import '") + import + "';\nb { }";
+    std::string out;
+    EXPECT_TRUE(AskedFor(css, "/css/style.css", {}, &out).empty()) << import;
+    EXPECT_EQ(out, css) << import;
+  }
+  // Under an absolute css_url the scheme is known.
+  EXPECT_EQ((Asked{"https://example.com/css/x.css", "/css/x.css"}),
+            AskedFor("@import 'https:x.css';\n",
+                     "https://example.com/css/style.css", {}));
+}
+
+// A same-origin import whose path starts with "//" is asked only by its
+// absolute URL: as a path form "//x/a.css" would read as protocol-relative.
+TEST(PageSpeedCApi, CssFlattenLookupAsksNoDoubleSlashPath) {
+  EXPECT_EQ((Asked{"https://example.com//x/a.css"}),
+            AskedFor("@import '/.//x/a.css';\n",
+                     "https://example.com/css/style.css", {}));
+}
+
+// A css_url that is neither an absolute URL nor a path is no URL to resolve
+// against: no import is looked up, and the sheet comes back unchanged.
+TEST(PageSpeedCApi, CssFlattenRootlessCssUrlFlattensNothing) {
+  const std::string css = "@import 'a.css';\nb { }";
+  for (const char* css_url : {"style.css", ""}) {
+    std::string out;
+    EXPECT_TRUE(AskedFor(css, css_url, {"a.css", "/a.css"}, &out).empty())
+        << css_url;
+    EXPECT_EQ(out, css) << css_url;
+  }
+}
+
+// (4) An import whose URL browsers cannot parse is not looked up, and the
+// original bytes come back.
+TEST(PageSpeedCApi, CssFlattenUnparseableImportIsNotLookedUp) {
+  const std::string css = "@import 'https://exa mple.com/a.css';\nb { }";
+  std::string out;
+  EXPECT_TRUE(AskedFor(css, "https://example.com/s.css",
+                       {"https://exa mple.com/a.css"}, &out)
+                  .empty());
+  EXPECT_EQ(out, css);
+}
+
+// The fragment is never part of what is asked.
+TEST(PageSpeedCApi, CssFlattenLookupIsAskedWithoutTheFragment) {
+  EXPECT_EQ((Asked{"https://example.com/a.css", "/a.css"}),
+            AskedFor("@import 'a.css#x';\n", "https://example.com/s.css", {}));
+}
+
+// The path form is asked only for an import on css_url's own origin: not
+// for a lookalike host, another port, userinfo, the other scheme, a host
+// written with backslashes, a cross-origin child's root-relative import, or
+// under a css_url that is not http(s).
+TEST(PageSpeedCApi, CssFlattenLookupAsksNoPathForAnotherOrigin) {
+  const char* kSheet = "https://example.com/css/s.css";
+  for (const auto& [import, asked] : std::vector<std::pair<std::string, Asked>>{
+           {"https://example.com.evil.test/a.css",
+            {"https://example.com.evil.test/a.css"}},
+           {"https://example.com:8443/a.css",
+            {"https://example.com:8443/a.css"}},
+           {"https://user@example.com/a.css",
+            {"https://user@example.com/a.css"}},
+           {"http://example.com/a.css", {"http://example.com/a.css"}},
+           // Backslashes, escaped once for the CSS string.
+           {"https:\\\\\\\\evil.test\\\\a.css", {"https://evil.test/a.css"}},
+       }) {
+    EXPECT_EQ(asked, AskedFor("@import '" + import + "';\n", kSheet, {}))
+        << import;
+  }
+  // A child on another origin: its root-relative import is on that origin.
+  EXPECT_EQ(
+      (Asked{"https://cdn.example.com/c.css", "https://cdn.example.com/d.css"}),
+      AskedFor("@import 'https://cdn.example.com/c.css';\n", kSheet,
+               {"https://cdn.example.com/c.css"}, nullptr, nullptr,
+               "@import '/d.css';\n.c { }"));
+  // Not an http(s) css_url: no origin to match.
+  EXPECT_EQ((Asked{"file:///css/a.css"}),
+            AskedFor("@import 'a.css';\n", "file:///css/s.css", {}));
+}
+
+// Under a `css_url` that is a path, the lookup is asked for a path.
+TEST(PageSpeedCApi, CssFlattenWithLookupUnderAPath) {
+  const char* css = "@import url('../imported.css');\nbody { color: red; }";
+
+  auto lookup = [](const char* url, size_t* out_len,
+                   void* /*user_data*/) -> const char* {
+    static const char imported[] = ".imported { display: block; }";
+    if (std::strcmp(url, "/imported.css") == 0) {
+      *out_len = std::strlen(imported);
+      return imported;
+    }
+    return nullptr;
+  };
+
+  char* out = nullptr;
+  size_t out_len = 0;
+  int resolved = 0;
+  int unresolved = 0;
+  ASSERT_EQ(ps_css_flatten_imports(css, std::strlen(css), "/css/style.css",
+                                   lookup, nullptr, 5, &out, &out_len,
+                                   &resolved, &unresolved),
+            PS_OK);
+  ASSERT_NE(out, nullptr);
+  EXPECT_EQ(resolved, 1);
+  EXPECT_EQ(unresolved, 0);
+  EXPECT_NE(std::string(out, out_len).find(".imported"), std::string::npos);
+  ps_free(out);
+}
+
 TEST(PageSpeedCApi, CssFlattenWithUnresolved) {
   const char* css = "@import url('/missing.css');\nbody { color: red; }";
 

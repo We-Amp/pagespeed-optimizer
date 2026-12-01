@@ -58,6 +58,13 @@ gtest_test(
 )
 
 gtest_test(
+    name = "url_util_fuzz_seeds_test",
+    deps = [
+        "//lib/base:url_util_fuzz_harness",
+    ],
+)
+
+gtest_test(
     name = "symbol_table_test",
     deps = [
         "//lib/base:atom",

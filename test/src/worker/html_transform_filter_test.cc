@@ -1625,6 +1625,24 @@ TEST(HtmlTransformFilterTest, PreconnectRejectsInvalidScheme) {
   EXPECT_EQ(result.find("data:"), std::string::npos);
 }
 
+// A host may hold '"', '\'', '`' and '{' (the URL parser keeps them raw):
+// the injected href is escaped, so such an origin cannot end the attribute.
+TEST(HtmlTransformFilterTest, PreconnectOriginIsEscapedInTheAttribute) {
+  HtmlTransformConfig config;
+  config.enable_critical_css = false;
+  config.enable_lazy_load = false;
+  config.enable_image_dimensions = false;
+  config.enable_lcp_preload = false;
+  config.enable_preconnect_injection = true;
+  std::vector<PreconnectOrigin> origins = {{"https://a\" onload=\"x\"b"},
+                                           {"https://a'b`c{d"}};
+  std::string result = TransformHtml("<html><head></head><body></body></html>",
+                                     "http://example.com/", config, "", nullptr,
+                                     "", {}, origins);
+  EXPECT_EQ(result.find("onload=\""), std::string::npos) << result;
+  EXPECT_NE(result.find("&quot;"), std::string::npos) << result;
+}
+
 TEST(HtmlTransformFilterTest, PreconnectOrderingInHead) {
   // Full production config: preconnect first, then LCP preload, then critical
   // CSS.

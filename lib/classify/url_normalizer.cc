@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "lib/base/string_util.h"
+#include "lib/base/url_util.h"
 #include "lib/classify/hostname.h"
 
 namespace pagespeed {
@@ -278,11 +279,6 @@ UrlParts SplitUrl(std::string_view url) {
   return parts;
 }
 
-bool IsQueryEncoded(unsigned char c) {
-  return c <= 0x20 || c > 0x7E || c == '"' || c == '#' || c == '<' ||
-         c == '>' || c == '\'';
-}
-
 std::string Assemble(const UrlParts& parts, std::string_view path,
                      std::string_view query) {
   std::string out(parts.prefix);
@@ -294,18 +290,10 @@ std::string Assemble(const UrlParts& parts, std::string_view path,
   return out;
 }
 
+// The query as a browser sends it: what the URL parser percent-encodes in an
+// http(s) query (PercentEncodeQuery) encoded, the rest as it is.
 std::string EncodedQuery(std::string_view query) {
-  std::string out;
-  out.reserve(query.size());
-  for (char c : query) {
-    const auto byte = static_cast<unsigned char>(c);
-    if (IsQueryEncoded(byte)) {
-      AppendPercentEncoded(byte, &out);
-    } else {
-      out.push_back(c);
-    }
-  }
-  return out;
+  return PercentEncodeQuery(query);
 }
 
 std::string DecodedPath(std::string_view path) {
