@@ -463,6 +463,10 @@ struct DocumentBase {
   // `url` under `scheme`, parsed once (DocumentBaseOf sets it), so that
   // resolving a reference costs the same however long the base is.
   UrlResolver resolver;
+  // True when the <base href> this base is read from has a host written
+  // longer than the URL parser reads (ResolveUrl's host_too_long): it is not
+  // adopted here, but a browser may adopt it, so the scan fails on it.
+  bool href_host_too_long = false;
 };
 // `page_host` and `page_scheme` are what the caller knows about the page when
 // `page_url` carries no host or scheme of its own: the worker's notification

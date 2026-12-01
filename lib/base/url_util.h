@@ -57,9 +57,17 @@ std::string_view UrlDirectory(std::string_view url);
 // two ("https:x" is a path under an https page and the host x under an http
 // one) has no result. Any other `base` ("css/a.css", "") is no URL to
 // resolve against.
+//
+// A URL whose host is written longer than 1 KB (or that the parser would
+// write so: IDNA and percent-encoding lengthen a host) is refused before
+// its host is processed; `host_too_long`, when given, is set to whether
+// `reference` was refused that way. Such a host may still be one a browser
+// fetches (IDNA drops soft hyphens), so a caller that must know every URL a
+// browser reads fails on it rather than read it as no URL.
 std::optional<std::string> ResolveUrl(std::string_view base,
                                       std::string_view reference,
-                                      std::string_view base_scheme = {});
+                                      std::string_view base_scheme = {},
+                                      bool* host_too_long = nullptr);
 
 // ResolveUrl for many references against one base: the base is parsed once,
 // when the resolver is made, so resolving a reference costs the same however
@@ -71,14 +79,17 @@ class UrlResolver {
   explicit UrlResolver(std::string_view base,
                        std::string_view base_scheme = {});
 
-  // ResolveUrl(base, reference, base_scheme).
+  // ResolveUrl(base, reference, base_scheme, host_too_long).
   [[nodiscard]] std::optional<std::string> Resolve(
-      std::string_view reference) const;
+      std::string_view reference, bool* host_too_long = nullptr) const;
 
   // Whether this resolver was made from a base (it may still be no URL).
   [[nodiscard]] bool has_base() const { return impl_ != nullptr; }
 
  private:
+  [[nodiscard]] std::optional<std::string> ResolveReference(
+      std::string_view reference) const;
+
   struct Impl;
   std::shared_ptr<const Impl> impl_;
 };
