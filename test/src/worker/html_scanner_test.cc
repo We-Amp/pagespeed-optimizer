@@ -4502,6 +4502,74 @@ TEST(HtmlScannerTest, BasesAreParsedOncePerPage) {
   EXPECT_LE(UrlBaseParsesForTest() - before, 2 * bases);
 }
 
+// The work of resolving a page's references is counted, not timed: the URL
+// parses a scan does, times the length of what each parses (every reference
+// on the page has the same length). It grows with the input as the input
+// grows, whether the page has twice the references or references twice as
+// long: a resolution that re-read earlier references, or each reference once
+// per byte of it, would do four times the work for twice the input.
+TEST(HtmlScannerTest, ResolutionWorkGrowsLinearlyWithTheInput) {
+  // A page of `count` references of each kind, every one `length` bytes:
+  // relative, root-relative, protocol-relative and absolute, with dot
+  // segments and a query, as stylesheets, scripts and images.
+  auto page = [](size_t count, size_t length) {
+    auto reference = [length](std::string_view prefix, size_t i) {
+      std::string ref = absl::StrCat(prefix, i, "/");
+      const std::string tail = absl::StrCat("../f", i, ".css?v=1");
+      EXPECT_LT(ref.size() + tail.size(), length);
+      ref.append(length - ref.size() - tail.size(), 'x');
+      ref += tail;
+      return ref;
+    };
+    std::string html = "<html><head>";
+    for (size_t i = 0; i < count; ++i) {
+      absl::StrAppend(&html, "<link rel=\"stylesheet\" href=\"",
+                      reference("css/", i), "\"><script src=\"",
+                      reference("/js/", i), "\"></script>",
+                      "<link rel=\"stylesheet\" href=\"",
+                      reference("//cdn.example.org/", i), "\"><script src=\"",
+                      reference("https://cdn.example.net/", i), "\"></script>");
+    }
+    html += "</head><body>";
+    for (size_t i = 0; i < count; ++i) {
+      absl::StrAppend(&html, "<img src=\"", reference("img/./", i), "\">");
+    }
+    return html + "</body></html>";
+  };
+  struct Work {
+    size_t input = 0;
+    size_t parsed = 0;  // parses times the reference length
+  };
+  for (const char* page_url : {"/a/p.html", "https://example.com/a/p.html"}) {
+    for (const char* scheme : {"https", ""}) {
+      SCOPED_TRACE(absl::StrCat(page_url, " scheme=", scheme));
+      auto work = [&](size_t count, size_t length) {
+        const std::string html = page(count, length);
+        HtmlScanner scanner;
+        const size_t before = UrlParsesForTest();
+        const HtmlScanResult scan = scanner.Scan(page_url, html, scheme);
+        EXPECT_TRUE(scan.success) << scan.error_message;
+        EXPECT_GE(scan.stylesheets.size(), count);
+        return Work{html.size(), (UrlParsesForTest() - before) * length};
+      };
+      const size_t count = 200;
+      const size_t length = 64;
+      const Work once = work(count, length);
+      const Work more = work(2 * count, length);
+      const Work longer = work(count, 2 * length);
+      EXPECT_GT(once.parsed, 0u);
+      for (const Work& w : {once, more, longer}) {
+        EXPECT_LE(w.parsed, 16 * w.input) << w.parsed << " for " << w.input;
+      }
+      std::printf("resolution work %s scheme=%s: %zu/%zu, %zu/%zu, %zu/%zu\n",
+                  page_url, scheme, once.parsed, once.input, more.parsed,
+                  more.input, longer.parsed, longer.input);
+      EXPECT_LT(more.parsed, 3 * once.parsed) << once.parsed;
+      EXPECT_LT(longer.parsed, 3 * once.parsed) << once.parsed;
+    }
+  }
+}
+
 // With the page's scheme known (the worker passes the notification's), a
 // reference under the path page URL is read under that one scheme: two
 // parses per resolution (its host read two ways), not four. Without it each reference is
