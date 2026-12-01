@@ -13,11 +13,6 @@
       "why": "release notes: a record of what shipped, kept as published"
     },
     {
-      "file": "src/content/blog/ngx-pagespeed-wont-build-modern-nginx.md",
-      "line": "mod_pagespeed 2 is the maintained continuation of the open-source module — the same native, in-process nginx module, built for current distros and pinned to each distro's stock nginx. It serves from a signed apt and yum repository at `packages.modpagespeed.com`, amd64 and arm64.",
-      "why": "a dated blog post: it used the shorthand when it was published"
-    },
-    {
       "file": "src/content/blog/search-console-ai-performance-report-vs-page-speed.md",
       "line": "I'm an Apache PageSpeed committer: I helped build ngx_pagespeed, maintained mod_pagespeed and drove its Apache incubation, and now build its maintained continuation, mod_pagespeed 2, at We-Amp B.V., so the speed half is the half I work on. The visibility half is Google's new report, worth understanding on its own terms.",
       "why": "a dated blog post: it used the shorthand when it was published"
