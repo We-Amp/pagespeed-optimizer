@@ -11,6 +11,7 @@
 #                 macos-build, macos-unit-tests, macos-pkg-smoke
 #   fleet-heavy   periodic-vendor, periodic-build-x64, test-nginx-x64,
 #                 css-fuzz-nightly, css-fuzz-shadow (dispatch with css_fuzz_shadow),
+#                 url-fuzz-x64,
 #                 the x64 legs (fleet only, they mount the container
 #                 socket or run privileged containers):
 #                 stress-x64, production-tests-x64, realworld-tests-x64,
@@ -18,7 +19,7 @@
 #   fleet-light   async-css-probe-rendered, dotnet-tests-x64
 #   hosted arm64  periodic-build-arm64 and the arm64 legs: stress,
 #                 production-tests, realworld-tests, e2e-tests,
-#                 workbench-playwright
+#                 workbench-playwright, url-fuzz-arm64
 #   hosted        dep-scan-images (pulls and scans images from the x64 bundle,
 #                 no C++ compile), and the report jobs (dep-scan-report,
 #                 async-css-probe-report, css-fuzz-report), the only jobs
@@ -59,6 +60,11 @@ on:
         required: false
         type: boolean
         default: false
+      url_fuzz_seconds:
+        description: URL fuzz time per architecture in seconds, 4 workers (3600 = 4 CPU-hours)
+        required: false
+        type: string
+        default: "600"
 
 permissions: {}
 
@@ -2824,6 +2830,278 @@ jobs:
           bash tools/ci/shadow-css-oracle.sh . 335c9f2d \
             "${RUNNER_TEMP}/css-shadow-seeds" \
             "${RUNNER_TEMP}/css-shadow-evidence" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------
+  # URL fuzzing: the url_util harness (lib/base/url_util_fuzz.cc), which
+  # resolves untrusted references from pages and stylesheets with the ada URL
+  # library, coverage-guided with ASan and UBSan, on x86-64 (url-fuzz-x64, on
+  # the fleet) and on arm64 (url-fuzz-arm64, hosted). Both build the harness
+  # with clang directly (tools/ci/build-url-fuzz-direct.sh, ada at the pin of
+  # MODULE.bazel), replay its embedded seeds, then fuzz from a corpus
+  # persisted per architecture. Unlike the CSS lane, any unit that breaks an
+  # oracle fails the job: there is no known-find class. Every night runs
+  # 4 workers for url_fuzz_seconds (default 600 s, 40 CPU-minutes per
+  # architecture); a dispatch with url_fuzz_seconds=3600 is a 4 CPU-hour run
+  # on each.
+  # ---------------------------------------------------------------------
+  url-fuzz-x64:
+    permissions:
+      contents: read
+    name: URL fuzz (x64, libFuzzer)
+    needs: event-guard
+    # pinned to 24.04: ubuntu-latest is 26.04 since 2026-11-07; migrate via https://github.com/We-Amp/pagespeed-optimizer/issues/687
+    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || 'fleet-heavy' }}
+    timeout-minutes: 100
+    env:
+      URL_FUZZ_SECONDS: ${{ inputs.url_fuzz_seconds || '600' }}
+      URL_FUZZ_WORKERS: "4"
+      URL_FUZZ_ARCH: x64
+    steps:
+      # A non-numeric budget is "no limit" to libFuzzer, and one past the job
+      # timeout loses the corpus save; bound it before anything else runs.
+      - name: Validate the fuzz budget
+        run: |
+          case "${URL_FUZZ_SECONDS}" in
+            ''|*[!0-9]*) echo "::error::url_fuzz_seconds must be a whole number of seconds (1..4200)"; exit 1 ;;
+          esac
+          if [ "${URL_FUZZ_SECONDS}" -lt 1 ] || [ "${URL_FUZZ_SECONDS}" -gt 4200 ]; then
+            echo "::error::url_fuzz_seconds must be between 1 and 4200 (got ${URL_FUZZ_SECONDS})"
+            exit 1
+          fi
+
+      - name: Unlock a previous run's vendored toolchain files
+        # bazel vendor leaves read-only toolchain directories under vendor/;
+        # checkout's cleanup cannot remove them on a persistent runner.
+        run: |
+          [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Nothing in this job talks to the remote; keep the token out of .git/config.
+          persist-credentials: false
+
+      - name: Ensure clang++-20 and libFuzzer
+        run: |
+          set -euo pipefail
+          if ! command -v clang++-20 >/dev/null 2>&1; then
+            echo "::notice::clang++-20 not found: installing it from the LLVM apt repository"
+            bash tools/ci/fetch_retry.sh https://apt.llvm.org/llvm.sh "${RUNNER_TEMP}/llvm.sh"
+            sudo bash "${RUNNER_TEMP}/llvm.sh" 20
+          fi
+          clang++-20 --version | head -1
+          if ! ls "$(clang++-20 --print-runtime-dir)"/libclang_rt.fuzzer*.a >/dev/null 2>&1; then
+            echo "::notice::libFuzzer runtime not found: installing libclang-rt-20-dev"
+            sudo apt-get install -y -qq libclang-rt-20-dev
+          fi
+
+      - name: Build replay and libFuzzer binaries (pinned ada)
+        run: CXX=clang++-20 bash tools/ci/build-url-fuzz-direct.sh "${RUNNER_TEMP}/url-fuzz-bin"
+
+      - name: Restore persisted corpus
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/url-fuzz-corpus
+          key: url-util-fuzz-corpus-v1-x64-${{ github.run_id }}
+          restore-keys: url-util-fuzz-corpus-v1-x64-
+
+      # The embedded seeds through every oracle: a failure here is a
+      # regression on this commit, not a fuzz find.
+      - name: Replay the embedded seeds (regression floor)
+        run: |
+          set -euo pipefail
+          export ASAN_OPTIONS="handle_abort=1:allow_addr2line=true:detect_odr_violation=1"
+          export UBSAN_OPTIONS="halt_on_error=true:print_stacktrace=1"
+          mkdir -p "${RUNNER_TEMP}/url-fuzz-corpus" "${RUNNER_TEMP}/url-fuzz-seed" "${RUNNER_TEMP}/url-fuzz-crashes"
+          "${RUNNER_TEMP}/url-fuzz-bin/replay" --dump_corpus="${RUNNER_TEMP}/url-fuzz-seed"
+          "${RUNNER_TEMP}/url-fuzz-bin/replay" "${RUNNER_TEMP}/url-fuzz-seed"/seed-*
+          # -n: never overwrite what the persisted corpus already grew.
+          cp -n "${RUNNER_TEMP}/url-fuzz-seed"/seed-* "${RUNNER_TEMP}/url-fuzz-corpus"/
+
+      # Coverage-guided, URL_FUZZ_WORKERS processes for URL_FUZZ_SECONDS: the
+      # step summary states the CPU time. Inputs up to 64 KiB, so a long
+      # base or reference is tried, and a 30 s limit per input, so one that
+      # takes quadratic time is a finding. The first crash, sanitizer report,
+      # timeout or out-of-memory unit ends the campaign and fails the job;
+      # the unit is uploaded below.
+      - name: Run libFuzzer
+        id: fuzz
+        run: |
+          set +e
+          export ASAN_OPTIONS="handle_abort=1:allow_addr2line=true:detect_odr_violation=1"
+          export UBSAN_OPTIONS="halt_on_error=true:print_stacktrace=1"
+          log="${RUNNER_TEMP}/url-fuzz.log"
+          "${RUNNER_TEMP}/url-fuzz-bin/fuzzer" "${RUNNER_TEMP}/url-fuzz-corpus" \
+            -fork="${URL_FUZZ_WORKERS}" \
+            -ignore_crashes=0 -ignore_timeouts=0 -ignore_ooms=0 \
+            -max_total_time="${URL_FUZZ_SECONDS}" \
+            -max_len=65536 \
+            -timeout=30 \
+            -rss_limit_mb=3072 \
+            -artifact_prefix="${RUNNER_TEMP}/url-fuzz-crashes/" \
+            -print_final_stats=1 > "${log}" 2>&1
+          rc=$?
+          tail -40 "${log}"
+          units="$(find "${RUNNER_TEMP}/url-fuzz-crashes" -type f | wc -l | tr -d ' ')"
+          {
+            echo "### URL fuzz (${URL_FUZZ_ARCH})"
+            echo
+            echo "- commit: \`${GITHUB_SHA}\`"
+            echo "- budget: ${URL_FUZZ_WORKERS} workers x ${URL_FUZZ_SECONDS} s = $(( URL_FUZZ_WORKERS * URL_FUZZ_SECONDS )) CPU-seconds"
+            echo "- last status line: \`$(grep -E '^#[0-9]+' "${log}" | tail -1)\`"
+            echo "- exit code: ${rc}; crash, timeout or OOM units: ${units}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${rc}" != 0 ] || [ "${units}" != 0 ]; then
+            echo "::error::the URL fuzzer found an input that breaks an oracle (or did not run): see the url-fuzz-evidence-${URL_FUZZ_ARCH} artifact. Replay: bazel run -c opt --config=asan //lib/base:url_util_fuzz -- <unit>"
+            exit 1
+          fi
+
+      - name: Upload evidence (units + log)
+        if: failure() && steps.fuzz.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: url-fuzz-evidence-x64
+          path: |
+            ${{ runner.temp }}/url-fuzz-crashes/
+            ${{ runner.temp }}/url-fuzz.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # Saved even after a find: new coverage units are progress regardless.
+      - name: Persist corpus
+        if: always() && (steps.fuzz.outcome == 'success' || steps.fuzz.outcome == 'failure')
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/url-fuzz-corpus
+          key: url-util-fuzz-corpus-v1-x64-${{ github.run_id }}-${{ github.run_attempt }}
+
+  url-fuzz-arm64:
+    permissions:
+      contents: read
+    name: URL fuzz (arm64, libFuzzer)
+    needs: event-guard
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 100
+    env:
+      URL_FUZZ_SECONDS: ${{ inputs.url_fuzz_seconds || '600' }}
+      URL_FUZZ_WORKERS: "4"
+      URL_FUZZ_ARCH: arm64
+    steps:
+      # A non-numeric budget is "no limit" to libFuzzer, and one past the job
+      # timeout loses the corpus save; bound it before anything else runs.
+      - name: Validate the fuzz budget
+        run: |
+          case "${URL_FUZZ_SECONDS}" in
+            ''|*[!0-9]*) echo "::error::url_fuzz_seconds must be a whole number of seconds (1..4200)"; exit 1 ;;
+          esac
+          if [ "${URL_FUZZ_SECONDS}" -lt 1 ] || [ "${URL_FUZZ_SECONDS}" -gt 4200 ]; then
+            echo "::error::url_fuzz_seconds must be between 1 and 4200 (got ${URL_FUZZ_SECONDS})"
+            exit 1
+          fi
+
+      - name: Unlock a previous run's vendored toolchain files
+        # bazel vendor leaves read-only toolchain directories under vendor/;
+        # checkout's cleanup cannot remove them on a persistent runner.
+        run: |
+          [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Nothing in this job talks to the remote; keep the token out of .git/config.
+          persist-credentials: false
+
+      - name: Ensure clang++-20 and libFuzzer
+        run: |
+          set -euo pipefail
+          if ! command -v clang++-20 >/dev/null 2>&1; then
+            echo "::notice::clang++-20 not found: installing it from the LLVM apt repository"
+            bash tools/ci/fetch_retry.sh https://apt.llvm.org/llvm.sh "${RUNNER_TEMP}/llvm.sh"
+            sudo bash "${RUNNER_TEMP}/llvm.sh" 20
+          fi
+          clang++-20 --version | head -1
+          if ! ls "$(clang++-20 --print-runtime-dir)"/libclang_rt.fuzzer*.a >/dev/null 2>&1; then
+            echo "::notice::libFuzzer runtime not found: installing libclang-rt-20-dev"
+            sudo apt-get install -y -qq libclang-rt-20-dev
+          fi
+
+      - name: Build replay and libFuzzer binaries (pinned ada)
+        run: CXX=clang++-20 bash tools/ci/build-url-fuzz-direct.sh "${RUNNER_TEMP}/url-fuzz-bin"
+
+      - name: Restore persisted corpus
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/url-fuzz-corpus
+          key: url-util-fuzz-corpus-v1-arm64-${{ github.run_id }}
+          restore-keys: url-util-fuzz-corpus-v1-arm64-
+
+      # The embedded seeds through every oracle: a failure here is a
+      # regression on this commit, not a fuzz find.
+      - name: Replay the embedded seeds (regression floor)
+        run: |
+          set -euo pipefail
+          export ASAN_OPTIONS="handle_abort=1:allow_addr2line=true:detect_odr_violation=1"
+          export UBSAN_OPTIONS="halt_on_error=true:print_stacktrace=1"
+          mkdir -p "${RUNNER_TEMP}/url-fuzz-corpus" "${RUNNER_TEMP}/url-fuzz-seed" "${RUNNER_TEMP}/url-fuzz-crashes"
+          "${RUNNER_TEMP}/url-fuzz-bin/replay" --dump_corpus="${RUNNER_TEMP}/url-fuzz-seed"
+          "${RUNNER_TEMP}/url-fuzz-bin/replay" "${RUNNER_TEMP}/url-fuzz-seed"/seed-*
+          # -n: never overwrite what the persisted corpus already grew.
+          cp -n "${RUNNER_TEMP}/url-fuzz-seed"/seed-* "${RUNNER_TEMP}/url-fuzz-corpus"/
+
+      # Coverage-guided, URL_FUZZ_WORKERS processes for URL_FUZZ_SECONDS: the
+      # step summary states the CPU time. Inputs up to 64 KiB, so a long
+      # base or reference is tried, and a 30 s limit per input, so one that
+      # takes quadratic time is a finding. The first crash, sanitizer report,
+      # timeout or out-of-memory unit ends the campaign and fails the job;
+      # the unit is uploaded below.
+      - name: Run libFuzzer
+        id: fuzz
+        run: |
+          set +e
+          export ASAN_OPTIONS="handle_abort=1:allow_addr2line=true:detect_odr_violation=1"
+          export UBSAN_OPTIONS="halt_on_error=true:print_stacktrace=1"
+          log="${RUNNER_TEMP}/url-fuzz.log"
+          "${RUNNER_TEMP}/url-fuzz-bin/fuzzer" "${RUNNER_TEMP}/url-fuzz-corpus" \
+            -fork="${URL_FUZZ_WORKERS}" \
+            -ignore_crashes=0 -ignore_timeouts=0 -ignore_ooms=0 \
+            -max_total_time="${URL_FUZZ_SECONDS}" \
+            -max_len=65536 \
+            -timeout=30 \
+            -rss_limit_mb=3072 \
+            -artifact_prefix="${RUNNER_TEMP}/url-fuzz-crashes/" \
+            -print_final_stats=1 > "${log}" 2>&1
+          rc=$?
+          tail -40 "${log}"
+          units="$(find "${RUNNER_TEMP}/url-fuzz-crashes" -type f | wc -l | tr -d ' ')"
+          {
+            echo "### URL fuzz (${URL_FUZZ_ARCH})"
+            echo
+            echo "- commit: \`${GITHUB_SHA}\`"
+            echo "- budget: ${URL_FUZZ_WORKERS} workers x ${URL_FUZZ_SECONDS} s = $(( URL_FUZZ_WORKERS * URL_FUZZ_SECONDS )) CPU-seconds"
+            echo "- last status line: \`$(grep -E '^#[0-9]+' "${log}" | tail -1)\`"
+            echo "- exit code: ${rc}; crash, timeout or OOM units: ${units}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${rc}" != 0 ] || [ "${units}" != 0 ]; then
+            echo "::error::the URL fuzzer found an input that breaks an oracle (or did not run): see the url-fuzz-evidence-${URL_FUZZ_ARCH} artifact. Replay: bazel run -c opt --config=asan //lib/base:url_util_fuzz -- <unit>"
+            exit 1
+          fi
+
+      - name: Upload evidence (units + log)
+        if: failure() && steps.fuzz.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: url-fuzz-evidence-arm64
+          path: |
+            ${{ runner.temp }}/url-fuzz-crashes/
+            ${{ runner.temp }}/url-fuzz.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # Saved even after a find: new coverage units are progress regardless.
+      - name: Persist corpus
+        if: always() && (steps.fuzz.outcome == 'success' || steps.fuzz.outcome == 'failure')
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/url-fuzz-corpus
+          key: url-util-fuzz-corpus-v1-arm64-${{ github.run_id }}-${{ github.run_attempt }}
 
   # ---------------------------------------------------------------------
   # Dependency scan, nightly image leg. The product images are built in this

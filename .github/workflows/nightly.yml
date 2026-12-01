@@ -26,6 +26,10 @@ on:
         description: Also run the manual CSS oracle shadow lane
         type: boolean
         default: false
+      url_fuzz_seconds:
+        description: URL fuzz time per architecture in seconds, 4 workers (3600 = 4 CPU-hours)
+        required: false
+        default: "600"
       full_tier:
         description: Also run the full tier (default branch only)
         type: boolean
@@ -121,6 +125,7 @@ jobs:
     with:
       fuzz_seconds: ${{ inputs.fuzz_seconds || '600' }}
       css_fuzz_shadow: ${{ inputs.css_fuzz_shadow || false }}
+      url_fuzz_seconds: ${{ inputs.url_fuzz_seconds || '600' }}
 
   # The full tier, named `full` like the push tier's call in ci.yml, so its
   # checks read `full / <job name>` in both. It runs on every scheduled night
