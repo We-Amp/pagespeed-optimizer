@@ -209,18 +209,18 @@ send both commands on the same connection.
 **Request:** `AUTH <your-token>\n` followed by `PURGE example.com /images/photo.jpg\n`
 
 **Response:** `OK\n` to the `AUTH`, then `OK N entries deleted\n` to the
-`PURGE`; when nothing matched, `OK 0 entries deleted (URL not found — may have
-been evicted or never cached)\n`. A `PURGE` without a preceding `AUTH` answers
+`PURGE`, where N is the number of cache keys removed. When nothing matched, the
+answer is `OK 0 entries deleted (URL not found — may have been evicted or never
+cached)\n`. A `PURGE` without a preceding `AUTH` answers
 `ERR authentication required\n`, or `ERR no purge token configured\n` when the
 worker has no purge token.
 
-The PURGE command iterates all possible capability mask combinations (image
-formats, viewports, pixel densities, Save-Data states, transfer encodings) and
-deletes every cache entry for the URL. It also deletes sentinel entries used
-for Early Hints (`0x1C`) and warmup (`0x2C`).
-
-The maximum number of entries deleted per URL is 192 (4 formats x 3 viewports
-x 2 densities x 2 Save-Data x 4 encodings) plus 2 sentinel entries = 194.
+A URL's variants (every image format, viewport, pixel density, Save-Data state
+and transfer encoding) and its sentinel entries for Early Hints (`0x1C`) and
+warmup (`0x2C`) are stored together under one cache key. PURGE removes that
+key, so all of them go at once. It does this for the `http` and `https` forms
+of the URL and for every site the worker knows. N is the number of keys
+removed: one for each place the URL was stored.
 
 The HTTP API offers the same operation as
 [`POST /v1/cache/purge`](/docs/http-api/#post-v1cachepurge); there the

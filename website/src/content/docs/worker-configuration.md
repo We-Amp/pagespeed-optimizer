@@ -2444,13 +2444,14 @@ printf 'AUTH %s\nPURGE example.com /images/photo.jpg\n' "$PAGESPEED_PURGE_TOKEN"
 ```
 
 **Response:** `OK\n` to the `AUTH`, then `OK N entries deleted\n` where N is
-the number of cache entries removed (`OK 0 entries deleted (URL not found — may
+the number of cache keys removed (`OK 0 entries deleted (URL not found — may
 have been evicted or never cached)\n` when nothing matched). A `PURGE` without `AUTH` answers
 `ERR authentication required\n` (`ERR no purge token configured\n` when the
 worker has no token), and a wrong token answers `ERR invalid token\n`. The
-PURGE command iterates all possible capability mask combinations
-for the URL and deletes every matching entry, including sentinel entries used
-for Early Hints and warmup.
+URL's variants and its sentinel entries for Early Hints and warmup are stored
+under one cache key, and PURGE removes that key for the `http` and `https`
+forms of the URL and for every site the worker knows. N is the number of keys
+removed.
 
 After a PURGE, the next request for that URL will be a cache miss. Nginx will
 proxy to the origin, re-cache the response, and send a new notification to the
@@ -2663,10 +2664,9 @@ more space because each image may have multiple variants (WebP, AVIF, different
 viewport sizes, Save-Data quality levels, and pixel density variants).
 
 With all proactive variant generation enabled, a single image can produce up to
-37 distinct optimized variants (36 raster plus 1 SVG for eligible images). The
-HTTP API's PURGE command iterates a larger capability-mask space (up to 192
-combinations, since several masks — including the transfer-encoding axis — map
-to the same stored entry); the 37 figure counts the distinct cached outputs.
+37 distinct optimized variants (36 raster plus 1 SVG for eligible images). All
+of them are stored under the URL's one cache key, so a PURGE removes them
+together.
 Size the cache generously for image-heavy sites.
 
 Monitor cache effectiveness by checking the ratio of `HIT` to `MISS` responses
