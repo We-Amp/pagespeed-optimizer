@@ -392,6 +392,8 @@ One edge remains: a queued full-tier dispatch that the guard counted and a non-f
 
 The manual CSS oracle shadow lane (`css-fuzz-shadow`) runs only on a dispatch with `css_fuzz_shadow` set (default false), so the nightly dispatch does not add it.
 
+Fuzz evidence is encrypted. A fuzz lane's crash units are reproducers and this repository is public, so the CSS fuzz lane uploads them (`css-fuzz-evidence`) only encrypted with age to the maintainers' key in `tools/ci/fuzz-evidence-recipient.txt`. If the encryption fails, nothing is uploaded and the findings issue still reports the units. The grown corpus, which holds no crash unit, is uploaded as `css-fuzz-corpus`, and the shadow lane compares on it.
+
 ### The nightly-red issue
 
 `nightly.yml` ends with the hosted job `nightly-red` (`Nightly full-tier

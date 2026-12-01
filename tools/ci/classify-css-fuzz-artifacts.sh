@@ -542,7 +542,7 @@ classify_dir() {  # $1=replay bin $2=artifact dir $3=findings md out
   echo "css-fuzz triage: ${triage} needs-triage, ${known_rejoin} known-rejoin-class, ${known_token} known-token-overcatch, ${stale} stale/clean"
   if [[ "$triage" -gt 0 ]]; then
     {
-      echo "_$((known_rejoin + known_token)) further artifact(s) matched the audit-documented known-find classes (garbage rejoin: ${known_rejoin}; token-oracle invalid-input over-catches: ${known_token}) and are NOT re-filed here; ${stale} artifact(s) replayed clean (stale). See the run summary for the full count and the \`css-fuzz-evidence\` artifact for every crash unit._"
+      echo "_$((known_rejoin + known_token)) further artifact(s) matched the audit-documented known-find classes (garbage rejoin: ${known_rejoin}; token-oracle invalid-input over-catches: ${known_token}) and are NOT re-filed here; ${stale} artifact(s) replayed clean (stale). See the run summary for the full count and the \`css-fuzz-evidence\` artifact (encrypted to the maintainers' key) for every crash unit._"
       echo
     } >> "$OUT"
   fi

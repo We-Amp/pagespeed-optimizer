@@ -2412,6 +2412,15 @@ jobs:
           bash tools/ci/fetch_retry.sh https://apt.llvm.org/llvm.sh "${RUNNER_TEMP}/llvm.sh"
           sudo bash "${RUNNER_TEMP}/llvm.sh" 20
 
+      # age encrypts the crash units before upload (see "Encrypt the crash
+      # units"). A missing age does not stop the fuzzing: the units are then
+      # not uploaded at all.
+      - name: Ensure age
+        continue-on-error: true
+        run: |
+          command -v age >/dev/null 2>&1 || sudo apt-get install -y -qq age
+          age --version
+
       - name: Resolve scratch dirs
         run: |
           {
@@ -2560,15 +2569,52 @@ jobs:
             cat "$FINDINGS" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Upload evidence (crash reproducers + corpus)
+      # The crash units are reproducers and this repository is public: they
+      # are encrypted to the maintainers' key
+      # (tools/ci/fuzz-evidence-recipient.txt) and only the encrypted file is
+      # uploaded, as css-fuzz-evidence. Fail closed: if the encryption fails,
+      # nothing is uploaded (the findings issue still reports the units).
+      - name: Encrypt the crash units
+        id: encrypt
         if: always() && env.LANE_RAN == '1'
+        run: |
+          set -euo pipefail
+          ev="${RUNNER_TEMP}/css-fuzz-evidence"
+          rm -rf "${ev}"
+          if [ -z "$(find "$CRASH_DIR" -type f 2>/dev/null | head -1)" ]; then
+            echo "no crash units: nothing to upload"
+            exit 0
+          fi
+          mkdir -p "${ev}/out"
+          tar -C "$(dirname "$CRASH_DIR")" -cf "${ev}/evidence.tar" "$(basename "$CRASH_DIR")"
+          if ! age -R tools/ci/fuzz-evidence-recipient.txt \
+              -o "${ev}/out/css-fuzz-evidence.tar.age" "${ev}/evidence.tar"; then
+            rm -rf "${ev}"
+            echo "::error::could not encrypt the crash units; nothing is uploaded"
+            exit 1
+          fi
+          rm -f "${ev}/evidence.tar"
+          echo "encrypted=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the encrypted crash units
+        if: always() && steps.encrypt.outputs.encrypted == 'true'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: css-fuzz-evidence
-          path: |
-            ${{ runner.temp }}/css-fuzz-crashes/
-            ${{ runner.temp }}/css-fuzz-corpus/
+          path: ${{ runner.temp }}/css-fuzz-evidence/out/css-fuzz-evidence.tar.age
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # The grown corpus holds only inputs that pass (fork mode keeps crash
+      # units out of it), and the shadow lane reads it.
+      - name: Upload the corpus
+        if: always() && env.LANE_RAN == '1'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: css-fuzz-corpus
+          path: ${{ runner.temp }}/css-fuzz-corpus/
           if-no-files-found: ignore
           retention-days: 7
 
@@ -2658,7 +2704,7 @@ jobs:
             "css-fuzz-finding" \
             "CSS minifier fuzz: finding needs triage" \
             "${F}/findings.md" \
-            "Reproduce with the run's \`css-fuzz-evidence\` artifact (replay: \`bazel run -c opt --config=asan //lib/css:css_minify_fuzz -- <crash-file>\`); fix the minifier bug or record a justified known-find class in tools/ci/classify-css-fuzz-artifacts.sh. Reported units are replayed on every scheduled run; this issue auto-closes once all of them replay clean and no new unit needs triage."
+            "Reproduce with the run's \`css-fuzz-evidence\` artifact, encrypted to the maintainers' age key (decrypt, then replay: \`bazel run -c opt --config=asan //lib/css:css_minify_fuzz -- <crash-file>\`); fix the minifier bug or record a justified known-find class in tools/ci/classify-css-fuzz-artifacts.sh. Reported units are replayed on every scheduled run; this issue auto-closes once all of them replay clean and no new unit needs triage."
 
       - name: Note a missing findings artifact
         if: steps.findings.outcome != 'success'
@@ -2722,12 +2768,13 @@ jobs:
           bash tools/ci/fetch_retry.sh https://apt.llvm.org/llvm.sh "${RUNNER_TEMP}/llvm.sh"
           sudo bash "${RUNNER_TEMP}/llvm.sh" 20
 
-      # The evidence base: the previous nightly's crash units and grown
-      # corpus. Fetch the most recent COMPLETED nightly on main, excluding
-      # this run, regardless of conclusion (a shadow-red night still produced
+      # The evidence base: the previous nightly's grown corpus (its crash
+      # units are uploaded only encrypted, so this lane does not see them).
+      # Fetch the most recent COMPLETED nightly on main, excluding this run,
+      # regardless of conclusion (a shadow-red night still produced
       # evidence). Fail loudly, never a silent seeds-only comparison, when
       # there is no prior run, the download fails, or the artifact is empty.
-      - name: Fetch the previous nightly's fuzz evidence
+      - name: Fetch the previous nightly's fuzz corpus
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.run_id }}
@@ -2742,10 +2789,10 @@ jobs:
             echo "::error::no prior completed nightly run found on main: no evidence to shadow-compare"
             exit 1
           fi
-          gh run download "$run_id" --name css-fuzz-evidence --dir "$EVID"
+          gh run download "$run_id" --name css-fuzz-corpus --dir "$EVID"
           n="$(find "$EVID" -type f | wc -l | tr -d ' ')"
           if [ "$n" -eq 0 ]; then
-            echo "::error::css-fuzz-evidence from run $run_id is empty (expired after a gap?): refusing a seeds-only shadow"
+            echo "::error::css-fuzz-corpus from run $run_id is empty (expired after a gap?): refusing a seeds-only shadow"
             exit 1
           fi
           echo "evidence units: $n (nightly run $run_id)"
