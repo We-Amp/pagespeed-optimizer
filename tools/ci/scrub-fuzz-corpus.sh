@@ -96,7 +96,11 @@ scrub() {
         kept=$((kept + 1))
       else
         name="$(basename "$f")"
-        mv -f "$f" "${crashes}/corpus-fail-${name}"
+        mv -f "$f" "${crashes}/corpus-fail-${name}" || {
+          rm -f "$f"
+          echo "scrub: could not move ${name}" | tee -a "$log"
+          return 1
+        }
         echo "corpus-fail ${name}" >> "$log"
         by_replay=$((by_replay + 1))
       fi
@@ -164,6 +168,18 @@ MOCK
   check "a red seed replay marks the corpus unsafe" "1" "$rc"
   check "and moves nothing more" "yes" "$(has aaaa)"
   rm -f "$tmp/seeds-red"
+  # A failing input that cannot be moved is still taken out of the corpus,
+  # and the corpus is marked unsafe. (A read-only directory does not stop
+  # root, so the case is skipped there.)
+  if [ "$(id -u)" != 0 ]; then
+    echo BAD > "$tmp/corpus/ffff"
+    chmod a-w "$tmp/crashes"
+    scrub "$tmp/corpus" "$tmp/crashes" "$tmp/replay" "$tmp/log" >/dev/null 2>&1
+    rc=$?
+    chmod u+w "$tmp/crashes"
+    check "a failed move marks the corpus unsafe" "1" "$rc"
+    check "and the input still leaves the corpus" "no" "$(has ffff)"
+  fi
   if [ "$fails" -eq 0 ]; then
     echo "scrub-fuzz-corpus self-test: all checks passed"
     return 0
