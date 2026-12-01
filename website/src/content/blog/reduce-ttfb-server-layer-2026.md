@@ -73,6 +73,12 @@ These are the changes that live entirely in nginx and cost nothing per request.
 
 **A sane upstream / FastCGI cache.** For dynamic responses that [stay fresh for even a few seconds](/blog/default-cache-ttl-heuristic-freshness/), `proxy_cache` or `fastcgi_cache` with `proxy_cache_use_stale updating;` lets nginx serve a cached response while it revalidates in the background. The slow origin render happens off the request path. A short `s-maxage` with `stale-while-revalidate` does the same thing for any CDN sitting in front. With mod_pagespeed, the optimizer worker's reverse proxy (the `pagespeed-nginx` image) also caches full HTML pages that the origin marks public.
 
+:::next-release{after="2.10.0"}
+mod_pagespeed's native Apache and nginx modules can also answer a request from a stored copy of the page, with `DaemonHtmlCache serve-cached-html`. It is available and opt-in. It needs `AgentOptimize on`, the optimizer worker set up as for the Markdown copies, and an optimizer library that publishes C API 1.15 or later; on nginx it also needs nginx 1.13.10 or later. With an older optimizer library the server only reports: nothing is stored or served from the HTML cache. Pages that WordPress, Drupal or Laravel route through `index.php` for pretty URLs are stored and served under the address the visitor asked for.
+
+A stored page is served only while it is fresh: only pages the origin marks cacheable, never past the origin's own lifetime, and never longer than `DaemonHtmlCacheMaxAge` (3600 seconds by default). Nothing stale is served, and a conditional request goes to the origin. By default it answers only known AI agents and AI crawlers: ordinary browsers and search engines get nothing from it unless you set `DaemonHtmlCacheServeScope all`. The rules for cookies, credentials and purging are in [Serve stored pages from the module](/docs/agent-optimize/#serve-stored-pages-from-the-module-apache-and-nginx).
+:::
+
 ## Serve optimized variants from cache, don't recompute them
 
 There is a quieter TTFB cost most people never measure: doing optimization work in the request path. If your stack re-encodes an image, minifies CSS, or inlines critical CSS on the fly per request, that work lands inside TTFB for every uncached response.
