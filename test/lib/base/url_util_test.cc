@@ -344,12 +344,20 @@ TEST(UrlUtilTest, OverlongHostIsRefusedBeforeParsing) {
   for (const std::string& reference :
        {"https://" + host + "/a.js", "//" + host + "/a.js",
         "https:" + host + "/a.js", " \\\\\t\\\\" + host + "/a.js",
-        "HTTP://" + host + "?q", "https://user@" + host + "/"}) {
+        "HTTP://" + host + "?q", "https://user@" + host + "/",
+        // Tab, LF and CR are dropped anywhere by the parser: in the scheme,
+        // between slashes, after the ':' and in the host itself.
+        "ht\ttp://" + host + "/", "http:/\t/" + host + "/",
+        "http:\t//" + host + "/", "/\t/" + host + "/", "\\\t\\" + host + "/",
+        "h\nttp:\r\\\\" + host + "/",
+        "//" + host.substr(0, 600) + "\t\n\r" + host.substr(600, 600) + "/"}) {
     const size_t before = UrlParsesForTest();
     EXPECT_EQ(std::nullopt, resolver.Resolve(reference))
         << reference.substr(0, 12);
     EXPECT_EQ(before, UrlParsesForTest()) << reference.substr(0, 12);
     EXPECT_EQ("<none>", Resolve(base, reference)) << reference.substr(0, 12);
+    EXPECT_EQ("<none>", Resolve("http://example.com/p.html", reference))
+        << reference.substr(0, 12);
     EXPECT_EQ("<none>", Resolve("/a/p.html", reference, "https"))
         << reference.substr(0, 12);
     EXPECT_EQ("", UrlHostname(reference)) << reference.substr(0, 12);
