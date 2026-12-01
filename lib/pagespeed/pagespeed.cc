@@ -26,6 +26,7 @@
 
 #include "lib/base/message_handler.h"
 #include "lib/base/string_writer.h"
+#include "lib/base/url_util.h"
 #include "lib/cache/cache.h"
 #include "lib/cache/cache_control_header.h"
 #include "lib/cache/freshness.h"
@@ -4078,14 +4079,33 @@ extern "C" ps_error_t ps_css_flatten_imports(
   if (out_unresolved != nullptr) *out_unresolved = 0;
 
   try {
-    // Adapt C callback to C++ CssLookupFn.
+    // Adapt C callback to C++ CssLookupFn. The lookup is asked for each
+    // import's absolute URL as browsers resolve it against css_url, without
+    // its fragment (a fetch never sends one); for an import on css_url's own
+    // origin (the same scheme, host and port, after canonicalization), when
+    // that finds nothing, also for its path and query, the form a front end
+    // keys it under on that host. A lookup keyed either way keeps working.
+    const std::string own_origin = pagespeed::UrlOrigin(css_url);
     pagespeed::css::CssLookupFn cpp_lookup =
-        [lookup,
-         user_data](std::string_view url) -> std::optional<std::string> {
+        [lookup, user_data,
+         &own_origin](std::string_view url) -> std::optional<std::string> {
       if (!lookup) return std::nullopt;
+      url = url.substr(0, url.find('#'));
       std::string url_str(url);
       size_t len = 0;
       const char* result = lookup(url_str.c_str(), &len, user_data);
+      // FlattenImports resolves against css_url, so an import on its origin
+      // is spelled with exactly that origin and then '/'; a URL with
+      // userinfo, another port or a longer host is not.
+      // Not for a path that starts with "//": as a path form it would read
+      // as a protocol-relative URL.
+      if (!result && !own_origin.empty() && url.starts_with(own_origin) &&
+          url.substr(own_origin.size()).starts_with('/') &&
+          !url.substr(own_origin.size()).starts_with("//")) {
+        url_str = std::string(url.substr(own_origin.size()));
+        len = 0;
+        result = lookup(url_str.c_str(), &len, user_data);
+      }
       if (!result) return std::nullopt;
       return std::string(result, len);
     };
@@ -4399,7 +4419,9 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
 
     // Step 1: Scan HTML.
     pagespeed::HtmlScanner scanner;
-    auto scan_result = scanner.Scan(url, std::string_view(html, html_len));
+    auto scan_result = scanner.Scan(
+        url, std::string_view(html, html_len), scheme,
+        hostname != nullptr ? std::string_view(hostname) : std::string_view());
 
     // Step 2: Gather external CSS from cache.
     std::string combined_css = scan_result.inline_css;

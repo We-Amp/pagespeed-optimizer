@@ -12,7 +12,6 @@
 #include <utility>
 
 #include "absl/container/flat_hash_set.h"
-#include "absl/strings/ascii.h"
 #include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "lib/base/url_util.h"
@@ -24,18 +23,6 @@ namespace pagespeed {
 
 namespace {
 
-// A URL is absolute only when "://" appears before the first "/", "?" or "#":
-// a "://" inside a query value ("a.js?next=https://x") must not promote a
-// relative src.  (Same intent as ExtractSchemeAndAuthority in
-// url_normalizer.cc, with the query/fragment guard added because srcs — unlike
-// cache keys — need not start with "/".)
-bool IsAbsoluteUrl(std::string_view url) {
-  size_t scheme_end = url.find("://");
-  if (scheme_end == std::string_view::npos) return false;
-  size_t delim = url.find_first_of("/?#");
-  return delim == std::string_view::npos || scheme_end < delim;
-}
-
 // Cache-normalized page URLs are path-only (scheme+authority stripped by
 // NormalizeCacheUrl); Chrome joins map keys on absolute request URLs, so all
 // resolution runs against this composed absolute form.
@@ -46,7 +33,7 @@ std::string AbsolutePageUrl(std::string_view page_key_url,
   // URL is the one the client asked for.
   const std::string client_url = StripRewrittenKeyParam(page_key_url);
   const std::string_view page_url = client_url;
-  if (IsAbsoluteUrl(page_url)) {
+  if (!UrlScheme(page_url).empty()) {
     return std::string(page_url);
   }
   std::string_view s = scheme.empty() ? std::string_view("https") : scheme;
@@ -54,69 +41,9 @@ std::string AbsolutePageUrl(std::string_view page_key_url,
   abs.reserve(s.size() + 3 + page_hostname.size() + page_url.size() + 1);
   abs.append(s).append("://").append(page_hostname);
   if (!page_url.starts_with('/')) abs.push_back('/');
-  abs.append(page_url);
+  // The decoded path, with a '\' or space in it kept as a byte of the path.
+  abs.append(EscapeDecodedPath(page_url));
   return abs;
-}
-
-// "https://host/a/b" -> "https://host" (no trailing slash).
-std::string_view UrlOrigin(std::string_view abs_url) {
-  size_t scheme_end = abs_url.find("://");
-  if (scheme_end == std::string_view::npos) return abs_url;
-  size_t path_start = abs_url.find('/', scheme_end + 3);
-  if (path_start == std::string_view::npos) return abs_url;
-  return abs_url.substr(0, path_start);
-}
-
-// Chrome lowercases the host when issuing a request, so a map key must carry
-// the lowercased host or a case-variant authored src can never match at
-// Fetch-interception time.
-void LowercaseUrlHost(std::string& abs_url) {
-  size_t scheme_end = abs_url.find("://");
-  if (scheme_end == std::string::npos) return;
-  size_t host_start = scheme_end + 3;
-  size_t host_end = abs_url.find_first_of("/?#", host_start);
-  if (host_end == std::string::npos) host_end = abs_url.size();
-  for (size_t i = host_start; i < host_end; ++i) {
-    abs_url[i] = absl::ascii_tolower(abs_url[i]);
-  }
-}
-
-// Resolve the cleaned `ref` against the absolute URL `abs_base` (RFC 3986
-// subset: absolute / protocol-relative / root-relative / path-relative).  The
-// protocol-relative branch inherits the base's scheme.
-std::string ResolveCleanUrl(std::string_view abs_base, std::string_view ref) {
-  if (IsAbsoluteUrl(ref)) return std::string(ref);
-  if (ref.starts_with("//")) {
-    std::string_view base_scheme = abs_base.substr(0, abs_base.find("://"));
-    return absl::StrCat(base_scheme, ":", ref);
-  }
-  if (ref.starts_with("/")) {
-    return absl::StrCat(UrlOrigin(abs_base), ref);
-  }
-  // Path-relative.  Resolve only the path portion — ResolvePath returns any
-  // "://"-carrying input as-is, so a query like "?u=https://x" must never
-  // reach it — and re-attach the query/fragment suffix afterwards.
-  size_t suffix_at = ref.find_first_of("?#");
-  std::string_view path =
-      suffix_at == std::string_view::npos ? ref : ref.substr(0, suffix_at);
-  std::string_view suffix =
-      suffix_at == std::string_view::npos ? "" : ref.substr(suffix_at);
-  if (path.empty()) {
-    // Query/fragment-only reference: same document, new suffix.
-    std::string_view doc = abs_base.substr(0, abs_base.find_first_of("?#"));
-    return absl::StrCat(doc, suffix);
-  }
-  return absl::StrCat(ResolvePath(UrlDirectory(abs_base), path), suffix);
-}
-
-// Resolve `ref_in` against the absolute URL `abs_base` as Chrome requests it:
-// the reference read as the URL parser reads it (CleanUrlReference), and in
-// a special URL the "." and ".." path segments removed.
-std::string ResolveUrl(std::string_view abs_base, std::string_view ref_in) {
-  const std::string cleaned = CleanUrlReference(ref_in, UrlScheme(abs_base));
-  std::string resolved = ResolveCleanUrl(abs_base, cleaned);
-  if (!UrlSchemeIsSpecial(UrlScheme(resolved))) return resolved;
-  return RemoveUrlDotSegments(resolved);
 }
 
 }  // namespace
@@ -129,7 +56,8 @@ absl::flat_hash_map<std::string, std::string> BuildAnalysisResourceMap(
   absl::flat_hash_map<std::string, std::string> map;
 
   HtmlScanner scanner;
-  HtmlScanResult scan = scanner.Scan(StripRewrittenKeyParam(page_url), html);
+  HtmlScanResult scan = scanner.Scan(StripRewrittenKeyParam(page_url), html,
+                                     scheme, page_hostname);
   if (!scan.success || scan.script_srcs.empty()) return map;
   if (stats != nullptr) stats->scripts_found = scan.script_srcs.size();
 
@@ -138,10 +66,20 @@ absl::flat_hash_map<std::string, std::string> BuildAnalysisResourceMap(
   // (itself resolved against the page URL first — the href may be relative),
   // else the page URL, which matches the injected <base>.  This mirrors how
   // Chrome resolves the DOM .src values the map keys must join on.
+  // A <base href> that is no URL, or a data: or javascript: URL, leaves the
+  // page URL the base, as in Chrome.
   std::string abs_base = abs_page;
-  if (scan.has_base_href && !scan.base_href.empty()) {
-    abs_base = ResolveUrl(abs_page, scan.base_href);
+  if (scan.has_base_href) {
+    std::optional<std::string> resolved = ResolveUrl(abs_page, scan.base_href);
+    if (resolved.has_value()) {
+      const std::string base_scheme = UrlScheme(*resolved);
+      if (base_scheme != "data" && base_scheme != "javascript") {
+        abs_base = std::move(*resolved);
+      }
+    }
   }
+  // The page's host as Chrome requests it (lowercased, no default port).
+  const std::string page_host = UrlHostname(abs_page);
   size_t total_bytes = 0;
   // Unique resolved URLs, hits and misses alike: duplicate srcs must not
   // double-count any stat (the uncached TTL-heal trigger and the
@@ -149,26 +87,26 @@ absl::flat_hash_map<std::string, std::string> BuildAnalysisResourceMap(
   absl::flat_hash_set<std::string> seen;
 
   for (const std::string& src : scan.script_srcs) {
-    if (src.empty() || src.starts_with("data:") ||
-        src.starts_with("javascript:")) {
-      continue;
-    }
+    if (src.empty()) continue;
 
     // Map key: the absolute URL Chrome will request (the DOM resolves src
-    // against the effective base), in request form — lowercased host,
-    // fragment stripped (Chrome strips fragments from requests).
-    std::string resolved = ResolveUrl(abs_base, src);
+    // against the effective base), in request form as the URL parser writes
+    // it (ResolveUrl: lowercased host, no default port, bytes a URL may not
+    // hold percent-encoded), fragment stripped (Chrome strips fragments from
+    // requests). A src that is no URL is never requested.
+    std::optional<std::string> parsed = ResolveUrl(abs_base, src);
+    if (!parsed.has_value()) continue;
+    std::string resolved = std::move(*parsed);
     size_t frag = resolved.find('#');
     if (frag != std::string::npos) resolved.erase(frag);
-    LowercaseUrlHost(resolved);
+
+    // Not fetched from any host (data:, javascript:, blob:).
+    const std::string host = UrlHostname(resolved);
+    if (host.empty()) continue;
 
     if (!seen.insert(resolved).second) continue;
 
-    // NOTE: an explicit default port (":443") makes UrlHostname() differ from
-    // the page hostname and classifies as cross-origin — a safe miss
-    // (blocked -> keep-sync), accepted.
-    std::string_view host = UrlHostname(resolved);
-    if (!host.empty() && !absl::EqualsIgnoreCase(host, page_hostname)) {
+    if (host != page_host) {
       if (stats != nullptr) ++stats->scripts_cross_origin;
       continue;
     }
@@ -232,7 +170,8 @@ std::string InjectBaseHrefIfAbsent(std::string_view html,
                                    std::string_view page_hostname,
                                    std::string_view scheme) {
   HtmlScanner scanner;
-  HtmlScanResult scan = scanner.Scan(StripRewrittenKeyParam(page_url), html);
+  HtmlScanResult scan = scanner.Scan(StripRewrittenKeyParam(page_url), html,
+                                     scheme, page_hostname);
   // Author <base href> wins; on scan failure injection is skipped (relative
   // srcs then stay unresolvable — the prior status quo, never a divergence).
   // So it is when the parse passed the rest through as text before any
@@ -243,7 +182,7 @@ std::string InjectBaseHrefIfAbsent(std::string_view html,
   // is the page URL itself, so the injected one, placed before it, keeps it
   // so in the analysis render.
   if (!scan.success || !scan.base_known_with_scripts() ||
-      (scan.has_base_href && !CleanUrlReference(scan.base_href, {}).empty())) {
+      (scan.has_base_href && !UrlReferenceIsEmpty(scan.base_href))) {
     return std::string(html);
   }
 

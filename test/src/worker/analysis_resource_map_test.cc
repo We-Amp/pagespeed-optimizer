@@ -84,6 +84,20 @@ TEST(BuildAnalysisResourceMap, BaseAndSrcsReadAsTheUrlParserDoes) {
   EXPECT_TRUE(map.contains("https://example.com/js/b.js"));
 }
 
+// A data: or javascript: <base href> is ignored, as in Chrome: srcs resolve
+// against the page URL.
+TEST(BuildAnalysisResourceMap, DataAndJavascriptBaseHrefsAreIgnored) {
+  for (const char* href : {"javascript:void(0)", "data:text/html,x"}) {
+    RecordingLookup lookup;
+    lookup.entries["/blog/js/app.js"] = "app";
+    auto map = BuildAnalysisResourceMap(
+        std::string("<html><head><base href=\"") + href +
+            "\"><script src=\"js/app.js\"></script></head></html>",
+        "/blog/post.html", "example.com", "https", lookup.fn(), NoNorm());
+    EXPECT_TRUE(map.contains("https://example.com/blog/js/app.js")) << href;
+  }
+}
+
 // A src whose front-end key is ambiguous ("/js/a%2Fb.js" decodes to the key
 // of another script, /js/a/b.js) is not looked up or mapped, and is not a
 // healable miss.

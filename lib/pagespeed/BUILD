@@ -28,6 +28,7 @@ cc_library(
     deps = [
         "//lib/base:message_handler",
         "//lib/base:string_writer",
+        "//lib/base:url_util",
         "//lib/html:compat",
         "//lib/cache:cache_control_header",
         "//lib/cache:freshness",

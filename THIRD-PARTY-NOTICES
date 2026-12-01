@@ -129,6 +129,11 @@ nanosvg 5cefd98
   Copyright (c) 2013-14 Mikko Mononen
   https://github.com/memononen/nanosvg/blob/5cefd9847949af6df13f65027fd43af5a7513633/LICENSE.txt
 
+ada 4.1.1
+  License: Apache-2.0 OR MIT
+  Copyright (c) 2023 Yagiz Nizipli and Daniel Lemire
+  https://github.com/ada-url/ada/blob/v4.1.1/LICENSE-MIT
+
 
 ===============================================================================
 RUST DEPENDENCIES (VTracer FFI + transitive)
