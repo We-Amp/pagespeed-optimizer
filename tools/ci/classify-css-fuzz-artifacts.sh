@@ -9,7 +9,7 @@
 # (job fuzz-css) posts only POTENTIALLY-NEW findings to the tracking issue
 # instead of re-filing the documented residuals every night.
 #
-#   classify-css-fuzz-artifacts.sh REPLAY_BIN ARTIFACT_DIR FINDINGS_MD
+#   classify-css-fuzz-artifacts.sh REPLAY_BIN ARTIFACT_DIR FINDINGS_MD DETAIL_MD
 #   classify-css-fuzz-artifacts.sh --self-test
 #
 # REPLAY_BIN is the harness's deterministic (non-libFuzzer) build; each
@@ -43,9 +43,10 @@
 #          bucket stays so a future over-catch shape is counted rather
 #          than re-filed nightly).
 #   * a sanitizer report (ASan/UBSan), or EITHER oracle on non-garbage input
-#       -> NEEDS TRIAGE: potential new finding; listed individually in
-#          FINDINGS_MD with the artifact name and a base64 of the first
-#          bytes. (A non-garbage token-oracle trip can still be the
+#       -> NEEDS TRIAGE: potential new finding; counted by kind in
+#          FINDINGS_MD (the public issue text: kind and count only) and
+#          listed by artifact name in DETAIL_MD, which leaves the runner only
+#          inside the encrypted evidence. (A non-garbage token-oracle trip can still be the
 #          disclosed string-reorder over-catch — the issue text says so;
 #          better one false triage than a missed #1158-class corruption.)
 #   * replays clean -> STALE (fixed between the fuzz run and triage, or a
@@ -75,7 +76,7 @@
 set -uo pipefail
 
 usage() {
-  echo "Usage: $0 REPLAY_BIN ARTIFACT_DIR FINDINGS_MD" >&2
+  echo "Usage: $0 REPLAY_BIN ARTIFACT_DIR FINDINGS_MD DETAIL_MD" >&2
   echo "       $0 --self-test" >&2
   exit 2
 }
@@ -470,8 +471,9 @@ known_token=0
 stale=0
 triage=0
 
-classify_dir() {  # $1=replay bin $2=artifact dir $3=findings md out
-  local REPLAY="$1" ART_DIR="$2" OUT="$3"
+classify_dir() {  # $1=replay bin $2=artifact dir $3=findings md out $4=detail md out
+  local REPLAY="$1" ART_DIR="$2" OUT="$3" DETAIL="$4"
+  local triage_idempotence=0 triage_token=0 triage_other=0
   # APPEND semantics (#1176 re-review): the caller owns truncation. The
   # workflow truncates $FINDINGS at step start, then writes its own
   # entries (replay-floor red, fuzzer campaign failure) BEFORE invoking
@@ -479,6 +481,7 @@ classify_dir() {  # $1=replay bin $2=artifact dir $3=findings md out
   # file is the auto-close signal: the gate died on exactly the nights it
   # was built for. Create-if-absent only guarantees the file exists.
   [[ -e "$OUT" ]] || : > "$OUT"
+  [[ -e "$DETAIL" ]] || : > "$DETAIL"
   local artifact name stderr_file rc oracle nonprint oracle_desc
   shopt -s nullglob
   for artifact in "${ART_DIR}"/crash-* "${ART_DIR}"/oom-* "${ART_DIR}"/timeout-*; do
@@ -509,6 +512,7 @@ classify_dir() {  # $1=replay bin $2=artifact dir $3=findings md out
           known_rejoin=$((known_rejoin + 1))
         else
           oracle_desc="strict idempotence oracle on NON-garbage input — possible valid-CSS non-idempotence (new)"
+          triage_idempotence=$((triage_idempotence + 1))
           triage=$((triage + 1))
         fi ;;
       token-stream)
@@ -518,10 +522,12 @@ classify_dir() {  # $1=replay bin $2=artifact dir $3=findings md out
           known_token=$((known_token + 1))
         else
           oracle_desc="token-stream oracle on NON-garbage input — possible valid-CSS served-bytes corruption (new; the disclosed collapse reorder/dedup over-catches are the only known false-positive shapes)"
+          triage_token=$((triage_token + 1))
           triage=$((triage + 1))
         fi ;;
       *)
         oracle_desc="${oracle} — memory-safety or unclassified failure (never a known-find class)"
+        triage_other=$((triage_other + 1))
         triage=$((triage + 1)) ;;
     esac
 
@@ -531,18 +537,20 @@ classify_dir() {  # $1=replay bin $2=artifact dir $3=findings md out
       {
         echo "### \`${name}\` — ${oracle_desc}"
         echo
-        echo '```'
-        base64 < "$artifact" | head -4
-        echo '```'
-        echo
-      } >> "$OUT"
+      } >> "$DETAIL"
     fi
   done
 
   echo "css-fuzz triage: ${triage} needs-triage, ${known_rejoin} known-rejoin-class, ${known_token} known-token-overcatch, ${stale} stale/clean"
   if [[ "$triage" -gt 0 ]]; then
     {
-      echo "_$((known_rejoin + known_token)) further artifact(s) matched the audit-documented known-find classes (garbage rejoin: ${known_rejoin}; token-oracle invalid-input over-catches: ${known_token}) and are NOT re-filed here; ${stale} artifact(s) replayed clean (stale). See the run summary for the full count and the \`css-fuzz-evidence\` artifact for every crash unit._"
+      echo "### ${triage} unit(s) need triage${GITHUB_SHA:+ on \`${GITHUB_SHA}\`}"
+      echo
+      [[ "$triage_other" -gt 0 ]] && echo "- ${triage_other}: sanitizer report or unclassified failure (never a known-find class)"
+      [[ "$triage_idempotence" -gt 0 ]] && echo "- ${triage_idempotence}: idempotence oracle on input that is not garbage"
+      [[ "$triage_token" -gt 0 ]] && echo "- ${triage_token}: token-stream oracle on input that is not garbage"
+      echo
+      echo "_$((known_rejoin + known_token)) further artifact(s) matched the audit-documented known-find classes (garbage rejoin: ${known_rejoin}; token-oracle invalid-input over-catches: ${known_token}) and are NOT re-filed here; ${stale} artifact(s) replayed clean (stale). See the run summary for the full count and the \`css-fuzz-evidence\` artifact (encrypted to the maintainers' key) for every crash unit and the per-unit list._"
       echo
     } >> "$OUT"
   fi
@@ -700,55 +708,60 @@ EOF
   check "no url( is NOT unterminated" "1" "$?"
 
   # End-to-end buckets through the mock replay.
-  summary="$(classify_dir "$tmp/replay-mock" "$tmp/artifacts" "$tmp/findings.md")"
+  summary="$(classify_dir "$tmp/replay-mock" "$tmp/artifacts" "$tmp/findings.md" "$tmp/detail.md")"
   echo "$summary"
   check "needs-triage count (terminated + utf8 + sanitizer + realcatch + wscorrupt + wsescape + strsemi + semireal + seminested + semifar + semimid + semistr + semiurl + semicontent + semiesc)" \
     "15" "$(printf '%s' "$summary" | sed -E 's/.*triage: ([0-9]+).*/\1/')"
   check "known_token count (unterminated url + escapeglue + custom semi-drop x8)" \
     "10" "$(printf '%s' "$summary" | sed -E 's/.*, ([0-9]+) known-token-overcatch.*/\1/')"
-  check "findings lists crash-terminated" "1" "$(grep -c 'crash-terminated' "$tmp/findings.md")"
-  check "findings lists crash-utf8" "1" "$(grep -c 'crash-utf8' "$tmp/findings.md")"
-  check "findings lists crash-sanitizer" "1" "$(grep -c 'crash-sanitizer' "$tmp/findings.md")"
-  check "findings OMITS crash-unterminated" "0" "$(grep -c 'crash-unterminated' "$tmp/findings.md")"
-  check "findings OMITS crash-garbage" "0" "$(grep -c 'crash-garbage' "$tmp/findings.md")"
-  check "findings OMITS crash-escapeglue" "0" "$(grep -c 'crash-escapeglue' "$tmp/findings.md")"
-  check "findings lists crash-realcatch" "1" "$(grep -c 'crash-realcatch' "$tmp/findings.md")"
-  check "findings lists crash-wscorrupt (semantic ws deletion stays triage)" \
-    "1" "$(grep -c 'crash-wscorrupt' "$tmp/findings.md")"
-  check "findings lists crash-wsescape (escaped-ws deletion stays triage)" \
-    "1" "$(grep -c 'crash-wsescape' "$tmp/findings.md")"
-  check "findings lists crash-strsemi (string-interior deletion stays triage)" \
-    "1" "$(grep -c 'crash-strsemi' "$tmp/findings.md")"
-  check "findings OMITS crash-custsemi (custom-region ';'-drop is known)" \
-    "0" "$(grep -c 'crash-custsemi' "$tmp/findings.md")"
-  check "findings lists crash-semireal (';'-drop without custom opener stays triage)" \
-    "1" "$(grep -c 'crash-semireal' "$tmp/findings.md")"
-  check "findings OMITS crash-custbrace1 ('{' in custom value does not cut scan-back)" \
-    "0" "$(grep -c 'crash-custbrace1' "$tmp/findings.md")"
-  check "findings OMITS crash-custbrace2" "0" "$(grep -c 'crash-custbrace2' "$tmp/findings.md")"
-  check "findings OMITS crash-custbrace3" "0" "$(grep -c 'crash-custbrace3' "$tmp/findings.md")"
-  check "findings OMITS crash-custbrace4 (leading plain trim + custom drop)" \
-    "0" "$(grep -c 'crash-custbrace4' "$tmp/findings.md")"
-  check "findings lists crash-seminested (nested-block drop, no custom)" \
-    "1" "$(grep -c 'crash-seminested' "$tmp/findings.md")"
-  check "findings lists crash-semifar (custom elsewhere, drop in nested block)" \
-    "1" "$(grep -c 'crash-semifar' "$tmp/findings.md")"
-  check "findings lists crash-semimid (';' deletion not before '}')" \
-    "1" "$(grep -c 'crash-semimid' "$tmp/findings.md")"
-  check "findings OMITS crash-semimin (';'-after-'{' + custom site buckets)" \
-    "0" "$(grep -c 'crash-semimin' "$tmp/findings.md")"
-  check "findings OMITS crash-semilead (plain trim + ws collapse + custom site)" \
-    "0" "$(grep -c 'crash-semilead' "$tmp/findings.md")"
-  check "findings OMITS crash-semicollapse (ws-run removal + custom site)" \
-    "0" "$(grep -c 'crash-semicollapse' "$tmp/findings.md")"
-  check "findings lists crash-semistr (string-interior edit riding a custom site)" \
-    "1" "$(grep -c 'crash-semistr' "$tmp/findings.md")"
-  check "findings lists crash-semiurl (url-interior edit riding a custom site)" \
-    "1" "$(grep -c 'crash-semiurl' "$tmp/findings.md")"
-  check "findings lists crash-semicontent (content change riding a custom site)" \
-    "1" "$(grep -c 'crash-semicontent' "$tmp/findings.md")"
-  check "findings lists crash-semiesc (';' after ESCAPED '{' stays triage)" \
-    "1" "$(grep -c 'crash-semiesc' "$tmp/findings.md")"
+  check "detail lists crash-terminated" "1" "$(grep -c 'crash-terminated' "$tmp/detail.md")"
+  check "detail lists crash-utf8" "1" "$(grep -c 'crash-utf8' "$tmp/detail.md")"
+  check "detail lists crash-sanitizer" "1" "$(grep -c 'crash-sanitizer' "$tmp/detail.md")"
+  check "detail OMITS crash-unterminated" "0" "$(grep -c 'crash-unterminated' "$tmp/detail.md")"
+  check "detail OMITS crash-garbage" "0" "$(grep -c 'crash-garbage' "$tmp/detail.md")"
+  check "detail OMITS crash-escapeglue" "0" "$(grep -c 'crash-escapeglue' "$tmp/detail.md")"
+  check "detail lists crash-realcatch" "1" "$(grep -c 'crash-realcatch' "$tmp/detail.md")"
+  check "detail lists crash-wscorrupt (semantic ws deletion stays triage)" \
+    "1" "$(grep -c 'crash-wscorrupt' "$tmp/detail.md")"
+  check "detail lists crash-wsescape (escaped-ws deletion stays triage)" \
+    "1" "$(grep -c 'crash-wsescape' "$tmp/detail.md")"
+  check "detail lists crash-strsemi (string-interior deletion stays triage)" \
+    "1" "$(grep -c 'crash-strsemi' "$tmp/detail.md")"
+  check "detail OMITS crash-custsemi (custom-region ';'-drop is known)" \
+    "0" "$(grep -c 'crash-custsemi' "$tmp/detail.md")"
+  check "detail lists crash-semireal (';'-drop without custom opener stays triage)" \
+    "1" "$(grep -c 'crash-semireal' "$tmp/detail.md")"
+  check "detail OMITS crash-custbrace1 ('{' in custom value does not cut scan-back)" \
+    "0" "$(grep -c 'crash-custbrace1' "$tmp/detail.md")"
+  check "detail OMITS crash-custbrace2" "0" "$(grep -c 'crash-custbrace2' "$tmp/detail.md")"
+  check "detail OMITS crash-custbrace3" "0" "$(grep -c 'crash-custbrace3' "$tmp/detail.md")"
+  check "detail OMITS crash-custbrace4 (leading plain trim + custom drop)" \
+    "0" "$(grep -c 'crash-custbrace4' "$tmp/detail.md")"
+  check "detail lists crash-seminested (nested-block drop, no custom)" \
+    "1" "$(grep -c 'crash-seminested' "$tmp/detail.md")"
+  check "detail lists crash-semifar (custom elsewhere, drop in nested block)" \
+    "1" "$(grep -c 'crash-semifar' "$tmp/detail.md")"
+  check "detail lists crash-semimid (';' deletion not before '}')" \
+    "1" "$(grep -c 'crash-semimid' "$tmp/detail.md")"
+  check "detail OMITS crash-semimin (';'-after-'{' + custom site buckets)" \
+    "0" "$(grep -c 'crash-semimin' "$tmp/detail.md")"
+  check "detail OMITS crash-semilead (plain trim + ws collapse + custom site)" \
+    "0" "$(grep -c 'crash-semilead' "$tmp/detail.md")"
+  check "detail OMITS crash-semicollapse (ws-run removal + custom site)" \
+    "0" "$(grep -c 'crash-semicollapse' "$tmp/detail.md")"
+  check "detail lists crash-semistr (string-interior edit riding a custom site)" \
+    "1" "$(grep -c 'crash-semistr' "$tmp/detail.md")"
+  check "detail lists crash-semiurl (url-interior edit riding a custom site)" \
+    "1" "$(grep -c 'crash-semiurl' "$tmp/detail.md")"
+  check "detail lists crash-semicontent (content change riding a custom site)" \
+    "1" "$(grep -c 'crash-semicontent' "$tmp/detail.md")"
+  check "detail lists crash-semiesc (';' after ESCAPED '{' stays triage)" \
+    "1" "$(grep -c 'crash-semiesc' "$tmp/detail.md")"
+
+  # The public findings text names no unit and holds no unit bytes: kind
+  # and count only.
+  check "findings text names no unit" "0" "$(grep -c 'crash-' "$tmp/findings.md")"
+  check "findings text has the triage count" "1" "$(grep -c '^### 15 unit(s) need triage' "$tmp/findings.md")"
 
   # Pre-existing findings content must SURVIVE classify_dir (#1176
   # re-review): the workflow seeds entries (replay-floor red, fuzzer
@@ -757,11 +770,11 @@ EOF
   # truncation wipes the seed and auto-closes a live issue on a night the
   # campaign never ran.
   printf '### pre-existing entry (must survive)\n' > "$tmp/seeded.md"
-  classify_dir "$tmp/replay-mock" "$tmp/artifacts" "$tmp/seeded.md" >/dev/null
+  classify_dir "$tmp/replay-mock" "$tmp/artifacts" "$tmp/seeded.md" "$tmp/seeded-detail.md" >/dev/null
   check "pre-existing findings entry survives classify_dir" \
     "1" "$(grep -c 'pre-existing entry' "$tmp/seeded.md")"
-  check "surviving file still gets triage entries appended" \
-    "1" "$(grep -c 'crash-terminated' "$tmp/seeded.md")"
+  check "surviving file still gets the triage count appended" \
+    "1" "$(grep -c 'unit(s) need triage' "$tmp/seeded.md")"
 
   if [[ "$fails" -eq 0 ]]; then
     echo "classify-css-fuzz-artifacts self-test: all checks passed"
@@ -776,12 +789,13 @@ if [[ "${1:-}" == "--self-test" ]]; then
   exit $?
 fi
 
-[[ $# -eq 3 ]] || usage
+[[ $# -eq 4 ]] || usage
 REPLAY="$1"
 ART_DIR="$2"
 OUT="$3"
+DETAIL="$4"
 [[ -x "$REPLAY" ]] || { echo "replay binary not executable: $REPLAY" >&2; usage; }
 [[ -d "$ART_DIR" ]] || { echo "artifact dir missing: $ART_DIR" >&2; usage; }
 
-classify_dir "$REPLAY" "$ART_DIR" "$OUT"
+classify_dir "$REPLAY" "$ART_DIR" "$OUT" "$DETAIL"
 exit 0
