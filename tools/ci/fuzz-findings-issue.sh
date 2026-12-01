@@ -20,6 +20,11 @@
 #                            nothing happens.
 # A maintainer may close the issue by hand at any time.
 #
+# The issue is the open one with LABEL and exactly TITLE. A failed lookup,
+# read or write emits a warning and exits non-zero, so the report step fails
+# rather than report a change that did not happen (post-findings-issue.sh
+# does the same for its writes).
+#
 # Needs gh and GH_TOKEN with issues: write. DRY_RUN=1 makes every write a
 # no-op that is echoed instead (post-findings-issue.sh does the same).
 
@@ -46,16 +51,19 @@ run() {
   fi
 
   local existing
-  existing="$(gh issue list --repo "$repo" --label "$label" --state open \
-    --json number --jq '.[0].number // empty' 2>/dev/null || true)"
+  if ! existing="$(FINDINGS_TITLE="$title" gh issue list --repo "$repo" --label "$label" --state open \
+    --limit 100 --json number,title --jq 'map(select(.title == env.FINDINGS_TITLE))[0].number // empty')"; then
+    echo "::warning::could not look up the open \`${label}\` issue; nothing was changed" >&2
+    return 1
+  fi
   if [ -z "$existing" ]; then
     echo "clean, and no open \`${label}\` issue: nothing to do" >&2
     return 0
   fi
   local old n
-  old="$(gh issue view "$existing" --repo "$repo" --json body --jq '.body' 2>/dev/null)" || {
-    echo "::warning::could not read issue #${existing}; leaving it open" >&2
-    return 0
+  old="$(gh issue view "$existing" --repo "$repo" --json body --jq '.body')" || {
+    echo "::warning::could not read issue #${existing}; nothing was changed" >&2
+    return 1
   }
   n="$(printf '%s' "$old" | sed -n 's/.*<!-- clean-nights: \([0-9][0-9]*\) -->.*/\1/p' | tail -1)"
   n=$(( ${n:-0} + 1 ))
@@ -79,7 +87,10 @@ run() {
   if [ "${DRY_RUN:-0}" = 1 ]; then
     echo "DRY: gh issue edit ${existing} (clean night ${n} of ${need})" >&2
   else
-    gh issue edit "$existing" --repo "$repo" --body "$new" >/dev/null || return 1
+    gh issue edit "$existing" --repo "$repo" --body "$new" >/dev/null || {
+      echo "::warning::could not update issue #${existing}" >&2
+      return 1
+    }
   fi
   echo "issue #${existing}: clean night ${n} of ${need}, left open" >&2
 }
@@ -89,47 +100,123 @@ self_test() {
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' RETURN
   mkdir -p "$tmp/bin"
-  # A fake gh: the issue body lives in $tmp/body, the open state in $tmp/open.
-  cat > "$tmp/bin/gh" <<'EOF'
+  # A fake gh. One issue: open while $FAKE/open exists, titled $FAKE/title,
+  # body in $FAKE/body. `issue list` answers only for that title
+  # (FINDINGS_TITLE, as both scripts pass it to the --jq filter). A file
+  # $FAKE/fail-<verb> makes that verb fail.
+  cat > "$tmp/bin/gh" <<'FAKEGH'
 #!/usr/bin/env bash
-case "$1 $2" in
-  "issue list") [ -f "$FAKE/open" ] && echo 7 ;;
+verb="$2"
+[ -f "$FAKE/fail-$verb" ] && exit 1
+case "$1 $verb" in
+  "label create") ;;
+  "issue list")
+    if [ -f "$FAKE/open" ] && [ "$(cat "$FAKE/title")" = "${FINDINGS_TITLE:-}" ]; then echo 7; fi ;;
   "issue view") cat "$FAKE/body" ;;
-  "issue edit") shift 2; while [ $# -gt 0 ]; do [ "$1" = --body ] && printf '%s' "$2" > "$FAKE/body"; shift; done ;;
+  "issue edit"|"issue create")
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --body) printf '%s' "$2" > "$FAKE/body" ;;
+        --title) printf '%s' "$2" > "$FAKE/title" ;;
+      esac
+      shift
+    done
+    touch "$FAKE/open"
+    echo "$verb" >> "$FAKE/log" ;;
+  "issue comment") ;;
+  "issue close") rm -f "$FAKE/open"; echo closed >> "$FAKE/log" ;;
 esac
-EOF
+exit 0
+FAKEGH
   chmod +x "$tmp/bin/gh"
-  # A fake post-findings-issue.sh: findings open/update, empty closes.
-  cat > "$tmp/post.sh" <<'EOF'
-#!/usr/bin/env bash
-if [ -s "$3" ]; then touch "$FAKE/open"; cp "$3" "$FAKE/body"; else rm -f "$FAKE/open"; echo closed >> "$FAKE/log"; fi
-EOF
   check() {
-    if [ "$2" = "$3" ]; then echo "ok: $1"; else echo "FAIL: $1: expected [$2], got [$3]" >&2; fails=$((fails + 1)); fi
+    if [ "$2" = "$3" ]; then
+      echo "ok: $1"
+    else
+      echo "FAIL: $1: expected [$2], got [$3]" >&2
+      fails=$((fails + 1))
+    fi
   }
-  local f="$tmp/findings.md" e="$tmp/empty.md"
+  isopen() { if [ -f "$tmp/open" ]; then echo yes; else echo no; fi; }
+  count() { grep -c "$1" "$tmp/log" 2>/dev/null || true; }
+  failed() { if [ "$1" -ne 0 ]; then echo 1; else echo 0; fi; }
+  local f="$tmp/findings.md" e="$tmp/empty.md" rc
   printf '### x64: 1 unit(s) need triage\n' > "$f"
   : > "$e"
-  export FAKE="$tmp" GITHUB_REPOSITORY=o/r POST_FINDINGS_ISSUE="$tmp/post.sh"
+  : > "$tmp/log"
+  # The real post-findings-issue.sh, against the fake gh.
+  export FAKE="$tmp" GITHUB_REPOSITORY=o/r
+  unset POST_FINDINGS_ISSUE DRY_RUN
   local p="$tmp/bin:$PATH"
-  PATH="$p" run L T "$e" H 3 2>/dev/null
-  check "clean with no issue does nothing" "no" "$([ -f "$tmp/open" ] && echo yes || echo no)"
-  PATH="$p" run L T "$f" H 3 2>/dev/null
-  check "a finding opens the issue" "yes" "$([ -f "$tmp/open" ] && echo yes || echo no)"
+  r() { PATH="$p" run L "$1" "$2" H 3 2>/dev/null >/dev/null; }
+
+  r T "$e"
+  check "clean with no issue does nothing" "no" "$(isopen)"
+  r T "$f"
+  check "a finding opens the issue" "yes" "$(isopen)"
   check "the count starts at 0" "1" "$(grep -c 'clean-nights: 0' "$tmp/body")"
-  PATH="$p" run L T "$e" H 3 2>/dev/null
-  PATH="$p" run L T "$e" H 3 2>/dev/null
-  check "two clean nights keep it open" "yes" "$([ -f "$tmp/open" ] && echo yes || echo no)"
+  r T "$e"
+  r T "$e"
+  check "two clean nights keep it open" "yes" "$(isopen)"
   check "the count is 2" "1" "$(grep -c 'clean-nights: 2' "$tmp/body")"
   check "one count line" "1" "$(grep -c '^_Clean nights since' "$tmp/body")"
-  PATH="$p" run L T "$f" H 3 2>/dev/null
+  r T "$f"
   check "a finding resets the count" "1" "$(grep -c 'clean-nights: 0' "$tmp/body")"
-  PATH="$p" run L T "$e" H 3 2>/dev/null
-  PATH="$p" run L T "$e" H 3 2>/dev/null
-  check "still open after two" "yes" "$([ -f "$tmp/open" ] && echo yes || echo no)"
-  PATH="$p" run L T "$e" H 3 2>/dev/null
-  check "the third clean night closes it" "no" "$([ -f "$tmp/open" ] && echo yes || echo no)"
-  check "closed once" "1" "$(grep -c closed "$tmp/log" 2>/dev/null || echo 0)"
+  check "the finding updates the open issue, no second one" "1" "$(count create)"
+  r T "$e"
+  r T "$e"
+  check "still open after two" "yes" "$(isopen)"
+  r T "$e"
+  check "the third clean night closes it" "no" "$(isopen)"
+  check "closed once" "1" "$(count closed)"
+
+  # Another lane's open issue under the same label is never touched.
+  r Other "$f"
+  : > "$tmp/log"
+  r T "$e"
+  r T "$e"
+  r T "$e"
+  check "clean nights leave another title's issue alone" "yes" "$(isopen)"
+  check "nothing was closed" "0" "$(count closed)"
+
+  # A failed lookup fails and changes nothing: no second issue is opened.
+  touch "$tmp/fail-list"
+  r Other "$e"
+  rc=$?
+  check "a failed lookup fails (clean night)" "1" "$(failed "$rc")"
+  r New "$f"
+  rc=$?
+  check "a failed lookup fails (findings)" "1" "$(failed "$rc")"
+  check "and opens no issue" "0" "$(count create)"
+  rm -f "$tmp/fail-list"
+
+  # A failed read or write fails the step.
+  touch "$tmp/fail-edit"
+  r Other "$f"
+  rc=$?
+  check "a failed update fails" "1" "$(failed "$rc")"
+  r Other "$e"
+  rc=$?
+  check "a failed count update fails" "1" "$(failed "$rc")"
+  rm -f "$tmp/fail-edit"
+  touch "$tmp/fail-view"
+  r Other "$e"
+  rc=$?
+  check "a failed read fails" "1" "$(failed "$rc")"
+  rm -f "$tmp/fail-view"
+  printf '<!-- clean-nights: 2 -->' > "$tmp/body"
+  touch "$tmp/fail-close"
+  r Other "$e"
+  rc=$?
+  check "a failed close fails" "1" "$(failed "$rc")"
+  check "and the issue stays open" "yes" "$(isopen)"
+  rm -f "$tmp/fail-close" "$tmp/open"
+  touch "$tmp/fail-create"
+  r Other "$f"
+  rc=$?
+  check "a failed create fails" "1" "$(failed "$rc")"
+  rm -f "$tmp/fail-create"
+
   if [ "$fails" -eq 0 ]; then
     echo "fuzz-findings-issue self-test: all checks passed"
     return 0
