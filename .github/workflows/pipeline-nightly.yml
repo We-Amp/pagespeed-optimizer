@@ -2825,19 +2825,17 @@ jobs:
           # Nothing in this job talks to the remote; keep the token out of .git/config.
           persist-credentials: false
 
-      - name: Ensure clang++-20 and libFuzzer
+      # The LLVM packages include libFuzzer; the build script's smoke run
+      # fails the job if the fuzzer binary does not work.
+      - name: Ensure clang++-20
         run: |
-          set -euo pipefail
-          if ! command -v clang++-20 >/dev/null 2>&1; then
-            echo "::notice::clang++-20 not found: installing it from the LLVM apt repository"
-            bash tools/ci/fetch_retry.sh https://apt.llvm.org/llvm.sh "${RUNNER_TEMP}/llvm.sh"
-            sudo bash "${RUNNER_TEMP}/llvm.sh" 20
+          if command -v clang++-20 >/dev/null 2>&1; then
+            clang++-20 --version | head -1
+            exit 0
           fi
-          clang++-20 --version | head -1
-          if ! ls "$(clang++-20 --print-runtime-dir)"/libclang_rt.fuzzer*.a >/dev/null 2>&1; then
-            echo "::notice::libFuzzer runtime not found: installing libclang-rt-20-dev"
-            sudo apt-get install -y -qq libclang-rt-20-dev
-          fi
+          echo "::notice::clang++-20 not found: installing it from the LLVM apt repository"
+          bash tools/ci/fetch_retry.sh https://apt.llvm.org/llvm.sh "${RUNNER_TEMP}/llvm.sh"
+          sudo bash "${RUNNER_TEMP}/llvm.sh" 20
 
       - name: Build replay and libFuzzer binaries (pinned ada)
         run: CXX=clang++-20 bash tools/ci/build-url-fuzz-direct.sh "${RUNNER_TEMP}/url-fuzz-bin"
@@ -2954,19 +2952,17 @@ jobs:
           # Nothing in this job talks to the remote; keep the token out of .git/config.
           persist-credentials: false
 
-      - name: Ensure clang++-20 and libFuzzer
+      # The LLVM packages include libFuzzer; the build script's smoke run
+      # fails the job if the fuzzer binary does not work.
+      - name: Ensure clang++-20
         run: |
-          set -euo pipefail
-          if ! command -v clang++-20 >/dev/null 2>&1; then
-            echo "::notice::clang++-20 not found: installing it from the LLVM apt repository"
-            bash tools/ci/fetch_retry.sh https://apt.llvm.org/llvm.sh "${RUNNER_TEMP}/llvm.sh"
-            sudo bash "${RUNNER_TEMP}/llvm.sh" 20
+          if command -v clang++-20 >/dev/null 2>&1; then
+            clang++-20 --version | head -1
+            exit 0
           fi
-          clang++-20 --version | head -1
-          if ! ls "$(clang++-20 --print-runtime-dir)"/libclang_rt.fuzzer*.a >/dev/null 2>&1; then
-            echo "::notice::libFuzzer runtime not found: installing libclang-rt-20-dev"
-            sudo apt-get install -y -qq libclang-rt-20-dev
-          fi
+          echo "::notice::clang++-20 not found: installing it from the LLVM apt repository"
+          bash tools/ci/fetch_retry.sh https://apt.llvm.org/llvm.sh "${RUNNER_TEMP}/llvm.sh"
+          sudo bash "${RUNNER_TEMP}/llvm.sh" 20
 
       - name: Build replay and libFuzzer binaries (pinned ada)
         run: CXX=clang++-20 bash tools/ci/build-url-fuzz-direct.sh "${RUNNER_TEMP}/url-fuzz-bin"
