@@ -81,3 +81,12 @@ gtest_test(
         "//lib/base:writer",
     ],
 )
+
+gtest_test(
+    name = "url_corpus_checksum_test",
+    data = [
+        "//test/data/url:url-corpus-v1.tsv",
+        "//test/data/url:url-corpus-v1.tsv.sha256",
+    ],
+    deps = ["@cyclone"],
+)
