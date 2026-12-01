@@ -2892,6 +2892,15 @@ jobs:
           bash tools/ci/fetch_retry.sh https://apt.llvm.org/llvm.sh "${RUNNER_TEMP}/llvm.sh"
           sudo bash "${RUNNER_TEMP}/llvm.sh" 20
 
+      # age encrypts the evidence before upload (see "Encrypt the evidence").
+      # A missing age does not stop the fuzzing: the evidence is then not
+      # uploaded at all.
+      - name: Ensure age
+        continue-on-error: true
+        run: |
+          command -v age >/dev/null 2>&1 || sudo apt-get install -y -qq age
+          age --version
+
       - name: Build replay and libFuzzer binaries (pinned ada)
         id: build
         run: CXX=clang++-20 bash tools/ci/build-url-fuzz-direct.sh "${RUNNER_TEMP}/url-fuzz-bin"
@@ -2905,6 +2914,8 @@ jobs:
 
       # The embedded seeds through every oracle: a failure here is a
       # regression on this commit, not a fuzz find.
+      # The replay's output goes to a file that is uploaded only encrypted:
+      # a sanitizer report names the input.
       - name: Replay the embedded seeds (regression floor)
         id: replay
         run: |
@@ -2913,7 +2924,12 @@ jobs:
           export UBSAN_OPTIONS="halt_on_error=true:print_stacktrace=1"
           mkdir -p "${RUNNER_TEMP}/url-fuzz-corpus" "${RUNNER_TEMP}/url-fuzz-seed" "${RUNNER_TEMP}/url-fuzz-crashes"
           "${RUNNER_TEMP}/url-fuzz-bin/replay" --dump_corpus="${RUNNER_TEMP}/url-fuzz-seed"
-          "${RUNNER_TEMP}/url-fuzz-bin/replay" "${RUNNER_TEMP}/url-fuzz-seed"/seed-*
+          if ! "${RUNNER_TEMP}/url-fuzz-bin/replay" "${RUNNER_TEMP}/url-fuzz-seed"/seed-* \
+              > "${RUNNER_TEMP}/url-fuzz-replay.log" 2>&1; then
+            echo "::error::the embedded seeds fail an oracle or a sanitizer; the output is in the encrypted evidence"
+            exit 1
+          fi
+          tail -1 "${RUNNER_TEMP}/url-fuzz-replay.log"
           # -n: never overwrite what the persisted corpus already grew.
           cp -n "${RUNNER_TEMP}/url-fuzz-seed"/seed-* "${RUNNER_TEMP}/url-fuzz-corpus"/
 
@@ -2940,7 +2956,9 @@ jobs:
             -artifact_prefix="${RUNNER_TEMP}/url-fuzz-crashes/" \
             -print_final_stats=1 > "${log}" 2>&1
           rc=$?
-          tail -40 "${log}"
+          # Only libFuzzer's status lines reach the job log; the rest
+          # (reports that name inputs) stays in the encrypted evidence.
+          grep -E '^#[0-9]+' "${log}" | tail -3
           units="$(find "${RUNNER_TEMP}/url-fuzz-crashes" -type f | wc -l | tr -d ' ')"
           {
             echo "rc=${rc}"
@@ -2958,20 +2976,42 @@ jobs:
             echo "- exit code: ${rc}; crash, timeout or OOM units: ${units}"
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "${rc}" != 0 ] || [ "${units}" != 0 ]; then
-            echo "::error::the URL fuzzer found an input that breaks an oracle (or did not run): see the url-fuzz-evidence-${URL_FUZZ_ARCH} artifact. Replay: bazel run -c opt --config=asan //lib/base:url_util_fuzz -- <unit>"
+            echo "::error::the URL fuzzer found an input that breaks an oracle (or did not run): see the encrypted url-fuzz-evidence-${URL_FUZZ_ARCH} artifact. Replay: bazel run -c opt --config=asan //lib/base:url_util_fuzz -- <unit>"
             exit 1
           fi
 
-      - name: Upload evidence (units + log)
-        if: failure() && steps.fuzz.outcome == 'failure'
+      # The evidence (units, fuzz and replay logs) is encrypted to the
+      # maintainers' key (tools/ci/fuzz-evidence-recipient.txt) and only the
+      # encrypted file is uploaded: this repository is public, and a unit
+      # is a reproducer. Fail closed: if the encryption fails, nothing is
+      # uploaded (the job is already red and the findings still report it).
+      - name: Encrypt the evidence
+        id: encrypt
+        if: failure() && (steps.fuzz.outcome == 'failure' || steps.replay.outcome == 'failure')
+        run: |
+          set -euo pipefail
+          ev="${RUNNER_TEMP}/url-fuzz-evidence"
+          rm -rf "${ev}"
+          mkdir -p "${ev}/out"
+          tar -C "${RUNNER_TEMP}" -cf "${ev}/evidence.tar" \
+            --ignore-failed-read url-fuzz-crashes url-fuzz.log url-fuzz-replay.log 2>/dev/null || true
+          [ -s "${ev}/evidence.tar" ] || { echo "::error::no evidence to encrypt"; exit 1; }
+          if ! age -R tools/ci/fuzz-evidence-recipient.txt \
+              -o "${ev}/out/url-fuzz-evidence-${URL_FUZZ_ARCH}.tar.age" "${ev}/evidence.tar"; then
+            rm -rf "${ev}"
+            echo "::error::could not encrypt the evidence; nothing is uploaded"
+            exit 1
+          fi
+          rm -f "${ev}/evidence.tar"
+
+      - name: Upload the encrypted evidence
+        if: failure() && steps.encrypt.outcome == 'success'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: url-fuzz-evidence-x64
-          path: |
-            ${{ runner.temp }}/url-fuzz-crashes/
-            ${{ runner.temp }}/url-fuzz.log
-          if-no-files-found: ignore
+          path: ${{ runner.temp }}/url-fuzz-evidence/out/url-fuzz-evidence-x64.tar.age
+          if-no-files-found: error
           retention-days: 7
 
       # Saved even after a find: new coverage units are progress regardless.
@@ -3008,7 +3048,7 @@ jobs:
             {
               echo "### ${URL_FUZZ_ARCH}: the seed replay is red"
               echo
-              echo "The embedded seeds trip an oracle or a sanitizer on \`${GITHUB_SHA}\`: a regression, not a fuzz find. See the run log."
+              echo "The embedded seeds trip an oracle or a sanitizer on \`${GITHUB_SHA}\`: a regression, not a fuzz find. The output is in the run's \`url-fuzz-evidence-${URL_FUZZ_ARCH}\` artifact (encrypted to the maintainers' key)."
               echo
             } >> "${f}"
           elif [ "${FUZZ_OUTCOME}" != success ]; then
@@ -3016,7 +3056,7 @@ jobs:
               {
                 echo "### ${URL_FUZZ_ARCH}: ${UNITS} unit(s) need triage"
                 echo
-                echo "On \`${GITHUB_SHA}\`: crash ${CRASH:-0}, leak ${LEAK:-0}, timeout ${TIMEOUT:-0}, out-of-memory ${OOM:-0}, slow ${SLOW:-0}. The units are in the run's \`url-fuzz-evidence-${URL_FUZZ_ARCH}\` artifact."
+                echo "On \`${GITHUB_SHA}\`: crash ${CRASH:-0}, leak ${LEAK:-0}, timeout ${TIMEOUT:-0}, out-of-memory ${OOM:-0}, slow ${SLOW:-0}. The units are in the run's \`url-fuzz-evidence-${URL_FUZZ_ARCH}\` artifact (encrypted to the maintainers' key)."
                 echo
               } >> "${f}"
             else
@@ -3084,6 +3124,15 @@ jobs:
           bash tools/ci/fetch_retry.sh https://apt.llvm.org/llvm.sh "${RUNNER_TEMP}/llvm.sh"
           sudo bash "${RUNNER_TEMP}/llvm.sh" 20
 
+      # age encrypts the evidence before upload (see "Encrypt the evidence").
+      # A missing age does not stop the fuzzing: the evidence is then not
+      # uploaded at all.
+      - name: Ensure age
+        continue-on-error: true
+        run: |
+          command -v age >/dev/null 2>&1 || sudo apt-get install -y -qq age
+          age --version
+
       - name: Build replay and libFuzzer binaries (pinned ada)
         id: build
         run: CXX=clang++-20 bash tools/ci/build-url-fuzz-direct.sh "${RUNNER_TEMP}/url-fuzz-bin"
@@ -3097,6 +3146,8 @@ jobs:
 
       # The embedded seeds through every oracle: a failure here is a
       # regression on this commit, not a fuzz find.
+      # The replay's output goes to a file that is uploaded only encrypted:
+      # a sanitizer report names the input.
       - name: Replay the embedded seeds (regression floor)
         id: replay
         run: |
@@ -3105,7 +3156,12 @@ jobs:
           export UBSAN_OPTIONS="halt_on_error=true:print_stacktrace=1"
           mkdir -p "${RUNNER_TEMP}/url-fuzz-corpus" "${RUNNER_TEMP}/url-fuzz-seed" "${RUNNER_TEMP}/url-fuzz-crashes"
           "${RUNNER_TEMP}/url-fuzz-bin/replay" --dump_corpus="${RUNNER_TEMP}/url-fuzz-seed"
-          "${RUNNER_TEMP}/url-fuzz-bin/replay" "${RUNNER_TEMP}/url-fuzz-seed"/seed-*
+          if ! "${RUNNER_TEMP}/url-fuzz-bin/replay" "${RUNNER_TEMP}/url-fuzz-seed"/seed-* \
+              > "${RUNNER_TEMP}/url-fuzz-replay.log" 2>&1; then
+            echo "::error::the embedded seeds fail an oracle or a sanitizer; the output is in the encrypted evidence"
+            exit 1
+          fi
+          tail -1 "${RUNNER_TEMP}/url-fuzz-replay.log"
           # -n: never overwrite what the persisted corpus already grew.
           cp -n "${RUNNER_TEMP}/url-fuzz-seed"/seed-* "${RUNNER_TEMP}/url-fuzz-corpus"/
 
@@ -3132,7 +3188,9 @@ jobs:
             -artifact_prefix="${RUNNER_TEMP}/url-fuzz-crashes/" \
             -print_final_stats=1 > "${log}" 2>&1
           rc=$?
-          tail -40 "${log}"
+          # Only libFuzzer's status lines reach the job log; the rest
+          # (reports that name inputs) stays in the encrypted evidence.
+          grep -E '^#[0-9]+' "${log}" | tail -3
           units="$(find "${RUNNER_TEMP}/url-fuzz-crashes" -type f | wc -l | tr -d ' ')"
           {
             echo "rc=${rc}"
@@ -3150,20 +3208,42 @@ jobs:
             echo "- exit code: ${rc}; crash, timeout or OOM units: ${units}"
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "${rc}" != 0 ] || [ "${units}" != 0 ]; then
-            echo "::error::the URL fuzzer found an input that breaks an oracle (or did not run): see the url-fuzz-evidence-${URL_FUZZ_ARCH} artifact. Replay: bazel run -c opt --config=asan //lib/base:url_util_fuzz -- <unit>"
+            echo "::error::the URL fuzzer found an input that breaks an oracle (or did not run): see the encrypted url-fuzz-evidence-${URL_FUZZ_ARCH} artifact. Replay: bazel run -c opt --config=asan //lib/base:url_util_fuzz -- <unit>"
             exit 1
           fi
 
-      - name: Upload evidence (units + log)
-        if: failure() && steps.fuzz.outcome == 'failure'
+      # The evidence (units, fuzz and replay logs) is encrypted to the
+      # maintainers' key (tools/ci/fuzz-evidence-recipient.txt) and only the
+      # encrypted file is uploaded: this repository is public, and a unit
+      # is a reproducer. Fail closed: if the encryption fails, nothing is
+      # uploaded (the job is already red and the findings still report it).
+      - name: Encrypt the evidence
+        id: encrypt
+        if: failure() && (steps.fuzz.outcome == 'failure' || steps.replay.outcome == 'failure')
+        run: |
+          set -euo pipefail
+          ev="${RUNNER_TEMP}/url-fuzz-evidence"
+          rm -rf "${ev}"
+          mkdir -p "${ev}/out"
+          tar -C "${RUNNER_TEMP}" -cf "${ev}/evidence.tar" \
+            --ignore-failed-read url-fuzz-crashes url-fuzz.log url-fuzz-replay.log 2>/dev/null || true
+          [ -s "${ev}/evidence.tar" ] || { echo "::error::no evidence to encrypt"; exit 1; }
+          if ! age -R tools/ci/fuzz-evidence-recipient.txt \
+              -o "${ev}/out/url-fuzz-evidence-${URL_FUZZ_ARCH}.tar.age" "${ev}/evidence.tar"; then
+            rm -rf "${ev}"
+            echo "::error::could not encrypt the evidence; nothing is uploaded"
+            exit 1
+          fi
+          rm -f "${ev}/evidence.tar"
+
+      - name: Upload the encrypted evidence
+        if: failure() && steps.encrypt.outcome == 'success'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: url-fuzz-evidence-arm64
-          path: |
-            ${{ runner.temp }}/url-fuzz-crashes/
-            ${{ runner.temp }}/url-fuzz.log
-          if-no-files-found: ignore
+          path: ${{ runner.temp }}/url-fuzz-evidence/out/url-fuzz-evidence-arm64.tar.age
+          if-no-files-found: error
           retention-days: 7
 
       # Saved even after a find: new coverage units are progress regardless.
@@ -3200,7 +3280,7 @@ jobs:
             {
               echo "### ${URL_FUZZ_ARCH}: the seed replay is red"
               echo
-              echo "The embedded seeds trip an oracle or a sanitizer on \`${GITHUB_SHA}\`: a regression, not a fuzz find. See the run log."
+              echo "The embedded seeds trip an oracle or a sanitizer on \`${GITHUB_SHA}\`: a regression, not a fuzz find. The output is in the run's \`url-fuzz-evidence-${URL_FUZZ_ARCH}\` artifact (encrypted to the maintainers' key)."
               echo
             } >> "${f}"
           elif [ "${FUZZ_OUTCOME}" != success ]; then
@@ -3208,7 +3288,7 @@ jobs:
               {
                 echo "### ${URL_FUZZ_ARCH}: ${UNITS} unit(s) need triage"
                 echo
-                echo "On \`${GITHUB_SHA}\`: crash ${CRASH:-0}, leak ${LEAK:-0}, timeout ${TIMEOUT:-0}, out-of-memory ${OOM:-0}, slow ${SLOW:-0}. The units are in the run's \`url-fuzz-evidence-${URL_FUZZ_ARCH}\` artifact."
+                echo "On \`${GITHUB_SHA}\`: crash ${CRASH:-0}, leak ${LEAK:-0}, timeout ${TIMEOUT:-0}, out-of-memory ${OOM:-0}, slow ${SLOW:-0}. The units are in the run's \`url-fuzz-evidence-${URL_FUZZ_ARCH}\` artifact (encrypted to the maintainers' key)."
                 echo
               } >> "${f}"
             else
@@ -3310,7 +3390,7 @@ jobs:
             "url-fuzz-finding" \
             "URL fuzz: finding needs triage" \
             "${all}" \
-            "Replay a unit from the run's \`url-fuzz-evidence-<arch>\` artifact with \`bazel run -c opt --config=asan //lib/base:url_util_fuzz -- <unit>\` and fix the cause. This issue closes on the next night on which both lanes are clean."
+            "Decrypt the run's \`url-fuzz-evidence-<arch>\` artifact with the maintainers' age key and replay a unit with \`bazel run -c opt --config=asan //lib/base:url_util_fuzz -- <unit>\` and fix the cause. This issue closes on the next night on which both lanes are clean."
 
   # ---------------------------------------------------------------------
   # Dependency scan, nightly image leg. The product images are built in this
