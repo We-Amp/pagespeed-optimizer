@@ -2497,8 +2497,10 @@ jobs:
             -print_final_stats=1 > "$FUZZ_LOG" 2>&1
           rc=$?
           # Only libFuzzer's status lines and counts reach the job log; the
-          # rest (reports that name inputs) stays in the encrypted evidence.
-          grep -E '^#[0-9]+' "$FUZZ_LOG" | tail -3
+          # rest (reports, and the child lines fork mode echoes, that can
+          # hold a unit) stays in the encrypted evidence
+          # (tools/ci/fuzz-status-lines.sh).
+          bash tools/ci/fuzz-status-lines.sh "$FUZZ_LOG" 3
           echo "libFuzzer rc=${rc}, units: $(find "$CRASH_DIR" -type f 2>/dev/null | wc -l | tr -d ' ')"
           echo "FUZZ_RC=${rc}" >> "$GITHUB_ENV"
 
