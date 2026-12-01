@@ -22,8 +22,9 @@
 #                 workbench-playwright, url-fuzz-arm64
 #   hosted        dep-scan-images (pulls and scans images from the x64 bundle,
 #                 no C++ compile), and the report jobs (dep-scan-report,
-#                 async-css-probe-report, css-fuzz-report), the only jobs
-#                 that write to GitHub; dep-scan-published (scans the
+#                 async-css-probe-report, css-fuzz-report,
+#                 url-fuzz-report), the only jobs that write to GitHub;
+#                 dep-scan-published (scans the
 #                 images published on ghcr.io, builds nothing) and its
 #                 report job dep-scan-published-report; url-corpus-check
 #                 (regenerates the shared URL corpus, report by a red job)
@@ -2892,6 +2893,7 @@ jobs:
           sudo bash "${RUNNER_TEMP}/llvm.sh" 20
 
       - name: Build replay and libFuzzer binaries (pinned ada)
+        id: build
         run: CXX=clang++-20 bash tools/ci/build-url-fuzz-direct.sh "${RUNNER_TEMP}/url-fuzz-bin"
 
       - name: Restore persisted corpus
@@ -2904,6 +2906,7 @@ jobs:
       # The embedded seeds through every oracle: a failure here is a
       # regression on this commit, not a fuzz find.
       - name: Replay the embedded seeds (regression floor)
+        id: replay
         run: |
           set -euo pipefail
           export ASAN_OPTIONS="handle_abort=1:allow_addr2line=true:detect_odr_violation=1"
@@ -2940,6 +2943,13 @@ jobs:
           tail -40 "${log}"
           units="$(find "${RUNNER_TEMP}/url-fuzz-crashes" -type f | wc -l | tr -d ' ')"
           {
+            echo "rc=${rc}"
+            echo "units=${units}"
+            for kind in crash leak timeout oom slow-unit; do
+              echo "${kind//-/_}=$(find "${RUNNER_TEMP}/url-fuzz-crashes" -type f -name "${kind}-*" | wc -l | tr -d ' ')"
+            done
+          } >> "$GITHUB_OUTPUT"
+          {
             echo "### URL fuzz (${URL_FUZZ_ARCH})"
             echo
             echo "- commit: \`${GITHUB_SHA}\`"
@@ -2971,6 +2981,62 @@ jobs:
         with:
           path: ${{ runner.temp }}/url-fuzz-corpus
           key: url-util-fuzz-corpus-v1-x64-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # The small input of the report job (url-fuzz-report): the findings
+      # text, and a marker that the lane got as far as a verdict, so a build
+      # failure never closes the issue. The text names the kind and number
+      # of units only; the units themselves stay in the evidence artifact.
+      - name: Write the findings
+        if: always() && steps.build.outcome == 'success'
+        env:
+          REPLAY_OUTCOME: ${{ steps.replay.outcome }}
+          FUZZ_OUTCOME: ${{ steps.fuzz.outcome }}
+          FUZZ_RC: ${{ steps.fuzz.outputs.rc }}
+          UNITS: ${{ steps.fuzz.outputs.units }}
+          CRASH: ${{ steps.fuzz.outputs.crash }}
+          LEAK: ${{ steps.fuzz.outputs.leak }}
+          TIMEOUT: ${{ steps.fuzz.outputs.timeout }}
+          OOM: ${{ steps.fuzz.outputs.oom }}
+          SLOW: ${{ steps.fuzz.outputs.slow_unit }}
+        run: |
+          set -uo pipefail
+          out="${RUNNER_TEMP}/url-fuzz-report"
+          mkdir -p "${out}"
+          f="${out}/findings.md"
+          : > "${f}"
+          if [ "${REPLAY_OUTCOME}" != success ]; then
+            {
+              echo "### ${URL_FUZZ_ARCH}: the seed replay is red"
+              echo
+              echo "The embedded seeds trip an oracle or a sanitizer on \`${GITHUB_SHA}\`: a regression, not a fuzz find. See the run log."
+              echo
+            } >> "${f}"
+          elif [ "${FUZZ_OUTCOME}" != success ]; then
+            if [ "${UNITS:-0}" != 0 ]; then
+              {
+                echo "### ${URL_FUZZ_ARCH}: ${UNITS} unit(s) need triage"
+                echo
+                echo "On \`${GITHUB_SHA}\`: crash ${CRASH:-0}, leak ${LEAK:-0}, timeout ${TIMEOUT:-0}, out-of-memory ${OOM:-0}, slow ${SLOW:-0}. The units are in the run's \`url-fuzz-evidence-${URL_FUZZ_ARCH}\` artifact."
+                echo
+              } >> "${f}"
+            else
+              {
+                echo "### ${URL_FUZZ_ARCH}: the fuzz campaign failed without a unit (rc=${FUZZ_RC:-none})"
+                echo
+                echo "A startup or campaign failure, not a fuzz find. See the run log."
+                echo
+              } >> "${f}"
+            fi
+          fi
+          touch "${out}/lane-ran"
+
+      - name: Upload the findings
+        if: always() && steps.build.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: nightly-url-fuzz-findings-x64
+          path: ${{ runner.temp }}/url-fuzz-report/
+          retention-days: 3
 
   url-fuzz-arm64:
     permissions:
@@ -3019,6 +3085,7 @@ jobs:
           sudo bash "${RUNNER_TEMP}/llvm.sh" 20
 
       - name: Build replay and libFuzzer binaries (pinned ada)
+        id: build
         run: CXX=clang++-20 bash tools/ci/build-url-fuzz-direct.sh "${RUNNER_TEMP}/url-fuzz-bin"
 
       - name: Restore persisted corpus
@@ -3031,6 +3098,7 @@ jobs:
       # The embedded seeds through every oracle: a failure here is a
       # regression on this commit, not a fuzz find.
       - name: Replay the embedded seeds (regression floor)
+        id: replay
         run: |
           set -euo pipefail
           export ASAN_OPTIONS="handle_abort=1:allow_addr2line=true:detect_odr_violation=1"
@@ -3067,6 +3135,13 @@ jobs:
           tail -40 "${log}"
           units="$(find "${RUNNER_TEMP}/url-fuzz-crashes" -type f | wc -l | tr -d ' ')"
           {
+            echo "rc=${rc}"
+            echo "units=${units}"
+            for kind in crash leak timeout oom slow-unit; do
+              echo "${kind//-/_}=$(find "${RUNNER_TEMP}/url-fuzz-crashes" -type f -name "${kind}-*" | wc -l | tr -d ' ')"
+            done
+          } >> "$GITHUB_OUTPUT"
+          {
             echo "### URL fuzz (${URL_FUZZ_ARCH})"
             echo
             echo "- commit: \`${GITHUB_SHA}\`"
@@ -3098,6 +3173,144 @@ jobs:
         with:
           path: ${{ runner.temp }}/url-fuzz-corpus
           key: url-util-fuzz-corpus-v1-arm64-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # The small input of the report job (url-fuzz-report): the findings
+      # text, and a marker that the lane got as far as a verdict, so a build
+      # failure never closes the issue. The text names the kind and number
+      # of units only; the units themselves stay in the evidence artifact.
+      - name: Write the findings
+        if: always() && steps.build.outcome == 'success'
+        env:
+          REPLAY_OUTCOME: ${{ steps.replay.outcome }}
+          FUZZ_OUTCOME: ${{ steps.fuzz.outcome }}
+          FUZZ_RC: ${{ steps.fuzz.outputs.rc }}
+          UNITS: ${{ steps.fuzz.outputs.units }}
+          CRASH: ${{ steps.fuzz.outputs.crash }}
+          LEAK: ${{ steps.fuzz.outputs.leak }}
+          TIMEOUT: ${{ steps.fuzz.outputs.timeout }}
+          OOM: ${{ steps.fuzz.outputs.oom }}
+          SLOW: ${{ steps.fuzz.outputs.slow_unit }}
+        run: |
+          set -uo pipefail
+          out="${RUNNER_TEMP}/url-fuzz-report"
+          mkdir -p "${out}"
+          f="${out}/findings.md"
+          : > "${f}"
+          if [ "${REPLAY_OUTCOME}" != success ]; then
+            {
+              echo "### ${URL_FUZZ_ARCH}: the seed replay is red"
+              echo
+              echo "The embedded seeds trip an oracle or a sanitizer on \`${GITHUB_SHA}\`: a regression, not a fuzz find. See the run log."
+              echo
+            } >> "${f}"
+          elif [ "${FUZZ_OUTCOME}" != success ]; then
+            if [ "${UNITS:-0}" != 0 ]; then
+              {
+                echo "### ${URL_FUZZ_ARCH}: ${UNITS} unit(s) need triage"
+                echo
+                echo "On \`${GITHUB_SHA}\`: crash ${CRASH:-0}, leak ${LEAK:-0}, timeout ${TIMEOUT:-0}, out-of-memory ${OOM:-0}, slow ${SLOW:-0}. The units are in the run's \`url-fuzz-evidence-${URL_FUZZ_ARCH}\` artifact."
+                echo
+              } >> "${f}"
+            else
+              {
+                echo "### ${URL_FUZZ_ARCH}: the fuzz campaign failed without a unit (rc=${FUZZ_RC:-none})"
+                echo
+                echo "A startup or campaign failure, not a fuzz find. See the run log."
+                echo
+              } >> "${f}"
+            fi
+          fi
+          touch "${out}/lane-ran"
+
+      - name: Upload the findings
+        if: always() && steps.build.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: nightly-url-fuzz-findings-arm64
+          path: ${{ runner.temp }}/url-fuzz-report/
+          retention-days: 3
+
+  # The URL fuzz findings issue (label url-fuzz-finding), from both lanes'
+  # findings artifacts, by the CSS lane's rules: hosted, the only URL fuzz
+  # job that writes to GitHub, tools from main, a dry run off the default
+  # branch. One issue for both architectures: it is opened or updated while
+  # either lane has findings, and closed only when both lanes reached a
+  # verdict and both are clean.
+  url-fuzz-report:
+    name: URL fuzz report
+    needs: [url-fuzz-x64, url-fuzz-arm64]
+    if: ${{ !cancelled() && (needs.url-fuzz-x64.result != 'skipped' || needs.url-fuzz-arm64.result != 'skipped') }}
+    # pinned to 24.04: ubuntu-latest is 26.04 since 2026-11-07; migrate via https://github.com/We-Amp/pagespeed-optimizer/issues/687
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Unlock a previous run's vendored toolchain files
+        # bazel vendor leaves read-only toolchain directories under vendor/;
+        # checkout's cleanup cannot remove them on a persistent runner.
+        run: |
+          [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The tools run below hold a write token: take them from main, never
+          # from a dispatched branch.
+          ref: main
+          # Nothing here talks to the remote; keep the token out of .git/config.
+          persist-credentials: false
+
+      - name: Download the x64 findings
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nightly-url-fuzz-findings-x64
+          path: ${{ runner.temp }}/findings/x64
+
+      - name: Download the arm64 findings
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nightly-url-fuzz-findings-arm64
+          path: ${{ runner.temp }}/findings/arm64
+
+      # Live only on the default branch: a dispatch off any other branch is a
+      # dry run that prints what it would do.
+      - name: File, update or close the findings issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && '0' || '1' }}
+          LABEL_DESC: "Automated URL fuzz findings (nightly lanes)"
+          CLEAN_NOTE: "Seed replay green and no fuzz unit on x64 and arm64"
+        run: |
+          set -uo pipefail
+          F="${RUNNER_TEMP}/findings"
+          all="${RUNNER_TEMP}/url-fuzz-findings.md"
+          : > "${all}"
+          ran=0
+          for arch in x64 arm64; do
+            if [ -f "${F}/${arch}/lane-ran" ]; then
+              ran=$((ran + 1))
+              cat "${F}/${arch}/findings.md" >> "${all}" 2>/dev/null || true
+            else
+              echo "::notice::the ${arch} URL fuzz lane did not reach a verdict"
+            fi
+          done
+          if [ "${ran}" = 0 ]; then
+            echo "::notice::no URL fuzz lane reached a verdict; leaving the findings issue alone"
+            exit 0
+          fi
+          has_findings=0
+          grep -q '[^[:space:]]' "${all}" && has_findings=1
+          if [ "${ran}" != 2 ] && [ "${has_findings}" = 0 ]; then
+            echo "::notice::one lane is clean and the other reached no verdict; leaving the findings issue alone"
+            exit 0
+          fi
+          bash tools/sbom/post-findings-issue.sh \
+            "url-fuzz-finding" \
+            "URL fuzz: finding needs triage" \
+            "${all}" \
+            "Replay a unit from the run's \`url-fuzz-evidence-<arch>\` artifact with \`bazel run -c opt --config=asan //lib/base:url_util_fuzz -- <unit>\` and fix the cause. This issue closes on the next night on which both lanes are clean."
 
   # ---------------------------------------------------------------------
   # Dependency scan, nightly image leg. The product images are built in this
