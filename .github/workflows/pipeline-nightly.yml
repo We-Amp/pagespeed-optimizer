@@ -2961,8 +2961,9 @@ jobs:
             -print_final_stats=1 > "${log}" 2>&1
           rc=$?
           # Only libFuzzer's status lines reach the job log; the rest
-          # (reports that name inputs) stays in the encrypted evidence.
-          grep -E '^#[0-9]+' "${log}" | tail -3
+          # (reports and the inner log that can hold a unit) stays in the
+          # encrypted evidence (tools/ci/fuzz-status-lines.sh).
+          bash tools/ci/fuzz-status-lines.sh "${log}" 3
           units="$(find "${RUNNER_TEMP}/url-fuzz-crashes" -type f | wc -l | tr -d ' ')"
           {
             echo "rc=${rc}"
@@ -2976,7 +2977,7 @@ jobs:
             echo
             echo "- commit: \`${GITHUB_SHA}\`"
             echo "- budget: ${URL_FUZZ_WORKERS} workers x ${URL_FUZZ_SECONDS} s = $(( URL_FUZZ_WORKERS * URL_FUZZ_SECONDS )) CPU-seconds"
-            echo "- last status line: \`$(grep -E '^#[0-9]+' "${log}" | tail -1)\`"
+            echo "- last status line: \`$(bash tools/ci/fuzz-status-lines.sh "${log}" 1)\`"
             echo "- exit code: ${rc}; crash, timeout or OOM units: ${units}"
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "${rc}" != 0 ] || [ "${units}" != 0 ]; then
@@ -3238,8 +3239,9 @@ jobs:
             -print_final_stats=1 > "${log}" 2>&1
           rc=$?
           # Only libFuzzer's status lines reach the job log; the rest
-          # (reports that name inputs) stays in the encrypted evidence.
-          grep -E '^#[0-9]+' "${log}" | tail -3
+          # (reports and the inner log that can hold a unit) stays in the
+          # encrypted evidence (tools/ci/fuzz-status-lines.sh).
+          bash tools/ci/fuzz-status-lines.sh "${log}" 3
           units="$(find "${RUNNER_TEMP}/url-fuzz-crashes" -type f | wc -l | tr -d ' ')"
           {
             echo "rc=${rc}"
@@ -3253,7 +3255,7 @@ jobs:
             echo
             echo "- commit: \`${GITHUB_SHA}\`"
             echo "- budget: ${URL_FUZZ_WORKERS} workers x ${URL_FUZZ_SECONDS} s = $(( URL_FUZZ_WORKERS * URL_FUZZ_SECONDS )) CPU-seconds"
-            echo "- last status line: \`$(grep -E '^#[0-9]+' "${log}" | tail -1)\`"
+            echo "- last status line: \`$(bash tools/ci/fuzz-status-lines.sh "${log}" 1)\`"
             echo "- exit code: ${rc}; crash, timeout or OOM units: ${units}"
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "${rc}" != 0 ] || [ "${units}" != 0 ]; then

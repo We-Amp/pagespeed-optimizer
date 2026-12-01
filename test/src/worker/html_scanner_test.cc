@@ -4550,7 +4550,11 @@ TEST(HtmlScannerTest, ResolutionWorkGrowsLinearlyWithTheInput) {
         const HtmlScanResult scan = scanner.Scan(page_url, html, scheme);
         EXPECT_TRUE(scan.success) << scan.error_message;
         EXPECT_GE(scan.stylesheets.size(), count);
-        return Work{html.size(), (UrlParsesForTest() - before) * length};
+        const size_t parses = UrlParsesForTest() - before;
+        // A floor: every one of the 5 * count references is parsed, so a
+        // scan that skipped resolution cannot pass the bounds below.
+        EXPECT_GE(parses, 5 * count);
+        return Work{html.size(), parses * length};
       };
       const size_t count = 200;
       const size_t length = 64;
