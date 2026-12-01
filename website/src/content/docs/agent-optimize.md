@@ -151,7 +151,9 @@ of the server. It is never compressed.
 The module's operator guide, `docs/html-cache-serve-variants.md` in the
 [mod_pagespeed repository](https://github.com/We-Amp/mod_pagespeed), lists what
 is stored and served on each server, how purging works, the limits and the
-counters. IIS does not serve Markdown copies yet.
+counters. The IIS module serves Markdown copies with `DaemonHtmlCache serve-variants`
+too; the guide's IIS section lists what differs there. Answering HTML requests
+from a stored page (below) is Apache and nginx only.
 :::
 
 :::next-release{after="2.10.0"}
