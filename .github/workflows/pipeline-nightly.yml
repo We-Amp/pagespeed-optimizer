@@ -2898,7 +2898,7 @@ jobs:
       - name: Ensure age
         continue-on-error: true
         run: |
-          command -v age >/dev/null 2>&1 || sudo apt-get install -y -qq age
+          command -v age >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq age; }
           age --version
 
       - name: Build replay and libFuzzer binaries (pinned ada)
@@ -2980,21 +2980,49 @@ jobs:
             exit 1
           fi
 
-      # The evidence (units, fuzz and replay logs) is encrypted to the
+      # The corpus is cached, and an input that passed on an earlier commit
+      # can fail on this one: every corpus file named like a unit, and every
+      # one the replay fails on, is removed first
+      # (tools/ci/scrub-fuzz-corpus.sh; its output goes to a log that leaves
+      # only encrypted). A removed input fails the job like a fuzz find. A
+      # corpus that cannot be checked (the seed replay is red) is not cached.
+      - name: Scrub the corpus
+        id: scrub
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          set +e
+          log="${RUNNER_TEMP}/url-fuzz-scrub.log"
+          bash tools/ci/scrub-fuzz-corpus.sh "${RUNNER_TEMP}/url-fuzz-corpus" \
+            "${RUNNER_TEMP}/url-fuzz-crashes" "${RUNNER_TEMP}/url-fuzz-bin/replay" "${log}"
+          rc=$?
+          removed="$(grep -c '^removed .*: the replay fails on it' "${log}" 2>/dev/null || true)"
+          echo "removed=${removed:-0}" >> "$GITHUB_OUTPUT"
+          if [ "${rc}" = 0 ]; then
+            echo "safe=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::the corpus could not be checked; it is not cached tonight"
+          fi
+          if [ "${removed:-0}" != 0 ]; then
+            echo "::error::${removed} corpus input(s) fail on this commit; see the encrypted url-fuzz-evidence-${URL_FUZZ_ARCH} artifact"
+            exit 1
+          fi
+
+      # The evidence (units, fuzz, replay and scrub logs) is encrypted to the
       # maintainers' key (tools/ci/fuzz-evidence-recipient.txt) and only the
       # encrypted file is uploaded: this repository is public, and a unit
       # is a reproducer. Fail closed: if the encryption fails, nothing is
       # uploaded (the job is already red and the findings still report it).
       - name: Encrypt the evidence
         id: encrypt
-        if: failure() && (steps.fuzz.outcome == 'failure' || steps.replay.outcome == 'failure')
+        if: failure() && (steps.fuzz.outcome == 'failure' || steps.replay.outcome == 'failure' || steps.scrub.outcome == 'failure')
         run: |
           set -euo pipefail
           ev="${RUNNER_TEMP}/url-fuzz-evidence"
           rm -rf "${ev}"
           mkdir -p "${ev}/out"
           tar -C "${RUNNER_TEMP}" -cf "${ev}/evidence.tar" \
-            --ignore-failed-read url-fuzz-crashes url-fuzz.log url-fuzz-replay.log 2>/dev/null || true
+            --ignore-failed-read url-fuzz-crashes url-fuzz.log url-fuzz-replay.log \
+            url-fuzz-scrub.log 2>/dev/null || true
           [ -s "${ev}/evidence.tar" ] || { echo "::error::no evidence to encrypt"; exit 1; }
           if ! age -R tools/ci/fuzz-evidence-recipient.txt \
               -o "${ev}/out/url-fuzz-evidence-${URL_FUZZ_ARCH}.tar.age" "${ev}/evidence.tar"; then
@@ -3015,8 +3043,9 @@ jobs:
           retention-days: 7
 
       # Saved even after a find: new coverage units are progress regardless.
+      # Only the scrubbed corpus is saved.
       - name: Persist corpus
-        if: always() && (steps.fuzz.outcome == 'success' || steps.fuzz.outcome == 'failure')
+        if: always() && steps.scrub.outputs.safe == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/url-fuzz-corpus
@@ -3038,6 +3067,7 @@ jobs:
           TIMEOUT: ${{ steps.fuzz.outputs.timeout }}
           OOM: ${{ steps.fuzz.outputs.oom }}
           SLOW: ${{ steps.fuzz.outputs.slow_unit }}
+          SCRUB_REMOVED: ${{ steps.scrub.outputs.removed }}
         run: |
           set -uo pipefail
           out="${RUNNER_TEMP}/url-fuzz-report"
@@ -3063,10 +3093,18 @@ jobs:
               {
                 echo "### ${URL_FUZZ_ARCH}: the fuzz campaign failed without a unit (rc=${FUZZ_RC:-none})"
                 echo
-                echo "A startup or campaign failure, not a fuzz find. See the run log."
+                echo "A startup or campaign failure, not a fuzz find. The log is in the run's \`url-fuzz-evidence-${URL_FUZZ_ARCH}\` artifact (encrypted to the maintainers' key)."
                 echo
               } >> "${f}"
             fi
+          fi
+          if [ "${SCRUB_REMOVED:-0}" != 0 ] && [ -n "${SCRUB_REMOVED}" ]; then
+            {
+              echo "### ${URL_FUZZ_ARCH}: ${SCRUB_REMOVED} corpus input(s) fail on \`${GITHUB_SHA}\`"
+              echo
+              echo "Inputs that passed on an earlier commit fail the replay on this one; they were removed from the corpus. They are in the run's \`url-fuzz-evidence-${URL_FUZZ_ARCH}\` artifact (encrypted to the maintainers' key)."
+              echo
+            } >> "${f}"
           fi
           touch "${out}/lane-ran"
 
@@ -3130,7 +3168,7 @@ jobs:
       - name: Ensure age
         continue-on-error: true
         run: |
-          command -v age >/dev/null 2>&1 || sudo apt-get install -y -qq age
+          command -v age >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq age; }
           age --version
 
       - name: Build replay and libFuzzer binaries (pinned ada)
@@ -3212,21 +3250,49 @@ jobs:
             exit 1
           fi
 
-      # The evidence (units, fuzz and replay logs) is encrypted to the
+      # The corpus is cached, and an input that passed on an earlier commit
+      # can fail on this one: every corpus file named like a unit, and every
+      # one the replay fails on, is removed first
+      # (tools/ci/scrub-fuzz-corpus.sh; its output goes to a log that leaves
+      # only encrypted). A removed input fails the job like a fuzz find. A
+      # corpus that cannot be checked (the seed replay is red) is not cached.
+      - name: Scrub the corpus
+        id: scrub
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          set +e
+          log="${RUNNER_TEMP}/url-fuzz-scrub.log"
+          bash tools/ci/scrub-fuzz-corpus.sh "${RUNNER_TEMP}/url-fuzz-corpus" \
+            "${RUNNER_TEMP}/url-fuzz-crashes" "${RUNNER_TEMP}/url-fuzz-bin/replay" "${log}"
+          rc=$?
+          removed="$(grep -c '^removed .*: the replay fails on it' "${log}" 2>/dev/null || true)"
+          echo "removed=${removed:-0}" >> "$GITHUB_OUTPUT"
+          if [ "${rc}" = 0 ]; then
+            echo "safe=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::the corpus could not be checked; it is not cached tonight"
+          fi
+          if [ "${removed:-0}" != 0 ]; then
+            echo "::error::${removed} corpus input(s) fail on this commit; see the encrypted url-fuzz-evidence-${URL_FUZZ_ARCH} artifact"
+            exit 1
+          fi
+
+      # The evidence (units, fuzz, replay and scrub logs) is encrypted to the
       # maintainers' key (tools/ci/fuzz-evidence-recipient.txt) and only the
       # encrypted file is uploaded: this repository is public, and a unit
       # is a reproducer. Fail closed: if the encryption fails, nothing is
       # uploaded (the job is already red and the findings still report it).
       - name: Encrypt the evidence
         id: encrypt
-        if: failure() && (steps.fuzz.outcome == 'failure' || steps.replay.outcome == 'failure')
+        if: failure() && (steps.fuzz.outcome == 'failure' || steps.replay.outcome == 'failure' || steps.scrub.outcome == 'failure')
         run: |
           set -euo pipefail
           ev="${RUNNER_TEMP}/url-fuzz-evidence"
           rm -rf "${ev}"
           mkdir -p "${ev}/out"
           tar -C "${RUNNER_TEMP}" -cf "${ev}/evidence.tar" \
-            --ignore-failed-read url-fuzz-crashes url-fuzz.log url-fuzz-replay.log 2>/dev/null || true
+            --ignore-failed-read url-fuzz-crashes url-fuzz.log url-fuzz-replay.log \
+            url-fuzz-scrub.log 2>/dev/null || true
           [ -s "${ev}/evidence.tar" ] || { echo "::error::no evidence to encrypt"; exit 1; }
           if ! age -R tools/ci/fuzz-evidence-recipient.txt \
               -o "${ev}/out/url-fuzz-evidence-${URL_FUZZ_ARCH}.tar.age" "${ev}/evidence.tar"; then
@@ -3247,8 +3313,9 @@ jobs:
           retention-days: 7
 
       # Saved even after a find: new coverage units are progress regardless.
+      # Only the scrubbed corpus is saved.
       - name: Persist corpus
-        if: always() && (steps.fuzz.outcome == 'success' || steps.fuzz.outcome == 'failure')
+        if: always() && steps.scrub.outputs.safe == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/url-fuzz-corpus
@@ -3270,6 +3337,7 @@ jobs:
           TIMEOUT: ${{ steps.fuzz.outputs.timeout }}
           OOM: ${{ steps.fuzz.outputs.oom }}
           SLOW: ${{ steps.fuzz.outputs.slow_unit }}
+          SCRUB_REMOVED: ${{ steps.scrub.outputs.removed }}
         run: |
           set -uo pipefail
           out="${RUNNER_TEMP}/url-fuzz-report"
@@ -3295,10 +3363,18 @@ jobs:
               {
                 echo "### ${URL_FUZZ_ARCH}: the fuzz campaign failed without a unit (rc=${FUZZ_RC:-none})"
                 echo
-                echo "A startup or campaign failure, not a fuzz find. See the run log."
+                echo "A startup or campaign failure, not a fuzz find. The log is in the run's \`url-fuzz-evidence-${URL_FUZZ_ARCH}\` artifact (encrypted to the maintainers' key)."
                 echo
               } >> "${f}"
             fi
+          fi
+          if [ "${SCRUB_REMOVED:-0}" != 0 ] && [ -n "${SCRUB_REMOVED}" ]; then
+            {
+              echo "### ${URL_FUZZ_ARCH}: ${SCRUB_REMOVED} corpus input(s) fail on \`${GITHUB_SHA}\`"
+              echo
+              echo "Inputs that passed on an earlier commit fail the replay on this one; they were removed from the corpus. They are in the run's \`url-fuzz-evidence-${URL_FUZZ_ARCH}\` artifact (encrypted to the maintainers' key)."
+              echo
+            } >> "${f}"
           fi
           touch "${out}/lane-ran"
 
@@ -3314,8 +3390,9 @@ jobs:
   # findings artifacts, by the CSS lane's rules: hosted, the only URL fuzz
   # job that writes to GitHub, tools from main, a dry run off the default
   # branch. One issue for both architectures: it is opened or updated while
-  # either lane has findings, and closed only when both lanes reached a
-  # verdict and both are clean.
+  # either lane has findings, and closed after three consecutive nights on
+  # which both lanes reached a verdict and both are clean
+  # (tools/ci/fuzz-findings-issue.sh; issue errors fail the step).
   url-fuzz-report:
     name: URL fuzz report
     needs: [url-fuzz-x64, url-fuzz-arm64]
@@ -3386,11 +3463,15 @@ jobs:
             echo "::notice::one lane is clean and the other reached no verdict; leaving the findings issue alone"
             exit 0
           fi
-          bash tools/sbom/post-findings-issue.sh \
+          # Open or update on findings; close after three consecutive nights
+          # on which both lanes are clean (the count is kept in the issue
+          # body).
+          bash tools/ci/fuzz-findings-issue.sh \
             "url-fuzz-finding" \
             "URL fuzz: finding needs triage" \
             "${all}" \
-            "Decrypt the run's \`url-fuzz-evidence-<arch>\` artifact with the maintainers' age key and replay a unit with \`bazel run -c opt --config=asan //lib/base:url_util_fuzz -- <unit>\` and fix the cause. This issue closes on the next night on which both lanes are clean."
+            "Decrypt the run's \`url-fuzz-evidence-<arch>\` artifact with the maintainers' age key and replay a unit with \`bazel run -c opt --config=asan //lib/base:url_util_fuzz -- <unit>\` and fix the cause. This issue closes after three consecutive nights on which both lanes are clean, or by hand." \
+            3
 
   # ---------------------------------------------------------------------
   # Dependency scan, nightly image leg. The product images are built in this
