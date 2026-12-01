@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "gtest/gtest.h"
 
@@ -1436,25 +1437,33 @@ TEST(FlattenImportsTest, ChildUnknownAtKeywordImportPrefixInlinedVerbatim) {
 // As a plain function argument it is fine, which is how they appear
 // elsewhere in this file.
 
+// A '"' in a rebased URL is written %22, as the URL parser writes it in a
+// path, query or fragment: the string needs no escape for it.
 TEST(ResolveUrlsTest, QuotedUrlWithDoubleQuoteEscapedExactlyOnce) {
   std::string result =
       ResolveUrlsInCss(R"(.x { background: url("im\"g.png"); })",
                        "/css/theme/dark.css", "/css/style.css");
-  const std::string kExpected = R"(url("theme/im\"g.png"))";
+  const std::string kExpected = R"(url("theme/im%22g.png"))";
   EXPECT_NE(result.find(kExpected), std::string::npos) << result;
   // The tell-tale of double escaping.
   EXPECT_EQ(result.find(R"(\\)"), std::string::npos) << result;
 }
 
 TEST(ResolveUrlsTest, QuotedUrlWithBackslashEscapedExactlyOnce) {
-  // Source "a\\b.png" is the URL a\b.png (one literal backslash); it
-  // must come back out with exactly one level of escaping.
+  // Source "a.png?x\\b" is the URL a.png?x\b (one literal backslash, which
+  // a query keeps); it must come back out with exactly one level of
+  // escaping.
   std::string result =
-      ResolveUrlsInCss(R"(.x { background: url("a\\b.png"); })",
+      ResolveUrlsInCss(R"(.x { background: url("a.png?x\\b"); })",
                        "/css/theme/dark.css", "/css/style.css");
-  EXPECT_NE(result.find(R"(url("theme/a\\b.png"))"), std::string::npos)
+  EXPECT_NE(result.find(R"(url("theme/a.png?x\\b"))"), std::string::npos)
       << result;
   EXPECT_EQ(result.find(R"(\\\\)"), std::string::npos) << result;
+  // In the path of an http(s) URL a '\' is a '/', as browsers read it.
+  result = ResolveUrlsInCss(R"(.x { background: url("a\\b.png"); })",
+                            "/css/theme/dark.css", "/css/style.css");
+  EXPECT_NE(result.find(R"(url("theme/a/b.png"))"), std::string::npos)
+      << result;
 }
 
 TEST(ResolveUrlsTest, QuotedUrlHexEscapeDecodedThenReEscaped) {
@@ -1463,8 +1472,55 @@ TEST(ResolveUrlsTest, QuotedUrlHexEscapeDecodedThenReEscaped) {
   std::string result =
       ResolveUrlsInCss(R"(.x { background: url("im\22 g.png"); })",
                        "/css/theme/dark.css", "/css/style.css");
-  const std::string kExpected = R"(url("theme/im\"g.png"))";
+  const std::string kExpected = R"(url("theme/im%22g.png"))";
   EXPECT_NE(result.find(kExpected), std::string::npos) << result;
+}
+
+// A byte above 0x7F in a rebased url() is kept as the sheet wrote it: its
+// meaning is the sheet's encoding's (a Latin-1 sheet's 0xFC is a u with
+// umlaut, which the browser sends as %C3%BC), so it is not written %FC.
+// Where that cannot be told apart from %XX escapes of such bytes (the url
+// spells a '%' too, or the import's own URL holds one), the url cannot be
+// rebased for certain.
+TEST(ResolveUrlsTest, RebasedUrlKeepsNonAsciiBytesRaw) {
+  bool unrebasable = false;
+  std::string result = ResolveUrlsInCss(
+      ".x { background: url(\"m\xFC.png\"); }", "/css/theme/dark.css",
+      "/css/style.css", {}, &unrebasable);
+  EXPECT_FALSE(unrebasable);
+  EXPECT_NE(result.find("url(\"theme/m\xFC.png\")"), std::string::npos)
+      << result;
+  ResolveUrlsInCss(".x { background: url(\"m\xC3\xBC%41.png\"); }",
+                   "/css/theme/dark.css", "/css/style.css", {}, &unrebasable);
+  EXPECT_TRUE(unrebasable);
+  unrebasable = false;
+  ResolveUrlsInCss(".x { background: url(\"\xFC.png\"); }",
+                   "https://h.example/m%C3%BC/c.css", "/css/p.css", {},
+                   &unrebasable);
+  EXPECT_TRUE(unrebasable);
+  // Control: an ASCII url next to such an import directory is rebased.
+  unrebasable = false;
+  result = ResolveUrlsInCss(".x { background: url(\"a.png\"); }",
+                            "https://h.example/m%C3%BC/c.css", "/css/p.css", {},
+                            &unrebasable);
+  EXPECT_FALSE(unrebasable);
+  EXPECT_NE(result.find("https://h.example/m%C3%BC/a.png"), std::string::npos)
+      << result;
+}
+
+// A flattened child whose url() cannot be rebased for certain leaves the
+// sheet unflattened.
+TEST(FlattenImportsTest, UnrebasableChildServesTheOriginal) {
+  const std::string css = "@import 'https://h.example/m\xC3\xBC/c.css';\nb { }";
+  auto lookup = [](std::string_view url) -> std::optional<std::string> {
+    if (url == "https://h.example/m%C3%BC/c.css") {
+      return ".c { background: url(\"\xFC.png\"); }";
+    }
+    return std::nullopt;
+  };
+  auto result = FlattenImports(css, "/css/p.css", lookup, 5, "https");
+  EXPECT_TRUE(result.skipped_unresolved_import);
+  EXPECT_EQ(css, result.css);
 }
 
 TEST(ResolveUrlsTest, SingleQuotedUrlWithEscapedApostrophe) {
@@ -1502,7 +1558,7 @@ TEST(ResolveUrlsTest, UnquotedUrlTokenEscapeDecoded) {
 TEST(ResolveUrlsTest, StringFormImportUrlEscapedExactlyOnce) {
   std::string result = ResolveUrlsInCss(
       R"(@import "s\"b/x.css";)", "/css/theme/dark.css", "/css/style.css");
-  const std::string kExpected = R"(@import "theme/s\"b/x.css";)";
+  const std::string kExpected = R"(@import "theme/s%22b/x.css";)";
   EXPECT_NE(result.find(kExpected), std::string::npos) << result;
   EXPECT_EQ(result.find(R"(\\)"), std::string::npos) << result;
 }
@@ -1547,7 +1603,7 @@ TEST(FlattenImportsTest, MultiLevelRebaseKeepsQuotedUrlIntact) {
 
   EXPECT_FALSE(result.skipped_unresolved_import);
   EXPECT_EQ(result.imports_resolved, 2);
-  const std::string kExpected = R"(url("a/b/im\"g.png"))";
+  const std::string kExpected = R"(url("a/b/im%22g.png"))";
   EXPECT_NE(result.css.find(kExpected), std::string::npos) << result.css;
   EXPECT_EQ(result.css.find(R"(\\)"), std::string::npos) << result.css;
 }
@@ -1556,14 +1612,14 @@ TEST(FlattenImportsTest, MultiLevelRebaseKeepsBackslashUrlIntact) {
   auto lookup = [](std::string_view url) -> std::optional<std::string> {
     if (url == "/a/mid.css") return R"(@import "b/leaf.css";.mid { })";
     if (url == "/a/b/leaf.css")
-      return R"(.leaf { background: url("a\\b.png"); })";
+      return R"(.leaf { background: url("a.png?x\\b"); })";
     return std::nullopt;
   };
   auto result =
       FlattenImports(R"(@import "a/mid.css";body { })", "/style.css", lookup);
 
   EXPECT_FALSE(result.skipped_unresolved_import);
-  EXPECT_NE(result.css.find(R"(url("a/b/a\\b.png"))"), std::string::npos)
+  EXPECT_NE(result.css.find(R"(url("a/b/a.png?x\\b"))"), std::string::npos)
       << result.css;
   // Two levels of doubling is what the defect produced.
   EXPECT_EQ(result.css.find(R"(\\\\)"), std::string::npos) << result.css;
@@ -1596,14 +1652,14 @@ TEST(FlattenImportsTest, RebaseIsIdempotentAcrossThreeLevels) {
     if (url == "/a/l1.css") return R"(@import "b/l2.css";)";
     if (url == "/a/b/l2.css") return R"(@import "c/l3.css";)";
     if (url == "/a/b/c/l3.css")
-      return R"(.l3 { background: url("q\"b\\s.png"); })";
+      return R"(.l3 { background: url("q\"b.png?\\s"); })";
     return std::nullopt;
   };
   auto result =
       FlattenImports(R"(@import "a/l1.css";body { })", "/style.css", lookup);
 
   EXPECT_FALSE(result.skipped_unresolved_import);
-  const std::string kExpected = R"(url("a/b/c/q\"b\\s.png"))";
+  const std::string kExpected = R"(url("a/b/c/q%22b.png?\\s"))";
   EXPECT_NE(result.css.find(kExpected), std::string::npos) << result.css;
 }
 

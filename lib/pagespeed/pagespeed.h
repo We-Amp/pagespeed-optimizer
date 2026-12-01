@@ -111,7 +111,7 @@ extern "C" {
  * against. */
 #define PS_API_VERSION_MAJOR 1
 #define PS_API_VERSION_MINOR 16
-#define PS_API_VERSION_PATCH 0
+#define PS_API_VERSION_PATCH 1
 
 PS_EXPORT int ps_version_major(void);
 PS_EXPORT int ps_version_minor(void);
@@ -3169,6 +3169,19 @@ typedef const char* (*ps_css_lookup_fn)(const char* url, size_t* out_len,
                                         void* user_data);
 
 /* Flatten @import statements by inlining imported CSS via `lookup`.
+ * Each import is asked for by its URL as browsers resolve it against `css_url`
+ * (the WHATWG URL Standard: lowercase host, no default port, percent-encoded),
+ * without its fragment. Under an absolute `css_url`: first the absolute URL,
+ * then, for an import on css_url's own origin (scheme, host and port) that
+ * this does not find, its path and query ("/css/a.css?v=1"); a
+ * protocol-relative import is asked for with css_url's scheme. Under a
+ * `css_url` that is a path ("/css/style.css"): an import on that same host by
+ * its path and query only, a protocol-relative one as "//host/path", an
+ * absolute one as its URL. An import whose target depends on the scheme
+ * ("https:x.css" is a path under https and a host under http) is not looked
+ * up. The path form names no host: a lookup that answers a path must answer it
+ * for css_url's host. An import whose URL browsers cannot parse is not looked
+ * up, and the stylesheet is returned unchanged.
  * All-or-nothing per stylesheet: when any import cannot be inlined,
  * *out_css is the ORIGINAL input bytes (imports intact), *out_resolved
  * is 0, and *out_unresolved is a bail-fast sentinel (>= 1 on skip, NOT

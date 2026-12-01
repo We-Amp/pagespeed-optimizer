@@ -3586,7 +3586,7 @@ void Worker::RegisterIntegrityPinnedUrls(
            notification.url, scan_result, notification.hostname,
            notification.scheme)) {
     const bool hostless =
-        !UrlHasScheme(resolved) && !resolved.starts_with("//");
+        resolved.starts_with('/') && !resolved.starts_with("//");
     for (std::string& form : FrontEndKeyUrlForms(resolved)) {
       RegisterIntegrityPinnedUrl(std::move(form), notification, hostless);
     }
@@ -3610,8 +3610,7 @@ void Worker::RegisterIntegrityPinnedUrl(std::string resolved,
     resolved = absl::StrCat(notification.scheme, ":", resolved);
   }
   std::string norm_url = NormalizeCacheUrl(resolved, url_norm_config_);
-  std::string_view res_host =
-      hostless ? std::string_view() : UrlHostname(resolved);
+  const std::string res_host = hostless ? std::string() : UrlHostname(resolved);
   std::string norm_host =
       res_host.empty() ? notification.hostname
                        : NormalizeCacheHostname(res_host, url_norm_config_);
@@ -4660,7 +4659,7 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
   if (!cfg.disable_css_import_flattening) {
     import_lookup = [&](std::string_view url) -> std::optional<std::string> {
       count_lookup();
-      std::string_view host = UrlHostname(url);
+      std::string host = UrlHostname(url);
       if (host.empty()) host = notification.hostname;
       auto result = ReadAdmittedSubresourceAnyKey(notification, url, host,
                                                   gate_may_fetch);
@@ -4686,7 +4685,8 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
       out.external_css_missing = true;
     } else if (!combined_css.empty()) {
       auto flat =
-          css::FlattenImports(combined_css, inline_base_url, import_lookup);
+          css::FlattenImports(combined_css, inline_base_url, import_lookup,
+                              /*max_depth=*/5, document_base.scheme);
       // imports_resolved > 0 IS the all-or-nothing use-original
       // path: any skip yields 0.  Do not "simplify" this gate away.
       if (flat.imports_resolved > 0) {
@@ -4762,7 +4762,7 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
     // Use the CSS URL's hostname for lookup, falling back to the page
     // hostname for relative URLs.  Nginx stores CSS keyed by the Host
     // header of the CSS request, which is the CSS URL's hostname.
-    std::string_view css_host = UrlHostname(resolved_href);
+    std::string css_host = UrlHostname(resolved_href);
     // "Revalidatable" = the sheet can plausibly enter the worker's cache, so
     // its absence self-heals on a re-notify: a relative (host-less) href, or
     // an absolute href whose host matches the page's served host
@@ -4815,7 +4815,8 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
           std::string css_content(
               reinterpret_cast<const char*>(css_span.data()), css_span.size());
           auto flat =
-              css::FlattenImports(css_content, resolved_href, import_lookup);
+              css::FlattenImports(css_content, resolved_href, import_lookup,
+                                  /*max_depth=*/5, notification.scheme);
           // imports_resolved > 0 IS the all-or-nothing use-original
           // path: any skip yields 0 and falls to the raw append
           // below.  Do not "simplify" this gate away.
@@ -4886,8 +4887,13 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
   LayerOrderImportLookup layer_import_lookup =
       [&](std::string_view base_url,
           std::string_view href) -> std::optional<LayerOrderImport> {
-    std::string resolved = ResolvePath(UrlDirectory(base_url), href);
-    std::string_view host = UrlHostname(resolved);
+    // As the browser resolves an @import: a URL it cannot parse fetches
+    // nothing.
+    std::optional<std::string> parsed =
+        ResolveUrl(base_url, href, notification.scheme);
+    if (!parsed.has_value()) return std::nullopt;
+    std::string resolved = std::move(*parsed);
+    std::string host = UrlHostname(resolved);
     if (host.empty()) host = notification.hostname;
     auto result = ReadAdmittedSubresourceAnyKey(notification, resolved, host,
                                                 gate_may_fetch);
@@ -6756,7 +6762,8 @@ void Worker::HandleNotification(const CacheNotification& notification,
       // The page's URL is the one the client asked for (the rewritten-target
       // parameter is part of the cache key only).
       HtmlScanResult scan_result =
-          scanner.Scan(StripRewrittenKeyParam(notification.url), html_content);
+          scanner.Scan(StripRewrittenKeyParam(notification.url), html_content,
+                       notification.scheme, notification.hostname);
 
       if (!scan_result.success) {
         LogWarning("HTML scanning failed for %s: %s", notification.url.c_str(),
@@ -8568,7 +8575,8 @@ void Worker::HandleNotification(const CacheNotification& notification,
                              span.size());
         };
         auto flatten_result =
-            css::FlattenImports(css_input, notification.url, lookup);
+            css::FlattenImports(css_input, notification.url, lookup,
+                                /*max_depth=*/5, notification.scheme);
         css_embeds_imports = flatten_result.imports_resolved > 0 ||
                              flatten_result.skipped_unresolved_import;
         if (flatten_result.imports_resolved > 0) {

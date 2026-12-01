@@ -2,10 +2,22 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 
 // PageSpeed 2.0 - URL utility functions
+//
+// Every URL a browser reads from a page or a stylesheet is parsed and
+// resolved here by the ada library, an implementation of the WHATWG URL
+// Standard (the parser Node.js uses), so the worker reads a reference exactly
+// as browsers do: surrounding C0 controls and spaces and every tab, LF and CR
+// removed, '\' read as '/' in an http(s) URL, "." and ".." segments (also
+// spelled "%2e") removed, the host lowercased and IDNA-encoded, a default
+// port dropped, and the bytes a URL may not hold percent-encoded. Cache-key
+// rules that are not a browser's (lib/classify/url_normalizer.h) are not
+// here.
 
 #ifndef LIB_BASE_URL_UTIL_H_
 #define LIB_BASE_URL_UTIL_H_
 
+#include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -16,55 +28,98 @@ namespace pagespeed {
 // "/css/style.css" -> "/css/"
 // "/style.css" -> "/"
 // "style.css" -> ""
+// For a URL as ResolveUrl writes it (no '?' or '#' before its query).
 std::string_view UrlDirectory(std::string_view url);
 
-// True when `url` starts with a URL scheme and its ':' (ALPHA *(ALPHA /
-// DIGIT / "+" / "-" / ".") ":"), as "https:", "data:" and "mailto:" do. Only
-// such a URL is absolute: a "://" later in a reference ("a.js?u=http://x",
-// "/p?u=https://y") is part of its path or query.
-bool UrlHasScheme(std::string_view url);
+// `reference` resolved against `base` as browsers resolve it, or nothing
+// when the result is not a valid URL (an unparseable host such as
+// "http://exa mple.com/" or "https://[::1", or a `base` that is no URL):
+// browsers fetch nothing for it.
+//
+// `base` is one of:
+//   * an absolute URL ("https://example.com/css/a.css"): the result is the
+//     absolute URL, serialized ("https://example.com/img/x.png");
+//   * a protocol-relative URL ("//cdn.example.com/css/a.css"): read under
+//     `base_scheme` when that is given, and then the result is absolute.
+//     Without one the result keeps the base's unknown scheme when the
+//     reference does not name one ("//cdn.example.com/img/x.png");
+//   * a path ("/css/a.css", the page or sheet on a host the caller knows,
+//     as the request path decoded: a '\', space or control byte in it is
+//     a byte of the path): read under `base_scheme`. A result on that same
+//     host is written as a path again: its path, query and fragment
+//     ("/img/x.png?v=2"), with a path that starts with "//" written "/.//"
+//     as the URL Standard writes such a path without a host, so that it never
+//     reads as a host. A reference that names a host gives an absolute URL,
+//     or a protocol-relative one when the scheme is not known.
+// Without `base_scheme`, a protocol-relative or path base is read under both
+// http and https, and a reference that names a different resource under the
+// two ("https:x" is a path under an https page and the host x under an http
+// one) has no result. Any other `base` ("css/a.css", "") is no URL to
+// resolve against.
+std::optional<std::string> ResolveUrl(std::string_view base,
+                                      std::string_view reference,
+                                      std::string_view base_scheme = {});
 
-// The scheme of `url` (without its ':') when UrlHasScheme, else empty.
-std::string_view UrlScheme(std::string_view url);
+// `path`, a percent-decoded request path (the worker's page URL), with each
+// byte the URL parser would not read as itself percent-encoded: '\', space
+// and the control bytes, in the path (a query is kept as it is). So "/a\b/p.html" is "/a%5Cb/p.html", not
+// "/a/b/p.html". ResolveUrl does this to a path base itself.
+std::string EscapeDecodedPath(std::string_view path);
 
-// Whether `scheme` is one the URL Standard calls special (http, https, ws,
-// wss, ftp, file; ASCII case-insensitive).
-bool UrlSchemeIsSpecial(std::string_view scheme);
+// How many base spellings ResolveUrl has parsed on this thread: each is
+// parsed once and reused, for a test that counts the work.
+size_t UrlBaseParsesForTest();
 
-// `url` with the "." and ".." segments of its path removed, as the URL parser
-// removes them ("%2e" counts as "."; ".%2e", "%2e." and "%2e%2e" as ".."), in
-// one pass; the query and fragment are kept as they are. Never above the
-// root: the host's "/" ("scheme://host/", "//host/"), or "/" of a
-// root-relative path. For a path without either, the first segment stays,
-// and ".." segments that would go above it are kept.
-std::string RemoveUrlDotSegments(std::string_view url);
+// How many URLs (bases and references) the parser has parsed on this
+// thread, for a test that counts the work.
+size_t UrlParsesForTest();
 
-// `reference` as the URL parser reads it (WHATWG URL Standard): leading and
-// trailing C0 controls and spaces removed, every tab, LF and CR removed, and,
-// in a URL with a special scheme (http, https, ws, wss, ftp, file), each '\'
-// before the query or fragment read as '/'. The scheme is the reference's own
-// when it has one, else `base_scheme`; an empty `base_scheme` counts as a
-// special one (the pages this code reads are http or https).
-std::string CleanUrlReference(std::string_view reference,
-                              std::string_view base_scheme);
+// The bytes the per-thread cache of parsed bases holds (each spelling
+// counted twice: its key and its parsed form), for a test of its bound.
+size_t UrlBaseCacheBytesForTest();
 
-// Resolve a relative path against a base directory.
-// A reference with a scheme (UrlHasScheme) and a root- or protocol-relative
-// one ("/x", "//host/x") are returned as they are; an empty one returns
-// `base_dir`. The reference is taken as it is: callers that resolve what a
-// browser fetches read it through CleanUrlReference first. Otherwise the
-// reference is appended to `base_dir` and passed through
-// RemoveUrlDotSegments. `base_dir` has no file name, so a query- or
-// fragment-only reference is appended to the directory; callers that know
-// the base URL resolve those against it.
-std::string ResolvePath(std::string_view base_dir, std::string_view relative);
+// The host of the absolute URL `url`, as the URL Standard serializes it
+// (lowercased, IDNA-encoded), with its port when that is not the scheme's
+// default; empty when `url` is no absolute URL or has no host.
+// "http://user@CDN.example.com:8080/p" -> "cdn.example.com:8080"
+// "https://example.com:443/p" -> "example.com"
+// "/relative/path", "//cdn.example.com/p", "/p?u=https://y" -> ""
+std::string UrlHostname(std::string_view url);
 
-// Extract the hostname (with port if non-default) from a URL.
-// "http://cdn.example.com:8080/path" -> "cdn.example.com:8080"
-// "https://example.com/path" -> "example.com"
-// "/relative/path" -> "" (empty for relative URLs, also when a "://" follows
-// later, as in "/p?u=https://y")
-std::string_view UrlHostname(std::string_view url);
+// The scheme of the absolute URL `url`, lowercased and without its ':';
+// empty when `url` is no absolute URL ("a.js?cb=http://x", "//host/x").
+std::string UrlScheme(std::string_view url);
+
+// The origin of the http(s) URL `url`, as the URL Standard serializes it:
+// "https://cdn.example.com" for "HTTPS://CDN.example.com:443/a.js?x". Empty
+// for any other input (a relative reference, data:, mailto:, ws:).
+std::string UrlOrigin(std::string_view url);
+
+// The query of `reference` as written (without its '?'): after the URL
+// parser's preprocessing (surrounding C0 controls and spaces, and every tab,
+// LF and CR, removed) but not percent-encoded, for keys a front end makes
+// from the query a client sent. Nothing when it has no query.
+std::optional<std::string> UrlReferenceRawQuery(std::string_view reference);
+
+// Whether `reference` is empty as the URL parser reads it (C0 controls and
+// spaces around it and every tab, LF and CR removed): it resolves to its
+// base URL without the fragment. "" and " \t " are; "?", "#" and "." are not.
+bool UrlReferenceIsEmpty(std::string_view reference);
+
+// Whether `reference` names the document it is read in rather than another
+// resource: it is empty (UrlReferenceIsEmpty) or only a query or a fragment
+// ("?v=2", "#top", " \n#x").
+bool UrlReferenceIsDocumentOnly(std::string_view reference);
+
+// `text` with every byte above 0x7F percent-encoded (uppercase hex), as the
+// URL parser encodes a UTF-8 page's non-ASCII characters; ASCII is kept.
+std::string PercentEncodeNonAscii(std::string_view text);
+
+// `query` with each byte the URL parser percent-encodes in the query of an
+// http(s) URL encoded (the URL Standard's special-query percent-encode set:
+// C0 controls, space, '"', '#', '<', '>', '\'' and bytes above 0x7E). A '%'
+// is kept as it is.
+std::string PercentEncodeQuery(std::string_view query);
 
 }  // namespace pagespeed
 

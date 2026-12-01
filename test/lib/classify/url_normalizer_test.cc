@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -741,6 +742,46 @@ TEST(NormalizeCacheHostnameTest, TrailingDotThenAlias) {
 // path) and r->args (the query as sent); ASP.NET Core by the decoded
 // Request.Path and the raw QueryString.
 // ---------------------------------------------------------------------------
+
+// The query is encoded byte for byte as before the URL library wrote it: a
+// C0 control, space, '"', '#', '<', '>', '\'' and every byte above 0x7E,
+// in uppercase hex, and nothing else. (The '#' and '?' bytes are checked in
+// the query's tail, where neither starts anything.)
+TEST(FrontEndKeyUrlTest, QueryEncodingIsUnchangedForEveryByte) {
+  const auto encoded_before = [](unsigned char c) {
+    return c <= 0x20 || c > 0x7E || c == '"' || c == '#' || c == '<' ||
+           c == '>' || c == '\'';
+  };
+  for (int b = 0; b < 256; ++b) {
+    const auto c = static_cast<unsigned char>(b);
+    if (c == '#') continue;  // ends the query of a URL; covered below
+    std::string expected = "/p?a";
+    if (encoded_before(c)) {
+      static constexpr char kHex[] = "0123456789ABCDEF";
+      expected += '%';
+      expected += kHex[c >> 4];
+      expected += kHex[c & 0xF];
+    } else {
+      expected += static_cast<char>(c);
+    }
+    std::string url = "/p?a";
+    url += static_cast<char>(c);
+    EXPECT_EQ(expected, FrontEndKeyUrl(url)) << b;
+  }
+  // '#' starts the fragment, which is dropped.
+  EXPECT_EQ("/p?a", FrontEndKeyUrl("/p?a#b"));
+  // Multi-byte strings: UTF-8, Latin-1 bytes, a mix with encoded and
+  // already-percent-encoded parts, and a '%' that is kept.
+  for (const auto& [query, expected] :
+       std::vector<std::pair<std::string, std::string>>{
+           {"q=m\xC3\xBC&x=\xE2\x82\xAC", "q=m%C3%BC&x=%E2%82%AC"},
+           {"q=\xFC\xFF\x80", "q=%FC%FF%80"},
+           {"a b=\"<c>\"&'d'=%20%zz", "a%20b=%22%3Cc%3E%22&%27d%27=%20%zz"},
+           {"x=\t\r\n\x7F/?:@!$&()*+,;=~", "x=%09%0D%0A%7F/?:@!$&()*+,;=~"},
+       }) {
+    EXPECT_EQ("/p?" + expected, FrontEndKeyUrl("/p?" + query)) << query;
+  }
+}
 
 TEST(FrontEndKeyUrlTest, DecodesThePathAndKeepsTheQueryAsSent) {
   // A browser requests /m%C3%BC.js; nginx keys it /m\xC3\xBC.js.

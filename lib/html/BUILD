@@ -164,6 +164,7 @@ cc_library(
         ":html_name",
         ":html_node",
         "//lib/base:string_util",
+        "//lib/base:url_util",
     ],
 )
 

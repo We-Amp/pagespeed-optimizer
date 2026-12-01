@@ -174,7 +174,7 @@ std::string InlineCachedStylesheets(std::string_view html,
                                     std::string_view page_host,
                                     std::string_view page_scheme) {
   HtmlScanner scanner;
-  HtmlScanResult scan = scanner.Scan(page_url, html);
+  HtmlScanResult scan = scanner.Scan(page_url, html, page_scheme, page_host);
   if (!scan.success || scan.stylesheets.empty()) {
     return std::string(html);
   }
@@ -242,7 +242,8 @@ std::string InlineCachedStylesheets(std::string_view html,
     // the input byte-identical (imports intact, in valid prelude
     // position), so no explicit gate is needed here — this feeds only
     // the offline analysis browser, never served bytes.
-    auto flat = css::FlattenImports(*content, resolved, any_key_lookup);
+    auto flat = css::FlattenImports(*content, resolved, any_key_lookup,
+                                    /*max_depth=*/5, page_scheme);
 
     // XSS sanitize: strip null bytes.
     std::string sanitized = SanitizeCss(flat.css);
