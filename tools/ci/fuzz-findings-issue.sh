@@ -20,10 +20,13 @@
 #                            nothing happens.
 # A maintainer may close the issue by hand at any time.
 #
-# The issue is the open one with LABEL and exactly TITLE. A failed lookup,
-# read or write emits a warning and exits non-zero, so the report step fails
-# rather than report a change that did not happen (post-findings-issue.sh
-# does the same for its writes).
+# The issue is the open one with LABEL and exactly TITLE. The lookup is
+# tried three times (LOOKUP_RETRY_SLEEP seconds apart, default 5). A lookup
+# that still fails, or a failed read or write, emits a warning and exits
+# non-zero, so the report step fails rather than report a change that did
+# not happen (post-findings-issue.sh does the same). In a dry run
+# (DRY_RUN=1) a failed lookup or read is a warning and exit 0, so an API
+# blip never turns a pull request red.
 #
 # Needs gh and GH_TOKEN with issues: write. DRY_RUN=1 makes every write a
 # no-op that is echoed instead (post-findings-issue.sh does the same).
@@ -50,11 +53,22 @@ run() {
     return "$rc"
   fi
 
-  local existing
-  if ! existing="$(FINDINGS_TITLE="$title" gh issue list --repo "$repo" --label "$label" --state open \
-    --limit 100 --json number,title --jq 'map(select(.title == env.FINDINGS_TITLE))[0].number // empty')"; then
+  local existing="" tries=3 try looked_up=0 fail_rc=1
+  if [ "${DRY_RUN:-0}" = 1 ]; then
+    tries=1
+    fail_rc=0
+  fi
+  for ((try = 1; try <= tries; try++)); do
+    if existing="$(FINDINGS_TITLE="$title" gh issue list --repo "$repo" --label "$label" --state open \
+      --limit 100 --json number,title --jq 'map(select(.title == env.FINDINGS_TITLE))[0].number // empty')"; then
+      looked_up=1
+      break
+    fi
+    [ "$try" -lt "$tries" ] && sleep "${LOOKUP_RETRY_SLEEP:-5}"
+  done
+  if [ "$looked_up" != 1 ]; then
     echo "::warning::could not look up the open \`${label}\` issue; nothing was changed" >&2
-    return 1
+    return "$fail_rc"
   fi
   if [ -z "$existing" ]; then
     echo "clean, and no open \`${label}\` issue: nothing to do" >&2
@@ -63,7 +77,7 @@ run() {
   local old n
   old="$(gh issue view "$existing" --repo "$repo" --json body --jq '.body')" || {
     echo "::warning::could not read issue #${existing}; nothing was changed" >&2
-    return 1
+    return "$fail_rc"
   }
   n="$(printf '%s' "$old" | sed -n 's/.*<!-- clean-nights: \([0-9][0-9]*\) -->.*/\1/p' | tail -1)"
   n=$(( ${n:-0} + 1 ))
@@ -108,6 +122,14 @@ self_test() {
 #!/usr/bin/env bash
 verb="$2"
 [ -f "$FAKE/fail-$verb" ] && exit 1
+# $FAKE/flaky-<verb> holds how many more calls of that verb fail.
+if [ -f "$FAKE/flaky-$verb" ]; then
+  left="$(cat "$FAKE/flaky-$verb")"
+  if [ "$left" -gt 0 ]; then
+    echo $((left - 1)) > "$FAKE/flaky-$verb"
+    exit 1
+  fi
+fi
 case "$1 $verb" in
   "label create") ;;
   "issue list")
@@ -145,7 +167,7 @@ FAKEGH
   : > "$e"
   : > "$tmp/log"
   # The real post-findings-issue.sh, against the fake gh.
-  export FAKE="$tmp" GITHUB_REPOSITORY=o/r
+  export FAKE="$tmp" GITHUB_REPOSITORY=o/r LOOKUP_RETRY_SLEEP=0
   unset POST_FINDINGS_ISSUE DRY_RUN
   local p="$tmp/bin:$PATH"
   r() { PATH="$p" run L "$1" "$2" H 3 2>/dev/null >/dev/null; }
@@ -188,7 +210,22 @@ FAKEGH
   rc=$?
   check "a failed lookup fails (findings)" "1" "$(failed "$rc")"
   check "and opens no issue" "0" "$(count create)"
+  # In a dry run a failed lookup is a warning, not a failure.
+  DRY_RUN=1 r New "$f"
+  rc=$?
+  check "a failed lookup in a dry run exits 0" "0" "$rc"
   rm -f "$tmp/fail-list"
+  # A lookup that fails twice and then works is retried, in both scripts.
+  echo 2 > "$tmp/flaky-list"
+  r Other "$f"
+  rc=$?
+  check "a lookup that fails twice is retried (findings)" "0" "$rc"
+  echo 2 > "$tmp/flaky-list"
+  r Other "$e"
+  rc=$?
+  check "a lookup that fails twice is retried (clean night)" "0" "$rc"
+  check "the retried lookup found the open issue, no second one" "0" "$(count create)"
+  rm -f "$tmp/flaky-list"
 
   # A failed read or write fails the step.
   touch "$tmp/fail-edit"

@@ -2802,6 +2802,10 @@ jobs:
     env:
       URL_FUZZ_SECONDS: ${{ inputs.url_fuzz_seconds || '600' }}
       URL_FUZZ_WORKERS: "4"
+      # The sanitizer options of every replay in this job, the corpus scrub
+      # included: halt on the first report, so a UBSan report fails the run.
+      ASAN_OPTIONS: handle_abort=1:allow_addr2line=true:detect_odr_violation=1
+      UBSAN_OPTIONS: halt_on_error=true:print_stacktrace=1
       URL_FUZZ_ARCH: x64
     steps:
       # A non-numeric budget is "no limit" to libFuzzer, and one past the job
@@ -2927,11 +2931,14 @@ jobs:
           fi
 
       # The corpus is cached, and an input that passed on an earlier commit
-      # can fail on this one: every corpus file named like a unit, and every
-      # one the replay fails on, is removed first
-      # (tools/ci/scrub-fuzz-corpus.sh; its output goes to a log that leaves
-      # only encrypted). A removed input fails the job like a fuzz find. A
-      # corpus that cannot be checked (the seed replay is red) is not cached.
+      # can fail on this one. Before the evidence is encrypted (the next
+      # step), tools/ci/scrub-fuzz-corpus.sh removes every corpus file named
+      # like a unit and moves every one the replay fails on (exit code or
+      # sanitizer report) into the crash directory as corpus-fail-<name>, so
+      # those bytes leave the runner only encrypted; its output goes to a log
+      # that is encrypted too. Such an input fails the job like a fuzz find.
+      # A corpus that cannot be checked (the seed replay is red) is not
+      # cached.
       - name: Scrub the corpus
         id: scrub
         if: always() && steps.build.outcome == 'success'
@@ -2941,7 +2948,7 @@ jobs:
           bash tools/ci/scrub-fuzz-corpus.sh "${RUNNER_TEMP}/url-fuzz-corpus" \
             "${RUNNER_TEMP}/url-fuzz-crashes" "${RUNNER_TEMP}/url-fuzz-bin/replay" "${log}"
           rc=$?
-          removed="$(grep -c '^removed .*: the replay fails on it' "${log}" 2>/dev/null || true)"
+          removed="$(grep -c '^corpus-fail ' "${log}" 2>/dev/null || true)"
           echo "removed=${removed:-0}" >> "$GITHUB_OUTPUT"
           if [ "${rc}" = 0 ]; then
             echo "safe=true" >> "$GITHUB_OUTPUT"
@@ -3048,7 +3055,7 @@ jobs:
             {
               echo "### ${URL_FUZZ_ARCH}: ${SCRUB_REMOVED} corpus input(s) fail on \`${GITHUB_SHA}\`"
               echo
-              echo "Inputs that passed on an earlier commit fail the replay on this one; they were removed from the corpus. They are in the run's \`url-fuzz-evidence-${URL_FUZZ_ARCH}\` artifact (encrypted to the maintainers' key)."
+              echo "Inputs that passed on an earlier commit fail the replay on this one; they were taken out of the corpus and are in the run's \`url-fuzz-evidence-${URL_FUZZ_ARCH}\` artifact (encrypted to the maintainers' key) as corpus-fail units."
               echo
             } >> "${f}"
           fi
@@ -3072,6 +3079,10 @@ jobs:
     env:
       URL_FUZZ_SECONDS: ${{ inputs.url_fuzz_seconds || '600' }}
       URL_FUZZ_WORKERS: "4"
+      # The sanitizer options of every replay in this job, the corpus scrub
+      # included: halt on the first report, so a UBSan report fails the run.
+      ASAN_OPTIONS: handle_abort=1:allow_addr2line=true:detect_odr_violation=1
+      UBSAN_OPTIONS: halt_on_error=true:print_stacktrace=1
       URL_FUZZ_ARCH: arm64
     steps:
       # A non-numeric budget is "no limit" to libFuzzer, and one past the job
@@ -3197,11 +3208,14 @@ jobs:
           fi
 
       # The corpus is cached, and an input that passed on an earlier commit
-      # can fail on this one: every corpus file named like a unit, and every
-      # one the replay fails on, is removed first
-      # (tools/ci/scrub-fuzz-corpus.sh; its output goes to a log that leaves
-      # only encrypted). A removed input fails the job like a fuzz find. A
-      # corpus that cannot be checked (the seed replay is red) is not cached.
+      # can fail on this one. Before the evidence is encrypted (the next
+      # step), tools/ci/scrub-fuzz-corpus.sh removes every corpus file named
+      # like a unit and moves every one the replay fails on (exit code or
+      # sanitizer report) into the crash directory as corpus-fail-<name>, so
+      # those bytes leave the runner only encrypted; its output goes to a log
+      # that is encrypted too. Such an input fails the job like a fuzz find.
+      # A corpus that cannot be checked (the seed replay is red) is not
+      # cached.
       - name: Scrub the corpus
         id: scrub
         if: always() && steps.build.outcome == 'success'
@@ -3211,7 +3225,7 @@ jobs:
           bash tools/ci/scrub-fuzz-corpus.sh "${RUNNER_TEMP}/url-fuzz-corpus" \
             "${RUNNER_TEMP}/url-fuzz-crashes" "${RUNNER_TEMP}/url-fuzz-bin/replay" "${log}"
           rc=$?
-          removed="$(grep -c '^removed .*: the replay fails on it' "${log}" 2>/dev/null || true)"
+          removed="$(grep -c '^corpus-fail ' "${log}" 2>/dev/null || true)"
           echo "removed=${removed:-0}" >> "$GITHUB_OUTPUT"
           if [ "${rc}" = 0 ]; then
             echo "safe=true" >> "$GITHUB_OUTPUT"
@@ -3318,7 +3332,7 @@ jobs:
             {
               echo "### ${URL_FUZZ_ARCH}: ${SCRUB_REMOVED} corpus input(s) fail on \`${GITHUB_SHA}\`"
               echo
-              echo "Inputs that passed on an earlier commit fail the replay on this one; they were removed from the corpus. They are in the run's \`url-fuzz-evidence-${URL_FUZZ_ARCH}\` artifact (encrypted to the maintainers' key)."
+              echo "Inputs that passed on an earlier commit fail the replay on this one; they were taken out of the corpus and are in the run's \`url-fuzz-evidence-${URL_FUZZ_ARCH}\` artifact (encrypted to the maintainers' key) as corpus-fail units."
               echo
             } >> "${f}"
           fi
