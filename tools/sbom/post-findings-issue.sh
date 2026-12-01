@@ -16,10 +16,12 @@
 #   - findings empty    → comment "clean" on and CLOSE any existing open issue.
 # Idempotent: never opens a second issue, never spams when nothing changed body.
 # The open issue is the one with <label> AND exactly <title>, so two lanes that
-# share a label never edit or close each other's issue. A failed lookup, edit,
-# create, comment or close fails the script (exit 1): a write that did not
-# happen is never reported as done, and a failed lookup never opens a second
-# issue.
+# share a label never edit or close each other's issue. The lookup is tried
+# three times (LOOKUP_RETRY_SLEEP seconds apart, default 5). A lookup that
+# still fails, or a failed edit, create, comment or close, fails the script
+# (exit 1): a write that did not happen is never reported as done, and a
+# failed lookup never opens a second issue. In a dry run a failed lookup is
+# a warning and exit 0, so an API blip never turns a pull request red.
 #
 # Optional knobs (defaults keep the original dep-scan wording):
 #   [resolve-hint] 4th arg — trailer telling the reader how to resolve.
@@ -63,9 +65,21 @@ gh_ label create "$LABEL" --repo "$REPO" --color B60205 \
   --description "${LABEL_DESC:-Automated dependency CVE findings}" --force >/dev/null 2>&1 || true
 
 # At most one open tracking issue per label and title.
-if ! existing="$(FINDINGS_TITLE="$TITLE" gh issue list --repo "$REPO" --label "$LABEL" --state open \
-  --limit 100 --json number,title --jq 'map(select(.title == env.FINDINGS_TITLE))[0].number // empty')"; then
+lookup() {
+  FINDINGS_TITLE="$TITLE" gh issue list --repo "$REPO" --label "$LABEL" --state open \
+    --limit 100 --json number,title --jq 'map(select(.title == env.FINDINGS_TITLE))[0].number // empty'
+}
+tries=3
+dry && tries=1
+existing=""
+looked_up=0
+for ((try = 1; try <= tries; try++)); do
+  if existing="$(lookup)"; then looked_up=1; break; fi
+  [ "$try" -lt "$tries" ] && sleep "${LOOKUP_RETRY_SLEEP:-5}"
+done
+if [ "$looked_up" != 1 ]; then
   echo "::warning::could not look up the open \`$LABEL\` issue; nothing was changed" >&2
+  if dry; then exit 0; fi
   exit 1
 fi
 

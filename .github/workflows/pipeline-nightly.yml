@@ -2377,6 +2377,10 @@ jobs:
     timeout-minutes: 60
     env:
       FUZZ_SECONDS: ${{ inputs.fuzz_seconds || '600' }}
+      # The sanitizer options of every replay in this job, the corpus scrub
+      # included: halt on the first report, so a UBSan report fails the run.
+      ASAN_OPTIONS: handle_abort=1:allow_addr2line=true:detect_odr_violation=1
+      UBSAN_OPTIONS: halt_on_error=true:print_stacktrace=1
     steps:
       # libFuzzer reads a non-numeric budget as "no limit" and a budget past
       # the job timeout loses the lane-ran marker and the corpus save, so
@@ -2540,11 +2544,13 @@ jobs:
           fi
 
       # The corpus is cached and uploaded, and an input that passed on an
-      # earlier commit can crash on this one: every corpus file named like a
-      # crash unit, and every one the replay fails on, is removed first
-      # (tools/ci/scrub-fuzz-corpus.sh; its output goes to SCRUB_LOG, which
-      # leaves only encrypted). A corpus that cannot be checked (the seed
-      # replay is red) is neither cached nor uploaded.
+      # earlier commit can crash on this one. Before the evidence is
+      # encrypted (the next step), tools/ci/scrub-fuzz-corpus.sh removes
+      # every corpus file named like a crash unit and moves every one the
+      # replay fails on (exit code or sanitizer report) into CRASH_DIR as
+      # corpus-fail-<name>, so those bytes leave the runner only encrypted;
+      # its output goes to SCRUB_LOG, also encrypted. A corpus that cannot be
+      # checked (the seed replay is red) is neither cached nor uploaded.
       - name: Scrub the corpus
         id: scrub
         if: always() && env.LANE_RAN == '1'
@@ -2553,12 +2559,12 @@ jobs:
           out="$(bash tools/ci/scrub-fuzz-corpus.sh "$CORPUS_DIR" "$CRASH_DIR" "$BIN_DIR/replay" "$SCRUB_LOG")"
           rc=$?
           echo "${out}"
-          removed="$(grep -c '^removed .*: the replay fails on it' "$SCRUB_LOG" 2>/dev/null || true)"
+          removed="$(grep -c '^corpus-fail ' "$SCRUB_LOG" 2>/dev/null || true)"
           if [ "${removed:-0}" != 0 ]; then
             {
               echo "### ${removed} corpus input(s) fail on \`${GITHUB_SHA}\`"
               echo
-              echo "Inputs that passed on an earlier commit fail the replay on this one; they were removed from the corpus. They are in the run's \`css-fuzz-evidence\` artifact (encrypted to the maintainers' key)."
+              echo "Inputs that passed on an earlier commit fail the replay on this one; they were taken out of the corpus and are in the run's \`css-fuzz-evidence\` artifact (encrypted to the maintainers' key) as corpus-fail units."
               echo
             } >> "$FINDINGS"
           fi
