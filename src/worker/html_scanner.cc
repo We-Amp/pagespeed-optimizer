@@ -2236,7 +2236,8 @@ DocumentBase DocumentBaseUnder(const PageBase& page,
     // A <base href> that is no URL, or a data: or javascript: URL, leaves
     // the page URL the base, as in browsers (the document's fallback base
     // URL).
-    std::optional<std::string> resolved = page.resolver.Resolve(scan.base_href);
+    std::optional<std::string> resolved =
+        page.resolver.Resolve(scan.base_href, &base.href_host_too_long);
     if (resolved.has_value() && !IsIgnoredBaseUrl(*resolved)) {
       base.url = std::move(*resolved);
       adopted = true;
@@ -2771,6 +2772,48 @@ HtmlScanResult HtmlScanner::Scan(std::string_view url, std::string_view html,
     result.success = false;
     result.error_message = "too many integrity references on the page";
     return result;
+  }
+  // A <base href> or integrity reference whose host is written longer than
+  // the URL parser reads is not read as no URL: a browser may still adopt or
+  // fetch it (IDNA drops soft hyphens), so the scan fails rather than resolve
+  // the page against the wrong base or pin only part of it. A <base href> is
+  // resolved against the page URL alone; the integrity references (bounded
+  // by the cap above) against every base they may resolve against.
+  {
+    const PageBase page = PageBaseOf(url, page_host, page_scheme);
+    bool too_long = false;
+    const auto href_too_long = [&page](std::string_view href) {
+      bool refused = false;
+      static_cast<void>(page.resolver.Resolve(href, &refused));
+      return refused;
+    };
+    if (result.has_base_href) too_long = href_too_long(result.base_href);
+    for (size_t i = 0; !too_long && i < result.candidate_base_hrefs.size();
+         ++i) {
+      too_long = href_too_long(result.candidate_base_hrefs[i]);
+    }
+    if (!too_long && !result.integrity_pinned_urls.empty()) {
+      const std::vector<DocumentBase> bases =
+          PossibleDocumentBases(url, result, page_host, page_scheme);
+      for (size_t i = 0; !too_long && i < result.integrity_pinned_urls.size();
+           ++i) {
+        const std::string& raw = result.integrity_pinned_urls[i];
+        if (UrlReferenceIsEmpty(raw)) continue;
+        for (const DocumentBase& base : bases) {
+          bool reference_too_long = false;
+          static_cast<void>(base.resolver.Resolve(raw, &reference_too_long));
+          if (reference_too_long) {
+            too_long = true;
+            break;
+          }
+        }
+      }
+    }
+    if (too_long) {
+      result.success = false;
+      result.error_message = "a URL on the page has a host longer than 1 KB";
+      return result;
+    }
   }
 
   result.success = true;

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -331,10 +332,9 @@ std::string DistinctCjk(size_t count) {
   return out;
 }
 
-// A host longer than any a browser can fetch from (over 1 KB; a DNS name is
-// at most 253 bytes) is refused before the parser's host processing, in
-// every spelling that names one: such a reference is no URL. The work is
-// counted, not timed: the parser is not called for it at all.
+// A host written longer than 1 KB is refused before the parser's host
+// processing, in every spelling that names one. The work is counted, not
+// timed: the parser is not called for it at all.
 TEST(UrlUtilTest, OverlongHostIsRefusedBeforeParsing) {
   const std::string host = DistinctCjk(5285);  // about 15.9 KB
   ASSERT_GT(host.size(), 15000u);
@@ -367,12 +367,15 @@ TEST(UrlUtilTest, OverlongHostIsRefusedBeforeParsing) {
   EXPECT_EQ("https://" + at_bound + "/a.js",
             Resolve(base, "https://" + at_bound + "/a.js"));
   EXPECT_EQ("<none>", Resolve(base, "https://" + at_bound + "a/a.js"));
-  // Userinfo is not the host: long userinfo (written three times as long
-  // once encoded) does not count, so a resolved URL reads back as itself.
-  const std::string userinfo = "//" + std::string(400, '\x01') + "@h.example/x";
+  // Userinfo counts toward the bound, as written and as the parser writes
+  // it (three times as long once encoded), so a resolved URL reads back as
+  // itself and one the parser would lengthen past the bound is refused.
+  const std::string userinfo = "//" + std::string(300, '\x01') + "@h.example/x";
   const std::string once = Resolve(base, userinfo);
   ASSERT_NE("<none>", once);
   EXPECT_EQ(once, Resolve(base, once));
+  EXPECT_EQ("<none>",
+            Resolve(base, "//" + std::string(400, '\x01') + "@h.example/x"));
   // A host the parser writes longer than the bound (each "\xC3\xBC." label is
   // written "xn--tda.") is refused too, so no result has a host this would
   // not read again.
@@ -385,6 +388,60 @@ TEST(UrlUtilTest, OverlongHostIsRefusedBeforeParsing) {
   EXPECT_NE("<none>", Resolve(base, "/" + long_segment + ".js"));
   EXPECT_NE("<none>", Resolve(base, "a.js?" + long_segment));
   EXPECT_NE("<none>", Resolve(base, "data:text/css," + long_segment));
+}
+
+// A file: URL has no userinfo: its host is all of the authority, '@'
+// included, so a long host before an '@' is bounded like any other, under
+// any spelling and against a file: base (a page may set one).
+TEST(UrlUtilTest, OverlongFileHostWithAtIsRefusedBeforeParsing) {
+  const std::string host = DistinctCjk(5285);  // about 15.9 KB
+  const UrlResolver file_base("file:///");
+  const UrlResolver https_base("https://example.com/");
+  for (const auto& [resolver, reference] :
+       std::vector<std::pair<const UrlResolver*, std::string>>{
+           {&https_base, "file://" + host + "@a/"},
+           {&https_base, "FILE:\\\\" + host + "@a/"},
+           {&file_base, "//" + host + "@a/"},
+           {&file_base, "\\\\" + host + "@a/"},
+           {&file_base, "file://" + host + "@a/"},
+       }) {
+    const size_t before = UrlParsesForTest();
+    bool host_too_long = false;
+    EXPECT_EQ(std::nullopt, resolver->Resolve(reference, &host_too_long))
+        << reference.substr(0, 9);
+    EXPECT_TRUE(host_too_long) << reference.substr(0, 9);
+    EXPECT_EQ(before, UrlParsesForTest()) << reference.substr(0, 9);
+  }
+}
+
+// A refusal for the host's length is reported apart from other URLs the
+// parser refuses: such a host may still be one a browser fetches (IDNA drops
+// a soft hyphen, so this one is example.com).
+TEST(UrlUtilTest, HostLengthRefusalIsReported) {
+  std::string soft_hyphens;
+  for (int i = 0; i < 200; ++i) soft_hyphens += "%C2%AD";
+  const std::string written = "https://ex" + soft_hyphens + "ample.com/app.js";
+  bool host_too_long = false;
+  EXPECT_EQ(std::nullopt,
+            ResolveUrl("https://example.com/", written, {}, &host_too_long));
+  EXPECT_TRUE(host_too_long);
+  // Under a path base, and through a resolver, the same.
+  host_too_long = false;
+  EXPECT_EQ(std::nullopt,
+            UrlResolver("/a/p.html", "https").Resolve(written, &host_too_long));
+  EXPECT_TRUE(host_too_long);
+  host_too_long = false;
+  EXPECT_EQ(std::nullopt,
+            UrlResolver("/a/p.html").Resolve(written, &host_too_long));
+  EXPECT_TRUE(host_too_long);
+  // Another host the parser refuses, and a URL it reads, are not.
+  EXPECT_EQ(std::nullopt,
+            ResolveUrl("https://example.com/", "https://exa mple.com/", {},
+                       &host_too_long));
+  EXPECT_FALSE(host_too_long);
+  EXPECT_EQ("https://example.com/app.js",
+            ResolveUrl("https://example.com/", "app.js", {}, &host_too_long));
+  EXPECT_FALSE(host_too_long);
 }
 
 // One pass over the path: 1 MB of "../" and of "./" resolves in the normal

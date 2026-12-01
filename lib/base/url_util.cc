@@ -27,10 +27,16 @@ using AdaUrl = ada::url_aggregator;
 // Parses done on this thread (UrlParsesForTest).
 thread_local size_t parses = 0;
 
-// The longest host a URL is parsed with. A DNS name is at most 253 bytes and
-// an IPv6 literal far shorter, so no host a browser can fetch from is near
-// it; the bound keeps the parser's host processing (IDNA, whose cost grows
-// faster than the host's length) from running on a page's longest strings.
+// URLs refused for the length of their host on this thread (Resolve reports
+// whether a reference was one).
+thread_local size_t host_refusals = 0;
+
+// The longest authority (host, with any userinfo and port) a URL is parsed
+// with, as written. It keeps the parser's host processing (IDNA, whose cost
+// grows faster than the host's length) from running on a page's longest
+// strings. A host written longer may still name one a browser fetches (IDNA
+// drops soft hyphens), so callers learn when a URL was refused for it
+// (ResolveUrl's host_too_long).
 constexpr size_t kMaxHostBytes = 1024;
 
 // Whether `scheme` (ASCII, any case) is one the URL Standard calls special:
@@ -55,9 +61,8 @@ bool IsSpecialScheme(std::string_view scheme) {
 // `input`, found in one pass without parsing it: after the parser's own
 // preprocessing (C0 controls and spaces around it ignored, every tab, LF and
 // CR skipped), the span after a special scheme's ':' and any slashes or
-// backslashes, or after two or more leading ones, and after its last '@'
-// (the userinfo is not the host), up to the next '/', '\\', '?' or '#'.
-// Zero when `input` gives no such span (a path, or a
+// backslashes, or after two or more leading ones, up to the next '/', '\\',
+// '?' or '#' (userinfo and port included). Zero when `input` gives no such span (a path, or a
 // non-special URL, whose host the parser does not read as a domain).
 size_t HostSpanBound(std::string_view input) {
   while (!input.empty() && static_cast<unsigned char>(input.front()) <= 0x20) {
@@ -106,32 +111,34 @@ size_t HostSpanBound(std::string_view input) {
     ++i;
   }
   if (!has_scheme && slashes < 2) return 0;
-  // The host is what follows the last '@' (userinfo before it is not read
-  // as a host).
+  // The whole authority counts: userinfo too (a file: URL has none, and
+  // reads an '@' as part of its host).
   size_t length = 0;
   for (; i < input.size(); ++i) {
     const char c = input[i];
     if (c == '/' || c == '\\' || c == '?' || c == '#') break;
-    if (c == '@') {
-      length = 0;
-    } else if (!skipped(c)) {
-      ++length;
-    }
+    if (!skipped(c)) ++length;
   }
   return length;
 }
 
 std::optional<AdaUrl> Parse(std::string_view input,
                             const AdaUrl* base = nullptr) {
-  // A host no browser can fetch from is refused before the parser's host
-  // processing: no URL, as for any other host the parser refuses.
-  if (HostSpanBound(input) > kMaxHostBytes) return std::nullopt;
+  // A host written longer than the bound is refused before the parser's
+  // host processing.
+  if (HostSpanBound(input) > kMaxHostBytes) {
+    ++host_refusals;
+    return std::nullopt;
+  }
   ++parses;
   ada::result<AdaUrl> url = ada::parse<AdaUrl>(input, base);
   if (!url) return std::nullopt;
-  // The same bound on the host the parser wrote (IDNA may lengthen it), so
-  // a URL this returns is one it reads again.
-  if (url->get_host().size() > kMaxHostBytes) return std::nullopt;
+  // The same bound on what the parser wrote (IDNA and percent-encoding may
+  // lengthen it), so a URL this returns is one it reads again.
+  if (HostSpanBound(url->get_href()) > kMaxHostBytes) {
+    ++host_refusals;
+    return std::nullopt;
+  }
   return std::move(*url);
 }
 
@@ -271,7 +278,15 @@ UrlResolver::UrlResolver(std::string_view base, std::string_view base_scheme) {
   impl_ = std::move(impl);
 }
 
-std::optional<std::string> UrlResolver::Resolve(
+std::optional<std::string> UrlResolver::Resolve(std::string_view reference,
+                                                bool* host_too_long) const {
+  const size_t refusals = host_refusals;
+  std::optional<std::string> url = ResolveReference(reference);
+  if (host_too_long != nullptr) *host_too_long = host_refusals != refusals;
+  return url;
+}
+
+std::optional<std::string> UrlResolver::ResolveReference(
     std::string_view reference) const {
   if (impl_ == nullptr) return std::nullopt;
   const Impl& impl = *impl_;
@@ -318,8 +333,10 @@ std::optional<std::string> UrlResolver::Resolve(
 
 std::optional<std::string> ResolveUrl(std::string_view base,
                                       std::string_view reference,
-                                      std::string_view base_scheme) {
-  return UrlResolver(base, base_scheme).Resolve(reference);
+                                      std::string_view base_scheme,
+                                      bool* host_too_long) {
+  if (host_too_long != nullptr) *host_too_long = false;
+  return UrlResolver(base, base_scheme).Resolve(reference, host_too_long);
 }
 
 size_t UrlBaseParsesForTest() { return base_parses; }

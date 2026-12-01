@@ -4612,10 +4612,12 @@ TEST(HtmlScannerTest, QueryAsWrittenIsPinnedOnTheDecodedPathToo) {
 }
 
 // The same count with a long <base href>: every reference resolves against
-// it, so the work is the base's parses times its length plus the
-// references' parses times theirs. A page whose base is 64 KiB long, with
-// many references, does work linear in its whole input: twice the
-// references, or a base twice as long, at most doubles it.
+// it, and the base is parsed a constant number of times however many
+// references there are, so the parse work counted here (the base's parses
+// times its length plus the references' parses times theirs) is linear in
+// the page: twice the references, or a base twice as long, at most doubles
+// it. Not counted: each resolved URL under such a base is as long as the
+// base, so writing it out still costs the base's length per reference.
 TEST(HtmlScannerTest, ResolutionWorkGrowsLinearlyWithALongBase) {
   constexpr size_t kRefLength = 32;
   auto page = [](size_t base_length, size_t count) {
@@ -4661,6 +4663,69 @@ TEST(HtmlScannerTest, ResolutionWorkGrowsLinearlyWithALongBase) {
     EXPECT_LT(more.parsed, 3 * once.parsed) << once.parsed;
     EXPECT_LT(longer.parsed, 3 * once.parsed) << once.parsed;
   }
+}
+
+namespace {
+
+// A host written longer than the URL parser reads may still be one a
+// browser fetches: IDNA drops soft hyphens, so this host is example.com.
+std::string SoftHyphenHostUrl(std::string_view path) {
+  std::string url = "https://ex";
+  for (int i = 0; i < 200; ++i) url += "%C2%AD";
+  return absl::StrCat(url, "ample.com", path);
+}
+
+}  // namespace
+
+// An integrity reference so written is not read as fetching nothing: the
+// scan fails rather than leave it unpinned. A reference without integrity
+// so written does not fail the scan (it is left as written).
+TEST(HtmlScannerTest, IntegrityReferenceWithAnOverlongHostFailsTheScan) {
+  HtmlScanner scanner;
+  const std::string src = SoftHyphenHostUrl("/app.js");
+  const HtmlScanResult pinned = scanner.Scan(
+      "/p.html",
+      absl::StrCat("<html><head><script src=\"/a.js\" integrity=\"x\">"
+                   "</script><script src=\"",
+                   src, "\" integrity=\"y\"></script></head></html>"),
+      "https", "example.com");
+  EXPECT_FALSE(pinned.success);
+  const HtmlScanResult plain =
+      scanner.Scan("/p.html",
+                   absl::StrCat("<html><head><script src=\"", src,
+                                "\"></script></head></html>"),
+                   "https", "example.com");
+  EXPECT_TRUE(plain.success) << plain.error_message;
+}
+
+// A <base href> so written is not dropped for the page URL (a browser adopts
+// it): the scan fails, for the adopted base and for one whose place in the
+// document is not known.
+TEST(HtmlScannerTest, BaseHrefWithAnOverlongHostFailsTheScan) {
+  HtmlScanner scanner;
+  const std::string base = SoftHyphenHostUrl("/");
+  const HtmlScanResult adopted = scanner.Scan(
+      "/p.html",
+      absl::StrCat("<html><head><base href=\"", base,
+                   "\"><script src=\"a.js\"></script></head></html>"),
+      "https", "example.com");
+  EXPECT_FALSE(adopted.success);
+  // A <base> past the point the parse passed through: a candidate base.
+  const HtmlScanResult candidate =
+      scanner.Scan("/p.html",
+                   absl::StrCat("<html><head><script src=\"a.js\"></script>"
+                                "<noscript><!--</noscript>--><base href=\"",
+                                base, "\"></head></html>"),
+                   "https", "example.com");
+  EXPECT_EQ(std::vector<std::string>{base}, candidate.candidate_base_hrefs);
+  EXPECT_FALSE(candidate.success);
+  // Control: the same page with the host written plainly scans.
+  const HtmlScanResult plain =
+      scanner.Scan("/p.html",
+                   "<html><head><base href=\"https://example.com/\"><script "
+                   "src=\"a.js\"></script></head></html>",
+                   "https", "example.com");
+  EXPECT_TRUE(plain.success) << plain.error_message;
 }
 
 // A reference may be pinned in up to three forms under each base (the
