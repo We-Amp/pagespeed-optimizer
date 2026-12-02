@@ -109,6 +109,12 @@ size_t UrlBaseParsesForTest();
 // thread, for a test that counts the work.
 size_t UrlParsesForTest();
 
+// The length bound on URL authorities, for a test that checks it against a
+// reference: the span the bound measures in `input`, and whether `input` is
+// refused for it.
+size_t UrlHostSpanBoundForTest(std::string_view input);
+bool UrlHostSpanExceedsBoundForTest(std::string_view input);
+
 // The host of the absolute URL `url`, as the URL Standard serializes it
 // (lowercased, IDNA-encoded), with its port when that is not the scheme's
 // default; empty when `url` is no absolute URL or has no host.

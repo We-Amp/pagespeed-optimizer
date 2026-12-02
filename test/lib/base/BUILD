@@ -57,6 +57,14 @@ gtest_test(
     ],
 )
 
+# The length bound on URL authorities against a reference implementation,
+# over the URL corpus and generated inputs.
+gtest_test(
+    name = "url_host_bound_test",
+    data = ["//test/data/url:url-corpus-v1.tsv"],
+    deps = ["//lib/base:url_util"],
+)
+
 gtest_test(
     name = "url_util_fuzz_seeds_test",
     deps = [
