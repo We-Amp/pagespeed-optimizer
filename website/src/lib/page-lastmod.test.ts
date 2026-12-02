@@ -8,7 +8,11 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   clampPublished,
+  examplePublishedDates,
+  inheritSkippedDates,
+  knownPublished,
   latestDate,
+  parseLog,
   pageFileForRoute,
   recordFirstDates,
   routeFamilyLastmods,
@@ -73,6 +77,8 @@ beforeAll(() => {
   write(origin, 'src/pages/index.astro');
   write(origin, 'src/pages/examples/[slug].astro');
   write(origin, 'src/pages/guide/index.astro');
+  write(origin, 'src/pages/vs/thing.astro');
+  write(origin, 'src/pages/old-name.astro');
   git(origin, ['add', '.']);
   git(origin, ['commit', '-q', '-m', 'one'], '2025-03-01T12:00:00Z');
   write(origin, 'src/components/home/Hero.astro');
@@ -81,6 +87,15 @@ beforeAll(() => {
   git(origin, ['commit', '-q', '-m', 'two'], '2025-06-15T12:00:00Z');
   writeFileSync(join(origin, 'src/pages/guide/index.astro'), 'revised');
   git(origin, ['commit', '-q', '-am', 'three'], '2025-09-01T12:00:00Z');
+  // A markup-only change, marked with the trailer: it dates nothing.
+  writeFileSync(join(origin, 'src/pages/guide/index.astro'), 'markup only');
+  git(origin, ['commit', '-q', '-am', 'four', '-m', 'Lastmod: skip'], '2025-10-01T12:00:00Z');
+  // A rename marked with the trailer, and a plain rename.
+  mkdirSync(join(origin, 'src/pages/alternatives'), { recursive: true });
+  git(origin, ['mv', 'src/pages/vs/thing.astro', 'src/pages/alternatives/thing.astro']);
+  git(origin, ['commit', '-q', '-m', 'five', '-m', 'Lastmod: skip'], '2025-11-01T12:00:00Z');
+  git(origin, ['mv', 'src/pages/old-name.astro', 'src/pages/new-name.astro']);
+  git(origin, ['commit', '-q', '-m', 'six'], '2025-12-01T12:00:00Z');
   git(root, ['clone', '-q', `file://${origin}`, full]);
   git(root, ['clone', '-q', '--depth', '1', `file://${origin}`, shallow]);
 });
@@ -133,6 +148,34 @@ describe('article dates for .astro pages', () => {
     expect(pageFileForRoute(full, '/missing/')).toBeNull();
   });
 
+  it('skips a Lastmod: skip commit for the modified date', async () => {
+    const { last } = await freshGitDates();
+    expect(last(join(full, 'src/pages/guide/index.astro'))).toBe('2025-09-01');
+  });
+
+  it('follows renames, through a skipped rename too', async () => {
+    const { last, first } = await freshGitDates();
+    expect(staticPageDates(full, '/alternatives/thing/', last, first)).toEqual({
+      published: '2025-03-01',
+      modified: '2025-03-01',
+    });
+    expect(staticPageDates(full, '/new-name/', last, first)).toEqual({
+      published: '2025-03-01',
+      modified: '2025-12-01',
+    });
+  });
+
+  it('has no publication date on or before the import', async () => {
+    const { last, first } = await freshGitDates();
+    expect(staticPageDates(full, '/guide/', last, first, '2025-03-01')).toEqual({
+      published: null,
+      modified: '2025-09-01',
+    });
+    expect(staticPageDates(full, '/guide/', last, first, '2025-02-28').published).toBe(
+      '2025-03-01',
+    );
+  });
+
   it('publishes at the first commit and modifies at the last', async () => {
     const { last, first } = await freshGitDates();
     expect(staticPageDates(full, '/guide/', last, first)).toEqual({
@@ -172,6 +215,48 @@ describe('article dates for .astro pages', () => {
         ['b', '2025-06-01'],
         ['c', '2025-09-01'],
       ]),
+    );
+  });
+});
+
+describe('Lastmod: skip and the import cut-off', () => {
+  const log =
+    'a\x1f2025-09-01\x1ffix markup\n\nLastmod: skip\n\x1e\n' +
+    'b\x1f2025-06-01\x1fnew copy\n\x1e\n' +
+    'c\x1f2025-03-01\x1fadd\n\x1e';
+
+  it('reads the trailer from the log', () => {
+    expect(parseLog(log).map((e) => [e.sha, e.date, e.skip])).toEqual([
+      ['a', '2025-09-01', true],
+      ['b', '2025-06-01', false],
+      ['c', '2025-03-01', false],
+    ]);
+  });
+
+  it('dates a skipped version as the version before it', () => {
+    expect(inheritSkippedDates(parseLog(log)).map((e) => e.date)).toEqual([
+      '2025-06-01',
+      '2025-06-01',
+      '2025-03-01',
+    ]);
+  });
+
+  it('treats a first commit on or before the import as unknown', () => {
+    expect(knownPublished('2025-03-01', '2025-03-01')).toBeNull();
+    expect(knownPublished('2025-02-01', '2025-03-01')).toBeNull();
+    expect(knownPublished('2025-04-01', '2025-03-01')).toBe('2025-04-01');
+    expect(knownPublished('2025-04-01', null)).toBe('2025-04-01');
+    expect(knownPublished(null, null)).toBeNull();
+  });
+
+  it('dates examples added after the import only', () => {
+    const entry = (slug: string) => `  {\n    slug: '${slug}',\n  },`;
+    const history = [
+      { date: '2025-09-01', text: [entry('old'), entry('new')].join('\n') },
+      { date: '2025-03-01', text: entry('old') },
+    ];
+    expect(examplePublishedDates('/site', () => history, '2025-03-01')).toEqual(
+      new Map([['new', '2025-09-01']]),
     );
   });
 });

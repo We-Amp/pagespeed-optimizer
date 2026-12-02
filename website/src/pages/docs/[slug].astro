@@ -120,8 +120,9 @@ const lastUpdatedLabel = lastUpdated
     })
   : null;
 // "Published": the frontmatter `datePublished` when a page sets one, else the
-// date of the commit that first added the content file (null in a shallow
-// clone, like `lastUpdated`), never later than the last update.
+// date of the commit that first added the content file, never later than the
+// last update. That is unknown (null) when the first commit is the site's
+// import into this repository or earlier, and in a shallow clone.
 const datePublished = clampPublished(
   doc.data.datePublished?.toISOString().split('T')[0] ??
     (doc.filePath ? gitFirstCommitted(doc.filePath) : null),

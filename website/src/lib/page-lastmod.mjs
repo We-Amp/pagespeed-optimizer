@@ -19,6 +19,93 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
+/**
+ * The commit that imported the site into this repository (2026-09-17, "export
+ * the modpagespeed.com site"). Every page that existed before then shows that
+ * commit as its first one, which says when the history starts, not when the
+ * page was published. A first-commit date on or before this commit's date is
+ * therefore no publication date (`knownPublished`).
+ */
+export const SITE_IMPORT_COMMIT = '14649b7b6f32a7da69883e72476f3ba007bb57bf';
+
+/**
+ * A commit whose message carries this trailer (a line `Lastmod: skip`) does
+ * not date anything: markup, structured data or refactors that do not change
+ * what a page says. Its changes count as made by the commit before it.
+ */
+export const LASTMOD_SKIP = /^Lastmod:\s*skip\s*$/im;
+
+/** `git log` format read by `parseLog`. */
+export const LOG_FORMAT = '--format=%H%x1f%cs%x1f%B%x1e';
+
+/**
+ * @param {string} out `git log` output in `LOG_FORMAT`
+ * @returns {Array<{ sha: string, date: string, skip: boolean }>} newest first
+ */
+export function parseLog(out) {
+  return out
+    .split('\x1e')
+    .map((rec) => rec.replace(/^\s+/, ''))
+    .filter(Boolean)
+    .map((rec) => {
+      const [sha, date, body = ''] = rec.split('\x1f');
+      return { sha, date, skip: LASTMOD_SKIP.test(body) };
+    })
+    .filter((e) => /^\d{4}-\d{2}-\d{2}$/.test(e.date));
+}
+
+/**
+ * The newest commit that counts (not `Lastmod: skip`).
+ * @param {Array<{ date: string, skip: boolean }>} entries newest first
+ * @returns {string | null}
+ */
+export function lastCountedDate(entries) {
+  return entries.find((e) => !e.skip)?.date ?? null;
+}
+
+/**
+ * The oldest commit that counts (not `Lastmod: skip`).
+ * @param {Array<{ date: string, skip: boolean }>} entries newest first
+ * @returns {string | null}
+ */
+export function firstCountedDate(entries) {
+  return entries.findLast((e) => !e.skip)?.date ?? null;
+}
+
+/**
+ * Each entry's effective date: its own, or for a `Lastmod: skip` commit the
+ * date of the next older commit that counts (its own when there is none).
+ * @template {{ date: string, skip: boolean }} T
+ * @param {T[]} entries newest first
+ * @returns {T[]}
+ */
+export function inheritSkippedDates(entries) {
+  /** @type {string | null} */
+  let older = null;
+  const out = [...entries];
+  for (let i = out.length - 1; i >= 0; i--) {
+    if (out[i].skip) {
+      if (older) out[i] = { ...out[i], date: older };
+    } else {
+      older = out[i].date;
+    }
+  }
+  return out;
+}
+
+/**
+ * A first-commit date as a publication date: null when it is on or before the
+ * site's import into this repository (see `SITE_IMPORT_COMMIT`).
+ * @param {string | null} first YYYY-MM-DD
+ * @param {string | null} importDate YYYY-MM-DD, or null when the import commit is not in this history
+ * @returns {string | null}
+ */
+export function knownPublished(first, importDate) {
+  if (!first) return null;
+  if (importDate && first <= importDate) return null;
+  return first;
+}
+
 /** Extra files a static page is built from, keyed by route. */
 export const EXTRA_SOURCES = {
   // The home page sections live in their own directory (one file per section).
@@ -225,22 +312,27 @@ export function pageFileForRoute(siteRoot, route) {
 
 /**
  * Publication and modification dates of a static page, both from git: the
- * page was published when its file was first committed, and modified when
- * the last commit touched it (or the extra sources in `EXTRA_SOURCES`, the
+ * page was published when its file was first committed (unknown when that is
+ * on or before the site's import, see `knownPublished`), and modified when
+ * the last commit that counts touched it (or the extra sources in `EXTRA_SOURCES`, the
  * same rule the sitemap's `lastmod` follows, so page and sitemap agree).
  * Either is null when git cannot answer (see `gitLastModified`).
  * @param {string} siteRoot absolute path of `website/`
  * @param {string} route e.g. `/psol/`
  * @param {(file: string) => string | null} dateOf last commit date
  * @param {(file: string) => string | null} firstDateOf first commit date
+ * @param {string | null} [importDate] the import commit's date (`SITE_IMPORT_COMMIT`)
  * @returns {{ published: string | null, modified: string | null }}
  */
-export function staticPageDates(siteRoot, route, dateOf, firstDateOf) {
+export function staticPageDates(siteRoot, route, dateOf, firstDateOf, importDate = null) {
   const file = pageFileForRoute(siteRoot, route);
   if (!file) return { published: null, modified: null };
   const extra = EXTRA_SOURCES[/** @type {keyof typeof EXTRA_SOURCES} */ (route)] ?? [];
   const modified = latestDate([dateOf(file), ...extra.map((f) => dateOf(join(siteRoot, f)))]);
-  return { published: clampPublished(firstDateOf(file), modified), modified };
+  return {
+    published: clampPublished(knownPublished(firstDateOf(file), importDate), modified),
+    modified,
+  };
 }
 
 /**
@@ -284,13 +376,21 @@ export function recordFirstDates(history, records) {
 
 /**
  * `/examples/<slug>/` publication dates: the date the slug first appeared in
- * the examples.ts catalog. Empty when history is unavailable.
+ * the examples.ts catalog, absent when that is the site's import or earlier
+ * (`knownPublished`) or when history is unavailable.
  * @param {string} siteRoot absolute path of `website/`
  * @param {(file: string) => Array<{ date: string, text: string }> | null} historyOf
+ * @param {string | null} importDate the import commit's date (`SITE_IMPORT_COMMIT`)
  * @returns {Map<string, string>} slug -> YYYY-MM-DD
  */
-export function examplePublishedDates(siteRoot, historyOf) {
+export function examplePublishedDates(siteRoot, historyOf, importDate) {
   const catalogHistory = historyOf(join(siteRoot, 'src/data/examples.ts'));
-  if (!catalogHistory) return new Map();
-  return recordFirstDates(catalogHistory, exampleCatalogRecords);
+  /** @type {Map<string, string>} */
+  const out = new Map();
+  if (!catalogHistory) return out;
+  for (const [slug, date] of recordFirstDates(catalogHistory, exampleCatalogRecords)) {
+    const published = knownPublished(date, importDate);
+    if (published) out.set(slug, published);
+  }
+  return out;
 }

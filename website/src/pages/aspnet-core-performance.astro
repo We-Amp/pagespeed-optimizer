@@ -1,4 +1,5 @@
 ---
+import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import { techArticleJsonLd } from '../data/article-jsonld';
@@ -90,6 +91,7 @@ const jsonLd = [
     headline: 'ASP.NET Core performance: server-side optimization for .NET',
     description:
       'Server-side optimization for ASP.NET Core and IIS: image transcoding, critical CSS, and minification below your app — NuGet middleware or IIS module.',
+    image: OG_DEFAULT_IMAGE_URL,
     about: [{ '@type': 'Thing', name: 'ASP.NET Core' }],
     dates,
   }),

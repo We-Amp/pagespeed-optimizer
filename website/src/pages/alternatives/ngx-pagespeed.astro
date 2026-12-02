@@ -1,4 +1,5 @@
 ---
+import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import { getRelease } from '../../lib/release';
@@ -56,7 +57,15 @@ const jsonLd = [
     headline: 'ngx_pagespeed alternative in 2026 — maintained nginx module',
     description:
       'ngx_pagespeed no longer builds on modern nginx. mod_pagespeed is the maintained native module: same directives, builds on current nginx, CVE-patched.',
-    about: [{ '@type': 'Thing', name: 'ngx_pagespeed' }],
+    image: OG_DEFAULT_IMAGE_URL,
+    // The archived upstream nginx port, named apart from the product itself.
+    about: [
+      {
+        '@type': 'Thing',
+        name: 'Google ngx_pagespeed (archived)',
+        sameAs: 'https://github.com/apache/incubator-pagespeed-ngx',
+      },
+    ],
     dates,
   }),
   {

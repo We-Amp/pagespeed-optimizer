@@ -5,11 +5,13 @@
  * Give the hand-written article pages in `public/` (STATIC_INDEXABLE_PAGES)
  * machine-readable dates: `article:published_time` and
  * `article:modified_time`, after their `og:type=article` tag. The dates come
- * from git history of the source file, like every other page's (see
- * src/lib/page-dates.ts): published at the first commit that added it,
- * modified at the last commit that touched it. When git cannot answer (no git,
- * an exported tree, a shallow clone) nothing is written; a build-time "today"
- * is never substituted. Run as part of `postbuild`.
+ * from git history of the source file by the same rules as every other page's
+ * (see src/lib/git-date.ts and src/lib/page-dates.ts): published at the first
+ * commit that added it, unless that is the site's import into this repository
+ * or earlier (then unknown); modified at the last commit that touched it.
+ * Commits with a `Lastmod: skip` line are skipped. When git cannot answer (no
+ * git, an exported tree, a shallow clone) nothing is written; a build-time
+ * "today" is never substituted. Run as part of `postbuild`.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -17,6 +19,15 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { STATIC_INDEXABLE_PAGES } from '../src/lib/static-html-pages.mjs';
+import {
+  LOG_FORMAT,
+  SITE_IMPORT_COMMIT,
+  clampPublished,
+  firstCountedDate,
+  knownPublished,
+  lastCountedDate,
+  parseLog,
+} from '../src/lib/page-lastmod.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DIST = path.join(ROOT, 'dist', 'client');
@@ -28,6 +39,7 @@ function git(args) {
     cwd: ROOT,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
+    timeout: 10_000,
   }).trim();
 }
 
@@ -42,17 +54,25 @@ function historyUsable() {
   }
 }
 
+function importDate() {
+  try {
+    const out = git(['show', '-s', '--format=%cs', `${SITE_IMPORT_COMMIT}^{commit}`]);
+    return /^\d{4}-\d{2}-\d{2}$/.test(out) ? out : null;
+  } catch {
+    return null;
+  }
+}
+
 /** @param {string} file @returns {{ published: string | null, modified: string | null }} */
 function fileDates(file) {
-  const valid = (/** @type {string | undefined} */ d) =>
-    d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
   try {
-    const all = git(['log', '--follow', '--format=%cs', '--', file]).split('\n').filter(Boolean);
-    const modified = valid(git(['log', '-1', '--format=%cs', '--', file]));
-    let published = valid(all.at(-1));
-    if (published && modified && published > modified) published = modified;
-    return { published, modified };
-  } catch {
+    const modified = lastCountedDate(parseLog(git(['log', '--follow', LOG_FORMAT, '--', file])));
+    const first = firstCountedDate(parseLog(git(['log', '--follow', LOG_FORMAT, '--', file])));
+    return { published: clampPublished(knownPublished(first, importDate()), modified), modified };
+  } catch (err) {
+    if (/** @type {{ code?: string }} */ (err).code === 'ETIMEDOUT') {
+      console.warn(`stamp-static-page-dates: git timed out for ${file}`);
+    }
     return { published: null, modified: null };
   }
 }

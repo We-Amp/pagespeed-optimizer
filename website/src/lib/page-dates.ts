@@ -8,11 +8,14 @@
  * git history, by the same rules the sitemap's `lastmod` uses
  * (src/lib/page-lastmod.mjs), so a page and its sitemap entry agree. When git
  * cannot answer (a shallow clone, an exported tree) a date is null and the
- * page omits it; a build-time "today" is never substituted.
+ * page omits it; a build-time "today" is never substituted. A publication date
+ * on or before the site's import into this repository is unknown, not the
+ * import date, and is omitted the same way (`knownPublished`). Commits with a
+ * `Lastmod: skip` line date nothing (see git-date.ts).
  *
  * Server-side only: runs inside `astro build` / `astro dev`.
  */
-import { gitFileHistory, gitFirstCommitted, gitLastModified } from './git-date';
+import { gitFileHistory, gitFirstCommitted, gitImportDate, gitLastModified } from './git-date';
 import {
   clampPublished,
   examplePublishedDates,
@@ -32,12 +35,13 @@ const siteRoot = process.cwd();
 
 /** Dates of a static `.astro` page, by its route (e.g. `/psol/`). */
 export function routeDates(route: string): PageDates {
-  return staticPageDates(siteRoot, route, gitLastModified, gitFirstCommitted);
+  return staticPageDates(siteRoot, route, gitLastModified, gitFirstCommitted, gitImportDate());
 }
 
 /**
  * Dates of a generated route whose pages all render from the same template
- * and data files: published when the template was first committed, modified
+ * and data files: published when the template was first committed (after the
+ * import), modified
  * at the last commit to any of the sources.
  */
 export function familyDates(template: string, ...data: string[]): PageDates {
@@ -54,7 +58,7 @@ let examplesCache: { published: Map<string, string>; modified: Map<string, strin
 export function exampleDates(slug: string): PageDates {
   if (!examplesCache) {
     examplesCache = {
-      published: examplePublishedDates(siteRoot, gitFileHistory),
+      published: examplePublishedDates(siteRoot, gitFileHistory, gitImportDate()),
       modified: new Map(
         [...exampleLastmods(siteRoot, gitLastModified, gitFileHistory)].map(([route, iso]) => [
           route,

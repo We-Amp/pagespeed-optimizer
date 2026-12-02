@@ -1,4 +1,5 @@
 ---
+import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import { FREE_TO_RUN_LINE } from '../../data/product-facts.mjs';
@@ -36,7 +37,15 @@ const jsonLd = [
     headline: 'mod_pagespeed alternative: the maintained, patched module',
     description:
       'The archived Google module gets no more fixes. mod_pagespeed, the native module plus the optimizer worker, is its maintained, patched continuation.',
-    about: [{ '@type': 'Thing', name: 'mod_pagespeed' }],
+    image: OG_DEFAULT_IMAGE_URL,
+    // The archived upstream module, named apart from the product itself.
+    about: [
+      {
+        '@type': 'Thing',
+        name: 'Google mod_pagespeed (archived)',
+        sameAs: 'https://github.com/apache/incubator-pagespeed-mod',
+      },
+    ],
     dates,
   }),
   {
