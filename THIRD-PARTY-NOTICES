@@ -133,6 +133,8 @@ ada 4.1.1
   License: Apache-2.0 OR MIT
   Copyright (c) 2023 Yagiz Nizipli and Daniel Lemire
   https://github.com/ada-url/ada/blob/v4.1.1/LICENSE-MIT
+  Modified: src/ada_idna.cpp is patched
+  (third_party/ada-4.1.1-idna-long-label-perf.patch in the source tree).
 
 
 ===============================================================================
