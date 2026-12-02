@@ -880,6 +880,46 @@ for payload in '\n../../etc/passwd' 'https://attacker.invalid/jwks\n\n' 'HOSTILE
 done
 docker volume rm "${RUN_ID}-peergen" >/dev/null 2>&1 || true
 
+# A per-site purge-epoch file beside the volume is created by the web server
+# (any cache-group user) and updated in place; it is named after the volume
+# but is not the daemon's.  A peer-owned one must neither be chowned nor stop
+# the worker from starting.
+EPOCH_NAME="cache.vol.purge-epoch.6141d6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d776"
+docker volume create "${RUN_ID}-peerepoch" >/dev/null
+docker run --rm -v "${RUN_ID}-peerepoch:/data" --entrypoint sh "$WORKER_IMAGE" -c "
+  chmod 777 /data; printf 'pspe1 00000000001764633600\\n' > /data/$EPOCH_NAME
+  chown 999:${PS_GID} /data/$EPOCH_NAME; chmod 660 /data/$EPOCH_NAME" >/dev/null 2>&1
+docker run -d --name "${RUN_ID}-worker" --shm-size=256m -v "${RUN_ID}-peerepoch:/data" \
+  -e CACHE_SIZE=67108864 "$WORKER_IMAGE" >/dev/null
+if wait_for_worker "${RUN_ID}-worker"; then
+  pass "a peer-owned per-site purge-epoch file does not stop the worker from starting"
+else
+  fail "a peer-owned per-site purge-epoch file stopped the worker from starting"
+  docker logs "${RUN_ID}-worker" 2>&1 | tail -12 | sed 's/^/          /'
+fi
+emode="$(docker exec "${RUN_ID}-worker" sh -c "stat -c '%a %u' /data/$EPOCH_NAME" 2>/dev/null)"
+if [ "$emode" = "660 999" ]; then
+  pass "the peer-owned purge-epoch file is left as the peer made it (660, uid 999)"
+else
+  fail "the peer-owned purge-epoch file was changed: '$emode', expected '660 999'"
+fi
+docker rm -f "${RUN_ID}-worker" >/dev/null 2>&1 || true
+
+# The cache layer only ever creates a regular file under that name, so a
+# symlink there is refused, never followed or chowned.
+docker run --rm -v "${RUN_ID}-peerepoch:/data" --entrypoint sh "$WORKER_IMAGE" -c "
+  rm -f /data/$EPOCH_NAME; chmod 777 /data; ln -s /etc/passwd /data/$EPOCH_NAME
+  chown -h 999:${PS_GID} /data/$EPOCH_NAME" >/dev/null 2>&1
+out="$(docker run --rm -v "${RUN_ID}-peerepoch:/data" "$WORKER_IMAGE" 2>&1)"
+rc=$?
+if [ "$rc" = "78" ] && echo "$out" | grep -q "purge-epoch name, but not a regular file"; then
+  pass "a symlink under a purge-epoch name is refused (exit 78)"
+else
+  fail "a symlink under a purge-epoch name was not refused (exit $rc)"
+  echo "$out" | tail -8 | sed 's/^/          /'
+fi
+docker volume rm "${RUN_ID}-peerepoch" >/dev/null 2>&1 || true
+
 # ...and an EMPTY one must still be adopted. A truncated .gen on a pre-2.1
 # volume is the same situation as the 0-byte stem: the daemon reads an
 # unparsable counter as generation 0 and cold-starts, so refusing it would

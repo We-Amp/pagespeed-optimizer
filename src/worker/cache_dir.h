@@ -56,13 +56,34 @@ enum class CacheDirStatus : std::uint8_t {
 // and a directory-wide scan would let any group member, or a filesystem's
 // own `lost+found`, refuse the daemon's start permanently.  An empty stem
 // disables the stem-prefix half of the match.
+//
+// The per-site purge-epoch files beside the volume
+// ("<volume file name>.purge-epoch.<site>", lib/cache/site_purge_epoch.h)
+// are named after the stem but are not daemon-authored: any cache-group user
+// creates them and updates them in place, so their owner is not checked.  One
+// that is not a regular file (a symlink, a directory, ...) is refused as
+// kForeignOwned, since the epoch code never creates one.
 CacheDirStatus ValidateCacheDir(const std::string& dir,
                                 const std::string& volume_stem,
                                 std::string* detail);
 
+// ValidateCacheDir as if the daemon ran as `self_uid` (ValidateCacheDir passes
+// the effective uid).  Exposed for testing: it lets an unprivileged test see
+// files it created as foreign-owned.
+CacheDirStatus ValidateCacheDirAsUid(const std::string& dir,
+                                     const std::string& volume_stem,
+                                     uint32_t self_uid, std::string* detail);
+
+// Whether `name` (a bare directory entry name) is a per-site purge-epoch file
+// of the volume the stem names: "<stem>[.<ext>].purge-epoch.<64 lowercase
+// hex>".  Exposed for testing.
+bool IsSharedPurgeEpochEntry(const std::string& name,
+                             const std::string& volume_stem);
+
 // Whether `name` (a bare directory entry name) is a file the daemon authors
-// inside its cache directory, given the configured volume stem.  Exposed for
-// testing; the enumeration lives in cache_dir.cc.
+// inside its cache directory, given the configured volume stem.  False for a
+// per-site purge-epoch file (IsSharedPurgeEpochEntry).  Exposed for testing;
+// the enumeration lives in cache_dir.cc.
 bool IsDaemonAuthoredCacheEntry(const std::string& name,
                                 const std::string& volume_stem);
 

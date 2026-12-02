@@ -10,6 +10,7 @@
 #include <unistd.h>
 #endif
 
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -171,6 +172,154 @@ TEST_F(CacheDirTest, ForeignOwnedUnrelatedFileIsTolerated) {
   ::rmdir(lost.c_str());
 }
 #endif
+
+// A per-site purge-epoch file beside the volume is created by whichever
+// cache-group user first records a purge for that site -- normally the
+// web-server module, running as the web-server user -- and is updated in
+// place by every writer.  The daemon used to count it as its own file (it is
+// named after the volume) and refused to start when the web server owned it.
+constexpr char kSite[] =
+    "6141d6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d776";
+
+#ifndef _WIN32
+// Pretend the daemon runs as a uid other than the test's, so every file the
+// test creates is foreign-owned without needing root to chown it.
+uint32_t OtherUid() { return static_cast<uint32_t>(geteuid()) + 1; }
+
+TEST_F(CacheDirTest, ForeignOwnedPurgeEpochFileIsAccepted) {
+  MakeFile(tmp_dir_.string(), std::string("cache.purge-epoch.") + kSite);
+  std::string detail;
+  EXPECT_EQ(
+      ValidateCacheDirAsUid(tmp_dir_.string(), "cache", OtherUid(), &detail),
+      CacheDirStatus::kOk)
+      << detail;
+}
+
+TEST_F(CacheDirTest, ForeignOwnedPurgeEpochFileOfExtensionedVolumeIsAccepted) {
+  // --cache-path cache.vol: the epoch file carries the volume's full name.
+  MakeFile(tmp_dir_.string(), std::string("cache.vol.purge-epoch.") + kSite);
+  std::string detail;
+  EXPECT_EQ(
+      ValidateCacheDirAsUid(tmp_dir_.string(), "cache", OtherUid(), &detail),
+      CacheDirStatus::kOk)
+      << detail;
+}
+
+// The other half of the contract: next to a foreign-owned epoch file, the
+// files the daemon rewrites are still refused when another uid owns them.
+TEST_F(CacheDirTest, ForeignOwnedVolumeBesidePurgeEpochIsStillRefused) {
+  MakeFile(tmp_dir_.string(), std::string("cache.purge-epoch.") + kSite);
+  MakeFile(tmp_dir_.string(), "cache-6-0123456789abcdef");
+  std::string detail;
+  EXPECT_EQ(
+      ValidateCacheDirAsUid(tmp_dir_.string(), "cache", OtherUid(), &detail),
+      CacheDirStatus::kForeignOwned);
+  EXPECT_NE(detail.find("cache-6-0123456789abcdef"), std::string::npos)
+      << detail;
+}
+
+TEST_F(CacheDirTest, ForeignOwnedSidecarBesidePurgeEpochIsStillRefused) {
+  MakeFile(tmp_dir_.string(), std::string("cache.purge-epoch.") + kSite);
+  MakeFile(tmp_dir_.string(), "pagespeed-shared.conf");
+  std::string detail;
+  EXPECT_EQ(
+      ValidateCacheDirAsUid(tmp_dir_.string(), "cache", OtherUid(), &detail),
+      CacheDirStatus::kForeignOwned);
+  EXPECT_NE(detail.find("pagespeed-shared.conf"), std::string::npos) << detail;
+}
+
+TEST_F(CacheDirTest, ForeignOwnedGenerationFileIsStillRefused) {
+  MakeFile(tmp_dir_.string(), "cache.gen");
+  std::string detail;
+  EXPECT_EQ(
+      ValidateCacheDirAsUid(tmp_dir_.string(), "cache", OtherUid(), &detail),
+      CacheDirStatus::kForeignOwned);
+}
+
+// The seam is honest: as the test's own uid, the same files are fine.
+TEST_F(CacheDirTest, OwnFilesAreOkThroughTheUidSeam) {
+  MakeFile(tmp_dir_.string(), std::string("cache.purge-epoch.") + kSite);
+  MakeFile(tmp_dir_.string(), "cache-6-0123456789abcdef");
+  std::string detail;
+  EXPECT_EQ(ValidateCacheDirAsUid(tmp_dir_.string(), "cache",
+                                  static_cast<uint32_t>(geteuid()), &detail),
+            CacheDirStatus::kOk)
+      << detail;
+}
+
+// The epoch code only ever creates a regular file and opens it with
+// O_NOFOLLOW, so anything else under an epoch name is not something the cache
+// layer made: refuse it, whoever owns it.
+TEST_F(CacheDirTest, SymlinkPurgeEpochIsRefused) {
+  std::string target = MakeFile(tmp_dir_.string(), "elsewhere");
+  std::string link =
+      (tmp_dir_ / (std::string("cache.purge-epoch.") + kSite)).string();
+  ASSERT_EQ(::symlink(target.c_str(), link.c_str()), 0);
+  std::string detail;
+  EXPECT_EQ(ValidateCacheDirAsUid(tmp_dir_.string(), "cache",
+                                  static_cast<uint32_t>(geteuid()), &detail),
+            CacheDirStatus::kForeignOwned);
+  EXPECT_NE(detail.find("symlink"), std::string::npos) << detail;
+}
+
+TEST_F(CacheDirTest, DirectoryPurgeEpochIsRefused) {
+  std::string sub =
+      (tmp_dir_ / (std::string("cache.purge-epoch.") + kSite)).string();
+  ASSERT_EQ(::mkdir(sub.c_str(), 0700), 0);
+  std::string detail;
+  EXPECT_EQ(ValidateCacheDirAsUid(tmp_dir_.string(), "cache",
+                                  static_cast<uint32_t>(geteuid()), &detail),
+            CacheDirStatus::kForeignOwned);
+  EXPECT_NE(detail.find("not a regular file"), std::string::npos) << detail;
+}
+
+// The same, with real ownership, where the test can chown.
+TEST_F(CacheDirTest, PurgeEpochOwnedByAnotherUidIsAccepted) {
+  if (geteuid() != 0) {
+    GTEST_SKIP() << "creating foreign-owned content needs root";
+  }
+  std::string epoch =
+      MakeFile(tmp_dir_.string(), std::string("cache.purge-epoch.") + kSite);
+  ASSERT_EQ(::chown(epoch.c_str(), 1, 1), 0);
+  std::string detail;
+  EXPECT_EQ(ValidateCacheDir(tmp_dir_.string(), "cache", &detail),
+            CacheDirStatus::kOk)
+      << detail;
+  EXPECT_EQ(0, ::chown(epoch.c_str(), geteuid(), -1));
+}
+#endif  // !_WIN32
+
+TEST_F(CacheDirTest, PurgeEpochNamesAreRecognised) {
+  const std::string site(kSite);
+  EXPECT_TRUE(IsSharedPurgeEpochEntry("cache.purge-epoch." + site, "cache"));
+  EXPECT_TRUE(
+      IsSharedPurgeEpochEntry("cache.vol.purge-epoch." + site, "cache"));
+  // Not an epoch file: wrong site shape, a staged suffix, another volume.
+  EXPECT_FALSE(
+      IsSharedPurgeEpochEntry("cache.purge-epoch." + site.substr(1), "cache"));
+  std::string upper = site;
+  upper[0] = 'A';
+  upper[63] = 'F';
+  EXPECT_FALSE(IsSharedPurgeEpochEntry("cache.purge-epoch." + upper, "cache"));
+  EXPECT_FALSE(
+      IsSharedPurgeEpochEntry("cache.purge-epoch." + site + ".tmp", "cache"));
+  EXPECT_FALSE(
+      IsSharedPurgeEpochEntry("cache.purge-epoch." + site + "0", "cache"));
+  EXPECT_FALSE(
+      IsSharedPurgeEpochEntry("cache.a.b.purge-epoch." + site, "cache"));
+  EXPECT_FALSE(IsSharedPurgeEpochEntry("cachex.purge-epoch." + site, "cache"));
+  EXPECT_FALSE(IsSharedPurgeEpochEntry("other.purge-epoch." + site, "cache"));
+  EXPECT_FALSE(IsSharedPurgeEpochEntry("cache.purge-epoch." + site, ""));
+  // An epoch file is not daemon-authored; its look-alikes still are (they
+  // carry the stem, so the daemon's prefix rule keeps them).
+  EXPECT_FALSE(
+      IsDaemonAuthoredCacheEntry("cache.purge-epoch." + site, "cache"));
+  EXPECT_FALSE(
+      IsDaemonAuthoredCacheEntry("cache.vol.purge-epoch." + site, "cache"));
+  EXPECT_TRUE(IsDaemonAuthoredCacheEntry("cache.purge-epoch." + site + ".tmp",
+                                         "cache"));
+  EXPECT_TRUE(IsDaemonAuthoredCacheEntry("cache.purge-epoch.x", "cache"));
+}
 
 // The enumeration itself: which names the daemon claims as its own.
 TEST_F(CacheDirTest, DaemonAuthoredEntriesAreRecognised) {

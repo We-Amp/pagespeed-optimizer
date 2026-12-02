@@ -100,7 +100,7 @@ _ps_is_sidecar() {
 }
 
 # Classify one directory entry against the configured volume stem.  Echoes one
-# of: stem | gen | volume | sibling | sidecar | foreign
+# of: stem | gen | volume | sibling | sidecar | epoch | foreign
 #
 # The daemon matches its own volume files by PREFIX on the extension-free stem
 # (cache_dir.cc), because the cache layer inserts -<format>-<geometry> before
@@ -114,9 +114,26 @@ _ps_is_sidecar() {
 # handled by the volume/sibling rules -- which fails closed, but describes the
 # wrong file to the operator and applies the wrong mode.  Names the daemon
 # authors under a fixed name are what they are, whatever the stem happens to be.
+#
+# Per-site purge-epoch files ("<stem>.purge-epoch.<64 lowercase hex>", the
+# stem here being the full volume file name) are matched before the prefix
+# rules too.  They are named after the volume but are not the daemon's: any
+# cache-group user creates them (the web server does) and updates them in
+# place, so they are classified "epoch" and their owner is left alone.
+_ps_is_epoch_site() {
+  [ "${#1}" -eq 64 ] && [[ "$1" =~ ^[0123456789abcdef]+$ ]]
+}
+
 _ps_classify() {
   local name="$1" stem="$2" stem_noext="$3"
   if _ps_is_sidecar "$name"; then echo sidecar; return; fi
+  case "$name" in
+    "${stem}.purge-epoch."*)
+      if _ps_is_epoch_site "${name#"${stem}.purge-epoch."}"; then
+        echo epoch; return
+      fi
+      ;;
+  esac
   if [ "$name" = "$stem" ]; then echo stem; return; fi
   if [ "$name" = "${stem}.gen" ]; then echo gen; return; fi
   case "$name" in
@@ -376,6 +393,16 @@ ps_prepare_data_dir() {
     entry="$(basename "$path")"
     kind="$(_ps_classify "$entry" "$stem" "$stem_noext")"
     [ "$kind" = "foreign" ] && continue
+    if [ "$kind" = "epoch" ]; then
+      # Any owner is fine and nothing is chowned or chmodded: the web server
+      # creates these 0660 and keeps writing them.  The cache layer only ever
+      # makes a regular file under this name and refuses to open anything
+      # else, and the daemon refuses to start on anything else as well.
+      if [ -L "$path" ] || [ ! -f "$path" ]; then
+        refusals+=("$path (purge-epoch name, but not a regular file -- the cache layer never creates one)")
+      fi
+      continue
+    fi
 
     owner="$(stat -c '%u' "$path" 2>/dev/null || echo -1)"
     size="$(stat -c '%s' "$path" 2>/dev/null || echo -1)"
