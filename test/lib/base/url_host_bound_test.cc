@@ -305,30 +305,62 @@ TEST(UrlHostBoundTest, GeneratedInputsMatchReference) {
   // Every length a scheme may have around the special ones, in mixed case,
   // with tabs, LF and CR inside, and with the characters a scheme may hold.
   const std::vector<std::string> schemes = {
-      "",         "http",   "HTTP",       "hTtPs",
-      "HTTPS",    "ws",     "WSS",        "wS",
-      "ftp",      "FtP",    "file",       "FILE",
-      "h\tttp",   "ht\ntp", "http\r",     "\thttp",
-      "fi\tle",   "w\ts",   "f\nt\rp",    "https\t",
-      "httpx",    "httpss", "htt",        "h",
-      "x",        "fil",    "files",      "wss2",
-      "http+",    "ht-tp",  "h.ttp",      "a1+-.",
-      "data",     "about",  "javascript", "mailto",
-      "blob",     "abcdefghijklmnopq",    "abcdefghijklmnopqr",
-      "abcdefghijklmnopqrs",  "httpabcdefghijklm",
-      "1http",    "+http",  "-",          "\xC3\xA4http",
+      "",
+      "http",
+      "HTTP",
+      "hTtPs",
+      "HTTPS",
+      "ws",
+      "WSS",
+      "wS",
+      "ftp",
+      "FtP",
+      "file",
+      "FILE",
+      "h\tttp",
+      "ht\ntp",
+      "http\r",
+      "\thttp",
+      "fi\tle",
+      "w\ts",
+      "f\nt\rp",
+      "https\t",
+      "httpx",
+      "httpss",
+      "htt",
+      "h",
+      "x",
+      "fil",
+      "files",
+      "wss2",
+      "http+",
+      "ht-tp",
+      "h.ttp",
+      "a1+-.",
+      "data",
+      "about",
+      "javascript",
+      "mailto",
+      "blob",
+      "abcdefghijklmnopq",
+      "abcdefghijklmnopqr",
+      "abcdefghijklmnopqrs",
+      "httpabcdefghijklm",
+      "1http",
+      "+http",
+      "-",
+      "\xC3\xA4http",
   };
   const std::vector<std::string> separators = {":", "", "\t:", ";"};
   const std::vector<std::string> slashes = {
       "", "/", "//", "\\\\", "/\\", "///", "\t/\t/", "\n\\\r\\", "/ /"};
-  const std::vector<std::string> tails = {"", "/p", "?q", "#f", "\\x",
-                                          "\t/"};
+  const std::vector<std::string> tails = {"", "/p", "?q", "#f", "\\x", "\t/"};
   const std::vector<std::string> leads = {"", " ", "\x01\t ", "\n"};
   const std::vector<std::string> trails = {"", " ", " \n\x1f"};
 
   Tally tally;
-  for (const size_t length : {size_t{0}, size_t{1}, kLimit - 1, kLimit,
-                              kLimit + 1}) {
+  for (const size_t length :
+       {size_t{0}, size_t{1}, kLimit - 1, kLimit, kLimit + 1}) {
     const std::vector<std::string> authorities = Authorities(length);
     for (const std::string& scheme : schemes) {
       for (const std::string& separator : separators) {
@@ -355,8 +387,8 @@ TEST(UrlHostBoundTest, GeneratedInputsMatchReference) {
   }
   // Inputs that are only controls, spaces and separators.
   for (const std::string_view small :
-       {"", " ", "\t", ":", "//", "\\\\", "http:", "http://", "file:",
-        "file:///", "https:\\\\", " \t\n\r\x01 "}) {
+       {"", " ", "\t", ":", "//", "\\\\", "http:", "http://",
+        "file:", "file:///", "https:\\\\", " \t\n\r\x01 "}) {
     Compare(small, tally);
   }
 
