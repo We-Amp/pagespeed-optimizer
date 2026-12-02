@@ -1773,6 +1773,36 @@ TEST_F(PageSpeedCacheTest, CreateFailsInvalidVolumeSize) {
       << "Create should fail with a zero volume size";
 }
 
+// An unsized open (volume_size 0: "take the size from the existing volume")
+// is what a front end that shares the daemon's volume uses.  When there is no
+// volume yet -- a fresh install, or a new cache directory, before the daemon
+// has created it -- the open must fail WITHOUT leaving a file behind: the
+// front end runs as the web-server user, and a 0-byte file it left at the
+// volume's name is one the daemon then refuses to start on (it is named after
+// the volume, and another uid owns it).
+TEST_F(PageSpeedCacheTest, UnsizedCreateWithNoVolumeLeavesNoFile) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = 0;
+
+  auto result = PageSpeedCache::Create(config);
+  EXPECT_FALSE(result.has_value());
+  EXPECT_FALSE(std::filesystem::exists(cache_path_))
+      << "an unsized open with no volume left a file at " << cache_path_;
+}
+
+TEST_F(PageSpeedCacheTest, UnsizedRecreatingCreateWithNoVolumeLeavesNoFile) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = 0;
+
+  bool deleted = true;
+  auto result = PageSpeedCache::CreateRecreatingDamagedVolume(config, &deleted);
+  EXPECT_FALSE(result.has_value());
+  EXPECT_FALSE(std::filesystem::exists(cache_path_))
+      << "an unsized open with no volume left a file at " << cache_path_;
+}
+
 // --- Write error paths ---
 
 TEST_F(PageSpeedCacheTest, WriteAlternateRejectsInvalidSentinelId) {
