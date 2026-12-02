@@ -100,7 +100,7 @@ _ps_is_sidecar() {
 }
 
 # Classify one directory entry against the configured volume stem.  Echoes one
-# of: stem | gen | volume | sibling | sidecar | epoch | foreign
+# of: stem | gen | volume | sibling | sidecar | record | foreign
 #
 # The daemon matches its own volume files by PREFIX on the extension-free stem
 # (cache_dir.cc), because the cache layer inserts -<format>-<geometry> before
@@ -115,12 +115,15 @@ _ps_is_sidecar() {
 # wrong file to the operator and applies the wrong mode.  Names the daemon
 # authors under a fixed name are what they are, whatever the stem happens to be.
 #
-# Per-site purge-epoch files ("<stem>.purge-epoch.<64 lowercase hex>", the
-# stem here being the full volume file name) are matched before the prefix
-# rules too.  They are named after the volume but are not the daemon's: any
-# cache-group user creates them (the web server does) and updates them in
-# place, so they are classified "epoch" and their owner is left alone.
-_ps_is_epoch_site() {
+# The web server's per-site records beside the volume are matched before the
+# prefix rules too: "<stem>.purge-epoch.<site>" (per-site purge epoch) and
+# "<stem>.html-trip.<site>" (HTML-cache breaker record), the stem here being
+# the full volume file name and the site 64 lowercase hex.  They are named
+# after the volume but are not the daemon's: any cache-group user creates them
+# (the web server does) and updates them in place, and the daemon never opens
+# them, so they are classified "record" and their owner is left alone.
+# Mirrors IsSharedSiteRecordEntry in src/worker/cache_dir.cc.
+_ps_is_record_site() {
   [ "${#1}" -eq 64 ] && [[ "$1" =~ ^[0123456789abcdef]+$ ]]
 }
 
@@ -129,8 +132,13 @@ _ps_classify() {
   if _ps_is_sidecar "$name"; then echo sidecar; return; fi
   case "$name" in
     "${stem}.purge-epoch."*)
-      if _ps_is_epoch_site "${name#"${stem}.purge-epoch."}"; then
-        echo epoch; return
+      if _ps_is_record_site "${name#"${stem}.purge-epoch."}"; then
+        echo record; return
+      fi
+      ;;
+    "${stem}.html-trip."*)
+      if _ps_is_record_site "${name#"${stem}.html-trip."}"; then
+        echo record; return
       fi
       ;;
   esac
@@ -393,13 +401,13 @@ ps_prepare_data_dir() {
     entry="$(basename "$path")"
     kind="$(_ps_classify "$entry" "$stem" "$stem_noext")"
     [ "$kind" = "foreign" ] && continue
-    if [ "$kind" = "epoch" ]; then
+    if [ "$kind" = "record" ]; then
       # Any owner is fine and nothing is chowned or chmodded: the web server
-      # creates these 0660 and keeps writing them.  The cache layer only ever
-      # makes a regular file under this name and refuses to open anything
-      # else, and the daemon refuses to start on anything else as well.
+      # creates these 0660 and keeps writing them.  Their writers only ever
+      # create a regular file and refuse to open a symlink, and the daemon
+      # refuses to start on anything else under these names as well.
       if [ -L "$path" ] || [ ! -f "$path" ]; then
-        refusals+=("$path (purge-epoch name, but not a regular file -- the cache layer never creates one)")
+        refusals+=("$path (per-site record name, but not a regular file -- the web server never creates one)")
       fi
       continue
     fi

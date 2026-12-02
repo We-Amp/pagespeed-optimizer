@@ -45,45 +45,46 @@ enum class CacheDirStatus : std::uint8_t {
 //
 // POSIX-only: on Windows this always returns kOk (ACLs, not uid/mode, are
 // the access model there; the Windows service story is a separate arc).
-// `volume_stem` is the configured cache path's basename WITHOUT its
-// extension (`std::filesystem::path::stem`) — the stem the cache layer names
-// its volume files after.  It must be the extension-free form: volume names
-// are built by inserting -<format>-<geometry> before the extension, so
-// `cache.vol` produces `cache-6-<hex>.vol`, which only the stem matches.  The ownership scan is limited
-// to entries the daemon itself authors — stem-named files plus the fixed set
-// of sidecars listed in cache_dir.cc — because the cache directory is
-// group-writable by design (the web-server peers are in the daemon's group)
-// and a directory-wide scan would let any group member, or a filesystem's
-// own `lost+found`, refuse the daemon's start permanently.  An empty stem
-// disables the stem-prefix half of the match.
+// `volume_name` is the configured cache path's file name (`cache_path
+// .filename()`, e.g. `cache.vol`).  The daemon's own volume files are matched
+// by its extension-free stem (`cache`): volume names are built by inserting
+// -<format>-<geometry> before the extension, so `cache.vol` produces
+// `cache-6-<hex>.vol`, which only the stem matches.  The ownership scan is
+// limited to entries the daemon itself authors — stem-named files plus the
+// fixed set of sidecars listed in cache_dir.cc — because the cache directory
+// is group-writable by design (the web-server peers are in the daemon's
+// group) and a directory-wide scan would let any group member, or a
+// filesystem's own `lost+found`, refuse the daemon's start permanently.  An
+// empty name disables the stem-prefix half of the match.
 //
-// The per-site purge-epoch files beside the volume
-// ("<volume file name>.purge-epoch.<site>", lib/cache/site_purge_epoch.h)
-// are named after the stem but are not daemon-authored: any cache-group user
-// creates them and updates them in place, so their owner is not checked.  One
-// that is not a regular file (a symlink, a directory, ...) is refused as
-// kForeignOwned, since the epoch code never creates one.
+// The web server's per-site records beside the volume
+// (IsSharedSiteRecordEntry) are named after the volume but are not
+// daemon-authored: any cache-group user creates them and updates them in
+// place, so their owner is not checked.  One that is not a regular file (a
+// symlink, a directory, ...) is refused as kForeignOwned, since their writers
+// only ever create a regular file.
 CacheDirStatus ValidateCacheDir(const std::string& dir,
-                                const std::string& volume_stem,
+                                const std::string& volume_name,
                                 std::string* detail);
 
 // ValidateCacheDir as if the daemon ran as `self_uid` (ValidateCacheDir passes
 // the effective uid).  Exposed for testing: it lets an unprivileged test see
 // files it created as foreign-owned.
 CacheDirStatus ValidateCacheDirAsUid(const std::string& dir,
-                                     const std::string& volume_stem,
+                                     const std::string& volume_name,
                                      uint32_t self_uid, std::string* detail);
 
-// Whether `name` (a bare directory entry name) is a per-site purge-epoch file
-// of the volume the stem names: "<stem>[.<ext>].purge-epoch.<64 lowercase
-// hex>".  Exposed for testing.
-bool IsSharedPurgeEpochEntry(const std::string& name,
-                             const std::string& volume_stem);
+// Whether `name` (a bare directory entry name) is one of the web server's
+// per-site records beside the volume file `volume_name`: exactly
+// "<volume_name>.purge-epoch.<site>" or "<volume_name>.html-trip.<site>",
+// with a site of 64 lowercase hex.  Exposed for testing.
+bool IsSharedSiteRecordEntry(const std::string& name,
+                             const std::string& volume_name);
 
 // Whether `name` (a bare directory entry name) is a file the daemon authors
-// inside its cache directory, given the configured volume stem.  False for a
-// per-site purge-epoch file (IsSharedPurgeEpochEntry).  Exposed for testing;
-// the enumeration lives in cache_dir.cc.
+// inside its cache directory, given the configured volume stem.  The scan
+// checks IsSharedSiteRecordEntry first: a per-site record also starts with
+// the stem.  Exposed for testing; the enumeration lives in cache_dir.cc.
 bool IsDaemonAuthoredCacheEntry(const std::string& name,
                                 const std::string& volume_stem);
 

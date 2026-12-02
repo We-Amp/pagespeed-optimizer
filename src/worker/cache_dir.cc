@@ -13,6 +13,7 @@
 #include <cstring>
 #endif
 
+#include <filesystem>
 #include <string_view>
 
 #include "lib/base/message_handler.h"
@@ -40,14 +41,18 @@ namespace pagespeed {
 // extension-free basename, since the cache layer inserts
 // -<format>-<geometry> before any extension the operator configured.
 //
-// One stem-named family is NOT the daemon's: the per-site purge-epoch files
-// (lib/cache/site_purge_epoch.h), "<volume file name>.purge-epoch.<site>".
+// Two stem-named families are NOT the daemon's: the per-site records the web
+// server keeps beside the volume, "<volume file name><marker><site>" with a
+// 64-lowercase-hex site:
+//   .purge-epoch.   per-site purge epoch (lib/cache/site_purge_epoch.h,
+//                   written through the C API by the web-server module)
+//   .html-trip.     the web-server module's HTML-cache breaker record
 // Any user of the cache group creates them (the web-server module does, as
 // the web-server user), and every writer updates them in place under an
-// fcntl lock; no writer replaces, renames or removes one, and the daemon
-// never needs to.  Who owns one is therefore not the daemon's problem, and
-// treating them as daemon-authored made the daemon refuse to start as soon as
-// the web server had created one.  See IsSharedPurgeEpochEntry.
+// advisory lock; no writer replaces, renames or removes one, and the daemon
+// never opens either.  Who owns one is therefore not the daemon's problem,
+// and treating them as daemon-authored made the daemon refuse to start as
+// soon as the web server had created one.  See IsSharedSiteRecordEntry.
 namespace {
 
 constexpr std::string_view kAuthoredSidecars[] = {
@@ -64,46 +69,43 @@ constexpr std::string_view kAuthoredSidecars[] = {
 // AtomicWriteFile stages every sidecar as "<name>.tmp" beside itself.
 constexpr std::string_view kTmpSuffix = ".tmp";
 
+// The per-site record markers (see above).  The purge-epoch name is checked
+// against SitePurgeEpochPath() as well, so the two cannot drift apart.
+constexpr std::string_view kPurgeEpochMarker = ".purge-epoch.";
+constexpr std::string_view kHtmlTripMarker = ".html-trip.";
+constexpr size_t kSiteChars = 64;
+
 }  // namespace
 
-bool IsSharedPurgeEpochEntry(const std::string& name,
-                             const std::string& volume_stem) {
-  // "<volume file name>.purge-epoch.<64 lowercase hex>", where the volume file
-  // name is the stem plus at most one extension ("cache", "cache.vol"): the
-  // stem is std::filesystem::path::stem() of the configured cache path, so
-  // the only names it can have come from are the stem itself and the stem
-  // followed by '.' and an extension holding no further '.'.
-  constexpr std::string_view kMarker = ".purge-epoch.";
-  constexpr size_t kSiteChars = 64;
-  if (volume_stem.empty() ||
-      name.size() < volume_stem.size() + kMarker.size() + kSiteChars) {
+bool IsSharedSiteRecordEntry(const std::string& name,
+                             const std::string& volume_name) {
+  // Exactly "<volume_name><marker><64 lowercase hex>".
+  if (volume_name.empty()) {
     return false;
   }
   const std::string_view entry(name);
-  const std::string_view site = entry.substr(entry.size() - kSiteChars);
-  const std::string_view volume_name =
-      entry.substr(0, entry.size() - kSiteChars - kMarker.size());
-  if (!IsSitePurgeEpochSite(site) || !volume_name.starts_with(volume_stem)) {
-    return false;
+  for (std::string_view marker : {kPurgeEpochMarker, kHtmlTripMarker}) {
+    if (entry.size() != volume_name.size() + marker.size() + kSiteChars ||
+        !entry.starts_with(volume_name) ||
+        entry.substr(volume_name.size(), marker.size()) != marker) {
+      continue;
+    }
+    const std::string_view site = entry.substr(entry.size() - kSiteChars);
+    if (!IsSitePurgeEpochSite(site)) {
+      continue;
+    }
+    if (marker == kPurgeEpochMarker &&
+        SitePurgeEpochPath(volume_name, site) != entry) {
+      continue;
+    }
+    return true;
   }
-  const std::string_view ext = volume_name.substr(volume_stem.size());
-  if (!ext.empty() &&
-      (ext.front() != '.' || ext.find('.', 1) != std::string_view::npos)) {
-    return false;
-  }
-  // The name the epoch code itself builds for this volume and site, so the
-  // two cannot drift apart.
-  return SitePurgeEpochPath(volume_name, site) == entry;
+  return false;
 }
 
 bool IsDaemonAuthoredCacheEntry(const std::string& name,
                                 const std::string& volume_stem) {
   const std::string_view entry(name);
-  // A per-site purge-epoch file is named after the volume but belongs to the
-  // whole cache group (see IsSharedPurgeEpochEntry).
-  if (IsSharedPurgeEpochEntry(name, volume_stem)) {
-    return false;
-  }
   // Volume files (<stem>-<format>-<geometry>), the generation file
   // (<stem>.gen) and any temporary staged beside them.
   if (!volume_stem.empty() && entry.starts_with(volume_stem)) {
@@ -122,22 +124,22 @@ bool IsDaemonAuthoredCacheEntry(const std::string& name,
 }
 
 CacheDirStatus ValidateCacheDir(const std::string& dir,
-                                const std::string& volume_stem,
+                                const std::string& volume_name,
                                 std::string* detail) {
 #ifdef _WIN32
-  return ValidateCacheDirAsUid(dir, volume_stem, 0, detail);
+  return ValidateCacheDirAsUid(dir, volume_name, 0, detail);
 #else
-  return ValidateCacheDirAsUid(dir, volume_stem,
+  return ValidateCacheDirAsUid(dir, volume_name,
                                static_cast<uint32_t>(::geteuid()), detail);
 #endif
 }
 
 CacheDirStatus ValidateCacheDirAsUid(const std::string& dir,
-                                     const std::string& volume_stem,
+                                     const std::string& volume_name,
                                      uint32_t self_uid, std::string* detail) {
 #ifdef _WIN32
   (void)dir;
-  (void)volume_stem;
+  (void)volume_name;
   (void)self_uid;
   (void)detail;
   return CacheDirStatus::kOk;
@@ -180,6 +182,10 @@ CacheDirStatus ValidateCacheDirAsUid(const std::string& dir,
   // files the daemon never touches are not its problem; foreign files it
   // would try to rewrite are.
   const uid_t self = static_cast<uid_t>(self_uid);
+  // The volume files are matched by the extension-free stem: the cache layer
+  // inserts -<format>-<geometry> before any extension the operator configured.
+  const std::string volume_stem =
+      std::filesystem::path(volume_name).stem().string();
   DIR* d = ::opendir(dir.c_str());
   if (d == nullptr) {
     if (detail != nullptr) {
@@ -195,8 +201,8 @@ CacheDirStatus ValidateCacheDirAsUid(const std::string& dir,
         std::strcmp(ent->d_name, "..") == 0) {
       continue;
     }
-    const bool purge_epoch = IsSharedPurgeEpochEntry(ent->d_name, volume_stem);
-    if (!purge_epoch && !IsDaemonAuthoredCacheEntry(ent->d_name, volume_stem)) {
+    const bool site_record = IsSharedSiteRecordEntry(ent->d_name, volume_name);
+    if (!site_record && !IsDaemonAuthoredCacheEntry(ent->d_name, volume_stem)) {
       continue;
     }
     std::string child = dir + "/" + ent->d_name;
@@ -208,21 +214,23 @@ CacheDirStatus ValidateCacheDirAsUid(const std::string& dir,
       status = CacheDirStatus::kStatFailed;
       break;
     }
-    if (purge_epoch) {
+    if (site_record) {
       // Any owner is fine: every cache-group user may create and update one
-      // in place, and the daemon never replaces or removes it.  But the epoch
-      // code only ever creates a regular file (O_CREAT|O_EXCL|O_NOFOLLOW) and
-      // refuses to open anything else (O_NOFOLLOW), so a symlink or any other
-      // kind of entry under this name is not one the cache layer made.
-      // Refuse it rather than start with a purge fence nobody can read or
-      // update: fail closed, and name it so the operator can remove it.
+      // in place, and the daemon never opens, replaces or removes it.  But
+      // their writers only ever create a regular file
+      // (O_CREAT|O_EXCL|O_NOFOLLOW) and refuse to open a symlink (O_NOFOLLOW),
+      // so a symlink, directory or any other kind of entry under this name is
+      // not one they made.  Refuse it rather than start beside a per-site
+      // record nobody can read or update: fail closed, and name it so the
+      // operator can remove it.
       if (!S_ISREG(cst.st_mode)) {
         if (detail != nullptr) {
           *detail =
               child + " is " +
               (S_ISLNK(cst.st_mode) ? "a symlink" : "not a regular file") +
               " (owned by uid " + std::to_string(cst.st_uid) +
-              "); a per-site purge-epoch file is always a regular file";
+              "); a per-site record beside the volume is always a regular "
+              "file";
         }
         status = CacheDirStatus::kForeignOwned;
         break;
