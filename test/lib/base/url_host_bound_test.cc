@@ -140,6 +140,9 @@ void Compare(std::string_view input, Tally& tally) {
   if (want + 4 >= kLimit && want <= kLimit + 4) ++tally.near_limit;
   const size_t got = UrlHostSpanBoundForTest(input);
   const bool got_refused = UrlHostSpanExceedsBoundForTest(input);
+  // The span counts at most one per byte of the input: what lets the bound
+  // accept an input no longer than the limit without scanning it.
+  EXPECT_LE(got, input.size()) << "[" << Printable(input) << "]";
   if (got == want && got_refused == want_refused) return;
   if (++tally.differences <= 20) {
     ADD_FAILURE() << "[" << Printable(input) << "] reference span " << want
@@ -325,6 +328,11 @@ TEST(UrlHostBoundTest, GeneratedInputsMatchReference) {
       "w\ts",
       "f\nt\rp",
       "https\t",
+      // A skipped byte between the fifth and the sixth letter.
+      "https\tx",
+      "HTTPS\nX",
+      "https\r\tx",
+      "Files\t1",
       "httpx",
       "httpss",
       "htt",
