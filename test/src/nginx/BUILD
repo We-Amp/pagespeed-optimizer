@@ -80,6 +80,13 @@ gtest_test(
 )
 
 gtest_test(
+    name = "cache_volume_wait_test",
+    deps = [
+        "//src/nginx:cache_volume_wait",
+    ],
+)
+
+gtest_test(
     name = "revalidation_storability_test",
     deps = [
         "//lib/cache:html_cache_policy",

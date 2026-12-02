@@ -1274,6 +1274,26 @@ class PageSpeedCache {
                                 std::string* failed_path = nullptr,
                                 std::string* failure_message = nullptr);
 
+  // Whether an unsized open of `volume_path` (volume_size 0) has a volume to
+  // attach to: the configured path itself (any kind of entry), or a volume
+  // file of this build's format named after it
+  // ("<stem>-<current format major>-<16 hex><ext>").  Create() refuses an
+  // unsized open when this is false, so that it never creates the volume; a
+  // front end that waits for the optimizer to create it can ask first.
+  static bool UnsizedVolumeExists(const std::string& volume_path);
+
+  // The same question with the third answer kept apart: kAbsent only when the
+  // configured path does not exist and its directory was listed without
+  // error and holds no such volume file.  Any other failure to look (the
+  // directory cannot be listed or does not exist, a path component is not a
+  // directory, permission denied) is kError, with `error_detail` naming the
+  // path and the operating system's reason -- that is a configuration
+  // problem (wrong path, or a user outside the cache directory's group), not
+  // a volume that is still to come.
+  enum class UnsizedVolumeProbe : std::uint8_t { kPresent, kAbsent, kError };
+  static UnsizedVolumeProbe ProbeUnsizedVolume(const std::string& volume_path,
+                                               std::string* error_detail);
+
   // Classify a Create() failure: true iff the on-disk volume itself is
   // damaged, so a delete-and-recreate retry (RemoveVolumeFiles + Create)
   // has a chance to succeed.  Only Corrupted qualifies: a file too small

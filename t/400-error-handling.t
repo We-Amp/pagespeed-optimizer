@@ -10,7 +10,8 @@ log_level('warn');
 # the module opens the cache resolve-only (volume_size = 0) and cannot
 # cold-create a volume — TEST 2 requires a volume that exists but has no
 # entries. TEST 1's /nonexistent/path/cache.vol stays missing on purpose:
-# it pins the misconfiguration contract.
+# it pins the misconfiguration contract. The seed script also prepares the
+# empty directory TEST 3 waits in and the unreadable one TEST 4 uses.
 BEGIN {
     system("bash t/seed-400.sh") == 0
         or die "Cache volume creation failed";
@@ -20,11 +21,13 @@ run_tests();
 
 __DATA__
 
-=== TEST 1: missing cache volume fails loud AND fail-open (resolve-only contract)
+=== TEST 1: cache path in a missing directory fails loud AND fail-open (resolve-only contract)
 Since #1319 the module opens the cache resolve-only (volume_size = 0) and
-cannot cold-create a volume. A missing volume is a misconfiguration: it must
-log a loud [error] (after the delete-and-recreate recovery attempt) AND still
-serve the request by proxying to upstream.
+cannot cold-create a volume. A cache path whose directory does not exist is
+a misconfiguration: the module cannot even look for the volume, so it must
+log a loud [error] naming the path and the reason AND still serve the
+request by proxying to upstream. It does not mistake this for waiting on
+the optimizer.
 --- config
 pagespeed on;
 pagespeed_cache_path /nonexistent/path/cache.vol;
@@ -41,10 +44,12 @@ location /t {
 --- request
 GET /t
 --- error_code: 200
+--- response_body chomp
+body
 --- error_log
-cache open failed
-PageSpeedCache::Create failed
+cannot look for the cache volume at /nonexistent/path/cache.vol
 --- no_error_log
+waiting for the optimizer to create the cache volume
 [crit]
 [alert]
 
@@ -69,3 +74,81 @@ GET /t?v=1
 X-PageSpeed: MISS
 --- no_error_log
 [crit]
+
+
+
+=== TEST 3: no volume yet in an existing directory waits quietly AND fail-open
+The optimizer creates the volume; the module only attaches to it. While the
+directory exists and holds no volume, the module says once (and again every
+minute) that it is waiting, serves by proxying to upstream, and does not log
+an open failure per request or create a file of its own.
+--- config
+pagespeed on;
+pagespeed_cache_path /tmp/test-ps-400-wait/cache.vol;
+
+location /origin {
+    pagespeed off;
+    default_type text/css;
+    return 200 "body";
+}
+location /t {
+    proxy_pass http://127.0.0.1:$server_port/origin;
+    proxy_set_header Accept-Encoding "";
+}
+location /listing {
+    pagespeed off;
+    alias /tmp/test-ps-400-wait/;
+    autoindex on;
+}
+# nginx's own error log, so the last request can count the wait line across
+# the whole block (relative to the server prefix, i.e. the servroot).
+location = /errlog {
+    pagespeed off;
+    default_type text/plain;
+    alias logs/error.log;
+}
+--- request eval
+["GET /t", "GET /t", "GET /listing/", "GET /errlog"]
+--- response_body_like eval
+["^body\$", "^body\$", "(?s)^(?!.*cache\\.vol)",
+ "(?s)\\A(?:(?!waiting for the optimizer).)*waiting for the optimizer to create the cache volume at /tmp/test-ps-400-wait/cache\\.vol(?:(?!waiting for the optimizer).)*\\z"]
+--- no_error_log
+cannot look for the cache volume
+failed to open cache
+[crit]
+[alert]
+
+
+
+=== TEST 4: an unreadable cache directory fails loud AND fail-open
+A directory the web-server user cannot list (for example, the user is not in
+the cache directory's group) is a configuration problem, not a volume still
+to come: it is logged at [error] with the reason, never as a wait.
+Skipped when the suite runs as root: Test::Nginx then runs the nginx workers
+as root too, and root can list any directory, so the case cannot be set up.
+The library test ProbeUnsizedVolumeReportsAnUnreadableDirectory covers it.
+--- skip_eval: 1: $> == 0
+--- config
+pagespeed on;
+pagespeed_cache_path /tmp/test-ps-400-locked/cache.vol;
+
+location /origin {
+    pagespeed off;
+    default_type text/css;
+    return 200 "body";
+}
+location /t {
+    proxy_pass http://127.0.0.1:$server_port/origin;
+    proxy_set_header Accept-Encoding "";
+}
+--- request
+GET /t
+--- error_code: 200
+--- response_body chomp
+body
+--- error_log eval
+qr{\[error\].*cannot look for the cache volume at /tmp/test-ps-400-locked/cache\.vol \(.*Permission denied\)}
+--- no_error_log
+waiting for the optimizer to create the cache volume
+[crit]
+[alert]
