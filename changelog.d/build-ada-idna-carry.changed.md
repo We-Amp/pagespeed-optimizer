@@ -1,1 +1,0 @@
-Changed: faster parsing of URLs with long internationalized host names. A host label of many distinct non-ASCII characters used to take time that grew with the square of its length; a 1,024-character label now parses about 28 times faster. Parsed URLs are unchanged.

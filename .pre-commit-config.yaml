@@ -19,9 +19,9 @@ repos:
       # CAPTURE.md) — a whitespace fixer mutating one silently breaks the
       # capture contract.
       - id: trailing-whitespace
-        exclude: '^tools/html-parse-corpus/(seeds|goldens)/|\.(rgba|gif|png|jpg|jpeg|webp)$|^tools/async-css-probe/fixtures/|^lib/js/(js_[a-z_0-9]+\.(h|cc)|source_map\.h|corpus/)|^lib/html/(content_type|doctype|empty_html_filter|html_element|html_event|html_filter|html_keywords|html_lexer|html_name|html_node|html_parse|html_parse_probe|html_parse_recorder|html_writer_filter)\.(h|cc|gperf)$'
+        exclude: '^tools/html-parse-corpus/(seeds|goldens)/|\.(rgba|gif|png|jpg|jpeg|webp|patch)$|^tools/async-css-probe/fixtures/|^lib/js/(js_[a-z_0-9]+\.(h|cc)|source_map\.h|corpus/)|^lib/html/(content_type|doctype|empty_html_filter|html_element|html_event|html_filter|html_keywords|html_lexer|html_name|html_node|html_parse|html_parse_probe|html_parse_recorder|html_writer_filter)\.(h|cc|gperf)$'
       - id: end-of-file-fixer
-        exclude: '^tools/html-parse-corpus/(seeds|goldens)/|\.(rgba|gif|png|jpg|jpeg|webp|original|minified)$|^tools/async-css-probe/fixtures/|^lib/js/(js_[a-z_0-9]+\.(h|cc)|source_map\.h|corpus/)|^lib/html/(content_type|doctype|empty_html_filter|html_element|html_event|html_filter|html_keywords|html_lexer|html_name|html_node|html_parse|html_parse_probe|html_parse_recorder|html_writer_filter)\.(h|cc|gperf)$'
+        exclude: '^tools/html-parse-corpus/(seeds|goldens)/|\.(rgba|gif|png|jpg|jpeg|webp|original|minified|patch)$|^tools/async-css-probe/fixtures/|^lib/js/(js_[a-z_0-9]+\.(h|cc)|source_map\.h|corpus/)|^lib/html/(content_type|doctype|empty_html_filter|html_element|html_event|html_filter|html_keywords|html_lexer|html_name|html_node|html_parse|html_parse_probe|html_parse_recorder|html_writer_filter)\.(h|cc|gperf)$'
       - id: check-yaml
         exclude: 'deploy/helm/.*/templates/'
       - id: check-added-large-files
