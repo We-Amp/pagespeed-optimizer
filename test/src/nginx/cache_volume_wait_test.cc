@@ -3,7 +3,8 @@
 
 // Tests for the nginx module's wait for the optimizer to create the cache
 // volume (src/nginx/cache_volume_wait.h): the check cadence, the log-once
-// bookkeeping for a wait, and the repeated reporting of a failure to look.
+// bookkeeping: a wait and a failure to look are each reported when they
+// start and again every report interval.
 //
 // NOT covered here (module wiring): that GetCache consults it before any open
 // attempt and that the per-request "failed to open cache" lines stay quiet
@@ -46,25 +47,29 @@ TEST(CacheVolumeWaitTest, ChecksAtMostOncePerIntervalWhileWaiting) {
   EXPECT_TRUE(wait.ShouldCheck(t0 + seconds(2)));
 }
 
-TEST(CacheVolumeWaitTest, LogsOncePerWait) {
+TEST(CacheVolumeWaitTest, WaitIsReportedAgainEveryReportInterval) {
   CacheVolumeWait wait(seconds(1), seconds(60));
   const Clock::time_point t0 = Clock::now();
   EXPECT_TRUE(wait.NoteNoVolume(t0)) << "the first miss starts the wait";
   EXPECT_FALSE(wait.NoteNoVolume(t0 + seconds(1)));
-  EXPECT_FALSE(wait.NoteNoVolume(t0 + seconds(2)));
+  EXPECT_FALSE(wait.NoteNoVolume(t0 + seconds(59)));
+  EXPECT_TRUE(wait.NoteNoVolume(t0 + seconds(60)))
+      << "an optimizer that never comes up must stay visible in the log";
+  EXPECT_FALSE(wait.NoteNoVolume(t0 + seconds(61)));
+  EXPECT_TRUE(wait.NoteNoVolume(t0 + seconds(120)));
 
   // Once the volume is there the wait is over and the next open is not
-  // delayed; a later loss of the volume is a new wait and is logged again.
+  // delayed; a later loss of the volume is a new wait and is logged at once.
   wait.NoteVolumePresent();
   EXPECT_FALSE(wait.reporting());
-  EXPECT_TRUE(wait.ShouldCheck(t0 + milliseconds(2001)));
-  EXPECT_TRUE(wait.NoteNoVolume(t0 + seconds(3)));
+  EXPECT_TRUE(wait.ShouldCheck(t0 + seconds(120)));
+  EXPECT_TRUE(wait.NoteNoVolume(t0 + seconds(121)));
 }
 
 // A failure to look (unlistable directory, wrong path) is a configuration
-// problem: checked at the same cadence, but reported again every error-log
-// interval while it lasts, never only once.
-TEST(CacheVolumeWaitTest, CheckErrorIsReportedAgainEveryErrorInterval) {
+// problem: checked at the same cadence, reported under its own message when
+// it starts and again every report interval while it lasts.
+TEST(CacheVolumeWaitTest, CheckErrorIsReportedAgainEveryReportInterval) {
   CacheVolumeWait wait(seconds(1), seconds(60));
   const Clock::time_point t0 = Clock::now();
   EXPECT_TRUE(wait.NoteCheckError(t0)) << "the first failure is reported";

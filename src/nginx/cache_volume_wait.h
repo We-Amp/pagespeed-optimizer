@@ -14,16 +14,17 @@
 // Until the optimizer has created it -- on a fresh install, after a
 // cache-directory change, or while the optimizer is stopped -- every request
 // runs without the cache.  That is an expected state, so it has to be cheap:
-// one existence check at most once per interval per process, no open
+// one existence check at most once per check interval per process, no open
 // attempts, no retry sleep, and one log line when the wait starts rather than
-// one per request.
+// one per request -- repeated every report interval while it lasts, so an
+// optimizer that never comes up stays visible in the log.
 //
 // A check that cannot look at all (the directory cannot be listed, the path
 // is wrong) is NOT that state: it is a configuration problem, usually the
 // web-server user outside the cache directory's group or a cache path that
-// differs from the optimizer's.  It is checked at the same cadence, but it is
-// reported again every error-log interval for as long as it lasts, so it
-// cannot go quiet after one line.
+// differs from the optimizer's.  It is checked and reported at the same
+// cadence, under its own message.  Moving from one state to the other is
+// reported at once.
 
 #include <chrono>
 #include <cstdint>
@@ -35,9 +36,8 @@ class CacheVolumeWait {
   using Clock = std::chrono::steady_clock;
 
   CacheVolumeWait(Clock::duration check_interval,
-                  Clock::duration error_log_interval)
-      : check_interval_(check_interval),
-        error_log_interval_(error_log_interval) {}
+                  Clock::duration report_interval)
+      : check_interval_(check_interval), report_interval_(report_interval) {}
 
   // Whether to look for the volume now: always when not waiting, and at most
   // once per check interval while waiting or failing to look.
@@ -46,26 +46,17 @@ class CacheVolumeWait {
   }
 
   // Records that the volume is cleanly not there at `now`.  Returns true when
-  // this starts a wait (the caller logs once); false while it goes on.
+  // the caller should log the wait: when it starts, and again every report
+  // interval while it lasts.
   bool NoteNoVolume(Clock::time_point now) {
-    last_check_ = now;
-    const bool started = state_ != State::kWaiting;
-    state_ = State::kWaiting;
-    return started;
+    return Note(State::kWaiting, now);
   }
 
   // Records that looking for the volume failed at `now`.  Returns true when
   // the caller should log the error: when looking starts to fail, and again
-  // every error-log interval while it keeps failing.
+  // every report interval while it keeps failing.
   bool NoteCheckError(Clock::time_point now) {
-    last_check_ = now;
-    const bool log =
-        state_ != State::kError || now - last_error_log_ >= error_log_interval_;
-    state_ = State::kError;
-    if (log) {
-      last_error_log_ = now;
-    }
-    return log;
+    return Note(State::kError, now);
   }
 
   // Records that a volume was found (whether or not the open then
@@ -79,11 +70,22 @@ class CacheVolumeWait {
  private:
   enum class State : std::uint8_t { kIdle, kWaiting, kError };
 
+  bool Note(State state, Clock::time_point now) {
+    last_check_ = now;
+    const bool report =
+        state_ != state || now - last_report_ >= report_interval_;
+    state_ = state;
+    if (report) {
+      last_report_ = now;
+    }
+    return report;
+  }
+
   const Clock::duration check_interval_;
-  const Clock::duration error_log_interval_;
+  const Clock::duration report_interval_;
   State state_ = State::kIdle;
   Clock::time_point last_check_{};
-  Clock::time_point last_error_log_{};
+  Clock::time_point last_report_{};
 };
 
 }  // namespace pagespeed

@@ -133,8 +133,8 @@ static ngx_http_output_header_filter_pt ngx_http_next_header_filter;
 static std::shared_ptr<PageSpeedCache> g_cache;
 static std::mutex g_cache_mutex;
 // The wait for the optimizer to create the cache volume (see
-// cache_volume_wait.h): checked at most once a second; a failure to look is
-// logged again every minute.  Used under g_cache_mutex;
+// cache_volume_wait.h): checked at most once a second; the wait, or a
+// failure to look, is logged again every minute while it lasts.  Used under g_cache_mutex;
 // g_cache_volume_waiting mirrors reporting() for the request-path log sites,
 // which read it without the lock.
 static pagespeed::CacheVolumeWait g_cache_volume_wait(std::chrono::seconds(1),
@@ -903,8 +903,8 @@ static std::shared_ptr<PageSpeedCache> GetCache(std::string_view cache_path,
   // directory, optimizer stopped).  This module only attaches to it and never
   // creates it, so this is a wait, not a failure: look again at most once a
   // second, skip the open attempts, the retry sleep and the recovery path,
-  // and say so once.  Failing to look at all is a configuration problem and
-  // is said again every minute.
+  // and say so once a minute.  Failing to look at all is a configuration
+  // problem and is said, differently, at the same cadence.
   const auto now = pagespeed::CacheVolumeWait::Clock::now();
   if (!g_cache_volume_wait.ShouldCheck(now)) {
     return nullptr;

@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2024-2026 We-Amp B.V.
 
-# Pre-create the EMPTY cache volume for t/400-error-handling.t TEST 2.
+# Pre-create the EMPTY cache volume for t/400-error-handling.t TEST 2, and
+# the directories TEST 3 (empty, no volume) and TEST 4 (unreadable) use.
 # Since #1319 the nginx module opens the cache resolve-only (volume_size=0)
 # and cannot cold-create a volume, so the test needs a volume that exists
 # but holds no entries.
@@ -38,3 +39,13 @@ for vol in /tmp/test-ps-400-2.vol; do
   rm -f "${vol}"* "${vol%.vol}"-*.vol
   "$SEED" "${SITE[@]}" --cache "$vol" --create_only
 done
+
+# TEST 3: an existing, empty directory the module waits in (no volume yet).
+rm -rf /tmp/test-ps-400-wait
+mkdir -p /tmp/test-ps-400-wait
+
+# TEST 4: a directory the web-server user cannot list.
+if [ -d /tmp/test-ps-400-locked ]; then chmod 700 /tmp/test-ps-400-locked; fi
+rm -rf /tmp/test-ps-400-locked
+mkdir -p /tmp/test-ps-400-locked
+chmod 000 /tmp/test-ps-400-locked
