@@ -148,6 +148,14 @@ bool UrlReferenceIsEmpty(std::string_view reference);
 // ("?v=2", "#top", " \n#x").
 bool UrlReferenceIsDocumentOnly(std::string_view reference);
 
+// Whether `reference` has neither a scheme nor an authority of its own, so
+// whatever it resolves to is on its base's host: after the URL parser's
+// preprocessing (C0 controls and spaces around it ignored, every tab, LF and
+// CR skipped) it does not start with two slashes or backslashes, and has no
+// ':' before its first '/', '\\', '?' or '#'. Found without parsing. False
+// says nothing ("https:a.css" may still be on the base's host).
+bool UrlReferenceNamesNoHost(std::string_view reference);
+
 // `text` with every byte above 0x7F percent-encoded (uppercase hex), as the
 // URL parser encodes a UTF-8 page's non-ASCII characters; ASCII is kept.
 std::string PercentEncodeNonAscii(std::string_view text);

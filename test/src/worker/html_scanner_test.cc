@@ -2422,6 +2422,20 @@ TEST(HtmlScannerTest, OwnHostIsNoThirdPartyOriginUnderAPathPageUrl) {
   EXPECT_EQ("https://cdn.example.org", result.third_party_origins[0].origin);
 }
 
+// A page URL that starts with two slashes is read as a protocol-relative
+// base, so a reference that names no host of its own resolves on that base's
+// host, not the page's, and is resolved for its origin like any other.
+TEST(HtmlScannerTest, HostlessReferenceUnderAProtocolRelativePageUrl) {
+  HtmlScanner scanner;
+  const std::string html =
+      "<html><head><script src=\"x.js\"></script></head><body></body></html>";
+  HtmlScanResult result =
+      scanner.Scan("//cdn.example.org/a/", html, "https", "example.com");
+  ASSERT_TRUE(result.success);
+  ASSERT_EQ(1u, result.third_party_origins.size());
+  EXPECT_EQ("https://cdn.example.org", result.third_party_origins[0].origin);
+}
+
 TEST(HtmlScannerTest, RecordsCorsModeEvidencePerOrigin) {
   HtmlScanner scanner;
   // Plain stylesheets/scripts/images fetch no-cors; a crossorigin attribute,
@@ -4596,11 +4610,12 @@ TEST(HtmlScannerTest, KnownSchemeResolvesUnderOneReading) {
   HtmlScanResult unknown = scanner.Scan("/a/p.html", html);
   ASSERT_TRUE(unknown.success);
   const size_t unknown_parses = UrlParsesForTest() - before;
-  // Each sheet is resolved twice in a scan (its identity and its preconnect
-  // origin) and read once more for whether it names the page; the known
-  // scheme saves the two extra readings of both resolutions.
-  EXPECT_LE(known_parses, 6u * kSheets) << unknown_parses;
-  EXPECT_GE(unknown_parses, known_parses + 3u * kSheets) << known_parses;
+  // Each sheet is resolved once in a scan (its identity; a reference that
+  // names no host has no preconnect origin to resolve) and read once more
+  // for whether it names the page; the known scheme saves the two extra
+  // readings of the resolution.
+  EXPECT_LE(known_parses, 3u * kSheets) << unknown_parses;
+  EXPECT_GE(unknown_parses, known_parses + 2u * kSheets) << known_parses;
 
   // The scheme decides what "https:x.css" names: a path on an https page,
   // the host x.css on an http one; unknown, nothing.

@@ -494,6 +494,29 @@ bool UrlReferenceIsDocumentOnly(std::string_view reference) {
   return ReadAgainstDocuments(reference).same_document;
 }
 
+bool UrlReferenceNamesNoHost(std::string_view reference) {
+  while (!reference.empty() &&
+         static_cast<unsigned char>(reference.front()) <= 0x20) {
+    reference.remove_prefix(1);
+  }
+  const auto slash = [](char c) { return c == '/' || c == '\\'; };
+  // Two leading slashes or backslashes (tabs, LF and CR between them
+  // skipped) start an authority.
+  size_t seen = 0;
+  for (const char c : reference) {
+    if (Skipped(c)) continue;
+    if (!slash(c)) break;
+    if (++seen == 2) return false;
+  }
+  // A scheme is letters, digits, '+', '-' and '.' up to a ':', so a ':'
+  // before the first '/', '\\', '?' or '#' is the only way to write one.
+  for (const char c : reference) {
+    if (c == ':') return false;
+    if (slash(c) || c == '?' || c == '#') return true;
+  }
+  return true;
+}
+
 std::string PercentEncodeNonAscii(std::string_view text) {
   return ada::unicode::percent_encode(text, kNonAsciiEncodeSet.data());
 }
