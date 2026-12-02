@@ -61,6 +61,7 @@ gtest_test(
 # over the URL corpus and generated inputs.
 gtest_test(
     name = "url_host_bound_test",
+    size = "medium",
     data = ["//test/data/url:url-corpus-v1.tsv"],
     deps = ["//lib/base:url_util"],
 )
@@ -69,6 +70,7 @@ gtest_test(
 # scanner relies on to skip resolving a reference for a preconnect hint.
 gtest_test(
     name = "url_reference_host_test",
+    size = "medium",
     data = ["//test/data/url:url-corpus-v1.tsv"],
     deps = ["//lib/base:url_util"],
 )
