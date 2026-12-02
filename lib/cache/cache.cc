@@ -145,6 +145,39 @@ PageSpeedCache::~PageSpeedCache() {
   }
 }
 
+namespace {
+
+bool IsFingerprintSibling(const std::string& name, const std::string& stem,
+                          const std::string& ext);  // defined below
+
+// Whether an unsized open (volume_size 0: "take the size from the existing
+// volume") has a volume to attach to: the configured path itself, or a
+// volume file of this build's format named after it
+// ("<stem>-<major>-<16 hex><ext>", the file a sized opener creates).  The
+// storage layer resolves an unsized open to exactly one of those.  An entry
+// at the configured path counts whatever it is (symlink included), so the
+// storage layer's own verdict on it is kept.
+bool UnsizedVolumeExists(const std::string& volume_path) {
+  namespace fs = std::filesystem;
+  const fs::path p(volume_path);
+  std::error_code ec;
+  if (fs::exists(fs::symlink_status(p, ec))) {
+    return true;
+  }
+  const std::string stem = p.stem().string();
+  const std::string ext = p.extension().string();
+  const fs::path dir = p.has_parent_path() ? p.parent_path() : fs::path(".");
+  for (fs::directory_iterator it(dir, ec), end; it != end && !ec;
+       it.increment(ec)) {
+    if (IsFingerprintSibling(it->path().filename().string(), stem, ext)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
 std::expected<std::unique_ptr<PageSpeedCache>, cyclone::CacheError>
 PageSpeedCache::Create(const PageSpeedCacheConfig& config) {
   auto ps_cache = std::unique_ptr<PageSpeedCache>(new PageSpeedCache());
@@ -165,6 +198,20 @@ PageSpeedCache::Create(const PageSpeedCacheConfig& config) {
   // copies these onto the volume config.
   cc.read_lease_duration = config.read_lease_duration;
   cc.lease_wrap_ceiling = config.lease_wrap_ceiling;
+
+  // An unsized open attaches to a volume someone else created; it must never
+  // create one.  The storage layer creates the file before it can learn the
+  // size, then fails because the size is 0, and leaves a 0-byte file at the
+  // volume's name.  The front ends that open unsized run as the web-server
+  // user, and a file of theirs at that name is one the optimizer refuses to
+  // start on.  So when there is nothing to attach to, fail here, with the
+  // error the storage layer itself would report, before any file is made.
+  // Residual: a volume removed between this check and the open (a purge
+  // racing a front end's first open) is still created and left behind by the
+  // storage layer; only the storage layer can close that window.
+  if (config.volume_size == 0 && !UnsizedVolumeExists(config.volume_path)) {
+    return std::unexpected(cyclone::CacheError::InvalidArgument);
+  }
 
   auto cache_result = cyclone::Cache::create(cc);
   if (!cache_result) {

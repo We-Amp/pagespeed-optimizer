@@ -1791,6 +1791,31 @@ TEST_F(PageSpeedCacheTest, UnsizedCreateWithNoVolumeLeavesNoFile) {
       << "an unsized open with no volume left a file at " << cache_path_;
 }
 
+// Once the optimizer has created the volume, the same unsized open attaches
+// to it -- the front end runs degraded only until then.  The volume the sized
+// opener creates is the fingerprinted file (cache-<major>-<hex>.vol), not the
+// configured path, so this also covers finding it by its fingerprint.
+TEST_F(PageSpeedCacheTest, UnsizedCreateAttachesOnceTheVolumeExists) {
+  PageSpeedCacheConfig front_end;
+  front_end.volume_path = cache_path_;
+  front_end.volume_size = 0;
+  EXPECT_FALSE(PageSpeedCache::Create(front_end).has_value());
+  ASSERT_FALSE(std::filesystem::exists(cache_path_));
+
+  PageSpeedCacheConfig daemon;
+  daemon.volume_path = cache_path_;
+  daemon.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  auto owner = PageSpeedCache::Create(daemon);
+  ASSERT_TRUE(owner.has_value());
+  EXPECT_FALSE(std::filesystem::exists(cache_path_))
+      << "expected the sized open to create a fingerprinted volume file";
+
+  auto attached = PageSpeedCache::Create(front_end);
+  ASSERT_TRUE(attached.has_value())
+      << "the unsized open did not attach to the volume once it existed";
+  EXPECT_EQ((*attached)->VolumeFilePath(), (*owner)->VolumeFilePath());
+}
+
 TEST_F(PageSpeedCacheTest, UnsizedRecreatingCreateWithNoVolumeLeavesNoFile) {
   PageSpeedCacheConfig config;
   config.volume_path = cache_path_;
