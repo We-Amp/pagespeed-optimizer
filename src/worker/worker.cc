@@ -1467,17 +1467,17 @@ bool Worker::Initialize() {
   if (!config_.cache_path.empty()) {
     std::filesystem::path cache_path(config_.cache_path);
     std::filesystem::path cache_dir = cache_path.parent_path();
-    // Only the daemon's own artifacts are subject to the ownership rule —
-    // the volume files and the generation file are named after this stem.
-    // stem(), not filename(): the cache layer builds volume names by
-    // inserting -<format>-<geometry> BEFORE any extension, so an
-    // extensioned --cache-path (cache.vol) yields cache-6-<hex>.vol, which
-    // filename() ("cache.vol") would not prefix-match — the daemon's own
-    // volume would then slip past the ownership check.
-    const std::string volume_stem = cache_path.stem().string();
+    // Only the daemon's own artifacts are subject to the ownership rule.
+    // ValidateCacheDir takes the file name (cache.vol) and matches the
+    // daemon's volume files by its stem (cache): the cache layer builds
+    // volume names by inserting -<format>-<geometry> BEFORE any extension,
+    // so an extensioned --cache-path yields cache-6-<hex>.vol.  The web
+    // server's per-site records beside the volume carry the full file name
+    // (cache.vol.purge-epoch.<site>), which is why the name is passed whole.
+    const std::string volume_name = cache_path.filename().string();
     std::string detail;
     CacheDirStatus status =
-        ValidateCacheDir(cache_dir.string(), volume_stem, &detail);
+        ValidateCacheDir(cache_dir.string(), volume_name, &detail);
     if (status != CacheDirStatus::kOk) {
       return RefuseCacheDir(status, cache_dir.string(), detail, handler_);
     }

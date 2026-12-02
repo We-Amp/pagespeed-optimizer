@@ -554,6 +554,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//lib/base:message_handler",
+        "//lib/cache:site_purge_epoch",
     ],
 )
 
