@@ -77,17 +77,17 @@ cc_library(
     ],
 )
 
-# Cache-directory generation check against the optimizer's published
-# generation - pure C++, testable without nginx headers.  Takes the generation
-# from the optimizer's own constant (kCacheDirGeneration) rather than a copy.
 # The module's wait for the optimizer to create the cache volume: check
-# cadence and log-once bookkeeping, pure C++ and testable without nginx.
+# cadence and log bookkeeping, pure C++ and testable without nginx.
 cc_library(
     name = "cache_volume_wait",
     hdrs = ["cache_volume_wait.h"],
     visibility = ["//visibility:public"],
 )
 
+# Cache-directory generation check against the optimizer's published
+# generation - pure C++, testable without nginx headers.  Takes the generation
+# from the optimizer's own constant (kCacheDirGeneration) rather than a copy.
 cc_library(
     name = "cache_generation_check",
     srcs = ["cache_generation_check.cc"],

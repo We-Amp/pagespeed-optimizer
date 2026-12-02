@@ -155,23 +155,47 @@ bool IsFingerprintSibling(const std::string& name, const std::string& stem,
 // The storage layer resolves an unsized open to exactly one of the files
 // counted here.  An entry at the configured path counts whatever it is
 // (symlink included), so the storage layer's own verdict on it is kept.
-bool PageSpeedCache::UnsizedVolumeExists(const std::string& volume_path) {
+PageSpeedCache::UnsizedVolumeProbe PageSpeedCache::ProbeUnsizedVolume(
+    const std::string& volume_path, std::string* error_detail) {
   namespace fs = std::filesystem;
   const fs::path p(volume_path);
+  auto fail = [&](const fs::path& where, const std::error_code& ec) {
+    if (error_detail != nullptr) {
+      *error_detail = where.string() + ": " + ec.message();
+    }
+    return UnsizedVolumeProbe::kError;
+  };
   std::error_code ec;
-  if (fs::exists(fs::symlink_status(p, ec))) {
-    return true;
+  const fs::file_status st = fs::symlink_status(p, ec);
+  if (fs::exists(st)) {
+    return UnsizedVolumeProbe::kPresent;
+  }
+  // Only "no such file" means the path is simply not there yet.
+  if (ec && ec != std::errc::no_such_file_or_directory) {
+    return fail(p, ec);
   }
   const std::string stem = p.stem().string();
   const std::string ext = p.extension().string();
   const fs::path dir = p.has_parent_path() ? p.parent_path() : fs::path(".");
-  for (fs::directory_iterator it(dir, ec), end; it != end && !ec;
-       it.increment(ec)) {
+  ec.clear();
+  fs::directory_iterator it(dir, ec);
+  if (ec) {
+    return fail(dir, ec);
+  }
+  for (const fs::directory_iterator end; it != end; it.increment(ec)) {
     if (IsFingerprintSibling(it->path().filename().string(), stem, ext)) {
-      return true;
+      return UnsizedVolumeProbe::kPresent;
     }
   }
-  return false;
+  if (ec) {
+    return fail(dir, ec);
+  }
+  return UnsizedVolumeProbe::kAbsent;
+}
+
+bool PageSpeedCache::UnsizedVolumeExists(const std::string& volume_path) {
+  return ProbeUnsizedVolume(volume_path, nullptr) ==
+         UnsizedVolumeProbe::kPresent;
 }
 
 std::expected<std::unique_ptr<PageSpeedCache>, cyclone::CacheError>

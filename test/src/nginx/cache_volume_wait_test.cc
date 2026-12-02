@@ -2,13 +2,13 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 
 // Tests for the nginx module's wait for the optimizer to create the cache
-// volume (src/nginx/cache_volume_wait.h): the check cadence and the log-once
-// bookkeeping.
+// volume (src/nginx/cache_volume_wait.h): the check cadence, the log-once
+// bookkeeping for a wait, and the repeated reporting of a failure to look.
 //
 // NOT covered here (module wiring): that GetCache consults it before any open
 // attempt and that the per-request "failed to open cache" lines stay quiet
 // while it waits.  Whether a volume exists is PageSpeedCache::
-// UnsizedVolumeExists, covered in test/lib/cache/cache_test.cc.
+// ProbeUnsizedVolume, covered in test/lib/cache/cache_test.cc.
 
 #include "src/nginx/cache_volume_wait.h"
 
@@ -24,18 +24,18 @@ using std::chrono::milliseconds;
 using std::chrono::seconds;
 
 TEST(CacheVolumeWaitTest, ChecksEveryTimeWhenNotWaiting) {
-  CacheVolumeWait wait(seconds(1));
+  CacheVolumeWait wait(seconds(1), seconds(60));
   const Clock::time_point t0 = Clock::now();
-  EXPECT_FALSE(wait.waiting());
+  EXPECT_FALSE(wait.reporting());
   EXPECT_TRUE(wait.ShouldCheck(t0));
   EXPECT_TRUE(wait.ShouldCheck(t0));
 }
 
 TEST(CacheVolumeWaitTest, ChecksAtMostOncePerIntervalWhileWaiting) {
-  CacheVolumeWait wait(seconds(1));
+  CacheVolumeWait wait(seconds(1), seconds(60));
   const Clock::time_point t0 = Clock::now();
   wait.NoteNoVolume(t0);
-  EXPECT_TRUE(wait.waiting());
+  EXPECT_TRUE(wait.reporting());
   EXPECT_FALSE(wait.ShouldCheck(t0));
   EXPECT_FALSE(wait.ShouldCheck(t0 + milliseconds(999)));
   EXPECT_TRUE(wait.ShouldCheck(t0 + seconds(1)));
@@ -47,7 +47,7 @@ TEST(CacheVolumeWaitTest, ChecksAtMostOncePerIntervalWhileWaiting) {
 }
 
 TEST(CacheVolumeWaitTest, LogsOncePerWait) {
-  CacheVolumeWait wait(seconds(1));
+  CacheVolumeWait wait(seconds(1), seconds(60));
   const Clock::time_point t0 = Clock::now();
   EXPECT_TRUE(wait.NoteNoVolume(t0)) << "the first miss starts the wait";
   EXPECT_FALSE(wait.NoteNoVolume(t0 + seconds(1)));
@@ -56,9 +56,43 @@ TEST(CacheVolumeWaitTest, LogsOncePerWait) {
   // Once the volume is there the wait is over and the next open is not
   // delayed; a later loss of the volume is a new wait and is logged again.
   wait.NoteVolumePresent();
-  EXPECT_FALSE(wait.waiting());
+  EXPECT_FALSE(wait.reporting());
   EXPECT_TRUE(wait.ShouldCheck(t0 + milliseconds(2001)));
   EXPECT_TRUE(wait.NoteNoVolume(t0 + seconds(3)));
+}
+
+// A failure to look (unlistable directory, wrong path) is a configuration
+// problem: checked at the same cadence, but reported again every error-log
+// interval while it lasts, never only once.
+TEST(CacheVolumeWaitTest, CheckErrorIsReportedAgainEveryErrorInterval) {
+  CacheVolumeWait wait(seconds(1), seconds(60));
+  const Clock::time_point t0 = Clock::now();
+  EXPECT_TRUE(wait.NoteCheckError(t0)) << "the first failure is reported";
+  EXPECT_TRUE(wait.reporting());
+  EXPECT_FALSE(wait.ShouldCheck(t0 + milliseconds(999)));
+  EXPECT_TRUE(wait.ShouldCheck(t0 + seconds(1)));
+  EXPECT_FALSE(wait.NoteCheckError(t0 + seconds(1)));
+  EXPECT_FALSE(wait.NoteCheckError(t0 + seconds(59)));
+  EXPECT_TRUE(wait.NoteCheckError(t0 + seconds(60)))
+      << "a failure that lasts is reported again after the interval";
+  EXPECT_FALSE(wait.NoteCheckError(t0 + seconds(61)));
+  EXPECT_TRUE(wait.NoteCheckError(t0 + seconds(120)));
+}
+
+// Moving between "cannot look" and "not there yet" reports the new state at
+// once, in both directions, and finding the volume ends either.
+TEST(CacheVolumeWaitTest, SwitchingBetweenErrorAndWaitReportsTheNewState) {
+  CacheVolumeWait wait(seconds(1), seconds(60));
+  const Clock::time_point t0 = Clock::now();
+  EXPECT_TRUE(wait.NoteCheckError(t0));
+  EXPECT_TRUE(wait.NoteNoVolume(t0 + seconds(1)))
+      << "the error was fixed and the wait proper starts: say so";
+  EXPECT_TRUE(wait.NoteCheckError(t0 + seconds(2)))
+      << "looking fails again: report it at once, not a minute later";
+  wait.NoteVolumePresent();
+  EXPECT_FALSE(wait.reporting());
+  EXPECT_TRUE(wait.ShouldCheck(t0 + seconds(2)));
+  EXPECT_TRUE(wait.NoteCheckError(t0 + seconds(3)));
 }
 
 }  // namespace

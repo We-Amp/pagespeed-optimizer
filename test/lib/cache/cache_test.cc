@@ -1859,7 +1859,10 @@ TEST_F(PageSpeedCacheTest, UnsizedCreateWithSymlinkAtThePathCreatesNothing) {
   PageSpeedCacheConfig config;
   config.volume_path = cache_path_;
   config.volume_size = 0;
-  EXPECT_FALSE(PageSpeedCache::Create(config).has_value());
+  auto result = PageSpeedCache::Create(config);
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), cyclone::CacheError::VolumeFileRefused)
+      << "expected the storage layer, not the guard, to refuse the link";
   EXPECT_FALSE(std::filesystem::exists(target))
       << "an unsized open created the symlink's target";
   EXPECT_TRUE(std::filesystem::is_symlink(cache_path_));
@@ -1869,6 +1872,68 @@ TEST_F(PageSpeedCacheTest, UnsizedCreateWithSymlinkAtThePathCreatesNothing) {
     ++entries;
   }
   EXPECT_EQ(entries, 1u) << "an unsized open created a file beside the link";
+}
+#endif  // !_WIN32
+
+// The probe behind the guard keeps "not there yet" apart from "cannot
+// look": a front end waits quietly for the first and reports the second,
+// which is a configuration problem (wrong path, or a user outside the cache
+// directory's group).
+TEST_F(PageSpeedCacheTest, ProbeUnsizedVolumeTellsAbsentFromPresent) {
+  std::string detail;
+  EXPECT_EQ(PageSpeedCache::ProbeUnsizedVolume(cache_path_, &detail),
+            PageSpeedCache::UnsizedVolumeProbe::kAbsent)
+      << detail;
+
+  PageSpeedCacheConfig daemon;
+  daemon.volume_path = cache_path_;
+  daemon.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  auto owner = PageSpeedCache::Create(daemon);
+  ASSERT_TRUE(owner.has_value());
+  EXPECT_EQ(PageSpeedCache::ProbeUnsizedVolume(cache_path_, &detail),
+            PageSpeedCache::UnsizedVolumeProbe::kPresent)
+      << detail;
+}
+
+TEST_F(PageSpeedCacheTest, ProbeUnsizedVolumeReportsAMissingDirectory) {
+  const std::string path = temp_dir_ + "/no-such-dir/cache.vol";
+  std::string detail;
+  EXPECT_EQ(PageSpeedCache::ProbeUnsizedVolume(path, &detail),
+            PageSpeedCache::UnsizedVolumeProbe::kError);
+  EXPECT_NE(detail.find("no-such-dir"), std::string::npos) << detail;
+  EXPECT_FALSE(PageSpeedCache::UnsizedVolumeExists(path));
+}
+
+TEST_F(PageSpeedCacheTest, ProbeUnsizedVolumeReportsAParentThatIsAFile) {
+  const std::string blocker = temp_dir_ + "/blocker";
+  {
+    std::ofstream out(blocker);
+    out << "x";
+  }
+  std::string detail;
+  EXPECT_EQ(PageSpeedCache::ProbeUnsizedVolume(blocker + "/cache.vol", &detail),
+            PageSpeedCache::UnsizedVolumeProbe::kError);
+  EXPECT_NE(detail.find("blocker"), std::string::npos) << detail;
+}
+
+#ifndef _WIN32
+TEST_F(PageSpeedCacheTest, ProbeUnsizedVolumeReportsAnUnreadableDirectory) {
+  if (::geteuid() == 0) {
+    GTEST_SKIP() << "root ignores directory permissions";
+  }
+  const std::string dir = temp_dir_ + "/locked";
+  ASSERT_EQ(::mkdir(dir.c_str(), 0700), 0);
+  ASSERT_EQ(::chmod(dir.c_str(), 0), 0);
+  std::string detail;
+  const auto probe =
+      PageSpeedCache::ProbeUnsizedVolume(dir + "/cache.vol", &detail);
+  ASSERT_EQ(::chmod(dir.c_str(), 0700), 0);  // let TearDown remove it
+  EXPECT_EQ(probe, PageSpeedCache::UnsizedVolumeProbe::kError);
+  EXPECT_NE(detail.find("locked"), std::string::npos) << detail;
+  EXPECT_NE(
+      detail.find(std::make_error_code(std::errc::permission_denied).message()),
+      std::string::npos)
+      << detail;
 }
 #endif  // !_WIN32
 
@@ -2294,7 +2359,9 @@ TEST_F(PageSpeedCacheTest, RecreatingRecoveryDeletesNothingOnARefusedOpen) {
   config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
   bool deleted = true;
   auto result = PageSpeedCache::CreateRecreatingDamagedVolume(config, &deleted);
-  EXPECT_FALSE(result.has_value());
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), cyclone::CacheError::IoError)
+      << "expected the storage layer's refusal, not an earlier one";
   EXPECT_FALSE(deleted);
   EXPECT_TRUE(std::filesystem::exists(blocker));
 }

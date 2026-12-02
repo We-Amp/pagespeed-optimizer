@@ -133,10 +133,12 @@ static ngx_http_output_header_filter_pt ngx_http_next_header_filter;
 static std::shared_ptr<PageSpeedCache> g_cache;
 static std::mutex g_cache_mutex;
 // The wait for the optimizer to create the cache volume (see
-// cache_volume_wait.h).  Used under g_cache_mutex; g_cache_volume_waiting
-// mirrors waiting() for the request-path log sites, which read it without
-// the lock.
-static pagespeed::CacheVolumeWait g_cache_volume_wait(std::chrono::seconds(1));
+// cache_volume_wait.h): checked at most once a second; a failure to look is
+// logged again every minute.  Used under g_cache_mutex;
+// g_cache_volume_waiting mirrors reporting() for the request-path log sites,
+// which read it without the lock.
+static pagespeed::CacheVolumeWait g_cache_volume_wait(std::chrono::seconds(1),
+                                                      std::chrono::minutes(1));
 static std::atomic<bool> g_cache_volume_waiting{false};
 static uint64_t g_cache_generation = 0;
 static std::string g_cache_gen_path;
@@ -897,30 +899,48 @@ static std::shared_ptr<PageSpeedCache> GetCache(std::string_view cache_path,
     return nullptr;
   }
 
-  PageSpeedCacheConfig config = MakeNginxCacheConfig(cache_path);
   // No volume yet: the optimizer has not created it (fresh install, new cache
   // directory, optimizer stopped).  This module only attaches to it and never
   // creates it, so this is a wait, not a failure: look again at most once a
   // second, skip the open attempts, the retry sleep and the recovery path,
-  // and say so once.
+  // and say so once.  Failing to look at all is a configuration problem and
+  // is said again every minute.
   const auto now = pagespeed::CacheVolumeWait::Clock::now();
   if (!g_cache_volume_wait.ShouldCheck(now)) {
     return nullptr;
   }
-  if (!PageSpeedCache::UnsizedVolumeExists(config.volume_path)) {
-    if (g_cache_volume_wait.NoteNoVolume(now)) {
-      ngx_log_error(NGX_LOG_WARN, log, 0,
-                    "pagespeed: waiting for the optimizer to create the cache "
-                    "volume at %*s; requests run without the cache until it "
-                    "exists",
-                    cache_path.size(), cache_path.data());
-    }
-    g_cache_volume_waiting.store(true, std::memory_order_relaxed);
-    return nullptr;
+  const std::string volume_path(cache_path);
+  std::string probe_error;
+  switch (PageSpeedCache::ProbeUnsizedVolume(volume_path, &probe_error)) {
+    case PageSpeedCache::UnsizedVolumeProbe::kPresent:
+      g_cache_volume_wait.NoteVolumePresent();
+      g_cache_volume_waiting.store(false, std::memory_order_relaxed);
+      break;
+    case PageSpeedCache::UnsizedVolumeProbe::kAbsent:
+      if (g_cache_volume_wait.NoteNoVolume(now)) {
+        ngx_log_error(NGX_LOG_WARN, log, 0,
+                      "pagespeed: waiting for the optimizer to create the "
+                      "cache volume at %*s; requests run without the cache "
+                      "until it exists",
+                      cache_path.size(), cache_path.data());
+      }
+      g_cache_volume_waiting.store(true, std::memory_order_relaxed);
+      return nullptr;
+    case PageSpeedCache::UnsizedVolumeProbe::kError:
+      if (g_cache_volume_wait.NoteCheckError(now)) {
+        ngx_log_error(NGX_LOG_ERR, log, 0,
+                      "pagespeed: cannot look for the cache volume at %*s "
+                      "(%s); requests run without the cache. Check that the "
+                      "web-server user is in the cache directory's group and "
+                      "that this path is the optimizer's cache path",
+                      cache_path.size(), cache_path.data(),
+                      probe_error.c_str());
+      }
+      g_cache_volume_waiting.store(true, std::memory_order_relaxed);
+      return nullptr;
   }
-  g_cache_volume_wait.NoteVolumePresent();
-  g_cache_volume_waiting.store(false, std::memory_order_relaxed);
 
+  PageSpeedCacheConfig config = MakeNginxCacheConfig(cache_path);
   auto result = PageSpeedCache::Create(config);
   if (!result.has_value()) {
     // Brief backoff before retry — handles the window where the old worker
@@ -3677,8 +3697,8 @@ static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
   if (!cache) {
     // A cache-directory generation mismatch detected while this response
     // was in flight is not an open failure: it was logged once already.
-    // Nor is waiting for the optimizer to create the volume: GetCache says
-    // so once.
+    // Nor is waiting for the optimizer to create the volume, or failing to
+    // look for it: GetCache reports those itself, rate-limited.
     if (g_cache_dir_gen.cache_enabled() &&
         !g_cache_volume_waiting.load(std::memory_order_relaxed)) {
       ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
@@ -6288,8 +6308,8 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
     cache = GetCache(cache_path_sv, r->connection->log);
   }
   if (!cache) {
-    // Waiting for the optimizer to create the volume is not an open failure:
-    // GetCache says so once.
+    // Waiting for the optimizer to create the volume, or failing to look for
+    // it, is reported by GetCache itself, rate-limited.
     if (!g_cache_volume_waiting.load(std::memory_order_relaxed)) {
       ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
                     "pagespeed: failed to open cache at %V", &conf->cache_path);
