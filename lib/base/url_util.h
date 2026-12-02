@@ -109,6 +109,12 @@ size_t UrlBaseParsesForTest();
 // thread, for a test that counts the work.
 size_t UrlParsesForTest();
 
+// The length bound on URL authorities, for a test that checks it against a
+// reference: the span the bound measures in `input`, and whether `input` is
+// refused for it.
+size_t UrlHostSpanBoundForTest(std::string_view input);
+bool UrlHostSpanExceedsBoundForTest(std::string_view input);
+
 // The host of the absolute URL `url`, as the URL Standard serializes it
 // (lowercased, IDNA-encoded), with its port when that is not the scheme's
 // default; empty when `url` is no absolute URL or has no host.
@@ -141,6 +147,14 @@ bool UrlReferenceIsEmpty(std::string_view reference);
 // resource: it is empty (UrlReferenceIsEmpty) or only a query or a fragment
 // ("?v=2", "#top", " \n#x").
 bool UrlReferenceIsDocumentOnly(std::string_view reference);
+
+// Whether `reference` has neither a scheme nor an authority of its own, so
+// whatever it resolves to is on its base's host: after the URL parser's
+// preprocessing (C0 controls and spaces around it ignored, every tab, LF and
+// CR skipped) it does not start with two slashes or backslashes, and has no
+// ':' before its first '/', '\\', '?' or '#'. Found without parsing. False
+// says nothing ("https:a.css" may still be on the base's host).
+bool UrlReferenceNamesNoHost(std::string_view reference);
 
 // `text` with every byte above 0x7F percent-encoded (uppercase hex), as the
 // URL parser encodes a UTF-8 page's non-ASCII characters; ASCII is kept.

@@ -39,31 +39,30 @@ thread_local size_t host_refusals = 0;
 // (ResolveUrl's host_too_long).
 constexpr size_t kMaxHostBytes = 1024;
 
-// Whether `scheme` (ASCII, any case) is one the URL Standard calls special:
-// the schemes whose host the parser reads as a domain (with IDNA).
-bool IsSpecialScheme(std::string_view scheme) {
+// Whether the `size` lowercase bytes at `scheme` are a scheme the URL
+// Standard calls special: the schemes whose host the parser reads as a
+// domain (with IDNA).
+bool IsSpecialScheme(const char* scheme, size_t size) {
   static constexpr std::string_view kSpecial[] = {"http", "https", "ws",
                                                   "wss",  "ftp",   "file"};
+  const std::string_view name(scheme, size);
   for (std::string_view special : kSpecial) {
-    if (scheme.size() != special.size()) continue;
-    bool equal = true;
-    for (size_t i = 0; i < scheme.size() && equal; ++i) {
-      char c = scheme[i];
-      if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-      equal = c == special[i];
-    }
-    if (equal) return true;
+    if (name == special) return true;
   }
   return false;
 }
+
+// Tab, LF and CR: the parser drops them anywhere in a URL.
+bool Skipped(char c) { return c == '\t' || c == '\n' || c == '\r'; }
 
 // An upper bound on the length of the host the URL parser reads from
 // `input`, found in one pass without parsing it: after the parser's own
 // preprocessing (C0 controls and spaces around it ignored, every tab, LF and
 // CR skipped), the span after a special scheme's ':' and any slashes or
 // backslashes, or after two or more leading ones, up to the next '/', '\\',
-// '?' or '#' (userinfo and port included). Zero when `input` gives no such span (a path, or a
-// non-special URL, whose host the parser does not read as a domain).
+// '?' or '#' (userinfo and port included). Zero when `input` gives no such
+// span (a path, or a non-special URL, whose host the parser does not read as
+// a domain). It counts at most one per byte of `input`.
 size_t HostSpanBound(std::string_view input) {
   while (!input.empty() && static_cast<unsigned char>(input.front()) <= 0x20) {
     input.remove_prefix(1);
@@ -71,44 +70,39 @@ size_t HostSpanBound(std::string_view input) {
   while (!input.empty() && static_cast<unsigned char>(input.back()) <= 0x20) {
     input.remove_suffix(1);
   }
-  const auto skipped = [](char c) {
-    return c == '\t' || c == '\n' || c == '\r';
-  };
+  if (input.empty()) return 0;
   size_t i = 0;
-  // A scheme: ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) ":".
-  std::string scheme;
-  size_t j = 0;
-  bool has_scheme = false;
-  while (j < input.size()) {
-    const char c = input[j];
-    if (skipped(c)) {
-      ++j;
-      continue;
+  const auto alpha = [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+  };
+  if (alpha(input[0])) {
+    // A scheme: ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) ":". Only one of
+    // the special schemes (five letters at most) gives a span: any other
+    // scheme is not read as a domain, and input that starts with a letter
+    // but has no scheme has no leading slashes.
+    char scheme[5];
+    size_t size = 0;
+    for (;; ++i) {
+      if (i == input.size()) return 0;
+      const char c = input[i];
+      if (Skipped(c)) continue;
+      if (c == ':') break;
+      if (!alpha(c)) return 0;  // also a digit, '+', '-' or '.': not special
+      if (size == sizeof(scheme)) return 0;
+      scheme[size++] = static_cast<char>(c | 0x20);
     }
-    const bool alpha = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-    const bool digit = c >= '0' && c <= '9';
-    if (c == ':' && !scheme.empty()) {
-      has_scheme = true;
-      ++j;
-      break;
-    }
-    if (!(alpha ||
-          (!scheme.empty() && (digit || c == '+' || c == '-' || c == '.')))) {
-      break;
-    }
-    if (scheme.size() > 16) break;  // longer than any special scheme
-    scheme.push_back(c);
-    ++j;
+    if (!IsSpecialScheme(scheme, size)) return 0;
+    ++i;  // the ':'
   }
-  if (has_scheme) {
-    if (!IsSpecialScheme(scheme)) return 0;
-    i = j;
-  }
+  const bool has_scheme = i != 0;
   size_t slashes = 0;
-  while (i < input.size() &&
-         (input[i] == '/' || input[i] == '\\' || skipped(input[i]))) {
-    if (!skipped(input[i])) ++slashes;
-    ++i;
+  for (; i < input.size(); ++i) {
+    const char c = input[i];
+    if (c == '/' || c == '\\') {
+      ++slashes;
+    } else if (!Skipped(c)) {
+      break;
+    }
   }
   if (!has_scheme && slashes < 2) return 0;
   // The whole authority counts: userinfo too (a file: URL has none, and
@@ -117,16 +111,22 @@ size_t HostSpanBound(std::string_view input) {
   for (; i < input.size(); ++i) {
     const char c = input[i];
     if (c == '/' || c == '\\' || c == '?' || c == '#') break;
-    if (!skipped(c)) ++length;
+    if (!Skipped(c)) ++length;
   }
   return length;
+}
+
+// Whether `input` names a host longer than the bound. The span is never
+// longer than `input`, so input no longer than the bound is not scanned.
+bool HostSpanExceeds(std::string_view input) {
+  return input.size() > kMaxHostBytes && HostSpanBound(input) > kMaxHostBytes;
 }
 
 std::optional<AdaUrl> Parse(std::string_view input,
                             const AdaUrl* base = nullptr) {
   // A host written longer than the bound is refused before the parser's
   // host processing.
-  if (HostSpanBound(input) > kMaxHostBytes) {
+  if (HostSpanExceeds(input)) {
     ++host_refusals;
     return std::nullopt;
   }
@@ -134,8 +134,9 @@ std::optional<AdaUrl> Parse(std::string_view input,
   ada::result<AdaUrl> url = ada::parse<AdaUrl>(input, base);
   if (!url) return std::nullopt;
   // The same bound on what the parser wrote (IDNA and percent-encoding may
-  // lengthen it), so a URL this returns is one it reads again.
-  if (HostSpanBound(url->get_href()) > kMaxHostBytes) {
+  // lengthen it, and a reference without a host takes the base's), so a URL
+  // this returns is one it reads again.
+  if (HostSpanExceeds(url->get_href())) {
     ++host_refusals;
     return std::nullopt;
   }
@@ -343,6 +344,14 @@ size_t UrlBaseParsesForTest() { return base_parses; }
 
 size_t UrlParsesForTest() { return parses; }
 
+size_t UrlHostSpanBoundForTest(std::string_view input) {
+  return HostSpanBound(input);
+}
+
+bool UrlHostSpanExceedsBoundForTest(std::string_view input) {
+  return HostSpanExceeds(input);
+}
+
 // A path base as the parser must read it to mean the path it names: the
 // worker's page URL is the percent-decoded request path, where '\' is a
 // byte of a segment, not a '/', and a space or control byte is part of the
@@ -483,6 +492,29 @@ bool UrlReferenceIsEmpty(std::string_view reference) {
 
 bool UrlReferenceIsDocumentOnly(std::string_view reference) {
   return ReadAgainstDocuments(reference).same_document;
+}
+
+bool UrlReferenceNamesNoHost(std::string_view reference) {
+  while (!reference.empty() &&
+         static_cast<unsigned char>(reference.front()) <= 0x20) {
+    reference.remove_prefix(1);
+  }
+  const auto slash = [](char c) { return c == '/' || c == '\\'; };
+  // Two leading slashes or backslashes (tabs, LF and CR between them
+  // skipped) start an authority.
+  size_t seen = 0;
+  for (const char c : reference) {
+    if (Skipped(c)) continue;
+    if (!slash(c)) break;
+    if (++seen == 2) return false;
+  }
+  // A scheme is letters, digits, '+', '-' and '.' up to a ':', so a ':'
+  // before the first '/', '\\', '?' or '#' is the only way to write one.
+  for (const char c : reference) {
+    if (c == ':') return false;
+    if (slash(c) || c == '?' || c == '#') return true;
+  }
+  return true;
 }
 
 std::string PercentEncodeNonAscii(std::string_view text) {
