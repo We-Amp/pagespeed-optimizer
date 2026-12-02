@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "mod_pagespeed-2.1",
-  "documentNamespace": "https://spdx.org/spdxdocs/mod_pagespeed-2.1-2026-12-06T16:00:05Z",
+  "documentNamespace": "https://spdx.org/spdxdocs/mod_pagespeed-2.1-2026-12-06T16:00:38Z",
   "creationInfo": {
-    "created": "2026-12-06T16:00:05Z",
+    "created": "2026-12-06T16:00:38Z",
     "creators": [
       "Tool: generate-sbom.py-1.0",
       "Organization: We-Amp B.V."
@@ -425,6 +425,7 @@
           "referenceLocator": "cpe:2.3:a:ada-url:ada:4.1.1:*:*:*:*:*:*:*"
         }
       ],
+      "sourceInfo": "Modified: built from the release archive with 1 patch applied: third_party/ada-4.1.1-idna-long-label-perf.patch (SHA-256 b3ff5f4d616dbee89cabe006192c2f2b9aa28430ad14b490adcb069bdb927385).",
       "checksums": [
         {
           "algorithm": "SHA256",

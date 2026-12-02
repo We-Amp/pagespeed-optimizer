@@ -16,6 +16,7 @@ Usage:
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -658,6 +659,7 @@ def parse_module_bazel():
                 "download": download or url,
                 "purl": purl,
                 "sha256": sha256,
+                "patches": archive_patches(block),
             }
         )
 
@@ -705,6 +707,29 @@ def parse_module_bazel():
         )
 
     return deps
+
+
+def archive_patches(block):
+    """[(path, sha256)] for the files in an http_archive's `patches` list
+    (labels in this repository, "//pkg:file"), in the order they apply."""
+    pm = re.search(r"\bpatches\s*=\s*\[([^\]]*)\]", block)
+    if not pm:
+        return []
+    patches = []
+    for pkg, fname in re.findall(r'"//([^:"]*):([^"]+)"', pm.group(1)):
+        rel = f"{pkg}/{fname}" if pkg else fname
+        with open(os.path.join(REPO_ROOT, rel), "rb") as f:
+            patches.append((rel, hashlib.sha256(f.read()).hexdigest()))
+    return patches
+
+
+def patched_source_info(patches):
+    """SPDX sourceInfo for a package built from its release with patches."""
+    listed = "; ".join(f"{path} (SHA-256 {sha})" for path, sha in patches)
+    return (
+        f"Modified: built from the release archive with {len(patches)} "
+        f"patch{'es' if len(patches) != 1 else ''} applied: {listed}."
+    )
 
 
 def get_cyclone_commit():
@@ -758,6 +783,7 @@ def make_package(
     purl="",
     sha256="",
     cpe="",
+    source_info="",
 ):
     """Create an SPDX package dict."""
     spdx_id = f"SPDXRef-Package-{sanitize_spdx_id(name)}"
@@ -789,6 +815,8 @@ def make_package(
                 "referenceLocator": cpe,
             }
         )
+    if source_info:
+        pkg["sourceInfo"] = source_info
     if sha256:
         pkg["checksums"] = [
             {
@@ -846,6 +874,9 @@ def generate_sbom(doc_name=DEFAULT_NAME, version=None):
             purl=dep.get("purl", ""),
             sha256=dep.get("sha256", ""),
             cpe=cpe23(dep["name"], dep["version"]),
+            source_info=(
+                patched_source_info(dep["patches"]) if dep.get("patches") else ""
+            ),
         )
         packages.append(pkg)
         relationships.append(
