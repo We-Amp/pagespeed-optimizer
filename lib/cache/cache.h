@@ -1274,6 +1274,14 @@ class PageSpeedCache {
                                 std::string* failed_path = nullptr,
                                 std::string* failure_message = nullptr);
 
+  // Whether an unsized open of `volume_path` (volume_size 0) has a volume to
+  // attach to: the configured path itself (any kind of entry), or a volume
+  // file of this build's format named after it
+  // ("<stem>-<current format major>-<16 hex><ext>").  Create() refuses an
+  // unsized open when this is false, so that it never creates the volume; a
+  // front end that waits for the optimizer to create it can ask first.
+  static bool UnsizedVolumeExists(const std::string& volume_path);
+
   // Classify a Create() failure: true iff the on-disk volume itself is
   // damaged, so a delete-and-recreate retry (RemoveVolumeFiles + Create)
   // has a chance to succeed.  Only Corrupted qualifies: a file too small

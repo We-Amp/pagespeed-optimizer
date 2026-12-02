@@ -150,14 +150,12 @@ namespace {
 bool IsFingerprintSibling(const std::string& name, const std::string& stem,
                           const std::string& ext);  // defined below
 
-// Whether an unsized open (volume_size 0: "take the size from the existing
-// volume") has a volume to attach to: the configured path itself, or a
-// volume file of this build's format named after it
-// ("<stem>-<major>-<16 hex><ext>", the file a sized opener creates).  The
-// storage layer resolves an unsized open to exactly one of those.  An entry
-// at the configured path counts whatever it is (symlink included), so the
-// storage layer's own verdict on it is kept.
-bool UnsizedVolumeExists(const std::string& volume_path) {
+}  // namespace
+
+// The storage layer resolves an unsized open to exactly one of the files
+// counted here.  An entry at the configured path counts whatever it is
+// (symlink included), so the storage layer's own verdict on it is kept.
+bool PageSpeedCache::UnsizedVolumeExists(const std::string& volume_path) {
   namespace fs = std::filesystem;
   const fs::path p(volume_path);
   std::error_code ec;
@@ -175,8 +173,6 @@ bool UnsizedVolumeExists(const std::string& volume_path) {
   }
   return false;
 }
-
-}  // namespace
 
 std::expected<std::unique_ptr<PageSpeedCache>, cyclone::CacheError>
 PageSpeedCache::Create(const PageSpeedCacheConfig& config) {
@@ -1832,6 +1828,11 @@ std::expected<void, cyclone::CacheError> PageSpeedCache::ResetVolume(
   // there, so this process keeps serving.  One further attempt is made if the
   // first fails, so that a transient failure does not leave this object
   // without a cache.
+  //
+  // This reopen deliberately does not apply Create()'s unsized-open guard
+  // (UnsizedVolumeExists): a reset REMOVES the volume and must create a fresh
+  // one, so it only ever runs sized, in the optimizer that owns the volume.
+  // The front ends that open unsized never reset the volume.
   auto open_cache = [&]()
       -> std::expected<std::unique_ptr<cyclone::Cache>, cyclone::CacheError> {
     auto cache_result = cyclone::Cache::create(cyclone_config_);

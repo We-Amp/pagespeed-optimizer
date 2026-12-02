@@ -1816,6 +1816,62 @@ TEST_F(PageSpeedCacheTest, UnsizedCreateAttachesOnceTheVolumeExists) {
   EXPECT_EQ((*attached)->VolumeFilePath(), (*owner)->VolumeFilePath());
 }
 
+// After a format change, only the earlier format's volume may be present
+// until the optimizer creates the current one.  The storage layer never opens
+// another format's file, so an unsized open has nothing to attach to: it must
+// fail without creating anything and without touching the old file.
+TEST_F(PageSpeedCacheTest,
+       UnsizedCreateWithOnlyAnotherFormatsVolumeLeavesNoFile) {
+  const std::string other_major =
+      std::to_string(cyclone::VolumeHeader::kFormatVersionMajor + 1);
+  const std::string old_volume =
+      temp_dir_ + "/cache-" + other_major + "-0123456789abcdef.vol";
+  {
+    std::ofstream out(old_volume);
+    out << "old format";
+  }
+  EXPECT_FALSE(PageSpeedCache::UnsizedVolumeExists(cache_path_));
+
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = 0;
+  EXPECT_FALSE(PageSpeedCache::Create(config).has_value());
+  EXPECT_FALSE(std::filesystem::exists(cache_path_));
+  EXPECT_EQ(std::filesystem::file_size(old_volume), 10u);
+  size_t entries = 0;
+  for ([[maybe_unused]] const auto& entry :
+       std::filesystem::directory_iterator(temp_dir_)) {
+    ++entries;
+  }
+  EXPECT_EQ(entries, 1u) << "an unsized open created a file beside the old "
+                            "format's volume";
+}
+
+#ifndef _WIN32
+// A symlink at the configured path counts as "something there", so the guard
+// lets the open through -- and the storage layer refuses to follow it.
+// Nothing may be created, through the link or beside it.
+TEST_F(PageSpeedCacheTest, UnsizedCreateWithSymlinkAtThePathCreatesNothing) {
+  const std::string target = temp_dir_ + "/elsewhere";
+  ASSERT_EQ(::symlink(target.c_str(), cache_path_.c_str()), 0);
+  EXPECT_TRUE(PageSpeedCache::UnsizedVolumeExists(cache_path_));
+
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = 0;
+  EXPECT_FALSE(PageSpeedCache::Create(config).has_value());
+  EXPECT_FALSE(std::filesystem::exists(target))
+      << "an unsized open created the symlink's target";
+  EXPECT_TRUE(std::filesystem::is_symlink(cache_path_));
+  size_t entries = 0;
+  for ([[maybe_unused]] const auto& entry :
+       std::filesystem::directory_iterator(temp_dir_)) {
+    ++entries;
+  }
+  EXPECT_EQ(entries, 1u) << "an unsized open created a file beside the link";
+}
+#endif  // !_WIN32
+
 TEST_F(PageSpeedCacheTest, UnsizedRecreatingCreateWithNoVolumeLeavesNoFile) {
   PageSpeedCacheConfig config;
   config.volume_path = cache_path_;
@@ -2232,7 +2288,10 @@ TEST_F(PageSpeedCacheTest, RecreatingRecoveryDeletesNothingOnARefusedOpen) {
   }
   PageSpeedCacheConfig config;
   config.volume_path = blocker + "/cache.vol";
-  config.volume_size = 0;
+  // Sized, so the open reaches the storage layer and is refused THERE: an
+  // unsized open with no volume is refused earlier, by Create() itself, and
+  // would not exercise the storage layer's refusal this test is about.
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
   bool deleted = true;
   auto result = PageSpeedCache::CreateRecreatingDamagedVolume(config, &deleted);
   EXPECT_FALSE(result.has_value());
