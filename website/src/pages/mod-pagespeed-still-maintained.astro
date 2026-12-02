@@ -1,4 +1,5 @@
 ---
+import { articleDateFields, articleLayoutProps, routeDates } from '../lib/page-dates';
 import { ORGANIZATION_PUBLISHER } from '../data/organization';
 import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
@@ -43,9 +44,12 @@ const description = `Yes. We-Amp ships the current mod_pagespeed, ${LICENSE_CLAU
 
 // TechArticle FIRST (seo.spec.ts asserts the first JSON-LD block's @type), then
 // FAQPage. A status/answer page is a developer reference, so TechArticle fits.
+const dates = routeDates('/mod-pagespeed-still-maintained/');
+
 const articleJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'TechArticle',
+  ...articleDateFields(dates),
   headline: 'Is mod_pagespeed still maintained?',
   description,
   url: 'https://modpagespeed.com/mod-pagespeed-still-maintained/',
@@ -163,6 +167,7 @@ const toneClasses: Record<'neutral' | 'caution' | 'live', string> = {
   description={description}
   jsonLd={[articleJsonLd, faqJsonLd]}
   breadcrumbLeafName="Is mod_pagespeed still maintained?"
+  {...articleLayoutProps(dates)}
 >
   <article class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-16">
     <nav class="text-sm text-text-annotation" aria-label="Breadcrumb">

@@ -3,8 +3,8 @@ import { ORGANIZATION_PUBLISHER } from '../data/organization';
 import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
-import { offerJsonLd } from '../data/offer-jsonld';
-import { productJsonLd } from '../data/software-jsonld';
+import { productRef } from '../data/software-jsonld';
+import { articleDateFields, articleLayoutProps, routeDates } from '../lib/page-dates';
 import {
   MAX_VARIANTS,
   RASTER_VARIANTS,
@@ -186,6 +186,8 @@ const howToJsonLd = {
   })),
 };
 
+const dates = routeDates('/self-hosted-image-optimization/');
+
 const articleJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'TechArticle',
@@ -194,16 +196,11 @@ const articleJsonLd = {
     'WebP and AVIF transcoding with perceptual-quality targeting, on your own server. No per-transform fee, no egress on the optimization round-trip, and images never leave your origin.',
   url: 'https://modpagespeed.com/self-hosted-image-optimization/',
   image: OG_DEFAULT_IMAGE_URL,
-  about: 'Self-hosted image optimization',
+  about: [{ '@type': 'Thing', name: 'Self-hosted image optimization' }, await productRef()],
   author: { '@type': 'Organization', name: 'We-Amp B.V.' },
   publisher: ORGANIZATION_PUBLISHER,
+  ...articleDateFields(dates),
 };
-
-const softwareJsonLd = await productJsonLd({
-  description:
-    'Self-hosted image optimization: WebP and AVIF transcoding, viewport-aware variants, and perceptual-quality targeting that runs on your own origin behind nginx or as ASP.NET Core middleware.',
-  offers: offerJsonLd({ url: 'https://modpagespeed.com/pricing/' }),
-});
 
 // FAQ — single source for both the visible <dl> and the FAQPage JSON-LD.
 // At least one question is phrased as the canonical searcher query.
@@ -252,8 +249,9 @@ const faqJsonLd = {
 <BaseLayout
   title="Self-hosted image optimization: no CDN egress bill"
   description="How to optimize images for websites: resize, convert to WebP and AVIF, set dimensions and lazy-load, on your own server with no per-transform fee."
-  jsonLd={[articleJsonLd, softwareJsonLd, faqJsonLd, howToJsonLd]}
+  jsonLd={[articleJsonLd, faqJsonLd, howToJsonLd]}
   breadcrumbLeafName="Self-hosted image optimization"
+  {...articleLayoutProps(dates)}
 >
   <PageHero
     id="self-hosted"

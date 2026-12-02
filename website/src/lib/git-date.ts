@@ -67,6 +67,38 @@ export function gitLastModified(filePath: string): string | null {
   return date;
 }
 
+const firstCache = new Map<string, string | null>();
+
+/**
+ * The committer date (YYYY-MM-DD) of the commit that first added `filePath`,
+ * following renames, or null under the same conditions as `gitLastModified`
+ * (no git, not a work tree, a shallow clone: a depth-1 checkout would report
+ * the HEAD date as the date every file was added).
+ *
+ * @param filePath Path to a tracked file, absolute or relative to the
+ *   process working directory.
+ */
+export function gitFirstCommitted(filePath: string): string | null {
+  const abs = resolve(process.cwd(), filePath);
+  const cached = firstCache.get(abs);
+  if (cached !== undefined) return cached;
+
+  let date: string | null = null;
+  if (existsSync(abs) && canUseHistory(dirname(abs))) {
+    try {
+      const out = git(['log', '--follow', '--format=%cs', '--', abs], dirname(abs))
+        .split('\n')
+        .filter(Boolean)
+        .at(-1);
+      if (out && /^\d{4}-\d{2}-\d{2}$/.test(out)) date = out;
+    } catch {
+      date = null;
+    }
+  }
+  firstCache.set(abs, date);
+  return date;
+}
+
 /**
  * Every committed version of `filePath`, newest first, as `{ date, text }`
  * (committer date YYYY-MM-DD and the file's content at that commit). Null

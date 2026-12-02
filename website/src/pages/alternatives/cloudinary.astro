@@ -3,8 +3,8 @@ import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import CompareTable from '../../components/vs/CompareTable.astro';
-import { offerJsonLd } from '../../data/offer-jsonld';
-import { productJsonLd } from '../../data/software-jsonld';
+import { techArticleJsonLd } from '../../data/article-jsonld';
+import { articleLayoutProps, routeDates } from '../../lib/page-dates';
 import {
   editionClause,
   FREE_TO_RUN_LINE,
@@ -84,12 +84,17 @@ const rows = [
   },
 ];
 
+const dates = routeDates('/alternatives/cloudinary/');
+
 const jsonLd = [
-  await productJsonLd({
-    image: OG_DEFAULT_IMAGE_URL,
+  await techArticleJsonLd({
+    url: 'https://modpagespeed.com/alternatives/cloudinary/',
+    headline: 'mod_pagespeed vs Cloudinary — self-hosted alternative',
     description:
-      'Cloudinary is a managed media SaaS with video. mod_pagespeed is self-hosted image work plus critical CSS, JS, and HTML rewriting in one pipeline.',
-    offers: offerJsonLd(),
+      'Cloudinary alternative: mod_pagespeed optimizes images self-hosted at your origin — no media leaves your servers — plus CSS, JS, and HTML in one pipeline.',
+    image: OG_DEFAULT_IMAGE_URL,
+    about: [{ '@type': 'Thing', name: 'Cloudinary' }],
+    dates,
   }),
 ];
 ---
@@ -98,6 +103,7 @@ const jsonLd = [
   title="mod_pagespeed vs Cloudinary — self-hosted alternative"
   description="Cloudinary alternative: mod_pagespeed optimizes images self-hosted at your origin — no media leaves your servers — plus CSS, JS, and HTML in one pipeline."
   jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
 >
   <PageHero
     id="cloudinary-title"

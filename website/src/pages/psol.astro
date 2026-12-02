@@ -1,11 +1,15 @@
 ---
+import { articleDateFields, articleLayoutProps, routeDates } from '../lib/page-dates';
 import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 
+const dates = routeDates('/psol/');
+
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'TechArticle',
+  ...articleDateFields(dates),
   headline: 'PageSpeed Optimization Libraries (PSOL)',
   description:
     "PSOL was Google's server-independent C++ optimization core inside mod_pagespeed. The original project's last open-source release shipped in 2020. The same engine is maintained today and runs in your web server, in front of any origin, or inside ASP.NET Core.",
@@ -28,6 +32,7 @@ const jsonLd = {
   title="PageSpeed Optimization Libraries (PSOL) — mod_pagespeed"
   description="PSOL was Google's C++ optimization core inside mod_pagespeed. Its last open-source release shipped in 2020. The engine is maintained — run it today."
   jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
 >
   <PageHero title="PageSpeed Optimization Libraries (PSOL)" size="utility" width="prose">
     <Fragment slot="lede">

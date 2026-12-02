@@ -1,12 +1,11 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
-import { offerJsonLd } from '../data/offer-jsonld';
-import { productJsonLd } from '../data/software-jsonld';
+import { techArticleJsonLd } from '../data/article-jsonld';
+import { articleLayoutProps, routeDates } from '../lib/page-dates';
 import {
   MAX_VARIANTS,
   PKG_ASPNETCORE,
-  PRODUCT_DISPLAY_NAME,
   PKG_SIDECAR,
   SIDECAR_NGINX_VERSION,
   ASPNETCORE_RIDS,
@@ -83,12 +82,16 @@ const faqEntries = [
   },
 ];
 
+const dates = routeDates('/aspnet-core-performance/');
+
 const jsonLd = [
-  await productJsonLd({
-    description: `The ASP.NET Core form of ${PRODUCT_DISPLAY_NAME}: in-process middleware (${PKG_ASPNETCORE}) for server-side web optimization — WebP and AVIF image transcoding, critical-CSS inlining, CSS and JavaScript minification, and content-hashed cache extension. One dotnet add package; native worker bundled per runtime identifier.`,
-    downloadUrl: `https://www.nuget.org/packages/${PKG_ASPNETCORE}/`,
-    softwareHelp: 'https://modpagespeed.com/docs/aspnet-configuration/',
-    offers: offerJsonLd({ url: 'https://modpagespeed.com/pricing/' }),
+  await techArticleJsonLd({
+    url: 'https://modpagespeed.com/aspnet-core-performance/',
+    headline: 'ASP.NET Core performance: server-side optimization for .NET',
+    description:
+      'Server-side optimization for ASP.NET Core and IIS: image transcoding, critical CSS, and minification below your app — NuGet middleware or IIS module.',
+    about: [{ '@type': 'Thing', name: 'ASP.NET Core' }],
+    dates,
   }),
   {
     '@context': 'https://schema.org',
@@ -127,6 +130,7 @@ app.Run();`;
   description="Server-side optimization for ASP.NET Core and IIS: image transcoding, critical CSS, and minification below your app — NuGet middleware or IIS module."
   jsonLd={jsonLd}
   breadcrumbLeafName="ASP.NET Core performance"
+  {...articleLayoutProps(dates)}
 >
   <PageHero
     id="aspnet"

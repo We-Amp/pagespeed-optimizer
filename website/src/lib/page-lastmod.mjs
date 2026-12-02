@@ -16,7 +16,7 @@
  * no git), the route gets no entry and the sitemap omits its `lastmod`; a
  * build-time "today" is never substituted.
  */
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
 /** Extra files a static page is built from, keyed by route. */
@@ -203,4 +203,94 @@ export function exampleLastmods(siteRoot, dateOf, historyOf) {
     if (latest) map.set(`/examples/${slug}/`, new Date(latest).toISOString());
   }
   return map;
+}
+
+/**
+ * The `src/pages` file a static route is built from (the inverse of
+ * `routeForPageFile`), or null when the route has no static page file.
+ * @param {string} siteRoot absolute path of `website/`
+ * @param {string} route e.g. `/alternatives/imgix/`
+ * @returns {string | null} absolute path of the page file
+ */
+export function pageFileForRoute(siteRoot, route) {
+  const segs = route.replace(/^\/|\/$/g, '');
+  const candidates = segs
+    ? [
+        join(siteRoot, 'src', 'pages', `${segs}.astro`),
+        join(siteRoot, 'src', 'pages', segs, 'index.astro'),
+      ]
+    : [join(siteRoot, 'src', 'pages', 'index.astro')];
+  return candidates.find((f) => existsSync(f)) ?? null;
+}
+
+/**
+ * Publication and modification dates of a static page, both from git: the
+ * page was published when its file was first committed, and modified when
+ * the last commit touched it (or the extra sources in `EXTRA_SOURCES`, the
+ * same rule the sitemap's `lastmod` follows, so page and sitemap agree).
+ * Either is null when git cannot answer (see `gitLastModified`).
+ * @param {string} siteRoot absolute path of `website/`
+ * @param {string} route e.g. `/psol/`
+ * @param {(file: string) => string | null} dateOf last commit date
+ * @param {(file: string) => string | null} firstDateOf first commit date
+ * @returns {{ published: string | null, modified: string | null }}
+ */
+export function staticPageDates(siteRoot, route, dateOf, firstDateOf) {
+  const file = pageFileForRoute(siteRoot, route);
+  if (!file) return { published: null, modified: null };
+  const extra = EXTRA_SOURCES[/** @type {keyof typeof EXTRA_SOURCES} */ (route)] ?? [];
+  const modified = latestDate([dateOf(file), ...extra.map((f) => dateOf(join(siteRoot, f)))]);
+  return { published: clampPublished(firstDateOf(file), modified), modified };
+}
+
+/**
+ * A published date never later than the modified date (a rename that git
+ * cannot follow would otherwise date the page after its last change).
+ * @param {string | null} published
+ * @param {string | null} modified
+ */
+export function clampPublished(published, modified) {
+  if (published && modified && published > modified) return modified;
+  return published;
+}
+
+/**
+ * Per-record first dates from a file's history: for each key in the newest
+ * version, the date of the oldest version that has it.
+ * @param {Array<{ date: string, text: string }>} history newest first
+ * @param {(text: string) => Map<string, string>} records key -> record text
+ * @returns {Map<string, string>} key -> YYYY-MM-DD
+ */
+export function recordFirstDates(history, records) {
+  /** @type {Map<string, string>} */
+  const out = new Map();
+  /** @param {string} text */
+  const parse = (text) => {
+    try {
+      return records(text);
+    } catch {
+      return new Map();
+    }
+  };
+  const versions = history.map((h) => ({ date: h.date, recs: parse(h.text) }));
+  if (!versions.length) return out;
+  for (const key of versions[0].recs.keys()) {
+    let first = versions[0].date;
+    for (const v of versions) if (v.recs.has(key)) first = v.date;
+    out.set(key, first);
+  }
+  return out;
+}
+
+/**
+ * `/examples/<slug>/` publication dates: the date the slug first appeared in
+ * the examples.ts catalog. Empty when history is unavailable.
+ * @param {string} siteRoot absolute path of `website/`
+ * @param {(file: string) => Array<{ date: string, text: string }> | null} historyOf
+ * @returns {Map<string, string>} slug -> YYYY-MM-DD
+ */
+export function examplePublishedDates(siteRoot, historyOf) {
+  const catalogHistory = historyOf(join(siteRoot, 'src/data/examples.ts'));
+  if (!catalogHistory) return new Map();
+  return recordFirstDates(catalogHistory, exampleCatalogRecords);
 }

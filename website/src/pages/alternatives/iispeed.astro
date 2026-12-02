@@ -1,7 +1,8 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
-import { offerJsonLd } from '../../data/offer-jsonld';
+import { techArticleJsonLd } from '../../data/article-jsonld';
+import { articleLayoutProps, routeDates } from '../../lib/page-dates';
 import NugetCmd from '../../components/release/NugetCmd.astro';
 import { COMMERCIAL_EMAIL, FREE_TO_RUN_LINE, LICENSE_CLAUSE } from '../../data/product-facts.mjs';
 
@@ -28,40 +29,19 @@ const faq = [
   },
 ];
 
+const dates = routeDates('/alternatives/iispeed/');
+
+// The IIS module and the ASP.NET Core package are both forms of the one
+// product, so the article is about the product node (by @id) and IISpeed.
 const jsonLd = [
-  {
-    '@context': 'https://schema.org',
-    '@type': 'SoftwareApplication',
-    name: 'mod_pagespeed for IIS',
-    applicationCategory: 'DeveloperApplication',
-    applicationSubCategory: 'IIS module',
-    operatingSystem: ['Windows'],
+  await techArticleJsonLd({
+    url: 'https://modpagespeed.com/alternatives/iispeed/',
+    headline: 'IISpeed successor: PageSpeed for IIS (2026)',
     description:
-      'Native IIS module that continues the IISpeed lineage. Same web.config surface, plus security patches, current toolchain, and Cyclone Cache.',
-    publisher: {
-      '@type': 'Organization',
-      name: 'We-Amp B.V.',
-      url: 'https://we-amp.com/',
-    },
-    offers: offerJsonLd({ url: 'https://modpagespeed.com/pricing/' }),
-  },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'SoftwareApplication',
-    name: 'WeAmp.PageSpeed.AspNetCore (ASP.NET Core middleware)',
-    applicationCategory: 'DeveloperApplication',
-    operatingSystem: ['Linux', 'macOS', 'Windows'],
-    softwareRequirements: '.NET 8 or .NET 10',
-    description:
-      'ASP.NET Core middleware that runs inside your app: image optimization, CSS/JS minification and critical CSS, with no separate reverse proxy.',
-    sameAs: 'https://www.nuget.org/packages/WeAmp.PageSpeed.AspNetCore',
-    publisher: {
-      '@type': 'Organization',
-      name: 'We-Amp B.V.',
-      url: 'https://we-amp.com/',
-    },
-    offers: offerJsonLd({ url: 'https://modpagespeed.com/pricing/' }),
-  },
+      'IISpeed is deprecated. Its successor is the mod_pagespeed IIS module, with a free license transfer; ASP.NET Core apps use the AspNetCore NuGet package.',
+    about: [{ '@type': 'Thing', name: 'IISpeed' }],
+    dates,
+  }),
   {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -78,6 +58,7 @@ const jsonLd = [
   title="IISpeed successor: PageSpeed for IIS (2026)"
   description="IISpeed is deprecated. Its successor is the mod_pagespeed IIS module, with a free license transfer; ASP.NET Core apps use the AspNetCore NuGet package."
   jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
 >
   <PageHero id="iispeed-title" width="prose" class="max-w-3xl" title="IISpeed alternative">
     <Fragment slot="lede">

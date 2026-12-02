@@ -7,9 +7,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+  clampPublished,
   latestDate,
+  pageFileForRoute,
+  recordFirstDates,
   routeFamilyLastmods,
   routeForPageFile,
+  staticPageDates,
   staticPageLastmods,
 } from './page-lastmod.mjs';
 
@@ -68,12 +72,15 @@ beforeAll(() => {
   write(origin, 'src/pages/pricing.astro');
   write(origin, 'src/pages/index.astro');
   write(origin, 'src/pages/examples/[slug].astro');
+  write(origin, 'src/pages/guide/index.astro');
   git(origin, ['add', '.']);
   git(origin, ['commit', '-q', '-m', 'one'], '2025-03-01T12:00:00Z');
   write(origin, 'src/components/home/Hero.astro');
   write(origin, 'src/data/examples-data.json');
   git(origin, ['add', '.']);
   git(origin, ['commit', '-q', '-m', 'two'], '2025-06-15T12:00:00Z');
+  writeFileSync(join(origin, 'src/pages/guide/index.astro'), 'revised');
+  git(origin, ['commit', '-q', '-am', 'three'], '2025-09-01T12:00:00Z');
   git(root, ['clone', '-q', `file://${origin}`, full]);
   git(root, ['clone', '-q', '--depth', '1', `file://${origin}`, shallow]);
 });
@@ -85,6 +92,12 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 async function freshGitLastModified() {
   vi.resetModules();
   return (await import('./git-date')).gitLastModified;
+}
+
+async function freshGitDates() {
+  vi.resetModules();
+  const mod = await import('./git-date');
+  return { last: mod.gitLastModified, first: mod.gitFirstCommitted };
 }
 
 describe('sitemap dates for .astro pages', () => {
@@ -109,5 +122,56 @@ describe('sitemap dates for .astro pages', () => {
   it('omits the date for a page with no history', () => {
     const map = staticPageLastmods(full, () => null);
     expect(map.size).toBe(0);
+  });
+});
+
+describe('article dates for .astro pages', () => {
+  it('maps a route back to its page file', () => {
+    expect(pageFileForRoute(full, '/pricing/')).toBe(join(full, 'src/pages/pricing.astro'));
+    expect(pageFileForRoute(full, '/guide/')).toBe(join(full, 'src/pages/guide/index.astro'));
+    expect(pageFileForRoute(full, '/')).toBe(join(full, 'src/pages/index.astro'));
+    expect(pageFileForRoute(full, '/missing/')).toBeNull();
+  });
+
+  it('publishes at the first commit and modifies at the last', async () => {
+    const { last, first } = await freshGitDates();
+    expect(staticPageDates(full, '/guide/', last, first)).toEqual({
+      published: '2025-03-01',
+      modified: '2025-09-01',
+    });
+    expect(staticPageDates(full, '/missing/', last, first)).toEqual({
+      published: null,
+      modified: null,
+    });
+  });
+
+  it('has no dates in a shallow clone', async () => {
+    const { last, first } = await freshGitDates();
+    expect(staticPageDates(shallow, '/guide/', last, first)).toEqual({
+      published: null,
+      modified: null,
+    });
+  });
+
+  it('never publishes after the last modification', () => {
+    expect(clampPublished('2025-05-01', '2025-04-01')).toBe('2025-04-01');
+    expect(clampPublished('2025-03-01', '2025-04-01')).toBe('2025-03-01');
+    expect(clampPublished(null, '2025-04-01')).toBeNull();
+  });
+
+  it('dates each record from the oldest version that has it', () => {
+    const history = [
+      { date: '2025-09-01', text: 'a,b,c' },
+      { date: '2025-06-01', text: 'a,b' },
+      { date: '2025-03-01', text: 'a' },
+    ];
+    const records = (text: string) => new Map(text.split(',').map((k) => [k, k]));
+    expect(recordFirstDates(history, records)).toEqual(
+      new Map([
+        ['a', '2025-03-01'],
+        ['b', '2025-06-01'],
+        ['c', '2025-09-01'],
+      ]),
+    );
   });
 });

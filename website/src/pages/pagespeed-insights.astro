@@ -1,4 +1,5 @@
 ---
+import { articleDateFields, articleLayoutProps, routeDates } from '../lib/page-dates';
 import { ORGANIZATION_PUBLISHER } from '../data/organization';
 import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
@@ -99,9 +100,12 @@ const description =
 
 // TechArticle first (seo.spec.ts asserts the first script block's @type),
 // FAQPage second. BaseLayout appends the auto BreadcrumbList last.
+const dates = routeDates('/pagespeed-insights/');
+
 const articleJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'TechArticle',
+  ...articleDateFields(dates),
   headline: 'Improve your PageSpeed Insights score at the server layer',
   description,
   url: 'https://modpagespeed.com/pagespeed-insights/',
@@ -160,6 +164,7 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
   description={description}
   jsonLd={[articleJsonLd, faqJsonLd]}
   breadcrumbLeafName="PageSpeed Insights"
+  {...articleLayoutProps(dates)}
 >
   <PageHero
     id="psi"

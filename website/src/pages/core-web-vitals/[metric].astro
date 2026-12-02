@@ -5,6 +5,7 @@ import PageHero from '../../components/PageHero.astro';
 import { pillars, spokeFor, type CwvPillar, type CwvSeeAlso } from '../../data/cwv-pillars';
 import { FREE_TO_RUN_LINE } from '../../data/product-facts.mjs';
 import { FILTERS } from '../../data/filters';
+import { articleDateFields, articleLayoutProps, familyDates } from '../../lib/page-dates';
 
 // Metric-pillar pages (D3): /core-web-vitals/{lcp,cls,inp}/. Content
 // lives in src/data/cwv-pillars.ts; spoke links are derived so the pillar never
@@ -42,11 +43,16 @@ const layerClass: Record<string, string> = {
   both: 'bg-success-wash text-success border-success/40',
 };
 
+// Every pillar renders from this template and the pillar data, so they share
+// its dates (the sitemap dates the family the same way).
+const dates = familyDates('src/pages/core-web-vitals/[metric].astro', 'src/data/cwv-pillars.ts');
+
 // TechArticle first so seo.spec.ts can assert the primary @type; FAQPage second.
 const jsonLd = [
   {
     '@context': 'https://schema.org',
     '@type': 'TechArticle',
+    ...articleDateFields(dates),
     headline: pillar.h1,
     description: pillar.description,
     about: pillar.name,
@@ -78,7 +84,12 @@ const jsonLd = [
 ];
 ---
 
-<BaseLayout title={pillar.title} description={pillar.description} jsonLd={jsonLd}>
+<BaseLayout
+  title={pillar.title}
+  description={pillar.description}
+  jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
+>
   <PageHero id="metric-title" width="prose" class="max-w-4xl" title={pillar.h1}>
     <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">
       <a href="/" class="hover:text-text-body">

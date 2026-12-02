@@ -1,10 +1,10 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
-import { offerJsonLd } from '../../data/offer-jsonld';
 import { FREE_TO_RUN_LINE, LICENSE_CLAUSE, PKG_ASPNETCORE } from '../../data/product-facts.mjs';
 import { stripHtml } from '../../data/faq-shared';
-import { productJsonLd } from '../../data/software-jsonld';
+import { techArticleJsonLd } from '../../data/article-jsonld';
+import { articleLayoutProps, routeDates } from '../../lib/page-dates';
 
 // `html`, when set, is the visible answer with links; the FAQPage JSON-LD
 // carries its text, so the structured data and the page say the same thing.
@@ -53,26 +53,27 @@ const faq: Array<{ q: string; a: string; html?: string }> = [
   },
 ];
 
+const dates = routeDates('/alternatives/google-pagespeed-module/');
+
 const jsonLd = [
-  await productJsonLd({
+  await techArticleJsonLd({
+    url: 'https://modpagespeed.com/alternatives/google-pagespeed-module/',
+    headline: 'What is the Google PageSpeed module, and where does it run?',
     description:
-      'Maintained continuation of the Google PageSpeed Module: the native in-process module for Apache and nginx with the optimizer worker alongside it. Zero-copy cache serving, variant-aware fan-out, AVIF + WebP.',
-    offers: offerJsonLd({ url: 'https://modpagespeed.com/pricing/' }),
+      "Google's original PageSpeed module is archived. Its maintained, open-source continuation, mod_pagespeed, runs in Apache, nginx and IIS. How to install it.",
+    about: [
+      { '@type': 'Thing', name: 'PageSpeed Module' },
+      // Google's diagnostic tool, which the page tells apart from the module.
+      {
+        '@type': 'Thing',
+        name: 'PageSpeed Insights',
+        url: 'https://pagespeed.web.dev/',
+        description:
+          "Google's Lighthouse-powered diagnostic tool that scores a URL on Core Web Vitals and a long list of best-practice audits. Distinct from the deprecated PageSpeed Module.",
+      },
+    ],
+    dates,
   }),
-  {
-    '@context': 'https://schema.org',
-    '@type': 'WebApplication',
-    name: 'PageSpeed Insights',
-    url: 'https://pagespeed.web.dev/',
-    applicationCategory: 'DeveloperApplication',
-    description:
-      "Google's Lighthouse-powered diagnostic tool that scores a URL on Core Web Vitals and a long list of best-practice audits. Distinct from the deprecated PageSpeed Module.",
-    publisher: {
-      '@type': 'Organization',
-      name: 'Google',
-      url: 'https://www.google.com/',
-    },
-  },
   {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -89,6 +90,7 @@ const jsonLd = [
   title="What is the Google PageSpeed module, and where does it run?"
   description="Google's original PageSpeed module is archived. Its maintained, open-source continuation, mod_pagespeed, runs in Apache, nginx and IIS. How to install it."
   jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
 >
   <PageHero
     id="google-pagespeed-module-title"
