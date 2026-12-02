@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -340,37 +341,53 @@ TEST_F(CacheDirTest, SiteRecordsOwnedByAnotherUidAreAccepted) {
 }
 #endif  // !_WIN32
 
+// "<volume><marker><site><suffix>", built by appending (no temporaries).
+std::string RecordName(std::string_view volume, std::string_view marker,
+                       std::string_view site, std::string_view suffix = "") {
+  std::string name(volume);
+  name.append(marker).append(site).append(suffix);
+  return name;
+}
+
 TEST_F(CacheDirTest, SiteRecordNamesAreRecognised) {
   const std::string site(kSite);
-  for (const std::string marker : kMarkers) {
+  for (const std::string_view marker : kMarkers) {
     SCOPED_TRACE(marker);
-    EXPECT_TRUE(IsSharedSiteRecordEntry("cache" + marker + site, "cache"));
     EXPECT_TRUE(
-        IsSharedSiteRecordEntry("cache.vol" + marker + site, "cache.vol"));
+        IsSharedSiteRecordEntry(RecordName("cache", marker, site), "cache"));
+    EXPECT_TRUE(IsSharedSiteRecordEntry(RecordName("cache.vol", marker, site),
+                                        "cache.vol"));
     // Exact against the configured file name, in both directions.
-    EXPECT_FALSE(IsSharedSiteRecordEntry("cache" + marker + site, "cache.vol"));
-    EXPECT_FALSE(IsSharedSiteRecordEntry("cache.vol" + marker + site, "cache"));
-    EXPECT_FALSE(
-        IsSharedSiteRecordEntry("cache.gen" + marker + site, "cache.vol"));
+    EXPECT_FALSE(IsSharedSiteRecordEntry(RecordName("cache", marker, site),
+                                         "cache.vol"));
+    EXPECT_FALSE(IsSharedSiteRecordEntry(RecordName("cache.vol", marker, site),
+                                         "cache"));
+    EXPECT_FALSE(IsSharedSiteRecordEntry(RecordName("cache.gen", marker, site),
+                                         "cache.vol"));
     // Not a record: wrong site shape, a staged suffix, another volume.
-    EXPECT_FALSE(
-        IsSharedSiteRecordEntry("cache" + marker + site.substr(1), "cache"));
+    EXPECT_FALSE(IsSharedSiteRecordEntry(
+        RecordName("cache", marker, site.substr(1)), "cache"));
     std::string upper = site;
     upper[0] = 'A';
     upper[63] = 'F';
-    EXPECT_FALSE(IsSharedSiteRecordEntry("cache" + marker + upper, "cache"));
     EXPECT_FALSE(
-        IsSharedSiteRecordEntry("cache" + marker + site + ".tmp", "cache"));
-    EXPECT_FALSE(
-        IsSharedSiteRecordEntry("cache" + marker + site + "0", "cache"));
-    EXPECT_FALSE(IsSharedSiteRecordEntry("cachex" + marker + site, "cache"));
-    EXPECT_FALSE(IsSharedSiteRecordEntry("other" + marker + site, "cache"));
-    EXPECT_FALSE(IsSharedSiteRecordEntry("cache" + marker + site, ""));
-  }
-  EXPECT_FALSE(IsSharedSiteRecordEntry("cache.other-marker." + site, "cache"));
-  // Look-alikes keep the daemon's stem rule.
-  EXPECT_TRUE(IsDaemonAuthoredCacheEntry("cache.purge-epoch." + site + ".tmp",
+        IsSharedSiteRecordEntry(RecordName("cache", marker, upper), "cache"));
+    EXPECT_FALSE(IsSharedSiteRecordEntry(
+        RecordName("cache", marker, site, ".tmp"), "cache"));
+    EXPECT_FALSE(IsSharedSiteRecordEntry(RecordName("cache", marker, site, "0"),
                                          "cache"));
+    EXPECT_FALSE(
+        IsSharedSiteRecordEntry(RecordName("cachex", marker, site), "cache"));
+    EXPECT_FALSE(
+        IsSharedSiteRecordEntry(RecordName("other", marker, site), "cache"));
+    EXPECT_FALSE(
+        IsSharedSiteRecordEntry(RecordName("cache", marker, site), ""));
+  }
+  EXPECT_FALSE(IsSharedSiteRecordEntry(
+      RecordName("cache", ".other-marker.", site), "cache"));
+  // Look-alikes keep the daemon's stem rule.
+  EXPECT_TRUE(IsDaemonAuthoredCacheEntry(
+      RecordName("cache", ".purge-epoch.", site, ".tmp"), "cache"));
   EXPECT_TRUE(IsDaemonAuthoredCacheEntry("cache.html-trip.x", "cache"));
 }
 
