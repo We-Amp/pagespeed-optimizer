@@ -100,12 +100,18 @@ location /listing {
     alias /tmp/test-ps-400-wait/;
     autoindex on;
 }
---- pipelined_requests eval
-["GET /t", "GET /t", "GET /listing/"]
+# nginx's own error log, so the last request can count the wait line across
+# the whole block (relative to the server prefix, i.e. the servroot).
+location = /errlog {
+    pagespeed off;
+    default_type text/plain;
+    alias logs/error.log;
+}
+--- request eval
+["GET /t", "GET /t", "GET /listing/", "GET /errlog"]
 --- response_body_like eval
-["^body\$", "^body\$", "^(?!.*cache).*\$"]
---- error_log
-waiting for the optimizer to create the cache volume at /tmp/test-ps-400-wait/cache.vol
+["^body\$", "^body\$", "(?s)^(?!.*cache\\.vol)",
+ "(?s)\\A(?:(?!waiting for the optimizer).)*waiting for the optimizer to create the cache volume at /tmp/test-ps-400-wait/cache\\.vol(?:(?!waiting for the optimizer).)*\\z"]
 --- no_error_log
 cannot look for the cache volume
 failed to open cache
@@ -118,7 +124,9 @@ failed to open cache
 A directory the web-server user cannot list (for example, the user is not in
 the cache directory's group) is a configuration problem, not a volume still
 to come: it is logged at [error] with the reason, never as a wait.
-Skipped as root, which can list any directory.
+Skipped when the suite runs as root: Test::Nginx then runs the nginx workers
+as root too, and root can list any directory, so the case cannot be set up.
+The library test ProbeUnsizedVolumeReportsAnUnreadableDirectory covers it.
 --- skip_eval: 1: $> == 0
 --- config
 pagespeed on;
