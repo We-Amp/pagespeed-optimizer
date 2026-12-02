@@ -3,8 +3,8 @@ import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import CompareTable from '../../components/vs/CompareTable.astro';
-import { offerJsonLd } from '../../data/offer-jsonld';
-import { productJsonLd } from '../../data/software-jsonld';
+import { techArticleJsonLd } from '../../data/article-jsonld';
+import { articleLayoutProps, routeDates } from '../../lib/page-dates';
 import {
   editionClause,
   FREE_TO_RUN_LINE,
@@ -82,12 +82,17 @@ const rows = [
   },
 ];
 
+const dates = routeDates('/alternatives/wp-rocket/');
+
 const jsonLd = [
-  await productJsonLd({
-    image: OG_DEFAULT_IMAGE_URL,
+  await techArticleJsonLd({
+    url: 'https://modpagespeed.com/alternatives/wp-rocket/',
+    headline: 'WP Rocket alternative: mod_pagespeed at the server layer',
     description:
-      'WP Rocket is a WordPress plugin running in PHP. mod_pagespeed runs at the server layer (nginx/Apache) and works on any CMS, not just WordPress.',
-    offers: offerJsonLd({ url: 'https://modpagespeed.com/pricing/' }),
+      'A WP Rocket alternative: WP Rocket optimizes inside WordPress; mod_pagespeed optimizes at the nginx server layer on any CMS. Plugin vs server, in numbers.',
+    image: OG_DEFAULT_IMAGE_URL,
+    about: [{ '@type': 'Thing', name: 'WP Rocket' }],
+    dates,
   }),
 ];
 ---
@@ -96,6 +101,7 @@ const jsonLd = [
   title="WP Rocket alternative: mod_pagespeed at the server layer"
   description="A WP Rocket alternative: WP Rocket optimizes inside WordPress; mod_pagespeed optimizes at the nginx server layer on any CMS. Plugin vs server, in numbers."
   jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
 >
   <PageHero id="wp-rocket-title" width="prose" class="max-w-3xl" title="mod_pagespeed vs WP Rocket">
     <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">

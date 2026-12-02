@@ -3,8 +3,8 @@ import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import CompareTable from '../../components/vs/CompareTable.astro';
-import { offerJsonLd } from '../../data/offer-jsonld';
-import { productJsonLd } from '../../data/software-jsonld';
+import { techArticleJsonLd } from '../../data/article-jsonld';
+import { articleLayoutProps, routeDates } from '../../lib/page-dates';
 import {
   editionClause,
   FREE_TO_RUN_LINE,
@@ -78,12 +78,17 @@ const rows = [
   },
 ];
 
+const dates = routeDates('/alternatives/nitropack/');
+
 const jsonLd = [
-  await productJsonLd({
-    image: OG_DEFAULT_IMAGE_URL,
+  await techArticleJsonLd({
+    url: 'https://modpagespeed.com/alternatives/nitropack/',
+    headline: 'NitroPack alternative: self-hosted vs managed SaaS',
     description:
-      'NitroPack is managed SaaS aimed at WordPress. mod_pagespeed is self-hosted, runs on any CMS, and is free under the Apache License 2.0 — no monthly traffic tier.',
-    offers: offerJsonLd(),
+      'NitroPack runs optimization in its cloud and meters traffic. mod_pagespeed is the self-hosted alternative: free to run, and content stays on your origin.',
+    image: OG_DEFAULT_IMAGE_URL,
+    about: [{ '@type': 'Thing', name: 'NitroPack' }],
+    dates,
   }),
 ];
 ---
@@ -92,6 +97,7 @@ const jsonLd = [
   title="NitroPack alternative: self-hosted vs managed SaaS"
   description="NitroPack runs optimization in its cloud and meters traffic. mod_pagespeed is the self-hosted alternative: free to run, and content stays on your origin."
   jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
 >
   <PageHero id="nitropack-title" width="prose" class="max-w-3xl" title="mod_pagespeed vs NitroPack">
     <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">

@@ -3,8 +3,8 @@ import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import CompareTable from '../../components/vs/CompareTable.astro';
-import { offerJsonLd } from '../../data/offer-jsonld';
-import { productJsonLd } from '../../data/software-jsonld';
+import { techArticleJsonLd } from '../../data/article-jsonld';
+import { articleLayoutProps, routeDates } from '../../lib/page-dates';
 import {
   editionClause,
   FREE_TO_RUN_LINE,
@@ -69,12 +69,17 @@ const rows = [
   },
 ];
 
+const dates = routeDates('/alternatives/imgproxy/');
+
 const jsonLd = [
-  await productJsonLd({
-    image: OG_DEFAULT_IMAGE_URL,
+  await techArticleJsonLd({
+    url: 'https://modpagespeed.com/alternatives/imgproxy/',
+    headline: 'mod_pagespeed vs imgproxy: image proxy vs full pipeline',
     description:
-      'mod_pagespeed includes image transcoding plus critical CSS, JS/CSS minification, and HTML rewriting in one worker — imgproxy is image-only.',
-    offers: offerJsonLd({ url: 'https://modpagespeed.com/pricing/' }),
+      'Both self-hosted; imgproxy is image-only while mod_pagespeed is a full HTML pipeline (images, CSS, JS, critical CSS). Where each tool actually shines.',
+    image: OG_DEFAULT_IMAGE_URL,
+    about: [{ '@type': 'Thing', name: 'imgproxy' }],
+    dates,
   }),
 ];
 ---
@@ -83,6 +88,7 @@ const jsonLd = [
   title="mod_pagespeed vs imgproxy: image proxy vs full pipeline"
   description="Both self-hosted; imgproxy is image-only while mod_pagespeed is a full HTML pipeline (images, CSS, JS, critical CSS). Where each tool actually shines."
   jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
 >
   <PageHero id="imgproxy-title" width="prose" class="max-w-3xl" title="mod_pagespeed vs imgproxy">
     <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">

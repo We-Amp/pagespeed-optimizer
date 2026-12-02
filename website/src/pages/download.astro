@@ -5,7 +5,6 @@ import Icon from '../components/Icon.astro';
 import TermPanel from '../components/instrument/TermPanel.astro';
 import InstallTabs from '../components/InstallTabs.astro';
 import { getRelease, artifactUrl, dockerTag } from '../lib/release';
-import { offerJsonLd } from '../data/offer-jsonld';
 import {
   LICENSE_CLAUSE,
   LICENSE_CLAUSE_CAP,
@@ -21,7 +20,7 @@ import {
   V1_LINE,
   formatFingerprint,
 } from '../data/product-facts.mjs';
-import { productJsonLd } from '../data/software-jsonld';
+import { productWebPageJsonLd } from '../data/software-jsonld';
 import VersionMap from '../components/release/VersionMap.astro';
 import NextRelease from '../components/release/NextRelease.astro';
 import PageHero from '../components/PageHero.astro';
@@ -181,11 +180,13 @@ const integrations = [
   },
 ];
 
-const jsonLd = await productJsonLd({
+// The product by reference: the one full product node (its downloadUrl and
+// free offer included) is on the home page.
+const jsonLd = await productWebPageJsonLd({
+  url: 'https://modpagespeed.com/download/',
+  name: `Download ${CURRENT_RELEASE}`,
+  description: `Signed apt/yum packages for Apache and nginx, Docker and Helm, ASP.NET Core middleware and the IIS module. ${LICENSE_CLAUSE_CAP}.`,
   image: OG_DEFAULT_IMAGE_URL,
-  offers: offerJsonLd({
-    url: 'https://modpagespeed.com/download/',
-  }),
 });
 ---
 

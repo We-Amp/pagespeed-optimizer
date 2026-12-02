@@ -11,7 +11,8 @@ import ReferralOrientation from '../../components/ReferralOrientation.astro';
 import { getCollection, render } from 'astro:content';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import { getRelease, dockerTag } from '../../lib/release';
-import { gitLastModified } from '../../lib/git-date';
+import { gitFirstCommitted, gitLastModified } from '../../lib/git-date';
+import { clampPublished } from '../../lib/page-lastmod.mjs';
 import { htmlToPlainText } from '../../lib/jsonld';
 import { brandedTitle } from '../../lib/page-title';
 import { FREE_TO_RUN_LINE, PRODUCT_DISPLAY_NAME } from '../../data/product-facts.mjs';
@@ -118,6 +119,15 @@ const lastUpdatedLabel = lastUpdated
       timeZone: 'UTC',
     })
   : null;
+// "Published": the frontmatter `datePublished` when a page sets one, else the
+// date of the commit that first added the content file, never later than the
+// last update. That is unknown (null) when the first commit is the site's
+// import into this repository or earlier, and in a shallow clone.
+const datePublished = clampPublished(
+  doc.data.datePublished?.toISOString().split('T')[0] ??
+    (doc.filePath ? gitFirstCommitted(doc.filePath) : null),
+  lastUpdated,
+);
 const editUrl = `https://github.com/We-Amp/pagespeed-optimizer/edit/main/website/src/content/docs/${contentFile}`;
 // The page as Markdown (src/pages/docs/[slug].md.ts): linked beside the edit
 // link and advertised in <head> as the text/markdown alternate.
@@ -142,9 +152,7 @@ jsonLd = {
   author: { '@type': 'Organization', name: 'We-Amp B.V.' },
   publisher: ORGANIZATION_PUBLISHER,
   mainEntityOfPage: `https://modpagespeed.com/docs/${doc.id}/`,
-  ...(doc.data.datePublished && {
-    datePublished: doc.data.datePublished.toISOString().split('T')[0],
-  }),
+  ...(datePublished && { datePublished }),
   ...(lastUpdated && { dateModified: lastUpdated }),
   about: productAbout,
 };
