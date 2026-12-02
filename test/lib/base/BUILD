@@ -65,6 +65,14 @@ gtest_test(
     deps = ["//lib/base:url_util"],
 )
 
+# UrlReferenceNamesNoHost against the parser, over the URL corpus: what the
+# scanner relies on to skip resolving a reference for a preconnect hint.
+gtest_test(
+    name = "url_reference_host_test",
+    data = ["//test/data/url:url-corpus-v1.tsv"],
+    deps = ["//lib/base:url_util"],
+)
+
 gtest_test(
     name = "url_util_fuzz_seeds_test",
     deps = [
