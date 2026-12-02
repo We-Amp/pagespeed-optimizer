@@ -88,12 +88,11 @@ test.describe('SEO', () => {
     await expect(jsonLd).toBeAttached();
   });
 
-  // Product / Merchant Listing JSON-LD. /1.1/ retired (its product page is
-  // superseded by /); /download/ is now the sole surface for this check —
-  // the Offer lives there.
+  // Product / Merchant Listing JSON-LD. The one full product node (and its
+  // Offer) is on the home page; every other page refers to it by @id.
   const productPages = [
     {
-      path: '/download/',
+      path: '/',
       expectType: (t: unknown) =>
         Array.isArray(t) ? (t as string[]).includes('Product') : t === 'Product',
     },
@@ -103,11 +102,11 @@ test.describe('SEO', () => {
     for (const { path, expectType } of productPages) {
       await test.step(path, async () => {
         await page.goto(path);
-        const jsonLd = page.locator('script[type="application/ld+json"]').first();
-        await expect(jsonLd).toBeAttached();
-        const content = await jsonLd.textContent();
-        const data = JSON.parse(content!);
-        expect(expectType(data['@type'])).toBe(true);
+        const nodes = (
+          await page.locator('script[type="application/ld+json"]').allTextContents()
+        ).map((t) => JSON.parse(t));
+        const data = nodes.find((n) => expectType(n['@type']));
+        expect(data).toBeTruthy();
         expect(typeof data.image).toBe('string');
         expect(data.image).toMatch(/^https?:\/\//);
         expect(data.brand?.name).toBeTruthy();
