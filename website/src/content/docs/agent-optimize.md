@@ -88,7 +88,10 @@ the rendered DOM.
 
 :::next-release{after="2.10.0"}
 The module's HTML cache path (below) derives the Markdown copy without a
-browser and does not need `--enable-browser-analysis`.
+browser and does not need `--enable-browser-analysis`. The module itself now
+runs that HTML cache in `report-only` mode by default: it only counts and logs
+what it would store, stores and serves nothing, and stays quiet without an
+optimizer library that publishes the HTML store policy (C API 1.12 or later).
 :::
 
 While the flag is off, an agent request **transparently receives the normal
@@ -102,7 +105,14 @@ On Apache and nginx the mod_pagespeed module can keep a copy of each HTML page
 and answer an agent request with the Markdown copy that the worker derives from
 it, with no browser rendering. This is the `DaemonHtmlCache serve-variants`
 mode. It is opt-in, and it needs both halves: the module configuration and a
-worker started with the right flags. The module alone does nothing.
+worker started with the right flags. The module alone stores and serves
+nothing.
+
+The module's HTML cache is experimental: its behaviour, counters and decision
+log may change between releases. Its default mode is `report-only`, which never
+stores or serves anything and never changes a response. It reports only with an
+optimizer library that publishes the HTML store policy (C API 1.12 or later);
+without one it does nothing at all. `DaemonHtmlCache off` turns the report off.
 
 1. Install the optimizer and restart it before you reload the web server. A
    worker from an earlier release refuses the module's notifications.
@@ -117,7 +127,8 @@ worker started with the right flags. The module alone does nothing.
    whole worker: in a `markdown-*` mode it writes no optimized HTML variants for any site it
    serves, and variants already stored are served until the page changes, is
    refreshed or is purged.
-3. In the module, turn on `AgentOptimize` and start with `report-only`:
+3. In the module, turn on `AgentOptimize` and start with `report-only` (the
+   default, set here explicitly):
 
    ```nginx
    pagespeed AgentOptimize on;
@@ -136,7 +147,8 @@ worker started with the right flags. The module alone does nothing.
 4. When the counters look right, change the value to `serve-variants` and
    reload. If the module or worker does not allow serving, the module logs why
    when the state changes and keeps running as `report-only`.
-   `DaemonHtmlCache off` turns the feature off again.
+   `DaemonHtmlCache report-only` stops serving again, and `off` turns the HTML
+   cache off entirely.
 
 Only pages that your origin gives an explicit lifetime (`max-age`, `s-maxage`
 or `Expires`), and that a shared cache may keep, are stored. A `no-cache` page,
@@ -161,7 +173,7 @@ from a stored page (below) is Apache and nginx only.
 
 On Apache and nginx the module can also answer an HTML request from the page
 it stored, instead of passing the request to the origin. This is the
-`DaemonHtmlCache serve-cached-html` mode. It is available and opt-in, and it
+`DaemonHtmlCache serve-cached-html` mode. It is experimental and opt-in, and it
 serves the Markdown copies as `serve-variants` does. By default it answers only
 known AI agents and AI crawlers: ordinary browsers and search engines get
 nothing from it unless you set `DaemonHtmlCacheServeScope all`.
