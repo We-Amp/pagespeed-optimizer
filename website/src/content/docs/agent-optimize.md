@@ -105,7 +105,8 @@ On Apache and nginx the mod_pagespeed module can keep a copy of each HTML page
 and answer an agent request with the Markdown copy that the worker derives from
 it, with no browser rendering. This is the `DaemonHtmlCache serve-variants`
 mode. It is opt-in, and it needs both halves: the module configuration and a
-worker started with the right flags. The module alone does nothing.
+worker started with the right flags. The module alone stores and serves
+nothing.
 
 The module's HTML cache is experimental: its behaviour, counters and decision
 log may change between releases. Its default mode is `report-only`, which never
