@@ -88,7 +88,10 @@ the rendered DOM.
 
 :::next-release{after="2.10.0"}
 The module's HTML cache path (below) derives the Markdown copy without a
-browser and does not need `--enable-browser-analysis`.
+browser and does not need `--enable-browser-analysis`. The module itself now
+runs that HTML cache in `report-only` mode by default: it only counts and logs
+what it would store, stores and serves nothing, and stays quiet without an
+optimizer library that publishes the HTML store policy (C API 1.12 or later).
 :::
 
 While the flag is off, an agent request **transparently receives the normal
