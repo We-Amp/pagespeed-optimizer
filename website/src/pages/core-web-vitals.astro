@@ -178,15 +178,16 @@ const faqJsonLd = {
       <h2 class="h2-section text-text-body">What the three metrics measure</h2>
       <p class="mt-4 text-text-body">
         Each metric has a field measurement, taken from real Chrome users over the trailing 28 days
-        in the CrUX dataset, and a lab approximation from Lighthouse or{' '}
+        in the CrUX dataset, and a lab approximation from Lighthouse or PageSpeed Insights. The two
+        routinely disagree, because real visitors run slower hardware on slower connections than the
+        machine you test on. Optimize toward the field number. For the lab side, the map of failing
         <a
           href="/pagespeed-insights/"
           class="text-interactive hover:text-interactive-hover underline"
         >
-          PageSpeed Insights
-        </a>
-        . The two routinely disagree, because real visitors run slower hardware on slower
-        connections than the machine you test on. Optimize toward the field number.
+          Lighthouse audits
+        </a>{' '}
+        shows which ones the server layer clears.
       </p>
       <div class="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
         <div class="rounded-card border border-border bg-bg-elevated p-6">
