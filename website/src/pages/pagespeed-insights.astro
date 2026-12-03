@@ -259,17 +259,17 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
         lives in your application or build step).
       </p>
       <p class="mt-4 text-text-body">
-        Lighthouse 13 replaced many of these audits with insights and renamed several; where the
-        name changed, the row shows both. The four image audits now report together as "Improve
-        image delivery", and "Defer offscreen images" was removed without a replacement.
+        Lighthouse 13 replaced many of these audits with insights and renamed several. Where the
+        name changed, the table row shows both. The four image audits now report together as
+        "Improve image delivery", and "Defer offscreen images" was removed without a replacement.
       </p>
       <p class="mt-4 text-text-body">
         Two cautions before you measure. A lab score varies from run to run on the same page, so
-        compare several runs, not one. And mod_pagespeed optimizes in the background: a page never
-        waits for an optimization, so the first responses for a new image, stylesheet or script
-        carry the original bytes, and the optimized variant is served from cache on later requests.
-        Test after the cache has warmed. This map says which audits the server can clear; it does
-        not promise a score.
+        compare several runs, not one. mod_pagespeed optimizes in the background. A page never waits
+        for an optimization, so the first responses for a new image, stylesheet or script can carry
+        the original bytes, and later requests get the optimized variant from cache. Test after the
+        cache has warmed. This map says which audits the server can clear; it does not promise a
+        score.
       </p>
 
       <div class="mt-8 flex flex-wrap gap-3 text-xs">

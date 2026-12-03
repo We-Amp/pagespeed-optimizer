@@ -593,7 +593,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     confidence: 'high',
     explanation:
       '`insert_image_dimensions` reads the intrinsic dimensions of each image and adds matching `width`/`height` attributes to the `<img>` tag.',
-    lighthouse13Title: 'Layout shift culprits',
+    // Lighthouse 13 still runs this audit; it also reports unsized images inside "Layout shift culprits".
     availableIn: ['1.1', '2.0'],
     snippet11: 'pagespeed EnableFilters insert_image_dimensions;',
     snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
