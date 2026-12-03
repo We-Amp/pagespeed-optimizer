@@ -88,7 +88,7 @@ export const FILTER_TO_2_0_ANCHOR: Record<string, string> = {
   resize_images: 'image-pipeline',
   resize_rendered_image_dimensions: 'image-pipeline',
   responsive_images: 'image-pipeline',
-  jpeg_sampling: 'image-pipeline',
+  jpeg_subsampling: 'image-pipeline',
   strip_image_meta_data: 'image-pipeline',
   // image dimensions (width/height hint injection)
   insert_image_dimensions: 'image-dimensions',

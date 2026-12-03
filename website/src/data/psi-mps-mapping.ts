@@ -263,7 +263,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
       'convert_to_webp_lossless',
       'recompress_images',
       'resize_images',
-      'jpeg_sampling',
+      'jpeg_subsampling',
       'strip_image_meta_data',
     ],
     confidence: 'high',
@@ -696,14 +696,14 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
       'recompress_jpeg',
       'recompress_png',
       'recompress_webp',
-      'jpeg_sampling',
+      'jpeg_subsampling',
     ],
     confidence: 'high',
     explanation:
       'Quality-aware recompression for JPEG, PNG, and WebP, with chroma subsampling tuned for the format.',
     lighthouse13Title: 'Improve image delivery',
     availableIn: ['1.1', '2.0'],
-    snippet11: 'pagespeed EnableFilters recompress_images,jpeg_sampling;',
+    snippet11: 'pagespeed EnableFilters recompress_images,jpeg_subsampling;',
     // 2.0: quality is driven by `--jpeg-quality` / `--webp-quality` /
     // `--avif-quality` and (by default) a learned LightGBM model that
     // predicts the optimal quality for a target SSIMULACRA2 score.
