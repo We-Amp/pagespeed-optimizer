@@ -28,9 +28,9 @@ const titles: Array<[string, string]> = [
   ['/blog/fix-inp-wordpress-2026/', 'Fix INP on WordPress: plugin discipline and script deferral'],
   [
     '/blog/ssimulacra2-image-quality-verification/',
-    'SSIMULACRA2: how to verify image quality after compression',
+    'SSIMULACRA2 (ssimu2): what the scores mean, how to use it',
   ],
-  ['/blog/content-hash-urls/', 'Content-hash URLs: why .pagespeed. URLs carry a hash'],
+  ['/blog/content-hash-urls/', 'What is a content hash? Hashed URLs in mod_pagespeed'],
   ['/security/', 'Security policy and vulnerability reporting'],
   // A docs title without a seoTitle: the title plus the product-name suffix.
   ['/docs/security/', 'Security hardening guide — mod_pagespeed'],
