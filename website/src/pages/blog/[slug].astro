@@ -88,10 +88,11 @@ const installLinks = (BLOG_INSTALL_PLATFORMS[post.id] ?? []).map((p) => INSTALL_
 const installKind = installLinks[0]?.kind ?? 'module';
 const productLabel = PRODUCT_DISPLAY_NAME;
 
-// Append the product suffix to the <title> only when the title does not name
-// the product already and the suffix won't push it past the ~60-char
-// truncation point (brandedTitle).
-const pageTitle = brandedTitle(post.data.title);
+// <title>, og:title and twitter:title: an explicit seoTitle wins; otherwise
+// append the product suffix only when the title does not name the product
+// already and the suffix won't push it past the ~60-char truncation point
+// (brandedTitle). The heading, BlogPosting headline and breadcrumb keep `title`.
+const pageTitle = post.data.seoTitle ?? brandedTitle(post.data.title);
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -161,6 +162,7 @@ const jsonLdProp = [jsonLd, howToJsonLd, faqJsonLd].filter(
 
 <BaseLayout
   title={pageTitle}
+  breadcrumbLeafName={post.data.title}
   description={post.data.description}
   ogImage={cardUrl}
   jsonLd={jsonLdProp}

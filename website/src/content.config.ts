@@ -21,6 +21,9 @@ const blog = defineCollection({
     // dateModified is emitted — emitting date == datePublished is
     // misleading to search engines and aggregators.
     lastUpdated: z.coerce.date().optional(),
+    // Optional <title> override, as in the docs collection: lets the search
+    // result lead with the searcher's words while the post keeps its headline.
+    seoTitle: z.string().max(60, 'blog seoTitle must be 60 characters or fewer').optional(),
     // Optional explicit cover-image path used by BlogPosting JSON-LD `image`
     // and the page's og:image / twitter:image meta. When unset (the default
     // for the current posts), the build-time generator at

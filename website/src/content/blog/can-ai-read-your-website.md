@@ -1,6 +1,7 @@
 ---
 title: 'Can AI read your website? We tested the top 1,000 sites'
-description: '40% of the top 1,000 sites serve almost nothing to non-JavaScript AI crawlers: ChatGPT, Perplexity and Claude see an empty page. The data, and the fix.'
+seoTitle: 'How AI reads websites, and how to make yours readable'
+description: 'Most AI crawlers read raw HTML and skip JavaScript. In the top 1,000 sites, 40% showed them a near-empty page. Test yours and fix it with server rendering.'
 date: 2026-05-28
 lastUpdated: 2026-10-22
 author: 'Otto van der Schaaf'
