@@ -88,10 +88,10 @@ the rendered DOM.
 
 :::next-release{after="2.10.0"}
 The module's HTML cache path (below) derives the Markdown copy without a
-browser and does not need `--enable-browser-analysis`. The module itself now
-runs that HTML cache in `report-only` mode by default: it only counts and logs
-what it would store, stores and serves nothing, and stays quiet without an
-optimizer library that publishes the HTML store policy (C API 1.12 or later).
+browser and does not need `--enable-browser-analysis`. That HTML cache is off
+by default too. Its first step is `report-only`: it only counts and logs what it
+would store, stores and serves nothing, and stays quiet without an optimizer
+library that publishes the HTML store policy (C API 1.12 or later).
 :::
 
 While the flag is off, an agent request **transparently receives the normal
@@ -109,10 +109,11 @@ worker started with the right flags. The module alone stores and serves
 nothing.
 
 The module's HTML cache is experimental: its behaviour, counters and decision
-log may change between releases. Its default mode is `report-only`, which never
-stores or serves anything and never changes a response. It reports only with an
-optimizer library that publishes the HTML store policy (C API 1.12 or later);
-without one it does nothing at all. `DaemonHtmlCache off` turns the report off.
+log may change between releases. It is off by default. The first step is
+`report-only`, which never stores or serves anything and never changes a
+response. It reports only with an optimizer library that publishes the HTML
+store policy (C API 1.12 or later); without one it does nothing at all. The
+serving modes need C API 1.15 or later. `DaemonHtmlCache off` turns it off again.
 
 1. Install the optimizer and restart it before you reload the web server. A
    worker from an earlier release refuses the module's notifications.
@@ -127,8 +128,7 @@ without one it does nothing at all. `DaemonHtmlCache off` turns the report off.
    whole worker: in a `markdown-*` mode it writes no optimized HTML variants for any site it
    serves, and variants already stored are served until the page changes, is
    refreshed or is purged.
-3. In the module, turn on `AgentOptimize` and start with `report-only` (the
-   default, set here explicitly):
+3. In the module, turn on `AgentOptimize` and start with `report-only`:
 
    ```nginx
    pagespeed AgentOptimize on;
@@ -147,8 +147,8 @@ without one it does nothing at all. `DaemonHtmlCache off` turns the report off.
 4. When the counters look right, change the value to `serve-variants` and
    reload. If the module or worker does not allow serving, the module logs why
    when the state changes and keeps running as `report-only`.
-   `DaemonHtmlCache report-only` stops serving again, and `off` turns the HTML
-   cache off entirely.
+   `DaemonHtmlCache report-only` stops serving again, and `off` (the default)
+   turns the HTML cache off entirely.
 
 Only pages that your origin gives an explicit lifetime (`max-age`, `s-maxage`
 or `Expires`), and that a shared cache may keep, are stored. A `no-cache` page,

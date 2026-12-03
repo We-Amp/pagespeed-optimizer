@@ -1,1 +1,1 @@
-Documentation: the "Serve Markdown to AI agents" page marks the module's HTML cache as experimental and says that its default mode, `report-only`, only counts and logs, and only with an optimizer library that publishes the HTML store policy, in blocks marked for the next release.
+Documentation: the "Serve Markdown to AI agents" page marks the module's HTML cache as experimental, in blocks marked for the next release.
