@@ -25,7 +25,7 @@ import { gitLastModified } from '../../../lib/git-date';
 import { FREE_TO_RUN_LINE } from '../../../data/product-facts.mjs';
 import { productRef } from '../../../data/software-jsonld';
 import { ORGANIZATION_PUBLISHER, ORGANIZATION_REF } from '../../../data/organization';
-import { auditsForFilter, auditHubHref } from '../../../data/psi-filter-audits';
+import { auditsForFilter } from '../../../data/psi-filter-audits';
 
 // One topic page per filter the module accepts: /docs/filters/<name>/.
 //
@@ -122,17 +122,23 @@ const filterLink = (name: string) =>
   byName.has(name)
     ? `<a class="font-mono text-interactive hover:underline" href="${topicHref(byName.get(name)!)}">${esc(name)}</a>`
     : `<code>${esc(name)}</code>`;
-const audits = auditsForFilter(t.name).map((a) => ({
-  ...a,
-  html:
-    `<a class="font-medium text-interactive hover:underline" href="${auditHubHref(a.auditId)}">${esc(a.title)}</a>` +
-    ` <span class="text-text-annotation">(<code>${esc(a.auditId)}</code>${a.legacy ? ', older Lighthouse versions' : ''})</span>: ` +
-    (a.coverage === 'full' ? 'addressed' : 'partly addressed') +
-    (a.others.length ? `, together with ${a.others.map(filterLink).join(', ')}` : '') +
-    (a.coverage === 'partial'
-      ? '. mod_pagespeed handles part of what this audit flags, not all of it.'
-      : '.'),
-}));
+const audits = auditsForFilter(t.name).map((a) => {
+  const lh13 = a.lighthouse13Name
+    ? ` <span class="text-text-annotation">(Lighthouse 13: ${esc(a.lighthouse13Name)})</span>`
+    : a.removedInLighthouse13
+      ? ' <span class="text-text-annotation">(removed in Lighthouse 13)</span>'
+      : '';
+  return {
+    ...a,
+    html:
+      `<a class="font-medium text-interactive hover:underline" href="${a.href}">${esc(a.name)}</a>${lh13}: ` +
+      (a.coverage === 'full' ? 'addressed' : 'partly addressed') +
+      (a.others.length ? `, together with ${a.others.map(filterLink).join(', ')}` : '') +
+      (a.coverage === 'partial'
+        ? '. mod_pagespeed handles part of what this audit flags, not all of it.'
+        : '.'),
+  };
+});
 
 const members = t.members.map((n) => byName.get(n)!).filter(Boolean);
 const groupName = (GROUP_TITLES as Record<string, string>)[t.section.page] ?? t.section.page;
