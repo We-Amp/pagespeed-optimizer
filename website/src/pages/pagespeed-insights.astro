@@ -4,7 +4,15 @@ import { ORGANIZATION_PUBLISHER } from '../data/organization';
 import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
-import { PSI_MPS_MAPPING, type AuditMapping, type Coverage } from '../data/psi-mps-mapping';
+import {
+  PSI_MPS_MAPPING,
+  PSI_HUB_ROW_AUDIT_IDS,
+  psiHubAnchor,
+  psiAuditName,
+  psiLighthouse13Name,
+  type AuditMapping,
+  type Coverage,
+} from '../data/psi-mps-mapping';
 import { MAX_VARIANTS, FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
 
 // PageSpeed Insights / Lighthouse intercept hub. Every audit row, badge, and
@@ -17,27 +25,11 @@ import { MAX_VARIANTS, FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
 // "improve pagespeed insights score". It links to /analyze/ for the live tool
 // rather than rebuilding it, and to /examples/ for real before/after output.
 
-// The audits worth showing on this page, in the order people meet them in a
-// PSI report: the high-search-volume opportunity audits first (these are the
-// keyword targets), then the metrics, then the rest. We curate audit IDs from
-// the map so the page mirrors a real report without listing every diagnostic.
-const featuredAuditIds = [
-  // The five keyword-target opportunity strings.
-  'render-blocking-insight',
-  'modern-image-formats',
-  'uses-responsive-images',
-  'uses-optimized-images',
-  'cache-insight',
-  // Adjacent audits MPS addresses, in PSI weight order.
-  'largest-contentful-paint',
-  'total-byte-weight',
-  'unminified-css',
-  'unminified-javascript',
-  'unsized-images',
-  'cumulative-layout-shift',
-  'offscreen-images',
-  'unused-css-rules',
-];
+// The audits worth showing on this page, in report order, are
+// PSI_HUB_ROW_AUDIT_IDS in src/data/psi-mps-mapping.ts: the filter topic pages
+// link to these rows by the same anchor, so the list and the anchor rule live
+// next to the map.
+const featuredAuditIds = PSI_HUB_ROW_AUDIT_IDS;
 
 // The audits MPS does not address — the honesty spine. Listed so the page is
 // explicit about what stays in the application layer.
@@ -99,16 +91,10 @@ const heading = 'Fix failing Lighthouse and PageSpeed Insights audits on the ser
 const description =
   'Which Lighthouse and PageSpeed Insights audits mod_pagespeed fixes on the server, and which stay in your code: render-blocking CSS, images, caching.';
 
-// The row anchor: the earlier audit ID for an insight row (the ID older
-// reports, and most links to an audit, still use), else the audit ID.
-const anchorFor = (m: AuditMapping): string => m.earlierAuditId ?? m.auditId;
-// The name a reader looks up: the earlier title where the data carries one,
-// without the map's "(legacy)" marker, which is bookkeeping for /analyze/.
-const nameFor = (m: AuditMapping): string =>
-  m.earlierTitle ?? m.auditTitle.replace(/ \(legacy\)$/, '');
-// The Lighthouse 13 name, shown only where it differs from the name above.
-const lighthouse13NameFor = (m: AuditMapping): string | undefined =>
-  m.lighthouse13Title ?? (m.earlierTitle ? m.auditTitle : undefined);
+// Row anchor and names: shared with the filter topic pages.
+const anchorFor = psiHubAnchor;
+const nameFor = psiAuditName;
+const lighthouse13NameFor = psiLighthouse13Name;
 
 // TechArticle first (seo.spec.ts asserts the first script block's @type),
 // FAQPage second. BaseLayout appends the auto BreadcrumbList last.

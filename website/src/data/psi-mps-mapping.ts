@@ -263,7 +263,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
       'convert_to_webp_lossless',
       'recompress_images',
       'resize_images',
-      'jpeg_sampling',
+      'jpeg_subsampling',
       'strip_image_meta_data',
     ],
     confidence: 'high',
@@ -696,14 +696,14 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
       'recompress_jpeg',
       'recompress_png',
       'recompress_webp',
-      'jpeg_sampling',
+      'jpeg_subsampling',
     ],
     confidence: 'high',
     explanation:
       'Quality-aware recompression for JPEG, PNG, and WebP, with chroma subsampling tuned for the format.',
     lighthouse13Title: 'Improve image delivery',
     availableIn: ['1.1', '2.0'],
-    snippet11: 'pagespeed EnableFilters recompress_images,jpeg_sampling;',
+    snippet11: 'pagespeed EnableFilters recompress_images,jpeg_subsampling;',
     // 2.0: quality is driven by `--jpeg-quality` / `--webp-quality` /
     // `--avif-quality` and (by default) a learned LightGBM model that
     // predicts the optimal quality for a target SSIMULACRA2 score.
@@ -841,6 +841,64 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     availableIn: ['1.1', '2.0'],
   },
 ];
+
+/**
+ * The audits /pagespeed-insights/ shows as rows of its audit table, in the
+ * order people meet them in a PSI report: the high-search-volume opportunity
+ * audits first (these are the keyword targets), then the metrics, then the
+ * rest. Curated from the map so the page mirrors a real report without
+ * listing every diagnostic. Each row carries the id psiHubAnchor() gives it,
+ * and the filter topic pages (/docs/filters/<name>/) link to those ids.
+ */
+export const PSI_HUB_ROW_AUDIT_IDS: readonly string[] = [
+  // The five keyword-target opportunity strings.
+  'render-blocking-insight',
+  'modern-image-formats',
+  'uses-responsive-images',
+  'uses-optimized-images',
+  'cache-insight',
+  // Adjacent audits MPS addresses, in PSI weight order.
+  'largest-contentful-paint',
+  'total-byte-weight',
+  'unminified-css',
+  'unminified-javascript',
+  'unsized-images',
+  'cumulative-layout-shift',
+  'offscreen-images',
+  'unused-css-rules',
+];
+
+/**
+ * A hub row's anchor: the earlier audit ID for an insight row (the ID older
+ * reports, and most links to an audit, still use), else the audit ID.
+ */
+export function psiHubAnchor(m: AuditMapping): string {
+  return m.earlierAuditId ?? m.auditId;
+}
+
+/**
+ * Where an audit is explained: its row on /pagespeed-insights/ when the hub
+ * shows it as a row, else the top of that page.
+ */
+export function psiHubHref(auditId: string): string {
+  const m = getMappingByAuditId(auditId);
+  return m && PSI_HUB_ROW_AUDIT_IDS.includes(auditId)
+    ? `/pagespeed-insights/#${psiHubAnchor(m)}`
+    : '/pagespeed-insights/';
+}
+
+/**
+ * The name a reader looks up: the earlier title where the data carries one,
+ * without the map's "(legacy)" marker, which is bookkeeping for /analyze/.
+ */
+export function psiAuditName(m: AuditMapping): string {
+  return m.earlierTitle ?? m.auditTitle.replace(/ \(legacy\)$/, '');
+}
+
+/** The Lighthouse 13 name, only where it differs from psiAuditName(). */
+export function psiLighthouse13Name(m: AuditMapping): string | undefined {
+  return m.lighthouse13Title ?? (m.earlierTitle ? m.auditTitle : undefined);
+}
 
 /**
  * Convenience helpers consumed by the /analyze page renderer.
