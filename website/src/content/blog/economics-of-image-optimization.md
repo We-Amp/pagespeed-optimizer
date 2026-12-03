@@ -121,7 +121,7 @@ If you are choosing between image CDNs rather than self-hosting, the pricing mod
 
 If global edge latency is your priority and your traffic is modest, an image CDN is a reasonable choice, and the [break-even analysis](#break-even-analysis) below shows where that stops. If your traffic is past the break-even, your data must stay on infrastructure you choose, or you want a bill that does not move with traffic, self-hosting is the better fit. The two also combine: see [When self-hosted makes sense](#when-self-hosted-makes-sense).
 
-## Which pricing model is cheapest at your traffic {#cheapest-pricing-model}
+## Image CDN or self-hosted: which is cheaper at your traffic {#cheapest-pricing-model}
 
 The table applies the [worked example](#a-worked-example) to three traffic levels and the two catalog sizes used in this post. The image CDN bills each unique variant once a month at $3 per 10,000 and delivery at $0.10 per GB (100 KB per image). The self-hosted side is a 4-vCPU VM at $30–60 a month whose plan includes its traffic. Each cell names the cheaper option and the CDN line that decides it.
 
@@ -131,18 +131,18 @@ The table applies the [worked example](#a-worked-example) to three traffic level
 | 1,000,000              | **Image CDN, narrowly:** $28 ($18 + $10) against $30–60 | **Self-hosted:** $30–60 against $100 ($90 + $10) |
 | 10,000,000             | **Self-hosted:** $30–60 against $118 ($18 + $100), most of it per-GB delivery | **Self-hosted:** $30–60 against $190 ($90 + $100) |
 
-Two meters decide the table. The per-transformation line follows the catalog: at 50,000 images it is $90 a month before a byte is delivered, more than the server at any traffic. The per-GB line follows traffic: at 10 million requests it is $100 a month whatever the catalog.
+Two meters decide the table. The per-transformation line follows the catalog: at 50,000 images it is $90 a month before any delivery, more than the server at any traffic. The per-GB line follows traffic: at 10 million requests it is $100 a month whatever the catalog.
 
 The model leaves four cases open:
 
 - **Per-stored-image fees and plan base fees.** The worked example leaves both out. Both add to the CDN side, so a plan that charges them reaches the server cost at lower traffic. How much lower depends on the fee per stored image, times originals and derived variants, and on the base fee.
 - **Flat plans and credit bundles.** Up to the bundle, the bill is the plan fee, so compare that fee with the server. Past it, the answer depends on the overage rate, the next tier's price or a hard cap.
 - **Transformations billed on every request.** At the same $3 per 10,000, such a plan charges $30 per 100,000 requests before delivery, as much as a $30 VM already at 100,000 requests a month.
-- **Host egress billed per GB.** Then delivery costs about the same either way and only the transformation line is left: $18 against the server for 10,000 images, so the image CDN costs less at every traffic level in the table, and $90 for 50,000 images, so self-hosting costs less.
+- **Host egress billed per GB at CDN-like rates.** Then delivery costs about the same either way and only the transformation line is left: $18 against the server for 10,000 images, so the image CDN costs less at every traffic level in the table, and $90 for 50,000 images, so self-hosting costs less.
 
 **Small business, low volume.** With 10,000 images or fewer and under about 1 million image requests a month, an image CDN that bills each variant once costs less than a server in this model: $19–28 a month against $30–60. At 1 million requests the margin over a $30 VM is $2, so check the plan's stored-image and base fees, which the model leaves out. On shared hosting that does not let you add a reverse proxy or a server module, a hosted service is the practical option at any volume.
 
-**High-traffic media sites.** Large catalogs with millions of image requests grow both meters at once. At 10 million requests a month the model gives $118 for 10,000 images and $190 for 50,000, against $30–60 for the server, and each further request adds delivery to the CDN bill and nothing usage-based to the self-hosted one. A second server for redundancy ($60–120) still costs less for 50,000 images and is about even for 10,000 images at the top of that range. If you need edge delivery and put a CDN in front of the origin at a similar per-GB rate, you pay for delivery on both sides, and the decision comes down to transformations against the server: self-hosting still costs less for 50,000 images, the image CDN for 10,000.
+**High-traffic media sites.** Large catalogs with millions of image requests grow both meters at once. At 10 million requests a month the model gives $118 for 10,000 images and $190 for 50,000, against $30–60 for the server, and each further request adds delivery to the CDN bill and nothing usage-based to the self-hosted one. A second server for redundancy ($60–120) still costs less for 50,000 images and is about even for 10,000 images at the top of that range. If you need edge delivery and put a CDN in front of the origin at a similar per-GB rate, you pay for delivery with either option, and the decision comes down to transformations against the server: self-hosting still costs less for 50,000 images, the image CDN for 10,000.
 
 ## What image optimization actually costs
 
