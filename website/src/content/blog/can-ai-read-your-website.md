@@ -99,20 +99,18 @@ four steps.
 2. **It fetches the raw HTML.** One request returns the HTML your server sends.
    A [December 2024 study of crawler traffic](https://vercel.com/blog/the-rise-of-the-ai-crawler)
    found that the major AI crawlers it measured fetched that HTML without running
-   the scripts in it. Agents that drive a full browser do run your scripts, like
-   any visitor. Plan for the raw HTML.
+   the scripts in it. Agents that drive a full browser run your scripts like any visitor. Plan for the raw HTML.
 3. **It extracts the main text.** Scripts, styles, navigation and other
    boilerplate are stripped, and the tool keeps what it judges to be the page's
    content. Headings, paragraphs and lists give that extraction its structure.
-   Structured data such as JSON-LD states what the page is without the tool having to guess.
-4. **It stops at a budget.** Every fetch has some limit on time and size. We
-   make no claim about any one crawler's limits. The safe assumption is that a
-   slow, heavy page is read less reliably than a fast, light one, and that the
-   content near the top of the HTML is the most likely to be read.
+   Structured data such as JSON-LD tells any tool that reads it what the page is.
+4. **It stops at a limit.** Every fetcher caps how long it waits and how many bytes it
+   reads. Few crawlers publish their caps. A slow, heavy page is read less reliably
+   than a fast, light one, and content near the top of the HTML is the most likely to
+   be read.
 
 Page speed matters here in that narrow sense: it decides whether the content
-is reached, not where an AI answer ranks it. There is no published data tying
-load speed to ranking in AI answers.
+is reached, not where an AI answer ranks it. We know of no published data that ties load speed to ranking in AI answers.
 
 ## Why a blank page costs you
 
@@ -122,7 +120,7 @@ every page in a browser is slow and expensive at their scale. If your content
 only exists after JavaScript runs, those tools see an empty page. And an empty
 page does not get summarized, cited, or recommended.
 
-## What to do about it
+## How to make your website readable to AI
 
 The fix is the same one that helps search engines and slow connections: get your
 content into the HTML your server sends.
@@ -157,7 +155,7 @@ lighter for people and easier for machines to parse. The mod_pagespeed optimizer
 further with an experimental, off-by-default option to
 [serve a clean, fully-rendered Markdown copy to AI agents](/blog/serve-markdown-to-ai-agents/)
 at the same URL — the content an agent needs, without changing what a browser
-sees. The [setup is in the docs](/docs/agent-optimize/). If that would be useful to you, [tell us](/contact/).
+sees. The [setup is in the docs](/docs/agent-optimize/).
 
 ## Check your own site
 
