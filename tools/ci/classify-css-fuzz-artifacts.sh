@@ -491,7 +491,13 @@ classify_dir() {  # $1=replay bin $2=artifact dir $3=findings md out $4=detail m
     "$REPLAY" "$artifact" >/dev/null 2>"$stderr_file"
     rc=$?
     oracle=""
-    if grep -q "ERROR: AddressSanitizer\|runtime error:" "$stderr_file"; then
+    # A harness oracle ends in std::abort(). Under ASAN_OPTIONS=handle_abort=1
+    # that abort prints "ERROR: AddressSanitizer: ABRT", which is not a
+    # sanitizer finding: only an ASan report of another kind, or a UBSan
+    # "runtime error:", counts as one. An ABRT with no oracle message still
+    # lands in the unclassified bucket below.
+    if grep -E "ERROR: AddressSanitizer: |runtime error:" "$stderr_file" |
+       grep -qv "ERROR: AddressSanitizer: ABRT"; then
       oracle="sanitizer"
     elif grep -q "idempotence violation" "$stderr_file"; then
       oracle="idempotence"
@@ -572,6 +578,12 @@ self_test() {
   printf 'a{b:\xff\xfe\xff}'                    > "$tmp/artifacts/crash-garbage"
   printf "a{content:'caf\xc3\xa9'}"             > "$tmp/artifacts/crash-utf8"
   printf 'x:\x00\x01'                           > "$tmp/artifacts/crash-sanitizer"
+  # handle_abort=1: an oracle abort is also printed as an ASan ABRT report.
+  # It buckets by its oracle message; an ABRT with no oracle message, and a
+  # real ASan report next to an oracle message, stay needs-triage.
+  printf 'a{b:\xff\x00}'                        > "$tmp/artifacts/crash-abrtgarbage"
+  printf 'a{b:c}'                               > "$tmp/artifacts/crash-abrtonly"
+  printf 'a{b:\xff\x01}'                        > "$tmp/artifacts/crash-abrtheap"
   # Escape-glue over-catch: printable, backslash, whitespace-only diff.
   printf '0\\;\n00\\;\n00..'                > "$tmp/artifacts/crash-escapeglue"
   # Counter-fixture: backslash present but token CONTENT changes — must
@@ -638,6 +650,14 @@ case "$(basename "$1")" in
     echo "idempotence violation: [x] -> [y] -> [z]" >&2; exit 134 ;;
   crash-sanitizer)
     echo "ERROR: AddressSanitizer: heap-buffer-overflow" >&2; exit 1 ;;
+  crash-abrtgarbage)
+    echo "idempotence violation: [x] -> [y] -> [z]" >&2
+    echo "==1==ERROR: AddressSanitizer: ABRT on unknown address 0x1" >&2; exit 1 ;;
+  crash-abrtonly)
+    echo "==1==ERROR: AddressSanitizer: ABRT on unknown address 0x1" >&2; exit 1 ;;
+  crash-abrtheap)
+    echo "==1==ERROR: AddressSanitizer: heap-use-after-free on address 0x1" >&2
+    echo "idempotence violation: [x] -> [y] -> [z]" >&2; exit 1 ;;
   crash-escapeglue)
     printf 'token-stream violation: [0\\;\n00\\;\n00..] -> [0\\;00\\;00..]\n' >&2; exit 134 ;;
   crash-realcatch)
@@ -710,13 +730,21 @@ EOF
   # End-to-end buckets through the mock replay.
   summary="$(classify_dir "$tmp/replay-mock" "$tmp/artifacts" "$tmp/findings.md" "$tmp/detail.md")"
   echo "$summary"
-  check "needs-triage count (terminated + utf8 + sanitizer + realcatch + wscorrupt + wsescape + strsemi + semireal + seminested + semifar + semimid + semistr + semiurl + semicontent + semiesc)" \
-    "15" "$(printf '%s' "$summary" | sed -E 's/.*triage: ([0-9]+).*/\1/')"
+  check "needs-triage count (terminated + utf8 + sanitizer + abrtonly + abrtheap + realcatch + wscorrupt + wsescape + strsemi + semireal + seminested + semifar + semimid + semistr + semiurl + semicontent + semiesc)" \
+    "17" "$(printf '%s' "$summary" | sed -E 's/.*triage: ([0-9]+).*/\1/')"
   check "known_token count (unterminated url + escapeglue + custom semi-drop x8)" \
     "10" "$(printf '%s' "$summary" | sed -E 's/.*, ([0-9]+) known-token-overcatch.*/\1/')"
   check "detail lists crash-terminated" "1" "$(grep -c 'crash-terminated' "$tmp/detail.md")"
   check "detail lists crash-utf8" "1" "$(grep -c 'crash-utf8' "$tmp/detail.md")"
   check "detail lists crash-sanitizer" "1" "$(grep -c 'crash-sanitizer' "$tmp/detail.md")"
+  check "known_rejoin count (garbage + abrtgarbage)" \
+    "2" "$(printf '%s' "$summary" | sed -E 's/.*, ([0-9]+) known-rejoin-class.*/\1/')"
+  check "detail OMITS crash-abrtgarbage (oracle abort under handle_abort=1 is not a sanitizer report)" \
+    "0" "$(grep -c 'crash-abrtgarbage' "$tmp/detail.md")"
+  check "detail lists crash-abrtonly (ABRT with no oracle message stays triage)" \
+    "1" "$(grep -c 'crash-abrtonly' "$tmp/detail.md")"
+  check "detail lists crash-abrtheap as sanitizer (a real ASan report wins over an oracle message)" \
+    "1" "$(grep -c 'crash-abrtheap.*sanitizer' "$tmp/detail.md")"
   check "detail OMITS crash-unterminated" "0" "$(grep -c 'crash-unterminated' "$tmp/detail.md")"
   check "detail OMITS crash-garbage" "0" "$(grep -c 'crash-garbage' "$tmp/detail.md")"
   check "detail OMITS crash-escapeglue" "0" "$(grep -c 'crash-escapeglue' "$tmp/detail.md")"
@@ -761,7 +789,7 @@ EOF
   # The public findings text names no unit and holds no unit bytes: kind
   # and count only.
   check "findings text names no unit" "0" "$(grep -c 'crash-' "$tmp/findings.md")"
-  check "findings text has the triage count" "1" "$(grep -c '^### 15 unit(s) need triage' "$tmp/findings.md")"
+  check "findings text has the triage count" "1" "$(grep -c '^### 17 unit(s) need triage' "$tmp/findings.md")"
 
   # Pre-existing findings content must SURVIVE classify_dir (#1176
   # re-review): the workflow seeds entries (replay-floor red, fuzzer
