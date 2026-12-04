@@ -1,0 +1,1 @@
+Upgrade: after upgrading on Linux, restart the `pagespeed-optimizer` service and then the web server, for example with `systemctl restart`; a reload or graceful restart is not enough to get the lower disk write load (see Changed). For the full effect on a host that ran an earlier version, also clear the page cache or reboot the host.
