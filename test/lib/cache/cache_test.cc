@@ -5326,8 +5326,10 @@ TEST(HitTrackerBatchCallbackTest, CalledOncePerFlushCycle) {
   tracker.stop();
 }
 
-// Verify that hit_flush_fsyncs counter increments via CacheStats.
-TEST_F(PageSpeedCacheTest, HitFlushFsyncsCounterIncrements) {
+// Hit counts flush without an fsync by default: Cyclone stores them through
+// the shared mapping, so the per-cycle fsync is opt-in
+// (cyclone::CacheConfig::fsync_after_hit_flush) and this build leaves it off.
+TEST_F(PageSpeedCacheTest, HitFlushRunsWithoutFsyncByDefault) {
   CreateCache();
 
   CapabilityMask mask;
@@ -5345,9 +5347,9 @@ TEST_F(PageSpeedCacheTest, HitFlushFsyncsCounterIncrements) {
   std::this_thread::sleep_for(std::chrono::milliseconds(1500));
 
   auto stats = cache_->Stats();
-  EXPECT_GE(stats.hit_flush_fsyncs, 1u)
-      << "Expected at least one fsync after a flush cycle with hits";
   EXPECT_GE(stats.hit_flush_successes, 1u);
+  EXPECT_EQ(stats.hit_flush_fsyncs, 0u)
+      << "The hit-flush fsync is opt-in and must stay off by default";
 }
 
 // Verify that cache reads increment the hit_count visible via
