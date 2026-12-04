@@ -118,6 +118,13 @@ GITHUB_OWNERS = {
     "ed25519": "orlp/ed25519",
 }
 
+# CPE 2.3 names for C++ deps (the version is filled in). grype does not match
+# a pkg:github purl against its C/C++ advisories; it matches a CPE, so a dep
+# listed here can be found by the SBOM vulnerability scan.
+CPE_PRODUCTS = {
+    "ada": "ada-url:ada",
+}
+
 # BCR deps get GitHub PURLs too.
 BCR_GITHUB_OWNERS = {
     "abseil-cpp": "abseil/abseil-cpp",
@@ -733,6 +740,14 @@ def sanitize_spdx_id(name):
     return re.sub(r"[^A-Za-z0-9.-]", "-", name)
 
 
+def cpe23(name, version):
+    """The CPE 2.3 name of a C++ dep at a version, or "" when none is known."""
+    product = CPE_PRODUCTS.get(name)
+    if not product:
+        return ""
+    return f"cpe:2.3:a:{product}:{version}:*:*:*:*:*:*:*"
+
+
 def make_package(
     name,
     version,
@@ -742,6 +757,7 @@ def make_package(
     download_location,
     purl="",
     sha256="",
+    cpe="",
 ):
     """Create an SPDX package dict."""
     spdx_id = f"SPDXRef-Package-{sanitize_spdx_id(name)}"
@@ -763,6 +779,14 @@ def make_package(
                 "referenceCategory": "PACKAGE-MANAGER",
                 "referenceType": "purl",
                 "referenceLocator": purl,
+            }
+        )
+    if cpe:
+        pkg["externalRefs"].append(
+            {
+                "referenceCategory": "SECURITY",
+                "referenceType": "cpe23Type",
+                "referenceLocator": cpe,
             }
         )
     if sha256:
@@ -821,6 +845,7 @@ def generate_sbom(doc_name=DEFAULT_NAME, version=None):
             dep.get("download", "NOASSERTION"),
             purl=dep.get("purl", ""),
             sha256=dep.get("sha256", ""),
+            cpe=cpe23(dep["name"], dep["version"]),
         )
         packages.append(pkg)
         relationships.append(

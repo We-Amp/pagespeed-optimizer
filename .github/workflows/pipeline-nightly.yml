@@ -24,7 +24,8 @@
 #                 async-css-probe-report, css-fuzz-report), the only jobs
 #                 that write to GitHub; dep-scan-published (scans the
 #                 images published on ghcr.io, builds nothing) and its
-#                 report job dep-scan-published-report
+#                 report job dep-scan-published-report; url-corpus-check
+#                 (regenerates the shared URL corpus, report by a red job)
 #
 # Left out:
 #   * frozen-scan (the weekly scan of the frozen 2.0 release line): it scans
@@ -3115,6 +3116,35 @@ jobs:
       - name: Note a missing findings artifact
         if: steps.findings.outcome != 'success'
         run: echo "::warning::no findings artifact from the scan job; the findings issue was left alone"
+
+  # ---------------------------------------------------------------------
+  # URL corpus check. Downloads the pinned ada release and web-platform-tests
+  # data again (SHA-256 verified), rebuilds the corpus driver and regenerates
+  # test/data/url/url-corpus-v1.tsv; the job fails unless every byte matches
+  # the committed file. A changed upstream archive or a corpus that drifted
+  # from its generator shows up within a day. Builds nothing of the product;
+  # findings are a red job.
+  # ---------------------------------------------------------------------
+  url-corpus-check:
+    permissions:
+      contents: read
+    name: URL corpus regenerates byte for byte
+    needs: event-guard
+    # pinned to 24.04: ubuntu-latest is 26.04 since 2026-11-07; migrate via https://github.com/We-Amp/pagespeed-optimizer/issues/687
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Regenerate the URL corpus from fresh pinned downloads and compare
+        env:
+          CXX: g++
+        run: |
+          set -euo pipefail
+          "${CXX}" --version | head -n1
+          python3 tools/url-corpus/generate.py --check --work "${RUNNER_TEMP}/url-corpus"
 
   # Kill switch notice. While the repository variable FLEET_ENABLED is 'false'
   # every build runner job here runs on its hosted twin, and the jobs that
