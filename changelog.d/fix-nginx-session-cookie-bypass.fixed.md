@@ -1,1 +1,0 @@
-Fixed: a visitor with a session cookie from WordPress, WooCommerce or a common web framework could be served the cached anonymous version of a page the nginx front stores when your origin marked that page `public` or gave it an `s-maxage`. Such visitors now get the page from the origin, and their pages are not cached.
