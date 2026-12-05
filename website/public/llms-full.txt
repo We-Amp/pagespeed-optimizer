@@ -3212,7 +3212,7 @@ is unaffected; check the ones you leave unset.
 - `FileCacheSizeKb`: was 100 MB, now 1 GB.
 - `GoogleFontCssInlineMaxBytes`: was 3 KiB, now 48 KiB.
 
-One default changed in the release after 2.10.0:
+One default changed in 2.11.0:
 
 - `WebpTimeoutMs`: was no timeout (`-1`), now 5000 ms, as `AvifTimeoutMs`
   already was. An image whose WebP conversion takes longer is served in its
@@ -20835,9 +20835,12 @@ Operator guide to the experimental HTML cache: report-only first, the steps to s
 Canonical URL: https://modpagespeed.com/docs/html-cache/
 
 This page is the operator guide to the module's HTML cache in `serve-variants`
-mode. For how agent optimization works as a whole, and for answering HTML
-requests from the stored page (`serve-cached-html`), see
-[Serve Markdown to AI agents](https://modpagespeed.com/docs/agent-optimize/#serve-the-markdown-copy-from-the-module-apache-and-nginx).
+mode. `serve-cached-html` (Apache and nginx), which also answers HTML requests
+from the stored page, needs the same setup steps and stores pages under the
+same rules; what it adds (its scope, its age cap and its cookie policy) is in
+[Serve stored pages from the module](https://modpagespeed.com/docs/agent-optimize/#serve-stored-pages-from-the-module-apache-and-nginx).
+For how agent optimization works as a whole, see
+[Serve Markdown to AI agents](https://modpagespeed.com/docs/agent-optimize/).
 
 > **Experimental.** The HTML cache (`DaemonHtmlCache` and the
 > `DaemonHtmlCache*` settings) is experimental: its behaviour, counters and
@@ -20871,7 +20874,7 @@ pagespeed DaemonHtmlCache report-only;
 On IIS, in the configuration file: `pagespeed DaemonHtmlCache report-only`.
 
 - **What it does.** With an optimizer library that publishes the HTML store
-  policy (C API 1.12 or later), it judges each HTML response the module
+  policy (C API minor version 12 or later), it judges each HTML response the module
   rewrites (a `200` with a body, not a `HEAD`) and counts whether the policy
   would store it (`daemon_html_evaluated`, `daemon_html_would_store`,
   `daemon_html_refused_<reason>`). It never stores or serves anything, never
@@ -20890,7 +20893,7 @@ On IIS, in the configuration file: `pagespeed DaemonHtmlCache report-only`.
     response's header lines are copied (as the origin sent them and as the
     server sends them; on Apache also a baseline, and a small per-response
     object is allocated), up to the first 64 KiB of the body is copied, and
-    the library classifies the response. With C API 1.15 or later the request
+    the library classifies the response. With C API minor version 15 or later the request
     policy (credentials, request headers, path) is also evaluated and the body
     is scanned for the values of listed analytics cookies the request carries.
   - Where `LogDir` is set, a decision log is written to
@@ -20910,15 +20913,16 @@ On IIS, in the configuration file: `pagespeed DaemonHtmlCache report-only`.
     written, but it is still a record of what was requested: treat the
     decision log like an access log.
 - **Serving** (`serve-variants`, `serve-cached-html`) needs an optimizer
-  library with C API 1.15 or later; see [What you need](https://modpagespeed.com/docs/html-cache/#what-you-need) below.
+  library with C API minor version 15 or later; see [What you need](https://modpagespeed.com/docs/html-cache/#what-you-need) below.
 
 ## What you need
 
 The module alone does not produce the Markdown copy. A worker does, and the
 module and the worker have to agree:
 
-- The optimizer library installed with the module must publish C API 1.15 or
-  later, on every server. Each stored page is bound to the target the request
+- The optimizer library installed with the module must publish C API minor version 15 or
+  later, on every server. `pagespeed-optimizer` 2.11.0 is the first release
+  whose library publishes C API minor versions 15 and 16. Each stored page is bound to the target the request
   ran (on Apache the handler, file, path info and query; on IIS the URL after
   URL Rewrite) and carries the record of the policy it was stored under, which
   needs it. With an older library the module logs one warning and stays in
@@ -20928,7 +20932,7 @@ module and the worker have to agree:
   whole worker, not of one site. The worker derives the copy from the stored
   page alone: no browser runs and no request leaves the worker.
   The Docker images set `--agent-optimize` with `PAGESPEED_AGENT_OPTIMIZE=true`
-  but have no variable for the HTML mode yet, and they do not pass arguments
+  but have no variable for the HTML mode, and they do not pass arguments
   through. Set the mode with the `html_mode` key in `pagespeed.json`, which the
   worker reads at start from the directory that holds its cache volume (the
   data directory, `/data` by default, in the images), or with
@@ -20976,7 +20980,7 @@ Do the steps in this order.
 4. Change the value to `serve-variants` and reload. The log then says that the
    optimizer library and worker allow serving. If they do not, the module logs
    why (for example, that the worker's `html_mode` is not a Markdown mode, or
-   that the optimizer library is older than C API 1.15) each time that state
+   that the optimizer library is older than C API minor version 15) each time that state
    changes, and keeps running as `report-only`;
    `daemon_html_serve_unavailable` counts the HTML responses seen in that
    state.
@@ -21003,7 +21007,7 @@ A page is stored only when all of these hold:
   an exact `ServerAlias`; nginx an exact `server_name`). Wildcard aliases and
   requests that reach the default host are not stored.
 - The origin gave it an explicit lifetime (`max-age`, `s-maxage` or
-  `Expires`). A page without one, and a `no-cache` page, gains nothing yet.
+  `Expires`). A page without one, and a `no-cache` page, is not stored.
   On nginx, an `add_header Cache-Control` beside the origin's own line leaves
   the page with no lifetime (see [nginx](https://modpagespeed.com/docs/html-cache/#nginx) below).
 - Its headers allow a shared cache to keep it: no `Set-Cookie`,
@@ -21017,9 +21021,12 @@ A page is stored only when all of these hold:
 - The request was answered on its first pass under the URL exactly as sent.
   A request the server and the module read differently (merged slashes,
   percent-escaped paths, dot segments, a request line naming another host than
-  `Host`) is left to the server. A page reached through an internal redirect is
-  neither stored nor served (on Apache, `DirectoryIndex` is the exception; see
-  [Apache](https://modpagespeed.com/docs/html-cache/#apache) below).
+  `Host`) is left to the server. A page a front controller answers after one
+  internal redirect (WordPress, Drupal or Laravel pretty URLs sent to
+  `index.php`, or a directory URL served by its index file) is stored and
+  served under the URL the client asked for, the HTML page and its Markdown
+  copy, bound to the target the server ran. Other internal redirects are
+  neither stored nor served; see [Apache](https://modpagespeed.com/docs/html-cache/#apache) and [nginx](https://modpagespeed.com/docs/html-cache/#nginx) below.
 
 A page whose response carries a `CDN-Cache-Control` or `Surrogate-Control`
 header added by your server configuration is refused, so a site that adds one
@@ -21027,8 +21034,9 @@ to every HTML response gets no HTML cache.
 
 The Markdown copy is served only for a `GET` or `HEAD` request that prefers it
 (`text/markdown` listed with a q-value at least that of `text/html`). A request
-with cookies, `Authorization`, `Range`, `If-Range` or `Origin` gets the HTML
-page. Access, authentication and authorization run before any Markdown answer.
+with credentials (`Authorization`), `Range`, `If-Range`, `Origin`, or cookies
+other than the listed analytics cookies (`DaemonHtmlCacheIgnoreCookies`,
+`DaemonHtmlCacheIgnoreCookie`) gets the HTML page. Access, authentication and authorization run before any Markdown answer.
 A location where PageSpeed is off never serves Markdown, and Markdown is served
 with in-place optimization off.
 
@@ -21046,8 +21054,7 @@ Consequences to plan for:
 - Headers your configuration adds to every response, including
   `Strict-Transport-Security` and `X-Content-Type-Options`, are not applied to
   the Markdown copy. Set them at a stage in front of the server.
-- With the optimizer library of `pagespeed-optimizer` 2.11.0 or later (C API
-  minor version 16) the optimizer stores a
+- With an optimizer library that publishes C API minor version 16 the optimizer stores a
   brotli and a gzip copy of each Markdown copy beside the plain one, and a
   request is answered with the one its `Accept-Encoding` prefers (q-values
   honoured; a coding the request ranks below the plain copy is not used). The
@@ -21061,7 +21068,7 @@ Consequences to plan for:
   per page per server process). With an older library the copy is never
   compressed.
 - Every Markdown answer's `Vary` line lists `Accept-Encoding` after `Accept`
-  with that library (C API minor version 16), the plain copy's too.
+  when the library publishes C API minor version 16, the plain copy's too.
 - With `AgentOptimize on` and `serve-variants`, every rewritten HTML response
   carries `Vary: Accept`, on Apache and on nginx. An HTML `304` does not, and on
   Apache neither does an HTML `HEAD` answer; a cache keeps the `Vary` of the
@@ -21071,13 +21078,9 @@ Consequences to plan for:
 - A script's request is never stored and never answered with the Markdown
   copy: one whose `X-Requested-With` contains `XMLHttpRequest` anywhere
   (any case, also in a value joined from repeated lines), or that carries a
-  non-empty `X-MicrosoftAjax` or `X-Prototype-Version`. It counts
-  `daemon_html_refused_request_header` once at the store and, for a Markdown
-  request, once more at the lookup, together with
-  `daemon_markdown_fallthrough_request_header`. At the store, in every
-  mode, it also counts once in `daemon_html_evaluated` and
-  `daemon_html_refused`, as any other refusal does. With optimizer C API
-  1.15, `report-only` applies the whole request policy the same way, so its
+  non-empty `X-MicrosoftAjax` or `X-Prototype-Version`. It counts in
+  `daemon_html_refused_request_header` (see [Counters](https://modpagespeed.com/docs/html-cache/#counters)).
+- With optimizer C API minor version 15, `report-only` applies the whole request policy the same way, so its
   numbers say what serving would keep: a request with only listed analytics
   cookies counts as one that would be stored, unless the page repeats the
   value of one of those cookies (counted refused, in
@@ -21090,10 +21093,17 @@ Consequences to plan for:
 
 ### Apache
 
-- A page reached through an internal redirect (a `.htaccess` front controller
-  such as WordPress, Drupal or Laravel with a rewrite to `index.php`) is not
-  stored or served as Markdown, and counts `daemon_html_refused_url_disagree`.
-  `DirectoryIndex` works: `/` served as `index.html` is stored and served.
+- A page a front controller's `RewriteRule` (in `.htaccess` or a `<Directory>`
+  block) sends to a local script, such as the stock WordPress rules, is stored
+  and served under the URL the client asked for. It is bound to the handler,
+  file, path info and query the redirected request ran, and answered only after
+  that request's access, authentication and authorization checks. `DirectoryIndex`
+  works too: `/` served as `index.html` is stored and served.
+- A request that goes through more than one internal redirect, an
+  `ErrorDocument`, or a redirect another handler made (an `Action` handler, a CGI
+  script's local `Location`) is neither stored nor served. Each is counted once
+  in `daemon_html_internal_refused` when its response would otherwise be stored,
+  with the cause in the decision log.
 - A decoded path containing `?`, `#`, a space, a control byte or DEL is neither
   stored nor served.
 - A compressed copy is written as stored and never encoded again. A stage
@@ -21108,9 +21118,17 @@ Consequences to plan for:
 
 ### nginx
 
-- Pages reached through an internal redirect (`index`, `try_files` to another
-  file or a named location, `error_page`, `X-Accel-Redirect`) are not stored, so
-  a directory URL such as `/` gets no Markdown on nginx yet.
+- A page behind a front controller (`try_files $uri $uri/ /index.php?$args;`,
+  or the `index` directive for a directory URL) is stored and served under the
+  client's URL, the HTML page and its Markdown copy. It is bound to the URI the
+  redirect sends the request to, its arguments and the file that URI maps to,
+  and answered in the target's location after its access phase (`allow`/`deny`,
+  `auth_basic`, `auth_request`).
+- Only one redirect from the client's URL qualifies. `error_page`,
+  `X-Accel-Redirect`, named locations, a `rewrite` ahead of the redirect and a
+  second redirect are neither stored nor served; each is counted once in
+  `daemon_html_internal_refused`, with the cause in the decision log, when its
+  response would otherwise be stored.
 - A static file nginx serves without an upstream `Cache-Control` has no
   lifetime of its own, because `expires` is applied after the store decision.
   Such pages are never served as Markdown on nginx.
@@ -21169,35 +21187,56 @@ before it.
 
 All are on the statistics page and in the admin console's HTML cache panel.
 
+A request the request policy refuses (for its credentials, cookies, a request
+header or its path) is counted once when its response would be stored, and once
+more at each lookup the cache makes for it: for a Markdown request, and in
+`serve-cached-html` for an HTML request the server answers from the stored page.
+Only the count at the store is part of `daemon_html_evaluated` and
+`daemon_html_refused`.
+
 | Counter | Meaning |
 |---|---|
-| `daemon_html_evaluated`, `daemon_html_would_store`, `daemon_html_refused`, `daemon_html_refused_<reason>` | The judgement of each HTML response, as in `report-only` (the engine's own refusals below excepted). A request the request policy refuses at the store (for its credentials, a request header or its path) counts once in `daemon_html_evaluated` and `daemon_html_refused`, in every mode. |
-| `daemon_html_stored`, `daemon_html_removed`, `daemon_html_removed_on_refusal` | Entries written and removed. |
-| `daemon_html_refused_url_disagree`, `daemon_html_refused_budget` | Requests the engine itself refused to record (a URL the server and the module read differently, the body budget). Not part of `daemon_html_evaluated` or `daemon_html_refused`. |
-| `daemon_html_refused_request_header` | Requests refused for a request header (a script's request, or with optimizer C API 1.15 a header the cache key does not contain). This counter (and, with optimizer C API 1.15, `daemon_html_refused_auth`, `daemon_html_refused_cookie_request` and `daemon_html_refused_path`) counts once at the store and once at each lookup the cache makes: for a Markdown request, and, in `serve-cached-html` on a server that answers HTML requests with the stored page, for an HTML request. Only the store's count is part of `daemon_html_evaluated` and `daemon_html_refused`. |
-| `daemon_html_serve_unavailable` | HTML responses seen while the library or worker does not allow serving. |
-| `daemon_html_notify_sent`, `daemon_html_notify_limited` | Requests to the worker to derive a copy, and ones skipped by the rate limit. |
+| `daemon_html_evaluated`, `daemon_html_would_store`, `daemon_html_refused` | HTML responses judged, ones the policy would store, and ones it refused, in every mode. |
+| `daemon_html_refused_<reason>` | Refusals by reason, for example `no_lifetime`, `vary`, `headers`, `private` or `cookie_echo`. |
+| `daemon_html_refused_request_header` | Requests refused for a request header: a script's request, or (C API minor version 15) a header the cache key does not contain. |
+| `daemon_html_refused_auth`, `daemon_html_refused_cookie_request`, `daemon_html_refused_path` | Requests refused for credentials, for cookies outside the ignore list, or for their path (C API minor version 15). |
+| `daemon_html_refused_url_disagree`, `daemon_html_refused_budget` | Requests the module itself would not record: a URL the server and the module read differently, or a body over the budget. Not part of `daemon_html_evaluated` or `daemon_html_refused`. |
+| `daemon_html_internal_refused` | Responses after an internal redirect that does not qualify (more than one hop, an error page, `X-Accel-Redirect`, a named location, a redirect another handler made). The cause is in the decision log. |
+| `daemon_html_internal_stored`, `daemon_html_internal_served_html`, `daemon_markdown_internal_served` | Front-controller pages stored, answered as HTML from the stored page, and answered with their Markdown copy. |
+| `daemon_html_stored`, `daemon_html_removed`, `daemon_html_removed_on_refusal` | Entries written, entries removed, and entries removed because a later response for the URL refused caching. |
+| `daemon_html_serve_unavailable` | HTML responses seen while the optimizer library or worker does not allow serving. |
+| `daemon_html_notify_sent`, `daemon_html_notify_limited` | Requests to the worker to derive a Markdown copy, and ones skipped by the rate limit. |
 | `daemon_markdown_served`, `daemon_markdown_not_modified` | Markdown `200` and `304` answers. |
-| `daemon_markdown_served_br`, `daemon_markdown_served_gzip`, `daemon_markdown_served_identity` | Markdown `200` answers by the coding sent (C API minor version 16 libraries). |
-| `daemon_markdown_encoded_copy_missing`, `daemon_markdown_encoded_copy_unbound`, `daemon_markdown_compress_demand_sent` | Compressed copies a request preferred that were not stored yet or were made from an earlier copy, and the requests to the optimizer to write them. |
+| `daemon_markdown_served_br`, `daemon_markdown_served_gzip`, `daemon_markdown_served_identity` | Markdown `200` answers by the coding sent (C API minor version 16). |
+| `daemon_markdown_encoded_copy_missing`, `daemon_markdown_encoded_copy_unbound`, `daemon_markdown_compress_demand_sent` | A compressed copy a request preferred that was not stored yet, or was made from an earlier copy; and the requests to the optimizer to write one. |
 | `daemon_markdown_coded_fallback` | Compressed answers sent as the plain copy because a body filter would have rewritten them (nginx). |
-| `daemon_markdown_fallthrough_<reason>` | Requests that preferred Markdown and got HTML, by reason (for example `absent`, `stale`, `withheld`, `url_disagree`, `request_header`, `no_acceptable_encoding`). |
-| `daemon_html_sidecar_write_failed`, `daemon_html_epoch_write_failed`, `daemon_html_purge_remove_failed` | Failures to investigate. |
+| `daemon_markdown_fallthrough_<reason>` | Requests that preferred Markdown and got HTML, by reason, for example `absent`, `stale`, `withheld`, `url_disagree`, `request_header`, `cookie_request`, `range` or `no_acceptable_encoding`. |
+| `daemon_html_sidecar_write_failed`, `daemon_html_epoch_write_failed`, `daemon_html_purge_remove_failed` | Write and purge failures: investigate when they grow. |
 | `daemon_markdown_served_without_preference`, `daemon_markdown_transport_conflict` | Should stay 0. |
 
 ## IIS
 
 `DaemonHtmlCache serve-variants` serves Markdown copies on IIS as on Apache and
-nginx, with the IIS notes in the [2.11.0 release notes](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0)
-(host names from the site's bindings, plain URL spellings only, the
-`PageSpeedFinalView` module entry).
+nginx, with these differences:
+
+- A page is stored and served only for a host name one of the site's bindings
+  names. A binding with an empty host name (`*:80:` or an address only) vouches
+  for no name.
+- Only the plain spelling of a URL path is stored or served: lowercase ASCII,
+  without percent-escapes, merged or doubled slashes, dot segments, 8.3 short
+  names, a trailing dot, `;` parameters, `::$DATA` or path info after the file.
+  A site whose URLs carry capitals or non-ASCII characters gets no Markdown copy
+  for them.
+- The Markdown answer is sent by the `PageSpeedFinalView` module entry; see the
+  [2.11.0 release notes](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) for that entry.
+
 The compressed copies are served on IIS with the same guarantees as on Apache
 and nginx: the copy the request's `Accept-Encoding` prefers, with its own
 `Content-Encoding`, length and entity tag, `Accept-Encoding` in `Vary`, and
 never compressed again by IIS dynamic compression. A `Range` or `If-Range`
 request is answered by IIS itself, never from a copy, and one that asks for
 Markdown counts `daemon_markdown_fallthrough_range` as on the other servers.
-With an optimizer library that publishes C API 1.15, a request rewritten by URL
+With an optimizer library that publishes C API minor version 15, a request rewritten by URL
 Rewrite carries `X-Original-URL` with the request target as the client sent it;
 the HTML cache accepts it because it equals the target the page is keyed on. A
 request whose `X-Original-URL` differs from its target is neither stored nor
@@ -24244,8 +24283,8 @@ the release entry says so.
 | --- | --- | --- | --- | --- | --- |
 | 1 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | cross-site scripting in HTML parsing and rewriting | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
 | 2 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | a response meant for one visitor is no longer served to others, shared cache | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
-| 3 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | access control | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
-| 4 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | request options from a URL, a request header or a cookie enable core filters only, unless the operator allows more | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
+| 3 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | access-control issues | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
+| 4 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | request-option handling, options from a URL, a request header or a cookie enable core filters only, unless the operator allows more | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
 | 5 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | a request can no longer crash a server process or use excessive memory or CPU time | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
 | 6 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | URL handling, a resource is no longer stored, served or authorized under the wrong URL or host | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
 | 7 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | information disclosure, PNG optimization | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
