@@ -1,11 +1,11 @@
 ---
 title: 'mod_pagespeed and scoped CSS: shadow DOM, @scope'
 description: 'Which mod_pagespeed filters move <style scoped>, styles in declarative shadow DOM and the CSS @scope rule, what changed, and the workaround for older versions.'
-date: 2026-11-29
+date: 2026-12-05
 author: 'Otto van der Schaaf'
 tags: ['css', 'mod_pagespeed', 'web-components', 'filters', 'history']
 product: '1.1'
-draft: true
+draft: false
 ---
 
 Two issues in the archived Apache Incubator tracker cover mod_pagespeed and
@@ -22,15 +22,15 @@ Status today:
 
 - `<style scoped>`: left where you put it. No current browser scopes it.
 - Styles inside `<template>`, including declarative shadow DOM: before
-  mod_pagespeed VERSION_TBD, four CSS filters can pull a `<style>` or
-  stylesheet `<link>` out of a shadow root. Fixed in VERSION_TBD
+  mod_pagespeed 2.11.0, four CSS filters can pull a `<style>` or
+  stylesheet `<link>` out of a shadow root. Fixed in 2.11.0
   ([We-Amp/mod_pagespeed#1013](https://github.com/We-Amp/mod_pagespeed/issues/1013)).
   For earlier versions the [workaround](#workaround-for-earlier-versions) is
   one `DisableFilters` line.
-- `@scope`: passes through CSS rewriting unchanged. From VERSION_TBD an inline
+- `@scope`: passes through CSS rewriting unchanged. From 2.11.0 an inline
   `<style>` holding a prelude-less `@scope` stays in place; a linked
   stylesheet can still move, so give the rule a selector.
-- Scripts and images inside `<template>`: left alone from VERSION_TBD
+- Scripts and images inside `<template>`: left alone from 2.11.0
   ([#1019](https://github.com/We-Amp/mod_pagespeed/pull/1019)).
 
 ## What scoped CSS meant in 2013
@@ -152,8 +152,8 @@ blocks too. That is what #965 asked for.
 
 The CSS parser keeps at-rules it does not interpret as verbatim text, so an
 `@scope` block passes through `rewrite_css` unchanged and unminified. Before
-VERSION_TBD the move filters could lift a body `<style>` holding a
-prelude-less `@scope` block out of its section. From VERSION_TBD they leave
+2.11.0 the move filters could lift a body `<style>` holding a
+prelude-less `@scope` block out of its section. From 2.11.0 they leave
 such a `<style>` where it is and do not move later styles past it, since that
 would reorder rules in the cascade. `combine_css` no longer appends such a
 stylesheet to a combination that starts with another one, and
@@ -174,7 +174,7 @@ could lift a `<style>` or stylesheet `<link>` out of a declarative shadow
 root, and `combine_css`, a core filter, could merge a `<link>` inside a
 template with stylesheet links before it.
 
-From mod_pagespeed VERSION_TBD, `move_css_to_head`, `move_css_above_scripts`,
+From mod_pagespeed 2.11.0, `move_css_to_head`, `move_css_above_scripts`,
 `combine_css` and `prioritize_critical_css` do not move, combine or defer
 stylesheets into, out of or across any `<template>`, with or without
 `shadowrootmode`. A `<script>` or `</head>` inside a template is never used as
@@ -189,24 +189,24 @@ browser does ([#1018](https://github.com/We-Amp/mod_pagespeed/pull/1018)).
 
 ### Scripts and images inside templates
 
-Before VERSION_TBD, some script and image filters treat template content as
+Before 2.11.0, some script and image filters treat template content as
 page content. `combine_javascript` can merge a template's script with page
 scripts, `defer_javascript` rewrites scripts it cannot find again at run time,
 and `lazyload_images`, `dedup_inlined_images`, `defer_iframe` and
 `inline_preview_images` can put their helper script inside a template, where it
 never runs.
 
-From VERSION_TBD these filters, `lazyload_images` in native mode included,
+From 2.11.0 these filters, `lazyload_images` in native mode included,
 leave content inside a template alone and never insert a helper script inside
 one ([#1019](https://github.com/We-Amp/mod_pagespeed/pull/1019)). With
 `defer_javascript` on, scripts in a declarative shadow root are not deferred.
 They run while the page is parsed, before the page's deferred scripts, so they
-cannot rely on a deferred page script having run. Before VERSION_TBD they did
+cannot rely on a deferred page script having run. Before 2.11.0 they did
 not run at all.
 
 ## Workaround for earlier versions
 
-Before VERSION_TBD, four CSS filters are involved. To test, turn them off for
+Before 2.11.0, four CSS filters are involved. To test, turn them off for
 one request:
 
 ```
