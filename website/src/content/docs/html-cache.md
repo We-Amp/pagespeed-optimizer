@@ -296,7 +296,9 @@ Consequences to plan for:
   redirect sends the request to, its arguments and the file that URI maps to,
   and answered in the target's location after its access phase (`allow`/`deny`,
   `auth_basic`, `auth_request`).
-- Only one redirect from the client's URL qualifies. `error_page`,
+- Only one redirect from the client's URL qualifies. `error_page` (except
+  `error_page 404 = /index.php` with `recursive_error_pages on`, which nginx makes
+  indistinguishable from `try_files`),
   `X-Accel-Redirect`, named locations, a `rewrite` ahead of the redirect and a
   second redirect are neither stored nor served; each is counted once in
   `daemon_html_internal_refused`, with the cause in the decision log, when its
@@ -373,7 +375,7 @@ Only the count at the store is part of `daemon_html_evaluated` and
 | `daemon_html_refused_request_header` | Requests refused for a request header: a script's request, or (C API minor version 15) a header the cache key does not contain. |
 | `daemon_html_refused_auth`, `daemon_html_refused_cookie_request`, `daemon_html_refused_path` | Requests refused for credentials, for cookies outside the ignore list, or for their path (C API minor version 15). |
 | `daemon_html_refused_url_disagree`, `daemon_html_refused_budget` | Requests the module itself would not record: a URL the server and the module read differently, or a body over the budget. Not part of `daemon_html_evaluated` or `daemon_html_refused`. |
-| `daemon_html_internal_refused` | Responses after an internal redirect that does not qualify (more than one hop, an error page, `X-Accel-Redirect`, a named location, a redirect another handler made). The cause is in the decision log. |
+| `daemon_html_internal_refused` | Responses after an internal redirect that does not qualify (more than one hop, an error page other than nginx's `error_page 404 = /index.php` with `recursive_error_pages on`, `X-Accel-Redirect`, a named location, a `rewrite` ahead of the redirect, a redirect another handler made). The cause is in the decision log. |
 | `daemon_html_internal_stored`, `daemon_html_internal_served_html`, `daemon_markdown_internal_served` | Front-controller pages stored, answered as HTML from the stored page, and answered with their Markdown copy. |
 | `daemon_html_stored`, `daemon_html_removed`, `daemon_html_removed_on_refusal` | Entries written, entries removed, and entries removed because a later response for the URL refused caching. |
 | `daemon_html_serve_unavailable` | HTML responses seen while the optimizer library or worker does not allow serving. |

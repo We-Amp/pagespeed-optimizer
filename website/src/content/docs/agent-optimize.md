@@ -88,7 +88,7 @@ The module's HTML cache path (below) derives the Markdown copy without a
 browser and does not need `--enable-browser-analysis`. That HTML cache is off
 by default too. Its first step is `report-only`: it only counts and logs what it
 would store, stores and serves nothing, and stays quiet without an optimizer
-library that publishes the HTML store policy (C API 1.12 or later).
+library that publishes the HTML store policy (C API minor version 12 or later).
 
 While the flag is off, an agent request **transparently receives the normal
 HTML** of the same URL — never an error, never a half-rendered page. Turning the
@@ -107,14 +107,14 @@ The module's HTML cache is experimental: its behaviour, counters and decision
 log may change between releases. It is off by default. The first step is
 `report-only`, which never stores or serves anything and never changes a
 response. It reports only with an optimizer library that publishes the HTML
-store policy (C API 1.12 or later); without one it does nothing at all. The
-serving modes need C API 1.15 or later. `DaemonHtmlCache off` turns it off again.
+store policy (C API minor version 12 or later); without one it does nothing at all. The
+serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns it off again.
 
 1. Install the optimizer and restart it before you reload the web server. A
    worker from an earlier release refuses the module's notifications.
 2. Start the worker with `--html-mode markdown-static` (or `markdown-rendered`)
    and `--agent-optimize`. The Docker images set the second flag with
-   `PAGESPEED_AGENT_OPTIMIZE=true` but have no variable for the HTML mode yet
+   `PAGESPEED_AGENT_OPTIMIZE=true` but have no variable for the HTML mode
    and do not pass arguments through; set the mode with the `html_mode` key in
    `pagespeed.json`, which the worker reads at start from the directory that
    holds its cache volume (`/data` by default in the images), or with
@@ -177,7 +177,7 @@ It needs everything the Markdown copies need:
 - `AgentOptimize on` in the module.
 - The optimizer worker in a Markdown mode (`--html-mode markdown-static` or
   `markdown-rendered`) with `--agent-optimize`, as in the steps above.
-- An optimizer library that publishes C API 1.15 or later. With an older
+- An optimizer library that publishes C API minor version 15 or later. With an older
   library the server only reports: nothing is stored or served from the HTML
   cache, Markdown copies included.
 - On nginx, nginx 1.13.10 or later. With an older nginx nothing is stored or
