@@ -22,7 +22,6 @@ import {
 } from '../data/product-facts.mjs';
 import { productWebPageJsonLd } from '../data/software-jsonld';
 import VersionMap from '../components/release/VersionMap.astro';
-import NextRelease from '../components/release/NextRelease.astro';
 import PageHero from '../components/PageHero.astro';
 
 const rel21 = await getRelease('2.1');
@@ -341,14 +340,12 @@ const jsonLd = await productWebPageJsonLd({
         <code class="rounded bg-bg-elevated px-1 py-0.5 text-small">ModifyCachingHeaders off</code>
         so the plugin&rsquo;s headers reach that cache.
       </p>
-      <NextRelease after="2.10.0">
-        <p class="text-small">
-          The nginx and Apache packages also have an HTML cache, available and opt-in (optimizer C
-          API 1.15 or later, nginx 1.13.10 or later). By default it serves only known AI agents and
-          AI crawlers, and only anonymous requests, so logged-in users always reach PHP. For page
-          caching for every visitor, pick nginx (Docker) or add a front cache.
-        </p>
-      </NextRelease>
+      <p class="text-small">
+        The nginx and Apache packages also have an HTML cache, available and opt-in (optimizer C API
+        1.15 or later, nginx 1.13.10 or later). By default it serves only known AI agents and AI
+        crawlers, and only anonymous requests, so logged-in users always reach PHP. For page caching
+        for every visitor, pick nginx (Docker) or add a front cache.
+      </p>
       <p class="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-small">
         <a
           href="/wordpress/#install"

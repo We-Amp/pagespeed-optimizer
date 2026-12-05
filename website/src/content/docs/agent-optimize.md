@@ -63,11 +63,9 @@ exists yet, so a CDN in front of nginx keys the two apart from the first
 request. With agent optimization off, `Vary` is as before. Stylesheets,
 scripts and images are not affected.
 
-:::next-release{after="2.10.0"}
 On Apache with `DaemonHtmlCache serve-variants`, the HTML responses of your
 pages name `Accept` in their `Vary` as well, so a CDN in front of the server
 keys the two apart.
-:::
 
 - `x-markdown-tokens` (nginx module) — an estimate of the number of tokens in
   the Markdown body, so an agent can budget its context before reading it. The estimate is
@@ -86,19 +84,16 @@ agent optimization on the worker (`--agent-optimize`, or
 analysis (`--enable-browser-analysis`), since the Markdown copy is produced from
 the rendered DOM.
 
-:::next-release{after="2.10.0"}
 The module's HTML cache path (below) derives the Markdown copy without a
 browser and does not need `--enable-browser-analysis`. That HTML cache is off
 by default too. Its first step is `report-only`: it only counts and logs what it
 would store, stores and serves nothing, and stays quiet without an optimizer
 library that publishes the HTML store policy (C API 1.12 or later).
-:::
 
 While the flag is off, an agent request **transparently receives the normal
 HTML** of the same URL — never an error, never a half-rendered page. Turning the
 feature off is always safe.
 
-:::next-release{after="2.10.0"}
 ## Serve the Markdown copy from the module (Apache and nginx)
 
 On Apache and nginx the mod_pagespeed module can keep a copy of each HTML page
@@ -166,9 +161,7 @@ is stored and served on each server, how purging works, the limits and the
 counters. The IIS module serves Markdown copies with `DaemonHtmlCache serve-variants`
 too; the guide's IIS section lists what differs there. Answering HTML requests
 from a stored page (below) is Apache and nginx only.
-:::
 
-:::next-release{after="2.10.0"}
 ## Serve stored pages from the module (Apache and nginx)
 
 On Apache and nginx the module can also answer an HTML request from the page
@@ -236,7 +229,6 @@ process that answered it, and in the other processes within
 purge, by the purge method or the admin page's `?purge=` with
 `EnableCachePurge on`, removes the stored page. A stored page still runs
 through the rewriter on every answer; what it saves is the origin's render.
-:::
 
 ## State a content-use policy (`content-signal`)
 
@@ -408,11 +400,9 @@ add `--agent-optimize-llms-txt` if you also want the synthesized `/llms.txt`.
 Evaluate it in staging first: the capability is experimental and its flags may
 change.
 
-:::next-release{after="2.10.0"}
 To have the module serve the Markdown copy, follow the steps in
 [Serve the Markdown copy from the module](#serve-the-markdown-copy-from-the-module-apache-and-nginx)
 and try `report-only` before `serve-variants`.
-:::
 
 See also: [Analyze pages with headless Chrome](/docs/browser-analysis/). For the
 design and rationale,
