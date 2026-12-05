@@ -1,1 +1,0 @@
-Documentation: the "Serve Markdown to AI agents" page says, in blocks marked for the next release, that the module's HTML cache is off by default and that `report-only` is the first step, quiet without an optimizer library that publishes the HTML store policy.
