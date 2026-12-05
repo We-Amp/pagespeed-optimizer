@@ -20546,7 +20546,9 @@ also leaves the page with no lifetime, so set the lifetime at the origin. The
 first request for a page gets HTML; the Markdown copy is derived after the page is stored. The Markdown answer
 carries only a fixed set of headers, so server-wide headers such as
 `Strict-Transport-Security` are not applied to it: set those at a stage in front
-of the server. It is never compressed.
+of the server. With the optimizer library of `pagespeed-optimizer` 2.11.0 or later
+it is sent as a brotli or gzip copy when the request prefers one; see
+[The Markdown response](https://modpagespeed.com/docs/html-cache/#the-markdown-response).
 
 The [HTML cache operator guide](https://modpagespeed.com/docs/html-cache/) lists what
 is stored and served on each server, how purging works, the limits and the
