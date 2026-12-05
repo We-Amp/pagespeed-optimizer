@@ -156,6 +156,7 @@ TEST(AgentSelfFetch, TheLabelIsNeitherLoopbackNorAnOwnAddress) {
 std::vector<std::span<const unsigned char>> HostAddresses(
     const std::vector<Addr>& addrs) {
   std::vector<std::span<const unsigned char>> out;
+  out.reserve(addrs.size());
   for (const Addr& a : addrs) out.emplace_back(a);
   return out;
 }
