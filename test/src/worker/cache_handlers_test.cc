@@ -375,7 +375,7 @@ TEST_F(CacheHandlersTest, ListAlternatesWithData) {
   EXPECT_FALSE(j["alternates"][0]["is_sentinel"].get<bool>());
   // Single entry: chain_length equals count (no stale duplicates).
   EXPECT_EQ(j["chain_length"], 1);
-  EXPECT_EQ(j["cache_key"], "ks4:https://example.comhttp://example.com/page");
+  EXPECT_EQ(j["cache_key"], "ks5:https://example.comhttp://example.com/page");
 }
 
 TEST_F(CacheHandlersTest, ListUrlsEndpoint) {
@@ -394,7 +394,7 @@ TEST_F(CacheHandlersTest, ListUrlsEndpoint) {
   EXPECT_EQ(j["urls"][0]["alternate_count"], 0);
   // The reported key is the string the cache composes, namespace included.
   EXPECT_EQ(j["urls"][0]["cache_key"],
-            "ks4:https://example.comhttp://example.com/b");
+            "ks5:https://example.comhttp://example.com/b");
 }
 
 // A key a front end stores a rewritten request under is listed as it is (a
@@ -2852,7 +2852,7 @@ TEST_F(SiteCacheHandlersTest, AlternatesTakeTheSite) {
   json j = ParseJsonBody(resp);
   EXPECT_EQ(j["count"], 1);
   EXPECT_EQ(j["site"], kSiteA);
-  EXPECT_EQ(j["cache_key"], "ks4:st1:" + kSiteA + "@https://example.com/s.css");
+  EXPECT_EQ(j["cache_key"], "ks5:st1:" + kSiteA + "@https://example.com/s.css");
   EXPECT_EQ(j["alternates"][0]["content_type"], "css");
 
   resp = SendRequest(
@@ -2913,7 +2913,7 @@ TEST_F(SiteCacheHandlersTest, ListingAndContentTakeTheSite) {
   // The reported key is the one the cache composes: the namespace first,
   // then the site.
   EXPECT_EQ(j["urls"][0]["cache_key"],
-            "ks4:st1:" + kSiteA + "@https://example.com/s.css");
+            "ks5:st1:" + kSiteA + "@https://example.com/s.css");
 
   const int id = MaskToAlternateId(CapabilityMask().Encode() & 0xFF);
   resp = SendRequest(

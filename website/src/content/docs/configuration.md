@@ -152,7 +152,8 @@ To see which filters your own pages would benefit from, run them through a
   `pagespeed.config`, and whether the directive may also appear under a match
   rule. "Also per request"
   marks the options that can also be set on a single request with a
-  `PageSpeed…` query parameter or header.
+  `PageSpeed…` query parameter or header, when the server allows it: see
+  [Request options](#request-options).
 - **Platform** appears when a directive exists on one server only. An option
   whose block says the source carries no help text is accepted by nginx and
   IIS but is not registered as an Apache directive.
@@ -201,10 +202,123 @@ ModPagespeed standby
 <div data-platform="iis" data-platform-label="IIS">
 
 ```text
-pagespeed standby
+pagespeed EnableRewriting standby
+```
+
+IIS reads only `on`, `off` and `unplugged` as one-word switches; set standby
+with `EnableRewriting`.
+
+</div>
+
+On Envoy, set standby in a virtual host's options:
+
+```yaml
+custom_options:
+  EnableRewriting: "standby"
+```
+
+### Off and the request's PageSpeed=on {#off-and-request-on}
+
+Where the configuration turns the module off, a request cannot turn it back
+on. A `PageSpeed=on` query parameter, request header or cookie is ignored
+there on every server: Apache `ModPagespeed off`, nginx `pagespeed off;` and
+`pagespeed EnableRewriting off;`, IIS `pagespeed off`, and an Envoy virtual
+host with `enabled: false`. On Apache and IIS, a `PageSpeed: on` response
+header from the application does not turn it on either. A request can still
+switch the module off where it is on.
+
+If you want a request to be able to turn optimization on, configure
+`standby` instead of `off`: standby rewrites nothing by itself, serves
+optimized resources, and accepts a request's `PageSpeed=on`.
+
+On nginx, a request's `PageSpeed=unplugged` acts as a request's
+`PageSpeed=off`. This differs from a configured `pagespeed off;`, which on
+nginx is `unplugged` and does not serve `.pagespeed.` resources.
+
+## Request options {#request-options}
+
+A visitor's PageSpeed query parameters, request headers and cookies (cookies
+only with [`AllowOptionsToBeSetByCookies`](#allowoptionstobesetbycookies)) can
+change how one response is optimized. By default a request may:
+
+- switch PageSpeed off or on (`PageSpeed=off`, `PageSpeed=on`,
+  `PageSpeed=noscript`), within the limits of the
+  [module state](#off-and-request-on);
+- disable any filter (`PageSpeedFilters=-combine_css`);
+- enable filters of the `CoreFilters` set (`PageSpeedFilters=+inline_css`).
+
+A request that asks to enable any other filter, such as
+`PageSpeedFilters=+debug`, or to set any other option, such as
+`PageSpeedJsInlineMaxBytes=102400`, is served as if that part were absent.
+The parameter is still removed before the request reaches the origin, the
+rest of the request still applies, and the page is served normally. In a
+filter list without `+` or `-`, only the core filters of the list run.
+While no `RequestOptionOverride` token is configured, options the origin
+sends in its own response headers are not limited.
+
+There are two ways to allow more:
+
+- **A `RequestOptionOverride` token (recommended on production sites).** Set
+  [`RequestOptionOverride`](#requestoptionoverride) and add the query
+  parameter `PageSpeedRequestOptionOverride=<token>` to the requests that need
+  more. A request that carries the token may enable every filter and set every
+  option, and the origin's response-header options apply to it. Once a token
+  is configured, a request without it may still switch PageSpeed off or on,
+  but all its other PageSpeed options are ignored, core filters and filter
+  disabling included, and so are the origin's response-header options for
+  that request. `AllowAllRequestOptions` has no effect while a token is
+  configured.
+- **`AllowAllRequestOptions on`.** Without a token configured, every request
+  may enable any filter and set any per-request option, as earlier releases
+  allowed. It can be set at server, virtual host and directory or location
+  scope, never from a request.
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+pagespeed AllowAllRequestOptions on;
 ```
 
 </div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedAllowAllRequestOptions on
+```
+
+</div>
+
+<!-- platform: iis -->
+
+<div data-platform="iis" data-platform-label="IIS">
+
+```text
+pagespeed AllowAllRequestOptions on
+```
+
+In `pagespeed.config`, at the top or in a `hostname:` or `path:` block.
+
+</div>
+
+On Envoy, set it in the options of each virtual host entry that should allow
+it. A request gets the options of the first entry whose host pattern matches,
+in ascending `priority` order, so an entry with pattern `"*"` does not reach a
+host that a lower-numbered entry also matches:
+
+```yaml
+custom_options:
+  AllowAllRequestOptions: "on"
+```
+
+A filter or option a request enables can change what every visitor of a page
+receives when a cache sits in front of the server. Turn
+`AllowAllRequestOptions` on only on a test server, or where no shared cache
+stores the pages, and use a token to debug a production site.
 
 ## Scoping directives {#location-specific-configuration}
 
@@ -2091,6 +2205,10 @@ Quality for rewritten webp images for small screens. [-1,100], 100 refers to bes
 - **Context:** nginx: http · IIS: pagespeed.config, outside match rules
 
 _The module source carries no help text for this option._
+
+The longest a WebP conversion of one image may take, in milliseconds. An image
+whose conversion takes longer is served in its own format. A negative value
+turns the timeout off. See also [Changed defaults](/docs/upgrade/#changed-defaults).
 
 ### CSS {#area-css}
 

@@ -3284,7 +3284,7 @@ TEST_F(PageSpeedCacheApiTest, HtmlProcessRefusesStyleEndTag) {
 // The cache holds a sheet under the key the front end stored it under: the
 // percent-decoded request path (ASP.NET Core's Request.Path, nginx's r->uri).
 // href="/css/größe.css" is that entry; one whose URL is not known for
-// certain ("/a&sol;b.css") counts as missing.
+// certain ("/a&NotEqualTilde;b.css") counts as missing.
 TEST_F(PageSpeedCacheApiTest, HtmlProcessReadsSheetsUnderTheFrontEndKey) {
   OpenCache();
   const char* css_content = ".hero { color: red; }";
@@ -3330,15 +3330,15 @@ TEST_F(PageSpeedCacheApiTest, HtmlProcessReadsSheetsUnderTheFrontEndKey) {
 
   // An href whose URL is not known is missing, and not revalidatable: it
   // never heals.
-  ps_html_result_t* unknown =
-      process(grosse + "<link rel=\"stylesheet\" href=\"/a&sol;b.css\">");
+  ps_html_result_t* unknown = process(
+      grosse + "<link rel=\"stylesheet\" href=\"/a&NotEqualTilde;b.css\">");
   ASSERT_NE(unknown, nullptr);
   EXPECT_EQ(ps_html_result_needs_revalidation(unknown), 0);
   size_t hints_len = 0;
   const char* hints = ps_html_result_early_hints(unknown, &hints_len);
   const std::string hint_text =
       hints == nullptr ? "" : std::string(hints, hints_len);
-  EXPECT_EQ(hint_text.find("&sol;"), std::string::npos) << hint_text;
+  EXPECT_EQ(hint_text.find("&NotEqualTilde;"), std::string::npos) << hint_text;
   ps_html_result_free(unknown);
 
   // An href whose front-end key is ambiguous is not read, even with another

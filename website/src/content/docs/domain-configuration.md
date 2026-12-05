@@ -191,6 +191,10 @@ pagespeed MapProxyDomain www.example.com/external https://other-site.example.com
 
 Requests to `www.example.com/external/` are fetched from `https://other-site.example.com/`, optimized, and served through the local server. Use this directive with caution — it exposes the mod_pagespeed server as a proxy for external content.
 
+The requests the module sends to the mapped origin do not carry the visitor's cookies, credentials or client-address headers: `X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `X-Client-IP`, `True-Client-IP`, `CF-Connecting-IP`, `Fastly-Client-IP`, `X-Cluster-Client-IP`, `X-ARR-ClientIP`, `X-Azure-ClientIP`, `X-Azure-SocketIP` and `X-Envoy-External-Address` are removed. `X-Forwarded-Proto`, `X-Forwarded-Host` and `Via` are passed on. A response that sets a cookie is fetched from the origin for every request.
+
+If a front proxy on the same host passes the client address to this server, use one of the header names above (for example `X-Forwarded-For` or `X-Real-IP`) for `RemoteIPHeader` (Apache) or `real_ip_header` (nginx), so that the module removes it from the requests it proxies. A client-address header you add to the module's own fetches with `CustomFetchHeader` is honoured by mod_remoteip (Apache) and realip (nginx) for those fetches, so access rules judge them by that address.
+
 ## LoadFromFile
 
 Loads resources directly from the local filesystem instead of fetching them over HTTP. This eliminates fetch latency and HTTP overhead for resources that are stored on the same machine.

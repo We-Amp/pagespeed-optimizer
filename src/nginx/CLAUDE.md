@@ -114,8 +114,8 @@ or the Early Hints set, whatever the sharing mark; stored static assets are
 served as before. Analytics and other names keep the plain cookie rule.
 Independent of the Authorization gate below; a request carrying both passes
 both. Entries stored before this rule are unreachable: the key namespace
-moved to `ks3:`, and to `ks4:` with the Vary store rule
-(`PageSpeedCache::kKeyNamespace`).
+moved to `ks3:`, to `ks4:` with the Vary store rule, and to `ks5:` with the
+PNG row-padding change (`PageSpeedCache::kKeyNamespace`).
 
 **Authorization (RFC 9111 §3.5)**: Authorization-bearing requests are served
 from cache only when the stored entry's origin Cache-Control carries a §3.5

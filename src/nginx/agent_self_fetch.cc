@@ -71,4 +71,30 @@ bool IsAgentSelfFetch(std::string_view user_agent,
          AgentFetchPeerIsThisServer(peer, local);
 }
 
+bool AddressIsOneOf(
+    std::span<const unsigned char> addr,
+    std::span<const std::span<const unsigned char>> host_addresses) {
+  std::span<const unsigned char> a = Canonical(addr);
+  if (a.empty()) {
+    return false;
+  }
+  for (std::span<const unsigned char> own : host_addresses) {
+    std::span<const unsigned char> o = Canonical(own);
+    if (!o.empty() && o.size() == a.size() &&
+        std::equal(a.begin(), a.end(), o.begin())) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool AgentFetchSettledOnThisHost(
+    std::span<const unsigned char> tcp_peer,
+    std::span<const unsigned char> local,
+    std::span<const unsigned char> settled,
+    std::span<const std::span<const unsigned char>> host_addresses) {
+  return AgentFetchPeerIsThisServer(tcp_peer, local) &&
+         AddressIsOneOf(settled, host_addresses);
+}
+
 }  // namespace pagespeed

@@ -14,5 +14,5 @@
 # floor — for changes arriving via PR, the floor only moves forward.
 # Convention: on a routine pin bump, move the floor to the new pin in the
 # same commit. See lib/html/CLAUDE.md.
-bc28993b9f12872b7423574b2bc975f8ddf79abb  fix(html): treat the base URL as not known after a table, select or frameset (#1037)
-floor bc28993b9f12872b7423574b2bc975f8ddf79abb
+a5b45ef07e2dc920d8fd88599aeaf49559f0a4cc  Release 2.11.0 landing (#1071)
+floor a5b45ef07e2dc920d8fd88599aeaf49559f0a4cc

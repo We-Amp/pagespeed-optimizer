@@ -16,6 +16,8 @@ extern "C" {
 #include <ngx_http.h>
 }
 
+#include <ifaddrs.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>  // dup()
 
@@ -7839,18 +7841,16 @@ static void ngx_http_pagespeed_exit_process(ngx_cycle_t* cycle) {
 // (`allow 127.0.0.1`) would admit them whoever asked for the page being
 // rendered, and the restricted content could reach a remote client through
 // the agent markdown variant or /llms.txt.  POST_READ runs before every access
-// rule, and this handler runs before realip's (handlers of one phase run in
-// reverse order of registration, and this module's postconfiguration runs
-// after the built-in modules'), so a recognized agent fetch is presented as
-// the reserved address 224.0.0.0 to allow/deny, $remote_addr, the access log
-// and realip for the whole request, internal redirects included; the request
-// pool's cleanup puts the real address back for the connection's next
-// request.  Recognition takes both the worker's User-Agent marker and a peer
-// that is this server (loopback, or the address the connection arrived on),
-// so a remote client that connects directly keeps its own address whatever
-// User-Agent it sends.  Behind a proxy on the same host every request
-// arrives from this host, so the peer test cannot tell the worker's fetch
-// from a proxied client; recognition there rests on the User-Agent alone.
+// rule, and this handler runs last in POST_READ, after realip's, so a
+// recognized agent fetch is presented as the reserved address 224.0.0.0 to
+// allow/deny, $remote_addr and the access log for the whole request, internal
+// redirects included; the request pool's cleanup puts the address back for
+// the connection's next request.  Recognition takes both the worker's
+// User-Agent marker and a client address, as realip settled it, that is this
+// server: loopback, the address the connection arrived on, or (when the
+// connection's own peer is this server) another address of this host.  A
+// remote client that connects directly, and a visitor that a proxy on this
+// host forwards, keep their own address whatever User-Agent they send.
 // See src/nginx/agent_self_fetch.h.
 struct ngx_http_pagespeed_agent_relabel_t {
   struct sockaddr_in addr;
@@ -7890,6 +7890,46 @@ static void ngx_http_pagespeed_agent_relabel_restore(void* data) {
   rl->connection->addr_text = rl->saved_addr_text;
 }
 
+// The connection's own peer, which realip does not change, is this server,
+// and the client address realip settled on is another address of this host.
+static bool ngx_http_pagespeed_agent_fetch_settled_on_this_host(
+    ngx_connection_t* c, const struct sockaddr* local) {
+  if (c->fd == static_cast<ngx_socket_t>(-1)) {
+    return false;
+  }
+  struct sockaddr_storage tcp_peer;
+  socklen_t len = sizeof(tcp_peer);
+  if (getpeername(c->fd, reinterpret_cast<struct sockaddr*>(&tcp_peer), &len) !=
+      0) {
+    return false;
+  }
+  const std::span<const unsigned char> local_bytes =
+      ngx_http_pagespeed_addr_bytes(local);
+  const std::span<const unsigned char> peer_bytes =
+      ngx_http_pagespeed_addr_bytes(
+          reinterpret_cast<const struct sockaddr*>(&tcp_peer));
+  if (!pagespeed::AgentFetchPeerIsThisServer(peer_bytes, local_bytes)) {
+    return false;
+  }
+  struct ifaddrs* interfaces = nullptr;
+  if (getifaddrs(&interfaces) != 0) {
+    return false;
+  }
+  std::vector<std::span<const unsigned char>> host_addresses;
+  for (const struct ifaddrs* i = interfaces; i != nullptr; i = i->ifa_next) {
+    std::span<const unsigned char> own =
+        ngx_http_pagespeed_addr_bytes(i->ifa_addr);
+    if (!own.empty()) {
+      host_addresses.push_back(own);
+    }
+  }
+  const bool found = pagespeed::AgentFetchSettledOnThisHost(
+      peer_bytes, local_bytes, ngx_http_pagespeed_addr_bytes(c->sockaddr),
+      host_addresses);
+  freeifaddrs(interfaces);
+  return found;
+}
+
 static ngx_int_t ngx_http_pagespeed_agent_fetch_post_read_handler(
     ngx_http_request_t* r) {
   if (r != r->main || r->headers_in.user_agent == nullptr) {
@@ -7907,7 +7947,8 @@ static ngx_int_t ngx_http_pagespeed_agent_fetch_post_read_handler(
                                                              : nullptr;
   if (!pagespeed::AgentFetchPeerIsThisServer(
           ngx_http_pagespeed_addr_bytes(c->sockaddr),
-          ngx_http_pagespeed_addr_bytes(local))) {
+          ngx_http_pagespeed_addr_bytes(local)) &&
+      !ngx_http_pagespeed_agent_fetch_settled_on_this_host(c, local)) {
     return NGX_DECLINED;
   }
   ngx_pool_cleanup_t* cln =
@@ -7970,12 +8011,16 @@ static ngx_int_t ngx_http_pagespeed_init(ngx_conf_t* cf) {
 
   // The worker's agent fetches arriving from this server present as a
   // non-local client to every access rule; see
-  // ngx_http_pagespeed_agent_fetch_post_read_handler.
-  h = static_cast<ngx_http_handler_pt*>(
-      ngx_array_push(&cmcf->phases[NGX_HTTP_POST_READ_PHASE].handlers));
-  if (h == nullptr) {
+  // ngx_http_pagespeed_agent_fetch_post_read_handler.  nginx runs a phase's
+  // handlers from the last registered to the first, so the handler goes
+  // first in the list: it runs behind every other POST_READ handler,
+  // realip's included.
+  ngx_array_t* post_read = &cmcf->phases[NGX_HTTP_POST_READ_PHASE].handlers;
+  if (ngx_array_push(post_read) == nullptr) {
     return NGX_ERROR;
   }
+  h = static_cast<ngx_http_handler_pt*>(post_read->elts);
+  ngx_memmove(h + 1, h, (post_read->nelts - 1) * sizeof(*h));
   *h = ngx_http_pagespeed_agent_fetch_post_read_handler;
 
   // Install header filter (for X-PageSpeed: MISS on proxied responses)

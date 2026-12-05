@@ -1,0 +1,1 @@
+Security: Discovered by Anthropic's OSS Scanner, as vulnerabilities ANT-2026-1XD4C6Z1, ANT-2026-4TRX91MO, ANT-2026-FBIMSEPS, ANT-2026-FJU4VV9W, ANT-2026-IU1TBCM8, ANT-2026-OGSG48WY, ANT-2026-OJ9CMNVH, and ANT-2026-W7M7VA8A. We thank the scanner team for the reports.
