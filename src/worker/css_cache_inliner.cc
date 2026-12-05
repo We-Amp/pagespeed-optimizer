@@ -122,8 +122,8 @@ class StylesheetLinkRemover : public net_instaweb::EmptyHtmlFilter {
     }
     // The href as the scanner records it (StylesheetLink::href). One whose
     // URL is not known (StylesheetLink::href_unknown) is never inlined, and
-    // may record the same text as an inlined sheet's ("/a&amp;sol;b.css" and
-    // "/a&sol;b.css"): it stays.
+    // may record the same text as an inlined sheet's
+    // ("/a&amp;NotEqualTilde;b.css" and "/a&NotEqualTilde;b.css"): it stays.
     bool unknown = false;
     const std::string href = StylesheetHrefOf(*element, &unknown);
     if (!unknown && !href.empty() && hrefs_.contains(std::string_view(href))) {

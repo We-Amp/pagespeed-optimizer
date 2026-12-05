@@ -539,8 +539,8 @@ std::optional<std::string> ResolveUnderEveryBase(
 // percent-encoded, as the URL parser encodes a UTF-8 page's URLs
 // ("/блог/" is "/%D0%B1%D0%BB%D0%BE%D0%B3/", "/m&uuml;.js" is
 // "/m%C3%BC.js"). `exact`, when given, is set false when the value holds a
-// terminated named reference neither table knows ("&sol;"), which browsers
-// may decode: the result may then not be the URL they fetch.
+// terminated named reference neither table knows ("&NotEqualTilde;"),
+// which browsers may decode: the result may then not be the URL they fetch.
 std::string PercentEncodedUrlAttribute(std::string_view escaped,
                                        bool* exact = nullptr);
 

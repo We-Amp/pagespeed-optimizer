@@ -878,7 +878,7 @@ TEST(InlineCachedStylesheets, SheetIsLookedUpUnderTheFrontEndKey) {
       "<html><head>"
       "<link rel=\"stylesheet\" href=\"/css/gr\xC3\xB6\xC3\x9F"
       "e.css\">"
-      "<link rel=\"stylesheet\" href=\"/a&sol;b.css\">"
+      "<link rel=\"stylesheet\" href=\"/a&NotEqualTilde;b.css\">"
       "</head><body></body></html>";
   std::vector<std::string> looked_up;
   css::CssLookupFn lookup =
@@ -897,7 +897,7 @@ TEST(InlineCachedStylesheets, SheetIsLookedUpUnderTheFrontEndKey) {
             looked_up);
   EXPECT_NE(std::string::npos, result.find("p { margin: 0; }"));
   EXPECT_EQ(std::string::npos, result.find("e.css\"")) << result;
-  EXPECT_NE(std::string::npos, result.find("/a&sol;b.css")) << result;
+  EXPECT_NE(std::string::npos, result.find("/a&NotEqualTilde;b.css")) << result;
 }
 
 // An href whose front-end key is ambiguous ("/a%2Fb.css" decodes to the key
@@ -946,26 +946,29 @@ TEST(InlineCachedStylesheets, SheetIsLookedUpUnderTheReadKeyOnly) {
   }
 }
 
-// Two hrefs that record the same text, one known ("/a&amp;sol;b.css" is
-// /a&sol;b.css) and one not ("/a&sol;b.css", which browsers may decode):
-// inlining the first removes only its own <link>.
+// Two hrefs that record the same text, one known
+// ("/a&amp;NotEqualTilde;b.css" is /a&NotEqualTilde;b.css) and one not
+// ("/a&NotEqualTilde;b.css", which browsers may decode): inlining the first
+// removes only its own <link>.
 TEST(InlineCachedStylesheets, UnknownHrefLinkIsNotRemovedWithAKnownTwin) {
   std::string html =
       "<html><head>"
-      "<link rel=\"stylesheet\" href=\"/a&amp;sol;b.css\">"
-      "<link rel=\"stylesheet\" href=\"/a&sol;b.css\">"
+      "<link rel=\"stylesheet\" href=\"/a&amp;NotEqualTilde;b.css\">"
+      "<link rel=\"stylesheet\" href=\"/a&NotEqualTilde;b.css\">"
       "</head><body></body></html>";
   css::CssLookupFn lookup =
       [&](std::string_view url) -> std::optional<std::string> {
-    if (url == "/a&sol;b.css") return "p { margin: 0; }";
+    if (url == "/a&NotEqualTilde;b.css") return "p { margin: 0; }";
     return std::nullopt;
   };
   std::string result =
       InlineCachedStylesheets(html, "https://example.com/page.html", lookup);
   EXPECT_NE(std::string::npos, result.find("p { margin: 0; }"));
-  EXPECT_EQ(std::string::npos, result.find("href=\"/a&amp;sol;b.css\""))
+  EXPECT_EQ(std::string::npos,
+            result.find("href=\"/a&amp;NotEqualTilde;b.css\""))
       << result;
-  EXPECT_NE(std::string::npos, result.find("href=\"/a&sol;b.css\"")) << result;
+  EXPECT_NE(std::string::npos, result.find("href=\"/a&NotEqualTilde;b.css\""))
+      << result;
 }
 
 // A stylesheet href that names the page itself (spaces only, query- or

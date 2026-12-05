@@ -4443,8 +4443,8 @@ TEST(HtmlScannerTest, MultiByteReferenceTableMatchesTheParser) {
 
 // A stylesheet href the parser cannot decode is recorded as the browser
 // reads it: href="/css/größe.css" is /css/gr%C3%B6%C3%9Fe.css. One whose
-// URL is not known for certain (an HTML5-only reference such as "&sol;") is
-// flagged; an empty href stays empty.
+// URL is not known for certain (an HTML5-only reference such as
+// "&NotEqualTilde;") is flagged; an empty href stays empty.
 TEST(HtmlScannerTest, UndecodableStylesheetHrefIsTheBrowsersForm) {
   HtmlScanner scanner;
   HtmlScanResult scan =
@@ -4452,7 +4452,7 @@ TEST(HtmlScannerTest, UndecodableStylesheetHrefIsTheBrowsersForm) {
                    "<html><head>"
                    "<link rel=\"stylesheet\" href=\"/css/gr\xC3\xB6\xC3\x9F"
                    "e.css\">"
-                   "<link rel=\"stylesheet\" href=\"/a&sol;b.css\">"
+                   "<link rel=\"stylesheet\" href=\"/a&NotEqualTilde;b.css\">"
                    "<link rel=\"stylesheet\" href=\"\">"
                    "<link rel=\"stylesheet\" href=\"/plain.css\">"
                    "</head></html>");
@@ -4460,7 +4460,7 @@ TEST(HtmlScannerTest, UndecodableStylesheetHrefIsTheBrowsersForm) {
   ASSERT_EQ(4u, scan.stylesheets.size());
   EXPECT_EQ("/css/gr%C3%B6%C3%9Fe.css", scan.stylesheets[0].href);
   EXPECT_FALSE(scan.stylesheets[0].href_unknown);
-  EXPECT_EQ("/a&sol;b.css", scan.stylesheets[1].href);
+  EXPECT_EQ("/a&NotEqualTilde;b.css", scan.stylesheets[1].href);
   EXPECT_TRUE(scan.stylesheets[1].href_unknown);
   EXPECT_EQ("", scan.stylesheets[2].href);
   EXPECT_FALSE(scan.stylesheets[2].href_unknown);

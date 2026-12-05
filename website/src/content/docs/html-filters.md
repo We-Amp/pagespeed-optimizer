@@ -385,7 +385,7 @@ pagespeed EnableFilters insert_amp_link;
 
 [Full guide →](/docs/filters/debug/)
 
-Annotates the page with HTML comments that say which filters ran and why a resource was or was not rewritten (for example why an image was not inlined or a stylesheet not combined). Enable it per request with `?PageSpeedFilters=+debug` while troubleshooting instead of in the configuration: it exposes internals, enlarges every page, and is not meant for production traffic.
+Annotates the page with HTML comments that say which filters ran and why a resource was or was not rewritten (for example why an image was not inlined or a stylesheet not combined). Enable it per request with `?PageSpeedFilters=+debug` while troubleshooting instead of in the configuration: it exposes internals, enlarges every page, and is not meant for production traffic. `debug` is not a core filter, so a request may enable it only when it carries the [`RequestOptionOverride`](/docs/configuration/#requestoptionoverride) token or the server sets [`AllowAllRequestOptions on`](/docs/configuration/#request-options); otherwise the parameter is ignored.
 
 ```text
 https://www.example.com/?PageSpeedFilters=+debug

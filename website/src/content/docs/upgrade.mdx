@@ -247,6 +247,13 @@ is unaffected; check the ones you leave unset.
 - `FileCacheSizeKb`: was 100 MB, now 1 GB.
 - `GoogleFontCssInlineMaxBytes`: was 3 KiB, now 48 KiB.
 
+One default changed in the release after 2.10.0:
+
+- `WebpTimeoutMs`: was no timeout (`-1`), now 5000 ms, as `AvifTimeoutMs`
+  already was. An image whose WebP conversion takes longer is served in its
+  own format. Raise the value if your images need more time; a negative value
+  turns the timeout off.
+
 ## Settings to check after upgrading
 
 - **ExperimentSpec.** An ExperimentSpec in the main configuration that sets
@@ -268,6 +275,41 @@ is unaffected; check the ones you leave unset.
   (`max-age`, `s-maxage` or `Expires`) for stylesheets, scripts and images.
   Entries stored by earlier versions on these paths are fetched again once
   after the upgrade.
+- **Debug links and per-request filters.** A request's query parameters,
+  headers and cookies may enable core filters only. If you use
+  `?PageSpeedFilters=+debug`, or enable other filters or options per request,
+  configure a `RequestOptionOverride` token and add it to those requests, or
+  set `AllowAllRequestOptions on` on a test server. See
+  [Request options](/docs/configuration/#request-options).
+- **`off` and `PageSpeed=on`.** Where the configuration turns the module off,
+  a request's `PageSpeed=on` no longer turns it on, on any server. If you
+  relied on that, configure standby instead (`ModPagespeed standby`,
+  `pagespeed standby;`, IIS `pagespeed EnableRewriting standby`, Envoy
+  `custom_options: { EnableRewriting: "standby" }`). On Apache and IIS this
+  also applies to an application's own `PageSpeed: on` response header.
+- **nginx internal redirects.** The module answers its own URLs only for the
+  request as the client sent it, not after an `error_page`, `try_files`,
+  `index` or named-location redirect. Check configurations where a `return`
+  or a `pagespeed off;` location covers `.pagespeed.` URLs; see
+  [Module URLs, internal redirects and off](/docs/installation-module/#nginx-internal-redirects).
+- **Apache `ErrorDocument`.** A request Apache answers with a local error page
+  gets that page. Rules that return 403 or 404 for files missing on disk need
+  to exempt `.pagespeed.` URLs; see
+  [Apache: error pages and internal redirects](/docs/installation-module/#apache-error-pages-and-internal-redirects).
+- **`MapProxyDomain` and client addresses.** The module no longer passes the
+  visitor's client-address headers (`X-Forwarded-For`, `X-Real-IP` and
+  others) to the mapped origin. See [MapProxyDomain](/docs/domain-configuration/#mapproxydomain).
+- **nginx realip.** Set `set_real_ip_from` and `real_ip_header` at `http` or
+  `server` level; the module takes the client address from the server-level
+  realip configuration.
+- **Cookies and in-place optimization.** A response that sets a cookie is not
+  optimized in place. On nginx and Apache, a stylesheet, script or image that
+  states no cache lifetime and is requested with a cookie is not optimized in
+  place either: give it a `max-age` or `Expires`.
+- **The optimizer worker's cache.** When the release notes ask you to clear
+  the worker's cache once after upgrading, use the
+  [full cache purge](/docs/http-api/#post-v1cachepurge) after both the
+  module and the optimizer worker run the new release.
 - **`RequestOptionOverride`.** If you set it, rotate the token after
   upgrading.
 - **IIS `RequestOptionOverride`.** Do not send the token in a response header:

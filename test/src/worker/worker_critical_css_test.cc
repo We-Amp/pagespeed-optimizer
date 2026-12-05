@@ -2265,8 +2265,9 @@ TEST_F(WorkerTest, CombinedCssSkipsHrefsNamingThePage) {
 // /css/gr%C3%B6%C3%9Fe.css and keyed /css/gr\xC3\xB6\xC3\x9Fe.css;
 // href="/a%20b.css" is keyed "/a b.css"; "x.css?v=1&lang=en" (a reference
 // without ';' before '=' stays as written) is keyed as written. One whose URL
-// is not known for certain ("/a&sol;b.css", "x.css?a&b;c") counts as missing,
-// and not as revalidatable. An empty href is no sheet and is not missing.
+// is not known for certain ("/a&NotEqualTilde;b.css", "x.css?a&b;c") counts as
+// missing, and not as revalidatable. An empty href is no sheet and is not
+// missing.
 TEST_F(WorkerTest, CombinedCssReadsSheetsUnderTheFrontEndKey) {
   WorkerConfig config = BrowserProfileConfig();
   config.ram_cache_size = 0;  // single-process test; see the sibling tests.
@@ -2314,7 +2315,7 @@ TEST_F(WorkerTest, CombinedCssReadsSheetsUnderTheFrontEndKey) {
   EXPECT_FALSE(lang.external_css_missing);
   EXPECT_EQ(".l{color:green}", lang.css);
 
-  for (const char* unknown_href : {"/a&sol;b.css", "x.css?a&b;c"}) {
+  for (const char* unknown_href : {"/a&NotEqualTilde;b.css", "x.css?a&b;c"}) {
     BrowserAnalysisManager::CombinedCss unknown = gather(absl::StrCat(
         grosse, "<link rel=\"stylesheet\" href=\"", unknown_href, "\">"));
     EXPECT_TRUE(unknown.external_css_missing) << unknown_href;

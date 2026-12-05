@@ -631,9 +631,12 @@ as in-place requests are answered from the worker's cache, and
 On the Apache, nginx and IIS modules, append `?PageSpeed=off` to any URL to
 get the response as the origin serves it. `?ModPagespeed=off` is the older
 spelling; both names are read on every platform. The values `on`, `off`,
-`unplugged` and `noscript` are honoured without a token; any other query
-option needs the `RequestOptionOverride` token set on the server. Compare the
-two responses to see what the module changed on that page.
+`unplugged` and `noscript` are honoured without a token, except that `on`
+does not turn the module on where the configuration has it off. A request may
+also disable filters and enable core filters; anything else needs a
+`RequestOptionOverride` token or `AllowAllRequestOptions on` (see
+[Request options](https://modpagespeed.com/docs/configuration/#request-options)). Compare the two
+responses to see what the module changed on that page.
 
 The Docker reverse proxy does not read these parameters. Compare an optimized
 and an original response with the `Accept` header instead, as above.
@@ -707,7 +710,7 @@ A page never waits for an image, stylesheet or script to be optimized. The first
 
 **How do I see a page without optimization for one request?**
 
-On the Apache, nginx and IIS modules, append `?PageSpeed=off` to the URL; `?ModPagespeed=off` is the older spelling and is accepted on every platform too. The values `on`, `off`, `unplugged` and `noscript` need no token. The Docker reverse proxy does not read these parameters.
+On the Apache, nginx and IIS modules, append `?PageSpeed=off` to the URL; `?ModPagespeed=off` is the older spelling and is accepted on every platform too. The values `on`, `off`, `unplugged` and `noscript` need no token, but `on` does not override a configured `off`. The Docker reverse proxy does not read these parameters.
 
 ---
 
@@ -760,6 +763,23 @@ Running Apache under cPanel/WHM? Use the signed EasyApache 4 RPM instead —
 see the [cPanel / EasyApache 4 guide](https://modpagespeed.com/docs/cpanel/). See
 [Install from packages.modpagespeed.com](https://modpagespeed.com/download/apt-yum/) for the full
 distribution matrix (including the yum packages) and the nginx module.
+
+### Apache: error pages and internal redirects
+
+A request that Apache answers with a local error page (`ErrorDocument`) gets
+that error page, not an optimized resource, in-place optimized content or
+proxied content. A request that a rewrite or an internal redirect sends to
+another file or server is served as Apache serves it, without in-place
+optimization. With `ModPagespeed off`, a request's `PageSpeed=on` does not
+turn the module on; use `ModPagespeed standby` where requests should be able
+to.
+
+If your configuration refuses, or answers as not found, requests for files
+that are not on disk before the module handles them, and sets a local
+`ErrorDocument` for that status, URLs of optimized resources (names containing
+`.pagespeed.`) under those locations get the error page. Exempt them from the
+rule, for example with `RewriteCond %{REQUEST_URI} !\.pagespeed\.` before a
+`RewriteCond %{REQUEST_FILENAME} !-f` rule that returns 403 or 404.
 
 ## Native nginx module
 
@@ -1021,6 +1041,36 @@ security fix first, take the fix: remove the module, upgrade nginx, and
 reinstall the module when its package is available. On Enterprise Linux the
 dnf plugin holds nginx back the same way (see above). In Docker, move the image
 tag only once the package for that version exists.
+
+### Module URLs, internal redirects and off
+
+The module answers its own URLs (optimized resources with `.pagespeed.` in the
+name, `MapProxyDomain` paths and cache purge requests) only for the request as
+the client sent it. After nginx sends a request elsewhere with an internal
+redirect (`error_page`, `try_files`, `index` or a named location), those URLs
+get the response of the location nginx sent them to. Pages reached that way
+are still optimized. Two configurations need care:
+
+- **A rule that answers first.** If a `return` applies to URLs of optimized
+  resources and an `error_page ... = @name` passes them on, they get the
+  server's own response instead of the optimized resource. Exempt them from
+  the rule, for example with a `location ~ "\.pagespeed\."` that does not
+  return.
+- **An off location that falls back to the module.** If the location that
+  URLs of optimized resources fall under has `pagespeed off;` and passes
+  requests on (with `try_files`, or with `error_page` and a bare `=`) to a
+  location where the module is on, pages lose their optimized stylesheets,
+  scripts and images. Use `pagespeed standby;` in the first location instead:
+  it serves optimized resources and rewrites nothing.
+
+In a location with `pagespeed off;` or `pagespeed EnableRewriting off;`, a
+request's `PageSpeed=on` (query parameter, header or cookie) does not turn the
+module on, and a request's `PageSpeed=unplugged` acts as `off`. See
+[Off and the request's PageSpeed=on](https://modpagespeed.com/docs/configuration/#off-and-request-on).
+
+**realip.** With nginx's realip module, set `set_real_ip_from` and
+`real_ip_header` at `http` or `server` level: the module takes the client
+address from the server-level realip configuration.
 
 ## nginx compatibility
 
@@ -3160,6 +3210,13 @@ is unaffected; check the ones you leave unset.
 - `FileCacheSizeKb`: was 100 MB, now 1 GB.
 - `GoogleFontCssInlineMaxBytes`: was 3 KiB, now 48 KiB.
 
+One default changed in the release after 2.10.0:
+
+- `WebpTimeoutMs`: was no timeout (`-1`), now 5000 ms, as `AvifTimeoutMs`
+  already was. An image whose WebP conversion takes longer is served in its
+  own format. Raise the value if your images need more time; a negative value
+  turns the timeout off.
+
 ## Settings to check after upgrading
 
 - **ExperimentSpec.** An ExperimentSpec in the main configuration that sets
@@ -3181,6 +3238,41 @@ is unaffected; check the ones you leave unset.
   (`max-age`, `s-maxage` or `Expires`) for stylesheets, scripts and images.
   Entries stored by earlier versions on these paths are fetched again once
   after the upgrade.
+- **Debug links and per-request filters.** A request's query parameters,
+  headers and cookies may enable core filters only. If you use
+  `?PageSpeedFilters=+debug`, or enable other filters or options per request,
+  configure a `RequestOptionOverride` token and add it to those requests, or
+  set `AllowAllRequestOptions on` on a test server. See
+  [Request options](https://modpagespeed.com/docs/configuration/#request-options).
+- **`off` and `PageSpeed=on`.** Where the configuration turns the module off,
+  a request's `PageSpeed=on` no longer turns it on, on any server. If you
+  relied on that, configure standby instead (`ModPagespeed standby`,
+  `pagespeed standby;`, IIS `pagespeed EnableRewriting standby`, Envoy
+  `custom_options: { EnableRewriting: "standby" }`). On Apache and IIS this
+  also applies to an application's own `PageSpeed: on` response header.
+- **nginx internal redirects.** The module answers its own URLs only for the
+  request as the client sent it, not after an `error_page`, `try_files`,
+  `index` or named-location redirect. Check configurations where a `return`
+  or a `pagespeed off;` location covers `.pagespeed.` URLs; see
+  [Module URLs, internal redirects and off](https://modpagespeed.com/docs/installation-module/#nginx-internal-redirects).
+- **Apache `ErrorDocument`.** A request Apache answers with a local error page
+  gets that page. Rules that return 403 or 404 for files missing on disk need
+  to exempt `.pagespeed.` URLs; see
+  [Apache: error pages and internal redirects](https://modpagespeed.com/docs/installation-module/#apache-error-pages-and-internal-redirects).
+- **`MapProxyDomain` and client addresses.** The module no longer passes the
+  visitor's client-address headers (`X-Forwarded-For`, `X-Real-IP` and
+  others) to the mapped origin. See [MapProxyDomain](https://modpagespeed.com/docs/domain-configuration/#mapproxydomain).
+- **nginx realip.** Set `set_real_ip_from` and `real_ip_header` at `http` or
+  `server` level; the module takes the client address from the server-level
+  realip configuration.
+- **Cookies and in-place optimization.** A response that sets a cookie is not
+  optimized in place. On nginx and Apache, a stylesheet, script or image that
+  states no cache lifetime and is requested with a cookie is not optimized in
+  place either: give it a `max-age` or `Expires`.
+- **The optimizer worker's cache.** When the release notes ask you to clear
+  the worker's cache once after upgrading, use the
+  [full cache purge](https://modpagespeed.com/docs/http-api/#post-v1cachepurge) after both the
+  module and the optimizer worker run the new release.
 - **`RequestOptionOverride`.** If you set it, rotate the token after
   upgrading.
 - **IIS `RequestOptionOverride`.** Do not send the token in a response header:
@@ -3625,7 +3717,7 @@ repository and set two directives; see
 | `insert_ga`, `AnalyticsID`                                                                                                                                                                                                                         | Deprecated with a warning: Universal Analytics stopped processing hits in 2023                                                |
 | `DaemonSocketPath`, `DaemonVolumePath`, `DaemonApiSocketPath`, `DaemonServeStoredEncodings`                                                                                                                                                        | New: hand in-place optimization to the optimizer worker                                                                       |
 
-Apart from the seven deprecated names above, no directive was renamed. Run `sudo nginx -t` before you restart: it prints every deprecation warning and stops at the first directive it rejects. The `.pagespeed.` resource URLs, the `X-Page-Speed`
+Two behaviours differ from ngx_pagespeed even where the directives carry over: a request's PageSpeed query parameters, headers and cookies enable core filters only unless you configure a `RequestOptionOverride` token or `AllowAllRequestOptions on` (so `?PageSpeedFilters=+debug` needs one of them; see [Request options](https://modpagespeed.com/docs/configuration/#request-options)), and the module answers its own URLs only for the request as the client sent it, not after an internal redirect (see [Module URLs, internal redirects and off](https://modpagespeed.com/docs/installation-module/#nginx-internal-redirects)). Apart from the seven deprecated names above, no directive was renamed. Run `sudo nginx -t` before you restart: it prints every deprecation warning and stops at the first directive it rejects. The `.pagespeed.` resource URLs, the `X-Page-Speed`
 header and the beacon paths are unchanged, so existing CDN rules keep working.
 
 ## The cache
@@ -4633,7 +4725,8 @@ To see which filters your own pages would benefit from, run them through a
   `pagespeed.config`, and whether the directive may also appear under a match
   rule. "Also per request"
   marks the options that can also be set on a single request with a
-  `PageSpeed…` query parameter or header.
+  `PageSpeed…` query parameter or header, when the server allows it: see
+  [Request options](https://modpagespeed.com/docs/configuration/#request-options).
 - **Platform** appears when a directive exists on one server only. An option
   whose block says the source carries no help text is accepted by nginx and
   IIS but is not registered as an Apache directive.
@@ -4678,8 +4771,115 @@ ModPagespeed standby
 **IIS**
 
 ```text
-pagespeed standby
+pagespeed EnableRewriting standby
 ```
+
+IIS reads only `on`, `off` and `unplugged` as one-word switches; set standby
+with `EnableRewriting`.
+
+On Envoy, set standby in a virtual host's options:
+
+```yaml
+custom_options:
+  EnableRewriting: "standby"
+```
+
+### Off and the request's PageSpeed=on
+
+Where the configuration turns the module off, a request cannot turn it back
+on. A `PageSpeed=on` query parameter, request header or cookie is ignored
+there on every server: Apache `ModPagespeed off`, nginx `pagespeed off;` and
+`pagespeed EnableRewriting off;`, IIS `pagespeed off`, and an Envoy virtual
+host with `enabled: false`. On Apache and IIS, a `PageSpeed: on` response
+header from the application does not turn it on either. A request can still
+switch the module off where it is on.
+
+If you want a request to be able to turn optimization on, configure
+`standby` instead of `off`: standby rewrites nothing by itself, serves
+optimized resources, and accepts a request's `PageSpeed=on`.
+
+On nginx, a request's `PageSpeed=unplugged` acts as a request's
+`PageSpeed=off`. This differs from a configured `pagespeed off;`, which on
+nginx is `unplugged` and does not serve `.pagespeed.` resources.
+
+## Request options
+
+A visitor's PageSpeed query parameters, request headers and cookies (cookies
+only with [`AllowOptionsToBeSetByCookies`](https://modpagespeed.com/docs/configuration/#allowoptionstobesetbycookies)) can
+change how one response is optimized. By default a request may:
+
+- switch PageSpeed off or on (`PageSpeed=off`, `PageSpeed=on`,
+  `PageSpeed=noscript`), within the limits of the
+  [module state](https://modpagespeed.com/docs/configuration/#off-and-request-on);
+- disable any filter (`PageSpeedFilters=-combine_css`);
+- enable filters of the `CoreFilters` set (`PageSpeedFilters=+inline_css`).
+
+A request that asks to enable any other filter, such as
+`PageSpeedFilters=+debug`, or to set any other option, such as
+`PageSpeedJsInlineMaxBytes=102400`, is served as if that part were absent.
+The parameter is still removed before the request reaches the origin, the
+rest of the request still applies, and the page is served normally. In a
+filter list without `+` or `-`, only the core filters of the list run.
+While no `RequestOptionOverride` token is configured, options the origin
+sends in its own response headers are not limited.
+
+There are two ways to allow more:
+
+- **A `RequestOptionOverride` token (recommended on production sites).** Set
+  [`RequestOptionOverride`](https://modpagespeed.com/docs/configuration/#requestoptionoverride) and add the query
+  parameter `PageSpeedRequestOptionOverride=<token>` to the requests that need
+  more. A request that carries the token may enable every filter and set every
+  option, and the origin's response-header options apply to it. Once a token
+  is configured, a request without it may still switch PageSpeed off or on,
+  but all its other PageSpeed options are ignored, core filters and filter
+  disabling included, and so are the origin's response-header options for
+  that request. `AllowAllRequestOptions` has no effect while a token is
+  configured.
+- **`AllowAllRequestOptions on`.** Without a token configured, every request
+  may enable any filter and set any per-request option, as earlier releases
+  allowed. It can be set at server, virtual host and directory or location
+  scope, never from a request.
+
+<!-- platform: nginx -->
+
+**nginx**
+
+```nginx
+pagespeed AllowAllRequestOptions on;
+```
+
+<!-- platform: apache -->
+
+**Apache**
+
+```apache
+ModPagespeedAllowAllRequestOptions on
+```
+
+<!-- platform: iis -->
+
+**IIS**
+
+```text
+pagespeed AllowAllRequestOptions on
+```
+
+In `pagespeed.config`, at the top or in a `hostname:` or `path:` block.
+
+On Envoy, set it in the options of each virtual host entry that should allow
+it. A request gets the options of the first entry whose host pattern matches,
+in ascending `priority` order, so an entry with pattern `"*"` does not reach a
+host that a lower-numbered entry also matches:
+
+```yaml
+custom_options:
+  AllowAllRequestOptions: "on"
+```
+
+A filter or option a request enables can change what every visitor of a page
+receives when a cache sits in front of the server. Turn
+`AllowAllRequestOptions` on only on a test server, or where no shared cache
+stores the pages, and use a token to debug a production site.
 
 ## Scoping directives
 
@@ -6550,6 +6750,10 @@ Quality for rewritten webp images for small screens. [-1,100], 100 refers to bes
 - **Context:** nginx: http · IIS: pagespeed.config, outside match rules
 
 _The module source carries no help text for this option._
+
+The longest a WebP conversion of one image may take, in milliseconds. An image
+whose conversion takes longer is served in its own format. A negative value
+turns the timeout off. See also [Changed defaults](https://modpagespeed.com/docs/upgrade/#changed-defaults).
 
 ### CSS
 
@@ -11737,6 +11941,13 @@ Considerations when using IPRO:
 - Resources keep their original URLs, so they do not benefit from content-hash-based cache extension. Browser caches and CDNs follow the original `Cache-Control` headers.
 - IPRO cannot combine resources (CSS combining, JS combining) because each resource retains its own URL.
 - In-place optimization does not record resources (stylesheets, scripts, images) whose responses carry `Vary: Referer` or any Vary beyond Accept-Encoding. An origin that answers differently by Referer must send `Vary: Referer`, so that such resources are not recorded.
+- A response that sets a cookie (`Set-Cookie`) is served as the origin sent it, not optimized in place. When the module proxies resources, for example through `MapProxyDomain`, such a response is fetched from the origin for every request.
+- On nginx and Apache, a stylesheet, script or image that states no cache lifetime and is requested with a cookie is not optimized in place. Give such resources a `max-age` or `Expires` to have them optimized for all visitors.
+- The `s-maxage` from `InPlaceSMaxAgeSec` is added only to a successful response that a shared cache may keep for other visitors under the origin's own caching headers. A resource optimized with options from the request's headers or cookies is served with `private`, for no longer than the implicit cache lifetime.
+- On Apache, a request answered with a local error page (`ErrorDocument`), a request that a rewrite or an internal redirect sends to another file or server, and a response to an HTTP/0.9 request are not optimized in place.
+- In-place optimization applies only when the request's `Host` header names the host the server builds the URL from. A request whose `Host` spells the host differently (upper-case letters, a trailing dot) is served as if in-place optimization were off; on IIS this includes a request without a `Host` header, and on Apache with `UseCanonicalName On` every name other than the `ServerName`, such as a `ServerAlias`.
+- A request with PageSpeed query parameters is answered from the in-place entry of the URL without them, but does not create that entry: the resource is optimized once its plain URL has been requested.
+- An in-place optimized resource expires with the file it was made from. After the origin replaces a stylesheet or script, the new file is optimized in its place once the old one has expired.
 
 ### Fetch and performance
 
@@ -12479,6 +12690,10 @@ pagespeed MapProxyDomain www.example.com/external https://other-site.example.com
 
 Requests to `www.example.com/external/` are fetched from `https://other-site.example.com/`, optimized, and served through the local server. Use this directive with caution — it exposes the mod_pagespeed server as a proxy for external content.
 
+The requests the module sends to the mapped origin do not carry the visitor's cookies, credentials or client-address headers: `X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `X-Client-IP`, `True-Client-IP`, `CF-Connecting-IP`, `Fastly-Client-IP`, `X-Cluster-Client-IP`, `X-ARR-ClientIP`, `X-Azure-ClientIP`, `X-Azure-SocketIP` and `X-Envoy-External-Address` are removed. `X-Forwarded-Proto`, `X-Forwarded-Host` and `Via` are passed on. A response that sets a cookie is fetched from the origin for every request.
+
+If a front proxy on the same host passes the client address to this server, use one of the header names above (for example `X-Forwarded-For` or `X-Real-IP`) for `RemoteIPHeader` (Apache) or `real_ip_header` (nginx), so that the module removes it from the requests it proxies. A client-address header you add to the module's own fetches with `CustomFetchHeader` is honoured by mod_remoteip (Apache) and realip (nginx) for those fetches, so access rules judge them by that address.
+
 ## LoadFromFile
 
 Loads resources directly from the local filesystem instead of fetching them over HTTP. This eliminates fetch latency and HTTP overhead for resources that are stored on the same machine.
@@ -12679,6 +12894,12 @@ To disable optimization for a site, either delete or rename its `pagespeed.confi
 ```text
 pagespeed off
 ```
+
+With `pagespeed off`, a request's `PageSpeed=on` (query parameter, header or
+cookie) and an application's own `PageSpeed: on` response header do not turn
+the module on. If requests should be able to turn it on, use
+`pagespeed EnableRewriting standby` instead: it rewrites nothing by itself
+and serves optimized resources.
 
 ## File format
 
@@ -15644,7 +15865,7 @@ https://example.com/page?PageSpeedFilters=-defer_javascript
 - **A whole filter, for part of the site:** [`DisableFilters`](https://modpagespeed.com/docs/configuration/#disablefilters) in the `location` block (nginx) or the `<Location>` or `.htaccess` (Apache) that serves the affected pages.
 - **A whole filter:** drop it from `EnableFilters`, or list it in `DisableFilters` at server level.
 
-After a change, request the page once to let the module rebuild its copy, then reload. If you cannot tell which script is at fault, [`?PageSpeedFilters=+debug`](https://modpagespeed.com/docs/html-filters/) adds comments to the HTML that say what each filter did to each tag.
+After a change, request the page once to let the module rebuild its copy, then reload. If you cannot tell which script is at fault, [`?PageSpeedFilters=+debug`](https://modpagespeed.com/docs/html-filters/#debug) adds comments to the HTML that say what each filter did to each tag (the request needs the `RequestOptionOverride` token or `AllowAllRequestOptions on`).
 
 ## Dangerous and deprecated filters
 
@@ -16120,7 +16341,7 @@ pagespeed EnableFilters insert_amp_link;
 
 [Full guide →](https://modpagespeed.com/docs/filters/debug/)
 
-Annotates the page with HTML comments that say which filters ran and why a resource was or was not rewritten (for example why an image was not inlined or a stylesheet not combined). Enable it per request with `?PageSpeedFilters=+debug` while troubleshooting instead of in the configuration: it exposes internals, enlarges every page, and is not meant for production traffic.
+Annotates the page with HTML comments that say which filters ran and why a resource was or was not rewritten (for example why an image was not inlined or a stylesheet not combined). Enable it per request with `?PageSpeedFilters=+debug` while troubleshooting instead of in the configuration: it exposes internals, enlarges every page, and is not meant for production traffic. `debug` is not a core filter, so a request may enable it only when it carries the [`RequestOptionOverride`](https://modpagespeed.com/docs/configuration/#requestoptionoverride) token or the server sets [`AllowAllRequestOptions on`](https://modpagespeed.com/docs/configuration/#request-options); otherwise the parameter is ignored.
 
 ```text
 https://www.example.com/?PageSpeedFilters=+debug
@@ -16445,7 +16666,7 @@ Three settings must all say enforce before a rule changes a page: the server dir
 
 ### The debug comment
 
-To see what the filter did to a page, request it with `?PageSpeedFilters=+debug` (or enable the [`debug`](https://modpagespeed.com/docs/html-filters/#debug) filter). It writes a comment before each change:
+To see what the filter did to a page, request it with `?PageSpeedFilters=+debug` (or enable the [`debug`](https://modpagespeed.com/docs/html-filters/#debug) filter). A request may enable `debug` only when it carries the `RequestOptionOverride` token or the site sets `AllowAllRequestOptions on`; otherwise the parameter is ignored (see [Request options](https://modpagespeed.com/docs/configuration/#request-options)). It writes a comment before each change:
 
 ```html
 <!-- pagespeed-pack edge-seo@0.1.0 rule=canonical-all action=insert mode=enforce -->
@@ -19967,7 +20188,7 @@ Verify that the configuration options match between the HTML-serving VHost and t
 - **Admin pages:** Navigate to `/pagespeed_admin/` for statistics, active filters, and cache status.
 - **Message history:** Set `pagespeed MessageBufferSize 100000` in your config, then view messages at `/pagespeed_global_admin/message_history`. Messages are collected globally from all IIS worker processes.
 - **DebugView:** Use the [Sysinternals DebugView](https://learn.microsoft.com/en-us/sysinternals/downloads/debugview) tool for real-time debug output. Enable debug logging by adding `pagespeed diagnose` to your server-level `pagespeed.config`. In DebugView, enable **Capture > Capture Global Win32** to see the output.
-- **Debug filter:** Add `?PageSpeedFilters=+debug` to any URL to see detailed optimization decisions, timing data, and filter descriptions in HTML comments.
+- **Debug filter:** Add `?PageSpeedFilters=+debug` to any URL to see detailed optimization decisions, timing data, and filter descriptions in HTML comments. The request needs the `RequestOptionOverride` token, or `AllowAllRequestOptions on` in the configuration; see [Request options](https://modpagespeed.com/docs/configuration/#request-options).
 - **App pool permissions:** Verify that the IIS app pool identity has read access to `pagespeed.config` and write access to the cache directory. Permission errors show up in Event Viewer.
 
 ## Next steps
