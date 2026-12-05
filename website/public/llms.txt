@@ -135,6 +135,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 ## Agents
 
 - [Serve Markdown to AI agents](https://modpagespeed.com/docs/agent-optimize/): Serve AI agents a rendered Markdown copy of your pages at the same URL, and synthesize an /llms.txt — off by default, nothing leaves your server.
+- [HTML cache for AI agents](https://modpagespeed.com/docs/html-cache/): Operator guide to the experimental HTML cache: report-only first, the steps to serve Markdown copies, what is stored and served, purging and counters.
 - [Verify AI crawlers with Web Bot Auth](https://modpagespeed.com/docs/web-bot-auth/): Check RFC 9421 signatures from AI crawlers at your origin and label each request with a verified bot identity — observe-only, off by default.
 - [Validate RSL license capability tokens](https://modpagespeed.com/docs/rsl-cap/): Validate Authorization: License capability tokens at your origin and return 401/402/pass — experimental operator access control, off by default.
 

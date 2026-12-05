@@ -135,6 +135,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 ## Agents
 
 - [Serve Markdown to AI agents](https://modpagespeed.com/docs/agent-optimize/): Serve AI agents a rendered Markdown copy of your pages at the same URL, and synthesize an /llms.txt — off by default, nothing leaves your server.
+- [HTML cache for AI agents](https://modpagespeed.com/docs/html-cache/): Operator guide to the experimental HTML cache: report-only first, the steps to serve Markdown copies, what is stored and served, purging and counters.
 - [Verify AI crawlers with Web Bot Auth](https://modpagespeed.com/docs/web-bot-auth/): Check RFC 9421 signatures from AI crawlers at your origin and label each request with a verified bot identity — observe-only, off by default.
 - [Validate RSL license capability tokens](https://modpagespeed.com/docs/rsl-cap/): Validate Authorization: License capability tokens at your origin and return 401/402/pass — experimental operator access control, off by default.
 
@@ -19058,6 +19059,162 @@ panels for the worker show its status and health checks, per-type serve
 savings and back-pressure. [Admin console](https://modpagespeed.com/docs/admin-console/) documents
 every page.
 
+## Savings numbers
+
+The statistics page (`/pagespeed_admin/statistics`, and the Statistics and
+Savings pages of the admin console) reports byte savings for images, CSS and
+JavaScript in two kinds of numbers. They answer different questions and are
+never added together.
+
+### Saved at rewrite time
+
+| Variable | Counts |
+|---|---|
+| `image_rewrite_total_bytes_saved`, `image_rewrite_total_original_bytes` | images |
+| `css_filter_total_bytes_saved`, `css_filter_total_original_bytes` | stylesheets |
+| `javascript_total_bytes_saved`, `javascript_total_original_bytes` | scripts |
+
+These grow once per resource, at the moment it is optimized. Serving the
+optimized resource afterwards, a thousand times or from the cache after a
+restart, adds nothing. On a site with a warm cache they therefore stand still
+for hours, and after a restart with the cache kept they stay at zero until
+something is optimized anew. That is expected: they measure optimization work,
+not what visitors received.
+
+### Delivered
+
+These grow each time an optimized response is sent, from the cache as well.
+Each type has a pair: the size of the originals behind the responses sent, and
+the size sent. The saving is the first minus the second; the share saved is
+that difference divided by the first.
+
+Responses the server optimized itself:
+
+| Variable | Counts |
+|---|---|
+| `image_served_original_bytes`, `image_served_optimized_bytes` | optimized images |
+| `css_served_original_bytes`, `css_served_optimized_bytes` | optimized stylesheets |
+| `javascript_served_original_bytes`, `javascript_served_optimized_bytes` | minified scripts |
+
+Both sizes are before compression (`gzip`, `br`), whatever went over the wire.
+This covers rewritten URLs (`.pagespeed.`) and resources optimized in place
+under their own URL.
+
+Responses answered from the optimizer cache:
+
+| Variable | Counts |
+|---|---|
+| `ipro_daemon_served_image_original_bytes`, `ipro_daemon_served_image_optimized_bytes` | optimized images |
+| `ipro_daemon_served_css_original_bytes`, `ipro_daemon_served_css_optimized_bytes` | optimized stylesheets |
+| `ipro_daemon_served_js_original_bytes`, `ipro_daemon_served_js_optimized_bytes` | optimized scripts |
+
+A request is answered either by the server's own rewriting or from the
+optimizer cache, never both, so no response is in both families. They are kept
+apart because they do not always measure the same thing:
+
+- A response sent uncompressed is measured against the uncompressed original,
+  like the first family.
+- With `DaemonServeStoredEncodings` on, a response can be sent as a stored
+  compressed copy. It is then measured against the original in that same
+  compression, so both sizes are sizes after compression, and the original's
+  compressed size is an estimate. Compression alone never shows up as a saving
+  of the optimization.
+- A stored compressed copy whose cache entry does not record the original's
+  size in that compression is not counted.
+
+### What is counted and what is not
+
+Counted: a `GET` answered with status 200 and the whole optimized body.
+
+Not counted, in either family:
+
+- `HEAD` and other methods; responses that are not a 200, such as a 304 to a
+  conditional request (a conditional request answered with a 200 and the whole
+  body is counted);
+- requests with a `Range` header;
+- the module's own fetches, when it loads a resource from its own server to
+  optimize it;
+- responses that fall back to the unoptimized resource, because the optimized
+  version was not ready in time or the resource could not be made smaller;
+- combined stylesheets and scripts made from files that were not optimized
+  first: combining saves requests, not bytes. A combination does count when it
+  is smaller than the files it started from, which is the case when its parts
+  were minified first, and for combined scripts whenever JavaScript
+  minification is on, because the combiner then minifies the scripts itself;
+- inlined resources and resources whose URL was only rewritten for longer
+  caching: these save requests or revalidations, not bytes. The existing
+  counters `image_inline`, `num_css_inlined`, `num_js_inlined`,
+  `css_file_count_reduction` and `js_file_count_reduction` show them.
+
+An optimized response that is larger than its original is counted as it is. It
+lowers the saving, and a type can show a negative saving.
+
+The numbers are what this server sent. A response answered by a browser cache,
+a CDN or another cache in front of the server never reaches these counters, so
+they are a lower bound on what visitors saved.
+
+### Restarts
+
+Every statistics variable starts again from zero when the web server restarts
+or reloads. Totals are not kept across a restart. The delivered counters leave
+zero with the first optimized responses sent, also when everything comes from
+the cache; the rewrite-time counters only when something is optimized anew.
+
+To keep a history across restarts, turn on statistics logging. It needs two
+settings: `StatisticsLogging on`, and `LogDir` set to a directory the server
+can write to; without a `LogDir` nothing is logged
+([Admin console](https://modpagespeed.com/docs/admin-console/#console) shows the configuration per server). The log is off by default,
+takes a sample every few minutes, and starts over when its file reaches its
+size limit (`StatisticsLoggingMaxFileSizeKb`), so it holds a limited history.
+
+### In the admin console
+
+The Savings page opens with **Delivered savings**: per type the original size,
+the size sent, the saving and how much smaller that was, with the two families
+side by side as "Optimized by this server" and "Answered from the optimizer
+cache". The console never adds the two.
+
+- Right after a restart the card says that nothing was sent yet. It does not
+  show 0%. For the first 15 minutes it shows sizes without percentages, marked
+  "warming up". One line under the two families states since when the card
+  counts (the last restart or reload of the web server).
+- On a server without an optimizer the second family says that it stays empty.
+- A type that was sent larger than its originals shows a negative saving and
+  reads "larger".
+- With statistics logging on, the card also shows the same figures over the
+  history the log holds, restarts included, and states the span that history
+  covers. With logging off it names the two settings that turn it on.
+- The rewrite-time numbers are in their own card, **Saved at rewrite time**.
+- The chart at the bottom of the page draws three lines, each in bytes per
+  second: "Saved at rewrite time", "Saved by the optimizer's cache" and "Saved
+  in delivery by this server". The last one goes below zero while responses go
+  out larger than their originals.
+- **Optimizer cache serves** shows the optimizer's own statistics for the
+  responses answered from its cache. They are measured in bytes sent and
+  include compression, so they differ from the `ipro_daemon_served_*_bytes`
+  variables above and restart with the optimizer, not with the web server.
+
+On the Overview page the first tile, **Saved in delivery by this server**, and
+the status sentence at the top state what the server's own rewriting saved in
+delivery, once an optimized response was sent; before that the tile says that
+none was sent yet. They cover the first family only: responses answered from
+the optimizer cache are not in that figure. The rewrite-time numbers per type
+are in the Module card on the same page.
+
+### After upgrading
+
+2.11.0, the version that introduces the delivered counters, starts with the module's
+cache empty: entries written by earlier versions are not used. This applies to
+whichever cache the module uses, the file cache as well as memcached or Redis.
+The optimizer's cache is not affected. Every resource is fetched and optimized
+again once, the first time it is needed, so expect more origin fetches and more
+optimization work for a while after the upgrade, and unoptimized responses
+until then. Nothing needs to be done. The old entries are no longer read and
+are evicted as the cache fills; to get the space back at once, clear the
+module's cache (for the file cache: empty its directory while the server is
+stopped). Servers of the old and the new version that share a cache do not read
+each other's entries.
+
 ## Worker health
 
 Two probes, both answered by the worker itself.
@@ -20391,11 +20548,10 @@ carries only a fixed set of headers, so server-wide headers such as
 `Strict-Transport-Security` are not applied to it: set those at a stage in front
 of the server. It is never compressed.
 
-The module's operator guide, `docs/html-cache-serve-variants.md` in the
-[mod_pagespeed repository](https://github.com/We-Amp/mod_pagespeed), lists what
+The [HTML cache operator guide](https://modpagespeed.com/docs/html-cache/) lists what
 is stored and served on each server, how purging works, the limits and the
 counters. The IIS module serves Markdown copies with `DaemonHtmlCache serve-variants`
-too; the guide's IIS section lists what differs there. Answering HTML requests
+too; the guide's [IIS section](https://modpagespeed.com/docs/html-cache/#iis) lists what differs there. Answering HTML requests
 from a stored page (below) is Apache and nginx only.
 
 ## Serve stored pages from the module (Apache and nginx)
@@ -20667,6 +20823,383 @@ It needs the optimizer worker. The rendered-Markdown variant runs in the optimiz
 **What is the synthesized /llms.txt, and is it your /llms.txt?**
 
 The optimizer worker can publish a synthesized /llms.txt for YOUR site — a Markdown index built from your own sitemap, off by default and enabled by its own worker flag. It is unrelated to the /llms.txt on modpagespeed.com, which describes our product. The index is built off the serving path and serving it performs zero outbound network I/O. It needs the worker: the module alone does not produce it.
+
+---
+
+# HTML cache for AI agents
+
+Operator guide to the experimental HTML cache: report-only first, the steps to serve Markdown copies, what is stored and served, purging and counters.
+
+Canonical URL: https://modpagespeed.com/docs/html-cache/
+
+This page is the operator guide to the module's HTML cache in `serve-variants`
+mode. For how agent optimization works as a whole, and for answering HTML
+requests from the stored page (`serve-cached-html`), see
+[Serve Markdown to AI agents](https://modpagespeed.com/docs/agent-optimize/#serve-the-markdown-copy-from-the-module-apache-and-nginx).
+
+> **Experimental.** The HTML cache (`DaemonHtmlCache` and the
+> `DaemonHtmlCache*` settings) is experimental: its behaviour, counters and
+> decision log may change between releases.
+
+`DaemonHtmlCache serve-variants` lets Apache, nginx and IIS keep a copy of each
+HTML page they serve and answer a request that prefers `text/markdown` with a
+Markdown copy of that page, at the same URL. Browsers, search engines and every
+request that does not ask for Markdown keep getting the HTML page.
+
+The HTML cache is off by default, and serving is opt-in: nothing is stored or
+served unless every step in [Turn it on](https://modpagespeed.com/docs/html-cache/#turn-it-on) is done. The safe first step is
+`report-only`, which only counts and logs (see [First step: report-only](https://modpagespeed.com/docs/html-cache/#first-step-report-only)
+below), and `off` turns the HTML cache off entirely.
+
+On IIS the notes in the [IIS section](https://modpagespeed.com/docs/html-cache/#iis) below apply.
+
+## First step: report-only
+
+`DaemonHtmlCache` is `off` by default on Apache, nginx and IIS. Set
+`report-only` first to see what could be cached:
+
+```apache
+ModPagespeedDaemonHtmlCache report-only
+```
+
+```nginx
+pagespeed DaemonHtmlCache report-only;
+```
+
+On IIS, in the configuration file: `pagespeed DaemonHtmlCache report-only`.
+
+- **What it does.** With an optimizer library that publishes the HTML store
+  policy (C API 1.12 or later), it judges each HTML response the module
+  rewrites (a `200` with a body, not a `HEAD`) and counts whether the policy
+  would store it (`daemon_html_evaluated`, `daemon_html_would_store`,
+  `daemon_html_refused_<reason>`). It never stores or serves anything, never
+  changes a response or its headers, and sends nothing to the optimizer
+  worker. Without such a library it does nothing at all: no
+  per-request work, no counters, no log line.
+- **What it costs** once turned on, on Apache, nginx and IIS with such a
+  library:
+  - For every request the module handles, images and stylesheets included:
+    the request's `User-Agent` is classified against the built-in list of AI
+    agent tokens and counted in `daemon_html_agent_class_*`; on nginx the main
+    request's URL is parsed and its host checked; on Apache the
+    handler, file, path info and query of the request are noted; on IIS
+    the URL the request executes is read.
+  - For each HTML response the module rewrites: the request's facts and the
+    response's header lines are copied (as the origin sent them and as the
+    server sends them; on Apache also a baseline, and a small per-response
+    object is allocated), up to the first 64 KiB of the body is copied, and
+    the library classifies the response. With C API 1.15 or later the request
+    policy (credentials, request headers, path) is also evaluated and the body
+    is scanned for the values of listed analytics cookies the request carries.
+  - Where `LogDir` is set, a decision log is written to
+    `<LogDir>/daemon-html/decisions-YYYY-MM-DD.jsonl` (UTC date), at most 100
+    lines per second per server process and about 50 MB per day, and day
+    files are kept for 14 days, so at most about 700 MB per `LogDir`.
+    Turning the mode off stops new lines but leaves the existing day files
+    in place. Without `LogDir` the server logs a warning that the decision
+    log is off.
+  - The daily cap is shared by every server process and virtual host that
+    writes to that `LogDir`. A burst of traffic can reach it early in the
+    day, and that day's later decisions are then dropped: disk use stays
+    bounded, and the drops (like those over the per-second limit) count in
+    `daemon_html_log_dropped`.
+  - Each decision line records the request's host and path. The path is cut
+    at the query string, a fragment or `;` parameters, which are never
+    written, but it is still a record of what was requested: treat the
+    decision log like an access log.
+- **Serving** (`serve-variants`, `serve-cached-html`) needs an optimizer
+  library with C API 1.15 or later; see [What you need](https://modpagespeed.com/docs/html-cache/#what-you-need) below.
+
+## What you need
+
+The module alone does not produce the Markdown copy. A worker does, and the
+module and the worker have to agree:
+
+- The optimizer library installed with the module must publish C API 1.15 or
+  later, on every server. Each stored page is bound to the target the request
+  ran (on Apache the handler, file, path info and query; on IIS the URL after
+  URL Rewrite) and carries the record of the policy it was stored under, which
+  needs it. With an older library the module logs one warning and stays in
+  `report-only`: nothing is stored or served, Markdown copies included.
+- The optimizer worker must run with `--html-mode markdown-static` (or
+  `markdown-rendered`) and `--agent-optimize`. `html_mode` is a setting of the
+  whole worker, not of one site. The worker derives the copy from the stored
+  page alone: no browser runs and no request leaves the worker.
+  The Docker images set `--agent-optimize` with `PAGESPEED_AGENT_OPTIMIZE=true`
+  but have no variable for the HTML mode yet, and they do not pass arguments
+  through. Set the mode with the `html_mode` key in `pagespeed.json`, which the
+  worker reads at start from the directory that holds its cache volume (the
+  data directory, `/data` by default, in the images), or with
+  `PATCH /v1/config` on the worker's management API (enabled with
+  `PAGESPEED_API_PORT` or `PAGESPEED_API_SOCKET` in the images).
+- The module needs `AgentOptimize on` and `DaemonHtmlCache serve-variants`.
+- A `LogDir` is needed for the decision log (below).
+- nginx must be 1.13.10 or later.
+
+## Turn it on
+
+Do the steps in this order.
+
+1. Install the optimizer and restart it before you reload the web server. A
+   worker from before 2.11.0 refuses the module's notifications.
+2. Start the worker with `--html-mode markdown-static` and `--agent-optimize`
+   (or set `html_mode` as described above).
+3. Set `report-only` first, with `AgentOptimize on`, and let traffic run:
+
+   Apache. Set both directives in the `VirtualHost` (or at server level, which
+   virtual hosts inherit). Inside `<Location>`, `<Directory>` or `.htaccess`,
+   `AgentOptimize` does not turn serving on, and `AgentOptimize off` there does
+   not stop it. To keep a path out, turn PageSpeed off there
+   (`ModPagespeed off`) or use `ModPagespeedDisallow`:
+
+   ```apache
+   ModPagespeedAgentOptimize on
+   ModPagespeedDaemonHtmlCache report-only
+   ```
+
+   nginx, in the `server` block (or `http`):
+
+   ```nginx
+   pagespeed AgentOptimize on;
+   pagespeed DaemonHtmlCache report-only;
+   ```
+
+   In `report-only` nothing a client receives changes. Each HTML response is
+   judged and counted: `daemon_html_would_store` against
+   `daemon_html_refused_<reason>`, and the decision log in
+   `<LogDir>/daemon-html`
+   gives the reason for each page. Read them before going on. If most of your
+   pages are refused for `no_lifetime`, `vary`, `headers` or `private`, they
+   would gain nothing from `serve-variants`.
+4. Change the value to `serve-variants` and reload. The log then says that the
+   optimizer library and worker allow serving. If they do not, the module logs
+   why (for example, that the worker's `html_mode` is not a Markdown mode, or
+   that the optimizer library is older than C API 1.15) each time that state
+   changes, and keeps running as `report-only`;
+   `daemon_html_serve_unavailable` counts the HTML responses seen in that
+   state.
+5. Check with a `GET` that prefers Markdown:
+
+   ```sh
+   curl -s -o /dev/null -D - -H 'Accept: text/markdown' https://example.com/page
+   ```
+
+   The first `GET` for a page gets HTML: it stores the page, and the worker then
+   derives the copy. Repeat the request after a few seconds; it then gets
+   `Content-Type: text/markdown`. A `HEAD` request never stores a page, so do
+   not use `curl -I` for this check.
+
+`DaemonHtmlMaxBytes` (default 5 MiB) is the largest HTML body that is stored.
+To switch back, set `DaemonHtmlCache report-only` and reload, or `off` (the
+default) to stop the report too; either is the kill switch.
+
+## What is stored and what is served
+
+A page is stored only when all of these hold:
+
+- It was served for one of the virtual host's own names (Apache `ServerName` or
+  an exact `ServerAlias`; nginx an exact `server_name`). Wildcard aliases and
+  requests that reach the default host are not stored.
+- The origin gave it an explicit lifetime (`max-age`, `s-maxage` or
+  `Expires`). A page without one, and a `no-cache` page, gains nothing yet.
+  On nginx, an `add_header Cache-Control` beside the origin's own line leaves
+  the page with no lifetime (see [nginx](https://modpagespeed.com/docs/html-cache/#nginx) below).
+- Its headers allow a shared cache to keep it: no `Set-Cookie`,
+  `Cache-Control: private` or `no-store`, and no `Vary` naming anything other
+  than `Accept-Encoding`.
+- The response as your server configuration sends it allows it too. Headers
+  added by `Header set` and `mod_expires` (Apache) or `add_header` and `expires`
+  (nginx) count: a header that refuses caching refuses the store, and where the
+  configuration replaces the lifetime the shorter of the two applies. Those
+  headers do not become part of the stored copy.
+- The request was answered on its first pass under the URL exactly as sent.
+  A request the server and the module read differently (merged slashes,
+  percent-escaped paths, dot segments, a request line naming another host than
+  `Host`) is left to the server. A page reached through an internal redirect is
+  neither stored nor served (on Apache, `DirectoryIndex` is the exception; see
+  [Apache](https://modpagespeed.com/docs/html-cache/#apache) below).
+
+A page whose response carries a `CDN-Cache-Control` or `Surrogate-Control`
+header added by your server configuration is refused, so a site that adds one
+to every HTML response gets no HTML cache.
+
+The Markdown copy is served only for a `GET` or `HEAD` request that prefers it
+(`text/markdown` listed with a q-value at least that of `text/html`). A request
+with cookies, `Authorization`, `Range`, `If-Range` or `Origin` gets the HTML
+page. Access, authentication and authorization run before any Markdown answer.
+A location where PageSpeed is off never serves Markdown, and Markdown is served
+with in-place optimization off.
+
+### The Markdown response
+
+The response carries exactly: `Content-Type: text/markdown; charset=utf-8`,
+`Content-Length`, `Cache-Control: private`, one `Vary` line (`Accept`, plus any
+`Vary` tokens the origin sent), `X-Robots-Tag: noindex`, `Age` and a weak
+`ETag`, besides the server's own transport lines (`Date`, `Server` and the
+like), and `Content-Encoding` when a compressed copy is sent (below). A
+matching `If-None-Match` gets a `304` with `ETag`, `Cache-Control` and `Vary`.
+
+Consequences to plan for:
+
+- Headers your configuration adds to every response, including
+  `Strict-Transport-Security` and `X-Content-Type-Options`, are not applied to
+  the Markdown copy. Set them at a stage in front of the server.
+- With the optimizer library of `pagespeed-optimizer` 2.11.0 or later (C API
+  minor version 16) the optimizer stores a
+  brotli and a gzip copy of each Markdown copy beside the plain one, and a
+  request is answered with the one its `Accept-Encoding` prefers (q-values
+  honoured; a coding the request ranks below the plain copy is not used). The
+  answer then carries `Content-Encoding: br` or `gzip`, the coded length and an
+  entity tag of that coding, so a `304` is given only for the tag of the coding
+  asked for. The copies are compressed once by the optimizer, never per
+  request, and the server's own compression never compresses them again. A
+  request that accepts no coding the copy is stored in (`identity;q=0` with no
+  coded copy ready) goes to the origin. A page stored before the optimizer
+  wrote coded copies gets them after its first Markdown request (asked once
+  per page per server process). With an older library the copy is never
+  compressed.
+- Every Markdown answer's `Vary` line lists `Accept-Encoding` after `Accept`
+  with that library (C API minor version 16), the plain copy's too.
+- With `AgentOptimize on` and `serve-variants`, every rewritten HTML response
+  carries `Vary: Accept`, on Apache and on nginx. An HTML `304` does not, and on
+  Apache neither does an HTML `HEAD` answer; a cache keeps the `Vary` of the
+  `200`.
+- `Cache-Control: private` keeps the copy out of shared caches, including CDNs
+  that ignore `Vary`. Behind a CDN, `Age` can cost extra cache misses.
+- A script's request is never stored and never answered with the Markdown
+  copy: one whose `X-Requested-With` contains `XMLHttpRequest` anywhere
+  (any case, also in a value joined from repeated lines), or that carries a
+  non-empty `X-MicrosoftAjax` or `X-Prototype-Version`. It counts
+  `daemon_html_refused_request_header` once at the store and, for a Markdown
+  request, once more at the lookup, together with
+  `daemon_markdown_fallthrough_request_header`. At the store, in every
+  mode, it also counts once in `daemon_html_evaluated` and
+  `daemon_html_refused`, as any other refusal does. With optimizer C API
+  1.15, `report-only` applies the whole request policy the same way, so its
+  numbers say what serving would keep: a request with only listed analytics
+  cookies counts as one that would be stored, unless the page repeats the
+  value of one of those cookies (counted refused, in
+  `daemon_html_refused_cookie_echo`, as a store refuses it), and one refused
+  for a request header, its path or a mismatched `X-Forwarded-Proto` counts
+  as evaluated and refused for that reason. A request with more than 32
+  listed cookie values, or with values more than 4 KiB long together
+  (counting their percent-decoded forms), is treated as carrying a cookie
+  outside the ignore list.
+
+### Apache
+
+- A page reached through an internal redirect (a `.htaccess` front controller
+  such as WordPress, Drupal or Laravel with a rewrite to `index.php`) is not
+  stored or served as Markdown, and counts `daemon_html_refused_url_disagree`.
+  `DirectoryIndex` works: `/` served as `index.html` is stored and served.
+- A decoded path containing `?`, `#`, a space, a control byte or DEL is neither
+  stored nor served.
+- A compressed copy is written as stored and never encoded again. A stage
+  outside the content filters that encodes it a second time is kept (both
+  codings are named, so the body still decodes) and counted in
+  `daemon_markdown_transport_conflict`, unless it applies the same coding the
+  copy is in, which is not detected.
+- Content filters (every output filter ahead of the protocol stage) do not run
+  on a Markdown answer, so
+  `mod_security` response-body scanning and `mod_substitute` do not see it.
+  Set security headers at a front stage.
+
+### nginx
+
+- Pages reached through an internal redirect (`index`, `try_files` to another
+  file or a named location, `error_page`, `X-Accel-Redirect`) are not stored, so
+  a directory URL such as `/` gets no Markdown on nginx yet.
+- A static file nginx serves without an upstream `Cache-Control` has no
+  lifetime of its own, because `expires` is applied after the store decision.
+  Such pages are never served as Markdown on nginx.
+- `add_header Cache-Control ...` adds a second `Cache-Control` line beside the
+  origin's. Two lines with different `max-age` values conflict, so the page
+  keeps no lifetime and is never served as Markdown. Set the lifetime at the
+  origin and do not add a `Cache-Control` line with `add_header`.
+- Body filters still run on a Markdown answer. When one would rewrite it
+  (`sub_filter`, `ssi`, `addition` or another filter that clears the length
+  for `text/markdown`), a request that prefers a compressed copy gets the plain
+  copy instead, with the plain copy's entity tag, so the filter sees text; it
+  counts `daemon_markdown_coded_fallback`. That happens also for a request
+  that refused the uncompressed form (`identity;q=0`), and such a client gets
+  a full `200` each time, as its `If-None-Match` names the compressed copy's
+  tag. `charset` recoding never applies to
+  a compressed copy (nginx skips an encoded response). With `gunzip on` the
+  gzip copy reaches a client that accepts gzip unchanged.
+- A `proxy_hide_header` does not hide a `Set-Cookie`, `Cache-Control`, `Vary`
+  or `Pragma` from the store decision.
+
+## Purging
+
+A URL purge (the purge method or `?purge=`) removes the stored page and its
+copy; one that cannot remove it reports a failure. The URL is matched with its
+host in lowercase and a default port removed, but a purge for a different
+scheme does not match. A global purge, from the admin page or a touch of
+`cache.flush` (read while `EnableCachePurge` is off), fences everything stored
+before it.
+
+- A purge takes effect in other server processes within one poll interval
+  (`CacheFlushPollIntervalSec`, default 5 seconds).
+- A global purge is kept in a per-site file beside the cache volume. If that
+  file cannot be read, the whole site is fenced until it can.
+- After touching `cache.flush`, wait one poll interval
+  (`CacheFlushPollIntervalSec`) before wiping the file cache. A wipe before any
+  server process has seen the touch loses that purge.
+
+## Limits
+
+- The Markdown copy is extracted from the stored HTML without running a browser
+  (`markdown-static` style). Text hidden only by a CSS class or an external
+  stylesheet stays in the copy.
+- A page whose Markdown body is too small to be useful gets no copy, and agents
+  get the page itself.
+- If your origin refuses caching for some requests based on a request header
+  (for example `Cache-Control: private` for one `User-Agent`), such a request
+  removes the stored copy, and agents get HTML until the page is stored again.
+  Mark such pages `private` for every request, or let them vary only on
+  `Accept-Encoding`.
+- One entry is stored per site path, whatever port it is requested on.
+- The decision log is a file under `<LogDir>/daemon-html`; the admin console's
+  HTML cache panel shows the mode, the counters and the reasons serving is not
+  active, but does not show the log.
+
+## Counters
+
+All are on the statistics page and in the admin console's HTML cache panel.
+
+| Counter | Meaning |
+|---|---|
+| `daemon_html_evaluated`, `daemon_html_would_store`, `daemon_html_refused`, `daemon_html_refused_<reason>` | The judgement of each HTML response, as in `report-only` (the engine's own refusals below excepted). A request the request policy refuses at the store (for its credentials, a request header or its path) counts once in `daemon_html_evaluated` and `daemon_html_refused`, in every mode. |
+| `daemon_html_stored`, `daemon_html_removed`, `daemon_html_removed_on_refusal` | Entries written and removed. |
+| `daemon_html_refused_url_disagree`, `daemon_html_refused_budget` | Requests the engine itself refused to record (a URL the server and the module read differently, the body budget). Not part of `daemon_html_evaluated` or `daemon_html_refused`. |
+| `daemon_html_refused_request_header` | Requests refused for a request header (a script's request, or with optimizer C API 1.15 a header the cache key does not contain). This counter (and, with optimizer C API 1.15, `daemon_html_refused_auth`, `daemon_html_refused_cookie_request` and `daemon_html_refused_path`) counts once at the store and once at each lookup the cache makes: for a Markdown request, and, in `serve-cached-html` on a server that answers HTML requests with the stored page, for an HTML request. Only the store's count is part of `daemon_html_evaluated` and `daemon_html_refused`. |
+| `daemon_html_serve_unavailable` | HTML responses seen while the library or worker does not allow serving. |
+| `daemon_html_notify_sent`, `daemon_html_notify_limited` | Requests to the worker to derive a copy, and ones skipped by the rate limit. |
+| `daemon_markdown_served`, `daemon_markdown_not_modified` | Markdown `200` and `304` answers. |
+| `daemon_markdown_served_br`, `daemon_markdown_served_gzip`, `daemon_markdown_served_identity` | Markdown `200` answers by the coding sent (C API minor version 16 libraries). |
+| `daemon_markdown_encoded_copy_missing`, `daemon_markdown_encoded_copy_unbound`, `daemon_markdown_compress_demand_sent` | Compressed copies a request preferred that were not stored yet or were made from an earlier copy, and the requests to the optimizer to write them. |
+| `daemon_markdown_coded_fallback` | Compressed answers sent as the plain copy because a body filter would have rewritten them (nginx). |
+| `daemon_markdown_fallthrough_<reason>` | Requests that preferred Markdown and got HTML, by reason (for example `absent`, `stale`, `withheld`, `url_disagree`, `request_header`, `no_acceptable_encoding`). |
+| `daemon_html_sidecar_write_failed`, `daemon_html_epoch_write_failed`, `daemon_html_purge_remove_failed` | Failures to investigate. |
+| `daemon_markdown_served_without_preference`, `daemon_markdown_transport_conflict` | Should stay 0. |
+
+## IIS
+
+`DaemonHtmlCache serve-variants` serves Markdown copies on IIS as on Apache and
+nginx, with the IIS notes in the [2.11.0 release notes](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0)
+(host names from the site's bindings, plain URL spellings only, the
+`PageSpeedFinalView` module entry).
+The compressed copies are served on IIS with the same guarantees as on Apache
+and nginx: the copy the request's `Accept-Encoding` prefers, with its own
+`Content-Encoding`, length and entity tag, `Accept-Encoding` in `Vary`, and
+never compressed again by IIS dynamic compression. A `Range` or `If-Range`
+request is answered by IIS itself, never from a copy, and one that asks for
+Markdown counts `daemon_markdown_fallthrough_range` as on the other servers.
+With an optimizer library that publishes C API 1.15, a request rewritten by URL
+Rewrite carries `X-Original-URL` with the request target as the client sent it;
+the HTML cache accepts it because it equals the target the page is keyed on. A
+request whose `X-Original-URL` differs from its target is neither stored nor
+answered, and the site logs one warning saying so.
 
 ---
 
@@ -24201,7 +24734,7 @@ Discovered by Anthropic's OSS Scanner, as vulnerabilities ANT-2026-0BSV75LX, ANT
     `DaemonHtmlCacheIgnoreCookie`, accepted on every server.
   - The admin console's HTML cache panel and the statistics page describe every new
     counter.
-  See `docs/html-cache-serve-variants.md` for the steps, the limits and the counters to
+  See [the HTML cache guide](https://modpagespeed.com/docs/html-cache/) for the steps, the limits and the counters to
   watch.
 - **The admin console shows delivered savings.** The Savings page opens with a Delivered
   savings card: per type (images, CSS, JavaScript) the size of the originals, the size
@@ -24343,10 +24876,10 @@ Discovered by Anthropic's OSS Scanner, as vulnerabilities ANT-2026-0BSV75LX, ANT
 
 ## Documentation
 
-- `docs/html-cache-serve-variants.md` is an operator guide for the experimental HTML
+- [HTML cache for AI agents](https://modpagespeed.com/docs/html-cache/) is an operator guide for the experimental HTML
   cache: what `report-only` does and costs, the opt-in steps for the serving modes, what
   is stored and served on each server, purging, limits and counters.
-- `docs/operations-monitoring.md` explains the two kinds of savings numbers (saved at
+- [Savings numbers](https://modpagespeed.com/docs/monitoring/#savings) explains the two kinds of savings numbers (saved at
   rewrite time and delivered) and when they reset.
 
 ---

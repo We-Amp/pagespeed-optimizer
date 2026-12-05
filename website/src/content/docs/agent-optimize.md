@@ -155,11 +155,10 @@ carries only a fixed set of headers, so server-wide headers such as
 `Strict-Transport-Security` are not applied to it: set those at a stage in front
 of the server. It is never compressed.
 
-The module's operator guide, `docs/html-cache-serve-variants.md` in the
-[mod_pagespeed repository](https://github.com/We-Amp/mod_pagespeed), lists what
+The [HTML cache operator guide](/docs/html-cache/) lists what
 is stored and served on each server, how purging works, the limits and the
 counters. The IIS module serves Markdown copies with `DaemonHtmlCache serve-variants`
-too; the guide's IIS section lists what differs there. Answering HTML requests
+too; the guide's [IIS section](/docs/html-cache/#iis) lists what differs there. Answering HTML requests
 from a stored page (below) is Apache and nginx only.
 
 ## Serve stored pages from the module (Apache and nginx)
