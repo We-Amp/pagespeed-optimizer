@@ -24,7 +24,7 @@
 #
 # Schema: scripts/release/manifest-schema.mjs (2.1 branch pending)
 # Distribution scope: Docker + Helm + native deb/rpm packages, plus the
-# ASP.NET Core middleware on NuGet, which ships as 2.11.0 with this release,
+# ASP.NET Core middleware on NuGet, whose 2.11.0 package follows after the server packages,
 # and the signed IIS installer on the module's GitHub release.
 # The middleware's artifact block still lives in the 2.0 manifest; where it
 # re-homes is tracked separately.
