@@ -212,6 +212,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 
 ## Blog
 
+- [mod_pagespeed and scoped CSS: shadow DOM, @scope](https://modpagespeed.com/blog/scoped-css-shadow-dom-at-scope/): 2026-12-06. Which mod_pagespeed filters move <style scoped>, shadow DOM styles and the CSS @scope rule, what changed, and the workaround for older versions.
 - [What AI crawlers cost your server, from your access log](https://modpagespeed.com/blog/ai-crawler-cost-from-your-access-log/): 2026-11-30. Bandwidth, requests and estimated cost per AI crawler, and the visits AI assistants send back, from your nginx, Apache or IIS log, read in your browser.
 - [How to benchmark a web server module's CPU cost: A/A first](https://modpagespeed.com/blog/measure-server-module-cpu-cost/): 2026-11-28. Before you judge what an nginx, Apache or IIS module, filter or upgrade costs in CPU, measure how much noise your benchmark has: run an A/A test first.
 - [PageSpeed for Envoy: what the proxy itself costs in CPU](https://modpagespeed.com/blog/envoy-cpu-series/): 2026-11-26. PageSpeed for Envoy runs inside Envoy, so every request also pays Envoy's own CPU. Findings from our Envoy CPU series and how to reproduce them.
