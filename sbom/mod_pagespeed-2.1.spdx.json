@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "mod_pagespeed-2.1",
-  "documentNamespace": "https://spdx.org/spdxdocs/mod_pagespeed-2.1-2026-12-05T12:31:30Z",
+  "documentNamespace": "https://spdx.org/spdxdocs/mod_pagespeed-2.1-2026-12-06T14:23:40Z",
   "creationInfo": {
-    "created": "2026-12-05T12:31:30Z",
+    "created": "2026-12-06T14:23:40Z",
     "creators": [
       "Tool: generate-sbom.py-1.0",
       "Organization: We-Amp B.V."
@@ -400,6 +400,30 @@
         {
           "algorithm": "SHA256",
           "checksumValue": "4b92eb0c06d10683f7447ce9406cb97cd4b453be18d7279320f7b2f025c10187"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Package-ada",
+      "name": "ada",
+      "versionInfo": "4.1.1",
+      "supplier": "Organization: Yagiz Nizipli and Daniel Lemire",
+      "downloadLocation": "https://github.com/ada-url/ada/archive/refs/tags/v4.1.1.tar.gz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 OR MIT",
+      "licenseDeclared": "Apache-2.0 OR MIT",
+      "copyrightText": "Copyright Yagiz Nizipli and Daniel Lemire",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:github/ada-url/ada@4.1.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "ed818cfe260ec063e1f1d93fdafca4d158162ba515369bef085adc366a03a41c"
         }
       ]
     },
@@ -1490,6 +1514,11 @@
       "spdxElementId": "SPDXRef-Package-mod-pagespeed-2.1",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-nlohmann-json"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-mod-pagespeed-2.1",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-ada"
     },
     {
       "spdxElementId": "SPDXRef-Package-mod-pagespeed-2.1",

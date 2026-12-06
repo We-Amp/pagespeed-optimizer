@@ -258,7 +258,7 @@ AnalysisDocuments BuildAnalysisDocuments(std::string_view origin_html,
   // Nothing removed means nothing to vouch for: the document is the input.
   if (stripped.removed > 0) {
     HtmlScanner scanner;
-    HtmlScanResult scan = scanner.Scan(url, out.document);
+    HtmlScanResult scan = scanner.Scan(url, out.document, scheme, hostname);
     if (!scan.success ||
         !NoscriptStripAgreesWithScan(stripped, scan.elements)) {
       out.coverage_refusal =
@@ -289,7 +289,7 @@ ValidationInputs BuildValidationInputs(const CombinedCssBuilder& builder,
   }
 
   HtmlScanner scanner;
-  HtmlScanResult scan = scanner.Scan(url, pre_inline_html);
+  HtmlScanResult scan = scanner.Scan(url, pre_inline_html, scheme, hostname);
   if (!scan.success) {
     inputs.skip = ValidationInputSkip::kUnscannable;
     return inputs;
@@ -931,9 +931,8 @@ BrowserAnalysisManager::GatedLookup(const AnalysisQueue::Item& item,
           private_origins = std::move(private_origins)](
              std::string_view url) -> std::optional<std::string> {
     if (cache_ == nullptr || subresource_gate_ == nullptr) return std::nullopt;
-    std::string_view url_host = UrlHostname(url);
-    const std::string host =
-        url_host.empty() ? item.hostname : std::string(url_host);
+    std::string host = UrlHostname(url);
+    if (host.empty()) host = item.hostname;
     SubresourceRead read;
     read.site = item.site;
     read.scheme = item.scheme;

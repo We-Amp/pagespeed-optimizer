@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2024-2026 We-Amp B.V.
 
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 
 # POSIX compatibility layer (cross-platform open/write/close/rename/unlink)
 cc_library(
@@ -19,12 +19,43 @@ cc_library(
     deps = [":posix_compat"],
 )
 
-# URL utility functions (UrlDirectory, ResolvePath)
+# URL parsing and resolution as browsers do it (ResolveUrl, UrlHostname),
+# on the ada WHATWG URL parser.
 cc_library(
     name = "url_util",
     srcs = ["url_util.cc"],
     hdrs = ["url_util.h"],
     visibility = ["//:internal"],
+    deps = ["@ada"],
+)
+
+# Fuzz harness for ResolveUrl and the other url_util functions (they run on
+# untrusted references from pages and stylesheets). Mirror of
+# //lib/cache:html_cache_policy_fuzz. DEFAULT-OFF via the `manual` tag:
+# excluded from every `//...` wildcard.
+#   bazel run -c opt --config=asan //lib/base:url_util_fuzz -- FILE...
+# For coverage-guided mode, add -DURL_UTIL_LIBFUZZER + -fsanitize=fuzzer
+# (see the file header).
+cc_binary(
+    name = "url_util_fuzz",
+    srcs = [
+        "url_util_fuzz.cc",
+        "url_util_fuzz.h",
+    ],
+    tags = ["manual"],
+    visibility = ["//:internal"],
+    deps = [":url_util"],
+)
+
+# The same harness without an entry point, for the seed-replay test.
+cc_library(
+    name = "url_util_fuzz_harness",
+    testonly = True,
+    srcs = ["url_util_fuzz.cc"],
+    hdrs = ["url_util_fuzz.h"],
+    local_defines = ["URL_UTIL_FUZZ_NO_MAIN"],
+    visibility = ["//:internal"],
+    deps = [":url_util"],
 )
 
 # Basic types and macros

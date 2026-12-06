@@ -191,6 +191,7 @@ the actual source.
 | llhttp | `@llhttp` | HTTP parser for worker management API |
 | ed25519 | `@ed25519` | Ed25519 signature verification for Web Bot Auth / RSL-CAP (RFC 9421) |
 | nanosvg | `@nanosvg` | SVG parser/rasterizer for fidelity verification |
+| ada | `@ada` | WHATWG URL parser: resolves page and stylesheet URLs as browsers do |
 
 ### C++ Standard
 

@@ -481,6 +481,25 @@ C++) from 1.16; a C99 compiler needs anonymous-union support as an extension.
 `-pedantic-errors -Werror`, so a construct that is valid only in C++ fails the
 build.
 
+`ps_css_flatten_imports` states **the form its lookup is asked for**, because
+a caller's lookup is keyed by it (API 1.16.1). Each import is asked for by its
+URL as browsers resolve it against `css_url` (the WHATWG URL Standard:
+lowercase host, no default port, percent-encoded), without its fragment. Under
+an absolute `css_url`: first the absolute URL, then, for an import on
+css_url's own origin (scheme, host and port) that this does not find, its path
+and query (`/css/a.css?v=1`); a protocol-relative import is asked for with
+css_url's scheme. Under a `css_url` that is a path (`/css/style.css`): an
+import on that same host by its path and query only, a protocol-relative one
+as `//host/path`, an absolute one as its URL. An import whose target depends
+on the scheme (`https:x.css` is a path under https and a host under http) is
+not looked up. The path form names no host: a lookup that answers a path must
+answer it for css_url's host. An import whose URL browsers cannot parse is not
+looked up, and the stylesheet is returned unchanged. A `css_url` that is
+neither an absolute URL nor a path (`style.css`, empty) is no URL to resolve
+against: no import is looked up, and the stylesheet is returned unchanged.
+Asking in another form, or asking for the path form of an import on another
+origin, is a behaviour change to this contract.
+
 ## The gate
 
 `tools/ci/check_abi.py`, run by the `abi-compat` CI job. It is checkout-only:

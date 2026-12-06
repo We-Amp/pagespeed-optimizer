@@ -3,7 +3,7 @@
   "api_version": [
     1,
     16,
-    0
+    1
   ],
   "soname": "libpagespeed.so",
   "legacy_init_prefix": 48,

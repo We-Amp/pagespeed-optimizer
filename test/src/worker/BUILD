@@ -80,6 +80,7 @@ gtest_test(
     name = "html_scanner_test",
     size = "medium",
     deps = [
+        "//lib/base:url_util",
         "//lib/html:html_keywords",
         "//src/worker:html_scanner",
         "//test/test_util:worker_quiescence",

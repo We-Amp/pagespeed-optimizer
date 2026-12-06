@@ -81,6 +81,11 @@ LICENSE_MAP = {
     "skcms": ("BSD-3-Clause", "Google LLC", "https://skia.googlesource.com/skcms"),
     "nlohmann_json": ("MIT", "Niels Lohmann", "https://github.com/nlohmann/json"),
     "nanosvg": ("Zlib", "Mikko Mononen", "https://github.com/memononen/nanosvg"),
+    "ada": (
+        "Apache-2.0 OR MIT",
+        "Yagiz Nizipli and Daniel Lemire",
+        "https://github.com/ada-url/ada",
+    ),
     "cyclone": ("Apache-2.0", "We-Amp B.V.", ""),
 }
 
@@ -109,6 +114,7 @@ GITHUB_OWNERS = {
     "libavif": "AOMediaCodec/libavif",
     "nlohmann_json": "nlohmann/json",
     "nanosvg": "memononen/nanosvg",
+    "ada": "ada-url/ada",
     "ed25519": "orlp/ed25519",
 }
 

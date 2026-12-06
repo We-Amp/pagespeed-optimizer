@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "lib/base/string_util.h"
+#include "lib/base/url_util.h"
 
 namespace net_instaweb {
 class HtmlElement;
@@ -445,11 +446,10 @@ struct HtmlScanResult {
 // use only references every possible base resolves alike
 // (ResolveUnderEveryBase), and the SRI pins cover every possible base.
 struct DocumentBase {
-  // The base URL. ResolvePath returns a root-relative <base href="/sub/"> as
-  // it is, so this is hostless for such a base.
+  // The base URL (ResolveUrl's forms): absolute, protocol-relative, or a
+  // path when the page URL is one and a <base href> names no host (a
+  // root-relative <base href="/sub/">).
   std::string url;
-  // What ResolvePath takes: `url` up to and including its last '/'.
-  std::string dir;
   // The scheme of `url`, else of the page URL; empty when neither has one.
   std::string scheme;
   // The host a hostless reference fetches from, as the browser resolves it:
@@ -460,6 +460,13 @@ struct DocumentBase {
   // <base href>); an explicit default port (":443" on https, ":80" on http)
   // does not make a host foreign. False when the page's own host is unknown.
   bool cross_host = false;
+  // `url` under `scheme`, parsed once (DocumentBaseOf sets it), so that
+  // resolving a reference costs the same however long the base is.
+  UrlResolver resolver;
+  // True when the <base href> this base is read from has a host written
+  // longer than the URL parser reads (ResolveUrl's host_too_long): it is not
+  // adopted here, but a browser may adopt it, so the scan fails on it.
+  bool href_host_too_long = false;
 };
 // `page_host` and `page_scheme` are what the caller knows about the page when
 // `page_url` carries no host or scheme of its own: the worker's notification
@@ -471,11 +478,15 @@ DocumentBase DocumentBaseOf(std::string_view page_url,
                             std::string_view page_scheme = {});
 
 // The most integrity pin keys one page may register: the pinned URLs times
-// the bases each may resolve against (PossibleDocumentBases). A scan that
-// would need more fails instead (HtmlScanResult::success is false), as does
+// the bases each may resolve against (PossibleDocumentBases) times
+// kIntegrityPinFormsPerBase. A scan that would need more fails instead (HtmlScanResult::success is false), as does
 // one whose sweep finds more than kMaxCandidateBaseHrefs <base> hrefs or
 // spends its work budget; the page is then not optimized.
 inline constexpr size_t kMaxIntegrityPinsPerPage = 1000;
+// The most keys ResolvedIntegrityPinnedUrls makes for one reference under one
+// base: the resolved URL, and with the query as written on it and on its
+// decoded path.
+inline constexpr size_t kIntegrityPinFormsPerBase = 3;
 inline constexpr size_t kMaxCandidateBaseHrefs = 16;
 
 // Every base the document's references may resolve against: DocumentBaseOf
@@ -502,21 +513,22 @@ std::vector<std::string> ResolvedIntegrityPinnedUrls(
     std::string_view page_url, const HtmlScanResult& scan,
     std::string_view page_host = {}, std::string_view page_scheme = {});
 
-// `href` resolved against the document base, for fetching. The reference is
-// read as the URL parser reads it (CleanUrlReference: surrounding C0 controls
-// and spaces, and every tab, LF and CR removed, and '\' before the query read
-// as '/'). A reference with a scheme (UrlHasScheme: an absolute URL, a data:
-// or javascript: href) is returned as it is; a "://" later in a relative
-// reference does not make it absolute. An empty, query-only or fragment-only
-// reference resolves against base.url (its file name included). Otherwise
-// ResolvePath on base.dir, then a protocol-relative result gets the
-// document's scheme (with or without a <base>: "//cdn.example.com/c.css" is
-// the CDN's "/c.css", where before it was looked up on the page host under a
-// key nginx never stores), and under a cross-host base a hostless result gets
-// the base's scheme and host, so the fetch goes to the <base> host as the
-// browser's does. Any other hostless result stays hostless (the page's own
-// root-relative path), and the caller fetches it from the page's own host as
-// it always has.
+// `href` resolved against the document base, for fetching, as browsers
+// resolve it (ResolveUrl on base.url, the WHATWG URL Standard): surrounding
+// C0 controls and spaces and every tab, LF and CR removed, '\' read as '/'
+// in an http(s) URL, dot segments removed, the host lowercased and bytes a
+// URL may not hold percent-encoded. A reference with a scheme (an absolute
+// URL, a data: or javascript: href) is that URL; a "://" later in a relative
+// reference does not make it absolute. An empty, query-only or
+// fragment-only reference resolves against base.url (its file name
+// included). A protocol-relative reference gets the document's scheme (with
+// or without a <base>: "//cdn.example.com/c.css" is the CDN's "/c.css"), and
+// under a cross-host base a hostless result gets the base's scheme and
+// host, so the fetch goes to the <base> host as the browser's does. Any
+// other result on the page's own host stays hostless (the page's own
+// root-relative path) when the page URL is, and the caller fetches it from
+// the page's own host as it always has. Empty when the result is no valid
+// URL ("https://exa mple.com/"): the browser fetches nothing.
 std::string ResolveAgainstBase(const DocumentBase& base, std::string_view href);
 
 // `href` resolved (ResolveAgainstBase) when every one of `bases` (from
@@ -526,7 +538,8 @@ std::string ResolveAgainstBase(const DocumentBase& base, std::string_view href);
 // the resolved URL. A reference with a scheme never depends on the base; a
 // protocol-relative one does when the bases differ in scheme, a root-relative
 // one when they differ in host, and a relative one when they differ in
-// directory.
+// directory. Nullopt also for a reference that is no URL (ResolveAgainstBase
+// is empty): the browser fetches nothing for it.
 std::optional<std::string> ResolveUnderEveryBase(
     const std::vector<DocumentBase>& bases, std::string_view href);
 
@@ -557,8 +570,8 @@ std::string StylesheetHrefOf(const net_instaweb::HtmlElement& element,
 std::vector<std::string_view> MultiByteReferenceNames();
 
 // True when `href` names the document it stands in, not another resource: it
-// is empty once read as the URL parser reads it (CleanUrlReference), or it
-// is query- or fragment-only. A stylesheet link with such an href is never
+// is empty once read as the URL parser reads it, or it is query- or
+// fragment-only (UrlReferenceIsDocumentOnly). A stylesheet link with such an href is never
 // read as CSS: browsers fetch no sheet for an empty href, and for the others
 // the response is the page's HTML.
 bool IsDocumentOnlyReference(std::string_view href);
@@ -583,8 +596,15 @@ class HtmlScanner {
   // Scan HTML content and collect element information.
   // url: The URL of the page (used for base URL resolution)
   // html: The HTML content to scan
+  // page_scheme, page_host: the page's scheme and host when `url` has none
+  //   (the worker's page URL is the request path). References then resolve
+  //   under that scheme, and a reference to the page's own origin is not a
+  //   third-party origin. Without a scheme a reference whose resource
+  //   depends on it ("https:x") names none.
   // Returns the scan result with collected elements and CSS
-  HtmlScanResult Scan(std::string_view url, std::string_view html);
+  HtmlScanResult Scan(std::string_view url, std::string_view html,
+                      std::string_view page_scheme = {},
+                      std::string_view page_host = {});
 };
 
 }  // namespace pagespeed

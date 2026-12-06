@@ -18,12 +18,17 @@
 namespace pagespeed {
 namespace {
 
-// Lookup that returns preset CSS for specific URLs.
+// Lookup that returns preset CSS for specific URLs. A URL on the pages' host,
+// http://example.com, is looked up by its path, as the worker's cache keys
+// it (host and path): under an absolute page URL a sheet on the page's own
+// host resolves to an absolute URL, as browsers resolve it.
 css::CssLookupFn MakeLookup(
     std::initializer_list<std::pair<const std::string, std::string>> entries) {
   auto map =
       std::make_shared<std::unordered_map<std::string, std::string>>(entries);
   return [map](std::string_view url) -> std::optional<std::string> {
+    constexpr std::string_view kPageOrigin = "http://example.com/";
+    if (url.starts_with(kPageOrigin)) url.remove_prefix(kPageOrigin.size() - 1);
     auto it = map->find(std::string(url));
     if (it != map->end()) return it->second;
     return std::nullopt;
@@ -445,9 +450,10 @@ TEST(InlineCachedStylesheets, StylesheetCountCap) {
     return std::nullopt;
   };
 
+  // The worker's page URL: the path, the host known on the side.
   CssInliningStats stats;
   std::string result =
-      InlineCachedStylesheets(html, "http://example.com/", lookup, &stats);
+      InlineCachedStylesheets(html, "/", lookup, &stats, "example.com", "http");
 
   // All 55 should be found, but only 50 processed due to cap.
   EXPECT_EQ(55u, stats.stylesheets_found);
@@ -862,8 +868,8 @@ TEST(InlineCachedStylesheets, RootRelativeBaseHrefMovesTheDirectory) {
     return "p { margin: 0; }";
   };
 
-  std::string result =
-      InlineCachedStylesheets(html, "https://example.com/page.html", lookup);
+  std::string result = InlineCachedStylesheets(html, "/page.html", lookup,
+                                               nullptr, "example.com", "https");
 
   EXPECT_EQ("/sub/a.css", looked_up_url);
   EXPECT_NE(std::string::npos, result.find("p { margin: 0; }"));
@@ -890,8 +896,8 @@ TEST(InlineCachedStylesheets, SheetIsLookedUpUnderTheFrontEndKey) {
       return "p { margin: 0; }";
     return std::nullopt;
   };
-  std::string result =
-      InlineCachedStylesheets(html, "https://example.com/page.html", lookup);
+  std::string result = InlineCachedStylesheets(html, "/page.html", lookup,
+                                               nullptr, "example.com", "https");
   EXPECT_EQ((std::vector<std::string>{"/css/gr\xC3\xB6\xC3\x9F"
                                       "e.css"}),
             looked_up);
@@ -913,8 +919,8 @@ TEST(InlineCachedStylesheets, AmbiguousFrontEndKeyIsNotLookedUp) {
       looked_up.emplace_back(url);
       return "p { color: black; }";
     };
-    std::string result =
-        InlineCachedStylesheets(html, "https://example.com/page.html", lookup);
+    std::string result = InlineCachedStylesheets(
+        html, "/page.html", lookup, nullptr, "example.com", "https");
     EXPECT_TRUE(looked_up.empty()) << href;
     EXPECT_EQ(std::string::npos, result.find("color: black")) << href;
     EXPECT_NE(std::string::npos, result.find(href)) << href;
@@ -939,8 +945,8 @@ TEST(InlineCachedStylesheets, SheetIsLookedUpUnderTheReadKeyOnly) {
       if (url == key) return "p { color: black; }";
       return std::nullopt;
     };
-    std::string result =
-        InlineCachedStylesheets(html, "https://example.com/page.html", lookup);
+    std::string result = InlineCachedStylesheets(
+        html, "/page.html", lookup, nullptr, "example.com", "https");
     EXPECT_EQ(std::vector<std::string>{key}, looked_up) << href;
     EXPECT_NE(std::string::npos, result.find("color: black")) << href;
   }
@@ -961,8 +967,8 @@ TEST(InlineCachedStylesheets, UnknownHrefLinkIsNotRemovedWithAKnownTwin) {
     if (url == "/a&NotEqualTilde;b.css") return "p { margin: 0; }";
     return std::nullopt;
   };
-  std::string result =
-      InlineCachedStylesheets(html, "https://example.com/page.html", lookup);
+  std::string result = InlineCachedStylesheets(html, "/page.html", lookup,
+                                               nullptr, "example.com", "https");
   EXPECT_NE(std::string::npos, result.find("p { margin: 0; }"));
   EXPECT_EQ(std::string::npos,
             result.find("href=\"/a&amp;NotEqualTilde;b.css\""))

@@ -352,11 +352,94 @@ std::optional<std::string> ExtractUrlFunction(std::string_view css,
 
 }  // namespace
 
-using pagespeed::ResolvePath;
 using pagespeed::UrlDirectory;
-using pagespeed::UrlHasScheme;
+using pagespeed::UrlResolver;
 
 namespace {
+
+// Whether `text` holds a %XX for a byte above 0x7F.
+bool HasNonAsciiEscape(std::string_view text) {
+  for (size_t i = 0; i + 2 < text.size(); ++i) {
+    const char hi = text[i + 1];
+    if (text[i] == '%' && std::isxdigit(static_cast<unsigned char>(hi)) != 0 &&
+        std::isxdigit(static_cast<unsigned char>(text[i + 2])) != 0 &&
+        (hi >= '8' || std::isalpha(static_cast<unsigned char>(hi)) != 0)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// `rebased` (a URL `url` in the sheet at `import_url` resolves to) with each
+// byte above 0x7F that `url` spelled raw written raw again: the sheet's own
+// encoding decides what such a byte means (a Latin-1 sheet's 0xFC is a u
+// with umlaut, which a browser sends as %C3%BC), so it stays as the sheet
+// wrote it. Nothing when that cannot be told from other %XX above 0x7F in
+// the result: the reference spells a '%' itself, or the import's own URL
+// holds such an escape (its directory may be part of the result).
+std::optional<std::string> KeepRawBytes(std::string_view url,
+                                        std::string_view import_url,
+                                        std::string rebased) {
+  bool raw = false;
+  for (char c : url) raw = raw || static_cast<unsigned char>(c) > 0x7F;
+  if (!raw) return rebased;
+  if (url.find('%') != std::string_view::npos ||
+      HasNonAsciiEscape(import_url)) {
+    return std::nullopt;
+  }
+  const auto hex = [](char c) -> int {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+  };
+  std::string out;
+  out.reserve(rebased.size());
+  for (size_t i = 0; i < rebased.size(); ++i) {
+    if (rebased[i] == '%' && i + 2 < rebased.size() &&
+        hex(rebased[i + 1]) >= 8 && hex(rebased[i + 2]) >= 0) {
+      out.push_back(
+          static_cast<char>(hex(rebased[i + 1]) * 16 + hex(rebased[i + 2])));
+      i += 2;
+    } else {
+      out.push_back(rebased[i]);
+    }
+  }
+  return out;
+}
+
+// `url`, a reference in the sheet at `import_url`, as it must be written in
+// the sheet at `parent_url` (whose directory is `parent_dir`) to name the
+// same resource, as browsers resolve both (ResolveUrl): relative to the
+// parent's directory when that reads back as the same URL, else the URL
+// itself. Nothing when it may stay as written: it names the same resource
+// in both sheets (an absolute, root-relative or data: URL), it is
+// fragment-only (CSS reads "url(#a)" against the document, not the sheet),
+// or it is no URL in the child (there is nothing it names to keep). Sets
+// `*unrebasable` when it must change but cannot be written for certain
+// (KeepRawBytes).
+std::optional<std::string> RebasedUrl(std::string_view url,
+                                      std::string_view import_url,
+                                      const UrlResolver& import_resolver,
+                                      const UrlResolver& parent_resolver,
+                                      std::string_view parent_dir,
+                                      bool* unrebasable) {
+  if (url.empty() || url.front() == '#') return std::nullopt;
+  std::optional<std::string> resolved = import_resolver.Resolve(url);
+  if (!resolved.has_value() || parent_resolver.Resolve(url) == resolved) {
+    return std::nullopt;
+  }
+  std::string rebased = std::move(*resolved);
+  if (!parent_dir.empty() && rebased.starts_with(parent_dir)) {
+    std::string relative = rebased.substr(parent_dir.size());
+    if (!relative.empty() && parent_resolver.Resolve(relative) == rebased) {
+      rebased = std::move(relative);
+    }
+  }
+  std::optional<std::string> written =
+      KeepRawBytes(url, import_url, std::move(rebased));
+  if (!written.has_value()) *unrebasable = true;
+  return written;
+}
 
 // Maximum flattened output size (1MB). Prevents runaway expansion from
 // deeply nested or diamond import patterns.
@@ -654,7 +737,8 @@ namespace {
 FlattenResult FlattenImportsRecursive(
     std::string_view css, std::string_view css_url, CssLookupFn& lookup_fn,
     int max_depth, std::string_view media_context,
-    std::set<std::pair<std::string, std::string>>& visited) {
+    std::set<std::pair<std::string, std::string>>& visited,
+    std::string_view scheme) {
   FlattenResult result;
 
   auto imports = ExtractImports(css);
@@ -687,6 +771,9 @@ FlattenResult FlattenImportsRecursive(
     return skipped;
   };
 
+  // The sheet's URL, parsed once for all its imports.
+  const UrlResolver css_resolver(css_url, scheme);
+
   // Build result by replacing @import statements.
   std::string output;
   output.reserve(css.size());
@@ -713,7 +800,10 @@ FlattenResult FlattenImportsRecursive(
     last_pos = imp.end_pos;
 
     // Resolve the import URL relative to the current CSS file.
-    std::string resolved_url = ResolvePath(UrlDirectory(css_url), imp.url);
+    // A URL browsers cannot parse fetches nothing: unresolvable.
+    std::optional<std::string> parsed_url = css_resolver.Resolve(imp.url);
+    if (!parsed_url.has_value()) return serve_original();
+    std::string resolved_url = std::move(*parsed_url);
 
     // Effective media condition the child is inlined under: the
     // ancestor wrappers plus this import's own media.  ';' terminates
@@ -769,7 +859,7 @@ FlattenResult FlattenImportsRecursive(
     // that made nested imports in sibling directories unresolvable.
     auto sub_result =
         FlattenImportsRecursive(*imported_css, resolved_url, lookup_fn,
-                                max_depth - 1, media_key, visited);
+                                max_depth - 1, media_key, visited, scheme);
 
     // A nested sheet carries a non-media @import condition — inlining it
     // would embed an @import mid-sheet (invalid).  Skip the whole sheet.
@@ -784,8 +874,12 @@ FlattenResult FlattenImportsRecursive(
     }
 
     // Resolve relative URLs of the (now import-free) flattened sheet.
-    std::string rebased =
-        ResolveUrlsInCss(sub_result.css, resolved_url, css_url);
+    bool unrebasable = false;
+    std::string rebased = ResolveUrlsInCss(sub_result.css, resolved_url,
+                                           css_url, scheme, &unrebasable);
+    // A url() whose bytes cannot be written for certain in this sheet's
+    // context: unresolvable.
+    if (unrebasable) return serve_original();
 
     // Wrap in @media if the import had a media query (validated safe
     // above).
@@ -930,9 +1024,15 @@ std::vector<CssImport> ExtractImports(std::string_view css) {
 }
 
 std::string ResolveUrlsInCss(std::string_view css, std::string_view import_url,
-                             std::string_view parent_url) {
-  std::string_view import_dir = UrlDirectory(import_url);
-  std::string_view parent_dir = UrlDirectory(parent_url);
+                             std::string_view parent_url,
+                             std::string_view scheme, bool* unrebasable) {
+  bool ignored = false;
+  if (unrebasable == nullptr) unrebasable = &ignored;
+  // Both URLs parsed once for the sheet, not once per url() in it.
+  const UrlResolver import_resolver(import_url, scheme);
+  const UrlResolver parent_resolver(parent_url, scheme);
+  const std::string_view import_dir = UrlDirectory(import_url);
+  const std::string_view parent_dir = UrlDirectory(parent_url);
 
   // If directories are the same, no rewriting needed.
   if (import_dir == parent_dir) {
@@ -956,15 +1056,14 @@ std::string ResolveUrlsInCss(std::string_view css, std::string_view import_url,
         char quote = css[after];
         size_t str_pos = after;
         auto url = ExtractQuotedString(css, str_pos);
-        if (url && !url->empty() && (*url)[0] != '/' && (*url)[0] != '#' &&
-            !UrlHasScheme(*url) && !url->starts_with("data:")) {
-          std::string resolved = ResolvePath(import_dir, *url);
-          if (resolved.starts_with(parent_dir)) {
-            resolved = resolved.substr(parent_dir.size());
-          }
+        std::optional<std::string> rebased =
+            url ? RebasedUrl(*url, import_url, import_resolver, parent_resolver,
+                             parent_dir, unrebasable)
+                : std::nullopt;
+        if (rebased.has_value()) {
           // "@import" plus any whitespace/comments, verbatim.
           result.append(css.substr(stmt_start, after - stmt_start));
-          AppendCssQuotedString(result, resolved, quote);
+          AppendCssQuotedString(result, *rebased, quote);
           pos = str_pos;
           continue;
         }
@@ -983,23 +1082,17 @@ std::string ResolveUrlsInCss(std::string_view css, std::string_view import_url,
       size_t url_start = pos;
       auto url = ExtractUrlFunction(css, pos);
 
-      if (url && !url->empty() && (*url)[0] != '/' && (*url)[0] != '#' &&
-          !UrlHasScheme(*url) && !url->starts_with("data:")) {
-        // Relative URL: resolve against import directory, then make
-        // relative to parent directory.
-        std::string resolved = ResolvePath(import_dir, *url);
-
-        // If parent_dir is a prefix of resolved, make it relative.
-        if (resolved.starts_with(parent_dir)) {
-          resolved = resolved.substr(parent_dir.size());
-        }
-
+      std::optional<std::string> rebased =
+          url ? RebasedUrl(*url, import_url, import_resolver, parent_resolver,
+                           parent_dir, unrebasable)
+              : std::nullopt;
+      if (rebased.has_value()) {
         // Emit the rewritten URL in the quoted form, escaped once.
         result.append("url(");
-        AppendCssQuotedString(result, resolved, '"');
+        AppendCssQuotedString(result, *rebased, '"');
         result.push_back(')');
       } else {
-        // Absolute URL, data: URL, or extraction failed: keep as-is.
+        // Same URL in both sheets, or extraction failed: keep as-is.
         result.append(css.substr(url_start, pos - url_start));
       }
       continue;
@@ -1046,11 +1139,12 @@ std::string ResolveUrlsInCss(std::string_view css, std::string_view import_url,
 }
 
 FlattenResult FlattenImports(std::string_view css, std::string_view css_url,
-                             CssLookupFn lookup_fn, int max_depth) {
+                             CssLookupFn lookup_fn, int max_depth,
+                             std::string_view scheme) {
   std::set<std::pair<std::string, std::string>> visited;
   visited.insert({std::string(css_url), ""});
   return FlattenImportsRecursive(css, css_url, lookup_fn, max_depth, "",
-                                 visited);
+                                 visited, scheme);
 }
 
 }  // namespace pagespeed::css
