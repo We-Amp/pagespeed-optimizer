@@ -126,6 +126,12 @@ modpagespeed-com
 # line would itself be an unparsed log line. The fixtures carry the cc- prefix.
 cc-.*\.log
 
+# --- Third-party source patches -----------------------------------------------
+# third_party/ada-*.patch: a diff against ada's release source (Apache-2.0 OR
+# MIT), applied by Bazel; its bytes are pinned by the SHA-256 in
+# tools/sbom/ada-pin.json, so a header would break the pin.
+ada-.*\.patch
+
 # --- Third-party test inputs ---------------------------------------------------
 # tools/async-css-probe/fixtures/bootstrap-5.3.3 and .../tailwind-v3: stock
 # Bootstrap 5.3.3 CSS and Tailwind CSS v3.4.17 output (both MIT, license

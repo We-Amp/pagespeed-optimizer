@@ -799,9 +799,17 @@ http_archive(
 # Resolves and parses the URLs the worker reads from pages and stylesheets
 # the way browsers do (the parser Node.js uses). Built from the release's
 # source tree without its URLPattern part (//third_party:ada.BUILD).
+# One patch on top of the release, recorded in tools/sbom/ada-pin.json:
+# ada-4.1.1-idna-long-label-perf.patch makes punycode encoding and the
+# combining-mark sort O(n log n) in the label length instead of O(n^2), with
+# the same output: the idna library change 8085c16, proposed upstream as
+# ada-url/idna#112, applied to ada's copy of idna. Drop it at the first ada
+# release that contains that change or its upstream equivalent.
 http_archive(
     name = "ada",
     build_file = "//third_party:ada.BUILD",
+    patch_args = ["-p1"],
+    patches = ["//third_party:ada-4.1.1-idna-long-label-perf.patch"],
     sha256 = "ed818cfe260ec063e1f1d93fdafca4d158162ba515369bef085adc366a03a41c",
     strip_prefix = "ada-4.1.1",
     urls = ["https://github.com/ada-url/ada/archive/refs/tags/v4.1.1.tar.gz"],
