@@ -20,6 +20,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -58,11 +59,23 @@ std::string Page() {
   }
   html += "</head><body>";
   for (int i = 0; i < 2000; ++i) {
-    const std::string src = "../img/p" + std::to_string(i) + ".png";
-    html += "<img src=\"" + src + "\" class=\"lazy\"><noscript><img src=\"" +
-            src + "\"></noscript>";
+    std::string src = "../img/p";
+    src += std::to_string(i);
+    src += ".png";
+    html += "<img src=\"";
+    html += src;
+    html += "\" class=\"lazy\"><noscript><img src=\"";
+    html += src;
+    html += "\"></noscript>";
   }
-  return html + "</body></html>";
+  html += "</body></html>";
+  return html;
+}
+
+std::string Concat(std::initializer_list<std::string_view> parts) {
+  std::string out;
+  for (const std::string_view part : parts) out += part;
+  return out;
 }
 
 // References of every kind: relative with dot segments, root-relative with
@@ -72,10 +85,10 @@ std::vector<std::string> References(size_t pad) {
   std::vector<std::string> refs;
   for (int i = 0; i < 1000; ++i) {
     const std::string n = std::to_string(i);
-    refs.push_back("../img/" + extra + "/./p" + n + ".png");
-    refs.push_back("/css/" + extra + "/s" + n + ".css?v=1&b=" + n);
-    refs.push_back("//cdn.example.org/" + extra + "/x" + n + ".js");
-    refs.push_back("https://cdn.example.net/" + extra + "/y" + n + ".js");
+    refs.push_back(Concat({"../img/", extra, "/./p", n, ".png"}));
+    refs.push_back(Concat({"/css/", extra, "/s", n, ".css?v=1&b=", n}));
+    refs.push_back(Concat({"//cdn.example.org/", extra, "/x", n, ".js"}));
+    refs.push_back(Concat({"https://cdn.example.net/", extra, "/y", n, ".js"}));
   }
   return refs;
 }
@@ -110,12 +123,13 @@ int Run() {
           sink += ResolveUnderEveryBase(bases, r).has_value();
         }
       });
+      const auto count = static_cast<double>(refs.size());
+      const auto total = static_cast<double>(bytes);
       std::printf(
           "  refs=%zu avg_ref_bytes=%zu  against_base: %.1f ns/ref %.1f MB/s"
           "  under_every_base: %.1f ns/ref %.1f MB/s\n",
-          refs.size(), bytes / refs.size(), base_ns / refs.size(),
-          bytes * 1e3 / base_ns, every_ns / refs.size(),
-          bytes * 1e3 / every_ns);
+          refs.size(), bytes / refs.size(), base_ns / count,
+          total * 1e3 / base_ns, every_ns / count, total * 1e3 / every_ns);
     }
   }
   return sink == 1 ? 1 : 0;
