@@ -65,7 +65,29 @@ export interface Aggregate {
   fetcherPageRequests: number; // kind fetcher; page paths; any status
   referredPageRequests: number; // status 200 or 304, non-crawler agent, page path, AI referer or marker
   referredByOperator: Record<string, number>;
+  onBehalf: OnBehalfReport | null; // pages fetched on a person's behalf, shown on the page only; null if its collector failed
   files: FileReport[];
+}
+
+export interface OnBehalfRow {
+  path: string; // normalised: no query, no fragment, no trailing slash
+  fetches: number; // after repeat-fetch folding
+  rawFetches: number; // fetcher-kind page requests as logged
+  byOperator: Record<string, number>; // folded fetches per operator
+  visits: number; // visits sent back to this path (the referredPageRequests rule)
+}
+
+export interface OnBehalfReport {
+  rows: OnBehalfRow[]; // top paths by fetches, then visits, then path
+  operators: Array<{ operator: string; fetches: number }>; // folded fetches desc, then name
+  fetches: number; // folded, all paths (dropped paths included)
+  rawFetches: number; // fetcher-kind page requests on a path target
+  visits: number; // visits sent back to a path target
+  paths: number; // distinct paths kept (all of them unless approximate)
+  more: { paths: number; fetches: number; visits: number }; // kept paths below the top rows
+  approximate: boolean; // paths were dropped or fetches were counted without folding
+  droppedPaths: number; // paths dropped to keep memory bounded
+  unfoldedFetches: number; // fetches counted without folding (timestamp store full)
 }
 
 export interface Rates {

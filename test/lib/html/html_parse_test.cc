@@ -1228,7 +1228,9 @@ TEST_F(HtmlParseTest, CdataCallback) {
   parser.AddFilter(&tracker);
   parser.AddFilter(&writer_filter);
   parser.StartParse("http://test.com/");
-  parser.ParseText("<![CDATA[data]]>");
+  // A CDATA section exists only in SVG or MathML content; in HTML content
+  // browsers read "<![CDATA[" as the start of a bogus comment.
+  parser.ParseText("<svg><![CDATA[data]]></svg>");
   parser.FinishParse();
   EXPECT_EQ(1, tracker.cdata_count);
 }
@@ -2379,7 +2381,7 @@ TEST_F(HtmlParseTest, EventToString) {
   parser.StartParse("http://test.com/");
   parser.ParseText(
       "<!-- a comment -->"
-      "<![CDATA[cdata content]]>"
+      "<svg><![CDATA[cdata content]]></svg>"  // CDATA only in foreign content
       "<!--[if IE]><p>ie</p><![endif]-->"
       "<!DOCTYPE html>"
       "<div>text</div>");
@@ -3342,7 +3344,7 @@ TEST_F(HtmlParseTest, AllLeafNodeToStringMethods) {
   parser.ParseText(
       "some text"
       "<!-- comment text -->"
-      "<![CDATA[cdata text]]>"
+      "<svg><![CDATA[cdata text]]></svg>"  // CDATA only in foreign content
       "<!--[if IE]><p>IE only</p><![endif]-->"
       "<!DOCTYPE html>"
       "<div>hello</div>");
@@ -7820,7 +7822,8 @@ TEST_F(HtmlParseTest, InsertCommentAtCdataEvent) {
   parser.AddFilter(&filter);
   parser.AddFilter(&wf);
   parser.StartParse("http://test.com/");
-  parser.ParseText("<![CDATA[some data]]><p>after</p>");
+  // A CDATA section exists only in SVG or MathML content.
+  parser.ParseText("<svg><![CDATA[some data]]></svg><p>after</p>");
   parser.FinishParse();
   EXPECT_NE(std::string::npos, output.find("at-cdata"));
   EXPECT_NE(std::string::npos, output.find("some data"));
@@ -8330,11 +8333,11 @@ TEST_F(HtmlParseTest, AllNodeTypesInOneDocument) {
   parser.AddFilter(&writer_filter);
   parser.StartParse("http://test.com/");
   parser.ParseText(
-      "<!DOCTYPE html>"                   // Directive
-      "<!-- a comment -->"                // Comment
-      "<!--[if IE]>ie stuff<![endif]-->"  // IE Directive
-      "<![CDATA[cdata stuff]]>"           // CDATA
-      "<div>characters</div>"             // Characters + elements
+      "<!DOCTYPE html>"                     // Directive
+      "<!-- a comment -->"                  // Comment
+      "<!--[if IE]>ie stuff<![endif]-->"    // IE Directive
+      "<svg><![CDATA[cdata stuff]]></svg>"  // CDATA (only in foreign content)
+      "<div>characters</div>"               // Characters + elements
   );
   parser.FinishParse();
   EXPECT_EQ(1, tracker.directive_count);

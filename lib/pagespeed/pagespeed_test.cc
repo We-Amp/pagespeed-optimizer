@@ -3281,6 +3281,142 @@ TEST_F(PageSpeedCacheApiTest, HtmlProcessRefusesStyleEndTag) {
 // ps_html_process with cache: external CSS lookup (lines 1316-1327)
 // ================================================================
 
+// The cache holds a sheet under the key the front end stored it under: the
+// percent-decoded request path (ASP.NET Core's Request.Path, nginx's r->uri).
+// href="/css/größe.css" is that entry; one whose URL is not known for
+// certain ("/a&NotEqualTilde;b.css") counts as missing.
+TEST_F(PageSpeedCacheApiTest, HtmlProcessReadsSheetsUnderTheFrontEndKey) {
+  OpenCache();
+  const char* css_content = ".hero { color: red; }";
+  const size_t css_len = std::strlen(css_content);
+  ps_write_params_t params;
+  ps_write_params_init_auto(&params);
+  params.alternate_id = 0x08;
+  params.content_length = css_len;
+  params.full_mask = 0x08;
+  params.content_type = PS_CONTENT_CSS;
+  params.origin_ct = "text/css";
+  ps_write_handle_t* wh = nullptr;
+  ASSERT_EQ(ps_cache_write_begin(cache_,
+                                 "/css/gr\xC3\xB6\xC3\x9F"
+                                 "e.css",
+                                 "example.com", "https", &params, &wh),
+            PS_OK);
+  ASSERT_EQ(ps_write_data(wh, css_content, css_len), PS_OK);
+  ASSERT_EQ(ps_write_close(wh), PS_OK);
+
+  ps_html_config_t config;
+  ps_html_config_init(&config);
+  config.enable_critical_css = 1;
+  const auto process = [&](const std::string& links) {
+    const std::string html = "<html><head>" + links +
+                             "</head><body><div class=\"hero\">Hello</div>"
+                             "</body></html>";
+    ps_html_result_t* result = nullptr;
+    EXPECT_EQ(
+        ps_html_process(html.data(), html.size(), "http://example.com/page",
+                        "example.com", &config, cache_, &result),
+        PS_OK);
+    return result;
+  };
+  const std::string grosse =
+      "<link rel=\"stylesheet\" href=\"/css/gr\xC3\xB6\xC3\x9F"
+      "e.css\">";
+  ps_html_result_t* found = process(grosse);
+  ASSERT_NE(found, nullptr);
+  EXPECT_EQ(ps_html_result_needs_revalidation(found), 0);
+  EXPECT_EQ(ps_html_result_has_critical_css(found), 1);
+  ps_html_result_free(found);
+
+  // An href whose URL is not known is missing, and not revalidatable: it
+  // never heals.
+  ps_html_result_t* unknown = process(
+      grosse + "<link rel=\"stylesheet\" href=\"/a&NotEqualTilde;b.css\">");
+  ASSERT_NE(unknown, nullptr);
+  EXPECT_EQ(ps_html_result_needs_revalidation(unknown), 0);
+  size_t hints_len = 0;
+  const char* hints = ps_html_result_early_hints(unknown, &hints_len);
+  const std::string hint_text =
+      hints == nullptr ? "" : std::string(hints, hints_len);
+  EXPECT_EQ(hint_text.find("&NotEqualTilde;"), std::string::npos) << hint_text;
+  ps_html_result_free(unknown);
+
+  // An href whose front-end key is ambiguous is not read, even with another
+  // sheet under its decoded key ("/a%2Fb.css" decodes to /a/b.css): missing,
+  // and not revalidatable.
+  const auto write = [&](const char* key) {
+    ASSERT_EQ(
+        ps_cache_write_begin(cache_, key, "example.com", "https", &params, &wh),
+        PS_OK);
+    ASSERT_EQ(ps_write_data(wh, css_content, css_len), PS_OK);
+    ASSERT_EQ(ps_write_close(wh), PS_OK);
+  };
+  write("/a/b.css");
+  ps_html_result_t* ambiguous =
+      process("<link rel=\"stylesheet\" href=\"/a%2Fb.css\">");
+  ASSERT_NE(ambiguous, nullptr);
+  EXPECT_EQ(ps_html_result_needs_revalidation(ambiguous), 0);
+  EXPECT_EQ(ps_html_result_has_critical_css(ambiguous), 0);
+  ps_html_result_free(ambiguous);
+  // Control: /a/b.css itself is read.
+  ps_html_result_t* plain =
+      process("<link rel=\"stylesheet\" href=\"/a/b.css\">");
+  ASSERT_NE(plain, nullptr);
+  EXPECT_EQ(ps_html_result_needs_revalidation(plain), 0);
+  EXPECT_EQ(ps_html_result_has_critical_css(plain), 1);
+  ps_html_result_free(plain);
+
+  // An href that names the page itself is never read: missing, and not
+  // revalidatable.
+  for (const char* self : {"?v=1", "#top"}) {
+    ps_html_result_t* page =
+        process(std::string("<link rel=\"stylesheet\" href=\"") + self + "\">");
+    ASSERT_NE(page, nullptr) << self;
+    EXPECT_EQ(ps_html_result_needs_revalidation(page), 0) << self;
+    ps_html_result_free(page);
+  }
+  // Control: a sheet that is not cached yet is revalidatable.
+  ps_html_result_t* cold =
+      process("<link rel=\"stylesheet\" href=\"/cold.css\">");
+  ASSERT_NE(cold, nullptr);
+  EXPECT_EQ(ps_html_result_needs_revalidation(cold), 1);
+  ps_html_result_free(cold);
+
+  // A "//" path is read under its decoded key with "//" kept (ASP.NET Core
+  // keys it so), not under the merged one.
+  write("/assets//css/a.css");
+  ps_html_result_t* doubled =
+      process("<link rel=\"stylesheet\" href=\"/assets//css/a.css\">");
+  ASSERT_NE(doubled, nullptr);
+  EXPECT_EQ(ps_html_result_needs_revalidation(doubled), 0);
+  EXPECT_EQ(ps_html_result_has_critical_css(doubled), 1);
+  ps_html_result_free(doubled);
+  ps_html_result_t* merged_only =
+      process("<link rel=\"stylesheet\" href=\"/a//b.css\">");
+  ASSERT_NE(merged_only, nullptr);
+  EXPECT_EQ(ps_html_result_has_critical_css(merged_only), 0);
+  EXPECT_EQ(ps_html_result_needs_revalidation(merged_only), 1);
+  ps_html_result_free(merged_only);
+
+  // The still-encoded form of an href is not read: "/c%20d.css" is not the
+  // key of this resource (nginx keeps the one request that would key it,
+  // "/c%2520d.css", out of its cache). Only "/c d.css" is.
+  write("/c%20d.css");
+  ps_html_result_t* encoded =
+      process("<link rel=\"stylesheet\" href=\"/c%20d.css\">");
+  ASSERT_NE(encoded, nullptr);
+  EXPECT_EQ(ps_html_result_has_critical_css(encoded), 0);
+  EXPECT_EQ(ps_html_result_needs_revalidation(encoded), 1);
+  ps_html_result_free(encoded);
+  write("/c d.css");
+  ps_html_result_t* decoded =
+      process("<link rel=\"stylesheet\" href=\"/c%20d.css\">");
+  ASSERT_NE(decoded, nullptr);
+  EXPECT_EQ(ps_html_result_has_critical_css(decoded), 1);
+  EXPECT_EQ(ps_html_result_needs_revalidation(decoded), 0);
+  ps_html_result_free(decoded);
+}
+
 TEST_F(PageSpeedCacheApiTest, HtmlProcessWithCacheAndExternalCss) {
   OpenCache();
 

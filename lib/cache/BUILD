@@ -105,6 +105,14 @@ cc_library(
 )
 
 cc_library(
+    name = "route_index",
+    srcs = ["route_index.cc"],
+    hdrs = ["route_index.h"],
+    visibility = ["//:internal"],
+    deps = ["//lib/classify:alternate_id"],
+)
+
+cc_library(
     name = "markdown_coding",
     srcs = ["markdown_coding.cc"],
     hdrs = ["markdown_coding.h"],

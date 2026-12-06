@@ -3,8 +3,8 @@ import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import CompareTable from '../../components/vs/CompareTable.astro';
-import { offerJsonLd } from '../../data/offer-jsonld';
-import { productJsonLd } from '../../data/software-jsonld';
+import { techArticleJsonLd } from '../../data/article-jsonld';
+import { articleLayoutProps, routeDates } from '../../lib/page-dates';
 import {
   editionClause,
   LICENSE_CLAUSE,
@@ -66,12 +66,17 @@ const rows = [
   },
 ];
 
+const dates = routeDates('/alternatives/thumbor/');
+
 const jsonLd = [
-  await productJsonLd({
-    image: OG_DEFAULT_IMAGE_URL,
+  await techArticleJsonLd({
+    url: 'https://modpagespeed.com/alternatives/thumbor/',
+    headline: 'mod_pagespeed vs Thumbor: image server vs HTML pipeline',
     description:
-      'mod_pagespeed bundles image, CSS, JS, and HTML optimization in one process — Thumbor is a Python image server focused on smart cropping.',
-    offers: offerJsonLd({ url: 'https://modpagespeed.com/pricing/' }),
+      'Thumbor is an open-source Python image server with face-aware smart cropping. mod_pagespeed optimizes images plus CSS, JS and HTML. Which alternative fits.',
+    image: OG_DEFAULT_IMAGE_URL,
+    about: [{ '@type': 'Thing', name: 'Thumbor' }],
+    dates,
   }),
 ];
 ---
@@ -80,6 +85,7 @@ const jsonLd = [
   title="mod_pagespeed vs Thumbor: image server vs HTML pipeline"
   description="Thumbor is an open-source Python image server with face-aware smart cropping. mod_pagespeed optimizes images plus CSS, JS and HTML. Which alternative fits."
   jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
 >
   <PageHero id="thumbor-title" width="prose" class="max-w-3xl" title="mod_pagespeed vs Thumbor">
     <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">

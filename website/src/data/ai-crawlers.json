@@ -624,6 +624,14 @@
     "added": "2026-10-14"
   },
   {
+    "token": "Google-GeminiNotebook",
+    "operator": "Google",
+    "kind": "fetcher",
+    "executes_js": "unknown",
+    "docs": "https://developers.google.com/crawling/docs/crawlers-fetchers/google-user-triggered-fetchers",
+    "added": "2026-11-30"
+  },
+  {
     "token": "Google-NotebookLM",
     "operator": "Google",
     "kind": "fetcher",

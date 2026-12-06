@@ -1,4 +1,5 @@
 ---
+import { articleDateFields, articleLayoutProps, routeDates } from '../lib/page-dates';
 import { ORGANIZATION_PUBLISHER } from '../data/organization';
 import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
@@ -161,9 +162,12 @@ const description =
 
 // Primary reference schema FIRST so seo.spec.ts's first-block @context check
 // passes, then FAQPage. TechArticle suits a developer reference page.
+const dates = routeDates('/pagespeed-markers/');
+
 const articleJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'TechArticle',
+  ...articleDateFields(dates),
   headline: 'PageSpeed markers: the runtime attributes, query parameters, and headers explained',
   description,
   url: 'https://modpagespeed.com/pagespeed-markers/',
@@ -209,7 +213,12 @@ const faqJsonLd = {
 };
 ---
 
-<BaseLayout title={title} description={description} jsonLd={[articleJsonLd, faqJsonLd]}>
+<BaseLayout
+  title={title}
+  description={description}
+  jsonLd={[articleJsonLd, faqJsonLd]}
+  {...articleLayoutProps(dates)}
+>
   <PageHero
     id="markers"
     size="utility"

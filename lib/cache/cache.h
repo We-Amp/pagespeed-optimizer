@@ -411,16 +411,17 @@ class PageSpeedCache {
   // The key namespace: the first bytes of every key this version composes.
   // Moving it makes every stored entry unreachable to every other version at
   // once, at the cost of a cold cache for every component.  It moved to
-  // "ks3:" with the cookie rule (lib/cache/html_cache_policy.h) and to "ks4:"
+  // "ks3:" with the cookie rule (lib/cache/html_cache_policy.h), to "ks4:"
   // when a response varying on a request header other than `Accept-Encoding`
-  // stopped being stored (lib/cache/vary_storability.h), so that no entry
-  // stored under an earlier rule is ever served.
-  static constexpr std::string_view kKeyNamespace = "ks4:";
+  // stopped being stored (lib/cache/vary_storability.h), and to "ks5:" when
+  // optimized PNGs began to carry zero bits after the last pixel of each row,
+  // so that no entry stored under an earlier rule is ever served.
+  static constexpr std::string_view kKeyNamespace = "ks5:";
 
   // Compose a CacheKey from URL, pre-normalized hostname, and scheme.
   //
-  // Every key is "ks4:" followed by the composed string ("scheme://host/url",
-  // or the "oc1:" form below).  "ks4:" is the key namespace: keys composed
+  // Every key is "ks5:" followed by the composed string ("scheme://host/url",
+  // or the "oc1:" form below).  "ks5:" is the key namespace: keys composed
   // without it, as every earlier version did, never equal one composed with
   // it, so an earlier version cannot reach an entry this one stores and this
   // one cannot reach an earlier version's.  A test pins the exact strings.
@@ -461,7 +462,7 @@ class PageSpeedCache {
   // pins that equality rather than leaving it to inspection.
   //
   // Injectivity, since the two forms share one hash input space. Both carry
-  // the same "ks4:" namespace prefix, so they are compared after it. A
+  // the same "ks5:" namespace prefix, so they are compared after it. A
   // default-context key is then the composed string "scheme://host/url",
   // whose scheme the caller has already validated as exactly "http" or
   // "https"; a context key always continues "oc1:". No validated scheme is a
@@ -490,11 +491,11 @@ class PageSpeedCache {
   // block's cache fragment); the caller has validated it. EMPTY IS THE OLD
   // KEY: the result is exactly the four-argument overload's, so an unsited
   // caller moves nothing. A non-empty site gives
-  // "ks4:" + "st1:" + site + "@" + the string the four-argument overload
-  // composes after "ks4:", its "oc1:" form included.
+  // "ks5:" + "st1:" + site + "@" + the string the four-argument overload
+  // composes after "ks5:", its "oc1:" form included.
   //
   // Injectivity, alongside the "oc1:" argument above: the site is fixed width
-  // and followed by "@", so its boundary is unambiguous, and after the "ks4:"
+  // and followed by "@", so its boundary is unambiguous, and after the "ks5:"
   // namespace the three shapes differ at their first byte — "s" for a sited
   // key, "h" for a validated scheme ("http"/"https"), "o" for "oc1:". No url
   // or hostname can move a key from one shape to another. The hostname inside stays the origin's, for fetches
@@ -1273,6 +1274,26 @@ class PageSpeedCache {
   static bool RemoveVolumeFiles(const std::string& volume_path,
                                 std::string* failed_path = nullptr,
                                 std::string* failure_message = nullptr);
+
+  // Whether an unsized open of `volume_path` (volume_size 0) has a volume to
+  // attach to: the configured path itself (any kind of entry), or a volume
+  // file of this build's format named after it
+  // ("<stem>-<current format major>-<16 hex><ext>").  Create() refuses an
+  // unsized open when this is false, so that it never creates the volume; a
+  // front end that waits for the optimizer to create it can ask first.
+  static bool UnsizedVolumeExists(const std::string& volume_path);
+
+  // The same question with the third answer kept apart: kAbsent only when the
+  // configured path does not exist and its directory was listed without
+  // error and holds no such volume file.  Any other failure to look (the
+  // directory cannot be listed or does not exist, a path component is not a
+  // directory, permission denied) is kError, with `error_detail` naming the
+  // path and the operating system's reason -- that is a configuration
+  // problem (wrong path, or a user outside the cache directory's group), not
+  // a volume that is still to come.
+  enum class UnsizedVolumeProbe : std::uint8_t { kPresent, kAbsent, kError };
+  static UnsizedVolumeProbe ProbeUnsizedVolume(const std::string& volume_path,
+                                               std::string* error_detail);
 
   // Classify a Create() failure: true iff the on-disk volume itself is
   // damaged, so a delete-and-recreate retry (RemoveVolumeFiles + Create)

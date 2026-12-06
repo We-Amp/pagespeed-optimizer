@@ -44,6 +44,7 @@
 #include "lib/classify/hostname.h"
 #include "lib/classify/option_context.h"
 #include "lib/classify/pagespeed_selector.h"
+#include "lib/classify/url_normalizer.h"
 #include "lib/css/css_import_flattener.h"
 #include "lib/css/css_minify.h"
 #include "lib/html/compat/message_handler.h"
@@ -4403,6 +4404,12 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
     // Step 2: Gather external CSS from cache.
     std::string combined_css = scan_result.inline_css;
     bool external_css_missing = false;
+    // A missing sheet that may heal once cached (see the worker's
+    // revalidatable_css_missing): needs_revalidation is set from this, not
+    // from external_css_missing, so a sheet that can never be read (below)
+    // does not send every request back through processing. A sheet left out
+    // for its media value or the size cap still sets it, as before.
+    bool revalidatable_css_missing = false;
     size_t max_css = config->max_css_size;
 
     if ((cache != nullptr) && (hostname != nullptr)) {
@@ -4410,6 +4417,19 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
         // Skip bare hrefs (matches the worker gather loop); an empty href is
         // not a real external sheet and must not poison external_css_missing.
         if (ss.href.empty()) continue;
+        // An href that names the page's own URL, whose URL in the browser
+        // is not known (StylesheetLink::href_unknown), or whose path holds
+        // an encoded '/', '?', '#', '%' or NUL (FrontEndReadKeyUrl: another
+        // sheet may hold its decoded key) is not read; the sheet counts as
+        // missing (see the worker gather loop), and not as revalidatable:
+        // caching it would not make it readable.
+        const std::optional<std::string> read_key =
+            pagespeed::FrontEndReadKeyUrl(ss.href);
+        if (ss.href_unknown || pagespeed::IsDocumentOnlyReference(ss.href) ||
+            !read_key.has_value()) {
+          external_css_missing = true;
+          continue;
+        }
         // The sheet's rules join the combined sheet under its media, so a
         // print sheet's rules stay print rules and never reach the screen
         // block as unconditional ones. A media value that cannot be written
@@ -4420,16 +4440,20 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
                 pagespeed::CombinedSheetMediaOf(ss));
         if (!scope.has_value()) {
           external_css_missing = true;
+          revalidatable_css_missing = true;
           continue;
         }
+        // Under the key the front end stores the sheet under
+        // (FrontEndReadKeyUrl: ASP.NET Core keys the percent-decoded path).
         auto read_result = cache->cache->ReadBestAlternate(
-            ss.href, hostname, scheme, CapabilityMask());
+            *read_key, hostname, scheme, CapabilityMask());
         if (read_result.has_value()) {
           auto content = read_result->content();
           if (combined_css.size() +
                   pagespeed::css::MediaScopedCssSize(*scope, content.size()) >
               max_css) {
             external_css_missing = true;
+            revalidatable_css_missing = true;
             break;
           }
           std::string_view css_sv(reinterpret_cast<const char*>(content.data()),
@@ -4439,13 +4463,16 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
           if (!pagespeed::css::AppendMediaScopedCss(*scope, css_sv,
                                                     &combined_css)) {
             external_css_missing = true;
+            revalidatable_css_missing = true;
           }
         } else {
           external_css_missing = true;
+          revalidatable_css_missing = true;
         }
       }
     } else if (!scan_result.stylesheets.empty()) {
       external_css_missing = true;
+      revalidatable_css_missing = true;
     }
 
     // Step 3: Extract critical CSS.
@@ -4492,8 +4519,8 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
     // forces the stylesheet render-blocking (combined_css is inline-only and
     // the critical CSS was derived without the sheet). Thresholds are the shared
     // defaults — the .NET ABI does not surface them. needs_revalidation is set
-    // from external_css_missing below, and the middleware reprocesses per
-    // request, so async re-enables once the sheet caches.
+    // from revalidatable_css_missing below, and the middleware reprocesses
+    // per request, so async re-enables once the sheet caches.
     const bool async_css_sufficient = pagespeed::CriticalCssIsSufficient(
         -1.0f, critical_css.size(), combined_css.size(), external_css_missing,
         pagespeed::AsyncCssSufficiencyConfig{});
@@ -4544,7 +4571,8 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
     // page can be served by either.)  Print sheets are never render-blocking
     // for screen, so they get no hint either way.
     for (const auto& ss : scan_result.stylesheets) {
-      if (!ss.href.empty() && !pagespeed::StylesheetMediaIsPrint(ss.media)) {
+      if (!ss.href.empty() && !ss.href_unknown &&
+          !pagespeed::StylesheetMediaIsPrint(ss.media)) {
         if (!early_hints.empty()) early_hints += '\n';
         early_hints += sanitize_hint(ss.href);
       }
@@ -4569,7 +4597,7 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
     auto* r = new ps_html_result();
     r->modified = filter.modified();
     r->critical_css_injected = critical_css_injected;
-    r->needs_revalidation = external_css_missing;
+    r->needs_revalidation = revalidatable_css_missing;
     if (filter.modified()) {
       r->output_html = std::move(output);
     }

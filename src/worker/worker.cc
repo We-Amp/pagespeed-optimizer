@@ -43,6 +43,7 @@
 #include "lib/base/url_util.h"
 #include "lib/cache/html_withheld_marker.h"
 #include "lib/cache/markdown_coding.h"
+#include "lib/cache/route_index.h"
 #include "lib/classify/alternate_id.h"
 #include "lib/classify/alternate_metadata.h"
 #include "lib/classify/capability_mask.h"
@@ -1466,17 +1467,17 @@ bool Worker::Initialize() {
   if (!config_.cache_path.empty()) {
     std::filesystem::path cache_path(config_.cache_path);
     std::filesystem::path cache_dir = cache_path.parent_path();
-    // Only the daemon's own artifacts are subject to the ownership rule —
-    // the volume files and the generation file are named after this stem.
-    // stem(), not filename(): the cache layer builds volume names by
-    // inserting -<format>-<geometry> BEFORE any extension, so an
-    // extensioned --cache-path (cache.vol) yields cache-6-<hex>.vol, which
-    // filename() ("cache.vol") would not prefix-match — the daemon's own
-    // volume would then slip past the ownership check.
-    const std::string volume_stem = cache_path.stem().string();
+    // Only the daemon's own artifacts are subject to the ownership rule.
+    // ValidateCacheDir takes the file name (cache.vol) and matches the
+    // daemon's volume files by its stem (cache): the cache layer builds
+    // volume names by inserting -<format>-<geometry> BEFORE any extension,
+    // so an extensioned --cache-path yields cache-6-<hex>.vol.  The web
+    // server's per-site records beside the volume carry the full file name
+    // (cache.vol.purge-epoch.<site>), which is why the name is passed whole.
+    const std::string volume_name = cache_path.filename().string();
     std::string detail;
     CacheDirStatus status =
-        ValidateCacheDir(cache_dir.string(), volume_stem, &detail);
+        ValidateCacheDir(cache_dir.string(), volume_name, &detail);
     if (status != CacheDirStatus::kOk) {
       return RefuseCacheDir(status, cache_dir.string(), detail, handler_);
     }
@@ -3569,65 +3570,84 @@ void Worker::SetWriteFailureCooldown(const std::string& url,
 
 void Worker::RegisterIntegrityPinnedUrls(
     const HtmlScanResult& scan_result, const CacheNotification& notification) {
-  const std::vector<std::string>& raw_urls = scan_result.integrity_pinned_urls;
-  if (raw_urls.empty()) return;
-  const DocumentBase document_base =
-      DocumentBaseOf(notification.url, scan_result, notification.hostname,
-                     notification.scheme);
-  for (const auto& raw : raw_urls) {
-    if (raw.empty()) continue;
-    // Same resolution as the critical-CSS stylesheet lookup: resolve
-    // against the document base (the page, or its <base href>), normalize,
-    // and key by the subresource's own hostname (falling back to the page
-    // hostname for relative URLs).
-    std::string resolved = ResolveAgainstBase(document_base, raw);
-    // Protocol-relative references ("//host/path") inherit the page's
-    // scheme (ResolveAgainstBase gives them the document's; this is the
-    // fallback for a page URL without one); without it
-    // NormalizeCacheUrl/UrlHostname can't split hostname from path and the
-    // pin key would never match.
-    if (resolved.starts_with("//")) {
-      resolved = absl::StrCat(notification.scheme, ":", resolved);
+  // When the document base is not known (HtmlScanResult::base_known: the
+  // scan passed through before any <base href>, or a table, select or
+  // frameset leaves it open which <base> browsers use), each reference is
+  // pinned under every base it may resolve against (PossibleDocumentBases),
+  // all of one reference's keys before the next, up to
+  // kMaxIntegrityPinsPerPage keys. Pinning a URL that needs no pin only
+  // leaves it unoptimized.
+  // Each is pinned under every key a front end may store it under
+  // (FrontEndKeyUrlForms: nginx keys the percent-decoded path, so
+  // "/m%C3%BC.js" is the entry "/m\xC3\xBC.js"). The forms of a hostless
+  // reference are paths on the page's host, even one that starts with "//"
+  // ("/%2Fx/y.js" decoded is "//x/y.js").
+  for (const std::string& resolved : ResolvedIntegrityPinnedUrls(
+           notification.url, scan_result, notification.hostname,
+           notification.scheme)) {
+    const bool hostless =
+        !UrlHasScheme(resolved) && !resolved.starts_with("//");
+    for (std::string& form : FrontEndKeyUrlForms(resolved)) {
+      RegisterIntegrityPinnedUrl(std::move(form), notification, hostless);
     }
-    std::string norm_url = NormalizeCacheUrl(resolved, url_norm_config_);
-    std::string_view res_host = UrlHostname(resolved);
-    std::string norm_host =
-        res_host.empty() ? notification.hostname
-                         : NormalizeCacheHostname(res_host, url_norm_config_);
-    std::string key = ComposeInternalKey(
-        norm_url, norm_host, notification.scheme, notification.site);
-    bool inserted = false;
-    {
-      std::lock_guard<std::mutex> lock(integrity_pinned_mutex_);
-      if (integrity_pinned_urls_.size() >= kMaxIntegrityPinnedEntries &&
-          !integrity_pinned_urls_.contains(key)) {
-        continue;  // Bounded; new pins beyond the cap are dropped.
-      }
-      inserted = integrity_pinned_urls_.insert(key).second;
+  }
+}
+
+void Worker::RegisterIntegrityPinnedUrl(std::string resolved,
+                                        const CacheNotification& notification,
+                                        bool hostless) {
+  // Same resolution as the critical-CSS stylesheet lookup: resolved
+  // against the document base (the page, or its <base href>), normalized,
+  // and keyed by the subresource's own hostname (falling back to the page
+  // hostname for relative URLs).
+  // Protocol-relative references ("//host/path") inherit the page's
+  // scheme (ResolveAgainstBase gives them the document's; this is the
+  // fallback for a page URL without one); without it
+  // NormalizeCacheUrl/UrlHostname can't split hostname from path and the
+  // pin key would never match.
+  // A `hostless` key is all path, even one that starts with "//".
+  if (!hostless && resolved.starts_with("//")) {
+    resolved = absl::StrCat(notification.scheme, ":", resolved);
+  }
+  std::string norm_url = NormalizeCacheUrl(resolved, url_norm_config_);
+  std::string_view res_host =
+      hostless ? std::string_view() : UrlHostname(resolved);
+  std::string norm_host =
+      res_host.empty() ? notification.hostname
+                       : NormalizeCacheHostname(res_host, url_norm_config_);
+  std::string key = ComposeInternalKey(norm_url, norm_host, notification.scheme,
+                                       notification.site);
+  bool inserted = false;
+  {
+    std::lock_guard<std::mutex> lock(integrity_pinned_mutex_);
+    if (integrity_pinned_urls_.size() >= kMaxIntegrityPinnedEntries &&
+        !integrity_pinned_urls_.contains(key)) {
+      return;  // Bounded; new pins beyond the cap are dropped.
     }
-    if (inserted) {
-      // A minified variant may already exist (the subresource notification
-      // can be processed before the first HTML scan registers the pin).
-      // Drop the whole cache key so nginx re-caches the original on the
-      // next request, and clear dedup so that path isn't blocked.
-      if (cache_) {
-        (void)cache_->Remove(norm_url, norm_host, notification.scheme,
-                             notification.site);
-        // Remove changed this subresource's alternate set; refresh its cached
-        // count so /v1/cache/urls does not report a stale-high value.  The
-        // HandleNotification count guard only refreshes notification.url, not
-        // this resolved subresource key, and a now-pinned subresource may not
-        // re-notify promptly.  No-op if the subresource is not tracked.
-        RefreshAlternateCount(norm_url, norm_host, notification.scheme,
-                              notification.site);
-      }
-      ClearDedupAndCooldown(norm_url, norm_host, notification.scheme,
+    inserted = integrity_pinned_urls_.insert(key).second;
+  }
+  if (inserted) {
+    // A minified variant may already exist (the subresource notification
+    // can be processed before the first HTML scan registers the pin).
+    // Drop the whole cache key so nginx re-caches the original on the
+    // next request, and clear dedup so that path isn't blocked.
+    if (cache_) {
+      (void)cache_->Remove(norm_url, norm_host, notification.scheme,
+                           notification.site);
+      // Remove changed this subresource's alternate set; refresh its cached
+      // count so /v1/cache/urls does not report a stale-high value.  The
+      // HandleNotification count guard only refreshes notification.url, not
+      // this resolved subresource key, and a now-pinned subresource may not
+      // re-notify promptly.  No-op if the subresource is not tracked.
+      RefreshAlternateCount(norm_url, norm_host, notification.scheme,
                             notification.site);
-      LogInfo(
-          "SRI: excluding %s from text optimization (referenced with "
-          "integrity attribute)",
-          norm_url.c_str());
     }
+    ClearDedupAndCooldown(norm_url, norm_host, notification.scheme,
+                          notification.site);
+    LogInfo(
+        "SRI: excluding %s from text optimization (referenced with "
+        "integrity attribute)",
+        norm_url.c_str());
   }
 }
 
@@ -4585,6 +4605,22 @@ std::optional<ReadResult> Worker::ReadAdmittedSubresource(
   return std::optional<ReadResult>(std::move(*entry));
 }
 
+std::optional<ReadResult> Worker::ReadAdmittedSubresourceAnyKey(
+    const CacheNotification& notification, std::string_view url,
+    std::string_view read_host, bool may_fetch, bool* refused) {
+  if (refused != nullptr) *refused = false;
+  // Only under the key a front end stores this resource under
+  // (FrontEndReadKeyUrl: the decoded path, "//" kept). Where the path holds
+  // an encoded '/', '?', '#', '%' or NUL, the decoded key may be another
+  // resource's ("/a%2Fb.css" decoded is the key of another sheet,
+  // "/a/b.css"): nothing is read.
+  const std::optional<std::string> form = FrontEndReadKeyUrl(url);
+  if (!form.has_value()) return std::nullopt;
+  return ReadAdmittedSubresource(notification,
+                                 NormalizeCacheUrl(*form, url_norm_config_),
+                                 read_host, may_fetch, refused);
+}
+
 Worker::CombinedCssResult Worker::BuildCombinedCss(
     const HtmlScanResult& scan_result, const CacheNotification& notification,
     const WorkerConfig& cfg, bool count_lookups, bool gate_may_fetch) {
@@ -4605,6 +4641,14 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
       DocumentBaseOf(notification.url, scan_result, notification.hostname,
                      notification.scheme);
   const std::string& inline_base_url = document_base.url;
+  // When the document base is not known (HtmlScanResult::base_known), a
+  // reference that resolves differently under the bases the page may use
+  // (ResolveUnderEveryBase) names a sheet the browser may not load: it is
+  // left out and counts as missing, so the stylesheets stay render-blocking
+  // and no critical CSS is learned from a sheet the page may not use.
+  const std::vector<DocumentBase> possible_bases =
+      PossibleDocumentBases(notification.url, scan_result,
+                            notification.hostname, notification.scheme);
   static constexpr size_t kMaxCombinedCssBytes =
       static_cast<size_t>(10 * 1024 * 1024);
 
@@ -4616,11 +4660,10 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
   if (!cfg.disable_css_import_flattening) {
     import_lookup = [&](std::string_view url) -> std::optional<std::string> {
       count_lookup();
-      std::string norm_url = NormalizeCacheUrl(url, url_norm_config_);
       std::string_view host = UrlHostname(url);
       if (host.empty()) host = notification.hostname;
-      auto result =
-          ReadAdmittedSubresource(notification, norm_url, host, gate_may_fetch);
+      auto result = ReadAdmittedSubresourceAnyKey(notification, url, host,
+                                                  gate_may_fetch);
       if (!result.has_value()) return std::nullopt;
       auto span = result->content();
       return std::string(reinterpret_cast<const char*>(span.data()),
@@ -4628,8 +4671,20 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
     };
 
     // Flatten @imports in inline CSS against the document's base URL: the page
-    // URL, or its <base href> when it has one.
-    if (!combined_css.empty()) {
+    // URL, or its <base href> when it has one. An @import that depends on a
+    // base that is not known is not flattened, and counts as missing.
+    bool inline_import_base_unknown = false;
+    if (possible_bases.size() > 1 && !combined_css.empty()) {
+      for (const css::CssImport& import : css::ExtractImports(combined_css)) {
+        if (!ResolveUnderEveryBase(possible_bases, import.url).has_value()) {
+          inline_import_base_unknown = true;
+          break;
+        }
+      }
+    }
+    if (inline_import_base_unknown) {
+      out.external_css_missing = true;
+    } else if (!combined_css.empty()) {
       auto flat =
           css::FlattenImports(combined_css, inline_base_url, import_lookup);
       // imports_resolved > 0 IS the all-or-nothing use-original
@@ -4663,6 +4718,23 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
   for (const auto& stylesheet : scan_result.stylesheets) {
     const size_t sheet_index = next_sheet++;
     if (stylesheet.href.empty()) continue;
+    // An href that names the page's own URL (empty once read as the URL
+    // parser reads it, query- or fragment-only) is not read: the response
+    // there may be the page's HTML. A query-only one is another URL the
+    // server may answer with CSS the browser applies, so the sheet counts as
+    // missing and the stylesheets stay render-blocking. It does not heal on
+    // a re-notify, so it is not revalidatable.
+    if (IsDocumentOnlyReference(stylesheet.href)) {
+      external_css_missing = true;
+      continue;
+    }
+    // An href whose URL in the browser is not known (StylesheetLink::
+    // href_unknown) is not read either; the sheet the browser loads is
+    // missing.
+    if (stylesheet.href_unknown) {
+      external_css_missing = true;
+      continue;
+    }
     // The sheet's rules join the combined sheet under its media, so a print
     // sheet's rules stay print rules and never reach a screen block as
     // unconditional ones. A media value that cannot be written safely as an
@@ -4677,11 +4749,15 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
     // Resolved against the document base, so under <base href="/sub/"> a
     // relative href is the sheet in /sub/, and under a cross-host <base> a
     // root-relative href is the base host's sheet, as the browser fetches it.
-    // A hostless result is the page's own path.
-    std::string resolved_href =
-        ResolveAgainstBase(document_base, stylesheet.href);
-    // Normalize for cache key consistency.
-    std::string norm_href = NormalizeCacheUrl(resolved_href, url_norm_config_);
+    // A hostless result is the page's own path. Where the base is not known
+    // and the href depends on it, the sheet is missing (see possible_bases).
+    std::optional<std::string> resolved_under_every_base =
+        ResolveUnderEveryBase(possible_bases, stylesheet.href);
+    if (!resolved_under_every_base.has_value()) {
+      external_css_missing = true;
+      continue;
+    }
+    std::string resolved_href = std::move(*resolved_under_every_base);
     count_lookup();
     // Use the CSS URL's hostname for lookup, falling back to the page
     // hostname for relative URLs.  Nginx stores CSS keyed by the Host
@@ -4695,15 +4771,21 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
     // (notification.hostname empty) we default to revalidatable — the
     // self-heal direction; nginx always sets it in production, so
     // cross-origin churn is still avoided there.
-    const bool css_revalidatable = css_host.empty() ||
-                                   notification.hostname.empty() ||
-                                   css_host == notification.hostname;
+    // Nor when the key a front end stores it under is not known for certain
+    // (FrontEndKeyIsExact): a miss there may never heal (a "//" path is read
+    // under its unmerged key, which nginx never stores).
+    const bool css_revalidatable =
+        (css_host.empty() || notification.hostname.empty() ||
+         css_host == notification.hostname) &&
+        FrontEndKeyIsExact(resolved_href);
     if (css_host.empty()) css_host = notification.hostname;
     // A sheet the server does not serve to any client is absent, and its
     // absence does not heal on a re-notify: it is not revalidatable.
+    // Read under the key a front end stores the sheet under (nginx keys the
+    // percent-decoded path).
     bool css_refused = false;
-    auto css_read = ReadAdmittedSubresource(notification, norm_href, css_host,
-                                            gate_may_fetch, &css_refused);
+    auto css_read = ReadAdmittedSubresourceAnyKey(
+        notification, resolved_href, css_host, gate_may_fetch, &css_refused);
     if (css_refused) {
       external_css_missing = true;
       continue;
@@ -4805,11 +4887,10 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
       [&](std::string_view base_url,
           std::string_view href) -> std::optional<LayerOrderImport> {
     std::string resolved = ResolvePath(UrlDirectory(base_url), href);
-    std::string norm_url = NormalizeCacheUrl(resolved, url_norm_config_);
     std::string_view host = UrlHostname(resolved);
     if (host.empty()) host = notification.hostname;
-    auto result =
-        ReadAdmittedSubresource(notification, norm_url, host, gate_may_fetch);
+    auto result = ReadAdmittedSubresourceAnyKey(notification, resolved, host,
+                                                gate_may_fetch);
     if (!result.has_value()) return std::nullopt;
     auto span = result->content();
     return LayerOrderImport{
@@ -5058,9 +5139,12 @@ bool DeclaresHtml(std::string_view content_type) {
 // The page's own URL, which the extractor resolves relative links against.
 // It is never fetched.
 std::string ModulePageUrl(const CacheNotification& n) {
-  if (!n.url.starts_with('/')) return n.url;
+  // The URL the client asked for: the rewritten-target parameter is part of
+  // the cache key only.
+  std::string url = StripRewrittenKeyParam(n.url);
+  if (!url.starts_with('/')) return url;
   return absl::StrCat(n.scheme.empty() ? "http" : n.scheme, "://", n.hostname,
-                      n.url);
+                      url);
 }
 
 std::span<const uint8_t> AsBytes(const std::array<std::byte, 32>& h) {
@@ -6669,11 +6753,17 @@ void Worker::HandleNotification(const CacheNotification& notification,
 
       // Scan HTML to collect elements, stylesheet links, inline CSS.
       HtmlScanner scanner;
-      HtmlScanResult scan_result = scanner.Scan(notification.url, html_content);
+      // The page's URL is the one the client asked for (the rewritten-target
+      // parameter is part of the cache key only).
+      HtmlScanResult scan_result =
+          scanner.Scan(StripRewrittenKeyParam(notification.url), html_content);
 
       if (!scan_result.success) {
         LogWarning("HTML scanning failed for %s: %s", notification.url.c_str(),
                    scan_result.error_message.c_str());
+        // The page is not optimized, but what the scan collected before it
+        // stopped (its work budget, or a cap) is still pinned.
+        RegisterIntegrityPinnedUrls(scan_result, notification);
         clear_tentative_cooldown();
         return;
       }
@@ -7230,17 +7320,21 @@ void Worker::HandleNotification(const CacheNotification& notification,
         // Resolved as the combined-stylesheet gather resolves them (against
         // the document base), so the hint names the sheet the
         // browser fetches.
-        const DocumentBase hints_base =
-            DocumentBaseOf(notification.url, scan_result, notification.hostname,
-                           notification.scheme);
+        // Where the document base is not known, a reference that depends
+        // on it gets no hint: the browser may fetch another resource.
+        const std::vector<DocumentBase> hint_bases = PossibleDocumentBases(
+            StripRewrittenKeyParam(notification.url), scan_result,
+            notification.hostname, notification.scheme);
         for (const auto& stylesheet : scan_result.stylesheets) {
-          if (stylesheet.href.empty()) continue;
+          if (stylesheet.href.empty() || stylesheet.href_unknown) continue;
           // A print sheet is never render-blocking for screen — hinting it
           // would only burn bandwidth priority.
           if (StylesheetMediaIsPrint(stylesheet.media)) continue;
+          const std::optional<std::string> hint_url =
+              ResolveUnderEveryBase(hint_bases, stylesheet.href);
+          if (!hint_url.has_value()) continue;
           if (!hints.empty()) hints += '\n';
-          hints += sanitize_hint_url(
-              ResolveAgainstBase(hints_base, stylesheet.href));
+          hints += sanitize_hint_url(*hint_url);
           ++hint_count;
         }
         // Add LCP image preload hint if detected.  An <img> inside <picture>
@@ -7250,8 +7344,9 @@ void Worker::HandleNotification(const CacheNotification& notification,
             !scan_result.lcp_candidate.in_picture) {
           // Validate URL scheme (same as InjectLcpPreload).
           std::string_view src = scan_result.lcp_candidate.src;
-          if (src.starts_with("https://") || src.starts_with("http://") ||
-              src.starts_with("//") || src.starts_with("/")) {
+          if ((src.starts_with("https://") || src.starts_with("http://") ||
+               src.starts_with("//") || src.starts_with("/")) &&
+              ResolveUnderEveryBase(hint_bases, src).has_value()) {
             if (!hints.empty()) hints += '\n';
             hints += "image:";
             hints += sanitize_hint_url(scan_result.lcp_candidate.src);
@@ -7386,7 +7481,8 @@ void Worker::HandleNotification(const CacheNotification& notification,
       writer_filter.set_writer(&string_writer);
       transform_parser.AddFilter(&writer_filter);
 
-      if (!transform_parser.StartParse(notification.url)) {
+      if (!transform_parser.StartParse(
+              StripRewrittenKeyParam(notification.url))) {
         stats_.critical_css_aborted.fetch_add(1, std::memory_order_relaxed);
         LogWarning("HTML transform parse failed for %s",
                    notification.url.c_str());
@@ -9575,8 +9671,10 @@ void Worker::HandleWarmupRequest(const CacheNotification& notification,
   // Reconstruct full URL from hostname + normalized path so GetHotUrls
   // can filter by hostname (it parses scheme://host from the URL).
   if (cfg->enable_speculation_rules && !notification.hostname.empty()) {
+    // The URL the client asked for: the rewritten-target parameter of a
+    // front end's key never reaches a browser.
     RecordHotUrl(notification.scheme + "://" + notification.hostname +
-                 notification.url);
+                 StripRewrittenKeyParam(notification.url));
   }
 
   if (!cache_) {
@@ -10485,6 +10583,30 @@ int Worker::InvalidateUrl(const std::string& url, const std::string& hostname,
   std::string norm_url = NormalizeCacheUrl(url, url_norm_config_);
   std::string norm_host = NormalizeCacheHostname(hostname, url_norm_config_);
 
+  // The keys a front end stored this URL's rewritten requests under, listed
+  // in the route index under the plain key (lib/cache/route_index.h).  Read
+  // before the plain key goes, which takes the index with it.
+  std::vector<std::string> routed_keys;
+  {
+    auto index = cache_->ReadAlternate(
+        norm_url, norm_host, scheme,
+        static_cast<AlternateId>(SentinelId::kRouteIndex), site);
+    if (index.has_value()) {
+      auto bytes = index->content();
+      std::optional<std::vector<std::string>> keys =
+          DecodeRouteIndex(std::string_view(
+              reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+      if (keys.has_value()) {
+        for (std::string& key : *keys) {
+          // Only keys of this URL: the client part of each must be it.
+          if (key != norm_url && StripRewrittenKeyParam(key) == norm_url) {
+            routed_keys.push_back(std::move(key));
+          }
+        }
+      }
+    }
+  }
+
   // Bump the purge generation and Remove atomically so in-flight workers
   // can neither re-add stale dedup entries nor re-insert purged content
   // after this purge completes (issue #652).
@@ -10493,6 +10615,11 @@ int Worker::InvalidateUrl(const std::string& url, const std::string& hostname,
   // Clear dedup entries, retry tracking and cooldowns so the next
   // notification triggers re-processing.
   ClearUrlProcessingState(norm_url, norm_host, scheme, site);
+
+  for (const std::string& key : routed_keys) {
+    deleted += PurgeUrlAndBumpGeneration(key, norm_host, scheme, site);
+    ClearUrlProcessingState(key, norm_host, scheme, site);
+  }
 
   LogInfo("Purged variants for %s (%s)", norm_url.c_str(),
           (deleted != 0) ? "found" : "not found");

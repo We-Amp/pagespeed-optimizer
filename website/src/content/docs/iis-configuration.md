@@ -20,6 +20,12 @@ To disable optimization for a site, either delete or rename its `pagespeed.confi
 pagespeed off
 ```
 
+With `pagespeed off`, a request's `PageSpeed=on` (query parameter, header or
+cookie) and an application's own `PageSpeed: on` response header do not turn
+the module on. If requests should be able to turn it on, use
+`pagespeed EnableRewriting standby` instead: it rewrites nothing by itself
+and serves optimized resources.
+
 ## File format
 
 `pagespeed.config` is a flat text file with one directive per line. Lines starting with `#` are comments.

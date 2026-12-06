@@ -24,6 +24,7 @@
 #include <thread>
 #endif
 #include "lib/classify/alternate_metadata.h"
+#include "lib/classify/url_normalizer.h"
 #include "lib/net/upstream_pin.h"
 
 namespace pagespeed {
@@ -87,6 +88,40 @@ TEST_F(SubresourceGateTest, ServedToAnonymousClientIsAdmitted) {
   EXPECT_EQ(server_.asked[0], "https://example.com/open/a.css");
   EXPECT_EQ(gate_.heads_sent(), 1u);
   EXPECT_EQ(gate_.refusals(), 0u);
+}
+
+// The read URL is a cache key, the front end's percent-decoded path; the
+// request sends it percent-encoded, as a browser does.
+TEST_F(SubresourceGateTest, KeyWithDecodedBytesIsRequestedEncoded) {
+  server_.status["https://example.com/m%C3%BC%20x.css"] = 200;
+  EXPECT_EQ(gate_.Check(Read("/m\xC3\xBC x.css"), true),
+            SubresourceVerdict::kAdmitted);
+  ASSERT_EQ(server_.asked.size(), 1u);
+  EXPECT_EQ(server_.asked[0], "https://example.com/m%C3%BC%20x.css");
+}
+
+// A decoded key with control bytes is requested with them encoded, and a
+// key that starts with "//" is never asked about.
+TEST_F(SubresourceGateTest, KeyWithControlBytesIsRequestedEncoded) {
+  server_.status["https://example.com/a%0D%0Ab.css"] = 200;
+  EXPECT_EQ(gate_.Check(Read("/a\r\nb.css"), true),
+            SubresourceVerdict::kAdmitted);
+  ASSERT_EQ(server_.asked.size(), 1u);
+  EXPECT_EQ(server_.asked[0], "https://example.com/a%0D%0Ab.css");
+  EXPECT_EQ(gate_.Check(Read("//a\r\nb/x.css"), true),
+            SubresourceVerdict::kUnknown);
+  EXPECT_EQ(server_.asked.size(), 1u);
+}
+
+// A page a front end stored under a rewritten-target key (the client's URL
+// plus the target) is asked about under the URL the client asked for.
+TEST_F(SubresourceGateTest, RewrittenKeyIsRequestedAsTheClientUrl) {
+  server_.status["https://example.com/blog/post?p=2"] = 200;
+  const std::string key =
+      RewrittenRequestKeyUrl("/blog/post?p=2", "/index.php", "p=2");
+  EXPECT_EQ(gate_.Check(Read(key), true), SubresourceVerdict::kAdmitted);
+  ASSERT_EQ(server_.asked.size(), 1u);
+  EXPECT_EQ(server_.asked[0], "https://example.com/blog/post?p=2");
 }
 
 TEST_F(SubresourceGateTest, RefusedToAnonymousClientIsRefused) {

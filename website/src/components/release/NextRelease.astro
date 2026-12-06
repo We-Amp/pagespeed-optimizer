@@ -1,0 +1,28 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// The `:::next-release{after="X.Y.Z"}` marker for .astro pages. It renders the
+// same aside the Markdown callout renders (src/lib/remark-callouts.mjs): the
+// `callout callout-next-release` classes, the "From the next release" title and
+// `data-released-after`. `after` is the last released version when the block
+// was written; test/next-release-markers.test.ts fails once a newer version is
+// released, so the release's site update removes the component and keeps its
+// content. See website/CLAUDE.md, "Unreleased behaviour".
+//
+//   <NextRelease after="2.11.0">
+//     <p>Text about merged, unreleased behaviour.</p>
+//   </NextRelease>
+
+interface Props {
+  after: string;
+  title?: string;
+}
+
+const { after, title = 'From the next release' } = Astro.props;
+---
+
+<aside class="callout callout-next-release" data-released-after={after}>
+  <p class="callout-title">{title}</p>
+  <slot />
+</aside>

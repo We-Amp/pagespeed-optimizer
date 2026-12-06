@@ -593,8 +593,11 @@ TEST(NoscriptStripTest, TheMisnestedPageKeepsItsFoldAndAgrees) {
   ASSERT_TRUE(r.reliable);
   EXPECT_EQ(r.removed, 1u);
   EXPECT_NE(r.html.find("<div class=hero>HERO</div><span>"), std::string::npos);
+  // The </span> inside the <svg> closes past a <div>, so the parser passes
+  // the rest of the page through as text: the scan stops there and the two
+  // no longer agree, which refuses the coverage render.
   HtmlScanner scanner;
-  EXPECT_TRUE(NoscriptStripAgreesWithScan(
+  EXPECT_FALSE(NoscriptStripAgreesWithScan(
       r, scanner.Scan("http://example.com/", page).elements));
 }
 
@@ -710,7 +713,9 @@ TEST(NoscriptStripTest, PairedAwayDeletionsAreRefused) {
           fold);
   NoscriptStripResult r = StripNoscriptElements(g1);
   EXPECT_NE(r.html.find(fold), std::string::npos);
-  EXPECT_TRUE(NoscriptStripAgreesWithScan(
+  // As in TheMisnestedPageKeepsItsFoldAndAgrees, the parser passes the rest
+  // through at the </span> inside the <svg>, so this is refused too.
+  EXPECT_FALSE(NoscriptStripAgreesWithScan(
       r, scanner.Scan("http://example.com/", g1).elements));
 }
 
@@ -809,8 +814,10 @@ TEST(NoscriptStripTest, TheW02PageKeepsItsFoldAndAgrees) {
   EXPECT_NE(r.html.find("<div class=hero>HERO</div><div class=f0>FOLD0</div>"
                         "<span>"),
             std::string::npos);
+  // The parser passes the rest through at the </span> inside the <svg> (see
+  // TheMisnestedPageKeepsItsFoldAndAgrees), so the scan no longer agrees.
   HtmlScanner scanner;
-  EXPECT_TRUE(NoscriptStripAgreesWithScan(
+  EXPECT_FALSE(NoscriptStripAgreesWithScan(
       r, scanner.Scan("http://example.com/", page).elements));
 }
 
@@ -826,6 +833,26 @@ TEST(NoscriptStripTest, ATemplateInSvgIsLeftOutOfTheListLikeTheScanner) {
   NoscriptStripResult r = StripNoscriptElements(page);
   EXPECT_EQ(r.rendered_tags,
             (std::vector<std::string>{"html", "body", "svg", "div"}));
+  HtmlScanner scanner;
+  EXPECT_TRUE(NoscriptStripAgreesWithScan(
+      r, scanner.Scan("http://example.com/", page).elements));
+}
+
+// Browsers read everything after a <plaintext> start tag as text, and so
+// does the removal. The scanner leaves every element after one out of its
+// elements, wherever the parser closes the <plaintext>, so the two lists
+// agree on such a page.
+TEST(NoscriptStripTest, ElementsAfterPlaintextAreLeftOutLikeTheScanner) {
+  std::string page =
+      "<html><head></head><body><noscript><p>n</p></noscript>"
+      "<div class=hero>HERO</div><plaintext></plaintext>";
+  for (int i = 0; i < 40; ++i) absl::StrAppend(&page, "<span>x</span>");
+  page += "</body></html>";
+  NoscriptStripResult r = StripNoscriptElements(page);
+  ASSERT_TRUE(r.reliable);
+  EXPECT_EQ(r.removed, 1u);
+  EXPECT_EQ(r.rendered_tags, (std::vector<std::string>{"html", "head", "body",
+                                                       "div", "plaintext"}));
   HtmlScanner scanner;
   EXPECT_TRUE(NoscriptStripAgreesWithScan(
       r, scanner.Scan("http://example.com/", page).elements));

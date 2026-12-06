@@ -860,7 +860,7 @@ Verify that the configuration options match between the HTML-serving VHost and t
 - **Admin pages:** Navigate to `/pagespeed_admin/` for statistics, active filters, and cache status.
 - **Message history:** Set `pagespeed MessageBufferSize 100000` in your config, then view messages at `/pagespeed_global_admin/message_history`. Messages are collected globally from all IIS worker processes.
 - **DebugView:** Use the [Sysinternals DebugView](https://learn.microsoft.com/en-us/sysinternals/downloads/debugview) tool for real-time debug output. Enable debug logging by adding `pagespeed diagnose` to your server-level `pagespeed.config`. In DebugView, enable **Capture > Capture Global Win32** to see the output.
-- **Debug filter:** Add `?PageSpeedFilters=+debug` to any URL to see detailed optimization decisions, timing data, and filter descriptions in HTML comments.
+- **Debug filter:** Add `?PageSpeedFilters=+debug` to any URL to see detailed optimization decisions, timing data, and filter descriptions in HTML comments. The request needs the `RequestOptionOverride` token, or `AllowAllRequestOptions on` in the configuration; see [Request options](/docs/configuration/#request-options).
 - **App pool permissions:** Verify that the IIS app pool identity has read access to `pagespeed.config` and write access to the cache directory. Permission errors show up in Event Viewer.
 
 </div>

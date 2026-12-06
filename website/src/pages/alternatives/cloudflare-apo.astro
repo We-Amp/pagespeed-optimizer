@@ -3,8 +3,8 @@ import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import CompareTable from '../../components/vs/CompareTable.astro';
-import { offerJsonLd } from '../../data/offer-jsonld';
-import { productJsonLd } from '../../data/software-jsonld';
+import { techArticleJsonLd } from '../../data/article-jsonld';
+import { articleLayoutProps, routeDates } from '../../lib/page-dates';
 import {
   editionClause,
   FREE_TO_RUN_LINE,
@@ -86,12 +86,17 @@ const rows = [
   },
 ];
 
+const dates = routeDates('/alternatives/cloudflare-apo/');
+
 const jsonLd = [
-  await productJsonLd({
-    image: OG_DEFAULT_IMAGE_URL,
+  await techArticleJsonLd({
+    url: 'https://modpagespeed.com/alternatives/cloudflare-apo/',
+    headline: 'mod_pagespeed vs Cloudflare APO: self-hosted vs the edge',
     description:
-      'Cloudflare APO is WordPress-only and runs at the Cloudflare edge. mod_pagespeed runs at your origin, supports any CMS, and is free under the Apache License 2.0 — every server behind the site is covered.',
-    offers: offerJsonLd({ url: 'https://modpagespeed.com/pricing/' }),
+      'A Cloudflare APO alternative: APO caches WordPress HTML at the edge; mod_pagespeed optimizes at your origin on any stack. Self-hosted vs SaaS, in numbers.',
+    image: OG_DEFAULT_IMAGE_URL,
+    about: [{ '@type': 'Thing', name: 'Cloudflare APO' }],
+    dates,
   }),
 ];
 ---
@@ -100,6 +105,7 @@ const jsonLd = [
   title="mod_pagespeed vs Cloudflare APO: self-hosted vs the edge"
   description="A Cloudflare APO alternative: APO caches WordPress HTML at the edge; mod_pagespeed optimizes at your origin on any stack. Self-hosted vs SaaS, in numbers."
   jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
 >
   <PageHero
     id="cloudflare-apo-title"

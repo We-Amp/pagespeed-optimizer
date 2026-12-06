@@ -3,8 +3,8 @@
 
 // Every entry this version stores lives under keys that an earlier version
 // never computes, and the reverse: neither the versions that composed keys
-// without a namespace nor those that used the earlier "ks2:" and "ks3:"
-// namespaces.  One case per class of stored entry, in both directions: what
+// without a namespace nor those that used the earlier "ks2:", "ks3:" and
+// "ks4:" namespaces.  One case per class of stored entry, in both directions: what
 // this version writes cannot be found under the key an earlier version
 // computes for the same URL, and what was stored under such a key cannot be
 // read by this version.
@@ -39,8 +39,9 @@ constexpr std::string_view kScheme = "https";
 const std::string kSignature(64, 'a');
 
 // The namespaces earlier versions composed keys in: none at all, and the
-// previous "ks2:".  An entry stored under either is never served.
-constexpr std::string_view kEarlierNamespaces[] = {"", "ks2:", "ks3:"};
+// previous "ks2:", "ks3:" and "ks4:".  An entry stored under any of them is
+// never served.
+constexpr std::string_view kEarlierNamespaces[] = {"", "ks2:", "ks3:", "ks4:"};
 
 // The key an earlier version computes: the composed string in its namespace.
 cyclone::CacheKey EarlierKey(std::string_view url, std::string_view ns) {
@@ -136,13 +137,13 @@ AlternateMetadata ContentMetadata() {
 
 TEST(KeyNamespaceKeyTest, KeysCarryTheNamespace) {
   EXPECT_EQ(PageSpeedCache::ComposeKeyPreNormalized("/a", kHost, kScheme),
-            cyclone::CacheKey("ks4:https://example.com/a"));
+            cyclone::CacheKey("ks5:https://example.com/a"));
   EXPECT_EQ(
       PageSpeedCache::ComposeKeyPreNormalized("/a", kHost, kScheme, kSignature),
-      cyclone::CacheKey("ks4:oc1:" + kSignature + "@https://example.com/a"));
+      cyclone::CacheKey("ks5:oc1:" + kSignature + "@https://example.com/a"));
   EXPECT_EQ(PageSpeedCache::ComposeSiteKeyPreNormalized("/a", kHost, kScheme,
                                                         "", kSite),
-            cyclone::CacheKey("ks4:st1:" + kSite + "@https://example.com/a"));
+            cyclone::CacheKey("ks5:st1:" + kSite + "@https://example.com/a"));
   for (std::string_view ns : kEarlierNamespaces) {
     SCOPED_TRACE(std::string(ns));
     EXPECT_NE(PageSpeedCache::ComposeKeyPreNormalized("/a", kHost, kScheme),

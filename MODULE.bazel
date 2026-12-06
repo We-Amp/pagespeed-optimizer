@@ -595,12 +595,24 @@ new_git_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:git.bzl"
 # 11 commits are tests, CI and documentation only.  Windows builds are
 # unaffected.
 #
+# Bumped to cyclone bd2a0d9 (6 commits past 2d4db30).  The shared volume
+# mapping is no longer advised MADV_HUGEPAGE: on filesystems with large
+# page-cache folios each small in-place store (hit count, directory entry)
+# dirtied a 2 MiB folio, so a low request rate could saturate a small disk.
+# The fsync after each hit-count flush cycle becomes opt-in
+# (CacheConfig::fsync_after_hit_flush, default off); this build leaves the
+# default, so CacheStats::hit_flush_fsyncs stays 0.  Cold reads now fault in
+# only the pages they touch instead of the 2 MiB around them.  No on-disk
+# format change, no new source file, define or link flag, so
+# //third_party:cyclone.BUILD is unchanged.  The other 5 commits are tests
+# and documentation only.
+#
 # mod_pagespeed 1.1 vendors its own copy of Cyclone and must move to the
 # same commit in lockstep wherever it shares a cache with this build.
 new_git_repository(
     name = "cyclone",
     build_file = "//third_party:cyclone.BUILD",
-    commit = "2d4db3015c5de022cfd1bd7b40af7771b6d96664",
+    commit = "bd2a0d9ed676183212e3d998800fa1429ea4921c",
     remote = "https://github.com/We-Amp/cyclone-cache.git",
 )
 

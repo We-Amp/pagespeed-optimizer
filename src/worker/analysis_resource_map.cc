@@ -6,6 +6,7 @@
 #include "src/worker/analysis_resource_map.h"
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -15,6 +16,7 @@
 #include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "lib/base/url_util.h"
+#include "lib/classify/url_normalizer.h"
 #include "src/worker/html_css_injector.h"
 #include "src/worker/html_scanner.h"
 
@@ -37,9 +39,13 @@ bool IsAbsoluteUrl(std::string_view url) {
 // Cache-normalized page URLs are path-only (scheme+authority stripped by
 // NormalizeCacheUrl); Chrome joins map keys on absolute request URLs, so all
 // resolution runs against this composed absolute form.
-std::string AbsolutePageUrl(std::string_view page_url,
+std::string AbsolutePageUrl(std::string_view page_key_url,
                             std::string_view page_hostname,
                             std::string_view scheme) {
+  // The rewritten-target parameter is part of the cache key only: the page's
+  // URL is the one the client asked for.
+  const std::string client_url = StripRewrittenKeyParam(page_key_url);
+  const std::string_view page_url = client_url;
   if (IsAbsoluteUrl(page_url)) {
     return std::string(page_url);
   }
@@ -50,16 +56,6 @@ std::string AbsolutePageUrl(std::string_view page_url,
   if (!page_url.starts_with('/')) abs.push_back('/');
   abs.append(page_url);
   return abs;
-}
-
-// "https://host/a/b?q" -> "/a/b?q": the cache-key form (ComposeKey prepends
-// scheme://hostname itself, so the lookup URL must be path-only).
-std::string_view UrlPathAndQuery(std::string_view abs_url) {
-  size_t scheme_end = abs_url.find("://");
-  if (scheme_end == std::string_view::npos) return abs_url;
-  size_t path_start = abs_url.find('/', scheme_end + 3);
-  if (path_start == std::string_view::npos) return "/";
-  return abs_url.substr(path_start);
 }
 
 // "https://host/a/b" -> "https://host" (no trailing slash).
@@ -85,10 +81,10 @@ void LowercaseUrlHost(std::string& abs_url) {
   }
 }
 
-// Resolve `ref` against the absolute URL `abs_base` (RFC 3986 subset:
-// absolute / protocol-relative / root-relative / path-relative).  The
+// Resolve the cleaned `ref` against the absolute URL `abs_base` (RFC 3986
+// subset: absolute / protocol-relative / root-relative / path-relative).  The
 // protocol-relative branch inherits the base's scheme.
-std::string ResolveUrl(std::string_view abs_base, std::string_view ref) {
+std::string ResolveCleanUrl(std::string_view abs_base, std::string_view ref) {
   if (IsAbsoluteUrl(ref)) return std::string(ref);
   if (ref.starts_with("//")) {
     std::string_view base_scheme = abs_base.substr(0, abs_base.find("://"));
@@ -113,6 +109,16 @@ std::string ResolveUrl(std::string_view abs_base, std::string_view ref) {
   return absl::StrCat(ResolvePath(UrlDirectory(abs_base), path), suffix);
 }
 
+// Resolve `ref_in` against the absolute URL `abs_base` as Chrome requests it:
+// the reference read as the URL parser reads it (CleanUrlReference), and in
+// a special URL the "." and ".." path segments removed.
+std::string ResolveUrl(std::string_view abs_base, std::string_view ref_in) {
+  const std::string cleaned = CleanUrlReference(ref_in, UrlScheme(abs_base));
+  std::string resolved = ResolveCleanUrl(abs_base, cleaned);
+  if (!UrlSchemeIsSpecial(UrlScheme(resolved))) return resolved;
+  return RemoveUrlDotSegments(resolved);
+}
+
 }  // namespace
 
 absl::flat_hash_map<std::string, std::string> BuildAnalysisResourceMap(
@@ -123,7 +129,7 @@ absl::flat_hash_map<std::string, std::string> BuildAnalysisResourceMap(
   absl::flat_hash_map<std::string, std::string> map;
 
   HtmlScanner scanner;
-  HtmlScanResult scan = scanner.Scan(page_url, html);
+  HtmlScanResult scan = scanner.Scan(StripRewrittenKeyParam(page_url), html);
   if (!scan.success || scan.script_srcs.empty()) return map;
   if (stats != nullptr) stats->scripts_found = scan.script_srcs.size();
 
@@ -167,15 +173,27 @@ absl::flat_hash_map<std::string, std::string> BuildAnalysisResourceMap(
       continue;
     }
 
-    // Look up under the worker's store-key normalization; the raw request
-    // form stays the map key.
-    auto content =
-        lookup(NormalizeCacheUrl(UrlPathAndQuery(resolved), url_norm));
+    // Look up under the worker's store-key normalization, in the form a
+    // front end keys the script under (FrontEndReadKeyUrl: nginx keys the
+    // percent-decoded path); the raw request form stays the map key. The
+    // absolute URL is passed so a path that starts with "//" stays a path;
+    // NormalizeCacheUrl makes the key path-only (ComposeKey prepends
+    // scheme://hostname itself).
+    // Where the path holds an encoded '/', '?', '#', '%' or NUL, another
+    // script may hold its key: unmapped (blocked -> keep-sync), and not a
+    // healable miss, as caching it would not make it readable.
+    const std::optional<std::string> key = FrontEndReadKeyUrl(resolved);
+    if (!key.has_value()) continue;
+    std::optional<std::string> content =
+        lookup(NormalizeCacheUrl(*key, url_norm));
     if (!content.has_value()) {
       // Cache-cold same-origin script: unmapped (blocked -> keep-sync) but
       // healable — once it is fetched through the proxy and cached, a
-      // re-analysis can observe it.  This is the TTL-heal trigger.
-      if (stats != nullptr) ++stats->scripts_uncached_same_origin;
+      // re-analysis can observe it.  This is the TTL-heal trigger. Not for a
+      // path with "//" (FrontEndKeyIsExact), whose key nginx never stores.
+      if (stats != nullptr && FrontEndKeyIsExact(resolved)) {
+        ++stats->scripts_uncached_same_origin;
+      }
       continue;
     }
     if (content->empty()) {
@@ -214,10 +232,20 @@ std::string InjectBaseHrefIfAbsent(std::string_view html,
                                    std::string_view page_hostname,
                                    std::string_view scheme) {
   HtmlScanner scanner;
-  HtmlScanResult scan = scanner.Scan(page_url, html);
+  HtmlScanResult scan = scanner.Scan(StripRewrittenKeyParam(page_url), html);
   // Author <base href> wins; on scan failure injection is skipped (relative
   // srcs then stay unresolvable — the prior status quo, never a divergence).
-  if (!scan.success || scan.has_base_href) return std::string(html);
+  // So it is when the parse passed the rest through as text before any
+  // <base href>: an author <base> may sit in that text, and an injected one
+  // would override it (HtmlScanResult::base_known_with_scripts: the
+  // analysis browser runs scripts, so a <base> inside a <noscript> is not
+  // its base). An empty author <base href> (`<base href>`, `<base href="">`)
+  // is the page URL itself, so the injected one, placed before it, keeps it
+  // so in the analysis render.
+  if (!scan.success || !scan.base_known_with_scripts() ||
+      (scan.has_base_href && !CleanUrlReference(scan.base_href, {}).empty())) {
+    return std::string(html);
+  }
 
   std::string href = AbsolutePageUrl(page_url, page_hostname, scheme);
   std::string tag;

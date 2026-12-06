@@ -1,8 +1,9 @@
 ---
 title: 'Can AI read your website? We tested the top 1,000 sites'
-description: '40% of the top 1,000 sites serve almost nothing to non-JavaScript AI crawlers: ChatGPT, Perplexity and Claude see an empty page. The data, and the fix.'
+seoTitle: 'How AI reads websites, and how to make yours readable'
+description: 'Most AI crawlers read raw HTML and skip JavaScript. In the top 1,000 sites, 40% showed them a near-empty page. Test yours and fix it with server rendering.'
 date: 2026-05-28
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-03
 author: 'Otto van der Schaaf'
 tags: ['ai-readability', 'ai-crawlers', 'llm-seo', 'client-side-rendering', 'research']
 draft: false
@@ -87,6 +88,31 @@ efficiency, structured data, crawler access, and citation readiness.
 
 Two-thirds of the top 1,000 landed at D or F.
 
+## How AI tools read a page
+
+An AI crawler or assistant fetcher that reads your page goes through roughly
+four steps.
+
+1. **It checks robots.txt.** A crawler looks up the rules for its own name and
+   skips what you disallow. Crawlers that collect pages for training and fetchers
+   that load a page because a person asked an assistant a question use different
+   names, and some of the second kind state that they may not follow robots.txt.
+2. **It fetches the raw HTML.** One request returns the HTML your server sends.
+   A [December 2024 study of crawler traffic](https://vercel.com/blog/the-rise-of-the-ai-crawler)
+   found that the major AI crawlers it measured fetched that HTML without running
+   the scripts in it. Agents that drive a full browser run your scripts like any visitor. Plan for the raw HTML.
+3. **It extracts the main text.** Scripts, styles, navigation and other
+   boilerplate are stripped, and the tool keeps what it judges to be the page's
+   content. Headings, paragraphs and lists give that extraction its structure.
+   Structured data such as JSON-LD tells any tool that reads it what the page is.
+4. **It stops at a limit.** Every fetcher caps how long it waits and how many bytes it
+   reads. Few crawlers publish their caps. A slow, heavy page is read less reliably
+   than a fast, light one, and content near the top of the HTML is the most likely to
+   be read.
+
+Page speed matters here in that narrow sense: it decides whether the content
+is reached, not where an AI answer ranks it. We know of no published data that ties load speed to ranking in AI answers.
+
 ## Why a blank page costs you
 
 Search crawlers like Googlebot render JavaScript before indexing. Most of the
@@ -95,18 +121,34 @@ every page in a browser is slow and expensive at their scale. If your content
 only exists after JavaScript runs, those tools see an empty page. And an empty
 page does not get summarized, cited, or recommended.
 
-## What to do about it
+## How to make your website readable to AI
 
 The fix is the same one that helps search engines and slow connections: get your
 content into the HTML your server sends.
 
-- **Server-side render or pre-render** your main content so it is present before
-  JavaScript runs.
-- **Cut markup bloat** so the signal is not buried — many pages ship more wrapper
-  markup than content. (We wrote up one way to do this at the server layer in
-  [server-side critical CSS for nginx](/blog/server-side-critical-css-nginx/).)
-- **Add structured data and clear headings** so machines can tell what the page
-  is about.
+1. **See what a non-rendering fetcher sees.** Turn off JavaScript in your
+   browser and reload the page, or [scan it with RenderPeek](/ai-readability/),
+   which counts the readable tokens in the raw HTML and after rendering. A large
+   gap between the two is the problem measured above.
+2. **Server-side render or pre-render** your main content so it is present before
+   JavaScript runs. An application shell that fills itself in the browser is the
+   pattern behind the nearly blank homepages above.
+3. **Put the main content early and cut markup bloat** so the signal is not
+   buried. Many pages ship more wrapper markup than content, and large inline
+   scripts, styles and SVG ahead of the text push it further down. (We wrote up
+   one way to do this at the server layer in
+   [server-side critical CSS for nginx](/blog/server-side-critical-css-nginx/).)
+4. **Add clear headings and structured data** so machines can tell what the page
+   is about: one `h1`, `h2` and `h3` sections that follow the content, real
+   paragraphs and lists, and JSON-LD for the page type.
+5. **Decide per crawler in robots.txt.** Allow or block each AI crawler by name.
+   RenderPeek lists the AI crawlers your robots.txt blocks by name.
+   Because robots.txt is advisory, an origin that needs to know who is
+   asking can check signatures; see
+   [which AI crawlers sign their requests](/blog/which-ai-crawlers-sign-their-requests/)
+   and [Web Bot Auth verification](/docs/web-bot-auth/).
+6. **Scan again after each change.** A redesign can move content back
+   behind JavaScript without anyone noticing.
 
 This is the kind of work [mod_pagespeed](/) has done for over a decade: it
 optimizes pages and cuts page weight on your own server, which makes the markup
@@ -114,7 +156,7 @@ lighter for people and easier for machines to parse. The mod_pagespeed optimizer
 further with an experimental, off-by-default option to
 [serve a clean, fully-rendered Markdown copy to AI agents](/blog/serve-markdown-to-ai-agents/)
 at the same URL — the content an agent needs, without changing what a browser
-sees. If that would be useful to you, [tell us](/contact/).
+sees. The [setup is in the docs](/docs/agent-optimize/).
 
 ## Check your own site
 

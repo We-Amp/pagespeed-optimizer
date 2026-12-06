@@ -1,8 +1,8 @@
 {
   "source": {
     "repo": "https://github.com/We-Amp/mod_pagespeed",
-    "tag": "v2.10.0",
-    "commit": "bc8d8f4a275aadf63c22a39ef503aefb759576bc"
+    "tag": "v2.11.0",
+    "commit": "07e807a3e8f663dd230df10dccc78cf1bca0d463"
   },
   "generator": "website/scripts/generate-references.mjs",
   "areas": [
@@ -51,7 +51,9 @@
     ],
     "DaemonHtmlCache": [
       "off",
-      "report-only"
+      "report-only",
+      "serve-variants",
+      "serve-cached-html"
     ]
   },
   "directives": [
@@ -387,6 +389,49 @@
       "origin": "rewrite_options",
       "deprecated": false,
       "safeToPrint": null
+    },
+    {
+      "name": "AllowAllRequestOptions",
+      "kind": "option",
+      "area": "Request handling and policy",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedAllowAllRequestOptions on|off",
+        "nginx": "pagespeed AllowAllRequestOptions on|off;",
+        "iis": "pagespeed AllowAllRequestOptions on|off"
+      },
+      "default": "off",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host",
+          "directory",
+          ".htaccess"
+        ],
+        "nginx": [
+          "http",
+          "server",
+          "location"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config",
+          "match rules"
+        ]
+      },
+      "since": null,
+      "description": "Allow query parameters, request headers and cookies to enable filters outside the core set and to set other options.",
+      "descriptionSource": "source",
+      "scope": "directory",
+      "valueType": "bool",
+      "id": "aaro",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
     },
     {
       "name": "AllowLoggingUrlsInLogRecord",
@@ -2232,9 +2277,9 @@
         "nginx"
       ],
       "syntax": {
-        "apache": "ModPagespeedDaemonHtmlCache off|report-only",
-        "nginx": "pagespeed DaemonHtmlCache off|report-only;",
-        "iis": "pagespeed DaemonHtmlCache off|report-only"
+        "apache": "ModPagespeedDaemonHtmlCache off|report-only|serve-variants|serve-cached-html",
+        "nginx": "pagespeed DaemonHtmlCache off|report-only|serve-variants|serve-cached-html;",
+        "iis": "pagespeed DaemonHtmlCache off|report-only|serve-variants|serve-cached-html"
       },
       "default": "off",
       "context": {
@@ -2252,11 +2297,206 @@
         ]
       },
       "since": null,
-      "description": "HTML on the optimizer daemon path: off (default), or report-only, which reports whether each HTML response could be stored and changes nothing else.",
+      "description": "The HTML cache (experimental): off (default); report-only, the safe first step, which counts and logs whether each HTML response could be stored and changes nothing else, and does nothing at all unless the optimizer library publishes the HTML store policy (C API 1.12); serve-variants, which stores HTML pages to serve their Markdown copies; or serve-cached-html, which also answers HTML requests from the stored page on Apache and nginx (on IIS it serves the Markdown copies as serve-variants does). Both serving modes need an optimizer library with C API 1.15 and run as report-only with an older one. Envoy has no HTML cache: no mode stores, serves or changes a response there; the serving modes only count daemon_html_unavailable.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "enum",
       "id": "dhc",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
+    },
+    {
+      "name": "DaemonHtmlCacheCredentialed",
+      "kind": "option",
+      "area": "Optimizer worker",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedDaemonHtmlCacheCredentialed value",
+        "nginx": "pagespeed DaemonHtmlCacheCredentialed value;",
+        "iis": "pagespeed DaemonHtmlCacheCredentialed value"
+      },
+      "default": null,
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
+        "nginx": [
+          "http",
+          "server"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
+      },
+      "since": null,
+      "description": "Whether DaemonHtmlCache (experimental) stores and serves a page for a request with a cookie: anonymous-only (default) or explicit-public. Needs optimizer C API 1.15.",
+      "descriptionSource": "source",
+      "scope": "server",
+      "valueType": null,
+      "id": "dhccr",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
+    },
+    {
+      "name": "DaemonHtmlCacheIgnoreCookie",
+      "kind": "option",
+      "area": "Optimizer worker",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedDaemonHtmlCacheIgnoreCookie value",
+        "nginx": "pagespeed DaemonHtmlCacheIgnoreCookie value;",
+        "iis": "pagespeed DaemonHtmlCacheIgnoreCookie value"
+      },
+      "default": "",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
+        "nginx": [
+          "http",
+          "server"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
+      },
+      "since": null,
+      "description": "A cookie name, or a prefix ending in *, that DaemonHtmlCache (experimental) also ignores; one per line, repeatable. An addition that is * alone, too short a prefix, or a session cookie name is refused when the configuration is read (on IIS: logged as an error, and the site's HTML cache runs report-only). Needs optimizer C API 1.15; with an older library every cookie counts as a cookie.",
+      "descriptionSource": "source",
+      "scope": "server",
+      "valueType": "empty",
+      "id": "dhcic",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
+    },
+    {
+      "name": "DaemonHtmlCacheIgnoreCookies",
+      "kind": "option",
+      "area": "Optimizer worker",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedDaemonHtmlCacheIgnoreCookies on|off",
+        "nginx": "pagespeed DaemonHtmlCacheIgnoreCookies on|off;",
+        "iis": "pagespeed DaemonHtmlCacheIgnoreCookies on|off"
+      },
+      "default": "on",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
+        "nginx": [
+          "http",
+          "server"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
+      },
+      "since": null,
+      "description": "Whether DaemonHtmlCache (experimental) ignores the built-in list of analytics cookies (default on): a request whose every cookie is on the list in force is stored and served as anonymous. Needs optimizer C API 1.15; with an older library every cookie counts as a cookie.",
+      "descriptionSource": "source",
+      "scope": "server",
+      "valueType": "bool",
+      "id": "dhcics",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
+    },
+    {
+      "name": "DaemonHtmlCacheMaxAge",
+      "kind": "option",
+      "area": "Optimizer worker",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedDaemonHtmlCacheMaxAge number",
+        "nginx": "pagespeed DaemonHtmlCacheMaxAge number;",
+        "iis": "pagespeed DaemonHtmlCacheMaxAge number"
+      },
+      "default": "3600",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
+        "nginx": [
+          "http",
+          "server"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
+      },
+      "since": null,
+      "description": "The longest a page stored by DaemonHtmlCache serve-cached-html (experimental) is served, in seconds, 0 to 86400 (default 3600; 0 means no cap). It only shortens the lifetime the origin gives a page, never extends it. Applies to the stored-page answer, which Apache and nginx give.",
+      "descriptionSource": "source",
+      "scope": "server",
+      "valueType": "int",
+      "id": "dhcma",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
+    },
+    {
+      "name": "DaemonHtmlCacheServeScope",
+      "kind": "option",
+      "area": "Optimizer worker",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedDaemonHtmlCacheServeScope value",
+        "nginx": "pagespeed DaemonHtmlCacheServeScope value;",
+        "iis": "pagespeed DaemonHtmlCacheServeScope value"
+      },
+      "default": null,
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
+        "nginx": [
+          "http",
+          "server"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
+      },
+      "since": null,
+      "description": "Which requests DaemonHtmlCache serve-cached-html (experimental) serves a stored page to: agents (default) or all. Applies to the stored-page answer, which Apache and nginx give.",
+      "descriptionSource": "source",
+      "scope": "server",
+      "valueType": null,
+      "id": "dhcss",
       "origin": "rewrite_options",
       "deprecated": false,
       "safeToPrint": true
@@ -2291,7 +2531,7 @@
         ]
       },
       "since": null,
-      "description": "Largest HTML body DaemonHtmlCache considers storable, in bytes. Values above 16 MiB count as 16 MiB.",
+      "description": "Largest HTML body DaemonHtmlCache (experimental) considers storable, in bytes. Values above 16 MiB count as 16 MiB.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "int",
@@ -13235,7 +13475,7 @@
         "nginx": "pagespeed WebpTimeoutMs number;",
         "iis": "pagespeed WebpTimeoutMs number"
       },
-      "default": "-1",
+      "default": "5000",
       "context": {
         "apache": null,
         "nginx": [

@@ -29,3 +29,17 @@ node scripts/visual-diff.mjs dist --base <base checkout>/website --head <head ch
 ```
 
 It prints what differs and exits 1, or `normalized dist diff: empty` and exits 0. Like `shots`, it reads the build-id tag of each side and refuses a side built without `SITE_BUILD_ID`, two equal ids, or the same directory given twice. On-demand routes are not in `dist/`; the screenshots cover those. "Empty" means the same prerendered markup and the same set of CSS rules, not an identical build: the CSS comparison ignores rule order, so a rule that moves between sheets is not a difference and neither is a reordering that changes the cascade, and client JavaScript bundles, images, fonts and other static files are not compared.
+
+## Page dates
+
+Pages are dated from git history at build time (`src/lib/git-date.ts`, `src/lib/page-lastmod.mjs`, `src/lib/page-dates.ts`): the sitemap `lastmod`, the docs "Last updated" line, and the `dateModified` / `article:modified_time` of article pages come from the last commit that touched the page's source files. `datePublished` / `article:published_time` come from the first commit of the source file, following renames. A first commit on or before the site's import into this repository (`SITE_IMPORT_COMMIT`) says when the history starts, not when the page was published, so the page gets no publication date then. In a shallow clone or an exported tree there is no history and the dates are left out; a build-time "today" is never used.
+
+A change that should not re-date the pages it touches (markup, structured data, a refactor that does not change what a page says) carries a `Lastmod: skip` line in its commit message, for example as a trailer:
+
+```
+fix(website): tidy the comparison table markup
+
+Lastmod: skip
+```
+
+Every date reader skips such a commit, and its changes count as made by the commit before it. When a pull request is squash-merged, keep the line in the squash commit message.

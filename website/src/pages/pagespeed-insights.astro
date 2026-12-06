@@ -1,9 +1,18 @@
 ---
+import { articleDateFields, articleLayoutProps, routeDates } from '../lib/page-dates';
 import { ORGANIZATION_PUBLISHER } from '../data/organization';
 import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
-import { PSI_MPS_MAPPING, type AuditMapping, type Coverage } from '../data/psi-mps-mapping';
+import {
+  PSI_MPS_MAPPING,
+  PSI_HUB_ROW_AUDIT_IDS,
+  psiHubAnchor,
+  psiAuditName,
+  psiLighthouse13Name,
+  type AuditMapping,
+  type Coverage,
+} from '../data/psi-mps-mapping';
 import { MAX_VARIANTS, FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
 
 // PageSpeed Insights / Lighthouse intercept hub. Every audit row, badge, and
@@ -16,27 +25,11 @@ import { MAX_VARIANTS, FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
 // "improve pagespeed insights score". It links to /analyze/ for the live tool
 // rather than rebuilding it, and to /examples/ for real before/after output.
 
-// The audits worth showing on this page, in the order people meet them in a
-// PSI report: the high-search-volume opportunity audits first (these are the
-// keyword targets), then the metrics, then the rest. We curate audit IDs from
-// the map so the page mirrors a real report without listing every diagnostic.
-const featuredAuditIds = [
-  // The five keyword-target opportunity strings.
-  'render-blocking-insight',
-  'modern-image-formats',
-  'uses-responsive-images',
-  'uses-optimized-images',
-  'cache-insight',
-  // Adjacent audits MPS addresses, in PSI weight order.
-  'largest-contentful-paint',
-  'total-byte-weight',
-  'unminified-css',
-  'unminified-javascript',
-  'unsized-images',
-  'cumulative-layout-shift',
-  'offscreen-images',
-  'unused-css-rules',
-];
+// The audits worth showing on this page, in report order, are
+// PSI_HUB_ROW_AUDIT_IDS in src/data/psi-mps-mapping.ts: the filter topic pages
+// link to these rows by the same anchor, so the list and the anchor rule live
+// next to the map.
+const featuredAuditIds = PSI_HUB_ROW_AUDIT_IDS;
 
 // The audits MPS does not address — the honesty spine. Listed so the page is
 // explicit about what stays in the application layer.
@@ -93,19 +86,28 @@ const auditExamples: Record<string, { slug: string; label: string }> = {
   'offscreen-images': { slug: 'lazyload_images', label: 'lazyload_images' },
 };
 
-const title = 'Improve your PageSpeed Insights score at the server layer';
+const title = 'Fix Lighthouse and PageSpeed Insights audits on the server';
+const heading = 'Fix failing Lighthouse and PageSpeed Insights audits on the server';
 const description =
-  'Which PageSpeed Insights audits mod_pagespeed fixes at the server — render-blocking, next-gen images, caching — and which stay in your code. Free to run.';
+  'Which Lighthouse and PageSpeed Insights audits mod_pagespeed fixes on the server, and which stay in your code: render-blocking CSS, images, caching.';
+
+// Row anchor and names: shared with the filter topic pages.
+const anchorFor = psiHubAnchor;
+const nameFor = psiAuditName;
+const lighthouse13NameFor = psiLighthouse13Name;
 
 // TechArticle first (seo.spec.ts asserts the first script block's @type),
 // FAQPage second. BaseLayout appends the auto BreadcrumbList last.
+const dates = routeDates('/pagespeed-insights/');
+
 const articleJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'TechArticle',
-  headline: 'Improve your PageSpeed Insights score at the server layer',
+  ...articleDateFields(dates),
+  headline: title,
   description,
   url: 'https://modpagespeed.com/pagespeed-insights/',
-  about: featured.map((m) => ({ '@type': 'Thing', name: m.auditTitle })),
+  about: featured.map((m) => ({ '@type': 'Thing', name: nameFor(m) })),
   image: OG_DEFAULT_IMAGE_URL,
   author: { '@type': 'Organization', name: 'We-Amp B.V.' },
   publisher: ORGANIZATION_PUBLISHER,
@@ -160,13 +162,9 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
   description={description}
   jsonLd={[articleJsonLd, faqJsonLd]}
   breadcrumbLeafName="PageSpeed Insights"
+  {...articleLayoutProps(dates)}
 >
-  <PageHero
-    id="psi"
-    width="prose"
-    eyebrow="Lighthouse audit reference"
-    title="Improve your PageSpeed Insights score at the server layer"
-  >
+  <PageHero id="psi" width="prose" eyebrow="Lighthouse audit reference" title={heading}>
     <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">
       <a href="/" class="hover:text-text-body">
         Home
@@ -246,6 +244,19 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
         rest are assistive (it helps but cannot fully resolve the audit) or client-side (the fix
         lives in your application or build step).
       </p>
+      <p class="mt-4 text-text-body">
+        Lighthouse 13 replaced many of these audits with insights and renamed several. Where the
+        name changed, the table row shows both. The four image audits now report together as
+        "Improve image delivery", and "Defer offscreen images" was removed without a replacement.
+      </p>
+      <p class="mt-4 text-text-body">
+        Two cautions before you measure. A lab score varies from run to run on the same page, so
+        compare several runs, not one. mod_pagespeed optimizes in the background. A page never waits
+        for an optimization, so the first responses for a new image, stylesheet or script can carry
+        the original bytes, and later requests get the optimized variant from cache. Test after the
+        cache has warmed. This map says which audits the server can clear; it does not promise a
+        score.
+      </p>
 
       <div class="mt-8 flex flex-wrap gap-3 text-xs">
         <span class="inline-flex items-center gap-2">
@@ -303,9 +314,19 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
               const badge = coverageBadge[m.coverage];
               const ex = auditExamples[m.auditId];
               return (
-                <tr class="border-b border-border align-top">
+                <tr id={anchorFor(m)} class="border-b border-border align-top">
                   <th scope="row" class="py-4 pr-4 text-left font-medium text-text-body">
-                    {m.auditTitle}
+                    {nameFor(m)}
+                    {lighthouse13NameFor(m) && (
+                      <span class="mt-1 block text-xs font-normal text-text-muted">
+                        Lighthouse 13: {lighthouse13NameFor(m)}
+                      </span>
+                    )}
+                    {m.removedInLighthouse13 && (
+                      <span class="mt-1 block text-xs font-normal text-text-muted">
+                        Removed in Lighthouse 13
+                      </span>
+                    )}
                     {m.filters.length > 0 && (
                       <span class="mt-1 block font-mono text-xs font-normal text-text-annotation">
                         {m.filters.slice(0, 3).join(', ')}
@@ -373,7 +394,7 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
             return (
               <div class="rounded-card border border-border bg-bg-elevated p-6">
                 <div class="flex flex-wrap items-center gap-3">
-                  <h3 class="font-semibold text-text-body">{m.auditTitle}</h3>
+                  <h3 class="font-semibold text-text-body">{nameFor(m)}</h3>
                   <span
                     class={`inline-flex items-center rounded-md px-2 py-0.5 text-micro font-semibold uppercase tracking-wide ${coverageBadge.full.cls}`}
                   >

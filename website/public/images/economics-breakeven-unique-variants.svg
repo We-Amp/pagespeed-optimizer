@@ -1,0 +1,67 @@
+<svg viewBox="0 0 720 420" width="100%" height="auto" role="img" aria-labelledby="bevTitle bevDesc" xmlns="http://www.w3.org/2000/svg" font-family="'IBM Plex Mono', ui-monospace, monospace">
+  <title id="bevTitle">Image CDN vs self-hosted image optimization: monthly cost break-even</title>
+  <desc id="bevDesc">Worked example for a 10,000-image catalog. Image CDN cost is $18 of transformations plus $1 per 100,000 requests, rising from $18 to $118 at 10 million requests. The self-hosted VM costs $30 to $60 a month. The CDN line crosses that band between 1.2 and 4.2 million requests.</desc>
+  <rect x="0" y="0" width="720" height="420" fill="#0b0c0e"/>
+  <rect x="0.5" y="0.5" width="719" height="419" fill="#121417" stroke="#2a2e34" stroke-width="1"/>
+  <g stroke="#3a3f47" stroke-width="1">
+    <path d="M8 8 H22 M8 8 V22"/><path d="M712 8 H698 M712 8 V22"/><path d="M8 412 H22 M8 412 V398"/><path d="M712 412 H698 M712 412 V398"/>
+  </g>
+  <text x="24" y="34" fill="#e8eaed" font-size="13" letter-spacing="0.5">COST / MONTH  —  IMAGE CDN vs SELF-HOSTED</text>
+  <text x="24" y="50" fill="#8a9099" font-size="10" letter-spacing="1">USD · 10,000 IMAGES · $18 TRANSFORMS + $0.10/GB · ILLUSTRATIVE</text>
+  <rect x="96" y="72" width="576" height="288" fill="#070809" stroke="#2a2e34" stroke-width="1"/>
+  <g font-size="10" fill="#a7aeb6">
+    <line x1="96" y1="360.00" x2="672" y2="360.00" stroke="#191c20" stroke-width="1" stroke-dasharray="2 4"/>
+    <text x="88" y="363.00" text-anchor="end">0</text>
+    <line x1="96" y1="302.40" x2="672" y2="302.40" stroke="#191c20" stroke-width="1" stroke-dasharray="2 4"/>
+    <text x="88" y="305.40" text-anchor="end">30</text>
+    <line x1="96" y1="244.80" x2="672" y2="244.80" stroke="#191c20" stroke-width="1" stroke-dasharray="2 4"/>
+    <text x="88" y="247.80" text-anchor="end">60</text>
+    <line x1="96" y1="187.20" x2="672" y2="187.20" stroke="#191c20" stroke-width="1" stroke-dasharray="2 4"/>
+    <text x="88" y="190.20" text-anchor="end">90</text>
+    <line x1="96" y1="129.60" x2="672" y2="129.60" stroke="#191c20" stroke-width="1" stroke-dasharray="2 4"/>
+    <text x="88" y="132.60" text-anchor="end">120</text>
+    <line x1="96" y1="72.00" x2="672" y2="72.00" stroke="#191c20" stroke-width="1" stroke-dasharray="2 4"/>
+    <text x="88" y="75.00" text-anchor="end">150</text>
+  </g>
+  <text x="30" y="216" fill="#a7aeb6" font-size="10" letter-spacing="1" transform="rotate(-90 30 216)" text-anchor="middle">USD / MONTH</text>
+  <g font-size="10" fill="#a7aeb6" text-anchor="middle" stroke-width="1">
+    <line x1="96.0" y1="360" x2="96.0" y2="366" stroke="#2a2e34"/>
+    <text x="96.0" y="380">0</text>
+    <line x1="211.2" y1="360" x2="211.2" y2="366" stroke="#2a2e34"/>
+    <text x="211.2" y="380">2M</text>
+    <line x1="326.4" y1="360" x2="326.4" y2="366" stroke="#2a2e34"/>
+    <text x="326.4" y="380">4M</text>
+    <line x1="441.6" y1="360" x2="441.6" y2="366" stroke="#2a2e34"/>
+    <text x="441.6" y="380">6M</text>
+    <line x1="556.8" y1="360" x2="556.8" y2="366" stroke="#2a2e34"/>
+    <text x="556.8" y="380">8M</text>
+    <line x1="672.0" y1="360" x2="672.0" y2="366" stroke="#2a2e34"/>
+    <text x="672.0" y="380">10M</text>
+  </g>
+  <text x="384" y="400" fill="#a7aeb6" font-size="10" letter-spacing="1" text-anchor="middle">MONTHLY IMAGE REQUESTS</text>
+  <rect x="96" y="244.80" width="576" height="57.60" fill="#6fbf8f" fill-opacity="0.12"/>
+  <line x1="96" y1="302.40" x2="672" y2="302.40" stroke="#6fbf8f" stroke-width="1.5"/>
+  <line x1="96" y1="244.80" x2="672" y2="244.80" stroke="#6fbf8f" stroke-width="1.5"/>
+  <text x="664" y="296.40" fill="#6fbf8f" font-size="10" text-anchor="end">SELF-HOSTED VM · $30–60 flat</text>
+  <rect x="165.12" y="72" width="172.80" height="288" fill="#5EB1C9" fill-opacity="0.07"/>
+  <line x1="165.12" y1="72" x2="165.12" y2="360" stroke="#5EB1C9" stroke-opacity="0.45" stroke-dasharray="3 3"/>
+  <line x1="337.92" y1="72" x2="337.92" y2="360" stroke="#5EB1C9" stroke-opacity="0.45" stroke-dasharray="3 3"/>
+  <text x="251.5" y="92" fill="#84c7db" font-size="9.5" text-anchor="middle" letter-spacing="0.5">BREAK-EVEN</text>
+  <text x="251.5" y="104" fill="#8a9099" font-size="9" text-anchor="middle">1.2M–4.2M req/mo</text>
+  <line x1="96.0" y1="325.44" x2="672.0" y2="133.44" stroke="#5EB1C9" stroke-width="2"/>
+    <rect x="98.8" y="320.5" width="6" height="6" fill="#5EB1C9"/>
+    <text x="107.8" y="315.5" fill="#a7aeb6" font-size="9" text-anchor="start">$19</text>
+    <rect x="150.6" y="303.2" width="6" height="6" fill="#5EB1C9"/>
+    <text x="159.6" y="320.24" fill="#a7aeb6" font-size="9" text-anchor="start">$28</text>
+    <rect x="669.0" y="130.4" width="6" height="6" fill="#5EB1C9"/>
+    <text x="666.0" y="125.4" fill="#a7aeb6" font-size="9" text-anchor="end">$118</text>
+  <circle cx="165.12" cy="302.40" r="3.2" fill="#07080a" stroke="#84c7db" stroke-width="1.6"/>
+  <circle cx="337.92" cy="244.80" r="3.2" fill="#07080a" stroke="#84c7db" stroke-width="1.6"/>
+  <g font-size="10">
+    <rect x="104" y="116" width="210" height="40" fill="#191c20" stroke="#2a2e34" stroke-width="1"/>
+    <line x1="114" y1="130" x2="134" y2="130" stroke="#5EB1C9" stroke-width="2"/>
+    <text x="140" y="134" fill="#e8eaed">IMAGE CDN  ($18 + $1/100K req)</text>
+    <rect x="114" y="142" width="20" height="8" fill="#6fbf8f" fill-opacity="0.4"/>
+    <text x="140" y="150" fill="#e8eaed">SELF-HOSTED  (VM, flat)</text>
+  </g>
+</svg>

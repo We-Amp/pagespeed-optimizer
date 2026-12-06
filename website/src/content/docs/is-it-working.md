@@ -11,7 +11,7 @@ faq:
   - q: 'Why is the first request a MISS and the second a HIT?'
     a: 'A page never waits for an image, stylesheet or script to be optimized. The first request for such a file serves the original bytes, stores them in the cache and notifies the worker; the worker writes the optimized variant; the next request for the same URL and client class is served from the cache.'
   - q: 'How do I see a page without optimization for one request?'
-    a: 'On the Apache, nginx and IIS modules, append `?PageSpeed=off` to the URL; `?ModPagespeed=off` is the older spelling and is accepted on every platform too. The values `on`, `off`, `unplugged` and `noscript` need no token. The Docker reverse proxy does not read these parameters.'
+    a: 'On the Apache, nginx and IIS modules, append `?PageSpeed=off` to the URL; `?ModPagespeed=off` is the older spelling and is accepted on every platform too. The values `on`, `off`, `unplugged` and `noscript` need no token, but `on` does not override a configured `off`. The Docker reverse proxy does not read these parameters.'
 ---
 
 Request any HTML page twice with GET and read one header. Which header you
@@ -88,9 +88,12 @@ as in-place requests are answered from the worker's cache, and
 On the Apache, nginx and IIS modules, append `?PageSpeed=off` to any URL to
 get the response as the origin serves it. `?ModPagespeed=off` is the older
 spelling; both names are read on every platform. The values `on`, `off`,
-`unplugged` and `noscript` are honoured without a token; any other query
-option needs the `RequestOptionOverride` token set on the server. Compare the
-two responses to see what the module changed on that page.
+`unplugged` and `noscript` are honoured without a token, except that `on`
+does not turn the module on where the configuration has it off. A request may
+also disable filters and enable core filters; anything else needs a
+`RequestOptionOverride` token or `AllowAllRequestOptions on` (see
+[Request options](/docs/configuration/#request-options)). Compare the two
+responses to see what the module changed on that page.
 
 The Docker reverse proxy does not read these parameters. Compare an optimized
 and an original response with the `Accept` header instead, as above.

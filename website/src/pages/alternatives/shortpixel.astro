@@ -3,8 +3,8 @@ import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import CompareTable from '../../components/vs/CompareTable.astro';
-import { offerJsonLd } from '../../data/offer-jsonld';
-import { productJsonLd } from '../../data/software-jsonld';
+import { techArticleJsonLd } from '../../data/article-jsonld';
+import { articleLayoutProps, routeDates } from '../../lib/page-dates';
 import {
   editionClause,
   FREE_TO_RUN_LINE,
@@ -91,12 +91,17 @@ const rows = [
   },
 ];
 
+const dates = routeDates('/alternatives/shortpixel/');
+
 const jsonLd = [
-  await productJsonLd({
-    image: OG_DEFAULT_IMAGE_URL,
+  await techArticleJsonLd({
+    url: 'https://modpagespeed.com/alternatives/shortpixel/',
+    headline: 'mod_pagespeed vs ShortPixel: self-hosted alternative',
     description:
-      'ShortPixel is a WordPress image-optimization plugin plus an Adaptive Images CDN/API. mod_pagespeed runs at the server layer (nginx/Apache), is CMS-independent, and optimizes the full HTML/CSS/JS pipeline at your origin.',
-    offers: offerJsonLd({ url: 'https://modpagespeed.com/pricing/' }),
+      'A self-hosted ShortPixel alternative for WordPress and any CMS: mod_pagespeed optimizes images and the whole page at your origin. No third-party CDN.',
+    image: OG_DEFAULT_IMAGE_URL,
+    about: [{ '@type': 'Thing', name: 'ShortPixel' }],
+    dates,
   }),
 ];
 ---
@@ -105,6 +110,7 @@ const jsonLd = [
   title="mod_pagespeed vs ShortPixel: self-hosted alternative"
   description="A self-hosted ShortPixel alternative for WordPress and any CMS: mod_pagespeed optimizes images and the whole page at your origin. No third-party CDN."
   jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
 >
   <PageHero
     id="shortpixel-title"

@@ -208,7 +208,11 @@ Wrap whole blocks only, headings included (a section that is new goes in the mar
 it keeps its anchor but stays out of "On this page", see `src/lib/rehype-next-release-headings.mjs`): a new sentence inside an existing paragraph
 moves into its own marker block after it, a changed table row goes back to its
 released text with the new row in a one-row table inside the marker, and text that
-replaced released text keeps the released text outside the marker. Frontmatter (a
+replaced released text keeps the released text outside the marker. On an `.astro`
+page the marker is the `<NextRelease after="X.Y.Z">` component
+(`src/components/release/NextRelease.astro`), which renders the same callout and
+expires the same way; a table cell, a FAQ answer, structured data or a comment
+cannot hold it and keeps the released wording until the release. Frontmatter (a
 FAQ answer) cannot hold a marker, so it keeps the released wording. For a generated
 reference entry, add it to `src/data/reference/next-release.json` (region, entry name,
 `after`) and run `node scripts/render-references.mjs`; the renderer wraps the entry's

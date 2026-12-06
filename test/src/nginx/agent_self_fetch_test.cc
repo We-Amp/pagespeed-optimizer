@@ -16,7 +16,9 @@
 #include "gtest/gtest.h"
 #include "lib/net/curl_fetcher.h"
 
+using pagespeed::AddressIsOneOf;
 using pagespeed::AgentFetchPeerIsThisServer;
+using pagespeed::AgentFetchSettledOnThisHost;
 using pagespeed::IsAgentFetchUserAgent;
 using pagespeed::IsAgentSelfFetch;
 using pagespeed::kAgentFetchUserAgentMarker;
@@ -147,6 +149,54 @@ TEST(AgentSelfFetch, TheLabelIsNeitherLoopbackNorAnOwnAddress) {
   EXPECT_FALSE(IsAgentSelfFetch(kWorkerUa, label, V4(192, 0, 2, 20)));
   EXPECT_EQ(std::string_view("mod_pagespeed agent_optimize"),
             kAgentFetchUserAgentMarker);
+}
+
+// The given addresses as spans, the form the module passes this host's
+// interface addresses in.
+std::vector<std::span<const unsigned char>> HostAddresses(
+    const std::vector<Addr>& addrs) {
+  std::vector<std::span<const unsigned char>> out;
+  out.reserve(addrs.size());
+  for (const Addr& a : addrs) out.emplace_back(a);
+  return out;
+}
+
+TEST(AgentSelfFetch, HostAddressesMatchInEitherForm) {
+  const std::vector<Addr> own = {V4(192, 0, 2, 30),
+                                 V6({0x2001, 0xdb8, 0, 0, 0, 0, 0, 0x30})};
+  const auto host = HostAddresses(own);
+  EXPECT_TRUE(AddressIsOneOf(V4(192, 0, 2, 30), host));
+  EXPECT_TRUE(AddressIsOneOf(Mapped(192, 0, 2, 30), host));
+  EXPECT_TRUE(AddressIsOneOf(V6({0x2001, 0xdb8, 0, 0, 0, 0, 0, 0x30}), host));
+  EXPECT_FALSE(AddressIsOneOf(V4(192, 0, 2, 31), host));
+  EXPECT_FALSE(AddressIsOneOf(Mapped(198, 51, 100, 9), host));
+  EXPECT_FALSE(AddressIsOneOf(kNone, host));
+  EXPECT_FALSE(AddressIsOneOf(Addr{192, 0, 2}, host));
+  EXPECT_FALSE(AddressIsOneOf(V4(192, 0, 2, 30), HostAddresses({})));
+}
+
+// A proxy on this host that reports the worker's fetch from another address
+// of this host: the connection's own peer is this server and the client
+// address is a host address.  A visitor the same proxy forwards keeps its
+// own address.
+TEST(AgentSelfFetch, ClientAddressOfThisHostBehindALocalPeer) {
+  const Addr local = V4(127, 0, 0, 1);
+  const std::vector<Addr> own = {V4(127, 0, 0, 1), V4(192, 0, 2, 30)};
+  const auto host = HostAddresses(own);
+  EXPECT_TRUE(AgentFetchSettledOnThisHost(V4(127, 0, 0, 1), local,
+                                          V4(192, 0, 2, 30), host));
+  EXPECT_TRUE(AgentFetchSettledOnThisHost(V4(127, 0, 0, 1), local,
+                                          Mapped(192, 0, 2, 30), host));
+  EXPECT_FALSE(AgentFetchSettledOnThisHost(V4(127, 0, 0, 1), local,
+                                           V4(198, 51, 100, 9), host));
+  EXPECT_FALSE(AgentFetchSettledOnThisHost(V4(127, 0, 0, 1), local,
+                                           Mapped(198, 51, 100, 9), host));
+  EXPECT_FALSE(
+      AgentFetchSettledOnThisHost(V4(127, 0, 0, 1), local, kNone, host));
+  // A connection whose own peer is not this server is never relabeled by
+  // this test, whatever address it reports.
+  EXPECT_FALSE(AgentFetchSettledOnThisHost(V4(198, 51, 100, 9), local,
+                                           V4(192, 0, 2, 30), host));
 }
 
 }  // namespace

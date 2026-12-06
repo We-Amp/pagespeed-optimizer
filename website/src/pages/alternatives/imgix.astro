@@ -3,8 +3,8 @@ import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import CompareTable from '../../components/vs/CompareTable.astro';
-import { offerJsonLd } from '../../data/offer-jsonld';
-import { productJsonLd } from '../../data/software-jsonld';
+import { techArticleJsonLd } from '../../data/article-jsonld';
+import { articleLayoutProps, routeDates } from '../../lib/page-dates';
 import {
   editionClause,
   FREE_TO_RUN_LINE,
@@ -88,12 +88,17 @@ const rows = [
   },
 ];
 
+const dates = routeDates('/alternatives/imgix/');
+
 const jsonLd = [
-  await productJsonLd({
-    image: OG_DEFAULT_IMAGE_URL,
+  await techArticleJsonLd({
+    url: 'https://modpagespeed.com/alternatives/imgix/',
+    headline: 'mod_pagespeed vs imgix: full HTML pipeline vs an image CDN',
     description:
-      'imgix is a managed real-time image CDN: your images egress to and are served from imgix’s edge, billed by usage. mod_pagespeed runs at your origin and optimizes the whole HTML pipeline — CSS, JS, and images — without your images leaving your servers.',
-    offers: offerJsonLd({ url: 'https://modpagespeed.com/pricing/' }),
+      'The self-hosted imgix alternative. imgix is a managed image CDN; mod_pagespeed optimizes images, CSS, JS and HTML at your origin. No SaaS, no usage bill.',
+    image: OG_DEFAULT_IMAGE_URL,
+    about: [{ '@type': 'Thing', name: 'imgix' }],
+    dates,
   }),
 ];
 ---
@@ -102,6 +107,7 @@ const jsonLd = [
   title="mod_pagespeed vs imgix: full HTML pipeline vs an image CDN"
   description="The self-hosted imgix alternative. imgix is a managed image CDN; mod_pagespeed optimizes images, CSS, JS and HTML at your origin. No SaaS, no usage bill."
   jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
 >
   <PageHero id="imgix-title" width="prose" class="max-w-3xl" title="mod_pagespeed vs imgix">
     <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">

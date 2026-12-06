@@ -30,7 +30,8 @@ import {
   SUPPORT_TIERS,
   formatEur,
 } from '../data/product-facts.mjs';
-import { productNode } from '../data/software-jsonld';
+import { productRef } from '../data/software-jsonld';
+import { ORGANIZATION_REF } from '../data/organization';
 import Icon from '../components/Icon.astro';
 
 const PRODUCT = PRODUCT_DISPLAY_NAME;
@@ -40,19 +41,36 @@ const PRODUCT = PRODUCT_DISPLAY_NAME;
 // test/sync/terms-version-sync.test.ts guards it.
 const TERMS_VERSION_WEB = '2026-11-16';
 
-// The software itself costs nothing (a zero-price Offer is accurate and keeps
-// the SoftwareApplication markup valid); each support tier is its own priced
-// Offer node.
+// The software itself costs nothing; each support tier is its own priced
+// Offer. They are listed as an OfferCatalog: the free Offer is for the
+// product (by reference to the one full product node, on the home page), and
+// each tier Offer is for a support Service, which is what it sells. A full
+// product node here would be validated by Google as a second software-app
+// rich result.
 const offer = offerJsonLd({ url: 'https://modpagespeed.com/pricing/' });
 const tierOffers = supportTierOffersJsonLd({ url: 'https://modpagespeed.com/pricing/' });
 
 const jsonLd = {
   '@context': 'https://schema.org',
   '@graph': [
-    await productNode({
-      description: `Self-hosted web performance optimization: a native module for Apache and nginx with a separate optimizer worker. ${LICENSE_CLAUSE_CAP}; support subscriptions are sold separately, from ${formatEur(SUPPORT_TIERS[0].prices.annualEur)} a year, excl. VAT.`,
-      offers: [offer, ...tierOffers],
-    }),
+    {
+      '@type': 'OfferCatalog',
+      name: `${PRODUCT_DISPLAY_NAME}: the software and its support plans`,
+      description: `${LICENSE_CLAUSE_CAP}; support subscriptions are sold separately, from ${formatEur(SUPPORT_TIERS[0].prices.annualEur)} a year, excl. VAT.`,
+      url: 'https://modpagespeed.com/pricing/',
+      itemListElement: [
+        { ...offer, itemOffered: await productRef() },
+        ...tierOffers.map((o) => ({
+          ...o,
+          itemOffered: {
+            '@type': 'Service',
+            name: `${PRODUCT_DISPLAY_NAME} ${o.name}`,
+            serviceType: 'Software support',
+            provider: ORGANIZATION_REF,
+          },
+        })),
+      ],
+    },
     {
       '@type': 'FAQPage',
       mainEntity: faqPricing.map((entry) => ({

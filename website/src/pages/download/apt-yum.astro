@@ -1,4 +1,5 @@
 ---
+import { articleDateFields, articleLayoutProps, routeDates } from '../../lib/page-dates';
 import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
@@ -16,9 +17,12 @@ import {
 
 const pageDescription = `Signed apt and yum repository for the mod_pagespeed Apache and nginx modules: ${MODULE_APT_SHORT}, AlmaLinux, RHEL and Rocky 9 and 10.`;
 
+const dates = routeDates('/download/apt-yum/');
+
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'TechArticle',
+  ...articleDateFields(dates),
   headline: 'Install mod_pagespeed from packages.modpagespeed.com (apt + yum)',
   description: `Signed apt and yum repository for the mod_pagespeed Apache and nginx modules on ${MODULE_APT_SHORT}, and AlmaLinux/RHEL/Rocky 9 and 10. One-line install configures the repo and pulls the package.`,
   about: 'mod_pagespeed',
@@ -40,6 +44,7 @@ const jsonLd = {
   title="Install mod_pagespeed on Apache & nginx via apt / yum"
   description={pageDescription}
   jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
 >
   <PageHero size="utility" width="prose" eyebrow="mod_pagespeed">
     <Fragment slot="title">

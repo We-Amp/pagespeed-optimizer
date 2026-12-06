@@ -335,7 +335,7 @@ https://example.com/page?PageSpeedFilters=-defer_javascript
 - **A whole filter, for part of the site:** [`DisableFilters`](/docs/configuration/#disablefilters) in the `location` block (nginx) or the `<Location>` or `.htaccess` (Apache) that serves the affected pages.
 - **A whole filter:** drop it from `EnableFilters`, or list it in `DisableFilters` at server level.
 
-After a change, request the page once to let the module rebuild its copy, then reload. If you cannot tell which script is at fault, [`?PageSpeedFilters=+debug`](/docs/html-filters/) adds comments to the HTML that say what each filter did to each tag.
+After a change, request the page once to let the module rebuild its copy, then reload. If you cannot tell which script is at fault, [`?PageSpeedFilters=+debug`](/docs/html-filters/#debug) adds comments to the HTML that say what each filter did to each tag (the request needs the `RequestOptionOverride` token or `AllowAllRequestOptions on`).
 
 ## Dangerous and deprecated filters
 

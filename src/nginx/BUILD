@@ -77,6 +77,14 @@ cc_library(
     ],
 )
 
+# The module's wait for the optimizer to create the cache volume: check
+# cadence and log bookkeeping, pure C++ and testable without nginx.
+cc_library(
+    name = "cache_volume_wait",
+    hdrs = ["cache_volume_wait.h"],
+    visibility = ["//visibility:public"],
+)
+
 # Cache-directory generation check against the optimizer's published
 # generation - pure C++, testable without nginx headers.  Takes the generation
 # from the optimizer's own constant (kCacheDirGeneration) rather than a copy.
@@ -105,6 +113,15 @@ cc_library(
     name = "host_vouch",
     srcs = ["host_vouch.cc"],
     hdrs = ["host_vouch.h"],
+    visibility = ["//visibility:public"],
+)
+
+# Which request paths stay out of the cache because their decoded form does
+# not stand for exactly one key - pure C++, testable without nginx headers.
+cc_library(
+    name = "request_path_gate",
+    srcs = ["request_path_gate.cc"],
+    hdrs = ["request_path_gate.h"],
     visibility = ["//visibility:public"],
 )
 
@@ -232,6 +249,7 @@ cc_library(
         ":agent_self_fetch",
         ":authz_cache_gate",
         ":cache_generation_check",
+        ":cache_volume_wait",
         ":cookie_cache_gate",
         ":early_hints",
         ":early_hints_util",
@@ -241,6 +259,7 @@ cc_library(
         ":headers_sidecar_replay",
         ":host_vouch",
         ":mime_util",
+        ":request_path_gate",
         ":revalidation_storability",
         ":site_identity",
         ":zerocopy_barrier",
@@ -248,6 +267,7 @@ cc_library(
         "//lib/cache:freshness",
         "//lib/cache:origin_cache_control",
         "//lib/cache:pagespeed_cache",
+        "//lib/cache:route_index",
         "//lib/cache:vary_emission",
         "//lib/cache:vary_storability",
         "//lib/classify:alternate_id",

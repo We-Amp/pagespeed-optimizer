@@ -391,13 +391,8 @@ for changes.
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | `socket_path`          | Unix socket path for nginx-to-worker notifications                                                                                          | `--socket PATH`  |
 | `disable_html`         | Whether HTML optimization is disabled (`true`/`false`)                                                                                      | `--disable-html` |
-| `cache_dir_generation` | Cache-directory generation N (skew = loud handshake failure; nginx turns its cache off, see [the check](#cache-directory-generation-check)) | (compiled in)    |
-
-:::next-release{after="2.10.0"}
-| Key         | Description                                                                                                                                                                  | Worker flag        |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | `html_mode` | `off`, `markdown-static`, `markdown-rendered` or `full` (absent = `full`). Wins over `disable_html`, which is still written (`true` exactly when the mode is `off`) for older readers | `--html-mode MODE` |
-:::
+| `cache_dir_generation` | Cache-directory generation N (skew = loud handshake failure; nginx turns its cache off, see [the check](#cache-directory-generation-check)) | (compiled in)    |
 
 The file is written atomically at mode 0640 `pagespeed:pagespeed`: readable
 by the worker and its group-`pagespeed` peers, not by the world.
@@ -421,11 +416,11 @@ Boolean `--no-…` flags switch off a transform that is on by default; the
 
 <!-- generated:begin worker-flags -->
 
-Sections: [General options](#flags-general-options) (88) · [Windows service](#flags-windows-service) (2) · [Cache key normalization](#flags-cache-key-normalization) (4) · [SVG auto-vectorization](#flags-svg-auto-vectorization) (11) · [Agent optimize (experimental, off by default)](#flags-agent-optimize-experimental-off-by-default) (9) · [Web Bot Auth (observe-only, off by default)](#flags-web-bot-auth-observe-only-off-by-default) (4) · [RSL-CAP enforcement (experimental, off by default)](#flags-rsl-cap-enforcement-experimental-off-by-default) (5).
+Sections: [General options](#flags-general-options) (89) · [Windows service](#flags-windows-service) (2) · [Cache key normalization](#flags-cache-key-normalization) (4) · [SVG auto-vectorization](#flags-svg-auto-vectorization) (11) · [Agent optimize (experimental, off by default)](#flags-agent-optimize-experimental-off-by-default) (9) · [Web Bot Auth (observe-only, off by default)](#flags-web-bot-auth-observe-only-off-by-default) (4) · [RSL-CAP enforcement (experimental, off by default)](#flags-rsl-cap-enforcement-experimental-off-by-default) (5).
 
 ### General options {#flags-general-options}
 
-[`--socket`](#--socket), [`--cache-dir`](#--cache-dir), [`--cache-path`](#--cache-path), [`--cache-size`](#--cache-size), [`--ram-cache-size`](#--ram-cache-size), [`--read-lease-duration`](#--read-lease-duration), [`--lease-wrap-ceiling`](#--lease-wrap-ceiling), [`--num-threads`](#--num-threads), [`--max-connections`](#--max-connections), [`--max-buffer-size`](#--max-buffer-size), [`--connection-timeout`](#--connection-timeout), [`--shutdown-timeout`](#--shutdown-timeout), [`--disable-html`](#--disable-html), [`--disable-css`](#--disable-css), [`--disable-js`](#--disable-js), [`--disable-image`](#--disable-image), [`--proactive-image-variants`](#--proactive-image-variants), [`--no-proactive-viewport-variants`](#--no-proactive-viewport-variants), [`--no-proactive-savedata-variants`](#--no-proactive-savedata-variants), [`--no-proactive-density-variants`](#--no-proactive-density-variants), [`--enable-warmup`](#--enable-warmup), [`--no-lazy-load-images`](#--no-lazy-load-images), [`--no-image-dimensions`](#--no-image-dimensions), [`--no-lcp-preload`](#--no-lcp-preload), [`--no-preconnect-injection`](#--no-preconnect-injection), [`--no-async-css`](#--no-async-css), [`--async-css-min-coverage`](#--async-css-min-coverage), [`--async-css-min-deferred-bytes`](#--async-css-min-deferred-bytes), [`--enable-speculation-rules`](#--enable-speculation-rules), [`--no-content-analysis`](#--no-content-analysis), [`--no-preserve-c2pa`](#--no-preserve-c2pa), [`--c2pa-carry`](#--c2pa-carry), [`--denoise-threshold`](#--denoise-threshold), [`--denoise-sigma-spatial`](#--denoise-sigma-spatial), [`--denoise-sigma-range`](#--denoise-sigma-range), [`--no-quality-verify`](#--no-quality-verify), [`--target-ssimulacra2`](#--target-ssimulacra2), [`--ssimulacra2-tolerance`](#--ssimulacra2-tolerance), [`--no-learned-quality`](#--no-learned-quality), [`--no-learned-quality-jpeg`](#--no-learned-quality-jpeg), [`--no-learned-quality-webp`](#--no-learned-quality-webp), [`--no-learned-quality-avif`](#--no-learned-quality-avif), [`--savedata-score-reduction`](#--savedata-score-reduction), [`--gzip-level`](#--gzip-level), [`--brotli-level`](#--brotli-level), [`--no-css-import-flattening`](#--no-css-import-flattening), [`--mobile-width`](#--mobile-width), [`--tablet-width`](#--tablet-width), [`--desktop-width`](#--desktop-width), [`--jpeg-quality`](#--jpeg-quality), [`--webp-quality`](#--webp-quality), [`--avif-quality`](#--avif-quality), [`--savedata-jpeg-quality`](#--savedata-jpeg-quality), [`--savedata-webp-quality`](#--savedata-webp-quality), [`--savedata-avif-quality`](#--savedata-avif-quality), [`--max-url-length`](#--max-url-length), [`--max-html-size`](#--max-html-size), [`--max-css-size`](#--max-css-size), [`--max-js-size`](#--max-js-size), [`--max-image-size`](#--max-image-size), [`--log-level`](#--log-level), [`--log-format`](#--log-format), [`--api-socket`](#--api-socket), [`--api-port`](#--api-port), [`--api-bind`](#--api-bind), [`--api-allow-remote`](#--api-allow-remote), [`--api-no-auth`](#--api-no-auth), [`--api-token`](#--api-token), [`--api-read-open`](#--api-read-open), [`--no-security-headers`](#--no-security-headers), [`--console-dir`](#--console-dir), [`--enable-browser-analysis`](#--enable-browser-analysis), [`--browser-sandbox`](#--browser-sandbox), [`--browser-user-data-dir`](#--browser-user-data-dir), [`--chrome-binary`](#--chrome-binary), [`--chrome-recycle-interval`](#--chrome-recycle-interval), [`--chrome-page-timeout`](#--chrome-page-timeout), [`--chrome-max-memory`](#--chrome-max-memory), [`--chrome-startup-timeout`](#--chrome-startup-timeout), [`--no-browser-critical-css`](#--no-browser-critical-css), [`--no-browser-lazy-loading`](#--no-browser-lazy-loading), [`--no-browser-lcp-preload`](#--no-browser-lcp-preload), [`--no-browser-image-sizing`](#--no-browser-image-sizing), [`--browser-queue-size`](#--browser-queue-size), [`--browser-profile-ttl`](#--browser-profile-ttl), [`--allow-private-urls`](#--allow-private-urls), [`--version`](#--version), [`--help`](#--help)
+[`--socket`](#--socket), [`--cache-dir`](#--cache-dir), [`--cache-path`](#--cache-path), [`--cache-size`](#--cache-size), [`--ram-cache-size`](#--ram-cache-size), [`--read-lease-duration`](#--read-lease-duration), [`--lease-wrap-ceiling`](#--lease-wrap-ceiling), [`--num-threads`](#--num-threads), [`--max-connections`](#--max-connections), [`--max-buffer-size`](#--max-buffer-size), [`--connection-timeout`](#--connection-timeout), [`--shutdown-timeout`](#--shutdown-timeout), [`--html-mode`](#--html-mode), [`--disable-html`](#--disable-html), [`--disable-css`](#--disable-css), [`--disable-js`](#--disable-js), [`--disable-image`](#--disable-image), [`--proactive-image-variants`](#--proactive-image-variants), [`--no-proactive-viewport-variants`](#--no-proactive-viewport-variants), [`--no-proactive-savedata-variants`](#--no-proactive-savedata-variants), [`--no-proactive-density-variants`](#--no-proactive-density-variants), [`--enable-warmup`](#--enable-warmup), [`--no-lazy-load-images`](#--no-lazy-load-images), [`--no-image-dimensions`](#--no-image-dimensions), [`--no-lcp-preload`](#--no-lcp-preload), [`--no-preconnect-injection`](#--no-preconnect-injection), [`--no-async-css`](#--no-async-css), [`--async-css-min-coverage`](#--async-css-min-coverage), [`--async-css-min-deferred-bytes`](#--async-css-min-deferred-bytes), [`--enable-speculation-rules`](#--enable-speculation-rules), [`--no-content-analysis`](#--no-content-analysis), [`--no-preserve-c2pa`](#--no-preserve-c2pa), [`--c2pa-carry`](#--c2pa-carry), [`--denoise-threshold`](#--denoise-threshold), [`--denoise-sigma-spatial`](#--denoise-sigma-spatial), [`--denoise-sigma-range`](#--denoise-sigma-range), [`--no-quality-verify`](#--no-quality-verify), [`--target-ssimulacra2`](#--target-ssimulacra2), [`--ssimulacra2-tolerance`](#--ssimulacra2-tolerance), [`--no-learned-quality`](#--no-learned-quality), [`--no-learned-quality-jpeg`](#--no-learned-quality-jpeg), [`--no-learned-quality-webp`](#--no-learned-quality-webp), [`--no-learned-quality-avif`](#--no-learned-quality-avif), [`--savedata-score-reduction`](#--savedata-score-reduction), [`--gzip-level`](#--gzip-level), [`--brotli-level`](#--brotli-level), [`--no-css-import-flattening`](#--no-css-import-flattening), [`--mobile-width`](#--mobile-width), [`--tablet-width`](#--tablet-width), [`--desktop-width`](#--desktop-width), [`--jpeg-quality`](#--jpeg-quality), [`--webp-quality`](#--webp-quality), [`--avif-quality`](#--avif-quality), [`--savedata-jpeg-quality`](#--savedata-jpeg-quality), [`--savedata-webp-quality`](#--savedata-webp-quality), [`--savedata-avif-quality`](#--savedata-avif-quality), [`--max-url-length`](#--max-url-length), [`--max-html-size`](#--max-html-size), [`--max-css-size`](#--max-css-size), [`--max-js-size`](#--max-js-size), [`--max-image-size`](#--max-image-size), [`--log-level`](#--log-level), [`--log-format`](#--log-format), [`--api-socket`](#--api-socket), [`--api-port`](#--api-port), [`--api-bind`](#--api-bind), [`--api-allow-remote`](#--api-allow-remote), [`--api-no-auth`](#--api-no-auth), [`--api-token`](#--api-token), [`--api-read-open`](#--api-read-open), [`--no-security-headers`](#--no-security-headers), [`--console-dir`](#--console-dir), [`--enable-browser-analysis`](#--enable-browser-analysis), [`--browser-sandbox`](#--browser-sandbox), [`--browser-user-data-dir`](#--browser-user-data-dir), [`--chrome-binary`](#--chrome-binary), [`--chrome-recycle-interval`](#--chrome-recycle-interval), [`--chrome-page-timeout`](#--chrome-page-timeout), [`--chrome-max-memory`](#--chrome-max-memory), [`--chrome-startup-timeout`](#--chrome-startup-timeout), [`--no-browser-critical-css`](#--no-browser-critical-css), [`--no-browser-lazy-loading`](#--no-browser-lazy-loading), [`--no-browser-lcp-preload`](#--no-browser-lcp-preload), [`--no-browser-image-sizing`](#--no-browser-image-sizing), [`--browser-queue-size`](#--browser-queue-size), [`--browser-profile-ttl`](#--browser-profile-ttl), [`--allow-private-urls`](#--allow-private-urls), [`--version`](#--version), [`--help`](#--help)
 
 #### --socket {#--socket}
 
@@ -601,7 +596,6 @@ factory_worker --shutdown-timeout 10000  # 10 seconds
 On SIGTERM or SIGINT the worker stops accepting new connections and waits up to
 this long for active connections to drain before force-closing them.
 
-:::next-release{after="2.10.0"}
 #### --html-mode {#--html-mode}
 
 - **Syntax:** `--html-mode MODE`
@@ -628,7 +622,6 @@ Markdown copy from the stored page alone, with `--agent-optimize` on: no browser
 runs and no request leaves the worker. `off` and `full` refuse those pages.
 When upgrading, restart the optimizer before reloading the web server: an older
 optimizer refuses the module's notifications for stored pages.
-:::
 
 #### --disable-html {#--disable-html}
 
@@ -2080,7 +2073,6 @@ max-age=N`, HTML caching honours the origin's max-age (capped by
 A request that carries a cookie is served a cached page only when the
 origin marked that page `public` or gave it an `s-maxage` above zero.
 
-:::next-release{after="2.10.0"}
 A request that carries a session cookie, such as the WordPress
 (`wordpress_logged_in_*`), WooCommerce (`woocommerce_*`,
 `wp_woocommerce_session_*`), PHP (`PHPSESSID`), Java (`JSESSIONID`) or
@@ -2088,7 +2080,6 @@ ASP.NET session cookies, is never served a cached page and goes to the
 origin, so signed-in visitors and shoppers see their own page. Analytics
 cookies such as `_ga` or `_fbp` are not session cookies: a request carrying
 only those is still served a page marked `public` or `s-maxage`.
-:::
 
 The `Cache-Control` header on the optimized HTML response is always
 `no-cache` regardless of cache mode, so downstream browsers and CDNs
@@ -2444,13 +2435,14 @@ printf 'AUTH %s\nPURGE example.com /images/photo.jpg\n' "$PAGESPEED_PURGE_TOKEN"
 ```
 
 **Response:** `OK\n` to the `AUTH`, then `OK N entries deleted\n` where N is
-the number of cache entries removed (`OK 0 entries deleted (URL not found — may
+the number of cache keys removed (`OK 0 entries deleted (URL not found — may
 have been evicted or never cached)\n` when nothing matched). A `PURGE` without `AUTH` answers
 `ERR authentication required\n` (`ERR no purge token configured\n` when the
 worker has no token), and a wrong token answers `ERR invalid token\n`. The
-PURGE command iterates all possible capability mask combinations
-for the URL and deletes every matching entry, including sentinel entries used
-for Early Hints and warmup.
+URL's variants and its sentinel entries for Early Hints and warmup are stored
+under one cache key, and PURGE removes that key for the `http` and `https`
+forms of the URL and for every site the worker knows. N is the number of keys
+removed.
 
 After a PURGE, the next request for that URL will be a cache miss. Nginx will
 proxy to the origin, re-cache the response, and send a new notification to the
@@ -2663,10 +2655,9 @@ more space because each image may have multiple variants (WebP, AVIF, different
 viewport sizes, Save-Data quality levels, and pixel density variants).
 
 With all proactive variant generation enabled, a single image can produce up to
-37 distinct optimized variants (36 raster plus 1 SVG for eligible images). The
-HTTP API's PURGE command iterates a larger capability-mask space (up to 192
-combinations, since several masks — including the transfer-encoding axis — map
-to the same stored entry); the 37 figure counts the distinct cached outputs.
+37 distinct optimized variants (36 raster plus 1 SVG for eligible images). All
+of them are stored under the URL's one cache key, so a PURGE removes them
+together.
 Size the cache generously for image-heavy sites.
 
 Monitor cache effectiveness by checking the ratio of `HIT` to `MISS` responses

@@ -20,6 +20,7 @@ literal in `src/content/`, `src/pages/`, `src/components/`, or
 | `<NugetCmd />`          | `dotnet add package WeAmp.PageSpeed.AspNetCore [--prerelease]`.             |
 | `<XPageSpeedExample />` | Response-header example: `X-Page-Speed:`/`X-Mod-Pagespeed:`/`X-PageSpeed:`. |
 | `<ImageTag />`          | Docker / Helm image tag for 2.0 (`2.0.7` etc.).                             |
+| `<NextRelease>`         | The `:::next-release{after="X.Y.Z"}` marker on an `.astro` page (below).    |
 
 `<XPageSpeedExample />` takes `surface="middleware"` for the ASP.NET Core
 middleware's `X-PageSpeed: MISS` form on any line. No form shows a version: the
@@ -64,6 +65,22 @@ const cmd = `dotnet add package ${rel20.artifacts.nuget.package}${
 ```
 
 For the canonical download-page pattern, see `src/pages/download.astro`.
+
+Text about behaviour that is merged but not released goes in `<NextRelease>`,
+the `.astro` form of the Markdown `:::next-release` marker. It renders the same
+"From the next release" callout, and `test/next-release-markers.test.ts` fails
+on it once a newer version is released, so the release's site update removes
+the tags and the import and keeps the content:
+
+```astro
+---
+import NextRelease from '../components/release/NextRelease.astro';
+---
+
+<NextRelease after="2.11.0">
+  <p>Text about the merged, unreleased behaviour.</p>
+</NextRelease>
+```
 
 ## Why this is shaped this way
 

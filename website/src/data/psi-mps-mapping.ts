@@ -64,6 +64,24 @@ export interface AuditMapping {
    * transform is always-on and the master switch alone enables it).
    */
   snippet20?: string;
+  /**
+   * Optional: the Lighthouse 13 insight that replaced or absorbed this audit,
+   * when its name differs from `auditTitle`. Lighthouse 13 moved the
+   * performance audits to insights and folded several into one (the four
+   * image audits became "Improve image delivery"). Names from
+   * https://developer.chrome.com/docs/performance/insights and the mapping in
+   * https://developer.chrome.com/blog/moving-lighthouse-to-insights.
+   */
+  lighthouse13Title?: string;
+  /** Optional: true when Lighthouse 13 removed the audit with no insight replacing it. */
+  removedInLighthouse13?: boolean;
+  /**
+   * Optional, insight audits only: the audit ID and title the insight replaced
+   * in earlier Lighthouse versions, which older reports and search queries
+   * still use. The /pagespeed-insights/ hub anchors the row on the earlier ID.
+   */
+  earlierAuditId?: string;
+  earlierTitle?: string;
 }
 
 export const PSI_MPS_MAPPING: AuditMapping[] = [
@@ -225,6 +243,8 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
       'Render-blocking CSS in the `<head>` is exactly what prioritize_critical_css targets: it extracts the above-the-fold rules, inlines them, and defers the rest. Small JS files inline directly.',
     caveats:
       'prioritize_critical_css is marked "test first" — pages with complex CSS-in-JS or aggressive dark-mode swaps can flash unstyled content. Always inline a dark-mode override when using critical CSS.',
+    lighthouse13Title: 'Render-blocking requests',
+    earlierAuditId: 'render-blocking-resources',
     availableIn: ['1.1', '2.0'],
     snippet11:
       'pagespeed EnableFilters prioritize_critical_css,inline_css,inline_javascript,move_css_to_head;',
@@ -243,7 +263,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
       'convert_to_webp_lossless',
       'recompress_images',
       'resize_images',
-      'jpeg_sampling',
+      'jpeg_subsampling',
       'strip_image_meta_data',
     ],
     confidence: 'high',
@@ -295,6 +315,8 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
       'mod_pagespeed rewrites static resource URLs to include a content hash and serves them with `Cache-Control: max-age=31536000, immutable`. Repeat visits skip the network entirely.',
     caveats:
       'Only applies to assets MPS rewrites (images, CSS, JS that flow through filters). Origin HTML and resources behind `Cache-Control: no-store` are untouched.',
+    earlierAuditId: 'uses-long-cache-ttl',
+    earlierTitle: 'Serve static assets with an efficient cache policy',
     availableIn: ['1.1', '2.0'],
     snippet11: 'pagespeed EnableFilters extend_cache;',
     // 2.0: content-hashed URL extension is always-on with the master switch.
@@ -571,6 +593,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     confidence: 'high',
     explanation:
       '`insert_image_dimensions` reads the intrinsic dimensions of each image and adds matching `width`/`height` attributes to the `<img>` tag.',
+    // Lighthouse 13 still runs this audit; it also reports unsized images inside "Layout shift culprits".
     availableIn: ['1.1', '2.0'],
     snippet11: 'pagespeed EnableFilters insert_image_dimensions;',
     snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
@@ -619,6 +642,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
       'mod_pagespeed resizes images to the rendered dimensions and can generate a `srcset` for multiple resolutions. The optimizer worker generates viewport-tagged variants (Mobile/Tablet/Desktop, 1x/2x density) keyed off the request capability mask instead of using `srcset`.',
     caveats:
       '`responsive_images` is "test first" — it changes the `<img>` markup and may interact with framework-rendered image components.',
+    lighthouse13Title: 'Improve image delivery',
     availableIn: ['1.1', '2.0'],
     snippet11: 'pagespeed EnableFilters resize_images,resize_rendered_image_dimensions;',
     // 2.0: viewport-aware resizing is part of proactive variant generation,
@@ -635,6 +659,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
       'lazyload_images defers loading of below-the-fold images until the user scrolls toward them.',
     caveats:
       '"Test first" — interacts poorly with sites that already use native `loading="lazy"` or framework-controlled image components.',
+    removedInLighthouse13: true,
     availableIn: ['1.1', '2.0'],
     snippet11: 'pagespeed EnableFilters lazyload_images;',
     // 2.0: `loading="lazy"` is injected on below-the-fold images
@@ -654,6 +679,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     confidence: 'high',
     explanation:
       'JPEG/PNG/GIF transcoded to WebP and AVIF when the client advertises support via `Accept`.',
+    lighthouse13Title: 'Improve image delivery',
     availableIn: ['1.1', '2.0'],
     snippet11:
       'pagespeed EnableFilters convert_jpeg_to_webp,convert_jpeg_to_avif,convert_to_webp_lossless;',
@@ -670,13 +696,14 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
       'recompress_jpeg',
       'recompress_png',
       'recompress_webp',
-      'jpeg_sampling',
+      'jpeg_subsampling',
     ],
     confidence: 'high',
     explanation:
       'Quality-aware recompression for JPEG, PNG, and WebP, with chroma subsampling tuned for the format.',
+    lighthouse13Title: 'Improve image delivery',
     availableIn: ['1.1', '2.0'],
-    snippet11: 'pagespeed EnableFilters recompress_images,jpeg_sampling;',
+    snippet11: 'pagespeed EnableFilters recompress_images,jpeg_subsampling;',
     // 2.0: quality is driven by `--jpeg-quality` / `--webp-quality` /
     // `--avif-quality` and (by default) a learned LightGBM model that
     // predicts the optimal quality for a target SSIMULACRA2 score.
@@ -814,6 +841,64 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     availableIn: ['1.1', '2.0'],
   },
 ];
+
+/**
+ * The audits /pagespeed-insights/ shows as rows of its audit table, in the
+ * order people meet them in a PSI report: the high-search-volume opportunity
+ * audits first (these are the keyword targets), then the metrics, then the
+ * rest. Curated from the map so the page mirrors a real report without
+ * listing every diagnostic. Each row carries the id psiHubAnchor() gives it,
+ * and the filter topic pages (/docs/filters/<name>/) link to those ids.
+ */
+export const PSI_HUB_ROW_AUDIT_IDS: readonly string[] = [
+  // The five keyword-target opportunity strings.
+  'render-blocking-insight',
+  'modern-image-formats',
+  'uses-responsive-images',
+  'uses-optimized-images',
+  'cache-insight',
+  // Adjacent audits MPS addresses, in PSI weight order.
+  'largest-contentful-paint',
+  'total-byte-weight',
+  'unminified-css',
+  'unminified-javascript',
+  'unsized-images',
+  'cumulative-layout-shift',
+  'offscreen-images',
+  'unused-css-rules',
+];
+
+/**
+ * A hub row's anchor: the earlier audit ID for an insight row (the ID older
+ * reports, and most links to an audit, still use), else the audit ID.
+ */
+export function psiHubAnchor(m: AuditMapping): string {
+  return m.earlierAuditId ?? m.auditId;
+}
+
+/**
+ * Where an audit is explained: its row on /pagespeed-insights/ when the hub
+ * shows it as a row, else the top of that page.
+ */
+export function psiHubHref(auditId: string): string {
+  const m = getMappingByAuditId(auditId);
+  return m && PSI_HUB_ROW_AUDIT_IDS.includes(auditId)
+    ? `/pagespeed-insights/#${psiHubAnchor(m)}`
+    : '/pagespeed-insights/';
+}
+
+/**
+ * The name a reader looks up: the earlier title where the data carries one,
+ * without the map's "(legacy)" marker, which is bookkeeping for /analyze/.
+ */
+export function psiAuditName(m: AuditMapping): string {
+  return m.earlierTitle ?? m.auditTitle.replace(/ \(legacy\)$/, '');
+}
+
+/** The Lighthouse 13 name, only where it differs from psiAuditName(). */
+export function psiLighthouse13Name(m: AuditMapping): string | undefined {
+  return m.lighthouse13Title ?? (m.earlierTitle ? m.auditTitle : undefined);
+}
 
 /**
  * Convenience helpers consumed by the /analyze page renderer.

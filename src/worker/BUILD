@@ -165,6 +165,7 @@ cc_library(
         "//lib/base:string_util",
         "//lib/base:string_writer",
         "//lib/base:url_util",
+        "//lib/classify:url_normalizer",
         "//lib/css:css_import_flattener",
         "//lib/html:compat",
         "//lib/html:empty_html_filter",
@@ -267,6 +268,7 @@ cc_library(
     deps = [
         "//lib/classify:alternate_metadata",
         "//lib/classify:hostname",
+        "//lib/classify:url_normalizer",
         "//lib/net:fetch_policy",
         "//lib/net:upstream_pin",
         "//src/browser:agent_fetcher",
@@ -552,6 +554,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//lib/base:message_handler",
+        "//lib/cache:site_purge_epoch",
     ],
 )
 
@@ -771,6 +774,7 @@ cc_library(
         "//lib/cache:html_withheld_marker",
         "//lib/cache:markdown_coding",
         "//lib/cache:pagespeed_cache",
+        "//lib/cache:route_index",
         "//lib/classify:alternate_id",
         "//lib/classify:alternate_metadata",
         "//lib/classify:capability_mask",

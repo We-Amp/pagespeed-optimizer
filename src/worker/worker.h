@@ -1207,6 +1207,14 @@ class Worker {
       std::string_view read_host, bool may_fetch = true,
       bool* refused = nullptr);
 
+  // ReadAdmittedSubresource for a resolved URL (with or without scheme and
+  // host), under the key a front end stores it under (FrontEndReadKeyUrl,
+  // normalized). Nothing when the path holds an encoded '/', '?', '#', '%'
+  // or NUL: another resource may hold that key.
+  std::optional<ReadResult> ReadAdmittedSubresourceAnyKey(
+      const CacheNotification& notification, std::string_view url,
+      std::string_view read_host, bool may_fetch, bool* refused = nullptr);
+
   // Write a minified text variant (CSS or JS) to cache, or compressed-only
   // when the minified output is not smaller than the original.
   // Shared implementation for CSS and JS paths in HandleNotification.
@@ -1304,12 +1312,19 @@ class Worker {
   // an integrity attribute.  Optimized variants at the same URL would fail
   // the browser's hash check.  The scan's integrity_pinned_urls are
   // unresolved href/src values, resolved against the document base (the page
-  // URL or its <base href>, DocumentBaseOf); notification is the HTML page's
+  // URL or its <base href>, DocumentBaseOf; every possible base when the
+  // base is not known, ResolvedIntegrityPinnedUrls); also for a scan that
+  // failed, which still holds what it collected; notification is the HTML page's
   // notification (provides the page URL, hostname, scheme).  On first
   // registration of a URL, any already-written variant is dropped (whole
   // cache key) so nginx re-caches the original.
   void RegisterIntegrityPinnedUrls(const HtmlScanResult& scan_result,
                                    const CacheNotification& notification);
+  // One reference, already resolved against a document base. A `hostless`
+  // one is a path on the page's host, even when it starts with "//".
+  void RegisterIntegrityPinnedUrl(std::string resolved,
+                                  const CacheNotification& notification,
+                                  bool hostless = false);
 
   // True if the notification's URL was registered as integrity-pinned.
   bool IsIntegrityPinned(const CacheNotification& notification) const;

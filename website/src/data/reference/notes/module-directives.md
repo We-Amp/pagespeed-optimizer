@@ -196,3 +196,9 @@ for one site. See [Admin console access control](/docs/admin-console/#access-con
 
 Turning it on serves these pages to anyone who reaches the site through that
 proxy or tunnel; prefer the `*Domains` allowlists.
+
+## WebpTimeoutMs
+
+The longest a WebP conversion of one image may take, in milliseconds. An image
+whose conversion takes longer is served in its own format. A negative value
+turns the timeout off. See also [Changed defaults](/docs/upgrade/#changed-defaults).

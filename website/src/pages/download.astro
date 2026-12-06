@@ -5,7 +5,6 @@ import Icon from '../components/Icon.astro';
 import TermPanel from '../components/instrument/TermPanel.astro';
 import InstallTabs from '../components/InstallTabs.astro';
 import { getRelease, artifactUrl, dockerTag } from '../lib/release';
-import { offerJsonLd } from '../data/offer-jsonld';
 import {
   LICENSE_CLAUSE,
   LICENSE_CLAUSE_CAP,
@@ -21,7 +20,7 @@ import {
   V1_LINE,
   formatFingerprint,
 } from '../data/product-facts.mjs';
-import { productJsonLd } from '../data/software-jsonld';
+import { productWebPageJsonLd } from '../data/software-jsonld';
 import VersionMap from '../components/release/VersionMap.astro';
 import PageHero from '../components/PageHero.astro';
 
@@ -180,11 +179,13 @@ const integrations = [
   },
 ];
 
-const jsonLd = await productJsonLd({
+// The product by reference: the one full product node (its downloadUrl and
+// free offer included) is on the home page.
+const jsonLd = await productWebPageJsonLd({
+  url: 'https://modpagespeed.com/download/',
+  name: `Download ${CURRENT_RELEASE}`,
+  description: `Signed apt/yum packages for Apache and nginx, Docker and Helm, ASP.NET Core middleware and the IIS module. ${LICENSE_CLAUSE_CAP}.`,
   image: OG_DEFAULT_IMAGE_URL,
-  offers: offerJsonLd({
-    url: 'https://modpagespeed.com/download/',
-  }),
 });
 ---
 
@@ -338,6 +339,12 @@ const jsonLd = await productJsonLd({
         them; add nginx proxy_cache, Varnish or a CDN in front and set{' '}
         <code class="rounded bg-bg-elevated px-1 py-0.5 text-small">ModifyCachingHeaders off</code>
         so the plugin&rsquo;s headers reach that cache.
+      </p>
+      <p class="text-small">
+        The nginx and Apache packages also have an HTML cache, available and opt-in (optimizer C API
+        1.15 or later, nginx 1.13.10 or later). By default it serves only known AI agents and AI
+        crawlers, and only anonymous requests, so logged-in users always reach PHP. For page caching
+        for every visitor, pick nginx (Docker) or add a front cache.
       </p>
       <p class="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-small">
         <a

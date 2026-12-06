@@ -56,6 +56,23 @@ see the [cPanel / EasyApache 4 guide](/docs/cpanel/). See
 [Install from packages.modpagespeed.com](/download/apt-yum/) for the full
 distribution matrix (including the yum packages) and the nginx module.
 
+### Apache: error pages and internal redirects
+
+A request that Apache answers with a local error page (`ErrorDocument`) gets
+that error page, not an optimized resource, in-place optimized content or
+proxied content. A request that a rewrite or an internal redirect sends to
+another file or server is served as Apache serves it, without in-place
+optimization. With `ModPagespeed off`, a request's `PageSpeed=on` does not
+turn the module on; use `ModPagespeed standby` where requests should be able
+to.
+
+If your configuration refuses, or answers as not found, requests for files
+that are not on disk before the module handles them, and sets a local
+`ErrorDocument` for that status, URLs of optimized resources (names containing
+`.pagespeed.`) under those locations get the error page. Exempt them from the
+rule, for example with `RewriteCond %{REQUEST_URI} !\.pagespeed\.` before a
+`RewriteCond %{REQUEST_FILENAME} !-f` rule that returns 403 or 404.
+
 ## Native nginx module
 
 The signed repository at `packages.modpagespeed.com` ships the native nginx
@@ -316,6 +333,36 @@ security fix first, take the fix: remove the module, upgrade nginx, and
 reinstall the module when its package is available. On Enterprise Linux the
 dnf plugin holds nginx back the same way (see above). In Docker, move the image
 tag only once the package for that version exists.
+
+### Module URLs, internal redirects and off {#nginx-internal-redirects}
+
+The module answers its own URLs (optimized resources with `.pagespeed.` in the
+name, `MapProxyDomain` paths and cache purge requests) only for the request as
+the client sent it. After nginx sends a request elsewhere with an internal
+redirect (`error_page`, `try_files`, `index` or a named location), those URLs
+get the response of the location nginx sent them to. Pages reached that way
+are still optimized. Two configurations need care:
+
+- **A rule that answers first.** If a `return` applies to URLs of optimized
+  resources and an `error_page ... = @name` passes them on, they get the
+  server's own response instead of the optimized resource. Exempt them from
+  the rule, for example with a `location ~ "\.pagespeed\."` that does not
+  return.
+- **An off location that falls back to the module.** If the location that
+  URLs of optimized resources fall under has `pagespeed off;` and passes
+  requests on (with `try_files`, or with `error_page` and a bare `=`) to a
+  location where the module is on, pages lose their optimized stylesheets,
+  scripts and images. Use `pagespeed standby;` in the first location instead:
+  it serves optimized resources and rewrites nothing.
+
+In a location with `pagespeed off;` or `pagespeed EnableRewriting off;`, a
+request's `PageSpeed=on` (query parameter, header or cookie) does not turn the
+module on, and a request's `PageSpeed=unplugged` acts as `off`. See
+[Off and the request's PageSpeed=on](/docs/configuration/#off-and-request-on).
+
+**realip.** With nginx's realip module, set `set_real_ip_from` and
+`real_ip_header` at `http` or `server` level: the module takes the client
+address from the server-level realip configuration.
 
 ## nginx compatibility
 

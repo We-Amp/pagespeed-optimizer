@@ -33,6 +33,7 @@
 #include "lib/classify/alternate_id.h"
 #include "lib/classify/alternate_metadata.h"
 #include "lib/classify/capability_mask.h"
+#include "lib/classify/url_normalizer.h"
 #include "src/nginx/early_hints_util.h"
 #include "src/proto/worker_ipc.h"
 #include "src/worker/browser_analysis_manager.h"
@@ -802,6 +803,100 @@ TEST_F(WorkerTest, SpeculationRulesInjectedWhenHotUrlsExist) {
   worker_thread.join();
 }
 
+// A page a front end stored for a rewritten request has a key that carries
+// the rewritten target (kRewrittenKeyParam).  A hot URL recorded from its
+// warmup, and every speculation rule emitted from it, names the URL the
+// client asked for.
+TEST_F(WorkerTest, SpeculationRulesNameTheClientUrlOfARewrittenKey) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  config.enable_speculation_rules = true;
+  config.enable_warmup = true;
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string hostname = "spectest.example.com";
+  const UrlNormalizationConfig norm;
+  auto cache_html = [&](const std::string& key, const std::string& html) {
+    CapabilityMask default_mask;
+    AlternateId id =
+        MaskToAlternateId(static_cast<uint8_t>(default_mask.Encode() & 0xFF));
+    AlternateMetadata meta;
+    meta.full_mask = default_mask.Encode();
+    meta.content_type = ContentType::kOther;
+    auto wh = worker.cache()->WriteAlternate(key, hostname, "https", id,
+                                             html.size(), meta);
+    ASSERT_TRUE(wh.has_value());
+    (void)wh->write_sync(std::as_bytes(std::span(html.data(), html.size())));
+    (void)wh->close_sync();
+  };
+
+  const std::string target_key = "/rw-page4.html";
+  cache_html(target_key,
+             "<html><head><style>body { margin: 0; }</style></head>"
+             "<body><h1>Page 4</h1></body></html>");
+  std::vector<std::string> hot_keys;
+  for (int i = 0; i < 4; ++i) {
+    const std::string client = "/rw-page" + std::to_string(i) + ".html";
+    const std::string key = NormalizeCacheUrl(
+        RewrittenRequestKeyUrl(client, "/index.php", "p=" + std::to_string(i)),
+        norm);
+    hot_keys.push_back(key);
+    cache_html(key,
+               "<html><head><style>body { margin: 0; }</style></head>"
+               "<body><h1>Page</h1></body></html>");
+  }
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  for (const std::string& key : hot_keys) {
+    CacheNotification notification;
+    notification.url = key;
+    notification.scheme = "https";
+    notification.hostname = hostname;
+    notification.content_type = ContentType::kHtml;
+    notification.capability_mask = kWarmupSentinel;
+    SendNotification(notification);
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+
+  CacheNotification final_notif;
+  final_notif.url = target_key;
+  final_notif.scheme = "https";
+  final_notif.hostname = hostname;
+  final_notif.content_type = ContentType::kHtml;
+  final_notif.capability_mask = CapabilityMask().Encode();
+  SendNotification(final_notif);
+
+  for (int i = 0; i < 60 * kSanitizerBudgetScale; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    if (worker.stats().html_processed.load() >= 1) break;
+  }
+  ASSERT_GE(worker.stats().html_processed.load(), 1u);
+
+  CapabilityMask mask;
+  mask.set_image_format(CapabilityMask::ImageFormat::kOriginal);
+  const std::string variant =
+      ReadVariant(worker.cache(), final_notif.url, mask, hostname);
+  ASSERT_FALSE(variant.empty()) << "HTML variant for the page not written";
+  EXPECT_NE(variant.find("speculationrules"), std::string::npos);
+  EXPECT_NE(variant.find("https://spectest.example.com/rw-page0.html"),
+            std::string::npos)
+      << variant.substr(0, 800);
+  EXPECT_EQ(variant.find("ps-rewritten"), std::string::npos)
+      << variant.substr(0, 800);
+  EXPECT_EQ(variant.find("index.php"), std::string::npos)
+      << variant.substr(0, 800);
+
+  worker.Shutdown();
+  worker_thread.join();
+}
+
 TEST_F(WorkerTest, HtmlDetectsIncompleteCssViaRevalidationFlag) {
   // Verifies that when CSS A imports B (which is not cached), the CSS
   // variant is still written as worker-processed, and HTML can use it
@@ -968,6 +1063,82 @@ TEST_F(WorkerTest, HtmlVariantWriteSuccessLogs) {
   // Should also have fetchpriority/lazy-load transforms.
   EXPECT_NE(variant.find("loading=\"lazy\""), std::string::npos)
       << "Lazy load should be applied to later images";
+}
+
+// Where the document base is not known (a <base> after a table, or one in
+// text the parse passed through), a stylesheet or LCP image whose href
+// depends on the base gets no Early Hint: the browser may fetch another
+// resource. One every possible base resolves alike is still hinted, and
+// under a known base the root-relative sheet is hinted on the base's host.
+TEST_F(WorkerTest, EarlyHintsSkipBaseDependentUrlsWhenBaseIsUnknown) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  config.disable_async_css = true;
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  const std::string links =
+      "<link rel=\"stylesheet\" href=\"/main.css\">"
+      "<link rel=\"stylesheet\" href=\"https://cdn.example.com/vendor.css\">";
+  const std::string base = "<base href=\"https://other.example.org/x/\">";
+  const std::string image =
+      "<img src=\"/hero.jpg\" fetchpriority=\"high\"><p>Content</p>";
+  struct Case {
+    const char* name;
+    std::string html;
+    bool base_known;
+  };
+  const Case cases[] = {
+      {"table",
+       "<html><head>" + links + "</head><body><table></table>" + base + image +
+           "</body></html>",
+       false},
+      {"passed",
+       "<html><head>" + links + "</head><body>" + image +
+           "<noscript><!--</noscript>-->" + base + "</body></html>",
+       false},
+      {"known",
+       "<html><head>" + base + links + "</head><body>" + image +
+           "<table></table></body></html>",
+       true},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.name);
+    const std::string url =
+        std::string("http://example.com/hints-") + c.name + ".html";
+    CacheOriginal(worker.cache(), url, c.html, "example.com");
+    CacheNotification notification;
+    notification.url = url;
+    notification.hostname = "example.com";
+    notification.scheme = "https";
+    notification.content_type = ContentType::kHtml;
+    notification.capability_mask = CapabilityMask().Encode();
+    SendNotification(notification);
+    std::string hints;
+    for (int i = 0; i < 40 * kSanitizerBudgetScale; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      hints = ReadSentinel(worker.cache(), url, SentinelId::kEarlyHints,
+                           "example.com");
+      if (!hints.empty()) break;
+    }
+    ASSERT_FALSE(hints.empty());
+    EXPECT_NE(hints.find("https://cdn.example.com/vendor.css"),
+              std::string::npos)
+        << hints;
+    if (c.base_known) {
+      EXPECT_NE(hints.find("https://other.example.org/main.css"),
+                std::string::npos)
+          << hints;
+    } else {
+      EXPECT_EQ(hints.find("main.css"), std::string::npos) << hints;
+      EXPECT_EQ(hints.find("hero.jpg"), std::string::npos) << hints;
+    }
+  }
 }
 
 TEST_F(WorkerTest, HtmlEarlyHintsSentinelWriteContent) {

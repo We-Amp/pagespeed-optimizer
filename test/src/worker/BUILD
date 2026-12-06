@@ -14,6 +14,7 @@ gtest_test(
     name = "subresource_gate_test",
     deps = [
         "//lib/classify:alternate_metadata",
+        "//lib/classify:url_normalizer",
         "//lib/net:upstream_pin",
         "//src/browser:agent_fetcher",
         "//src/worker:subresource_gate",
@@ -77,8 +78,11 @@ gtest_test(
 
 gtest_test(
     name = "html_scanner_test",
+    size = "medium",
     deps = [
+        "//lib/html:html_keywords",
         "//src/worker:html_scanner",
+        "//test/test_util:worker_quiescence",
         "@com_google_absl//absl/strings",
     ],
 )
@@ -319,6 +323,7 @@ gtest_test(
         "//lib/classify:alternate_metadata",
         "//lib/classify:capability_mask",
         "//lib/classify:content_type",
+        "//lib/classify:url_normalizer",
         "//src/worker:cache_handlers",
         "//src/worker:known_sites",
         "//src/worker:url_registry",
@@ -519,10 +524,13 @@ gtest_test(
         "//lib/cache:html_withheld_marker",
         "//lib/cache:markdown_coding",
         "//lib/cache:pagespeed_cache",
+        "//lib/cache:route_index",
         "//lib/classify:alternate_id",
         "//lib/classify:alternate_metadata",
         "//lib/classify:capability_mask",
+        "//lib/classify:content_type",
         "//lib/classify:option_context",
+        "//lib/classify:url_normalizer",
         "//lib/net:upstream_pin",
         "//src/browser:optimization_profile",
         "//src/browser:template_detector",

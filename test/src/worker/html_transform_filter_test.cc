@@ -1696,6 +1696,71 @@ TEST(HtmlTransformFilterTest, InjectsSpeculationRules) {
   EXPECT_LT(script_pos, body_end);
 }
 
+// Browsers read everything after a <plaintext> start tag as text, so a
+// preload, preconnect or speculation rules element inserted there has no
+// effect and only adds text to the page. None is inserted once a
+// <plaintext> has been seen, wherever the parser closes it; one before it is
+// inserted as usual.
+TEST(HtmlTransformFilterTest, NoHintsInsertedAfterPlaintext) {
+  HtmlTransformConfig config;
+  config.enable_critical_css = false;
+  config.enable_lazy_load = false;
+  config.enable_image_dimensions = false;
+  config.enable_lcp_preload = true;
+  config.enable_preconnect_injection = true;
+  config.enable_font_preload = true;
+  config.enable_speculation_rules = true;
+
+  LcpCandidate lcp;
+  lcp.src = "/images/hero.jpg";
+  const std::vector<PreconnectOrigin> origins = {
+      {"https://cdn.example.com", /*crossorigin=*/false}};
+  const std::vector<std::string> spec_urls = {"https://example.com/page1"};
+  const std::vector<std::string> font_urls = {"/fonts/inter.woff2"};
+  auto transform = [&](std::string_view html) {
+    return TransformHtml(html, "http://example.com/", config, "", nullptr, "",
+                         lcp, origins, spec_urls, {}, font_urls);
+  };
+
+  for (std::string_view page : {
+           // In <head>: </head> closes the <plaintext>.
+           std::string_view("<html><head><title>T</title><plaintext>a</head>"
+                            "<body><img src=\"/images/hero.jpg\"></body>"
+                            "</html>"),
+           // Closed by its own end tag.
+           std::string_view("<html><head><plaintext></plaintext></head>"
+                            "<body><img src=\"/images/hero.jpg\"></body>"
+                            "</html>"),
+           // A start tag with a slash.
+           std::string_view("<html><head><plaintext/></head>"
+                            "<body><img src=\"/images/hero.jpg\"></body>"
+                            "</html>"),
+       }) {
+    const std::string result = transform(page);
+    EXPECT_EQ(result.find("data-pagespeed-hint"), std::string::npos) << result;
+    EXPECT_EQ(result.find("speculationrules"), std::string::npos) << result;
+  }
+
+  // In <body>: the head hints are already in place, the speculation rules
+  // before </body> are not.
+  const std::string in_body = transform(
+      "<html><head><title>T</title></head><body>"
+      "<img src=\"/images/hero.jpg\"><plaintext>a</body></html>");
+  EXPECT_NE(in_body.find("rel=\"preconnect\""), std::string::npos) << in_body;
+  EXPECT_NE(in_body.find("as=\"font\""), std::string::npos) << in_body;
+  EXPECT_NE(in_body.find("as=\"image\""), std::string::npos) << in_body;
+  EXPECT_EQ(in_body.find("speculationrules"), std::string::npos) << in_body;
+
+  // Without a <plaintext> every hint is inserted.
+  const std::string control = transform(
+      "<html><head><title>T</title></head><body>"
+      "<img src=\"/images/hero.jpg\"></body></html>");
+  EXPECT_NE(control.find("rel=\"preconnect\""), std::string::npos) << control;
+  EXPECT_NE(control.find("as=\"font\""), std::string::npos) << control;
+  EXPECT_NE(control.find("as=\"image\""), std::string::npos) << control;
+  EXPECT_NE(control.find("speculationrules"), std::string::npos) << control;
+}
+
 // Past the parser's page limit the rest of a page is passed through as text,
 // and the elements still open (here <body> and <html>) end at the end of
 // input. Their real end tags are in that text, so nothing is injected "before
@@ -3512,6 +3577,34 @@ TEST(HtmlTransformFilterTest, AsyncCssConvertsLinkToNonBlocking) {
   EXPECT_EQ(result.find("fetchpriority=\"low\""), std::string::npos);
 }
 
+// A <link> after a <plaintext> start tag is text in browsers, wherever the
+// parser closes the <plaintext>: it is left as it is. A sheet before the
+// <plaintext> is still deferred.
+TEST(HtmlTransformFilterTest, AsyncCssLeavesALinkAfterPlaintext) {
+  HtmlTransformConfig config;
+  config.enable_critical_css = true;
+  config.enable_lazy_load = false;
+  config.enable_image_dimensions = false;
+  config.enable_lcp_preload = false;
+  config.enable_preconnect_injection = false;
+  config.enable_async_css = true;
+
+  std::string result = TransformHtml(
+      "<html><head><link rel=\"stylesheet\" href=\"/style.css\"></head>"
+      "<body><plaintext></plaintext>"
+      "<link rel=\"stylesheet\" href=\"/late.css\"></body></html>",
+      "http://example.com/", config, "body { color: red; }");
+
+  EXPECT_NE(result.find("data-pagespeed-critical"), std::string::npos)
+      << result;
+  EXPECT_EQ(CountOccurrences(result, "data-pagespeed-async=\"\""), 1u)
+      << result;
+  EXPECT_NE(result.find("<link rel=\"stylesheet\" href=\"/late.css\">"),
+            std::string::npos)
+      << result;
+  EXPECT_EQ(CountOccurrences(result, "/late.css"), 1u) << result;
+}
+
 TEST(HtmlTransformFilterTest, AsyncCssAddsNoscriptFallback) {
   HtmlTransformConfig config;
   config.enable_critical_css = true;
@@ -5122,6 +5215,28 @@ TEST(HtmlTransformFilterTest, CriticalCssNeverMovesAheadOfCharsetCspOrBase) {
   EXPECT_LT(p.block, p.head_end) << result;
 }
 
+// A <base> browsers ignore (inside a <template>, <noscript>, <noembed> or
+// <noframes>) resolves no URL after it, so the first stylesheet source stays
+// the anchor.
+TEST(HtmlTransformFilterTest, CriticalCssAnchorIgnoresABaseBrowsersIgnore) {
+  for (const char* ignored :
+       {"<template><base href=\"https://example.com/\"></template>",
+        "<noscript><base href=\"https://example.com/\"></noscript>",
+        "<noembed><base href=\"https://example.com/\"></noembed>",
+        "<noframes><base href=\"https://example.com/\"></noframes>"}) {
+    std::string html = std::string("<html><head>") +
+                       "<link rel=\"stylesheet\" href=\"/early.css\">" +
+                       ignored + "<title>T</title>" +
+                       "<link rel=\"stylesheet\" href=\"/late.css\">"
+                       "</head><body></body></html>";
+    std::string result =
+        TransformHtml(html, "http://example.com/", PlacementConfig(), ".a{}");
+    size_t block = result.find("data-pagespeed-critical");
+    ASSERT_NE(block, std::string::npos) << ignored << "\n" << result;
+    EXPECT_LT(block, result.find("early.css")) << ignored << "\n" << result;
+  }
+}
+
 TEST(HtmlTransformFilterTest, CriticalCssAnchorsOnATokenListRel) {
   std::string result = TransformHtml(
       "<html><head><title>T</title>"
@@ -5228,8 +5343,10 @@ TEST(HtmlTransformFilterTest, AuthorNoscriptStylesheetIsNotDeferred) {
     EXPECT_EQ("", scan.inline_css) << html;
   }
 
-  // Output of a build that did defer the author's <noscript> link converges
-  // on the same page.
+  // Output of a build that did defer the author's <noscript> link gets the
+  // author's markup back. Browsers end its outer <noscript> at the nested
+  // fallback's end tag, so the parser passes the rest of the page through
+  // from there and nothing is deferred or injected.
   const std::string legacy =
       "<html><head><title>T</title>"
       "<link rel=\"stylesheet\" href=\"/a.css\">"
@@ -5241,8 +5358,8 @@ TEST(HtmlTransformFilterTest, AuthorNoscriptStylesheetIsNotDeferred) {
       "<style>.n{display:block!important}</style></noscript>"
       "<template><link rel=\"stylesheet\" href=\"/t.css\"></template>"
       "</head><body><p>x</p></body></html>";
-  EXPECT_EQ(once, TransformHtml(legacy, "http://example.com/", config,
-                                "p{color:red}"));
+  EXPECT_EQ(raw, TransformHtml(legacy, "http://example.com/", config,
+                               "p{color:red}"));
 }
 
 // Cascade layers: a layer's position is fixed by its first

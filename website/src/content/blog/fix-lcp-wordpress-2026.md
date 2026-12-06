@@ -1,15 +1,15 @@
 ---
-title: 'Improve LCP and FCP on WordPress at the server (2026)'
-description: 'How to fix LCP on WordPress: diagnose the hero, inline critical CSS at the server, convert JPEG to WebP, and verify in Search Console. Step-by-step, 2026.'
+title: 'How to improve LCP, FCP and TTFB on WordPress'
+description: 'Improve TTFB, FCP and LCP on WordPress in order: cache pages in front of PHP, inline critical CSS, then shrink and preload the hero. Steps and config.'
 date: 2026-04-08
-lastUpdated: 2026-11-28
+lastUpdated: 2026-11-30
 author: 'Otto van der Schaaf'
 tags: ['core-web-vitals', 'lcp', 'wordpress', 'critical-css']
 draft: false
 product: '1.1'
 howTo:
-  name: How to fix LCP on WordPress
-  description: Diagnose the WordPress LCP element, then fix it server-side with mod_pagespeed by inlining critical CSS and serving optimized WebP images, plus WordPress-side preload tweaks, and verify the improvement.
+  name: How to improve LCP, FCP and TTFB on WordPress
+  description: Rule out a slow first byte, diagnose the WordPress LCP element, then fix it server-side with mod_pagespeed by inlining critical CSS and serving optimized WebP images, plus WordPress-side preload tweaks, and verify the improvement.
   tools:
   - mod_pagespeed
   - nginx
@@ -20,6 +20,8 @@ howTo:
   - Google Search Console
   - WordPress
   steps:
+  - name: Rule out a slow first byte
+    text: 'Read TTFB in the PageSpeed Insights breakdown. If TTFB is over 0.8 s, serve anonymous pages from a full-page cache in front of PHP before working on the render, because FCP and LCP cannot happen before the first byte.'
   - name: Identify the LCP element
     text: 'Run PageSpeed Insights on the affected URL and read the Largest Contentful Paint element box, then confirm the attribution in Chrome DevTools Performance panel under mobile throttling. The named element decides what you fix: an image needs preload and CSS work, a text block needs the CSS chain and fonts.'
   - name: Inline critical CSS at the server
@@ -31,6 +33,10 @@ howTo:
   - name: Verify the LCP moved
     text: Re-run PSI and the DevTools trace to confirm a smaller element render delay and resource load duration, load the page with ?PageSpeedFilters=+debug to confirm the hero is in the rewritten set, then after 28 days check the Search Console Core Web Vitals report for the URL group moving to Good.
 faq:
+- q: What are good LCP, FCP and TTFB values for WordPress?
+  a: Per web.dev, LCP is good at 2.5 seconds or less, FCP at 1.8 seconds or less, and TTFB at 0.8 seconds or less, each measured at the 75th percentile of real visits.
+- q: How do I improve First Contentful Paint on WordPress?
+  a: Shorten the render-blocking chain in the head. Inline the CSS the first screen needs and load the rest later, drop plugin stylesheets on pages that do not use them, and fix a slow first byte first, because FCP cannot happen before it.
 - q: What is a good LCP score for WordPress?
   a: Under 2.5 seconds is good, 2.5 to 4 seconds needs improvement, and over 4 seconds is poor. The number that counts is the field measurement from real Chrome users over the trailing 28 days, not the lab number in Lighthouse.
 - q: Why is my WordPress LCP worse on mobile than on desktop?
@@ -40,21 +46,34 @@ faq:
 
 ---
 
-WordPress LCP regressions almost always trace back to one of three things: an unsized featured image, a theme stylesheet blocking paint, or a page builder whose hero element is injected by JS. We'll diagnose which one, then fix it server-side with **mod_pagespeed** (an nginx or Apache module) so the change applies to every URL at once — no theme rewrite, no per-image audit.
+To improve LCP, FCP and TTFB on WordPress, work in the order the browser does. Each metric waits for the one before it:
 
-This guide is part of our [Core Web Vitals series](/core-web-vitals/).
+1. **TTFB first.** Serve anonymous pages from a full-page cache in front of PHP, so the first byte does not wait for WordPress and the database. Good is 0.8 s or less.
+2. **Then FCP.** Remove the render-blocking stylesheets in `<head>`: inline the CSS the first screen needs and load the rest later. Good is 1.8 s or less.
+3. **Then LCP.** Find the LCP element. If it is an image, make it smaller (recompressed, WebP) and let the browser find it early (preload, `fetchpriority="high"`, not lazy-loaded). Good is 2.5 s or less.
+4. **Verify** in PageSpeed Insights, then in Search Console's field data after 28 days.
 
-If the slow part is the server's response time (TTFB) rather than the render, start with [WordPress speed](/wordpress/speed/) instead.
+**mod_pagespeed**, an nginx or Apache module, handles the CSS in step 2 and the image bytes in step 3 at the server. `prioritize_critical_css` is opt-in and learns which rules a page needs from visitors' browsers, so it takes effect after the first few page views. `recompress_images` with `convert_jpeg_to_webp` shrinks the hero. The preload and `fetchpriority` hints go in the theme.
+
+For step 1, the page cache is the optimizer worker setup: the `pagespeed-nginx` image as a reverse proxy, which caches HTML in front of PHP. There the free [mod_pagespeed WordPress plugin](/wordpress/) sets cache headers on anonymous pages and purges pages when you publish. The native module does not cache HTML. With it, add a front cache such as nginx `proxy_cache` or Varnish, and set `ModifyCachingHeaders off` so the plugin's headers reach that cache. Either way, logged-in users need a cookie bypass; the [plugin page](/wordpress/) covers the setup.
+
+The native nginx and Apache modules also have an HTML cache, available and opt-in with `DaemonHtmlCache serve-cached-html`. It needs `AgentOptimize on`, the optimizer worker set up as for the Markdown copies, an optimizer library that publishes C API 1.15 or later, and on nginx, nginx 1.13.10 or later. By default it serves only known AI agents and AI crawlers, and only anonymous requests, so a logged-in WordPress user always reaches PHP. For step 1 for every visitor, the optimizer worker setup remains the recommended page cache.
+
+This guide is part of our [Core Web Vitals series](/core-web-vitals/). For server response time in depth (caching, PHP, database, hosting), see [WordPress speed](/wordpress/speed/).
 
 ## What LCP measures
 
 LCP — Largest Contentful Paint — is the render time of the largest above-the-fold element on a page. On most WordPress sites that is the post's featured image, a hero block from the page builder, or the H1. Anything under 2.5 s counts as "good"; anything over 4 s is "poor". The field measurement comes from Chrome's CrUX dataset — real users over the trailing 28 days — while the lab measurement comes from Lighthouse and PageSpeed Insights, and the two routinely disagree because real visitors run slower hardware on slower connections than your editing machine. See [web.dev/articles/lcp](https://web.dev/articles/lcp) for the canonical definition.
 
-## LCP, FCP and the first byte: how they stack
+## LCP, FCP and TTFB: how they stack
 
-TTFB, FCP and LCP are three points on one timeline. TTFB (time to first byte) is how long the server takes to start sending the HTML. FCP (First Contentful Paint) is when the browser paints the first text or image. LCP is when the largest above-the-fold element paints. Each one comes after the one before it, so a slow TTFB pushes FCP and LCP back with it.
+TTFB, FCP and LCP are three points on one timeline. TTFB (time to first byte) is how long the server takes to start sending the HTML. FCP (First Contentful Paint) is when the browser paints the first text or image. LCP is when the largest above-the-fold element paints. A slow TTFB pushes FCP and LCP back with it.
 
-On WordPress that gives a fix order. The first byte comes first: if the server takes over a second to start the response, fix that before anything else. [WordPress speed](/wordpress/speed/) covers server response time on WordPress, and [how to reduce TTFB](/blog/reduce-ttfb-server-layer-2026/) covers the nginx side. FCP next: the render-blocking stylesheet chain described below holds back the first paint, and inlining critical CSS at the server moves FCP and LCP together. The rest of this guide covers that step and the hero image, which is usually what separates LCP from FCP.
+**TTFB.** If TTFB is over 0.8 s, fix that before anything else. On WordPress the usual fix is a page cache in front of PHP; [WordPress speed](/wordpress/speed/) covers it, and [how to reduce TTFB](/blog/reduce-ttfb-server-layer-2026/) covers the nginx side.
+
+**FCP.** The render-blocking stylesheet chain described below holds back the first paint. Inlining critical CSS at the server moves FCP and LCP together. Preloading the one web font the first screen uses helps text paint sooner.
+
+**LCP.** The gap between FCP and LCP is usually the hero image. The rest of this guide covers finding it and fixing it.
 
 ## The most common LCP failures on WordPress
 
@@ -160,10 +179,16 @@ The full directive reference lives in the [configuration reference](/docs/config
 Cases where mod_pagespeed alone isn't enough on WordPress:
 
 - **The hero is rendered by JavaScript after page load.** Some page builders (especially React-based heroes in Bricks or Breakdance) inject the LCP image via JS after the initial HTML response. mod_pagespeed rewrites the static HTML; it cannot rewrite content that doesn't exist until the browser executes JS. Fix: move the hero into the server-rendered template, or hard-code a `<link rel="preload">` for the hero URL.
-- **TTFB is the long pole.** If PSI shows time-to-first-byte over 1 s, no amount of HTML rewriting will get LCP under 2.5 s — the browser is already 1 s in when the first byte arrives. Fix: a server-side page cache, then the PHP and database work behind it, or a faster hosting plan. With the optimizer worker's reverse proxy (the `pagespeed-nginx` image), mod_pagespeed and the [WordPress plugin](/wordpress/) cache anonymous pages and serve them in front of PHP; the [server-side page cache post](/blog/wordpress-server-side-page-cache-plugin/) explains how. The native module (the nginx and Apache packages) does not cache HTML; with it, use a page-cache plugin such as WP Super Cache, or Varnish in front (a front cache before the native module needs `ModifyCachingHeaders off` so the plugin's headers reach it). [WordPress speed](/wordpress/speed/) covers the rest of the server response time.
+- **TTFB is the long pole.** If PSI shows time-to-first-byte over 0.8 s, fix that first: LCP cannot happen before the first byte, so every millisecond of TTFB is spent before rewriting can help. Fix: a server-side page cache, then the PHP and database work behind it, or a faster hosting plan. With the optimizer worker's reverse proxy (the `pagespeed-nginx` image), mod_pagespeed and the [WordPress plugin](/wordpress/) cache anonymous pages and serve them in front of PHP; the [server-side page cache post](/blog/wordpress-server-side-page-cache-plugin/) explains how. The native module (the nginx and Apache packages) does not cache HTML; with it, use a page-cache plugin such as WP Super Cache, or Varnish in front (a front cache before the native module needs `ModifyCachingHeaders off` so the plugin's headers reach it). [WordPress speed](/wordpress/speed/) covers the rest of the server response time.
 - **The LCP is a third-party embed.** Lazy-loaded YouTube embeds and CMP-injected video posters often become the LCP element on landing pages. mod_pagespeed cannot rewrite a third-party iframe's contents. Fix: use a `<facade>` pattern (a static thumbnail that replaces itself with the iframe on click) so the LCP is your own image, not a third-party load.
 
+The native module (the nginx and Apache packages) also has an HTML cache, available and opt-in with `DaemonHtmlCache serve-cached-html`. It needs `AgentOptimize on`, the optimizer worker set up as for the Markdown copies, an optimizer library that publishes C API 1.15 or later, and on nginx, nginx 1.13.10 or later. By default it serves only known AI agents and AI crawlers, and only anonymous requests, so for ordinary WordPress visitors the page cache is still the optimizer worker with the WordPress plugin, or a front cache before the native module.
+
 ## Common questions
+
+**What are good LCP, FCP and TTFB values for WordPress?** Per web.dev, LCP is good at 2.5 seconds or less, FCP at 1.8 seconds or less, and TTFB at 0.8 seconds or less, each measured at the 75th percentile of real visits.
+
+**How do I improve First Contentful Paint on WordPress?** Shorten the render-blocking chain in the head. Inline the CSS the first screen needs and load the rest later, drop plugin stylesheets on pages that do not use them, and fix a slow first byte first, because FCP cannot happen before it.
 
 **What is a good LCP score for WordPress?** Under 2.5 seconds is good, 2.5 to 4 seconds needs improvement, and over 4 seconds is poor. The number that counts is the field measurement from real Chrome users over the trailing 28 days, not the lab number in Lighthouse.
 

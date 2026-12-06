@@ -187,7 +187,7 @@ Three settings must all say enforce before a rule changes a page: the server dir
 
 ### The debug comment {#debug}
 
-To see what the filter did to a page, request it with `?PageSpeedFilters=+debug` (or enable the [`debug`](/docs/html-filters/#debug) filter). It writes a comment before each change:
+To see what the filter did to a page, request it with `?PageSpeedFilters=+debug` (or enable the [`debug`](/docs/html-filters/#debug) filter). A request may enable `debug` only when it carries the `RequestOptionOverride` token or the site sets `AllowAllRequestOptions on`; otherwise the parameter is ignored (see [Request options](/docs/configuration/#request-options)). It writes a comment before each change:
 
 ```html
 <!-- pagespeed-pack edge-seo@0.1.0 rule=canonical-all action=insert mode=enforce -->

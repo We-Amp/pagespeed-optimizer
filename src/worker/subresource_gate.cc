@@ -13,6 +13,7 @@
 
 #include "lib/classify/alternate_metadata.h"
 #include "lib/classify/hostname.h"
+#include "lib/classify/url_normalizer.h"
 #include "lib/net/fetch_policy.h"
 #include "lib/net/upstream_pin.h"
 #include "src/browser/agent_fetcher.h"
@@ -129,7 +130,14 @@ SubresourceVerdict SubresourceGate::Check(const SubresourceRead& read,
   }
 
   const std::string origin = std::string(scheme) + "://" + host;
-  const std::string absolute_url = origin + std::string(read.url);
+  // read.url is a cache key (the front end's decoded path); the request
+  // carries it percent-encoded as a browser sends it.
+  const std::string absolute_url = origin + RequestTargetOfKeyUrl(read.url);
+  // Never a request line with a control byte, space or DEL in it.
+  for (char c : absolute_url) {
+    const auto byte = static_cast<unsigned char>(c);
+    if (byte <= 0x20 || byte == 0x7F) return SubresourceVerdict::kUnknown;
+  }
   static const std::vector<PinnedUpstream> kNoOrigins;
   const std::optional<int> status =
       read.shared_copy ? shared_head(origin, absolute_url,

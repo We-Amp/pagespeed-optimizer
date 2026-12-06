@@ -3,7 +3,7 @@ title: 'Integrate with a CDN'
 description: 'Run mod_pagespeed behind Cloudflare, CloudFront or Fastly: how Vary headers affect edge caching, per-CDN cache-key settings and keeping hit rates high.'
 order: 24
 group: 'Configure'
-lastUpdated: 2026-11-15
+lastUpdated: 2026-11-30
 ---
 
 mod_pagespeed runs behind any CDN. The one thing to get right is how your CDN
@@ -117,9 +117,12 @@ so a shared cache no longer hands one device's image to another; up to and
 including 2.5.0 the response named only `Accept`. A cache that honours `Vary`
 (Varnish, Fastly, nginx) now keeps more copies of each image, so its hit rate
 for them drops; keying it on a device class wins that back. A cache that
-ignores `Vary` by default (Cloudflare, Amazon CloudFront) still hands one
-device's image to another until it is configured to key on the device class,
-`Accept` and `Save-Data`, or to skip these images. After upgrading, purge the
+ignores `Vary` by default but passes the request headers on (Cloudflare) still
+hands one device's image to another until it is configured to key on the device
+class, `Accept` and `Save-Data`, or to skip these images. Amazon CloudFront
+passes on only the headers in its cache policy, so the origin sees one device
+class for every visitor; key it as described
+[for CloudFront](#aws-cloudfront). After upgrading, purge the
 images a shared cache holds once, since copies cached before the upgrade
 still carry `Vary: Accept` alone.
 
@@ -183,10 +186,14 @@ Add `Accept` to the cache policy for images, and normalize it first with a
 CloudFront Function on the viewer request (the mapping above), so the cache
 key holds three values instead of every browser's `Accept` string. Do not add
 the `CloudFront-Is-*-Viewer` device headers for images: mod_pagespeed does not
-read them, so they split the cache without changing the bytes.
+read them, so they split the cache without changing the bytes. The device
+class cannot vary behind CloudFront anyway: the origin sees `Amazon CloudFront`
+as the User-Agent of every request. `Save-Data` is not forwarded either unless
+it is in the policy; add it if you want those visitors to get the lighter
+image, at the cost of a second copy per format.
 
-**Recommendation:** Key images on the normalized `Accept` alone. Leave CSS/JS
-caching as-is.
+**Recommendation:** Key images on the normalized `Accept`, plus `Save-Data` if
+you want to honour it. Leave CSS/JS caching as-is.
 
 ### Fastly
 

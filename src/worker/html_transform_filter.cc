@@ -26,6 +26,7 @@
 #include "src/worker/async_css_loader.h"
 #include "src/worker/cascade_layer_order.h"
 #include "src/worker/html_css_injector.h"
+#include "src/worker/html_scanner.h"
 
 namespace pagespeed {
 
@@ -99,21 +100,15 @@ bool IsLoadCssPreload(const net_instaweb::HtmlElement* element) {
 // creates elements from: <noscript> (raw text whenever scripting is on, which
 // is every client the transforms are for), <noembed>/<noframes> (raw text in
 // current browsers; the lexer parses all three as markup, see
-// kSometimesLiteralTags in html_lexer.cc, and asks filters not to insert into
-// them) and <template> (inert). HtmlScanner's `inert` rule names the same
+// IsSometimesLiteralElement in html_element.h, and asks filters not to insert
+// into them) and <template> (inert). HtmlScanner's `inert` rule names the same
 // four.
 bool InsideInertSubtree(const net_instaweb::HtmlElement* element) {
-  using net_instaweb::HtmlName;
   for (const net_instaweb::HtmlElement* p = element->parent(); p != nullptr;
        p = p->parent()) {
-    switch (p->keyword()) {
-      case HtmlName::kNoscript:
-      case HtmlName::kNoembed:
-      case HtmlName::kNoframes:
-      case HtmlName::kTemplate:
-        return true;
-      default:
-        break;
+    if (net_instaweb::IsSometimesLiteralElement(p) ||
+        p->keyword() == net_instaweb::HtmlName::kTemplate) {
+      return true;
     }
   }
   return false;
@@ -126,10 +121,8 @@ bool InsideInertSubtree(const net_instaweb::HtmlElement* element) {
 // <plaintext> (everything after it is text).
 bool IsNonDocumentSubtreeRoot(const net_instaweb::HtmlElement* element) {
   using net_instaweb::HtmlName;
+  if (net_instaweb::IsSometimesLiteralElement(element)) return true;
   switch (element->keyword()) {
-    case HtmlName::kNoscript:
-    case HtmlName::kNoembed:
-    case HtmlName::kNoframes:
     case HtmlName::kTemplate:
     case HtmlName::kSelect:
       return true;
@@ -340,10 +333,13 @@ void HtmlTransformFilter::StartElement(net_instaweb::HtmlElement* element) {
   // scanner does not count it as a source the block was measured against,
   // and converting it would hand no-JS clients a preload plus a nested
   // <noscript> copy instead of the author's plain stylesheet.
+  // Nor a link after a <plaintext> start tag: browsers read it as text, and
+  // InsideNonDocumentSubtree, which walks the ancestors, misses one the
+  // parser has already closed.
   if (config_.enable_async_css && !critical_css_.empty() &&
       MetaCspAllowsInlineStyle() && keyword == HtmlName::kLink &&
       element->FindAttribute("data-pagespeed-async-fallback") == nullptr &&
-      !InSelect() && !InsideNonDocumentSubtree(element)) {
+      !InSelect() && !plaintext_seen_ && !InsideNonDocumentSubtree(element)) {
     ApplyAsyncCss(element);
   }
 
@@ -403,10 +399,12 @@ void HtmlTransformFilter::EndElement(net_instaweb::HtmlElement* element) {
     if (!select_above) in_select_ = false;
   }
 
-  // Past the parser's page limit the rest of the page is passed through as
-  // text, and an element still open there ends with the input: its real end
-  // tag is in that text. There is no "before </head>" or "before </body>" to
-  // inject at then, and anything inserted would follow the end of the page.
+  // Past the parser's page limit, or once browsers end a <noscript>,
+  // <noembed> or <noframes> at an end tag the parser reads as something else,
+  // the rest of the page is passed through as text, and an element still open
+  // there ends with the input: its real end tag is in that text. There is no
+  // "before </head>" or "before </body>" to inject at then, and anything
+  // inserted would follow the end of the page.
   const bool end_tag_passed_through =
       parser_->passing_through() &&
       element->style() == net_instaweb::HtmlElement::UNCLOSED;
@@ -416,22 +414,30 @@ void HtmlTransformFilter::EndElement(net_instaweb::HtmlElement* element) {
   } else if (keyword == HtmlName::kBody && end_tag_passed_through) {
     in_body_ = false;
   } else if (keyword == HtmlName::kHead) {
-    if (config_.enable_font_preload && !font_preload_injected_) {
-      InjectFontPreload(element);
-    }
-    if (config_.enable_preconnect_injection && !preconnect_injected_) {
-      InjectPreconnectLinks(element);
-    }
-    if (config_.enable_lcp_preload && !lcp_preload_injected_) {
-      InjectLcpPreload(element);
+    // Browsers read everything after a <plaintext> start tag as text, so
+    // markup inserted there would only add text to the page. The parser may
+    // have closed the <plaintext> by now (an end tag pops it), so the gate is
+    // plaintext_seen_, as for the critical CSS block (InjectCriticalCss).
+    if (!plaintext_seen_) {
+      if (config_.enable_font_preload && !font_preload_injected_) {
+        InjectFontPreload(element);
+      }
+      if (config_.enable_preconnect_injection && !preconnect_injected_) {
+        InjectPreconnectLinks(element);
+      }
+      if (config_.enable_lcp_preload && !lcp_preload_injected_) {
+        InjectLcpPreload(element);
+      }
     }
     if (config_.enable_critical_css && !critical_css_injected_) {
       InjectCriticalCss(element);
     }
     in_head_ = false;
   } else if (keyword == HtmlName::kBody) {
-    // Inject speculation rules before </body>.
-    if (config_.enable_speculation_rules && !speculation_rules_injected_) {
+    // Inject speculation rules before </body>, unless a <plaintext> made the
+    // rest of the page text (see </head> above).
+    if (config_.enable_speculation_rules && !speculation_rules_injected_ &&
+        !plaintext_seen_) {
       InjectSpeculationRules(element);
     }
     // Fallback: inject before </body> if not injected yet.
@@ -588,8 +594,10 @@ void HtmlTransformFilter::TrackCriticalCssAnchor(
   // placement (a page with
   // a stylesheet ahead of its charset declaration is rare, and every fix
   // would move the block ahead of the prelude).
+  // A <base> browsers ignore (BrowsersIgnoreBase) resolves nothing, so it does
+  // not reset the anchor.
   if (keyword == HtmlName::kBase) {
-    critical_css_anchor_ = nullptr;
+    if (!BrowsersIgnoreBase(*element)) critical_css_anchor_ = nullptr;
     return;
   }
   if (keyword == HtmlName::kMeta) {

@@ -88,12 +88,11 @@ test.describe('SEO', () => {
     await expect(jsonLd).toBeAttached();
   });
 
-  // Product / Merchant Listing JSON-LD. /1.1/ retired (its product page is
-  // superseded by /); /download/ is now the sole surface for this check —
-  // the Offer lives there.
+  // Product / Merchant Listing JSON-LD. The one full product node (and its
+  // Offer) is on the home page; every other page refers to it by @id.
   const productPages = [
     {
-      path: '/download/',
+      path: '/',
       expectType: (t: unknown) =>
         Array.isArray(t) ? (t as string[]).includes('Product') : t === 'Product',
     },
@@ -103,11 +102,11 @@ test.describe('SEO', () => {
     for (const { path, expectType } of productPages) {
       await test.step(path, async () => {
         await page.goto(path);
-        const jsonLd = page.locator('script[type="application/ld+json"]').first();
-        await expect(jsonLd).toBeAttached();
-        const content = await jsonLd.textContent();
-        const data = JSON.parse(content!);
-        expect(expectType(data['@type'])).toBe(true);
+        const nodes = (
+          await page.locator('script[type="application/ld+json"]').allTextContents()
+        ).map((t) => JSON.parse(t));
+        const data = nodes.find((n) => expectType(n['@type']));
+        expect(data).toBeTruthy();
         expect(typeof data.image).toBe('string');
         expect(data.image).toMatch(/^https?:\/\//);
         expect(data.brand?.name).toBeTruthy();
@@ -173,33 +172,70 @@ test.describe('SEO', () => {
     }
   });
 
-  // One product node everywhere (src/data/software-jsonld.ts): the plain
-  // product name with no version (owner ruling, 2026-10-20), the old names
-  // as alternateName, and the exact release from the manifest as
-  // softwareVersion.
-  for (const path of ['/', '/download/', '/pricing/']) {
-    test(`${path} product JSON-LD: the product name, the manifest version`, async ({ page }) => {
+  // One product node (src/data/software-jsonld.ts), on the home page: the
+  // plain product name with no version (owner ruling, 2026-10-20), the old
+  // names as alternateName, and the exact release from the manifest as
+  // softwareVersion. It carries the free offer.
+  test('/ product JSON-LD: the product name, the manifest version', async ({ page }) => {
+    await page.goto('/');
+    const nodes = (await page.locator('script[type="application/ld+json"]').allTextContents())
+      .map((text) => JSON.parse(text))
+      .flatMap((data) => (Array.isArray(data['@graph']) ? data['@graph'] : [data]));
+    const products = nodes.filter((node) => [node['@type']].flat().includes('SoftwareApplication'));
+    expect(products).toHaveLength(1);
+    const [node] = products;
+    expect(node['@id']).toBe('https://modpagespeed.com/#software');
+    expect(node.name).toBe('mod_pagespeed');
+    expect(node.softwareVersion).toBe(MANIFEST_SEMVER);
+    expect(node.alternateName).toEqual(
+      expect.arrayContaining(['ngx_pagespeed', 'ModPageSpeed', 'WeAmp.PageSpeed.AspNetCore']),
+    );
+    // The 2.0 line is a separate line with its own releases (it stays on
+    // the Brand), so it is not an alternate name of this node.
+    expect(node.alternateName).not.toContain('ModPageSpeed 2.0');
+    expect(node.applicationCategory).toBe('DeveloperApplication');
+    expect(node.operatingSystem).toEqual(['Linux', 'Windows', 'macOS']);
+    expect(node.publisher['@id']).toBe('https://we-amp.com/#organization');
+    expect(node.offers).toMatchObject({ price: 0, priceCurrency: 'EUR' });
+  });
+
+  // Every other page refers to the product by @id alone. A typed
+  // SoftwareApplication on each page would be validated as a software-app
+  // rich result of its own (and fail it: no rating, often no offer).
+  for (const path of [
+    '/download/',
+    '/pricing/',
+    '/features/',
+    '/docs/getting-started/',
+    '/alternatives/imgix/',
+    '/alternatives/iispeed/',
+    '/examples/convert_jpeg_to_avif/',
+  ]) {
+    test(`${path} refers to the product by @id only`, async ({ page }) => {
       await page.goto(path);
-      const nodes = (await page.locator('script[type="application/ld+json"]').allTextContents())
-        .map((text) => JSON.parse(text))
-        .flatMap((data) => (Array.isArray(data['@graph']) ? data['@graph'] : [data]));
-      const products = nodes.filter((node) =>
-        [node['@type']].flat().includes('SoftwareApplication'),
-      );
-      expect(products.length).toBeGreaterThan(0);
-      for (const node of products) {
-        expect(node['@id']).toBe('https://modpagespeed.com/#software');
-        expect(node.name).toBe('mod_pagespeed');
-        expect(node.softwareVersion).toBe(MANIFEST_SEMVER);
-        expect(node.alternateName).toEqual(
-          expect.arrayContaining(['ngx_pagespeed', 'ModPageSpeed', 'WeAmp.PageSpeed.AspNetCore']),
-        );
-        // The 2.0 line is a separate line with its own releases (it stays on
-        // the Brand), so it is not an alternate name of this node.
-        expect(node.alternateName).not.toContain('ModPageSpeed 2.0');
-        expect(node.applicationCategory).toBe('DeveloperApplication');
-        expect(node.operatingSystem).toEqual(['Linux', 'Windows', 'macOS']);
-        expect(node.publisher['@id']).toBe('https://we-amp.com/#organization');
+      const text = (
+        await page.locator('script[type="application/ld+json"]').allTextContents()
+      ).join('\n');
+      expect(text).not.toMatch(/"SoftwareApplication"/);
+      expect(text).toContain('{"@id":"https://modpagespeed.com/#software"}');
+    });
+  }
+
+  // Article-shaped .astro pages carry a TechArticle and og:type article. Their
+  // dates come from git history, so a shallow checkout has none; when a date
+  // is there, the meta tag and the JSON-LD say the same day.
+  for (const path of ['/alternatives/imgix/', '/psol/', '/core-web-vitals/lcp/']) {
+    test(`${path} is a dated article`, async ({ page }) => {
+      await page.goto(path);
+      await expect(page.locator('meta[property="og:type"]')).toHaveAttribute('content', 'article');
+      const nodes = (
+        await page.locator('script[type="application/ld+json"]').allTextContents()
+      ).map((t) => JSON.parse(t));
+      const article = nodes.find((n) => n['@type'] === 'TechArticle');
+      expect(article).toBeTruthy();
+      const modified = page.locator('meta[property="article:modified_time"]');
+      if ((await modified.count()) > 0) {
+        expect((await modified.getAttribute('content'))!.slice(0, 10)).toBe(article.dateModified);
       }
     });
   }

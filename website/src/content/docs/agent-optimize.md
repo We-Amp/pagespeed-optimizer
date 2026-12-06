@@ -3,7 +3,7 @@ title: 'Serve Markdown to AI agents'
 description: 'Serve AI agents a rendered Markdown copy of your pages at the same URL, and synthesize an /llms.txt — off by default, nothing leaves your server.'
 order: 60
 group: 'Agents'
-lastUpdated: 2026-11-27
+lastUpdated: 2026-12-05
 faq:
   - q: 'Does this change what browsers and search engines see?'
     a: 'No. Browsers and crawlers receive your normal HTML at the same URL. Only a request that explicitly negotiates the agent representation (Accept: text/markdown), on a deployment where you have enabled agent optimization, receives the rendered-Markdown copy. The response carries Vary: Accept so shared caches never mix the two.'
@@ -63,11 +63,9 @@ exists yet, so a CDN in front of nginx keys the two apart from the first
 request. With agent optimization off, `Vary` is as before. Stylesheets,
 scripts and images are not affected.
 
-:::next-release{after="2.10.0"}
 On Apache with `DaemonHtmlCache serve-variants`, the HTML responses of your
 pages name `Accept` in their `Vary` as well, so a CDN in front of the server
 keys the two apart.
-:::
 
 - `x-markdown-tokens` (nginx module) — an estimate of the number of tokens in
   the Markdown body, so an agent can budget its context before reading it. The estimate is
@@ -86,29 +84,37 @@ agent optimization on the worker (`--agent-optimize`, or
 analysis (`--enable-browser-analysis`), since the Markdown copy is produced from
 the rendered DOM.
 
-:::next-release{after="2.10.0"}
 The module's HTML cache path (below) derives the Markdown copy without a
-browser and does not need `--enable-browser-analysis`.
-:::
+browser and does not need `--enable-browser-analysis`. That HTML cache is off
+by default too. Its first step is `report-only`: it only counts and logs what it
+would store, stores and serves nothing, and stays quiet without an optimizer
+library that publishes the HTML store policy (C API minor version 12 or later).
 
 While the flag is off, an agent request **transparently receives the normal
 HTML** of the same URL — never an error, never a half-rendered page. Turning the
 feature off is always safe.
 
-:::next-release{after="2.10.0"}
 ## Serve the Markdown copy from the module (Apache and nginx)
 
 On Apache and nginx the mod_pagespeed module can keep a copy of each HTML page
 and answer an agent request with the Markdown copy that the worker derives from
 it, with no browser rendering. This is the `DaemonHtmlCache serve-variants`
 mode. It is opt-in, and it needs both halves: the module configuration and a
-worker started with the right flags. The module alone does nothing.
+worker started with the right flags. The module alone stores and serves
+nothing.
+
+The module's HTML cache is experimental: its behaviour, counters and decision
+log may change between releases. It is off by default. The first step is
+`report-only`, which never stores or serves anything and never changes a
+response. It reports only with an optimizer library that publishes the HTML
+store policy (C API minor version 12 or later); without one it does nothing at all. The
+serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns it off again.
 
 1. Install the optimizer and restart it before you reload the web server. A
    worker from an earlier release refuses the module's notifications.
 2. Start the worker with `--html-mode markdown-static` (or `markdown-rendered`)
    and `--agent-optimize`. The Docker images set the second flag with
-   `PAGESPEED_AGENT_OPTIMIZE=true` but have no variable for the HTML mode yet
+   `PAGESPEED_AGENT_OPTIMIZE=true` but have no variable for the HTML mode
    and do not pass arguments through; set the mode with the `html_mode` key in
    `pagespeed.json`, which the worker reads at start from the directory that
    holds its cache volume (`/data` by default in the images), or with
@@ -136,7 +142,8 @@ worker started with the right flags. The module alone does nothing.
 4. When the counters look right, change the value to `serve-variants` and
    reload. If the module or worker does not allow serving, the module logs why
    when the state changes and keeps running as `report-only`.
-   `DaemonHtmlCache off` turns the feature off again.
+   `DaemonHtmlCache report-only` stops serving again, and `off` (the default)
+   turns the HTML cache off entirely.
 
 Only pages that your origin gives an explicit lifetime (`max-age`, `s-maxage`
 or `Expires`), and that a shared cache may keep, are stored. A `no-cache` page,
@@ -146,13 +153,83 @@ also leaves the page with no lifetime, so set the lifetime at the origin. The
 first request for a page gets HTML; the Markdown copy is derived after the page is stored. The Markdown answer
 carries only a fixed set of headers, so server-wide headers such as
 `Strict-Transport-Security` are not applied to it: set those at a stage in front
-of the server. It is never compressed.
+of the server. With the optimizer library of `pagespeed-optimizer` 2.11.0 or later
+it is sent as a brotli or gzip copy when the request prefers one; see
+[The Markdown response](/docs/html-cache/#the-markdown-response).
 
-The module's operator guide, `docs/html-cache-serve-variants.md` in the
-[mod_pagespeed repository](https://github.com/We-Amp/mod_pagespeed), lists what
+The [HTML cache operator guide](/docs/html-cache/) lists what
 is stored and served on each server, how purging works, the limits and the
-counters. IIS does not serve Markdown copies yet.
-:::
+counters. The IIS module serves Markdown copies with `DaemonHtmlCache serve-variants`
+too; the guide's [IIS section](/docs/html-cache/#iis) lists what differs there. Answering HTML requests
+from a stored page (below) is Apache and nginx only.
+
+## Serve stored pages from the module (Apache and nginx)
+
+On Apache and nginx the module can also answer an HTML request from the page
+it stored, instead of passing the request to the origin. This is the
+`DaemonHtmlCache serve-cached-html` mode. It is experimental and opt-in, and it
+serves the Markdown copies as `serve-variants` does. By default it answers only
+known AI agents and AI crawlers: ordinary browsers and search engines get
+nothing from it unless you set `DaemonHtmlCacheServeScope all`.
+
+It needs everything the Markdown copies need:
+
+- `AgentOptimize on` in the module.
+- The optimizer worker in a Markdown mode (`--html-mode markdown-static` or
+  `markdown-rendered`) with `--agent-optimize`, as in the steps above.
+- An optimizer library that publishes C API minor version 15 or later. With an older
+  library the server only reports: nothing is stored or served from the HTML
+  cache, Markdown copies included.
+- On nginx, nginx 1.13.10 or later. With an older nginx nothing is stored or
+  served.
+
+Start with `report-only` as in the steps above, then set the mode:
+
+```nginx
+pagespeed AgentOptimize on;
+pagespeed DaemonHtmlCache serve-cached-html;
+```
+
+On Apache the directives are `ModPagespeedAgentOptimize on` and
+`ModPagespeedDaemonHtmlCache serve-cached-html`. Set the settings below in the
+same place. nginx spells each one `pagespeed <setting> <value>;` (for example
+`pagespeed DaemonHtmlCacheMaxAge 600;`) and Apache `ModPagespeed<setting> <value>`
+(for example `ModPagespeedDaemonHtmlCacheMaxAge 600`).
+
+| Setting | Values | Default |
+|---|---|---|
+| `DaemonHtmlCacheServeScope` | `agents` or `all` | `agents` |
+| `DaemonHtmlCacheMaxAge` | Seconds, 0 to 86400. It only shortens the lifetime the origin gives a page; 0 means no cap. | `3600` |
+| `DaemonHtmlCacheCredentialed` | `anonymous-only` or `explicit-public` | `anonymous-only` |
+| `DaemonHtmlCacheIgnoreCookies` | `on` or `off`: whether the built-in list of analytics cookies is ignored | `on` |
+| `DaemonHtmlCacheIgnoreCookie` | One cookie name, or a prefix ending in `*`, per line; repeat it for more. Session cookies are never ignored. | none |
+
+A stored page is served only while it is fresh: only pages the origin marks
+cacheable, never past the origin's own lifetime, and never longer than
+`DaemonHtmlCacheMaxAge`. Nothing stale is served, and a conditional request
+goes to the origin. Pages that a front controller serves, such as WordPress,
+Drupal or Laravel pretty URLs that a `RewriteRule` or `try_files` sends to
+`index.php`, are stored and served under the URL the visitor asked for, with
+one internal redirect only.
+
+By default only anonymous requests are stored and answered. A request with
+credentials, a TLS client certificate, or a cookie outside the built-in list of
+analytics cookies goes to the origin. `DaemonHtmlCacheCredentialed
+explicit-public` lets requests with other cookies use pages the origin marks
+`public` or gives an `s-maxage`; requests with credentials never do. A page
+that repeats the value of an ignored cookie is not stored, and neither is a
+page sent with `Cache-Control: no-transform`. On nginx, a page that includes a
+subrequest's output (SSI `include`, `add_before_body`, `add_after_body`) is not
+stored, nor a stale, updating or revalidated answer from nginx's own
+`proxy_cache` or `fastcgi_cache`.
+
+A `POST`, `PUT`, `DELETE` or other unsafe request answered with a success or
+redirect status removes the stored page for its URL: at once in the server
+process that answered it, and in the other processes within
+`DaemonHtmlCacheMaxAge`, so keep it short on sites with frequent writes. A URL
+purge, by the purge method or the admin page's `?purge=` with
+`EnableCachePurge on`, removes the stored page. A stored page still runs
+through the rewriter on every answer; what it saves is the origin's render.
 
 ## State a content-use policy (`content-signal`)
 
@@ -324,11 +401,9 @@ add `--agent-optimize-llms-txt` if you also want the synthesized `/llms.txt`.
 Evaluate it in staging first: the capability is experimental and its flags may
 change.
 
-:::next-release{after="2.10.0"}
 To have the module serve the Markdown copy, follow the steps in
 [Serve the Markdown copy from the module](#serve-the-markdown-copy-from-the-module-apache-and-nginx)
 and try `report-only` before `serve-variants`.
-:::
 
 See also: [Analyze pages with headless Chrome](/docs/browser-analysis/). For the
 design and rationale,

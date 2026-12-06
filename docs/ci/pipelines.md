@@ -392,6 +392,13 @@ One edge remains: a queued full-tier dispatch that the guard counted and a non-f
 
 The manual CSS oracle shadow lane (`css-fuzz-shadow`) runs only on a dispatch with `css_fuzz_shadow` set (default false), so the nightly dispatch does not add it.
 
+Fuzz evidence is encrypted. A fuzz lane's crash units are reproducers and this repository is public, so the CSS fuzz lane publishes and caches none of them, and nothing that shows one:
+- the units, the fuzz, replay and corpus-scrub logs and the per-unit triage list are uploaded (`css-fuzz-evidence`) only encrypted with age to the maintainers' key in `tools/ci/fuzz-evidence-recipient.txt`; if the encryption fails, nothing is uploaded and the findings issue still reports the units;
+- the job log and step summary carry libFuzzer's status lines and counts, and the `css-fuzz-finding` issue carries kinds, counts and the commit;
+- no unit is kept in a cache (pull-request workflows, from forks too, can restore the default branch's caches). The grown corpus is cached and uploaded as `css-fuzz-corpus` (the shadow lane compares on it) only after `tools/ci/scrub-fuzz-corpus.sh` has removed every file named like a crash unit and moved every file the replay fails on (exit code or sanitizer report) into the encrypted evidence; a corpus that cannot be checked (the seed replay is red) is neither cached nor uploaded.
+
+The issue stays open until three consecutive clean nights (`tools/ci/fuzz-findings-issue.sh` keeps the count in the issue body) or until a maintainer closes it.
+
 ### The nightly-red issue
 
 `nightly.yml` ends with the hosted job `nightly-red` (`Nightly full-tier

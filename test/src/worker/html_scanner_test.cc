@@ -5,12 +5,21 @@
 
 #include "src/worker/html_scanner.h"
 
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
+#include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
+#include "absl/strings/str_replace.h"
 #include "gtest/gtest.h"
+#include "lib/html/html_keywords.h"
+#include "test/test_util/worker_quiescence.h"
 
 namespace pagespeed {
 namespace {
@@ -519,13 +528,22 @@ TEST(HtmlScannerTest, SkipsNestedNonDocumentSubtrees) {
       "<html><head></head><body>"
       "<template><noscript><style>.tn{}</style></noscript></template>"
       "<noscript><template><style>.nt{}</style></template></noscript>"
-      "<noscript><div><svg><style>.ns{}</style></svg></div></noscript>"
       "<div><noscript><p><style>.deep{}</style></p></noscript></div>"
       // Closed subtrees do not leak: this one is collected.
       "<style>.after{}</style></body></html>");
   ASSERT_TRUE(result.success);
   EXPECT_EQ(".after{}", result.inline_css);
   EXPECT_TRUE(result.stylesheets.empty());
+
+  // SVG inside a <noscript>: the parser passes the rest of the page through
+  // as text, so nothing after it is collected either.
+  result = scanner.Scan(
+      "http://example.com/",
+      "<html><head></head><body>"
+      "<noscript><div><svg><style>.ns{}</style></svg></div></noscript>"
+      "<style>.after{}</style></body></html>");
+  ASSERT_TRUE(result.success);
+  EXPECT_EQ("", result.inline_css);
 }
 
 // A `type` the browser does not treat as CSS: the element is ignored, so its
@@ -797,7 +815,10 @@ TEST(HtmlScannerTest, ReprocessedOutputScansLikeTheRawPage) {
     HtmlScanResult result = scanner.Scan("http://example.com/", html);
     ASSERT_TRUE(result.success);
     EXPECT_EQ(std::vector<std::string>{"/a.css"}, Hrefs(result)) << html;
-    EXPECT_EQ(".b{}", result.inline_css) << html;
+    // Browsers end the legacy page's outer <noscript> at the nested twin's
+    // end tag, so the parser passes the rest through from there and the
+    // <style> after it is not collected.
+    EXPECT_EQ(html == legacy ? "" : ".b{}", result.inline_css) << html;
   }
 }
 
@@ -2165,16 +2186,13 @@ TEST(HtmlScannerTest, LcpSkipsImgInsideTemplateNoembedNoframes) {
   EXPECT_EQ(result.elements.back().element_index, 8);
 }
 
-// The scanner's inert scope is the lexer's markup parse of
-// <noscript> (kSometimesLiteralTags in lib/html/html_lexer.cc), so a nested
-// <noscript> closes only the inner element and /outer.jpg stays inside the
-// outer one. A browser's RAWTEXT rule ends the outer <noscript> at the FIRST
+// A browser's RAWTEXT rule ends the outer <noscript> at the FIRST
 // `</noscript>` byte sequence, so Chromium 145 creates /outer.jpg
-// (document.images = [/outer.jpg, /real.jpg]). This test pins the scanner's
-// side of that divergence: the longer scope skips an image the browser does
-// create and the next real image is the candidate, which is the less harmful
-// side.
-TEST(HtmlScannerTest, LcpNestedNoscriptScopeIsTheLexersNotTheBrowsers) {
+// (document.images = [/outer.jpg, /real.jpg]). The parser reads a nested
+// <noscript> as markup, so it would end the outer one later; it passes the
+// rest of the page through as text from the inner end tag instead, and the
+// scan picks no candidate from what follows.
+TEST(HtmlScannerTest, LcpNestedNoscriptPassesTheRestThrough) {
   HtmlScanner scanner;
   HtmlScanResult result = scanner.Scan(
       "http://example.com/",
@@ -2185,12 +2203,11 @@ TEST(HtmlScannerTest, LcpNestedNoscriptScopeIsTheLexersNotTheBrowsers) {
       "</body></html>");
 
   ASSERT_TRUE(result.success);
-  EXPECT_EQ("/real.jpg", result.lcp_candidate.src);
-  // html(0) body(1) [noscript(2) noscript(3) img(4) img(5)] main(6) img(7).
-  EXPECT_EQ(result.lcp_candidate.element_index, 7);
+  EXPECT_EQ("", result.lcp_candidate.src);
+  EXPECT_EQ(result.lcp_candidate.element_index, -1);
+  // html(0) body(1) [noscript(2) noscript(3) img(4)], then text.
   ASSERT_FALSE(result.elements.empty());
-  EXPECT_EQ(result.elements.back().id, "real");
-  EXPECT_EQ(result.elements.back().element_index, 7);
+  EXPECT_EQ(result.elements.back().element_index, 1);
 }
 
 // The fallback considers the first 50 body images; images a
@@ -2598,6 +2615,243 @@ TEST(HtmlScannerTest, NoIntegrityNoPinnedUrls) {
   EXPECT_TRUE(result.integrity_pinned_urls.empty());
 }
 
+// Browsers end the <noscript> at the "</noscript>" inside the comment, which
+// the parser reads as comment text, so it passes the rest through from there
+// and scans nothing after it. A text sweep still pins the SRI references
+// there.
+TEST(HtmlScannerTest, PinsIntegrityUrlsPastThePassThroughPoint) {
+  HtmlScanner scanner;
+  HtmlScanResult result = scanner.Scan(
+      "http://example.com/",
+      "<html><head><script src=\"/early.js\" integrity=\"sha384-a\">"
+      "</script><noscript><!--</noscript>-->"
+      "<SCRIPT integrity=sha384-b SRC='/tail.js?a=1&amp;b=2'></SCRIPT>"
+      "<link rel=stylesheet href=\"/tail.css\" integrity>"
+      "<script src=\"/free.js\"></script>"
+      "<linkx href=\"/not-a-link.css\" integrity=\"sha384-c\">"
+      "</head><body></body></html>");
+
+  ASSERT_TRUE(result.success);
+  EXPECT_TRUE(result.passed_through);
+  // No <base href> came first, so the base is not known; the tail has none.
+  EXPECT_FALSE(result.base_known());
+  EXPECT_TRUE(result.candidate_base_hrefs.empty());
+  EXPECT_EQ((std::vector<std::string>{"/early.js", "/tail.js?a=1&amp;b=2",
+                                      "/tail.js?a=1&b=2", "/tail.css"}),
+            result.integrity_pinned_urls);
+}
+
+// A <base> past the pass-through point may set the document base, so an SRI
+// reference before it may resolve against either base: both are pinned.
+TEST(HtmlScannerTest, BaseIsUnknownWhenATailMayHoldIt) {
+  HtmlScanner scanner;
+  HtmlScanResult result = scanner.Scan(
+      "http://example.com/dir/page.html",
+      "<html><head><link rel=stylesheet href=\"a.css\" integrity=\"x\">"
+      "<noscript><!--</noscript>-->"
+      "<base href=\"https://cdn.example.com/x/\"></head></html>");
+
+  ASSERT_TRUE(result.success);
+  EXPECT_TRUE(result.passed_through);
+  EXPECT_FALSE(result.has_base_href);
+  EXPECT_FALSE(result.base_known());
+  EXPECT_EQ(std::vector<std::string>{"https://cdn.example.com/x/"},
+            result.candidate_base_hrefs);
+  EXPECT_EQ(std::vector<std::string>{"a.css"}, result.integrity_pinned_urls);
+  const std::vector<DocumentBase> bases =
+      PossibleDocumentBases("http://example.com/dir/page.html", result);
+  ASSERT_EQ(2u, bases.size());
+  EXPECT_EQ("http://example.com/dir/a.css",
+            ResolveAgainstBase(bases[0], "a.css"));
+  EXPECT_EQ("https://cdn.example.com/x/a.css",
+            ResolveAgainstBase(bases[1], "a.css"));
+}
+
+// A <base href> adopted before the pass-through point is the document base
+// whatever follows (only the first one counts).
+TEST(HtmlScannerTest, BaseAdoptedBeforeThePassThroughPointIsKept) {
+  HtmlScanner scanner;
+  HtmlScanResult result =
+      scanner.Scan("http://example.com/",
+                   "<html><head><base href=\"/b/\"><noscript><!--</noscript>-->"
+                   "<base href=\"/c/\"></head></html>");
+
+  ASSERT_TRUE(result.success);
+  EXPECT_TRUE(result.passed_through);
+  EXPECT_TRUE(result.base_known());
+  EXPECT_EQ("/b/", result.base_href);
+  EXPECT_TRUE(result.candidate_base_hrefs.empty());
+  EXPECT_EQ(1u, PossibleDocumentBases("http://example.com/", result).size());
+}
+
+// The sweep reads each <link>, <script> and <base> start tag from its own
+// '<', so a run of tags that never close would be read to the end of the
+// input from every start. Its work budget is linear in the input: such a
+// page fails the scan, quickly, rather than being pinned in part.
+TEST(HtmlScannerTest, SweepOfUnclosedTagsIsBoundedAndFailsTheScan) {
+  const std::string head = "<html><head><noscript><!--</noscript>-->";
+  // The sweep's work is counted, not timed: the wall-clock time of a scan is
+  // mostly the parse, which a slow build on a loaded host can stretch past a
+  // tight ceiling. Reading each unclosed tag to the end of the input
+  // would make the sweep's work quadratic, four times as much for twice the
+  // input; the budget keeps it linear.
+  auto swept_bytes = [&](const char* unit, size_t size) {
+    std::string html = head;
+    while (html.size() < size) html += unit;
+    HtmlScanner scanner;
+    HtmlScanResult result = scanner.Scan("http://example.com/", html);
+    EXPECT_FALSE(result.success);
+    EXPECT_TRUE(result.passed_through);
+    EXPECT_TRUE(absl::StrContains(result.error_message, "too much markup"))
+        << result.error_message;
+    EXPECT_GT(result.swept_bytes, 0u);
+    return result.swept_bytes;
+  };
+  for (const char* unit : {"<link ", "<link/x=", "<script src="}) {
+    SCOPED_TRACE(unit);
+    // Small enough that a quadratic sweep still ends, and the test fails
+    // rather than times out.
+    const size_t size = 64 * 1024;
+    const size_t once = swept_bytes(unit, size);
+    const size_t twice = swept_bytes(unit, 2 * size);
+    EXPECT_LE(once, 8 * size);
+    EXPECT_LE(twice, 8 * 2 * size);
+    EXPECT_LT(twice, 3 * once);
+  }
+  // A backstop for what the count does not see (the parse, and any sweep
+  // work outside the attribute reads): a whole scan of a large page ends
+  // well within a ceiling generous enough for a slow build on a busy host,
+  // which a quadratic scan of this size would not.
+  for (const char* unit : {"<link ", "<link/x=", "<script src="}) {
+    SCOPED_TRACE(unit);
+    const size_t size = 3 * 1024 * 1024;
+    std::string html = head;
+    while (html.size() < size) html += unit;
+    HtmlScanner scanner;
+    const auto start = std::chrono::steady_clock::now();
+    HtmlScanResult result = scanner.Scan("http://example.com/", html);
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    EXPECT_FALSE(result.success);
+    EXPECT_LE(result.swept_bytes, 8 * size);
+    EXPECT_LT(elapsed, std::chrono::seconds(
+                           pagespeed::test::kSanitizerBuild ? 240 : 60));
+  }
+}
+
+// More <base> tags past the pass-through point than the sweep keeps: the
+// scan fails rather than pin under only some of them.
+TEST(HtmlScannerTest, TooManyCandidateBasesFailTheScan) {
+  auto page = [](size_t bases) {
+    std::string html =
+        "<html><head><script src=\"a.js\" integrity=\"x\"></script>"
+        "<noscript><!--</noscript>-->";
+    for (size_t i = 0; i < bases; ++i) {
+      absl::StrAppend(&html, "<base href=\"/b", i, "/\">");
+    }
+    return html + "</head></html>";
+  };
+  HtmlScanner scanner;
+  HtmlScanResult at_cap =
+      scanner.Scan("http://example.com/", page(kMaxCandidateBaseHrefs));
+  ASSERT_TRUE(at_cap.success);
+  EXPECT_EQ(kMaxCandidateBaseHrefs, at_cap.candidate_base_hrefs.size());
+  EXPECT_FALSE(
+      scanner.Scan("http://example.com/", page(kMaxCandidateBaseHrefs + 1))
+          .success);
+}
+
+// More pin keys than one page may register (pinned URLs times the bases
+// each may resolve against) fail the scan rather than pin only some.
+TEST(HtmlScannerTest, TooManyIntegrityPinsFailTheScan) {
+  auto scripts = [](size_t n) {
+    std::string html;
+    for (size_t i = 0; i < n; ++i) {
+      absl::StrAppend(&html, "<script src=\"/s", i,
+                      ".js\" integrity=\"x\"></script>");
+    }
+    return html;
+  };
+  HtmlScanner scanner;
+  EXPECT_TRUE(
+      scanner.Scan("http://example.com/", scripts(kMaxIntegrityPinsPerPage))
+          .success);
+  EXPECT_FALSE(
+      scanner.Scan("http://example.com/", scripts(kMaxIntegrityPinsPerPage + 1))
+          .success);
+  // Half the cap, each under the page URL and one tail <base>: at the cap.
+  const std::string tail = "<noscript><!--</noscript>--><base href=\"/b/\">";
+  EXPECT_TRUE(scanner
+                  .Scan("http://example.com/",
+                        scripts(kMaxIntegrityPinsPerPage / 2) + tail)
+                  .success);
+  EXPECT_FALSE(scanner
+                   .Scan("http://example.com/",
+                         scripts(kMaxIntegrityPinsPerPage / 2 + 1) + tail)
+                   .success);
+}
+
+// A scan that fails on its sweep budget, the base cap or the pin cap still
+// holds what it collected before it stopped, and those references are
+// pinned (Worker::RegisterIntegrityPinnedUrls runs on a failed scan too).
+TEST(HtmlScannerTest, FailedScansStillPinTheirEarlyReferences) {
+  const std::string head =
+      "<html><head><script src=\"/early.js\" integrity=\"x\"></script>"
+      "<noscript><!--</noscript>-->";
+  std::string budget = head;
+  while (budget.size() < 1024 * 1024) budget += "<link ";
+  std::string bases = head;
+  for (size_t i = 0; i <= kMaxCandidateBaseHrefs; ++i) {
+    absl::StrAppend(&bases, "<base href=\"/b", i, "/\">");
+  }
+  std::string pins = head;
+  for (size_t i = 0; i <= kMaxIntegrityPinsPerPage; ++i) {
+    absl::StrAppend(&pins, "<script src=\"/t", i,
+                    ".js\" integrity=\"x\"></script>");
+  }
+  HtmlScanner scanner;
+  for (const std::string* html : {&budget, &bases, &pins}) {
+    HtmlScanResult result = scanner.Scan("http://example.com/", *html);
+    EXPECT_FALSE(result.success);
+    const std::vector<std::string> resolved =
+        ResolvedIntegrityPinnedUrls("http://example.com/", result);
+    ASSERT_FALSE(resolved.empty());
+    EXPECT_EQ("/early.js", resolved.front());
+    EXPECT_LE(resolved.size(), kMaxIntegrityPinsPerPage);
+  }
+}
+
+// A page with more SRI references than the per-page cap fails its scan
+// but still pins the first kMaxIntegrityPinsPerPage of them.
+TEST(HtmlScannerTest, PinsTheFirstReferencesUpToTheCap) {
+  std::string html;
+  for (size_t i = 0; i < kMaxIntegrityPinsPerPage + 50; ++i) {
+    absl::StrAppend(&html, "<script src=\"/s", i,
+                    ".js\" integrity=\"x\"></script>");
+  }
+  HtmlScanner scanner;
+  HtmlScanResult result = scanner.Scan("http://example.com/", html);
+  EXPECT_FALSE(result.success);
+  const std::vector<std::string> resolved =
+      ResolvedIntegrityPinnedUrls("http://example.com/", result);
+  ASSERT_EQ(kMaxIntegrityPinsPerPage, resolved.size());
+  EXPECT_EQ("/s0.js", resolved.front());
+  EXPECT_EQ(absl::StrCat("/s", kMaxIntegrityPinsPerPage - 1, ".js"),
+            resolved.back());
+}
+
+// Under an unknown base the page-URL resolutions come first, so the cap
+// never drops one of them for a resolution under a tail <base>.
+TEST(HtmlScannerTest, PageUrlResolutionsComeFirstUnderTheCap) {
+  HtmlScanner scanner;
+  HtmlScanResult result = scanner.Scan(
+      "http://example.com/",
+      "<script src=\"a.js\" integrity=\"x\"></script>"
+      "<noscript><!--</noscript>--><base href=\"https://cdn.example.com/\">");
+  EXPECT_EQ((std::vector<std::string>{"http://example.com/a.js",
+                                      "https://cdn.example.com/a.js"}),
+            ResolvedIntegrityPinnedUrls("http://example.com/", result));
+}
+
 // ========== Script src collection + author <base> detection ==========
 
 TEST(HtmlScannerTest, CollectsScriptSrcsInDocumentOrder) {
@@ -2653,6 +2907,813 @@ TEST(HtmlScannerTest, FirstBaseHrefWins) {
   EXPECT_TRUE(result.success);
   EXPECT_TRUE(result.has_base_href);
   EXPECT_EQ("/first/", result.base_href);
+}
+
+// A root- or path-relative reference whose dot segments leave a path that
+// starts with "//" ("/.//x/y.js", "/a/..//x/y.js", "/%2e//x/y.js") is a path
+// on the base's host, as the browser fetches it, never host x. Only a
+// protocol-relative reference, or a path-relative one under a
+// protocol-relative base, names a host.
+TEST(ResolveAgainstBaseTest, DotSegmentsLeavingDoubleSlashStayOnTheBaseHost) {
+  HtmlScanResult scan;
+  const DocumentBase page =
+      DocumentBaseOf("/a/p.html", scan, "example.com", "https");
+  for (const char* href : {"/.//x/y.js", "/a/..//x/y.js", "/%2e//x/y.js",
+                           "..//x/y.js", ".//x/y.js"}) {
+    // Control: ".//x/y.js" leaves "/a//x/y.js", a hostless path as any
+    // same-host reference is.
+    const std::string want = std::string_view(href).starts_with(".//")
+                                 ? "/a//x/y.js"
+                                 : "https://example.com//x/y.js";
+    EXPECT_EQ(want, ResolveAgainstBase(page, href)) << href;
+  }
+  // Where the page's host is not known it stays a hostless path.
+  const DocumentBase hostless = DocumentBaseOf("/a/p.html", scan);
+  EXPECT_EQ("/.//x/y.js", ResolveAgainstBase(hostless, "/.//x/y.js"));
+  // A <base href> that is such a path is on the page's host too.
+  HtmlScanResult based;
+  based.has_base_href = true;
+  based.base_href = "/.//x/";
+  const DocumentBase base =
+      DocumentBaseOf("/a/p.html", based, "example.com", "https");
+  EXPECT_EQ("example.com", base.host);
+  EXPECT_FALSE(base.cross_host);
+  EXPECT_EQ("https://example.com//x/a.js", ResolveAgainstBase(base, "a.js"));
+  // Controls: a protocol-relative reference names its host, and so does a
+  // path-relative one under a protocol-relative base.
+  EXPECT_EQ("https://cdn.example.com/x/y.js",
+            ResolveAgainstBase(page, "//cdn.example.com/x/y.js"));
+  HtmlScanResult cdn;
+  cdn.has_base_href = true;
+  cdn.base_href = "//cdn.example.com/d/";
+  EXPECT_EQ(
+      "https://cdn.example.com/d/a.js",
+      ResolveAgainstBase(
+          DocumentBaseOf("/a/p.html", cdn, "example.com", "https"), "a.js"));
+  EXPECT_EQ("/x/y.js", ResolveAgainstBase(page, "/./x/y.js"));
+}
+
+// Browsers ignore a <base> inside a <template> (a declarative shadow root
+// included): template content is not part of the document. They also ignore
+// one inside a <noscript>, <noembed> or <noframes>, whose content a browser
+// running scripts reads as text. Such a <base> neither sets the document base
+// nor counts as the page's <base>; the first <base href> outside them does.
+// (A browser running no scripts uses one inside a <noscript>; see
+// BaseInsideNoscriptIsACandidate.)
+void ExpectBaseIgnored(const char* ignored) {
+  HtmlScanner scanner;
+  HtmlScanResult scan =
+      scanner.Scan("https://example.com/a/p.html",
+                   absl::StrCat("<html><head>", ignored,
+                                "<link rel=\"stylesheet\" href=\"/css/a.css\">"
+                                "</head><body></body></html>"));
+  ASSERT_TRUE(scan.success) << ignored;
+  EXPECT_FALSE(scan.has_base_href) << ignored;
+  EXPECT_TRUE(scan.base_href.empty()) << ignored;
+  const DocumentBase base =
+      DocumentBaseOf("https://example.com/a/p.html", scan);
+  EXPECT_EQ("example.com", base.host) << ignored;
+  EXPECT_FALSE(base.cross_host) << ignored;
+  EXPECT_EQ("/css/a.css", ResolveAgainstBase(base, "/css/a.css")) << ignored;
+
+  // A later <base href> outside them is the page's.
+  HtmlScanner later;
+  HtmlScanResult with_later =
+      later.Scan("https://example.com/a/p.html",
+                 absl::StrCat("<html><head>", ignored, "<base href=\"/sub/\">",
+                              "</head><body></body></html>"));
+  ASSERT_TRUE(with_later.success) << ignored;
+  EXPECT_TRUE(with_later.has_base_href) << ignored;
+  EXPECT_EQ("/sub/", with_later.base_href) << ignored;
+}
+
+TEST(HtmlScannerTest, BaseBrowsersIgnoreDoesNotSetTheDocumentBase) {
+  for (const char* ignored : {
+           "<template><base href=\"https://other.example.org/\"></template>",
+           "<div><template shadowrootmode=\"open\">"
+           "<base href=\"https://other.example.org/\"></template></div>",
+           "<template><div><base href=\"https://other.example.org/\"></div>"
+           "</template>",
+           "<noscript><base href=\"https://other.example.org/\"></noscript>",
+           "<noembed><base href=\"https://other.example.org/\"></noembed>",
+           "<noframes><base href=\"https://other.example.org/\"></noframes>",
+       }) {
+    ExpectBaseIgnored(ignored);
+  }
+}
+
+// A <base> after a closed <template> or <noscript> is the page's, and an
+// earlier page <base> still wins over one inside a <template>.
+TEST(HtmlScannerTest, BaseOutsideIgnoredSubtreesIsThePageBase) {
+  HtmlScanner scanner;
+  HtmlScanResult after = scanner.Scan(
+      "https://example.com/",
+      "<html><head><template><p>x</p></template><noscript><p>y</p></noscript>"
+      "<base href=\"https://cdn.example.com/\"></head><body></body></html>");
+  ASSERT_TRUE(after.success);
+  EXPECT_TRUE(after.has_base_href);
+  EXPECT_EQ("https://cdn.example.com/", after.base_href);
+
+  HtmlScanner scanner2;
+  HtmlScanResult first = scanner2.Scan(
+      "https://example.com/",
+      "<html><head><base href=\"/first/\"><template>"
+      "<base href=\"https://other.example.org/\"></template></head>"
+      "<body></body></html>");
+  ASSERT_TRUE(first.success);
+  EXPECT_EQ("/first/", first.base_href);
+}
+
+// A <base> in SVG or MathML content is not the HTML <base> element.
+TEST(HtmlScannerTest, ForeignBaseIsNotThePageBase) {
+  for (const char* tag : {"svg", "math"}) {
+    HtmlScanner scanner;
+    HtmlScanResult scan = scanner.Scan(
+        "https://example.com/",
+        absl::StrCat("<html><body><", tag,
+                     "><base href=\"https://other.example.org/\"/></", tag,
+                     "></body></html>"));
+    ASSERT_TRUE(scan.success) << tag;
+    EXPECT_FALSE(scan.has_base_href) << tag;
+  }
+}
+
+// The SRI pins and stylesheet hrefs of a page whose only <base> is one
+// browsers ignore resolve against the page itself.
+TEST(HtmlScannerTest, SheetUrlsResolveAgainstThePageWhenTheOnlyBaseIsIgnored) {
+  HtmlScanner scanner;
+  const std::string page = "https://example.com/a/p.html";
+  HtmlScanResult scan = scanner.Scan(
+      page,
+      "<html><head><template><base href=\"https://other.example.org/\">"
+      "</template><link rel=\"stylesheet\" href=\"s.css\" "
+      "integrity=\"sha384-x\"></head><body></body></html>");
+  ASSERT_TRUE(scan.success);
+  ASSERT_EQ(std::vector<std::string>{"s.css"}, Hrefs(scan));
+  ASSERT_EQ(1u, scan.integrity_pinned_urls.size());
+  const DocumentBase base = DocumentBaseOf(page, scan);
+  EXPECT_FALSE(base.cross_host);
+  EXPECT_EQ("https://example.com/a/s.css",
+            ResolveAgainstBase(base, scan.integrity_pinned_urls[0]));
+}
+
+// A "/>" on a start tag does not close an HTML element that is neither void
+// nor foreign: browsers ignore the slash. After <template/> or <noscript/> a
+// <base> is inside that element, after <title/> or <script/> it is text up to
+// the end tag, and after <plaintext> everything is text. None of them is the
+// page's <base>.
+TEST(HtmlScannerTest, BaseAfterAnIgnoredStartTagSlashIsNotThePageBase) {
+  for (const char* opener :
+       {"<template/>", "<noscript/>", "<title/>", "<script/>", "<plaintext>"}) {
+    HtmlScanner scanner;
+    HtmlScanResult scan = scanner.Scan(
+        "https://example.com/a/p.html",
+        absl::StrCat("<html><head>", opener,
+                     "<base href=\"https://other.example.org/\">"
+                     "<link rel=\"stylesheet\" href=\"/css/a.css\">"
+                     "</head><body></body></html>"));
+    ASSERT_TRUE(scan.success) << opener;
+    EXPECT_FALSE(scan.has_base_href) << opener;
+    EXPECT_TRUE(scan.base_href.empty()) << opener;
+    const DocumentBase base =
+        DocumentBaseOf("https://example.com/a/p.html", scan);
+    EXPECT_EQ("example.com", base.host) << opener;
+    EXPECT_FALSE(base.cross_host) << opener;
+  }
+}
+
+// Once the element is closed by its end tag, a later <base> is the page's.
+TEST(HtmlScannerTest, BaseAfterAClosedSlashStartTagIsThePageBase) {
+  for (const char* closed : {"<template/></template>", "<noscript/></noscript>",
+                             "<title/></title>", "<script/></script>"}) {
+    HtmlScanner scanner;
+    HtmlScanResult scan = scanner.Scan(
+        "https://example.com/",
+        absl::StrCat("<html><head>", closed,
+                     "<base href=\"/sub/\"></head><body></body></html>"));
+    ASSERT_TRUE(scan.success) << closed;
+    EXPECT_TRUE(scan.has_base_href) << closed;
+    EXPECT_EQ("/sub/", scan.base_href) << closed;
+  }
+}
+
+// Browsers read everything after a <plaintext> start tag as text, to the end
+// of the input, so a <base> there has no effect. The parser lets an end tag
+// close a <plaintext> (its own, or an ancestor's such as </head>) and honours
+// a slash on its start tag, so the <base> is no longer inside it; it is still
+// not the page's <base>.
+TEST(HtmlScannerTest, BaseAnywhereAfterPlaintextIsNotThePageBase) {
+  for (const char* opener :
+       {"<plaintext></plaintext>", "<plaintext></head>", "<plaintext/>",
+        "<PLAINTEXT></PLAINTEXT>", "<template><plaintext></template>"}) {
+    HtmlScanner scanner;
+    HtmlScanResult scan =
+        scanner.Scan("https://example.com/a/p.html",
+                     absl::StrCat("<html><head>", opener,
+                                  "<base href=\"https://other.example.org/\">"
+                                  "</head><body></body></html>"));
+    ASSERT_TRUE(scan.success) << opener;
+    EXPECT_FALSE(scan.has_base_href) << opener;
+    EXPECT_TRUE(scan.base_href.empty()) << opener;
+    const DocumentBase base =
+        DocumentBaseOf("https://example.com/a/p.html", scan);
+    EXPECT_EQ("example.com", base.host) << opener;
+    EXPECT_FALSE(base.cross_host) << opener;
+  }
+}
+
+// A <base> before the <plaintext> is the page's base. So is one after a
+// <plaintext> that a browser running scripts reads as text (in <noscript>,
+// <noembed> or <noframes>) or that is not the HTML element (in SVG).
+TEST(HtmlScannerTest, BaseBeforePlaintextOrAfterATextPlaintextCounts) {
+  for (const std::string& html :
+       {std::string("<html><head><base href=\"/sub/\"><plaintext>"
+                    "<base href=\"/other/\">"),
+        std::string("<html><head><noscript><plaintext></noscript>"
+                    "<base href=\"/sub/\"></head><body></body></html>"),
+        std::string("<html><head></head><body><noembed><plaintext></noembed>"
+                    "<base href=\"/sub/\"></body></html>"),
+        std::string("<html><head></head><body><svg><plaintext/></svg>"
+                    "<base href=\"/sub/\"></body></html>")}) {
+    HtmlScanner scanner;
+    HtmlScanResult scan = scanner.Scan("https://example.com/", html);
+    ASSERT_TRUE(scan.success) << html;
+    EXPECT_TRUE(scan.has_base_href) << html;
+    EXPECT_EQ("/sub/", scan.base_href) << html;
+  }
+}
+
+// Inside an SVG <foreignObject> the HTML rules apply again, so a
+// <plaintext> there is the HTML element and makes the rest of the page text.
+TEST(HtmlScannerTest, PlaintextInForeignObjectHidesALaterBase) {
+  HtmlScanner scanner;
+  HtmlScanResult scan =
+      scanner.Scan("https://example.com/",
+                   "<html><head></head><body><svg><foreignObject><plaintext>"
+                   "</foreignObject></svg><base href=\"/sub/\"></body></html>");
+  ASSERT_TRUE(scan.success);
+  EXPECT_FALSE(scan.has_base_href);
+  EXPECT_TRUE(scan.base_href.empty());
+}
+
+// ========== Base order: tables, selects and framesets ==========
+
+// The href of every <base href="..."> in `html`, in order.
+std::vector<std::string> BaseHrefsIn(std::string_view html) {
+  std::vector<std::string> hrefs;
+  const std::string_view key = "base href=\"";
+  for (size_t i = html.find(key); i != std::string_view::npos;
+       i = html.find(key, i + 1)) {
+    const size_t start = i + key.size();
+    hrefs.emplace_back(html.substr(start, html.find('"', start) - start));
+  }
+  return hrefs;
+}
+
+// What "s.css" resolves to under each base `scan` says it may resolve
+// against.
+std::vector<std::string> PossibleSheetUrls(std::string_view page_url,
+                                           const HtmlScanResult& scan) {
+  std::vector<std::string> urls;
+  for (const DocumentBase& base : PossibleDocumentBases(page_url, scan)) {
+    urls.push_back(ResolveAgainstBase(base, "s.css"));
+  }
+  return urls;
+}
+
+// Why the base of a page is not known.
+enum class Unknown : std::uint8_t {
+  kOrder,          // a table, select or frameset (base_order_unknown)
+  kPassedThrough,  // the parse passed through before any <base href>
+};
+
+// The base of `page` is not known, for the reason `why` only, and every base
+// it may resolve against is covered: the page URL and each of `hrefs` (by
+// default, each <base href> in the page).
+void ExpectBaseOrderUnknown(const std::string& page,
+                            std::vector<std::string> hrefs = {},
+                            Unknown why = Unknown::kOrder) {
+  const std::string page_url = "http://example.com/dir/p.html";
+  HtmlScanner scanner;
+  HtmlScanResult scan = scanner.Scan(page_url, page);
+  ASSERT_TRUE(scan.success) << page;
+  EXPECT_EQ(why == Unknown::kOrder, scan.base_order_unknown) << page;
+  EXPECT_EQ(why == Unknown::kPassedThrough, scan.passed_through) << page;
+  EXPECT_FALSE(scan.base_known()) << page;
+  if (hrefs.empty()) hrefs = BaseHrefsIn(page);
+  const std::vector<std::string> urls = PossibleSheetUrls(page_url, scan);
+  EXPECT_NE(std::find(urls.begin(), urls.end(), "http://example.com/dir/s.css"),
+            urls.end())
+      << page;
+  for (const std::string& href : hrefs) {
+    const std::string sheet = absl::StrCat(href, "s.css");
+    EXPECT_NE(std::find(urls.begin(), urls.end(), sheet), urls.end())
+        << page << " " << sheet;
+  }
+}
+
+// `page` adopts `base` as the page's base, and that base is known.
+void ExpectPageBase(const std::string& page, const char* base) {
+  HtmlScanner scanner;
+  HtmlScanResult scan = scanner.Scan("http://example.com/dir/p.html", page);
+  ASSERT_TRUE(scan.success) << page;
+  EXPECT_FALSE(scan.base_order_unknown) << page;
+  EXPECT_TRUE(scan.base_known()) << page;
+  if (base == nullptr) {
+    EXPECT_FALSE(scan.has_base_href) << page;
+  } else {
+    EXPECT_TRUE(scan.has_base_href) << page;
+    EXPECT_EQ(base, scan.base_href) << page;
+  }
+  EXPECT_TRUE(scan.candidate_base_hrefs.empty()) << page;
+  EXPECT_EQ(1u,
+            PossibleDocumentBases("http://example.com/dir/p.html", scan).size())
+      << page;
+}
+
+// Browsers with the older select parsing drop a <base> inside a <select>; the
+// newer one may keep it. Browsers drop a <base> after a <frameset>, or keep
+// it where they ignore the <frameset>. So the base is not known.
+TEST(HtmlScannerTest, BaseInsideSelectOrAfterFramesetLeavesTheBaseUnknown) {
+  for (const char* page : {
+           "<select><base href=\"http://other.example.org/\"></select>",
+           "<head><select><base href=\"http://other.example.org/\"></head>",
+           "<select><option>x<base href=\"http://other.example.org/\">"
+           "</select>",
+           "<select><optgroup><base href=\"http://other.example.org/\">"
+           "</select>",
+           "<table><tr><td><select><base href=\"http://other.example.org/\">"
+           "</select></td></tr></table>",
+           "<frameset><base href=\"http://other.example.org/\"></frameset>",
+           "<frameset></frameset><base href=\"http://other.example.org/\">",
+           "<FRAMESET></FRAMESET><base href=\"http://other.example.org/\">",
+           "<p>x</p><frameset><base href=\"http://other.example.org/\">",
+           "<noscript><frameset></noscript>"
+           "<base href=\"http://other.example.org/\">",
+           "<template><frameset></template>"
+           "<base href=\"http://other.example.org/\">",
+       }) {
+    ExpectBaseOrderUnknown(page);
+    HtmlScanner scanner;
+    EXPECT_FALSE(scanner.Scan("http://example.com/", page).has_base_href)
+        << page;
+  }
+  // The parser passes the rest of this page through at the misnested end
+  // tags, before the <base>, which the sweep then finds.
+  ExpectBaseOrderUnknown(
+      "<svg><foreignObject><frameset></foreignObject></svg>"
+      "<base href=\"http://other.example.org/\">",
+      {}, Unknown::kPassedThrough);
+}
+
+// Browsers move a <base> inside a table, but not inside a cell or caption, to
+// before the table. There it can come before a <base> earlier in the source,
+// as in the last two pages, so the base is not known.
+TEST(HtmlScannerTest, BaseMovedOutOfATableLeavesTheBaseUnknown) {
+  for (const char* page : {
+           "<table><base href=\"http://other.example.org/\"></table>",
+           "<table><tbody><base href=\"http://other.example.org/\"></table>",
+           "<table><thead><base href=\"http://other.example.org/\"></table>",
+           "<table><tfoot><base href=\"http://other.example.org/\"></table>",
+           "<table><tr><base href=\"http://other.example.org/\"></tr></table>",
+           "<table><colgroup><base href=\"http://other.example.org/\">"
+           "</table>",
+           "<table><div><base href=\"http://other.example.org/\"></div>"
+           "</table>",
+           "<table><tr><td>x</td></tr><base href=\"http://other.example.org/\">"
+           "</table>",
+           "<table><tr><td><table><base href=\"http://other.example.org/\">"
+           "</table></td></tr></table>",
+           // The <base> in the cell comes first in the source; the later one
+           // comes first in browsers.
+           "<table><tr><td><base href=\"http://example.com/a/\">"
+           "</td></tr><base href=\"http://other.example.org/\"></table>",
+           "<table><tr><td><table><tr><td>"
+           "<base href=\"http://example.com/a/\"></td></tr></table>"
+           "</td></tr><base href=\"http://other.example.org/\"></table>",
+       }) {
+    ExpectBaseOrderUnknown(page);
+  }
+}
+
+// After the page's <base>, when it comes before every table and select, a
+// <base> browsers drop or move changes nothing: the page's <base> still comes
+// first.
+TEST(HtmlScannerTest, BaseDroppedOrMovedAfterThePageBaseKeepsIt) {
+  const char kNewBase[] = "http://example.com/index.html";
+  for (const char* stray : {
+           "<select><base href=\"http://other.example.org/\"></select>",
+           "<select><optgroup><base href=\"http://other.example.org/\">"
+           "</select>",
+           "<table><base href=\"http://other.example.org/\"></table>",
+           "<table><tr><base href=\"http://other.example.org/\"></tr></table>",
+       }) {
+    ExpectPageBase(
+        absl::StrCat("<head><base href=\"", kNewBase, "\"></head>", stray),
+        kNewBase);
+  }
+}
+
+// Browsers may close a cell, a row or a select where this parser keeps it
+// open, drop the <svg> or <math> start tag inside a <select>, and drop the
+// page's <base> with the body a <frameset> replaces. So a <base> after a
+// table, select or frameset start tag is not known to be the page's, nor one
+// before a <frameset>.
+TEST(HtmlScannerTest, BaseAfterTableSelectOrFramesetLeavesTheBaseUnknown) {
+  for (const char* page : {
+           "<table></table><base href=\"http://other.example.org/\">",
+           "<select/><base href=\"http://other.example.org/\">",
+           "<div><select></div><base href=\"http://other.example.org/\">",
+           "<div><base href=\"http://example.com/a/\"><frameset>",
+           "<table><td><base href=\"http://example.com/a/\"></tr>"
+           "<base href=\"http://other.example.org/\">",
+           "<table><tr><td><base href=\"http://example.com/a/\"><col>"
+           "<base href=\"http://other.example.org/\">",
+           "<b><table><td><base href=\"http://example.com/a/\"></td></b>"
+           "<base href=\"http://other.example.org/\">",
+           "<div><table><td></div><base href=\"http://example.com/a/\"></td>"
+           "<base href=\"http://other.example.org/\">",
+           "<table><tr><td><base href=\"http://example.com/a/\"></td></tr>"
+           "</table>",
+           "<head><base href=\"http://example.com/a/\"></head><frameset>",
+           "<a><head><base href=\"http://example.com/a/\"><frameset>",
+           "<select><svg><select><article>"
+           "<base href=\"http://other.example.org/\">",
+           "<select><math><input type=hidden>"
+           "<base href=\"http://other.example.org/\">",
+       }) {
+    ExpectBaseOrderUnknown(page);
+  }
+  // Browsers drop a <base> after a <frameset>, and the <frameset> may drop
+  // the adopted one: the page URL or the adopted <base>.
+  ExpectBaseOrderUnknown(
+      "<div><base href=\"http://example.com/a/\"><frameset>"
+      "<base href=\"http://other.example.org/\">",
+      {"http://example.com/a/"});
+}
+
+// A <base> before any table or select is the page's base, also with tables
+// or selects after it, as is one after an SVG <frameset>. A <base> in a
+// <template> with a <select> or a table never is, and changes nothing.
+TEST(HtmlScannerTest, BaseBeforeAnyTableOrSelectIsThePageBase) {
+  const char kNewBase[] = "http://example.com/index.html";
+  for (const char* page : {
+           "<head><base href=\"%s\"></head>",
+           "<head><base href=\"%s\"></head><table><tr><td>x</td></tr></table>",
+           "<base href=\"%s\"><select></select>",
+           "<svg><frameset></frameset></svg><base href=\"%s\">",
+       }) {
+    ExpectPageBase(absl::StrReplaceAll(page, {{"%s", kNewBase}}), kNewBase);
+  }
+  for (const char* page : {
+           "<select><template><base href=\"http://other.example.org/\">"
+           "</template></select>",
+           "<table><template><base href=\"http://other.example.org/\">"
+           "</template></table>",
+           "<template><table><base href=\"http://other.example.org/\">"
+           "</table></template>",
+       }) {
+    ExpectPageBase(page, nullptr);
+  }
+  // The template's table counts for nothing: a <base> after it is the
+  // page's.
+  ExpectPageBase(absl::StrCat("<template><table></table></template><base "
+                              "href=\"",
+                              kNewBase, "\">"),
+                 kNewBase);
+}
+
+// An SRI reference on a page whose base is not known is pinned under the
+// page URL and under each <base> that may be the page's.
+TEST(HtmlScannerTest, PinsIntegrityUrlsUnderEveryBaseWhenTheOrderIsUnknown) {
+  const std::string page_url = "http://example.com/dir/p.html";
+  HtmlScanner scanner;
+  HtmlScanResult after_table = scanner.Scan(
+      page_url,
+      "<html><head><script src=\"s.js\" integrity=\"x\"></script></head>"
+      "<body><table></table><base href=\"https://cdn.example.com/x/\">"
+      "<select><base href=\"https://cdn2.example.com/y/\"></select>"
+      "</body></html>");
+  ASSERT_TRUE(after_table.success);
+  EXPECT_FALSE(after_table.has_base_href);
+  EXPECT_EQ((std::vector<std::string>{"https://cdn.example.com/x/",
+                                      "https://cdn2.example.com/y/"}),
+            after_table.candidate_base_hrefs);
+  EXPECT_EQ((std::vector<std::string>{"http://example.com/dir/s.js",
+                                      "https://cdn.example.com/x/s.js",
+                                      "https://cdn2.example.com/y/s.js"}),
+            ResolvedIntegrityPinnedUrls(page_url, after_table));
+
+  // A <frameset> after the adopted <base> may drop it: the page URL too.
+  HtmlScanResult frameset = scanner.Scan(
+      page_url,
+      "<html><head><base href=\"https://cdn.example.com/x/\">"
+      "<script src=\"s.js\" integrity=\"x\"></script></head><frameset>");
+  ASSERT_TRUE(frameset.success);
+  EXPECT_TRUE(frameset.has_base_href);
+  EXPECT_FALSE(frameset.base_known());
+  EXPECT_EQ((std::vector<std::string>{"https://cdn.example.com/x/s.js",
+                                      "http://example.com/dir/s.js"}),
+            ResolvedIntegrityPinnedUrls(page_url, frameset));
+}
+
+// More <base> tags whose order is not known than the scan keeps: the scan
+// fails rather than pin under only some of them.
+TEST(HtmlScannerTest, TooManyBasesWhoseOrderIsUnknownFailTheScan) {
+  auto page = [](size_t bases) {
+    std::string html =
+        "<html><head><script src=\"a.js\" integrity=\"x\"></script></head>"
+        "<body><table></table>";
+    for (size_t i = 0; i < bases; ++i) {
+      absl::StrAppend(&html, "<base href=\"/b", i, "/\">");
+    }
+    return html + "</body></html>";
+  };
+  HtmlScanner scanner;
+  HtmlScanResult at_cap =
+      scanner.Scan("http://example.com/", page(kMaxCandidateBaseHrefs));
+  ASSERT_TRUE(at_cap.success);
+  EXPECT_EQ(kMaxCandidateBaseHrefs, at_cap.candidate_base_hrefs.size());
+  EXPECT_FALSE(
+      scanner.Scan("http://example.com/", page(kMaxCandidateBaseHrefs + 1))
+          .success);
+}
+
+// A <base> the parser reads as SVG after a table changes nothing when the
+// page's <base> came before the table.
+TEST(HtmlScannerTest, ForeignBaseAfterATableKeepsAnEarlierPageBase) {
+  ExpectPageBase(
+      "<head><base href=\"/a/\"></head><body><table></table>"
+      "<svg><base href=\"http://other.example.org/\"/></svg>",
+      "/a/");
+}
+
+// A <base target> sets no base URL, so it is not adopted: a <base href> after
+// a table that follows it is not known to be the page's.
+TEST(HtmlScannerTest, BaseTargetBeforeATableDoesNotKeepTheBase) {
+  ExpectBaseOrderUnknown(
+      "<head><base target=\"_blank\"></head><body><table></table>"
+      "<base href=\"http://other.example.org/\">");
+}
+
+// The same href twice is one candidate base.
+TEST(HtmlScannerTest, RepeatedCandidateBasesAreKeptOnce) {
+  HtmlScanner scanner;
+  HtmlScanResult scan = scanner.Scan(
+      "http://example.com/",
+      "<table></table><base href=\"/x/\"><select><base href=\"/x/\">"
+      "</select><base href=\"/y/\">");
+  ASSERT_TRUE(scan.success);
+  EXPECT_EQ((std::vector<std::string>{"/x/", "/y/"}),
+            scan.candidate_base_hrefs);
+}
+
+// Candidate bases from the parse and from the sweep of passed-through text
+// count together: past kMaxCandidateBaseHrefs the scan fails. A scan that
+// fails at the parse-side cap still pins its references under every base it
+// collected.
+TEST(HtmlScannerTest, CandidateBasesFromParseAndSweepShareTheCap) {
+  auto page = [](size_t parsed, size_t swept) {
+    std::string html =
+        "<html><head><script src=\"early.js\" integrity=\"x\"></script>"
+        "</head><body><table></table>";
+    for (size_t i = 0; i < parsed; ++i) {
+      absl::StrAppend(&html, "<base href=\"/p", i, "/\">");
+    }
+    html += "<noscript><!--</noscript>-->";
+    for (size_t i = 0; i < swept; ++i) {
+      absl::StrAppend(&html, "<base href=\"/s", i, "/\">");
+    }
+    return html + "</body></html>";
+  };
+  HtmlScanner scanner;
+  HtmlScanResult at_cap = scanner.Scan("http://example.com/", page(10, 6));
+  ASSERT_TRUE(at_cap.success);
+  EXPECT_TRUE(at_cap.passed_through);
+  EXPECT_EQ(kMaxCandidateBaseHrefs, at_cap.candidate_base_hrefs.size());
+  EXPECT_FALSE(scanner.Scan("http://example.com/", page(10, 7)).success);
+
+  // Past the cap on the parse side alone (the parse stops collecting at one
+  // over the cap).
+  const std::string over = page(kMaxCandidateBaseHrefs + 1, 0);
+  HtmlScanResult failed = scanner.Scan("http://example.com/", over);
+  EXPECT_FALSE(failed.success);
+  const std::vector<std::string> pins =
+      ResolvedIntegrityPinnedUrls("http://example.com/", failed);
+  const std::vector<DocumentBase> bases =
+      PossibleDocumentBases("http://example.com/", failed);
+  ASSERT_EQ(1 + kMaxCandidateBaseHrefs + 1, bases.size());
+  ASSERT_EQ(bases.size(), pins.size());
+  for (const DocumentBase& base : bases) {
+    const std::string pin = ResolveAgainstBase(base, "early.js");
+    EXPECT_NE(std::find(pins.begin(), pins.end(), pin), pins.end()) << pin;
+  }
+}
+
+// Past the per-page key cap, the pins leave out whole trailing references:
+// each earlier reference is pinned under every base, the likely one included.
+TEST(HtmlScannerTest, PinCapLeavesOutWholeReferencesNotOneBase) {
+  const size_t refs = kMaxIntegrityPinsPerPage * 3 / 5;  // 600
+  std::string html = "<html><head>";
+  for (size_t i = 0; i < refs; ++i) {
+    absl::StrAppend(&html, "<script src=\"s", i,
+                    ".js\" integrity=\"x\"></script>");
+  }
+  html += "</head><body><table></table><base href=\"/x/\"></body></html>";
+  HtmlScanner scanner;
+  HtmlScanResult scan = scanner.Scan("http://example.com/p.html", html);
+  EXPECT_FALSE(scan.success) << "600 references times 2 bases is over the cap";
+  const std::vector<DocumentBase> bases =
+      PossibleDocumentBases("http://example.com/p.html", scan);
+  ASSERT_EQ(2u, bases.size());
+  const std::vector<std::string> pins =
+      ResolvedIntegrityPinnedUrls("http://example.com/p.html", scan);
+  ASSERT_EQ(kMaxIntegrityPinsPerPage, pins.size());
+  const size_t kept = kMaxIntegrityPinsPerPage / 2;
+  for (size_t i = 0; i < refs; ++i) {
+    const std::string src = absl::StrCat("s", i, ".js");
+    for (const DocumentBase& base : bases) {
+      const bool pinned =
+          std::find(pins.begin(), pins.end(), ResolveAgainstBase(base, src)) !=
+          pins.end();
+      EXPECT_EQ(i < kept, pinned) << src << " under " << base.url;
+    }
+  }
+}
+
+// A reference resolves under every possible base alike, or depends on which
+// base the browser uses.
+TEST(HtmlScannerTest, ResolveUnderEveryBaseNeedsOneResult) {
+  HtmlScanner scanner;
+  const std::string page = "http://example.com/dir/p.html";
+  HtmlScanResult same_host =
+      scanner.Scan(page, "<table></table><base href=\"/x/\">");
+  ASSERT_FALSE(same_host.base_known());
+  const std::vector<DocumentBase> same = PossibleDocumentBases(page, same_host);
+  EXPECT_EQ(std::nullopt, ResolveUnderEveryBase(same, "a.css"));
+  EXPECT_EQ("/a.css", ResolveUnderEveryBase(same, "/a.css"));
+  EXPECT_EQ("https://cdn.example.com/a.css",
+            ResolveUnderEveryBase(same, "https://cdn.example.com/a.css"));
+  EXPECT_EQ("http://cdn.example.com/a.css",
+            ResolveUnderEveryBase(same, "//cdn.example.com/a.css"));
+
+  HtmlScanResult other_host = scanner.Scan(
+      page, "<table></table><base href=\"https://cdn.example.com/x/\">");
+  const std::vector<DocumentBase> other =
+      PossibleDocumentBases(page, other_host);
+  EXPECT_EQ(std::nullopt, ResolveUnderEveryBase(other, "/a.css"));
+  EXPECT_EQ(std::nullopt, ResolveUnderEveryBase(other, "//cdn.example.com/a"));
+  EXPECT_EQ("data:text/css,a", ResolveUnderEveryBase(other, "data:text/css,a"));
+
+  // A hostless <base> naming the page's own directory fetches what the page
+  // URL does.
+  HtmlScanResult own_dir =
+      scanner.Scan(page, "<table></table><base href=\"/dir/\">");
+  ASSERT_FALSE(own_dir.base_known());
+  EXPECT_EQ(
+      "http://example.com/dir/a.css",
+      ResolveUnderEveryBase(PossibleDocumentBases(page, own_dir), "a.css"));
+
+  // A known base: always the resolved URL.
+  HtmlScanResult known =
+      scanner.Scan(page, "<base href=\"https://cdn.example.com/x/\"><table>");
+  ASSERT_TRUE(known.base_known());
+  EXPECT_EQ("https://cdn.example.com/x/a.css",
+            ResolveUnderEveryBase(PossibleDocumentBases(page, known), "a.css"));
+}
+
+// Text the parser passes through may hold a <frameset> start tag, which may
+// drop the page's <base>: the base is then not known, and the SRI reference
+// after it is pinned under the page URL and the page's <base>. The scan
+// parses the page in one piece and the sweep reads all of it, so the
+// <frameset> counts wherever it sits in that text. Without one, the page's
+// <base> is kept.
+TEST(HtmlScannerTest, FramesetInPassedThroughTextLeavesTheBaseUnknown) {
+  const char kNewBase[] = "http://example.com/index.html";
+  const std::string head =
+      absl::StrCat("<head><base href=\"", kNewBase, "\"></head>");
+  for (const char* tail : {
+           "<svg><desc><th>x<FrameSet>",
+           "<svg><desc><th>x<frameset rows=\"*\">"
+           "<script src=\"s.js\" integrity=\"x\"></script>",
+           "<svg><desc><th>x<script src=\"s.js\" integrity=\"x\"></script>"
+           "<FRAMESET>",
+       }) {
+    const std::string page = head + tail;
+    HtmlScanner scanner;
+    HtmlScanResult scan = scanner.Scan("http://example.com/dir/p.html", page);
+    ASSERT_TRUE(scan.success) << page;
+    EXPECT_TRUE(scan.passed_through) << page;
+    EXPECT_TRUE(scan.base_order_unknown) << page;
+    EXPECT_FALSE(scan.base_known()) << page;
+    const std::vector<std::string> urls =
+        PossibleSheetUrls("http://example.com/dir/p.html", scan);
+    EXPECT_NE(
+        std::find(urls.begin(), urls.end(), "http://example.com/dir/s.css"),
+        urls.end())
+        << page;
+    EXPECT_NE(std::find(urls.begin(), urls.end(), "http://example.com/s.css"),
+              urls.end())
+        << page;
+    if (absl::StrContains(page, "s.js")) {
+      const std::vector<std::string> pins =
+          ResolvedIntegrityPinnedUrls("http://example.com/dir/p.html", scan);
+      EXPECT_NE(std::find(pins.begin(), pins.end(), "http://example.com/s.js"),
+                pins.end())
+          << page;
+      EXPECT_NE(
+          std::find(pins.begin(), pins.end(), "http://example.com/dir/s.js"),
+          pins.end())
+          << page;
+    }
+  }
+}
+
+TEST(HtmlScannerTest, PassedThroughTextWithoutFramesetKeepsTheBase) {
+  const char kNewBase[] = "http://example.com/index.html";
+  HtmlScanner scanner;
+  HtmlScanResult scan =
+      scanner.Scan("http://example.com/dir/p.html",
+                   absl::StrCat("<head><base href=\"", kNewBase,
+                                "\"></head><svg><desc><th>x<frame>"));
+  ASSERT_TRUE(scan.success);
+  EXPECT_TRUE(scan.passed_through);
+  EXPECT_FALSE(scan.base_order_unknown);
+  EXPECT_TRUE(scan.base_known());
+  EXPECT_EQ(kNewBase, scan.base_href);
+}
+
+// An <img> after a <plaintext> start tag is text in browsers, so it is not
+// the LCP candidate; one before it is.
+TEST(HtmlScannerTest, ImageAfterPlaintextIsNotTheLcpCandidate) {
+  HtmlScanner scanner;
+  HtmlScanResult after = scanner.Scan(
+      "http://example.com/",
+      "<html><body><plaintext></plaintext>"
+      "<section class=\"hero\"><img src=\"/images/hero.jpg\"></section>"
+      "</body></html>");
+  ASSERT_TRUE(after.success);
+  EXPECT_TRUE(after.lcp_candidate.src.empty()) << after.lcp_candidate.src;
+
+  HtmlScanResult before = scanner.Scan(
+      "http://example.com/",
+      "<html><body>"
+      "<section class=\"hero\"><img src=\"/images/hero.jpg\"></section>"
+      "<plaintext><img src=\"/images/other.jpg\"></body></html>");
+  ASSERT_TRUE(before.success);
+  EXPECT_EQ("/images/hero.jpg", before.lcp_candidate.src);
+}
+
+// Everything after a <plaintext> start tag is text in browsers, wherever the
+// parser closes the element: no stylesheet, <style> or <script> from there
+// on is the page's, and the elements stay out of `elements`. The
+// <plaintext> itself renders and stays in.
+TEST(HtmlScannerTest, ElementsAfterPlaintextAreInert) {
+  HtmlScanner scanner;
+  HtmlScanResult result = scanner.Scan(
+      "https://example.com/",
+      "<html><head><link rel=\"stylesheet\" href=\"/a.css\">"
+      "<plaintext></head><body><link rel=\"stylesheet\" href=\"/b.css\">"
+      "<style>.x{color:red}</style><div class=\"after\"></div>"
+      "</body></html>");
+  ASSERT_TRUE(result.success);
+  std::vector<std::string> tags;
+  tags.reserve(result.elements.size());
+  for (const auto& e : result.elements) {
+    tags.push_back(e.tag_name);
+    for (const auto& cls : e.classes) EXPECT_NE(cls, "after");
+  }
+  EXPECT_EQ(tags,
+            (std::vector<std::string>{"html", "head", "link", "plaintext"}));
+  std::vector<std::string> inert;
+  inert.reserve(result.inert_elements.size());
+  for (const auto& e : result.inert_elements) inert.push_back(e.tag_name);
+  EXPECT_EQ(inert, (std::vector<std::string>{"body", "link", "style", "div"}));
+  ASSERT_EQ(1u, result.stylesheets.size());
+  EXPECT_EQ("/a.css", result.stylesheets[0].href);
+  EXPECT_TRUE(result.inline_css.empty());
+}
+
+// In HTML content browsers read "<![CDATA[" as a bogus comment that ends at
+// the first ">", so a <base> after that ">" is an element and the page's
+// base. In SVG content the CDATA section runs to "]]>" and holds only text.
+TEST(HtmlScannerTest, CdataInHtmlEndsAtTheFirstGreaterThan) {
+  HtmlScanner scanner;
+  HtmlScanResult scan =
+      scanner.Scan("https://example.com/",
+                   "<html><head><![CDATA[ > <base href=\"/cdata/\"> ]]></head>"
+                   "<body></body></html>");
+  ASSERT_TRUE(scan.success);
+  EXPECT_TRUE(scan.has_base_href);
+  EXPECT_EQ("/cdata/", scan.base_href);
+
+  HtmlScanner svg_scanner;
+  HtmlScanResult in_svg = svg_scanner.Scan(
+      "https://example.com/",
+      "<html><body><svg><![CDATA[ > <base href=\"/cdata/\"> ]]></svg>"
+      "</body></html>");
+  ASSERT_TRUE(in_svg.success);
+  EXPECT_FALSE(in_svg.has_base_href);
 }
 
 }  // namespace
@@ -2848,4 +3909,564 @@ TEST(HtmlScannerTest, DocumentBaseResolvesReferencesAsTheBrowserDoes) {
           DocumentBaseOf("/a/p.html", plain, "example.com", "https"), "b.css"));
 }
 
+namespace {
+
+// ---------------------------------------------------------------------------
+// The URL parser's reading of base and reference URLs (WHATWG URL Standard).
+// Each test names the input, what a browser resolves it to, and a control.
+// ---------------------------------------------------------------------------
+
+std::vector<std::string> PinsOf(const std::string& page_url,
+                                const std::string& html) {
+  HtmlScanner scanner;
+  HtmlScanResult scan = scanner.Scan(page_url, html);
+  EXPECT_TRUE(scan.success) << html;
+  return ResolvedIntegrityPinnedUrls(page_url, scan);
+}
+
+// Browsers read '\' as '/' in an http(s) URL: under
+// <base href="..\other\"> on http://example.com/a/p.html, a.js is
+// http://example.com/other/a.js, and "/\other.example/a.js" is
+// http://other.example/a.js.
+TEST(HtmlScannerTest, BackslashIsASlashInBaseAndReferences) {
+  const std::string page = "http://example.com/a/p.html";
+  EXPECT_EQ((std::vector<std::string>{"http://example.com/other/a.js"}),
+            PinsOf(page,
+                   "<head><base href=\"..\\other\\\">"
+                   "<script src=\"a.js\" integrity=\"x\"></script></head>"));
+  EXPECT_EQ((std::vector<std::string>{"http://other.example/a.js"}),
+            PinsOf(page,
+                   "<script src=\"/\\other.example/a.js\" "
+                   "integrity=\"x\"></script>"));
+  // A cross-host <base> with a backslash after its host.
+  HtmlScanner scanner;
+  HtmlScanResult cdn =
+      scanner.Scan(page, "<base href=\"https://cdn.example.com\\assets\\\">");
+  const DocumentBase base = DocumentBaseOf(page, cdn);
+  EXPECT_EQ("cdn.example.com", base.host);
+  EXPECT_TRUE(base.cross_host);
+  EXPECT_EQ("https://cdn.example.com/assets/a.js",
+            ResolveAgainstBase(base, "a.js"));
+  // In the query a '\' is itself.
+  EXPECT_EQ(
+      (std::vector<std::string>{"http://example.com/a/a.js?x=\\y"}),
+      PinsOf(page, "<script src=\"a.js?x=\\y\" integrity=\"x\"></script>"));
+  // Control.
+  EXPECT_EQ((std::vector<std::string>{"http://example.com/other/a.js"}),
+            PinsOf(page,
+                   "<head><base href=\"../other/\">"
+                   "<script src=\"a.js\" integrity=\"x\"></script></head>"));
+}
+
+// Browsers remove tabs, LFs and CRs, and strip leading and trailing C0
+// controls and spaces: <base href=" /x/"> is http://example.com/x/, and
+// src="a&#9;.js" is a.js.
+TEST(HtmlScannerTest, TabsNewlinesAndSurroundingSpaceAreRemoved) {
+  const std::string page = "http://example.com/a/p.html";
+  EXPECT_EQ((std::vector<std::string>{"/x/a.js"}),
+            PinsOf(page,
+                   "<head><base href=\" /x/\">"
+                   "<script src=\"a.js\" integrity=\"x\"></script></head>"));
+  EXPECT_EQ((std::vector<std::string>{"http://example.com/a/a.js"}),
+            PinsOf(page, "<script src=\"a&#9;.js\" integrity=\"x\"></script>"));
+  EXPECT_EQ((std::vector<std::string>{"/x/a.js"}),
+            PinsOf(page,
+                   "<script src=\"&#10;/x/a&#13;.js \" integrity=\"x\">"
+                   "</script>"));
+  // A reference that is only spaces names nothing to pin.
+  EXPECT_TRUE(
+      PinsOf(page, "<script src=\" &#9; \" integrity=\"x\"></script>").empty());
+  // Control.
+  EXPECT_EQ((std::vector<std::string>{"/x/a.js"}),
+            PinsOf(page,
+                   "<head><base href=\"/x/\">"
+                   "<script src=\"a.js\" integrity=\"x\"></script></head>"));
+}
+
+// Browsers: on http://example.com/a/p.html?q=1, "?v=2" is
+// http://example.com/a/p.html?v=2, "#g" is http://example.com/a/p.html?q=1#g
+// and "" is http://example.com/a/p.html?q=1.
+TEST(HtmlScannerTest, QueryAndFragmentOnlyReferencesKeepTheFileName) {
+  const std::string page = "http://example.com/a/p.html?q=1";
+  HtmlScanner scanner;
+  const DocumentBase base = DocumentBaseOf(page, scanner.Scan(page, "<p>"));
+  EXPECT_EQ("http://example.com/a/p.html?v=2",
+            ResolveAgainstBase(base, "?v=2"));
+  EXPECT_EQ("http://example.com/a/p.html?q=1#g",
+            ResolveAgainstBase(base, "#g"));
+  EXPECT_EQ("http://example.com/a/p.html?q=1", ResolveAgainstBase(base, ""));
+  EXPECT_EQ((std::vector<std::string>{"http://example.com/a/p.html?v=2"}),
+            PinsOf(page, "<script src=\"?v=2\" integrity=\"x\"></script>"));
+  // Under a <base href> with a file name, against that file.
+  const DocumentBase with_file =
+      DocumentBaseOf(page, scanner.Scan(page, "<base href=\"/x/y.html?z#f\">"));
+  EXPECT_EQ("/x/y.html?v=2", ResolveAgainstBase(with_file, "?v=2"));
+  EXPECT_EQ("/x/y.html?z#g", ResolveAgainstBase(with_file, "#g"));
+  EXPECT_EQ("/x/a.js", ResolveAgainstBase(with_file, "a.js"));
+  // Control.
+  EXPECT_EQ("http://example.com/a/b.js", ResolveAgainstBase(base, "b.js"));
+}
+
+// Only a scheme at the start makes a reference absolute: under
+// http://example.com/a/p.html "a.js?cb=http://x" is
+// http://example.com/a/a.js?cb=http://x, and under a cross-host
+// <base href="https://cdn.example.com/assets/"> "/p?u=https://y" is
+// https://cdn.example.com/p?u=https://y.
+TEST(HtmlScannerTest, ALaterSchemeDoesNotMakeAReferenceAbsolute) {
+  const std::string page = "http://example.com/a/p.html";
+  EXPECT_EQ(
+      (std::vector<std::string>{"http://example.com/a/a.js?cb=http://x"}),
+      PinsOf(page,
+             "<script src=\"a.js?cb=http://x\" integrity=\"x\"></script>"));
+  EXPECT_EQ((std::vector<std::string>{"https://cdn.example.com/p?u=https://y"}),
+            PinsOf(page,
+                   "<head><base href=\"https://cdn.example.com/assets/\">"
+                   "<script src=\"/p?u=https://y\" integrity=\"x\"></script>"
+                   "</head>"));
+  // A <base href> with a "://" in its query is still on the page's host.
+  HtmlScanner scanner;
+  const DocumentBase base = DocumentBaseOf(
+      page, scanner.Scan(page, "<base href=\"/x/?u=http://y/\">"));
+  EXPECT_FALSE(base.cross_host);
+  EXPECT_EQ("example.com", base.host);
+  EXPECT_EQ("/x/a.js", ResolveAgainstBase(base, "a.js"));
+  // Control: an absolute reference.
+  EXPECT_EQ((std::vector<std::string>{"https://x.example/a.js"}),
+            PinsOf(page,
+                   "<script src=\"https://x.example/a.js\" integrity=\"x\">"
+                   "</script>"));
+}
+
+// A protocol-relative <base href> without a path names its host:
+// "a.js" under <base href="//cdn.example.com"> is
+// http://cdn.example.com/a.js.
+TEST(HtmlScannerTest, ProtocolRelativeBaseWithoutAPathKeepsItsHost) {
+  EXPECT_EQ((std::vector<std::string>{"http://cdn.example.com/a.js"}),
+            PinsOf("http://example.com/a/p.html",
+                   "<head><base href=\"//cdn.example.com\">"
+                   "<script src=\"a.js\" integrity=\"x\"></script></head>"));
+}
+
+// Browsers use the first <base> with an href attribute, a valueless or empty
+// one included (its URL is the page URL), and ignore every later one: under
+// <base href><base href=/x/>, a.js is http://example.com/a/a.js.
+TEST(HtmlScannerTest, EmptyOrValuelessBaseHrefIsThePageBase) {
+  const std::string page = "http://example.com/a/p.html";
+  for (const char* first :
+       {"<base href>", "<base href=\"\">", "<base href=\" \">"}) {
+    const std::string html = absl::StrCat(
+        "<head>", first,
+        "<base href=\"/x/\"><script src=\"a.js\" integrity=\"x\"></script>"
+        "</head>");
+    HtmlScanner scanner;
+    HtmlScanResult scan = scanner.Scan(page, html);
+    ASSERT_TRUE(scan.success) << first;
+    EXPECT_TRUE(scan.has_base_href) << first;
+    EXPECT_TRUE(scan.base_known()) << first;
+    EXPECT_EQ((std::vector<std::string>{"http://example.com/a/a.js"}),
+              ResolvedIntegrityPinnedUrls(page, scan))
+        << first;
+    EXPECT_EQ(page, DocumentBaseOf(page, scan).url) << first;
+  }
+  // After a table, a valueless <base href> is a candidate like any other.
+  HtmlScanner scanner;
+  HtmlScanResult after_table = scanner.Scan(
+      page, "<table></table><base href><script src=\"a.js\" integrity=\"x\">");
+  EXPECT_FALSE(after_table.base_known());
+  EXPECT_EQ((std::vector<std::string>{""}), after_table.candidate_base_hrefs);
+  // Control: without the first one, /x/ is the page's.
+  EXPECT_EQ((std::vector<std::string>{"/x/a.js"}),
+            PinsOf(page,
+                   "<head><base href=\"/x/\">"
+                   "<script src=\"a.js\" integrity=\"x\"></script></head>"));
+}
+
+// A browser that runs no scripts reads <noscript> content as markup and uses
+// a <base href> there: the base is not known, and SRI references are pinned
+// under the page URL and that <base> both.
+TEST(HtmlScannerTest, BaseInsideNoscriptIsACandidate) {
+  const std::string page = "http://example.com/a/p.html";
+  HtmlScanner scanner;
+  HtmlScanResult scan =
+      scanner.Scan(page,
+                   "<head><noscript><base href=\"/x/\"></noscript>"
+                   "<script src=\"a.js\" integrity=\"x\"></script></head>");
+  ASSERT_TRUE(scan.success);
+  EXPECT_FALSE(scan.has_base_href);
+  EXPECT_TRUE(scan.noscript_base);
+  EXPECT_FALSE(scan.base_known());
+  EXPECT_TRUE(scan.base_known_with_scripts());
+  EXPECT_EQ((std::vector<std::string>{"/x/"}), scan.candidate_base_hrefs);
+  EXPECT_EQ((std::vector<std::string>{"http://example.com/a/a.js", "/x/a.js"}),
+            ResolvedIntegrityPinnedUrls(page, scan));
+  // Base-dependent consumers use only what every base resolves alike.
+  const std::vector<DocumentBase> bases = PossibleDocumentBases(page, scan);
+  EXPECT_EQ(std::nullopt, ResolveUnderEveryBase(bases, "a.css"));
+  EXPECT_EQ("/a.css", ResolveUnderEveryBase(bases, "/a.css"));
+
+  // A later <base href> is still the page's for a browser running scripts.
+  HtmlScanResult later =
+      scanner.Scan(page,
+                   "<head><noscript><base href=\"/x/\"></noscript>"
+                   "<base href=\"/y/\">"
+                   "<script src=\"a.js\" integrity=\"x\"></script></head>");
+  EXPECT_TRUE(later.has_base_href);
+  EXPECT_EQ("/y/", later.base_href);
+  EXPECT_FALSE(later.base_known());
+  const std::vector<std::string> pins =
+      ResolvedIntegrityPinnedUrls(page, later);
+  EXPECT_NE(std::find(pins.begin(), pins.end(), "/y/a.js"), pins.end());
+  EXPECT_NE(std::find(pins.begin(), pins.end(), "/x/a.js"), pins.end());
+
+  // Controls: a <base href> before the <noscript> is the page's in every
+  // browser, and one in a <template> or <noembed> inside the <noscript>, or
+  // in a <noscript> inside a <noembed>, is no browser's.
+  for (const char* html :
+       {"<base href=\"/y/\"><noscript><base href=\"/x/\"></noscript>",
+        "<noscript><template><base href=\"/x/\"></template></noscript>",
+        "<noscript><noembed><base href=\"/x/\"></noembed></noscript>",
+        "<noembed><noscript><base href=\"/x/\"></noscript></noembed>"}) {
+    HtmlScanResult control = scanner.Scan(page, html);
+    ASSERT_TRUE(control.success) << html;
+    EXPECT_TRUE(control.base_known()) << html;
+    EXPECT_FALSE(control.noscript_base) << html;
+    EXPECT_TRUE(control.candidate_base_hrefs.empty()) << html;
+  }
+}
+
+// A scan that fails on the candidate <base> cap still sweeps the text the
+// parse passed through: the SRI references there are pinned too.
+TEST(HtmlScannerTest, FailedCandidateCapStillPinsTheSweptTail) {
+  auto page = [](size_t parsed, size_t swept) {
+    std::string html =
+        "<html><head><script src=\"early.js\" integrity=\"x\"></script>"
+        "</head><body><table></table>";
+    for (size_t i = 0; i < parsed; ++i) {
+      absl::StrAppend(&html, "<base href=\"/p", i, "/\">");
+    }
+    html += "<noscript><!--</noscript>-->";
+    for (size_t i = 0; i < swept; ++i) {
+      absl::StrAppend(&html, "<base href=\"/s", i, "/\">");
+    }
+    return html + "<script src=\"/tail.js\" integrity=\"x\"></script>";
+  };
+  HtmlScanner scanner;
+  for (const auto& [parsed, swept] :
+       {std::pair<size_t, size_t>{kMaxCandidateBaseHrefs + 1, 0},
+        std::pair<size_t, size_t>{10, 7}}) {
+    HtmlScanResult failed =
+        scanner.Scan("http://example.com/", page(parsed, swept));
+    EXPECT_FALSE(failed.success) << parsed << " " << swept;
+    EXPECT_TRUE(failed.passed_through) << parsed << " " << swept;
+    EXPECT_LE(failed.candidate_base_hrefs.size(), kMaxCandidateBaseHrefs + 2);
+    const std::vector<std::string> pins =
+        ResolvedIntegrityPinnedUrls("http://example.com/", failed);
+    EXPECT_NE(std::find(pins.begin(), pins.end(), "/tail.js"), pins.end())
+        << parsed << " " << swept;
+  }
+  // Control: at the cap the scan succeeds and pins the tail.
+  HtmlScanResult at_cap = scanner.Scan("http://example.com/", page(10, 6));
+  ASSERT_TRUE(at_cap.success);
+  const std::vector<std::string> pins =
+      ResolvedIntegrityPinnedUrls("http://example.com/", at_cap);
+  EXPECT_NE(std::find(pins.begin(), pins.end(), "/tail.js"), pins.end());
+}
+
+// Browsers remove dot segments from root-relative, protocol-relative and
+// absolute http(s) references too, and read "%2e" as ".": under
+// http://example.com/a/p.html, "/static/../js/app.js" fetches
+// http://example.com/js/app.js. A data: URL is left as it is.
+TEST(HtmlScannerTest, DotSegmentsAreRemovedFromEveryHttpReference) {
+  const std::string page = "http://example.com/a/p.html";
+  EXPECT_EQ((std::vector<std::string>{"/js/app.js"}),
+            PinsOf(page,
+                   "<script integrity=\"x\" src=\"/static/../js/app.js\">"
+                   "</script>"));
+  EXPECT_EQ(
+      (std::vector<std::string>{"https://h.example/y.js"}),
+      PinsOf(page,
+             "<script integrity=\"x\" src=\"https://h.example/x/../y.js\">"
+             "</script>"));
+  EXPECT_EQ((std::vector<std::string>{"http://h.example/y.js"}),
+            PinsOf(page,
+                   "<script integrity=\"x\" src=\"//h.example/x/%2e%2E/y.js\">"
+                   "</script>"));
+  EXPECT_EQ((std::vector<std::string>{"http://example.com/y.js"}),
+            PinsOf(page,
+                   "<script integrity=\"x\" src=\".%2e/x/%2e/../y.js\">"
+                   "</script>"));
+  // A <base href> with dot segments.
+  EXPECT_EQ((std::vector<std::string>{"/b/a.js"}),
+            PinsOf(page,
+                   "<head><base href=\"/x/../b/\">"
+                   "<script integrity=\"x\" src=\"a.js\"></script></head>"));
+  HtmlScanner scanner;
+  const DocumentBase base = DocumentBaseOf(page, scanner.Scan(page, "<p>"));
+  EXPECT_EQ("data:text/javascript,/x/../y",
+            ResolveAgainstBase(base, "data:text/javascript,/x/../y"));
+  // Controls.
+  EXPECT_EQ("/js/app.js", ResolveAgainstBase(base, "/js/app.js"));
+  EXPECT_EQ("/b?q=/x/../y", ResolveAgainstBase(base, "/a/../b?q=/x/../y"));
+}
+
+// What a browser reads from a URL attribute the parser cannot decode.
+TEST(HtmlScannerTest, PercentEncodedUrlAttributeIsTheUrlParsersForm) {
+  EXPECT_EQ("/%D0%B1%D0%BB%D0%BE%D0%B3/",
+            PercentEncodedUrlAttribute("/\xD0\xB1\xD0\xBB\xD0\xBE\xD0\xB3/"));
+  EXPECT_EQ("/%D0%B1.js", PercentEncodedUrlAttribute("/&#1073;.js"));
+  EXPECT_EQ("/%D0%B1.js", PercentEncodedUrlAttribute("/&#x431;.js"));
+  EXPECT_EQ("/%C3%BC/?a=1&b=2",
+            PercentEncodedUrlAttribute("/&uuml;/?a=1&amp;b=2"));
+  // Not references: kept.
+  EXPECT_EQ("/a&b&#;", PercentEncodedUrlAttribute("/a&b&#;"));
+  // Control: plain ASCII is unchanged.
+  EXPECT_EQ("/x/a.js", PercentEncodedUrlAttribute("/x/a.js"));
+}
+
+// Browsers use a <base href> the parser cannot decode like any other: it is
+// the page's first <base>. Its URL-parser form is a candidate, the base is
+// not known, and a later <base> is not adopted: under <base href="/блог/">,
+// a.js is http://example.com/%D0%B1%D0%BB%D0%BE%D0%B3/a.js.
+TEST(HtmlScannerTest, UndecodableBaseHrefIsTheFirstBase) {
+  const std::string page = "http://example.com/a/p.html";
+  HtmlScanner scanner;
+  HtmlScanResult cyrillic =
+      scanner.Scan(page,
+                   "<head><base href=\"/\xD0\xB1\xD0\xBB\xD0\xBE\xD0\xB3/\">"
+                   "<script integrity=\"x\" src=\"a.js\"></script></head>");
+  ASSERT_TRUE(cyrillic.success);
+  EXPECT_FALSE(cyrillic.has_base_href);
+  EXPECT_FALSE(cyrillic.base_known());
+  EXPECT_EQ((std::vector<std::string>{"/%D0%B1%D0%BB%D0%BE%D0%B3/"}),
+            cyrillic.candidate_base_hrefs);
+  EXPECT_EQ((std::vector<std::string>{"http://example.com/a/a.js",
+                                      "/%D0%B1%D0%BB%D0%BE%D0%B3/a.js"}),
+            ResolvedIntegrityPinnedUrls(page, cyrillic));
+
+  for (const char* first :
+       {"<base href=\"/\xC3\xBC/\">", "<base href=\"/&#252;&#1073;/\">"}) {
+    HtmlScanResult later = scanner.Scan(
+        page, absl::StrCat("<head>", first, "<base href=\"/x/\"></head>"));
+    ASSERT_TRUE(later.success) << first;
+    EXPECT_FALSE(later.has_base_href) << first;
+    EXPECT_FALSE(later.base_known()) << first;
+    EXPECT_EQ(1u, later.candidate_base_hrefs.size()) << first;
+    EXPECT_EQ(std::nullopt, ResolveUnderEveryBase(
+                                PossibleDocumentBases(page, later), "a.css"))
+        << first;
+  }
+  // Control: a decodable one is adopted, in the browser's form.
+  ExpectPageBase("<head><base href=\"/&#252;/\"><base href=\"/x/\"></head>",
+                 "/%C3%BC/");
+}
+
+// An SRI reference the parser cannot decode is pinned as the URL parser
+// encodes it (and as written): src="/ü.js" fetches /%C3%BC.js.
+TEST(HtmlScannerTest, UndecodableIntegrityReferenceIsPinned) {
+  const std::string page = "http://example.com/a/p.html";
+  EXPECT_EQ((std::vector<std::string>{"/\xC3\xBC.js", "/%C3%BC.js"}),
+            PinsOf(page,
+                   "<script integrity=\"x\" src=\"/\xC3\xBC.js\">"
+                   "</script>"));
+  EXPECT_EQ((std::vector<std::string>{"/&#1073;.js", "/%D0%B1.js"}),
+            PinsOf(page,
+                   "<link rel=\"stylesheet\" integrity=\"x\" "
+                   "href=\"/&#1073;.js\">"));
+  // In text the parse passed through.
+  HtmlScanner scanner;
+  HtmlScanResult swept = scanner.Scan(
+      page,
+      "<head><base href=\"/b/\"><noscript><!--</noscript>-->"
+      "<script integrity=\"x\" src=\"/\xC3\xBC.js\"></script></head>");
+  ASSERT_TRUE(swept.passed_through);
+  EXPECT_NE(std::find(swept.integrity_pinned_urls.begin(),
+                      swept.integrity_pinned_urls.end(), "/%C3%BC.js"),
+            swept.integrity_pinned_urls.end());
+  // Control.
+  EXPECT_EQ((std::vector<std::string>{"/u.js"}),
+            PinsOf(page, "<script integrity=\"x\" src=\"/u.js\"></script>"));
+}
+
+// A <base href> inside a <noscript> in the body is a candidate too.
+TEST(HtmlScannerTest, BaseInsideABodyNoscriptIsACandidate) {
+  const std::string page = "http://example.com/a/p.html";
+  HtmlScanner scanner;
+  HtmlScanResult scan = scanner.Scan(
+      page,
+      "<html><head><script integrity=\"x\" src=\"a.js\"></script></head>"
+      "<body><p>x</p><noscript><base href=\"/x/\"></noscript></body></html>");
+  ASSERT_TRUE(scan.success);
+  EXPECT_TRUE(scan.noscript_base);
+  EXPECT_FALSE(scan.base_known());
+  EXPECT_EQ((std::vector<std::string>{"http://example.com/a/a.js", "/x/a.js"}),
+            ResolvedIntegrityPinnedUrls(page, scan));
+}
+
+// The sweep of passed-through text reads a valueless <base href> as the page
+// URL: a candidate whose pins are the page URL's.
+TEST(HtmlScannerTest, SweptValuelessBaseHrefIsThePageUrl) {
+  const std::string page = "http://example.com/a/p.html";
+  HtmlScanner scanner;
+  HtmlScanResult scan =
+      scanner.Scan(page,
+                   "<head><script integrity=\"x\" src=\"s.js\"></script>"
+                   "<noscript><!--</noscript>--><base href>"
+                   "<script integrity=\"x\" src=\"t.js\"></script></head>");
+  ASSERT_TRUE(scan.success);
+  ASSERT_TRUE(scan.passed_through);
+  EXPECT_EQ((std::vector<std::string>{""}), scan.candidate_base_hrefs);
+  EXPECT_EQ((std::vector<std::string>{"http://example.com/a/s.js",
+                                      "http://example.com/a/t.js"}),
+            ResolvedIntegrityPinnedUrls(page, scan));
+}
+
+// Browsers decode character references in a URL attribute to Unicode and
+// percent-encode the UTF-8: "&uuml;" and "&#252;" are %C3%BC, "&euro;" is
+// %E2%82%AC, a numeric 0x80-0x9F is read as Windows-1252 ("&#x80;" is the
+// euro sign), and NUL, a surrogate or a value past U+10FFFF is U+FFFD. A
+// named reference without its ';' followed by '=' stays as written.
+TEST(HtmlScannerTest, PercentEncodedUrlAttributeDecodesAsBrowsersDo) {
+  const struct {
+    const char* escaped;
+    const char* browser;
+  } kCases[] = {
+      {"/m&uuml;.js", "/m%C3%BC.js"},
+      {"/m&#252;.js", "/m%C3%BC.js"},
+      {"/m&#xFC.js", "/m%C3%BC.js"},
+      {"/a&euro;.js", "/a%E2%82%AC.js"},
+      {"/a&hellip;.js", "/a%E2%80%A6.js"},
+      {"/a&rsquo;.js", "/a%E2%80%99.js"},
+      {"/a&#x80;.js", "/a%E2%82%AC.js"},
+      {"/a&#150;.js", "/a%E2%80%93.js"},
+      {"/a&#x81;.js", "/a%C2%81.js"},
+      {"/a&#0;.js", "/a%EF%BF%BD.js"},
+      {"/a&#xD800;.js", "/a%EF%BF%BD.js"},
+      {"/a&#x110000;.js", "/a%EF%BF%BD.js"},
+      {"?a=1&copy=2", "?a=1&copy=2"},
+      {"?x=1&reg=us", "?x=1&reg=us"},
+      {"?a=1&copy;=2", "?a=1%C2%A9=2"},
+      {"?a=1&copy&b", "?a=1%C2%A9&b"},
+      {"?a=1&copyx", "?a=1&copyx"},
+      {"?a=1&euro", "?a=1&euro"},
+      {"?a=1&amp;b=2", "?a=1&b=2"},
+      // Control: plain ASCII.
+      {"/x/a.js?v=1", "/x/a.js?v=1"},
+  };
+  for (const auto& c : kCases) {
+    EXPECT_EQ(c.browser, PercentEncodedUrlAttribute(c.escaped)) << c.escaped;
+  }
+}
+
+// An integrity reference whose characters references are non-ASCII is
+// pinned at the URL the browser fetches too, not only at the parser's
+// decoding: src="/m&uuml;.js" fetches /m%C3%BC.js.
+TEST(HtmlScannerTest, IntegrityReferenceIsPinnedInTheBrowsersForm) {
+  const std::string page = "http://example.com/a/p.html";
+  const auto pins = [&](const char* src) {
+    return PinsOf(page, absl::StrCat("<script integrity=\"x\" src=\"", src,
+                                     "\"></script>"));
+  };
+  EXPECT_EQ((std::vector<std::string>{"/m\xFC.js", "/m%C3%BC.js"}),
+            pins("/m&uuml;.js"));
+  EXPECT_EQ((std::vector<std::string>{"/m\xFC.js", "/m%C3%BC.js"}),
+            pins("/m&#252;.js"));
+  for (const auto& [src, browser] :
+       {std::pair<const char*, const char*>{"/a&euro;.js", "/a%E2%82%AC.js"},
+        {"/a&hellip;.js", "/a%E2%80%A6.js"},
+        {"/a&rsquo;.js", "/a%E2%80%99.js"}}) {
+    const std::vector<std::string> got = pins(src);
+    EXPECT_NE(std::find(got.begin(), got.end(), browser), got.end()) << src;
+  }
+  const std::vector<std::string> copy = pins("/a.js?a=1&copy=2");
+  EXPECT_NE(std::find(copy.begin(), copy.end(), "/a.js?a=1&copy=2"),
+            copy.end());
+  // Control: plain ASCII is pinned once.
+  EXPECT_EQ((std::vector<std::string>{"/a.js?a=1&b=2"}),
+            pins("/a.js?a=1&amp;b=2"));
+}
+
+// A <base href> with a non-ASCII character reference is adopted in the
+// browser's form: under <base href="/m&uuml;/"> a.js is /m%C3%BC/a.js.
+TEST(HtmlScannerTest, BaseHrefIsAdoptedInTheBrowsersForm) {
+  const std::string page = "http://example.com/a/p.html";
+  HtmlScanner scanner;
+  HtmlScanResult scan =
+      scanner.Scan(page,
+                   "<head><base href=\"/m&uuml;/\">"
+                   "<script integrity=\"x\" src=\"a.js\"></script></head>");
+  ASSERT_TRUE(scan.success);
+  EXPECT_TRUE(scan.has_base_href);
+  EXPECT_TRUE(scan.base_known());
+  EXPECT_EQ("/m%C3%BC/", scan.base_href);
+  EXPECT_EQ((std::vector<std::string>{"/m%C3%BC/a.js"}),
+            ResolvedIntegrityPinnedUrls(page, scan));
+  // Control.
+  ExpectPageBase("<head><base href=\"/m/\"></head>", "/m/");
+}
+
+// "lang" and "rang" are the angle brackets U+27E8 and U+27E9 in browsers
+// (HTML5), not the HTML4 U+2329 and U+232A.
+TEST(HtmlScannerTest, LangAndRangAreTheHtml5AngleBrackets) {
+  EXPECT_EQ("/%E2%9F%A8x%E2%9F%A9",
+            PercentEncodedUrlAttribute("/&lang;x&rang;"));
+  // Control: another multi-byte reference.
+  EXPECT_EQ("/%E2%86%92", PercentEncodedUrlAttribute("/&rarr;"));
+}
+
+// The local table of multi-byte references matches the parser's: each name
+// is one the parser cannot decode (it is multi-byte there), and the table
+// is sorted byte-wise for its binary search.
+TEST(HtmlScannerTest, MultiByteReferenceTableMatchesTheParser) {
+  const std::vector<std::string_view> names = MultiByteReferenceNames();
+  ASSERT_FALSE(names.empty());
+  EXPECT_TRUE(std::is_sorted(names.begin(), names.end()));
+  EXPECT_EQ(std::adjacent_find(names.begin(), names.end()), names.end());
+  for (std::string_view name : names) {
+    const std::string reference = absl::StrCat("&", name, ";");
+    std::string buf;
+    bool decoding_error = false;
+    (void)net_instaweb::HtmlKeywords::Unescape(reference, &buf,
+                                               &decoding_error);
+    EXPECT_TRUE(decoding_error) << name;
+    bool exact = false;
+    EXPECT_EQ(std::string::npos,
+              PercentEncodedUrlAttribute(reference, &exact).find('&'))
+        << name;
+    EXPECT_TRUE(exact) << name;
+  }
+  // Control: a single-byte name decodes in the parser.
+  std::string buf;
+  bool decoding_error = true;
+  (void)net_instaweb::HtmlKeywords::Unescape("&uuml;", &buf, &decoding_error);
+  EXPECT_FALSE(decoding_error);
+}
+
+// A stylesheet href the parser cannot decode is recorded as the browser
+// reads it: href="/css/größe.css" is /css/gr%C3%B6%C3%9Fe.css. One whose
+// URL is not known for certain (an HTML5-only reference such as
+// "&NotEqualTilde;") is flagged; an empty href stays empty.
+TEST(HtmlScannerTest, UndecodableStylesheetHrefIsTheBrowsersForm) {
+  HtmlScanner scanner;
+  HtmlScanResult scan =
+      scanner.Scan("http://example.com/",
+                   "<html><head>"
+                   "<link rel=\"stylesheet\" href=\"/css/gr\xC3\xB6\xC3\x9F"
+                   "e.css\">"
+                   "<link rel=\"stylesheet\" href=\"/a&NotEqualTilde;b.css\">"
+                   "<link rel=\"stylesheet\" href=\"\">"
+                   "<link rel=\"stylesheet\" href=\"/plain.css\">"
+                   "</head></html>");
+  ASSERT_TRUE(scan.success);
+  ASSERT_EQ(4u, scan.stylesheets.size());
+  EXPECT_EQ("/css/gr%C3%B6%C3%9Fe.css", scan.stylesheets[0].href);
+  EXPECT_FALSE(scan.stylesheets[0].href_unknown);
+  EXPECT_EQ("/a&NotEqualTilde;b.css", scan.stylesheets[1].href);
+  EXPECT_TRUE(scan.stylesheets[1].href_unknown);
+  EXPECT_EQ("", scan.stylesheets[2].href);
+  EXPECT_FALSE(scan.stylesheets[2].href_unknown);
+  EXPECT_EQ("/plain.css", scan.stylesheets[3].href);
+  EXPECT_FALSE(scan.stylesheets[3].href_unknown);
+}
+
+}  // namespace
 }  // namespace pagespeed

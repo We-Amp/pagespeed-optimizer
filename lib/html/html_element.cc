@@ -92,6 +92,27 @@ HtmlElement::QuoteStyle QuoteStyleForEscapedValue(HtmlElement::QuoteStyle style,
   return style;
 }
 
+// Attribute values are stored as NUL-terminated strings, so a NUL byte cannot
+// be stored as itself.  An HTML tokenizer reads a NUL in an attribute value as
+// U+FFFD, so that character is stored in its place, as a numeric character
+// reference so that it does not depend on the charset.  Unescape() reports a
+// decoding error for it, as for every code point above 255, so filters leave
+// the attribute alone.
+const char kEscapedNulReplacement[] = "&#65533;";
+
+bool HasNul(const StringPiece& value) {
+  return value.find('\0') != StringPiece::npos;
+}
+
+StringPiece ReplaceNuls(const StringPiece& escaped_value, GoogleString* buf) {
+  if (!HasNul(escaped_value)) {
+    return escaped_value;
+  }
+  buf->assign(escaped_value.data(), escaped_value.size());
+  GlobalReplaceSubstring(StringPiece("\0", 1), kEscapedNulReplacement, buf);
+  return StringPiece(*buf);
+}
+
 }  // namespace
 
 HtmlElement::HtmlElement(HtmlElement* parent, const HtmlName& name,
@@ -107,6 +128,7 @@ HtmlElement::Data::Data(const HtmlName& name,
     : begin_line_number_(0),
       live_(1),
       begins_in_first_1024_bytes_(0),
+      start_tag_has_ignored_slash_(0),
       end_line_number_(0),
       style_(AUTO_CLOSE),
       name_(name),
@@ -227,6 +249,7 @@ GoogleString HtmlElement::ToString() const {
       StrAppend(&buf, "/>");
       break;
     case UNCLOSED:
+    case UNCLOSED_AT_EOF:
       StrAppend(&buf, "> (unclosed)");
       break;
     case INVISIBLE:
@@ -274,9 +297,14 @@ void HtmlElement::AddAttribute(const HtmlName& name,
   GoogleString buf;
   Attribute* attr = new Attribute(
       name, HtmlKeywords::Escape(decoded_value, &buf), quote_style);
-  attr->decoded_value_computed_ = true;
-  attr->decoding_error_ = false;
-  Attribute::CopyValue(decoded_value, &attr->decoded_value_);
+  // A decoded value with a NUL in it is not stored as the decoded value:
+  // Escape() writes the NUL as "&#00;", for which ComputeDecodedValue()
+  // reports a decoding error.
+  if (!HasNul(decoded_value)) {
+    attr->decoded_value_computed_ = true;
+    attr->decoding_error_ = false;
+    Attribute::CopyValue(decoded_value, &attr->decoded_value_);
+  }
   data_->attributes_.Append(attr);
 }
 
@@ -308,7 +336,8 @@ HtmlElement::Attribute::Attribute(const HtmlName& name,
       quote_style_(quote_style),
       decoding_error_(false),
       decoded_value_computed_(false) {
-  CopyValue(escaped_value, &escaped_value_);
+  GoogleString buf;
+  CopyValue(ReplaceNuls(escaped_value, &buf), &escaped_value_);
 }
 
 // Modify value of attribute (eg to rewrite dest of src or href).
@@ -330,8 +359,15 @@ void HtmlElement::Attribute::SetValue(const StringPiece& decoded_value) {
                                   decoded_value.data()))
       << "Setting unescaped value from substring of escaped value.";
   CopyValue(HtmlKeywords::Escape(decoded_value, &buf), &escaped_value_);
-  CopyValue(decoded_value, &decoded_value_);
-  decoded_value_computed_ = true;
+  if (HasNul(decoded_value)) {
+    // As in AddAttribute(): left to ComputeDecodedValue(), which reports a
+    // decoding error for the "&#00;" in the escaped value.
+    decoded_value_.reset();
+    decoded_value_computed_ = false;
+  } else {
+    CopyValue(decoded_value, &decoded_value_);
+    decoded_value_computed_ = true;
+  }
   decoding_error_ = false;
   quote_style_ = QuoteStyleForEscapedValue(quote_style_, escaped_value_.get());
 }
@@ -351,7 +387,8 @@ void HtmlElement::Attribute::SetEscapedValue(const StringPiece& escaped_value) {
   decoding_error_ = false;
   decoded_value_computed_ = false;
 
-  CopyValue(escaped_value, &escaped_value_);
+  GoogleString buf;
+  CopyValue(ReplaceNuls(escaped_value, &buf), &escaped_value_);
   quote_style_ = QuoteStyleForEscapedValue(quote_style_, escaped_value_.get());
 }
 
@@ -380,6 +417,104 @@ void HtmlElement::Attribute::ComputeDecodedValue() const {
       HtmlKeywords::Unescape(escaped_value_.get(), &buf, &decoding_error_);
   CopyValue(unescaped_value, &decoded_value_);
   decoded_value_computed_ = true;
+}
+
+const HtmlElement* NearestTemplateAncestor(const HtmlNode* node) {
+  for (const HtmlElement* ancestor = node->parent(); ancestor != nullptr;
+       ancestor = ancestor->parent()) {
+    if (ancestor->keyword() == HtmlName::kTemplate) {
+      return ancestor;
+    }
+  }
+  return nullptr;
+}
+
+bool IsSometimesLiteralElement(const HtmlElement* element) {
+  switch (element->keyword()) {
+    case HtmlName::kNoembed:
+    case HtmlName::kNoframes:
+    case HtmlName::kNoscript:
+      return true;
+    default:
+      return false;
+  }
+}
+
+const HtmlElement* NearestSometimesLiteralAncestor(const HtmlNode* node) {
+  for (const HtmlElement* ancestor = node->parent(); ancestor != nullptr;
+       ancestor = ancestor->parent()) {
+    if (IsSometimesLiteralElement(ancestor)) {
+      return ancestor;
+    }
+  }
+  return nullptr;
+}
+
+bool IsFramesetBrowsersMayHonor(const HtmlElement* element) {
+  if (element->keyword() != HtmlName::kNotAKeyword ||
+      !StringCaseEqual(element->name_str(), "frameset")) {
+    return false;
+  }
+  // The parser gives SVG and MathML elements keywordless names. The nearest
+  // svg or math ancestor makes this one foreign, unless an HTML integration
+  // point (or a MathML text integration point) lies in between.
+  for (const HtmlElement* ancestor = element->parent(); ancestor != nullptr;
+       ancestor = ancestor->parent()) {
+    if (ancestor->keyword() != HtmlName::kNotAKeyword) {
+      continue;
+    }
+    const StringPiece name = ancestor->name_str();
+    for (const char* point : {"annotation-xml", "desc", "foreignobject", "mi",
+                              "mn", "mo", "ms", "mtext", "title"}) {
+      if (StringCaseEqual(name, point)) {
+        return true;
+      }
+    }
+    if (StringCaseEqual(name, "svg") || StringCaseEqual(name, "math")) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool BaseOrderTracker::NoteStartTag(const HtmlElement* element) {
+  const HtmlName::Keyword keyword = element->keyword();
+  if ((keyword == HtmlName::kTable || keyword == HtmlName::kSelect) &&
+      NearestTemplateAncestor(element) == nullptr) {
+    seen_table_or_select_ = true;
+    return false;
+  }
+  if (IsFramesetBrowsersMayHonor(element)) {
+    seen_frameset_ = true;
+    // Where browsers act on it, the <frameset> replaces the body, and a
+    // <base> there with it. Whether browsers put the adopted <base> in the
+    // head or the body is not known reliably (text or another element before
+    // it may end the head), so any adopted <base> may be dropped.
+    return adopted_;
+  }
+  return false;
+}
+
+BaseOrderTracker::Verdict BaseOrderTracker::Classify() const {
+  if (adopted_) {
+    // The adopted <base> came before every table, select and frameset start
+    // tag (a later one is never adopted), so it stays ahead of any <base>
+    // browsers move.
+    return seen_table_or_select_ || seen_frameset_ ? Verdict::kIgnore
+                                                   : Verdict::kCandidate;
+  }
+  return seen_table_or_select_ || seen_frameset_ ? Verdict::kUnknown
+                                                 : Verdict::kCandidate;
+}
+
+void BaseOrderTracker::NoteAdopted() { adopted_ = true; }
+
+bool BaseOrderTracker::ForeignBaseIsUnknown(const HtmlElement* element) const {
+  return element->keyword() == HtmlName::kNotAKeyword &&
+         StringCaseEqual(element->name_str(), "base") &&
+         element->FindAttribute(HtmlName::kHref) != nullptr &&
+         Classify() == Verdict::kUnknown &&
+         NearestTemplateAncestor(element) == nullptr;
 }
 
 }  // namespace net_instaweb
