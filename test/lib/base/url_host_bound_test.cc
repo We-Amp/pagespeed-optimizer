@@ -281,7 +281,7 @@ TEST(UrlHostBoundTest, CorpusMatchesReference) {
 // not counted by the parser, so they are added on top of `length`.
 std::vector<std::string> Authorities(size_t length) {
   std::vector<std::string> out;
-  out.push_back(std::string(length, 'a'));
+  out.emplace_back(length, 'a');
   if (length == 0) return out;
   for (const char mark : {'@', ':', '%', '.', '\x01', ' ', '\x7f', '\xC2'}) {
     for (const size_t at : {size_t{0}, length / 2, length - 1}) {
@@ -375,15 +375,21 @@ TEST(UrlHostBoundTest, GeneratedInputsMatchReference) {
         for (const std::string& slash : slashes) {
           for (const std::string& authority : authorities) {
             for (const std::string& tail : tails) {
-              const std::string core =
-                  scheme + separator + slash + authority + tail;
+              std::string core = scheme;
+              core += separator;
+              core += slash;
+              core += authority;
+              core += tail;
               Compare(core, tally);
               // Surrounding C0 controls and spaces: a subset, to keep the
               // count reasonable.
               if (authority.size() == length && tail.size() <= 1) {
                 for (const std::string& lead : leads) {
                   for (const std::string& trail : trails) {
-                    Compare(lead + core + trail, tally);
+                    std::string wrapped = lead;
+                    wrapped += core;
+                    wrapped += trail;
+                    Compare(wrapped, tally);
                   }
                 }
               }
