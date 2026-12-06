@@ -28,6 +28,7 @@ refresh_compile_commands(
         "//lib/cache:html_cache_policy_fuzz": "",
         "//lib/css:css_minify_fuzz": "",
         "//lib/html:html_fuzz": "",
+        "//test/src/worker:url_resolution_bench": "",
     },
 )
 

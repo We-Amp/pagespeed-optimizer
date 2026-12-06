@@ -1,0 +1,130 @@
+#!/bin/bash
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2024-2026 We-Amp B.V.
+#
+# build-url-fuzz-direct.sh - direct clang++ build of the URL fuzz harness
+# (lib/base/url_util_fuzz.cc, over lib/base/url_util.cc) OUTSIDE bazel, for
+# the nightly URL fuzz lanes. Same shape as build-js-fuzz-direct.sh: bazel's
+# toolchains do not build a libFuzzer binary, so the lane compiles with
+# clang directly.
+#
+# url_util needs the ada URL library. The script takes ada's release archive
+# from the URL and sha256 that MODULE.bazel pins (parsed below, so a bump
+# there reaches this lane without an edit here), verifies it, and compiles
+# its unity source src/ada.cpp with ADA_INCLUDE_URL_PATTERN=0, as
+# third_party/ada.BUILD does.
+#
+# Outputs into the directory named by $1 (default ${RUNNER_TEMP:-/tmp}/
+# url-fuzz-bin):  replay  (deterministic main(), ASan+UBSan)
+#                 fuzzer  (-DURL_UTIL_LIBFUZZER, libFuzzer+ASan+UBSan)
+# Both modes are built on every run so neither can rot.
+#
+# Environment: CXX (default clang++-20); SANITIZERS (default
+# -fsanitize=address,undefined; set it empty for a run without them).
+
+set -euo pipefail
+
+OUT_DIR="${1:-${RUNNER_TEMP:-/tmp}/url-fuzz-bin}"
+CXX="${CXX:-clang++-20}"
+SANITIZERS="${SANITIZERS--fsanitize=address,undefined}"
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+cd "$REPO_ROOT"
+
+# --- The ada pin: the http_archive(name = "ada", ...) block of MODULE.bazel.
+ada_block="$(awk '
+  /^http_archive\(/ { block = ""; inside = 1 }
+  inside { block = block $0 "\n" }
+  inside && /^\)/ { inside = 0; if (block ~ /name = "ada",/) { printf "%s", block; exit } }
+' MODULE.bazel)"
+ada_sha="$(printf '%s' "$ada_block" | sed -n 's/.*sha256 = "\([0-9a-f]\{64\}\)".*/\1/p' | head -1)"
+ada_url="$(printf '%s' "$ada_block" | sed -n 's/.*urls = \["\([^"]*\)".*/\1/p' | head -1)"
+ada_prefix="$(printf '%s' "$ada_block" | sed -n 's/.*strip_prefix = "\([^"]*\)".*/\1/p' | head -1)"
+if [ -z "$ada_sha" ] || [ -z "$ada_url" ] || [ -z "$ada_prefix" ]; then
+  echo "ERROR: could not read the ada http_archive (url, sha256, strip_prefix) from MODULE.bazel" >&2
+  exit 1
+fi
+case "$ada_url" in
+  https://github.com/ada-url/ada/*) ;;
+  *) echo "ERROR: unexpected ada archive URL: $ada_url" >&2; exit 1 ;;
+esac
+
+WORK="${OUT_DIR}/work"
+ADA="${WORK}/ada"
+mkdir -p "$OUT_DIR" "$WORK"
+
+echo "== fetching ${ada_prefix} (${ada_url})"
+tarball="${WORK}/ada.tar.gz"
+curl -fsSL --retry 3 -o "$tarball" "$ada_url"
+if command -v sha256sum >/dev/null; then
+  echo "$ada_sha  $tarball" | sha256sum -c - >/dev/null
+else
+  [ "$(shasum -a 256 "$tarball" | awk '{print $1}')" = "$ada_sha" ]
+fi
+rm -rf "$ADA"
+mkdir -p "$ADA"
+tar xzf "$tarball" -C "$ADA" --strip-components=1
+# The patches the bazel build applies on top of the release (`patches` in the
+# same block, with patch_args = ["-p1"]), in order, so the fuzzer runs the
+# code that ships.
+applied=0
+for label in $(printf '%s' "$ada_block" | sed -n 's/.*patches = \[\(.*\)\].*/\1/p' |
+    grep -o '"//third_party:[^"]*"' | tr -d '"'); do
+  patch_file="third_party/${label#//third_party:}"
+  echo "== applying ${patch_file}"
+  patch -d "$ADA" -p1 --forward --quiet < "$patch_file"
+  applied=$((applied + 1))
+done
+# A patches attribute this loop could not read would leave the fuzzer on
+# unpatched code; stop instead.
+if printf '%s' "$ada_block" | grep -q 'patches = ' && [ "$applied" = 0 ]; then
+  echo "ERROR: the ada http_archive lists patches, but none was applied" >&2
+  exit 1
+fi
+
+# The same language level as the bazel build (.bazelrc).
+STD="-std=c++23"
+DEFINES="-DADA_INCLUDE_URL_PATTERN=0"
+INCLUDES="-I. -I${ADA}/include"
+SRCS="lib/base/url_util_fuzz.cc lib/base/url_util.cc"
+
+echo "== building ada (CXX=${CXX}, sanitizers: ${SANITIZERS:-none})"
+# ada is compiled twice: with the sanitizers for the replay binary, and with
+# coverage instrumentation as well (-fsanitize=fuzzer-no-link) for the
+# fuzzer, so the fuzzer is guided by ada's branches too.
+# shellcheck disable=SC2086
+"$CXX" $STD -O1 -g $SANITIZERS $DEFINES -I"${ADA}/include" \
+  -c "${ADA}/src/ada.cpp" -o "${WORK}/ada-replay.o"
+FUZZ_SAN="-fsanitize=fuzzer-no-link"
+[ -n "$SANITIZERS" ] && FUZZ_SAN="-fsanitize=fuzzer-no-link,address,undefined"
+# shellcheck disable=SC2086
+"$CXX" $STD -O1 -g "$FUZZ_SAN" $DEFINES -I"${ADA}/include" \
+  -c "${ADA}/src/ada.cpp" -o "${WORK}/ada-fuzz.o"
+
+echo "== building replay binary"
+# shellcheck disable=SC2086
+"$CXX" $STD -O1 -g $SANITIZERS $DEFINES $INCLUDES $SRCS \
+  "${WORK}/ada-replay.o" -o "${OUT_DIR}/replay"
+
+FUZZ_LINK="-fsanitize=fuzzer"
+[ -n "$SANITIZERS" ] && FUZZ_LINK="-fsanitize=fuzzer,address,undefined"
+echo "== building libFuzzer binary (${FUZZ_LINK})"
+# shellcheck disable=SC2086
+"$CXX" $STD -O1 -g "$FUZZ_LINK" -DURL_UTIL_LIBFUZZER $DEFINES $INCLUDES \
+  $SRCS "${WORK}/ada-fuzz.o" -o "${OUT_DIR}/fuzzer"
+
+# The fuzzer binary must be libFuzzer's: -runs=1 exits 0 and prints its
+# banner (build-js-fuzz-direct.sh explains the shadowed-main failure this
+# catches).
+echo "== main-identity smoke: fuzzer binary must be libFuzzer"
+smoke_log="${WORK}/fuzz-smoke.log"
+if ! "${OUT_DIR}/fuzzer" -runs=1 -max_len=64 >"$smoke_log" 2>&1 ||
+  ! grep -q "INFO: Running with entropic power schedule" "$smoke_log"; then
+  echo "ERROR: the fuzzer binary is not a working libFuzzer binary. Output:" >&2
+  cat "$smoke_log" >&2
+  exit 1
+fi
+
+echo "== built: ${OUT_DIR}/replay ${OUT_DIR}/fuzzer"
