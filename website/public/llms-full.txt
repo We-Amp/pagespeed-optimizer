@@ -24063,7 +24063,7 @@ mod_pagespeed release notes: the current release, the notes of every line, every
 
 Canonical URL: https://modpagespeed.com/docs/release-notes/
 
-mod_pagespeed is released as two parts: the module, which runs inside Apache or nginx and applies the classic rewriting filters in the request itself, and the optimizer worker, a separate process introduced by the 2.0 re-architecture that does the heavy optimization work off the request path. Since 2.1.0 the two are released together, and since 2.5.0 one version number covers both: the native packages, the container images and the Helm chart's application version of the current release all carry 2.11.0, and its NuGet packages follow after the server packages. This page lists the current release, the release notes of each line, and every release in one list, newest first, followed by the [security updates](https://modpagespeed.com/docs/release-notes/#security-updates) we have published and [what has changed since the last upstream release](https://modpagespeed.com/docs/release-notes/#115-history). We recommend running the latest release: it always carries the most recent performance and security work.
+mod_pagespeed is released as two parts: the module, which runs inside Apache or nginx and applies the classic rewriting filters in the request itself, and the optimizer worker, a separate process introduced by the 2.0 re-architecture that does the heavy optimization work off the request path. Since 2.1.0 the two are released together, and since 2.5.0 one version number covers both: the native packages, the container images and the Helm chart's application version of the current release all carry 2.11.0, and so do its NuGet packages. This page lists the current release, the release notes of each line, and every release in one list, newest first, followed by the [security updates](https://modpagespeed.com/docs/release-notes/#security-updates) we have published and [what has changed since the last upstream release](https://modpagespeed.com/docs/release-notes/#115-history). We recommend running the latest release: it always carries the most recent performance and security work.
 
 ## The current release
 
@@ -24072,8 +24072,8 @@ mod_pagespeed is released as two parts: the module, which runs inside Apache or 
 **mod_pagespeed 2.11.0 is a security update, released together with the optimizer
 worker and installed as a matching pair.** The packages in the signed apt and yum
 repositories, the container images and the application version of the Helm chart
-(chart 0.3.19) all carry the version 2.11.0; the NuGet package with these fixes
-follows after the server packages. It cuts the disk write load on recent Linux
+(chart 0.3.19) all carry the version 2.11.0; the NuGet packages with these fixes
+are 2.11.0 too, published on 2026-12-06. It cuts the disk write load on recent Linux
 kernels, adds an experimental HTML cache (off by default) that can answer AI agents
 from a stored page or its Markdown copy, shows delivered savings in the admin
 console, and reads more pages as browsers do. Request options from a URL, a request
@@ -24598,7 +24598,7 @@ mod_pagespeed 2.11 release notes: 2.11.0 has security fixes, much lower disk wri
 
 Canonical URL: https://modpagespeed.com/docs/release-notes-2-11/
 
-mod_pagespeed 2.11.0 is the current release: the module and the optimizer worker, released together on 2026-12-05 and installed as a matching pair. The packages in the signed apt and yum repositories, the container images and the Helm chart's application version carry the product version; the NuGet packages with these fixes follow after the server packages. The [release notes index](https://modpagespeed.com/docs/release-notes/) lists every release of every line, and [Security updates](https://modpagespeed.com/docs/release-notes/#security-updates) lists every security fix we have published with the release that carried it.
+mod_pagespeed 2.11.0 is the current release: the module and the optimizer worker, released together on 2026-12-05 and installed as a matching pair. The packages in the signed apt and yum repositories, the container images and the Helm chart's application version carry the product version; the NuGet packages with these fixes are 2.11.0 as well, published on 2026-12-06. The [release notes index](https://modpagespeed.com/docs/release-notes/) lists every release of every line, and [Security updates](https://modpagespeed.com/docs/release-notes/#security-updates) lists every security fix we have published with the release that carried it.
 
 **mod_pagespeed 2.11.0** (2026-12-05, module + optimizer worker)
 
@@ -24610,8 +24610,8 @@ mod_pagespeed 2.11.0 is the current release: the module and the optimizer worker
 for Apache, nginx and IIS, the cPanel package and `pagespeed-optimizer` are 2.11.0, and
 the module is paired with `pagespeed-optimizer` 2.11.0. The container images and the
 application version of the Helm chart (chart 0.3.19) ship with the pagespeed-optimizer
-2.11.0 release and are 2.11.0 as well. The WeAmp.PageSpeed NuGet package with these fixes
-follows after the server packages. The prebuilt nginx module archives are built for nginx 1.30.7, and their
+2.11.0 release and are 2.11.0 as well. The WeAmp.PageSpeed NuGet packages with these
+fixes are 2.11.0, published on 2026-12-06. The prebuilt nginx module archives are built for nginx 1.30.7, and their
 README now says so.
 
 ## Highlights
@@ -24660,7 +24660,7 @@ README now says so.
 - **pagespeed-optimizer: fixed an access-control issue in the nginx module.** Affected:
   2.8.0 to 2.10.0. **Update recommended.**
 - The pagespeed-optimizer fixes reach the container images with their 2.11.0 release.
-  The WeAmp.PageSpeed NuGet package with these fixes follows after the server packages.
+  The WeAmp.PageSpeed NuGet packages with these fixes are 2.11.0, published on 2026-12-06.
 
 Discovered by Anthropic's OSS Scanner, as vulnerabilities ANT-2026-0BSV75LX, ANT-2026-1XD4C6Z1, ANT-2026-2EPGM69B, ANT-2026-2I0OHOGW, ANT-2026-2PE7TWS9, ANT-2026-3QIHG437, ANT-2026-4TRX91MO, ANT-2026-72MKDU8X, ANT-2026-BDLBOTGK, ANT-2026-BQDBKGBC, ANT-2026-CMGZOLUM, ANT-2026-D3KBRI6P, ANT-2026-DDNMEDDY, ANT-2026-E7H0RROW, ANT-2026-ENSCJ6SY, ANT-2026-EVVR95IL, ANT-2026-FBIMSEPS, ANT-2026-FJU4VV9W, ANT-2026-IFBOMZNK, ANT-2026-IU1TBCM8, ANT-2026-IUQWR1FC, ANT-2026-JHWOIOWR, ANT-2026-K9LWMH2C, ANT-2026-KD2446DW, ANT-2026-LISMB5J7, ANT-2026-MTHMPWVK, ANT-2026-O92QBKJP, ANT-2026-OGSG48WY, ANT-2026-OJ9CMNVH, ANT-2026-RR42K3M2, ANT-2026-TU4SHQ74, ANT-2026-U6QDC7K7, ANT-2026-VO9984CK, ANT-2026-VZV1HJ12, ANT-2026-W711QMY5, ANT-2026-W7M7VA8A, ANT-2026-YNB53YIM, and ANT-2026-ZQHDCVCU. We thank the scanner team for the reports. The scanner also reported ANT-2026-3Z0ZEM0D, which this release fixes as a bug.
 

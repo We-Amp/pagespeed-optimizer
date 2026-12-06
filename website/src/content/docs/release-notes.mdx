@@ -3,12 +3,12 @@ title: 'Release notes'
 description: 'mod_pagespeed release notes: the current release, the notes of every line, every release in one list, security updates and what changed since upstream.'
 order: 70
 group: 'Reference'
-lastUpdated: 2026-12-05
+lastUpdated: 2026-12-06
 ---
 
 import VersionMap from '../../components/release/VersionMap.astro';
 
-mod_pagespeed is released as two parts: the module, which runs inside Apache or nginx and applies the classic rewriting filters in the request itself, and the optimizer worker, a separate process introduced by the 2.0 re-architecture that does the heavy optimization work off the request path. Since 2.1.0 the two are released together, and since 2.5.0 one version number covers both: the native packages, the container images and the Helm chart's application version of the current release all carry 2.11.0, and its NuGet packages follow after the server packages. This page lists the current release, the release notes of each line, and every release in one list, newest first, followed by the [security updates](#security-updates) we have published and [what has changed since the last upstream release](#115-history). We recommend running the latest release: it always carries the most recent performance and security work.
+mod_pagespeed is released as two parts: the module, which runs inside Apache or nginx and applies the classic rewriting filters in the request itself, and the optimizer worker, a separate process introduced by the 2.0 re-architecture that does the heavy optimization work off the request path. Since 2.1.0 the two are released together, and since 2.5.0 one version number covers both: the native packages, the container images and the Helm chart's application version of the current release all carry 2.11.0, and so do its NuGet packages. This page lists the current release, the release notes of each line, and every release in one list, newest first, followed by the [security updates](#security-updates) we have published and [what has changed since the last upstream release](#115-history). We recommend running the latest release: it always carries the most recent performance and security work.
 
 <span id="whats-in-modpagespeed-20" class="rn-alias" aria-hidden="true"></span>
 <span id="optimization-pipeline" class="rn-alias" aria-hidden="true"></span>
@@ -27,8 +27,8 @@ mod_pagespeed is released as two parts: the module, which runs inside Apache or 
 **mod_pagespeed 2.11.0 is a security update, released together with the optimizer
 worker and installed as a matching pair.** The packages in the signed apt and yum
 repositories, the container images and the application version of the Helm chart
-(chart 0.3.19) all carry the version 2.11.0; the NuGet package with these fixes
-follows after the server packages. It cuts the disk write load on recent Linux
+(chart 0.3.19) all carry the version 2.11.0; the NuGet packages with these fixes
+are 2.11.0 too, published on 2026-12-06. It cuts the disk write load on recent Linux
 kernels, adds an experimental HTML cache (off by default) that can answer AI agents
 from a stored page or its Markdown copy, shows delivered savings in the admin
 console, and reads more pages as browsers do. Request options from a URL, a request
