@@ -566,7 +566,13 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     page_url_ = std::string(url);
     page_scheme_ = std::string(scheme);
     page_host_ = std::string(host);
-    page_resolver_ = UrlResolver(BaseOrRoot(url), scheme);
+    const std::string_view base = BaseOrRoot(url);
+    page_resolver_ = UrlResolver(base, scheme);
+    // A reference without a scheme or authority of its own resolves on the
+    // base's host: under an absolute base that is the page's origin, under a
+    // path base no origin (FetchOrigin), but a protocol-relative base names
+    // a host the page origin need not be.
+    hostless_on_page_ = !base.starts_with("//");
     base_cache_.reset();
   }
 
@@ -1076,7 +1082,13 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
         // bit.  For a mixed-mode origin (fetched both no-cors and CORS),
         // warming one of its pools still beats the old always-crossorigin
         // behavior, and one entry per origin keeps the 4-entry budget simple.
-        std::string origin = FetchOrigin(page_resolver_, src_url);
+        // A reference without a scheme or authority of its own on a page
+        // whose base is not protocol-relative: its origin is the page's, or
+        // none, and is not hinted either way, so it is not resolved.
+        std::string origin =
+            hostless_on_page_ && UrlReferenceNamesNoHost(src_url)
+                ? std::string()
+                : FetchOrigin(page_resolver_, src_url);
         if (!origin.empty() && origin != page_origin_ &&
             seen_origins_.find(origin) == seen_origins_.end()) {
           seen_origins_.insert(origin);
@@ -1990,6 +2002,9 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
   std::string page_host_;
   // The page URL, parsed once (preconnect origins).
   UrlResolver page_resolver_;
+  // Whether a reference without a scheme or authority resolves to the page
+  // origin or none under page_resolver_ (set_page_url).
+  bool hostless_on_page_ = true;
   // BaseOf's result, and whether the scan had adopted a <base href> then.
   mutable std::optional<DocumentBase> base_cache_;
   mutable bool base_cache_has_href_ = false;
