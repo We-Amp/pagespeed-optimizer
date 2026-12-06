@@ -20,15 +20,11 @@ For reference: in RFC 9111 terms, `no-store` (Section 5.2.2.5) means a cache "MU
 
 The plugin is pure PHP, and it does not cache anything itself. It is a control plane: it sets cache headers on responses and calls a purge API when content changes. The caching happens server-side. Full-page HTML caching needs mod_pagespeed with the optimizer worker (the `pagespeed-nginx` image as a reverse proxy in front of WordPress): the optimizer worker caches full HTML pages and serves them in front of PHP. The native module (the nginx and Apache packages, IIS, and the 1.15 line) optimizes pages but does not cache them, so the plugin's headers need a front cache there.
 
-:::next-release{after="2.10.0"}
 The native Apache and nginx modules also have an HTML cache, available and opt-in: `DaemonHtmlCache serve-cached-html` turns it on, and it is off by default. It needs `AgentOptimize on`, the optimizer worker set up as for the Markdown copies, and an optimizer library that publishes C API 1.15 or later; with an older library the server only reports and serves nothing from it. On nginx it also needs nginx 1.13.10 or later. WordPress pretty permalinks, which the `.htaccess` `RewriteRule` on Apache or `try_files $uri $uri/ /index.php?$args;` on nginx sends to `index.php`, are stored and served under the visitor's URL, with one internal redirect only. The cache serves only pages the origin marks cacheable, only while they are fresh, and by default only to known AI agents and AI crawlers: ordinary visitors and search engines get nothing from it unless you set `DaemonHtmlCacheServeScope all`. By default it stores and answers anonymous requests only. A request with credentials, or with a cookie outside the built-in list of analytics cookies, goes to PHP, and that includes a logged-in WordPress user, because WordPress's session cookies are never ignored. A page that repeats a cookie's value is never stored. The plugin's headers are what make a page storable there too. For WordPress page caching for every visitor, the optimizer worker setup above remains the recommended path.
-:::
 
 That split is deliberate. LiteSpeed Cache uses a similar model on its own server: the WordPress plugin is a bridge, and the server does the actual storage. LiteSpeed Cache is a strong plugin, and the two differ in the layer underneath. LiteSpeed Cache drives LiteSpeed Web Server, while WeAmp Cache Control drives mod_pagespeed's optimizer worker, which stores the pages. With the native Apache, nginx and IIS modules, its headers tell a front cache what it may store, and that cache needs its own purge.
 
-:::next-release{after="2.10.0"}
 On Apache and nginx, the module's own HTML cache, available and opt-in with `DaemonHtmlCache serve-cached-html`, also reads the plugin's headers and is cleared by its purge calls. It needs `AgentOptimize on`, the optimizer worker set up as for the Markdown copies, an optimizer library that publishes C API 1.15 or later, and on nginx, nginx 1.13.10 or later. By default it serves only known AI agents and AI crawlers and only anonymous requests, so for every visitor the optimizer worker remains the recommended page cache.
-:::
 
 It is also a different layer from the PHP-resident caches like W3 Total Cache and [WP Rocket](/alternatives/wp-rocket/). Those generate cached HTML inside PHP and serve it back through PHP (or via a generated nginx/Apache rule set). They work, and on shared hosting where you cannot install a server module, they are often the only option. WeAmp Cache Control assumes you control your server stack, because mod_pagespeed has to be installed there. That assumption narrows the audience to VPS and dedicated operators, and it is the cost of putting the cache in the server instead of in PHP.
 
@@ -46,9 +42,7 @@ WooCommerce gets explicit handling because WooCommerce's own headers are not eno
 
 There is one server-side prerequisite the plugin cannot do from PHP, and the documentation is blunt about it. mod_pagespeed's cache key is scheme plus hostname plus URL, with no cookie variation. Without an nginx-level bypass, a cached anonymous response can still be served to a logged-in user inside the TTL window, because the cache does not know the cookie changed. So the operator adds a `map` block keyed on `$http_cookie` and wires `proxy_no_cache` / `proxy_cache_bypass` on the module's location. The setup wizard hands you the exact snippet and verifies it is active. This is real activation friction: five to seven steps versus two for a pure-PHP cache. The plugin does not pretend otherwise.
 
-:::next-release{after="2.10.0"}
 On the optimizer worker, mod_pagespeed handles the cookie side itself: a page request that carries a session cookie, or a cookie header that does not parse, is never served a stored page, and the page fetched for it is never stored. Analytics cookies such as `_ga` do not count as a session, so those visitors still get the cached anonymous page.
-:::
 
 ## Purging the header: invalidating the cache
 
@@ -58,9 +52,7 @@ Against the optimizer worker the call is a `POST` to the worker's `<admin-base>/
 
 The 1.15 line needs a clear caveat. **mod_pagespeed 1.15 does not cache HTML pages.** It is an in-process streaming rewriter; its cache holds optimized images, CSS, and JavaScript, not full pages. Worse, with the default `ModifyCachingHeaders on`, 1.15 will overwrite the plugin's `Cache-Control: public` on rewritten HTML with `max-age=0, no-cache`. So on 1.15 the plugin is a purge-only control plane: its purge calls evict optimized sub-resources, not pages. If you want full-page caching on 1.15, you put an external cache in front (nginx `proxy_cache`, Varnish, or a CDN) and set `ModifyCachingHeaders off` so the plugin's headers reach that front cache. That is documented as an advanced recipe, not a default claim. The current native module packages do not cache HTML either, so the same front-cache recipe applies to them. With the optimizer worker's reverse proxy (the `pagespeed-nginx` image), the worker caches full HTML pages itself, so no front cache is required.
 
-:::next-release{after="2.10.0"}
 The current native Apache and nginx modules can also store HTML pages themselves, with `DaemonHtmlCache serve-cached-html`. That needs `AgentOptimize on`, the optimizer worker set up as for the Markdown copies, an optimizer library that publishes C API 1.15 or later, and on nginx, nginx 1.13.10 or later. The cache is opt-in and anonymous-only by default, and its default scope covers known AI agents and AI crawlers, not ordinary visitors or search engines. A URL purge removes a stored page, so the plugin's purge calls drop those pages too. To cache pages for every visitor, use the optimizer worker or a front cache.
-:::
 
 The plugin auto-detects which one of the two is running and adjusts. The same setup wizard and purge contract cover both, which is the point of putting the control plane in WordPress and the cache in the server.
 

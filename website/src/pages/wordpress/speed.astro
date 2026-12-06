@@ -5,7 +5,6 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import { FILTERS } from '../../data/filters';
 import { LICENSE_CLAUSE } from '../../data/product-facts.mjs';
-import NextRelease from '../../components/release/NextRelease.astro';
 
 // /wordpress/speed/ — hub guide for speeding up a slow or inconsistent
 // WordPress site. Scoped honestly: HTML page caching comes from the
@@ -315,17 +314,15 @@ const pre = 'mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-
           that cache.
         </li>
       </ul>
-      <NextRelease after="2.10.0">
-        <p>
-          The nginx and Apache packages also have an HTML cache, available and opt-in with{' '}
-          <code class={code}>DaemonHtmlCache serve-cached-html</code>. It needs{' '}
-          <code class={code}>AgentOptimize on</code>, the optimizer worker set up as for the
-          Markdown copies, an optimizer library that publishes C API 1.15 or later, and on nginx,
-          nginx 1.13.10 or later. By default it serves stored pages only to known AI agents and AI
-          crawlers, and only for anonymous requests: a logged-in WordPress user always reaches PHP.
-          For page caching for every visitor, the worker proxy above remains the recommended setup.
-        </p>
-      </NextRelease>
+      <p>
+        The nginx and Apache packages also have an HTML cache, available and opt-in with{' '}
+        <code class={code}>DaemonHtmlCache serve-cached-html</code>. It needs{' '}
+        <code class={code}>AgentOptimize on</code>, the optimizer worker set up as for the Markdown
+        copies, an optimizer library that publishes C API 1.15 or later, and on nginx, nginx 1.13.10
+        or later. By default it serves stored pages only to known AI agents and AI crawlers, and
+        only for anonymous requests: a logged-in WordPress user always reaches PHP. For page caching
+        for every visitor, the worker proxy above remains the recommended setup.
+      </p>
     </section>
 
     <hr class="rule-ticked my-14" />
@@ -437,18 +434,16 @@ const pre = 'mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-
             </a>{' '}
             post explains why the cache belongs on the server and not in PHP.
           </p>
-          <NextRelease after="2.10.0">
-            <p>
-              The native nginx and Apache modules also have an HTML cache, available and opt-in with{' '}
-              <code class={code}>DaemonHtmlCache serve-cached-html</code>. It needs{' '}
-              <code class={code}>AgentOptimize on</code>, the optimizer worker set up as for the
-              Markdown copies, an optimizer library that publishes C API 1.15 or later, and on
-              nginx, nginx 1.13.10 or later. WordPress pretty permalinks are stored and served under
-              the visitor&rsquo;s URL. By default it answers only known AI agents and AI crawlers,
-              and only anonymous requests, so logged-in users always reach PHP. For every other
-              visitor, use the worker proxy or a front cache.
-            </p>
-          </NextRelease>
+          <p>
+            The native nginx and Apache modules also have an HTML cache, available and opt-in with{' '}
+            <code class={code}>DaemonHtmlCache serve-cached-html</code>. It needs{' '}
+            <code class={code}>AgentOptimize on</code>, the optimizer worker set up as for the
+            Markdown copies, an optimizer library that publishes C API 1.15 or later, and on nginx,
+            nginx 1.13.10 or later. WordPress pretty permalinks are stored and served under the
+            visitor&rsquo;s URL. By default it answers only known AI agents and AI crawlers, and
+            only anonymous requests, so logged-in users always reach PHP. For every other visitor,
+            use the worker proxy or a front cache.
+          </p>
         </li>
         <li>
           <h3 class="font-semibold">
@@ -469,13 +464,10 @@ const pre = 'mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-
             </a>
             . With the native module and a front cache, purge that cache separately.
           </p>
-          <NextRelease after="2.10.0">
-            <p>
-              With the native nginx or Apache module&rsquo;s opt-in HTML cache on, the same purge
-              calls also remove the pages that cache stored. A front cache still needs its own
-              purge.
-            </p>
-          </NextRelease>
+          <p>
+            With the native nginx or Apache module&rsquo;s opt-in HTML cache on, the same purge
+            calls also remove the pages that cache stored. A front cache still needs its own purge.
+          </p>
         </li>
         <li>
           <h3 class="font-semibold">
@@ -786,16 +778,14 @@ const pre = 'mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-
           </tbody>
         </table>
       </div>
-      <NextRelease after="2.10.0">
-        <p>
-          Full-page cache and purge with the native module: the nginx and Apache modules have an
-          HTML cache, available and opt-in with{' '}
-          <code class={code}>DaemonHtmlCache serve-cached-html</code> (optimizer C API 1.15 or
-          later, nginx 1.13.10 or later). By default it serves only known AI agents and AI crawlers,
-          and only anonymous requests, and the plugin&rsquo;s purge calls remove the pages it
-          stored. For every visitor, the worker proxy remains the recommended page cache.
-        </p>
-      </NextRelease>
+      <p>
+        Full-page cache and purge with the native module: the nginx and Apache modules have an HTML
+        cache, available and opt-in with <code class={code}>DaemonHtmlCache serve-cached-html</code>{' '}
+        (optimizer C API 1.15 or later, nginx 1.13.10 or later). By default it serves only known AI
+        agents and AI crawlers, and only anonymous requests, and the plugin&rsquo;s purge calls
+        remove the pages it stored. For every visitor, the worker proxy remains the recommended page
+        cache.
+      </p>
     </section>
 
     <hr class="rule-ticked my-14" />
@@ -824,14 +814,12 @@ const pre = 'mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-
           publish. The nginx and Apache packages optimize pages but don&rsquo;t cache them.
           mod_pagespeed is {LICENSE_CLAUSE}.
         </p>
-        <NextRelease after="2.10.0">
-          <p>
-            The nginx and Apache packages also have an HTML cache, available and opt-in, with
-            optimizer C API 1.15 or later and on nginx, nginx 1.13.10 or later. By default it serves
-            only known AI agents and AI crawlers and only anonymous requests. For every visitor, the
-            Docker image with the plugin remains the recommended page cache.
-          </p>
-        </NextRelease>
+        <p>
+          The nginx and Apache packages also have an HTML cache, available and opt-in, with
+          optimizer C API 1.15 or later and on nginx, nginx 1.13.10 or later. By default it serves
+          only known AI agents and AI crawlers and only anonymous requests. For every visitor, the
+          Docker image with the plugin remains the recommended page cache.
+        </p>
         <div class="mt-6 flex flex-wrap gap-3">
           <a href="/analyze/" class="btn-primary" data-umami-event="cta_wp_speed_analyze">
             Analyze a page

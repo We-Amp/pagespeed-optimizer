@@ -10,12 +10,12 @@ import ReleaseNotesDeepLink from '../../components/ReleaseNotesDeepLink.astro';
 
 <ReleaseNotesDeepLink />
 
-mod_pagespeed 2.10.0 is the current release: the module and the optimizer worker, released together on 2026-11-23 and installed as a matching pair. The packages in the signed apt and yum repositories, the container images, the NuGet packages (including the ASP.NET Core sidecar packages) and the Helm chart's application version all carry the product version. The [release notes index](/docs/release-notes/) lists every release of every line, and [Security updates](/docs/release-notes/#security-updates) lists every security fix we have published with the release that carried it.
+mod_pagespeed 2.10 was released as 2.10.0 on 2026-11-23: the module and the optimizer worker, released together and installed as a matching pair. The packages in the signed apt and yum repositories, the container images, the NuGet packages (including the ASP.NET Core sidecar packages) and the Helm chart's application version all carry the product version. The [release notes index](/docs/release-notes/) lists every release of every line, and [Security updates](/docs/release-notes/#security-updates) lists every security fix we have published with the release that carried it.
 
-<span id="v2-10-0" class="rn-alias" aria-hidden="true"></span>
-<div class="rn-entry rn-entry-current">
+## Releases
 
-<p class="rn-summary-line"><span class="rn-ver">mod_pagespeed 2.10.0</span> <span class="rn-date">2026-11-23</span> <span class="rn-badge rn-badge-pair">module + optimizer worker</span></p>
+<details id="v2-10-0" class="rn-entry">
+<summary><span class="rn-ver">2.10.0</span> <span class="rn-date">2026-11-23</span> <span class="rn-badge rn-badge-pair">module + optimizer worker</span> <span class="rn-lede">Security update, released together with the optimizer worker: four security fixes in the module and the optimizer worker, <code>pagespeed lint</code> checks an Apache configuration without starting Apache, the Markdown copy for AI agents follows the <code>Accept</code> header's q-values, and assets are inlined, combined or sized only when your server marks them as shareable.</span></summary>
 
 **Release date:** 2026-11-23
 
@@ -135,4 +135,4 @@ as well.
 - The image filters page describes the module's `PngLossyFallbackMaxSizePercent`
   option.
 
-</div>
+</details>

@@ -1246,6 +1246,14 @@ const DENYLIST: DenyRule[] = [
       ].join('|'),
       'i',
     ),
+    // The 2.11.0 release note is quoted verbatim from the module's own release
+    // notes, which list the platforms a configuration change applies to across
+    // a line break (so an exact-line exemption cannot hold it). It is a record
+    // of that release, not a deployment target the site offers. The generated
+    // full agent file embeds that page verbatim; its sources are scanned here.
+    exemptFile: (rel) =>
+      rel === 'src/content/docs/release-notes-2-11.mdx' || rel === 'public/llms-full.txt',
+    exemptFileExpectation: ['public/llms-full.txt', 'src/content/docs/release-notes-2-11.mdx'],
     bad: 'The native module is available as an HTTP filter for Envoy.',
     good: 'The module runs in-process in Apache, nginx and IIS.',
     variantsBad: [
@@ -1387,6 +1395,7 @@ const DENYLIST: DenyRule[] = [
       'src/content/docs/release-notes-2-0.mdx',
       'src/content/docs/release-notes-2-1.mdx',
       'src/content/docs/release-notes-2-10.mdx',
+      'src/content/docs/release-notes-2-11.mdx',
       'src/content/docs/release-notes-2-2.mdx',
       'src/content/docs/release-notes-2-3.mdx',
       'src/content/docs/release-notes-2-4.mdx',

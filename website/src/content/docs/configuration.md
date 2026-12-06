@@ -480,9 +480,9 @@ values corrected when upgrading.
 
 <!-- generated:begin module-directives -->
 
-Generated from the mod_pagespeed source at tag [`v2.10.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.10.0): 339 directives.
+Generated from the mod_pagespeed source at tag [`v2.11.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.11.0): 345 directives.
 
-Areas: [Enabling and filter selection](#area-enabling-and-filter-selection) (13) · [Request handling and policy](#area-request-handling-and-policy) (33) · [In-place resource optimization](#area-in-place-resource-optimization) (15) · [Domains and URLs](#area-domains-and-urls) (24) · [Optimizer worker](#area-optimizer-worker) (7) · [Rule packs](#area-rule-packs) (4) · [Bot authentication and licensing](#area-bot-authentication-and-licensing) (19) · [Statistics, console and logging](#area-statistics-console-and-logging) (33) · [Images](#area-images) (46) · [CSS](#area-css) (10) · [JavaScript](#area-javascript) (9) · [Caching](#area-caching) (49) · [Fetching and origins](#area-fetching-and-origins) (19) · [HTML rewriting and page hints](#area-html-rewriting-and-page-hints) (11) · [Threads and limits](#area-threads-and-limits) (4) · [Experiments and analytics](#area-experiments-and-analytics) (6) · [Other](#area-other) (2) · [Deprecated and ignored](#area-deprecated-and-ignored) (35).
+Areas: [Enabling and filter selection](#area-enabling-and-filter-selection) (13) · [Request handling and policy](#area-request-handling-and-policy) (34) · [In-place resource optimization](#area-in-place-resource-optimization) (15) · [Domains and URLs](#area-domains-and-urls) (24) · [Optimizer worker](#area-optimizer-worker) (12) · [Rule packs](#area-rule-packs) (4) · [Bot authentication and licensing](#area-bot-authentication-and-licensing) (19) · [Statistics, console and logging](#area-statistics-console-and-logging) (33) · [Images](#area-images) (46) · [CSS](#area-css) (10) · [JavaScript](#area-javascript) (9) · [Caching](#area-caching) (49) · [Fetching and origins](#area-fetching-and-origins) (19) · [HTML rewriting and page hints](#area-html-rewriting-and-page-hints) (11) · [Threads and limits](#area-threads-and-limits) (4) · [Experiments and analytics](#area-experiments-and-analytics) (6) · [Other](#area-other) (2) · [Deprecated and ignored](#area-deprecated-and-ignored) (35).
 
 ### Enabling and filter selection {#area-enabling-and-filter-selection}
 
@@ -618,7 +618,7 @@ Allow optimization of uncacheable resources in the in-place rewriting mode.
 
 ### Request handling and policy {#area-request-handling-and-policy}
 
-[`AcceptInvalidSignatures`](#acceptinvalidsignatures), [`AccessControlAllowOrigins`](#accesscontrolalloworigins), [`AddOptionsToUrls`](#addoptionstourls), [`AddResourceHeader`](#addresourceheader), [`AgentOptimize`](#agentoptimize), [`AllowLoggingUrlsInLogRecord`](#allowloggingurlsinlogrecord), [`AllowOptionsToBeSetByCookies`](#allowoptionstobesetbycookies), [`CombineAcrossPaths`](#combineacrosspaths), [`DisableBackgroundFetchesForBots`](#disablebackgroundfetchesforbots), [`DisableRewriteOnNoTransform`](#disablerewriteonnotransform), [`ExperimentalProxyAllRequests`](#experimentalproxyallrequests), [`ForceBuffering`](#forcebuffering), [`HideRefererUsingMeta`](#hiderefererusingmeta), [`HonorCsp`](#honorcsp), [`InlineResourcesWithoutExplicitAuthorization`](#inlineresourceswithoutexplicitauthorization), [`ModifyCachingHeaders`](#modifycachingheaders), [`ObliviousPagespeedUrls`](#obliviouspagespeedurls), [`OptionCookiesDurationMs`](#optioncookiesdurationms), [`PreserveSubresourceHints`](#preservesubresourcehints), [`ProxyAuth`](#proxyauth), [`RejectBlacklisted`](#rejectblacklisted), [`RejectBlacklistedStatusCode`](#rejectblacklistedstatuscode), [`RequestOptionOverride`](#requestoptionoverride), [`RespectVary`](#respectvary), [`RespectXForwardedProto`](#respectxforwardedproto), [`ServeStaleIfFetchError`](#servestaleiffetcherror), [`ServeStaleWhileRevalidateThresholdSec`](#servestalewhilerevalidatethresholdsec), [`ServeXhrAccessControlHeaders`](#servexhraccesscontrolheaders), [`StickyQueryParameters`](#stickyqueryparameters), [`SupportNoScriptEnabled`](#supportnoscriptenabled), [`TrackOriginalContentLength`](#trackoriginalcontentlength), [`UrlSigningKey`](#urlsigningkey), [`XHeaderValue`](#xheadervalue)
+[`AcceptInvalidSignatures`](#acceptinvalidsignatures), [`AccessControlAllowOrigins`](#accesscontrolalloworigins), [`AddOptionsToUrls`](#addoptionstourls), [`AddResourceHeader`](#addresourceheader), [`AgentOptimize`](#agentoptimize), [`AllowAllRequestOptions`](#allowallrequestoptions), [`AllowLoggingUrlsInLogRecord`](#allowloggingurlsinlogrecord), [`AllowOptionsToBeSetByCookies`](#allowoptionstobesetbycookies), [`CombineAcrossPaths`](#combineacrosspaths), [`DisableBackgroundFetchesForBots`](#disablebackgroundfetchesforbots), [`DisableRewriteOnNoTransform`](#disablerewriteonnotransform), [`ExperimentalProxyAllRequests`](#experimentalproxyallrequests), [`ForceBuffering`](#forcebuffering), [`HideRefererUsingMeta`](#hiderefererusingmeta), [`HonorCsp`](#honorcsp), [`InlineResourcesWithoutExplicitAuthorization`](#inlineresourceswithoutexplicitauthorization), [`ModifyCachingHeaders`](#modifycachingheaders), [`ObliviousPagespeedUrls`](#obliviouspagespeedurls), [`OptionCookiesDurationMs`](#optioncookiesdurationms), [`PreserveSubresourceHints`](#preservesubresourcehints), [`ProxyAuth`](#proxyauth), [`RejectBlacklisted`](#rejectblacklisted), [`RejectBlacklistedStatusCode`](#rejectblacklistedstatuscode), [`RequestOptionOverride`](#requestoptionoverride), [`RespectVary`](#respectvary), [`RespectXForwardedProto`](#respectxforwardedproto), [`ServeStaleIfFetchError`](#servestaleiffetcherror), [`ServeStaleWhileRevalidateThresholdSec`](#servestalewhilerevalidatethresholdsec), [`ServeXhrAccessControlHeaders`](#servexhraccesscontrolheaders), [`StickyQueryParameters`](#stickyqueryparameters), [`SupportNoScriptEnabled`](#supportnoscriptenabled), [`TrackOriginalContentLength`](#trackoriginalcontentlength), [`UrlSigningKey`](#urlsigningkey), [`XHeaderValue`](#xheadervalue)
 
 #### AcceptInvalidSignatures {#acceptinvalidsignatures}
 
@@ -676,6 +676,14 @@ pagespeed AddResourceHeader "X-Custom" "value";
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 Recognize Accept: text/markdown agent requests and add Vary: Accept on HTML. This flag is the only gate: no license or entitlement check sits behind it. 1.1 always serves optimized HTML (no markdown render).
+
+#### AllowAllRequestOptions {#allowallrequestoptions}
+
+- **Syntax:** `ModPagespeedAllowAllRequestOptions on|off` (Apache) · `pagespeed AllowAllRequestOptions on|off;` (nginx) · `pagespeed AllowAllRequestOptions on|off` (IIS)
+- **Default:** `off`
+- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+
+Allow query parameters, request headers and cookies to enable filters outside the core set and to set other options.
 
 #### AllowLoggingUrlsInLogRecord {#allowloggingurlsinlogrecord}
 
@@ -1258,7 +1266,7 @@ Declares an extra element attribute that holds a URL, with the resource category
 
 ### Optimizer worker {#area-optimizer-worker}
 
-[`DaemonApiSocketPath`](#daemonapisocketpath), [`DaemonHtmlCache`](#daemonhtmlcache), [`DaemonHtmlMaxBytes`](#daemonhtmlmaxbytes), [`DaemonServeHonorRequestFreshness`](#daemonservehonorrequestfreshness), [`DaemonServeStoredEncodings`](#daemonservestoredencodings), [`DaemonSocketPath`](#daemonsocketpath), [`DaemonVolumePath`](#daemonvolumepath)
+[`DaemonApiSocketPath`](#daemonapisocketpath), [`DaemonHtmlCache`](#daemonhtmlcache), [`DaemonHtmlCacheCredentialed`](#daemonhtmlcachecredentialed), [`DaemonHtmlCacheIgnoreCookie`](#daemonhtmlcacheignorecookie), [`DaemonHtmlCacheIgnoreCookies`](#daemonhtmlcacheignorecookies), [`DaemonHtmlCacheMaxAge`](#daemonhtmlcachemaxage), [`DaemonHtmlCacheServeScope`](#daemonhtmlcacheservescope), [`DaemonHtmlMaxBytes`](#daemonhtmlmaxbytes), [`DaemonServeHonorRequestFreshness`](#daemonservehonorrequestfreshness), [`DaemonServeStoredEncodings`](#daemonservestoredencodings), [`DaemonSocketPath`](#daemonsocketpath), [`DaemonVolumePath`](#daemonvolumepath)
 
 #### DaemonApiSocketPath {#daemonapisocketpath}
 
@@ -1272,11 +1280,51 @@ On nginx: Set the unix socket path of the optimizer worker's management API, bac
 
 #### DaemonHtmlCache {#daemonhtmlcache}
 
-- **Syntax:** `ModPagespeedDaemonHtmlCache off|report-only` (Apache) · `pagespeed DaemonHtmlCache off|report-only;` (nginx) · `pagespeed DaemonHtmlCache off|report-only` (IIS)
+- **Syntax:** `ModPagespeedDaemonHtmlCache off|report-only|serve-variants|serve-cached-html` (Apache) · `pagespeed DaemonHtmlCache off|report-only|serve-variants|serve-cached-html;` (nginx) · `pagespeed DaemonHtmlCache off|report-only|serve-variants|serve-cached-html` (IIS)
 - **Default:** `off`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
-HTML on the optimizer worker path: off (default), or report-only, which reports whether each HTML response could be stored and changes nothing else.
+The HTML cache (experimental): off (default); report-only, the safe first step, which counts and logs whether each HTML response could be stored and changes nothing else, and does nothing at all unless the optimizer library publishes the HTML store policy (C API 1.12); serve-variants, which stores HTML pages to serve their Markdown copies; or serve-cached-html, which also answers HTML requests from the stored page on Apache and nginx (on IIS it serves the Markdown copies as serve-variants does). Both serving modes need an optimizer library with C API 1.15 and run as report-only with an older one. Envoy has no HTML cache: no mode stores, serves or changes a response there; the serving modes only count daemon_html_unavailable.
+
+#### DaemonHtmlCacheCredentialed {#daemonhtmlcachecredentialed}
+
+- **Syntax:** `ModPagespeedDaemonHtmlCacheCredentialed value` (Apache) · `pagespeed DaemonHtmlCacheCredentialed value;` (nginx) · `pagespeed DaemonHtmlCacheCredentialed value` (IIS)
+- **Default:** —
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
+
+Whether DaemonHtmlCache (experimental) stores and serves a page for a request with a cookie: anonymous-only (default) or explicit-public. Needs optimizer C API 1.15.
+
+#### DaemonHtmlCacheIgnoreCookie {#daemonhtmlcacheignorecookie}
+
+- **Syntax:** `ModPagespeedDaemonHtmlCacheIgnoreCookie value` (Apache) · `pagespeed DaemonHtmlCacheIgnoreCookie value;` (nginx) · `pagespeed DaemonHtmlCacheIgnoreCookie value` (IIS)
+- **Default:** `(empty)`
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
+
+A cookie name, or a prefix ending in \*, that DaemonHtmlCache (experimental) also ignores; one per line, repeatable. An addition that is \* alone, too short a prefix, or a session cookie name is refused when the configuration is read (on IIS: logged as an error, and the site's HTML cache runs report-only). Needs optimizer C API 1.15; with an older library every cookie counts as a cookie.
+
+#### DaemonHtmlCacheIgnoreCookies {#daemonhtmlcacheignorecookies}
+
+- **Syntax:** `ModPagespeedDaemonHtmlCacheIgnoreCookies on|off` (Apache) · `pagespeed DaemonHtmlCacheIgnoreCookies on|off;` (nginx) · `pagespeed DaemonHtmlCacheIgnoreCookies on|off` (IIS)
+- **Default:** `on`
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
+
+Whether DaemonHtmlCache (experimental) ignores the built-in list of analytics cookies (default on): a request whose every cookie is on the list in force is stored and served as anonymous. Needs optimizer C API 1.15; with an older library every cookie counts as a cookie.
+
+#### DaemonHtmlCacheMaxAge {#daemonhtmlcachemaxage}
+
+- **Syntax:** `ModPagespeedDaemonHtmlCacheMaxAge number` (Apache) · `pagespeed DaemonHtmlCacheMaxAge number;` (nginx) · `pagespeed DaemonHtmlCacheMaxAge number` (IIS)
+- **Default:** `3600`
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
+
+The longest a page stored by DaemonHtmlCache serve-cached-html (experimental) is served, in seconds, 0 to 86400 (default 3600; 0 means no cap). It only shortens the lifetime the origin gives a page, never extends it. Applies to the stored-page answer, which Apache and nginx give.
+
+#### DaemonHtmlCacheServeScope {#daemonhtmlcacheservescope}
+
+- **Syntax:** `ModPagespeedDaemonHtmlCacheServeScope value` (Apache) · `pagespeed DaemonHtmlCacheServeScope value;` (nginx) · `pagespeed DaemonHtmlCacheServeScope value` (IIS)
+- **Default:** —
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
+
+Which requests DaemonHtmlCache serve-cached-html (experimental) serves a stored page to: agents (default) or all. Applies to the stored-page answer, which Apache and nginx give.
 
 #### DaemonHtmlMaxBytes {#daemonhtmlmaxbytes}
 
@@ -1284,7 +1332,7 @@ HTML on the optimizer worker path: off (default), or report-only, which reports 
 - **Default:** `5242880`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
-Largest HTML body DaemonHtmlCache considers storable, in bytes. Values above 16 MiB count as 16 MiB.
+Largest HTML body DaemonHtmlCache (experimental) considers storable, in bytes. Values above 16 MiB count as 16 MiB.
 
 #### DaemonServeHonorRequestFreshness {#daemonservehonorrequestfreshness}
 
@@ -2201,7 +2249,7 @@ Quality for rewritten webp images for small screens. [-1,100], 100 refers to bes
 #### WebpTimeoutMs {#webptimeoutms}
 
 - **Syntax:** `pagespeed WebpTimeoutMs number;` (nginx) · `pagespeed WebpTimeoutMs number` (IIS)
-- **Default:** `-1`
+- **Default:** `5000`
 - **Context:** nginx: http · IIS: pagespeed.config, outside match rules
 
 _The module source carries no help text for this option._
