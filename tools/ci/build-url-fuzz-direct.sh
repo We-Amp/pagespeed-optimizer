@@ -66,6 +66,23 @@ fi
 rm -rf "$ADA"
 mkdir -p "$ADA"
 tar xzf "$tarball" -C "$ADA" --strip-components=1
+# The patches the bazel build applies on top of the release (`patches` in the
+# same block, with patch_args = ["-p1"]), in order, so the fuzzer runs the
+# code that ships.
+applied=0
+for label in $(printf '%s' "$ada_block" | sed -n 's/.*patches = \[\(.*\)\].*/\1/p' |
+    grep -o '"//third_party:[^"]*"' | tr -d '"'); do
+  patch_file="third_party/${label#//third_party:}"
+  echo "== applying ${patch_file}"
+  patch -d "$ADA" -p1 --forward --quiet < "$patch_file"
+  applied=$((applied + 1))
+done
+# A patches attribute this loop could not read would leave the fuzzer on
+# unpatched code; stop instead.
+if printf '%s' "$ada_block" | grep -q 'patches = ' && [ "$applied" = 0 ]; then
+  echo "ERROR: the ada http_archive lists patches, but none was applied" >&2
+  exit 1
+fi
 
 # The same language level as the bazel build (.bazelrc).
 STD="-std=c++23"
