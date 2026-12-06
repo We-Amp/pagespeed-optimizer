@@ -1,7 +1,7 @@
 ---
 title: 'mod_pagespeed and scoped CSS: shadow DOM, @scope'
-description: 'Which mod_pagespeed filters move <style scoped>, styles in declarative shadow DOM and the CSS @scope rule, what changed, and the workaround for older versions.'
-date: 2026-12-05
+description: 'Which mod_pagespeed filters move <style scoped>, shadow DOM styles and the CSS @scope rule, what changed, and the workaround for older versions.'
+date: 2026-12-06
 author: 'Otto van der Schaaf'
 tags: ['css', 'mod_pagespeed', 'web-components', 'filters', 'history']
 product: '1.1'
