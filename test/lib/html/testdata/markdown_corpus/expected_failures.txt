@@ -20,6 +20,7 @@ adv-prompt-injection: hidden-text-leak F1 injection text in sr-only/visually-hid
 adv-related-share-author: boilerplate,heading-outline F5 share bar, sponsored block, author bio, tags and related cards inside <article> are kept
 adv-skiplinks-breadcrumbs: boilerplate,heading-outline,list-item-count F5 breadcrumb list, contents list, print/back-to-top controls and survey inside <main> are kept
 docusaurus-doc: boilerplate,heading-outline,list-item-count F8 zero-width-space permalink anchors stay in headings; F5 copy button, edit link and in-<main> TOC are kept
+drupal-article: boilerplate F5 the post-footer tags field (Verkeer, Station) inside the article is kept
 drupal-views-listing: boilerplate F5 "Read more" links and the feed link of a listing are kept
 eleventy-landing: recall F9 a <footer> inside a <blockquote> (the quote's attribution) is dropped as page chrome
 faq-accordion-until-found: floor-withheld,recall F6 hidden="until-found" accordion answers are dropped and the copy falls below the fidelity floor

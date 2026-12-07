@@ -15,6 +15,9 @@ exclude: Hoofdnavigatie
 exclude: Recent nieuws
 exclude: Weekmarkt verhuist tijdelijk
 exclude: Raadhuisplein 1
+# The tags field (field--name-field-tags) is post-footer chrome.
+exclude: Verkeer
+exclude: Station
 outline: # Nieuwe fietsenstalling bij het station geopend
 outline: ## Openingstijden
 outline: ## Toegang

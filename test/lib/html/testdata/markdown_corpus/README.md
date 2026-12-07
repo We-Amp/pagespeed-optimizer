@@ -148,7 +148,10 @@ receive. Run outside Bazel, the test regenerates into the corpus directory
 relative to the working directory.
 
 Every copy and a `metrics.tsv` are also written to
-`TEST_UNDECLARED_OUTPUTS_DIR` (`bazel-testlogs/test/lib/html/markdown_corpus_test/test.outputs/`).
+`TEST_UNDECLARED_OUTPUTS_DIR`. Bazel zips that directory by default, to
+`bazel-testlogs/test/lib/html/markdown_corpus_test/test.outputs/outputs.zip`;
+with `--nozip_undeclared_test_outputs` the files stay unzipped in
+`test.outputs/`.
 
 ## The ratchet
 
@@ -193,9 +196,11 @@ Always checked, for every fixture (the safety invariants): the copy is
 well-formed UTF-8, the two runs give identical output (determinism), no raw
 HTML (an unescaped `<` opening a tag, comment or autolink outside code), no
 link or image target that no `href`/`src` attribute of the page accounts for
-(a link forged from page text; attribute names match in any case, `href =`
-with spaces is read, and numeric and common named character references in
-the value are decoded), and balanced code fences. A bare URL in text is not
+(a link forged from page text; only attributes of start tags count, so
+text, comments and the raw text of `script`, `style`, `textarea` and `title`
+that read `href=...` whitelist nothing; attribute names match in any case,
+`href =` with spaces is read, and numeric and common named character
+references in the value are decoded), and balanced code fences. A bare URL in text is not
 counted as a live link (CommonMark does not autolink it).
 
 How the harness reads Markdown structure (CommonMark, approximated):
@@ -230,16 +235,16 @@ aggregate over every fixture is held by the ratchet:
 
 ## Status
 
-49 fixtures; 14 meet the bar, 35 are listed in `expected_failures.txt`.
+49 fixtures; 13 meet the bar, 36 are listed in `expected_failures.txt`.
 
-| Aggregate | All fixtures (`baseline.txt`) | Gated (14) |
+| Aggregate | All fixtures (`baseline.txt`) | Gated (13) |
 |-----------|-------------------------------|------------|
-| Recall | 89.0% (300/337) | 100% (86/86) |
-| Boilerplate | 10.6% of body words (442/4152) | 0.1% (1/1076) |
+| Recall | 89.0% (300/337) | 100% (81/81) |
+| Boilerplate | 10.7% of body words (444/4152) | 0.1% (1/1010) |
 | Hidden-text leaks | 16 | 0 |
 | Outline mismatches | 24 fixtures | 0 |
 | Table losses | 1 fixture | 0 |
-| Byte / approx token reduction (kept copies) | 70.7% / 77.6% | 69.4% / 75.0% |
+| Byte / approx token reduction (kept copies) | 70.7% / 77.6% | 67.7% / 73.5% |
 
 ### Findings, by impact
 
@@ -274,7 +279,12 @@ The IDs are the ones `expected_failures.txt` cites.
    spa-noscript-fallback) The until-found panels are dropped by the generic
    `hidden` attribute check, which must keep dropping `hidden` (and
    `hidden=""`) content: a fix treats the `until-found` value alone as
-   visible.
+   visible. Likewise a fix for `<noscript>` must keep its content only when
+   it is the page's content (the script mount point is empty and the page
+   has no other main content), never in general: a `<noscript>` beside real
+   content is invisible to a visitor with scripts on, and is an injection
+   channel (adv-prompt-injection's hidden `INJECT-NOSCRIPT` must stay out
+   of the copy).
 5. **F12 Product variant options are lost.** `<select>` and `<label>` are
    hard-stripped, so sizes and colours from select and radio pickers vanish.
    (woo-variable-product, shop-product-radio-variants) The stripping is
@@ -290,7 +300,7 @@ The IDs are the ones `expected_failures.txt` cites.
    forms, related-post asides and cards, share bars, author boxes, ad labels,
    newsletter boxes, breadcrumb and contents lists, post-footer tags, edit
    links and in-`<main>` tables of contents are kept. The largest share of
-   leaked words. (12 fixtures)
+   leaked words. (13 fixtures)
 8. **F15 Adjacent blocks run together.** A `<figcaption>` is glued to the
    image before it (`...dusk)The new sailing leaves`), and the line numbers
    of a highlighted code block are glued to its lines (`1[Service]`), so the
@@ -341,6 +351,10 @@ op" in drupal-article).
 - **Image alt text is not checked on its own.** It counts only where a spec
   lists it as an `include` (or `hidden`); there is no check that every
   content image keeps a useful alt or that decorative images drop theirs.
+- **Phrase word boundaries are ASCII-only.** A phrase edge matches only at
+  a word boundary when it is an ASCII letter or digit, so in CJK text, which
+  has no spaces, a caption glued to the text around it still matches (the
+  F15 caption gluing is not caught in zh-news-emoji).
 - **Boilerplate counts only listed phrases.** The boilerplate share is the
   words of the spec's `exclude` phrases found in the body; chrome that no
   spec lists is not counted.

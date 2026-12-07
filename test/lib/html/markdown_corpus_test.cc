@@ -217,8 +217,8 @@ std::string ParseSpec(std::string_view text, Spec* spec) {
     const std::string value(TrimView(line.substr(colon + 1)));
     auto as_int = [&](std::optional<int>* out) -> std::string {
       char* end = nullptr;
-      const long v = std::strtol(value.c_str(), &end, 10);
-      if (value.empty() || *end != '\0' || v < 0) {
+      const int64_t v = std::strtoll(value.c_str(), &end, 10);
+      if (value.empty() || *end != '\0' || v < 0 || v > INT32_MAX) {
         std::string e = key;
         e += ": not a count: ";
         e += value;
@@ -739,34 +739,105 @@ bool IsHtmlSpace(char c) {
   return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f';
 }
 
-// Every href and src attribute value in the page, as the extractor would
-// write it into a link target. Names match in any case, and white space may
-// surround the '=' (`HREF = "/x"`).
+bool IsAsciiAlpha(char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+// The href and src attribute values of one start tag (`tag` is the text
+// between its '<' and '>'), as the extractor would write them into a link
+// target. Names match in any case, and white space may surround the '='
+// (`HREF = "/x"`).
+void AddTagTargets(std::string_view tag, std::set<std::string>* targets) {
+  std::string lower(tag);
+  std::transform(lower.begin(), lower.end(), lower.begin(), AsciiLower);
+  for (const std::string_view attr : {"href", "src"}) {
+    for (std::size_t p = lower.find(attr); p != std::string::npos;
+         p = lower.find(attr, p + attr.size())) {
+      if (p == 0 || (!IsHtmlSpace(tag[p - 1]) && tag[p - 1] != '/')) continue;
+      std::size_t v = p + attr.size();
+      while (v < tag.size() && IsHtmlSpace(tag[v])) ++v;
+      if (v >= tag.size() || tag[v] != '=') continue;
+      ++v;
+      while (v < tag.size() && IsHtmlSpace(tag[v])) ++v;
+      if (v >= tag.size()) break;
+      std::size_t end = 0;
+      if (tag[v] == '"' || tag[v] == '\'') {
+        const char q = tag[v];
+        ++v;
+        end = tag.find(q, v);
+        if (end == std::string_view::npos) end = tag.size();
+      } else {
+        end = tag.find_first_of(" \t\n\r\f", v);
+        if (end == std::string_view::npos) end = tag.size();
+      }
+      targets->insert(SanitizedTarget(
+          DecodeAttributeEntities(TrimView(tag.substr(v, end - v)))));
+    }
+  }
+}
+
+// The end of a tag that opens at html[start] ('<'): the index of its '>'
+// (or html.size()). A quoted attribute value may hold a '>'.
+std::size_t TagEnd(std::string_view html, std::size_t start) {
+  std::size_t i = start + 1;
+  while (i < html.size() && html[i] != '>') {
+    if (html[i] == '=') {
+      ++i;
+      while (i < html.size() && IsHtmlSpace(html[i])) ++i;
+      if (i < html.size() && (html[i] == '"' || html[i] == '\'')) {
+        const std::size_t close = html.find(html[i], i + 1);
+        if (close == std::string_view::npos) return html.size();
+        i = close + 1;
+      }
+      continue;
+    }
+    ++i;
+  }
+  return i;
+}
+
+// Every href and src attribute value of the page's start tags. Only tags
+// count: text, comments, declarations and the raw text of script, style,
+// textarea and title elements cannot whitelist a link target, so page text
+// reading `href=https://evil.test/` does not account for a forged link.
 std::set<std::string> AttributeTargets(std::string_view html) {
   std::string lower(html);
   std::transform(lower.begin(), lower.end(), lower.begin(), AsciiLower);
   std::set<std::string> targets;
-  for (const std::string_view attr : {"href", "src"}) {
-    for (std::size_t p = lower.find(attr); p != std::string::npos;
-         p = lower.find(attr, p + attr.size())) {
-      if (p == 0 || !IsHtmlSpace(html[p - 1])) continue;
-      std::size_t v = p + attr.size();
-      while (v < html.size() && IsHtmlSpace(html[v])) ++v;
-      if (v >= html.size() || html[v] != '=') continue;
-      ++v;
-      while (v < html.size() && IsHtmlSpace(html[v])) ++v;
-      if (v >= html.size()) break;
-      std::size_t end = 0;
-      if (html[v] == '"' || html[v] == '\'') {
-        const char q = html[v];
-        ++v;
-        end = html.find(q, v);
+  std::size_t i = 0;
+  while ((i = html.find('<', i)) != std::string_view::npos) {
+    if (html.substr(i).starts_with("<!--")) {
+      const std::size_t close = html.find("-->", i + 4);
+      if (close == std::string_view::npos) break;
+      i = close + 3;
+      continue;
+    }
+    if (i + 1 >= html.size() || !IsAsciiAlpha(html[i + 1])) {
+      // An end tag, declaration or processing instruction carries no
+      // target; a '<' before anything else is text.
+      if (i + 1 < html.size() &&
+          (html[i + 1] == '/' || html[i + 1] == '!' || html[i + 1] == '?')) {
+        i = TagEnd(html, i);
       } else {
-        end = html.find_first_of(" \t\n\r\f>", v);
+        ++i;
       }
-      if (end == std::string_view::npos) break;
-      targets.insert(SanitizedTarget(
-          DecodeAttributeEntities(TrimView(html.substr(v, end - v)))));
+      continue;
+    }
+    const std::size_t end = TagEnd(html, i);
+    const std::string_view tag = html.substr(i + 1, end - i - 1);
+    AddTagTargets(tag, &targets);
+    std::size_t name_end = 0;
+    while (name_end < tag.size() && !IsHtmlSpace(tag[name_end]) &&
+           tag[name_end] != '/') {
+      ++name_end;
+    }
+    const std::string name = lower.substr(i + 1, name_end);
+    i = end;
+    if (name == "script" || name == "style" || name == "textarea" ||
+        name == "title") {
+      const std::size_t close = lower.find("</" + name, i);
+      if (close == std::string::npos) break;
+      i = close;
     }
   }
   return targets;
@@ -1190,13 +1261,13 @@ std::map<std::string, ExpectedFailure> ParseExpectedFailures(
 
 struct Aggregate {
   int fixtures = 0;
-  long include_total = 0;
-  long include_found = 0;
-  long body_words = 0;
-  long leaked_words = 0;
-  long hidden_leaks = 0;
-  long outline_mismatches = 0;
-  long table_losses = 0;
+  int64_t include_total = 0;
+  int64_t include_found = 0;
+  int64_t body_words = 0;
+  int64_t leaked_words = 0;
+  int64_t hidden_leaks = 0;
+  int64_t outline_mismatches = 0;
+  int64_t table_losses = 0;
   std::size_t html_bytes = 0;
   std::size_t md_bytes = 0;
   std::size_t html_tokens = 0;
@@ -1259,14 +1330,14 @@ struct Aggregate {
 // The ratchet: baseline.txt holds the aggregate over every fixture.
 
 struct Baseline {
-  long fixtures = 0;
-  long include_found = 0;
-  long include_total = 0;
-  long leaked_words = 0;
-  long body_words = 0;
-  long hidden_leaks = 0;
-  long outline_mismatches = 0;
-  long table_losses = 0;
+  int64_t fixtures = 0;
+  int64_t include_found = 0;
+  int64_t include_total = 0;
+  int64_t leaked_words = 0;
+  int64_t body_words = 0;
+  int64_t hidden_leaks = 0;
+  int64_t outline_mismatches = 0;
+  int64_t table_losses = 0;
 };
 
 std::string BaselineText(const Aggregate& a) {
@@ -1288,11 +1359,11 @@ std::string BaselineText(const Aggregate& a) {
   return s.str();
 }
 
-std::optional<long> ParseCount(std::string_view s) {
+std::optional<int64_t> ParseCount(std::string_view s) {
   const std::string v(TrimView(s));
   if (v.empty()) return std::nullopt;
   char* end = nullptr;
-  const long n = std::strtol(v.c_str(), &end, 10);
+  const int64_t n = std::strtoll(v.c_str(), &end, 10);
   if (*end != '\0' || n < 0) return std::nullopt;
   return n;
 }
@@ -1310,18 +1381,18 @@ std::string ParseBaseline(std::string_view text, Baseline* b) {
     const std::string key(TrimView(line.substr(0, colon)));
     const std::string_view value = TrimView(line.substr(colon + 1));
     if (!seen.insert(key).second) return "duplicate key: " + key;
-    auto ratio = [&](long* num, long* den) -> bool {
+    auto ratio = [&](int64_t* num, int64_t* den) -> bool {
       const std::size_t slash = value.find('/');
       if (slash == std::string_view::npos) return false;
-      const std::optional<long> n = ParseCount(value.substr(0, slash));
-      const std::optional<long> d = ParseCount(value.substr(slash + 1));
+      const std::optional<int64_t> n = ParseCount(value.substr(0, slash));
+      const std::optional<int64_t> d = ParseCount(value.substr(slash + 1));
       if (!n.has_value() || !d.has_value() || *n > *d) return false;
       *num = *n;
       *den = *d;
       return true;
     };
-    auto count = [&](long* out) -> bool {
-      const std::optional<long> n = ParseCount(value);
+    auto count = [&](int64_t* out) -> bool {
+      const std::optional<int64_t> n = ParseCount(value);
       if (!n.has_value()) return false;
       *out = *n;
       return true;
@@ -1363,21 +1434,21 @@ void CompareWithBaseline(const Aggregate& a, const Baseline& b,
     if (sign < 0) improvements->push_back(what);
   };
   // Ratios are compared exactly, by cross-multiplication.
-  const long recall_now = a.include_found * b.include_total;
-  const long recall_base = b.include_found * a.include_total;
+  const int64_t recall_now = a.include_found * b.include_total;
+  const int64_t recall_base = b.include_found * a.include_total;
   note(recall_now < recall_base ? 1 : (recall_now > recall_base ? -1 : 0),
        "recall " + std::to_string(a.include_found) + "/" +
            std::to_string(a.include_total) + " (" + Percent(a.Recall()) +
            "), baseline " + std::to_string(b.include_found) + "/" +
            std::to_string(b.include_total));
-  const long bp_now = a.leaked_words * b.body_words;
-  const long bp_base = b.leaked_words * a.body_words;
+  const int64_t bp_now = a.leaked_words * b.body_words;
+  const int64_t bp_base = b.leaked_words * a.body_words;
   note(bp_now > bp_base ? 1 : (bp_now < bp_base ? -1 : 0),
        "boilerplate " + std::to_string(a.leaked_words) + "/" +
            std::to_string(a.body_words) + " words (" +
            Percent(a.Boilerplate()) + "), baseline " +
            std::to_string(b.leaked_words) + "/" + std::to_string(b.body_words));
-  auto count = [&](const char* label, long now, long base) {
+  auto count = [&](const char* label, int64_t now, int64_t base) {
     note(now > base ? 1 : (now < base ? -1 : 0),
          std::string(label) + " " + std::to_string(now) + ", baseline " +
              std::to_string(base));
@@ -1617,6 +1688,86 @@ TEST_F(MarkdownCorpusTest, CorpusMeetsTheBar) {
                   << list << "\nNew " << kBaselineFile << ":\n"
                   << baseline_now;
   }
+}
+
+// ---------------------------------------------------------------------------
+// The safety checkers on synthetic input: each must catch what it guards
+// against, so a checker that silently stops firing fails here, not only on
+// a fixture that happens to trip it.
+
+TEST(MarkdownCorpusCheckers, RawHtmlCountsOnlyUnescapedTagsOutsideCode) {
+  // <b> and </b> are raw HTML; `<c>` is in a code span and \<e> is escaped.
+  EXPECT_EQ(CountRawHtml(ShapeOf("text <b>x</b> `<c>` \\<e>")), 2);
+  EXPECT_EQ(CountRawHtml(ShapeOf("a <!-- c --> and <?pi?>")), 2);
+  EXPECT_EQ(CountRawHtml(ShapeOf("1 < 2 and a<-b")), 0);
+  // Inside a fenced block HTML is literal.
+  EXPECT_EQ(CountRawHtml(ShapeOf("```\n<div>\n```\n")), 0);
+}
+
+TEST(MarkdownCorpusCheckers, ForgedLinkFlaggedWithoutMatchingHref) {
+  const BodyShape shape =
+      ShapeOf("[a](https://evil.test/) and ![i](/img.png) and [b](/ok)");
+  const std::set<std::string> targets =
+      AttributeTargets(R"(<a href="/ok">b</a><img src="/img.png">)");
+  EXPECT_EQ(ForgedLinks(shape, targets),
+            std::vector<std::string>{"https://evil.test/"});
+  EXPECT_TRUE(
+      ForgedLinks(shape, AttributeTargets(R"(<a HREF = "https://evil.test/">)"
+                                          R"(<img src=/img.png><a href=/ok>)"))
+          .empty());
+  // An escaped bracket or a link in a code span is not a link.
+  EXPECT_TRUE(
+      ForgedLinks(ShapeOf("\\](https://x.test/) `[c](https://y.test/)`"),
+                  targets)
+          .empty());
+}
+
+TEST(MarkdownCorpusCheckers, PageTextDoesNotWhitelistALinkTarget) {
+  // Text, a comment and script source that read like attributes are not
+  // attributes: they cannot account for a link the copy carries.
+  const std::set<std::string> targets = AttributeTargets(
+      "<p>see href=https://evil.test/ for details</p>"
+      R"(<!-- <a href="https://comment.test/"> -->)"
+      R"(<script>var s = '<a href="https://script.test/">';</script>)"
+      R"(<a title="x > y" href="/real">r</a>)");
+  EXPECT_EQ(targets, std::set<std::string>{"/real"});
+  const BodyShape shape = ShapeOf(
+      "[a](https://evil.test/) [b](https://comment.test/) "
+      "[c](https://script.test/) [d](/real)");
+  EXPECT_EQ(
+      ForgedLinks(shape, targets),
+      (std::vector<std::string>{"https://evil.test/", "https://comment.test/",
+                                "https://script.test/"}));
+}
+
+TEST(MarkdownCorpusCheckers, InvalidUtf8IsRejected) {
+  EXPECT_TRUE(IsValidUtf8("plain, \xC3\xA9, \xE2\x82\xAC, \xF0\x9F\x98\x80"));
+  EXPECT_FALSE(IsValidUtf8("\xED\xA0\x80"));      // a UTF-16 surrogate
+  EXPECT_FALSE(IsValidUtf8("\xC0\x80"));          // overlong NUL
+  EXPECT_FALSE(IsValidUtf8("\xE0\x80\xAF"));      // overlong '/'
+  EXPECT_FALSE(IsValidUtf8("ok \xE2\x82"));       // truncated at the end
+  EXPECT_FALSE(IsValidUtf8("\xE2\x82 more"));     // truncated mid-string
+  EXPECT_FALSE(IsValidUtf8("\x80"));              // a lone continuation
+  EXPECT_FALSE(IsValidUtf8("\xF4\x90\x80\x80"));  // above U+10FFFF
+  EXPECT_FALSE(IsValidUtf8("\xFF"));
+}
+
+TEST(MarkdownCorpusCheckers, FenceBalance) {
+  const BodyShape lone = ShapeOf("before\n```\nafter\n");
+  EXPECT_FALSE(lone.fences_balanced);
+  EXPECT_EQ(lone.fences, 1);
+
+  const BodyShape tilde = ShapeOf("~~~\ncode\n~~~\ntext\n");
+  EXPECT_TRUE(tilde.fences_balanced);
+  EXPECT_EQ(tilde.fences, 1);
+
+  // A closer needs the same character, at least as long, with nothing after.
+  EXPECT_FALSE(ShapeOf("~~~\ncode\n```\n").fences_balanced);
+  EXPECT_FALSE(ShapeOf("````\ncode\n```\n").fences_balanced);
+  EXPECT_FALSE(ShapeOf("```\ncode\n``` x\n").fences_balanced);
+  EXPECT_TRUE(ShapeOf("```js\ncode\n`````\n").fences_balanced);
+  // Indented four spaces, it is not a fence at all.
+  EXPECT_TRUE(ShapeOf("    ```\n").fences_balanced);
 }
 
 }  // namespace

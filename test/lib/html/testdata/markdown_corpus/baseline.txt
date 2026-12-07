@@ -7,7 +7,7 @@
 # README.md, "The ratchet". Do not edit by hand.
 fixtures: 49
 recall: 300/337
-boilerplate: 442/4152
+boilerplate: 444/4152
 hidden-text-leaks: 16
 outline-mismatches: 24
 table-losses: 1
