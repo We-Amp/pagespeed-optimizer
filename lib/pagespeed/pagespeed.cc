@@ -711,6 +711,24 @@ extern "C" int ps_read_shared_config_markdown_codings(const char* cache_path) {
   }
 }
 
+extern "C" int ps_read_shared_config_module_markdown(const char* cache_path) {
+  ClearLastError();
+  if (cache_path == nullptr) return -1;
+  try {
+    std::string path = pagespeed::SharedConfigFilePath(cache_path);
+    if (path.empty()) return -1;
+    // -1 for a config without the key (a worker before PS_API 1.17) and for
+    // a missing or unreadable one: the caller applies the html_mode rule.
+    const pagespeed::SharedConfig sc = pagespeed::ReadSharedConfigFile(path);
+    return sc.derives_module_markdown;
+  } catch (const std::exception& e) {
+    SetLastError(e.what());
+    return -1;
+  } catch (...) {
+    return -1;
+  }
+}
+
 extern "C" uint32_t ps_read_shared_config_generation(const char* cache_path) {
   ClearLastError();
   if (cache_path == nullptr) return 0;

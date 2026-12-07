@@ -19,6 +19,12 @@
 //                      Markdown copy when agent optimization is on (the old
 //                      disable_html=false, and the default)
 //
+// The mode governs the nginx front's own HTML work.  Pages a web-server
+// module (Apache, nginx, IIS) stores itself are another matter: the worker
+// only reads such a page and writes its Markdown copy beside it, so it does
+// that in every mode but off whenever agent optimization is on
+// (WorkerDerivesModuleMarkdown), and publishes that fact for the module.
+//
 // The setting replaces the boolean disable_html.  Every surface that took the
 // boolean (CLI, pagespeed.json, PATCH /v1/config, pagespeed-shared.conf) still
 // takes it, under one precedence rule: an explicit, valid html_mode wins;
@@ -101,6 +107,17 @@ constexpr bool HtmlModeDisablesHtml(HtmlMode mode) {
 constexpr bool HtmlModeIsMarkdown(HtmlMode mode) {
   return mode == HtmlMode::kMarkdownStatic ||
          mode == HtmlMode::kMarkdownRendered;
+}
+
+// Whether the worker derives the Markdown copy of pages a web-server module
+// stored (Worker::HandleModuleHtmlNotification): with agent optimization on,
+// in full as well as in a markdown-* mode.  That path never fetches, renders
+// or writes an HTML variant, whatever the mode, so the mode does not restrict
+// it; off still means no HTML processing at all.  The module reads this from
+// the shared config (derives_module_markdown) rather than inferring it from
+// the mode.
+constexpr bool WorkerDerivesModuleMarkdown(HtmlMode mode, bool agent_optimize) {
+  return agent_optimize && mode != HtmlMode::kOff;
 }
 
 // Only full writes an optimized HTML variant, for any sender.

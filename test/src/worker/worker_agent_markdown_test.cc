@@ -1305,6 +1305,9 @@ class ModuleHtmlTest : public WorkerTest {
         << "the serve side would not read this marker as withheld";
   }
 
+  // DerivesWithoutAnyRequestLeavingTheWorker, for one mode.
+  void ExpectNoRequestLeavesTheWorker(HtmlMode mode);
+
   NullMessageHandler handler_;
   std::unique_ptr<Worker> worker_;
   std::thread thread_;
@@ -1412,7 +1415,9 @@ TEST_F(ModuleHtmlTest, AnEntryThatTurnsNoTransformBeforeTheWriteGetsNothing) {
 }
 
 // Every condition of the stored-page shape and of this worker's mode is a
-// refusal at the event loop, counted.
+// refusal at the event loop, counted.  html_mode full is not one of them
+// (FullModeDerivesModulePagesAndNothingElse); off and agent_optimize off, in
+// any mode, are.
 TEST_F(ModuleHtmlTest, RefusedUnlessStoredAndTheWorkerDerivesCopies) {
   struct Case {
     const char* name;
@@ -1423,9 +1428,9 @@ TEST_F(ModuleHtmlTest, RefusedUnlessStoredAndTheWorkerDerivesCopies) {
   };
   const uint32_t plain = CapabilityMask().Encode();
   const Case cases[] = {
-      {"full", HtmlMode::kFull, true, true, plain},
       {"off", HtmlMode::kOff, true, true, plain},
       {"agent_optimize off", HtmlMode::kMarkdownStatic, false, true, plain},
+      {"agent_optimize off in full", HtmlMode::kFull, false, true, plain},
       {"not stored by the module", HtmlMode::kMarkdownStatic, true, false,
        plain},
       {"warmup mask", HtmlMode::kMarkdownStatic, true, true, kWarmupSentinel},
@@ -1703,6 +1708,36 @@ TEST_F(ModuleHtmlTest, AHashMismatchMarkerIsClearedByTheNextStore) {
   ExpectCopyOf(kModuleRichPage);
 }
 
+// html_mode full governs the nginx front's own HTML work, not pages a module
+// stores: with agent optimization on, a module page is recorded on its store
+// frame and gets its copy on the agent frame exactly as in a markdown-* mode,
+// and nothing else runs for it: no HTML pass, no optimized HTML variant, no
+// analysis or render, no compress task beyond the derive's own copies.
+TEST_F(ModuleHtmlTest, FullModeDerivesModulePagesAndNothingElse) {
+  ASSERT_NO_FATAL_FAILURE(Start(Config(HtmlMode::kFull)));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/false)));
+  ASSERT_TRUE(Read(SentinelId::kContentHash).has_value());
+  EXPECT_FALSE(Read(SentinelId::kAgentMarkdown).has_value())
+      << "a copy nobody asked for was built";
+
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectCopyOf(kModuleRichPage);
+  EXPECT_EQ(stats().module_markdown_derived.load(), 1u);
+  EXPECT_EQ(stats().notifications_rejected_module_render.load(), 0u);
+  EXPECT_EQ(stats().variants_written.load(), 0u) << "an HTML variant";
+  EXPECT_EQ(stats().html_processed.load(), 0u) << "an HTML pass ran";
+  EXPECT_EQ(stats().agent_markdown_compress_tasks_queued.load(), 0u);
+  const BrowserStats& bs = worker_->TestBrowserManager()->stats();
+  EXPECT_EQ(bs.queue_enqueued.load(), 0u) << "an analysis was queued";
+  EXPECT_FALSE(worker_->TestBrowserManager()->TestDequeue().has_value());
+  // The stored page is untouched.
+  auto page = Read(SentinelId::kOriginalContent);
+  ASSERT_TRUE(page.has_value());
+  EXPECT_EQ(page->content, kModuleRichPage);
+}
+
 // markdown-rendered derives module pages statically too: the module's
 // frames may never start a browser.
 TEST_F(ModuleHtmlTest, RenderedModeDerivesModulePagesStatically) {
@@ -1715,23 +1750,35 @@ TEST_F(ModuleHtmlTest, RenderedModeDerivesModulePagesStatically) {
 
 // The network stub: with no browser, no sub-resource check allowed and no
 // test override in place, a module page still gets its copy, and nothing
-// that fetches, analyses or renders ran.
+// that fetches, analyses or renders ran, in markdown-static and in full.
 TEST_F(ModuleHtmlTest, DerivesWithoutAnyRequestLeavingTheWorker) {
+  for (HtmlMode mode : {HtmlMode::kMarkdownStatic, HtmlMode::kFull}) {
+    SCOPED_TRACE(HtmlModeName(mode));
+    TearDown();
+    SetUp();
+    sent_ = 0;
+    ExpectNoRequestLeavesTheWorker(mode);
+  }
+}
+
+void ModuleHtmlTest::ExpectNoRequestLeavesTheWorker(HtmlMode mode) {
   // The fixture's blanket "admitted" override would hide a gate call.
   SubresourceGate::SetVerdictOverrideForTest(nullptr);
-  std::atomic<int> heads{0};
-  ASSERT_NO_FATAL_FAILURE(Start(Config(), [&heads](Worker& worker) {
+  // Shared with the hooks, which outlive this call (the worker stops in the
+  // next TearDown).
+  auto heads = std::make_shared<std::atomic<int>>(0);
+  ASSERT_NO_FATAL_FAILURE(Start(Config(mode), [heads](Worker& worker) {
     worker.TestSubresourceGate()->SetHead(
-        [&heads](const std::string&,
-                 const std::string& url) -> std::optional<int> {
-          ++heads;
+        [heads](const std::string&,
+                const std::string& url) -> std::optional<int> {
+          ++*heads;
           ADD_FAILURE() << "HEAD sent for " << url;
           return std::nullopt;
         });
     worker.TestSubresourceGate()->SetSharedCopyHead(
-        [&heads](const std::string&, const std::string& url,
-                 const std::vector<PinnedUpstream>&) -> std::optional<int> {
-          ++heads;
+        [heads](const std::string&, const std::string& url,
+                const std::vector<PinnedUpstream>&) -> std::optional<int> {
+          ++*heads;
           ADD_FAILURE() << "shared-copy HEAD sent for " << url;
           return std::nullopt;
         });
@@ -1741,7 +1788,7 @@ TEST_F(ModuleHtmlTest, DerivesWithoutAnyRequestLeavingTheWorker) {
   ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
   ExpectCopyOf(kModuleRichPage);
 
-  EXPECT_EQ(heads.load(), 0);
+  EXPECT_EQ(heads->load(), 0);
   const BrowserStats& bs = worker_->TestBrowserManager()->stats();
   EXPECT_EQ(bs.queue_enqueued.load(), 0u) << "an analysis was queued";
   EXPECT_EQ(bs.queue_processed.load(), 0u) << "an analysis ran";
@@ -1751,6 +1798,8 @@ TEST_F(ModuleHtmlTest, DerivesWithoutAnyRequestLeavingTheWorker) {
   EXPECT_EQ(bs.script_fetches_blocked.load(), 0u);
   EXPECT_FALSE(worker_->TestBrowserManager()->TestDequeue().has_value());
   EXPECT_EQ(stats().notifications_unvouched_render_skipped.load(), 0u);
+  EXPECT_EQ(stats().variants_written.load(), 0u) << "an HTML variant";
+  EXPECT_EQ(stats().html_processed.load(), 0u) << "an HTML pass ran";
   // Nothing on this path builds the /llms.txt index, the only user of the
   // agent fetcher.
   EXPECT_FALSE(Read(SentinelId::kLlmsTxt).has_value());
@@ -2031,6 +2080,24 @@ TEST_F(MarkdownCodedCopiesTest,
 
 // ---- backfill ----------------------------------------------------------------
 
+// html_mode full derives module copies, so it takes the front end's compress
+// demand too.
+TEST_F(MarkdownCodedCopiesTest, FullModeTakesTheFrontEndsCompressDemand) {
+  ASSERT_NO_FATAL_FAILURE(Start(Config(HtmlMode::kFull)));
+  ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectCopyOf(kModuleRichPage);
+  ASSERT_NO_FATAL_FAILURE(RemoveCoded(kBr));
+  ASSERT_NO_FATAL_FAILURE(RemoveCoded(kGz));
+  ASSERT_NO_FATAL_FAILURE(Send(CompressFrame()));
+  ASSERT_NO_FATAL_FAILURE(Idle());
+  EXPECT_EQ(stats().notifications_rejected_module_render.load(), 0u);
+  EXPECT_EQ(stats().agent_markdown_compress_tasks_queued.load(), 1u);
+  ExpectCodedCopy(kBr, kModuleRichPage);
+  ExpectCodedCopy(kGz, kModuleRichPage);
+  EXPECT_EQ(stats().variants_written.load(), 0u) << "an HTML variant";
+}
+
 TEST_F(MarkdownCodedCopiesTest, ABoundPlainCopyGetsCodedCopiesFromOneDemand) {
   ASSERT_NO_FATAL_FAILURE(Start(Config()));
   ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
@@ -2216,7 +2283,7 @@ TEST_F(MarkdownCodedCopiesTest, APurgeBetweenTheTasksWritesLeavesNoCodedCopy) {
 
 TEST_F(MarkdownCodedCopiesTest, ACompressDemandNeedsAWorkerThatDerivesCopies) {
   // A worker that derives no Markdown copies refuses the frame at the door.
-  ASSERT_NO_FATAL_FAILURE(Start(Config(HtmlMode::kFull)));
+  ASSERT_NO_FATAL_FAILURE(Start(Config(HtmlMode::kOff)));
   ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage));
   SendNotification(CompressFrame());
   ++sent_;

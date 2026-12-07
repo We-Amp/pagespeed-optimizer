@@ -1869,6 +1869,39 @@ TEST_F(ApiHandlersPersisterTest, ConfigPatchHtmlModeRoundTrip) {
             HtmlMode::kFull);
 }
 
+// The module gates its store-and-notify path on derives_module_markdown, not
+// on html_mode: with agent optimization on, a PATCH to full publishes it as
+// true (with the codings, so a compress demand is welcome), and off as false.
+// With agent optimization off (a startup flag) every mode publishes false and
+// no codings.
+TEST_F(ApiHandlersPersisterTest, ConfigPatchHtmlModePublishesModuleMarkdown) {
+  pagespeed::test::TempDir tmp;
+  const std::string cache_path = tmp.path() + "/cache.vol";
+  struct Case {
+    const char* body;
+    int derives;
+  };
+  for (bool agent_optimize : {true, false}) {
+    SCOPED_TRACE(agent_optimize ? "agent_optimize on" : "agent_optimize off");
+    MutateConfig([&](WorkerConfig& c) {
+      c.cache_path = cache_path;
+      c.browser_analysis.agent_optimize = agent_optimize;
+    });
+    const int on = agent_optimize ? 1 : 0;
+    for (const Case& c : {Case{R"({"html_mode": "markdown-static"})", on},
+                          Case{R"({"html_mode": "full"})", on},
+                          Case{R"({"html_mode": "off"})", 0},
+                          Case{R"({"html_mode": "markdown-rendered"})", on}}) {
+      std::string resp = SendRequest(PatchRequest(c.body));
+      EXPECT_NE(resp.find("200 OK"), std::string::npos) << resp;
+      const SharedConfig shared =
+          ReadSharedConfigFile(SharedConfigFilePath(cache_path));
+      EXPECT_EQ(shared.derives_module_markdown, c.derives) << c.body;
+      EXPECT_EQ(shared.markdown_codings >= 0, c.derives == 1) << c.body;
+    }
+  }
+}
+
 TEST_F(ApiHandlersPersisterTest, ConfigPatchWithNothingAppliedDoesNoDiskWork) {
   pagespeed::test::TempDir tmp;
   MutateConfig(

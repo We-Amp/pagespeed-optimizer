@@ -215,3 +215,9 @@ PAGESPEED_1.16 {
     ps_html_markdown_etag_coded;
     ps_read_shared_config_markdown_codings;
 } PAGESPEED_1.15;
+
+PAGESPEED_1.17 {
+  global:
+    /* whether the worker derives Markdown copies of front-end-stored pages */
+    ps_read_shared_config_module_markdown;
+} PAGESPEED_1.16;

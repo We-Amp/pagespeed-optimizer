@@ -97,6 +97,10 @@ extern "C" {
  * no longer readable and may be replaced). From 1.16 the header needs C11
  * (anonymous unions) or any C++; a C99 compiler needs anonymous-union
  * support as an extension.
+ * 1.17 adds ps_read_shared_config_module_markdown: whether the worker
+ * derives the Markdown copy of pages a front end stores, published by the
+ * worker itself (from 1.17 it does so in html_mode full as well as in a
+ * Markdown mode) instead of inferred from ps_read_shared_config_html_mode.
  *
  * A published constant is ABI surface too (see ABI.md), so a minor that adds
  * only one still moves the number: it is what a consumer compiles against to
@@ -110,8 +114,8 @@ extern "C" {
  * checked-in record of the current surface and is what the gate compares
  * against. */
 #define PS_API_VERSION_MAJOR 1
-#define PS_API_VERSION_MINOR 16
-#define PS_API_VERSION_PATCH 1
+#define PS_API_VERSION_MINOR 17
+#define PS_API_VERSION_PATCH 0
 
 PS_EXPORT int ps_version_major(void);
 PS_EXPORT int ps_version_minor(void);
@@ -2287,10 +2291,14 @@ PS_EXPORT int ps_html_unsafe_method_invalidates(const char* method, int status);
  * for a NULL cache_path. The worker's own precedence applies: a valid
  * html_mode key wins, otherwise disable_html=true is off and false is full;
  * a missing or unreadable config, or one with neither key, reads as the
- * worker's default, PS_HTML_MODE_FULL. Only a PS_HTML_MODE_MARKDOWN_* value means the
- * worker derives Markdown copies of pages a front end stores; a front end
- * gates its store and notify on it, reading it on a timer rather than per
- * request (it reads a file). Available from PS_API 1.14. */
+ * worker's default, PS_HTML_MODE_FULL. The mode governs the worker's own
+ * nginx front. Whether the worker derives Markdown copies of pages a front
+ * end stores is ps_read_shared_config_module_markdown; only when that
+ * returns -1 (a worker before PS_API 1.17), or is not exported (a library
+ * before 1.17), does a PS_HTML_MODE_MARKDOWN_* value here stand for it, as
+ * it did for 1.14 to 1.16. Read it on a timer rather than per request (it
+ * reads a file).
+ * Available from PS_API 1.14. */
 PS_EXPORT int ps_read_shared_config_html_mode(const char* cache_path);
 
 /* The codings the worker writes compressed Markdown copies in, as published
@@ -2298,13 +2306,26 @@ PS_EXPORT int ps_read_shared_config_html_mode(const char* cache_path);
  * Returns a bit set: (1 << PS_MARKDOWN_ENCODING_GZIP) when it writes gzip
  * copies, (1 << PS_MARKDOWN_ENCODING_BR) when it writes brotli copies; 0
  * when it writes neither (both levels 0). -1 when the worker publishes no
- * codings (a worker built before PS_API 1.16, one whose HTML mode derives no
- * Markdown copies, or a missing or unreadable config) or for a NULL
+ * codings (a worker built before PS_API 1.16, one that derives no Markdown
+ * copies of stored pages, or a missing or unreadable config) or for a NULL
  * cache_path: such a worker writes no coded copies and refuses
  * PS_NOTIFY_FLAG_MARKDOWN_COMPRESS. A coding name this library does not know
  * (one a later worker adds) is skipped and the known ones are kept. A front end reads it on a timer,
  * not per request (it reads a file). Available from PS_API 1.16. */
 PS_EXPORT int ps_read_shared_config_markdown_codings(const char* cache_path);
+
+/* Whether the worker derives the Markdown copy of pages a front end stores
+ * (ps_html_store_write_params, notified with PS_NOTIFY_FLAG_HTML_STORED), as
+ * published in the shared config under cache_path (as for
+ * ps_read_shared_config_html_mode). 1 when it does: agent optimization is on
+ * and its html_mode is not off (full as well as a Markdown mode); 0 when it
+ * does not. -1 when the worker publishes nothing (a worker built before
+ * PS_API 1.17, or a missing or unreadable config) or for a NULL cache_path:
+ * then apply the earlier rule, under which only a PS_HTML_MODE_MARKDOWN_*
+ * value of ps_read_shared_config_html_mode means it derives them. A front
+ * end gates its store and notify on this, reading it on a timer rather than
+ * per request (it reads a file). Available from PS_API 1.17. */
+PS_EXPORT int ps_read_shared_config_module_markdown(const char* cache_path);
 
 PS_EXPORT PS_NODISCARD ps_error_t ps_write_data(ps_write_handle_t* handle,
                                                 const void* data,
@@ -2862,8 +2883,10 @@ typedef struct {
  * which it checks before it reads any of them. Valid only with
  * PS_NOTIFY_FLAG_FROM_MODULE and PS_CONTENT_HTML; anywhere else it is
  * PS_ERR_INVALID_ARG. A worker built before this flag refuses a
- * notification carrying it, so send it only to a worker that publishes a
- * Markdown HTML mode (ps_read_shared_config_html_mode). */
+ * notification carrying it, so send it only to a worker that derives
+ * Markdown copies of stored pages: ps_read_shared_config_module_markdown
+ * returns 1, or it returns -1 and ps_read_shared_config_html_mode returns a
+ * PS_HTML_MODE_MARKDOWN_* value. */
 #define PS_NOTIFY_FLAG_HTML_STORED 0x8u
 
 /* PS_API 1.16. Ask the optimizer to compress the stored Markdown copy of the
@@ -2875,9 +2898,9 @@ typedef struct {
  * PS_NOTIFY_FLAG_HTML_STORED and PS_CONTENT_HTML; anywhere else it is
  * PS_ERR_INVALID_ARG. A worker built before this flag refuses a
  * notification carrying it, so send it only to a worker for which BOTH
- * ps_read_shared_config_markdown_codings returns 0 or more AND
- * ps_read_shared_config_html_mode returns a PS_HTML_MODE_MARKDOWN_* value
- * (the HTML-stored flag it rides with needs that), and not for a coding that
+ * ps_read_shared_config_markdown_codings returns 0 or more AND the worker
+ * derives Markdown copies of stored pages (the HTML-stored flag it rides
+ * with needs that; see PS_NOTIFY_FLAG_HTML_STORED), and not for a coding that
  * is disabled there or reported not smaller (PS_HTML_FACTS_*_NOT_SMALLER). */
 #define PS_NOTIFY_FLAG_MARKDOWN_COMPRESS 0x10u
 

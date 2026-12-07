@@ -104,9 +104,9 @@ inline constexpr int MarkdownCodingsForLevels(int gzip_level,
 }
 
 // What the worker publishes: its codings only while it derives Markdown
-// copies of stored pages (a markdown-* html_mode with agent_optimize on),
-// the condition under which it accepts a compress demand; -1 (unpublished)
-// otherwise.
+// copies of pages a module stores (WorkerDerivesModuleMarkdown: any
+// html_mode but off, with agent_optimize on), the condition under which it
+// accepts a compress demand; -1 (unpublished) otherwise.
 inline constexpr int PublishedMarkdownCodings(bool derives_markdown,
                                               int gzip_level,
                                               int brotli_level) {
@@ -134,6 +134,15 @@ struct SharedConfig {
   // compress-demand notification.  Added without a schema bump (an optional
   // key, see kSharedConfigVersion).
   int markdown_codings = -1;
+  // Whether the worker derives the Markdown copy of pages a web-server module
+  // stores (WorkerDerivesModuleMarkdown): 1 yes, 0 no, -1 not published (a
+  // worker that predates the key, which derives them only in a markdown-*
+  // html_mode).  The module gates its store-and-notify path on this instead
+  // of on html_mode, which governs only the nginx front's own HTML work.  On
+  // the wire as derives_module_markdown=true|false; any other value leaves it
+  // unpublished.  Added without a schema bump (an optional key, see
+  // kSharedConfigVersion).
+  int derives_module_markdown = -1;
   // agent_optimize: the SERVE-side toggle nginx reads to gate
   // the same-URL markdown variant.  Since 2.1 this is simply the
   // operator's agent_optimize flag — there is no token entitlement behind it.

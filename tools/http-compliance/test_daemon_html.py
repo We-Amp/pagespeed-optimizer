@@ -15,6 +15,10 @@ notifies the worker with FROM_MODULE | HOST_VOUCHED | HTML_STORED and reads
 back what the module's serve path would read: the stored facts, the Markdown
 copy's binding and entity tag, and the serve verdict for an agent request.
 
+Module pages get their copy in `full` as well as in a `markdown-*` mode,
+and nothing else runs for them in any mode; only `off` (or agent
+optimization off) refuses them.
+
 The html_mode part runs against the nginx front's own worker: `full` behaves
 as `disable_html=false`, and a `markdown-*` mode writes no optimized HTML.
 """
@@ -169,7 +173,8 @@ def module_worker(compliance_services):
     )
     assert shared, "the module worker never published markdown-static"
     assert shared["agent_entitled"] == 1, shared
-    assert shared["version_minor"] >= 14, shared
+    assert shared["version_minor"] >= 17, shared
+    assert shared["module_markdown"] == 1, shared
     return worker
 
 
@@ -184,9 +189,17 @@ def module_mode(module_worker, standin):
 
     def switch(mode: str):
         module_worker.set_html_mode({"html_mode": mode})
-        assert _poll(
-            lambda: standin("shared_config")["html_mode"] == HTML_MODE_VALUE[mode]
-        ), f"html_mode {mode} not published"
+        want = {
+            "html_mode": HTML_MODE_VALUE[mode],
+            # The module's readiness check: every mode but off derives copies.
+            "module_markdown": 0 if mode == "off" else 1,
+        }
+
+        def published():
+            shared = standin("shared_config")
+            return all(shared[k] == v for k, v in want.items())
+
+        assert _poll(published), f"html_mode {mode} not published"
 
     yield switch
     switch("markdown-static")
@@ -281,12 +294,13 @@ class TestModuleStoredHtml:
         assert "second" in facts["markdown_body"]
         assert facts["serve"]["action"] == "serve_markdown", facts
 
-    @pytest.mark.parametrize("mode", ["markdown-static", "markdown-rendered"])
-    def test_no_html_variant_in_markdown_modes(
+    @pytest.mark.parametrize("mode", ["markdown-static", "markdown-rendered", "full"])
+    def test_copy_and_no_html_variant_in_every_mode_but_off(
         self, module_worker, standin, module_mode, mode
     ):
-        """Module HTML in a markdown-* mode yields the Markdown copy and
-        nothing else: no optimized HTML variant, no HTML pass."""
+        """Module HTML in full or a markdown-* mode yields the Markdown copy
+        and nothing else: no optimized HTML variant, no HTML pass. html_mode
+        governs only the nginx front's own HTML work."""
         module_mode(mode)
         html_before = _html_passes(module_worker)
         variants_before = module_worker.counter("variants", "written")
@@ -386,7 +400,6 @@ class TestRefusedShapes:
     @pytest.mark.parametrize(
         "case",
         [
-            "mode_full",
             "mode_off",
             "not_from_html_store",
             "no_transform",
@@ -399,9 +412,7 @@ class TestRefusedShapes:
         copy."""
         url = _url()
         body = _page(case)
-        if case == "mode_full":
-            module_mode("full")
-        elif case == "mode_off":
+        if case == "mode_off":
             module_mode("off")
         if case == "not_from_html_store":
             assert standin.store(url, body, unclassified=True)["original"] == "ok"

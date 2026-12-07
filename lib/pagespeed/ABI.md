@@ -475,6 +475,18 @@ that happens only while a front end's timer-read advertisement is stale after
 a worker downgrade. A library below 1.16 knows none of this, so a front end
 that sees minor 15 or less serves the plain copy.
 
+`ps_read_shared_config_module_markdown` (PS_API 1.17) is the worker's own
+statement that it derives the Markdown copy of pages a front end stores
+(1, 0, or -1 when it states nothing). From 1.17 the worker does so whenever
+agent optimization is on and its html_mode is not off, `full` included, so
+the earlier inference (only a `markdown-*` html_mode derives copies) is no
+longer true of a new worker. The answer is -1 for a worker that predates the
+key, and a front end that sees -1, or a library below 1.17 that lacks the
+entry point, applies the earlier inference, which is exact for such a
+worker. A front end built before 1.17 keeps the earlier inference against a
+new worker too: it then gates on a narrower condition than the worker
+accepts, which loses nothing.
+
 **Language floor.** The anonymous union makes the header need C11 (or any
 C++) from 1.16; a C99 compiler needs anonymous-union support as an extension.
 `//test/lib/pagespeed:c_header_test` compiles the header as C11 with

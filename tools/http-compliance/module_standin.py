@@ -250,6 +250,7 @@ def _load():
         "ps_read_shared_config_volume_size": (ctypes.c_uint64, [c_str]),
         "ps_read_shared_config_html_mode": (ctypes.c_int, [c_str]),
         "ps_read_shared_config_agent_entitled": (ctypes.c_int, [c_str]),
+        "ps_read_shared_config_module_markdown": (ctypes.c_int, [c_str]),
         "ps_html_store_classify": (
             ctypes.c_int,
             [
@@ -702,6 +703,9 @@ def cmd_shared_config(lib, _req):
         "version_minor": lib.ps_version_minor(),
         "html_mode": lib.ps_read_shared_config_html_mode(CACHE_PATH.encode()),
         "agent_entitled": lib.ps_read_shared_config_agent_entitled(CACHE_PATH.encode()),
+        "module_markdown": lib.ps_read_shared_config_module_markdown(
+            CACHE_PATH.encode()
+        ),
     }
 
 

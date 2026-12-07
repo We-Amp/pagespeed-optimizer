@@ -1432,6 +1432,63 @@ TEST_F(WorkerTest, AgentOptimizeServeTogglesFollowOperatorFlagsOnly) {
   }
 }
 
+TEST_F(WorkerTest, StartupPublishesWhetherItDerivesModuleMarkdown) {
+  // The module gates its HTML store on derives_module_markdown, and the
+  // Markdown codings follow it: published at start, true (with gzip and br)
+  // for full with agent optimization on, false (no codings) for full without
+  // it and for off with it.  Same cache dir throughout, so each start also
+  // proves the value is rewritten, not sticky.
+  struct Case {
+    const char* name;
+    HtmlMode mode;
+    bool agent_optimize;
+    int derives;
+    int codings;
+  };
+  const Case cases[] = {
+      {"full, agent_optimize on", HtmlMode::kFull, true, 1,
+       (1 << 1) | (1 << 2)},
+      {"full, agent_optimize off", HtmlMode::kFull, false, 0, -1},
+      {"off, agent_optimize on", HtmlMode::kOff, true, 0, -1},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.name);
+    WorkerConfig config;
+    config.socket_path = socket_path_;
+    config.cache_path = cache_path_;
+    config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+    config.html_mode = c.mode;
+    config.browser_analysis.agent_optimize = c.agent_optimize;
+    config.gzip_level = 6;
+    config.brotli_level = 6;
+
+    NullMessageHandler handler;
+    Worker worker(config, &handler);
+    ASSERT_TRUE(worker.Initialize());
+    const std::string path = SharedConfigFilePath(cache_path_);
+    const SharedConfig shared = ReadSharedConfigFile(path);
+    EXPECT_EQ(shared.html_mode, c.mode);
+    EXPECT_EQ(shared.derives_module_markdown, c.derives);
+    EXPECT_EQ(shared.markdown_codings, c.codings);
+    // On the wire: this worker always writes the key (a reader that finds it
+    // missing falls back to the html_mode rule), and the codings only when it
+    // derives the copies.
+    std::ifstream f(path);
+    const std::string raw((std::istreambuf_iterator<char>(f)),
+                          std::istreambuf_iterator<char>());
+    EXPECT_NE(raw.find(c.derives == 1 ? "\nderives_module_markdown=true\n"
+                                      : "\nderives_module_markdown=false\n"),
+              std::string::npos)
+        << raw;
+    EXPECT_EQ(
+        raw.find(c.derives == 1 ? "\nmarkdown_codings=br,gzip\n"
+                                : "\nmarkdown_codings=") == std::string::npos,
+        c.derives != 1)
+        << raw;
+    worker.Shutdown();
+  }
+}
+
 // =============================================================================
 // Cache Corruption Recovery Tests
 // =============================================================================
