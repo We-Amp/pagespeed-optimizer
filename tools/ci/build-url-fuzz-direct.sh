@@ -34,7 +34,9 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 cd "$REPO_ROOT"
 
 # --- The ada pin: the http_archive(name = "ada", ...) block of MODULE.bazel,
-# from its first line to the line that is only ")".
+# from its first line to the line that is only ")". Both readings below fail
+# closed: an awk without [[:space:]] finds no block, and a MODULE.bazel with
+# CRLF line ends stops at the carriage return.
 ada_block="$(awk '
   /^http_archive\(/ { block = ""; inside = 1 }
   inside { block = block $0 "\n" }
@@ -49,13 +51,20 @@ fi
 # on one line, every run of spaces outside strings made one space and every
 # '=' outside strings written " = ". Strings are kept as written; a '#' or a
 # line break inside one, or a string left open, stops the build (the reading
-# would be unsure).
+# would be unsure). So does, outside comments, a backslash or a single quote
+# (an escape or a second string form this reading does not follow) or a
+# carriage return. Brackets outside strings must nest, and the block's own
+# "(" must be the last to close, at its final ")": text after it, or a
+# bracket left open, stops the build.
 ada_flat="$(printf '%s\n' "$ada_block" | awk '
-  BEGIN { out = ""; space = 0 }
+  BEGIN { out = ""; space = 0; open = ""; closed = 0; q = sprintf("%c", 39) }
   {
     n = length($0); instr = 0
     for (i = 1; i <= n; i++) {
       c = substr($0, i, 1)
+      if (c == "\\") { bad = "a backslash"; exit 1 }
+      if (c == q) { bad = "a single quote"; exit 1 }
+      if (c == "\r") { bad = "a carriage return (CRLF line ends)"; exit 1 }
       if (instr) {
         if (c == "#") { bad = "a # inside a string"; exit 1 }
         out = out c
@@ -64,6 +73,14 @@ ada_flat="$(printf '%s\n' "$ada_block" | awk '
       }
       if (c == "#") break
       if (c == " " || c == "\t") { space = 1; continue }
+      if (closed) { bad = "text after the closing )"; exit 1 }
+      if (c == "(" || c == "[" || c == "{") open = open c
+      else if (c == ")" || c == "]" || c == "}") {
+        want = (c == ")") ? "(" : (c == "]") ? "[" : "{"
+        if (substr(open, length(open), 1) != want) { bad = "a " c " that does not match"; exit 1 }
+        open = substr(open, 1, length(open) - 1)
+        if (open == "") closed = 1
+      }
       if (c == "=") { out = out " = "; space = 0; skip = 1; continue }
       if (space && !skip && out != "") out = out " "
       space = 0; skip = 0
@@ -73,7 +90,11 @@ ada_flat="$(printf '%s\n' "$ada_block" | awk '
     if (instr) { bad = "a string that is not closed on its line"; exit 1 }
     space = 1
   }
-  END { if (bad != "") { print bad > "/dev/stderr"; exit 1 } printf "%s", out }
+  END {
+    if (bad == "" && !closed) bad = "brackets left open at the closing )"
+    if (bad != "") { print bad > "/dev/stderr"; exit 1 }
+    printf "%s", out
+  }
 ')" || {
   echo "ERROR: could not read the ada http_archive in MODULE.bazel" >&2
   exit 1
