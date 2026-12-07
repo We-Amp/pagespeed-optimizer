@@ -19,6 +19,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import SectionHeader from '../components/instrument/SectionHeader.astro';
 import { AUDIT_PRICE_EUR, formatEur } from '../data/product-facts.mjs';
 import { productRef } from '../data/software-jsonld';
+import own from '../data/own-agent-traffic.json';
 
 const title = 'AI crawler and agent traffic: cost, verification, Markdown';
 const description =
@@ -154,6 +155,17 @@ const reading = [
   },
 ];
 
+// Our own numbers (src/data/own-agent-traffic.json), formatted once.
+const fmt = (n: number) => n.toLocaleString('en-US');
+const perVisit = Math.round(own.crawlerPageRequests / own.aiAssistantVisits);
+const fmtDay = (d: string) =>
+  new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
 const curlExample =
   "curl -sI -H 'Accept: text/markdown' https://modpagespeed.com/docs/getting-started/";
 ---
@@ -203,6 +215,82 @@ const curlExample =
           </a>
         </div>
       </div>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section aria-labelledby="our-numbers">
+      <h2 id="our-numbers" class="h2-section text-text-body">
+        What AI crawlers did on our own sites
+      </h2>
+      <p class="mt-4 text-text-body">
+        We ran the cost meter on the access log of our {own.sites} sites for {own.window.days} days,
+        {fmtDay(own.window.from)} to {fmtDay(own.window.to)}. Aggregates only: no addresses or URLs
+        were kept.
+      </p>
+      <dl class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div class="card">
+          <dt class="text-sm text-text-annotation">AI crawler requests</dt>
+          <dd class="display-num mt-1 text-2xl font-semibold text-text-body">
+            {fmt(own.aiCrawlerRequests)}
+          </dd>
+          <dd class="text-sm text-text-muted">
+            {fmt(Math.round(own.aiCrawlerMegabytes))} MB transferred
+          </dd>
+        </div>
+        <div class="card">
+          <dt class="text-sm text-text-annotation">
+            Crawler page requests per visit an AI assistant sent
+          </dt>
+          <dd class="display-num mt-1 text-2xl font-semibold text-text-body">{fmt(perVisit)}</dd>
+          <dd class="text-sm text-text-muted">
+            {fmt(own.crawlerPageRequests)} page requests, {fmt(own.aiAssistantVisits)} visits
+          </dd>
+        </div>
+        <div class="card">
+          <dt class="text-sm text-text-annotation">AI agents seen</dt>
+          <dd class="display-num mt-1 text-2xl font-semibold text-text-body">
+            {fmt(own.agentsSeen)}
+          </dd>
+          <dd class="text-sm text-text-muted">distinct crawler and agent names</dd>
+        </div>
+      </dl>
+      <div class="mt-6 overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <caption class="sr-only">The five AI crawlers with the most requests</caption>
+          <thead>
+            <tr class="border-b border-border text-text-body">
+              <th scope="col" class="py-2 pr-4">
+                Crawler
+              </th>
+              <th scope="col" class="py-2 pr-4">
+                Operator
+              </th>
+              <th scope="col" class="py-2 pr-4 text-right">
+                Requests
+              </th>
+              <th scope="col" class="py-2 text-right">
+                MB
+              </th>
+            </tr>
+          </thead>
+          <tbody class="text-text-muted">
+            {own.topCrawlers.map((c) => (
+              <tr class="border-b border-border">
+                <td class="py-2 pr-4 text-text-body">{c.name}</td>
+                <td class="py-2 pr-4">{c.operator}</td>
+                <td class="py-2 pr-4 text-right display-num">{fmt(c.requests)}</td>
+                <td class="py-2 text-right display-num">{c.megabytes.toFixed(1)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="mt-4 text-sm text-text-annotation">
+        A small window on small sites, and {fmt(own.aiAssistantVisits)} referred visits is a small
+        sample: read the ratio as an order of magnitude. User-agent names are claims; the meter does
+        not verify them.
+      </p>
     </section>
 
     <hr class="rule-ticked my-14" />
