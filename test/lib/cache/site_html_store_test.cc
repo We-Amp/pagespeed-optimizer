@@ -1106,12 +1106,11 @@ TEST_F(SitePurgeEpochLockWaitTest, ABusySiteDoesNotHoldUpAnother) {
   constexpr auto kWait = std::chrono::milliseconds(1000);
   ScopedSitePurgeEpochLockWait wait(kWait);
   // A site whose file is on another stripe than site A's.
-  const size_t stripe_a = SitePurgeEpochMutexStripeForTest(path_);
+  const size_t stripe_a = SitePurgeEpochMutexStripeForTest(kSiteA);
   std::string site_b;
   for (char c : std::string_view("0123456789abcdef")) {
     const std::string candidate(64, c);
-    if (SitePurgeEpochMutexStripeForTest(
-            SitePurgeEpochPath(volume_, candidate)) != stripe_a) {
+    if (SitePurgeEpochMutexStripeForTest(candidate) != stripe_a) {
       site_b = candidate;
       break;
     }
@@ -1135,10 +1134,13 @@ TEST_F(SitePurgeEpochLockWaitTest, ABusySiteDoesNotHoldUpAnother) {
     auto written = WriteSitePurgeEpochFile(
         volume_, site_b, kNow - 100 + static_cast<uint64_t>(i), kNow);
     auto read = ReadSitePurgeEpochFile(volume_, site_b);
-    ASSERT_TRUE(written.has_value())
+    // EXPECT, not ASSERT: an early return would leave the waiters joinable.
+    EXPECT_TRUE(written.has_value())
         << "error " << static_cast<int>(written.error());
-    ASSERT_TRUE(read.has_value()) << "error " << static_cast<int>(read.error());
-    EXPECT_EQ(*read, kNow - 100 + static_cast<uint64_t>(i));
+    EXPECT_TRUE(read.has_value()) << "error " << static_cast<int>(read.error());
+    if (read.has_value()) {
+      EXPECT_EQ(*read, kNow - 100 + static_cast<uint64_t>(i));
+    }
   }
   stop = true;
   for (auto& t : waiters) t.join();

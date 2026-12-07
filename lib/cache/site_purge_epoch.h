@@ -63,7 +63,7 @@ namespace pagespeed {
 // kCorrupted record with the larger of its value and the current time.  A
 // mutex serialises this process's own uses of one file (fcntl locks belong
 // to the process, and closing any descriptor drops them); the mutexes are
-// striped by path, so a busy file seldom holds up another site's.
+// striped by site, so a busy file seldom holds up another site's.
 //
 // The waiting in a call is bounded by kSitePurgeEpochLockWait in all: first
 // for this process's other uses of the file (and any other file sharing its
@@ -128,8 +128,8 @@ std::expected<void, SitePurgeEpochError> WriteSitePurgeEpochFile(
 std::chrono::milliseconds SetSitePurgeEpochLockWaitForTest(
     std::chrono::milliseconds wait);
 
-// Tests only: which of this process's mutex stripes the file at `path` uses.
-size_t SitePurgeEpochMutexStripeForTest(std::string_view path);
+// Tests only: which of this process's mutex stripes `site`'s file uses.
+size_t SitePurgeEpochMutexStripeForTest(std::string_view site);
 
 // The record for `epoch_seconds`, and the parser of one; exposed for tests.
 std::string RenderSitePurgeEpoch(uint64_t epoch_seconds);
