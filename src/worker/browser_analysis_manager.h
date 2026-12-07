@@ -377,6 +377,13 @@ class BrowserAnalysisManager {
                         const OptimizationProfile& profile,
                         std::string_view site = {});
 
+  // Test-only seam: the cache lookup the analysis documents for `item` are
+  // built with (see GatedLookup).  `item` must outlive the returned function.
+  std::function<std::optional<std::string>(std::string_view)> TestGatedLookup(
+      const AnalysisQueue::Item& item, bool may_fetch) {
+    return GatedLookup(item, may_fetch);
+  }
+
  private:
   // Chrome lifecycle.
   void StartChrome();
