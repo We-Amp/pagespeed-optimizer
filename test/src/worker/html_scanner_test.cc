@@ -2436,6 +2436,28 @@ TEST(HtmlScannerTest, HostlessReferenceUnderAProtocolRelativePageUrl) {
   EXPECT_EQ("https://cdn.example.org", result.third_party_origins[0].origin);
 }
 
+// References that start an authority in other spellings than "//" (a
+// backslash for either slash, a tab between them, spaces and controls before
+// them) name a host of their own and are still resolved and hinted under a
+// path page URL.
+TEST(HtmlScannerTest, AuthoritySpellingsAreStillHinted) {
+  for (const char* src :
+       {"/\\cdn.example.org/a.js", "\\/cdn.example.org/a.js",
+        "\\\\cdn.example.org/a.js", "/\t/cdn.example.org/a.js",
+        " \n//cdn.example.org/a.js"}) {
+    SCOPED_TRACE(src);
+    HtmlScanner scanner;
+    const std::string html = absl::StrCat("<html><head><script src=\"", src,
+                                          "\"></script></head><body></body>"
+                                          "</html>");
+    HtmlScanResult result =
+        scanner.Scan("/a/p.html", html, "https", "example.com");
+    ASSERT_TRUE(result.success);
+    ASSERT_EQ(1u, result.third_party_origins.size());
+    EXPECT_EQ("https://cdn.example.org", result.third_party_origins[0].origin);
+  }
+}
+
 TEST(HtmlScannerTest, RecordsCorsModeEvidencePerOrigin) {
   HtmlScanner scanner;
   // Plain stylesheets/scripts/images fetch no-cors; a crossorigin attribute,
@@ -4516,13 +4538,14 @@ TEST(HtmlScannerTest, BasesAreParsedOncePerPage) {
   EXPECT_LE(UrlBaseParsesForTest() - before, 2 * bases);
 }
 
-// The work of resolving a page's references is counted, not timed: the URL
-// parses a scan does, times the length of what each parses (every reference
-// on the page has the same length). It grows with the input as the input
-// grows, whether the page has twice the references or references twice as
-// long: a resolution that re-read earlier references, or each reference once
-// per byte of it, would do four times the work for twice the input.
-TEST(HtmlScannerTest, ResolutionWorkGrowsLinearlyWithTheInput) {
+// The URL parses a scan does are counted, not timed, and weighted by the
+// length of the reference (every reference on the page has the same length).
+// The count grows with the input as the input grows, whether the page has
+// twice the references or references twice as long: a resolution that
+// re-read earlier references, or parsed each reference once per byte of it,
+// would do four times the parses for twice the input. What one parse costs
+// is not measured here; the URL corpus and fuzz lanes cover the parser.
+TEST(HtmlScannerTest, ParseCountGrowsLinearlyWithTheInput) {
   // A page of `count` references of each kind, every one `length` bytes:
   // relative, root-relative, protocol-relative and absolute, with dot
   // segments and a query, as stylesheets, scripts and images.
@@ -4579,7 +4602,7 @@ TEST(HtmlScannerTest, ResolutionWorkGrowsLinearlyWithTheInput) {
       for (const Work& w : {once, more, longer}) {
         EXPECT_LE(w.parsed, 16 * w.input) << w.parsed << " for " << w.input;
       }
-      std::printf("resolution work %s scheme=%s: %zu/%zu, %zu/%zu, %zu/%zu\n",
+      std::printf("url parses %s scheme=%s: %zu/%zu, %zu/%zu, %zu/%zu\n",
                   page_url, scheme, once.parsed, once.input, more.parsed,
                   more.input, longer.parsed, longer.input);
       EXPECT_LT(more.parsed, 3 * once.parsed) << once.parsed;
@@ -4705,7 +4728,7 @@ TEST(HtmlScannerTest, QueryAsWrittenIsPinnedOnTheDecodedPathToo) {
 // the page: twice the references, or a base twice as long, at most doubles
 // it. Not counted: each resolved URL under such a base is as long as the
 // base, so writing it out still costs the base's length per reference.
-TEST(HtmlScannerTest, ResolutionWorkGrowsLinearlyWithALongBase) {
+TEST(HtmlScannerTest, ParseCountGrowsLinearlyWithALongBase) {
   constexpr size_t kRefLength = 32;
   auto page = [](size_t base_length, size_t count) {
     std::string html = absl::StrCat("<html><head><base href=\"/",
