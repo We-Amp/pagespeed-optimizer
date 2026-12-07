@@ -4618,6 +4618,13 @@ std::optional<ReadResult> Worker::ReadAdmittedSubresource(
   return std::optional<ReadResult>(std::move(*entry));
 }
 
+std::string Worker::ReadHostFor(std::string_view url,
+                                const CacheNotification& notification) const {
+  std::string host = UrlHostname(url);
+  return host.empty() ? notification.hostname
+                      : NormalizeCacheHostname(host, url_norm_config_);
+}
+
 std::optional<ReadResult> Worker::ReadAdmittedSubresourceAnyKey(
     const CacheNotification& notification, std::string_view url,
     std::string_view read_host, bool may_fetch, bool* refused) {
@@ -4666,15 +4673,14 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
       static_cast<size_t>(10 * 1024 * 1024);
 
   // Shared lookup for @import flattening — resolves import URLs from
-  // cache.  Uses UrlHostname on the resolved import URL to handle
+  // cache, under the import's own host (ReadHostFor) to handle
   // cross-origin @imports correctly (e.g. CDN-hosted CSS), falling
   // back to the page hostname for path-only URLs.
   css::CssLookupFn import_lookup;
   if (!cfg.disable_css_import_flattening) {
     import_lookup = [&](std::string_view url) -> std::optional<std::string> {
       count_lookup();
-      std::string host = UrlHostname(url);
-      if (host.empty()) host = notification.hostname;
+      const std::string host = ReadHostFor(url, notification);
       auto result = ReadAdmittedSubresourceAnyKey(notification, url, host,
                                                   gate_may_fetch);
       if (!result.has_value()) return std::nullopt;
@@ -4773,10 +4779,14 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
     }
     std::string resolved_href = std::move(*resolved_under_every_base);
     count_lookup();
-    // Use the CSS URL's hostname for lookup, falling back to the page
-    // hostname for relative URLs.  Nginx stores CSS keyed by the Host
-    // header of the CSS request, which is the CSS URL's hostname.
+    // Use the CSS URL's hostname for lookup, mapped through the host
+    // aliases as the page hostname is.  Nginx stores CSS keyed by the
+    // (alias-mapped) Host header of the CSS request, which is the CSS URL's
+    // hostname.  Empty for a relative URL: the page hostname, below.
     std::string css_host = UrlHostname(resolved_href);
+    if (!css_host.empty()) {
+      css_host = NormalizeCacheHostname(css_host, url_norm_config_);
+    }
     // "Revalidatable" = the sheet can plausibly enter the worker's cache, so
     // its absence self-heals on a re-notify: a relative (host-less) href, or
     // an absolute href whose host matches the page's served host
@@ -4907,8 +4917,7 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
         ResolveUrl(base_url, href, notification.scheme);
     if (!parsed.has_value()) return std::nullopt;
     std::string resolved = std::move(*parsed);
-    std::string host = UrlHostname(resolved);
-    if (host.empty()) host = notification.hostname;
+    const std::string host = ReadHostFor(resolved, notification);
     auto result = ReadAdmittedSubresourceAnyKey(notification, resolved, host,
                                                 gate_may_fetch);
     if (!result.has_value()) return std::nullopt;
@@ -8582,9 +8591,7 @@ void Worker::HandleNotification(const CacheNotification& notification,
           stats_.selector_invocations.fetch_add(1, std::memory_order_relaxed);
           // Read the imported sheet under its own host (alias-mapped, as the
           // notified page host is); a path-only URL stays on the page's host.
-          std::string host = UrlHostname(url);
-          host = host.empty() ? notification.hostname
-                              : NormalizeCacheHostname(host, url_norm_config_);
+          const std::string host = ReadHostFor(url, notification);
           auto result = ReadAdmittedSubresourceAnyKey(notification, url, host,
                                                       /*may_fetch=*/true);
           if (!result.has_value()) return std::nullopt;
