@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+category: docs-site
+url: https://corpus.example.test/deploy/containers/
+floor: kept
+title: Deploying with containers - Lantern
+description: Run the Lantern server in a container with a persistent volume.
+date: -
+include: The official image runs as an unprivileged user and stores its data under /var/lib/lantern.
+include: Mount a named volume so the data outlives the container:
+include: docker run -d -v lantern-data:/var/lib/lantern lantern/server:4
+include: podman run -d -v lantern-data:/var/lib/lantern lantern/server:4
+include: Upgrading from version 3
+include: Version 4 changes the data layout
+include: The server answers GET /healthz with status 200
+exclude: Table of contents
+exclude: Bare metal
+exclude: Made with a documentation theme
+exclude: ¶
+outline: # Deploying with containers
+outline: ## Volumes
+outline: ### Upgrading from version 3
+outline: ## Health checks
+tables: 0
+code-fences: 2
+list-items: 0

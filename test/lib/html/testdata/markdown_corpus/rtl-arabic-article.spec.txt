@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+category: non-english
+url: https://corpus.example.test/ar/watering-guide
+floor: kept
+title: دليل ري النباتات المنزلية | حديقتي
+description: متى وكم تسقي نباتاتك المنزلية في الصيف والشتاء.
+date: 2026-06-21
+include: معظم النباتات المنزلية تموت من كثرة الماء لا من قلته.
+include: اسقِ مرة كل ثلاثة إلى خمسة أيام
+include: قلل الري إلى مرة كل أسبوعين.
+include: أبعد الأصص عن المدفأة.
+include: AquaCheck 2
+exclude: تسجيل الدخول
+exclude: جميع الحقوق محفوظة
+outline: # دليل ري النباتات المنزلية
+outline: ## في الصيف
+outline: ## في الشتاء
+tables: 0
+code-fences: 0
+list-items: 3

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright (c) 2024-2026 We-Amp B.V.
+     Markdown quality corpus (#1054): original fixture exercising data-table
+     structure: <caption>, <thead> with a colspan group header, row headers,
+     a rowspan cell, pipes and line breaks inside cells, inline links and
+     emphasis in cells, an empty cell, a <tfoot> total row, and a second
+     table without <thead> whose first row is ordinary data. Data invented. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Regional rainfall summary 2025 | Weather Archive</title>
+<meta name="description" content="Monthly rainfall by region with anomalies against the 1991-2020 average.">
+</head>
+<body>
+<main>
+<h1>Regional rainfall summary 2025</h1>
+<p>All values are in millimetres. Anomalies compare with the 1991–2020 average.</p>
+<table>
+<caption>Table 1. Rainfall by quarter</caption>
+<thead>
+<tr><th rowspan="2">Region</th><th colspan="2">First half</th><th colspan="2">Second half</th></tr>
+<tr><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">North</th><td>212</td><td>180</td><td>165</td><td>240</td></tr>
+<tr><th scope="row">South</th><td>150</td><td>98</td><td rowspan="2">72</td><td>190</td></tr>
+<tr><th scope="row">East</th><td>131</td><td>110</td><td>175</td></tr>
+<tr><th scope="row">West | coast</th><td><a href="/stations/west">305</a></td><td><em>n/a</em></td><td></td><td>330<br>(provisional)</td></tr>
+</tbody>
+<tfoot><tr><th scope="row">Total</th><td>798</td><td>388</td><td>237</td><td>935</td></tr></tfoot>
+</table>
+<h2>Wettest days</h2>
+<table>
+<tr><td>14 March</td><td>North</td><td>48 mm</td></tr>
+<tr><td>2 November</td><td>West</td><td>61 mm</td></tr>
+</table>
+</main>
+</body>
+</html>

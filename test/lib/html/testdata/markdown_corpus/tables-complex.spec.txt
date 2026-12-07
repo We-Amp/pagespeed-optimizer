@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+category: tables
+url: https://corpus.example.test/rainfall/2025
+floor: kept
+title: Regional rainfall summary 2025 | Weather Archive
+description: Monthly rainfall by region with anomalies against the 1991-2020 average.
+date: -
+include: All values are in millimetres.
+include: Table 1. Rainfall by quarter
+include: First half
+include: Second half
+include: North
+include: West | coast
+include: 330 (provisional)
+include: Total
+include: 935
+include: 14 March
+include: 2 November
+include: 61 mm
+outline: # Regional rainfall summary 2025
+outline: ## Wettest days
+tables: 2
+code-fences: 0
+list-items: 0

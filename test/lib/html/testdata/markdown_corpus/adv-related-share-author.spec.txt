@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+category: adversarial
+url: https://corpus.example.test/notes/packing-for-rain
+floor: kept
+title: Packing light for a week of rain | Wander Notes
+description: One small bag, layers that dry overnight, and shoes that do not mind puddles.
+date: -
+include: Rain is easier to pack for than heat
+include: One merino base layer, worn and washed in rotation
+include: A packable shell with taped seams
+include: Trail shoes instead of leather boots
+include: Leave the umbrella at home; in wind it is more trouble than it is worth.
+exclude: Share
+exclude: Pin it
+exclude: Sponsored
+exclude: Stay dry with the StormLite jacket – 15% off this week.
+exclude: has walked in the rain on four continents and owns too many waterproofs.
+exclude: More from Sam
+exclude: Tagged:
+exclude: You might also like
+exclude: Ten days with one pair of shoes
+exclude: What survived and what did not.
+exclude: Drying clothes in a hostel
+exclude: Tricks that work.
+exclude: Back to top
+outline: # Packing light for a week of rain
+outline: ## The list
+tables: 0
+code-fences: 0
+list-items: 3

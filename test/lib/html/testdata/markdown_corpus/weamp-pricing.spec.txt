@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+category: own-site
+url: https://corpus.example.test/pricing/
+floor: kept
+title: Pricing — PageSpeed Optimizer
+description: Plans for single sites, agencies and hosting providers.
+date: -
+include: Every plan includes image transcoding, critical CSS and Markdown copies
+include: One site, community support.
+include: €9 per month
+include: Up to 25 sites, email support.
+include: €79 per month
+include: Support response
+include: Next business day
+include: WebP, AVIF, SVG tracing
+include: Changes take effect at the start of the next billing period.
+include: Every plan starts with thirty days at no cost.
+exclude: Sign in
+exclude: Subscribe
+exclude: Prices exclude VAT
+outline: # Pricing
+outline: ## Compare plans
+outline: ## Questions about billing
+outline: ### Can I switch plans later?
+outline: ### Is there a free trial?
+tables: 1
+code-fences: 0
+list-items: 0

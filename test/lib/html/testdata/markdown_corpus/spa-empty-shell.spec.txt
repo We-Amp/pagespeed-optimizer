@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+category: spa
+url: https://corpus.example.test/app/
+floor: withheld
+title: Dashboard – Metricly
+description: Your product analytics, in real time.
+date: -

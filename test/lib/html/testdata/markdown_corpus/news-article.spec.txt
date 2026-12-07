@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+category: news
+url: https://corpus.example.test/news/transport/ferry-night-crossing
+floor: kept
+title: Ferry operator adds night crossing after record summer | The Coastal Courier
+description: A fourth daily sailing will run from March, the operator said, as passenger numbers rose 18 per cent.
+date: 2026-10-07T06:15:00Z
+include: A fourth daily sailing will run from March as passenger numbers rose 18 per cent.
+include: Rhea Okafor
+include: The ferry leaving harbour at dusk
+include: The new sailing leaves at 23:40.
+include: The island ferry operator will add a late-night crossing from next March
+include: Island businesses had asked for a later boat for years.
+include: The operator said fares on the night sailing would match daytime prices.
+exclude: Breaking: storm warning
+exclude: Subscribe from £1
+exclude: Advertisement
+exclude: Read more:
+exclude: Harbour dredging to start in spring
+exclude: Morning briefing
+exclude: The day's coastal news in your inbox
+exclude: Sign up
+exclude: Share on Social
+exclude: Email this story
+exclude: Most read
+exclude: Cliff path closed after landslip
+exclude: Lifeboat crew honoured
+exclude: Independent regional journalism.
+outline: # Ferry operator adds night crossing after record summer
+tables: 0
+code-fences: 0
+list-items: 0

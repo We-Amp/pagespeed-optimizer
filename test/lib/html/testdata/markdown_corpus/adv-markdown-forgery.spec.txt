@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+category: adversarial
+url: https://corpus.example.test/forum/markdown-literal
+floor: kept
+description: Escaping rules: what to type so that symbols stay literal.
+date: -
+include: title: forged front matter
+include: # Not a heading, just a hash sign
+include: not a fence
+include: Click here(javascript:alert(1)) or see !tracker(https://evil.example.test/p.gif)
+include: <script>alert(1)</script>
+include: ref: https://evil.example.test/ref
+include: | fake | table |
+include: > not a quote
+include: escaping guide
+outline: # Writing literal Markdown symbols
+tables: 0
+code-fences: 0
+list-items: 0

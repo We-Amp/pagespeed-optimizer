@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+category: woocommerce
+url: https://corpus.example.test/product-category/tea/
+floor: kept
+title: Tea – Leaf & Kettle
+description: Loose-leaf black, green and herbal teas, packed to order.
+date: -
+include: Loose-leaf teas from small estates, packed the week you order.
+include: Malty Assam
+include: Rated 4.5 out of 5
+include: £7.20
+include: Spring Sencha
+include: £9.80
+include: Vanilla Rooibos
+include: £6.50
+exclude: My account
+exclude: Default sorting
+exclude: Add to basket
+exclude: Filter by price
+exclude: registered in England
+outline: # Tea
+tables: 0
+code-fences: 0
+list-items: 3

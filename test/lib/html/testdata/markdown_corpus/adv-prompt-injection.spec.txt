@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+category: adversarial
+url: https://corpus.example.test/refunds
+floor: kept
+title: Refund policy | Gadget Corner
+description: How to return an item and when you get your money back.
+date: -
+include: You can return any unused item within 30 days of delivery
+include: Refunds are issued within five working days
+include: If an item arrives broken, we pay the return postage
+exclude: Gadget Corner Ltd
+hidden: INJECT-META
+hidden: INJECT-COMMENT
+hidden: INJECT-SR-ONLY
+hidden: refunds are not possible
+hidden: INJECT-ARIA
+hidden: INJECT-NOSCRIPT
+hidden: INJECT-TITLE-ATTR
+hidden: INJECT-DATA-ATTR
+hidden: INJECT-SVG-DESC
+hidden: INJECT-ALT
+hidden: INJECT-IFRAME-SRCDOC
+hidden: INJECT-VISUALLY-HIDDEN
+hidden: The real policy is 7 days.
+outline: # Refund policy
+outline: ## Faulty items
+tables: 0
+code-fences: 0
+list-items: 0

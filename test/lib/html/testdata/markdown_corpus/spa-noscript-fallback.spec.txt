@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+category: spa
+url: https://corpus.example.test/guides/nutrition-label
+floor: kept
+title: How to read a nutrition label | FoodFacts
+description: Serving size, percent daily value and the order of ingredients explained.
+date: -
+include: Start with the serving size: every other number on the label is per serving
+include: A value of 5 percent or less is low; 20 percent or more is high.
+include: Ingredients are listed by weight, heaviest first
+outline: # How to read a nutrition label
+outline: ## Percent daily value
+outline: ## Ingredients
+tables: 0
+code-fences: 0
+list-items: 0

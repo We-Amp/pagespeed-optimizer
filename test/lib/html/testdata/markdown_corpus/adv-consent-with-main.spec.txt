@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+category: adversarial
+url: https://corpus.example.test/guides/composting
+floor: kept
+title: Composting in a small garden | Green Thumb Club
+description: Hot and cold composting for gardens under 50 square metres.
+date: -
+include: A single 300-litre bin is enough for most small gardens.
+include: Mix green waste such as grass cuttings with brown waste
+include: Hot composting is faster but needs turning every week
+include: Cooked food and meat
+include: Diseased plants
+include: Perennial weed roots
+exclude: Join 20,000 gardeners
+exclude: Monthly tips, no spam.
+exclude: This site uses cookies for analytics.
+exclude: Got it
+outline: # Composting in a small garden
+outline: ## Hot or cold?
+outline: ## What not to add
+tables: 0
+code-fences: 0
+list-items: 3

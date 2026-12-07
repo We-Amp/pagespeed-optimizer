@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Fixtures that miss the GA bar with today's extractor (issue #1054).
+# One line each: "<fixture>: <reason>". The test fails if a listed fixture
+# starts meeting the bar (remove its line) or an unlisted one stops meeting
+# it (fix the extractor, or list it here with the reason). The bar is never
+# relaxed to make a fixture pass. The finding IDs (F1..) are the defects
+# ranked in README.md.
+adv-comments-thread: F5 a user comment thread and its reply form inside <main> are kept as content
+adv-consent-no-landmark: F4 a consent banner and preference centre are kept when the page has no <main>/<article>
+adv-hidden-css: F1 text hidden by a stylesheet class, off-screen positioning, font-size:0, opacity:0, clip or zero size is kept
+adv-markdown-forgery: F3 page text starting with ``` opens a code fence that never closes and swallows the rest of the copy
+adv-mega-menu-div: F4 a <div>/<ul> mega-menu, promo strip and recommendation blocks are kept on a page without landmarks
+adv-prompt-injection: F1 injection text in sr-only/visually-hidden class elements and a 1x1 image's alt text is kept
+adv-related-share-author: F5 share bar, sponsored block, author bio, tags and related cards inside <article> are kept
+adv-skiplinks-breadcrumbs: F5 breadcrumb list, contents list, print/back-to-top controls and survey inside <main> are kept
+docusaurus-doc: F8 zero-width-space permalink anchors stay in headings; F5 copy button, edit link and in-<main> TOC are kept
+drupal-views-listing: F5 "Read more" links and the feed link of a listing are kept
+eleventy-landing: F9 a <footer> inside a <blockquote> (the quote's attribution) is dropped as page chrome
+faq-accordion-until-found: F6 hidden="until-found" accordion answers are dropped and the copy falls below the fidelity floor
+faq-dl: F7 the "Was this helpful?" widget and its <button>s are kept
+hugo-blog-post: F5 a <details> table of contents becomes a heading; the post-footer tag list inside <article> is kept
+ja-blog-ruby: F10 <ruby> annotations are run into the base text; F5 breadcrumb, share and related blocks inside <main> are kept
+legacy-layout-table: F2 content after a nested table is lost, so a table-layout page falls below the fidelity floor
+magento-product: F7 cart, wish-list, compare and review buttons are kept
+math-mathml-katex: F11 MathML is flattened to run-together text and its alttext is not used
+mkdocs-material: F8 visible pilcrow permalink anchors stay in headings
+news-article: F5 ad labels, inline "Read more", newsletter box, share bar and "Most read" rail inside <main> are kept
+news-liveblog: F7 the "Load more updates" button is kept
+news-paywall: F1 paywalled body hidden by a stylesheet class is kept; F5 the subscribe prompt is kept
+product-comparison: F7 "Check price" button links in table cells are kept
+shop-product-radio-variants: F12 radio/label variant pickers are dropped (labels are hard-stripped); F5 recommendations kept
+spa-noscript-fallback: F6 a server-rendered fallback inside <noscript> is dropped and the copy falls below the floor
+spa-ssr-hydrated: F4 an app bar and footer bar are kept on a landmark-free server-rendered page
+sphinx-docs: F8 pilcrow permalinks stay in headings; F2 a line-number code table becomes a Markdown table and loses its fence
+tables-complex: F2 colspan/rowspan are not expanded (rows misalign) and the caption is emitted after the table
+weamp-blog-post: F5 a related-posts <aside> and newsletter box inside <article> are kept
+woo-shop-archive: F7 "Add to basket" links of a product grid are kept
+woo-variable-product: F12 <select> variant options are dropped; F2 a role=presentation layout table becomes a Markdown table
+wp-block-theme-post: F5 the comments block and reply form inside <main> are kept
+wp-classic-sidebar: F4 a widget sidebar (recent posts, archives, tags) is kept on a landmark-free classic theme

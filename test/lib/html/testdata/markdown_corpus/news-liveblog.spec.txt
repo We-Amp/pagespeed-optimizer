@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+category: news
+url: https://corpus.example.test/live/marathon-2026
+floor: kept
+title: City marathon 2026 – live updates | Metro Daily
+description: Live coverage of the city marathon: leaders, road closures and results.
+date: 2026-04-12T11:05:00+02:00
+include: Kenyan runner leads at halfway in 1:03:10
+include: Ring road reopens at 16:00
+include: Record 31,000 starters
+include: The leading group has split on the long drag along the river.
+include: The halfway mark was reached in 1:03:10
+include: The elite field set off under clear skies at 9 degrees.
+exclude: All live coverage
+exclude: Load more updates
+exclude: Metro Daily live desk.
+outline: # City marathon 2026 – live updates
+outline: ## Key points
+outline: ## Leader breaks clear at 30 km
+outline: ## Halfway split
+outline: ## They're off
+tables: 0
+code-fences: 0
+list-items: 3

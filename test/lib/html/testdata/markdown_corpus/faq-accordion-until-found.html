@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright (c) 2024-2026 We-Amp B.V.
+     Markdown quality corpus (#1054): original fixture of a script-driven
+     accordion FAQ: <button aria-expanded> headers inside <h3>s and answer
+     panels marked hidden="until-found" (find-in-page searchable, revealed
+     on match), which is collapsed content rather than hidden text. Text
+     invented. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Delivery questions | Greenbox Veg</title>
+<meta name="description" content="Delivery days, missed deliveries and returning the crate.">
+</head>
+<body>
+<header><nav><a href="/">Greenbox</a></nav></header>
+<main>
+<h1>Delivery questions</h1>
+<div class="accordion">
+  <h3><button aria-expanded="false" aria-controls="p1" id="b1">Which day will my box arrive?</button></h3>
+  <div id="p1" role="region" aria-labelledby="b1" hidden="until-found"><p>Boxes arrive on the same weekday each week, between 07:00 and 13:00, depending on your postcode.</p></div>
+  <h3><button aria-expanded="false" aria-controls="p2" id="b2">What if I'm not home?</button></h3>
+  <div id="p2" role="region" aria-labelledby="b2" hidden="until-found"><p>The driver leaves the box in the safe place you named at sign-up, or with a neighbour.</p></div>
+  <h3><button aria-expanded="false" aria-controls="p3" id="b3">Do I return the crate?</button></h3>
+  <div id="p3" role="region" aria-labelledby="b3" hidden="until-found"><p>Leave the empty crate out on your next delivery day and we take it back.</p></div>
+</div>
+</main>
+</body>
+</html>

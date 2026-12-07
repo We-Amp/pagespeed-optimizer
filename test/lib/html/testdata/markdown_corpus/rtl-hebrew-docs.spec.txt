@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+category: non-english
+url: https://corpus.example.test/he/install/
+floor: kept
+title: התקנת השרת | תיעוד
+description: הוראות התקנה והגדרה ראשונית של השרת.
+date: -
+include: לפני ההתקנה ודאו שמותקנת גרסה 18 ומעלה של סביבת ההרצה.
+include: npm install --global example-server
+include: example-server --port 8080
+include: LOG_LEVEL
+include: הפורט שבו השרת מאזין
+include: רמת הפירוט של היומן
+exclude: שאלות נפוצות
+exclude: עודכן לאחרונה בחודש שעבר
+outline: # התקנת השרת
+outline: ## משתני סביבה
+tables: 1
+code-fences: 1
+list-items: 0

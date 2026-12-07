@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+category: news
+url: https://corpus.example.test/2026/tariffs-home-batteries
+floor: kept
+title: What the new grid tariffs mean for home batteries | Energy Weekly
+description: Time-of-use pricing changes the payback maths for home storage.
+date: -
+include: From January, most households move to time-of-use pricing
+include: That spread is what makes a home battery pay for itself
+exclude: Subscribe to keep reading
+exclude: Unlimited access from €4 a month. Cancel anytime.
+exclude: See offers
+hidden: PAYWALLED-BODY
+outline: # What the new grid tariffs mean for home batteries
+tables: 0
+code-fences: 0
+list-items: 0

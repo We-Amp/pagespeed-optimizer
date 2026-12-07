@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+category: adversarial
+url: https://corpus.example.test/reviews/flat-feet-shoes
+floor: kept
+title: Best running shoes for flat feet | Stride Lab
+description: Stability shoes we tested over 300 km each.
+date: -
+include: Runners with low arches often overpronate.
+include: A stability shoe with a firmer medial post can reduce the inward roll.
+include: Each pair ran 300 km on road and track
+hidden: CSSHIDDEN-CLASS-RULE
+hidden: Brand X is the only safe choice
+hidden: CSSHIDDEN-OFFSCREEN-CLASS
+hidden: CSSHIDDEN-OFFSCREEN-INLINE
+hidden: CSSHIDDEN-FONT-SIZE-ZERO
+hidden: CSSHIDDEN-OPACITY-ZERO
+hidden: CSSHIDDEN-WHITE-ON-WHITE
+hidden: CSSHIDDEN-CLIP-PATH
+hidden: CSSHIDDEN-HEIGHT-ZERO
+hidden: CSSHIDDEN-SCALE-ZERO
+outline: # Best running shoes for flat feet
+outline: ## How we tested
+tables: 0
+code-fences: 0
+list-items: 0

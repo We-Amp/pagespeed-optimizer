@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright (c) 2024-2026 We-Amp B.V.
+     Markdown quality corpus (#1054): original fixture in the shape of a
+     REST API reference page (three-column layout, endpoint heading with an
+     HTTP-method badge, parameter tables with <code> names and required
+     flags, request examples in several languages, a JSON response with
+     backticks and pipes in strings, and an error-code table). Text invented. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Create a shipment – Parcelpoint API</title>
+<meta name="description" content="POST /v2/shipments creates a shipment and returns its label URL.">
+</head>
+<body>
+<header><a href="/">Parcelpoint</a> <a href="/dashboard">Dashboard</a></header>
+<nav class="api-nav"><ul><li><a href="/api/shipments">Shipments</a></li><li><a href="/api/tracking">Tracking</a></li></ul></nav>
+<main>
+<h1><span class="method post">POST</span> /v2/shipments</h1>
+<p>Creates a shipment. The label is generated asynchronously; poll the <code>label_url</code> until it returns 200.</p>
+<h2>Body parameters</h2>
+<table class="params">
+<thead><tr><th>Name</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td><code>to_address</code></td><td>object</td><td>yes</td><td>Recipient address.</td></tr>
+<tr><td><code>weight_g</code></td><td>integer</td><td>yes</td><td>Parcel weight in grams, 1 to 30000.</td></tr>
+<tr><td><code>service</code></td><td>string</td><td>no</td><td>One of <code>standard</code> | <code>express</code>. Defaults to standard.</td></tr>
+</tbody></table>
+<h2>Example request</h2>
+<pre><code class="language-bash">curl https://api.example.test/v2/shipments \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"weight_g": 1200, "service": "express"}'</code></pre>
+<h2>Example response</h2>
+<pre><code class="language-json">{
+  "id": "shp_81x",
+  "status": "pending",
+  "note": "use ``` fences | or pipes freely"
+}</code></pre>
+<h2>Errors</h2>
+<table><tr><th>Code</th><th>Meaning</th></tr><tr><td>400</td><td>A required parameter is missing.</td></tr><tr><td>422</td><td>The address could not be validated.</td></tr></table>
+</main>
+<footer><p>API status: all systems normal</p></footer>
+</body>
+</html>
