@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+category: drupal
+url: https://corpus.example.test/events
+floor: kept
+title: Events | Riverside Library
+description: Talks, workshops and reading groups at the library this month.
+date: -
+include: Repair café
+include: Saturday 5 December, 10:00
+include: Bring a broken lamp or toaster; volunteers help you fix it.
+include: Poetry for beginners
+include: Tuesday 8 December, 19:30
+include: A relaxed evening of reading and writing short poems.
+exclude: Visit us
+exclude: Event type
+exclude: Read more
+exclude: Next page
+exclude: Subscribe to Events feed
+exclude: part of the county library service
+outline: # Events
+outline: ### Repair café
+outline: ### Poetry for beginners
+tables: 0
+code-fences: 0
+list-items: 0

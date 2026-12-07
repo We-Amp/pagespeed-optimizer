@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright (c) 2024-2026 We-Amp B.V.
+     Markdown quality corpus (#1054): original fixture in the shape of the
+     project's documentation pages (Starlight-like: sidebar nav, mobile nav
+     <select>, heading anchors, Shiki <pre data-language>, "Last updated"
+     footer inside main, prev/next links). All text written for this fixture. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Install on nginx | PageSpeed Optimizer docs</title>
+<meta name="description" content="Install the nginx module and the worker from packages, then verify the response header.">
+</head>
+<body>
+<header><a href="/">PageSpeed Optimizer</a><input type="search" placeholder="Search docs"></header>
+<div class="layout">
+<nav class="sidebar" aria-label="Docs">
+  <ul><li><a href="/docs/">Overview</a></li><li><a href="/docs/install/" aria-current="page">Install on nginx</a></li><li><a href="/docs/config/">Configuration reference</a></li></ul>
+</nav>
+<main>
+  <label for="docs-nav">Navigate docs</label>
+  <select id="docs-nav"><option>Overview</option><option selected>Install on nginx</option><option>Configuration reference</option></select>
+  <h1 id="install-on-nginx">Install on nginx</h1>
+  <p>This guide installs the dynamic module and the optimizer worker on a Debian or Ubuntu host. It takes about five minutes.</p>
+  <h2 id="add-the-repository">Add the repository<a class="anchor" href="#add-the-repository" aria-label="Link to this section"><svg viewBox="0 0 16 16"><path d="M0 0h16v16H0z"/></svg></a></h2>
+  <p>Import the signing key and add the package source:</p>
+  <pre data-language="bash"><code><span class="line">curl -fsSL https://packages.example.test/key.asc | sudo gpg --dearmor -o /usr/share/keyrings/pso.gpg</span>
+<span class="line">echo "deb [signed-by=/usr/share/keyrings/pso.gpg] https://packages.example.test/apt stable main" | sudo tee /etc/apt/sources.list.d/pso.list</span></code></pre>
+  <h2 id="install-the-packages">Install the packages<a class="anchor" href="#install-the-packages" aria-label="Link to this section"><svg viewBox="0 0 16 16"><path d="M0 0h16v16H0z"/></svg></a></h2>
+  <ol>
+    <li>Refresh the package index with <code>sudo apt update</code>.</li>
+    <li>Install both packages: <code>sudo apt install pagespeed-nginx pagespeed-worker</code>.</li>
+    <li>Reload nginx so it loads the module.</li>
+  </ol>
+  <h2 id="verify">Verify</h2>
+  <p>Request any page twice and look for the <code>X-PageSpeed</code> header:</p>
+  <pre data-language="nginx"><code>location / {
+    pagespeed on;
+}</code></pre>
+  <aside class="note"><p><strong>Note:</strong> the first request is always a cache miss; the second should report a hit.</p></aside>
+  <footer class="doc-footer">
+    <p>Last updated: <time datetime="2026-10-02">October 2, 2026</time></p>
+    <a href="https://git.example.test/edit/docs/install.md">Edit this page</a>
+    <div class="pagination"><a href="/docs/">Previous: Overview</a><a href="/docs/config/">Next: Configuration reference</a></div>
+  </footer>
+</main>
+</div>
+</body>
+</html>

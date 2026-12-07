@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+category: drupal
+url: https://corpus.example.test/nieuws/fietsenstalling
+floor: kept
+title: Nieuwe fietsenstalling bij het station geopend | Gemeente Voorbeeld
+description: De overdekte stalling biedt plek aan 1.800 fietsen en is de eerste 24 uur gratis.
+date: 2026-11-20T10:00:00+01:00
+include: Sinds maandag kunnen reizigers hun fiets kwijt in de nieuwe overdekte stalling
+include: aan de westkant van het station
+include: De stalling is dag en nacht open.
+include: daarna kost een dag €1,25.
+include: Je opent de poort met een OV-chipkaart of met de app van de gemeente.
+exclude: Overslaan en naar de inhoud gaan
+exclude: Hoofdnavigatie
+exclude: Recent nieuws
+exclude: Weekmarkt verhuist tijdelijk
+exclude: Raadhuisplein 1
+# The tags field (field--name-field-tags) is post-footer chrome.
+exclude: Verkeer
+exclude: Station
+outline: # Nieuwe fietsenstalling bij het station geopend
+outline: ## Openingstijden
+outline: ## Toegang
+tables: 0
+code-fences: 0
+list-items: 0

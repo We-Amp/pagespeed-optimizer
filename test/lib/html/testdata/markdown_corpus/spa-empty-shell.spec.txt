@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+category: spa
+url: https://corpus.example.test/app/
+floor: withheld
+# A withheld copy is never served (and is empty), so a withheld spec
+# carries no body or front-matter keys (README.md, "Spec format").

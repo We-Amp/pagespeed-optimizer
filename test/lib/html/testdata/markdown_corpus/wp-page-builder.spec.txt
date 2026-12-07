@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+category: wordpress
+url: https://corpus.example.test/
+floor: kept
+title: Harbour Physio – Sports injury clinic
+description: Assessment and rehabilitation for runners, rowers and weekend footballers.
+date: -
+include: We treat overuse injuries with a mix of hands-on therapy
+include: Rower's rib stress
+include: Runner's knee
+include: Ankle sprains that keep coming back
+include: I rowed the spring regatta pain-free for the first time in years.
+include: Anouk, club rower
+exclude: Book online
+exclude: Registered practice.
+hidden: DUPLICATE-SLIDE-MARKER
+hidden: POPUP-MARKER
+outline: # Back on the water sooner
+outline: ## Conditions we see most
+tables: 0
+code-fences: 0
+list-items: 3

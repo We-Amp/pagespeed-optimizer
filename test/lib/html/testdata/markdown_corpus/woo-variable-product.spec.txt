@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+category: woocommerce
+url: https://corpus.example.test/product/merino-trail-sock/
+floor: kept
+title: Merino Trail Sock – Hill & Fell Outfitters
+description: Cushioned merino hiking sock with a seamless toe.
+date: -
+include: £14.50
+include: A cushioned merino sock with a seamless toe and a reinforced heel
+include: Size
+include: Small (UK 3–5)
+include: Medium (UK 6–8)
+include: Large (UK 9–11)
+include: Colour
+include: Slate grey
+include: Moss green
+include: SKU: HF-MTS
+include: Knitted from 70% merino wool with nylon for strength.
+include: 70% merino, 28% nylon, 2% elastane
+include: There are no reviews yet.
+exclude: Basket £0.00
+exclude: Choose an option
+exclude: Add to basket
+exclude: Clear
+exclude: Reviews (0)
+exclude: Related products
+exclude: Silk Liner Sock
+exclude: Free UK delivery over £40.
+outline: # Merino Trail Sock
+outline: ## Description
+outline: ## Additional information
+outline: ## Reviews
+tables: 1
+code-fences: 0
+list-items: 0

@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+category: non-english
+url: https://corpus.example.test/gewuerzmuehlen/
+floor: kept
+title: Gewürzmühlen & Mörser – Küchenhaus Müller
+description: Handgefertigte Gewürzmühlen aus Buche und Edelstahl.
+date: -
+include: Unsere Mühlen werden in einer kleinen Werkstatt im Schwarzwald gedrechselt.
+include: für Salz und Pfeffer gleichermaßen geeignet.
+include: „Die beste Mühle, die ich je hatte.“
+include: Salzmühle Groß
+include: 34,90 €
+include: 49,00 €
+include: Mörser Granit
+include: Alle Preise inkl. MwSt.
+exclude: Wir verwenden Cookies
+exclude: Alle akzeptieren
+exclude: Nur notwendige
+exclude: Warenkorb
+exclude: Datenschutzerklärung
+outline: # Gewürzmühlen & Mörser
+tables: 1
+code-fences: 0
+list-items: 0

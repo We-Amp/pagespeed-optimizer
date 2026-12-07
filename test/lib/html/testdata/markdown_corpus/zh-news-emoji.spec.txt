@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+category: non-english
+url: https://corpus.example.test/city/metro-line-opens
+floor: kept
+title: 城市地铁新线今日开通 - 晨报
+description: 新线全长二十四公里，设十八座车站。
+date: 2026-12-01T08:00:00+08:00
+include: 记者 李明
+include: 新线列车驶入站台
+include: 新线全长二十四公里，设十八座车站，首班车六点发车。
+include: 👩‍👧 亲子车厢设在列车中部。
+include: 运营方表示，开通首周所有乘客免费乘坐 🇨🇳。
+exclude: 下载客户端
+exclude: 本周天气转冷
+exclude: 晨报版权所有
+outline: # 城市地铁新线今日开通 🚀
+tables: 0
+code-fences: 0
+list-items: 0

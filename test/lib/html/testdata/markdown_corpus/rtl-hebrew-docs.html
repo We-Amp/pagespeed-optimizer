@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright (c) 2024-2026 We-Amp B.V.
+     Markdown quality corpus (#1054): original fixture of Hebrew technical
+     documentation (dir=rtl body with left-to-right code blocks marked
+     dir=ltr, a table mixing Hebrew headers with Latin values, and a
+     sidebar). The Hebrew text was written for this fixture. -->
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>התקנת השרת | תיעוד</title>
+<meta name="description" content="הוראות התקנה והגדרה ראשונית של השרת.">
+</head>
+<body>
+<nav class="sidebar"><ul><li><a href="/he/">מבוא</a></li><li><a href="/he/install/">התקנה</a></li><li><a href="/he/faq/">שאלות נפוצות</a></li></ul></nav>
+<main>
+<h1>התקנת השרת</h1>
+<p>לפני ההתקנה ודאו שמותקנת גרסה 18 ומעלה של סביבת ההרצה.</p>
+<pre dir="ltr"><code class="language-bash">npm install --global example-server
+example-server --port 8080</code></pre>
+<h2>משתני סביבה</h2>
+<table>
+<thead><tr><th>שם</th><th>ברירת מחדל</th><th>תיאור</th></tr></thead>
+<tbody>
+<tr><td><code>PORT</code></td><td>8080</td><td>הפורט שבו השרת מאזין</td></tr>
+<tr><td><code>LOG_LEVEL</code></td><td>info</td><td>רמת הפירוט של היומן</td></tr>
+</tbody>
+</table>
+</main>
+<footer><p>עודכן לאחרונה בחודש שעבר</p></footer>
+</body>
+</html>

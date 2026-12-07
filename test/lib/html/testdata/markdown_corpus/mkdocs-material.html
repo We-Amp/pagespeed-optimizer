@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright (c) 2024-2026 We-Amp B.V.
+     Markdown quality corpus (#1054): original fixture in the shape of a
+     Markdown-based docs theme (md-header with search dialog, md-tabs,
+     md-sidebar primary and secondary with "Table of contents" label, article
+     md-content__inner with collapsible admonition <details>, content tabs
+     built from radio inputs and labels, code annotations, and an md-footer
+     with prev/next links). Text invented. -->
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<title>Deploying with containers - Lantern</title>
+<meta name="description" content="Run the Lantern server in a container with a persistent volume.">
+</head>
+<body dir="ltr">
+<input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer">
+<header class="md-header" data-md-component="header"><nav class="md-header__inner md-grid" aria-label="Header"><a href="/" class="md-header__button md-logo">Lantern</a><div class="md-search" data-md-component="search" role="dialog"><label class="md-search__overlay" for="__search"></label><input type="text" class="md-search__input" placeholder="Search"></div></nav></header>
+<div class="md-container"><nav class="md-tabs" aria-label="Tabs"><ul class="md-tabs__list"><li class="md-tabs__item"><a href="/" class="md-tabs__link">Home</a></li><li class="md-tabs__item"><a href="/deploy/" class="md-tabs__link">Deploy</a></li></ul></nav>
+<main class="md-main"><div class="md-main__inner md-grid">
+<div class="md-sidebar md-sidebar--primary"><div class="md-sidebar__scrollwrap"><nav class="md-nav md-nav--primary"><ul class="md-nav__list"><li class="md-nav__item"><a href="/deploy/bare-metal/" class="md-nav__link">Bare metal</a></li></ul></nav></div></div>
+<div class="md-sidebar md-sidebar--secondary"><div class="md-sidebar__scrollwrap"><nav class="md-nav md-nav--secondary" aria-label="Table of contents"><label class="md-nav__title" for="__toc">Table of contents</label><ul class="md-nav__list"><li><a href="#volumes" class="md-nav__link">Volumes</a></li></ul></nav></div></div>
+<div class="md-content" data-md-component="content"><article class="md-content__inner md-typeset">
+<h1 id="deploying-with-containers">Deploying with containers</h1>
+<p>The official image runs as an unprivileged user and stores its data under <code>/var/lib/lantern</code>.</p>
+<h2 id="volumes">Volumes<a class="headerlink" href="#volumes" title="Permanent link">&para;</a></h2>
+<p>Mount a named volume so the data outlives the container:</p>
+<div class="tabbed-set tabbed-alternate" data-tabs="1:2"><input checked="checked" id="__tabbed_1_1" name="__tabbed_1" type="radio"><input id="__tabbed_1_2" name="__tabbed_1" type="radio"><div class="tabbed-labels"><label for="__tabbed_1_1">Docker</label><label for="__tabbed_1_2">Podman</label></div>
+<div class="tabbed-content"><div class="tabbed-block"><div class="highlight"><pre><span></span><code>docker run -d -v lantern-data:/var/lib/lantern lantern/server:4
+</code></pre></div></div><div class="tabbed-block"><div class="highlight"><pre><span></span><code>podman run -d -v lantern-data:/var/lib/lantern lantern/server:4
+</code></pre></div></div></div></div>
+<details class="warning"><summary>Upgrading from version 3</summary><p>Version 4 changes the data layout; run the migration command once before starting the new image.</p></details>
+<h2 id="health-checks">Health checks<a class="headerlink" href="#health-checks" title="Permanent link">&para;</a></h2>
+<p>The server answers <code>GET /healthz</code> with status 200 once it accepts connections.</p>
+<aside class="md-source-file"><span class="md-source-file__fact">Last update: <span class="git-revision-date-localized-plugin">November 3, 2026</span></span></aside>
+</article></div>
+</div></main>
+<footer class="md-footer"><nav class="md-footer__inner md-grid" aria-label="Footer"><a href="/deploy/bare-metal/" class="md-footer__link md-footer__link--prev"><div class="md-footer__title"><span class="md-footer__direction">Previous</span><div class="md-ellipsis">Bare metal</div></div></a></nav><div class="md-copyright">Made with a documentation theme</div></footer>
+</div>
+</body>
+</html>

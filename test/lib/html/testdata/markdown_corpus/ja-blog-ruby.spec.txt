@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+category: non-english
+url: https://corpus.example.test/ferment/miso
+floor: kept
+title: はじめての味噌づくり｜台所ノート
+description: 大豆と麹と塩だけで作る、基本の手前味噌の手順です。
+date: -
+include: 材料は大豆、麹、塩の三つだけです。
+include: 仕込みは寒い時期が向いています。
+include: 大豆　五百グラム
+include: 米麹　五百グラム
+include: 塩　二百二十グラム
+include: 大豆を一晩水に浸けます。
+include: 指でつぶせる柔らかさまで煮ます。
+include: 麹と塩を混ぜ、つぶした大豆と合わせて容器に詰めます。
+include: 一年待つと味がまろやかになります。
+exclude: レシピ一覧
+exclude: 発酵食品
+exclude: シェアする
+exclude: 関連記事
+exclude: ぬか床の始め方
+outline: # はじめての味噌づくり
+outline: ## 材料（約二キロ分）
+outline: ## 手順
+tables: 0
+code-fences: 0
+list-items: 6

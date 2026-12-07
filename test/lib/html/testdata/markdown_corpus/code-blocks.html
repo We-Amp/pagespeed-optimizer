@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright (c) 2024-2026 We-Amp B.V.
+     Markdown quality corpus (#1054): original fixture exercising code
+     markup as tutorials publish it: <pre><code class="language-x">,
+     highlight.js token spans, Prism line-number rows, a code sample holding
+     triple backticks and HTML-escaped markup, inline <code> with a backtick,
+     <kbd> keys, <samp> output, and a GitHub-style "Copy" button. Text
+     invented. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Parsing CSV in three languages | Snippet Shelf</title>
+<meta name="description" content="Read a CSV file with headers in Python, Go and Rust.">
+</head>
+<body>
+<header><a href="/">Snippet Shelf</a></header>
+<main>
+<article>
+<h1>Parsing CSV in three languages</h1>
+<p>Each example reads <code>people.csv</code>, whose first row is a header. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop the Go program.</p>
+<h2>Python</h2>
+<div class="code-wrap"><button class="copy-btn" aria-label="Copy">Copy</button><pre><code class="language-python hljs"><span class="hljs-keyword">import</span> csv
+<span class="hljs-keyword">with</span> <span class="hljs-built_in">open</span>(<span class="hljs-string">"people.csv"</span>) <span class="hljs-keyword">as</span> f:
+    <span class="hljs-keyword">for</span> row <span class="hljs-keyword">in</span> csv.DictReader(f):
+        <span class="hljs-built_in">print</span>(row[<span class="hljs-string">"name"</span>])</code></pre></div>
+<h2>Go</h2>
+<pre class="line-numbers language-go"><code class="language-go">r := csv.NewReader(f)
+records, err := r.ReadAll()
+if err != nil {
+	log.Fatal(err)
+}<span aria-hidden="true" class="line-numbers-rows"><span></span><span></span><span></span><span></span><span></span></span></code></pre>
+<h2>Rust</h2>
+<pre><code class="language-rust">let mut rdr = csv::Reader::from_path("people.csv")?;
+for result in rdr.records() {
+    println!("{:?}", result?);
+}</code></pre>
+<h2>Writing the docs</h2>
+<p>To show a fenced block in Markdown, wrap it in a longer fence. The template below renders <code>&lt;b&gt;</code> tags and uses a literal <code>`</code> backtick:</p>
+<pre><code class="language-markdown">````
+```html
+&lt;b&gt;bold&lt;/b&gt;
+```
+````</code></pre>
+<p>Expected output: <samp>Ada, Grace, Linus</samp></p>
+</article>
+</main>
+</body>
+</html>

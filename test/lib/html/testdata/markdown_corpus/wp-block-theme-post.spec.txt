@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+category: wordpress
+url: https://corpus.example.test/2026/05/tomatoes-north-balcony/
+floor: kept
+title: Growing tomatoes on a north-facing balcony – Small Green Spaces
+description: Light, pots and varieties that cope with four hours of sun.
+date: 2026-05-03T09:12:00+02:00
+include: Four hours of direct sun is enough for cherry tomatoes
+include: Compact bush types ripen earlier than tall cordons.
+include: Balcony Gold
+include: Little Ember
+include: Window Red
+include: Use dark pots of at least twelve litres
+exclude: Previous post: Herbs that tolerate wind
+exclude: Leave a Reply
+exclude: Your email address will not be published.
+exclude: Proudly powered by
+exclude: Shop our pots
+outline: # Growing tomatoes on a north-facing balcony
+outline: ## Choosing a variety
+outline: ## Pots and soil
+tables: 0
+code-fences: 0
+list-items: 3

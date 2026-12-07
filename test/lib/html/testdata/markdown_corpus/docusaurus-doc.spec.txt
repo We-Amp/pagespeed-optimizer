@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+category: docs-site
+url: https://corpus.example.test/docs/retries
+floor: kept
+title: Configuring retries | Courier SDK
+description: Set retry limits, backoff and which errors count as retryable.
+date: 2026-08-30T12:00:00.000Z
+include: The client retries idempotent requests by default.
+include: Set maxRetries to 0 to turn retries off.
+include: Non-idempotent requests are never retried, whatever the limit.
+include: const client = new Courier({ maxRetries: 3, backoff: "exponential" });
+exclude: Copy
+exclude: Edit this page
+exclude: Previous
+exclude: Copyright © 2026 Courier SDK contributors.
+outline: # Configuring retries
+outline: ## Limits
+outline: ## Backoff
+tables: 0
+code-fences: 1
+list-items: 0

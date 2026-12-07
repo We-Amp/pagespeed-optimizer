@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+category: code
+url: https://corpus.example.test/csv-three-languages
+floor: kept
+title: Parsing CSV in three languages | Snippet Shelf
+description: Read a CSV file with headers in Python, Go and Rust.
+date: -
+include: Each example reads people.csv, whose first row is a header.
+include: Ctrl+C
+include: for row in csv.DictReader(f):
+include: print(row["name"])
+include: records, err := r.ReadAll()
+include: log.Fatal(err)
+include: let mut rdr = csv::Reader::from_path("people.csv")?;
+include: println!("{:?}", result?);
+include: <b>bold</b>
+include: Ada, Grace, Linus
+exclude: Copy
+outline: # Parsing CSV in three languages
+outline: ## Python
+outline: ## Go
+outline: ## Rust
+outline: ## Writing the docs
+tables: 0
+code-fences: 4
+list-items: 0

@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+category: static-site-generator
+url: https://corpus.example.test/2026/01/18/sourdough-timings/
+floor: kept
+title: Sourdough timings that fit a work day | Crumb Notes
+description: A schedule that keeps hands-on time before 8am and after 6pm.
+date: 2026-01-18T07:30:00+00:00
+include: The trick is a cold bulk ferment
+include: Mix levain, flour and water
+include: Add salt, two sets of folds
+include: Shape and proof in baskets
+include: I keep the fridge at 4 °C
+include: dough at shaping: 9 C
+exclude: baking on weeknights
+exclude: Follow on social
+outline: # Sourdough timings that fit a work day
+tables: 1
+code-fences: 1
+list-items: 0

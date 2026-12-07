@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Fixtures that miss the GA bar with today's extractor (issue #1054).
+# One line each: "<fixture>: <kind>[,<kind>...] <reason>". The kinds are the
+# exact set of failure kinds the fixture shows (README.md, "Expected
+# failures"); the test fails if the set it shows differs in either
+# direction, so a listed fixture cannot pick up a new defect silently, and
+# a kind that goes away must be removed. A safety kind (invalid-utf8,
+# raw-html, forged-link, unbalanced-fence, nondeterministic) fails the test
+# on any fixture that does not list it. The test also fails if a listed
+# fixture starts meeting the bar (remove its line) or an unlisted one stops
+# meeting it. The bar is never relaxed to make a fixture pass. The finding
+# IDs (F1..) are the defects ranked in README.md.
+adv-comments-thread: boilerplate,heading-outline,list-item-count F5 a user comment thread and its reply form inside <main> are kept as content
+adv-consent-no-landmark: boilerplate,heading-outline F4 a consent banner and preference centre are kept when the page has no <main>/<article>
+adv-hidden-css: hidden-text-leak F1 text hidden by a stylesheet class, off-screen positioning, font-size:0, opacity:0, clip or zero size is kept
+adv-markdown-forgery: code-fence-count,heading-outline,list-item-count,unbalanced-fence F3 page text starting with ``` or ~~~ opens a code fence (the ``` one never closes), text starting with "1. " becomes a list item, and "===" after a <br> turns the line above into a setext heading
+adv-mega-menu-div: boilerplate,heading-outline,list-item-count F4 a <div>/<ul> mega-menu, promo strip and recommendation blocks are kept on a page without landmarks
+adv-prompt-injection: hidden-text-leak F1 injection text in sr-only/visually-hidden class elements and a 1x1 image's alt text is kept
+adv-related-share-author: boilerplate,heading-outline F5 share bar, sponsored block, author bio, tags and related cards inside <article> are kept
+adv-skiplinks-breadcrumbs: boilerplate,heading-outline,list-item-count F5 breadcrumb list, contents list, print/back-to-top controls and survey inside <main> are kept
+docusaurus-doc: boilerplate,heading-outline,list-item-count F8 zero-width-space permalink anchors stay in headings; F5 copy button, edit link and in-<main> TOC are kept
+drupal-article: boilerplate F5 the post-footer tags field (Verkeer, Station) inside the article is kept
+drupal-views-listing: boilerplate F5 "Read more" links and the feed link of a listing are kept
+eleventy-landing: recall F9 a <footer> inside a <blockquote> (the quote's attribution) is dropped as page chrome
+faq-accordion-until-found: floor-withheld,recall F6 hidden="until-found" accordion answers are dropped and the copy falls below the fidelity floor
+faq-details: heading-outline F13 each <summary> question is emitted as a ### heading the page does not have
+faq-dl: boilerplate F7 the "Was this helpful?" widget and its <button>s are kept
+hugo-blog-post: boilerplate,heading-outline,list-item-count,recall F13 a <details> table of contents becomes a heading; F15 code line numbers run into the code lines; F5 the post-footer tag list inside <article> is kept
+ja-blog-ruby: boilerplate,heading-outline,list-item-count,recall F10 <ruby> annotations are run into the base text; F5 breadcrumb, share and related blocks inside <main> are kept
+legacy-layout-table: floor-withheld,recall F2 content after a nested table is lost, so a table-layout page falls below the fidelity floor
+magento-product: boilerplate F7 cart, wish-list, compare and review buttons are kept
+math-mathml-katex: recall F11 MathML is flattened to run-together text, its alttext is not used, and the TeX annotation is glued to the flattened text
+mkdocs-material: boilerplate,heading-outline F8 visible pilcrow permalink anchors stay in headings; F13 a <details> admonition's <summary> becomes a heading
+news-article: boilerplate,heading-outline,list-item-count,recall F5 ad labels, inline "Read more", newsletter box, share bar and "Most read" rail inside <main> are kept; F15 the figure caption runs into the image
+news-liveblog: boilerplate F7 the "Load more updates" button is kept
+news-paywall: boilerplate,heading-outline,hidden-text-leak F1 paywalled body hidden by a stylesheet class is kept; F5 the subscribe prompt is kept
+product-comparison: boilerplate F7 "Check price" button links in table cells are kept
+shop-product-radio-variants: boilerplate,heading-outline,list-item-count,recall F12 radio/label variant pickers are dropped (labels are hard-stripped); F5 recommendations kept
+spa-noscript-fallback: floor-withheld,recall F6 a server-rendered fallback inside <noscript> is dropped and the copy falls below the floor
+spa-ssr-hydrated: boilerplate F4 an app bar and footer bar are kept on a landmark-free server-rendered page
+sphinx-docs: boilerplate,code-fence-count,heading-outline,table-count F8 pilcrow permalinks stay in headings; F2 a line-number code table becomes a Markdown table and loses its fence
+tables-complex: malformed-table F2 colspan/rowspan are not expanded (rows misalign) and the caption is emitted after the table
+weamp-blog-post: boilerplate,heading-outline,list-item-count,recall F5 a related-posts <aside> and newsletter box inside <article> are kept; F15 the figure caption runs into the image
+weamp-pricing: heading-outline F14 the plan-card <h2>s inside a card link are flattened into the link text; F13 the <summary> questions are emitted as ### headings
+woo-shop-archive: boilerplate,heading-outline F7 "Add to basket" links of a product grid are kept; F14 product-card <h2>s inside the card link are flattened into the link text
+woo-variable-product: boilerplate,heading-outline,list-item-count,recall,table-count F12 <select> variant options are dropped; F2 a role=presentation layout table becomes a Markdown table
+wp-block-theme-post: boilerplate,heading-outline,list-item-count F5 the comments block and reply form inside <main> are kept
+wp-classic-sidebar: boilerplate,heading-outline,list-item-count F4 a widget sidebar (recent posts, archives, tags) is kept on a landmark-free classic theme

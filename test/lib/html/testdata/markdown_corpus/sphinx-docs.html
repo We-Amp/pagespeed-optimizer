@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright (c) 2024-2026 We-Amp B.V.
+     Markdown quality corpus (#1054): original fixture in the shape of a
+     Python documentation generator's output with a read-the-docs style
+     theme: no <main> element, div[role=main] body, headerlink pilcrow
+     anchors, admonition divs, a code block with a line-number table,
+     a definition-list API entry (dl.py.function), a toctree sidebar, and
+     "Next/Previous" footer buttons. Text invented. -->
+<html class="writer-html5" lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quickstart &mdash; tidewater 2.4 documentation</title>
+</head>
+<body class="wy-body-for-nav">
+<div class="wy-grid-for-nav">
+<nav data-toggle="wy-nav-shift" class="wy-nav-side"><div class="wy-side-scroll"><div class="wy-side-nav-search"><a href="index.html" class="icon icon-home">tidewater</a><div role="search"><form id="rtd-search-form"><input type="text" name="q" placeholder="Search docs"></form></div></div>
+<div class="wy-menu wy-menu-vertical" role="navigation" aria-label="Navigation menu"><ul class="current"><li class="toctree-l1 current"><a class="current reference internal" href="#">Quickstart</a></li><li class="toctree-l1"><a class="reference internal" href="api.html">API reference</a></li></ul></div></div></nav>
+<section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+<div class="wy-nav-content"><div class="rst-content">
+<div role="navigation" aria-label="Page navigation"><ul class="wy-breadcrumbs"><li><a href="index.html">Docs</a> &raquo;</li><li>Quickstart</li><li class="wy-breadcrumbs-aside"><a href="_sources/quickstart.rst.txt" rel="nofollow">View page source</a></li></ul><hr></div>
+<div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article"><div itemprop="articleBody">
+<section id="quickstart"><h1>Quickstart<a class="headerlink" href="#quickstart" title="Link to this heading">¶</a></h1>
+<p>tidewater reads tide tables and predicts high water for any station in the bundled catalogue.</p>
+<section id="installation"><h2>Installation<a class="headerlink" href="#installation" title="Link to this heading">¶</a></h2>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>pip<span class="w"> </span>install<span class="w"> </span>tidewater
+</pre></div></div>
+<div class="admonition note"><p class="admonition-title">Note</p><p>Python 3.10 or newer is required.</p></div>
+</section>
+<section id="first-prediction"><h2>First prediction<a class="headerlink" href="#first-prediction" title="Link to this heading">¶</a></h2>
+<div class="highlight-python notranslate"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span class="normal">1</span>
+<span class="normal">2</span>
+<span class="normal">3</span></pre></div></td><td class="code"><div class="highlight"><pre><span></span><span class="kn">import</span> <span class="nn">tidewater</span>
+<span class="n">station</span> <span class="o">=</span> <span class="n">tidewater</span><span class="o">.</span><span class="n">station</span><span class="p">(</span><span class="s2">"harbour-east"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">station</span><span class="o">.</span><span class="n">next_high</span><span class="p">())</span>
+</pre></div></td></tr></table></div>
+<dl class="py function"><dt class="sig sig-object py" id="tidewater.station"><span class="sig-prename descclassname">tidewater.</span><span class="sig-name descname">station</span><span class="sig-paren">(</span><em class="sig-param">name</em><span class="sig-paren">)</span><a class="headerlink" href="#tidewater.station" title="Link to this definition">¶</a></dt><dd><p>Return the station with the given catalogue name.</p></dd></dl>
+</section></section>
+</div></div>
+<footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer"><a href="api.html" class="btn btn-neutral float-right" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a></div><hr><div role="contentinfo"><p>&copy; Copyright 2026, the tidewater authors.</p></div>Built with a documentation generator using a theme provided by a hosting service.</footer>
+</div></div></section></div>
+</body>
+</html>

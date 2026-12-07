@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+category: legacy
+url: http://corpus.example.test/repairs.html
+floor: kept
+title: Van Dijk Clockmakers - Repairs
+description: Repair and restoration of antique clocks since 1962.
+date: -
+include: We repair mechanical clocks of every age
+include: two-year guarantee
+include: Full movement overhaul
+include: Dial and case restoration
+include: Home visits for long-case clocks
+include: Please telephone before bringing a clock to the workshop.
+exclude: Visitors since 1998
+exclude: Best viewed at 800x600
+outline: # Clock Repairs
+outline: ## Our services
+tables: 0
+code-fences: 0
+list-items: 3

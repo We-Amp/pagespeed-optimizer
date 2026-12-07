@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright (c) 2024-2026 We-Amp B.V.
+     Markdown quality corpus (#1054): original fixture in the shape of the
+     project's pricing page (plan cards as links, comparison table with a
+     header row, <details>/<summary> FAQ). Prices and text are invented. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pricing — PageSpeed Optimizer</title>
+<meta name="description" content="Plans for single sites, agencies and hosting providers.">
+</head>
+<body>
+<header><nav><a href="/">Home</a> <a href="/docs/">Docs</a> <a href="/login/">Sign in</a></nav></header>
+<main>
+  <h1>Pricing</h1>
+  <p>Every plan includes image transcoding, critical CSS and Markdown copies. Pay for the number of sites, not for traffic.</p>
+  <div class="plans">
+    <a class="plan" href="/buy/solo/"><h2>Solo</h2><p>One site, community support.</p><p class="price">€9 per month</p></a>
+    <a class="plan" href="/buy/agency/"><h2>Agency</h2><p>Up to 25 sites, email support.</p><p class="price">€79 per month</p></a>
+  </div>
+  <h2>Compare plans</h2>
+  <table>
+    <thead><tr><th>Feature</th><th>Solo</th><th>Agency</th></tr></thead>
+    <tbody>
+      <tr><td>Sites</td><td>1</td><td>25</td></tr>
+      <tr><td>Image formats</td><td>WebP, AVIF</td><td>WebP, AVIF, SVG tracing</td></tr>
+      <tr><td>Support response</td><td>Best effort</td><td>Next business day</td></tr>
+    </tbody>
+  </table>
+  <h2>Questions about billing</h2>
+  <details><summary>Can I switch plans later?</summary><p>Yes. Changes take effect at the start of the next billing period.</p></details>
+  <details><summary>Is there a free trial?</summary><p>Every plan starts with thirty days at no cost.</p></details>
+</main>
+<footer><p>Prices exclude VAT where applicable.</p><p>Newsletter: <input type="email" placeholder="you@example.test"><button>Subscribe</button></p></footer>
+</body>
+</html>
