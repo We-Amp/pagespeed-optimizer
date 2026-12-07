@@ -1720,14 +1720,14 @@ TEST_F(WorkerTest, CssImportFlattening) {
   std::string import_css =
       "body  {  margin:  0;  padding:  0;  }\n"
       "h1  {  color:  blue;  }\n";
-  CacheOriginal(worker.cache(), import_url, import_css);
+  CacheOriginal(worker.cache(), import_url, import_css, "example.com");
 
   // Pre-populate the main CSS that imports base.css.
   std::string url = "http://example.com/main.css";
   std::string main_css =
       "@import url(\"http://example.com/base.css\");\n"
       "p  {  font-size:  16px;  line-height:  1.5;  }\n";
-  CacheOriginal(worker.cache(), url, main_css);
+  CacheOriginal(worker.cache(), url, main_css, "example.com");
 
   std::thread worker_thread([&worker]() { worker.Run(); });
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -1735,6 +1735,7 @@ TEST_F(WorkerTest, CssImportFlattening) {
   CacheNotification notification;
   notification.url = url;
   notification.scheme = "https";
+  notification.hostname = "example.com";
   notification.content_type = ContentType::kCss;
   notification.capability_mask = CapabilityMask().Encode();
   SendNotification(notification);
@@ -1744,7 +1745,7 @@ TEST_F(WorkerTest, CssImportFlattening) {
   std::string variant;
   for (int i = 0; i < 40 * kSanitizerBudgetScale; ++i) {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    variant = ReadVariant(worker.cache(), url, mask);
+    variant = ReadVariant(worker.cache(), url, mask, "example.com");
     if (!variant.empty()) break;
   }
 
@@ -1810,6 +1811,245 @@ TEST_F(WorkerTest, CssImportUnderADecodedPathStaysOnThePageHost) {
   EXPECT_NE(variant.find("font-size"), std::string::npos) << variant;
   EXPECT_EQ(variant.find("letter-spacing"), std::string::npos)
       << "the import was read off the page's host: " << variant;
+}
+
+// An absolute @import of another host's sheet reads that host's entry, not
+// the page host's entry at the same path.
+TEST_F(WorkerTest, CssImportOfAnotherHostReadsThatHost) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string page_host = "example.com";
+  CacheOriginal(worker.cache(), "/x.css", "h1  {  letter-spacing:  3px;  }\n",
+                page_host);
+  CacheOriginal(worker.cache(), "/x.css", "h2  {  word-spacing:  4px;  }\n",
+                "cdn.example.com");
+  const std::string url = "http://example.com/main.css";
+  const std::string main_css =
+      "@import url(\"https://cdn.example.com/x.css\");\n"
+      "p  {  font-size:  16px;  line-height:  1.5;  }\n";
+  CacheOriginal(worker.cache(), url, main_css, page_host);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.hostname = page_host;
+  notification.content_type = ContentType::kCss;
+  notification.capability_mask = CapabilityMask().Encode();
+  SendNotification(notification);
+
+  CapabilityMask mask;
+  std::string variant;
+  for (int i = 0; i < 40 * kSanitizerBudgetScale; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    variant = ReadVariant(worker.cache(), url, mask, page_host);
+    if (!variant.empty()) break;
+  }
+  ASSERT_FALSE(variant.empty()) << "CSS variant missing";
+  EXPECT_NE(variant.find("font-size"), std::string::npos) << variant;
+  EXPECT_NE(variant.find("word-spacing"), std::string::npos)
+      << "the imported host's sheet was not inlined: " << variant;
+  EXPECT_EQ(variant.find("letter-spacing"), std::string::npos)
+      << "the page host's sheet was inlined: " << variant;
+}
+
+// An absolute @import of another host's sheet that is not cached stays
+// unresolved; the page host's entry at the same path is not inlined.
+TEST_F(WorkerTest, CssImportOfAnotherHostWithoutEntryIsNotFlattened) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string page_host = "example.com";
+  CacheOriginal(worker.cache(), "/x.css", "h1  {  letter-spacing:  3px;  }\n",
+                page_host);
+  const std::string url = "http://example.com/main.css";
+  const std::string main_css =
+      "@import url(\"https://cdn.example.com/x.css\");\n"
+      "p  {  font-size:  16px;  line-height:  1.5;  }\n";
+  CacheOriginal(worker.cache(), url, main_css, page_host);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.hostname = page_host;
+  notification.content_type = ContentType::kCss;
+  notification.capability_mask = CapabilityMask().Encode();
+  SendNotification(notification);
+
+  CapabilityMask mask;
+  std::string variant;
+  for (int i = 0; i < 40 * kSanitizerBudgetScale; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    variant = ReadVariant(worker.cache(), url, mask, page_host);
+    if (!variant.empty()) break;
+  }
+  ASSERT_FALSE(variant.empty()) << "CSS variant missing";
+  EXPECT_NE(variant.find("font-size"), std::string::npos) << variant;
+  EXPECT_NE(variant.find("@import"), std::string::npos)
+      << "the unresolved import was dropped: " << variant;
+  EXPECT_EQ(variant.find("letter-spacing"), std::string::npos)
+      << "the page host's sheet was inlined: " << variant;
+}
+
+// An absolute @import of the page's own host is still flattened.
+TEST_F(WorkerTest, CssImportOfThePageHostByAbsoluteUrlIsFlattened) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string page_host = "example.com";
+  CacheOriginal(worker.cache(), "/x.css", "h1  {  letter-spacing:  3px;  }\n",
+                page_host);
+  const std::string url = "http://example.com/main.css";
+  const std::string main_css =
+      "@import url(\"https://example.com/x.css\");\n"
+      "p  {  font-size:  16px;  line-height:  1.5;  }\n";
+  CacheOriginal(worker.cache(), url, main_css, page_host);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.hostname = page_host;
+  notification.content_type = ContentType::kCss;
+  notification.capability_mask = CapabilityMask().Encode();
+  SendNotification(notification);
+
+  CapabilityMask mask;
+  std::string variant;
+  for (int i = 0; i < 40 * kSanitizerBudgetScale; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    variant = ReadVariant(worker.cache(), url, mask, page_host);
+    if (!variant.empty()) break;
+  }
+  ASSERT_FALSE(variant.empty()) << "CSS variant missing";
+  EXPECT_NE(variant.find("font-size"), std::string::npos) << variant;
+  EXPECT_NE(variant.find("letter-spacing"), std::string::npos)
+      << "the import was not inlined: " << variant;
+  EXPECT_EQ(variant.find("@import"), std::string::npos) << variant;
+}
+
+// A page on an aliased host that imports its own sheet by absolute URL reads
+// that sheet under the alias target, as the page itself is read.
+TEST_F(WorkerTest, CssImportOfAnAliasedHostByAbsoluteUrlIsFlattened) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  config.host_aliases = {{"www.example.com", "example.com"}};
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string page_host = "example.com";
+  CacheOriginal(worker.cache(), "/base.css",
+                "h1  {  letter-spacing:  3px;  }\n", page_host);
+  const std::string url = "http://www.example.com/main.css";
+  const std::string main_css =
+      "@import url(\"https://www.example.com/base.css\");\n"
+      "p  {  font-size:  16px;  line-height:  1.5;  }\n";
+  CacheOriginal(worker.cache(), url, main_css, page_host);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.hostname = page_host;
+  notification.content_type = ContentType::kCss;
+  notification.capability_mask = CapabilityMask().Encode();
+  SendNotification(notification);
+
+  CapabilityMask mask;
+  std::string variant;
+  for (int i = 0; i < 40 * kSanitizerBudgetScale; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    variant = ReadVariant(worker.cache(), url, mask, page_host);
+    if (!variant.empty()) break;
+  }
+  ASSERT_FALSE(variant.empty()) << "CSS variant missing";
+  EXPECT_NE(variant.find("font-size"), std::string::npos) << variant;
+  EXPECT_NE(variant.find("letter-spacing"), std::string::npos)
+      << "the import was not inlined: " << variant;
+  EXPECT_EQ(variant.find("@import"), std::string::npos) << variant;
+}
+
+TEST_F(WorkerTest, ImportWithEscapedSlashIsNotFlattened) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string page_host = "example.com";
+  CacheOriginal(worker.cache(), "/a/b.css", "h1  {  letter-spacing:  3px;  }\n",
+                page_host);
+  CacheOriginal(worker.cache(), "/a%2Fb.css", "h2  {  word-spacing:  4px;  }\n",
+                page_host);
+  const std::string url = "http://example.com/main.css";
+  const std::string main_css =
+      "@import url(\"/a%2Fb.css\");\n"
+      "p  {  font-size:  16px;  line-height:  1.5;  }\n";
+  CacheOriginal(worker.cache(), url, main_css, page_host);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.hostname = page_host;
+  notification.content_type = ContentType::kCss;
+  notification.capability_mask = CapabilityMask().Encode();
+  SendNotification(notification);
+
+  CapabilityMask mask;
+  std::string variant;
+  for (int i = 0; i < 40 * kSanitizerBudgetScale; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    variant = ReadVariant(worker.cache(), url, mask, page_host);
+    if (!variant.empty()) break;
+  }
+  ASSERT_FALSE(variant.empty()) << "CSS variant missing";
+  EXPECT_NE(variant.find("font-size"), std::string::npos) << variant;
+  EXPECT_EQ(variant.find("letter-spacing"), std::string::npos) << variant;
+  EXPECT_EQ(variant.find("word-spacing"), std::string::npos) << variant;
+  EXPECT_NE(variant.find("@import"), std::string::npos) << variant;
 }
 
 TEST_F(WorkerTest, CssMinificationWritesCompressed) {
@@ -2252,21 +2492,21 @@ TEST_F(WorkerTest, CssImportFlatteningWithChainedImports) {
   // C.css (leaf — no imports)
   std::string c_url = "http://example.com/c.css";
   std::string c_css = "p  {  line-height:  1.6;  }\n";
-  CacheOriginal(worker.cache(), c_url, c_css);
+  CacheOriginal(worker.cache(), c_url, c_css, "example.com");
 
   // B.css imports C.css
   std::string b_url = "http://example.com/b.css";
   std::string b_css =
       "@import url(\"http://example.com/c.css\");\n"
       "h1  {  color:  blue;  }\n";
-  CacheOriginal(worker.cache(), b_url, b_css);
+  CacheOriginal(worker.cache(), b_url, b_css, "example.com");
 
   // A.css (main) imports B.css
   std::string a_url = "http://example.com/a-chain.css";
   std::string a_css =
       "@import url(\"http://example.com/b.css\");\n"
       "body  {  margin:  0;  }\n";
-  CacheOriginal(worker.cache(), a_url, a_css);
+  CacheOriginal(worker.cache(), a_url, a_css, "example.com");
 
   std::thread worker_thread([&worker]() { worker.Run(); });
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -2274,6 +2514,7 @@ TEST_F(WorkerTest, CssImportFlatteningWithChainedImports) {
   CacheNotification notification;
   notification.url = a_url;
   notification.scheme = "https";
+  notification.hostname = "example.com";
   notification.content_type = ContentType::kCss;
   notification.capability_mask = CapabilityMask().Encode();
   SendNotification(notification);
@@ -2283,7 +2524,7 @@ TEST_F(WorkerTest, CssImportFlatteningWithChainedImports) {
   std::string variant;
   for (int i = 0; i < 40 * kSanitizerBudgetScale; ++i) {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    variant = ReadVariant(worker.cache(), a_url, mask);
+    variant = ReadVariant(worker.cache(), a_url, mask, "example.com");
     if (!variant.empty()) break;
   }
 
