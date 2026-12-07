@@ -81,7 +81,7 @@ done < "${WORK}/closure"
 
 # Carve-outs that mirror the lint job's changed-.cc filter: the vendored 1.15
 # JS and HTML kernel TUs are style-lint exceptions and are never tidied, and
-# the nginx and Windows-only TUs never reach the Linux compilation database.
+# the Windows-only TU never reaches the Linux compilation database.
 # Keep this list in lockstep with the "Compute lint scope" step.
 #
 # An empty scope must emit NOTHING, not a blank line: a blank line would reach
@@ -89,7 +89,7 @@ done < "${WORK}/closure"
 grep -v '^[[:space:]]*$' "${WORK}/targets" 2>/dev/null \
   | grep -vE '^lib/js/(js_[a-z_0-9]+\.(h|cc)|source_map\.h|corpus/)' \
   | grep -vE '^lib/html/(content_type|doctype|empty_html_filter|html_element|html_event|html_filter|html_keywords|html_lexer|html_name|html_node|html_parse|html_parse_probe|html_parse_recorder|html_writer_filter)\.(h|cc|gperf)$' \
-  | grep -vE '^src/nginx/(early_hints|ngx_pagespeed_module)\.cc$|^src/proto/notification_sender_win\.cc$' \
+  | grep -vE '^src/proto/notification_sender_win\.cc$' \
   | sort -u > "${WORK}/candidates" || true
 
 if [ -n "${COMPDB}" ] && [ -s "${COMPDB}" ]; then

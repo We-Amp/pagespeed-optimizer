@@ -19,7 +19,9 @@ exports_files([
 # 0 TUs for a PR touching only such a file and trips the #1094 fail-closed
 # guard.
 # Explicit labels are NOT affected by the manual-tag wildcard exclusion, so
-# listing them here puts their compile actions back in the database.
+# listing them here puts their compile actions back in the database. The nginx
+# module library brings in its own TUs and early_hints (NGINX_PATH comes from
+# the dev image the lint image builds on).
 # Maintenance: add future `manual`-tagged cc targets to this dict.
 refresh_compile_commands(
     name = "refresh_all",
@@ -29,6 +31,7 @@ refresh_compile_commands(
         "//lib/cache:html_cache_policy_fuzz": "",
         "//lib/css:css_minify_fuzz": "",
         "//lib/html:html_fuzz": "",
+        "//src/nginx:pagespeed_module": "",
         "//test/src/worker:url_resolution_bench": "",
     },
 )

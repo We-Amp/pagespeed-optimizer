@@ -1964,13 +1964,13 @@ jobs:
               # would reject). The vendored 1.15 kernels (lib/js by name
               # shape, lib/html by explicit stem list; see lib/js/CLAUDE.md
               # and lib/html/CLAUDE.md) are style-lint carve-outs, and the
-              # no-compdb list carries .cc files that never reach the Linux
+              # no-compdb list carries the .cc file that never reaches the Linux
               # compile_commands.json.
               awk '$1 != "D" {print $NF}' "${CHANGED}" \
                 | grep -E '^(lib|src|test)/.*\.cc$' \
                 | grep -vE '^lib/js/(js_[a-z_0-9]+\.(h|cc)|source_map\.h|corpus/)' \
                 | grep -vE '^lib/html/(content_type|doctype|empty_html_filter|html_element|html_event|html_filter|html_keywords|html_lexer|html_name|html_node|html_parse|html_parse_probe|html_parse_recorder|html_writer_filter)\.(h|cc|gperf)$' \
-                | grep -vE '^src/nginx/(early_hints|ngx_pagespeed_module)\.cc$|^src/proto/notification_sender_win\.cc$' \
+                | grep -vE '^src/proto/notification_sender_win\.cc$' \
                 > "$LIST" || true
               # Changed headers (any status but deleted; the new path of a
               # rename). They are not lint targets themselves: the clang-tidy
