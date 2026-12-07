@@ -2,18 +2,72 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2024-2026 We-Amp B.V.
 //
-// /platform/ — the planned-packs hub for transform packs: one card per
-// direction, each with its own interest form, so interest is recorded per
-// direction (the structured field on the form) rather than per page. The
-// edge-SEO pack is free and available now and the others are planned, and
-// the copy says so; no prices beyond "free", no dates. The social card is rendered at build time by scripts/generate-title-cards.mjs (PAGE_CARDS).
+// /platform/ — what runs in your HTML stream, in three tiers: the agent
+// features (available, experimental and off by default; docs links, no
+// forms), the search tier (the free edge-SEO pack and "write your own"), and
+// the proposed packs, kept as demand tests. Every pack card has its own
+// interest form, so interest is recorded per direction (the structured field
+// on the form) rather than per page. No prices beyond "free", no dates, and
+// no default-on claim for an agent feature until a release makes it true. The social card is rendered at build time by scripts/generate-title-cards.mjs (PAGE_CARDS).
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import Icon from '../../components/Icon.astro';
 import PlatformInterestForm from '../../components/PlatformInterestForm.astro';
+import PackCard from '../../components/PlatformPackCard.astro';
 import type { ComponentProps } from 'astro/types';
+import { ORGANIZATION_REF } from '../../data/organization';
+import { productRef } from '../../data/software-jsonld';
 
 type IconName = ComponentProps<typeof Icon>['name'];
+
+// The agent tier: shipped features, each experimental and off by default.
+const agentFeatures: Array<{
+  schemaName: string;
+  id: string;
+  title: string;
+  status: string;
+  body: string;
+  href: string;
+  label: string;
+}> = [
+  {
+    id: 'markdown',
+    schemaName: 'Markdown for agents (experimental, off by default)',
+    title: 'Markdown for agents',
+    status: 'Experimental, off by default. Needs the optimizer worker.',
+    body: 'A request that prefers text/markdown gets a Markdown variant of the page at the same URL; everyone else keeps the HTML. The response varies on Accept, so shared caches never mix the two.',
+    href: '/docs/agent-optimize/',
+    label: 'Serve Markdown to AI agents',
+  },
+  {
+    id: 'html-cache',
+    schemaName: 'HTML cache for agent requests (experimental, off by default)',
+    title: 'HTML cache for agents',
+    status: 'Experimental, off by default. Report-only first.',
+    body: 'Apache, nginx and IIS keep a copy of each anonymous, shareable page they serve, so agent requests can be answered, with the optimizer worker, without running your application again. Counters and a decision log show what would be stored before anything is served.',
+    href: '/docs/html-cache/',
+    label: 'HTML cache operator guide',
+  },
+  {
+    id: 'web-bot-auth',
+    schemaName: 'Web Bot Auth crawler verification (experimental, observe-only, off by default)',
+    title: 'Know who is asking',
+    status:
+      'Experimental, observe-only, off by default. Runs in the nginx module or the optimizer worker.',
+    body: 'Web Bot Auth checks the signatures AI crawlers attach to their requests and labels each request with a verified identity. It counts and labels; it never blocks.',
+    href: '/docs/web-bot-auth/',
+    label: 'Verify AI crawlers with Web Bot Auth',
+  },
+  {
+    id: 'rsl-cap',
+    schemaName: 'RSL license capability tokens (experimental, off by default)',
+    title: 'State your terms',
+    status: 'Experimental, off by default.',
+    body: 'Validate RSL license capability tokens and answer 401, 402 or pass at your origin, and send a Content Signals policy with the Markdown variant. Runs in the nginx module or the optimizer worker.',
+    href: '/docs/rsl-cap/',
+    label: 'Validate RSL license capability tokens',
+  },
+];
 
 const packs: Array<{
   wedge: string;
@@ -64,34 +118,100 @@ const packs: Array<{
   },
 ];
 
+const searchWedges = new Set(['edge-seo', 'rewriter-sdk']);
+const searchPacks = packs.filter((pack) => searchWedges.has(pack.wedge));
+const proposedPacks = packs.filter((pack) => !searchWedges.has(pack.wedge));
+
 const description =
-  'Transform packs for mod_pagespeed: SEO rules in the HTML stream on your server today, compliance and privacy packs planned. The edge-SEO pack is free.';
+  'What mod_pagespeed runs in your HTML stream: speed for people, and experimental agent features (Markdown, crawler verification, RSL tokens). Packs on top.';
 
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'WebPage',
-  name: 'Transform packs for mod_pagespeed',
+  name: 'The mod_pagespeed platform: fast for people, legible for agents',
   url: 'https://modpagespeed.com/platform/',
   description,
+  isPartOf: { '@id': 'https://modpagespeed.com/#website' },
+  about: await productRef(),
+  publisher: ORGANIZATION_REF,
+  mainEntity: {
+    '@type': 'ItemList',
+    name: 'Available capabilities',
+    itemListElement: [
+      ...agentFeatures.map((feature) => ({ title: feature.schemaName, href: feature.href })),
+      { title: 'Edge SEO pack (free)', href: '/platform/edge-seo/' },
+    ].map((item, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      name: item.title,
+      url: `https://modpagespeed.com${item.href}`,
+    })),
+  },
 };
 ---
 
 <BaseLayout
-  title="Transform packs for mod_pagespeed"
+  title="mod_pagespeed platform: fast for people, legible for agents"
   description={description}
+  breadcrumbLeafName="Platform"
   ogImage="/og-cards/platform.png?v=3"
   jsonLd={jsonLd}
 >
-  <PageHero id="platform-title" eyebrow="Transform packs" title="One interceptor, many packs">
+  <PageHero id="platform-title" eyebrow="Platform" title="Two jobs at your origin">
     <Fragment slot="lede">
-      mod_pagespeed parses and rewrites HTML responses on your own server, as a stream. Transform
-      packs add declarative rules to that pipeline. The edge-SEO pack is available now; compliance
-      and privacy packs are planned. Tell us which pack you need.
+      mod_pagespeed already rewrites the HTML responses your server sends. The same stream can make
+      pages faster for people and clear for the machines that read them, in your own Apache, nginx
+      or IIS, behind any CDN or none.
     </Fragment>
   </PageHero>
 
   <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pb-16">
-    <p class="readout-plate max-w-2xl px-4 py-3 text-sm text-text-muted">
+    <p class="max-w-3xl text-body text-text-muted">
+      The first job is speed, and it is why most people install mod_pagespeed: smaller images,
+      critical CSS and fewer bytes, served from your own cache.{' '}
+      <a href="/features/" class="text-interactive hover:text-interactive-hover underline">
+        See the speed features.
+      </a>{' '}
+      The second job is agents. AI crawlers, answer engines and agentic browsers read your pages
+      too, and they need different things: a variant they can parse, a way to prove who they are,
+      and your terms for using what they read.{' '}
+      <a
+        href="/ai-agent-traffic/"
+        data-umami-event="cta_platform_agents_page"
+        class="text-interactive hover:text-interactive-hover underline"
+      >
+        What agent traffic costs and needs.
+      </a>
+    </p>
+
+    <h2 id="for-agents" class="mt-14 text-2xl font-semibold text-text-body">
+      For agents
+    </h2>
+    <p class="mt-2 max-w-3xl text-sm text-text-muted">
+      These ship in every build. They are experimental and off by default: turn each one on with its
+      own setting, in staging first.
+    </p>
+    <div class="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
+      {agentFeatures.map((feature) => (
+        <article class="card flex flex-col" aria-labelledby={`agent-${feature.id}`}>
+          <h3 id={`agent-${feature.id}`} class="text-lg font-semibold text-text-body">
+            {feature.title}
+          </h3>
+          <p class="mt-1 font-mono text-xs text-interactive">{feature.status}</p>
+          <p class="mt-2 text-sm text-text-muted">{feature.body}</p>
+          <p class="mt-3 text-sm">
+            <a href={feature.href} class="text-interactive hover:text-interactive-hover underline">
+              {feature.label}
+            </a>
+          </p>
+        </article>
+      ))}
+    </div>
+
+    <h2 id="packs" class="mt-16 text-2xl font-semibold text-text-body">
+      Transform packs
+    </h2>
+    <p class="readout-plate mt-4 max-w-2xl px-4 py-3 text-sm text-text-muted">
       <span class="font-mono text-xs text-interactive">Status</span>
       <br />
       The edge-SEO pack is free and available now. The other packs are planned.
@@ -99,48 +219,35 @@ const jsonLd = {
         See the pack catalogue.
       </a>
     </p>
+    <p class="mt-4 max-w-3xl text-sm text-text-muted">
+      A transform pack adds declarative rules to the same rewriting chain. Packs run in report mode
+      first, and the server can check a pack's signature against keys you trust.
+    </p>
 
-    <div class="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2">
-      {packs.map((pack) => (
-        <article class="card flex flex-col" aria-labelledby={`pack-${pack.wedge}`}>
-          <div class="h-10 w-10 rounded-lg bg-interactive/10 flex items-center justify-center">
-            <Icon name={pack.icon} class="h-5 w-5 text-interactive" />
-          </div>
-          <h2 id={`pack-${pack.wedge}`} class="mt-4 text-lg font-semibold text-text-body">
-            {pack.title}
-          </h2>
-          <p class="mt-2 text-sm text-text-muted">{pack.body}</p>
-          {pack.more && (
-            <p class="mt-2 text-sm">
-              <a
-                href={pack.more.href}
-                class="text-interactive hover:text-interactive-hover underline"
-              >
-                {pack.more.label}
-              </a>
-            </p>
-          )}
-          {pack.docs && (
-            <p class="mt-2 text-sm">
-              <a
-                href={pack.docs.href}
-                class="text-interactive hover:text-interactive-hover underline"
-              >
-                {pack.docs.label}
-              </a>
-            </p>
-          )}
-          <PlatformInterestForm wedge={pack.wedge} pack={pack.title} />
-        </article>
+    <div class="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
+      {searchPacks.map((pack) => (
+        <PackCard pack={pack} />
+      ))}
+    </div>
+
+    <h2 id="proposed" class="mt-16 text-2xl font-semibold text-text-body">
+      Proposed packs
+    </h2>
+    <p class="mt-2 max-w-3xl text-sm text-text-muted">
+      Not built yet. Tell us if you need one; we build the ones people ask for.
+    </p>
+    <div class="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
+      {proposedPacks.map((pack) => (
+        <PackCard pack={pack} />
       ))}
 
       <article class="card flex flex-col md:col-span-2" aria-labelledby="pack-request-a-pack">
         <div class="h-10 w-10 rounded-lg bg-interactive/10 flex items-center justify-center">
           <Icon name="message-square" class="h-5 w-5 text-interactive" />
         </div>
-        <h2 id="pack-request-a-pack" class="mt-4 text-lg font-semibold text-text-body">
+        <h3 id="pack-request-a-pack" class="mt-4 text-lg font-semibold text-text-body">
           Request a pack
-        </h2>
+        </h3>
         <p class="mt-2 text-sm text-text-muted">
           Something else the pipeline should do for your site? Describe the job.
         </p>

@@ -1,0 +1,49 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// One transform-pack card on /platform/: icon, title, body, optional links and
+// the pack's own interest form (its direction goes in the form's structured
+// field).
+import Icon from './Icon.astro';
+import PlatformInterestForm from './PlatformInterestForm.astro';
+import type { ComponentProps } from 'astro/types';
+
+interface Props {
+  pack: {
+    wedge: string;
+    icon: ComponentProps<typeof Icon>['name'];
+    title: string;
+    body: string;
+    more?: { href: string; label: string };
+    docs?: { href: string; label: string };
+  };
+}
+
+const { pack } = Astro.props;
+---
+
+<article class="card flex flex-col" aria-labelledby={`pack-${pack.wedge}`}>
+  <div class="h-10 w-10 rounded-lg bg-interactive/10 flex items-center justify-center">
+    <Icon name={pack.icon} class="h-5 w-5 text-interactive" />
+  </div>
+  <h3 id={`pack-${pack.wedge}`} class="mt-4 text-lg font-semibold text-text-body">
+    {pack.title}
+  </h3>
+  <p class="mt-2 text-sm text-text-muted">{pack.body}</p>
+  {pack.more && (
+    <p class="mt-2 text-sm">
+      <a href={pack.more.href} class="text-interactive hover:text-interactive-hover underline">
+        {pack.more.label}
+      </a>
+    </p>
+  )}
+  {pack.docs && (
+    <p class="mt-2 text-sm">
+      <a href={pack.docs.href} class="text-interactive hover:text-interactive-hover underline">
+        {pack.docs.label}
+      </a>
+    </p>
+  )}
+  <PlatformInterestForm wedge={pack.wedge} pack={pack.title} />
+</article>

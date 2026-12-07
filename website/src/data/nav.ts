@@ -65,7 +65,7 @@ export const docsSections: DocsSection[] = [
     links: [
       { href: '/packs/', label: 'Browse rule packs', umamiEvent: 'nav-packs' },
       { href: '/docs/rule-packs/', label: 'Rule pack format' },
-      { href: '/platform/', label: 'Transform packs' },
+      { href: '/platform/', label: 'Platform: agents and packs' },
       { href: '/platform/edge-seo/', label: 'Edge SEO' },
       { href: '/platform/consent/', label: 'Consent enforcement' },
     ],
@@ -208,6 +208,12 @@ export const navLinks: Array<{
         umamiEvent: 'nav-features',
       },
       {
+        href: '/ai-agent-traffic/',
+        label: 'AI agent traffic',
+        subtitle: 'What crawlers and agents cost and need, and what runs on your server',
+        umamiEvent: 'nav-agent-traffic',
+      },
+      {
         href: '/how-it-works/',
         label: 'How it works',
         subtitle: 'How a server-side optimizer works',
@@ -262,12 +268,13 @@ export const footerGroups: Array<{ title: string; links: FooterLink[] }> = [
     title: 'Product',
     links: [
       { href: '/features/', label: 'Features' },
+      { href: '/ai-agent-traffic/', label: 'AI agent traffic' },
       { href: '/download/', label: 'Download & install', umamiEvent: 'cta_footer_download' },
       { href: '/how-it-works/', label: 'How it works' },
       { href: '/packs/', label: 'Rule pack catalogue' },
       {
         href: '/platform/',
-        label: 'Transform packs',
+        label: 'Platform',
         umamiEvent: 'nav-platform-footer',
       },
       { href: '/docs/release-notes/', label: 'Release notes' },

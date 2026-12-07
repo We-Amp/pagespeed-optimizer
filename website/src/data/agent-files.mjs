@@ -17,13 +17,13 @@
 
 /** The blockquote under the H1: the one-paragraph summary of the llms.txt convention. */
 export const SUMMARY =
-  'Self-hosted web performance optimization for Apache and nginx. {{LICENSE_CLAUSE_CAP}}. The current {{PRODUCT_NAME}} converges the mod_pagespeed lineage and the engine from the 2.0 re-architecture into one product: a native web-server module with a separate optimizer worker.';
+  'Self-hosted web performance optimization for Apache, nginx and IIS: a native web-server module with a separate optimizer worker. {{LICENSE_CLAUSE_CAP}}. It also ships experimental features for AI crawlers and agents, off by default: a Markdown variant of each page at the same URL, Web Bot Auth crawler verification and RSL license capability tokens, all on your own server.';
 
 /**
  * The paragraphs between the summary and the first link section. Plain
  * Markdown, no headings (the llms.txt convention reserves H2 for link lists).
  */
-export const ABOUT = `We-Amp B.V. develops {{PRODUCT_NAME}}, the converged continuation of the open-source mod_pagespeed project, originally developed at Google. It automatically optimizes web content (images, CSS, JavaScript, HTML): a native in-process module for Apache and nginx serves and rewrites pages, and a separate optimizer worker runs its own optimization engine outside the web server. Both optimize images, CSS and JavaScript in the background and serve the original until the optimized copy is cached. Drop-in compatible with the classic module: the same configuration directives and filters carry over, and no application code changes are required. The current {{PRODUCT_NAME}} converges the {{V1_LINE}} module line (renumbered from {{V1_RENUMBERED_FROM}}, the forward-semver successor to the last upstream release, {{LAST_UPSTREAM_VERSION}}) with the ModPageSpeed {{V2_LINE}} engine, which continues as the optimizer worker; both predecessor lines upgrade to it in place.
+export const ABOUT = `We-Amp B.V. develops {{PRODUCT_NAME}}, the converged continuation of the open-source mod_pagespeed project, originally developed at Google. It automatically optimizes web content (images, CSS, JavaScript, HTML): a native in-process module for Apache and nginx serves and rewrites pages, and a separate optimizer worker runs its own optimization engine outside the web server. Both optimize images, CSS and JavaScript in the background and serve the original until the optimized variant is cached. Drop-in compatible with the classic module: the same configuration directives and filters carry over, and no application code changes are required. The current {{PRODUCT_NAME}} converges the {{V1_LINE}} module line (renumbered from {{V1_RENUMBERED_FROM}}, the forward-semver successor to the last upstream release, {{LAST_UPSTREAM_VERSION}}) with the ModPageSpeed {{V2_LINE}} engine, which continues as the optimizer worker; both predecessor lines upgrade to it in place.
 
 Heritage: mod_pagespeed, the open-source optimization core this product continues, powers {{BUILTWITH_SITES}} live sites (per BuiltWith, {{BUILTWITH_AS_OF}}; {{BUILTWITH_HISTORICAL}} across its history). These are not We-Amp customers; they are the proof the optimization core works at scale.
 
@@ -35,6 +35,15 @@ What it does:
 - HTML optimization: critical CSS injection, 103 Early Hints, lazy-loading attributes, image dimensions, LCP image preload, font preloading, preconnect hints
 - Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served zero-copy from the shared Cyclone cache
 - The module's classic filter set: CSS and JavaScript combining, image spriting, in-place resource optimization, domain mapping, and the built-in admin console
+- Rule packs: declarative rules for canonicals, titles, descriptions, hreflang and JSON-LD, applied in the HTML stream, report mode first; the edge-SEO pack is free
+
+For AI crawlers and agents (every item experimental and off by default; each is turned on with its own setting):
+
+- Markdown for agents: a request that prefers \`text/markdown\` gets a Markdown variant of the page at the same URL, produced by the optimizer worker; browsers and search engines keep getting HTML, and the response varies on \`Accept\`
+- HTML cache: Apache, nginx and IIS store anonymous, shareable pages and, with the optimizer worker, answer agent requests from that store; report-only mode counts and logs before anything is served
+- Web Bot Auth: verifies the RFC 9421 signatures AI crawlers attach and labels each request; observe-only, never blocks; runs in the nginx module or the optimizer worker
+- RSL license capability tokens: validates \`Authorization: License\` tokens and answers 401, 402 or pass; on nginx, a \`content-signal\` header can be sent with the Markdown variant
+- modpagespeed.com uses Markdown for agents on itself: its pages answer \`Accept: text/markdown\`, and its robots.txt states a Content Signals policy
 
 {{PRODUCT_NAME}} is {{LICENSE_CLAUSE}}: free to install and run, in development and in production, with free signed packages. What We-Amp sells is support, in three tiers; the software and its signed packages are the same for everyone, and security fixes reach every user at the same time:
 
@@ -88,24 +97,6 @@ export const SURFACES = [
           'Score any URL with PageSpeed Insights and see which findings the product addresses.',
       },
       {
-        path: '/ai-readability/',
-        title: 'RenderPeek, the free AI-readability checker',
-        description:
-          'Paste a URL and see what an AI agent reads on your page: the readable content with and without JavaScript, markup bloat, and how well the page is described for machines. No signup.',
-      },
-      {
-        path: '/ai-readability/hosted-builders/',
-        title: 'AI readability on Wix, Squarespace and Shopify',
-        description:
-          'What the owner of a site on a hosted builder can and cannot change so that AI crawlers can read its pages, with links to each vendor’s documentation. mod_pagespeed cannot be installed on a hosted builder.',
-      },
-      {
-        path: '/ai-crawler-cost/',
-        title: 'AI crawler cost meter',
-        description:
-          'Drop an access log and see requests, bytes and an estimated cost per AI crawler, and the visits AI assistants send back. Runs in your browser; nothing from the log is uploaded.',
-      },
-      {
         path: '/calculator/',
         title: 'Savings calculator',
         description:
@@ -140,6 +131,41 @@ export const SURFACES = [
         title: 'Speed up a slow WordPress site',
         description:
           'Why WordPress is slow or unpredictable and how to fix it: server response time, page caching, PHP, plugins, images, CSS and JavaScript, and what mod_pagespeed does not fix.',
+      },
+    ],
+  },
+  {
+    section: 'AI agents and crawlers',
+    items: [
+      {
+        path: '/ai-agent-traffic/',
+        title: 'AI crawler and agent traffic at your origin',
+        description:
+          'What training crawlers, answer engines and agentic browsers cost a server and need from it, and which experimental, off-by-default {{PRODUCT_NAME}} features address each.',
+      },
+      {
+        path: '/platform/',
+        title: 'Platform: agents and packs',
+        description:
+          'What {{PRODUCT_NAME}} runs in the HTML stream: the agent features with their status, the free edge-SEO pack, and the proposed packs.',
+      },
+      {
+        path: '/ai-crawler-cost/',
+        title: 'AI crawler cost meter',
+        description:
+          'Drop an access log and see requests, bytes and an estimated cost per AI crawler, and the visits AI assistants send back. Runs in your browser; nothing from the log is uploaded.',
+      },
+      {
+        path: '/ai-readability/hosted-builders/',
+        title: 'AI readability on Wix, Squarespace and Shopify',
+        description:
+          'What the owner of a site on a hosted builder can and cannot change so that AI crawlers can read its pages, with links to each vendor’s documentation. mod_pagespeed cannot be installed on a hosted builder.',
+      },
+      {
+        path: '/ai-readability/',
+        title: 'RenderPeek, the free AI-readability checker',
+        description:
+          'Paste a URL and see what an AI agent reads on your page: the readable content with and without JavaScript, markup bloat, and how well the page is described for machines. No signup.',
       },
     ],
   },

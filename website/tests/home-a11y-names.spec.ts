@@ -54,12 +54,13 @@ test.describe('home page accessible names', () => {
   test('a few named regions, not one per section', async ({ page }) => {
     await gotoSettled(page, '/');
     const regions = (await axQuery(page, 'main', 'region')).map((r) => squash(r.name));
-    // Four sections keep a name; the fifth region is the scrollable headers
+    // Five sections keep a name (the agent section among them); the sixth region is the scrollable headers
     // terminal, which is named so its keyboard focus is announced.
     expect(regions).toEqual([
       'Install. Configure. Verify.',
       'Running on our own sites',
       'Captured response headers of the modpagespeed.com homepage',
+      'The second job, on the same server.',
       'Before it goes in front of production traffic.',
       'Free to install and run. Start today.',
     ]);

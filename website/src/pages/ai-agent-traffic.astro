@@ -1,0 +1,533 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// /ai-agent-traffic/ — the second job, explained: the three kinds of machine
+// reader (training crawlers, answer engines, agentic browsers), what each
+// costs an origin and needs from it, and which mod_pagespeed features address
+// it on your own server. Every feature named here is experimental and off by
+// default, and the copy says so; no default-on claim, no release dates. The
+// primary call to action is the free crawler cost meter (no install, any
+// stack). The scan figure always names its base (403 of the top 1,000 sites).
+//
+// TechArticle first, then FAQPage; the FAQ entries are the single source for
+// the visible <dl> and the JSON-LD.
+import { articleDateFields, articleLayoutProps, routeDates } from '../lib/page-dates';
+import { ORGANIZATION_PUBLISHER, ORGANIZATION_REF } from '../data/organization';
+import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import SectionHeader from '../components/instrument/SectionHeader.astro';
+import { AUDIT_PRICE_EUR, formatEur } from '../data/product-facts.mjs';
+import { productRef } from '../data/software-jsonld';
+import own from '../data/own-agent-traffic.json';
+
+const title = 'AI crawler and agent traffic: cost, verification, Markdown';
+const description =
+  'What AI crawlers, answer engines and agentic browsers cost your server, what they need, and what mod_pagespeed can do about it in your own web server.';
+const url = 'https://modpagespeed.com/ai-agent-traffic/';
+const dates = routeDates('/ai-agent-traffic/');
+
+const articleJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'TechArticle',
+  ...articleDateFields(dates),
+  headline: 'What AI crawlers and agents cost your server, and what they need',
+  description,
+  url,
+  isPartOf: { '@id': 'https://modpagespeed.com/#website' },
+  about: [
+    { '@type': 'Thing', name: 'AI crawlers' },
+    { '@type': 'Thing', name: 'AI agents' },
+    await productRef(),
+  ],
+  mentions: [
+    { '@type': 'Thing', name: 'Web Bot Auth', url: 'https://datatracker.ietf.org/wg/webbotauth/' },
+    { '@type': 'Thing', name: 'Content Signals', url: 'https://contentsignals.org/' },
+    { '@type': 'Thing', name: 'Really Simple Licensing (RSL)', url: 'https://rslstandard.org/' },
+    { '@type': 'Thing', name: 'llms.txt', url: 'https://llmstxt.org/' },
+  ],
+  citation: {
+    '@type': 'CreativeWork',
+    url: 'https://modpagespeed.com/blog/can-ai-read-your-website/',
+  },
+  image: OG_DEFAULT_IMAGE_URL,
+  author: ORGANIZATION_REF,
+  publisher: ORGANIZATION_PUBLISHER,
+};
+
+const faqEntries = [
+  {
+    q: 'Is any of this on by default?',
+    a: 'No. Markdown for agents, the HTML cache, Web Bot Auth and RSL token checks ship in every build, and each one is experimental and off until you turn it on. Start with report or observe mode in staging, read the counters, and only then serve anything.',
+  },
+  {
+    q: 'Does serving agents a Markdown variant change what Google sees?',
+    a: 'No. Browsers and search crawlers that ask for HTML keep getting HTML at the same URL. Only a request that prefers text/markdown gets the Markdown variant. The response varies on Accept, so shared caches never mix the two, and the variant carries noindex.',
+  },
+  {
+    q: 'Do I need the optimizer worker?',
+    a: 'For the Markdown variant, yes: the worker produces it. The module recognizes agent requests, and the module HTML cache stores and serves pages on Apache, nginx and IIS, but the Markdown itself comes from the worker. Web Bot Auth verification and RSL token checks have their own requirements, listed in their docs.',
+  },
+  {
+    q: 'Does my content leave my server?',
+    a: 'No. Classifying, rendering, caching and serving all happen on your own server. Nothing is sent to a third party, and serving a stored response makes no outbound request.',
+  },
+];
+
+const faqJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faqEntries.map((entry) => ({
+    '@type': 'Question',
+    name: entry.q,
+    acceptedAnswer: { '@type': 'Answer', text: entry.a },
+  })),
+};
+
+const readers = [
+  {
+    name: 'Training crawlers',
+    examples: 'GPTBot, ClaudeBot, Meta-ExternalAgent, CCBot',
+    cost: 'Most AI crawler volume. They fetch in bulk and send few visitors back: for every visit an AI assistant refers to you, a crawler may have fetched hundreds of pages.',
+    need: 'Your terms, stated where they look (robots.txt, Content Signals), and a way to tell the real crawler from an impostor using its name.',
+  },
+  {
+    name: 'Answer engines',
+    examples: 'OAI-SearchBot, ChatGPT-User, PerplexityBot, Claude-User',
+    cost: 'They fetch a page when someone asks a question. Each fetch is small, but they are the new source of referrals, and many of them do not run JavaScript.',
+    need: 'A page they can read without a browser: the text, the headings and the links, at a low token cost.',
+  },
+  {
+    name: 'Agentic browsers',
+    examples: 'Assistants that browse, click and fill in forms for a person',
+    cost: 'Still a small share. They run a real browser, so they cost what a visitor costs, and they are hard to tell apart from one.',
+    need: 'A way to prove who they are, and pages and forms they can understand and act on.',
+  },
+];
+
+const features = [
+  {
+    need: 'Legibility',
+    feature: 'Markdown variant at the same URL',
+    status: 'Experimental, off by default; needs the optimizer worker',
+    href: '/docs/agent-optimize/',
+  },
+  {
+    need: 'Cheap serving',
+    feature: 'HTML cache for agent requests (report-only first)',
+    status: 'Experimental, off by default; Apache, nginx and IIS',
+    href: '/docs/html-cache/',
+  },
+  {
+    need: 'Identity',
+    feature: 'Web Bot Auth signature verification',
+    status: 'Experimental, observe-only, off by default; nginx module or optimizer worker',
+    href: '/docs/web-bot-auth/',
+  },
+  {
+    need: 'Terms',
+    feature: 'RSL license capability tokens; Content Signals with the Markdown variant',
+    status: 'Experimental, off by default; nginx module or optimizer worker',
+    href: '/docs/rsl-cap/',
+  },
+];
+
+const reading = [
+  {
+    href: '/blog/ai-crawler-cost-from-your-access-log/',
+    label: 'What AI crawlers cost your server, from your access log',
+  },
+  {
+    href: '/blog/serve-markdown-to-ai-agents/',
+    label: 'Serve markdown and llms.txt to AI agents from your origin',
+  },
+  {
+    href: '/blog/verify-ai-crawlers-web-bot-auth/',
+    label: 'Web Bot Auth: verify AI crawlers at your origin',
+  },
+  {
+    href: '/blog/which-ai-crawlers-sign-their-requests/',
+    label: '55 of 150 AI crawler operators publish Web Bot Auth keys',
+  },
+  {
+    href: '/blog/pay-per-crawl-at-the-origin/',
+    label: 'Pay-per-crawl at the origin: an experimental RSL-CAP gate',
+  },
+];
+
+// Our own numbers (src/data/own-agent-traffic.json), formatted once.
+const fmt = (n: number) => n.toLocaleString('en-US');
+const perVisit = Math.round(own.crawlerPageRequests / own.aiAssistantVisits);
+const fmtDay = (d: string) =>
+  new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
+const curlExample =
+  "curl -sI -H 'Accept: text/markdown' https://modpagespeed.com/docs/getting-started/";
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  jsonLd={[articleJsonLd, faqJsonLd]}
+  breadcrumbLeafName="AI agent traffic"
+  {...articleLayoutProps(dates)}
+>
+  <article class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-16">
+    <SectionHeader
+      id="agent-traffic"
+      as="h1"
+      eyebrow="AI agent traffic"
+      title="What AI crawlers and agents cost your server, and what they need"
+    >
+      <p>
+        Your server has a second audience. Training crawlers fetch pages in bulk and send few
+        visitors back. Answer engines fetch a page when someone asks a question, often without
+        running JavaScript. Agentic browsers read, click and fill in forms for a person. Each one
+        costs you bandwidth and CPU, and each one wants something different. Most tools for this sit
+        at a CDN edge. mod_pagespeed does the work in the web server you already run, behind any CDN
+        or none.
+      </p>
+    </SectionHeader>
+
+    <section class="mt-10">
+      <div class="rounded-card border border-interactive/40 bg-interactive/10 p-6 md:p-8">
+        <h2 class="h2-section text-text-body">Start by measuring</h2>
+        <p class="mt-3 text-text-body">
+          Before you change anything, find out what AI crawlers cost you today. The crawler cost
+          meter reads your own access log in the browser: requests and bytes per crawler, and how
+          many visits AI assistants sent back. Nothing is uploaded, and it works with any server.
+        </p>
+        <div class="mt-5 flex flex-wrap gap-3">
+          <a href="/ai-crawler-cost/" class="btn-primary" data-umami-event="cta_agents_cost_meter">
+            Measure your AI crawler cost
+          </a>
+          <a
+            href="/ai-readability/"
+            class="btn-secondary"
+            data-umami-event="cta_agents_readability"
+          >
+            See what an AI crawler sees <span aria-hidden="true">&rarr;</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section aria-labelledby="our-numbers">
+      <h2 id="our-numbers" class="h2-section text-text-body">
+        What AI crawlers did on our own sites
+      </h2>
+      <p class="mt-4 text-text-body">
+        We ran the cost meter on the access log of our {own.sites} sites for {own.window.days} days,
+        {fmtDay(own.window.from)} to {fmtDay(own.window.to)}. Aggregates only: no addresses or URLs
+        were kept.
+      </p>
+      <dl class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div class="card">
+          <dt class="text-sm text-text-annotation">AI crawler requests</dt>
+          <dd class="display-num mt-1 text-2xl font-semibold text-text-body">
+            {fmt(own.aiCrawlerRequests)}
+          </dd>
+          <dd class="text-sm text-text-muted">
+            {fmt(Math.round(own.aiCrawlerMegabytes))} MB transferred
+          </dd>
+        </div>
+        <div class="card">
+          <dt class="text-sm text-text-annotation">
+            Crawler page requests per visit an AI assistant sent
+          </dt>
+          <dd class="display-num mt-1 text-2xl font-semibold text-text-body">{fmt(perVisit)}</dd>
+          <dd class="text-sm text-text-muted">
+            {fmt(own.crawlerPageRequests)} page requests, {fmt(own.aiAssistantVisits)} visits
+          </dd>
+        </div>
+        <div class="card">
+          <dt class="text-sm text-text-annotation">AI agents seen</dt>
+          <dd class="display-num mt-1 text-2xl font-semibold text-text-body">
+            {fmt(own.agentsSeen)}
+          </dd>
+          <dd class="text-sm text-text-muted">distinct crawler and agent names</dd>
+        </div>
+      </dl>
+      <div class="mt-6 overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <caption class="sr-only">The five AI crawlers with the most requests</caption>
+          <thead>
+            <tr class="border-b border-border text-text-body">
+              <th scope="col" class="py-2 pr-4">
+                Crawler
+              </th>
+              <th scope="col" class="py-2 pr-4">
+                Operator
+              </th>
+              <th scope="col" class="py-2 pr-4 text-right">
+                Requests
+              </th>
+              <th scope="col" class="py-2 text-right">
+                MB
+              </th>
+            </tr>
+          </thead>
+          <tbody class="text-text-muted">
+            {own.topCrawlers.map((c) => (
+              <tr class="border-b border-border">
+                <td class="py-2 pr-4 text-text-body">{c.name}</td>
+                <td class="py-2 pr-4">{c.operator}</td>
+                <td class="py-2 pr-4 text-right display-num">{fmt(c.requests)}</td>
+                <td class="py-2 text-right display-num">{c.megabytes.toFixed(1)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="mt-4 text-sm text-text-annotation">
+        A small window on small sites, and {fmt(own.aiAssistantVisits)} referred visits is a small
+        sample: read the ratio as an order of magnitude. User-agent names are claims; the meter does
+        not verify them.
+      </p>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section aria-labelledby="readers">
+      <h2 id="readers" class="h2-section text-text-body">
+        Three kinds of machine reader
+      </h2>
+      <div class="mt-6 grid grid-cols-1 gap-6">
+        {readers.map((reader) => (
+          <div class="card">
+            <h3 class="text-lg font-semibold text-text-body">{reader.name}</h3>
+            <p class="mt-1 text-sm text-text-annotation">{reader.examples}</p>
+            <p class="mt-3 text-text-muted">
+              <span class="font-semibold text-text-body">What they cost.</span> {reader.cost}
+            </p>
+            <p class="mt-2 text-text-muted">
+              <span class="font-semibold text-text-body">What they need.</span> {reader.need}
+            </p>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section aria-labelledby="empty">
+      <h2 id="empty" class="h2-section text-text-body">
+        Why many pages look empty to them
+      </h2>
+      <p class="mt-4 text-text-body">
+        A page that builds its content with JavaScript looks almost empty to a client that does not
+        run scripts. In our May 2026 scan, 403 of the top 1,000 sites rendered almost nothing
+        readable without JavaScript: 57% of the 711 sites we could read at all.{' '}
+        <a
+          href="/blog/can-ai-read-your-website/"
+          class="text-interactive hover:text-interactive-hover underline"
+        >
+          How we measured it.
+        </a>
+      </p>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section aria-labelledby="what-it-does">
+      <h2 id="what-it-does" class="h2-section text-text-body">
+        What mod_pagespeed does on your own server
+      </h2>
+      <p class="mt-4 text-text-body">
+        mod_pagespeed sits inside your web server and sees every request. It can tell what kind of
+        reader is asking and change what goes back, the same way it already serves a smaller image
+        to a phone. Each need above maps to a feature. All of them ship in every build, and all of
+        them are experimental and off by default.
+      </p>
+      <div class="mt-6 overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead>
+            <tr class="border-b border-border text-text-body">
+              <th scope="col" class="py-2 pr-4">
+                Need
+              </th>
+              <th scope="col" class="py-2 pr-4">
+                Feature
+              </th>
+              <th scope="col" class="py-2">
+                Status
+              </th>
+            </tr>
+          </thead>
+          <tbody class="text-text-muted">
+            {features.map((row) => (
+              <tr class="border-b border-border">
+                <td class="py-2 pr-4 text-text-body">{row.need}</td>
+                <td class="py-2 pr-4">
+                  <a
+                    href={row.href}
+                    class="text-interactive hover:text-interactive-hover underline"
+                  >
+                    {row.feature}
+                  </a>
+                </td>
+                <td class="py-2">{row.status}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="mt-6 text-text-body">
+        For crawlers that only claim a name, two recipes help today with any nginx or Apache:{' '}
+        <a
+          href="/ai-crawler-cost/rate-limit-impostor-crawlers/"
+          class="text-interactive hover:text-interactive-hover underline"
+        >
+          rate-limit impostor crawlers
+        </a>{' '}
+        and{' '}
+        <a
+          href="/ai-crawler-cost/apache-verified-crawlers/"
+          class="text-interactive hover:text-interactive-hover underline"
+        >
+          verify crawlers on Apache
+        </a>
+        .
+      </p>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section aria-labelledby="this-site">
+      <h2 id="this-site" class="h2-section text-text-body">
+        What this site does with its own traffic
+      </h2>
+      <p class="mt-4 text-text-body">
+        modpagespeed.com runs mod_pagespeed, so you can check the agent side here:
+      </p>
+      <ul class="mt-4 list-disc pl-6 text-text-muted space-y-2">
+        <li>
+          Ask a page for Markdown and look at the headers. The first request for a page can still
+          get HTML while its Markdown variant is built.
+          <pre class="mt-2 overflow-x-auto rounded bg-bg-elevated p-3 text-xs"><code>{curlExample}</code></pre>
+        </li>
+        <li>
+          Every docs page and blog post also has a Markdown variant at its URL plus <code>.md</code>
+          .
+        </li>
+        <li>
+          <a href="/robots.txt" class="text-interactive hover:text-interactive-hover underline">
+            robots.txt
+          </a>
+          states a Content Signals policy for every crawler it names.
+        </li>
+        <li>
+          <a href="/llms.txt" class="text-interactive hover:text-interactive-hover underline">
+            llms.txt
+          </a>
+          indexes the documentation for language models, and
+          <a href="/llms-full.txt" class="text-interactive hover:text-interactive-hover underline">
+            llms-full.txt
+          </a>
+          carries its full text.
+        </li>
+      </ul>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section aria-labelledby="tradeoffs">
+      <h2 id="tradeoffs" class="h2-section text-text-body">
+        Trade-offs and limits
+      </h2>
+      <ul class="mt-4 list-disc pl-6 text-text-muted space-y-2">
+        <li>Everything here is experimental: settings and counters may change between releases.</li>
+        <li>
+          The Markdown variant needs the optimizer worker. Rendered mode runs headless Chrome, which
+          costs CPU and memory on your server.
+        </li>
+        <li>
+          The HTML cache stores only anonymous, shareable pages that the origin allows to be cached,
+          so on many sites it stores little until you change caching headers.
+        </li>
+        <li>
+          Content Signals and robots.txt are requests, not enforcement. Crawlers that ignore them
+          need rate limits or verification.
+        </li>
+        <li>
+          The standards are young and still moving: Web Bot Auth is an IETF draft, and RSL and
+          Content Signals are new.
+        </li>
+      </ul>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section aria-labelledby="reading">
+      <h2 id="reading" class="h2-section text-text-body">
+        Further reading
+      </h2>
+      <ul class="mt-4 list-disc pl-6 text-text-muted space-y-2">
+        {reading.map((post) => (
+          <li>
+            <a href={post.href} class="text-interactive hover:text-interactive-hover underline">
+              {post.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section aria-labelledby="next">
+      <h2 id="next" class="h2-section text-text-body">
+        Try it in staging
+      </h2>
+      <p class="mt-4 text-text-body">
+        Read{' '}
+        <a
+          href="/docs/agent-optimize/"
+          class="text-interactive hover:text-interactive-hover underline"
+        >
+          Serve Markdown to AI agents
+        </a>
+        and the{' '}
+        <a href="/docs/html-cache/" class="text-interactive hover:text-interactive-hover underline">
+          HTML cache operator guide
+        </a>
+        , turn on report-only mode, and watch the counters for a week. Want a person to look at your
+        site? The{' '}
+        <a
+          href="/pricing/"
+          class="text-interactive hover:text-interactive-hover underline"
+          data-umami-event="cta_commercial"
+          data-umami-event-offer="audit"
+          data-umami-event-surface="agent_traffic"
+          data-umami-event-position="next_steps"
+        >
+          agent-readiness audit
+        </a>
+        is {formatEur(AUDIT_PRICE_EUR)} per site, excl. VAT: one written report and one review call.
+      </p>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section aria-labelledby="faq">
+      <h2 id="faq" class="h2-section text-text-body">
+        Questions
+      </h2>
+      <dl class="mt-6 space-y-6">
+        {faqEntries.map((entry) => (
+          <div>
+            <dt class="text-base font-semibold text-text-body">{entry.q}</dt>
+            <dd class="mt-2 text-text-muted">{entry.a}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  </article>
+</BaseLayout>

@@ -1,0 +1,17 @@
+{
+  "_comment": "AI crawler traffic measured on We-Amp's own four sites (modpagespeed.com, we-amp.com, iispeed.com, ngxpagespeed.com) with the /ai-crawler-cost/ meter's own code, run on the access log. Aggregates only. Replace the whole file when a new window is measured; /ai-agent-traffic/ renders it.",
+  "window": { "from": "2026-11-25", "to": "2026-11-29", "days": 5 },
+  "sites": 4,
+  "aiCrawlerRequests": 14251,
+  "aiCrawlerMegabytes": 197.8,
+  "crawlerPageRequests": 10117,
+  "aiAssistantVisits": 16,
+  "agentsSeen": 31,
+  "topCrawlers": [
+    { "name": "Meta-ExternalAgent", "operator": "Meta", "requests": 3421, "megabytes": 48.4 },
+    { "name": "PetalBot", "operator": "Huawei", "requests": 1912, "megabytes": 12.4 },
+    { "name": "meta-webindexer", "operator": "Meta", "requests": 1606, "megabytes": 33.1 },
+    { "name": "ShapBot", "operator": "Parallel", "requests": 967, "megabytes": 7.5 },
+    { "name": "ClaudeBot", "operator": "Anthropic", "requests": 670, "megabytes": 5.5 }
+  ]
+}
