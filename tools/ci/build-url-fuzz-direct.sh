@@ -53,13 +53,15 @@ fi
 # line break inside one, or a string left open, stops the build (the reading
 # would be unsure). So does, outside comments, a backslash or a single quote
 # (an escape or a second string form this reading does not follow) or a
-# carriage return. Brackets outside strings must nest, and the block's own
-# "(" must be the last to close, at its final ")": text after it, or a
-# bracket left open, stops the build.
+# carriage return, or a string that starts right where another ends, as in
+# a triple-quoted """...""" (this reading would take its inner quotes as
+# string ends). Brackets outside strings must nest, and the block's own "("
+# must be the last to close, at its final ")": text after it, or a bracket
+# left open, stops the build.
 ada_flat="$(printf '%s\n' "$ada_block" | awk '
   BEGIN { out = ""; space = 0; open = ""; closed = 0; q = sprintf("%c", 39) }
   {
-    n = length($0); instr = 0
+    n = length($0); instr = 0; ended = -1
     for (i = 1; i <= n; i++) {
       c = substr($0, i, 1)
       if (c == "\\") { bad = "a backslash"; exit 1 }
@@ -68,7 +70,7 @@ ada_flat="$(printf '%s\n' "$ada_block" | awk '
       if (instr) {
         if (c == "#") { bad = "a # inside a string"; exit 1 }
         out = out c
-        if (c == "\"") instr = 0
+        if (c == "\"") { instr = 0; ended = i }
         continue
       }
       if (c == "#") break
@@ -85,7 +87,10 @@ ada_flat="$(printf '%s\n' "$ada_block" | awk '
       if (space && !skip && out != "") out = out " "
       space = 0; skip = 0
       out = out c
-      if (c == "\"") instr = 1
+      if (c == "\"") {
+        if (ended == i - 1) { bad = "a string right after another, as in \"\"\""; exit 1 }
+        instr = 1
+      }
     }
     if (instr) { bad = "a string that is not closed on its line"; exit 1 }
     space = 1
