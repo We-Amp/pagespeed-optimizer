@@ -22,14 +22,16 @@
 // (tools/url-corpus/README.md, LongHostRuleHolds() below). url_util refuses
 // a URL when either of two host spans is longer than kMaxHostBytes
 // (lib/base/url_util.cc): the written span, the input's host span as its
-// bound measures it before parsing (UrlHostSpanBoundForTest), and the href
-// span, the host span of what the parser wrote. So its answer must be a
-// refusal when the input's written span or the host span of ada's href is
-// over the bound, and ada's answer otherwise.
+// bound measures it before parsing (UrlHostSpanExceedsBoundForTest), and
+// the href span, the host span of what the parser wrote. So its answer must
+// be a refusal when the input's written span or the host span of ada's href
+// is over the bound, and ada's answer otherwise.
 //
 // A row whose answer url_util is not meant to give is named in kOverrides,
-// with the reason. No http(s) row may have one: the test fails on any, and
-// prints the count.
+// with the reason. Only a non-web-scheme row may have one: no http(s) row,
+// and no long-host row either, whatever its special scheme (ws, wss, ftp and
+// file long-host rows included). The test fails on any other, and prints the
+// count.
 
 #include <array>
 #include <cstddef>
@@ -58,7 +60,9 @@ constexpr std::string_view kCorpusName = "url-corpus-v2.tsv";
 constexpr std::string_view kHeader =
     "id\tbase\tinput\tvalid\thref\tclass\tsource";
 
-// The class of the rows that are not http(s) (tools/url-corpus/README.md).
+// The class of the rows that are not http(s) (tools/url-corpus/README.md),
+// but for long-host rows of another special scheme, which are long-host.
+// Only these rows may have an override.
 constexpr std::string_view kNonWebScheme = "non-web-scheme";
 
 // The class of the rows the long-host rule decides.
@@ -68,6 +72,13 @@ constexpr std::string_view kLongHost = "long-host";
 // lib/base/url_util.cc, which refuses a URL whose host span, as written or
 // as serialized, is longer.
 constexpr size_t kMaxHostSpan = 1024;
+
+// The long-host rows of url-corpus-v2.tsv url_util must refuse, counted
+// from the rows with the runner's own host span (HostSpan()), and of those,
+// the rows refused for their written span alone (over the bound as written,
+// within it as ada serializes it).
+constexpr size_t kLongHostRefusals = 17;
+constexpr size_t kLongHostWrittenOnlyRefusals = 4;
 
 // Two opaque URLs (no host, a path that is not a list of segments) for
 // reading an input on its own; see the file comment.
@@ -191,22 +202,35 @@ bool IsSpecialScheme(std::string_view scheme) {
   return false;
 }
 
-// The host span of a serialized URL (tools/url-corpus/README.md): what
-// follows a special scheme's ':' and the slashes after it, up to the next
-// '/', '\\', '?' or '#', userinfo and port included. Zero for a URL of
-// another scheme.
-size_t HostSpan(std::string_view href) {
-  const size_t colon = href.find(':');
-  if (colon == std::string_view::npos ||
-      !IsSpecialScheme(href.substr(0, colon))) {
-    return 0;
+// The host span of a URL or reference (tools/url-corpus/README.md): what
+// follows a special scheme's ':', or a leading "//", and the slashes after
+// it, up to the next '/', '\\', '?' or '#', userinfo and port included.
+// Zero for a URL of another scheme and for a reference without an
+// authority. The text is read as the parser reads it: tabs and newlines
+// removed, leading C0 controls and spaces skipped.
+size_t HostSpan(std::string_view text) {
+  std::string t;
+  for (const char c : text) {
+    if (c != '\t' && c != '\n' && c != '\r') t.push_back(c);
   }
-  size_t begin = colon + 1;
-  while (begin < href.size() && (href[begin] == '/' || href[begin] == '\\')) {
+  size_t begin = 0;
+  while (begin < t.size() && static_cast<unsigned char>(t[begin]) <= 0x20) {
     ++begin;
   }
-  const size_t end = href.find_first_of("/\\?#", begin);
-  return (end == std::string_view::npos ? href.size() : end) - begin;
+  const auto is_slash = [](char c) { return c == '/' || c == '\\'; };
+  if (begin + 1 < t.size() && is_slash(t[begin]) && is_slash(t[begin + 1])) {
+    begin += 2;
+  } else {
+    const size_t colon = t.find(':', begin);
+    if (colon == std::string::npos ||
+        !IsSpecialScheme(std::string_view(t).substr(begin, colon - begin))) {
+      return 0;
+    }
+    begin = colon + 1;
+  }
+  while (begin < t.size() && is_slash(t[begin])) ++begin;
+  const size_t end = t.find_first_of("/\\?#", begin);
+  return (end == std::string::npos ? t.size() : end) - begin;
 }
 
 // Whether url_util must refuse a long-host row: when the written span of
@@ -278,6 +302,8 @@ TEST(UrlCorpusRunnerTest, EveryRowThroughUrlUtil) {
   size_t unused_overrides = kOverrides.size();
   size_t long_host_rows = 0;
   size_t long_host_refusals = 0;
+  size_t required_refusals = 0;
+  size_t written_only_refusals = 0;
   std::string refused_ids;
   for (size_t i = at + 1; i < lines.size(); ++i) {
     const std::vector<std::string_view> fields = Split(lines[i], '\t');
@@ -297,7 +323,8 @@ TEST(UrlCorpusRunnerTest, EveryRowThroughUrlUtil) {
       if (cls != kNonWebScheme) {
         ++overridden_web;
         ADD_FAILURE() << "row " << id << " (" << cls
-                      << ") is an http(s) row and may not be overridden: "
+                      << ") is not a non-web-scheme row and may not be "
+                         "overridden: "
                       << o->reason;
       }
       continue;
@@ -307,6 +334,14 @@ TEST(UrlCorpusRunnerTest, EveryRowThroughUrlUtil) {
     const bool want_valid = fields[3] == "1";
     if (cls == kLongHost) {
       ++long_host_rows;
+      // The written span as the runner measures it, and as url_util does.
+      const bool written_over = HostSpan(*input) > kMaxHostSpan;
+      EXPECT_EQ(written_over, UrlHostSpanExceedsBoundForTest(*input))
+          << "row " << id << ": the runner and url_util measure the written "
+          << "span differently";
+      const bool href_over = want_valid && HostSpan(*href) > kMaxHostSpan;
+      required_refusals += written_over || href_over;
+      written_only_refusals += written_over && !href_over;
       if (LongHostMustRefuse(*input, want_valid, *href)) {
         ++long_host_refusals;
         refused_ids += " " + std::string(id);
@@ -337,8 +372,9 @@ TEST(UrlCorpusRunnerTest, EveryRowThroughUrlUtil) {
       long_host_refusals);
   std::printf("long-host rows refused:%s\n", refused_ids.c_str());
   EXPECT_GT(rows, 0u);
-  EXPECT_GT(long_host_refusals, 0u);
-  EXPECT_GT(long_host_rows, long_host_refusals);
+  EXPECT_EQ(kLongHostRefusals, required_refusals);
+  EXPECT_EQ(kLongHostWrittenOnlyRefusals, written_only_refusals);
+  EXPECT_EQ(kLongHostRefusals, long_host_refusals);
   EXPECT_EQ(0u, mismatches);
   EXPECT_EQ(0u, overridden_web);
   EXPECT_EQ(0u, unused_overrides) << "an override names no row";
@@ -380,8 +416,8 @@ TEST(UrlCorpusRunnerTest, LongHostRuleFailsWrongAnswers) {
         << "row " << fields[0] << ": a URL over a bound passed";
   }
   EXPECT_GT(within, 0u);
-  EXPECT_GT(written_over, 0u);
-  EXPECT_GT(href_over, 0u);
+  EXPECT_EQ(kLongHostWrittenOnlyRefusals, written_over);
+  EXPECT_EQ(kLongHostRefusals - kLongHostWrittenOnlyRefusals, href_over);
 }
 
 }  // namespace
