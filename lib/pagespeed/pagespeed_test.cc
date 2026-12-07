@@ -7829,19 +7829,31 @@ TEST(PageSpeedCApiPolicy, ModuleMarkdownReaderReadsWhatTheWorkerPublishes) {
   ASSERT_TRUE(pagespeed::WriteSharedConfigFile(conf, sc));
   EXPECT_EQ(ps_read_shared_config_module_markdown(cache_path.c_str()), -1)
       << "a worker that predates the key";
-  // What the worker writes for each mode, with agent optimization on and off.
-  for (pagespeed::HtmlMode mode :
-       {pagespeed::HtmlMode::kOff, pagespeed::HtmlMode::kMarkdownStatic,
-        pagespeed::HtmlMode::kMarkdownRendered, pagespeed::HtmlMode::kFull}) {
-    for (bool agent_optimize : {false, true}) {
-      sc.html_mode = mode;
-      sc.derives_module_markdown =
-          pagespeed::WorkerDerivesModuleMarkdown(mode, agent_optimize) ? 1 : 0;
-      ASSERT_TRUE(pagespeed::WriteSharedConfigFile(conf, sc));
-      EXPECT_EQ(ps_read_shared_config_module_markdown(cache_path.c_str()),
-                agent_optimize && mode != pagespeed::HtmlMode::kOff ? 1 : 0)
-          << pagespeed::HtmlModeName(mode) << " " << agent_optimize;
-    }
+  // What the worker writes (WorkerDerivesModuleMarkdown) for each mode, with
+  // agent optimization on and off, read back as the literal the module sees.
+  struct Published {
+    pagespeed::HtmlMode mode;
+    bool agent_optimize;
+    int want;
+  };
+  const Published published[] = {
+      {pagespeed::HtmlMode::kOff, false, 0},
+      {pagespeed::HtmlMode::kOff, true, 0},
+      {pagespeed::HtmlMode::kMarkdownStatic, false, 0},
+      {pagespeed::HtmlMode::kMarkdownStatic, true, 1},
+      {pagespeed::HtmlMode::kMarkdownRendered, false, 0},
+      {pagespeed::HtmlMode::kMarkdownRendered, true, 1},
+      {pagespeed::HtmlMode::kFull, false, 0},
+      {pagespeed::HtmlMode::kFull, true, 1},
+  };
+  for (const Published& p : published) {
+    sc.html_mode = p.mode;
+    sc.derives_module_markdown =
+        pagespeed::WorkerDerivesModuleMarkdown(p.mode, p.agent_optimize) ? 1
+                                                                         : 0;
+    ASSERT_TRUE(pagespeed::WriteSharedConfigFile(conf, sc));
+    EXPECT_EQ(ps_read_shared_config_module_markdown(cache_path.c_str()), p.want)
+        << pagespeed::HtmlModeName(p.mode) << " " << p.agent_optimize;
   }
   struct Case {
     const char* lines;

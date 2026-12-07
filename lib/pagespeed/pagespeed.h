@@ -2294,9 +2294,10 @@ PS_EXPORT int ps_html_unsafe_method_invalidates(const char* method, int status);
  * worker's default, PS_HTML_MODE_FULL. The mode governs the worker's own
  * nginx front. Whether the worker derives Markdown copies of pages a front
  * end stores is ps_read_shared_config_module_markdown; only when that
- * returns -1 (a worker or library before PS_API 1.17) does a
- * PS_HTML_MODE_MARKDOWN_* value here stand for it, as it did for 1.14 to
- * 1.16. Read it on a timer rather than per request (it reads a file).
+ * returns -1 (a worker before PS_API 1.17), or is not exported (a library
+ * before 1.17), does a PS_HTML_MODE_MARKDOWN_* value here stand for it, as
+ * it did for 1.14 to 1.16. Read it on a timer rather than per request (it
+ * reads a file).
  * Available from PS_API 1.14. */
 PS_EXPORT int ps_read_shared_config_html_mode(const char* cache_path);
 
