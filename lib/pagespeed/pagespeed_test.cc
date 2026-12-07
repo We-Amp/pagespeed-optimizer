@@ -10607,6 +10607,35 @@ TEST_F(PageSpeedServeStatsApiTest, RecordHitHostHonoursTheExplicitLength) {
   EXPECT_EQ(by_host.other.hits, 0u);
 }
 
+// A NUL byte inside host_len is not part of any host name: the serve counts
+// under "other", wherever the NUL sits (name, port, bracketed address).
+TEST_F(PageSpeedServeStatsApiTest,
+       RecordHitHostWithANulInsideTheLengthIsOther) {
+  const char kInName[] = "a.example.com\0b";
+  const char kAtEnd[] = "a.example.com\0";
+  const char kInPort[] =
+      "a.example.com:8\0"
+      "0";
+  const char kInBrackets[] = "[::1\0]";
+  for (const auto& [host, len] :
+       {std::pair<const char*, size_t>{kInName, sizeof(kInName) - 1},
+        {kAtEnd, sizeof(kAtEnd) - 1},
+        {kInPort, sizeof(kInPort) - 1},
+        {kInBrackets, sizeof(kInBrackets) - 1}}) {
+    ps_serve_stats_record_hit_host(handle_, PS_CONTENT_CSS, 100, 40,
+                                   /*mask=*/0, host, len);
+    ps_serve_stats_record_hit_split(handle_, PS_CONTENT_CSS, 100, 80, 40,
+                                    /*mask=*/0, host, len);
+  }
+
+  const pagespeed::ServeSavingsByHost by_host =
+      pagespeed::ReadServeSavingsByHost(stats_,
+                                        pagespeed::kServeHostReportLimit);
+  EXPECT_TRUE(by_host.hosts.empty());
+  EXPECT_EQ(by_host.other.hits, 8u);
+  EXPECT_EQ(stats_->css_optimized_hits, 8u);
+}
+
 TEST_F(PageSpeedServeStatsApiTest, RecordHitWithoutAHostCountsUnderOther) {
   ps_serve_stats_record_hit_host(handle_, PS_CONTENT_JS, 500, 100, 0, nullptr,
                                  12);
