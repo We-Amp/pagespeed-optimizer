@@ -123,6 +123,15 @@ serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns 
    whole worker: in a `markdown-*` mode it writes no optimized HTML variants for any site it
    serves, and variants already stored are served until the page changes, is
    refreshed or is purged.
+
+:::next-release{after="2.11.0"}
+With the next optimizer and module releases, step 2 needs only `--agent-optimize`:
+the worker derives the Markdown copies of pages the module stores in `full` too,
+and the module reads that from the worker instead of asking for a Markdown mode.
+`--html-mode` then governs only the optimizer's own nginx front, so a worker that
+also serves that front can keep optimizing its HTML in `full`. `off` still turns
+the copies off.
+:::
 3. In the module, turn on `AgentOptimize` and start with `report-only`:
 
    ```nginx
@@ -177,6 +186,11 @@ It needs everything the Markdown copies need:
 - `AgentOptimize on` in the module.
 - The optimizer worker in a Markdown mode (`--html-mode markdown-static` or
   `markdown-rendered`) with `--agent-optimize`, as in the steps above.
+
+:::next-release{after="2.11.0"}
+With the next optimizer and module releases, any `--html-mode` but `off` will do
+here, `full` included, as long as `--agent-optimize` is on.
+:::
 - An optimizer library that publishes C API minor version 15 or later. With an older
   library the server only reports: nothing is stored or served from the HTML
   cache, Markdown copies included.

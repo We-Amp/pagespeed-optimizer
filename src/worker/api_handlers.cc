@@ -1386,10 +1386,12 @@ static int WriteSharedConfigFor(const WorkerConfig& updated) {
   // is always written to the file since nginx needs the current value.
   shared.socket_path = updated.socket_path;
   shared.html_mode = updated.html_mode;
-  shared.markdown_codings =
-      PublishedMarkdownCodings(HtmlModeIsMarkdown(updated.html_mode) &&
-                                   updated.browser_analysis.agent_optimize,
-                               updated.gzip_level, updated.brotli_level);
+  // What the module gates its store-and-notify path on (not html_mode).
+  const bool derives_module_markdown = WorkerDerivesModuleMarkdown(
+      updated.html_mode, updated.browser_analysis.agent_optimize);
+  shared.derives_module_markdown = derives_module_markdown ? 1 : 0;
+  shared.markdown_codings = PublishedMarkdownCodings(
+      derives_module_markdown, updated.gzip_level, updated.brotli_level);
   // agent_optimize: the serve-side toggle is the operator flag.
   // agent_optimize is a startup flag (not PATCH-able), so this carries it
   // forward unchanged.

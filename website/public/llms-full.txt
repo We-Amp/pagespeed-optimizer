@@ -8976,6 +8976,12 @@ for changes.
 | `html_mode` | `off`, `markdown-static`, `markdown-rendered` or `full` (absent = `full`). Wins over `disable_html`, which is still written (`true` exactly when the mode is `off`) for older readers | `--html-mode MODE` |
 | `cache_dir_generation` | Cache-directory generation N (skew = loud handshake failure; nginx turns its cache off, see [the check](https://modpagespeed.com/docs/worker-configuration/#cache-directory-generation-check)) | (compiled in)    |
 
+> **From the next release**
+>
+> | Key | Description | Worker flag |
+> | --- | --- | --- |
+> | `derives_module_markdown` | `true` when the worker derives the Markdown copy of pages a web-server module stores (`--agent-optimize` on and `html_mode` not `off`), otherwise `false`. The module gates its HTML cache on it; absent means a worker that predates it, and the module then asks for a `markdown-*` mode as before | `--agent-optimize`, `--html-mode MODE` |
+
 The file is written atomically at mode 0640 `pagespeed:pagespeed`: readable
 by the worker and its group-`pagespeed` peers, not by the world.
 
@@ -9202,6 +9208,17 @@ an older console, which carries only `disable_html`, therefore sets `off` or
 For pages a web-server module stores itself, both `markdown-*` modes derive the
 Markdown copy from the stored page alone, with `--agent-optimize` on: no browser
 runs and no request leaves the worker. `off` and `full` refuse those pages.
+
+> **From the next release**
+>
+> `full` derives those copies too. With `--agent-optimize` on, a page a web-server
+> module stores gets its Markdown copy in every mode but `off`, and nothing else
+> runs for it: no optimized HTML variant, no browser, no request. `--html-mode`
+> then governs only the pages the nginx front stores, so a worker that serves both
+> can stay in `full`. The worker publishes this in its shared config
+> (`derives_module_markdown`), and a module that reads it no longer asks for a
+> Markdown mode.
+
 When upgrading, restart the optimizer before reloading the web server: an older
 optimizer refuses the module's notifications for stored pages.
 
@@ -20517,6 +20534,16 @@ serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns 
    whole worker: in a `markdown-*` mode it writes no optimized HTML variants for any site it
    serves, and variants already stored are served until the page changes, is
    refreshed or is purged.
+
+> **From the next release**
+>
+> With the next optimizer and module releases, step 2 needs only `--agent-optimize`:
+> the worker derives the Markdown copies of pages the module stores in `full` too,
+> and the module reads that from the worker instead of asking for a Markdown mode.
+> `--html-mode` then governs only the optimizer's own nginx front, so a worker that
+> also serves that front can keep optimizing its HTML in `full`. `off` still turns
+> the copies off.
+
 3. In the module, turn on `AgentOptimize` and start with `report-only`:
 
    ```nginx
@@ -20571,6 +20598,12 @@ It needs everything the Markdown copies need:
 - `AgentOptimize on` in the module.
 - The optimizer worker in a Markdown mode (`--html-mode markdown-static` or
   `markdown-rendered`) with `--agent-optimize`, as in the steps above.
+
+> **From the next release**
+>
+> With the next optimizer and module releases, any `--html-mode` but `off` will do
+> here, `full` included, as long as `--agent-optimize` is on.
+
 - An optimizer library that publishes C API minor version 15 or later. With an older
   library the server only reports: nothing is stored or served from the HTML
   cache, Markdown copies included.
@@ -20942,6 +20975,19 @@ module and the worker have to agree:
 - The module needs `AgentOptimize on` and `DaemonHtmlCache serve-variants`.
 - A `LogDir` is needed for the decision log (below).
 - nginx must be 1.13.10 or later.
+
+> **From the next release**
+>
+> With the next optimizer and module releases the worker no longer needs a Markdown
+> mode: with `--agent-optimize` on it derives the copies of pages the module stores
+> in every `--html-mode` but `off`, `full` included, and publishes that in its
+> shared config (`derives_module_markdown`). The module reads it instead of the
+> worker's `html_mode`, which then governs only the optimizer's own nginx front, so
+> a worker that also serves that front keeps optimizing its HTML. When serving is
+> unavailable the module's log line then says that the worker does not derive the
+> copies (its `html_mode` is `off`) rather than that the mode is not a Markdown
+> mode. A new module next to an older worker, or an older optimizer library, still
+> asks for a Markdown mode.
 
 ## Turn it on
 

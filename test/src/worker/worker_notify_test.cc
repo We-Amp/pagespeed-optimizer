@@ -2191,9 +2191,12 @@ TEST_F(WorkerTest, ModuleNotificationAskingForPageWorkIsRefused) {
       << "no analysis was queued";
 }
 
-TEST_F(WorkerTest, DefaultHtmlModeIsFullAndRefusesModuleHtml) {
-  // No html_mode anywhere: the mode is full (today's behaviour), and a
-  // module HTML frame is refused even when vouched.
+TEST_F(WorkerTest, DefaultHtmlModeIsFullAndRefusesUnstoredModuleHtml) {
+  // No html_mode anywhere: the mode is full (today's behaviour).  Full
+  // accepts module HTML on the same terms as a markdown-* mode (see
+  // ModuleHtmlTest.FullModeDerivesModulePagesAndNothingElse), so a frame for
+  // a page the module's HTML store did not write is refused even when
+  // vouched.
   WorkerConfig config = SiteAnalysisConfig(socket_path_, cache_path_);
   ASSERT_EQ(config.html_mode, HtmlMode::kFull);
   Worker worker(config, nullptr);

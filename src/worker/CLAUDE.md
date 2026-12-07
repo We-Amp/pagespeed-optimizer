@@ -30,6 +30,12 @@ changes. Location: `parent_path(cache_path) / "pagespeed-shared.conf"`.
   `off`, so a reader that predates `html_mode` keeps working (it sees every
   `markdown-*` mode as `full`). Read only when `html_mode` is absent or
   unknown: `true` = `off`, `false` = `full`
+- `markdown_codings` — `gzip`, `br`, both or `none`: the coded Markdown copies
+  the worker writes; written only while `derives_module_markdown` is true
+- `derives_module_markdown` — `true`/`false`: whether the worker derives the
+  Markdown copy of pages a web-server module stores (agent_optimize on and
+  `html_mode` not `off`). Optional key, no schema bump; absent (an older
+  worker) means the module falls back to "a `markdown-*` mode"
 
 Since 2.1 there is no license state anywhere in the daemon: no
 `license_key` / `license_valid` / `license_checked_once` in this file, no
@@ -826,13 +832,18 @@ the prior `write_failures == content_hash_stale == errors` dashboard lockstep.
 A web-server module that stores HTML pages itself (C API 1.13 sited writes,
 1.14 store params) notifies the worker with `FROM_MODULE | HOST_VOUCHED |
 HTML_STORED`. `HandleModuleHtmlNotification` derives the Markdown copy from
-the stored bytes, with no browser and no fetch, and only in a `markdown-*`
-`html_mode` with `--agent-optimize` on. These counters are in `/v1/stats`
+the stored bytes, with no browser, no fetch and no HTML variant, in every
+`html_mode` but `off` (`full` included) with `--agent-optimize` on
+(`WorkerDerivesModuleMarkdown`); `html_mode` governs only the nginx front's
+own HTML work. The worker publishes that condition as
+`derives_module_markdown` in the shared config (C API 1.17
+`ps_read_shared_config_module_markdown`), which the module gates on instead of
+inferring it from `html_mode`. These counters are in `/v1/stats`
 JSON (`STATS`) only; none has a Prometheus metric.
 
 | Counter | Description |
 |---------|-------------|
-| `notifications.rejected_module_render` | Module frames refused: HTML in the event loop (not the stored-page flag set, a sentinel mask, `html_mode` `off` or `full`, `agent_optimize` off), and on the thread pool before any byte is copied (no stored page, not `kHtml` with a `text/html` type, no `PS_FLAG_HEADERS_CLASSIFIED`, `no-transform`, no content hash). Also non-HTML module frames that carry an agent request, the vouched bit or the llms.txt mask. A module frame with no site is counted in `notifications.rejected_empty_site` instead, before any of these checks |
+| `notifications.rejected_module_render` | Module frames refused: HTML in the event loop (not the stored-page flag set, a sentinel mask, `html_mode` `off`, `agent_optimize` off), and on the thread pool before any byte is copied (no stored page, not `kHtml` with a `text/html` type, no `PS_FLAG_HEADERS_CLASSIFIED`, `no-transform`, no content hash). Also non-HTML module frames that carry an agent request, the vouched bit or the llms.txt mask. A module frame with no site is counted in `notifications.rejected_empty_site` instead, before any of these checks |
 | `agent_markdown.module_derived` | Markdown copies written from module-stored pages, bound to the page's `0x0C` stamp and stamped with their own content hash (the entity tag input) |
 | `agent_markdown.module_withheld` | Permanent refusals recorded as a withheld marker (`0xCC`): `below_floor`, `too_large`, `encoded`, `hash_mismatch`, `extract_failed` |
 | `agent_markdown.module_withheld_skips` | Frames that found a current marker for the content and did no derivation |

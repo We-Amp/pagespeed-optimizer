@@ -216,6 +216,14 @@ SharedConfig ParseSharedConfig(std::string_view content) {
         }
       }
       if (ok) config.markdown_codings = codings;
+    } else if (key == "derives_module_markdown") {
+      // Strict: a value this build does not know leaves the key unpublished,
+      // so the reader falls back to the html_mode rule.
+      if (value == "true") {
+        config.derives_module_markdown = 1;
+      } else if (value == "false") {
+        config.derives_module_markdown = 0;
+      }
     } else if (key == "agent_optimize_entitled") {
       config.agent_optimize_entitled = (value == "true" || value == "1");
     } else if (key == "agent_optimize_llms_txt_enabled") {
@@ -364,6 +372,14 @@ bool WriteSharedConfigFile(const std::string& path, const SharedConfig& config,
     }
     content +=
         "markdown_codings=" + (codings.empty() ? "none" : codings) + "\n";
+  }
+  // Published only when known; a reader that does not see the key applies
+  // the html_mode rule of a worker that predates it.
+  if (config.derives_module_markdown >= 0) {
+    content +=
+        "derives_module_markdown=" +
+        std::string(config.derives_module_markdown != 0 ? "true" : "false") +
+        "\n";
   }
   content += "agent_optimize_entitled=" +
              std::string(config.agent_optimize_entitled ? "true" : "false") +

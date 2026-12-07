@@ -1534,10 +1534,11 @@ bool Worker::Initialize() {
     // handshake loudly instead of cold-starting in a silent split-brain.
     shared.cache_dir_generation = kCacheDirGeneration;
     shared.html_mode = config_.html_mode;
-    shared.markdown_codings =
-        PublishedMarkdownCodings(HtmlModeIsMarkdown(config_.html_mode) &&
-                                     config_.browser_analysis.agent_optimize,
-                                 config_.gzip_level, config_.brotli_level);
+    const bool derives_module_markdown = WorkerDerivesModuleMarkdown(
+        config_.html_mode, config_.browser_analysis.agent_optimize);
+    shared.derives_module_markdown = derives_module_markdown ? 1 : 0;
+    shared.markdown_codings = PublishedMarkdownCodings(
+        derives_module_markdown, config_.gzip_level, config_.brotli_level);
     // agent_optimize: the serve-side
     // toggle nginx reads to gate the markdown variant is simply the operator's
     // opt-in flag.  The wire key keeps its historical name.
@@ -3290,8 +3291,8 @@ bool Worker::ModuleHtmlFrameAccepted(const CacheNotification& notification,
          notification.content_type == ContentType::kHtml &&
          notification.html_stored && notification.host_vouched &&
          !notification.site.empty() && plain_mask &&
-         HtmlModeIsMarkdown(cfg.html_mode) &&
-         cfg.browser_analysis.agent_optimize;
+         WorkerDerivesModuleMarkdown(cfg.html_mode,
+                                     cfg.browser_analysis.agent_optimize);
 }
 
 bool Worker::KnownSitesIncomplete() const {

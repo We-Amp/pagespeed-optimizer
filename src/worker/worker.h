@@ -176,7 +176,8 @@ struct WorkerStats {
   // or an agent request or a vouched host on anything but a stored page
   // (rejected_module_render).  HTML from the module is accepted only for a
   // page its HTML store wrote, for a host it vouched for, while this worker
-  // derives Markdown copies (a markdown-* html_mode with agent_optimize on);
+  // derives Markdown copies (WorkerDerivesModuleMarkdown: any html_mode but
+  // off, with agent_optimize on);
   // the same counter takes every refusal of such a page, including the ones
   // made after reading the stored entry and before copying a byte of it.
   std::atomic<uint64_t> notifications_rejected_empty_site{0};
@@ -1378,8 +1379,10 @@ class Worker {
   // Whether a notification from the module that names an HTML page may be
   // processed at all: the page must be one the module's HTML store wrote
   // (html_stored), for a host it vouched for, in a site, without the
-  // llms.txt mask, and this worker must derive Markdown copies (a markdown-*
-  // html_mode with agent_optimize on).  Every condition is a refusal.
+  // llms.txt mask, and this worker must derive Markdown copies
+  // (WorkerDerivesModuleMarkdown: agent_optimize on and an html_mode other
+  // than off; full included, since this path never writes an HTML variant).
+  // Every condition is a refusal.
   static bool ModuleHtmlFrameAccepted(const CacheNotification& notification,
                                       const WorkerConfig& cfg);
 

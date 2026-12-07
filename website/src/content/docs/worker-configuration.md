@@ -394,6 +394,12 @@ for changes.
 | `html_mode` | `off`, `markdown-static`, `markdown-rendered` or `full` (absent = `full`). Wins over `disable_html`, which is still written (`true` exactly when the mode is `off`) for older readers | `--html-mode MODE` |
 | `cache_dir_generation` | Cache-directory generation N (skew = loud handshake failure; nginx turns its cache off, see [the check](#cache-directory-generation-check)) | (compiled in)    |
 
+:::next-release{after="2.11.0"}
+| Key | Description | Worker flag |
+| --- | --- | --- |
+| `derives_module_markdown` | `true` when the worker derives the Markdown copy of pages a web-server module stores (`--agent-optimize` on and `html_mode` not `off`), otherwise `false`. The module gates its HTML cache on it; absent means a worker that predates it, and the module then asks for a `markdown-*` mode as before | `--agent-optimize`, `--html-mode MODE` |
+:::
+
 The file is written atomically at mode 0640 `pagespeed:pagespeed`: readable
 by the worker and its group-`pagespeed` peers, not by the world.
 
@@ -620,6 +626,16 @@ an older console, which carries only `disable_html`, therefore sets `off` or
 For pages a web-server module stores itself, both `markdown-*` modes derive the
 Markdown copy from the stored page alone, with `--agent-optimize` on: no browser
 runs and no request leaves the worker. `off` and `full` refuse those pages.
+
+:::next-release{after="2.11.0"}
+`full` derives those copies too. With `--agent-optimize` on, a page a web-server
+module stores gets its Markdown copy in every mode but `off`, and nothing else
+runs for it: no optimized HTML variant, no browser, no request. `--html-mode`
+then governs only the pages the nginx front stores, so a worker that serves both
+can stay in `full`. The worker publishes this in its shared config
+(`derives_module_markdown`), and a module that reads it no longer asks for a
+Markdown mode.
+:::
 When upgrading, restart the optimizer before reloading the web server: an older
 optimizer refuses the module's notifications for stored pages.
 

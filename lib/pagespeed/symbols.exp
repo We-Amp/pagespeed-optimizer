@@ -149,3 +149,4 @@ _ps_markdown_select_encoding
 _ps_html_stored_facts_from_reads_coded
 _ps_html_markdown_etag_coded
 _ps_read_shared_config_markdown_codings
+_ps_read_shared_config_module_markdown

@@ -7815,6 +7815,57 @@ TEST(PageSpeedCApiPolicy, HtmlModeReaderFollowsTheWorkersPrecedence) {
   std::filesystem::remove_all(dir);
 }
 
+// The worker publishes whether it derives the Markdown copy of pages a front
+// end stores; a config without the key (an older worker), a missing one and
+// a malformed value read as -1, so the caller applies the html_mode rule.
+TEST(PageSpeedCApiPolicy, ModuleMarkdownReaderReadsWhatTheWorkerPublishes) {
+  EXPECT_EQ(ps_read_shared_config_module_markdown(nullptr), -1);
+  const std::string dir = pagespeed::test::MakeTempDir();
+  const std::string cache_path = dir + "/cache.vol";
+  const std::string conf = pagespeed::SharedConfigFilePath(cache_path);
+  EXPECT_EQ(ps_read_shared_config_module_markdown(cache_path.c_str()), -1)
+      << "no shared config";
+  pagespeed::SharedConfig sc;
+  ASSERT_TRUE(pagespeed::WriteSharedConfigFile(conf, sc));
+  EXPECT_EQ(ps_read_shared_config_module_markdown(cache_path.c_str()), -1)
+      << "a worker that predates the key";
+  // What the worker writes for each mode, with agent optimization on and off.
+  for (pagespeed::HtmlMode mode :
+       {pagespeed::HtmlMode::kOff, pagespeed::HtmlMode::kMarkdownStatic,
+        pagespeed::HtmlMode::kMarkdownRendered, pagespeed::HtmlMode::kFull}) {
+    for (bool agent_optimize : {false, true}) {
+      sc.html_mode = mode;
+      sc.derives_module_markdown =
+          pagespeed::WorkerDerivesModuleMarkdown(mode, agent_optimize) ? 1 : 0;
+      ASSERT_TRUE(pagespeed::WriteSharedConfigFile(conf, sc));
+      EXPECT_EQ(ps_read_shared_config_module_markdown(cache_path.c_str()),
+                agent_optimize && mode != pagespeed::HtmlMode::kOff ? 1 : 0)
+          << pagespeed::HtmlModeName(mode) << " " << agent_optimize;
+    }
+  }
+  struct Case {
+    const char* lines;
+    int want;
+  };
+  const Case cases[] = {
+      {"derives_module_markdown=true\n", 1},
+      {"derives_module_markdown=false\n", 0},
+      {"derives_module_markdown=1\n", -1},
+      {"derives_module_markdown=\n", -1},
+      {"derives_module_markdown=True\n", -1},
+      {"html_mode=full\n", -1},
+  };
+  for (const Case& c : cases) {
+    {
+      std::ofstream out(conf, std::ios::binary | std::ios::trunc);
+      out << "version=1\n" << c.lines;
+    }
+    EXPECT_EQ(ps_read_shared_config_module_markdown(cache_path.c_str()), c.want)
+        << c.lines;
+  }
+  std::filesystem::remove_all(dir);
+}
+
 TEST(PageSpeedCApi, HtmlDecisionFormatRoundTrip) {
   const char* keys[] = {"reason", "host", "ts_ms", "action"};
   const char* values[] = {"vary:accept", "a.example", "1700000000000",

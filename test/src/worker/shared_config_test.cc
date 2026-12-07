@@ -532,6 +532,61 @@ TEST_F(SharedConfigTest, ReaderWithoutHtmlModeKeepsWorkingOnNewFile) {
   }
 }
 
+// derives_module_markdown: what the module gates its store-and-notify path
+// on.  Optional (no schema bump), unpublished (-1) unless the value is exactly
+// true or false, and written only when known.
+TEST_F(SharedConfigTest, DerivesModuleMarkdownParsesStrictly) {
+  EXPECT_EQ(SharedConfig{}.derives_module_markdown, -1);
+  EXPECT_EQ(ParseSharedConfig("version=1\n").derives_module_markdown, -1);
+  EXPECT_EQ(ParseSharedConfig("derives_module_markdown=true\n")
+                .derives_module_markdown,
+            1);
+  EXPECT_EQ(ParseSharedConfig("derives_module_markdown=false\r\n")
+                .derives_module_markdown,
+            0);
+  for (const char* value : {"", "1", "0", "TRUE", "yes", "true "}) {
+    EXPECT_EQ(ParseSharedConfig(std::string("derives_module_markdown=") +
+                                value + "\n")
+                  .derives_module_markdown,
+              -1)
+        << value;
+  }
+}
+
+TEST_F(SharedConfigTest, DerivesModuleMarkdownRoundTripsAndIsOmittedUnknown) {
+  const std::string path = (tmp_dir_ / "module-markdown.conf").string();
+  for (int value : {-1, 0, 1}) {
+    SharedConfig in;
+    in.derives_module_markdown = value;
+    ASSERT_TRUE(WriteSharedConfigFile(path, in, 1));
+    std::ifstream f(path);
+    const std::string raw((std::istreambuf_iterator<char>(f)),
+                          std::istreambuf_iterator<char>());
+    EXPECT_EQ(raw.find("derives_module_markdown=") != std::string::npos,
+              value >= 0)
+        << raw;
+    EXPECT_NE(raw.find("\nversion=1\n"), std::string::npos) << raw;
+    EXPECT_EQ(ReadSharedConfigFile(path).derives_module_markdown, value);
+  }
+}
+
+// The worker's rule: a module page gets its copy with agent optimization on
+// in every mode but off.  A reader that predates the key falls back to "a
+// markdown-* mode", which is exact for a worker that predates it too.
+TEST_F(SharedConfigTest, WorkerPublishesModuleMarkdownInFullToo) {
+  for (HtmlMode mode : {HtmlMode::kOff, HtmlMode::kMarkdownStatic,
+                        HtmlMode::kMarkdownRendered, HtmlMode::kFull}) {
+    EXPECT_FALSE(WorkerDerivesModuleMarkdown(mode, false))
+        << HtmlModeName(mode);
+    EXPECT_EQ(WorkerDerivesModuleMarkdown(mode, true), mode != HtmlMode::kOff)
+        << HtmlModeName(mode);
+    EXPECT_EQ(PublishedMarkdownCodings(WorkerDerivesModuleMarkdown(mode, true),
+                                       6, 6) >= 0,
+              mode != HtmlMode::kOff)
+        << HtmlModeName(mode);
+  }
+}
+
 TEST_F(SharedConfigTest, ParseTrailingCarriageReturn) {
   // Windows-style line endings: \r should be stripped from values.
   auto config = ParseSharedConfig("socket_path=/foo\r\n");

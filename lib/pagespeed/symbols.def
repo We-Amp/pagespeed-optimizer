@@ -153,3 +153,4 @@ EXPORTS
     ps_html_stored_facts_from_reads_coded
     ps_html_markdown_etag_coded
     ps_read_shared_config_markdown_codings
+    ps_read_shared_config_module_markdown

@@ -138,6 +138,16 @@ an older console, which carries only `disable_html`, therefore sets `off` or
 For pages a web-server module stores itself, both `markdown-*` modes derive the
 Markdown copy from the stored page alone, with `--agent-optimize` on: no browser
 runs and no request leaves the worker. `off` and `full` refuse those pages.
+
+:::next-release{after="2.11.0"}
+`full` derives those copies too. With `--agent-optimize` on, a page a web-server
+module stores gets its Markdown copy in every mode but `off`, and nothing else
+runs for it: no optimized HTML variant, no browser, no request. `--html-mode`
+then governs only the pages the nginx front stores, so a worker that serves both
+can stay in `full`. The worker publishes this in its shared config
+(`derives_module_markdown`), and a module that reads it no longer asks for a
+Markdown mode.
+:::
 When upgrading, restart the optimizer before reloading the web server: an older
 optimizer refuses the module's notifications for stored pages.
 

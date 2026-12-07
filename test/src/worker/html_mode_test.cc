@@ -81,6 +81,26 @@ TEST(HtmlModeTest, OnlyFullWritesHtmlVariants) {
   EXPECT_FALSE(HtmlModeIsMarkdown(HtmlMode::kFull));
 }
 
+// Pages a web-server module stores get their Markdown copy in every mode but
+// off, full included, but only with agent optimization on.
+TEST(HtmlModeTest, ModulePagesAreDerivedInEveryModeButOff) {
+  for (HtmlMode mode : kAllModes) {
+    EXPECT_FALSE(WorkerDerivesModuleMarkdown(mode, /*agent_optimize=*/false))
+        << HtmlModeName(mode);
+    EXPECT_EQ(WorkerDerivesModuleMarkdown(mode, /*agent_optimize=*/true),
+              mode != HtmlMode::kOff)
+        << HtmlModeName(mode);
+  }
+  // Every mode the earlier rule (HtmlModeIsMarkdown) accepted still is.
+  for (HtmlMode mode : kAllModes) {
+    if (HtmlModeIsMarkdown(mode)) {
+      EXPECT_TRUE(WorkerDerivesModuleMarkdown(mode, true))
+          << HtmlModeName(mode);
+    }
+  }
+  EXPECT_TRUE(WorkerDerivesModuleMarkdown(HtmlMode::kFull, true));
+}
+
 // The nginx front's decisions before html_mode, as functions of the old
 // boolean: an HTML store notified unless disable_html; an HTML variant-miss
 // hit re-notified unless disable_html.
