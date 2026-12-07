@@ -777,11 +777,12 @@ class AnalysisSheetLookupTest : public BrowserAnalysisManagerCacheTest {
   }
 
   void CacheSheet(const std::string& url, const std::string& hostname,
-                  const std::string& content) {
+                  const std::string& content, std::uint8_t flags = 0) {
     CapabilityMask mask;
     AlternateMetadata meta;
     meta.full_mask = mask.Encode();
     meta.content_type = ContentType::kOther;
+    meta.flags = flags;
     auto wh = cache_->WriteAlternate(
         url, hostname, "https",
         MaskToAlternateId(static_cast<uint8_t>(mask.Encode() & 0xFF)),
@@ -834,8 +835,48 @@ TEST_F(AnalysisSheetLookupTest, AbsoluteAliasHostSheetIsInlined) {
 
 TEST_F(AnalysisSheetLookupTest, CrossOriginSheetIsNotInlined) {
   CacheSheet("/c.css", "example.com", ".c{color:red}");
+  CacheSheet("/c.css", "cdn.example.net", ".c{color:red}");
   const std::string doc = DocumentFor("https://cdn.example.net/c.css");
   EXPECT_EQ(doc.find("data-pagespeed-inlined"), std::string::npos) << doc;
+  EXPECT_EQ(gate_->heads_sent(), 0u);
+}
+
+TEST_F(AnalysisSheetLookupTest, QuerySheetIsInlinedUnderItsNormalizedKey) {
+  CacheSheet("/q.css?a=1&b=2", "example.com", ".q{color:red}");
+  const std::string doc = DocumentFor("/q.css?b=2&a=1");
+  EXPECT_NE(doc.find("<style data-pagespeed-inlined>.q{color:red}</style>"),
+            std::string::npos)
+      << doc;
+}
+
+TEST_F(AnalysisSheetLookupTest,
+       UnvouchedPageInlinesAnonymouslyRecordedAbsoluteSheet) {
+  item_.host_vouched = false;
+  CacheSheet("/a.css", "example.com", ".a{color:red}",
+             AlternateMetadata::kFlagAnonymousRecorded);
+  const std::string doc = DocumentFor("https://example.com/a.css");
+  EXPECT_NE(doc.find("<style data-pagespeed-inlined>.a{color:red}</style>"),
+            std::string::npos)
+      << doc;
+  EXPECT_EQ(gate_->heads_sent(), 0u);
+}
+
+TEST_F(AnalysisSheetLookupTest, UnvouchedPageDoesNotInlineUnstampedSheet) {
+  item_.host_vouched = false;
+  CacheSheet("/a.css", "example.com", ".a{color:red}");
+  const std::string doc = DocumentFor("https://example.com/a.css");
+  EXPECT_EQ(doc.find("data-pagespeed-inlined"), std::string::npos) << doc;
+  EXPECT_EQ(gate_->heads_sent(), 0u);
+}
+
+TEST_F(AnalysisSheetLookupTest, ScriptQueryEscapeKeyDoesNotMove) {
+  CacheSheet("/q.js?x=A", "example.com", "var a;");
+  auto lookup = mgr_->TestGatedLookup(item_, /*may_fetch=*/true);
+  auto map = BuildAnalysisResourceMap(
+      "<html><head><script src=\"/q.js?x=%%34%31\"></script></head></html>",
+      item_.url, item_.hostname, item_.scheme, lookup,
+      config_.url_normalization);
+  EXPECT_TRUE(map.empty());
 }
 
 TEST_F(AnalysisSheetLookupTest, AbsoluteEncodedSlashSheetIsNotRead) {

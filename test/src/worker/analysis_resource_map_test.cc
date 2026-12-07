@@ -235,6 +235,19 @@ TEST(BuildAnalysisResourceMap, QueryVersionedSrcLookupNormalized) {
 
 // Multi-param queries: the lookup sees the normalized (param-sorted) form,
 // the key preserves the authored query string.
+// The lookup reads under the key's NormalizeCacheUrl form again; a key that
+// normalizes to another URL's key is not looked up.
+TEST(BuildAnalysisResourceMap, QueryEscapeThatWouldMoveTheKeyIsNotLookedUp) {
+  RecordingLookup lookup;
+  lookup.entries["/q.js?x=%41"] = "x";
+  lookup.entries["/q.js?x=A"] = "other";
+  auto map = BuildAnalysisResourceMap(
+      "<html><head><script src=\"/q.js?x=%%34%31\"></script></head></html>",
+      "/index.html", "example.com", "https", lookup.fn(), NoNorm());
+  EXPECT_TRUE(map.empty());
+  EXPECT_TRUE(lookup.asked.empty());
+}
+
 TEST(BuildAnalysisResourceMap, MultiParamQueryLookupSortedKeyPreserved) {
   RecordingLookup lookup;
   lookup.entries["/w.js?a=1&b=2"] = "x";
