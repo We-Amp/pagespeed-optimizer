@@ -11,6 +11,7 @@
 #include <unistd.h>
 #endif
 
+#include <array>
 #include <atomic>
 #include <cerrno>
 #include <charconv>
@@ -18,6 +19,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <expected>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -52,13 +54,21 @@ std::chrono::milliseconds LockWait() {
 }
 
 // fcntl record locks belong to the PROCESS (and closing any descriptor of
-// the file drops them), so every use of the file in this process — reads
-// included — goes through this mutex.  It is timed: waiting for it counts
-// against the same deadline as the file lock, so a call never waits longer
-// than the lock wait, however many threads of this process are ahead of it.
-std::timed_mutex& ProcessEpochMutex() {
-  static std::timed_mutex m;
-  return m;
+// the file drops them), so every use of one file in this process — reads
+// included — goes through one mutex.  The mutexes are striped by path, so a
+// busy file holds up only the calls that share its stripe, not every site's.
+// They are timed: waiting for one counts against the same deadline as the
+// file lock, so the waiting in a call stays within the lock wait however
+// many threads of this process are ahead of it.
+constexpr size_t kEpochMutexStripes = 64;
+
+size_t EpochMutexStripe(std::string_view path) {
+  return std::hash<std::string_view>{}(path) % kEpochMutexStripes;
+}
+
+std::timed_mutex& EpochMutexFor(const std::string& path) {
+  static std::array<std::timed_mutex, kEpochMutexStripes> stripes;
+  return stripes[EpochMutexStripe(path)];
 }
 
 using Deadline = std::chrono::steady_clock::time_point;
@@ -316,6 +326,10 @@ SitePurgeEpochError NotReadyError(const EpochFile& file) {
 
 }  // namespace
 
+size_t SitePurgeEpochMutexStripeForTest(std::string_view path) {
+  return EpochMutexStripe(path);
+}
+
 std::chrono::milliseconds SetSitePurgeEpochLockWaitForTest(
     std::chrono::milliseconds wait) {
   return std::chrono::milliseconds(
@@ -367,7 +381,7 @@ std::expected<uint64_t, SitePurgeEpochError> ReadSitePurgeEpochFile(
     return std::unexpected(SitePurgeEpochError::kInvalidArgument);
   }
   const Deadline deadline = CallDeadline();
-  std::unique_lock in_process(ProcessEpochMutex(), std::defer_lock);
+  std::unique_lock in_process(EpochMutexFor(path), std::defer_lock);
   if (!in_process.try_lock_until(deadline)) {
     return std::unexpected(SitePurgeEpochError::kLockTimeout);
   }
@@ -394,7 +408,7 @@ std::expected<void, SitePurgeEpochError> WriteSitePurgeEpochFile(
     return std::unexpected(SitePurgeEpochError::kInvalidArgument);
   }
   const Deadline deadline = CallDeadline();
-  std::unique_lock in_process(ProcessEpochMutex(), std::defer_lock);
+  std::unique_lock in_process(EpochMutexFor(path), std::defer_lock);
   if (!in_process.try_lock_until(deadline)) {
     return std::unexpected(SitePurgeEpochError::kLockTimeout);
   }

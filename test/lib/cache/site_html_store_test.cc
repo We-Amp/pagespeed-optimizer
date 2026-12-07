@@ -19,6 +19,7 @@
 #include <future>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <random>
 #include <span>
 #include <string>
@@ -1065,7 +1066,7 @@ TEST_F(SitePurgeEpochLockWaitTest, EachOfManyThreadsGivesUpWithinTheWait) {
   EpochLockHolder holder(path_);
   ASSERT_TRUE(holder.held());
   std::vector<std::chrono::steady_clock::duration> took(kThreads);
-  std::vector<int> errors(kThreads, -1);
+  std::vector<std::optional<SitePurgeEpochError>> errors(kThreads);
   std::vector<std::thread> threads;
   threads.reserve(kThreads);
   std::atomic<bool> go{false};
@@ -1073,30 +1074,74 @@ TEST_F(SitePurgeEpochLockWaitTest, EachOfManyThreadsGivesUpWithinTheWait) {
     threads.emplace_back([&, i] {
       while (!go.load()) std::this_thread::yield();
       const auto start = std::chrono::steady_clock::now();
-      int error = 0;
       if (i % 2 == 0) {
         auto read = ReadSitePurgeEpochFile(volume_, kSiteA);
-        if (!read.has_value()) error = static_cast<int>(read.error()) + 1;
+        if (!read.has_value()) errors[i] = read.error();
       } else {
         auto written =
             WriteSitePurgeEpochFile(volume_, kSiteA, kNow - 10, kNow);
-        if (!written.has_value()) error = static_cast<int>(written.error()) + 1;
+        if (!written.has_value()) errors[i] = written.error();
       }
       took[i] = std::chrono::steady_clock::now() - start;
-      errors[i] = error;
     });
   }
   go = true;
   for (auto& t : threads) t.join();
   for (int i = 0; i < kThreads; ++i) {
     SCOPED_TRACE(i);
-    EXPECT_EQ(errors[i],
-              static_cast<int>(SitePurgeEpochError::kLockTimeout) + 1);
-    EXPECT_LT(took[i], kWait + kMargin)
-        << std::chrono::duration_cast<std::chrono::milliseconds>(took[i])
-               .count()
-        << " ms";
+    ASSERT_TRUE(errors[i].has_value());
+    EXPECT_EQ(*errors[i], SitePurgeEpochError::kLockTimeout);
+    const auto ms =
+        std::chrono::duration_cast<std::chrono::milliseconds>(took[i]);
+    // It did wait, and not for longer than one wait.
+    EXPECT_GE(ms, kWait - std::chrono::milliseconds(50));
+    EXPECT_LT(ms, kWait + kMargin);
   }
+}
+
+// A busy file holds up only its own site: while another process holds site
+// A's lock and threads of this process keep waiting for it, calls for a site
+// on another mutex stripe still succeed.
+TEST_F(SitePurgeEpochLockWaitTest, ABusySiteDoesNotHoldUpAnother) {
+  constexpr auto kWait = std::chrono::milliseconds(1000);
+  ScopedSitePurgeEpochLockWait wait(kWait);
+  // A site whose file is on another stripe than site A's.
+  const size_t stripe_a = SitePurgeEpochMutexStripeForTest(path_);
+  std::string site_b;
+  for (char c : std::string_view("0123456789abcdef")) {
+    const std::string candidate(64, c);
+    if (SitePurgeEpochMutexStripeForTest(
+            SitePurgeEpochPath(volume_, candidate)) != stripe_a) {
+      site_b = candidate;
+      break;
+    }
+  }
+  ASSERT_FALSE(site_b.empty());
+  EpochLockHolder holder(path_);
+  ASSERT_TRUE(holder.held());
+  std::atomic<bool> stop{false};
+  std::vector<std::thread> waiters;
+  for (int i = 0; i < 4; ++i) {
+    waiters.emplace_back([&] {
+      while (!stop.load()) {
+        (void)WriteSitePurgeEpochFile(volume_, kSiteA, kNow - 10, kNow);
+      }
+    });
+  }
+  // Let the waiters queue on site A first.
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  for (int i = 0; i < 5; ++i) {
+    SCOPED_TRACE(i);
+    auto written = WriteSitePurgeEpochFile(
+        volume_, site_b, kNow - 100 + static_cast<uint64_t>(i), kNow);
+    auto read = ReadSitePurgeEpochFile(volume_, site_b);
+    ASSERT_TRUE(written.has_value())
+        << "error " << static_cast<int>(written.error());
+    ASSERT_TRUE(read.has_value()) << "error " << static_cast<int>(read.error());
+    EXPECT_EQ(*read, kNow - 100 + static_cast<uint64_t>(i));
+  }
+  stop = true;
+  for (auto& t : waiters) t.join();
 }
 
 // The default wait is the documented one.

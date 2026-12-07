@@ -5,6 +5,7 @@
 #define PAGESPEED_LIB_CACHE_SITE_PURGE_EPOCH_H_
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <string>
@@ -60,14 +61,18 @@ namespace pagespeed {
 // by design.  Lowering it would un-purge entries stored under the fast clock
 // once real time passes their stored time.  The next write repairs a
 // kCorrupted record with the larger of its value and the current time.  A
-// process-wide mutex serialises this process's own uses of the file (fcntl
-// locks belong to the process, and closing any descriptor drops them).
+// mutex serialises this process's own uses of one file (fcntl locks belong
+// to the process, and closing any descriptor drops them); the mutexes are
+// striped by path, so a busy file seldom holds up another site's.
 //
-// Each call waits at most kSitePurgeEpochLockWait in all, for this
-// process's own other uses of the file and then for the file lock (retried
-// every 5 ms); a call that cannot take both in time is kLockTimeout.  The holder keeps the
-// lock across its flush, so on a disk slowed by heavy writeback a wait can
-// run out while the other process is still flushing.
+// The waiting in a call is bounded by kSitePurgeEpochLockWait in all: first
+// for this process's other uses of the file (and any other file sharing its
+// mutex stripe), then for the file lock (retried every 5 ms).  A call that
+// cannot take both in time is kLockTimeout.  The bound is on waiting; the
+// call's own open and I/O, its flush included, come on top.  A holder keeps
+// the lock across its flush, so on a disk slowed by heavy writeback a wait
+// can run out while another process, or another thread of this one, is
+// still flushing.
 //
 // A value at or below the stored one is a successful no-op.  A value later
 // than `now_seconds` + kSitePurgeEpochSkewSeconds is kInvalidArgument.
@@ -122,6 +127,9 @@ std::expected<void, SitePurgeEpochError> WriteSitePurgeEpochFile(
 // before.  Nothing outside tests calls it.
 std::chrono::milliseconds SetSitePurgeEpochLockWaitForTest(
     std::chrono::milliseconds wait);
+
+// Tests only: which of this process's mutex stripes the file at `path` uses.
+size_t SitePurgeEpochMutexStripeForTest(std::string_view path);
 
 // The record for `epoch_seconds`, and the parser of one; exposed for tests.
 std::string RenderSitePurgeEpoch(uint64_t epoch_seconds);
