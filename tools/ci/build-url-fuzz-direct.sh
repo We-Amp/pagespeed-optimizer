@@ -66,21 +66,60 @@ fi
 rm -rf "$ADA"
 mkdir -p "$ADA"
 tar xzf "$tarball" -C "$ADA" --strip-components=1
-# The patches the bazel build applies on top of the release (`patches` in the
-# same block, with patch_args = ["-p1"]), in order, so the fuzzer runs the
-# code that ships.
-applied=0
-for label in $(printf '%s' "$ada_block" | sed -n 's/.*patches = \[\(.*\)\].*/\1/p' |
-    grep -o '"//third_party:[^"]*"' | tr -d '"'); do
-  patch_file="third_party/${label#//third_party:}"
-  echo "== applying ${patch_file}"
-  patch -d "$ADA" -p1 --forward --quiet < "$patch_file"
-  applied=$((applied + 1))
+# The patches the bazel build applies on top of the release, in order, so the
+# fuzzer runs the code that ships. Only the form MODULE.bazel uses is
+# accepted: `patches` naming //third_party files, `patch_args = ["-p1"]`, and
+# no patch_cmds or patch_tool. Anything else stops the build rather than
+# leaving the fuzzer on code that differs from the shipped build.
+ada_flat="$(printf '%s' "$ada_block" | tr '\n' ' ')"
+for attr in patch_cmds patch_cmds_win patch_tool remote_patches; do
+  if printf '%s' "$ada_flat" | grep -q "[[:space:](]${attr} = "; then
+    echo "ERROR: the ada http_archive sets ${attr}, which this script does not apply" >&2
+    exit 1
+  fi
 done
-# A patches attribute this loop could not read would leave the fuzzer on
-# unpatched code; stop instead.
-if printf '%s' "$ada_block" | grep -q 'patches = ' && [ "$applied" = 0 ]; then
-  echo "ERROR: the ada http_archive lists patches, but none was applied" >&2
+patch_list=""
+if printf '%s' "$ada_flat" | grep -q '[[:space:](]patches = '; then
+  patch_list="$(printf '%s' "$ada_flat" | sed -n 's/.*[[:space:](]patches = \[\([^]]*\)\].*/\1/p')"
+  if [ -z "$(printf '%s' "$patch_list" | tr -d ' ,')" ] &&
+    ! printf '%s' "$ada_flat" | grep -q '[[:space:](]patches = \[ *\]'; then
+    echo "ERROR: could not read the patches list of the ada http_archive" >&2
+    exit 1
+  fi
+  patch_args="$(printf '%s' "$ada_flat" | sed -n 's/.*[[:space:](]patch_args = \(\[[^]]*\]\).*/\1/p')"
+  if [ -n "$(printf '%s' "$patch_list" | tr -d ' ,')" ] && [ "$patch_args" != '["-p1"]' ]; then
+    echo "ERROR: the ada http_archive has patch_args ${patch_args:-(none)}; only [\"-p1\"] is supported" >&2
+    exit 1
+  fi
+fi
+# Every entry of the list is a quoted string; anything left over once the
+# strings and separators are removed is something this script cannot read.
+if [ -n "$(printf '%s' "$patch_list" | sed 's/"[^"]*"//g' | tr -d ' ,')" ]; then
+  echo "ERROR: the ada patches list has an entry that is not a string: ${patch_list}" >&2
+  exit 1
+fi
+listed=0
+applied=0
+if [ -n "$patch_list" ]; then
+  command -v patch >/dev/null || {
+    echo "ERROR: the ada http_archive lists patches, but patch is not installed" >&2
+    exit 1
+  }
+  for label in $(printf '%s' "$patch_list" | grep -o '"[^"]*"' | tr -d '"'); do
+    listed=$((listed + 1))
+    case "$label" in
+      //third_party:*) ;;
+      *) echo "ERROR: ada patch ${label} is not a //third_party: label" >&2; exit 1 ;;
+    esac
+    patch_file="third_party/${label#//third_party:}"
+    echo "== applying ${patch_file}"
+    # --fuzz=0: bazel applies a patch exactly or not at all.
+    patch -d "$ADA" -p1 --forward --fuzz=0 --quiet < "$patch_file"
+    applied=$((applied + 1))
+  done
+fi
+if [ "$applied" != "$listed" ]; then
+  echo "ERROR: ${applied} of the ${listed} ada patches were applied" >&2
   exit 1
 fi
 
