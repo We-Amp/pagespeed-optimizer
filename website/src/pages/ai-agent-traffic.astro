@@ -293,6 +293,123 @@ const curlExample =
       </p>
     </section>
 
+    <section aria-labelledby="daily" class="mt-12" data-daily>
+      <h2 id="daily" class="h2-section text-text-body">
+        The last 7 and 30 days
+      </h2>
+      <p class="mt-4 text-text-body">
+        Every night the same meter reads the previous day of the same {own.sites} sites and adds
+        that day here. Only the totals and the count per crawler name are kept.
+      </p>
+      <p class="mt-4 text-sm text-text-muted" data-daily-status role="status">
+        Loading the daily numbers.
+      </p>
+      <noscript>
+        <p class="mt-4 text-sm text-text-muted">
+          The daily numbers load with JavaScript. The five-day read above is part of the page.
+        </p>
+      </noscript>
+      <div data-daily-body hidden>
+        <div class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+          {[7, 30].map((span) => (
+            <div class="card">
+              <h3 class="text-sm font-semibold text-text-body">Last {span} days</h3>
+              <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+                <div>
+                  <dt class="text-sm text-text-annotation">AI crawler requests</dt>
+                  <dd
+                    class="display-num mt-1 text-xl font-semibold text-text-body"
+                    data-stat={`${span}-requests`}
+                  />
+                  <dd class="text-sm text-text-muted" data-stat={`${span}-mb`} />
+                </div>
+                <div>
+                  <dt class="text-sm text-text-annotation">Page requests per AI-referred visit</dt>
+                  <dd
+                    class="display-num mt-1 text-xl font-semibold text-text-body"
+                    data-stat={`${span}-ratio`}
+                  />
+                  <dd class="text-sm text-text-muted" data-stat={`${span}-visits`} />
+                </div>
+                <div>
+                  <dt class="text-sm text-text-annotation">AI agents seen</dt>
+                  <dd
+                    class="display-num mt-1 text-xl font-semibold text-text-body"
+                    data-stat={`${span}-agents`}
+                  />
+                </div>
+                <div>
+                  <dt class="text-sm text-text-annotation">Top crawler</dt>
+                  <dd
+                    class="mt-1 text-base font-semibold text-text-body"
+                    data-stat={`${span}-top`}
+                  />
+                  <dd class="text-sm text-text-muted" data-stat={`${span}-top-share`} />
+                </div>
+              </dl>
+            </div>
+          ))}
+        </div>
+        <figure class="mt-8">
+          <figcaption class="text-sm font-semibold text-text-body">
+            AI crawler requests per day, last 30 days
+          </figcaption>
+          <div class="mt-3 text-interactive" data-daily-chart></div>
+          <p class="mt-2 text-sm text-text-annotation" data-daily-gaps hidden></p>
+        </figure>
+        <div class="mt-8 overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <caption class="text-left text-sm font-semibold text-text-body pb-2">
+              The AI crawlers with the most requests in the last 30 days
+            </caption>
+            <thead>
+              <tr class="border-b border-border text-text-body">
+                <th scope="col" class="py-2 pr-4">
+                  Crawler
+                </th>
+                <th scope="col" class="py-2 pr-4">
+                  Operator
+                </th>
+                <th scope="col" class="py-2 pr-4 text-right">
+                  Requests
+                </th>
+                <th scope="col" class="py-2 text-right">
+                  MB
+                </th>
+              </tr>
+            </thead>
+            <tbody class="text-text-muted" data-daily-top></tbody>
+          </table>
+        </div>
+        <details class="mt-6 text-sm">
+          <summary class="cursor-pointer text-text-body">Every day as a table</summary>
+          <div class="mt-3 overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <caption class="sr-only">AI crawler requests and visits per day</caption>
+              <thead>
+                <tr class="border-b border-border text-text-body">
+                  <th scope="col" class="py-2 pr-4">
+                    Day (UTC)
+                  </th>
+                  <th scope="col" class="py-2 pr-4 text-right">
+                    AI crawler requests
+                  </th>
+                  <th scope="col" class="py-2 pr-4 text-right">
+                    MB
+                  </th>
+                  <th scope="col" class="py-2 text-right">
+                    AI-referred visits
+                  </th>
+                </tr>
+              </thead>
+              <tbody class="text-text-muted" data-daily-days></tbody>
+            </table>
+          </div>
+        </details>
+        <p class="mt-4 text-sm text-text-annotation" data-daily-updated></p>
+      </div>
+    </section>
+
     <hr class="rule-ticked my-14" />
 
     <section aria-labelledby="readers">
@@ -531,3 +648,195 @@ const curlExample =
     </section>
   </article>
 </BaseLayout>
+
+<script>
+  import { parseFeed, series, summarize } from '../lib/crawler-cost/daily';
+  import type { DailyFeed, WindowSummary } from '../lib/crawler-cost/daily';
+
+  const FEED_URL = '/data/own-agent-traffic-daily.json';
+  const fmt = (n: number) => n.toLocaleString('en-US');
+  const mb = (bytes: number) => (bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0);
+  const day = (d: string) =>
+    new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    });
+  const SVG = 'http://www.w3.org/2000/svg';
+
+  function el<K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    text: string,
+    cls = '',
+  ): HTMLElementTagNameMap[K] {
+    const e = document.createElement(tag);
+    e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  }
+
+  function fillWindow(root: HTMLElement, w: WindowSummary): void {
+    const set = (key: string, text: string) => {
+      const n = root.querySelector<HTMLElement>(`[data-stat="${w.span}-${key}"]`);
+      if (n) n.textContent = text;
+    };
+    set('requests', fmt(w.crawlerRequests));
+    set('mb', `${mb(w.crawlerBytes)} MB transferred`);
+    set('ratio', w.perVisit === null ? 'no visits' : fmt(w.perVisit));
+    set(
+      'visits',
+      `${fmt(w.crawlerPageRequests)} page requests, ${fmt(w.referredVisits)} ${w.referredVisits === 1 ? 'visit' : 'visits'}`,
+    );
+    set('agents', fmt(w.agentsSeen));
+    const top = w.top[0];
+    set('top', top ? top.token : 'none');
+    set(
+      'top-share',
+      top && w.crawlerRequests > 0
+        ? `${Math.round((top.requests / w.crawlerRequests) * 100)}% of AI crawler requests (${top.operator})`
+        : '',
+    );
+  }
+
+  function chart(feed: DailyFeed, width: number): SVGSVGElement {
+    const points = series(feed.days, 30);
+    // Drawn at the container's own width so labels stay at 11px on a phone.
+    const W = Math.max(280, Math.round(width));
+    const H = W < 500 ? 140 : 180;
+    const top = 16;
+    const bottom = 22;
+    const plotH = H - top - bottom;
+    const max = Math.max(1, ...points.map((p) => p.value ?? 0));
+    const slot = W / points.length;
+    const barW = Math.max(2, slot - 2);
+    const svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('class', 'h-auto w-full');
+    svg.setAttribute('role', 'img');
+    const last = points[points.length - 1];
+    svg.setAttribute(
+      'aria-label',
+      `Bar chart of AI crawler requests per day from ${day(points[0].date)} to ${day(last.date)}; the highest day had ${fmt(max)}. The same numbers are in the table below.`,
+    );
+    const line = (y: number, cls: string) => {
+      const l = document.createElementNS(SVG, 'line');
+      l.setAttribute('x1', '0');
+      l.setAttribute('x2', String(W));
+      l.setAttribute('y1', String(y));
+      l.setAttribute('y2', String(y));
+      l.setAttribute('class', cls);
+      l.setAttribute('stroke-width', '1');
+      svg.appendChild(l);
+    };
+    const label = (x: number, y: number, text: string, anchor: string) => {
+      const t = document.createElementNS(SVG, 'text');
+      t.setAttribute('x', String(x));
+      t.setAttribute('y', String(y));
+      t.setAttribute('text-anchor', anchor);
+      t.setAttribute('class', 'fill-text-annotation');
+      t.setAttribute('font-size', '11');
+      t.textContent = text;
+      svg.appendChild(t);
+    };
+    line(top, 'stroke-border');
+    line(top + plotH, 'stroke-border-strong');
+    label(0, top - 4, `${fmt(max)} requests`, 'start');
+    points.forEach((p, i) => {
+      const x = i * slot + (slot - barW) / 2;
+      const g = document.createElementNS(SVG, 'g');
+      const title = document.createElementNS(SVG, 'title');
+      title.textContent =
+        p.value === null ? `${day(p.date)}: no data` : `${day(p.date)}: ${fmt(p.value)} requests`;
+      g.appendChild(title);
+      if (p.value === null) {
+        const r = document.createElementNS(SVG, 'rect');
+        r.setAttribute('x', String(x));
+        r.setAttribute('y', String(top + plotH - 2));
+        r.setAttribute('width', String(barW));
+        r.setAttribute('height', '2');
+        r.setAttribute('class', 'fill-border-strong');
+        g.appendChild(r);
+      } else {
+        const h = Math.max(1, (p.value / max) * plotH);
+        const r = document.createElementNS(SVG, 'rect');
+        r.setAttribute('x', String(x));
+        r.setAttribute('y', String(top + plotH - h));
+        r.setAttribute('width', String(barW));
+        r.setAttribute('height', String(h));
+        r.setAttribute('rx', String(Math.min(2, barW / 2)));
+        r.setAttribute('fill', 'currentColor');
+        g.appendChild(r);
+      }
+      svg.appendChild(g);
+    });
+    label(0, H - 6, day(points[0].date), 'start');
+    label(W, H - 6, day(last.date), 'end');
+    return svg;
+  }
+
+  function render(root: HTMLElement, feed: DailyFeed): void {
+    const w7 = summarize(feed.days, 7);
+    const w30 = summarize(feed.days, 30, 8);
+    fillWindow(root, w7);
+    fillWindow(root, w30);
+
+    const box = root.querySelector<HTMLElement>('[data-daily-chart]');
+    if (box) box.replaceChildren(chart(feed, box.clientWidth || 600));
+    const gaps = root.querySelector<HTMLElement>('[data-daily-gaps]');
+    if (gaps && w30.covered < 30) {
+      gaps.textContent = `${30 - w30.covered} of the 30 days have no data yet; they are shown as a flat mark and left out of the totals.`;
+      gaps.hidden = false;
+    }
+
+    const topRows = w30.top.map((c) => {
+      const tr = el('tr', '', 'border-b border-border');
+      tr.append(
+        el('td', c.token, 'py-2 pr-4 text-text-body'),
+        el('td', c.operator, 'py-2 pr-4'),
+        el('td', fmt(c.requests), 'py-2 pr-4 text-right display-num'),
+        el('td', mb(c.bytes), 'py-2 text-right display-num'),
+      );
+      return tr;
+    });
+    root.querySelector('[data-daily-top]')?.replaceChildren(...topRows);
+
+    const dayRows = [...feed.days].reverse().map((d) => {
+      const tr = el('tr', '', 'border-b border-border');
+      tr.append(
+        el('td', d.date, 'py-2 pr-4 display-num'),
+        el('td', fmt(d.crawlerRequests), 'py-2 pr-4 text-right display-num'),
+        el('td', mb(d.crawlerBytes), 'py-2 pr-4 text-right display-num'),
+        el('td', fmt(d.referredVisits), 'py-2 text-right display-num'),
+      );
+      return tr;
+    });
+    root.querySelector('[data-daily-days]')?.replaceChildren(...dayRows);
+
+    const updated = root.querySelector('[data-daily-updated]');
+    if (updated)
+      updated.textContent = `Latest day: ${day(w30.to)} (UTC). User-agent names are claims; the meter does not verify them.`;
+  }
+
+  async function load(): Promise<void> {
+    const root = document.querySelector<HTMLElement>('[data-daily]');
+    if (!root) return;
+    const status = root.querySelector<HTMLElement>('[data-daily-status]');
+    try {
+      const res = await fetch(FEED_URL, { cache: 'no-cache' });
+      if (!res.ok) throw new Error(String(res.status));
+      const feed = parseFeed(await res.json());
+      if (!feed) throw new Error('bad feed');
+      // Shown before drawing, so the chart can read its width.
+      root.querySelector<HTMLElement>('[data-daily-body]')?.removeAttribute('hidden');
+      render(root, feed);
+      status?.remove();
+    } catch {
+      root.querySelector<HTMLElement>('[data-daily-body]')?.setAttribute('hidden', '');
+      if (status)
+        status.textContent =
+          'The daily numbers are not available right now. The five-day read above still stands.';
+    }
+  }
+
+  void load();
+</script>
