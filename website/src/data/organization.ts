@@ -65,7 +65,6 @@ export const ORGANIZATION = {
   sameAs: [
     'https://modpagespeed.com',
     'https://iispeed.com',
-    'https://ngxpagespeed.com',
     'https://github.com/We-Amp',
     'https://github.com/We-Amp/mod_pagespeed',
     'https://github.com/oschaaf',
