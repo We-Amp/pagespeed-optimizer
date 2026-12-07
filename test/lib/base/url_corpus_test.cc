@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2024-2026 We-Amp B.V.
 
-// Every row of the shared URL corpus (test/data/url/url-corpus-v1.tsv,
+// Every row of the shared URL corpus (test/data/url/url-corpus-v2.tsv,
 // tools/url-corpus/README.md) through lib/base/url_util.h: the worker must
 // give the corpus's answer, which is a browser's, for every input. The
 // corpus's checksum is checked first, so a hand edit to a row cannot make
@@ -17,6 +17,15 @@
 // is the base itself. So an input is a URL on its own exactly when both
 // readings succeed with the same result, and that result is its
 // serialization.
+//
+// A row of the long-host class is held to the corpus's long-host rule
+// (tools/url-corpus/README.md, LongHostRuleHolds() below). url_util refuses
+// a URL when either of two host spans is longer than kMaxHostBytes
+// (lib/base/url_util.cc): the written span, the input's host span as its
+// bound measures it before parsing (UrlHostSpanBoundForTest), and the href
+// span, the host span of what the parser wrote. So its answer must be a
+// refusal when the input's written span or the host span of ada's href is
+// over the bound, and ada's answer otherwise.
 //
 // A row whose answer url_util is not meant to give is named in kOverrides,
 // with the reason. No http(s) row may have one: the test fails on any, and
@@ -42,15 +51,23 @@ namespace pagespeed {
 namespace {
 
 // Bazel runs a test with the runfiles root as the working directory.
-constexpr std::string_view kCorpusPath = "test/data/url/url-corpus-v1.tsv";
+constexpr std::string_view kCorpusPath = "test/data/url/url-corpus-v2.tsv";
 constexpr std::string_view kChecksumPath =
-    "test/data/url/url-corpus-v1.tsv.sha256";
-constexpr std::string_view kCorpusName = "url-corpus-v1.tsv";
+    "test/data/url/url-corpus-v2.tsv.sha256";
+constexpr std::string_view kCorpusName = "url-corpus-v2.tsv";
 constexpr std::string_view kHeader =
     "id\tbase\tinput\tvalid\thref\tclass\tsource";
 
 // The class of the rows that are not http(s) (tools/url-corpus/README.md).
 constexpr std::string_view kNonWebScheme = "non-web-scheme";
+
+// The class of the rows the long-host rule decides.
+constexpr std::string_view kLongHost = "long-host";
+
+// The longest host span url_util accepts: kMaxHostBytes in
+// lib/base/url_util.cc, which refuses a URL whose host span, as written or
+// as serialized, is longer.
+constexpr size_t kMaxHostSpan = 1024;
 
 // Two opaque URLs (no host, a path that is not a list of segments) for
 // reading an input on its own; see the file comment.
@@ -158,6 +175,60 @@ std::optional<std::string> UrlUtilAnswer(std::string_view base,
   return a;
 }
 
+bool IsSpecialScheme(std::string_view scheme) {
+  static constexpr std::string_view kSpecial[] = {"http", "https", "ws",
+                                                  "wss",  "ftp",   "file"};
+  for (const std::string_view special : kSpecial) {
+    if (scheme.size() != special.size()) continue;
+    bool equal = true;
+    for (size_t i = 0; i < scheme.size() && equal; ++i) {
+      char c = scheme[i];
+      if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+      equal = c == special[i];
+    }
+    if (equal) return true;
+  }
+  return false;
+}
+
+// The host span of a serialized URL (tools/url-corpus/README.md): what
+// follows a special scheme's ':' and the slashes after it, up to the next
+// '/', '\\', '?' or '#', userinfo and port included. Zero for a URL of
+// another scheme.
+size_t HostSpan(std::string_view href) {
+  const size_t colon = href.find(':');
+  if (colon == std::string_view::npos ||
+      !IsSpecialScheme(href.substr(0, colon))) {
+    return 0;
+  }
+  size_t begin = colon + 1;
+  while (begin < href.size() && (href[begin] == '/' || href[begin] == '\\')) {
+    ++begin;
+  }
+  const size_t end = href.find_first_of("/\\?#", begin);
+  return (end == std::string_view::npos ? href.size() : end) - begin;
+}
+
+// Whether url_util must refuse a long-host row: when the written span of
+// `input` (url_util's own measure, UrlHostSpanExceedsBoundForTest) or the
+// href span of ada's answer is longer than kMaxHostSpan.
+bool LongHostMustRefuse(std::string_view input, bool want_valid,
+                        std::string_view href) {
+  return UrlHostSpanExceedsBoundForTest(input) ||
+         (want_valid && HostSpan(href) > kMaxHostSpan);
+}
+
+// The long-host rule: for a row of the long-host class, url_util's answer
+// `got` is a refusal when LongHostMustRefuse(), and ada's answer
+// (`want_valid`, `href`) otherwise. Nothing else passes: not a refusal of a
+// row within both bounds, nor a URL for a row over either.
+bool LongHostRuleHolds(std::string_view input, bool want_valid,
+                       std::string_view href,
+                       const std::optional<std::string>& got) {
+  if (LongHostMustRefuse(input, want_valid, href)) return !got.has_value();
+  return got.has_value() == want_valid && (!want_valid || *got == href);
+}
+
 const Override* FindOverride(std::string_view id) {
   for (const Override& o : kOverrides) {
     if (o.id == id) return &o;
@@ -205,6 +276,9 @@ TEST(UrlCorpusRunnerTest, EveryRowThroughUrlUtil) {
   size_t overridden = 0;
   size_t overridden_web = 0;
   size_t unused_overrides = kOverrides.size();
+  size_t long_host_rows = 0;
+  size_t long_host_refusals = 0;
+  std::string refused_ids;
   for (size_t i = at + 1; i < lines.size(); ++i) {
     const std::vector<std::string_view> fields = Split(lines[i], '\t');
     ASSERT_EQ(fields.size(), 7u) << "line " << i + 1;
@@ -231,7 +305,15 @@ TEST(UrlCorpusRunnerTest, EveryRowThroughUrlUtil) {
 
     const std::optional<std::string> got = UrlUtilAnswer(*base, *input);
     const bool want_valid = fields[3] == "1";
-    if (got.has_value() == want_valid && (!want_valid || *got == *href)) {
+    if (cls == kLongHost) {
+      ++long_host_rows;
+      if (LongHostMustRefuse(*input, want_valid, *href)) {
+        ++long_host_refusals;
+        refused_ids += " " + std::string(id);
+      }
+      if (LongHostRuleHolds(*input, want_valid, *href, got)) continue;
+    } else if (got.has_value() == want_valid &&
+               (!want_valid || *got == *href)) {
       continue;
     }
     ++mismatches;
@@ -239,18 +321,67 @@ TEST(UrlCorpusRunnerTest, EveryRowThroughUrlUtil) {
                   << fields[6] << ")\n  base:  [" << Printable(*base)
                   << "]\n  input: [" << Printable(*input) << "]\n  want:  "
                   << (want_valid ? "[" + Printable(*href) + "]" : "no URL")
+                  << (cls == kLongHost &&
+                              LongHostMustRefuse(*input, want_valid, *href)
+                          ? " (host span over the bound: a refusal)"
+                          : "")
                   << "\n  got:   "
                   << (got.has_value() ? "[" + Printable(*got) + "]" : "no URL");
   }
 
   std::printf(
       "url corpus: %zu rows, %zu mismatches, %zu overrides "
-      "(%zu on http(s) rows)\n",
-      rows, mismatches, overridden, overridden_web);
+      "(%zu on http(s) rows); %zu long-host rows, %zu of them refused for "
+      "their host span\n",
+      rows, mismatches, overridden, overridden_web, long_host_rows,
+      long_host_refusals);
+  std::printf("long-host rows refused:%s\n", refused_ids.c_str());
   EXPECT_GT(rows, 0u);
+  EXPECT_GT(long_host_refusals, 0u);
+  EXPECT_GT(long_host_rows, long_host_refusals);
   EXPECT_EQ(0u, mismatches);
   EXPECT_EQ(0u, overridden_web);
   EXPECT_EQ(0u, unused_overrides) << "an override names no row";
+}
+
+// The long-host rule bites in each direction, for both spans: a URL for a
+// row whose written span is over the bound (and its href span not) fails,
+// so does a URL for a row whose href span is over it, and so does a refusal
+// of a row within both.
+TEST(UrlCorpusRunnerTest, LongHostRuleFailsWrongAnswers) {
+  const std::string corpus = ReadFile(kCorpusPath);
+  ASSERT_FALSE(corpus.empty()) << "corpus missing or empty: " << kCorpusPath;
+  size_t within = 0;
+  size_t written_over = 0;
+  size_t href_over = 0;
+  for (const std::string_view line : Split(corpus, '\n')) {
+    if (line.empty() || line[0] == '#' || line.starts_with("id\t")) continue;
+    const std::vector<std::string_view> fields = Split(line, '\t');
+    ASSERT_EQ(fields.size(), 7u) << line;
+    if (fields[5] != kLongHost || fields[3] != "1") continue;
+    const std::optional<std::string> input = Unescape(fields[2]);
+    const std::optional<std::string> href = Unescape(fields[4]);
+    ASSERT_TRUE(input.has_value() && href.has_value()) << line;
+    const std::optional<std::string> refusal;
+    if (!LongHostMustRefuse(*input, true, *href)) {
+      ++within;
+      EXPECT_TRUE(LongHostRuleHolds(*input, true, *href, href)) << fields[0];
+      EXPECT_FALSE(LongHostRuleHolds(*input, true, *href, refusal))
+          << "row " << fields[0] << ": a refusal within both bounds passed";
+      continue;
+    }
+    if (HostSpan(*href) > kMaxHostSpan) {
+      ++href_over;
+    } else {
+      ++written_over;
+    }
+    EXPECT_TRUE(LongHostRuleHolds(*input, true, *href, refusal)) << fields[0];
+    EXPECT_FALSE(LongHostRuleHolds(*input, true, *href, href))
+        << "row " << fields[0] << ": a URL over a bound passed";
+  }
+  EXPECT_GT(within, 0u);
+  EXPECT_GT(written_over, 0u);
+  EXPECT_GT(href_over, 0u);
 }
 
 }  // namespace

@@ -62,7 +62,7 @@ gtest_test(
 gtest_test(
     name = "url_host_bound_test",
     size = "medium",
-    data = ["//test/data/url:url-corpus-v1.tsv"],
+    data = ["//test/data/url:url-corpus-v2.tsv"],
     deps = ["//lib/base:url_util"],
 )
 
@@ -71,7 +71,7 @@ gtest_test(
 gtest_test(
     name = "url_reference_host_test",
     size = "medium",
-    data = ["//test/data/url:url-corpus-v1.tsv"],
+    data = ["//test/data/url:url-corpus-v2.tsv"],
     deps = ["//lib/base:url_util"],
 )
 
@@ -103,8 +103,8 @@ gtest_test(
 gtest_test(
     name = "url_corpus_checksum_test",
     data = [
-        "//test/data/url:url-corpus-v1.tsv",
-        "//test/data/url:url-corpus-v1.tsv.sha256",
+        "//test/data/url:url-corpus-v2.tsv",
+        "//test/data/url:url-corpus-v2.tsv.sha256",
     ],
     deps = ["@cyclone"],
 )
@@ -112,8 +112,8 @@ gtest_test(
 gtest_test(
     name = "url_corpus_test",
     data = [
-        "//test/data/url:url-corpus-v1.tsv",
-        "//test/data/url:url-corpus-v1.tsv.sha256",
+        "//test/data/url:url-corpus-v2.tsv",
+        "//test/data/url:url-corpus-v2.tsv.sha256",
     ],
     deps = [
         "//lib/base:url_util",

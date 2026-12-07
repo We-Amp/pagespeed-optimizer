@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2024-2026 We-Amp B.V.
 
-// The shared URL corpus (test/data/url/url-corpus-v1.tsv) is checked into
+// The shared URL corpus (test/data/url/url-corpus-v2.tsv) is checked into
 // this repository and into mod_pagespeed with the same bytes. Its .sha256
 // file pins those bytes: an edit to the corpus that does not come from
 // tools/url-corpus/generate.py, with the .sha256 file regenerated alongside,
@@ -27,21 +27,21 @@ namespace {
 
 // Bazel runs a test with the runfiles root as the working directory, so the
 // workspace-relative paths resolve directly.
-constexpr std::string_view kCorpusPath = "test/data/url/url-corpus-v1.tsv";
+constexpr std::string_view kCorpusPath = "test/data/url/url-corpus-v2.tsv";
 constexpr std::string_view kChecksumPath =
-    "test/data/url/url-corpus-v1.tsv.sha256";
-constexpr std::string_view kCorpusName = "url-corpus-v1.tsv";
+    "test/data/url/url-corpus-v2.tsv.sha256";
+constexpr std::string_view kCorpusName = "url-corpus-v2.tsv";
 constexpr std::string_view kHeader =
     "id\tbase\tinput\tvalid\thref\tclass\tsource";
 
 // The values the class and source columns may take (tools/url-corpus/README.md).
-constexpr std::array<std::string_view, 9> kClasses = {
-    "non-web-scheme", "ipv6-host-form",   "idn-host",
-    "star-host",      "space-in-host",    "quote-in-userinfo",
-    "pipe-in-path",   "pct2e-in-segment", "pct2e2e-segment"};
-constexpr std::array<std::string_view, 6> kSources = {
-    "curated",           "wpt",          "module-edge",
-    "module-golden-rel", "module-tests", "module-sweep"};
+constexpr std::array<std::string_view, 10> kClasses = {
+    "long-host",        "non-web-scheme", "ipv6-host-form",    "idn-host",
+    "star-host",        "space-in-host",  "quote-in-userinfo", "pipe-in-path",
+    "pct2e-in-segment", "pct2e2e-segment"};
+constexpr std::array<std::string_view, 7> kSources = {
+    "curated",      "wpt",          "module-edge", "module-golden-rel",
+    "module-tests", "module-sweep", "long-host"};
 
 template <size_t N>
 bool OneOf(const std::array<std::string_view, N>& values,

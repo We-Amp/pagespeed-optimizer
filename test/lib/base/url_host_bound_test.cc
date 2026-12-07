@@ -6,7 +6,7 @@
 // time scan, kept here unchanged. For every input below the current bound
 // must measure the same span, and refuse exactly the inputs the reference
 // refuses (a span over 1,024 bytes). The inputs are every base, input and
-// href of the shared URL corpus (test/data/url/url-corpus-v1.tsv), each also
+// href of the shared URL corpus (test/data/url/url-corpus-v2.tsv), each also
 // padded to either side of the limit at several places, plus generated
 // inputs built to sit on the scan's edges: tabs, LF and CR inside the scheme
 // and the authority, schemes in mixed case and of every length around the
@@ -244,7 +244,7 @@ std::optional<std::string> Unescape(std::string_view field) {
 }
 
 TEST(UrlHostBoundTest, CorpusMatchesReference) {
-  const std::string corpus = ReadFile("test/data/url/url-corpus-v1.tsv");
+  const std::string corpus = ReadFile("test/data/url/url-corpus-v2.tsv");
   ASSERT_FALSE(corpus.empty());
   Tally tally;
   size_t rows = 0;
