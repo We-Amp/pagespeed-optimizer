@@ -1957,6 +1957,54 @@ TEST_F(WorkerTest, CssImportOfThePageHostByAbsoluteUrlIsFlattened) {
   EXPECT_EQ(variant.find("@import"), std::string::npos) << variant;
 }
 
+// A page on an aliased host that imports its own sheet by absolute URL reads
+// that sheet under the alias target, as the page itself is read.
+TEST_F(WorkerTest, CssImportOfAnAliasedHostByAbsoluteUrlIsFlattened) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  config.host_aliases = {{"www.example.com", "example.com"}};
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string page_host = "example.com";
+  CacheOriginal(worker.cache(), "/base.css",
+                "h1  {  letter-spacing:  3px;  }\n", page_host);
+  const std::string url = "http://www.example.com/main.css";
+  const std::string main_css =
+      "@import url(\"https://www.example.com/base.css\");\n"
+      "p  {  font-size:  16px;  line-height:  1.5;  }\n";
+  CacheOriginal(worker.cache(), url, main_css, page_host);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.hostname = page_host;
+  notification.content_type = ContentType::kCss;
+  notification.capability_mask = CapabilityMask().Encode();
+  SendNotification(notification);
+
+  CapabilityMask mask;
+  std::string variant;
+  for (int i = 0; i < 40 * kSanitizerBudgetScale; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    variant = ReadVariant(worker.cache(), url, mask, page_host);
+    if (!variant.empty()) break;
+  }
+  ASSERT_FALSE(variant.empty()) << "CSS variant missing";
+  EXPECT_NE(variant.find("font-size"), std::string::npos) << variant;
+  EXPECT_NE(variant.find("letter-spacing"), std::string::npos)
+      << "the import was not inlined: " << variant;
+  EXPECT_EQ(variant.find("@import"), std::string::npos) << variant;
+}
+
 TEST_F(WorkerTest, ImportWithEscapedSlashIsNotFlattened) {
   WorkerConfig config;
   config.socket_path = socket_path_;
@@ -2001,6 +2049,7 @@ TEST_F(WorkerTest, ImportWithEscapedSlashIsNotFlattened) {
   EXPECT_NE(variant.find("font-size"), std::string::npos) << variant;
   EXPECT_EQ(variant.find("letter-spacing"), std::string::npos) << variant;
   EXPECT_EQ(variant.find("word-spacing"), std::string::npos) << variant;
+  EXPECT_NE(variant.find("@import"), std::string::npos) << variant;
 }
 
 TEST_F(WorkerTest, CssMinificationWritesCompressed) {

@@ -8580,10 +8580,11 @@ void Worker::HandleNotification(const CacheNotification& notification,
       if (!cfg->disable_css_import_flattening) {
         auto lookup = [&](std::string_view url) -> std::optional<std::string> {
           stats_.selector_invocations.fetch_add(1, std::memory_order_relaxed);
-          // Read the imported sheet under its own host, as the other @import
-          // lookups do; a path-only URL stays on the page's host.
+          // Read the imported sheet under its own host (alias-mapped, as the
+          // notified page host is); a path-only URL stays on the page's host.
           std::string host = UrlHostname(url);
-          if (host.empty()) host = notification.hostname;
+          host = host.empty() ? notification.hostname
+                              : NormalizeCacheHostname(host, url_norm_config_);
           auto result = ReadAdmittedSubresourceAnyKey(notification, url, host,
                                                       /*may_fetch=*/true);
           if (!result.has_value()) return std::nullopt;

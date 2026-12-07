@@ -240,10 +240,12 @@ class WorkerPeerRewriteTypesTest : public WorkerPeerRewriteTest {
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
   }
 
-  void Notify(Worker& worker, const std::string& url, ContentType type) {
+  void Notify(Worker& worker, const std::string& url, ContentType type,
+              const std::string& hostname = "") {
     CacheNotification notification;
     notification.url = url;
     notification.scheme = "https";
+    notification.hostname = hostname;
     notification.content_type = type;
     notification.capability_mask = CapabilityMask().Encode();
     SendNotification(notification);
@@ -621,13 +623,14 @@ TEST_F(WorkerPeerRewriteTypesTest,
   };
   const Case cases[] = {{"http://example.com/css/flat.css", true},
                         {"http://example.com/css/skipped.css", false}};
+  const std::string host = "example.com";
   for (const Case& c : cases) {
     SCOPED_TRACE(c.url);
     Rig rig;
     ASSERT_NO_FATAL_FAILURE(StartRig(rig));
     if (c.child_cached) {
       CacheOriginal(rig.front_end.get(), "http://example.com/css/child.css",
-                    "h1  {  color:  blue;  }\n");
+                    "h1  {  color:  blue;  }\n", host);
     }
     CacheDurableOriginal(
         rig.front_end.get(), c.url,
@@ -635,13 +638,25 @@ TEST_F(WorkerPeerRewriteTypesTest,
                          "p  {  font-size:  16px;  }\n"
                        : "@import url(\"http://example.com/css/absent.css\");\n"
                          "p  {  font-size:  16px;  }\n",
-        "text/css", ContentType::kCss, kStamp1, 600);
+        "text/css", ContentType::kCss, kStamp1, 600, host);
     StartWorker(rig);
-    Notify(*rig.worker, c.url, ContentType::kCss);
+    Notify(*rig.worker, c.url, ContentType::kCss, host);
     ASSERT_TRUE(WaitForAtLeast(rig.worker->stats().gzip_variants_written, 1));
     ASSERT_TRUE(WaitForAtLeast(rig.worker->stats().brotli_variants_written, 1));
     WaitForWorkerIdle(*rig.worker);
-    EXPECT_EQ(Oracle(rig, c.url), "");
+    EXPECT_EQ(
+        ReadSentinel(rig.reader.get(), c.url, SentinelId::kContentHash, host),
+        "");
+    const std::string variant =
+        ReadVariant(rig.reader.get(), c.url, CapabilityMask(), host);
+    ASSERT_FALSE(variant.empty());
+    EXPECT_NE(variant.find("font-size"), std::string::npos) << variant;
+    if (c.child_cached) {
+      EXPECT_NE(variant.find("color"), std::string::npos) << variant;
+      EXPECT_EQ(variant.find("@import"), std::string::npos) << variant;
+    } else {
+      EXPECT_NE(variant.find("@import"), std::string::npos) << variant;
+    }
 
     // Same main sheet re-recorded, then the sentinel: purged, not restamped.
     CacheDurableOriginal(
@@ -650,10 +665,11 @@ TEST_F(WorkerPeerRewriteTypesTest,
                          "p  {  font-size:  16px;  }\n"
                        : "@import url(\"http://example.com/css/absent.css\");\n"
                          "p  {  font-size:  16px;  }\n",
-        "text/css", ContentType::kCss, kStamp2, 600);
+        "text/css", ContentType::kCss, kStamp2, 600, host);
     CacheNotification refresh;
     refresh.url = c.url;
     refresh.scheme = "https";
+    refresh.hostname = host;
     refresh.content_type = ContentType::kCss;
     refresh.capability_mask = kOriginRefreshedSentinel;
     SendNotification(refresh);
