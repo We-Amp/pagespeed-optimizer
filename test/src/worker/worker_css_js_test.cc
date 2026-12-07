@@ -1970,6 +1970,8 @@ TEST_F(WorkerTest, ImportWithEscapedSlashIsNotFlattened) {
   const std::string page_host = "example.com";
   CacheOriginal(worker.cache(), "/a/b.css", "h1  {  letter-spacing:  3px;  }\n",
                 page_host);
+  CacheOriginal(worker.cache(), "/a%2Fb.css", "h2  {  word-spacing:  4px;  }\n",
+                page_host);
   const std::string url = "http://example.com/main.css";
   const std::string main_css =
       "@import url(\"/a%2Fb.css\");\n"
@@ -1998,6 +2000,7 @@ TEST_F(WorkerTest, ImportWithEscapedSlashIsNotFlattened) {
   ASSERT_FALSE(variant.empty()) << "CSS variant missing";
   EXPECT_NE(variant.find("font-size"), std::string::npos) << variant;
   EXPECT_EQ(variant.find("letter-spacing"), std::string::npos) << variant;
+  EXPECT_EQ(variant.find("word-spacing"), std::string::npos) << variant;
 }
 
 TEST_F(WorkerTest, CssMinificationWritesCompressed) {
