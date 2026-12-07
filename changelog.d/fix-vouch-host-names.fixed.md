@@ -1,0 +1,1 @@
+Fixed: page and stylesheet paths that start with `//` are resolved as paths on the page's own host when references, preconnect hints and `@import` flattening are resolved, including in `ps_css_flatten_imports`.

@@ -61,16 +61,23 @@ using ResourceLookupFn =
 inline constexpr size_t kMaxMappedScriptBytes = 1UL * 1024 * 1024;  // 1 MiB
 inline constexpr size_t kMaxMappedTotalBytes = 8UL * 1024 * 1024;   // 8 MiB
 
+// Whether `page_hostname`, put after "scheme://", is the authority of the
+// URL it starts: HostnameIsAuthority (lib/base/authority_host.h), the one
+// allowlist the worker's notification intake and the nginx host vouch use.
+// A path page URL is composed into an absolute one only on such a hostname.
+bool PageHostnameIsAuthority(std::string_view page_hostname);
+
 // Scans `html` for <script src> elements and maps each SAME-ORIGIN script's
 // cached bytes under its absolute URL — the URL Chrome requests once the
 // document carries a usable base (the author <base href> when present, else
 // the injected one; see InjectBaseHrefIfAbsent).  Map keys are
 // request-normalized: host lowercased, fragment stripped.  page_url may be
 // cache-normalized (path-only); the absolute form is composed from
-// page_hostname + scheme.  Cache lookups go through NormalizeCacheUrl with
-// `url_norm` (the worker's store-key normalization).  Cross-origin scripts
-// are never mapped (the analysis browser has no egress; they classify
-// kNoCoverageData downstream).
+// page_hostname + scheme, and where that hostname is no authority
+// (PageHostnameIsAuthority) the map is empty.  Cache lookups go through
+// NormalizeCacheUrl with `url_norm` (the worker's store-key normalization).
+// Cross-origin scripts are never mapped (the analysis browser has no egress;
+// they classify kNoCoverageData downstream).
 // Return type must stay identical to PageAnalyzer::ResourceMap.
 absl::flat_hash_map<std::string, std::string> BuildAnalysisResourceMap(
     std::string_view html, std::string_view page_url,
@@ -79,8 +86,9 @@ absl::flat_hash_map<std::string, std::string> BuildAnalysisResourceMap(
     AnalysisResourceMapStats* stats = nullptr);
 
 // Injects <base href="{absolute page url}"> at the start of <head> unless the
-// document carries an author <base href> (or the scan fails — no injection is
-// the conservative fallback).  The analysis document is loaded into
+// document carries an author <base href> (or the scan fails, or a path
+// page_url comes with a hostname that is no authority — no injection is the
+// conservative fallback).  The analysis document is loaded into
 // about:blank via Page.setDocumentContent, so without a base element relative
 // subresource URLs cannot resolve and DOM .src reads stay relative — breaking
 // the analysis-side joins (resource map + profiler coverage).  Production is

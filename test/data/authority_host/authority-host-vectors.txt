@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2024-2026 We-Amp B.V.
+#
+# Shared vectors for the authority allowlist: HostnameIsAuthority in
+# lib/base/authority_host.h and its .NET mirror AuthorityHost.IsAuthority in
+# samples/aspnetcore/src/WeAmp.PageSpeed.AspNetCore/Internal/AuthorityHost.cs.
+# Both test suites read this file and must agree on every line.
+#
+# One vector per line: the verdict ("accept" or "refuse"), one space, then
+# the hostname in double quotes.  Inside the quotes, a backslash starts an
+# escape: \\ (backslash), \" (double quote), \t, \r, \n, \0 (NUL) or \xHH
+# (one byte, two hex digits).  Every other byte stands for itself.  The
+# hostname is a byte string; the .NET side decodes it as UTF-8 only for
+# bytes below 0x80 and as the Latin-1 character otherwise, which an
+# allowlist of ASCII bytes refuses either way.  Blank lines and lines that
+# start with '#' are ignored.
+
+# Registered names and IP literals, with an optional port.
+accept "example.com"
+accept "a.example.com"
+accept "EXAMPLE.com"
+accept "my_host.example"
+accept "xn--bcher-kva.example"
+accept "localhost"
+accept "10.0.0.9"
+accept "example.com."
+accept "example.com:8080"
+accept "10.0.0.9:80"
+accept "[::1]"
+accept "[::1]:8080"
+accept "[2001:db8::1]:443"
+accept "[::ffff:10.0.0.1]"
+accept "_"
+accept "a"
+accept "example.com:0"
+accept "example.com:99999"
+
+# A delimiter or userinfo: not an authority.
+refuse "a.invalid?.example"
+refuse "a.invalid#.example"
+refuse "a.invalid\\.example"
+refuse "a.invalid/.example"
+refuse "b.invalid@a.example"
+refuse "b.invalid?.example"
+refuse "[2001:db8::1]?.example"
+refuse "example.com:80?.x"
+refuse "example.com:80/x"
+
+# Any other byte.
+refuse ""
+refuse "a b"
+refuse "a\tb"
+refuse "a\rb"
+refuse "a\nb"
+refuse "a\0b"
+refuse "example.com\0.other.test"
+refuse "\0"
+refuse "a\x7fb"
+refuse "a%2fb"
+refuse "a!b"
+refuse "a;b"
+refuse "a,b"
+refuse "a'b"
+refuse "a\"b"
+refuse "a<b"
+refuse "a~b"
+refuse "a+b"
+refuse "a=b"
+refuse "a$b"
+refuse "a*b"
+refuse "*.example.com"
+refuse "www.example.*"
+refuse "a(b)"
+refuse "a[b]"
+refuse "b\xc3\xa4.example"
+refuse "\xff"
+
+# Malformed ports and literals.
+refuse ":80"
+refuse "example.com:"
+refuse "example.com:8o"
+refuse "example.com:123456"
+refuse "example.com:80:81"
+refuse "[]"
+refuse "[::1"
+refuse "[::1]x"
+refuse "[::1]:"
+refuse "[::g]"
+refuse "[::1%25eth0]"
+refuse "[::1]]"
+refuse "::1"

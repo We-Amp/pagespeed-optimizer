@@ -181,6 +181,10 @@ struct WorkerStats {
   // the same counter takes every refusal of such a page, including the ones
   // made after reading the stored entry and before copying a byte of it.
   std::atomic<uint64_t> notifications_rejected_empty_site{0};
+  // Notifications whose hostname is not exactly an authority
+  // (HostnameIsAuthority, lib/base/authority_host.h) are dropped: nothing is
+  // fetched, pinned or composed from them (rejected_hostname).
+  std::atomic<uint64_t> notifications_rejected_hostname{0};
   std::atomic<uint64_t> notifications_rejected_module_render{0};
   // Not a refusal: frames libpagespeed built for a caller whose parameters
   // predate the site fields (an old module).  Processed unsited.

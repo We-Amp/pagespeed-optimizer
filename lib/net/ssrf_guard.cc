@@ -392,6 +392,55 @@ bool IsLinkLocalIp(std::string_view ip) {
   return false;  // not an IP literal => not link-local
 }
 
+namespace {
+
+// Cloud instance-metadata IPv4 addresses outside 169.254.0.0/16.
+bool IsMetadataV4(const unsigned char b[4]) {
+  static constexpr unsigned char kMetadataV4[][4] = {
+      {100, 100, 100, 200},  // Alibaba Cloud
+      {168, 63, 129, 16},    // Azure
+      {192, 0, 0, 192},      // Oracle Cloud
+  };
+  for (const auto& m : kMetadataV4) {
+    if (std::memcmp(b, m, 4) == 0) return true;
+  }
+  return false;
+}
+
+// Cloud instance-metadata IPv6 addresses outside fe80::/10.
+bool IsMetadataV6(const unsigned char b[16]) {
+  static constexpr unsigned char kMetadataV6[][16] = {
+      // fd00:ec2::254 (AWS)
+      {0xfd, 0x00, 0x0e, 0xc2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 0x54},
+      // fd20:ce::254 (Google Cloud)
+      {0xfd, 0x20, 0x00, 0xce, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 0x54},
+  };
+  for (const auto& m : kMetadataV6) {
+    if (std::memcmp(b, m, 16) == 0) return true;
+  }
+  return false;
+}
+
+}  // namespace
+
+bool IsLinkLocalOrMetadataIp(std::string_view ip) {
+  if (IsLinkLocalIp(ip)) return true;
+  const std::string z(ip);
+  unsigned char buf[16];
+  if (inet_pton(AF_INET, z.c_str(), buf) == 1) return IsMetadataV4(buf);
+  if (!ParseV6Bytes(z, buf)) return false;
+  if (IsMetadataV6(buf)) return true;
+  // A metadata IPv4 address carried inside an IPv6 one (v4-mapped,
+  // v4-compatible, NAT64, 6to4, ...) reaches the same endpoint.
+  for (const std::string& v4 : EmbeddedV4Candidates(buf)) {
+    unsigned char b4[4];
+    if (inet_pton(AF_INET, v4.c_str(), b4) == 1 && IsMetadataV4(b4)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool IsAllowedScheme(std::string_view scheme) {
   std::string s = ToLowerAscii(scheme);
   if (!s.empty() && s.back() == ':') s.pop_back();  // tolerate "http:" form

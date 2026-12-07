@@ -27,7 +27,7 @@
 // then resolves the name and pins that IP for the connection. The carve-out
 // deliberately permits loopback/RFC1918 backends (the customer's own app server),
 // so it does NOT require the resolved IP to be public — but it DOES reject a
-// link-local/cloud-metadata pin (ssrf_guard IsLinkLocalIp), so a same-name rebind
+// link-local/metadata pin (IsLinkLocalOrMetadataIp), so a same-name rebind
 // (split-horizon or attacker DNS for the render's own domain) cannot steer the pin
 // at 169.254.169.254. A classifier MISS falls through to the G2 SSRF guard
 // (deny-by-default; every resolved address must be public).

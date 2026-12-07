@@ -79,6 +79,23 @@ class SubresourceGateTest : public ::testing::Test {
   SubresourceGate gate_;
 };
 
+// A non-authority page host is never asked, even for a sender that vouched
+// for it: no request is built, and nothing is admitted.
+TEST_F(SubresourceGateTest, NonAuthorityHostIsNeverAsked) {
+  for (std::string_view host :
+       {"a.invalid?.example", "a.invalid#.example", "a.invalid\\.example",
+        "a.invalid/.example", "b.invalid@a.example", "b.invalid?.example"}) {
+    SubresourceRead read = Read("/open/a.css");
+    read.host = host;
+    read.page_host = host;
+    EXPECT_EQ(gate_.Check(read, true), SubresourceVerdict::kUnknown) << host;
+    read.scheme = "http";
+    EXPECT_EQ(gate_.Check(read, true), SubresourceVerdict::kUnknown) << host;
+  }
+  EXPECT_TRUE(server_.asked.empty());
+  EXPECT_EQ(gate_.heads_sent(), 0u);
+}
+
 TEST_F(SubresourceGateTest, ServedToAnonymousClientIsAdmitted) {
   server_.status["https://example.com/open/a.css"] = 200;
   EXPECT_EQ(gate_.Check(Read("/open/a.css"), true),
@@ -566,6 +583,94 @@ TEST(AnonymousHead, AnswerRules) {
   EXPECT_EQ(head(o, o + "/nostore.css"), std::optional<int>(kRefusedStatus));
   EXPECT_EQ(head(o, o + "/cookie.css"), std::optional<int>(kRefusedStatus));
   EXPECT_EQ(urls.size(), 5u) << "every request was sent (no address refusal)";
+}
+
+// The plain HEAD path end to end (gate, MakeAnonymousHeadFn, the upstream
+// pin, FetchSubresource) with a fake curl and resolver: a non-authority page
+// host is never asked; no request is built.  The control, a page host that
+// is an authority, sends the HEAD and is admitted.
+TEST(AnonymousHead, NoRequestUnderANonAuthorityHost) {
+  std::vector<std::string> urls;
+  std::vector<std::string> resolved;
+  SubresourceGate gate(
+      MakeAnonymousHeadFn(
+          FakeCurl({{"/a.css", "Content-Type: text/css\r\n"}}, &urls),
+          [&resolved](std::string_view host) {
+            resolved.emplace_back(host);
+            return std::vector<std::string>{"192.0.2.10"};
+          }),
+      [] { return std::int64_t{0}; });
+  auto read = [](std::string_view scheme, std::string_view host) {
+    SubresourceRead r;
+    r.scheme = scheme;
+    r.host = host;
+    r.url = "/a.css";
+    r.page_host = host;
+    r.host_fetch_allowed = true;
+    return r;
+  };
+  for (std::string_view host :
+       {"a.invalid?.example", "a.invalid#.example", "a.invalid\\.example",
+        "b.invalid@a.example", "b.invalid?.example"}) {
+    EXPECT_EQ(gate.Check(read("http", host), true),
+              SubresourceVerdict::kUnknown)
+        << host;
+    EXPECT_EQ(gate.Check(read("https", host), true),
+              SubresourceVerdict::kUnknown)
+        << host;
+  }
+  EXPECT_TRUE(urls.empty());
+  EXPECT_TRUE(resolved.empty());
+  EXPECT_EQ(gate.heads_sent(), 0u);
+
+  EXPECT_EQ(gate.Check(read("http", "a.example.com"), true),
+            SubresourceVerdict::kAdmitted);
+  ASSERT_EQ(urls.size(), 1u);
+  EXPECT_NE(urls[0].find("a.example.com"), std::string::npos) << urls[0];
+}
+
+// The plain HEAD has no private-address rule (a site on loopback is fine),
+// but a link-local or cloud-metadata address is refused all the same: no
+// request is spawned, whether the name resolves there or the host is the
+// address itself.  The control, an origin on loopback, is asked.
+TEST(AnonymousHead, RefusesLinkLocalAndMetadataUpstream) {
+  std::vector<std::string> urls;
+  std::map<std::string, std::vector<std::string>> dns = {
+      {"meta.example", {"169.254.169.254"}},
+      {"ll.example", {"169.254.1.1"}},
+      {"ll6.example", {"fe80::1"}},
+      {"ec2v6.example", {"fd00:ec2::254"}},
+      {"gcev6.example", {"fd20:ce::254"}},
+      {"azure.example", {"168.63.129.16"}},
+      {"alibaba.example", {"100.100.100.200"}},
+      {"oci.example", {"192.0.0.192"}},
+      {"nat64.example", {"64:ff9b::a83f:8110"}},
+      {"mixed.example", {"127.0.0.1", "169.254.169.254"}},
+      {"mapped.example", {"::ffff:169.254.169.254"}},
+      {"metadata.google.internal", {"10.0.0.1"}},
+      {"loop.example", {"127.0.0.1"}}};
+  auto head = MakeAnonymousHeadFn(
+      FakeCurl({{"/a.css", "Cache-Control: max-age=60\r\n"}}, &urls),
+      [dns](std::string_view host) {
+        auto it = dns.find(std::string(host));
+        return it == dns.end() ? std::vector<std::string>{} : it->second;
+      });
+  for (const char* origin :
+       {"http://meta.example", "https://ll.example", "http://ll6.example",
+        "http://ec2v6.example", "http://mixed.example", "http://mapped.example",
+        "http://metadata.google.internal", "http://169.254.169.254",
+        "http://[fe80::1]", "http://[fd00:ec2::254]", "http://gcev6.example",
+        "http://azure.example", "http://alibaba.example", "http://oci.example",
+        "http://nat64.example", "http://168.63.129.16", "http://[fd20:ce::254]",
+        "https://169.254.169.254:443"}) {
+    const std::string o(origin);
+    EXPECT_EQ(head(o, o + "/a.css"), std::nullopt) << origin;
+  }
+  EXPECT_TRUE(urls.empty()) << (urls.empty() ? "" : urls.front());
+
+  const std::string o = "http://loop.example";
+  EXPECT_EQ(head(o, o + "/a.css"), std::optional<int>(200));
+  EXPECT_EQ(urls.size(), 1u);
 }
 
 // Through the gate: only the cacheable answers admit.

@@ -22,6 +22,7 @@
 #include "absl/container/flat_hash_set.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_format.h"
+#include "lib/base/authority_host.h"
 #include "lib/base/message_handler.h"
 #include "lib/base/url_util.h"
 #include "lib/cache/html_withheld_marker.h"
@@ -1001,6 +1002,12 @@ bool BrowserAnalysisManager::EnqueueAnalysis(
     std::optional<std::array<std::byte, 32>> origin_html_hash,
     bool force_agent_render) {
   if (shutting_down_) return false;
+  // The analysis documents and the agent render's upstream pin are composed
+  // on scheme://hostname.  Pages on a hostname that is not exactly an
+  // authority are not analysed.  An empty hostname (a request without a Host
+  // header) is: nothing is composed on it (AbsolutePageUrl gives no page URL,
+  // and RunAgentRender pins no upstream).
+  if (!hostname.empty() && !PageHostnameIsAuthority(hostname)) return false;
 
   AnalysisQueue::Item item;
   item.url = url;
@@ -1876,10 +1883,12 @@ void BrowserAnalysisManager::RunAgentRender() {
   auto resources = std::make_shared<PageAnalyzer::ResourceMap>();
   auto policy = std::make_shared<FetchPolicy>();
   const AnalysisQueue::Item& item = current_analysis_->item;
-  if (!item.hostname.empty()) {
-    const std::string scheme = item.scheme.empty() ? "https" : item.scheme;
-    std::optional<PinnedUpstream> up =
-        ParseUpstream(absl::StrCat(scheme, "://", item.hostname));
+  // No pin for a hostname that is not exactly an authority: nothing of the
+  // page's host is then fetched (ComposeOrigin, as at EnqueueAnalysis).
+  if (std::optional<std::string> origin = ComposeOrigin(
+          item.scheme.empty() ? "https" : item.scheme, item.hostname);
+      origin.has_value()) {
+    std::optional<PinnedUpstream> up = ParseUpstream(*origin);
     if (up.has_value()) policy->pinned_upstreams.push_back(*up);
   }
   policy->allow_hosts = config_.agent_render_allow_hosts;

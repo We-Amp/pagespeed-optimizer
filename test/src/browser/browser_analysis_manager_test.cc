@@ -188,6 +188,35 @@ TEST_F(BrowserAnalysisManagerTest, EnqueueBeforeInitialize) {
   EXPECT_EQ(1u, mgr_->stats().queue_enqueued.load());
 }
 
+// A page on a non-authority hostname is not queued; known and empty
+// hostnames (a request without a Host header) are.
+TEST_F(BrowserAnalysisManagerTest, PageOnNonAuthorityHostnameNotQueued) {
+  uint64_t hash = 100;
+  for (const char* hostname :
+       {"a.invalid?.example", "a.invalid#.example", "b.invalid@a.example",
+        "a.invalid\\.example", "a.invalid/.example", "a.invalid .example"}) {
+    EXPECT_FALSE(mgr_->EnqueueAnalysis("/p", hostname, "https", /*site=*/"",
+                                       /*host_vouched=*/true,
+                                       /*from_module=*/false, 0x08, ++hash))
+        << hostname;
+  }
+  EXPECT_EQ(0u, mgr_->queue_depth());
+  EXPECT_EQ(0u, mgr_->stats().queue_enqueued.load());
+
+  // Controls.
+  EXPECT_TRUE(mgr_->EnqueueAnalysis("//other.example/p", "example.com", "https",
+                                    /*site=*/"", /*host_vouched=*/true,
+                                    /*from_module=*/false, 0x08, ++hash));
+  EXPECT_TRUE(mgr_->EnqueueAnalysis("/p", "[::1]:8080", "https", /*site=*/"",
+                                    /*host_vouched=*/false,
+                                    /*from_module=*/false, 0x08, ++hash));
+  EXPECT_TRUE(mgr_->EnqueueAnalysis("/other.example/p", "", "https",
+                                    /*site=*/"",
+                                    /*host_vouched=*/false,
+                                    /*from_module=*/false, 0x08, ++hash));
+  EXPECT_EQ(3u, mgr_->queue_depth());
+}
+
 TEST_F(BrowserAnalysisManagerTest, EnqueueAfterShutdownReturnsFalse) {
   EXPECT_TRUE(mgr_->Initialize());
   RunLoop(loop_);

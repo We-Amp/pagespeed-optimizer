@@ -454,6 +454,45 @@ TEST(SsrfGuardHardening, IsLinkLocalIpTunnelForms) {
   EXPECT_FALSE(IsLinkLocalIp("2001:0:5db8:d822::1"));
 }
 
+TEST(SsrfGuardHardening, IsLinkLocalOrMetadataIp) {
+  EXPECT_TRUE(IsLinkLocalOrMetadataIp("169.254.169.254"));
+  EXPECT_TRUE(IsLinkLocalOrMetadataIp("169.254.0.1"));
+  EXPECT_TRUE(IsLinkLocalOrMetadataIp("fe80::1"));
+  EXPECT_TRUE(IsLinkLocalOrMetadataIp("::ffff:169.254.169.254"));
+  EXPECT_TRUE(IsLinkLocalOrMetadataIp("fd00:ec2::254"));
+  EXPECT_TRUE(IsLinkLocalOrMetadataIp("FD00:EC2:0:0:0:0:0:254"));
+  EXPECT_FALSE(IsLinkLocalOrMetadataIp("fd00:ec2::253"));
+  EXPECT_FALSE(IsLinkLocalOrMetadataIp("fd00::1"));
+  EXPECT_FALSE(IsLinkLocalOrMetadataIp("127.0.0.1"));
+  EXPECT_FALSE(IsLinkLocalOrMetadataIp("10.0.0.1"));
+  EXPECT_FALSE(IsLinkLocalOrMetadataIp("metadata.google.internal"));
+}
+
+// Cloud instance-metadata addresses outside the link-local ranges, as
+// literals and carried inside an IPv6 address.
+TEST(SsrfGuardHardening, IsLinkLocalOrMetadataIpRefusesMetadataAddresses) {
+  for (const char* ip :
+       {"100.100.100.200", "168.63.129.16", "192.0.0.192", "fd20:ce::254",
+        "FD20:00CE:0:0:0:0:0:0254",
+        // v4-mapped, v4-compatible and SIIT
+        "::ffff:100.100.100.200", "::ffff:a83f:8110", "::168.63.129.16",
+        "::ffff:0:192.0.0.192",
+        // NAT64 (well-known and local-use /96), 6to4, Teredo server, ISATAP
+        "64:ff9b::100.100.100.200", "64:ff9b::a83f:8110", "64:ff9b:1::c000:c0",
+        "2002:a83f:8110::1", "2001:0:c000:c0::1", "fe80::5efe:168.63.129.16",
+        "2001:db8::200:5efe:c000:c0"}) {
+    EXPECT_TRUE(IsLinkLocalOrMetadataIp(ip)) << ip;
+  }
+  // Neighbours of each address stay outside the rule.
+  for (const char* ip :
+       {"100.100.100.201", "100.100.100.199", "168.63.129.17", "168.63.129.15",
+        "192.0.0.193", "192.0.0.191", "fd20:ce::253", "fd20:ce::1:254",
+        "::ffff:168.63.129.17", "64:ff9b::192.0.0.193", "2002:a83f:8111::1",
+        "1.1.1.1", "8.8.8.8"}) {
+    EXPECT_FALSE(IsLinkLocalOrMetadataIp(ip)) << ip;
+  }
+}
+
 // Link-local / metadata carried inside an IPv6 address.
 TEST(SsrfGuardHardening, IsLinkLocalIpIpv6Forms) {
   EXPECT_TRUE(IsLinkLocalIp("::ffff:169.254.169.254"));

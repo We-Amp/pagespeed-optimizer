@@ -1766,6 +1766,52 @@ TEST_F(WorkerTest, CssImportFlattening) {
   worker_thread.join();
 }
 
+// A decoded request path stays on the page's host: a sheet's relative
+// @import resolves under that path on the page's own host, as the browser
+// resolves it, so "/base.css" is not inlined into it.
+TEST_F(WorkerTest, CssImportUnderADecodedPathStaysOnThePageHost) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  // The sheet the import would name if the path's first segment were a host.
+  CacheOriginal(worker.cache(), "/base.css",
+                "h1  {  letter-spacing:  3px;  }\n");
+  const std::string url = "//other.example/main.css";
+  const std::string main_css =
+      "@import url(\"base.css\");\n"
+      "p  {  font-size:  16px;  line-height:  1.5;  }\n";
+  CacheOriginal(worker.cache(), url, main_css);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.content_type = ContentType::kCss;
+  notification.capability_mask = CapabilityMask().Encode();
+  SendNotification(notification);
+
+  CapabilityMask mask;
+  std::string variant;
+  for (int i = 0; i < 40 * kSanitizerBudgetScale; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    variant = ReadVariant(worker.cache(), url, mask);
+    if (!variant.empty()) break;
+  }
+  ASSERT_FALSE(variant.empty()) << "CSS variant missing";
+  EXPECT_NE(variant.find("font-size"), std::string::npos) << variant;
+  EXPECT_EQ(variant.find("letter-spacing"), std::string::npos)
+      << "the import was read off the page's host: " << variant;
+}
+
 TEST_F(WorkerTest, CssMinificationWritesCompressed) {
   // Verify that CSS minification produces identity, gzip, and brotli
   // variants.  Specifically covers the write path in worker.cc ~2741-2810.

@@ -64,8 +64,8 @@ describe('thin-module-directives.json equals a fresh parse of src/nginx/ngx_page
     expect(committed.source.path).toBe('src/nginx/ngx_pagespeed_module.cc');
   });
 
-  it('lists the 17 thin-module directives', () => {
-    expect(parsed.length).toBe(17);
+  it('lists the 18 thin-module directives', () => {
+    expect(parsed.length).toBe(18);
   });
 
   it('matches directive for directive', () => {
@@ -75,6 +75,7 @@ describe('thin-module-directives.json equals a fresh parse of src/nginx/ngx_page
   it('derives a default for every directive that stores a value', () => {
     for (const d of parsed) {
       if (d.name === 'pagespeed_disallow') continue; // a repeatable pattern list, no default
+      if (d.name === 'pagespeed_vouch_hosts') continue; // a list of host names, no default
       expect(d.default, `${d.name} default`).not.toBeNull();
     }
   });

@@ -210,6 +210,7 @@ json BuildStatsJson(ApiContext& ctx) {
       {"rejected_option_context",
        s.notifications_rejected_option_context.load()},
       {"rejected_empty_site", s.notifications_rejected_empty_site.load()},
+      {"rejected_hostname", s.notifications_rejected_hostname.load()},
       {"rejected_module_render", s.notifications_rejected_module_render.load()},
       // Not refusals: frames from a caller that predates site identity
       // (processed unsited), and page work withheld from an unvouched host.

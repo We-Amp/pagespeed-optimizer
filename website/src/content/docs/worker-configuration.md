@@ -324,6 +324,14 @@ The value must be printable ASCII on one line, up to 512 bytes; nginx refuses
 to start with any other value. See
 [Serve Markdown to AI agents](/docs/agent-optimize/).
 
+:::next-release{after="2.11.0"}
+#### pagespeed_vouch_hosts {#pagespeed_vouch_hosts}
+
+- **Syntax:** `pagespeed_vouch_hosts value;`
+- **Default:** —
+- **Context:** server
+:::
+
 <!-- generated:end thin-module-directives -->
 
 ### Cache-Control directives {#cache-control-directives}

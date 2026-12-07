@@ -19,6 +19,16 @@ cc_library(
     deps = [":posix_compat"],
 )
 
+# Whether a request hostname, put after "scheme://", is exactly that URL's
+# authority (an allowlist, no dependencies): shared by the nginx module's host
+# vouch and the worker's notification intake.
+cc_library(
+    name = "authority_host",
+    srcs = ["authority_host.cc"],
+    hdrs = ["authority_host.h"],
+    visibility = ["//:internal"],
+)
+
 # URL parsing and resolution as browsers do it (ResolveUrl, UrlHostname),
 # on the ada WHATWG URL parser.
 cc_library(

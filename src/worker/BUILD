@@ -81,6 +81,7 @@ cc_library(
     }),
     visibility = ["//visibility:public"],
     deps = [
+        "//lib/base:authority_host",
         "//lib/base:string_util",
         "//lib/base:url_util",
         "//lib/classify:url_normalizer",
@@ -185,6 +186,7 @@ cc_library(
     deps = [
         ":html_css_injector",
         ":html_scanner",
+        "//lib/base:authority_host",
         "//lib/base:url_util",
         "//lib/classify:url_normalizer",
         "@com_google_absl//absl/container:flat_hash_map",
@@ -266,6 +268,7 @@ cc_library(
     hdrs = ["subresource_gate.h"],
     visibility = ["//visibility:public"],
     deps = [
+        "//lib/base:authority_host",
         "//lib/classify:alternate_metadata",
         "//lib/classify:hostname",
         "//lib/classify:url_normalizer",
@@ -339,6 +342,7 @@ cc_library(
         ":noscript_strip",
         ":subresource_gate",
         ":uv_helpers",
+        "//lib/base:authority_host",
         "//lib/base:message_handler",
         "//lib/cache:html_withheld_marker",
         "//lib/cache:pagespeed_cache",
@@ -766,6 +770,7 @@ cc_library(
         ":uv_helpers",
         ":webbotauth_warmer",
         ":ws_handlers",
+        "//lib/base:authority_host",
         "//lib/base:message_handler",
         "//lib/base:string_util",
         "//lib/base:string_writer",

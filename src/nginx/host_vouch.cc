@@ -40,7 +40,7 @@ std::string AuthorityHost(std::string_view authority) {
 
 bool ServerNameMatchesHost(std::string_view server_name,
                            std::string_view host) {
-  if (server_name.empty() || host.empty()) return false;
+  if (server_name.empty() || host.empty() || server_name == "_") return false;
   if (server_name.size() > 2 && server_name.substr(0, 2) == "*.") {
     // "*.example.com": at least one label before ".example.com".
     std::string_view suffix = server_name.substr(1);  // ".example.com"
@@ -55,15 +55,64 @@ bool ServerNameMatchesHost(std::string_view server_name,
            EqualsIgnoreCase(host.substr(host.size() - server_name.size()),
                             server_name);
   }
-  if (server_name.size() > 2 &&
-      server_name.substr(server_name.size() - 2) == ".*") {
-    // "www.example.*": at least one more label after "www.example.".
-    std::string_view prefix =
-        server_name.substr(0, server_name.size() - 1);  // "www.example."
-    return host.size() > prefix.size() &&
-           EqualsIgnoreCase(host.substr(0, prefix.size()), prefix);
-  }
+  // A trailing wildcard ("www.example.*") names nothing: it matches the
+  // prefix under any domain, including one the operator does not control.
+  if (server_name.ends_with(".*")) return false;
   return EqualsIgnoreCase(server_name, host);
+}
+
+bool ServerNameCanVouch(std::string_view server_name) {
+  return !server_name.empty() && server_name != "_" &&
+         server_name.front() != '~' && !server_name.ends_with(".*");
+}
+
+bool VouchHostEntryIsValid(std::string_view entry, std::string* why) {
+  auto refuse = [why](const char* reason) {
+    if (why != nullptr) *why = reason;
+    return false;
+  };
+  if (entry.empty()) return refuse("an empty name");
+  if (entry.front() == '~') {
+    return refuse("a regular expression never vouches; list the names");
+  }
+  if (entry == "_") return refuse("the catch-all name names no host");
+  if (entry == "*" || entry.ends_with(".*") || entry.ends_with("*")) {
+    return refuse("a trailing wildcard never vouches; list the names");
+  }
+  std::string_view name = entry;
+  bool wildcard = false;
+  if (name.starts_with("*.")) {
+    name.remove_prefix(2);
+    wildcard = true;
+  } else if (name.front() == '.') {
+    name.remove_prefix(1);
+    wildcard = true;
+  }
+  if (name.empty() || name.front() == '.' ||
+      name.find("..") != std::string_view::npos) {
+    return refuse("not a host name");
+  }
+  if (!HostnameIsAuthority(name)) return refuse("not a host name");
+  if (name.front() == '[') {
+    if (wildcard) return refuse("a wildcard over an address is not a name");
+    if (name.back() != ']') return refuse("a port does not belong here");
+  } else if (name.find(':') != std::string_view::npos) {
+    return refuse("a port does not belong here");
+  }
+  if (wildcard) {
+    std::string_view base = name;
+    if (base.back() == '.') base.remove_suffix(1);
+    const size_t last_dot = base.rfind('.');
+    if (last_dot == std::string_view::npos) {
+      return refuse("a wildcard over a single label is not a name");
+    }
+    // A last label of digits only makes the name a dotted IPv4 address.
+    const std::string_view last = base.substr(last_dot + 1);
+    bool digits = !last.empty();
+    for (char c : last) digits = digits && c >= '0' && c <= '9';
+    if (digits) return refuse("a wildcard over an address is not a name");
+  }
+  return true;
 }
 
 bool HostAliasesName(

@@ -114,6 +114,7 @@ cc_library(
     srcs = ["host_vouch.cc"],
     hdrs = ["host_vouch.h"],
     visibility = ["//visibility:public"],
+    deps = ["//lib/base:authority_host"],
 )
 
 # Which request paths stay out of the cache because their decoded form does

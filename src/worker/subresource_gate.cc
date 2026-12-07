@@ -11,6 +11,7 @@
 #include <string_view>
 #include <utility>
 
+#include "lib/base/authority_host.h"
 #include "lib/classify/alternate_metadata.h"
 #include "lib/classify/hostname.h"
 #include "lib/classify/url_normalizer.h"
@@ -129,7 +130,10 @@ SubresourceVerdict SubresourceGate::Check(const SubresourceRead& read,
     return SubresourceVerdict::kUnknown;
   }
 
-  const std::string origin = std::string(scheme) + "://" + host;
+  // Only an origin whose host is exactly an authority (ComposeOrigin).
+  const std::optional<std::string> composed = ComposeOrigin(scheme, host);
+  if (!composed.has_value()) return SubresourceVerdict::kUnknown;
+  const std::string& origin = *composed;
   // read.url is a cache key (the front end's decoded path); the request
   // carries it percent-encoded as a browser sends it.
   const std::string absolute_url = origin + RequestTargetOfKeyUrl(read.url);
@@ -233,6 +237,13 @@ std::optional<int> AnonymousHead(const std::string& origin,
 
 }  // namespace
 
+// The ordinary HEAD asks only the page's own vouched host
+// (SubresourceGate::Check), a hostname that is exactly an authority
+// (ComposeOrigin); see the docs for --agent-render-private-origins.  A
+// link-local or cloud-metadata address (169.254.0.0/16, fe80::/10, the cloud
+// metadata addresses outside those, the metadata special names) is refused:
+// FetchSubresource never pins one for any own-origin fetch
+// (IsLinkLocalOrMetadataIp).
 SubresourceGate::HeadFn MakeAnonymousHeadFn(
     SpawnCurlFn spawn, ResolveHostFn resolve,
     std::function<void(const std::string&)> log_refusal) {

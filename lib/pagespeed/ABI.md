@@ -500,9 +500,11 @@ lowercase host, no default port, percent-encoded), without its fragment. Under
 an absolute `css_url`: first the absolute URL, then, for an import on
 css_url's own origin (scheme, host and port) that this does not find, its path
 and query (`/css/a.css?v=1`); a protocol-relative import is asked for with
-css_url's scheme. Under a `css_url` that is a path (`/css/style.css`): an
-import on that same host by its path and query only, a protocol-relative one
-as `//host/path`, an absolute one as its URL. An import whose target depends
+css_url's scheme. Under a `css_url` that is a path (`/css/style.css`; a
+decoded path is always a path on that host, also one that starts with `//`):
+an import on that same host by its path and query only (a path that starts
+with `//` written `/.//`), a protocol-relative one as
+`//host/path`, an absolute one as its URL. An import whose target depends
 on the scheme (`https:x.css` is a path under https and a host under http) is
 not looked up. The path form names no host: a lookup that answers a path must
 answer it for css_url's host. An import whose URL browsers cannot parse is not

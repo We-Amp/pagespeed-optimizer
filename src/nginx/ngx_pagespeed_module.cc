@@ -1199,10 +1199,18 @@ typedef struct {
 // And the block's site (src/nginx/site_identity.h): the cache keyspace every
 // entry it reads or records, and every notification it sends, is scoped to,
 // so each block keeps its own cache entries.
+//
+// And the block's own pagespeed_vouch_hosts entries (ngx_str_t, lowercased,
+// without a trailing dot, in the configuration pool): further names the
+// block vouches for (ngx_http_pagespeed_host_vouched).  Server context only
+// and never inherited, so an entry vouches only in the block that lists it.
+// They are not server names: they do not change which block nginx picks for
+// a request, nor the block's site.
 typedef struct {
   ngx_http_server_name_t* server_names;
   ngx_uint_t server_names_count;
   ngx_str_t site;  // kSiteIdChars lowercase hex, in the configuration pool
+  ngx_array_t* vouch_hosts;
 } ngx_http_pagespeed_srv_conf_t;
 
 // Maximum response body size to record to cache (10MB).  Responses
@@ -1461,6 +1469,53 @@ static char* ngx_http_pagespeed_disallow(ngx_conf_t* cf, ngx_command_t* cmd,
   return NGX_CONF_OK;
 }
 
+// Handler for pagespeed_vouch_hosts (server context): each argument is one
+// more name the block vouches for, an exact name or a leading-wildcard or dot
+// form (pagespeed::VouchHostEntryIsValid).  A regular expression, a trailing
+// wildcard, "_", "*", an empty name or anything that is not a host name fails
+// the configuration load.
+static char* ngx_http_pagespeed_vouch_hosts(ngx_conf_t* cf,
+                                            ngx_command_t* /*cmd*/,
+                                            void* conf_ptr) {
+  auto* conf = static_cast<ngx_http_pagespeed_srv_conf_t*>(conf_ptr);
+  auto* value = static_cast<ngx_str_t*>(cf->args->elts);
+  if (conf->vouch_hosts == nullptr) {
+    conf->vouch_hosts = ngx_array_create(cf->pool, 4, sizeof(ngx_str_t));
+    if (conf->vouch_hosts == nullptr) {
+      return static_cast<char*>(NGX_CONF_ERROR);
+    }
+  }
+  for (ngx_uint_t i = 1; i < cf->args->nelts; ++i) {
+    const std::string_view entry(reinterpret_cast<const char*>(value[i].data),
+                                 value[i].len);
+    std::string why;
+    if (!pagespeed::VouchHostEntryIsValid(entry, &why)) {
+      ngx_conf_log_error(NGX_LOG_EMERG, cf, 0,
+                         PAGESPEED_VOUCH_HOSTS_DIRECTIVE
+                         " refuses \"%V\": %s; accepted are exact names, "
+                         "\"*.example.com\" and \".example.com\"",
+                         &value[i], why.c_str());
+      return static_cast<char*>(NGX_CONF_ERROR);
+    }
+    std::string name(entry);
+    for (char& c : name) {
+      if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+    if (name.back() == '.') name.pop_back();
+    auto* stored = static_cast<ngx_str_t*>(ngx_array_push(conf->vouch_hosts));
+    if (stored == nullptr) {
+      return static_cast<char*>(NGX_CONF_ERROR);
+    }
+    stored->data = static_cast<u_char*>(ngx_pnalloc(cf->pool, name.size()));
+    if (stored->data == nullptr) {
+      return static_cast<char*>(NGX_CONF_ERROR);
+    }
+    ngx_memcpy(stored->data, name.data(), name.size());
+    stored->len = name.size();
+  }
+  return NGX_CONF_OK;
+}
+
 // Check if a URL matches any disallow pattern.
 // Pattern starting with '/' is a prefix match.
 // Pattern starting with '*' is a suffix match.
@@ -1495,6 +1550,12 @@ static ngx_conf_enum_t ngx_http_pagespeed_cache_mode_enum[] = {
     {ngx_null_string, 0}};
 
 // Module directives
+// The command table spells each directive name as a literal (the site's
+// reference generator reads the names from it); the vouch-hosts name is also
+// used by the startup warning and the configuration messages.
+static_assert(std::string_view("pagespeed_vouch_hosts") ==
+              pagespeed::kVouchHostsDirective);
+
 static ngx_command_t ngx_http_pagespeed_commands[] = {
     {ngx_string("pagespeed"),
      NGX_HTTP_MAIN_CONF | NGX_HTTP_SRV_CONF | NGX_HTTP_LOC_CONF | NGX_CONF_FLAG,
@@ -1592,6 +1653,9 @@ static ngx_command_t ngx_http_pagespeed_commands[] = {
          NGX_CONF_TAKE1,
      ngx_conf_set_str_slot, NGX_HTTP_LOC_CONF_OFFSET,
      offsetof(ngx_http_pagespeed_loc_conf_t, agent_content_signal), nullptr},
+
+    {ngx_string("pagespeed_vouch_hosts"), NGX_HTTP_SRV_CONF | NGX_CONF_1MORE,
+     ngx_http_pagespeed_vouch_hosts, NGX_HTTP_SRV_CONF_OFFSET, 0, nullptr},
 
     ngx_null_command};
 
@@ -2861,12 +2925,21 @@ static CacheNotification ngx_http_pagespeed_notification(
 
 // Whether the server block that received `r` stands behind `hostname` (the
 // normalized cache hostname, which is also where the worker fetches from for
-// the /llms.txt build and the agent render): one of the block's server names
-// (exact, wildcard or regex) names it, or the operator's host alias table
-// does.  A catch-all block ("_", "") vouches for nothing.
+// the /llms.txt build, the agent render and the stylesheet HEAD): an exact,
+// leading-wildcard or dot server name of the block names it, an entry of the
+// block's own pagespeed_vouch_hosts list does, or the operator's host alias
+// table does.  A regular-expression or trailing-wildcard server name never
+// vouches (it matches names under domains the operator does not control),
+// and neither does the catch-all name "_" or the empty name, so a catch-all
+// block vouches for nothing (src/nginx/host_vouch.h).
+//
+// Only a hostname that is exactly an authority (pagespeed::
+// HostnameIsAuthority: a registered name or bracketed IP literal, then an
+// optional port) is vouched for: the name matchers compare names, not
+// authorities, so the hostname must first be exactly an authority.
 static bool ngx_http_pagespeed_host_vouched(ngx_http_request_t* r,
                                             std::string_view hostname) {
-  if (hostname.empty()) {
+  if (!pagespeed::HostnameIsAuthority(hostname)) {
     return false;
   }
   if (pagespeed::HostAliasesName(g_url_norm_config.host_aliases, hostname)) {
@@ -2911,20 +2984,24 @@ static bool ngx_http_pagespeed_host_vouched(ngx_http_request_t* r,
   for (ngx_uint_t i = 0; i < sconf->server_names_count; ++i) {
 #if (NGX_PCRE)
     if (names[i].regex != nullptr) {
-      // Match only: no captures, so the request's $1.. stay untouched.
-      ngx_str_t subject;
-      subject.data = reinterpret_cast<u_char*>(host.data());
-      subject.len = host.size();
-      if (ngx_regex_exec(names[i].regex->regex, &subject, nullptr, 0) >= 0) {
-        return true;
-      }
-      continue;
+      continue;  // a regular expression never vouches
     }
 #endif
     std::string_view name(reinterpret_cast<const char*>(names[i].name.data),
                           names[i].name.len);
     if (pagespeed::ServerNameMatchesHost(name, host)) {
       return true;
+    }
+  }
+  if (sconf->vouch_hosts != nullptr) {
+    const auto* entries =
+        static_cast<const ngx_str_t*>(sconf->vouch_hosts->elts);
+    for (ngx_uint_t i = 0; i < sconf->vouch_hosts->nelts; ++i) {
+      std::string_view entry(reinterpret_cast<const char*>(entries[i].data),
+                             entries[i].len);
+      if (pagespeed::ServerNameMatchesHost(entry, host)) {
+        return true;
+      }
     }
   }
   return false;
@@ -7645,6 +7722,47 @@ cache_miss:
   return NGX_DECLINED;
 }
 
+// Once per start or reload (and on `nginx -t`): a block with pagespeed on
+// whose server names are all regular expressions or trailing wildcards, and
+// that lists no pagespeed_vouch_hosts, vouches for no hostname.  It gets no
+// agent optimization (the /llms.txt index, Markdown copies, HTML sent to the
+// worker while agent optimization is on), and a stylesheet not recorded from
+// an anonymous request is not inlined or flattened in its pages, even with
+// agent optimization off.  Say so, and name the directive that fixes it.
+static void ngx_http_pagespeed_warn_nothing_vouched(
+    ngx_cycle_t* cycle, const ngx_http_core_srv_conf_t* cscf,
+    const ngx_http_pagespeed_srv_conf_t* sconf) {
+  if (sconf == nullptr || cscf == nullptr || cscf->ctx == nullptr) return;
+  if (sconf->vouch_hosts != nullptr && sconf->vouch_hosts->nelts > 0) return;
+  const auto* lconf = static_cast<const ngx_http_pagespeed_loc_conf_t*>(
+      cscf->ctx->loc_conf[ngx_http_pagespeed_module.ctx_index]);
+  if (lconf == nullptr || lconf->enable != 1) return;
+  std::string listed;
+  bool unvouching = false;
+  for (ngx_uint_t i = 0; i < sconf->server_names_count; ++i) {
+    std::string name(
+        reinterpret_cast<const char*>(sconf->server_names[i].name.data),
+        sconf->server_names[i].name.len);
+#if (NGX_PCRE)
+    if (sconf->server_names[i].regex != nullptr) name.insert(0, "~");
+#endif
+    if (pagespeed::ServerNameCanVouch(name)) return;
+    if (name.empty() || name == "_") continue;
+    unvouching = true;
+    if (!listed.empty()) listed.push_back(' ');
+    listed.append(name);
+  }
+  if (!unvouching) return;
+  ngx_log_error(
+      NGX_LOG_WARN, cycle->log, 0,
+      "pagespeed: server block \"%s\" has only regex or "
+      "trailing-wildcard server_names; no host is vouched, so it "
+      "gets no agent optimization, and stylesheets not recorded "
+      "from an anonymous request are not inlined or flattened. "
+      "List the hostnames to vouch with " PAGESPEED_VOUCH_HOSTS_DIRECTIVE,
+      listed.c_str());
+}
+
 // Runs once per configuration cycle (start and every reload) after the
 // configuration is read and the error log is open, before worker processes
 // are forked: writes the cache-directory generation line that
@@ -7672,6 +7790,7 @@ static ngx_int_t ngx_http_pagespeed_init_module(ngx_cycle_t* cycle) {
                       "pagespeed: server \"%V\" uses cache site %V",
                       &servers[i]->server_name, &sconf->site);
       }
+      ngx_http_pagespeed_warn_nothing_vouched(cycle, servers[i], sconf);
     }
   }
   return NGX_OK;
