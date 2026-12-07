@@ -700,20 +700,38 @@ class SitePurgeEpochChildProcessTest : public ::testing::Test {
       // that one child only. The test runner's own variables are cleared so a
       // child neither writes the parent's result file nor removes its
       // premature-exit marker.
-      commands.push_back(std::string("set TEST_PREMATURE_EXIT_FILE=&& ") +
-                         "set XML_OUTPUT_FILE=&& set GTEST_OUTPUT=&& set " +
-                         kChildLockWaitVar + "=" + lock_wait_ms + "&& set " +
-                         kChildSpecVar + "=" + spec + "&& \"" + self_ +
-                         "\" --gtest_filter=SitePurgeEpochChild.Write" +
-                         " >\"" + spec + ".out\" 2>&1");
+      std::string command =
+          "set TEST_PREMATURE_EXIT_FILE=&& set XML_OUTPUT_FILE=&& "
+          "set GTEST_OUTPUT=&& set ";
+      command += kChildLockWaitVar;
+      command += '=';
+      command += lock_wait_ms;
+      command += "&& set ";
+      command += kChildSpecVar;
+      command += '=';
+      command += spec;
+      command += "&& \"";
+      command += self_;
+      command += "\" --gtest_filter=SitePurgeEpochChild.Write >\"";
+      command += spec;
+      command += ".out\" 2>&1";
 #else
-      commands.push_back(
-          std::string("env -u TEST_PREMATURE_EXIT_FILE -u XML_OUTPUT_FILE ") +
-          "-u GTEST_OUTPUT " + kChildLockWaitVar + "=" + lock_wait_ms + " " +
-          kChildSpecVar + "='" + spec + "' '" + self_ +
-          "' --gtest_filter=SitePurgeEpochChild.Write >'" + spec +
-          ".out' 2>&1");
+      std::string command =
+          "env -u TEST_PREMATURE_EXIT_FILE -u XML_OUTPUT_FILE -u GTEST_OUTPUT ";
+      command += kChildLockWaitVar;
+      command += '=';
+      command += lock_wait_ms;
+      command += ' ';
+      command += kChildSpecVar;
+      command += "='";
+      command += spec;
+      command += "' '";
+      command += self_;
+      command += "' --gtest_filter=SitePurgeEpochChild.Write >'";
+      command += spec;
+      command += ".out' 2>&1";
 #endif
+      commands.push_back(std::move(command));
     }
     std::vector<int> results(commands.size(), -1);
     std::vector<std::thread> threads;
