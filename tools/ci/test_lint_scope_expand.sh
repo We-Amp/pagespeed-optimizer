@@ -15,12 +15,13 @@ EXPAND="${HERE}/lint-scope-expand.sh"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 
-mkdir -p "${WORK}/lib/a" "${WORK}/src" "${WORK}/test" "${WORK}/lib/js" "${WORK}/src/nginx"
+mkdir -p "${WORK}/lib/a" "${WORK}/src" "${WORK}/test" "${WORK}/lib/js" "${WORK}/src/proto"
 cd "${WORK}"
 # leaf.h <- one.cc, two.cc ; mid.h includes leaf.h <- three.cc ;
 # top.h includes mid.h <- four.cc (transitive, two hops from leaf.h);
 # orphan.h is included by nobody; angle.h is included with angle brackets;
-# nginx_user.cc includes leaf.h but is not in the compile database.
+# notification_sender_win.cc includes leaf.h and is carved out by name;
+# not_in_db.cc is not in the compile database.
 : > lib/a/leaf.h
 printf '#include "lib/a/leaf.h"\n' > lib/a/mid.h
 printf '#include "lib/a/mid.h"\n' > lib/a/top.h
@@ -31,7 +32,8 @@ printf '#include "lib/a/leaf.h"\n' > src/two.cc
 printf '#include "lib/a/mid.h"\n' > src/three.cc
 printf '#include "lib/a/top.h"\n' > test/four.cc
 printf '#include <lib/a/angle.h>\n' > test/five.cc
-printf '#include "lib/a/leaf.h"\n' > src/nginx/early_hints.cc
+printf '#include "lib/a/leaf.h"\n' > src/proto/notification_sender_win.cc
+: > src/not_in_db.cc
 printf '#include "lib/a/leaf.h"\n' > lib/js/js_vendored.cc
 # A same-named header elsewhere must not be confused with lib/a/leaf.h.
 mkdir -p lib/b
@@ -89,7 +91,8 @@ run_case "leaf header with two includers" "" $'lib/a/pair.h\n' $'src/eight.cc\ns
 
 run_case "same-named header elsewhere is not confused" "" $'lib/b/leaf.h\n' "src/six.cc"
 
-# early_hints.cc and lib/js/js_vendored.cc include leaf.h too; the carve-outs drop them.
+# notification_sender_win.cc and lib/js/js_vendored.cc include leaf.h too; the
+# carve-outs drop them.
 run_case "leaf header: direct includers plus the chain above it" "" $'lib/a/leaf.h\n' \
   $'lib/a/one.cc\nsrc/three.cc\nsrc/two.cc\ntest/four.cc'
 
@@ -107,7 +110,7 @@ run_case "changed .cc plus header are merged" $'src/six.cc\n' $'lib/a/mid.h\n' \
 run_case "TU outside the compile database is dropped" "" $'lib/a/leaf.h\n' \
   $'lib/a/one.cc\nsrc/three.cc\nsrc/two.cc\ntest/four.cc' "${DB}"
 
-run_case "changed .cc absent from the database is dropped" $'src/nginx/early_hints.cc\n' "" "" "${DB}"
+run_case "changed .cc absent from the database is dropped" $'src/not_in_db.cc\n' "" "" "${DB}"
 
 run_case "include cycle terminates" "" $'lib/a/cyc_a.h\n' "src/cyc_user.cc"
 

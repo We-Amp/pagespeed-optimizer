@@ -1469,6 +1469,13 @@ static char* ngx_http_pagespeed_disallow(ngx_conf_t* cf, ngx_command_t* cmd,
   return NGX_CONF_OK;
 }
 
+// nginx's directive-handler error sentinel. NGX_CONF_ERROR is defined as
+// ((void*)-1); directive handlers return it as char*.
+static char* ngx_http_pagespeed_conf_error() {
+  // NOLINTNEXTLINE(performance-no-int-to-ptr,bugprone-casting-through-void)
+  return static_cast<char*>(NGX_CONF_ERROR);
+}
+
 // Handler for pagespeed_vouch_hosts (server context): each argument is one
 // more name the block vouches for, an exact name or a leading-wildcard or dot
 // form (pagespeed::VouchHostEntryIsValid).  A regular expression, a trailing
@@ -1482,7 +1489,7 @@ static char* ngx_http_pagespeed_vouch_hosts(ngx_conf_t* cf,
   if (conf->vouch_hosts == nullptr) {
     conf->vouch_hosts = ngx_array_create(cf->pool, 4, sizeof(ngx_str_t));
     if (conf->vouch_hosts == nullptr) {
-      return static_cast<char*>(NGX_CONF_ERROR);
+      return ngx_http_pagespeed_conf_error();
     }
   }
   for (ngx_uint_t i = 1; i < cf->args->nelts; ++i) {
@@ -1495,7 +1502,7 @@ static char* ngx_http_pagespeed_vouch_hosts(ngx_conf_t* cf,
                          " refuses \"%V\": %s; accepted are exact names, "
                          "\"*.example.com\" and \".example.com\"",
                          &value[i], why.c_str());
-      return static_cast<char*>(NGX_CONF_ERROR);
+      return ngx_http_pagespeed_conf_error();
     }
     std::string name(entry);
     for (char& c : name) {
@@ -1504,11 +1511,11 @@ static char* ngx_http_pagespeed_vouch_hosts(ngx_conf_t* cf,
     if (name.back() == '.') name.pop_back();
     auto* stored = static_cast<ngx_str_t*>(ngx_array_push(conf->vouch_hosts));
     if (stored == nullptr) {
-      return static_cast<char*>(NGX_CONF_ERROR);
+      return ngx_http_pagespeed_conf_error();
     }
     stored->data = static_cast<u_char*>(ngx_pnalloc(cf->pool, name.size()));
     if (stored->data == nullptr) {
-      return static_cast<char*>(NGX_CONF_ERROR);
+      return ngx_http_pagespeed_conf_error();
     }
     ngx_memcpy(stored->data, name.data(), name.size());
     stored->len = name.size();
@@ -1774,7 +1781,7 @@ static char* ngx_http_pagespeed_merge_srv_conf(ngx_conf_t* cf, void* parent,
       std::move(names), ngx_http_pagespeed_listen_addresses(cf, cscf));
   conf->site.data = static_cast<u_char*>(ngx_pnalloc(cf->pool, site.size()));
   if (conf->site.data == nullptr) {
-    return static_cast<char*>(NGX_CONF_ERROR);
+    return ngx_http_pagespeed_conf_error();
   }
   ngx_memcpy(conf->site.data, site.data(), site.size());
   conf->site.len = site.size();
@@ -1787,7 +1794,7 @@ static char* ngx_http_pagespeed_merge_srv_conf(ngx_conf_t* cf, void* parent,
   conf->server_names =
       static_cast<ngx_http_server_name_t*>(ngx_palloc(cf->pool, bytes));
   if (conf->server_names == nullptr) {
-    return static_cast<char*>(NGX_CONF_ERROR);
+    return ngx_http_pagespeed_conf_error();
   }
   ngx_memcpy(conf->server_names, cscf->server_names.elts, bytes);
   conf->server_names_count = cscf->server_names.nelts;
@@ -1864,7 +1871,7 @@ static char* ngx_http_pagespeed_merge_loc_conf(ngx_conf_t* cf, void* parent,
                          "1 to %uz bytes of printable ASCII on one line, or "
                          "\"off\"",
                          pagespeed::kMaxContentSignalBytes);
-      return static_cast<char*>(NGX_CONF_ERROR);
+      return ngx_http_pagespeed_conf_error();
     }
   }
   // Merge cache_mode before css/image max-age so we can select defaults
@@ -3026,12 +3033,12 @@ static std::string_view ngx_http_pagespeed_scheme(
     ngx_http_request_t* r, ngx_http_pagespeed_loc_conf_t* lcf) {
   // Check X-Forwarded-Proto if trusted.
   if (lcf->trust_x_forwarded_proto) {
-    ngx_table_elt_t* h = NULL;
+    ngx_table_elt_t* h = nullptr;
     ngx_list_part_t* part = &r->headers_in.headers.part;
     ngx_table_elt_t* header = (ngx_table_elt_t*)part->elts;
     for (ngx_uint_t i = 0;; i++) {
       if (i >= part->nelts) {
-        if (part->next == NULL) break;
+        if (part->next == nullptr) break;
         part = part->next;
         header = (ngx_table_elt_t*)part->elts;
         i = 0;
@@ -3063,7 +3070,7 @@ static std::string_view ngx_http_pagespeed_scheme(
   // The guard is the condition under which nginx declares the field (a module
   // built with --with-compat has no NGX_HTTP_SSL).
 #if (NGX_SSL || NGX_COMPAT)
-  if (r->connection->ssl != NULL) {
+  if (r->connection->ssl != nullptr) {
     return "https";
   }
 #endif
@@ -7804,7 +7811,7 @@ static ngx_int_t ngx_http_pagespeed_init_module(ngx_cycle_t* cycle) {
 // process last evaluated it (at start/reload, then on every shared-config
 // change).  Operators expose it where they want it: a log_format field, or a
 // restricted status location (`return 200 "$pagespeed_cache_generation\n";`).
-enum : uintptr_t {
+enum : uint8_t {
   kCacheGenVarState = 0,
   kCacheGenVarModule = 1,
   kCacheGenVarOptimizer = 2,
@@ -8139,7 +8146,8 @@ static ngx_int_t ngx_http_pagespeed_init(ngx_conf_t* cf) {
     return NGX_ERROR;
   }
   h = static_cast<ngx_http_handler_pt*>(post_read->elts);
-  ngx_memmove(h + 1, h, (post_read->nelts - 1) * sizeof(*h));
+  ngx_memmove(static_cast<void*>(h + 1), static_cast<const void*>(h),
+              (post_read->nelts - 1) * sizeof(*h));
   *h = ngx_http_pagespeed_agent_fetch_post_read_handler;
 
   // Install header filter (for X-PageSpeed: MISS on proxied responses)

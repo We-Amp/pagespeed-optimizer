@@ -87,8 +87,10 @@ NGINX_PATH=/path/to/nginx bazel build //src/nginx:ngx_pagespeed_module.so
 
 # Regenerate compile_commands.json for clangd (after BUILD file changes)
 # //:refresh_all (root BUILD) wraps hedron's default with explicit entries
-# for the `manual`-tagged fuzz harnesses, which the `//...` aquery excludes.
-bazel run //:refresh_all -- --features=-parse_headers --host_features=-parse_headers
+# for the `manual`-tagged targets (fuzz harnesses, the URL bench, the nginx
+# module), which the `//...` aquery excludes. Set NGINX_PATH as above for the
+# nginx module's entries.
+NGINX_PATH=/path/to/nginx bazel run //:refresh_all -- --features=-parse_headers --host_features=-parse_headers
 ```
 
 ### Package-install verification (unprivileged daemon)
