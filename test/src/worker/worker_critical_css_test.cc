@@ -36,6 +36,7 @@
 #include "src/browser/template_detector.h"
 #include "src/proto/worker_ipc.h"
 #include "src/worker/browser_analysis_manager.h"
+#include "src/worker/browser_analysis_manager_internal.h"
 #include "src/worker/critical_css_extractor.h"
 #include "src/worker/html_scanner.h"
 #include "src/worker/url_registry.h"
@@ -2451,6 +2452,48 @@ TEST_F(WorkerTest, CombinedCssReadsAbsoluteAliasHostSheetsUnderTheAlias) {
   EXPECT_TRUE(layered.layer_order.proven) << layered.layer_order.reason;
   EXPECT_FALSE(layered.layer_order.import_missing);
   EXPECT_EQ("@layer lib,base;", layered.layer_order.Statement());
+}
+
+// The analysis render's stylesheet inliner reads a sheet named by an absolute
+// URL on an alias of the page's host under the alias target, where the front
+// end caches it, as the combined stylesheet does.  A sheet on an unrelated
+// host is still read under that host's own name only.
+TEST_F(WorkerTest, AnalysisInlinesAbsoluteAliasHostSheetsUnderTheAlias) {
+  WorkerConfig config = BrowserProfileConfig();
+  config.ram_cache_size = 0;  // single-process test; see the sibling tests.
+  config.host_aliases = {{"www.example.com", "example.com"}};
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+  BrowserAnalysisManager* manager = worker.TestBrowserManager();
+  ASSERT_NE(manager, nullptr);
+  CacheOriginal(worker.cache(), "/a.css", ".a{color:red}", "example.com");
+  CacheOriginal(worker.cache(), "/n.css", ".n{color:blue}", "cdn.example.net");
+
+  AnalysisQueue::Item item;
+  item.url = "/page.html";
+  // The page host as the front end hands it over: mapped through the alias.
+  item.hostname = "example.com";
+  item.scheme = "https";
+  auto lookup = manager->TestGatedLookup(item, /*may_fetch=*/false);
+  auto document_for = [&](const std::string& href) {
+    return browser_internal::BuildAnalysisDocuments(
+               absl::StrCat("<html><head><link rel=\"stylesheet\" href=\"",
+                            href, "\"></head><body><p>x</p></body></html>"),
+               item.url, item.hostname, item.scheme, lookup)
+        .document;
+  };
+
+  // A sheet on the alias host is inlined from the alias target's entry.
+  const std::string aliased = document_for("https://www.example.com/a.css");
+  EXPECT_NE(std::string::npos, aliased.find(".a{color:red}")) << aliased;
+
+  // A sheet on an unrelated host is read under that host.
+  const std::string other = document_for("https://cdn.example.net/n.css");
+  EXPECT_NE(std::string::npos, other.find(".n{color:blue}")) << other;
+
+  // ... and never under the page's host.
+  const std::string unrelated = document_for("https://cdn.example.net/a.css");
+  EXPECT_EQ(std::string::npos, unrelated.find(".a{color:red}")) << unrelated;
 }
 
 TEST_F(WorkerTest, AsyncCssGathersTheSheetFromTheBaseHrefHost) {

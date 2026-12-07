@@ -301,6 +301,13 @@ class BrowserAnalysisManager {
   const CombinedCssBuilder& TestCombinedCssBuilder() const {
     return combined_css_builder_;
   }
+  // Test-only: the gated cache lookup the analysis documents of `item` are
+  // built with (GatedLookup), so a test can check which host a sheet or
+  // script is read under without a browser.
+  std::function<std::optional<std::string>(std::string_view)> TestGatedLookup(
+      const AnalysisQueue::Item& item, bool may_fetch) {
+    return GatedLookup(item, may_fetch);
+  }
   void set_combined_css_builder(CombinedCssBuilder builder) {
     combined_css_builder_ = std::move(builder);
   }

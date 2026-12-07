@@ -399,6 +399,53 @@ TEST(BuildAnalysisResourceMap, HostCaseVariantIsSameOrigin) {
   EXPECT_EQ(1u, stats.scripts_cached);
 }
 
+// With a host alias configured, a script named by an absolute URL on an alias
+// of the page's host is the page's own: it is looked up (under the page's
+// host, where the front end caches it) and keyed under the URL Chrome
+// requests.  A script on an unrelated host stays cross-origin.
+TEST(BuildAnalysisResourceMap, AbsoluteAliasHostSrcIsSameOrigin) {
+  UrlNormalizationConfig norm;
+  norm.host_aliases = {{"www.example.com", "example.com"}};
+  RecordingLookup lookup;
+  lookup.entries["/js/app.js"] = "x";
+  lookup.entries["/lib.js"] = "y";
+
+  AnalysisResourceMapStats stats;
+  auto map = BuildAnalysisResourceMap(
+      "<html><head>"
+      "<script src=\"https://www.example.com/js/app.js\"></script>"
+      "<script src=\"https://cdn.example.net/lib.js\"></script>"
+      "</head></html>",
+      "/index.html", "example.com", "https", lookup.fn(), norm, &stats);
+
+  ASSERT_EQ(1u, map.size());
+  EXPECT_EQ("x", map["https://www.example.com/js/app.js"]);
+  ASSERT_EQ(1u, lookup.asked.size());
+  EXPECT_EQ("/js/app.js", lookup.asked[0]);
+  EXPECT_EQ(1u, stats.scripts_cached);
+  EXPECT_EQ(1u, stats.scripts_cross_origin);
+}
+
+// Without an alias for it, a script on another host of the same site stays
+// cross-origin.
+TEST(BuildAnalysisResourceMap, UnaliasedOtherHostSrcStaysCrossOrigin) {
+  UrlNormalizationConfig norm;
+  norm.host_aliases = {{"static.example.com", "example.com"}};
+  RecordingLookup lookup;
+  lookup.entries["/js/app.js"] = "x";
+
+  AnalysisResourceMapStats stats;
+  auto map = BuildAnalysisResourceMap(
+      "<html><head>"
+      "<script src=\"https://www.example.com/js/app.js\"></script>"
+      "</head></html>",
+      "/index.html", "example.com", "https", lookup.fn(), norm, &stats);
+
+  EXPECT_TRUE(map.empty());
+  EXPECT_TRUE(lookup.asked.empty());
+  EXPECT_EQ(1u, stats.scripts_cross_origin);
+}
+
 // --- Misses, caps, dedup ---
 
 TEST(BuildAnalysisResourceMap, UncachedSameOriginCounted) {

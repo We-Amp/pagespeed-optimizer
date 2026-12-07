@@ -188,6 +188,7 @@ cc_library(
         ":html_scanner",
         "//lib/base:authority_host",
         "//lib/base:url_util",
+        "//lib/classify:hostname",
         "//lib/classify:url_normalizer",
         "@com_google_absl//absl/container:flat_hash_map",
         "@com_google_absl//absl/container:flat_hash_set",

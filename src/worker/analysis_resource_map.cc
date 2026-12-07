@@ -16,6 +16,7 @@
 #include "absl/strings/str_cat.h"
 #include "lib/base/authority_host.h"
 #include "lib/base/url_util.h"
+#include "lib/classify/hostname.h"
 #include "lib/classify/url_normalizer.h"
 #include "src/worker/html_css_injector.h"
 #include "src/worker/html_scanner.h"
@@ -24,6 +25,14 @@ namespace pagespeed {
 
 bool PageHostnameIsAuthority(std::string_view page_hostname) {
   return HostnameIsAuthority(page_hostname);
+}
+
+std::string AliasMappedHost(std::string_view host,
+                            const UrlNormalizationConfig& url_norm) {
+  if (host.empty() || url_norm.host_aliases.empty()) return std::string(host);
+  const auto it = url_norm.host_aliases.find(NormalizeHostname(host));
+  if (it == url_norm.host_aliases.end()) return std::string(host);
+  return it->second;
 }
 
 namespace {
@@ -91,8 +100,11 @@ absl::flat_hash_map<std::string, std::string> BuildAnalysisResourceMap(
   }
   // The base, parsed once for every src.
   const UrlResolver base_resolver(abs_base);
-  // The page's host as Chrome requests it (lowercased, no default port).
-  const std::string page_host = UrlHostname(abs_page);
+  // The page's host as Chrome requests it (lowercased, no default port),
+  // mapped through the host aliases: a script on an alias of the page's host
+  // is the page's own, cached under the alias target as the page is.
+  const std::string page_host =
+      AliasMappedHost(UrlHostname(abs_page), url_norm);
   size_t total_bytes = 0;
   // Unique resolved URLs, hits and misses alike: duplicate srcs must not
   // double-count any stat (the uncached TTL-heal trigger and the
@@ -119,7 +131,7 @@ absl::flat_hash_map<std::string, std::string> BuildAnalysisResourceMap(
 
     if (!seen.insert(resolved).second) continue;
 
-    if (host != page_host) {
+    if (AliasMappedHost(host, url_norm) != page_host) {
       if (stats != nullptr) ++stats->scripts_cross_origin;
       continue;
     }
