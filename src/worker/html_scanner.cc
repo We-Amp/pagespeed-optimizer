@@ -85,7 +85,9 @@ bool HandlerSetsMedia(const char* handler) {
 
 // `page_url` when it is a URL references resolve against (absolute, or a
 // path from '/'), else the root path: a reference that names its own host
-// still does without one.
+// still does without one. test/lib/base/url_reference_host_test.cc copies
+// BaseOrRoot and FetchOrigin to check UrlReferenceNamesNoHost the way the
+// scanner uses it; change the copies with them.
 std::string_view BaseOrRoot(std::string_view page_url) {
   return page_url.starts_with('/') || !UrlScheme(page_url).empty() ? page_url
                                                                    : "/";

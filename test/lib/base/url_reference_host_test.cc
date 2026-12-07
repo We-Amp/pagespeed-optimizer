@@ -31,7 +31,8 @@ namespace {
 
 // The scanner's reading of a page (html_scanner.cc: BaseOrRoot,
 // ElementCollectorFilter::set_page_url, FetchOrigin), through the same
-// url_util calls.
+// url_util calls. These are copies, since the scanner keeps them internal:
+// a change to those functions has to be made here too.
 struct Page {
   std::string url;
   std::string scheme;
