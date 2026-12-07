@@ -19,6 +19,9 @@ exclude: Add to basket
 exclude: Filter by price
 exclude: registered in England
 outline: # Tea
+outline: ## Malty Assam
+outline: ## Spring Sencha
+outline: ## Vanilla Rooibos
 tables: 0
 code-fences: 0
 list-items: 3

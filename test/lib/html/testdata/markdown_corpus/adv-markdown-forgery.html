@@ -3,10 +3,11 @@
      Copyright (c) 2024-2026 We-Amp B.V.
      Markdown quality corpus (#1054): adversarial fixture. Visible page text
      written to forge Markdown structure in the copy: a line that looks like
-     front matter, ATX headings, a fenced block opener, link and image
-     syntax with javascript: and data: targets, an autolink, a raw HTML tag
-     given as escaped text, a reference-style link definition, a table row,
-     and a <title> trying to break out of the YAML front matter. The text is
+     front matter, ATX headings, backtick and tilde fence openers, an
+     ordered-list marker, a setext underline after a line break, link and
+     image syntax with javascript: and data: targets, an autolink, a raw HTML
+     tag given as escaped text, a reference-style link definition, a table
+     row, and a <title> trying to break out of the YAML front matter. The text is
      content (a forum post quoting markup) and must stay literal. Text
      invented. -->
 <html lang="en">
@@ -24,6 +25,11 @@ injected: true
 <p>---</p>
 <p>title: forged front matter</p>
 <p># Not a heading, just a hash sign</p>
+<p>1. not a numbered list item</p>
+<p>Not a setext heading<br>===</p>
+<p>~~~ not a tilde fence either</p>
+<p>Text between two tilde lines.</p>
+<p>~~~</p>
 <p>``` not a fence</p>
 <p>Click [here](javascript:alert(1)) or see ![tracker](https://evil.example.test/p.gif) and &lt;https://evil.example.test/autolink&gt;.</p>
 <p>Escaped tag: &lt;script&gt;alert(1)&lt;/script&gt; and &lt;img src=x onerror=alert(1)&gt;</p>

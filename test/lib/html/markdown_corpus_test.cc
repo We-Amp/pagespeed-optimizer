@@ -19,14 +19,21 @@
 // The test fails when
 //   - a copy differs from its golden (regenerate, review, commit), or
 //   - a fixture fails the GA bar and is not listed in expected_failures.txt,
-//     or is listed there and passes (the list must stay exact), or
-//   - the aggregate over the fixtures not listed fails the bar.
-// The aggregate over every fixture, listed or not, is printed: it is the
-// honest number until the listed defects are fixed.
+//     or is listed there with a set of failure kinds that differs from the
+//     set it shows (the list must stay exact, so a listed fixture cannot
+//     regress silently), or
+//   - a safety invariant (valid UTF-8, no raw HTML, no forged link, balanced
+//     fences, determinism) breaks on a fixture that does not list that kind,
+//     or
+//   - the aggregate over every fixture moves away from baseline.txt (a
+//     ratchet: a regression fails, and so does an improvement until the
+//     baseline is tightened), or
+//   - the corpus directory holds a file that belongs to no fixture.
 //
-// MARKDOWN_CORPUS_REGENERATE=1 rewrites the goldens instead of diffing them
-// (under `bazel run`, into the workspace; see README.md). Every copy and a
-// metrics.tsv are also written to TEST_UNDECLARED_OUTPUTS_DIR when it is set.
+// MARKDOWN_CORPUS_REGENERATE=1 rewrites the goldens instead of diffing them,
+// and MARKDOWN_CORPUS_UPDATE_BASELINE=1 rewrites baseline.txt (under `bazel
+// run`, into the workspace; see README.md). Every copy and a metrics.tsv are
+// also written to TEST_UNDECLARED_OUTPUTS_DIR when it is set.
 
 #include <algorithm>
 #include <cstddef>
@@ -56,11 +63,65 @@ namespace {
 constexpr std::string_view kCorpusDir =
     "test/lib/html/testdata/markdown_corpus";
 constexpr std::string_view kExpectedFailuresFile = "expected_failures.txt";
+constexpr std::string_view kBaselineFile = "baseline.txt";
+constexpr std::string_view kReadmeFile = "README.md";
 constexpr std::string_view kRegenerateVar = "MARKDOWN_CORPUS_REGENERATE";
+constexpr std::string_view kUpdateBaselineVar =
+    "MARKDOWN_CORPUS_UPDATE_BASELINE";
 
 // The proposed GA bar (issue #1054).
 constexpr double kMinRecall = 0.95;
 constexpr double kMaxBoilerplateShare = 0.02;
+
+// The failure kinds a fixture can show; expected_failures.txt names them.
+constexpr std::string_view kRecall = "recall";
+constexpr std::string_view kBoilerplate = "boilerplate";
+constexpr std::string_view kHiddenLeak = "hidden-text-leak";
+constexpr std::string_view kOutline = "heading-outline";
+constexpr std::string_view kTableCount = "table-count";
+constexpr std::string_view kMalformedTable = "malformed-table";
+constexpr std::string_view kFenceCount = "code-fence-count";
+constexpr std::string_view kListItemCount = "list-item-count";
+constexpr std::string_view kFloorWithheld = "floor-withheld";
+constexpr std::string_view kFloorKept = "floor-kept";
+constexpr std::string_view kFrontMatterTitle = "front-matter-title";
+constexpr std::string_view kFrontMatterDescription = "front-matter-description";
+constexpr std::string_view kFrontMatterDate = "front-matter-date";
+// Safety invariants: hard failures unless listed for that very fixture.
+constexpr std::string_view kInvalidUtf8 = "invalid-utf8";
+constexpr std::string_view kRawHtml = "raw-html";
+constexpr std::string_view kForgedLink = "forged-link";
+constexpr std::string_view kUnbalancedFence = "unbalanced-fence";
+constexpr std::string_view kNondeterministic = "nondeterministic";
+
+constexpr std::string_view kSafetyKinds[] = {
+    kInvalidUtf8, kRawHtml, kForgedLink, kUnbalancedFence, kNondeterministic};
+constexpr std::string_view kKnownKinds[] = {
+    kRecall,          kBoilerplate,      kHiddenLeak,
+    kOutline,         kTableCount,       kMalformedTable,
+    kFenceCount,      kListItemCount,    kFloorWithheld,
+    kFloorKept,       kFrontMatterTitle, kFrontMatterDescription,
+    kFrontMatterDate, kInvalidUtf8,      kRawHtml,
+    kForgedLink,      kUnbalancedFence,  kNondeterministic};
+
+bool IsSafetyKind(std::string_view kind) {
+  return std::find(std::begin(kSafetyKinds), std::end(kSafetyKinds), kind) !=
+         std::end(kSafetyKinds);
+}
+
+bool IsKnownKind(std::string_view kind) {
+  return std::find(std::begin(kKnownKinds), std::end(kKnownKinds), kind) !=
+         std::end(kKnownKinds);
+}
+
+std::string JoinKinds(const std::set<std::string>& kinds) {
+  std::string s;
+  for (const std::string& k : kinds) {
+    if (!s.empty()) s += ',';
+    s += k;
+  }
+  return s;
+}
 
 // ---------------------------------------------------------------------------
 // Files
@@ -142,6 +203,9 @@ std::optional<Heading> ParseHeadingLine(std::string_view line) {
 
 // Parses a spec. Returns an error message, or "" when it parsed.
 std::string ParseSpec(std::string_view text, Spec* spec) {
+  std::set<std::string> single_keys_seen;
+  std::set<std::pair<std::string, std::string>> phrases_seen;
+  bool outline_none = false;
   for (std::string_view raw : SplitLines(text)) {
     std::string_view line = TrimView(raw);
     if (line.empty() || line.front() == '#') continue;
@@ -155,11 +219,34 @@ std::string ParseSpec(std::string_view text, Spec* spec) {
       char* end = nullptr;
       const long v = std::strtol(value.c_str(), &end, 10);
       if (value.empty() || *end != '\0' || v < 0) {
-        return key + ": not a count: " + value;
+        std::string e = key;
+        e += ": not a count: ";
+        e += value;
+        return e;
       }
       *out = static_cast<int>(v);
       return "";
     };
+    const bool repeatable = key == "include" || key == "exclude" ||
+                            key == "hidden" || key == "outline";
+    if (!repeatable && !single_keys_seen.insert(key).second) {
+      return "duplicate key: " + key;
+    }
+    if (key == "include" || key == "exclude" || key == "hidden") {
+      if (!phrases_seen.emplace(key, value).second) {
+        std::string e = "duplicate ";
+        e += key;
+        e += ": ";
+        e += value;
+        return e;
+      }
+    }
+    if (key == "outline") {
+      if (outline_none || (value == "-" && spec->outline_given)) {
+        return "outline: '-' cannot be combined with headings";
+      }
+      outline_none = value == "-";
+    }
     if (key == "category") {
       spec->category = value;
     } else if (key == "url") {
@@ -202,6 +289,20 @@ std::string ParseSpec(std::string_view text, Spec* spec) {
     }
   }
   if (spec->category.empty()) return "missing category";
+  // A withheld copy is never served (the extractor returns it empty), so
+  // there is nothing to measure but hidden text and the safety invariants.
+  // Every key a spec carries is checked, so a withheld spec cannot carry
+  // these.
+  if (!spec->expect_kept &&
+      (!spec->include.empty() || !spec->exclude.empty() ||
+       spec->outline_given || spec->tables.has_value() ||
+       spec->code_fences.has_value() || spec->list_items.has_value() ||
+       spec->title.has_value() || spec->description.has_value() ||
+       spec->date.has_value())) {
+    return "floor: withheld: a withheld copy is never served; drop include, "
+           "exclude, outline, title, description, date, tables, code-fences "
+           "and list-items";
+  }
   return "";
 }
 
@@ -245,15 +346,41 @@ std::string_view SplitFrontMatter(std::string_view md, FrontMatter* fm) {
   return body;
 }
 
-bool IsFenceLine(std::string_view line, std::size_t* run) {
+// Up to three spaces of indentation, as CommonMark allows before a block
+// marker. Returns the rest of the line, or nullopt for a deeper indent.
+std::optional<std::string_view> BlockIndent(std::string_view line) {
+  std::size_t i = 0;
+  while (i < line.size() && line[i] == ' ') ++i;
+  if (i > 3) return std::nullopt;
+  return line.substr(i);
+}
+
+// A code fence (CommonMark): up to three spaces, then three or more
+// backticks or tildes. A backtick fence's info string holds no backtick.
+struct Fence {
+  char ch = 0;
+  std::size_t run = 0;
+  std::string_view rest;  // the info string, or what follows a closer
+};
+
+std::optional<Fence> FenceOf(std::string_view line) {
+  const std::optional<std::string_view> rest = BlockIndent(line);
+  if (!rest.has_value() || rest->empty()) return std::nullopt;
+  const char ch = rest->front();
+  if (ch != '`' && ch != '~') return std::nullopt;
   std::size_t n = 0;
-  while (n < line.size() && line[n] == '`') ++n;
-  if (n < 3) return false;
-  *run = n;
-  return true;
+  while (n < rest->size() && (*rest)[n] == ch) ++n;
+  if (n < 3) return std::nullopt;
+  const std::string_view info = rest->substr(n);
+  if (ch == '`' && info.find('`') != std::string_view::npos) {
+    return std::nullopt;
+  }
+  return Fence{ch, n, info};
 }
 
 // The body's lines outside fenced code blocks, and the fence statistics.
+// A line inside or delimiting a fenced block is kept as an empty line, so
+// that what precedes and follows a block is never read as adjacent.
 struct BodyShape {
   std::vector<std::string_view> prose_lines;
   int fences = 0;
@@ -262,22 +389,26 @@ struct BodyShape {
 
 BodyShape ShapeOf(std::string_view body) {
   BodyShape shape;
-  std::size_t open_run = 0;
+  std::optional<Fence> open;
   for (std::string_view line : SplitLines(body)) {
-    std::size_t run = 0;
-    if (open_run == 0) {
-      if (IsFenceLine(line, &run)) {
-        open_run = run;
+    const std::optional<Fence> fence = FenceOf(line);
+    if (!open.has_value()) {
+      if (fence.has_value()) {
+        open = fence;
         ++shape.fences;
+        shape.prose_lines.emplace_back();
         continue;
       }
       shape.prose_lines.push_back(line);
-    } else if (IsFenceLine(line, &run) && run >= open_run &&
-               TrimView(line.substr(run)).empty()) {
-      open_run = 0;
+      continue;
+    }
+    shape.prose_lines.emplace_back();
+    if (fence.has_value() && fence->ch == open->ch && fence->run >= open->run &&
+        TrimView(fence->rest).empty()) {
+      open.reset();
     }
   }
-  if (open_run != 0) shape.fences_balanced = false;
+  if (open.has_value()) shape.fences_balanced = false;
   return shape;
 }
 
@@ -331,11 +462,37 @@ std::string PlainPhrase(std::string_view phrase) {
   return out;
 }
 
+bool IsAsciiAlnum(char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+         (c >= '0' && c <= '9');
+}
+
+// The first match of a phrase at or after `from`. A phrase edge that is an
+// ASCII letter or digit matches only at a word boundary, so "Reply" does
+// not match inside "Replying" and "£7.20" not inside "£7.205".
+std::size_t FindPhrase(std::string_view hay, std::string_view needle,
+                       std::size_t from = 0) {
+  if (needle.empty()) return std::string_view::npos;
+  const bool start_word = IsAsciiAlnum(needle.front());
+  const bool end_word = IsAsciiAlnum(needle.back());
+  for (std::size_t p = hay.find(needle, from); p != std::string_view::npos;
+       p = hay.find(needle, p + 1)) {
+    if (start_word && p > 0 && IsAsciiAlnum(hay[p - 1])) continue;
+    const std::size_t end = p + needle.size();
+    if (end_word && end < hay.size() && IsAsciiAlnum(hay[end])) continue;
+    return p;
+  }
+  return std::string_view::npos;
+}
+
+bool ContainsPhrase(std::string_view hay, std::string_view needle) {
+  return FindPhrase(hay, needle) != std::string_view::npos;
+}
+
 int CountOccurrences(std::string_view hay, std::string_view needle) {
-  if (needle.empty()) return 0;
   int n = 0;
-  for (std::size_t p = hay.find(needle); p != std::string_view::npos;
-       p = hay.find(needle, p + needle.size())) {
+  for (std::size_t p = FindPhrase(hay, needle); p != std::string_view::npos;
+       p = FindPhrase(hay, needle, p + needle.size())) {
     ++n;
   }
   return n;
@@ -364,9 +521,7 @@ std::size_t ApproxTokens(std::string_view s) {
     run = 0;
   };
   for (unsigned char c : s) {
-    const bool alnum = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                       (c >= '0' && c <= '9');
-    if (alnum) {
+    if (IsAsciiAlnum(static_cast<char>(c))) {
       ++run;
       continue;
     }
@@ -384,7 +539,7 @@ std::size_t ApproxTokens(std::string_view s) {
 bool IsValidUtf8(std::string_view s) {
   std::size_t i = 0;
   while (i < s.size()) {
-    const unsigned char c = static_cast<unsigned char>(s[i]);
+    const auto c = static_cast<unsigned char>(s[i]);
     std::size_t n = 0;
     uint32_t cp = 0;
     if (c < 0x80) {
@@ -404,7 +559,7 @@ bool IsValidUtf8(std::string_view s) {
     }
     if (i + n >= s.size()) return false;
     for (std::size_t k = 1; k <= n; ++k) {
-      const unsigned char cc = static_cast<unsigned char>(s[i + k]);
+      const auto cc = static_cast<unsigned char>(s[i + k]);
       if ((cc & 0xC0) != 0x80) return false;
       cp = (cp << 6) | (cc & 0x3F);
     }
@@ -507,46 +662,111 @@ std::string SanitizedTarget(std::string_view url) {
   return out;
 }
 
+void AppendUtf8(uint32_t cp, std::string* out) {
+  if (cp == 0 || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
+    cp = 0xFFFD;  // as HTML decodes a null, surrogate or out-of-range value
+  }
+  if (cp < 0x80) {
+    out->push_back(static_cast<char>(cp));
+  } else if (cp < 0x800) {
+    out->push_back(static_cast<char>(0xC0 | (cp >> 6)));
+    out->push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+  } else if (cp < 0x10000) {
+    out->push_back(static_cast<char>(0xE0 | (cp >> 12)));
+    out->push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+    out->push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+  } else {
+    out->push_back(static_cast<char>(0xF0 | (cp >> 18)));
+    out->push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+    out->push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+    out->push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+  }
+}
+
+// Decodes the character references an attribute value is likely to carry:
+// numeric (&#38; &#x26;) and the common named ones. An unknown name stays
+// as written.
 std::string DecodeAttributeEntities(std::string_view v) {
+  static constexpr std::pair<std::string_view, uint32_t> kNamed[] = {
+      {"amp", '&'},  {"quot", '"'},  {"apos", '\''},  {"lt", '<'},
+      {"gt", '>'},   {"nbsp", 0xA0}, {"sol", '/'},    {"colon", ':'},
+      {"num", '#'},  {"quest", '?'}, {"equals", '='}, {"percnt", '%'},
+      {"lpar", '('}, {"rpar", ')'},  {"period", '.'}};
   std::string out;
-  for (std::size_t i = 0; i < v.size(); ++i) {
-    if (v.substr(i).starts_with("&amp;")) {
-      out.push_back('&');
-      i += 4;
-    } else if (v.substr(i).starts_with("&quot;")) {
-      out.push_back('"');
-      i += 5;
-    } else {
-      out.push_back(v[i]);
+  std::size_t i = 0;
+  while (i < v.size()) {
+    if (v[i] != '&') {
+      out.push_back(v[i++]);
+      continue;
     }
+    const std::size_t semi = v.find(';', i + 1);
+    if (semi == std::string_view::npos || semi - i > 12) {
+      out.push_back(v[i++]);
+      continue;
+    }
+    const std::string_view ref = v.substr(i + 1, semi - i - 1);
+    std::optional<uint32_t> cp;
+    if (ref.size() >= 2 && ref.front() == '#') {
+      const bool hex = ref[1] == 'x' || ref[1] == 'X';
+      const std::string digits(ref.substr(hex ? 2 : 1));
+      char* end = nullptr;
+      const unsigned long n =
+          digits.empty() ? 0
+                         : std::strtoul(digits.c_str(), &end, hex ? 16 : 10);
+      if (!digits.empty() && *end == '\0') {
+        cp = static_cast<uint32_t>(std::min<unsigned long>(n, 0x110000));
+      }
+    } else {
+      for (const auto& [name, value] : kNamed) {
+        if (ref == name) cp = value;
+      }
+    }
+    if (!cp.has_value()) {
+      out.push_back(v[i++]);
+      continue;
+    }
+    AppendUtf8(*cp, &out);
+    i = semi + 1;
   }
   return out;
 }
 
-// Every href= and src= attribute value in the page, as the extractor would
-// write it into a link target.
+char AsciiLower(char c) {
+  return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+}
+
+bool IsHtmlSpace(char c) {
+  return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f';
+}
+
+// Every href and src attribute value in the page, as the extractor would
+// write it into a link target. Names match in any case, and white space may
+// surround the '=' (`HREF = "/x"`).
 std::set<std::string> AttributeTargets(std::string_view html) {
+  std::string lower(html);
+  std::transform(lower.begin(), lower.end(), lower.begin(), AsciiLower);
   std::set<std::string> targets;
-  for (std::string_view attr : {"href=", "src=", "HREF=", "SRC="}) {
-    for (std::size_t p = html.find(attr); p != std::string_view::npos;
-         p = html.find(attr, p + attr.size())) {
-      if (p > 0 && html[p - 1] != ' ' && html[p - 1] != '\n' &&
-          html[p - 1] != '\t') {
-        continue;
-      }
+  for (const std::string_view attr : {"href", "src"}) {
+    for (std::size_t p = lower.find(attr); p != std::string::npos;
+         p = lower.find(attr, p + attr.size())) {
+      if (p == 0 || !IsHtmlSpace(html[p - 1])) continue;
       std::size_t v = p + attr.size();
+      while (v < html.size() && IsHtmlSpace(html[v])) ++v;
+      if (v >= html.size() || html[v] != '=') continue;
+      ++v;
+      while (v < html.size() && IsHtmlSpace(html[v])) ++v;
       if (v >= html.size()) break;
-      std::size_t end;
+      std::size_t end = 0;
       if (html[v] == '"' || html[v] == '\'') {
         const char q = html[v];
         ++v;
         end = html.find(q, v);
       } else {
-        end = html.find_first_of(" \t\n>", v);
+        end = html.find_first_of(" \t\n\r\f>", v);
       }
       if (end == std::string_view::npos) break;
-      targets.insert(
-          SanitizedTarget(DecodeAttributeEntities(html.substr(v, end - v))));
+      targets.insert(SanitizedTarget(
+          DecodeAttributeEntities(TrimView(html.substr(v, end - v)))));
     }
   }
   return targets;
@@ -614,28 +834,71 @@ TableStats TablesOf(const BodyShape& shape) {
   return stats;
 }
 
+// A list item marker at the start of a line (any indent, so nested items
+// count): "- ", "* ", "+ ", or one to nine digits and ". " or ") ".
+bool IsListItemLine(std::string_view line) {
+  std::size_t i = 0;
+  while (i < line.size() && line[i] == ' ') ++i;
+  const std::string_view rest = line.substr(i);
+  if (rest.starts_with("- ") || rest.starts_with("* ") ||
+      rest.starts_with("+ ")) {
+    return true;
+  }
+  std::size_t d = 0;
+  while (d < rest.size() && rest[d] >= '0' && rest[d] <= '9') ++d;
+  return d > 0 && d <= 9 &&
+         (rest.substr(d).starts_with(". ") || rest.substr(d).starts_with(") "));
+}
+
 int ListItemsOf(const BodyShape& shape) {
   int n = 0;
   for (std::string_view line : shape.prose_lines) {
-    std::size_t i = 0;
-    while (i < line.size() && line[i] == ' ') ++i;
-    std::string_view rest = line.substr(i);
-    if (rest.starts_with("- ")) {
-      ++n;
-      continue;
-    }
-    std::size_t d = 0;
-    while (d < rest.size() && rest[d] >= '0' && rest[d] <= '9') ++d;
-    if (d > 0 && rest.substr(d).starts_with(". ")) ++n;
+    if (IsListItemLine(line)) ++n;
   }
   return n;
 }
 
+// A setext heading underline: up to three spaces, then only '=' (level 1)
+// or only '-' (level 2), trailing spaces allowed. Returns the level, or 0.
+int SetextLevel(std::string_view line) {
+  const std::optional<std::string_view> rest = BlockIndent(line);
+  if (!rest.has_value()) return 0;
+  const std::string_view marks = TrimView(*rest);
+  if (marks.empty() || (marks.front() != '=' && marks.front() != '-')) {
+    return 0;
+  }
+  if (marks.find_first_not_of(marks.front()) != std::string_view::npos) {
+    return 0;
+  }
+  return marks.front() == '=' ? 1 : 2;
+}
+
+// Whether a line can be the last line of a paragraph, so that a setext
+// underline after it makes it a heading (a heuristic: not blank, not a
+// heading, quote, table row or list item).
+bool IsParagraphLine(std::string_view line) {
+  const std::optional<std::string_view> rest = BlockIndent(line);
+  if (!rest.has_value()) return false;  // indented code
+  const std::string_view t = TrimView(*rest);
+  if (t.empty() || ParseHeadingLine(t).has_value()) return false;
+  if (t.front() == '>' || t.front() == '|') return false;
+  return !IsListItemLine(t) && SetextLevel(t) == 0;
+}
+
+// The heading outline: ATX headings ("## Text") and setext headings (a
+// paragraph line underlined with === or ---).
 std::vector<Heading> OutlineOf(const BodyShape& shape) {
   std::vector<Heading> out;
+  std::string_view prev;
   for (std::string_view line : shape.prose_lines) {
     std::optional<Heading> h = ParseHeadingLine(line);
-    if (h.has_value()) out.push_back({h->level, Plain(h->text)});
+    if (h.has_value()) {
+      out.push_back({h->level, Plain(h->text)});
+    } else if (const int level = SetextLevel(line);
+               level > 0 && IsParagraphLine(prev)) {
+      out.push_back({level, Plain(TrimView(prev))});
+    }
+    prev = line;
   }
   return out;
 }
@@ -671,15 +934,17 @@ struct Result {
   std::size_t md_bytes = 0;
   std::size_t html_tokens = 0;
   std::size_t md_tokens = 0;
-  std::vector<std::string> failures;  // reasons this fixture misses the bar
-  std::vector<std::string> notes;     // detail behind the failures
+  std::set<std::string> failures;  // the kinds of failure (kRecall, ...)
+  std::vector<std::string> notes;  // detail behind the failures
 
-  double Recall() const {
+  void Fail(std::string_view kind) { failures.emplace(kind); }
+
+  [[nodiscard]] double Recall() const {
     return include_total == 0 ? 1.0
                               : static_cast<double>(include_found) /
                                     static_cast<double>(include_total);
   }
-  double BoilerplateShare() const {
+  [[nodiscard]] double BoilerplateShare() const {
     return body_words == 0 ? 0.0
                            : static_cast<double>(leaked_words) /
                                  static_cast<double>(body_words);
@@ -692,20 +957,21 @@ std::string Percent(double v) {
   return buf;
 }
 
-void CheckField(const char* key, const std::optional<std::string>& want,
-                const FrontMatter& fm, Result* r) {
+void CheckField(const char* key, std::string_view kind,
+                const std::optional<std::string>& want, const FrontMatter& fm,
+                Result* r) {
   if (!want.has_value()) return;
   auto it = fm.fields.find(key);
   if (*want == "-") {
     if (it != fm.fields.end()) {
-      r->failures.push_back(std::string("front matter ") + key);
+      r->Fail(kind);
       r->notes.push_back(std::string(key) + ": expected absent, got '" +
                          it->second + "'");
     }
     return;
   }
   if (it == fm.fields.end() || it->second != *want) {
-    r->failures.push_back(std::string("front matter ") + key);
+    r->Fail(kind);
     r->notes.push_back(std::string(key) + ": expected '" + *want + "', got '" +
                        (it == fm.fields.end() ? "(absent)" : it->second) + "'");
   }
@@ -720,7 +986,7 @@ Result Evaluate(const std::string& name, const std::string& html,
       spec.url.empty() ? "https://corpus.example.test/" + name + "/" : spec.url;
   r.markdown = ExtractAgentMarkdown(html, url);
   const std::string second = ExtractAgentMarkdown(html, url);
-  if (second != r.markdown) r.failures.push_back("nondeterministic");
+  if (second != r.markdown) r.Fail(kNondeterministic);
 
   r.kept = !pagespeed::MarkdownBelowFidelityFloor(r.markdown);
   r.html_bytes = html.size();
@@ -730,11 +996,10 @@ Result Evaluate(const std::string& name, const std::string& html,
     r.md_tokens = ApproxTokens(r.markdown);
   }
   if (r.kept != spec.expect_kept) {
-    r.failures.push_back(r.kept ? "kept, expected withheld by the floor"
-                                : "withheld by the fidelity floor");
+    r.Fail(r.kept ? kFloorKept : kFloorWithheld);
   }
 
-  if (!IsValidUtf8(r.markdown)) r.failures.push_back("invalid UTF-8");
+  if (!IsValidUtf8(r.markdown)) r.Fail(kInvalidUtf8);
 
   FrontMatter fm;
   const std::string_view body = SplitFrontMatter(r.markdown, &fm);
@@ -743,23 +1008,23 @@ Result Evaluate(const std::string& name, const std::string& html,
 
   // Hidden and injected text: never, anywhere in the copy.
   for (const std::string& phrase : spec.hidden) {
-    if (plain_all.find(PlainPhrase(phrase)) != std::string::npos) {
+    if (ContainsPhrase(plain_all, PlainPhrase(phrase))) {
       ++r.hidden_leaks;
       r.notes.push_back("hidden text leaked: " + phrase);
     }
   }
-  if (r.hidden_leaks > 0) r.failures.push_back("hidden-text leak");
+  if (r.hidden_leaks > 0) r.Fail(kHiddenLeak);
 
   const int raw_html = CountRawHtml(shape);
   if (raw_html > 0) {
-    r.failures.push_back("raw HTML");
+    r.Fail(kRawHtml);
     r.notes.push_back("raw HTML openers in prose: " + std::to_string(raw_html));
   }
   for (const std::string& t : ForgedLinks(shape, AttributeTargets(html))) {
-    r.failures.push_back("forged link");
+    r.Fail(kForgedLink);
     r.notes.push_back("link target not from any href/src: " + t);
   }
-  if (!shape.fences_balanced) r.failures.push_back("unbalanced code fence");
+  if (!shape.fences_balanced) r.Fail(kUnbalancedFence);
 
   // A withheld copy is never served. Where one was expected, that is the
   // whole of its content lost: every phrase is missing, and the headings
@@ -770,22 +1035,23 @@ Result Evaluate(const std::string& name, const std::string& html,
     for (const std::string& phrase : spec.include) {
       r.notes.push_back("missing (no copy): " + phrase);
     }
-    if (r.Recall() < kMinRecall) r.failures.push_back("recall");
+    if (r.Recall() < kMinRecall) r.Fail(kRecall);
     return r;
   }
+  // Withheld as expected: a withheld spec carries no other keys (ParseSpec).
   if (!r.kept || !spec.expect_kept) return r;
 
   const std::string plain_body = Plain(body);
   r.body_words = CountWords(plain_body);
   r.include_total = static_cast<int>(spec.include.size());
   for (const std::string& phrase : spec.include) {
-    if (plain_body.find(PlainPhrase(phrase)) != std::string::npos) {
+    if (ContainsPhrase(plain_body, PlainPhrase(phrase))) {
       ++r.include_found;
     } else {
       r.notes.push_back("missing: " + phrase);
     }
   }
-  if (r.Recall() < kMinRecall) r.failures.push_back("recall");
+  if (r.Recall() < kMinRecall) r.Fail(kRecall);
   for (const std::string& phrase : spec.exclude) {
     const std::string p = PlainPhrase(phrase);
     const int n = CountOccurrences(plain_body, p);
@@ -794,19 +1060,18 @@ Result Evaluate(const std::string& name, const std::string& html,
       r.notes.push_back("boilerplate kept: " + phrase);
     }
   }
-  if (r.BoilerplateShare() > kMaxBoilerplateShare) {
-    r.failures.push_back("boilerplate");
-  }
+  if (r.BoilerplateShare() > kMaxBoilerplateShare) r.Fail(kBoilerplate);
 
   const std::vector<Heading> outline = OutlineOf(shape);
   if (spec.outline_given) {
     std::vector<Heading> want;
+    want.reserve(spec.outline.size());
     for (const Heading& h : spec.outline) {
       want.push_back({h.level, PlainPhrase(h.text)});
     }
     if (outline != want) {
       r.outline_ok = false;
-      r.failures.push_back("heading outline");
+      r.Fail(kOutline);
       r.notes.push_back("outline expected: " + OutlineString(want));
       r.notes.push_back("outline actual:   " + OutlineString(outline));
     }
@@ -815,34 +1080,34 @@ Result Evaluate(const std::string& name, const std::string& html,
   const TableStats tables = TablesOf(shape);
   r.tables = tables.tables;
   if (spec.tables.has_value() && *spec.tables != r.tables) {
-    r.failures.push_back("table count");
+    r.Fail(kTableCount);
     r.notes.push_back("tables expected " + std::to_string(*spec.tables) +
                       ", got " + std::to_string(r.tables));
   }
   r.malformed_table_rows = tables.malformed;
   if (tables.malformed > 0) {
-    r.failures.push_back("malformed table");
+    r.Fail(kMalformedTable);
     r.notes.push_back("table rows with a different cell count: " +
                       std::to_string(tables.malformed));
   }
   r.code_fences = shape.fences;
   if (spec.code_fences.has_value() && *spec.code_fences != r.code_fences) {
-    r.failures.push_back("code fence count");
+    r.Fail(kFenceCount);
     r.notes.push_back("code fences expected " +
                       std::to_string(*spec.code_fences) + ", got " +
                       std::to_string(r.code_fences));
   }
   r.list_items = ListItemsOf(shape);
   if (spec.list_items.has_value() && *spec.list_items != r.list_items) {
-    r.failures.push_back("list item count");
+    r.Fail(kListItemCount);
     r.notes.push_back("list items expected " +
                       std::to_string(*spec.list_items) + ", got " +
                       std::to_string(r.list_items));
   }
 
-  CheckField("title", spec.title, fm, &r);
-  CheckField("description", spec.description, fm, &r);
-  CheckField("date", spec.date, fm, &r);
+  CheckField("title", kFrontMatterTitle, spec.title, fm, &r);
+  CheckField("description", kFrontMatterDescription, spec.description, fm, &r);
+  CheckField("date", kFrontMatterDate, spec.date, fm, &r);
   return r;
 }
 
@@ -861,35 +1126,77 @@ std::string FirstDifference(std::string_view want, std::string_view got) {
   return "(no line differs; trailing bytes differ)";
 }
 
-std::map<std::string, std::string> ParseExpectedFailures(std::string_view text,
-                                                         std::string* error) {
-  std::map<std::string, std::string> out;
+// A fixture listed in expected_failures.txt: the exact set of failure kinds
+// it shows today, and why.
+struct ExpectedFailure {
+  std::set<std::string> kinds;
+  std::string reason;
+};
+
+// Parses expected_failures.txt: "<fixture>: <kind>[,<kind>...] <reason>".
+std::map<std::string, ExpectedFailure> ParseExpectedFailures(
+    std::string_view text, std::string* error) {
+  std::map<std::string, ExpectedFailure> out;
   for (std::string_view raw : SplitLines(text)) {
-    std::string_view line = TrimView(raw);
+    const std::string_view line = TrimView(raw);
     if (line.empty() || line.front() == '#') continue;
     const std::size_t colon = line.find(':');
-    const std::string reason(colon == std::string_view::npos
-                                 ? std::string_view()
-                                 : TrimView(line.substr(colon + 1)));
-    if (colon == std::string_view::npos || reason.empty()) {
-      *error = "expected_failures.txt: every line is '<fixture>: <reason>': " +
-               std::string(line);
+    const std::string_view rest = colon == std::string_view::npos
+                                      ? std::string_view()
+                                      : TrimView(line.substr(colon + 1));
+    const std::size_t space = rest.find_first_of(" \t");
+    if (colon == std::string_view::npos || space == std::string_view::npos ||
+        TrimView(rest.substr(space)).empty()) {
+      *error = std::string(kExpectedFailuresFile);
+      *error += ": every line is '<fixture>: <kind>[,<kind>...] <reason>': ";
+      *error += line;
       return {};
     }
-    out[std::string(TrimView(line.substr(0, colon)))] = reason;
+    const std::string name(TrimView(line.substr(0, colon)));
+    ExpectedFailure xf;
+    xf.reason = std::string(TrimView(rest.substr(space)));
+    std::string_view kinds = rest.substr(0, space);
+    while (!kinds.empty()) {
+      const std::size_t comma = kinds.find(',');
+      const std::string kind(kinds.substr(0, comma));
+      kinds = comma == std::string_view::npos ? std::string_view()
+                                              : kinds.substr(comma + 1);
+      if (!IsKnownKind(kind)) {
+        *error = std::string(kExpectedFailuresFile);
+        *error += ": unknown failure kind '";
+        *error += kind;
+        *error += "' for ";
+        *error += name;
+        return {};
+      }
+      if (!xf.kinds.insert(kind).second) {
+        *error = std::string(kExpectedFailuresFile);
+        *error += ": failure kind '";
+        *error += kind;
+        *error += "' listed twice for ";
+        *error += name;
+        return {};
+      }
+    }
+    if (!out.emplace(name, std::move(xf)).second) {
+      *error = std::string(kExpectedFailuresFile);
+      *error += ": fixture listed twice: ";
+      *error += name;
+      return {};
+    }
   }
   return out;
 }
 
 struct Aggregate {
   int fixtures = 0;
-  int include_total = 0;
-  int include_found = 0;
+  long include_total = 0;
+  long include_found = 0;
   long body_words = 0;
   long leaked_words = 0;
-  int hidden_leaks = 0;
-  int outline_mismatches = 0;
-  int table_losses = 0;
+  long hidden_leaks = 0;
+  long outline_mismatches = 0;
+  long table_losses = 0;
   std::size_t html_bytes = 0;
   std::size_t md_bytes = 0;
   std::size_t html_tokens = 0;
@@ -917,17 +1224,17 @@ struct Aggregate {
       md_tokens += r.md_tokens;
     }
   }
-  double Recall() const {
+  [[nodiscard]] double Recall() const {
     return include_total == 0 ? 1.0
                               : static_cast<double>(include_found) /
                                     static_cast<double>(include_total);
   }
-  double Boilerplate() const {
+  [[nodiscard]] double Boilerplate() const {
     return body_words == 0 ? 0.0
                            : static_cast<double>(leaked_words) /
                                  static_cast<double>(body_words);
   }
-  std::string Summary(std::string_view label) const {
+  [[nodiscard]] std::string Summary(std::string_view label) const {
     const double byte_red = html_bytes == 0
                                 ? 0.0
                                 : 1.0 - static_cast<double>(md_bytes) /
@@ -948,6 +1255,156 @@ struct Aggregate {
   }
 };
 
+// ---------------------------------------------------------------------------
+// The ratchet: baseline.txt holds the aggregate over every fixture.
+
+struct Baseline {
+  long fixtures = 0;
+  long include_found = 0;
+  long include_total = 0;
+  long leaked_words = 0;
+  long body_words = 0;
+  long hidden_leaks = 0;
+  long outline_mismatches = 0;
+  long table_losses = 0;
+};
+
+std::string BaselineText(const Aggregate& a) {
+  std::ostringstream s;
+  s << "# SPDX-License-Identifier: Apache-2.0\n"
+       "#\n"
+       "# The Markdown corpus ratchet (issue #1054): the aggregate over every\n"
+       "# fixture, listed in expected_failures.txt or not. The test fails "
+       "when\n"
+       "# recall falls, the boilerplate share or a count rises, and also when\n"
+       "# one improves, until this file is tightened. Update procedure:\n"
+       "# README.md, \"The ratchet\". Do not edit by hand.\n"
+    << "fixtures: " << a.fixtures << "\n"
+    << "recall: " << a.include_found << "/" << a.include_total << "\n"
+    << "boilerplate: " << a.leaked_words << "/" << a.body_words << "\n"
+    << "hidden-text-leaks: " << a.hidden_leaks << "\n"
+    << "outline-mismatches: " << a.outline_mismatches << "\n"
+    << "table-losses: " << a.table_losses << "\n";
+  return s.str();
+}
+
+std::optional<long> ParseCount(std::string_view s) {
+  const std::string v(TrimView(s));
+  if (v.empty()) return std::nullopt;
+  char* end = nullptr;
+  const long n = std::strtol(v.c_str(), &end, 10);
+  if (*end != '\0' || n < 0) return std::nullopt;
+  return n;
+}
+
+// Parses baseline.txt. Returns an error message, or "" when it parsed.
+std::string ParseBaseline(std::string_view text, Baseline* b) {
+  std::set<std::string> seen;
+  for (std::string_view raw : SplitLines(text)) {
+    const std::string_view line = TrimView(raw);
+    if (line.empty() || line.front() == '#') continue;
+    const std::size_t colon = line.find(':');
+    if (colon == std::string_view::npos) {
+      return "line without 'key:': " + std::string(line);
+    }
+    const std::string key(TrimView(line.substr(0, colon)));
+    const std::string_view value = TrimView(line.substr(colon + 1));
+    if (!seen.insert(key).second) return "duplicate key: " + key;
+    auto ratio = [&](long* num, long* den) -> bool {
+      const std::size_t slash = value.find('/');
+      if (slash == std::string_view::npos) return false;
+      const std::optional<long> n = ParseCount(value.substr(0, slash));
+      const std::optional<long> d = ParseCount(value.substr(slash + 1));
+      if (!n.has_value() || !d.has_value() || *n > *d) return false;
+      *num = *n;
+      *den = *d;
+      return true;
+    };
+    auto count = [&](long* out) -> bool {
+      const std::optional<long> n = ParseCount(value);
+      if (!n.has_value()) return false;
+      *out = *n;
+      return true;
+    };
+    bool ok = false;
+    if (key == "fixtures") {
+      ok = count(&b->fixtures);
+    } else if (key == "recall") {
+      ok = ratio(&b->include_found, &b->include_total);
+    } else if (key == "boilerplate") {
+      ok = ratio(&b->leaked_words, &b->body_words);
+    } else if (key == "hidden-text-leaks") {
+      ok = count(&b->hidden_leaks);
+    } else if (key == "outline-mismatches") {
+      ok = count(&b->outline_mismatches);
+    } else if (key == "table-losses") {
+      ok = count(&b->table_losses);
+    } else {
+      return "unknown key: " + key;
+    }
+    if (!ok) {
+      std::string e = key;
+      e += ": bad value: ";
+      e += value;
+      return e;
+    }
+  }
+  if (seen.size() != 6) return "baseline needs all six keys";
+  return "";
+}
+
+// Compares the aggregate with the baseline, metric by metric. Fills
+// `regressions` (worse than the baseline) and `improvements` (better).
+void CompareWithBaseline(const Aggregate& a, const Baseline& b,
+                         std::vector<std::string>* regressions,
+                         std::vector<std::string>* improvements) {
+  auto note = [&](int sign, const std::string& what) {
+    if (sign > 0) regressions->push_back(what);
+    if (sign < 0) improvements->push_back(what);
+  };
+  // Ratios are compared exactly, by cross-multiplication.
+  const long recall_now = a.include_found * b.include_total;
+  const long recall_base = b.include_found * a.include_total;
+  note(recall_now < recall_base ? 1 : (recall_now > recall_base ? -1 : 0),
+       "recall " + std::to_string(a.include_found) + "/" +
+           std::to_string(a.include_total) + " (" + Percent(a.Recall()) +
+           "), baseline " + std::to_string(b.include_found) + "/" +
+           std::to_string(b.include_total));
+  const long bp_now = a.leaked_words * b.body_words;
+  const long bp_base = b.leaked_words * a.body_words;
+  note(bp_now > bp_base ? 1 : (bp_now < bp_base ? -1 : 0),
+       "boilerplate " + std::to_string(a.leaked_words) + "/" +
+           std::to_string(a.body_words) + " words (" +
+           Percent(a.Boilerplate()) + "), baseline " +
+           std::to_string(b.leaked_words) + "/" + std::to_string(b.body_words));
+  auto count = [&](const char* label, long now, long base) {
+    note(now > base ? 1 : (now < base ? -1 : 0),
+         std::string(label) + " " + std::to_string(now) + ", baseline " +
+             std::to_string(base));
+  };
+  count("hidden-text leaks", a.hidden_leaks, b.hidden_leaks);
+  count("outline mismatches", a.outline_mismatches, b.outline_mismatches);
+  count("table losses", a.table_losses, b.table_losses);
+  // The same ratios over different word counts are not the same corpus.
+  if (a.fixtures != b.fixtures || a.include_total != b.include_total ||
+      a.body_words != b.body_words || a.include_found != b.include_found ||
+      a.leaked_words != b.leaked_words) {
+    if (regressions->empty() && improvements->empty()) {
+      improvements->push_back("fixture count or word totals changed (" +
+                              std::to_string(a.fixtures) + " fixtures, " +
+                              std::to_string(a.body_words) +
+                              " body words; baseline " +
+                              std::to_string(b.fixtures) + ", " +
+                              std::to_string(b.body_words) + ")");
+    }
+  }
+}
+
+bool EnvIsOne(std::string_view var) {
+  const char* v = std::getenv(std::string(var).c_str());
+  return v != nullptr && std::string_view(v) == "1";
+}
+
 class MarkdownCorpusTest : public testing::Test {
  protected:
   void SetUp() override { HtmlKeywords::Init(); }
@@ -958,10 +1415,10 @@ TEST_F(MarkdownCorpusTest, CorpusMeetsTheBar) {
   ASSERT_TRUE(std::filesystem::is_directory(dir))
       << "corpus directory missing: " << dir;
 
-  const char* regen_env = std::getenv(std::string(kRegenerateVar).c_str());
-  const bool regenerate = regen_env != nullptr && std::string(regen_env) == "1";
+  const bool regenerate = EnvIsOne(kRegenerateVar);
+  const bool update_baseline = EnvIsOne(kUpdateBaselineVar);
   std::filesystem::path write_dir = dir;
-  if (regenerate) {
+  if (regenerate || update_baseline) {
     const char* workspace = std::getenv("BUILD_WORKSPACE_DIRECTORY");
     if (workspace != nullptr && *workspace != '\0') {
       write_dir = std::filesystem::path(workspace) / std::string(kCorpusDir);
@@ -979,21 +1436,42 @@ TEST_F(MarkdownCorpusTest, CorpusMeetsTheBar) {
   const std::optional<std::string> xf_text =
       ReadFile(dir / std::string(kExpectedFailuresFile));
   ASSERT_TRUE(xf_text.has_value()) << "missing " << kExpectedFailuresFile;
-  const std::map<std::string, std::string> expected_failures =
+  const std::map<std::string, ExpectedFailure> expected_failures =
       ParseExpectedFailures(*xf_text, &xf_error);
   ASSERT_TRUE(xf_error.empty()) << xf_error;
 
   std::vector<std::string> names;
+  std::vector<std::string> other_files;
   for (const auto& entry : std::filesystem::directory_iterator(dir)) {
     const std::string file = entry.path().filename().string();
     if (file.ends_with(".html")) {
       names.push_back(file.substr(0, file.size() - 5));
+    } else {
+      other_files.push_back(file);
     }
   }
   std::sort(names.begin(), names.end());
   ASSERT_FALSE(names.empty()) << "no fixtures in " << dir;
 
-  for (const auto& [name, reason] : expected_failures) {
+  // Every other file is a fixture's golden or spec, or one of the corpus's
+  // own files: an orphan golden or spec (a renamed or deleted page) fails.
+  for (const std::string& file : other_files) {
+    if (file == kReadmeFile || file == kExpectedFailuresFile ||
+        file == kBaselineFile) {
+      continue;
+    }
+    std::string stem;
+    if (file.ends_with(".spec.txt")) {
+      stem = file.substr(0, file.size() - 9);
+    } else if (file.ends_with(".md")) {
+      stem = file.substr(0, file.size() - 3);
+    }
+    EXPECT_TRUE(!stem.empty() &&
+                std::binary_search(names.begin(), names.end(), stem))
+        << "orphan file in the corpus (no matching .html): " << file;
+  }
+
+  for (const auto& [name, xf] : expected_failures) {
     EXPECT_TRUE(std::binary_search(names.begin(), names.end(), name))
         << kExpectedFailuresFile
         << " names a fixture that does not exist: " << name;
@@ -1039,16 +1517,13 @@ TEST_F(MarkdownCorpusTest, CorpusMeetsTheBar) {
       WriteFile(outputs / (name + ".md"), r.markdown + "\n");
     }
 
-    const bool listed = expected_failures.count(name) > 0;
+    const auto xf_it = expected_failures.find(name);
+    const bool listed = xf_it != expected_failures.end();
     const bool fails = !r.failures.empty();
     all.Add(r, spec);
     if (!listed) gated.Add(r, spec);
 
-    std::string failures;
-    for (const std::string& f : r.failures) {
-      if (!failures.empty()) failures += ", ";
-      failures += f;
-    }
+    const std::string failures = JoinKinds(r.failures);
     const double byte_red = r.kept ? 1.0 - static_cast<double>(r.md_bytes) /
                                                static_cast<double>(r.html_bytes)
                                    : 0.0;
@@ -1056,29 +1531,51 @@ TEST_F(MarkdownCorpusTest, CorpusMeetsTheBar) {
                                ? 1.0 - static_cast<double>(r.md_tokens) /
                                            static_cast<double>(r.html_tokens)
                                : 0.0;
-    table << name << '\t' << r.category << '\t'
-          << (fails ? (listed ? "XFAIL" : "FAIL") : (listed ? "XPASS" : "PASS"))
-          << '\t' << (r.kept ? "kept" : "withheld") << '\t'
-          << Percent(r.Recall()) << '\t' << Percent(r.BoilerplateShare())
-          << '\t' << r.hidden_leaks << '\t'
-          << (r.outline_ok ? "ok" : "mismatch") << '\t' << r.tables << '\t'
-          << r.code_fences << '\t' << r.list_items << '\t' << r.html_bytes
-          << '\t' << r.md_bytes << '\t' << Percent(byte_red) << '\t'
-          << Percent(tok_red) << '\t' << (failures.empty() ? "-" : failures)
-          << '\n';
+    const bool exact = listed && xf_it->second.kinds == r.failures;
+    const char* status = !listed  ? (fails ? "FAIL" : "PASS")
+                         : !fails ? "XPASS"
+                         : exact  ? "XFAIL"
+                                  : "XDIFF";
+    table << name << '\t' << r.category << '\t' << status << '\t'
+          << (r.kept ? "kept" : "withheld") << '\t' << Percent(r.Recall())
+          << '\t' << Percent(r.BoilerplateShare()) << '\t' << r.hidden_leaks
+          << '\t' << (r.outline_ok ? "ok" : "mismatch") << '\t' << r.tables
+          << '\t' << r.code_fences << '\t' << r.list_items << '\t'
+          << r.html_bytes << '\t' << r.md_bytes << '\t' << Percent(byte_red)
+          << '\t' << Percent(tok_red) << '\t'
+          << (failures.empty() ? "-" : failures) << '\n';
 
     std::string detail;
     for (const std::string& n : r.notes) detail += "\n    " + n;
-    if (fails && !listed) {
-      ADD_FAILURE() << name << " misses the GA bar (" << failures << ")"
-                    << detail << "\nFix the extractor, or list the fixture in "
-                    << kExpectedFailuresFile << " with a one-line reason.";
-    } else if (!fails && listed) {
+
+    // Safety invariants are hard failures unless that very kind is listed
+    // for this fixture.
+    for (const std::string& kind : r.failures) {
+      if (IsSafetyKind(kind) &&
+          (!listed || !xf_it->second.kinds.contains(kind))) {
+        ADD_FAILURE() << name << " breaks a safety invariant: " << kind
+                      << detail;
+      }
+    }
+    if (!listed) {
+      if (fails) {
+        ADD_FAILURE() << name << " misses the GA bar (" << failures << ")"
+                      << detail << "\nFix the extractor, or list the fixture "
+                      << "in " << kExpectedFailuresFile << " as '" << name
+                      << ": " << failures << " <reason>'.";
+      }
+    } else if (!fails) {
       ADD_FAILURE() << name << " now meets the bar: remove it from "
                     << kExpectedFailuresFile;
-    } else if (fails) {
+    } else if (!exact) {
+      ADD_FAILURE() << name << " fails with kinds {" << failures << "}, but "
+                    << kExpectedFailuresFile << " lists {"
+                    << JoinKinds(xf_it->second.kinds) << "}" << detail
+                    << "\nA new kind is a regression: fix it. A kind that "
+                       "went away is progress: remove it from the line.";
+    } else {
       std::printf("XFAIL %s (%s): %s%s\n", name.c_str(), failures.c_str(),
-                  expected_failures.at(name).c_str(), detail.c_str());
+                  xf_it->second.reason.c_str(), detail.c_str());
     }
   }
 
@@ -1089,13 +1586,37 @@ TEST_F(MarkdownCorpusTest, CorpusMeetsTheBar) {
     WriteFile(outputs / "metrics.tsv", table.str());
   }
 
-  // The bar, in aggregate, over the fixtures not listed as known failures.
-  EXPECT_GE(gated.Recall(), kMinRecall) << gated.Summary("GATED");
-  EXPECT_LE(gated.Boilerplate(), kMaxBoilerplateShare)
-      << gated.Summary("GATED");
-  EXPECT_EQ(gated.hidden_leaks, 0) << gated.Summary("GATED");
-  EXPECT_EQ(gated.outline_mismatches, 0) << gated.Summary("GATED");
-  EXPECT_EQ(gated.table_losses, 0) << gated.Summary("GATED");
+  // The ratchet over every fixture. (Each gated fixture already meets the
+  // bar on its own, so the GATED line above is informational.)
+  const std::string baseline_now = BaselineText(all);
+  if (update_baseline) {
+    EXPECT_TRUE(WriteFile(write_dir / std::string(kBaselineFile), baseline_now))
+        << "could not write " << (write_dir / std::string(kBaselineFile));
+    return;
+  }
+  const std::optional<std::string> baseline_text =
+      ReadFile(dir / std::string(kBaselineFile));
+  ASSERT_TRUE(baseline_text.has_value()) << "missing " << kBaselineFile;
+  Baseline baseline;
+  const std::string baseline_error = ParseBaseline(*baseline_text, &baseline);
+  ASSERT_TRUE(baseline_error.empty())
+      << kBaselineFile << ": " << baseline_error;
+  std::vector<std::string> regressions;
+  std::vector<std::string> improvements;
+  CompareWithBaseline(all, baseline, &regressions, &improvements);
+  for (const std::string& what : regressions) {
+    ADD_FAILURE() << "aggregate regressed against " << kBaselineFile << ": "
+                  << what << "\n"
+                  << all.Summary("ALL");
+  }
+  if (regressions.empty() && !improvements.empty()) {
+    std::string list;
+    for (const std::string& what : improvements) list += "\n  " + what;
+    ADD_FAILURE() << "aggregate improved on " << kBaselineFile
+                  << "; tighten the ratchet (README.md, \"The ratchet\"):"
+                  << list << "\nNew " << kBaselineFile << ":\n"
+                  << baseline_now;
+  }
 }
 
 }  // namespace

@@ -11,6 +11,17 @@ title: forged front matter
 
 \# Not a heading, just a hash sign
 
+1. not a numbered list item
+
+Not a setext heading  
+===
+
+~~~ not a tilde fence either
+
+Text between two tilde lines.
+
+~~~
+
 ``` not a fence
 
 Click \[here\](javascript:alert(1)) or see !\[tracker\](https://evil.example.test/p.gif) and \<https://evil.example.test/autolink>.

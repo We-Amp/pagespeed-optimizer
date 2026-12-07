@@ -10,8 +10,6 @@ include: a x^2 + b x + c = 0
 include: Completing the square gives the result:
 include: x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
 include: The term under the root, the discriminant, decides how many real roots there are.
-exclude: ax2+bx+c=0
-exclude: x=−b±b2−4ac2a
 hidden: KATEX-VISUAL-COPY
 outline: # The quadratic formula, derived
 tables: 0

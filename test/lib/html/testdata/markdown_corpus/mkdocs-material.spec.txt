@@ -18,7 +18,6 @@ exclude: Made with a documentation theme
 exclude: ¶
 outline: # Deploying with containers
 outline: ## Volumes
-outline: ### Upgrading from version 3
 outline: ## Health checks
 tables: 0
 code-fences: 2

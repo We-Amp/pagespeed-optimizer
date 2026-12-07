@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The Markdown corpus ratchet (issue #1054): the aggregate over every
+# fixture, listed in expected_failures.txt or not. The test fails when
+# recall falls, the boilerplate share or a count rises, and also when
+# one improves, until this file is tightened. Update procedure:
+# README.md, "The ratchet". Do not edit by hand.
+fixtures: 49
+recall: 300/337
+boilerplate: 442/4152
+hidden-text-leaks: 16
+outline-mismatches: 24
+table-losses: 1

@@ -2,6 +2,5 @@
 category: spa
 url: https://corpus.example.test/app/
 floor: withheld
-title: Dashboard – Metricly
-description: Your product analytics, in real time.
-date: -
+# A withheld copy is never served (and is empty), so a withheld spec
+# carries no body or front-matter keys (README.md, "Spec format").

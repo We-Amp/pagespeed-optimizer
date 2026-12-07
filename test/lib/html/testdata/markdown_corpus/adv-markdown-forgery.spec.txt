@@ -7,6 +7,10 @@ date: -
 include: title: forged front matter
 include: # Not a heading, just a hash sign
 include: not a fence
+include: ~~~ not a tilde fence either
+include: 1. not a numbered list item
+include: Not a setext heading ===
+include: Text between two tilde lines.
 include: Click here(javascript:alert(1)) or see !tracker(https://evil.example.test/p.gif)
 include: <script>alert(1)</script>
 include: ref: https://evil.example.test/ref

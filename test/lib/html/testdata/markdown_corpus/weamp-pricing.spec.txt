@@ -15,14 +15,17 @@ include: Next business day
 include: WebP, AVIF, SVG tracing
 include: Changes take effect at the start of the next billing period.
 include: Every plan starts with thirty days at no cost.
+include: Can I switch plans later?
+include: Is there a free trial?
 exclude: Sign in
 exclude: Subscribe
 exclude: Prices exclude VAT
+# The <summary> questions are not headings (README.md, "Spec format").
 outline: # Pricing
+outline: ## Solo
+outline: ## Agency
 outline: ## Compare plans
 outline: ## Questions about billing
-outline: ### Can I switch plans later?
-outline: ### Is there a free trial?
 tables: 1
 code-fences: 0
 list-items: 0
