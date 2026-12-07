@@ -72,6 +72,16 @@ bool IsPrivateIp(std::string_view ip);
 // 64:ff9b::a9fe:a9fe) counts as link-local too.
 bool IsLinkLocalIp(std::string_view ip);
 
+// True iff `ip` is an address no fetch may ever reach, whatever the caller's
+// own rule for private addresses: a link-local address (IsLinkLocalIp, which
+// includes 169.254.169.254) or a cloud instance-metadata address outside the
+// link-local ranges (100.100.100.200, 168.63.129.16, 192.0.0.192,
+// fd00:ec2::254, fd20:ce::254), also when carried inside an IPv6 address
+// (v4-mapped, v4-compatible, NAT64, 6to4 and the other forms IsLinkLocalIp
+// reads). Operates on an already-resolved IP literal; false for any
+// non-literal.
+bool IsLinkLocalOrMetadataIp(std::string_view ip);
+
 // Scheme allowlist (ssrf.mjs resolveSafe): only "http"/"https" (case-insensitive,
 // colon optional) pass. file:/data:/gopher:/ftp:/ws:/blob:/chrome:/javascript:
 // and the empty scheme are rejected.

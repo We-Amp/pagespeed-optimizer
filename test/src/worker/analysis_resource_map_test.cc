@@ -760,5 +760,93 @@ TEST(InjectBaseHrefIfAbsent, AbsolutePageUrlUsedVerbatim) {
             out.find("<base href=\"https://example.com/dir/page.html\">"));
 }
 
+// --- A hostname that is no authority of its own ---
+
+// An empty or non-authority hostname composes no base and maps nothing. A
+// request without a Host header (HTTP/1.0) reaches the worker with an empty
+// hostname.
+TEST(InjectBaseHrefIfAbsent, EmptyHostnameInjectsNoBase) {
+  const std::string html =
+      "<html><head><script src=\"/a.js\"></script></head></html>";
+  for (const char* path : {"/other.example/p", "//other.example/p", "/p"}) {
+    std::string out = InjectBaseHrefIfAbsent(html, path, "", "https");
+    EXPECT_EQ(html, out) << path;
+    EXPECT_EQ(std::string::npos, out.find("<base")) << path;
+  }
+}
+
+TEST(BuildAnalysisResourceMap, EmptyHostnameMapsNothing) {
+  for (const char* path : {"/other.example/p", "//other.example/p"}) {
+    RecordingLookup lookup;
+    lookup.entries["/a.js"] = "a";
+    lookup.entries["/other.example/b.js"] = "b";
+    AnalysisResourceMapStats stats;
+    auto map = BuildAnalysisResourceMap(
+        "<html><head><script src=\"/a.js\"></script>"
+        "<script src=\"b.js\"></script>"
+        "<script src=\"https://other.example/a.js\"></script></head></html>",
+        path, "", "https", lookup.fn(), NoNorm(), &stats);
+    EXPECT_TRUE(map.empty()) << path;
+    for (const auto& [url, body] : map) {
+      EXPECT_EQ(std::string::npos, url.find("other.example"))
+          << path << " " << url;
+    }
+    EXPECT_TRUE(lookup.asked.empty()) << path;
+    EXPECT_EQ(0u, stats.scripts_cached) << path;
+    EXPECT_EQ(0u, stats.scripts_uncached_same_origin) << path;
+  }
+}
+
+TEST(InjectBaseHrefIfAbsent, NonAuthorityHostInjectsNoBase) {
+  const std::string html = "<html><head></head></html>";
+  for (const char* host :
+       {"a.invalid?.example", "a.invalid#.example", "b.invalid@a.example",
+        "a.invalid\\.example", "a.invalid/.example", "a.invalid\t.example",
+        "a.invalid .example"}) {
+    EXPECT_EQ(html, InjectBaseHrefIfAbsent(html, "/p", host, "https")) << host;
+  }
+}
+
+TEST(BuildAnalysisResourceMap, NonAuthorityHostMapsNothing) {
+  for (const char* host : {"a.invalid?.example", "a.invalid#.example",
+                           "b.invalid@a.example", "a.invalid\\.example"}) {
+    RecordingLookup lookup;
+    lookup.entries["/a.js"] = "a";
+    auto map = BuildAnalysisResourceMap(
+        "<html><head><script src=\"/a.js\"></script></head></html>", "/p", host,
+        "https", lookup.fn(), NoNorm());
+    EXPECT_TRUE(map.empty()) << host;
+    EXPECT_TRUE(lookup.asked.empty()) << host;
+  }
+}
+
+// Controls: the same page paths on a known host stay paths on that host, an
+// IPv6 literal with a port is an authority, and an absolute page URL is used
+// as it is without a hostname.
+TEST(InjectBaseHrefIfAbsent, KnownHostKeepsDecodedPathOnThePage) {
+  const std::string html = "<html><head></head></html>";
+  EXPECT_NE(
+      std::string::npos,
+      InjectBaseHrefIfAbsent(html, "//other.example/p", "example.com", "https")
+          .find("<base href=\"https://example.com//other.example/p\">"));
+  EXPECT_NE(std::string::npos,
+            InjectBaseHrefIfAbsent(html, "/p", "[::1]:8080", "http")
+                .find("<base href=\"http://[::1]:8080/p\">"));
+  EXPECT_NE(std::string::npos,
+            InjectBaseHrefIfAbsent(html, "https://example.com/p", "", "https")
+                .find("<base href=\"https://example.com/p\">"));
+}
+
+TEST(PageHostnameIsAuthority, RejectsEmptyAndNonAuthorityHost) {
+  EXPECT_TRUE(PageHostnameIsAuthority("example.com"));
+  EXPECT_TRUE(PageHostnameIsAuthority("example.com:8080"));
+  EXPECT_TRUE(PageHostnameIsAuthority("[::1]:8080"));
+  EXPECT_FALSE(PageHostnameIsAuthority(""));
+  for (const char* host :
+       {"a/b", "a\\b", "a?b", "a#b", "a@b", "a b", "a\tb", "a\177b"}) {
+    EXPECT_FALSE(PageHostnameIsAuthority(host)) << host;
+  }
+}
+
 }  // namespace
 }  // namespace pagespeed

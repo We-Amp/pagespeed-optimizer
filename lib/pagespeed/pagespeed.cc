@@ -4128,8 +4128,11 @@ extern "C" ps_error_t ps_css_flatten_imports(
       return std::string(result, len);
     };
 
+    // A css_url is an absolute URL or a path: one that starts with "//" is
+    // a path on the sheet's own host (PageUrlBase), not a host.
+    const std::string base = pagespeed::PageUrlBase(css_url);
     auto result = pagespeed::css::FlattenImports(std::string_view(css, css_len),
-                                                 css_url, cpp_lookup,
+                                                 base, cpp_lookup,
                                                  max_depth > 0 ? max_depth : 5);
 
     if (out_resolved != nullptr) *out_resolved = result.imports_resolved;

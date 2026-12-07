@@ -228,6 +228,17 @@
       "field": "agent_content_signal",
       "default": "",
       "defaultNote": null
+    },
+    {
+      "name": "pagespeed_vouch_hosts",
+      "context": [
+        "server"
+      ],
+      "type": "value",
+      "values": null,
+      "field": null,
+      "default": null,
+      "defaultNote": null
     }
   ]
 }

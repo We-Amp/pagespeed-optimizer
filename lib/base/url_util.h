@@ -94,6 +94,16 @@ class UrlResolver {
   std::shared_ptr<const Impl> impl_;
 };
 
+// `page_url`, the URL of a page or sheet the worker was asked for (an
+// absolute URL, or the percent-decoded request path), as a base for
+// ResolveUrl and UrlResolver that reads as that URL. A decoded path is always
+// a path on the page's own host: one that starts with "//" is written
+// "/.//x/p", the same path, as ResolveUrl writes such a path. Anything else
+// is returned as it is. Every page or sheet URL that
+// becomes a base goes through this; a <base href> or a reference resolved
+// against the page is already in ResolveUrl's forms and does not.
+std::string PageUrlBase(std::string_view page_url);
+
 // `path`, a percent-decoded request path (the worker's page URL), with each
 // byte the URL parser would not read as itself percent-encoded: '\', space
 // and the control bytes, in the path (a query is kept as it is). So "/a\b/p.html" is "/a%5Cb/p.html", not

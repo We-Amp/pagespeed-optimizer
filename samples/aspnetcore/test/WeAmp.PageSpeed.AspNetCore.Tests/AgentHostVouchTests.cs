@@ -36,6 +36,33 @@ public sealed class AgentHostVouchTests
             new[] { "example.com", anyHost }, "example.com"));
     }
 
+    // A trailing wildcard or a pattern never vouches; nor does a name that
+    // is not exactly an authority, whatever the list says.
+    [Theory]
+    [InlineData("www.example.*", "www.example.other.test")]
+    [InlineData("www.example.*", "www.example.com")]
+    [InlineData("~^www\\.example\\.", "www.example.other.test")]
+    [InlineData("*.example.com", "a.invalid\0.example.com")]
+    [InlineData("*.example.com", "a.invalid?.example.com")]
+    [InlineData("*.example.com", "b.invalid@a.example.com")]
+    [InlineData("*.example.com", "a b.example.com")]
+    public void OnlyListedAuthoritiesAreVouched(string allowed, string host)
+    {
+        Assert.False(AgentHostVouch.Vouches(new[] { allowed }, host));
+    }
+
+    [Fact]
+    public void AnEmbeddedNulIsNeverVouched()
+    {
+        Assert.False(AgentHostVouch.Vouches(
+            new[] { "example.com", "*.example.com" }, "example.com\0"));
+        Assert.False(AgentHostVouch.Vouches(
+            new[] { "example.com", "*.example.com" }, "a.example.com\0.other.test"));
+        // The control.
+        Assert.True(AgentHostVouch.Vouches(
+            new[] { "example.com", "*.example.com" }, "a.example.com"));
+    }
+
     [Fact]
     public void NoListVouchesForNothing()
     {

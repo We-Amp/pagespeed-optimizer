@@ -22,6 +22,14 @@ gtest_test(
 )
 
 gtest_test(
+    name = "authority_host_test",
+    data = ["//test/data/authority_host:authority-host-vectors.txt"],
+    deps = [
+        "//lib/base:authority_host",
+    ],
+)
+
+gtest_test(
     name = "string_util_test",
     deps = [
         "//lib/base",

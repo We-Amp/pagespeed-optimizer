@@ -5,13 +5,13 @@
 // resolves on its base's host. The scanner relies on it to skip resolving
 // such a reference for a preconnect hint (src/worker/html_scanner.cc,
 // FetchOrigin), so this checks the property the way the scanner uses it:
-// under a page URL whose base is not protocol-relative, the origin
-// FetchOrigin would compute for the reference is empty or the page's own,
-// both of which the scanner does not hint. Under a protocol-relative base,
-// where the scanner still resolves every reference, it need not be. The
-// references are every input of the shared URL corpus
-// (test/data/url/url-corpus-v2.tsv) and inputs built on the predicate's
-// edges; the page URLs are fixed ones of every kind plus every corpus base.
+// under every page URL, the origin FetchOrigin would compute for the
+// reference is empty or the page's own, both of which the scanner does not
+// hint. That includes a page URL that starts with "//": a decoded request
+// path stays on the page's host (PageUrlBase). The references are every
+// input of the shared URL corpus (test/data/url/url-corpus-v2.tsv) and
+// inputs built on the predicate's edges; the page URLs are fixed ones of
+// every kind plus every corpus base.
 
 #include <cstddef>
 #include <cstdio>
@@ -39,19 +39,20 @@ struct Page {
   std::string host;
   UrlResolver resolver;
   std::string origin;
-  bool hostless_on_page = true;  // the scanner skips the resolution
 };
 
+// The base is BaseOrRoot in src/worker/html_scanner.cc, written out again
+// here: it mirrors that function and must change with it.
 Page PageOf(std::string_view url, std::string_view scheme,
             std::string_view host) {
   Page page;
   page.url = std::string(url);
   page.scheme = std::string(scheme);
   page.host = std::string(host);
-  const std::string_view base =
-      url.starts_with('/') || !UrlScheme(url).empty() ? url : "/";
+  const std::string base = url.starts_with('/') || !UrlScheme(url).empty()
+                               ? PageUrlBase(url)
+                               : std::string("/");
   page.resolver = UrlResolver(base, scheme);
-  page.hostless_on_page = !base.starts_with("//");
   page.origin = UrlOrigin(url);
   if (page.origin.empty() && !scheme.empty() && !host.empty()) {
     page.origin =
@@ -234,8 +235,13 @@ TEST(UrlReferenceHostTest, AcceptedReferencesAreOnThePagesHost) {
     pages.push_back(PageOf("/", scheme, "example.com"));
     pages.push_back(PageOf("example.com/p", scheme, "example.com"));
     pages.push_back(PageOf("//cdn.example.org/a/", scheme, "example.com"));
+    pages.push_back(PageOf("//cdn.example.org/a/?q", scheme, "example.com"));
   }
   pages.push_back(PageOf("/a/b/p.html", "https", ""));
+  // A page URL that starts with "//" and no page host (a request without a
+  // Host header): the page has no origin, so only an empty origin passes;
+  // cdn.example.org is never taken for the page's host.
+  pages.push_back(PageOf("//cdn.example.org/a/", "https", ""));
   for (const char* url :
        {"https://example.com/a/b/p.html", "http://example.com:8080/a/",
         "https://user:pw@example.com/a?q#f", "https://EXAMPLE.com:443/",
@@ -251,19 +257,16 @@ TEST(UrlReferenceHostTest, AcceptedReferencesAreOnThePagesHost) {
 
   size_t accepted = 0;
   size_t checks = 0;
-  size_t hinted = 0;                 // would have been hinted: a difference
-  size_t resolved_pages_hinted = 0;  // under a protocol-relative base
+  size_t hinted = 0;            // would have been hinted: a difference
+  size_t two_slash_checks = 0;  // under a page URL that starts with "//"
   for (const std::string& reference : references) {
     if (!UrlReferenceNamesNoHost(reference)) continue;
     ++accepted;
     for (const Page& page : pages) {
       const std::string origin = FetchOrigin(page.resolver, reference);
       const bool not_hinted = origin.empty() || origin == page.origin;
-      if (!page.hostless_on_page) {
-        if (!not_hinted) ++resolved_pages_hinted;
-        continue;
-      }
       ++checks;
+      if (page.url.starts_with("//")) ++two_slash_checks;
       if (not_hinted) continue;
       if (++hinted <= 20) {
         ADD_FAILURE() << "[" << Printable(reference) << "] under page ["
@@ -275,14 +278,14 @@ TEST(UrlReferenceHostTest, AcceptedReferencesAreOnThePagesHost) {
   }
   std::printf(
       "%zu references, %zu accepted, %zu pages, %zu checks, %zu that would "
-      "have been hinted; %zu hinted under a protocol-relative base\n",
+      "have been hinted; %zu checks under a page URL that starts with //\n",
       references.size(), accepted, pages.size(), checks, hinted,
-      resolved_pages_hinted);
+      two_slash_checks);
   EXPECT_GT(accepted, 10000u);
   EXPECT_GT(checks, 500000u);
   EXPECT_EQ(0u, hinted);
-  // Why the scanner resolves every reference under such a base.
-  EXPECT_GT(resolved_pages_hinted, 0u);
+  // The property holds under page URLs that start with "//" too.
+  EXPECT_GT(two_slash_checks, 0u);
 }
 
 // The predicate's own cases, written out.

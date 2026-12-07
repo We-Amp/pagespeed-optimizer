@@ -377,6 +377,18 @@ std::string EscapeDecodedPath(std::string_view path) {
   return out;
 }
 
+std::string PageUrlBase(std::string_view page_url) {
+  std::string base;
+  if (page_url.starts_with("//")) {
+    // "/." and then the path: the URL parser drops the "." segment, so the
+    // base is that path on the page's host (the HostlessForm spelling).
+    base.reserve(page_url.size() + 2);
+    base.append("/.");
+  }
+  base.append(page_url);
+  return base;
+}
+
 std::string UrlHostname(std::string_view url) {
   const std::optional<AdaUrl> parsed = Parse(url);
   if (!parsed.has_value()) return {};

@@ -67,6 +67,8 @@ public sealed class WorkerNotificationService : BackgroundService
     /// <paramref name="hostname"/> against the names the site serves; only
     /// then does the worker run the work that fetches from that host (the
     /// agent render and the llms.txt build). It defaults to unvouched.
+    /// A host name or URL with an embedded NUL is refused (returns false),
+    /// so the name the worker receives is the name that was checked.
     /// </summary>
     public bool TryNotify(
         string url, string hostname, string scheme,
@@ -74,6 +76,11 @@ public sealed class WorkerNotificationService : BackgroundService
         bool hostVouched = false)
     {
         if (scheme != "http" && scheme != "https") return false;
+        if (hostname is null || url is null ||
+            hostname.Contains('\0') || url.Contains('\0'))
+        {
+            return false;
+        }
 
         return _channel.Writer.TryWrite(
             new WorkerNotification(

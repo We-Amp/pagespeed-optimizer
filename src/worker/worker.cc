@@ -36,6 +36,7 @@
 
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_format.h"
+#include "lib/base/authority_host.h"
 #include "lib/base/message_handler.h"
 #include "lib/base/string_util.h"
 #include "lib/base/string_writer.h"
@@ -3317,6 +3318,18 @@ void Worker::DispatchNotification(const CacheNotification& notification) {
   if (!AcceptSiteAndSender(notification)) {
     return;
   }
+  // Then the hostname: the worker composes scheme://hostname for every fetch
+  // from the page's host (the stylesheet HEAD, the /llms.txt build, the agent
+  // render's pin) and for URLs it records or hands to the extractor, so a
+  // hostname that is not exactly an authority is refused, whatever the
+  // sender vouched for.  An empty hostname (a request without a Host header)
+  // stays accepted: nothing is composed on it.
+  if (!notification.hostname.empty() &&
+      !pagespeed::HostnameIsAuthority(notification.hostname)) {
+    stats_.notifications_rejected_hostname.fetch_add(1,
+                                                     std::memory_order_relaxed);
+    return;
+  }
 
   // Reject new work during shutdown to prevent the race where a queued
   // notification callback dispatches work after BeginGracefulShutdown
@@ -5144,14 +5157,17 @@ bool DeclaresHtml(std::string_view content_type) {
 }
 
 // The page's own URL, which the extractor resolves relative links against.
-// It is never fetched.
+// It is never fetched.  A path stays a path where the hostname is not
+// exactly an authority (ComposeOrigin): its links then resolve to no host.
 std::string ModulePageUrl(const CacheNotification& n) {
   // The URL the client asked for: the rewritten-target parameter is part of
   // the cache key only.
   std::string url = StripRewrittenKeyParam(n.url);
   if (!url.starts_with('/')) return url;
-  return absl::StrCat(n.scheme.empty() ? "http" : n.scheme, "://", n.hostname,
-                      url);
+  std::optional<std::string> origin = pagespeed::ComposeOrigin(
+      n.scheme.empty() ? "http" : n.scheme, n.hostname);
+  if (!origin.has_value()) return url;
+  return absl::StrCat(*origin, url);
 }
 
 std::span<const uint8_t> AsBytes(const std::array<std::byte, 32>& h) {
@@ -8576,8 +8592,8 @@ void Worker::HandleNotification(const CacheNotification& notification,
                              span.size());
         };
         auto flatten_result =
-            css::FlattenImports(css_input, notification.url, lookup,
-                                /*max_depth=*/5, notification.scheme);
+            css::FlattenImports(css_input, PageUrlBase(notification.url),
+                                lookup, /*max_depth=*/5, notification.scheme);
         css_embeds_imports = flatten_result.imports_resolved > 0 ||
                              flatten_result.skipped_unresolved_import;
         if (flatten_result.imports_resolved > 0) {
@@ -8827,13 +8843,20 @@ void Worker::HandleLlmsTxtBuild(const CacheNotification& notification,
     LogWarning("llms.txt: empty hostname, skipping build");
     return;
   }
+  // The own origin, only where the hostname is exactly an authority
+  // (ComposeOrigin).
+  const std::optional<std::string> own_origin =
+      pagespeed::ComposeOrigin(scheme, host);
+  if (!own_origin.has_value()) {
+    LogWarning("llms.txt: hostname is not an authority, skipping build");
+    return;
+  }
 
   // G1 own-origin pin built from the notification's OWN origin (NEVER page- or
   // sitemap-supplied). allow_hosts is intentionally empty — /llms.txt synthesis
   // fetches own-origin only (sitemap, robots.txt, page HTML).
   auto policy = std::make_shared<pagespeed::FetchPolicy>();
-  if (auto up = pagespeed::ParseUpstream(scheme + "://" + host);
-      up.has_value()) {
+  if (auto up = pagespeed::ParseUpstream(*own_origin); up.has_value()) {
     policy->pinned_upstreams.push_back(*up);
   } else {
     LogWarning("llms.txt: could not pin own origin %s://%s, skipping",
@@ -8870,7 +8893,7 @@ void Worker::HandleLlmsTxtBuild(const CacheNotification& notification,
     return r;
   };
 
-  const std::string origin = scheme + "://" + host;
+  const std::string& origin = *own_origin;
   LlmsTxtVariantReaderFn variant_reader =
       [this, host, scheme, origin, site = notification.site,
        &notification](const std::string& url) -> std::optional<std::string> {
@@ -9679,11 +9702,15 @@ void Worker::HandleWarmupRequest(const CacheNotification& notification,
   // Track hot URL for speculation rules (Phase 1d).
   // Reconstruct full URL from hostname + normalized path so GetHotUrls
   // can filter by hostname (it parses scheme://host from the URL).
-  if (cfg->enable_speculation_rules && !notification.hostname.empty()) {
+  if (cfg->enable_speculation_rules) {
     // The URL the client asked for: the rewritten-target parameter of a
-    // front end's key never reaches a browser.
-    RecordHotUrl(notification.scheme + "://" + notification.hostname +
-                 StripRewrittenKeyParam(notification.url));
+    // front end's key never reaches a browser.  Only on a hostname that is
+    // exactly an authority (HostnameIsAuthority): the URL is parsed for its
+    // host.
+    if (pagespeed::HostnameIsAuthority(notification.hostname)) {
+      RecordHotUrl(notification.scheme + "://" + notification.hostname +
+                   StripRewrittenKeyParam(notification.url));
+    }
   }
 
   if (!cache_) {

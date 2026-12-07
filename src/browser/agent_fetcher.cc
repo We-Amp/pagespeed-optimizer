@@ -535,9 +535,17 @@ AgentFetchOutcome FetchSubresource(std::string_view url_in, ResourceClass rc,
       // exfiltrate the host's cloud-credential endpoint.
       // Reject if ANY resolved address is link-local, not just the pinned one
       // (matches G2's all-addresses stance and is robust to DNS reordering or
-      // future code that tries fallback addresses).
+      // future code that tries fallback addresses).  The same holds for a
+      // cloud-metadata address outside the link-local ranges
+      // (IsLinkLocalOrMetadataIp) and for the metadata special names: this
+      // applies to every pinned fetch, the plain stylesheet HEAD included,
+      // whatever that caller's own rule for loopback and private addresses.
+      if (IsBlockedHostLiteral(auth->host)) {
+        return deny(FetchAction::kDenyBlockedByClient,
+                    "g1: link-local/metadata ip");
+      }
       for (const std::string& a : addrs) {
-        if (IsLinkLocalIp(a)) {
+        if (IsLinkLocalOrMetadataIp(a)) {
           return deny(FetchAction::kDenyBlockedByClient,
                       "g1: link-local/metadata ip");
         }

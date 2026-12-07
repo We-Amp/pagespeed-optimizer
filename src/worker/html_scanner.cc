@@ -20,6 +20,7 @@
 #include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_split.h"
+#include "lib/base/authority_host.h"
 #include "lib/base/string_util.h"
 #include "lib/base/url_util.h"
 #include "lib/classify/url_normalizer.h"
@@ -83,14 +84,17 @@ bool HandlerSetsMedia(const char* handler) {
   return false;
 }
 
-// `page_url` when it is a URL references resolve against (absolute, or a
-// path from '/'), else the root path: a reference that names its own host
-// still does without one. test/lib/base/url_reference_host_test.cc copies
+// `page_url` as the base references resolve against when it is a URL
+// (absolute, or a path from '/', PageUrlBase: a decoded path that starts with
+// "//" is a path on the page's host, never a protocol-relative base naming
+// another), else the root path: a reference that names its own host still
+// does without one. test/lib/base/url_reference_host_test.cc copies
 // BaseOrRoot and FetchOrigin to check UrlReferenceNamesNoHost the way the
 // scanner uses it; change the copies with them.
-std::string_view BaseOrRoot(std::string_view page_url) {
-  return page_url.starts_with('/') || !UrlScheme(page_url).empty() ? page_url
-                                                                   : "/";
+std::string BaseOrRoot(std::string_view page_url) {
+  return page_url.starts_with('/') || !UrlScheme(page_url).empty()
+             ? PageUrlBase(page_url)
+             : std::string("/");
 }
 
 // The origin a fetch of the reference `src` on the page goes to (`page`:
@@ -562,19 +566,20 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
                     std::string_view host) {
     page_origin_ = UrlOrigin(url);
     // A path page URL: the origin of the scheme and host the caller knows.
-    if (page_origin_.empty() && !scheme.empty() && !host.empty()) {
-      page_origin_ = UrlOrigin(absl::StrCat(scheme, "://", host, "/"));
+    // Only a host that is exactly an authority (ComposeOrigin).
+    if (page_origin_.empty()) {
+      if (std::optional<std::string> origin = ComposeOrigin(scheme, host);
+          origin.has_value()) {
+        page_origin_ = UrlOrigin(absl::StrCat(*origin, "/"));
+      }
     }
     page_url_ = std::string(url);
     page_scheme_ = std::string(scheme);
     page_host_ = std::string(host);
-    const std::string_view base = BaseOrRoot(url);
-    page_resolver_ = UrlResolver(base, scheme);
-    // A reference without a scheme or authority of its own resolves on the
-    // base's host: under an absolute base that is the page's origin, under a
-    // path base no origin (FetchOrigin), but a protocol-relative base names
-    // a host the page origin need not be.
-    hostless_on_page_ = !base.starts_with("//");
+    // BaseOrRoot is an absolute URL or a path, never a protocol-relative
+    // base, so a reference without a scheme or authority of its own resolves
+    // to the page's origin (absolute base) or none (path base, FetchOrigin).
+    page_resolver_ = UrlResolver(BaseOrRoot(url), scheme);
     base_cache_.reset();
   }
 
@@ -1084,13 +1089,12 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
         // bit.  For a mixed-mode origin (fetched both no-cors and CORS),
         // warming one of its pools still beats the old always-crossorigin
         // behavior, and one entry per origin keeps the 4-entry budget simple.
-        // A reference without a scheme or authority of its own on a page
-        // whose base is not protocol-relative: its origin is the page's, or
-        // none, and is not hinted either way, so it is not resolved.
-        std::string origin =
-            hostless_on_page_ && UrlReferenceNamesNoHost(src_url)
-                ? std::string()
-                : FetchOrigin(page_resolver_, src_url);
+        // A reference without a scheme or authority of its own: its origin
+        // is the page's, or none (set_page_url), and is not hinted either
+        // way, so it is not resolved.
+        std::string origin = UrlReferenceNamesNoHost(src_url)
+                                 ? std::string()
+                                 : FetchOrigin(page_resolver_, src_url);
         if (!origin.empty() && origin != page_origin_ &&
             seen_origins_.find(origin) == seen_origins_.end()) {
           seen_origins_.insert(origin);
@@ -2004,9 +2008,6 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
   std::string page_host_;
   // The page URL, parsed once (preconnect origins).
   UrlResolver page_resolver_;
-  // Whether a reference without a scheme or authority resolves to the page
-  // origin or none under page_resolver_ (set_page_url).
-  bool hostless_on_page_ = true;
   // BaseOf's result, and whether the scan had adopted a <base href> then.
   mutable std::optional<DocumentBase> base_cache_;
   mutable bool base_cache_has_href_ = false;
@@ -2239,7 +2240,7 @@ PageBase PageBaseOf(std::string_view page_url, std::string_view page_host,
   if (page.own_host.empty()) {
     page.own_host = CanonicalHost(page_host, page.own_scheme);
   }
-  page.url = std::string(BaseOrRoot(page_url));
+  page.url = BaseOrRoot(page_url);
   page.resolver = UrlResolver(page.url, page.own_scheme);
   return page;
 }

@@ -2194,6 +2194,19 @@ TEST(PageSpeedCApi, CssFlattenLookupUnderAPathCssUrl) {
                      "https://example.com/css/style.css", {}));
 }
 
+// A decoded request path stays on the sheet's own host: a relative import
+// is asked for by its path on that host ("/.//"). A protocol-relative import
+// still names its host.
+TEST(PageSpeedCApi, CssFlattenKeepsImportsOnTheSheetsHost) {
+  EXPECT_EQ((Asked{"/.//other.example/css/a.css", "/b.css",
+                   "//cdn.example.com/c.css"}),
+            AskedFor("@import 'a.css';\n@import '/b.css';\n"
+                     "@import '//cdn.example.com/c.css';\n",
+                     "//other.example/css/style.css",
+                     {"/.//other.example/css/a.css", "/b.css",
+                      "//cdn.example.com/c.css"}));
+}
+
 // A same-origin import whose path starts with "//" is asked only by its
 // absolute URL: as a path form "//x/a.css" would read as protocol-relative.
 TEST(PageSpeedCApi, CssFlattenLookupAsksNoDoubleSlashPath) {

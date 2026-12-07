@@ -2145,6 +2145,62 @@ WorkerConfig SiteAnalysisConfig(const std::string& socket_path,
 
 }  // namespace
 
+// The intake allowlist: a notification whose hostname is not exactly an
+// authority (a registered name or bracketed IP literal, then an optional
+// port) is refused before anything reads or fetches, vouched or not; an
+// authority, and an empty hostname, are accepted as before.
+TEST_F(WorkerTest, NotificationWithAHostnameThatIsNoAuthorityIsRefused) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  const std::vector<std::string> refused = {
+      "a.invalid?.example", "a.invalid#.example",  "a.invalid\\.example",
+      "a.invalid/.example", "b.invalid@a.example", "b.invalid?.example",
+      "a b.example.com",    "a%2f.example.com",    "example.com:"};
+  const std::vector<std::string> accepted = {"example.com", "example.com:8080",
+                                             "[::1]:8080", ""};
+  uint64_t sent = 0;
+  for (const std::string& host : refused) {
+    for (bool vouched : {false, true}) {
+      CacheNotification n;
+      n.url = "/style.css";
+      n.hostname = host;
+      n.scheme = "https";
+      n.content_type = ContentType::kCss;
+      n.capability_mask = 0;
+      n.host_vouched = vouched;
+      SendNotification(n);
+      ++sent;
+    }
+  }
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, sent,
+                                                           kWorkerStallBudget));
+  EXPECT_EQ(worker.stats().notifications_rejected_hostname.load(), sent);
+  EXPECT_EQ(worker.stats().css_processed.load(), 0u);
+
+  for (const std::string& host : accepted) {
+    CacheNotification n;
+    n.url = "/style.css";
+    n.hostname = host;
+    n.scheme = "https";
+    n.content_type = ContentType::kCss;
+    n.capability_mask = 0;
+    SendNotification(n);
+    ++sent;
+  }
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, sent,
+                                                           kWorkerStallBudget));
+  EXPECT_EQ(worker.stats().notifications_rejected_hostname.load(),
+            sent - accepted.size());
+}
+
 TEST_F(WorkerTest, ModuleNotificationWithoutASiteIsRefused) {
   Worker worker(SiteTestConfig(socket_path_, cache_path_), nullptr);
   ASSERT_TRUE(worker.Initialize());

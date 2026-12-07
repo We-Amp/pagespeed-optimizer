@@ -2422,18 +2422,34 @@ TEST(HtmlScannerTest, OwnHostIsNoThirdPartyOriginUnderAPathPageUrl) {
   EXPECT_EQ("https://cdn.example.org", result.third_party_origins[0].origin);
 }
 
-// A page URL that starts with two slashes is read as a protocol-relative
-// base, so a reference that names no host of its own resolves on that base's
-// host, not the page's, and is resolved for its origin like any other.
-TEST(HtmlScannerTest, HostlessReferenceUnderAProtocolRelativePageUrl) {
+// A decoded request path stays on the page's host. A reference that names no
+// host of its own stays on the page's host and gives no origin hint, whether
+// or not the scan resolves it ("https:y.js" is resolved: it has a scheme).
+TEST(HtmlScannerTest, DecodedPathGivesNoForeignOriginHint) {
   HtmlScanner scanner;
   const std::string html =
-      "<html><head><script src=\"x.js\"></script></head><body></body></html>";
+      "<html><head><script src=\"x.js\"></script>"
+      "<script src=\"https:y.js\"></script>"
+      "<link rel=\"stylesheet\" href=\"../z.css\">"
+      "<img src=\"?q\"></head><body></body></html>";
   HtmlScanResult result =
-      scanner.Scan("//cdn.example.org/a/", html, "https", "example.com");
+      scanner.Scan("//other.example/a/", html, "https", "example.com");
   ASSERT_TRUE(result.success);
-  ASSERT_EQ(1u, result.third_party_origins.size());
-  EXPECT_EQ("https://cdn.example.org", result.third_party_origins[0].origin);
+  EXPECT_TRUE(result.third_party_origins.empty())
+      << result.third_party_origins[0].origin;
+  // Nor where the page's scheme and host are not known.
+  HtmlScanResult hostless = scanner.Scan("//other.example/a/", html);
+  ASSERT_TRUE(hostless.success);
+  EXPECT_TRUE(hostless.third_party_origins.empty())
+      << hostless.third_party_origins[0].origin;
+  // Control: a reference that names the host still gets its origin.
+  HtmlScanResult named = scanner.Scan(
+      "//other.example/a/",
+      "<html><head><script src=\"//cdn.example.org/x.js\"></script>"
+      "</head><body></body></html>",
+      "https", "example.com");
+  ASSERT_EQ(1u, named.third_party_origins.size());
+  EXPECT_EQ("https://cdn.example.org", named.third_party_origins[0].origin);
 }
 
 // References that start an authority in other spellings than "//" (a
@@ -3030,6 +3046,64 @@ TEST(ResolveAgainstBaseTest, DotSegmentsLeavingDoubleSlashStayOnTheBaseHost) {
       ResolveAgainstBase(
           DocumentBaseOf("/a/p.html", cdn, "example.com", "https"), "a.js"));
   EXPECT_EQ("/x/y.js", ResolveAgainstBase(page, "/./x/y.js"));
+}
+
+// A decoded request path stays on the page's host: the document base is that
+// path on the page's own host, so every reference that names no host
+// resolves there. A protocol-relative <base href> still names its host.
+TEST(ResolveAgainstBaseTest, DecodedPathResolvesOnThePageHost) {
+  const std::string page_url = "//other.example/a/p.html";
+  HtmlScanResult scan;
+  const DocumentBase page =
+      DocumentBaseOf(page_url, scan, "example.com", "https");
+  EXPECT_EQ("example.com", page.host);
+  EXPECT_FALSE(page.cross_host);
+  EXPECT_EQ("https://example.com//other.example/a/x.js",
+            ResolveAgainstBase(page, "x.js"));
+  EXPECT_EQ("https://example.com//other.example/a/p.html?v=1",
+            ResolveAgainstBase(page, "?v=1"));
+  EXPECT_EQ("/x.js", ResolveAgainstBase(page, "/x.js"));
+  EXPECT_EQ("https://example.com//other.example/x.js",
+            ResolveAgainstBase(page, "../x.js"));
+  EXPECT_EQ("https://example.com//other.example/a/y.js",
+            ResolveAgainstBase(page, "https:y.js"));
+  // Where the page's host is not known it stays a hostless path.
+  const DocumentBase hostless = DocumentBaseOf(page_url, scan);
+  EXPECT_EQ("", hostless.host);
+  EXPECT_EQ("/.//other.example/a/x.js", ResolveAgainstBase(hostless, "x.js"));
+  // Every possible base reads it so too.
+  for (const DocumentBase& base :
+       PossibleDocumentBases(page_url, scan, "example.com", "https")) {
+    EXPECT_EQ("https://example.com//other.example/a/x.js",
+              ResolveAgainstBase(base, "x.js"));
+  }
+  // A relative <base href> under it is on the page's host too.
+  HtmlScanResult sub;
+  sub.has_base_href = true;
+  sub.base_href = "sub/";
+  const DocumentBase sub_base =
+      DocumentBaseOf(page_url, sub, "example.com", "https");
+  EXPECT_EQ("example.com", sub_base.host);
+  EXPECT_FALSE(sub_base.cross_host);
+  EXPECT_EQ("https://example.com//other.example/a/sub/x.js",
+            ResolveAgainstBase(sub_base, "x.js"));
+  // Control: a protocol-relative <base href> names its host.
+  HtmlScanResult cdn;
+  cdn.has_base_href = true;
+  cdn.base_href = "//cdn.example.com/d/";
+  const DocumentBase cdn_base =
+      DocumentBaseOf(page_url, cdn, "example.com", "https");
+  EXPECT_EQ("cdn.example.com", cdn_base.host);
+  EXPECT_TRUE(cdn_base.cross_host);
+  EXPECT_EQ("https://cdn.example.com/d/x.js",
+            ResolveAgainstBase(cdn_base, "x.js"));
+  // And where the page's scheme is not known, it names that host still.
+  const DocumentBase cdn_unknown_scheme =
+      DocumentBaseOf(page_url, cdn, "example.com", "");
+  EXPECT_EQ("cdn.example.com", cdn_unknown_scheme.host);
+  EXPECT_TRUE(cdn_unknown_scheme.cross_host);
+  EXPECT_EQ("//cdn.example.com/d/x.js",
+            ResolveAgainstBase(cdn_unknown_scheme, "x.js"));
 }
 
 // Browsers ignore a <base> inside a <template> (a declarative shadow root

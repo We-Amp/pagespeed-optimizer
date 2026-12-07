@@ -14,6 +14,7 @@
 #include "absl/container/flat_hash_set.h"
 #include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
+#include "lib/base/authority_host.h"
 #include "lib/base/url_util.h"
 #include "lib/classify/url_normalizer.h"
 #include "src/worker/html_css_injector.h"
@@ -21,11 +22,17 @@
 
 namespace pagespeed {
 
+bool PageHostnameIsAuthority(std::string_view page_hostname) {
+  return HostnameIsAuthority(page_hostname);
+}
+
 namespace {
 
 // Cache-normalized page URLs are path-only (scheme+authority stripped by
 // NormalizeCacheUrl); Chrome joins map keys on absolute request URLs, so all
-// resolution runs against this composed absolute form.
+// resolution runs against this composed absolute form.  Empty when the page
+// URL is a path and the hostname is not an authority
+// (PageHostnameIsAuthority).
 std::string AbsolutePageUrl(std::string_view page_key_url,
                             std::string_view page_hostname,
                             std::string_view scheme) {
@@ -36,10 +43,11 @@ std::string AbsolutePageUrl(std::string_view page_key_url,
   if (!UrlScheme(page_url).empty()) {
     return std::string(page_url);
   }
-  std::string_view s = scheme.empty() ? std::string_view("https") : scheme;
-  std::string abs;
-  abs.reserve(s.size() + 3 + page_hostname.size() + page_url.size() + 1);
-  abs.append(s).append("://").append(page_hostname);
+  std::optional<std::string> origin = ComposeOrigin(
+      scheme.empty() ? std::string_view("https") : scheme, page_hostname);
+  if (!origin.has_value()) return {};
+  std::string abs = std::move(*origin);
+  abs.reserve(abs.size() + page_url.size() + 1);
   if (!page_url.starts_with('/')) abs.push_back('/');
   // The decoded path, with a '\' or space in it kept as a byte of the path.
   abs.append(EscapeDecodedPath(page_url));
@@ -62,6 +70,9 @@ absl::flat_hash_map<std::string, std::string> BuildAnalysisResourceMap(
   if (stats != nullptr) stats->scripts_found = scan.script_srcs.size();
 
   std::string abs_page = AbsolutePageUrl(page_url, page_hostname, scheme);
+  // No page URL to resolve against: nothing is mapped (every script stays
+  // blocked and keeps its synchronous load).
+  if (abs_page.empty()) return map;
   // Effective base for relative srcs: the author <base href> when present
   // (itself resolved against the page URL first — the href may be relative),
   // else the page URL, which matches the injected <base>.  This mirrors how
@@ -189,6 +200,8 @@ std::string InjectBaseHrefIfAbsent(std::string_view html,
   }
 
   std::string href = AbsolutePageUrl(page_url, page_hostname, scheme);
+  // No page URL: no <base>, as when the scan fails.
+  if (href.empty()) return std::string(html);
   std::string tag;
   tag.reserve(href.size() + 16);
   tag.append("<base href=\"");

@@ -173,6 +173,41 @@ TEST(UrlUtilTest, ResolveUrlPathStartingWithTwoSlashes) {
   EXPECT_EQ("https://h//x/y.js", Resolve("https://h/a/", "..//x/y.js"));
 }
 
+// A decoded request path stays on the page's host: PageUrlBase writes it so
+// that it reads as a path, and a reference that names no host resolves on
+// the page's host, written hostless.
+TEST(UrlUtilTest, PageUrlBaseKeepsDecodedPathsOnThePagesHost) {
+  EXPECT_EQ("/.//other.example/p", PageUrlBase("//other.example/p"));
+  EXPECT_EQ("/.//", PageUrlBase("//"));
+  // Anything else is kept as it is.
+  EXPECT_EQ("/a/p.html", PageUrlBase("/a/p.html"));
+  EXPECT_EQ("/.//x/p", PageUrlBase("/.//x/p"));
+  EXPECT_EQ("https://h.example//x/p", PageUrlBase("https://h.example//x/p"));
+  EXPECT_EQ("", PageUrlBase(""));
+  const std::string base = PageUrlBase("//other.example/p");
+  for (std::string_view scheme : {"", "https", "http"}) {
+    EXPECT_EQ("/.//other.example/a.js", Resolve(base, "a.js", scheme))
+        << scheme;
+    EXPECT_EQ("/.//other.example/p?q", Resolve(base, "?q", scheme)) << scheme;
+    EXPECT_EQ("/.//other.example/p", Resolve(base, "", scheme)) << scheme;
+    EXPECT_EQ("/a.js", Resolve(base, "/a.js", scheme)) << scheme;
+    EXPECT_EQ("/.//a.js", Resolve(base, "../a.js", scheme)) << scheme;
+    EXPECT_EQ("/.//other.example/a%09b/c.js",
+              Resolve(PageUrlBase("//other.example/a\tb/p"), "c.js", scheme))
+        << scheme;
+    EXPECT_EQ("/.//", Resolve(PageUrlBase("//"), "", scheme)) << scheme;
+  }
+  EXPECT_EQ("/.//other.example/a.js", Resolve(base, "https:a.js", "https"));
+  // A reference that names a host still names it.
+  EXPECT_EQ("https://cdn.example.com/a.js",
+            Resolve(base, "//cdn.example.com/a.js", "https"));
+  // Control: as a base the decoded path itself would name a host, as a
+  // protocol-relative <base href> does.
+  EXPECT_EQ("https://other.example/a.js",
+            Resolve("//other.example/p", "a.js", "https"));
+  EXPECT_EQ("//other.example/a.js", Resolve("//other.example/p", "a.js"));
+}
+
 // A path without its leading '/' is no base URL.
 TEST(UrlUtilTest, ResolveUrlRootlessBase) {
   EXPECT_EQ("<none>", Resolve("a/", "../b"));
