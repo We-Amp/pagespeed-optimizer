@@ -233,8 +233,6 @@ TEST(BuildAnalysisResourceMap, QueryVersionedSrcLookupNormalized) {
   EXPECT_EQ(0u, stats.scripts_uncached_same_origin);
 }
 
-// Multi-param queries: the lookup sees the normalized (param-sorted) form,
-// the key preserves the authored query string.
 // The lookup reads under the key's NormalizeCacheUrl form again; a key that
 // normalizes to another URL's key is not looked up.
 TEST(BuildAnalysisResourceMap, QueryEscapeThatWouldMoveTheKeyIsNotLookedUp) {
@@ -248,6 +246,8 @@ TEST(BuildAnalysisResourceMap, QueryEscapeThatWouldMoveTheKeyIsNotLookedUp) {
   EXPECT_TRUE(lookup.asked.empty());
 }
 
+// Multi-param queries: the lookup sees the normalized (param-sorted) form,
+// the key preserves the authored query string.
 TEST(BuildAnalysisResourceMap, MultiParamQueryLookupSortedKeyPreserved) {
   RecordingLookup lookup;
   lookup.entries["/w.js?a=1&b=2"] = "x";
