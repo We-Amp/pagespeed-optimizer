@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iterator>
 #include <memory>
 #include <random>
@@ -43,12 +44,10 @@
 #elif defined(__APPLE__)
 #include <fcntl.h>
 #include <mach-o/dyld.h>
-#include <poll.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #else
 #include <fcntl.h>
-#include <poll.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -856,37 +855,43 @@ TEST_F(SitePurgeEpochProcessTest, ManyProcessesOfRandomValuesLeaveTheMax) {
 
 // ------------------------------------------------------------ the lock wait
 
-// Holds the epoch file's lock as another process would.  POSIX locks belong
-// to the process, so the holder is a forked child; Windows locks belong to
-// the handle, so a second handle in this process conflicts the same way.
-// The lock is released after `hold`, or at Release() when `hold` is zero.
+// Holds the epoch file's lock as another process would, until Release().
+// POSIX locks belong to the process, so the holder is a forked child;
+// Windows locks belong to the handle, so a second handle in this process
+// conflicts the same way.
 class EpochLockHolder {
  public:
-  EpochLockHolder(const std::string& path, std::chrono::milliseconds hold) {
+  explicit EpochLockHolder(const std::string& path) {
 #ifdef _WIN32
-    h_ = CreateFileA(path.c_str(), GENERIC_READ | GENERIC_WRITE,
+    // UTF-8 to UTF-16, as the library opens the file.
+    const int n =
+        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path.data(),
+                            static_cast<int>(path.size()), nullptr, 0);
+    if (n <= 0) return;
+    std::wstring wpath(static_cast<size_t>(n), L'\0');
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path.data(),
+                        static_cast<int>(path.size()), wpath.data(), n);
+    h_ = CreateFileW(wpath.c_str(), GENERIC_READ | GENERIC_WRITE,
                      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                      nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h_ == INVALID_HANDLE_VALUE) return;
     OVERLAPPED ov = Overlapped();
-    if (!LockFileEx(h_, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0,
-                    1, 0, &ov)) {
-      return;
-    }
-    held_ = true;
-    locked_now_ = true;
-    if (hold.count() > 0) {
-      releaser_ = std::thread([this, hold] {
-        std::this_thread::sleep_for(hold);
-        Unlock();
-      });
-    }
+    held_ = LockFileEx(h_, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
+                       0, 1, 0, &ov) != 0;
 #else
     int ready[2];
     if (::pipe(ready) != 0) return;
-    if (::pipe(release_) != 0) return;
+    if (::pipe(release_) != 0) {
+      ::close(ready[0]);
+      ::close(ready[1]);
+      return;
+    }
     pid_ = ::fork();
-    if (pid_ < 0) return;
+    if (pid_ < 0) {
+      ::close(ready[0]);
+      ::close(ready[1]);
+      return;
+    }
     if (pid_ == 0) {
       // Async-signal-safe calls only until _exit.
       ::close(ready[0]);
@@ -899,16 +904,20 @@ class EpochLockHolder {
       fl.l_len = 1;
       const char ok = fd >= 0 && ::fcntl(fd, F_SETLK, &fl) == 0 ? 'y' : 'n';
       (void)::write(ready[1], &ok, 1);
-      struct pollfd p{release_[0], POLLIN, 0};
-      (void)::poll(&p, 1,
-                   hold.count() > 0 ? static_cast<int>(hold.count()) : -1);
+      // Until the parent closes its end (Release, or its own exit).
+      char c;
+      while (::read(release_[0], &c, 1) < 0 && errno == EINTR) {
+      }
       ::_exit(0);  // the lock goes with the process
     }
     ::close(ready[1]);
     ::close(release_[0]);
     release_[0] = -1;
     char ok = 'n';
-    held_ = ::read(ready[0], &ok, 1) == 1 && ok == 'y';
+    ssize_t got;
+    while ((got = ::read(ready[0], &ok, 1)) < 0 && errno == EINTR) {
+    }
+    held_ = got == 1 && ok == 'y';
     ::close(ready[0]);
 #endif
   }
@@ -925,16 +934,20 @@ class EpochLockHolder {
 
   void Release() {
 #ifdef _WIN32
-    if (releaser_.joinable()) releaser_.join();
-    Unlock();
+    if (!held_) return;
+    held_ = false;
+    OVERLAPPED ov = Overlapped();
+    UnlockFileEx(h_, 0, 1, 0, &ov);
 #else
+    held_ = false;
     if (release_[1] >= 0) {
       ::close(release_[1]);
       release_[1] = -1;
     }
     if (pid_ > 0) {
       int status = 0;
-      (void)::waitpid(pid_, &status, 0);
+      while (::waitpid(pid_, &status, 0) < 0 && errno == EINTR) {
+      }
       pid_ = -1;
     }
 #endif
@@ -948,14 +961,7 @@ class EpochLockHolder {
     ov.OffsetHigh = static_cast<DWORD>(kSitePurgeEpochLockOffset >> 32);
     return ov;
   }
-  void Unlock() {
-    if (!locked_now_.exchange(false)) return;
-    OVERLAPPED ov = Overlapped();
-    UnlockFileEx(h_, 0, 1, 0, &ov);
-  }
   HANDLE h_ = INVALID_HANDLE_VALUE;
-  std::atomic<bool> locked_now_{false};
-  std::thread releaser_;
 #else
   pid_t pid_ = -1;
   int release_[2] = {-1, -1};
@@ -978,28 +984,39 @@ class SitePurgeEpochLockWaitTest : public ::testing::Test {
   std::string path_;
 };
 
-// A holder that lets go within the wait: the write waits for it and lands.
-TEST_F(SitePurgeEpochLockWaitTest, AWriteWaitsOutAShorterHold) {
+// A write that finds the lock held waits, and lands once the holder lets go
+// within the wait.
+TEST_F(SitePurgeEpochLockWaitTest, AWriteWaitsForTheHolderToLetGo) {
   ScopedSitePurgeEpochLockWait wait(std::chrono::milliseconds(10'000));
-  constexpr auto kHold = std::chrono::milliseconds(300);
-  EpochLockHolder holder(path_, kHold);
-  // Held when the write starts, so a write that lands waited for it.
+  EpochLockHolder holder(path_);
   ASSERT_TRUE(holder.held());
-  auto written = WriteSitePurgeEpochFile(volume_, kSiteA, kNow - 10, kNow);
+  auto write = std::async(std::launch::async, [this] {
+    return WriteSitePurgeEpochFile(volume_, kSiteA, kNow - 10, kNow);
+  });
+  // Still waiting while the lock is held.
+  EXPECT_EQ(write.wait_for(std::chrono::milliseconds(200)),
+            std::future_status::timeout);
+  holder.Release();
+  auto written = write.get();
   ASSERT_TRUE(written.has_value())
       << "error " << static_cast<int>(written.error());
-  holder.Release();
   EXPECT_EQ(ReadSitePurgeEpochFile(volume_, kSiteA).value(), kNow - 10);
 }
 
 // A holder that keeps the lock past the wait: the write and the read each
-// give up with kLockTimeout, and nothing is written.
+// give up with kLockTimeout, PageSpeedCache reports it as IoError, and
+// nothing is written.
 TEST_F(SitePurgeEpochLockWaitTest, AHoldPastTheWaitIsALockTimeout) {
   ASSERT_TRUE(
       WriteSitePurgeEpochFile(volume_, kSiteA, kNow - 20, kNow).has_value());
+  PageSpeedCacheConfig config;
+  config.volume_path = volume_;
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  auto cache = PageSpeedCache::Create(config);
+  ASSERT_TRUE(cache.has_value());
   ScopedSitePurgeEpochLockWait wait(std::chrono::milliseconds(200));
   {
-    EpochLockHolder holder(path_, std::chrono::milliseconds(0));
+    EpochLockHolder holder(path_);
     ASSERT_TRUE(holder.held());
     auto written = WriteSitePurgeEpochFile(volume_, kSiteA, kNow - 10, kNow);
     ASSERT_FALSE(written.has_value());
@@ -1007,6 +1024,9 @@ TEST_F(SitePurgeEpochLockWaitTest, AHoldPastTheWaitIsALockTimeout) {
     auto read = ReadSitePurgeEpochFile(volume_, kSiteA);
     ASSERT_FALSE(read.has_value());
     EXPECT_EQ(read.error(), SitePurgeEpochError::kLockTimeout);
+    auto via_cache = (*cache)->WriteSitePurgeEpoch(kSiteA, kNow - 10, kNow);
+    ASSERT_FALSE(via_cache.has_value());
+    EXPECT_EQ(via_cache.error(), cyclone::CacheError::IoError);
   }
   EXPECT_EQ(ReadSitePurgeEpochFile(volume_, kSiteA).value(), kNow - 20);
   ASSERT_TRUE(
