@@ -33,17 +33,86 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 cd "$REPO_ROOT"
 
-# --- The ada pin: the http_archive(name = "ada", ...) block of MODULE.bazel.
+# --- The ada pin: the http_archive(name = "ada", ...) block of MODULE.bazel,
+# from its first line to the line that is only ")".
 ada_block="$(awk '
   /^http_archive\(/ { block = ""; inside = 1 }
   inside { block = block $0 "\n" }
-  inside && /^\)/ { inside = 0; if (block ~ /name = "ada",/) { printf "%s", block; exit } }
+  inside && /^\)[[:space:]]*$/ { inside = 0; if (block ~ /name = "ada",/) { printf "%s", block; exit } }
 ' MODULE.bazel)"
-ada_sha="$(printf '%s' "$ada_block" | sed -n 's/.*sha256 = "\([0-9a-f]\{64\}\)".*/\1/p' | head -1)"
-ada_url="$(printf '%s' "$ada_block" | sed -n 's/.*urls = \["\([^"]*\)".*/\1/p' | head -1)"
-ada_prefix="$(printf '%s' "$ada_block" | sed -n 's/.*strip_prefix = "\([^"]*\)".*/\1/p' | head -1)"
+if [ -z "$ada_block" ]; then
+  echo "ERROR: could not find the ada http_archive in MODULE.bazel" >&2
+  exit 1
+fi
+# Every value below is read from this one form of the block, so a value
+# written twice, or only in a comment, cannot be picked up: comments removed,
+# on one line, every run of spaces outside strings made one space and every
+# '=' outside strings written " = ". Strings are kept as written; a '#' or a
+# line break inside one, or a string left open, stops the build (the reading
+# would be unsure).
+ada_flat="$(printf '%s\n' "$ada_block" | awk '
+  BEGIN { out = ""; space = 0 }
+  {
+    n = length($0); instr = 0
+    for (i = 1; i <= n; i++) {
+      c = substr($0, i, 1)
+      if (instr) {
+        if (c == "#") { bad = "a # inside a string"; exit 1 }
+        out = out c
+        if (c == "\"") instr = 0
+        continue
+      }
+      if (c == "#") break
+      if (c == " " || c == "\t") { space = 1; continue }
+      if (c == "=") { out = out " = "; space = 0; skip = 1; continue }
+      if (space && !skip && out != "") out = out " "
+      space = 0; skip = 0
+      out = out c
+      if (c == "\"") instr = 1
+    }
+    if (instr) { bad = "a string that is not closed on its line"; exit 1 }
+    space = 1
+  }
+  END { if (bad != "") { print bad > "/dev/stderr"; exit 1 } printf "%s", out }
+')" || {
+  echo "ERROR: could not read the ada http_archive in MODULE.bazel" >&2
+  exit 1
+}
+if printf '%s' "$ada_flat" | grep -q '\*\*'; then
+  echo "ERROR: the ada http_archive passes ** arguments, which this script cannot read" >&2
+  exit 1
+fi
+# attr_count <name>: how many times the block assigns the attribute <name>.
+attr_count() {
+  printf '%s' "$ada_flat" | grep -o "[(,] \{0,1\}$1 = " | wc -l | tr -d ' '
+}
+# Only the attributes this block uses, each set once. Others (patch_cmds,
+# patch_tool, patch_strip, remote_patches, remote_file_urls, ...) change the
+# tree in ways this script does not repeat.
+for attr in $(printf '%s' "$ada_flat" |
+    grep -o '[(,] \{0,1\}[A-Za-z_][A-Za-z0-9_]* = ' | tr -d ' (,=' | sort -u); do
+  case "$attr" in
+    name | build_file | patch_args | patches | sha256 | strip_prefix | urls) ;;
+    *)
+      echo "ERROR: the ada http_archive sets ${attr}, which this script does not handle" >&2
+      exit 1
+      ;;
+  esac
+  if [ "$(attr_count "$attr")" != 1 ]; then
+    echo "ERROR: the ada http_archive sets ${attr} more than once" >&2
+    exit 1
+  fi
+done
+# attr_value <regex>: the \1 of `<regex>` followed by the attribute's ',' or
+# the block's ')'.
+attr_value() {
+  printf '%s' "$ada_flat" | sed -n "s/.*[(,] \{0,1\}$1 \{0,1\}[,)].*/\\1/p"
+}
+ada_sha="$(attr_value 'sha256 = "\([0-9a-f]\{64\}\)"')"
+ada_url="$(attr_value 'urls = \["\([^"]*\)"\]')"
+ada_prefix="$(attr_value 'strip_prefix = "\([^"]*\)"')"
 if [ -z "$ada_sha" ] || [ -z "$ada_url" ] || [ -z "$ada_prefix" ]; then
-  echo "ERROR: could not read the ada http_archive (url, sha256, strip_prefix) from MODULE.bazel" >&2
+  echo "ERROR: could not read the ada http_archive (one url, sha256, strip_prefix) from MODULE.bazel" >&2
   exit 1
 fi
 case "$ada_url" in
@@ -67,45 +136,19 @@ rm -rf "$ADA"
 mkdir -p "$ADA"
 tar xzf "$tarball" -C "$ADA" --strip-components=1
 # The patches the bazel build applies on top of the release, in order, so the
-# fuzzer runs the code that ships. Only the form MODULE.bazel uses is
-# accepted: the attributes below and no others (so no patch_cmds, patch_tool,
-# patch_strip, remote_patches or remote_file_urls, which change the tree in
-# ways this script does not repeat), each set once, and `patches` as one
-# literal list of //third_party strings with `patch_args = ["-p1"]`. Anything
-# else stops the build rather than leaving the fuzzer on code that differs
-# from the shipped build. The block is read with comments removed, on one
-# line, with the spaces around each '=' made uniform.
-ada_flat="$(printf '%s\n' "$ada_block" | sed 's/#.*$//' | tr '\n' ' ' |
-  sed 's/[[:space:]]*=[[:space:]]*/ = /g')"
-# attr_count <name>: how many times the block assigns the attribute <name>.
-attr_count() {
-  printf '%s' "$ada_flat" | grep -o "[[:space:](,]$1 = " | wc -l | tr -d ' '
-}
-for attr in $(printf '%s' "$ada_flat" |
-    grep -o '[[:space:](,][A-Za-z_][A-Za-z0-9_]* = ' | tr -d ' (,=' | sort -u); do
-  case "$attr" in
-    name | build_file | patch_args | patches | sha256 | strip_prefix | urls) ;;
-    *)
-      echo "ERROR: the ada http_archive sets ${attr}, which this script does not handle" >&2
-      exit 1
-      ;;
-  esac
-  if [ "$(attr_count "$attr")" != 1 ]; then
-    echo "ERROR: the ada http_archive sets ${attr} more than once" >&2
-    exit 1
-  fi
-done
+# fuzzer runs the code that ships: one literal list of //third_party strings,
+# with patch_args = ["-p1"].
 patch_list=""
 if [ "$(attr_count patches)" = 1 ]; then
   # The list must be a literal one, closed by the attribute's ',' or the
   # block's ')': `patches = [...] + EXTRA` or `patches = PATCHES` stops here.
-  list_re='[[:space:](,]patches = \[\([^]]*\)\][[:space:]]*[,)]'
+  list_re='[(,] \{0,1\}patches = \[\([^]]*\)\] \{0,1\}[,)]'
   if ! printf '%s' "$ada_flat" | grep -q "$list_re"; then
     echo "ERROR: could not read the patches list of the ada http_archive" >&2
     exit 1
   fi
   patch_list="$(printf '%s' "$ada_flat" | sed -n "s/.*${list_re}.*/\\1/p")"
-  args_re='[[:space:](,]patch_args = \(\[[^]]*\]\)[[:space:]]*[,)]'
+  args_re='[(,] \{0,1\}patch_args = \(\[[^]]*\]\) \{0,1\}[,)]'
   patch_args="$(printf '%s' "$ada_flat" | sed -n "s/.*${args_re}.*/\\1/p")"
   if [ -n "$(printf '%s' "$patch_list" | tr -d ' ,')" ] && [ "$patch_args" != '["-p1"]' ]; then
     echo "ERROR: the ada http_archive has patch_args ${patch_args:-(none)}; only [\"-p1\"] is supported" >&2
