@@ -1720,14 +1720,14 @@ TEST_F(WorkerTest, CssImportFlattening) {
   std::string import_css =
       "body  {  margin:  0;  padding:  0;  }\n"
       "h1  {  color:  blue;  }\n";
-  CacheOriginal(worker.cache(), import_url, import_css);
+  CacheOriginal(worker.cache(), import_url, import_css, "example.com");
 
   // Pre-populate the main CSS that imports base.css.
   std::string url = "http://example.com/main.css";
   std::string main_css =
       "@import url(\"http://example.com/base.css\");\n"
       "p  {  font-size:  16px;  line-height:  1.5;  }\n";
-  CacheOriginal(worker.cache(), url, main_css);
+  CacheOriginal(worker.cache(), url, main_css, "example.com");
 
   std::thread worker_thread([&worker]() { worker.Run(); });
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -1735,6 +1735,7 @@ TEST_F(WorkerTest, CssImportFlattening) {
   CacheNotification notification;
   notification.url = url;
   notification.scheme = "https";
+  notification.hostname = "example.com";
   notification.content_type = ContentType::kCss;
   notification.capability_mask = CapabilityMask().Encode();
   SendNotification(notification);
@@ -1744,7 +1745,7 @@ TEST_F(WorkerTest, CssImportFlattening) {
   std::string variant;
   for (int i = 0; i < 40 * kSanitizerBudgetScale; ++i) {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    variant = ReadVariant(worker.cache(), url, mask);
+    variant = ReadVariant(worker.cache(), url, mask, "example.com");
     if (!variant.empty()) break;
   }
 
@@ -2439,21 +2440,21 @@ TEST_F(WorkerTest, CssImportFlatteningWithChainedImports) {
   // C.css (leaf — no imports)
   std::string c_url = "http://example.com/c.css";
   std::string c_css = "p  {  line-height:  1.6;  }\n";
-  CacheOriginal(worker.cache(), c_url, c_css);
+  CacheOriginal(worker.cache(), c_url, c_css, "example.com");
 
   // B.css imports C.css
   std::string b_url = "http://example.com/b.css";
   std::string b_css =
       "@import url(\"http://example.com/c.css\");\n"
       "h1  {  color:  blue;  }\n";
-  CacheOriginal(worker.cache(), b_url, b_css);
+  CacheOriginal(worker.cache(), b_url, b_css, "example.com");
 
   // A.css (main) imports B.css
   std::string a_url = "http://example.com/a-chain.css";
   std::string a_css =
       "@import url(\"http://example.com/b.css\");\n"
       "body  {  margin:  0;  }\n";
-  CacheOriginal(worker.cache(), a_url, a_css);
+  CacheOriginal(worker.cache(), a_url, a_css, "example.com");
 
   std::thread worker_thread([&worker]() { worker.Run(); });
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -2461,6 +2462,7 @@ TEST_F(WorkerTest, CssImportFlatteningWithChainedImports) {
   CacheNotification notification;
   notification.url = a_url;
   notification.scheme = "https";
+  notification.hostname = "example.com";
   notification.content_type = ContentType::kCss;
   notification.capability_mask = CapabilityMask().Encode();
   SendNotification(notification);
@@ -2470,7 +2472,7 @@ TEST_F(WorkerTest, CssImportFlatteningWithChainedImports) {
   std::string variant;
   for (int i = 0; i < 40 * kSanitizerBudgetScale; ++i) {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    variant = ReadVariant(worker.cache(), a_url, mask);
+    variant = ReadVariant(worker.cache(), a_url, mask, "example.com");
     if (!variant.empty()) break;
   }
 
