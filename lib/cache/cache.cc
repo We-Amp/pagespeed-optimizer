@@ -35,6 +35,7 @@ inline int chmod(const char*, int) { return 0; }
 #include <optional>
 #include <shared_mutex>
 #include <sstream>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -1325,9 +1326,29 @@ cyclone::CacheError FromEpochError(SitePurgeEpochError e) {
     case SitePurgeEpochError::kCorrupted:
       return cyclone::CacheError::Corrupted;
     case SitePurgeEpochError::kIo:
+    case SitePurgeEpochError::kLockTimeout:
       break;
   }
   return cyclone::CacheError::IoError;
+}
+
+// The reason a warning gives for a failed read or write of an epoch file.
+std::string EpochErrorReason(SitePurgeEpochError e, const char* io_reason) {
+  switch (e) {
+    case SitePurgeEpochError::kInvalidArgument:
+      return "invalid site or a time in the future";
+    case SitePurgeEpochError::kCorrupted:
+      return "unparseable";
+    case SitePurgeEpochError::kLockTimeout:
+      return "lock not free within " +
+             std::to_string(std::chrono::duration_cast<std::chrono::seconds>(
+                                kSitePurgeEpochLockWait)
+                                .count()) +
+             " s";
+    case SitePurgeEpochError::kIo:
+      break;
+  }
+  return io_reason;
 }
 
 }  // namespace
@@ -1350,8 +1371,7 @@ std::expected<uint64_t, cyclone::CacheError> PageSpeedCache::ReadSitePurgeEpoch(
           "Purge epoch file for a site of %s could not be read (%s); every "
           "entry of that site counts as purged until it can",
           config_.volume_path.c_str(),
-          read.error() == SitePurgeEpochError::kCorrupted ? "unparseable"
-                                                          : "I/O error");
+          EpochErrorReason(read.error(), "I/O error").c_str());
     }
     return std::unexpected(FromEpochError(read.error()));
   }
@@ -1364,11 +1384,10 @@ std::expected<void, cyclone::CacheError> PageSpeedCache::WriteSitePurgeEpoch(
                                          epoch_seconds, now_seconds);
   if (!written.has_value()) {
     if (handler_ != nullptr) {
-      handler_->Warning("Purge epoch %" PRIu64 " not written for %s (%s)",
-                        epoch_seconds, config_.volume_path.c_str(),
-                        written.error() == SitePurgeEpochError::kInvalidArgument
-                            ? "invalid site or a time in the future"
-                            : "file error");
+      handler_->Warning(
+          "Purge epoch %" PRIu64 " not written for %s (%s)", epoch_seconds,
+          config_.volume_path.c_str(),
+          EpochErrorReason(written.error(), "file error").c_str());
     }
     return std::unexpected(FromEpochError(written.error()));
   }

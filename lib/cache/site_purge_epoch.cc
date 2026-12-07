@@ -11,6 +11,7 @@
 #include <unistd.h>
 #endif
 
+#include <atomic>
 #include <cerrno>
 #include <charconv>
 #include <chrono>
@@ -38,10 +39,17 @@ static_assert(kRecordBytes == kPrefix.size() + kDigits + 1);
 // The byte range the advisory lock covers: one byte far past the record, so
 // that on Windows (where byte-range locks are mandatory) the lock never
 // blocks the record's own reads and writes.
-constexpr uint64_t kLockOffset = uint64_t{1} << 30;
+constexpr uint64_t kLockOffset = kSitePurgeEpochLockOffset;
 
-constexpr auto kLockWait = std::chrono::milliseconds(2000);
 constexpr auto kLockRetry = std::chrono::milliseconds(5);
+
+// kSitePurgeEpochLockWait, unless a test replaced it.
+std::atomic<int64_t> g_lock_wait_ms{kSitePurgeEpochLockWait.count()};
+
+std::chrono::milliseconds LockWait() {
+  return std::chrono::milliseconds(
+      g_lock_wait_ms.load(std::memory_order_relaxed));
+}
 
 // fcntl record locks belong to the PROCESS (and closing any descriptor of
 // the file drops them), so every use of the file in this process — reads
@@ -108,7 +116,7 @@ class EpochFile {
     const DWORD lock_flags =
         LOCKFILE_FAIL_IMMEDIATELY |
         (mode == OpenMode::kWrite ? LOCKFILE_EXCLUSIVE_LOCK : 0);
-    const auto deadline = std::chrono::steady_clock::now() + kLockWait;
+    const auto deadline = std::chrono::steady_clock::now() + LockWait();
     for (;;) {
       OVERLAPPED ov{};
       ov.Offset = static_cast<DWORD>(kLockOffset & 0xFFFFFFFFu);
@@ -117,7 +125,11 @@ class EpochFile {
         locked_ = true;
         return;
       }
-      if (std::chrono::steady_clock::now() >= deadline) return;
+      const DWORD err = GetLastError();
+      if (std::chrono::steady_clock::now() >= deadline) {
+        timed_out_ = err == ERROR_LOCK_VIOLATION;
+        return;
+      }
       std::this_thread::sleep_for(kLockRetry);
     }
   }
@@ -137,6 +149,8 @@ class EpochFile {
   bool missing() const { return missing_; }
   bool created() const { return created_; }
   bool ready() const { return locked_; }
+  // The lock was busy for the whole wait.
+  bool timed_out() const { return timed_out_; }
 
   // The record's bytes (at most kRecordBytes + 1, enough to see a longer
   // file), or nullopt on an I/O error.
@@ -173,6 +187,7 @@ class EpochFile {
   bool missing_ = false;
   bool created_ = false;
   bool locked_ = false;
+  bool timed_out_ = false;
 };
 
 #else  // !_WIN32
@@ -211,14 +226,18 @@ class EpochFile {
     fl.l_whence = SEEK_SET;
     fl.l_start = static_cast<off_t>(kLockOffset);
     fl.l_len = 1;
-    const auto deadline = std::chrono::steady_clock::now() + kLockWait;
+    const auto deadline = std::chrono::steady_clock::now() + LockWait();
     for (;;) {
       if (::fcntl(fd_, F_SETLK, &fl) == 0) {
         locked_ = true;
         return;
       }
-      if (errno != EAGAIN && errno != EACCES && errno != EINTR) return;
-      if (std::chrono::steady_clock::now() >= deadline) return;
+      const int err = errno;
+      if (err != EAGAIN && err != EACCES && err != EINTR) return;
+      if (std::chrono::steady_clock::now() >= deadline) {
+        timed_out_ = err != EINTR;
+        return;
+      }
       std::this_thread::sleep_for(kLockRetry);
     }
   }
@@ -240,6 +259,8 @@ class EpochFile {
   bool missing() const { return missing_; }
   bool created() const { return created_; }
   bool ready() const { return locked_; }
+  // The lock was busy for the whole wait.
+  bool timed_out() const { return timed_out_; }
 
   std::optional<std::string> ReadRecord() {
     char buf[kRecordBytes + 1];
@@ -277,11 +298,23 @@ class EpochFile {
   bool missing_ = false;
   bool created_ = false;
   bool locked_ = false;
+  bool timed_out_ = false;
 };
 
 #endif  // _WIN32
 
+SitePurgeEpochError NotReadyError(const EpochFile& file) {
+  return file.timed_out() ? SitePurgeEpochError::kLockTimeout
+                          : SitePurgeEpochError::kIo;
+}
+
 }  // namespace
+
+std::chrono::milliseconds SetSitePurgeEpochLockWaitForTest(
+    std::chrono::milliseconds wait) {
+  return std::chrono::milliseconds(
+      g_lock_wait_ms.exchange(wait.count(), std::memory_order_relaxed));
+}
 
 bool IsSitePurgeEpochSite(std::string_view site) {
   if (site.size() != 64) return false;
@@ -330,7 +363,7 @@ std::expected<uint64_t, SitePurgeEpochError> ReadSitePurgeEpochFile(
   std::lock_guard in_process(ProcessEpochMutex());
   EpochFile file(path, OpenMode::kRead);
   if (file.missing()) return 0;
-  if (!file.ready()) return std::unexpected(SitePurgeEpochError::kIo);
+  if (!file.ready()) return std::unexpected(NotReadyError(file));
   auto record = file.ReadRecord();
   if (!record.has_value()) return std::unexpected(SitePurgeEpochError::kIo);
   // An empty file is one whose creator has not written yet, or died before
@@ -352,7 +385,7 @@ std::expected<void, SitePurgeEpochError> WriteSitePurgeEpochFile(
   }
   std::lock_guard in_process(ProcessEpochMutex());
   EpochFile file(path, OpenMode::kWrite);
-  if (!file.ready()) return std::unexpected(SitePurgeEpochError::kIo);
+  if (!file.ready()) return std::unexpected(NotReadyError(file));
   // Always read under the lock, even when this call created the file: a
   // writer that opened it a moment later may have locked and written first.
   auto record = file.ReadRecord();

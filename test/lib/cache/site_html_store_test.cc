@@ -41,10 +41,14 @@
 #endif
 #include <windows.h>
 #elif defined(__APPLE__)
+#include <fcntl.h>
 #include <mach-o/dyld.h>
+#include <poll.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #else
+#include <fcntl.h>
+#include <poll.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -583,6 +587,29 @@ TEST_F(SiteHtmlStoreTest, StampPairingAndMarkerHoldThroughTheRamTier) {
 // lock and replace path of each OS — fcntl and rename on POSIX, LockFileEx
 // and MoveFileExW on Windows — is exercised across process boundaries.
 constexpr char kChildSpecVar[] = "PS_EPOCH_CHILD_SPEC";
+// The lock wait a child uses, in milliseconds; set by the parent.
+constexpr char kChildLockWaitVar[] = "PS_EPOCH_CHILD_LOCK_WAIT_MS";
+
+// The lock wait for every process of the process tests: far past any flush
+// on a busy machine, where the default wait could run out while the other
+// process is still flushing its write (a test of the lock and the record,
+// not of the wait; SitePurgeEpochLockWaitTest covers the wait).
+constexpr std::chrono::milliseconds kProcessTestLockWait{10'000};
+
+// Sets the lock wait for the scope of one test, then puts back the one
+// before.
+class ScopedSitePurgeEpochLockWait {
+ public:
+  explicit ScopedSitePurgeEpochLockWait(std::chrono::milliseconds wait)
+      : before_(SetSitePurgeEpochLockWaitForTest(wait)) {}
+  ~ScopedSitePurgeEpochLockWait() { SetSitePurgeEpochLockWaitForTest(before_); }
+  ScopedSitePurgeEpochLockWait(const ScopedSitePurgeEpochLockWait&) = delete;
+  ScopedSitePurgeEpochLockWait& operator=(const ScopedSitePurgeEpochLockWait&) =
+      delete;
+
+ private:
+  std::chrono::milliseconds before_;
+};
 
 std::string SelfExecutable() {
 #ifdef _WIN32
@@ -605,6 +632,10 @@ std::string SelfExecutable() {
 TEST(SitePurgeEpochChild, Write) {
   const char* spec_path = std::getenv(kChildSpecVar);
   if (spec_path == nullptr) GTEST_SKIP() << "runs only as a child process";
+  if (const char* wait_ms = std::getenv(kChildLockWaitVar)) {
+    SetSitePurgeEpochLockWaitForTest(
+        std::chrono::milliseconds(std::strtoll(wait_ms, nullptr, 10)));
+  }
   std::ifstream spec(spec_path);
   std::string volume;
   std::string go;
@@ -624,8 +655,15 @@ TEST(SitePurgeEpochChild, Write) {
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }
   for (uint64_t v : values) {
+    const auto start = std::chrono::steady_clock::now();
     auto written = WriteSitePurgeEpochFile(volume, kSiteA, v, now);
-    ASSERT_TRUE(written.has_value()) << "write of " << v << " failed";
+    ASSERT_TRUE(written.has_value())
+        << "write of " << v << " failed with error "
+        << static_cast<int>(written.error()) << " after "
+        << std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now() - start)
+               .count()
+        << " ms";
   }
 }
 
@@ -640,14 +678,19 @@ class SitePurgeEpochChildProcessTest : public ::testing::Test {
   void TearDown() override { std::filesystem::remove_all(temp_dir_); }
 
   // One child process per entry of `values`, all released at once; each
-  // must exit 0.
+  // must exit 0.  A child's output goes to a file beside its spec, which a
+  // failure prints.
   void RunChildren(const std::vector<std::vector<uint64_t>>& values,
                    int round) {
     const std::string go = temp_dir_ + "/go-" + std::to_string(round);
+    const std::string lock_wait_ms =
+        std::to_string(kProcessTestLockWait.count());
+    std::vector<std::string> outputs;
     std::vector<std::string> commands;
     for (size_t i = 0; i < values.size(); ++i) {
       const std::string spec = temp_dir_ + "/spec-" + std::to_string(round) +
                                "-" + std::to_string(i);
+      outputs.push_back(spec + ".out");
       {
         std::ofstream out(spec);
         out << volume_ << "\n" << kNow << "\n" << go << "\n";
@@ -660,14 +703,17 @@ class SitePurgeEpochChildProcessTest : public ::testing::Test {
       // premature-exit marker.
       commands.push_back(std::string("set TEST_PREMATURE_EXIT_FILE=&& ") +
                          "set XML_OUTPUT_FILE=&& set GTEST_OUTPUT=&& set " +
+                         kChildLockWaitVar + "=" + lock_wait_ms + "&& set " +
                          kChildSpecVar + "=" + spec + "&& \"" + self_ +
                          "\" --gtest_filter=SitePurgeEpochChild.Write" +
-                         " >nul 2>&1");
+                         " >\"" + spec + ".out\" 2>&1");
 #else
       commands.push_back(
           std::string("env -u TEST_PREMATURE_EXIT_FILE -u XML_OUTPUT_FILE ") +
-          "-u GTEST_OUTPUT " + kChildSpecVar + "='" + spec + "' '" + self_ +
-          "' --gtest_filter=SitePurgeEpochChild.Write >/dev/null 2>&1");
+          "-u GTEST_OUTPUT " + kChildLockWaitVar + "=" + lock_wait_ms + " " +
+          kChildSpecVar + "='" + spec + "' '" + self_ +
+          "' --gtest_filter=SitePurgeEpochChild.Write >'" + spec +
+          ".out' 2>&1");
 #endif
     }
     std::vector<int> results(commands.size(), -1);
@@ -685,10 +731,17 @@ class SitePurgeEpochChildProcessTest : public ::testing::Test {
     }
     for (auto& t : threads) t.join();
     for (size_t i = 0; i < results.size(); ++i) {
-      EXPECT_EQ(results[i], 0) << "child " << i << " failed: " << commands[i];
+      if (results[i] == 0) continue;
+      std::ifstream in(outputs[i], std::ios::binary);
+      const std::string output((std::istreambuf_iterator<char>(in)),
+                               std::istreambuf_iterator<char>());
+      ADD_FAILURE() << "child " << i << " exited with " << results[i] << ": "
+                    << commands[i] << "\n--- its output ---\n"
+                    << output;
     }
   }
 
+  ScopedSitePurgeEpochLockWait lock_wait_{kProcessTestLockWait};
   std::string temp_dir_;
   std::string volume_;
   std::string self_;
@@ -766,6 +819,8 @@ class SitePurgeEpochProcessTest : public ::testing::Test {
     }
   }
 
+  // The children inherit it at fork.
+  ScopedSitePurgeEpochLockWait lock_wait_{kProcessTestLockWait};
   std::string temp_dir_;
   std::string volume_;
 };
@@ -798,6 +853,174 @@ TEST_F(SitePurgeEpochProcessTest, ManyProcessesOfRandomValuesLeaveTheMax) {
   EXPECT_EQ(ReadSitePurgeEpochFile(volume_, kSiteA).value(), max);
 }
 #endif  // !_WIN32
+
+// ------------------------------------------------------------ the lock wait
+
+// Holds the epoch file's lock as another process would.  POSIX locks belong
+// to the process, so the holder is a forked child; Windows locks belong to
+// the handle, so a second handle in this process conflicts the same way.
+// The lock is released after `hold`, or at Release() when `hold` is zero.
+class EpochLockHolder {
+ public:
+  EpochLockHolder(const std::string& path, std::chrono::milliseconds hold) {
+#ifdef _WIN32
+    h_ = CreateFileA(path.c_str(), GENERIC_READ | GENERIC_WRITE,
+                     FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                     nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h_ == INVALID_HANDLE_VALUE) return;
+    OVERLAPPED ov = Overlapped();
+    if (!LockFileEx(h_, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0,
+                    1, 0, &ov)) {
+      return;
+    }
+    held_ = true;
+    locked_now_ = true;
+    if (hold.count() > 0) {
+      releaser_ = std::thread([this, hold] {
+        std::this_thread::sleep_for(hold);
+        Unlock();
+      });
+    }
+#else
+    int ready[2];
+    if (::pipe(ready) != 0) return;
+    if (::pipe(release_) != 0) return;
+    pid_ = ::fork();
+    if (pid_ < 0) return;
+    if (pid_ == 0) {
+      // Async-signal-safe calls only until _exit.
+      ::close(ready[0]);
+      ::close(release_[1]);
+      const int fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0660);
+      struct flock fl{};
+      fl.l_type = F_WRLCK;
+      fl.l_whence = SEEK_SET;
+      fl.l_start = static_cast<off_t>(kSitePurgeEpochLockOffset);
+      fl.l_len = 1;
+      const char ok = fd >= 0 && ::fcntl(fd, F_SETLK, &fl) == 0 ? 'y' : 'n';
+      (void)::write(ready[1], &ok, 1);
+      struct pollfd p{release_[0], POLLIN, 0};
+      (void)::poll(&p, 1,
+                   hold.count() > 0 ? static_cast<int>(hold.count()) : -1);
+      ::_exit(0);  // the lock goes with the process
+    }
+    ::close(ready[1]);
+    ::close(release_[0]);
+    release_[0] = -1;
+    char ok = 'n';
+    held_ = ::read(ready[0], &ok, 1) == 1 && ok == 'y';
+    ::close(ready[0]);
+#endif
+  }
+  ~EpochLockHolder() {
+    Release();
+#ifdef _WIN32
+    if (h_ != INVALID_HANDLE_VALUE) CloseHandle(h_);
+#endif
+  }
+  EpochLockHolder(const EpochLockHolder&) = delete;
+  EpochLockHolder& operator=(const EpochLockHolder&) = delete;
+
+  bool held() const { return held_; }
+
+  void Release() {
+#ifdef _WIN32
+    if (releaser_.joinable()) releaser_.join();
+    Unlock();
+#else
+    if (release_[1] >= 0) {
+      ::close(release_[1]);
+      release_[1] = -1;
+    }
+    if (pid_ > 0) {
+      int status = 0;
+      (void)::waitpid(pid_, &status, 0);
+      pid_ = -1;
+    }
+#endif
+  }
+
+ private:
+#ifdef _WIN32
+  static OVERLAPPED Overlapped() {
+    OVERLAPPED ov{};
+    ov.Offset = static_cast<DWORD>(kSitePurgeEpochLockOffset & 0xFFFFFFFFu);
+    ov.OffsetHigh = static_cast<DWORD>(kSitePurgeEpochLockOffset >> 32);
+    return ov;
+  }
+  void Unlock() {
+    if (!locked_now_.exchange(false)) return;
+    OVERLAPPED ov = Overlapped();
+    UnlockFileEx(h_, 0, 1, 0, &ov);
+  }
+  HANDLE h_ = INVALID_HANDLE_VALUE;
+  std::atomic<bool> locked_now_{false};
+  std::thread releaser_;
+#else
+  pid_t pid_ = -1;
+  int release_[2] = {-1, -1};
+#endif
+  bool held_ = false;
+};
+
+class SitePurgeEpochLockWaitTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    temp_dir_ = pagespeed::test::MakeTempDir();
+    volume_ = temp_dir_ + "/cache.vol";
+    path_ = SitePurgeEpochPath(volume_, kSiteA);
+    ASSERT_FALSE(path_.empty());
+  }
+  void TearDown() override { std::filesystem::remove_all(temp_dir_); }
+
+  std::string temp_dir_;
+  std::string volume_;
+  std::string path_;
+};
+
+// A holder that lets go within the wait: the write waits for it and lands.
+TEST_F(SitePurgeEpochLockWaitTest, AWriteWaitsOutAShorterHold) {
+  ScopedSitePurgeEpochLockWait wait(std::chrono::milliseconds(10'000));
+  constexpr auto kHold = std::chrono::milliseconds(300);
+  EpochLockHolder holder(path_, kHold);
+  // Held when the write starts, so a write that lands waited for it.
+  ASSERT_TRUE(holder.held());
+  auto written = WriteSitePurgeEpochFile(volume_, kSiteA, kNow - 10, kNow);
+  ASSERT_TRUE(written.has_value())
+      << "error " << static_cast<int>(written.error());
+  holder.Release();
+  EXPECT_EQ(ReadSitePurgeEpochFile(volume_, kSiteA).value(), kNow - 10);
+}
+
+// A holder that keeps the lock past the wait: the write and the read each
+// give up with kLockTimeout, and nothing is written.
+TEST_F(SitePurgeEpochLockWaitTest, AHoldPastTheWaitIsALockTimeout) {
+  ASSERT_TRUE(
+      WriteSitePurgeEpochFile(volume_, kSiteA, kNow - 20, kNow).has_value());
+  ScopedSitePurgeEpochLockWait wait(std::chrono::milliseconds(200));
+  {
+    EpochLockHolder holder(path_, std::chrono::milliseconds(0));
+    ASSERT_TRUE(holder.held());
+    auto written = WriteSitePurgeEpochFile(volume_, kSiteA, kNow - 10, kNow);
+    ASSERT_FALSE(written.has_value());
+    EXPECT_EQ(written.error(), SitePurgeEpochError::kLockTimeout);
+    auto read = ReadSitePurgeEpochFile(volume_, kSiteA);
+    ASSERT_FALSE(read.has_value());
+    EXPECT_EQ(read.error(), SitePurgeEpochError::kLockTimeout);
+  }
+  EXPECT_EQ(ReadSitePurgeEpochFile(volume_, kSiteA).value(), kNow - 20);
+  ASSERT_TRUE(
+      WriteSitePurgeEpochFile(volume_, kSiteA, kNow - 10, kNow).has_value());
+  EXPECT_EQ(ReadSitePurgeEpochFile(volume_, kSiteA).value(), kNow - 10);
+}
+
+// The default wait is the documented one.
+TEST(SitePurgeEpochLockWait, DefaultIsKSitePurgeEpochLockWait) {
+  const auto before =
+      SetSitePurgeEpochLockWaitForTest(std::chrono::milliseconds(1));
+  SetSitePurgeEpochLockWaitForTest(before);
+  EXPECT_EQ(before, kSitePurgeEpochLockWait);
+}
 
 }  // namespace
 }  // namespace pagespeed
