@@ -21,6 +21,7 @@
 #include <memory>
 #include <optional>
 #include <random>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -1105,22 +1106,28 @@ TEST_F(SitePurgeEpochLockWaitTest, EachOfManyThreadsGivesUpWithinTheWait) {
 TEST_F(SitePurgeEpochLockWaitTest, ABusySiteDoesNotHoldUpAnother) {
   constexpr auto kWait = std::chrono::milliseconds(1000);
   ScopedSitePurgeEpochLockWait wait(kWait);
-  // A site whose file is on another stripe than site A's.
+  // A site whose file is on another stripe than site A's.  The stripe is a
+  // fixed hash, the same on every platform: pin one value, and check that
+  // sixteen similar sites spread over more than one stripe.
   const size_t stripe_a = SitePurgeEpochMutexStripeForTest(kSiteA);
+  EXPECT_EQ(stripe_a, 53u);
+  std::set<size_t> stripes;
   std::string site_b;
   for (char c : std::string_view("0123456789abcdef")) {
     const std::string candidate(64, c);
-    if (SitePurgeEpochMutexStripeForTest(candidate) != stripe_a) {
-      site_b = candidate;
-      break;
-    }
+    const size_t stripe = SitePurgeEpochMutexStripeForTest(candidate);
+    stripes.insert(stripe);
+    if (site_b.empty() && stripe != stripe_a) site_b = candidate;
   }
+  EXPECT_GT(stripes.size(), 1u);
   ASSERT_FALSE(site_b.empty());
   EpochLockHolder holder(path_);
   ASSERT_TRUE(holder.held());
   std::atomic<bool> stop{false};
+  constexpr int kWaiters = 4;
   std::vector<std::thread> waiters;
-  for (int i = 0; i < 4; ++i) {
+  waiters.reserve(kWaiters);
+  for (int i = 0; i < kWaiters; ++i) {
     waiters.emplace_back([&] {
       while (!stop.load()) {
         (void)WriteSitePurgeEpochFile(volume_, kSiteA, kNow - 10, kNow);

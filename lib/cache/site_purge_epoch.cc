@@ -19,7 +19,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <expected>
-#include <functional>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -65,8 +64,25 @@ std::chrono::milliseconds LockWait() {
 // many threads of this process are ahead of it.
 constexpr size_t kEpochMutexStripes = 64;
 
+// 64-bit FNV-1a over the bytes, then the splitmix64 finalizer to mix every
+// input bit into the low bits: the same stripe on every platform, for a site
+// id of any form.
+uint64_t StripeHash(std::string_view bytes) {
+  uint64_t h = 0xcbf29ce484222325ULL;
+  for (char c : bytes) {
+    h ^= static_cast<unsigned char>(c);
+    h *= 0x100000001b3ULL;
+  }
+  h ^= h >> 30;
+  h *= 0xbf58476d1ce4e5b9ULL;
+  h ^= h >> 27;
+  h *= 0x94d049bb133111ebULL;
+  h ^= h >> 31;
+  return h;
+}
+
 size_t EpochMutexStripe(std::string_view site) {
-  return std::hash<std::string_view>{}(site) % kEpochMutexStripes;
+  return static_cast<size_t>(StripeHash(site) % kEpochMutexStripes);
 }
 
 std::timed_mutex& EpochMutexFor(std::string_view site) {
