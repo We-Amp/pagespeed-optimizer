@@ -1212,6 +1212,12 @@ class Worker {
       std::string_view read_host, bool may_fetch = true,
       bool* refused = nullptr);
 
+  // The host a sub-resource named by `url` is read under: the URL's own
+  // host mapped through the configured host aliases (as the notified page
+  // host is), or the page's host for a path-only URL.
+  std::string ReadHostFor(std::string_view url,
+                          const CacheNotification& notification) const;
+
   // ReadAdmittedSubresource for a resolved URL (with or without scheme and
   // host), under the key a front end stores it under (FrontEndReadKeyUrl,
   // normalized). Nothing when the path holds an encoded '/', '?', '#', '%'

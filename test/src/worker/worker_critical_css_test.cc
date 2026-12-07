@@ -2398,6 +2398,61 @@ TEST_F(WorkerTest, CombinedCssReadsSheetsUnderTheFrontEndKey) {
   EXPECT_EQ(".g{color:red}", empty.css);
 }
 
+// With a host alias configured, a page on the alias host whose stylesheet,
+// @import or layer() import names its own host by absolute URL reads those
+// sheets under the alias target, where they are cached, as the page is.
+TEST_F(WorkerTest, CombinedCssReadsAbsoluteAliasHostSheetsUnderTheAlias) {
+  WorkerConfig config = BrowserProfileConfig();
+  config.ram_cache_size = 0;  // single-process test; see the sibling tests.
+  config.host_aliases = {{"www.example.com", "example.com"}};
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+  ASSERT_NE(worker.TestBrowserManager(), nullptr);
+  const auto& builder = worker.TestBrowserManager()->TestCombinedCssBuilder();
+  ASSERT_TRUE(builder);
+  // The page host as the front end hands it over: mapped through the alias.
+  const std::string hostname = "example.com";
+  CacheOriginal(worker.cache(), "/a.css", ".a{color:red}", hostname);
+  CacheOriginal(worker.cache(), "/b.css", ".b{color:blue}", hostname);
+  CacheOriginal(worker.cache(), "/lib.css", ".lib{color:green}", hostname);
+  auto gather = [&](const std::string& head) {
+    HtmlScanner scanner;
+    HtmlScanResult scan = scanner.Scan(
+        "/page.html", absl::StrCat("<html><head>", head, "</head></html>"));
+    EXPECT_TRUE(scan.success) << head;
+    return builder(scan, "/page.html", hostname, "https", /*site=*/"",
+                   /*host_vouched=*/false, /*from_module=*/false);
+  };
+
+  // A linked sheet on the alias host is read.
+  BrowserAnalysisManager::CombinedCss linked = gather(
+      "<link rel=\"stylesheet\" href=\"https://www.example.com/a.css\">");
+  EXPECT_FALSE(linked.external_css_missing);
+  EXPECT_EQ(".a{color:red}", linked.css);
+
+  // One not cached yet is on the page's own host: its absence heals.
+  BrowserAnalysisManager::CombinedCss cold = gather(
+      "<link rel=\"stylesheet\" href=\"https://www.example.com/cold.css\">");
+  EXPECT_TRUE(cold.external_css_missing);
+  EXPECT_TRUE(cold.revalidatable_css_missing);
+
+  // An inline @import of the alias host is flattened.
+  BrowserAnalysisManager::CombinedCss imported = gather(
+      "<style>@import url(\"https://www.example.com/b.css\");"
+      ".i{color:teal}</style>");
+  EXPECT_NE(std::string::npos, imported.css.find(".b{color:blue}"))
+      << imported.css;
+  EXPECT_EQ(std::string::npos, imported.css.find("@import")) << imported.css;
+
+  // A layer() import of the alias host is read: the layer order is proven.
+  BrowserAnalysisManager::CombinedCss layered = gather(
+      "<style>@import url(\"https://www.example.com/lib.css\") layer(lib);"
+      "@layer base{.a{color:red}}</style>");
+  EXPECT_TRUE(layered.layer_order.proven) << layered.layer_order.reason;
+  EXPECT_FALSE(layered.layer_order.import_missing);
+  EXPECT_EQ("@layer lib,base;", layered.layer_order.Statement());
+}
+
 TEST_F(WorkerTest, AsyncCssGathersTheSheetFromTheBaseHrefHost) {
   // A page whose <base href> points at another host declares its
   // stylesheet with a root-relative href. The browser fetches it from the
