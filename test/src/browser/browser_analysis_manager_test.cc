@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -24,7 +25,10 @@
 #include "gtest/gtest.h"
 #include "lib/base/message_handler.h"
 #include "lib/cache/cache.h"
+#include "lib/classify/alternate_id.h"
+#include "lib/classify/alternate_metadata.h"
 #include "lib/classify/capability_mask.h"
+#include "lib/classify/content_type.h"
 #include "lib/classify/url_normalizer.h"
 #include "src/browser/browser_css_extractor.h"
 #include "src/browser/optimization_profile.h"
@@ -33,6 +37,7 @@
 #include "src/worker/analysis_resource_map.h"
 #include "src/worker/browser_analysis_manager_internal.h"
 #include "src/worker/css_cache_inliner.h"
+#include "src/worker/subresource_gate.h"
 #include "test/test_util/temp_dir.h"
 #include "uv.h"
 
@@ -748,6 +753,136 @@ TEST_F(BrowserAnalysisManagerCacheTest, AgentBindingNoCapturedHashDiscards) {
   // has_origin_html_hash=false -> cannot prove binding -> discard.
   auto item = MakeAgentItem("/page.html", /*has_hash=*/false, h);
   EXPECT_FALSE(browser_internal::AgentBindingStillLive(*cache_, item));
+}
+
+// The analysis documents inline a page's stylesheets read through the
+// manager's gated lookup, under the key the front end stored each sheet
+// under: the sheet URL's host (mapped through the host aliases) and its path.
+class AnalysisSheetLookupTest : public BrowserAnalysisManagerCacheTest {
+ protected:
+  void SetUp() override {
+    config_.url_normalization.host_aliases["www.example.com"] = "example.com";
+    BrowserAnalysisManagerCacheTest::SetUp();
+    if (HasFatalFailure()) return;
+    gate_ = std::make_shared<SubresourceGate>(
+        [](const std::string&, const std::string&) -> std::optional<int> {
+          return 200;
+        },
+        [] { return std::int64_t{0}; });
+    mgr_->set_subresource_gate(gate_);
+    item_.url = "/p";
+    item_.hostname = "example.com";
+    item_.scheme = "https";
+    item_.host_vouched = true;
+  }
+
+  void CacheSheet(const std::string& url, const std::string& hostname,
+                  const std::string& content, std::uint8_t flags = 0) {
+    CapabilityMask mask;
+    AlternateMetadata meta;
+    meta.full_mask = mask.Encode();
+    meta.content_type = ContentType::kOther;
+    meta.flags = flags;
+    auto wh = cache_->WriteAlternate(
+        url, hostname, "https",
+        MaskToAlternateId(static_cast<uint8_t>(mask.Encode() & 0xFF)),
+        content.size(), meta);
+    ASSERT_TRUE(wh.has_value());
+    ASSERT_TRUE(
+        wh->write_sync(std::as_bytes(std::span(content.data(), content.size())))
+            .has_value());
+    ASSERT_TRUE(wh->close_sync().has_value());
+  }
+
+  // The analysis document for a page linking `href`.
+  std::string DocumentFor(const std::string& href) {
+    const std::string page =
+        "<html><head><title>T</title><link rel=stylesheet href=\"" + href +
+        "\"></head><body><div class=hero>x</div></body></html>";
+    auto lookup = mgr_->TestGatedLookup(item_, /*may_fetch=*/true);
+    return browser_internal::BuildAnalysisDocuments(
+               page, item_.url, item_.hostname, item_.scheme, lookup)
+        .document;
+  }
+
+  std::shared_ptr<SubresourceGate> gate_;
+  AnalysisQueue::Item item_;
+};
+
+TEST_F(AnalysisSheetLookupTest, RelativeSheetIsInlined) {
+  CacheSheet("/a.css", "example.com", ".a{color:red}");
+  const std::string doc = DocumentFor("/a.css");
+  EXPECT_NE(doc.find("<style data-pagespeed-inlined>.a{color:red}</style>"),
+            std::string::npos)
+      << doc;
+}
+
+TEST_F(AnalysisSheetLookupTest, AbsoluteSameHostSheetIsInlined) {
+  CacheSheet("/a.css", "example.com", ".a{color:red}");
+  const std::string doc = DocumentFor("https://example.com/a.css");
+  EXPECT_NE(doc.find("<style data-pagespeed-inlined>.a{color:red}</style>"),
+            std::string::npos)
+      << doc;
+}
+
+TEST_F(AnalysisSheetLookupTest, AbsoluteAliasHostSheetIsInlined) {
+  CacheSheet("/b.css", "example.com", ".b{color:red}");
+  const std::string doc = DocumentFor("https://www.example.com/b.css");
+  EXPECT_NE(doc.find("<style data-pagespeed-inlined>.b{color:red}</style>"),
+            std::string::npos)
+      << doc;
+}
+
+TEST_F(AnalysisSheetLookupTest, CrossOriginSheetIsNotInlined) {
+  CacheSheet("/c.css", "example.com", ".c{color:red}");
+  CacheSheet("/c.css", "cdn.example.net", ".c{color:red}");
+  const std::string doc = DocumentFor("https://cdn.example.net/c.css");
+  EXPECT_EQ(doc.find("data-pagespeed-inlined"), std::string::npos) << doc;
+  EXPECT_EQ(gate_->heads_sent(), 0u);
+}
+
+TEST_F(AnalysisSheetLookupTest, QuerySheetIsInlinedUnderItsNormalizedKey) {
+  CacheSheet("/q.css?a=1&b=2", "example.com", ".q{color:red}");
+  const std::string doc = DocumentFor("/q.css?b=2&a=1");
+  EXPECT_NE(doc.find("<style data-pagespeed-inlined>.q{color:red}</style>"),
+            std::string::npos)
+      << doc;
+}
+
+TEST_F(AnalysisSheetLookupTest,
+       UnvouchedPageInlinesAnonymouslyRecordedAbsoluteSheet) {
+  item_.host_vouched = false;
+  CacheSheet("/a.css", "example.com", ".a{color:red}",
+             AlternateMetadata::kFlagAnonymousRecorded);
+  const std::string doc = DocumentFor("https://example.com/a.css");
+  EXPECT_NE(doc.find("<style data-pagespeed-inlined>.a{color:red}</style>"),
+            std::string::npos)
+      << doc;
+  EXPECT_EQ(gate_->heads_sent(), 0u);
+}
+
+TEST_F(AnalysisSheetLookupTest, UnvouchedPageDoesNotInlineUnstampedSheet) {
+  item_.host_vouched = false;
+  CacheSheet("/a.css", "example.com", ".a{color:red}");
+  const std::string doc = DocumentFor("https://example.com/a.css");
+  EXPECT_EQ(doc.find("data-pagespeed-inlined"), std::string::npos) << doc;
+  EXPECT_EQ(gate_->heads_sent(), 0u);
+}
+
+TEST_F(AnalysisSheetLookupTest, ScriptQueryEscapeKeyDoesNotMove) {
+  CacheSheet("/q.js?x=A", "example.com", "var a;");
+  auto lookup = mgr_->TestGatedLookup(item_, /*may_fetch=*/true);
+  auto map = BuildAnalysisResourceMap(
+      "<html><head><script src=\"/q.js?x=%%34%31\"></script></head></html>",
+      item_.url, item_.hostname, item_.scheme, lookup,
+      config_.url_normalization);
+  EXPECT_TRUE(map.empty());
+}
+
+TEST_F(AnalysisSheetLookupTest, AbsoluteEncodedSlashSheetIsNotRead) {
+  CacheSheet("/a/b.css", "example.com", ".ab{color:red}");
+  const std::string doc = DocumentFor("https://example.com/a%2Fb.css");
+  EXPECT_EQ(doc.find("data-pagespeed-inlined"), std::string::npos) << doc;
 }
 
 // The re-analysis retry MUST carry the content binding (and scheme)

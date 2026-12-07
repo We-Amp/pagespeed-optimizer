@@ -147,8 +147,13 @@ absl::flat_hash_map<std::string, std::string> BuildAnalysisResourceMap(
     // healable miss, as caching it would not make it readable.
     const std::optional<std::string> key = FrontEndReadKeyUrl(resolved);
     if (!key.has_value()) continue;
-    std::optional<std::string> content =
-        lookup(NormalizeCacheUrl(*key, url_norm));
+    // The lookup normalizes the key again (GatedLookup reads every URL under
+    // its NormalizeCacheUrl form). Where that would move it, as a malformed
+    // escape in the query does ("?x=%%34%31" is keyed "?x=%41", which
+    // normalizes to "?x=A", another URL's key), nothing is looked up.
+    const std::string read_key = NormalizeCacheUrl(*key, url_norm);
+    if (NormalizeCacheUrl(read_key, url_norm) != read_key) continue;
+    std::optional<std::string> content = lookup(read_key);
     if (!content.has_value()) {
       // Cache-cold same-origin script: unmapped (blocked -> keep-sync) but
       // healable — once it is fetched through the proxy and cached, a

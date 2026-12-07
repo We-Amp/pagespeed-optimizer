@@ -932,13 +932,22 @@ BrowserAnalysisManager::GatedLookup(const AnalysisQueue::Item& item,
           private_origins = std::move(private_origins)](
              std::string_view url) -> std::optional<std::string> {
     if (cache_ == nullptr || subresource_gate_ == nullptr) return std::nullopt;
+    // Read under the key the front end stored the resource under, as the
+    // worker's reads do (Worker::ReadHostFor, ReadAdmittedSubresourceAnyKey):
+    // the URL's own host, normalized and mapped through the host aliases, or
+    // the page host for a path; and the URL as NormalizeCacheUrl keys it,
+    // the path and query alone.
     std::string host = UrlHostname(url);
-    if (host.empty()) host = item.hostname;
+    host = host.empty()
+               ? item.hostname
+               : NormalizeCacheHostname(host, config_.url_normalization);
+    const std::string key_url =
+        NormalizeCacheUrl(url, config_.url_normalization);
     SubresourceRead read;
     read.site = item.site;
     read.scheme = item.scheme;
     read.host = host;
-    read.url = url;
+    read.url = key_url;
     read.page_host = item.hostname;
     // An item is queued only for a sender that may ask for fetches
     // (Worker::MayRequestHostFetches); the host is asked only when vouched.
@@ -947,7 +956,7 @@ BrowserAnalysisManager::GatedLookup(const AnalysisQueue::Item& item,
     read.private_address_origins = &private_origins;
     auto read_entry = [&] {
       return cache_->ReadBestAlternate(
-          std::string(url), host, item.scheme, CapabilityMask(),
+          key_url, host, item.scheme, CapabilityMask(),
           /*agent_request_entitled=*/false, item.site);
     };
     std::optional<ReadResult> r;
