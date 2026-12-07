@@ -800,7 +800,7 @@ class AnalysisSheetLookupTest : public BrowserAnalysisManagerCacheTest {
         "\"></head><body><div class=hero>x</div></body></html>";
     auto lookup = mgr_->TestGatedLookup(item_, /*may_fetch=*/true);
     return browser_internal::BuildAnalysisDocuments(
-               page, "https://example.com/p", "example.com", "https", lookup)
+               page, item_.url, item_.hostname, item_.scheme, lookup)
         .document;
   }
 
