@@ -4,6 +4,7 @@
 #ifndef PAGESPEED_LIB_CACHE_SITE_PURGE_EPOCH_H_
 #define PAGESPEED_LIB_CACHE_SITE_PURGE_EPOCH_H_
 
+#include <chrono>
 #include <cstdint>
 #include <expected>
 #include <string>
@@ -62,8 +63,10 @@ namespace pagespeed {
 // process-wide mutex serialises this process's own uses of the file (fcntl
 // locks belong to the process, and closing any descriptor drops them).
 //
-// Lock waits are bounded (about 2 s, retried every 5 ms); a lock that cannot
-// be taken in time is kIo.
+// Lock waits are bounded (kSitePurgeEpochLockWait, retried every 5 ms); a
+// lock that cannot be taken in time is kLockTimeout.  The holder keeps the
+// lock across its flush, so on a disk slowed by heavy writeback a wait can
+// run out while the other process is still flushing.
 //
 // A value at or below the stored one is a successful no-op.  A value later
 // than `now_seconds` + kSitePurgeEpochSkewSeconds is kInvalidArgument.
@@ -82,9 +85,18 @@ namespace pagespeed {
 // a reason other than a recreate.
 enum class SitePurgeEpochError : std::uint8_t {
   kInvalidArgument,  // bad site, or a value too far in the future
-  kIo,               // the file or its lock could not be read or written
+  kIo,               // the file could not be opened, read or written
   kCorrupted,        // the file exists and is not a value this build wrote
+  kLockTimeout,      // another process held the lock for the whole wait
 };
+
+// How long a read or write waits for the file's lock.  Some front ends call
+// these on a request thread, so the wait stays short.
+inline constexpr std::chrono::milliseconds kSitePurgeEpochLockWait{2000};
+
+// The one byte the lock covers, far past the record (see THE FILE IS UPDATED
+// IN PLACE).
+inline constexpr uint64_t kSitePurgeEpochLockOffset = uint64_t{1} << 30;
 
 inline constexpr uint32_t kSitePurgeEpochSkewSeconds = 5;
 
@@ -104,6 +116,11 @@ std::expected<uint64_t, SitePurgeEpochError> ReadSitePurgeEpochFile(
 std::expected<void, SitePurgeEpochError> WriteSitePurgeEpochFile(
     std::string_view volume_path, std::string_view site, uint64_t epoch_seconds,
     uint64_t now_seconds);
+
+// Tests only: replaces the lock wait for this process and returns the one
+// before.  Nothing outside tests calls it.
+std::chrono::milliseconds SetSitePurgeEpochLockWaitForTest(
+    std::chrono::milliseconds wait);
 
 // The record for `epoch_seconds`, and the parser of one; exposed for tests.
 std::string RenderSitePurgeEpoch(uint64_t epoch_seconds);
