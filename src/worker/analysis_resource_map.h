@@ -67,6 +67,13 @@ inline constexpr size_t kMaxMappedTotalBytes = 8UL * 1024 * 1024;   // 8 MiB
 // A path page URL is composed into an absolute one only on such a hostname.
 bool PageHostnameIsAuthority(std::string_view page_hostname);
 
+// `host` (a URL's host, as UrlHostname gives it) mapped through the host
+// aliases in `url_norm` (UrlNormalizationConfig::host_aliases, the table the
+// front end maps a request's host through before it keys the cache): the
+// alias target when `host` is a configured alias, else `host` unchanged.
+std::string AliasMappedHost(std::string_view host,
+                            const UrlNormalizationConfig& url_norm);
+
 // Scans `html` for <script src> elements and maps each SAME-ORIGIN script's
 // cached bytes under its absolute URL — the URL Chrome requests once the
 // document carries a usable base (the author <base href> when present, else
