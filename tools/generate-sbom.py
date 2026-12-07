@@ -123,6 +123,9 @@ GITHUB_OWNERS = {
 # a pkg:github purl against its C/C++ advisories; it matches a CPE, so a dep
 # listed here can be found by the SBOM vulnerability scan.
 CPE_PRODUCTS = {
+    # vendor:product as NVD names a project hosted on GitHub: the owner
+    # (ada-url) and the repository (ada). The vendor keeps it apart from other
+    # products named "ada", such as the Ada language toolchains.
     "ada": "ada-url:ada",
 }
 
