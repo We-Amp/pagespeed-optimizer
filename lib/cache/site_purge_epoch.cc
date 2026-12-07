@@ -53,10 +53,18 @@ std::chrono::milliseconds LockWait() {
 
 // fcntl record locks belong to the PROCESS (and closing any descriptor of
 // the file drops them), so every use of the file in this process — reads
-// included — goes through this mutex.
-std::mutex& ProcessEpochMutex() {
-  static std::mutex m;
+// included — goes through this mutex.  It is timed: waiting for it counts
+// against the same deadline as the file lock, so a call never waits longer
+// than the lock wait, however many threads of this process are ahead of it.
+std::timed_mutex& ProcessEpochMutex() {
+  static std::timed_mutex m;
   return m;
+}
+
+using Deadline = std::chrono::steady_clock::time_point;
+
+Deadline CallDeadline() {
+  return std::chrono::steady_clock::now() + LockWait();
 }
 
 std::string Render(uint64_t epoch) {
@@ -88,7 +96,7 @@ class EpochFile {
  public:
   // On success `missing` is false and the file is open and locked (shared for
   // kRead, exclusive for kWrite); `created` says whether this call made it.
-  EpochFile(const std::string& path, OpenMode mode) {
+  EpochFile(const std::string& path, OpenMode mode, Deadline deadline) {
     const std::wstring wpath = Wide(path);
     if (wpath.empty()) return;
     const DWORD access =
@@ -116,7 +124,6 @@ class EpochFile {
     const DWORD lock_flags =
         LOCKFILE_FAIL_IMMEDIATELY |
         (mode == OpenMode::kWrite ? LOCKFILE_EXCLUSIVE_LOCK : 0);
-    const auto deadline = std::chrono::steady_clock::now() + LockWait();
     for (;;) {
       OVERLAPPED ov{};
       ov.Offset = static_cast<DWORD>(kLockOffset & 0xFFFFFFFFu);
@@ -194,7 +201,7 @@ class EpochFile {
 
 class EpochFile {
  public:
-  EpochFile(const std::string& path, OpenMode mode) {
+  EpochFile(const std::string& path, OpenMode mode, Deadline deadline) {
     if (mode == OpenMode::kWrite) {
       fd_ = ::open(path.c_str(),
                    O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0660);
@@ -226,7 +233,6 @@ class EpochFile {
     fl.l_whence = SEEK_SET;
     fl.l_start = static_cast<off_t>(kLockOffset);
     fl.l_len = 1;
-    const auto deadline = std::chrono::steady_clock::now() + LockWait();
     for (;;) {
       if (::fcntl(fd_, F_SETLK, &fl) == 0) {
         locked_ = true;
@@ -360,8 +366,12 @@ std::expected<uint64_t, SitePurgeEpochError> ReadSitePurgeEpochFile(
   if (path.empty()) {
     return std::unexpected(SitePurgeEpochError::kInvalidArgument);
   }
-  std::lock_guard in_process(ProcessEpochMutex());
-  EpochFile file(path, OpenMode::kRead);
+  const Deadline deadline = CallDeadline();
+  std::unique_lock in_process(ProcessEpochMutex(), std::defer_lock);
+  if (!in_process.try_lock_until(deadline)) {
+    return std::unexpected(SitePurgeEpochError::kLockTimeout);
+  }
+  EpochFile file(path, OpenMode::kRead, deadline);
   if (file.missing()) return 0;
   if (!file.ready()) return std::unexpected(NotReadyError(file));
   auto record = file.ReadRecord();
@@ -383,8 +393,12 @@ std::expected<void, SitePurgeEpochError> WriteSitePurgeEpochFile(
   if (epoch_seconds > now_seconds + kSitePurgeEpochSkewSeconds) {
     return std::unexpected(SitePurgeEpochError::kInvalidArgument);
   }
-  std::lock_guard in_process(ProcessEpochMutex());
-  EpochFile file(path, OpenMode::kWrite);
+  const Deadline deadline = CallDeadline();
+  std::unique_lock in_process(ProcessEpochMutex(), std::defer_lock);
+  if (!in_process.try_lock_until(deadline)) {
+    return std::unexpected(SitePurgeEpochError::kLockTimeout);
+  }
+  EpochFile file(path, OpenMode::kWrite, deadline);
   if (!file.ready()) return std::unexpected(NotReadyError(file));
   // Always read under the lock, even when this call created the file: a
   // writer that opened it a moment later may have locked and written first.

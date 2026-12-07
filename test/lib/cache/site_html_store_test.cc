@@ -1052,6 +1052,53 @@ TEST_F(SitePurgeEpochLockWaitTest, AHoldPastTheWaitIsALockTimeout) {
   EXPECT_EQ(ReadSitePurgeEpochFile(volume_, kSiteA).value(), kNow - 10);
 }
 
+// Many threads of one process while another process holds the lock: each
+// call gives up within the wait, not one wait per thread ahead of it in this
+// process.
+TEST_F(SitePurgeEpochLockWaitTest, EachOfManyThreadsGivesUpWithinTheWait) {
+  constexpr auto kWait = std::chrono::milliseconds(1000);
+  // Under one more wait, so a call that also sat out another thread's
+  // whole wait fails, with room for a loaded machine.
+  constexpr auto kMargin = std::chrono::milliseconds(700);
+  constexpr int kThreads = 8;
+  ScopedSitePurgeEpochLockWait wait(kWait);
+  EpochLockHolder holder(path_);
+  ASSERT_TRUE(holder.held());
+  std::vector<std::chrono::steady_clock::duration> took(kThreads);
+  std::vector<int> errors(kThreads, -1);
+  std::vector<std::thread> threads;
+  threads.reserve(kThreads);
+  std::atomic<bool> go{false};
+  for (int i = 0; i < kThreads; ++i) {
+    threads.emplace_back([&, i] {
+      while (!go.load()) std::this_thread::yield();
+      const auto start = std::chrono::steady_clock::now();
+      int error = 0;
+      if (i % 2 == 0) {
+        auto read = ReadSitePurgeEpochFile(volume_, kSiteA);
+        if (!read.has_value()) error = static_cast<int>(read.error()) + 1;
+      } else {
+        auto written =
+            WriteSitePurgeEpochFile(volume_, kSiteA, kNow - 10, kNow);
+        if (!written.has_value()) error = static_cast<int>(written.error()) + 1;
+      }
+      took[i] = std::chrono::steady_clock::now() - start;
+      errors[i] = error;
+    });
+  }
+  go = true;
+  for (auto& t : threads) t.join();
+  for (int i = 0; i < kThreads; ++i) {
+    SCOPED_TRACE(i);
+    EXPECT_EQ(errors[i],
+              static_cast<int>(SitePurgeEpochError::kLockTimeout) + 1);
+    EXPECT_LT(took[i], kWait + kMargin)
+        << std::chrono::duration_cast<std::chrono::milliseconds>(took[i])
+               .count()
+        << " ms";
+  }
+}
+
 // The default wait is the documented one.
 TEST(SitePurgeEpochLockWait, DefaultIsKSitePurgeEpochLockWait) {
   const auto before =

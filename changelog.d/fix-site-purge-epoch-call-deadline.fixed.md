@@ -1,0 +1,1 @@
+Fixed: a site purge-epoch read or write waits at most about 2 s for the file's lock, also when several threads of one process use it at once. Before, a call could also wait out the full 2 s of every thread of its process queued ahead of it while another process held the lock, so a few concurrent calls could block for several seconds.

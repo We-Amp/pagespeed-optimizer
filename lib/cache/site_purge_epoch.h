@@ -63,8 +63,9 @@ namespace pagespeed {
 // process-wide mutex serialises this process's own uses of the file (fcntl
 // locks belong to the process, and closing any descriptor drops them).
 //
-// Lock waits are bounded (kSitePurgeEpochLockWait, retried every 5 ms); a
-// lock that cannot be taken in time is kLockTimeout.  The holder keeps the
+// Each call waits at most kSitePurgeEpochLockWait in all, for this
+// process's own other uses of the file and then for the file lock (retried
+// every 5 ms); a call that cannot take both in time is kLockTimeout.  The holder keeps the
 // lock across its flush, so on a disk slowed by heavy writeback a wait can
 // run out while the other process is still flushing.
 //
@@ -87,7 +88,7 @@ enum class SitePurgeEpochError : std::uint8_t {
   kInvalidArgument,  // bad site, or a value too far in the future
   kIo,               // the file could not be opened, read or written
   kCorrupted,        // the file exists and is not a value this build wrote
-  kLockTimeout,      // another process held the lock for the whole wait
+  kLockTimeout,      // the lock was busy for the whole wait
 };
 
 // How long a read or write waits for the file's lock.  Some front ends call
