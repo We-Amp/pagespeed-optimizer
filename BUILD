@@ -15,8 +15,9 @@ exports_files([
 # refresh_compile_commands with no targets, i.e. {"@//...": ""}) because
 # targets tagged `manual` (the fuzz harnesses and the URL resolution bench)
 # are excluded from the `//...` wildcard in `bazel aquery`, so their TUs
-# never reach compile_commands.json. The lint lane's scoped mode then selects 0 TUs for
-# a PR touching only such a file and trips the #1094 fail-closed guard.
+# never reach compile_commands.json. The lint lane's scoped mode then selects
+# 0 TUs for a PR touching only such a file and trips the #1094 fail-closed
+# guard.
 # Explicit labels are NOT affected by the manual-tag wildcard exclusion, so
 # listing them here puts their compile actions back in the database.
 # Maintenance: add future `manual`-tagged cc targets to this dict.

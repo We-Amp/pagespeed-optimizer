@@ -68,25 +68,45 @@ mkdir -p "$ADA"
 tar xzf "$tarball" -C "$ADA" --strip-components=1
 # The patches the bazel build applies on top of the release, in order, so the
 # fuzzer runs the code that ships. Only the form MODULE.bazel uses is
-# accepted: `patches` naming //third_party files, `patch_args = ["-p1"]`, and
-# no patch_cmds or patch_tool. Anything else stops the build rather than
-# leaving the fuzzer on code that differs from the shipped build.
-ada_flat="$(printf '%s' "$ada_block" | tr '\n' ' ')"
-for attr in patch_cmds patch_cmds_win patch_tool remote_patches; do
-  if printf '%s' "$ada_flat" | grep -q "[[:space:](]${attr} = "; then
-    echo "ERROR: the ada http_archive sets ${attr}, which this script does not apply" >&2
+# accepted: the attributes below and no others (so no patch_cmds, patch_tool,
+# patch_strip, remote_patches or remote_file_urls, which change the tree in
+# ways this script does not repeat), each set once, and `patches` as one
+# literal list of //third_party strings with `patch_args = ["-p1"]`. Anything
+# else stops the build rather than leaving the fuzzer on code that differs
+# from the shipped build. The block is read with comments removed, on one
+# line, with the spaces around each '=' made uniform.
+ada_flat="$(printf '%s\n' "$ada_block" | sed 's/#.*$//' | tr '\n' ' ' |
+  sed 's/[[:space:]]*=[[:space:]]*/ = /g')"
+# attr_count <name>: how many times the block assigns the attribute <name>.
+attr_count() {
+  printf '%s' "$ada_flat" | grep -o "[[:space:](,]$1 = " | wc -l | tr -d ' '
+}
+for attr in $(printf '%s' "$ada_flat" |
+    grep -o '[[:space:](,][A-Za-z_][A-Za-z0-9_]* = ' | tr -d ' (,=' | sort -u); do
+  case "$attr" in
+    name | build_file | patch_args | patches | sha256 | strip_prefix | urls) ;;
+    *)
+      echo "ERROR: the ada http_archive sets ${attr}, which this script does not handle" >&2
+      exit 1
+      ;;
+  esac
+  if [ "$(attr_count "$attr")" != 1 ]; then
+    echo "ERROR: the ada http_archive sets ${attr} more than once" >&2
     exit 1
   fi
 done
 patch_list=""
-if printf '%s' "$ada_flat" | grep -q '[[:space:](]patches = '; then
-  patch_list="$(printf '%s' "$ada_flat" | sed -n 's/.*[[:space:](]patches = \[\([^]]*\)\].*/\1/p')"
-  if [ -z "$(printf '%s' "$patch_list" | tr -d ' ,')" ] &&
-    ! printf '%s' "$ada_flat" | grep -q '[[:space:](]patches = \[ *\]'; then
+if [ "$(attr_count patches)" = 1 ]; then
+  # The list must be a literal one, closed by the attribute's ',' or the
+  # block's ')': `patches = [...] + EXTRA` or `patches = PATCHES` stops here.
+  list_re='[[:space:](,]patches = \[\([^]]*\)\][[:space:]]*[,)]'
+  if ! printf '%s' "$ada_flat" | grep -q "$list_re"; then
     echo "ERROR: could not read the patches list of the ada http_archive" >&2
     exit 1
   fi
-  patch_args="$(printf '%s' "$ada_flat" | sed -n 's/.*[[:space:](]patch_args = \(\[[^]]*\]\).*/\1/p')"
+  patch_list="$(printf '%s' "$ada_flat" | sed -n "s/.*${list_re}.*/\\1/p")"
+  args_re='[[:space:](,]patch_args = \(\[[^]]*\]\)[[:space:]]*[,)]'
+  patch_args="$(printf '%s' "$ada_flat" | sed -n "s/.*${args_re}.*/\\1/p")"
   if [ -n "$(printf '%s' "$patch_list" | tr -d ' ,')" ] && [ "$patch_args" != '["-p1"]' ]; then
     echo "ERROR: the ada http_archive has patch_args ${patch_args:-(none)}; only [\"-p1\"] is supported" >&2
     exit 1

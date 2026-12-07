@@ -2437,8 +2437,9 @@ TEST(HtmlScannerTest, HostlessReferenceUnderAProtocolRelativePageUrl) {
 }
 
 // References that start an authority in other spellings than "//" (a
-// backslash for either slash, a tab between them) name a host of their own
-// and are still resolved and hinted under a path page URL.
+// backslash for either slash, a tab between them, spaces and controls before
+// them) name a host of their own and are still resolved and hinted under a
+// path page URL.
 TEST(HtmlScannerTest, AuthoritySpellingsAreStillHinted) {
   for (const char* src :
        {"/\\cdn.example.org/a.js", "\\/cdn.example.org/a.js",
