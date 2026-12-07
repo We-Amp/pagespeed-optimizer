@@ -10,7 +10,7 @@
 // both of which the scanner does not hint. Under a protocol-relative base,
 // where the scanner still resolves every reference, it need not be. The
 // references are every input of the shared URL corpus
-// (test/data/url/url-corpus-v1.tsv) and inputs built on the predicate's
+// (test/data/url/url-corpus-v2.tsv) and inputs built on the predicate's
 // edges; the page URLs are fixed ones of every kind plus every corpus base.
 
 #include <cstddef>
@@ -151,7 +151,7 @@ std::optional<std::string> Unescape(std::string_view field) {
 }
 
 TEST(UrlReferenceHostTest, AcceptedReferencesAreOnThePagesHost) {
-  const std::string corpus = ReadFile("test/data/url/url-corpus-v1.tsv");
+  const std::string corpus = ReadFile("test/data/url/url-corpus-v2.tsv");
   ASSERT_FALSE(corpus.empty());
   std::vector<std::string> references;
   std::set<std::string> bases;  // 69 distinct ones

@@ -3837,7 +3837,7 @@ jobs:
   # ---------------------------------------------------------------------
   # URL corpus check. Downloads the pinned ada release and web-platform-tests
   # data again (SHA-256 verified), rebuilds the corpus driver and regenerates
-  # test/data/url/url-corpus-v1.tsv; the job fails unless every byte matches
+  # test/data/url/url-corpus-v2.tsv; the job fails unless every byte matches
   # the committed file. A changed upstream archive or a corpus that drifted
   # from its generator shows up within a day. Builds nothing of the product;
   # findings are a red job.
