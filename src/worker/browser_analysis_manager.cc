@@ -932,11 +932,7 @@ BrowserAnalysisManager::GatedLookup(const AnalysisQueue::Item& item,
           private_origins = std::move(private_origins)](
              std::string_view url) -> std::optional<std::string> {
     if (cache_ == nullptr || subresource_gate_ == nullptr) return std::nullopt;
-    // An absolute URL is read under its own host, mapped through the host
-    // aliases as the page's host is (the front end keys a request on an
-    // alias host under the alias target); a path-only URL under the page's.
-    std::string host =
-        AliasMappedHost(UrlHostname(url), config_.url_normalization);
+    std::string host = UrlHostname(url);
     if (host.empty()) host = item.hostname;
     SubresourceRead read;
     read.site = item.site;
