@@ -24,6 +24,9 @@ The mod_pagespeed optimizer worker can serve those agents a **rendered,
 readable copy** of each page, at the **same URL**, without changing anything a
 browser or search engine sees.
 
+For what AI crawlers and agents cost a server and which features address
+each, see [AI agent traffic at your origin](/ai-agent-traffic/).
+
 :::caution[Experimental]
 Agent optimization — the rendered-Markdown variant and the synthesized
 `/llms.txt` — ships off by default. Its flags and behavior may change in a

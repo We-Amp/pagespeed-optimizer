@@ -86,6 +86,26 @@ import SectionHeader from '../instrument/SectionHeader.astro';
             you already ship through a modern JS framework's asset pipeline, you may not need us.
           </dd>
         </div>
+        <div>
+          <dt class="text-base font-semibold text-text-body">
+            Does mod_pagespeed show AI agents something different from what people see?
+          </dt>
+          <dd class="mt-2 text-body text-text-muted">
+            The content is the same; the format differs. Only a request that prefers text/markdown
+            gets the Markdown variant, at the same URL. Browsers and search engines get your HTML.
+            The response varies on Accept, so shared caches never mix the two. It is standard
+            content negotiation, not cloaking.
+          </dd>
+        </div>
+        <div>
+          <dt class="text-base font-semibold text-text-body">Is the agent support on by default?</dt>
+          <dd class="mt-2 text-body text-text-muted">
+            No. Markdown for agents, the HTML cache, Web Bot Auth and RSL token checks are
+            experimental and off by default. Every build ships them, and you turn each one on with
+            its own setting. Start the HTML cache in report-only mode and Web Bot Auth in
+            observe-only mode, and check the counters before you serve anything.
+          </dd>
+        </div>
       </dl>
       <p class="mt-10 text-body text-text-muted">
         Comparing against a CDN optimizer or a build-time pipeline?{' '}

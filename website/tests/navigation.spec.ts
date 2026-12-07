@@ -326,7 +326,7 @@ test.describe('Navigation', () => {
     await expect(desktopNav).toHaveAttribute('aria-current', 'page');
   });
 
-  test('Product dropdown lists features, how it works, alternatives and Core Web Vitals', async ({
+  test('Product dropdown lists features, agent traffic, how it works, alternatives and Core Web Vitals', async ({
     page,
   }) => {
     await page.goto('/');
@@ -335,7 +335,13 @@ test.describe('Navigation', () => {
     const hrefs = await panel
       .locator('a')
       .evaluateAll((els) => els.map((el) => el.getAttribute('href')));
-    expect(hrefs).toEqual(['/features/', '/how-it-works/', '/alternatives/', '/core-web-vitals/']);
+    expect(hrefs).toEqual([
+      '/features/',
+      '/ai-agent-traffic/',
+      '/how-it-works/',
+      '/alternatives/',
+      '/core-web-vitals/',
+    ]);
     await expect(panel.locator('a[href="/features/"]')).toHaveAttribute(
       'data-umami-event',
       'nav-features',

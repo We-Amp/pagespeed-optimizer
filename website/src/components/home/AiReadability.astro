@@ -2,12 +2,60 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2024-2026 We-Amp B.V.
 //
-// Home band: the AI-readability scan, one line plus its source. It sits after
-// the specification section.
+// Home section: the second job, AI crawlers and agents. Three capabilities,
+// each with its status, the AI-readability scan line plus its source, and the
+// two free tools. It sits after the specification section. Every agent
+// feature named here is experimental and off by default, and the copy says
+// so; keep it that way until a release changes it.
 //
 // The markup keeps the indentation it has inside the page layout (see
 // Hero.astro).
+
+import SectionHeader from '../instrument/SectionHeader.astro';
+
+const items = [
+  {
+    title: 'A readable variant at the same URL',
+    body: 'A request that prefers text/markdown gets a Markdown variant of the page. Browsers and search engines keep getting your HTML. Needs the optimizer worker.',
+    href: '/docs/agent-optimize/',
+    label: 'Serve Markdown to AI agents',
+  },
+  {
+    title: 'Know who is asking',
+    body:
+      'Web Bot Auth checks the signatures that AI crawlers attach to their requests and labels each one. It observes and counts; it does not block. Runs in the nginx module or the optimizer worker.',
+    href: '/docs/web-bot-auth/',
+    label: 'Verify AI crawlers with Web Bot Auth',
+  },
+  {
+    title: 'State your terms',
+    body:
+      'Check RSL license capability tokens where you require a license, and send a Content Signals policy with the Markdown variant. Runs in the nginx module or the optimizer worker.',
+    href: '/docs/rsl-cap/',
+    label: 'Validate RSL license capability tokens',
+  },
+];
 ---
+
+  <section class="py-13 sm:py-18" aria-labelledby="s-agents">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <SectionHeader id="s-agents" eyebrow="For agents" title="The second job, on the same server.">
+        AI crawlers, answer engines and agentic browsers read your pages too. Many never run
+        JavaScript, and crawlers send few visitors back for what they fetch. mod_pagespeed can answer them on your own server, behind any CDN or none. These features are
+        experimental and off by default: try them in staging first.
+      </SectionHeader>
+      <ul class="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
+        {items.map((item) => (
+          <li class="card flex flex-col">
+            <h3 class="text-base font-semibold text-text-body">{item.title}</h3>
+            <p class="mt-2 text-sm text-text-muted">{item.body}</p>
+            <p class="mt-3 text-sm">
+              <a href={item.href} class="link-arrow">{item.label}</a>
+            </p>
+          </li>
+        ))}
+      </ul>
+    </div>
 
   <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 home-band-ai">
     <a
@@ -32,4 +80,22 @@
         (our scan, May 2026 <span aria-hidden="true">&rarr;</span>)
       </a>
     </p>
+    <p class="mt-6 text-body text-text-muted">
+      <a
+        href="/ai-agent-traffic/"
+        data-umami-event="cta_home_agents_page"
+        class="font-medium text-interactive hover:underline"
+      >
+        What AI traffic costs your origin, and what it needs <span aria-hidden="true">&rarr;</span>
+      </a>
+      <span class="mx-2 text-text-annotation" aria-hidden="true">&middot;</span>
+      <a
+        href="/ai-crawler-cost/"
+        data-umami-event="cta_home_agents_cost_meter"
+        class="font-medium text-interactive hover:underline"
+      >
+        Measure your AI crawler cost <span aria-hidden="true">&rarr;</span>
+      </a>
+    </p>
   </div>
+  </section>

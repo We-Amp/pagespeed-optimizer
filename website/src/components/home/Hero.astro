@@ -43,7 +43,7 @@ const demoMeasured = `Measured on our demo store, ${monthYear(demoMetrics.genera
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
       <div class="hero-grid">
         <div>
-          <p class="eyebrow">open source &middot; Apache-2.0</p>
+          <p class="eyebrow">open source &middot; Apache-2.0 &middot; for people and agents</p>
           <h1 class="h1-hero mt-4 text-text-body">
             <span class="block">mod_pagespeed, the PageSpeed module for nginx and Apache</span>
             {/* A hidden full stop: the two lines are read as two sentences, not one run-on. */}
@@ -54,8 +54,20 @@ const demoMeasured = `Measured on our demo store, ${monthYear(demoMetrics.genera
             </span>
           </h1>
           <p class="lede hero-lede mt-5">
-            mod_pagespeed transcodes images to AVIF, minifies CSS and JS, and injects critical CSS
-            &mdash; optimized off the request path, served from cache by your own nginx or Apache.
+            mod_pagespeed transcodes images to AVIF, minifies CSS and JS, and injects critical CSS.
+            It optimizes off the request path, and your own nginx or Apache serves the result from
+            cache.
+          </p>
+          <p class="mt-3 max-w-xl text-body text-text-muted">
+            The same server can answer AI crawlers and agents too: a readable Markdown variant at the
+            same URL, signed-crawler checks and your terms of use. Experimental and off by default; some parts need the optimizer worker or nginx.{' '}
+            <a
+              href="/ai-agent-traffic/"
+              data-umami-event="cta_home_hero_agents"
+              class="link-arrow"
+            >
+              Agent traffic at your origin</a
+            >
           </p>
 
           <div class="hero-actions mt-6">

@@ -81,17 +81,31 @@ const website = {
   '@id': 'https://modpagespeed.com/#website',
   name: 'mod_pagespeed',
   url: 'https://modpagespeed.com/',
+  description:
+    'The site of mod_pagespeed: self-hosted optimization for Apache, nginx and IIS that makes pages fast for people and, experimentally, readable for AI agents.',
+  inLanguage: 'en',
   publisher: { '@id': 'https://we-amp.com/#organization' },
 };
 
 const product = await productJsonLd({
-  description: `Self-hosted web performance optimization: image transcoding, critical CSS extraction, and variant-aware caching. A native module for Apache and nginx with a separate optimizer worker. ${LICENSE_CLAUSE_CAP}.`,
+  description: `Self-hosted web performance optimization: image transcoding, critical CSS extraction, and variant-aware caching. A native module for Apache, nginx and IIS with a separate optimizer worker. It also has experimental features for AI agents and crawlers, off by default: a Markdown variant of each page at the same URL, Web Bot Auth crawler verification and RSL license capability tokens. ${LICENSE_CLAUSE_CAP}.`,
+  featureList: [
+    'Image transcoding to WebP and AVIF, with viewport-aware resizing',
+    'Critical CSS extraction and non-blocking stylesheet loading',
+    'Safe CSS and JavaScript minification',
+    'Variant-aware caching served from a shared cache',
+    'Rule packs for canonicals, titles, hreflang and structured data',
+    'Markdown variant of each page for AI agents at the same URL (experimental, off by default)',
+    'Web Bot Auth verification of signed AI crawler requests (experimental, observe-only)',
+    'RSL license capability token validation (experimental, off by default)',
+  ],
+  softwareHelp: { '@type': 'CreativeWork', url: 'https://modpagespeed.com/docs/getting-started/' },
   image: OG_DEFAULT_IMAGE_URL,
   offers: offerJsonLd(),
   citation: lineageCitations,
 });
 
-// FAQPage JSON-LD — mainEntity mirrors the 6 visible Q&A pairs in the FAQ <dl>
+// FAQPage JSON-LD — mainEntity mirrors the 8 visible Q&A pairs in the FAQ <dl>
 // below. The "Why should I pay?" answer uses ONLY its prose <dd>; the
 // comparison <table> in the second <dd> is excluded. Answer text is stripped of
 // HTML and faithful to the rendered prose.
@@ -159,6 +173,22 @@ const faqPage = {
         ),
       },
     },
+    {
+      '@type': 'Question',
+      name: 'Does mod_pagespeed show AI agents something different from what people see?',
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: 'The content is the same; the format differs. Only a request that prefers text/markdown gets the Markdown variant, at the same URL. Browsers and search engines get your HTML. The response varies on Accept, so shared caches never mix the two. It is standard content negotiation, not cloaking.',
+      },
+    },
+    {
+      '@type': 'Question',
+      name: 'Is the agent support on by default?',
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: 'No. Markdown for agents, the HTML cache, Web Bot Auth and RSL token checks are experimental and off by default. Every build ships them, and you turn each one on with its own setting. Start the HTML cache in report-only mode and Web Bot Auth in observe-only mode, and check the counters before you serve anything.',
+      },
+    },
   ],
 };
 
@@ -167,7 +197,7 @@ const jsonLd = [organization, website, product, faqPage];
 
 <BaseLayout
   title="PageSpeed module for nginx and Apache: mod_pagespeed"
-  description={`The PageSpeed module, maintained again and ${LICENSE_CLAUSE}. Install mod_pagespeed on nginx or Apache with apt or yum.`}
+  description={`The PageSpeed module, maintained again and ${LICENSE_CLAUSE}. Faster nginx and Apache sites, plus experimental AI agent support.`}
   jsonLd={jsonLd}
 >
   {/* Hero — instrument layout: message left, the measured readout panel on
@@ -559,7 +589,8 @@ const jsonLd = [organization, website, product, faqPage];
     <div class="rule-ticked-scale" role="presentation" aria-hidden="true"></div>
   </div>
 
-  {/* The AI-readability scan: one line plus its source. */}
+  {/* For agents: the second job (experimental, off by default), the
+      AI-readability scan line plus its source, and the agent-traffic page. */}
   <AiReadability />
 
   <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">

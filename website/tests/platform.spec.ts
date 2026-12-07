@@ -10,25 +10,30 @@ import { stubUmami, trackedEvents } from './helpers/umami';
 // structured field, and fires umami <wedge> plus lead_submit on a successful
 // POST only. The word "wedge" is a form field, never visible copy.
 
+// Available packs first (edge SEO, write your own), then the proposed ones.
 const HUB_WEDGES = [
+  'edge-seo',
+  'rewriter-sdk',
   'page-integrity',
   'third-party-freeze',
   'consent-enforcement',
-  'edge-seo',
   'response-firewall',
-  'rewriter-sdk',
   'request-a-pack',
 ];
 
 test.describe('Transform packs interest forms', () => {
   test('/platform/ carries one form per direction and the status line', async ({ page }) => {
     await page.goto('/platform/');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('One interceptor, many packs');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Two jobs at your origin');
     await expect(page.locator('main')).toContainText(
       'The edge-SEO pack is free and available now.',
     );
     await expect(page.locator('main')).toContainText('The other packs are planned.');
     await expect(page.locator('main a[href="/packs/"]')).toBeVisible();
+    // The agent tier links to its docs and states its status.
+    await expect(page.locator('main a[href="/docs/agent-optimize/"]')).toBeVisible();
+    await expect(page.locator('main a[href="/ai-agent-traffic/"]')).toBeVisible();
+    await expect(page.locator('main')).toContainText('experimental and off by default');
     const wedges = await page
       .locator('form[data-platform-form]')
       .evaluateAll((forms) => forms.map((f) => (f as HTMLElement).dataset.wedge));
@@ -139,7 +144,7 @@ test.describe('Transform packs interest forms', () => {
   test('the footer links to the hub', async ({ page }) => {
     await page.goto('/');
     const link = page.locator('footer a[href="/platform/"]');
-    await expect(link).toHaveText('Transform packs');
+    await expect(link).toHaveText('Platform');
     await expect(link).toHaveAttribute('data-umami-event', 'nav-platform-footer');
   });
 });
