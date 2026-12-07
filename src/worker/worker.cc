@@ -8580,12 +8580,12 @@ void Worker::HandleNotification(const CacheNotification& notification,
       if (!cfg->disable_css_import_flattening) {
         auto lookup = [&](std::string_view url) -> std::optional<std::string> {
           stats_.selector_invocations.fetch_add(1, std::memory_order_relaxed);
-          // Normalize the import URL for cache key consistency — @import
-          // directives may contain absolute URLs that need scheme+authority
-          // stripping to match how nginx stores cache entries.
-          std::string norm_url = NormalizeCacheUrl(url, url_norm_config_);
-          auto result = ReadAdmittedSubresource(notification, norm_url,
-                                                notification.hostname);
+          // Read the imported sheet under its own host, as the other @import
+          // lookups do; a path-only URL stays on the page's host.
+          std::string host = UrlHostname(url);
+          if (host.empty()) host = notification.hostname;
+          auto result = ReadAdmittedSubresourceAnyKey(notification, url, host,
+                                                      /*may_fetch=*/true);
           if (!result.has_value()) return std::nullopt;
           auto span = result->content();
           return std::string(reinterpret_cast<const char*>(span.data()),
