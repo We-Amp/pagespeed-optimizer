@@ -47,9 +47,9 @@ const description =
         </table>
       </div>
       <p class="note">
-        Higher is better for throughput; lower is better for latency and on-disk footprint. The
-        advantage in each scenario grows on the workstation's slower storage. The file cache wins
-        one row: over-provisioned and idle, on the laptop's fast NVMe/APFS SSD.
+        Higher is better for throughput; lower is better for latency and on-disk footprint. In most
+        scenarios the advantage grows on the workstation's slower storage. The file cache wins one
+        row: over-provisioned and idle, on the laptop's fast NVMe/APFS SSD.
       </p>
     </section>
 
@@ -1406,8 +1406,13 @@ const description =
       tb.innerHTML = rows
         .map((r) => {
           const rat = r.better === 'hi' ? r.c / r.f : r.f / r.c,
-            win = rat >= 1;
-          return `<tr><td>${r.sc}</td><td class="mut">${r.m}</td><td class="num">${fmtv(r.c, r.unit)}<span class="u">${r.unit}</span></td><td class="num">${fmtv(r.f, r.unit)}<span class="u">${r.unit}</span></td><td class="verdict ${win ? 'good' : 'warn'}">${win ? 'Cyclone' : 'File cache'} · ${(win ? rat : 1 / rat).toFixed(2)}×</td></tr>`;
+            win = rat >= 1,
+            // A ratio that rounds to 1.00 is a tie: name no winner.
+            tie = Math.abs(rat - 1) < 0.005;
+          const verdict = tie
+            ? `<td class="verdict">Tie · 1.00×</td>`
+            : `<td class="verdict ${win ? 'good' : 'warn'}">${win ? 'Cyclone' : 'File cache'} · ${(win ? rat : 1 / rat).toFixed(2)}×</td>`;
+          return `<tr><td>${r.sc}</td><td class="mut">${r.m}</td><td class="num">${fmtv(r.c, r.unit)}<span class="u">${r.unit}</span></td><td class="num">${fmtv(r.f, r.unit)}<span class="u">${r.unit}</span></td>${verdict}</tr>`;
         })
         .join('');
     }

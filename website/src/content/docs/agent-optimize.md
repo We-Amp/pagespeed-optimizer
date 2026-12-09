@@ -13,7 +13,7 @@ faq:
   - q: 'Does my content leave my server?'
     a: 'No. Rendering, cleaning, caching, and serving all happen on your own server. Serving a cached response performs zero outbound network I/O.'
   - q: 'Does this work with the module alone, or does it need the optimizer worker?'
-    a: 'It needs the optimizer worker, which produces the Markdown variant. In the reverse-proxy deployment the worker renders the page in headless Chrome behind nginx. With the module''s HTML cache (DaemonHtmlCache serve-variants) the worker derives the Markdown from the stored page without a browser, and the module serves it. The module alone never produces Markdown: without the worker an agent request gets the normal HTML.'
+    a: 'It needs the optimizer worker, which produces the Markdown variant. In the reverse-proxy deployment the worker renders the page in headless Chrome behind nginx. With the module''s HTML cache (DaemonHtmlCache serve-variants or serve-cached-html) the worker derives the Markdown from the stored page without a browser, and the module serves it. The module alone never produces Markdown: without the worker an agent request gets the normal HTML.'
   - q: 'What is the synthesized /llms.txt, and is it your /llms.txt?'
     a: 'The optimizer worker can publish a synthesized /llms.txt for YOUR site — a Markdown index built from your own sitemap, off by default and enabled by its own worker flag. It is unrelated to the /llms.txt on modpagespeed.com, which describes our product. The index is built off the serving path and serving it performs zero outbound network I/O. It needs the worker: the module alone does not produce it.'
 ---
