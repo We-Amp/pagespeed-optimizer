@@ -85,4 +85,16 @@ test.describe('Calculator page', () => {
     await input.fill('2000000');
     await expect(input).toHaveValue('2000000');
   });
+
+  test('states no unsourced industry figures and counts the pricing click as commercial', async ({
+    page,
+  }) => {
+    const main = page.locator('main');
+    await expect(main).not.toContainText('Industry');
+    await expect(main).not.toContainText('$200/mo');
+    await expect(main.getByRole('link', { name: 'demo pages' })).toHaveAttribute('href', '/demo/');
+    const pricing = page.locator('#calculator-trial-cta');
+    await expect(pricing).toHaveAttribute('data-umami-event', 'cta_commercial');
+    await expect(pricing).toHaveAttribute('data-umami-event-surface', 'calculator');
+  });
 });

@@ -160,6 +160,10 @@ export const SUPPORT_TIERS = [
     firstResponse: ENTERPRISE_FIRST_RESPONSE,
   },
 ];
+// What the hosting partner program includes, said the same way on /pricing/
+// and /hosting-partners/.
+export const HOSTING_PROGRAM_INCLUDES =
+  'Priority-level support for your second- and third-line team, plus cPanel/EA4 and distribution-channel upkeep. Unlimited hosted domains.';
 // The line under the tier cards: what is signed and attested is not a tier
 // feature; security fixes reach everyone at the same time.
 export const SAME_SOFTWARE_LINE =

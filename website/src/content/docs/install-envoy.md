@@ -11,7 +11,7 @@ PageSpeed for Envoy is **experimental** and not packaged: no deb, rpm,
 container image or download is published for it. The filter is built from the
 [public source repository](https://github.com/We-Amp/mod_pagespeed) (its
 `DEVELOPER.md` has the build setup), and we ask that you
-[contact us](/contact/) before running it anywhere that matters. The packaged,
+[contact us](/contact/?topic=envoy) before running it anywhere that matters. The packaged,
 supported platforms are Apache, nginx and IIS; start at
 [Getting started](/docs/getting-started/).
 
@@ -89,3 +89,7 @@ places:
 - [Getting started](/docs/getting-started/): the packaged integrations
 - [Configuration reference](/docs/configuration/): the shared directive
   reference
+- [Envoy CPU series](/blog/envoy-cpu-series/): what the filter costs in CPU,
+  measured setting by setting
+- [Envoy performance consulting](https://we-amp.com/consulting/#envoy): the
+  same measurement method applied to your own Envoy

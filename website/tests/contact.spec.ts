@@ -12,6 +12,7 @@ const TOPICS = [
   'consulting',
   'audit',
   'iispeed-transfer',
+  'envoy',
   'agents',
   'other',
 ];
@@ -43,6 +44,7 @@ test.describe('Contact page', () => {
     ['hardened', 'support'],
     ['consulting', 'consulting'],
     ['iispeed-transfer', 'iispeed-transfer'],
+    ['envoy', 'envoy'],
     ['airead', 'agents'],
     ['agent-optimize', 'agents'],
     ['other', 'other'],
@@ -60,6 +62,7 @@ test.describe('Contact page', () => {
     const qualifiers = page.locator('#contact-qualifiers');
     await expect(qualifiers).toBeHidden();
     for (const topic of [
+      'envoy',
       'support',
       'enterprise',
       'hosting',

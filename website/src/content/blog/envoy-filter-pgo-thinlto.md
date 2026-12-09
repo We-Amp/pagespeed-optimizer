@@ -57,4 +57,4 @@ A companion post, [What Envoy settings and releases cost in CPU](https://we-amp.
 
 ## Tell us what you measure
 
-PageSpeed for Envoy stays experimental and is outside the scope of our [security policy](/security/), so [contact us](/contact/) before you run it anywhere that matters. If you build it with PGO and ThinLTO, tell us what you measure, including a result that comes out worse.
+PageSpeed for Envoy stays experimental and is outside the scope of our [security policy](/security/), so [contact us](/contact/?topic=envoy) before you run it anywhere that matters. If you build it with PGO and ThinLTO, tell us what you measure, including a result that comes out worse.

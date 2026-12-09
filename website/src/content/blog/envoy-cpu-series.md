@@ -51,4 +51,4 @@ Two rules from the method carry over to any Envoy benchmark. First, spread the l
 - [Envoy code layout: PGO vs AutoFDO, BOLT and lld ordering](https://we-amp.com/writing/envoy-code-layout/)
 - [Envoy tcp_proxy vs HTTP proxy: what a second hop costs in CPU](https://we-amp.com/writing/envoy-second-hop-cpu-cost/)
 
-PageSpeed for Envoy stays experimental and is outside the scope of our [security policy](/security/), so [contact us](/contact/) before you run it anywhere that matters. To have the same method applied to your own Envoy, see [We-Amp's Envoy performance consulting](https://we-amp.com/consulting/#envoy).
+PageSpeed for Envoy stays experimental and is outside the scope of our [security policy](/security/), so [contact us](/contact/?topic=envoy) before you run it anywhere that matters. To have the same method applied to your own Envoy, see [We-Amp's Envoy performance consulting](https://we-amp.com/consulting/#envoy).
