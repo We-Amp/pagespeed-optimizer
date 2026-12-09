@@ -211,16 +211,15 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
   alternateMarkdown={t.indexable ? topicMarkdownUrl(t.name) : undefined}
   breadcrumbLeafName={t.name}
   searchable
-  wideHeader
 >
   <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-20">
-    <div class="lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-12">
+    <div class="docs-grid">
       <DocsSidebar current={`${FILTER_REFERENCE}/${t.name}`} />
 
       <section
         id="doc-content"
         tabindex="-1"
-        class="min-w-0 focus:outline-none"
+        class="docs-grid-full min-w-0 focus:outline-none"
         data-filter-topic={t.name}
       >
         <nav

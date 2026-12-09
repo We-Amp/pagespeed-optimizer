@@ -768,6 +768,28 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     margin-left: max(0px, calc((100% - 72rem) / 2));
     margin-right: auto;
   }
+  /* The docs body, inside the same 72rem page container as the header: the
+     sidebar (240px) starts on the logo's left edge and the content column
+     starts 48px after it, on every docs page. From xl the grid has a 200px
+     "On this page" column on the right; a page without a contents list
+     spans its content over that column (.docs-grid-full), so the content
+     keeps the same left edge and only gets wider. Below lg it is one column
+     and the sidebar becomes the "Docs menu" disclosure. */
+  .docs-grid {
+    @media (min-width: 64rem) {
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr);
+      column-gap: 3rem;
+    }
+    @media (min-width: 80rem) {
+      grid-template-columns: 240px minmax(0, 1fr) 200px;
+    }
+  }
+  .docs-grid-full {
+    @media (min-width: 80rem) {
+      grid-column: 2 / -1;
+    }
+  }
   /* Text roles for marketing copy: size and leading only, colour comes from
      the usual text utilities.
      .text-body   card descriptions, answers, list items
