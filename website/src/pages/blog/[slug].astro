@@ -1,6 +1,6 @@
 ---
 import { FOUNDER, ORGANIZATION_PUBLISHER } from '../../data/organization';
-import { OG_DEFAULT_IMAGE } from '../../data/og-image';
+import { OG_DEFAULT_IMAGE, ogCardPath } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import NewsletterSignup from '../../components/NewsletterSignup.astro';
 import ShareButtons from '../../components/ShareButtons.astro';
@@ -66,17 +66,11 @@ const canonicalUrl = `https://modpagespeed.com/blog/${post.id}/`;
 // broken og:image / JSON-LD image. coverImage (an external/explicit URL) is
 // trusted as-is and not filesystem-checked.
 const fallbackCardUrl = OG_DEFAULT_IMAGE;
-// Cachebust the generated per-post card so social platforms (which cache OG
-// images aggressively and ignore the file's own cache headers) re-fetch when
-// the card is regenerated. The key tracks the post's last content change
-// (lastUpdated, else publish date) — stable across deploys, changes only when
-// the card would — plus a card-style serial: bump CARD_STYLE when the card
-// layout itself is restyled, so platforms re-fetch the restyled cards even
-// though no post content changed. External `coverImage` URLs are trusted
-// as-is, not busted.
-const CARD_STYLE = 2;
-const cardVersion = (post.data.lastUpdated ?? post.data.date).toISOString().slice(0, 10);
-let cardUrl = post.data.coverImage ?? `/og-cards/${post.id}.png?v=${cardVersion}-${CARD_STYLE}`;
+// The generated card carries ?v=<hash of what it shows> (ogCardPath, the
+// same scheme as every other card), so social platforms, which cache cards
+// far longer than the file's own headers say, fetch a retitled card anew.
+// External `coverImage` URLs are trusted as-is, not versioned.
+let cardUrl = post.data.coverImage ?? ogCardPath(post.id);
 if (!post.data.coverImage && !generatedCards.has(`${post.id}.png`)) {
   cardUrl = fallbackCardUrl;
 }

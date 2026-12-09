@@ -6,8 +6,8 @@
 // own copy of a card far longer, so a changed card needs a new URL to reach
 // anyone: the query string. The default card's `v` is bumped by hand whenever
 // scripts/generate-title-cards.mjs changes og-default.png; the list cards
-// (src/lib/title-card-list.mjs) carry a hash of what they show, so a retitled
-// card gets a new URL by itself.
+// (src/lib/title-card-list.mjs, blog posts included) carry a hash of what
+// they show, so a retitled card gets a new URL by itself.
 
 import { WEBSITE } from './product-facts.mjs';
 import { titleCards, cardVersion, DEFAULT_CARD } from '../lib/title-card-list.mjs';
@@ -32,6 +32,11 @@ function card(name: string): Card {
 // ogCardUrl to its JSON-LD `image`. Both end in ?v=<hash of the card>.
 export const ogCardPath = (name: string) => `/og-cards/${name}.png?v=${cardVersion(card(name))}`;
 export const ogCardUrl = (name: string) => `${WEBSITE}${ogCardPath(name)}`;
+// A blog post's card as the blog index shows it: a 384x202 WebP that the
+// generator makes from the card, under the same ?v= as the card.
+export const OG_CARD_THUMB_SIZE = { width: 384, height: 202 } as const;
+export const ogCardThumbPath = (name: string) =>
+  `/og-cards/thumbs/${name}.webp?v=${cardVersion(card(name))}`;
 
 /**
  * Alt text for an og:image path: the title the card shows when it is a listed

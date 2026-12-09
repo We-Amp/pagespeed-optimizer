@@ -15,8 +15,19 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
-import { titleCards, cardVersion, DEFAULT_CARD } from '../src/lib/title-card-list.mjs';
-import { ogCardPath, ogCardUrl, ogImageAlt, OG_DEFAULT_IMAGE } from '../src/data/og-image';
+import {
+  titleCards,
+  cardVersion,
+  formatMonthYear,
+  DEFAULT_CARD,
+} from '../src/lib/title-card-list.mjs';
+import {
+  ogCardPath,
+  ogCardThumbPath,
+  ogCardUrl,
+  ogImageAlt,
+  OG_DEFAULT_IMAGE,
+} from '../src/data/og-image';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cardDir = path.join(root, 'public/og-cards');
@@ -57,11 +68,37 @@ describe('title cards', () => {
     }
   });
 
+  it('list every blog post without its own coverImage, on the flat card path', () => {
+    const blog = cards.filter((c) => c.path.startsWith('/blog/'));
+    expect(blog.length).toBeGreaterThan(50);
+    const post = blog.find((c) => c.name === 'why-i-rebuilt-mod-pagespeed')!;
+    expect(post.path).toBe('/blog/why-i-rebuilt-mod-pagespeed/');
+    expect(post.eyebrow).toMatch(/^blog · [A-Z][a-z]+ \d{4}$/);
+    expect(ogCardPath(post.name)).toBe(
+      `/og-cards/why-i-rebuilt-mod-pagespeed.png?v=${cardVersion(post)}`,
+    );
+    expect(ogCardThumbPath(post.name)).toBe(
+      `/og-cards/thumbs/why-i-rebuilt-mod-pagespeed.webp?v=${cardVersion(post)}`,
+    );
+    // A post with a coverImage brings its own image and has no card.
+    expect(blog.some((c) => c.name === 'economics-of-image-optimization')).toBe(false);
+  });
+
+  it('formatMonthYear reads the date components, string or Date', () => {
+    expect(formatMonthYear('2026-06-06')).toBe('June 2026');
+    expect(formatMonthYear(new Date('2026-12-01T00:00:00Z'))).toBe('December 2026');
+    expect(formatMonthYear(undefined)).toBe('');
+  });
+
   it('generated cards are not committed', () => {
-    const res = spawnSync('git', ['ls-files', '--', 'docs', 'filters', 'how-it-works', 'pages'], {
-      cwd: cardDir,
-      encoding: 'utf8',
-    });
+    const res = spawnSync(
+      'git',
+      ['ls-files', '--', 'docs', 'filters', 'how-it-works', 'pages', 'thumbs'],
+      {
+        cwd: cardDir,
+        encoding: 'utf8',
+      },
+    );
     if (res.status !== 0) return; // not a git checkout
     expect(res.stdout.trim(), 'the build generates these; keep them out of git').toBe('');
   });

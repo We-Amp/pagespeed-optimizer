@@ -19,8 +19,12 @@ const sampled = new Set([
   'filters/defer_javascript',
   'how-it-works/css-parsing',
 ]);
-const cards = all.filter(
-  (c) => !c.name.includes('/') || c.name.startsWith('pages/') || sampled.has(c.name),
+// Blog post cards are flat too; a sample of them stands in for the rest.
+const sampledPosts = new Set(['why-i-rebuilt-mod-pagespeed', 'avif-vs-webp-2026']);
+const cards = all.filter((c) =>
+  c.path.startsWith('/blog/')
+    ? sampledPosts.has(c.name)
+    : !c.name.includes('/') || c.name.startsWith('pages/') || sampled.has(c.name),
 );
 
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim();

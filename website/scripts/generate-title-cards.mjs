@@ -24,12 +24,13 @@
 // Frontmatter contract:
 //   - If a post sets `coverImage: /path/to/img.png` in frontmatter, the
 //     renderer uses that path verbatim and the generator skips it.
-//   - Otherwise the generator synthesizes /og-cards/{slug}.png and the
-//     renderer points at that file.
+//   - Otherwise the post is in src/lib/title-card-list.mjs, the generator
+//     synthesizes /og-cards/{slug}.png, and the post page and the blog index
+//     point at it with the list's ?v= hash (ogCardPath, ogCardThumbPath).
 //
 // Page cards:
-//   src/lib/title-card-list.mjs lists the other pages that carry a card
-//   of their own: the docs pages (og-cards/docs/), the filter topics
+//   src/lib/title-card-list.mjs lists every page that carries a card
+//   of its own: the blog posts (flat og-cards/{slug}.png), the docs pages (og-cards/docs/), the filter topics
 //   (og-cards/filters/), the how-it-works explainers (og-cards/how-it-works/)
 //   and hand-listed static pages such as the guides and the alternatives
 //   (og-cards/pages/, plus five older flat files). Each page points at its
@@ -38,7 +39,8 @@
 //   them on every build (prebuild) and before the dev server starts (predev),
 //   and deletes any card there that no longer has a page, so a docs title
 //   change never needs a PNG commit. The blog cards, the five flat page cards
-//   and og-default.png stay committed.
+//   and og-default.png stay committed. og-cards/thumbs/ (generated) holds a
+//   small WebP of each blog card for the blog index.
 //
 // Determinism:
 //   - Every card is rendered on every run and written only when the bytes
@@ -65,12 +67,12 @@ import { Resvg } from '@resvg/resvg-js';
 // build time. wawoff2 is a thin WASM wrapper around Google's woff2 tool
 // and adds ~140KB of devDeps.
 import wawoff from 'wawoff2';
+import sharp from 'sharp';
 import { DEFAULT_CARD, titleCards } from '../src/lib/title-card-list.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const websiteRoot = path.resolve(__dirname, '..');
-const blogDir = path.join(websiteRoot, 'src/content/blog');
 // satori's vendored opentype.js cannot parse variable-font fvar tables, so
 // we use static-weight Inter from @fontsource/inter (devDep) instead of
 // the variable woff2 the site ships at runtime. Plex Mono ships in this
@@ -86,6 +88,11 @@ const outDir = path.join(websiteRoot, 'public/og-cards');
 const defaultCardPath = path.join(websiteRoot, 'public/og-default.png');
 // Folders under og-cards/ that hold generated (uncommitted) list cards only.
 const GENERATED_FOLDERS = ['docs', 'filters', 'how-it-works', 'pages'];
+// Blog index thumbnails: og-cards/thumbs/<slug>.webp, a 384x202 WebP of each
+// blog card (the index shows it at up to 192 CSS px, so 2x). Generated, not
+// committed, like the folders above.
+const THUMB_FOLDER = 'thumbs';
+const THUMB_WIDTH = 384;
 
 const WIDTH = 1200;
 const HEIGHT = 630;
@@ -102,61 +109,6 @@ const colors = {
   bitLit: '#5eb1c9', // --color-bit-lit
   bitClear: '#20242a', // --color-bit-clear
 };
-
-// Minimal YAML frontmatter parser. The blog frontmatter shape is
-// deliberately simple — string/date scalars + a string array for tags. We
-// avoid pulling in `gray-matter` for one job.
-function parseFrontmatter(src) {
-  if (!src.startsWith('---')) return {};
-  const end = src.indexOf('\n---', 3);
-  if (end === -1) return {};
-  const block = src.slice(3, end).trim();
-  const data = {};
-  for (const rawLine of block.split('\n')) {
-    const line = rawLine.replace(/\s+$/, '');
-    if (!line || line.startsWith('#')) continue;
-    const colonIdx = line.indexOf(':');
-    if (colonIdx === -1) continue;
-    const key = line.slice(0, colonIdx).trim();
-    let value = line.slice(colonIdx + 1).trim();
-    if (!value) {
-      data[key] = '';
-      continue;
-    }
-    // Strip surrounding quotes.
-    if (
-      (value.startsWith("'") && value.endsWith("'")) ||
-      (value.startsWith('"') && value.endsWith('"'))
-    ) {
-      value = value.slice(1, -1);
-    }
-    data[key] = value;
-  }
-  return data;
-}
-
-function formatMonthYear(isoDate) {
-  // Frontmatter date is `YYYY-MM-DD`. Avoid TZ shenanigans by parsing
-  // components rather than passing through `new Date(string)`.
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate || '');
-  if (!m) return '';
-  const months = [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ];
-  const monthName = months[Number(m[2]) - 1] ?? '';
-  return monthName ? `${monthName} ${m[1]}` : '';
-}
 
 // The capability-register mark from public/logo.svg: 8 cells = a byte of the
 // 32-bit capability mask, lit to 0xC9 (a real documented mask value).
@@ -355,16 +307,12 @@ async function main() {
     generated++;
   else skipped++;
 
-  const entries = fs
-    .readdirSync(blogDir)
-    .filter((f) => f.endsWith('.md'))
-    .sort();
-  const blogSlugs = new Set(entries.map((f) => f.replace(/\.md$/, '')));
-
   const cards = titleCards();
   for (const card of cards) {
-    if (blogSlugs.has(card.name)) {
-      throw new Error(`title card ${card.name} would overwrite the blog post card of that name`);
+    if (card.name === THUMB_FOLDER) {
+      throw new Error(
+        `title card ${card.name} would collide with the og-cards/${THUMB_FOLDER}/ folder`,
+      );
     }
     const outPath = path.join(outDir, `${card.name}.png`);
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
@@ -373,29 +321,27 @@ async function main() {
     else skipped++;
   }
 
-  for (const filename of entries) {
-    const slug = filename.replace(/\.md$/, '');
-    const srcPath = path.join(blogDir, filename);
-    const outPath = path.join(outDir, `${slug}.png`);
-
-    const raw = fs.readFileSync(srcPath, 'utf8');
-    const fm = parseFrontmatter(raw);
-
-    // Posts with an explicit coverImage opt out — the operator wants that
-    // path used as-is.
-    if (fm.coverImage) {
-      console.log(`skipped (explicit coverImage): og-cards/${slug}.png`);
-      skipped++;
-      continue;
+  // The blog index thumbnails, from the cards just rendered.
+  const blogCards = cards.filter((c) => c.path.startsWith('/blog/'));
+  const thumbDir = path.join(outDir, THUMB_FOLDER);
+  fs.mkdirSync(thumbDir, { recursive: true });
+  for (const card of blogCards) {
+    const thumbPath = path.join(thumbDir, `${card.name}.webp`);
+    const webp = await sharp(path.join(outDir, `${card.name}.png`))
+      .resize({ width: THUMB_WIDTH })
+      .webp({ quality: 80, effort: 6 })
+      .toBuffer();
+    if (!fs.existsSync(thumbPath) || Buffer.compare(fs.readFileSync(thumbPath), webp) !== 0) {
+      fs.writeFileSync(thumbPath, webp);
+      console.log(`generated: og-cards/${THUMB_FOLDER}/${card.name}.webp`);
     }
-
-    const tree = buildTree({
-      title: fm.title || slug,
-      eyebrow: ['blog', formatMonthYear(fm.date)].filter(Boolean).join(' · '),
-    });
-
-    if (await renderCardIfChanged(tree, outPath, `og-cards/${slug}.png`)) generated++;
-    else skipped++;
+  }
+  const thumbs = new Set(blogCards.map((c) => `${c.name}.webp`));
+  for (const f of fs.readdirSync(thumbDir)) {
+    if (!thumbs.has(f)) {
+      fs.rmSync(path.join(thumbDir, f), { recursive: true, force: true });
+      console.log(`removed (no post): og-cards/${THUMB_FOLDER}/${f}`);
+    }
   }
 
   // The generated folders hold list cards only: drop a card whose page is
@@ -413,7 +359,7 @@ async function main() {
   }
 
   console.log(
-    `\ntitle cards: ${generated} generated, ${skipped} skipped, ${entries.length + cards.length + 1} total`,
+    `\ntitle cards: ${generated} generated, ${skipped} skipped, ${cards.length + 1} total`,
   );
 }
 

@@ -2,6 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import { getCollection } from 'astro:content';
+import { ogCardThumbPath, OG_CARD_THUMB_SIZE } from '../../data/og-image';
 
 const posts = (await getCollection('blog'))
   .filter((post) => !post.data.draft)
@@ -50,35 +51,53 @@ const jsonLd = {
       <p class="text-text-annotation">No posts yet. Check back soon.</p>
     ) : (
       <div class="space-y-6">
-        {posts.map((post) => (
-          <article class="card-resource group relative">
-            <div class="flex flex-wrap items-center gap-3">
-              <time datetime={post.data.date.toISOString()} class="eyebrow">
-                {post.data.date.toLocaleDateString('en-US', {
-                  year: 'numeric',
-                  month: 'long',
-                  day: 'numeric',
-                })}
-              </time>
-              {post.data.pinned !== undefined && <span class="badge-interactive">Featured</span>}
-            </div>
-            <h2 class="mt-2 break-words text-2xl font-bold text-text-body">
-              {/* One link per card: the title link is stretched over the whole
-                  card, so the post is a single tab stop with a descriptive name. */}
-              <a
-                href={`/blog/${post.id}/`}
-                class="hover:text-interactive transition-colors after:absolute after:inset-0 after:content-['']"
+        {posts.map((post, i) => (
+          <article class="card-resource group relative grid items-start gap-4 sm:grid-cols-[minmax(0,1fr)_12rem] sm:gap-6">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-3">
+                <time datetime={post.data.date.toISOString()} class="eyebrow">
+                  {post.data.date.toLocaleDateString('en-US', {
+                    year: 'numeric',
+                    month: 'long',
+                    day: 'numeric',
+                  })}
+                </time>
+                {post.data.pinned !== undefined && <span class="badge-interactive">Featured</span>}
+              </div>
+              <h2 class="mt-2 break-words text-2xl font-bold text-text-body">
+                {/* One link per card: the title link is stretched over the whole
+                    card, so the post is a single tab stop with a descriptive name. */}
+                <a
+                  href={`/blog/${post.id}/`}
+                  class="hover:text-interactive transition-colors after:absolute after:inset-0 after:content-['']"
+                >
+                  {post.data.title}
+                </a>
+              </h2>
+              <p class="mt-2 text-text-muted">{post.data.description}</p>
+              <span
+                aria-hidden="true"
+                class="mt-3 inline-block text-sm font-medium text-interactive group-hover:text-interactive-hover"
               >
-                {post.data.title}
-              </a>
-            </h2>
-            <p class="mt-2 text-text-muted">{post.data.description}</p>
-            <span
-              aria-hidden="true"
-              class="mt-3 inline-block text-sm font-medium text-interactive group-hover:text-interactive-hover"
-            >
-              Read post &rarr;
-            </span>
+                Read post &rarr;
+              </span>
+            </div>
+            {/* The post's social card as a thumbnail (a post with its own
+                coverImage shows that). It repeats the title the heading
+                already gives, so it is decorative: empty alt. Sized and boxed
+                at the card's aspect ratio, so it takes its space before it
+                loads; lazy below the first two cards. On a phone it sits above
+                the text, so the text keeps the card's full width. */}
+            <img
+              src={post.data.coverImage ?? ogCardThumbPath(post.id)}
+              alt=""
+              width={OG_CARD_THUMB_SIZE.width}
+              height={OG_CARD_THUMB_SIZE.height}
+              loading={i < 2 ? 'eager' : 'lazy'}
+              decoding="async"
+              class="order-first aspect-[40/21] h-auto w-full max-w-[12rem] rounded border border-border object-cover sm:order-none sm:mt-1 sm:max-w-none"
+              data-blog-card-thumb
+            />
           </article>
         ))}
       </div>

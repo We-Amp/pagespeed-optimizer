@@ -196,3 +196,87 @@ test.describe('Blog Markdown twins', () => {
     expect(res.status()).toBe(404);
   });
 });
+
+// Blog index thumbnails: each post card shows its social card as a small,
+// sized, lazily loaded WebP whose URL carries the card's ?v= hash.
+test.describe('Blog index thumbnails', () => {
+  test('every card has a sized, decorative thumbnail; all but the first two are lazy', async ({
+    page,
+  }) => {
+    await page.goto('/blog/');
+    const cards = page.locator('main article');
+    const thumbs = page.locator('main article img[data-blog-card-thumb]');
+    const n = await cards.count();
+    expect(n).toBeGreaterThan(10);
+    await expect(thumbs).toHaveCount(n);
+    const attrs = await thumbs.evaluateAll((imgs) =>
+      imgs.map((img) => ({
+        src: img.getAttribute('src') ?? '',
+        alt: img.getAttribute('alt'),
+        width: img.getAttribute('width'),
+        height: img.getAttribute('height'),
+        loading: img.getAttribute('loading'),
+      })),
+    );
+    attrs.forEach((a, i) => {
+      expect(a.alt, a.src).toBe('');
+      expect(a.width, a.src).toBe('384');
+      expect(a.height, a.src).toBe('202');
+      expect(a.loading, a.src).toBe(i < 2 ? 'eager' : 'lazy');
+    });
+    const generated = attrs.filter((a) => a.src.startsWith('/og-cards/thumbs/'));
+    expect(generated.length).toBeGreaterThan(n - 3);
+    for (const a of generated)
+      expect(a.src).toMatch(/^\/og-cards\/thumbs\/[\w-]+\.webp\?v=[0-9a-f]{8}$/);
+  });
+
+  test('a thumbnail and its post card share the ?v= hash; the thumbnail is a 384x202 WebP', async ({
+    page,
+    request,
+  }) => {
+    const slug = 'why-i-rebuilt-mod-pagespeed';
+    await page.goto('/blog/');
+    const src = await page
+      .locator(`main article:has(a[href="/blog/${slug}/"]) img[data-blog-card-thumb]`)
+      .getAttribute('src');
+    await page.goto(`/blog/${slug}/`);
+    const og = await page.locator('meta[property="og:image"]').getAttribute('content');
+    const v = new URL(og!).searchParams.get('v');
+    expect(v).toMatch(/^[0-9a-f]{8}$/);
+    expect(src).toBe(`/og-cards/thumbs/${slug}.webp?v=${v}`);
+    const res = await request.get(src!);
+    expect(res.status()).toBe(200);
+    const body = await res.body();
+    expect(body.subarray(0, 4).toString('ascii')).toBe('RIFF');
+    expect(body.subarray(8, 12).toString('ascii')).toBe('WEBP');
+    expect(body.length).toBeLessThan(12000);
+  });
+
+  test('the thumbnails cause no layout shift while they load', async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __thumbShift: number };
+      w.__thumbShift = 0;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          const shift = entry as unknown as { value: number; hadRecentInput: boolean };
+          if (!shift.hadRecentInput) w.__thumbShift += shift.value;
+        }
+      }).observe({ type: 'layout-shift', buffered: true });
+    });
+    // Delay every thumbnail so the page lays out before any of them arrives.
+    await page.route('**/og-cards/thumbs/**', async (route) => {
+      await new Promise((r) => setTimeout(r, 400));
+      await route.continue();
+    });
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/blog/', { waitUntil: 'load' });
+      await page.mouse.wheel(0, 3000);
+      await page.waitForTimeout(1200);
+      const shift = await page.evaluate(
+        () => (window as unknown as { __thumbShift: number }).__thumbShift,
+      );
+      expect(shift, `layout shift at ${width}px`).toBeLessThan(0.01);
+    }
+  });
+});
