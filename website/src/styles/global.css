@@ -237,6 +237,35 @@
   font-size: inherit;
   line-height: inherit;
 }
+/* A one-line block is one row: label, code, copy button. The head row's
+   box drops out (display: contents) so its label and the docked button sit
+   in the row; the third column is the button's 44px target, reserved before
+   the script docks it. */
+.code-block-line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 2.75rem;
+  grid-template-rows: minmax(2.75rem, auto);
+  align-items: center;
+}
+.code-block-line > .code-head {
+  display: contents;
+}
+.code-block-line .code-lang {
+  grid-column: 1;
+  grid-row: 1;
+  padding-inline-start: 1rem;
+}
+.code-block-line > pre,
+.prose .code-block-line > pre {
+  grid-column: 2;
+  grid-row: 1;
+  padding-block: 0.625rem;
+}
+.code-block-line .code-head > .code-copy-btn {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: stretch;
+}
 #doc-content .code-block > pre,
 [data-filter-topic] .code-block > pre {
   font-size: 0.8125rem;
@@ -1183,13 +1212,16 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
 
   /* Buttons — the primary is the ONLY full-saturation cyan FILL per viewport
      (CTA-salience discipline). Plex Mono labels read as instrument controls;
-     depth from finish, not shadow; 44px min target. */
+     depth from finish, not shadow. Every md button is 44px tall: 11px
+     padding, a 20px line and a 1px border (transparent on the fills). */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold transition-colors;
+    @apply inline-flex items-center justify-center gap-2 px-6 py-[11px] text-sm font-semibold transition-colors;
     font-family: var(--font-mono);
     letter-spacing: 0.04em;
     min-height: 2.75rem;
     border-radius: var(--radius-control);
+    /* A transparent border, so a fill is as tall as a bordered button. */
+    border: 1px solid transparent;
     background-color: var(--color-interactive);
     color: var(--color-on-accent);
   }
@@ -1198,7 +1230,7 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   }
   /* Secondary/ghost use cyan as outline/text — never a competing fill. */
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold transition-colors;
+    @apply inline-flex items-center justify-center gap-2 px-6 py-[11px] text-sm font-semibold transition-colors;
     font-family: var(--font-mono);
     letter-spacing: 0.04em;
     min-height: 2.75rem;
@@ -1226,11 +1258,13 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
      ring uses the on-accent ink, which is the colour that contrasts with the
      band around it. */
   .btn-inverse {
-    @apply inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold transition-colors;
+    @apply inline-flex items-center justify-center gap-2 px-6 py-[11px] text-sm font-semibold transition-colors;
     font-family: var(--font-mono);
     letter-spacing: 0.04em;
     min-height: 2.75rem;
     border-radius: var(--radius-control);
+    /* A transparent border, so a fill is as tall as a bordered button. */
+    border: 1px solid transparent;
     background-color: var(--color-bg-elevated);
     color: var(--color-interactive);
   }
@@ -1244,7 +1278,7 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   }
   /* Inverse outline: the second button on a cyan band, beside .btn-inverse. */
   .btn-inverse-outline {
-    @apply inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold transition-colors;
+    @apply inline-flex items-center justify-center gap-2 px-6 py-[11px] text-sm font-semibold transition-colors;
     font-family: var(--font-mono);
     letter-spacing: 0.04em;
     min-height: 2.75rem;

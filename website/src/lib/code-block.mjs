@@ -91,7 +91,8 @@ function textOf(/** @type {any} */ node) {
 }
 
 /**
- * hast nodes for the figure that wraps a <pre>. `platform` is the label of the
+ * hast nodes for the figure that wraps a <pre>; a one-line block gets the
+ * compact one-row form (code-block-line). `platform` is the label of the
  * platform section around the block (data-platform-label), if any: that
  * section already names the platform above the block, so a head-row label
  * that only repeats it is left out (the row and its copy button stay).
@@ -114,7 +115,12 @@ function wrap(/** @type {any} */ pre, /** @type {string | null} */ platform) {
   return {
     type: 'element',
     tagName: 'figure',
-    properties: { className: ['code-block'], dataLang: label },
+    properties: {
+      className: textOf(pre).replace(/\n+$/, '').includes('\n')
+        ? ['code-block']
+        : ['code-block', 'code-block-line'],
+      dataLang: label,
+    },
     children: [
       { type: 'element', tagName: 'div', properties: { className: ['code-head'] }, children: head },
       pre,

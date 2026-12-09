@@ -10,6 +10,8 @@
 //
 //   <CodeBlock lang="nginx" code={`pagespeed on;`} />
 //
+// A one-line sample renders as one row (label, code, copy button).
+//
 // `lang` is a Shiki language id ('text' for no highlighting). The <pre> is a
 // focusable region so a keyboard user can scroll a wide sample; name it with
 // `labelledby` (the id of the visible lead-in) or `label`.
@@ -30,7 +32,10 @@ const { code, lang = 'text', label, labelledby, class: extraClass } = Astro.prop
 const langLabel = codeBlockLabel(lang, code);
 ---
 
-<figure class:list={['code-block', extraClass]} data-lang={langLabel}>
+<figure
+  class:list={['code-block', !code.trim().includes('\n') && 'code-block-line', extraClass]}
+  data-lang={langLabel}
+>
   <div class="code-head">
     <span class="code-lang">{langLabel}</span>
   </div>

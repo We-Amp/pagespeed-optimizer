@@ -33,11 +33,20 @@ describe('code block', () => {
     });
     const { code } = await md.render('```nginx\npagespeed on;\n```\n\n```\nplain\n```\n');
     expect(code).toMatch(
-      /^<figure class="code-block" data-lang="nginx"><div class="code-head"><span class="code-lang">nginx<\/span><\/div><pre class="astro-code/,
+      /^<figure class="code-block code-block-line" data-lang="nginx"><div class="code-head"><span class="code-lang">nginx<\/span><\/div><pre class="astro-code/,
     );
     expect(code).toContain(
-      '<figure class="code-block" data-lang="text"><div class="code-head"><span class="code-lang">text</span></div><pre',
+      '<figure class="code-block code-block-line" data-lang="text"><div class="code-head"><span class="code-lang">text</span></div><pre',
     );
+  });
+
+  it('keeps a multi-line block as a head row over the code', async () => {
+    const md = await createMarkdownProcessor({
+      shikiConfig: { themes: { light: 'github-light', dark: 'github-dark' }, defaultColor: false },
+      rehypePlugins: [rehypeCodeBlocks],
+    });
+    const { code } = await md.render('```nginx\npagespeed on;\npagespeed off;\n```\n');
+    expect(code).toMatch(/^<figure class="code-block" data-lang="nginx">/);
   });
 
   it('leaves out a label that repeats the platform section around the block', async () => {
