@@ -6,7 +6,7 @@
 // number in them must be one the tiles show, taken from examples-data.json.
 
 import { afterEach, beforeEach, describe, it, expect } from 'vitest';
-import { EXAMPLES, examplesApplying } from '../src/data/examples';
+import { EXAMPLES, MECHANISM, examplesApplying } from '../src/data/examples';
 import {
   browserOnlyNote,
   captureMissedResources,
@@ -112,7 +112,7 @@ describe('a saving that came with a cost', () => {
 
   it('leaves a saving with no cost as it was', () => {
     expect(tradeOffClauses(exampleImpact('combine_css')!)).toEqual([]);
-    expect(tradeOffClauses(exampleImpact('local_storage_cache')!)).toEqual([]);
+    expect(tradeOffClauses(exampleImpact('rewrite_css')!)).toEqual([]);
   });
 
   it('states no total-weight rise when a resource went unmeasured', () => {
@@ -220,12 +220,11 @@ describe('an example whose filter did not act', () => {
     expect(statusOf('hint_preload_subresources')).toBe('header');
     expect(statusOf('extend_cache')).toBe('settled');
     expect(statusOf('rewrite_css_extend_cache')).toBe('settled');
-    expect(statusOf('canonicalize_javascript_libraries')).toBe('not-applied');
   });
 
   it('claims no saving, is not indexable and says what was measured', () => {
     const noted = EXAMPLES.filter((ex) => exampleImpact(ex.slug)!.notApplied);
-    expect(noted.length).toBe(4);
+    expect(noted.length).toBe(3);
     for (const ex of noted) {
       const impact = exampleImpact(ex.slug)!;
       expect(impact.tiles, ex.slug).toEqual([]);
@@ -259,12 +258,6 @@ describe('an example whose filter did not act', () => {
       /the response gained 5 preload hints in its Link header instead\. This filter adds its hints to the HTTP response headers, not to the HTML,/,
     );
     expect(demonstrates('hint_preload_subresources', 'hint_preload_subresources')).toBe(true);
-  });
-
-  it('says what was tried for a not-applied entry, with the reason where one is known', () => {
-    expect(notAppliedNote(exampleImpact('canonicalize_javascript_libraries')!, 'x')).toBe(
-      "In the latest measurement (x), the optimized HTML of this demo page came back identical to the original, so there is no source diff or measured saving to show. The page was requested 18 times over 78 seconds, also as a browser, and it never changed. This filter needs configuration or content the public demo doesn't provide, such as a recognized JavaScript library.",
-    );
   });
 
   it('shows the examples that settled as a browser, with their diff', () => {
@@ -364,19 +357,39 @@ describe('the rendering follows the status in the data', () => {
     expect(demonstrates('combine_css', 'combine_css')).toBe(false);
   });
 
+  it('says what was tried for a not-applied entry, with the reason where one is known', () => {
+    const e = entries.combine_css;
+    e.status = 'not-applied';
+    e.settled = false;
+    e.statusEvidence = { requests: 18, windowSeconds: 78, userAgentsTried: ['default', 'browser'] };
+    const saved = MECHANISM.combine_css;
+    MECHANISM.combine_css = 'config';
+    try {
+      expect(notAppliedNote(exampleImpact('combine_css')!, 'x')).toBe(
+        "In the latest measurement (x), the optimized HTML of this demo page came back identical to the original, so there is no source diff or measured saving to show. The page was requested 18 times over 78 seconds, also as a browser, and it never changed. This filter needs configuration or content the public demo doesn't provide, such as a recognized JavaScript library.",
+      );
+    } finally {
+      if (saved) MECHANISM.combine_css = saved;
+      else delete MECHANISM.combine_css;
+    }
+  });
+
   it('shows a not-applied example once its status says settled', () => {
-    const e = entries.canonicalize_javascript_libraries;
+    const e = entries.trim_urls;
+    e.status = 'not-applied';
+    e.settled = false;
+    expect(exampleImpact('trim_urls')!.notApplied).toBe('not-applied');
     e.status = 'settled';
     e.settled = true;
-    e.diff = [{ t: '+', s: '<script src="lib.js"></script>' }];
+    e.diff = [{ t: '+', s: '<img src="images/Puzzle.jpg">' }];
     e.savings = { requests: 1, htmlBytesPct: 0, resourceBytesPct: 0, totalBytesPct: 0 };
     e.after.requestCount = e.before.requestCount - 1;
-    const impact = exampleImpact('canonicalize_javascript_libraries')!;
+    const impact = exampleImpact('trim_urls')!;
     expect(impact.notApplied).toBeNull();
     expect(notAppliedNote(impact, 'x')).toBeNull();
     expect(impact.indexable).toBe(true);
     expect(impact.tiles.map((t) => t.label)).toEqual(['HTTP requests']);
-    expect(headlineMetric('canonicalize_javascript_libraries')).toBe('−1 request');
+    expect(headlineMetric('trim_urls')).toBe('−1 request');
   });
 
   it('turns a settled example into a header note when its status says header', () => {
@@ -484,7 +497,12 @@ describe('examples applying a filter', () => {
     const slugs = (n: string) => examplesApplying(n).map((e) => e.slug);
     expect(slugs('rewrite_images')).toContain('map_proxy_domain');
     expect(slugs('inline_images')).not.toContain('map_proxy_domain');
-    expect(slugs('convert_jpeg_to_webp')).toEqual(['rewrite_images']);
+    expect(slugs('convert_jpeg_to_webp')).toEqual([
+      'rewrite_images',
+      'responsive_images',
+      'rewrite_style_attributes',
+      'rewrite_style_attributes_with_url',
+    ]);
     expect(slugs('rewrite_javascript_inline')).toEqual(['rewrite_javascript']);
   });
 

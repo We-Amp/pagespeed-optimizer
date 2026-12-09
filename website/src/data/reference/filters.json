@@ -106,7 +106,7 @@
       "risk": "Dangerous",
       "riskSource": "source",
       "note": "Targets the Google Hosted Libraries CDN; listed as deprecated in these docs.",
-      "example": "/examples/canonicalize_javascript_libraries/"
+      "example": null
     },
     {
       "name": "collapse_whitespace",
@@ -901,7 +901,7 @@
       "deprecated": false,
       "alternateSpellingOf": null,
       "category": "HTML",
-      "summary": "Adds <link rel=dns-prefetch> for third-party domains",
+      "summary": "Adds preconnect hints for the first two third-party domains, dns-prefetch for the rest",
       "risk": "Generally safe",
       "riskSource": "docs",
       "note": null,
@@ -1041,7 +1041,7 @@
       "risk": "Dangerous",
       "riskSource": "source",
       "note": "Retired in 2.7.0: the name is still accepted but has no effect, and enabling it logs a warning.",
-      "example": "/examples/local_storage_cache/"
+      "example": null
     },
     {
       "name": "make_google_analytics_async",
@@ -1075,7 +1075,7 @@
       "risk": "Deprecated",
       "riskSource": "docs",
       "note": "Targets the deprecated AdSense show_ads.js.",
-      "example": "/examples/make_show_ads_async/"
+      "example": null
     },
     {
       "name": "mobilize",
@@ -1224,7 +1224,7 @@
       "deprecated": false,
       "alternateSpellingOf": null,
       "category": "Image",
-      "summary": "Sets fetchpriority=high on the LCP image",
+      "summary": "Sets fetchpriority=high on up to two beacon-reported above-the-fold images",
       "risk": "Test first",
       "riskSource": "docs",
       "note": null,

@@ -106,7 +106,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Inline images (inline_images)](https://modpagespeed.com/docs/filters/inline_images/): Inlines small images as data: URIs.
 - [Inline JavaScript (inline_javascript)](https://modpagespeed.com/docs/filters/inline_javascript/): Inlines small external JS into HTML.
 - [Inline preview images (inline_preview_images)](https://modpagespeed.com/docs/filters/inline_preview_images/): Inserts low-quality image placeholders.
-- [Insert DNS prefetch (insert_dns_prefetch)](https://modpagespeed.com/docs/filters/insert_dns_prefetch/): Adds <link rel=dns-prefetch> for third-party domains.
+- [Insert DNS prefetch (insert_dns_prefetch)](https://modpagespeed.com/docs/filters/insert_dns_prefetch/): Adds preconnect hints for the first two third-party domains, dns-prefetch for the rest.
 - [Insert image dimensions (insert_image_dimensions)](https://modpagespeed.com/docs/filters/insert_image_dimensions/): Adds width and height attributes to <img> tags.
 - [Insert speculation rules (insert_speculation_rules)](https://modpagespeed.com/docs/filters/insert_speculation_rules/): Injects a same-origin prefetch speculation-rules script.
 - [Lazy-load images (lazyload_images)](https://modpagespeed.com/docs/filters/lazyload_images/): Defers offscreen image loading.
@@ -116,7 +116,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Outline CSS (outline_css)](https://modpagespeed.com/docs/filters/outline_css/): Externalizes large inline CSS blocks.
 - [Outline JavaScript (outline_javascript)](https://modpagespeed.com/docs/filters/outline_javascript/): Externalizes large inline JS blocks.
 - [Prioritize critical CSS (prioritize_critical_css)](https://modpagespeed.com/docs/filters/prioritize_critical_css/): Inlines the CSS a page uses, loads the rest async.
-- [Prioritize critical images (prioritize_critical_images)](https://modpagespeed.com/docs/filters/prioritize_critical_images/): Sets fetchpriority=high on the LCP image.
+- [Prioritize critical images (prioritize_critical_images)](https://modpagespeed.com/docs/filters/prioritize_critical_images/): Sets fetchpriority=high on up to two beacon-reported above-the-fold images.
 - [Recompress AVIF (recompress_avif)](https://modpagespeed.com/docs/filters/recompress_avif/): AVIF-specific recompression.
 - [Recompress JPEG (recompress_jpeg)](https://modpagespeed.com/docs/filters/recompress_jpeg/): JPEG-specific recompression.
 - [Recompress PNG (recompress_png)](https://modpagespeed.com/docs/filters/recompress_png/): PNG-specific recompression.
@@ -15082,7 +15082,7 @@ pagespeed EnableFilters experiment_collect_mob_image_info;
 
 ### What it does
 
-`prioritize_critical_images` sets `fetchpriority="high"` on the images the critical-images beacon has reported above the fold, so the browser front-loads the fetches that most influence Largest Contentful Paint. It is beacon-driven: the page is instrumented, real browsers report which images render above the fold, and the attribute is applied on subsequent responses. It rewrites attributes only and injects no scripts. Enabling the filter also turns on critical-images beaconing.
+`prioritize_critical_images` sets `fetchpriority="high"` on the images the critical-images beacon has reported above the fold, at most two per page in document order, so the browser front-loads the fetches that most influence Largest Contentful Paint. It is beacon-driven: the page is instrumented, real browsers report which images render above the fold, and the attribute is applied on subsequent responses. It rewrites attributes only and injects no scripts. Enabling the filter also turns on critical-images beaconing.
 
 The filter is a strict no-op until beacon data is available — with no data it would have to guess, and a wrong guess would prioritize a below-the-fold image at the real LCP image's expense. An author-supplied `fetchpriority` always wins, so hand-tuned markup is left untouched.
 
@@ -16062,7 +16062,7 @@ The module keeps these names so that an existing configuration still loads. The 
 
 [Full guide →](https://modpagespeed.com/docs/filters/canonicalize_javascript_libraries/)
 
-Replaces a `<script src>` that matches a known library (recognized by size and hash through the `Library` directive) with the library's canonical URL on a shared CDN, so visitors reuse a copy already in their browser cache. In the dangerous set: the module ships no library table of its own any more, cross-site caches are partitioned in current browsers, and a canonical URL you do not control is a dependency you do not control. Use it only with your own `Library` entries and your own CDN. Live demo: [canonicalize_javascript_libraries](https://modpagespeed.com/examples/canonicalize_javascript_libraries/).
+Replaces a `<script src>` that matches a known library (recognized by size and hash through the `Library` directive) with the library's canonical URL on a shared CDN, so visitors reuse a copy already in their browser cache. In the dangerous set: the module ships no library table of its own any more, cross-site caches are partitioned in current browsers, and a canonical URL you do not control is a dependency you do not control. Use it only with your own `Library` entries and your own CDN.
 
 ```nginx
 pagespeed Library 105527 ltVVzzYxo0 //cdn.example.com/js/prototype.1.6.1.0.js;
@@ -16103,7 +16103,7 @@ pagespeed EnableFilters strip_scripts;
 
 [Full guide →](https://modpagespeed.com/docs/filters/make_show_ads_async/)
 
-Rewrites synchronous `showads.js` ad snippets to the asynchronous `adsbygoogle.js` form so the ads stop blocking rendering. It targets a deprecated AdSense integration; convert the snippets in your templates instead. Live demo: [make_show_ads_async](https://modpagespeed.com/examples/make_show_ads_async/).
+Rewrites synchronous `showads.js` ad snippets to the asynchronous `adsbygoogle.js` form so the ads stop blocking rendering. It targets a deprecated AdSense integration; convert the snippets in your templates instead.
 
 ```nginx
 pagespeed EnableFilters make_show_ads_async;
@@ -31384,7 +31384,7 @@ A PageSpeed filter is one named optimization that mod_pagespeed, the in-process 
 | [`insert_img_dimensions`](https://modpagespeed.com/docs/image-filters/#insert_img_dimensions) | - | - | Generally safe | Alternate spelling of insert_image_dimensions |
 | [`jpeg_subsampling`](https://modpagespeed.com/docs/image-filters/#jpeg_subsampling) | Yes | Yes | Generally safe | Reduces chroma sampling to 4:2:0 |
 | [`lazyload_images`](https://modpagespeed.com/docs/filters/lazyload_images/) | - | - | Generally safe | Defers offscreen image loading |
-| [`prioritize_critical_images`](https://modpagespeed.com/docs/filters/prioritize_critical_images/) | - | - | Test first | Sets fetchpriority=high on the LCP image |
+| [`prioritize_critical_images`](https://modpagespeed.com/docs/filters/prioritize_critical_images/) | - | - | Test first | Sets fetchpriority=high on up to two beacon-reported above-the-fold images |
 | [`recompress_avif`](https://modpagespeed.com/docs/filters/recompress_avif/) | - | - | Test first | AVIF-specific recompression |
 | [`recompress_jpeg`](https://modpagespeed.com/docs/filters/recompress_jpeg/) | Yes | Yes | Generally safe | JPEG-specific recompression |
 | [`recompress_png`](https://modpagespeed.com/docs/filters/recompress_png/) | Yes | Yes | Generally safe | PNG-specific recompression |
@@ -31464,7 +31464,7 @@ A PageSpeed filter is one named optimization that mod_pagespeed, the in-process 
 | [`flush_subresources`](https://modpagespeed.com/docs/html-filters/#flush_subresources) | - | - | Dangerous | Deprecated no-op: accepted for compatibility, does nothing |
 | [`hint_preload_subresources`](https://modpagespeed.com/docs/html-filters/#hint_preload_subresources) | - | - | Generally safe | Adds Link: rel=preload headers |
 | [`insert_amp_link`](https://modpagespeed.com/docs/html-filters/#insert_amp_link) | - | - | - | Adds a `<link rel=amphtml>` from AmpLinkPattern |
-| [`insert_dns_prefetch`](https://modpagespeed.com/docs/filters/insert_dns_prefetch/) | - | - | Generally safe | Adds `<link rel=dns-prefetch>` for third-party domains |
+| [`insert_dns_prefetch`](https://modpagespeed.com/docs/filters/insert_dns_prefetch/) | - | - | Generally safe | Adds preconnect hints for the first two third-party domains, dns-prefetch for the rest |
 | [`insert_ga`](https://modpagespeed.com/docs/html-filters/#insert_ga) | - | - | Deprecated | Inserts the Google Analytics snippet for AnalyticsID (retired ga.js) |
 | [`insert_speculation_rules`](https://modpagespeed.com/docs/filters/insert_speculation_rules/) | - | - | Test first | Injects a same-origin prefetch speculation-rules script |
 | [`left_trim_urls`](https://modpagespeed.com/docs/html-filters/#left_trim_urls) | - | - | Generally safe | Alternate spelling of trim_urls |
@@ -32276,6 +32276,9 @@ Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](htt
 No example isolates this filter. These apply it together with other filters:
 
 - [Optimize images](https://modpagespeed.com/examples/rewrite_images/)
+- [Responsive images](https://modpagespeed.com/examples/responsive_images/)
+- [Rewrite style attributes](https://modpagespeed.com/examples/rewrite_style_attributes/)
+- [Rewrite style attributes with url()](https://modpagespeed.com/examples/rewrite_style_attributes_with_url/)
 
 ## Frequently asked questions
 
@@ -32750,6 +32753,15 @@ The worker runs its own pipeline, configured by flags. Its equivalent of this fi
 
 Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
 
+## Live examples
+
+No example isolates this filter. These apply it together with other filters:
+
+- [Optimize images](https://modpagespeed.com/examples/rewrite_images/)
+- [Responsive images](https://modpagespeed.com/examples/responsive_images/)
+- [Fallback CSS URL rewriting](https://modpagespeed.com/examples/fallback_rewrite_css_urls/)
+- [Recompress images in CSS](https://modpagespeed.com/examples/rewrite_css_rewrite_images/)
+
 ## Frequently asked questions
 
 **What does the convert_to_webp_lossless filter do?**
@@ -33130,8 +33142,6 @@ Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](htt
 
 See the before and after, with the source diff: [inline_css example](https://modpagespeed.com/examples/inline_css/).
 
-Also applied in: [Local storage cache](https://modpagespeed.com/examples/local_storage_cache/).
-
 ## Frequently asked questions
 
 **What does the inline_css filter do?**
@@ -33362,7 +33372,7 @@ Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](htt
 
 See the before and after, with the source diff: [inline_images example](https://modpagespeed.com/examples/dedup_inlined_images/).
 
-Also applied in: [Optimize images](https://modpagespeed.com/examples/rewrite_images/), [Responsive images](https://modpagespeed.com/examples/responsive_images/), [Local storage cache](https://modpagespeed.com/examples/local_storage_cache/).
+Also applied in: [Optimize images](https://modpagespeed.com/examples/rewrite_images/), [Responsive images](https://modpagespeed.com/examples/responsive_images/).
 
 ## Frequently asked questions
 
@@ -33605,7 +33615,7 @@ This page is drawn from the [inline_preview_images entry on Image filters](https
 
 # Insert DNS prefetch (insert_dns_prefetch)
 
-Adds link rel=dns-prefetch for third-party domains. The insert_dns_prefetch filter: what it does, its risks and the Apache, nginx and IIS directives.
+Adds preconnect hints for the first two third-party domains, dns-prefetch for the rest. The insert_dns_prefetch filter: what it does and its risks.
 
 Canonical URL: https://modpagespeed.com/docs/filters/insert_dns_prefetch/
 
@@ -33769,7 +33779,6 @@ No example isolates this filter. These apply it together with other filters:
 - [Optimize images](https://modpagespeed.com/examples/rewrite_images/)
 - [Responsive images](https://modpagespeed.com/examples/responsive_images/)
 - [Resize images for mobile](https://modpagespeed.com/examples/resize_mobile_images/)
-- [Inline preview images](https://modpagespeed.com/examples/inline_preview_images/)
 
 ## Frequently asked questions
 
@@ -34053,10 +34062,6 @@ pagespeed EnableFilters local_storage_cache
 ```
 
 Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
-
-## Live example
-
-See the before and after, with the source diff: [local_storage_cache example](https://modpagespeed.com/examples/local_storage_cache/).
 
 ## Frequently asked questions
 
@@ -34631,7 +34636,7 @@ This page is drawn from the [prioritize_critical_css entry on CSS filters](https
 
 # Prioritize critical images (prioritize_critical_images)
 
-Sets fetchpriority=high on the LCP image. The prioritize_critical_images filter: what it does, its risks and the Apache, nginx and IIS directives.
+Sets fetchpriority=high on up to two beacon-reported above-the-fold images. The prioritize_critical_images filter: what it does and its risks.
 
 Canonical URL: https://modpagespeed.com/docs/filters/prioritize_critical_images/
 
@@ -34640,7 +34645,7 @@ Canonical URL: https://modpagespeed.com/docs/filters/prioritize_critical_images/
 - OptimizeForBandwidth: No
 - Risk: Test first
 
-`prioritize_critical_images` sets `fetchpriority="high"` on the images the critical-images beacon has reported above the fold, so the browser front-loads the fetches that most influence Largest Contentful Paint. It is beacon-driven: the page is instrumented, real browsers report which images render above the fold, and the attribute is applied on subsequent responses. It rewrites attributes only and injects no scripts.
+`prioritize_critical_images` sets `fetchpriority="high"` on the images the critical-images beacon has reported above the fold, at most two per page in document order, so the browser front-loads the fetches that most influence Largest Contentful Paint. It is beacon-driven: the page is instrumented, real browsers report which images render above the fold, and the attribute is applied on subsequent responses. It rewrites attributes only and injects no scripts.
 
 ## How it works
 
@@ -34693,7 +34698,7 @@ See the before and after, with the source diff: [prioritize_critical_images exam
 
 **What does the prioritize_critical_images filter do?**
 
-`prioritize_critical_images` sets `fetchpriority="high"` on the images the critical-images beacon has reported above the fold, so the browser front-loads the fetches that most influence Largest Contentful Paint. It is beacon-driven: the page is instrumented, real browsers report which images render above the fold, and the attribute is applied on subsequent responses. It rewrites attributes only and injects no scripts.
+`prioritize_critical_images` sets `fetchpriority="high"` on the images the critical-images beacon has reported above the fold, at most two per page in document order, so the browser front-loads the fetches that most influence Largest Contentful Paint. It is beacon-driven: the page is instrumented, real browsers report which images render above the fold, and the attribute is applied on subsequent responses. It rewrites attributes only and injects no scripts.
 
 **Is prioritize_critical_images enabled by default?**
 
@@ -36460,7 +36465,7 @@ Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](htt
 
 See the before and after, with the source diff: [rewrite_images example](https://modpagespeed.com/examples/rewrite_images/).
 
-Also applied in: [Convert JPEG to AVIF](https://modpagespeed.com/examples/convert_jpeg_to_avif/), [Responsive images](https://modpagespeed.com/examples/responsive_images/), [Fallback CSS URL rewriting](https://modpagespeed.com/examples/fallback_rewrite_css_urls/), [Rewrite style attributes](https://modpagespeed.com/examples/rewrite_style_attributes/), [Rewrite style attributes with url()](https://modpagespeed.com/examples/rewrite_style_attributes_with_url/), [Recompress images in CSS](https://modpagespeed.com/examples/rewrite_css_rewrite_images/), [Optimize for bandwidth](https://modpagespeed.com/examples/optimize_for_bandwidth/), [Proxy external resources](https://modpagespeed.com/examples/map_proxy_domain/).
+Also applied in: [Responsive images](https://modpagespeed.com/examples/responsive_images/), [Fallback CSS URL rewriting](https://modpagespeed.com/examples/fallback_rewrite_css_urls/), [Rewrite style attributes](https://modpagespeed.com/examples/rewrite_style_attributes/), [Rewrite style attributes with url()](https://modpagespeed.com/examples/rewrite_style_attributes_with_url/), [Recompress images in CSS](https://modpagespeed.com/examples/rewrite_css_rewrite_images/), [Proxy external resources](https://modpagespeed.com/examples/map_proxy_domain/).
 
 ## Frequently asked questions
 
