@@ -33778,7 +33778,6 @@ No example isolates this filter. These apply it together with other filters:
 
 - [Optimize images](https://modpagespeed.com/examples/rewrite_images/)
 - [Responsive images](https://modpagespeed.com/examples/responsive_images/)
-- [Resize images for mobile](https://modpagespeed.com/examples/resize_mobile_images/)
 
 ## Frequently asked questions
 
