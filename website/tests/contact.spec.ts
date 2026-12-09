@@ -12,6 +12,7 @@ const TOPICS = [
   'consulting',
   'audit',
   'iispeed-transfer',
+  'envoy',
   'agents',
   'other',
 ];
@@ -43,6 +44,7 @@ test.describe('Contact page', () => {
     ['hardened', 'support'],
     ['consulting', 'consulting'],
     ['iispeed-transfer', 'iispeed-transfer'],
+    ['envoy', 'envoy'],
     ['airead', 'agents'],
     ['agent-optimize', 'agents'],
     ['other', 'other'],
@@ -55,11 +57,30 @@ test.describe('Contact page', () => {
     });
   }
 
+  test('setup help points install failures and bugs at the issue tracker', async ({ page }) => {
+    await page.goto('/contact/');
+    const note = page.locator('[data-setup-note]');
+    await expect(note).toBeVisible();
+    await expect(note).toHaveText(
+      'Install failure or a bug? A GitHub issue reaches the same engineers and helps the next person who hits it.',
+    );
+    await expect(note.getByRole('link', { name: 'GitHub issue' })).toHaveAttribute(
+      'href',
+      'https://github.com/We-Amp/mod_pagespeed/issues',
+    );
+    await expect(note).not.toContainText('€');
+    await page.selectOption('#contact-topic', 'support');
+    await expect(note).toBeHidden();
+    await page.selectOption('#contact-topic', 'setup');
+    await expect(note).toBeVisible();
+  });
+
   test('company, role and deployment size show only for commercial topics', async ({ page }) => {
     await page.goto('/contact/');
     const qualifiers = page.locator('#contact-qualifiers');
     await expect(qualifiers).toBeHidden();
     for (const topic of [
+      'envoy',
       'support',
       'enterprise',
       'hosting',

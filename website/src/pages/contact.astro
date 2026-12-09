@@ -51,6 +51,12 @@ const TOPICS: Array<{ value: string; label: string; hint: string; commercial: bo
     commercial: true,
   },
   {
+    value: 'envoy',
+    label: 'PageSpeed for Envoy (experimental)',
+    hint: 'Your Envoy version, how you build it, and the traffic you would put through it.',
+    commercial: true,
+  },
+  {
     value: 'agents',
     label: 'AI readability and agents',
     hint: 'What you need agents to see, and roughly how much crawler traffic you get.',
@@ -208,6 +214,17 @@ const nextSteps = [
         <p id="contact-topic-hint" class="mt-1 text-sm text-text-annotation" data-topic-hint>
           {TOPICS[0].hint}
         </p>
+        <p class="mt-1 text-sm text-text-annotation" data-setup-note>
+          Install failure or a bug? A{' '}
+          <a
+            href="https://github.com/We-Amp/mod_pagespeed/issues"
+            rel="noopener"
+            class="text-interactive underline underline-offset-2 hover:text-interactive-hover"
+          >
+            GitHub issue
+          </a>{' '}
+          reaches the same engineers and helps the next person who hits it.
+        </p>
       </div>
 
       <fieldset id="contact-qualifiers" class="space-y-4" data-qualifiers hidden disabled>
@@ -336,6 +353,8 @@ const nextSteps = [
       const config: TopicConfig = JSON.parse(form?.dataset.topicConfig ?? '{}');
       const topicEl = document.getElementById('contact-topic') as HTMLSelectElement | null;
       const hintEl = form?.querySelector<HTMLElement>('[data-topic-hint]') ?? null;
+      // Setup help only: point install failures and bugs at the issue tracker.
+      const setupNote = form?.querySelector<HTMLElement>('[data-setup-note]') ?? null;
       const qualifiers = form?.querySelector<HTMLFieldSetElement>('[data-qualifiers]') ?? null;
       const messageEl = document.getElementById('contact-message') as HTMLTextAreaElement | null;
 
@@ -345,6 +364,7 @@ const nextSteps = [
         if (!topicEl) return;
         const topic = topicEl.value;
         if (hintEl) hintEl.textContent = config.hints?.[topic] ?? '';
+        if (setupNote) setupNote.hidden = topic !== 'setup';
         const commercial = (config.commercial ?? []).includes(topic);
         if (qualifiers) {
           qualifiers.hidden = !commercial;
