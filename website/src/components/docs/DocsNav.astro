@@ -32,16 +32,26 @@ import { docsNavGroups, docsNavLocation } from '../../lib/docs-nav';
 interface Props {
   /** The page being shown: a docs slug, `filters`, or `filters/<name>`. */
   current: string;
+  /**
+   * For a page without an entry of its own (a filter page): the entry it
+   * belongs under (its category page). That entry is marked as the current
+   * location (`aria-current="true"`), and its group opens.
+   */
+  section?: string;
   /** Prefix for the list ids; unique per instance on the page. */
   idPrefix: string;
   /** `menu` is the denser phone variant. */
   variant?: 'rail' | 'menu';
 }
 
-const { current, idPrefix, variant = 'rail' } = Astro.props;
+const { current, section, idPrefix, variant = 'rail' } = Astro.props;
 const docs = await getCollection('docs');
 const groups = docsNavGroups(docs);
 const here = docsNavLocation(groups, docs, current);
+// The entry marked as this page's location when the page has no entry.
+const near = here.item === null && section ? section : null;
+const nearGroup = near ? groups.find((g) => g.items.some((i) => i.key === near))?.label : null;
+const openGroup = nearGroup ?? here.group;
 const pad = variant === 'rail' ? 'px-3' : 'px-2';
 ---
 
@@ -65,7 +75,7 @@ const pad = variant === 'rail' ? 'px-3' : 'px-2';
 
 <div data-docs-nav>
   {groups.map((group, gi) => {
-    const open = group.label === here.group;
+    const open = group.label === openGroup;
     const listId = `${idPrefix}-group-${gi}`;
     return (
       <div class="docs-nav-group" data-docs-nav-current={open ? '' : undefined}>
@@ -90,11 +100,13 @@ const pad = variant === 'rail' ? 'px-3' : 'px-2';
             <li>
               <a
                 href={item.href}
-                aria-current={item.key === here.item ? 'page' : undefined}
+                aria-current={
+                  item.key === here.item ? 'page' : item.key === near ? 'true' : undefined
+                }
                 class:list={[
                   'block rounded-md py-2 text-sm transition-colors',
                   pad,
-                  item.key === here.item
+                  item.key === here.item || item.key === near
                     ? 'bg-interactive-wash font-medium text-interactive shadow-[inset_2px_0_0_var(--color-interactive)]'
                     : 'text-text-muted hover:bg-bg-secondary hover:text-text-body',
                 ]}

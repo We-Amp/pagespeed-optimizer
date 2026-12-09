@@ -8,7 +8,13 @@
 // comes from src/lib/breadcrumbs.ts, the same function as the
 // BreadcrumbList JSON-LD, so the two always agree. Below sm the current item
 // is hidden: it repeats the H1 right under it, and a long leaf wraps to a
-// second line that pushes the title down on a phone.
+// second line that pushes the title down on a phone. The separator before it
+// is hidden with it, so the trail does not end in a dangling "/".
+//
+// The `end` slot puts a control at the right end of the same row (the docs
+// pages' "Docs menu" below the width where the docs navigation is a column).
+// It must not make the row taller: the row is the same height on every page,
+// so the title under it starts at the same height too.
 import type { BreadcrumbItem } from '../lib/breadcrumbs';
 
 interface Props {
@@ -18,27 +24,34 @@ interface Props {
 const { items } = Astro.props;
 ---
 
-<nav
-  class="site-breadcrumb mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-6"
-  aria-label="Breadcrumb"
+<div
+  class="site-breadcrumb relative mx-auto flex max-w-6xl items-center gap-4 px-4 pt-6 sm:px-6 lg:px-8"
   data-pagefind-ignore
 >
-  <ol class="flex flex-wrap items-center gap-x-2 text-small text-text-annotation">
-    {items.map((item, i) =>
-      i < items.length - 1 ? (
-        <li class="flex items-center gap-x-2">
-          <a href={item.path} class="inline-block py-1 hover:text-text-body">
-            {item.name}
-          </a>
-          <span aria-hidden="true">/</span>
-        </li>
-      ) : (
-        <li class="hidden sm:list-item">
-          <span aria-current="page" class="inline-block py-1 text-text-muted break-words">
-            {item.name}
-          </span>
-        </li>
-      ),
-    )}
-  </ol>
-</nav>
+  <nav class="min-w-0 flex-1" aria-label="Breadcrumb">
+    <ol class="flex flex-wrap items-center gap-x-2 text-small text-text-annotation">
+      {items.map((item, i) =>
+        i < items.length - 1 ? (
+          <li class="flex items-center gap-x-2">
+            <a href={item.path} class="inline-block py-1 hover:text-text-body">
+              {item.name}
+            </a>
+            <span
+              aria-hidden="true"
+              class={i === items.length - 2 ? 'hidden sm:inline' : undefined}
+            >
+              /
+            </span>
+          </li>
+        ) : (
+          <li class="hidden sm:list-item">
+            <span aria-current="page" class="inline-block py-1 text-text-muted break-words">
+              {item.name}
+            </span>
+          </li>
+        ),
+      )}
+    </ol>
+  </nav>
+  <slot name="end" />
+</div>

@@ -2104,6 +2104,18 @@ const description =
   .cb .hero h1 {
     margin: 0 0 20px;
   }
+  /* The page head: the eyebrow's line and the 12px under it are the same
+     as on every other page (the site's 1.5 line height, not this page's
+     1.62), so the title lines up with theirs. */
+  .cb .hero {
+    line-height: 1.5;
+  }
+  .cb .hero > .eyebrow {
+    margin-bottom: 0;
+  }
+  .cb .hero > .eyebrow + h1 {
+    margin-top: 0.75rem;
+  }
   .cb .hero {
     position: relative;
     padding: 0 0 26px;

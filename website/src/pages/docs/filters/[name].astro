@@ -2,6 +2,7 @@
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { ogCardPath } from '../../../data/og-image';
 import DocsSidebar from '../../../components/docs/DocsSidebar.astro';
+import DocsMenu from '../../../components/docs/DocsMenu.astro';
 import { FILTER_REFERENCE } from '../../../lib/docs-nav';
 import SectionHeader from '../../../components/instrument/SectionHeader.astro';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
@@ -218,9 +219,14 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
   breadcrumbLeafName={t.name}
   searchable
 >
+  <DocsMenu
+    slot="breadcrumb-end"
+    current={`${FILTER_REFERENCE}/${t.name}`}
+    section={t.section.page}
+  />
   <div class="docs-frame py-20">
     <div class="docs-grid">
-      <DocsSidebar current={`${FILTER_REFERENCE}/${t.name}`} />
+      <DocsSidebar current={`${FILTER_REFERENCE}/${t.name}`} section={t.section.page} />
 
       <section
         id="doc-content"
@@ -233,7 +239,7 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
             id="filter"
             as="h1"
             titleClass="h1-article"
-            eyebrow={`filter · ${groupName}`}
+            eyebrow={`Filter · ${groupName.replace(/ filters$/, '')}`}
             title={h1}
           />
         </div>

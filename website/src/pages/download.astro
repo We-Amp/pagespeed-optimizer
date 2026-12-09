@@ -190,11 +190,16 @@ const jsonLd = await productWebPageJsonLd({
 ---
 
 <BaseLayout
+  breadcrumb
+  breadcrumbLeafName="Download"
   title={`Download ${CURRENT_RELEASE}: Apache, nginx, Docker & Helm`}
   description={`Signed apt/yum packages for Apache and nginx, Docker and Helm, ASP.NET Core middleware and the IIS module. ${LICENSE_CLAUSE_CAP}.`}
   jsonLd={jsonLd}
 >
-  <PageHero title="Pick your integration. Install in a few minutes.">
+  <PageHero
+    eyebrow={`Download · ${CURRENT_RELEASE}`}
+    title="Pick your integration. Install in a few minutes."
+  >
     <div id="install" class="mt-8 max-w-2xl">
       <InstallTabs
         name="install"

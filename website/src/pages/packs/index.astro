@@ -56,7 +56,13 @@ const jsonLd = {
 };
 ---
 
-<BaseLayout title="Rule packs for mod_pagespeed" description={description} jsonLd={jsonLd}>
+<BaseLayout
+  breadcrumb
+  breadcrumbLeafName="Rule packs"
+  title="Rule packs for mod_pagespeed"
+  description={description}
+  jsonLd={jsonLd}
+>
   <PageHero id="packs-title" eyebrow="Rule packs" title="Head fixes as rules, on your own server">
     <Fragment slot="lede">
       A rule pack is a JSON file of rules for the head of your pages: canonical, title, description,

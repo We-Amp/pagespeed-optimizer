@@ -73,8 +73,9 @@ interface Props {
   // navigation column (the docs sidebar) point it at their content column, so
   // the skip link lands past that navigation.
   skipTarget?: string;
-  // Show the visible breadcrumb trail at the top of <main> (reading and docs
-  // pages). It is the trail the BreadcrumbList JSON-LD carries.
+  // Show the visible breadcrumb trail at the top of <main> (every page but
+  // home). It is the trail the BreadcrumbList JSON-LD carries. A page can put
+  // one control at the right end of that row with slot="breadcrumb-end".
   breadcrumb?: boolean;
 }
 
@@ -128,11 +129,14 @@ const searchExcluded =
 
 // Telemetry strip exclusion: the archived product sections, utility and error
 // routes, any noindex page that is not kept in site search, and the crawler
-// cost meter, whose own code must make no request after load (the strip issues
-// a HEAD).
+// cost meter itself (not its guides), whose own code must make no request
+// after load (the strip issues a HEAD). An excluded page still gets an empty
+// 32px bar in the strip's place, so the header sits at the same height on
+// every page.
 const telemetryExcluded =
   (noindex && !searchable) ||
-  /^\/(1\.1|1\.0|api|go|error|ai-crawler-cost)(\/|$)/.test(rawPath) ||
+  /^\/(1\.1|1\.0|api|go|error)(\/|$)/.test(rawPath) ||
+  /^\/ai-crawler-cost\/?$/.test(rawPath) ||
   /^\/(404|500)(\/|$)/.test(rawPath);
 const sectionNames: Record<string, string> = {
   docs: 'Docs',
@@ -281,7 +285,11 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
     >
       Skip to main content
     </a>
-    {!telemetryExcluded && <TelemetryStrip path={rawPath} />}
+    {telemetryExcluded ? (
+      <div class="telemetry-placeholder" aria-hidden="true" />
+    ) : (
+      <TelemetryStrip path={rawPath} />
+    )}
     {bannerText && (
       <div
         id="coming-soon-banner"
@@ -323,7 +331,11 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
       data-pagefind-weight={searchExcluded ? undefined : searchWeight(rawPath)}
     >
       {searchTitle(rawPath) && <span hidden data-pagefind-meta={`title:${searchTitle(rawPath)}`} />}
-      {breadcrumb && trail.length >= 2 && <Breadcrumb items={trail} />}
+      {breadcrumb && trail.length >= 2 && (
+        <Breadcrumb items={trail}>
+          <slot name="breadcrumb-end" slot="end" />
+        </Breadcrumb>
+      )}
       <slot />
       <RelatedLinks />
     </main>

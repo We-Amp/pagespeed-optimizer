@@ -37,6 +37,14 @@ const openDocsGroup = docsKey
   : null;
 // The phone menu lists Pricing as its own row, under the primary button.
 const isPricing = (href: string) => href === headerPricing.href;
+// One "you are here" mark per page: a group button is marked for its own
+// pages, but not for Pricing, which the header shows as its own pill.
+const inGroup = (children: { href: string }[]) =>
+  children.some((c) => !isPricing(c.href) && currentPath.startsWith(c.href));
+// "Download & run" is the page on /download/ itself and the location on the
+// pages under it.
+const downloadCurrent =
+  normPath === '/download/' ? 'page' : normPath.startsWith('/download/') ? 'true' : undefined;
 ---
     <header class="border-b border-border bg-bg-primary sticky top-0 z-50">
       <nav class="relative mx-auto max-w-6xl px-4 sm:px-6 lg:px-8" aria-label="Main navigation">
@@ -131,7 +139,7 @@ const isPricing = (href: string) => href === headerPricing.href;
                     type="button"
                     class:list={[
                       'nav-dropdown-btn group/dd text-sm font-medium tracking-wide transition-colors flex items-center gap-1',
-                      link.children.some((c) => currentPath.startsWith(c.href))
+                      inGroup(link.children)
                         ? 'text-interactive nav-item-active'
                         : 'text-text-muted hover:text-text-body',
                     ]}
@@ -250,6 +258,7 @@ const isPricing = (href: string) => href === headerPricing.href;
             <Button variant="primary" size="sm"
               href="/download/"
               data-umami-event="cta_nav_download"
+              aria-current={downloadCurrent}
               class="ml-2 whitespace-nowrap">
               Download &amp; run
             </Button>

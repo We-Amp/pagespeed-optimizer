@@ -98,11 +98,16 @@ const auditPoints = [
 ---
 
 <BaseLayout
+  breadcrumb
+  breadcrumbLeafName="Pricing"
   title="mod_pagespeed: free software, paid support and expertise"
   description={metaDescription}
   jsonLd={jsonLd}
 >
-  <PageHero title="Run it on any number of servers. Pay us for support and expertise.">
+  <PageHero
+    eyebrow="Pricing · support subscriptions"
+    title="Run it on any number of servers. Pay us for support and expertise."
+  >
     <Fragment slot="lede">
       Everything you run is free and open, for everyone: the module, the optimizer worker and the
       rule packs are {LICENSE_CLAUSE}. Install {PRODUCT} and run it, in development and in

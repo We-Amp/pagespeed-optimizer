@@ -1,0 +1,85 @@
+---
+/**
+ * DocsMenu: the docs navigation below lg, as a "Docs menu" disclosure at the
+ * right end of the breadcrumb row. From lg up the same tree is the docs
+ * navigation column (DocsSidebar.astro); the `lg:hidden` below is the one
+ * place that says from which width the column takes over.
+ *
+ * It sits in the breadcrumb row, not above the title, so a docs title starts
+ * at the same height as every other page's title, at every width. The row
+ * keeps its height: the summary's 44px target reaches 8px above and below
+ * the 28px line without making it taller, and the open list drops down over
+ * the page instead of pushing it down: across the row between the gutters on
+ * a phone, under the button from sm up. Escape or a tap outside closes it.
+ * Plain links, so nothing navigates on a change of input (WCAG 3.2.2).
+ *
+ * A page passes it to the layout: <DocsMenu slot="breadcrumb-end" ... />.
+ */
+import Icon from '../Icon.astro';
+import DocsNav from './DocsNav.astro';
+
+interface Props {
+  /** The page being shown: a docs slug, `filters`, or `filters/<name>`. */
+  current: string;
+  /** The entry this page belongs under, for a page without its own entry. */
+  section?: string;
+}
+
+const { current, section } = Astro.props;
+---
+
+<details id="docs-menu" class="-my-2 shrink-0 lg:hidden" data-pagefind-ignore>
+  <summary class="flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-md border border-border bg-bg-elevated px-3 text-small font-semibold text-text-body hover:border-text-annotation">
+    Docs menu
+    <Icon name="chevron-down" class="docs-menu-chevron h-4 w-4 shrink-0 text-text-annotation" />
+  </summary>
+  <nav
+    aria-label="Documentation menu"
+    class="docs-menu-panel absolute inset-x-4 top-full z-40 mt-2 overflow-y-auto sm:left-auto sm:right-6 rounded-lg border border-border bg-bg-elevated px-2 pb-1 pt-2"
+  >
+    <DocsNav current={current} section={section} idPrefix="docs-menu" variant="menu" />
+  </nav>
+</details>
+
+<style>
+  /* Native <details>/<summary>; hide the default marker so the chevron is the
+     only affordance. The chevron is rendered by the Icon component, hence
+     :global(). */
+  #docs-menu > summary {
+    list-style: none;
+  }
+  #docs-menu > summary::-webkit-details-marker {
+    display: none;
+  }
+  #docs-menu[open] > summary :global(.docs-menu-chevron) {
+    transform: rotate(180deg);
+  }
+  /* The open list is positioned against the breadcrumb row: between its
+     gutters on a phone, 22rem wide under the button from sm up, and no
+     taller than the window below the header, scrolling on its own. */
+  .docs-menu-panel {
+    max-block-size: calc(100dvh - 12rem);
+  }
+  @media (width >= 40rem) {
+    .docs-menu-panel {
+      inline-size: 22rem;
+    }
+  }
+</style>
+
+<script>
+  // Close the open list with Escape (focus back on the button) or with a
+  // press anywhere outside it, like the header menus.
+  const menu = document.getElementById('docs-menu') as HTMLDetailsElement | null;
+  if (menu) {
+    const summary = menu.querySelector('summary');
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !menu.open) return;
+      menu.open = false;
+      summary?.focus();
+    });
+    document.addEventListener('pointerdown', (event) => {
+      if (menu.open && !menu.contains(event.target as Node)) menu.open = false;
+    });
+  }
+</script>
