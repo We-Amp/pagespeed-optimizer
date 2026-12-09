@@ -59,7 +59,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Migrate from ModPageSpeed 2.0](https://modpagespeed.com/docs/migrating-to-2-1/): Move a ModPageSpeed 2.0 Docker Compose or Helm deployment to mod_pagespeed: unprivileged worker, loopback-bound API, configuration carries over.
 - [Migrate from mod_pagespeed 1.15](https://modpagespeed.com/docs/migrate-from-1-15/): Move a 1.15 install to the current mod_pagespeed in place: one package upgrade adds the optimizer worker, configuration carries over, the old cache stays.
 - [Migrate from ngx_pagespeed](https://modpagespeed.com/docs/migrate-from-ngx-pagespeed/): Replace an open-source ngx_pagespeed build, compiled in or from a third-party package, with the signed mod_pagespeed nginx module: what carries over.
-- [nginx: unknown directive pagespeed after Plesk 18.0.79](https://modpagespeed.com/docs/nginx-unknown-directive-pagespeed/): Plesk Obsidian 18.0.79 removed ngx_pagespeed from its nginx. How to get nginx starting again, and the options for PageSpeed afterwards.
+- [nginx: unknown directive pagespeed after Plesk 18.0.79](https://modpagespeed.com/docs/nginx-unknown-directive-pagespeed/): Why nginx reports unknown directive "pagespeed": a Plesk update removed ngx_pagespeed, or the module is not loaded. How to get nginx starting again.
 - [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/): Move an IISpeed install to the mod_pagespeed IIS module: save the configuration, uninstall IISpeed, run the MSI, keep the cache, verify, roll back.
 - [Migrate from the archived Google module](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/): Move from the archived mod_pagespeed or ngx_pagespeed binaries to the current mod_pagespeed: package swap, what maps to what, cache, rollback.
 - [Long-standing upstream issues resolved](https://modpagespeed.com/docs/upstream-issues-resolved/): Open issues in the archived mod_pagespeed and ngx_pagespeed trackers that current mod_pagespeed resolves, with each fix and the release that shipped it.
@@ -185,6 +185,21 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [PageSpeed optimization](https://modpagespeed.com/pagespeed-optimization/): What PageSpeed optimization involves, by resource type: which optimizations a web server module applies automatically, the filter for each, and what stays in application code.
 - [Speed up a slow WordPress site](https://modpagespeed.com/wordpress/speed/): Why WordPress is slow or unpredictable and how to fix it: server response time, page caching, PHP, plugins, images, CSS and JavaScript, and what mod_pagespeed does not fix.
 
+## Guides
+
+- [Core Web Vitals](https://modpagespeed.com/core-web-vitals/): What LCP, CLS and INP measure, what a server can fix for each, and the per-platform fix guides.
+- [Fix Largest Contentful Paint (LCP)](https://modpagespeed.com/core-web-vitals/lcp/): LCP by phase: time to first byte, load delay, load duration and render delay, with the server-side and in-app fixes.
+- [Fix Cumulative Layout Shift (CLS)](https://modpagespeed.com/core-web-vitals/cls/): Reserve space with image dimensions and critical CSS set by the server, then handle fonts, iframes and injected content.
+- [Fix Interaction to Next Paint (INP)](https://modpagespeed.com/core-web-vitals/inp/): The three INP phases, the fixes that live in the application, and where a server optimizer cannot help.
+- [Fix Lighthouse and PageSpeed Insights audits](https://modpagespeed.com/pagespeed-insights/): Which Lighthouse and PageSpeed Insights audits mod_pagespeed fixes on the server and which stay in your code.
+- [Self-hosted image optimization](https://modpagespeed.com/self-hosted-image-optimization/): Resize, convert to WebP and AVIF, set dimensions and lazy-load images on your own server, with no per-transform fee.
+- [How optimization stays off the request path](https://modpagespeed.com/how-it-works/async-rewriting/): How the module and the worker optimize images, CSS and JavaScript without adding latency to the request.
+- [How CSS minification and URL rewriting work](https://modpagespeed.com/how-it-works/css-parsing/): Why mod_pagespeed parses CSS into a syntax tree to minify it, rewrite url() references and flatten @import safely.
+- [How the metadata cache avoids re-optimizing](https://modpagespeed.com/how-it-works/metadata-cache/): The cache that maps each resource to its optimized result, so a page is not optimized again on every request.
+- [PageSpeed Optimization Libraries (PSOL)](https://modpagespeed.com/psol/): What PSOL was, when its last open-source release shipped, and how its optimization engine runs today.
+- [ASP.NET Core performance](https://modpagespeed.com/aspnet-core-performance/): Server-side optimization for ASP.NET Core and IIS: image transcoding, critical CSS and minification, as NuGet middleware or the IIS module.
+- [WordPress plugin](https://modpagespeed.com/wordpress/): The free WordPress plugin that marks anonymous pages cacheable so the server can cache full HTML, and purges that cache on publish.
+
 ## AI agents and crawlers
 
 - [AI crawler and agent traffic at your origin](https://modpagespeed.com/ai-agent-traffic/): What training crawlers, answer engines and agentic browsers cost a server and need from it, and which experimental, off-by-default mod_pagespeed features address each.
@@ -192,6 +207,22 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [AI crawler cost meter](https://modpagespeed.com/ai-crawler-cost/): Drop an access log and see requests, bytes and an estimated cost per AI crawler, and the visits AI assistants send back. Runs in your browser; nothing from the log is uploaded.
 - [AI readability on Wix, Squarespace and Shopify](https://modpagespeed.com/ai-readability/hosted-builders/): What the owner of a site on a hosted builder can and cannot change so that AI crawlers can read its pages, with links to each vendor’s documentation. mod_pagespeed cannot be installed on a hosted builder.
 - [RenderPeek, the free AI-readability checker](https://modpagespeed.com/ai-readability/): Paste a URL and see what an AI agent reads on your page: the readable content with and without JavaScript, markup bloat, and how well the page is described for machines. No signup.
+
+## Compare
+
+- [Alternatives and comparisons](https://modpagespeed.com/alternatives/): Structured comparisons for readers coming from mod_pagespeed, ngx_pagespeed, the Google PageSpeed module and IISpeed, and side-by-side comparisons with Cloudflare APO, Cloudinary, imgix, imgproxy, NitroPack, ShortPixel, Thumbor and WP Rocket.
+- [mod_pagespeed alternative](https://modpagespeed.com/alternatives/mod-pagespeed/): The archived Google module gets no more fixes; how to move to the maintained module and optimizer worker.
+- [The Google PageSpeed module](https://modpagespeed.com/alternatives/google-pagespeed-module/): What the original PageSpeed module was, its archived status, and where its maintained continuation runs.
+- [ngx_pagespeed alternative](https://modpagespeed.com/alternatives/ngx-pagespeed/): ngx_pagespeed no longer builds on current nginx; the maintained nginx module takes the same directives.
+- [IISpeed successor](https://modpagespeed.com/alternatives/iispeed/): IISpeed is deprecated; its successor is the mod_pagespeed IIS module, and ASP.NET Core apps use the NuGet package.
+- [mod_pagespeed vs Cloudflare APO](https://modpagespeed.com/alternatives/cloudflare-apo/): Edge HTML caching for WordPress compared with optimization at your own origin on any stack.
+- [mod_pagespeed vs Cloudinary](https://modpagespeed.com/alternatives/cloudinary/): A managed image service compared with self-hosted image, CSS, JavaScript and HTML optimization.
+- [mod_pagespeed vs imgix](https://modpagespeed.com/alternatives/imgix/): An image CDN compared with a self-hosted optimizer for images, CSS, JavaScript and HTML.
+- [mod_pagespeed vs imgproxy](https://modpagespeed.com/alternatives/imgproxy/): Two self-hosted tools: an image proxy compared with a full HTML optimization pipeline.
+- [mod_pagespeed vs NitroPack](https://modpagespeed.com/alternatives/nitropack/): A managed optimization service compared with a self-hosted optimizer that keeps content on your origin.
+- [mod_pagespeed vs ShortPixel](https://modpagespeed.com/alternatives/shortpixel/): An image optimization service compared with self-hosted optimization of images and the whole page.
+- [mod_pagespeed vs Thumbor](https://modpagespeed.com/alternatives/thumbor/): An open-source image server compared with a pipeline that also optimizes CSS, JavaScript and HTML.
+- [mod_pagespeed vs WP Rocket](https://modpagespeed.com/alternatives/wp-rocket/): A WordPress optimization plugin compared with optimization at the web server layer on any CMS.
 
 ## Download, pricing and support
 
@@ -202,10 +233,10 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Pricing](https://modpagespeed.com/pricing/): What We-Amp sells: Standard support (a direct channel to the engineers who build the product, for one organization and one person at your organization who can open tickets; €490 a year; First response within 2 business days); Priority support (everything in Standard plus vulnerability notifications timed to the EU Cyber Resilience Act reporting windows, for one organization and up to 3 people at it who can open tickets, with faster first-response targets; €1,900 a year; First response next business day; severity 1 (production down) within 8 business hours); Enterprise (everything in Priority plus a named engineer, response targets per agreement, custom build targets and backports, for one organization and the people at it agreed in your order; from €7,500 a year; Severity 1 (production down) within 4 business hours; other severities per agreement). The software is free to run. Yearly prices per tier, Buy buttons for Standard and Priority, and a fixed-price agent-readiness audit.
 - [Software license](https://modpagespeed.com/license/): mod_pagespeed is open source under the Apache License 2.0: free to install and run, in development and in production.
 - [Security](https://modpagespeed.com/security/): Security policy: how to report a vulnerability, the threat model, supply-chain security and the safe harbor for researchers.
+- [About We-Amp](https://modpagespeed.com/about/): The team and company behind mod_pagespeed, the project lineage, and how to get in touch.
 - [Contact](https://modpagespeed.com/contact/): Setup help, support subscriptions, the hosting partner program, consulting and IISpeed license transfers; usually replies within one business day (CET). Security disclosure has its own channel.
 - [Is mod_pagespeed still maintained?](https://modpagespeed.com/mod-pagespeed-still-maintained/): Yes: who maintains it, what shipped, and how the archived open-source module and ngx_pagespeed move to the current product.
 - [Blog](https://modpagespeed.com/blog/): Engineering posts and Core Web Vitals fix guides; each post keeps the version strings of its day.
-- [Alternatives and comparisons](https://modpagespeed.com/alternatives/): Structured comparisons for readers coming from mod_pagespeed, ngx_pagespeed, the Google PageSpeed module and IISpeed, and side-by-side comparisons with Cloudflare APO, Cloudinary, imgix, imgproxy, NitroPack, ShortPixel, Thumbor and WP Rocket.
 - [Terms](https://modpagespeed.com/terms/): Terms of service.
 - [Privacy](https://we-amp.com/privacy/): The one privacy notice for every We-Amp website, this one included.
 

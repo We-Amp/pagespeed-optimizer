@@ -135,6 +135,83 @@ export const SURFACES = [
     ],
   },
   {
+    section: 'Guides',
+    items: [
+      {
+        path: '/core-web-vitals/',
+        title: 'Core Web Vitals',
+        description:
+          'What LCP, CLS and INP measure, what a server can fix for each, and the per-platform fix guides.',
+      },
+      {
+        path: '/core-web-vitals/lcp/',
+        title: 'Fix Largest Contentful Paint (LCP)',
+        description:
+          'LCP by phase: time to first byte, load delay, load duration and render delay, with the server-side and in-app fixes.',
+      },
+      {
+        path: '/core-web-vitals/cls/',
+        title: 'Fix Cumulative Layout Shift (CLS)',
+        description:
+          'Reserve space with image dimensions and critical CSS set by the server, then handle fonts, iframes and injected content.',
+      },
+      {
+        path: '/core-web-vitals/inp/',
+        title: 'Fix Interaction to Next Paint (INP)',
+        description:
+          'The three INP phases, the fixes that live in the application, and where a server optimizer cannot help.',
+      },
+      {
+        path: '/pagespeed-insights/',
+        title: 'Fix Lighthouse and PageSpeed Insights audits',
+        description:
+          'Which Lighthouse and PageSpeed Insights audits mod_pagespeed fixes on the server and which stay in your code.',
+      },
+      {
+        path: '/self-hosted-image-optimization/',
+        title: 'Self-hosted image optimization',
+        description:
+          'Resize, convert to WebP and AVIF, set dimensions and lazy-load images on your own server, with no per-transform fee.',
+      },
+      {
+        path: '/how-it-works/async-rewriting/',
+        title: 'How optimization stays off the request path',
+        description:
+          'How the module and the worker optimize images, CSS and JavaScript without adding latency to the request.',
+      },
+      {
+        path: '/how-it-works/css-parsing/',
+        title: 'How CSS minification and URL rewriting work',
+        description:
+          'Why mod_pagespeed parses CSS into a syntax tree to minify it, rewrite url() references and flatten @import safely.',
+      },
+      {
+        path: '/how-it-works/metadata-cache/',
+        title: 'How the metadata cache avoids re-optimizing',
+        description:
+          'The cache that maps each resource to its optimized result, so a page is not optimized again on every request.',
+      },
+      {
+        path: '/psol/',
+        title: 'PageSpeed Optimization Libraries (PSOL)',
+        description:
+          'What PSOL was, when its last open-source release shipped, and how its optimization engine runs today.',
+      },
+      {
+        path: '/aspnet-core-performance/',
+        title: 'ASP.NET Core performance',
+        description:
+          'Server-side optimization for ASP.NET Core and IIS: image transcoding, critical CSS and minification, as NuGet middleware or the IIS module.',
+      },
+      {
+        path: '/wordpress/',
+        title: 'WordPress plugin',
+        description:
+          'The free WordPress plugin that marks anonymous pages cacheable so the server can cache full HTML, and purges that cache on publish.',
+      },
+    ],
+  },
+  {
     section: 'AI agents and crawlers',
     items: [
       {
@@ -166,6 +243,89 @@ export const SURFACES = [
         title: 'RenderPeek, the free AI-readability checker',
         description:
           'Paste a URL and see what an AI agent reads on your page: the readable content with and without JavaScript, markup bloat, and how well the page is described for machines. No signup.',
+      },
+    ],
+  },
+  {
+    section: 'Compare',
+    items: [
+      {
+        path: '/alternatives/',
+        title: 'Alternatives and comparisons',
+        description:
+          'Structured comparisons for readers coming from mod_pagespeed, ngx_pagespeed, the Google PageSpeed module and IISpeed, and side-by-side comparisons with Cloudflare APO, Cloudinary, imgix, imgproxy, NitroPack, ShortPixel, Thumbor and WP Rocket.',
+      },
+      {
+        path: '/alternatives/mod-pagespeed/',
+        title: 'mod_pagespeed alternative',
+        description:
+          'The archived Google module gets no more fixes; how to move to the maintained module and optimizer worker.',
+      },
+      {
+        path: '/alternatives/google-pagespeed-module/',
+        title: 'The Google PageSpeed module',
+        description:
+          'What the original PageSpeed module was, its archived status, and where its maintained continuation runs.',
+      },
+      {
+        path: '/alternatives/ngx-pagespeed/',
+        title: 'ngx_pagespeed alternative',
+        description:
+          'ngx_pagespeed no longer builds on current nginx; the maintained nginx module takes the same directives.',
+      },
+      {
+        path: '/alternatives/iispeed/',
+        title: 'IISpeed successor',
+        description:
+          'IISpeed is deprecated; its successor is the mod_pagespeed IIS module, and ASP.NET Core apps use the NuGet package.',
+      },
+      {
+        path: '/alternatives/cloudflare-apo/',
+        title: 'mod_pagespeed vs Cloudflare APO',
+        description:
+          'Edge HTML caching for WordPress compared with optimization at your own origin on any stack.',
+      },
+      {
+        path: '/alternatives/cloudinary/',
+        title: 'mod_pagespeed vs Cloudinary',
+        description:
+          'A managed image service compared with self-hosted image, CSS, JavaScript and HTML optimization.',
+      },
+      {
+        path: '/alternatives/imgix/',
+        title: 'mod_pagespeed vs imgix',
+        description:
+          'An image CDN compared with a self-hosted optimizer for images, CSS, JavaScript and HTML.',
+      },
+      {
+        path: '/alternatives/imgproxy/',
+        title: 'mod_pagespeed vs imgproxy',
+        description:
+          'Two self-hosted tools: an image proxy compared with a full HTML optimization pipeline.',
+      },
+      {
+        path: '/alternatives/nitropack/',
+        title: 'mod_pagespeed vs NitroPack',
+        description:
+          'A managed optimization service compared with a self-hosted optimizer that keeps content on your origin.',
+      },
+      {
+        path: '/alternatives/shortpixel/',
+        title: 'mod_pagespeed vs ShortPixel',
+        description:
+          'An image optimization service compared with self-hosted optimization of images and the whole page.',
+      },
+      {
+        path: '/alternatives/thumbor/',
+        title: 'mod_pagespeed vs Thumbor',
+        description:
+          'An open-source image server compared with a pipeline that also optimizes CSS, JavaScript and HTML.',
+      },
+      {
+        path: '/alternatives/wp-rocket/',
+        title: 'mod_pagespeed vs WP Rocket',
+        description:
+          'A WordPress optimization plugin compared with optimization at the web server layer on any CMS.',
       },
     ],
   },
@@ -215,6 +375,12 @@ export const SURFACES = [
           'Security policy: how to report a vulnerability, the threat model, supply-chain security and the safe harbor for researchers.',
       },
       {
+        path: '/about/',
+        title: 'About We-Amp',
+        description:
+          'The team and company behind mod_pagespeed, the project lineage, and how to get in touch.',
+      },
+      {
         path: '/contact/',
         title: 'Contact',
         description:
@@ -231,12 +397,6 @@ export const SURFACES = [
         title: 'Blog',
         description:
           'Engineering posts and Core Web Vitals fix guides; each post keeps the version strings of its day.',
-      },
-      {
-        path: '/alternatives/',
-        title: 'Alternatives and comparisons',
-        description:
-          'Structured comparisons for readers coming from mod_pagespeed, ngx_pagespeed, the Google PageSpeed module and IISpeed, and side-by-side comparisons with Cloudflare APO, Cloudinary, imgix, imgproxy, NitroPack, ShortPixel, Thumbor and WP Rocket.',
       },
       { path: '/terms/', title: 'Terms', description: 'Terms of service.' },
       {
