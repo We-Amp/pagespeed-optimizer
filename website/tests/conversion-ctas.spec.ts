@@ -49,7 +49,7 @@ test.describe('docs closing panel', () => {
     await expect(panel).toContainText('Contact us before you run it anywhere that matters.');
     await expect(panel.getByRole('link', { name: 'Contact us' })).toHaveAttribute(
       'href',
-      '/contact/',
+      '/contact/?topic=envoy',
     );
     await expect(panel.getByRole('link', { name: 'Envoy performance consulting' })).toHaveAttribute(
       'href',

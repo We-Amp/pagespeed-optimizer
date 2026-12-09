@@ -85,7 +85,11 @@ const textLink =
       <p class={lead}>PageSpeed for Envoy is experimental and built from source.</p>
       <p class={detail}>Contact us before you run it anywhere that matters.</p>
       <div class="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
-        <a href="/contact/" data-umami-event="cta_docs_footer_envoy_contact" class={primaryButton}>
+        <a
+          href="/contact/?topic=envoy"
+          data-umami-event="cta_docs_footer_envoy_contact"
+          class={primaryButton}
+        >
           Contact us
         </a>
         <a
