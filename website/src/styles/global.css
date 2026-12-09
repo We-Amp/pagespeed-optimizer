@@ -125,6 +125,14 @@
   display: block;
 }
 
+/* Code blocks in the docs: 13px, so fewer commands scroll sideways in the
+   docs content column. Shell code never soft-wraps: a wrapped command reads
+   as two commands. */
+#doc-content .prose pre code {
+  font-size: 0.8125rem;
+  line-height: 1.7;
+}
+
 /* Dual-theme Shiki: astro.config.mjs sets `defaultColor: false` so Shiki emits
    CSS variables instead of inline colors. Apply the light theme by default and
    swap to the dark theme inside `.dark`. Without this, code blocks would

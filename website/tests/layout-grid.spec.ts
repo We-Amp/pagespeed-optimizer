@@ -56,8 +56,8 @@ const CONTENT_WIDTH: { url: string; width: number; min: number }[] = [
   { url: '/docs/getting-started/', width: 1440, min: 600 },
 ];
 
-// Running text (paragraphs, list items and release-note summaries, outside
-// tables) on these docs pages is at most this wide.
+// Running text (the elements the docs measure rule in global.css caps,
+// outside tables) on these docs pages is at most this wide.
 const MEASURE = 760;
 const MEASURE_URLS = [
   '/docs/',
@@ -146,7 +146,11 @@ for (const width of MEASURE_WIDTHS) {
       test(`${url} running text is at most ${MEASURE}px wide`, async ({ page }) => {
         await page.goto(url);
         const wide = await page.evaluate((max) => {
-          return Array.from(document.querySelectorAll('#doc-content :is(p, li, .rn-lede)'))
+          return Array.from(
+            document.querySelectorAll(
+              '#doc-content :is(p, li, dd, dt, blockquote, figcaption, .rn-lede)',
+            ),
+          )
             .filter((p) => !p.closest('table'))
             .map((p) => ({ w: p.getBoundingClientRect().width, t: (p.textContent ?? '').trim() }))
             .filter((p) => p.w > max + 1)
@@ -155,5 +159,21 @@ for (const width of MEASURE_WIDTHS) {
         expect(wide, 'paragraphs wider than the measure').toEqual([]);
       });
     }
+  });
+}
+
+// The sidebar group buttons are one line each: a label that wraps makes its
+// button taller than the others.
+for (const width of [1024, 1440]) {
+  test.describe(`docs sidebar at ${width}px`, () => {
+    test.use({ viewport: { width, height: HEIGHT } });
+    test('every group button has the same height', async ({ page }) => {
+      await page.goto('/docs/getting-started/');
+      const heights = await page
+        .locator('#docs-rail .docs-nav-toggle')
+        .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
+      expect(heights.length).toBeGreaterThan(1);
+      expect(new Set(heights).size, `heights ${heights.join(', ')}`).toBe(1);
+    });
   });
 }
