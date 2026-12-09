@@ -4,6 +4,7 @@ description: 'Every optimizer worker flag and thin nginx module directive of mod
 order: 22
 group: 'Configure'
 menu: true
+navLabel: 'Worker configuration'
 lastUpdated: 2026-10-22
 faq:
   - q: 'What is the difference between safe and aggressive cache modes?'

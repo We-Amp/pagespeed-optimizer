@@ -55,6 +55,54 @@ test.describe('Navigation', () => {
     await expect(page.locator('#install')).toBeInViewport();
   });
 
+  test('"All N pages" names the card count of that group on the docs hub', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('header nav button.nav-dropdown-btn:has-text("Docs")').click();
+    const links = await page
+      .locator('.nav-dropdown-panel:visible a[href^="/docs/#"]')
+      .evaluateAll((els) =>
+        els.map((e) => ({ href: e.getAttribute('href')!, text: e.textContent ?? '' })),
+      );
+    expect(links.length).toBeGreaterThan(0);
+    await page.goto('/docs/');
+    for (const { href, text } of links) {
+      const n = Number(/All (\d+) pages/.exec(text)?.[1]);
+      const id = href.slice('/docs/#'.length);
+      await expect(page.locator(`#doc-content [id="${id}"] a`), href).toHaveCount(n);
+    }
+  });
+
+  test('Docs panel fits one 1024x800 screen in three columns', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await page.goto('/');
+    await page.locator('header nav button.nav-dropdown-btn:has-text("Docs")').click();
+    const box = page.locator('.nav-dropdown-panel:visible .nav-panel-box');
+    const fits = await box.evaluate((e) => e.scrollHeight <= e.clientHeight);
+    expect(fits, 'panel content fits without scrolling').toBe(true);
+    const cols = await box
+      .locator('p[id^="docs-menu-h-"]')
+      .evaluateAll(
+        (els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().left))).size,
+      );
+    expect(cols).toBe(3);
+  });
+
+  test('phone menu opens the Docs section of a page the menu does not list', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto('/docs/filters/rewrite_images/');
+    await page.locator('#mobile-menu-btn').click();
+    const open = page.locator('#mobile-menu details.mobile-docs-section[open]');
+    await expect(open).toHaveCount(1);
+    await expect(open.locator('summary')).toContainText('Filters');
+  });
+
+  test('phone menu keeps Support closed on the pricing page', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto('/pricing/');
+    await page.locator('#mobile-menu-btn').click();
+    await expect(page.locator('#mobile-menu details[open]')).toHaveCount(0);
+  });
+
   test('Product dropdown holds Rule packs and Platform', async ({ page }) => {
     await page.goto('/');
     await page.locator('header nav button.nav-dropdown-btn:has-text("Product")').click();

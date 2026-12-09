@@ -45,10 +45,12 @@ for (const { href } of popular) {
   }
 }
 
-// Cards per section. /docs/filters/ (the filter table page) belongs with the
-// Reference group but is not a collection entry, so it is appended to that
-// group's cards — one Reference heading on the hub, not two. Should the
-// collection ever lose its Reference group, the card gets a section of its own.
+// Cards per section. /docs/filters/ (the filter table page) is not a
+// collection entry; it sits in the Filters group after "Filter selection",
+// where the docs sidebar and the header Docs menu list it too, so each
+// group's card count is the page count the menu's "All N pages" names.
+// Should the collection ever lose its Filters group, the card gets a section
+// of its own.
 type Card = { href: string; title: string; description: string };
 const filtersCard: Card = {
   href: '/docs/filters/',
@@ -56,19 +58,20 @@ const filtersCard: Card = {
   description:
     'The image, CSS, JavaScript, HTML, and caching filters, what each one does, and which run by default.',
 };
-const sections: { label: string; cards: Card[] }[] = groups.map((g) => ({
-  label: g.label,
-  cards: [
-    ...g.docs.map((d) => ({
-      href: `/docs/${d.id}/`,
-      title: d.data.title,
-      description: d.data.description,
-    })),
-    ...(g.label === 'Reference' ? [filtersCard] : []),
-  ],
-}));
-if (!groups.some((g) => g.label === 'Reference')) {
-  sections.push({ label: 'Reference', cards: [filtersCard] });
+const sections: { label: string; cards: Card[] }[] = groups.map((g) => {
+  const cards: Card[] = g.docs.map((d) => ({
+    href: `/docs/${d.id}/`,
+    title: d.data.title,
+    description: d.data.description,
+  }));
+  if (g.label === 'Filters') {
+    const after = g.docs.findIndex((d) => d.id === 'filter-selection');
+    cards.splice(after + 1, 0, filtersCard);
+  }
+  return { label: g.label, cards };
+});
+if (!groups.some((g) => g.label === 'Filters')) {
+  sections.push({ label: 'Filters', cards: [filtersCard] });
 }
 
 // SEO: CollectionPage JSON-LD built from the SAME doc data that renders the

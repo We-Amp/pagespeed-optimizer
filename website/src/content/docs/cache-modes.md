@@ -4,6 +4,7 @@ description: 'Safe or aggressive Cache-Control for optimized responses in mod_pa
 order: 23
 group: 'Configure'
 menu: true
+navLabel: 'Cache modes'
 lastUpdated: 2026-11-19
 ---
 

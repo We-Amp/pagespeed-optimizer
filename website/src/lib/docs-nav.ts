@@ -18,7 +18,7 @@
 
 export interface DocsNavEntry {
   id: string;
-  data: { title: string; order: number; group?: string; menu?: boolean };
+  data: { title: string; order: number; group?: string; menu?: boolean; navLabel?: string };
 }
 
 export interface DocsNavItem {
@@ -109,13 +109,17 @@ export function docsGroupId(label: string): string {
 /**
  * The header Docs menu: every sidebar group, in sidebar order and under the
  * sidebar's name, holding the pages marked `menu: true` (and the filter
- * reference). A group with no marked page shows its first page.
+ * reference), under their `navLabel` when they have one. A group with no
+ * marked page shows its first page.
  */
 export function docsMenuGroups(docs: DocsNavEntry[]): DocsMenuGroup[] {
   const marked = new Set(docs.filter((d) => d.data.menu).map((d) => d.id));
   marked.add(FILTER_REFERENCE);
+  const navLabel = new Map(docs.map((d) => [d.id, d.data.navLabel]));
   return docsNavGroups(docs).map((g) => {
-    const picked = g.items.filter((i) => marked.has(i.key));
+    const picked = g.items
+      .filter((i) => marked.has(i.key))
+      .map((i) => ({ ...i, label: navLabel.get(i.key) ?? i.label }));
     return {
       label: g.label,
       id: docsGroupId(g.label),

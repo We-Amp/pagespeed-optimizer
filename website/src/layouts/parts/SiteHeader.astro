@@ -11,7 +11,7 @@ import Icon from '../../components/Icon.astro';
 import { PRODUCT_DISPLAY_NAME } from '../../data/product-facts.mjs';
 import { getCollection } from 'astro:content';
 import { docsHome, headerPricing, navLinks, umamiAttrs } from '../../data/nav';
-import { docsMenuGroups } from '../../lib/docs-nav';
+import { docsMenuGroups, docsNavGroups, docsNavLocation } from '../../lib/docs-nav';
 
 const currentLabel = PRODUCT_DISPLAY_NAME;
 
@@ -22,11 +22,18 @@ const isExact = (href: string) => normPath === href;
 
 // The Docs menu's groups: the docs sidebar's groups and names, each with the
 // pages marked for the menu, plus a link to the whole group on the docs hub.
-const docsMenu = docsMenuGroups(await getCollection('docs')).map((g) => ({
+const docs = await getCollection('docs');
+const docsMenu = docsMenuGroups(docs).map((g) => ({
   ...g,
   position: g.id.replaceAll('-', '_'),
   allHref: g.total > g.items.length ? `${docsHome.href}#${g.id}` : null,
 }));
+// On a docs page the phone menu opens the group the sidebar opens, also for
+// a page the menu does not list (a filter page opens Filters).
+const docsKey = isDocsActive ? normPath.slice('/docs/'.length, -1) : '';
+const openDocsGroup = docsKey
+  ? docsNavLocation(docsNavGroups(docs), docs, docsKey).group
+  : null;
 // The phone menu lists Pricing as its own row, under the primary button.
 const isPricing = (href: string) => href === headerPricing.href;
 ---
@@ -63,7 +70,7 @@ const isPricing = (href: string) => href === headerPricing.href;
                     id={`nav-panel-${index}`}
                     class="nav-dropdown-panel absolute left-4 right-4 sm:left-6 sm:right-6 lg:left-8 lg:right-auto xl:right-8 pt-4 hidden z-50"
                   >
-                    <div class="nav-panel-box w-[34rem] xl:w-auto max-w-full max-h-[calc(100dvh-7rem)] overflow-auto rounded-[var(--radius-card)] border border-border bg-bg-elevated p-4">
+                    <div class="nav-panel-box w-[50rem] xl:w-auto max-w-full max-h-[calc(100dvh-7rem)] overflow-auto rounded-[var(--radius-card)] border border-border bg-bg-elevated p-4">
                       <a
                         href={docsHome.href}
                         data-umami-event={docsHome.umamiEvent}
@@ -73,7 +80,7 @@ const isPricing = (href: string) => href === headerPricing.href;
                         <span class="text-sm font-medium text-text-body">{docsHome.label}</span>
                         <span class="block text-xs text-text-annotation">{docsHome.subtitle}</span>
                       </a>
-                      <div class="mt-3 grid grid-cols-2 xl:grid-cols-4 gap-x-4 gap-y-5 border-t border-border pt-4">
+                      <div class="mt-3 grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-3 xl:gap-y-5 border-t border-border pt-4">
                         {docsMenu.map((group, si) => (
                           <div>
                             <p id={`docs-menu-h-${si}`} class="eyebrow px-3 pb-1">
@@ -351,10 +358,7 @@ const isPricing = (href: string) => href === headerPricing.href;
                   {docsHome.label}
                 </a>
                 {docsMenu.map((group) => (
-                  <details
-                    class="group mobile-docs-section"
-                    open={group.items.some((l) => isExact(l.href))}
-                  >
+                  <details class="group mobile-docs-section" open={group.label === openDocsGroup}>
                     <summary class="flex min-h-12 cursor-pointer items-center justify-between py-3 pl-4 text-sm font-medium text-text-muted hover:text-text-body">
                       {group.label}
                       <Icon name="chevron-down" class="h-4 w-4 opacity-50 group-open:rotate-180" />
@@ -390,7 +394,9 @@ const isPricing = (href: string) => href === headerPricing.href;
             ) : link.children ? (
               <details
                 class="group mobile-group"
-                open={link.children.some((c) => currentPath.startsWith(c.href))}
+                open={link.children
+                  .filter((c) => !isPricing(c.href))
+                  .some((c) => currentPath.startsWith(c.href))}
               >
                 <summary class="flex min-h-12 cursor-pointer items-center justify-between py-2">
                   <span class="eyebrow">{link.label}</span>

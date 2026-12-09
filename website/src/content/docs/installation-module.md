@@ -5,6 +5,7 @@ description: 'Install the native mod_pagespeed module for Apache and nginx from 
 order: 3
 group: 'Install'
 menu: true
+navLabel: 'Install on Apache and nginx'
 lastUpdated: 2026-11-02
 faq:
   - q: 'Is there a native nginx module for mod_pagespeed?'
