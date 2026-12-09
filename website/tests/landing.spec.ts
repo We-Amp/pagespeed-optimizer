@@ -10,7 +10,7 @@ test.describe('Landing page', () => {
 
   test('renders hero section with headline', async ({ page }) => {
     const h1 = page.locator('main h1').first();
-    await expect(h1).toContainText('Lighthouse 56 to 90.');
+    await expect(h1).toContainText('Lighthouse 56 to 90 on our demo store.');
     await expect(h1).toContainText('On your own servers.');
   });
 

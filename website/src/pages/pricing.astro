@@ -25,6 +25,8 @@ import {
   LICENSING_TERMS_URL,
   PRICE_HOLD_LINE,
   PRICING_TERMS_LINE,
+  PARTNER_PROGRAM_SCOPE,
+  PARTNER_TERMS_LINE,
   PRODUCT_DISPLAY_NAME,
   RESPONSE_TARGETS_LINE,
   SUPPORT_TIERS,
@@ -114,11 +116,7 @@ const auditPoints = [
     <h2 class="sr-only">Support tiers</h2>
     <SupportTiers surface="pricing" />
     <p class="mt-6 max-w-3xl text-text-muted" data-pricing-what>
-      What we sell is support: a direct line to the people who build the software, advance notice of
-      planned security releases, and from Priority up, vulnerability notifications timed to the EU
-      Cyber Resilience Act reporting windows. No tier changes the software or comes with extra
-      software. The rest of what we sell is expertise: the audit below, and consulting and
-      integration work.
+      Beyond support, we sell expertise: the audit below, and consulting and integration work.
     </p>
     <div class="mt-6 rounded-lg border border-border bg-bg-secondary p-5 text-body text-text-muted">
       <p data-response-targets>
@@ -215,9 +213,8 @@ const auditPoints = [
       <div>
         <h2 class="font-semibold text-text-body">For hosting providers</h2>
         <p class="mt-1 text-body text-text-muted max-w-3xl">
-          The hosting partner program covers multi-tenant fleets: Priority-level support for your
-          second- and third-line team, plus cPanel/EA4 and distribution-channel upkeep. Unlimited
-          hosted domains. Partner terms are agreed per fleet.
+          The hosting partner program covers multi-tenant fleets: {PARTNER_PROGRAM_SCOPE}{' '}
+          {PARTNER_TERMS_LINE}
         </p>
       </div>
       <a
