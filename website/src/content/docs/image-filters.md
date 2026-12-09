@@ -1,5 +1,6 @@
 ---
 title: 'Image filters'
+seoTitle: 'PageSpeed image optimization filters: WebP, AVIF, lazy load'
 description: 'Image filters in mod_pagespeed for Apache, nginx and IIS: recompression, WebP and opt-in AVIF conversion, resizing, lazy loading and responsive images.'
 order: 43
 group: 'Filters'

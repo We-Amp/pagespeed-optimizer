@@ -27,7 +27,7 @@ test.describe('Landing page', () => {
 
   test('feature cards are visible (6 cards)', async ({ page }) => {
     await expect(
-      page.locator('h3:has-text("One decode pass, up to 37 variants out")'),
+      page.locator('h3:has-text("WebP, AVIF and resized variants, up to 37 per image")'),
     ).toBeVisible();
     await expect(page.locator('h3:has-text("Critical CSS inlined in the head")')).toBeVisible();
     await expect(

@@ -1,5 +1,6 @@
 ---
 title: 'HTTPS configuration'
+seoTitle: 'mod_pagespeed on HTTPS sites: fetch, map or load from disk'
 description: 'Fetch HTTPS resources on nginx, Apache and IIS with mod_pagespeed: FetchHttps with certificate checks, MapOriginDomain to HTTP, or LoadFromFile.'
 order: 26
 group: 'Configure'

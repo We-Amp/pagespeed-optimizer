@@ -25,16 +25,15 @@ const { liveSites } = Astro.props;
         <div>
           <dt>In production</dt>
           <dd>
-            The optimization core behind{' '}
-            <span class="font-semibold text-text-body">{liveSites} live sites</span>{' '}
+            <span class="font-semibold text-text-body">{liveSites} live sites</span> still run
+            mod_pagespeed{' '}
             <a
               href="https://trends.builtwith.com/Server/mod_pagespeed"
               rel="noopener noreferrer"
               class="underline decoration-control-border underline-offset-2 hover:text-text-body"
             >
               (BuiltWith, {BUILTWITH_AS_OF})</a
-            >{' '}
-            &mdash; maintained by We-Amp.
+            >. We-Amp maintains it.
           </dd>
         </div>
         <div>

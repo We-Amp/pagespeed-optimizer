@@ -6,7 +6,7 @@ import { brandedTitle, TITLE_MAX } from './page-title';
 
 describe('brandedTitle', () => {
   it('adds the product suffix to a short title', () => {
-    expect(brandedTitle('Cache modes')).toBe('Cache modes — mod_pagespeed');
+    expect(brandedTitle('Cache modes')).toBe('Cache modes | mod_pagespeed');
   });
 
   it('leaves the suffix off a title that already names the product', () => {
@@ -15,9 +15,9 @@ describe('brandedTitle', () => {
   });
 
   it('leaves the suffix off when it would pass the length limit', () => {
-    const long = 'x'.repeat(TITLE_MAX - ' — mod_pagespeed'.length + 1);
+    const long = 'x'.repeat(TITLE_MAX - ' | mod_pagespeed'.length + 1);
     expect(brandedTitle(long)).toBe(long);
-    const fits = 'x'.repeat(TITLE_MAX - ' — mod_pagespeed'.length);
-    expect(brandedTitle(fits)).toBe(`${fits} — mod_pagespeed`);
+    const fits = 'x'.repeat(TITLE_MAX - ' | mod_pagespeed'.length);
+    expect(brandedTitle(fits)).toBe(`${fits} | mod_pagespeed`);
   });
 });
