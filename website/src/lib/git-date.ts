@@ -14,6 +14,7 @@
  * A commit whose message has a `Lastmod: skip` line dates nothing: every
  * reader here skips it (its changes count as made by the commit before it),
  * so a markup-only change does not re-date pages or their sitemap entries.
+ * A commit listed in `.lastmod-ignore-revs` counts the same way.
  * A first-commit date on or before the site's import into this repository is
  * not a publication date (`SITE_IMPORT_COMMIT` in page-lastmod.mjs).
  *
@@ -30,13 +31,30 @@ import {
   inheritSkippedDates,
   knownPublished,
   lastCountedDate,
-  parseLog,
+  parseLog as parseLogWith,
+  readIgnoreRevs,
 } from './page-lastmod.mjs';
 
 const dateCache = new Map<string, string | null>();
 let historyUsable: boolean | null = null;
 
 const GIT_TIMEOUT_MS = 10_000;
+
+const ignoreRevsCache = new Map<string, Set<string>>();
+
+/**
+ * `parseLog` with the ignore-revs list that applies to `cwd`
+ * (`.lastmod-ignore-revs`, see page-lastmod.mjs): a listed commit counts as
+ * `Lastmod: skip`.
+ */
+function parseLog(out: string, cwd: string) {
+  let revs = ignoreRevsCache.get(cwd);
+  if (!revs) {
+    revs = readIgnoreRevs(cwd);
+    ignoreRevsCache.set(cwd, revs);
+  }
+  return parseLogWith(out, revs);
+}
 
 function git(args: string[], cwd: string): string {
   try {
@@ -108,7 +126,7 @@ export function gitLastModified(filePath: string): string | null {
   if (existsSync(abs) && canUseHistory(dirname(abs))) {
     try {
       date = lastCountedDate(
-        parseLog(git(['log', '--follow', LOG_FORMAT, '--', abs], dirname(abs))),
+        parseLog(git(['log', '--follow', LOG_FORMAT, '--', abs], dirname(abs)), dirname(abs)),
       );
     } catch {
       date = null;
@@ -140,7 +158,10 @@ export function gitFirstCommitted(filePath: string): string | null {
   let date: string | null = null;
   if (existsSync(abs) && canUseHistory(dirname(abs))) {
     try {
-      const log = parseLog(git(['log', '--follow', LOG_FORMAT, '--', abs], dirname(abs)));
+      const log = parseLog(
+        git(['log', '--follow', LOG_FORMAT, '--', abs], dirname(abs)),
+        dirname(abs),
+      );
       date = knownPublished(firstCountedDate(log), gitImportDate(dirname(abs)));
     } catch {
       date = null;
@@ -167,7 +188,7 @@ export function gitFileHistory(filePath: string): Array<{ date: string; text: st
   try {
     const rel = git(['ls-files', '--full-name', '--', abs], cwd);
     if (!rel) return null;
-    const log = inheritSkippedDates(parseLog(git(['log', LOG_FORMAT, '--', abs], cwd)));
+    const log = inheritSkippedDates(parseLog(git(['log', LOG_FORMAT, '--', abs], cwd), cwd));
     return log.map(({ sha, date }) => ({ date, text: git(['show', `${sha}:${rel}`], cwd) }));
   } catch {
     return null;

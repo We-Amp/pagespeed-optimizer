@@ -2,18 +2,21 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+  IGNORE_REVS_FILE,
   clampPublished,
   examplePublishedDates,
   inheritSkippedDates,
   knownPublished,
   latestDate,
+  parseIgnoreRevs,
   parseLog,
   pageFileForRoute,
+  readIgnoreRevs,
   recordFirstDates,
   routeFamilyLastmods,
   routeForPageFile,
@@ -258,5 +261,56 @@ describe('Lastmod: skip and the import cut-off', () => {
     expect(examplePublishedDates('/site', () => history, '2025-03-01')).toEqual(
       new Map([['new', '2025-09-01']]),
     );
+  });
+});
+
+describe('.lastmod-ignore-revs', () => {
+  const A = 'a'.repeat(40);
+  const B = 'B'.repeat(40);
+
+  it('reads full SHAs, skipping blank lines and comments', () => {
+    expect(parseIgnoreRevs(`# header\n\n${A} # one\n${B}\n`)).toEqual(
+      new Set([A, B.toLowerCase()]),
+    );
+  });
+
+  it('refuses an abbreviated or malformed SHA', () => {
+    expect(() => parseIgnoreRevs('8462b79e7\n')).toThrow(/not a full commit SHA/);
+  });
+
+  it('treats a listed commit as Lastmod: skip', () => {
+    const log = `${A}\x1f2025-09-01\x1flayout\n\x1e\n${'c'.repeat(40)}\x1f2025-03-01\x1fadd\n\x1e`;
+    expect(parseLog(log, new Set([A])).map((e) => e.skip)).toEqual([true, false]);
+    expect(parseLog(log).map((e) => e.skip)).toEqual([false, false]);
+  });
+
+  it('lists only full SHAs in the site file', () => {
+    const text = readFileSync(join(__dirname, '..', '..', IGNORE_REVS_FILE), 'utf8');
+    expect(parseIgnoreRevs(text).size).toBeGreaterThan(0);
+  });
+
+  describe('in a repository', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'ignore-revs-'));
+    const page = join(repo, 'site/src/pages/pricing.astro');
+
+    beforeAll(() => {
+      git(repo, ['init', '-q']);
+      write(join(repo, 'site'), 'src/pages/pricing.astro');
+      git(repo, ['add', '.']);
+      git(repo, ['commit', '-q', '-m', 'add'], '2025-03-01T12:00:00Z');
+      writeFileSync(page, 'layout only');
+      git(repo, ['commit', '-q', '-am', 'layout'], '2025-09-01T12:00:00Z');
+    });
+
+    afterAll(() => rmSync(repo, { recursive: true, force: true }));
+
+    it('dates a page past a listed commit, from the nearest file up to the repository', async () => {
+      expect((await freshGitDates()).last(page)).toBe('2025-09-01');
+      const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' });
+      writeFileSync(join(repo, 'site', IGNORE_REVS_FILE), `${head.trim()}\n`);
+      expect(readIgnoreRevs(join(repo, 'site/src/pages'))).toEqual(new Set([head.trim()]));
+      expect((await freshGitDates()).last(page)).toBe('2025-03-01');
+      expect(readIgnoreRevs(repo).size).toBe(0);
+    });
   });
 });

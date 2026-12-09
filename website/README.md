@@ -43,3 +43,5 @@ Lastmod: skip
 ```
 
 Every date reader skips such a commit, and its changes count as made by the commit before it. When a pull request is squash-merged, keep the line in the squash commit message.
+
+A commit merged without the line can no longer be given it. List its full SHA in `.lastmod-ignore-revs` (one per line, `#` starts a comment) and every date reader treats it the same way.
