@@ -154,6 +154,10 @@ export const SUPPORT_TIERS = [
 // feature; security fixes reach everyone at the same time.
 export const SAME_SOFTWARE_LINE =
   'We sell support; the software and its signed packages are the same for everyone, with or without a subscription, on every server. Security fixes reach every user at the same time. A build or backport made for an Enterprise customer is published for everyone when it is delivered.';
+// What the hosting partner program covers, said the same way on /pricing/
+// and /hosting-partners/. The partner rate stays unpublished.
+export const PARTNER_PROGRAM_SCOPE =
+  'Priority-level support for your second- and third-line team, plus cPanel/EA4 and distribution-channel upkeep. Unlimited hosted domains.';
 // The pricing terms, said the same way everywhere they are said.
 export const PRICING_TERMS_LINE = 'Prices are per year, billed annually, excl. VAT.';
 export const PRICE_HOLD_LINE =

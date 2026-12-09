@@ -2,7 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import Icon from '../components/Icon.astro';
-import { LICENSING_TERMS_URL } from '../data/product-facts.mjs';
+import { LICENSING_TERMS_URL, PARTNER_PROGRAM_SCOPE } from '../data/product-facts.mjs';
 
 // Partner-program page (converged model): the software is free everywhere, so
 // the hosting offer is the support subscription shaped for providers —
@@ -71,10 +71,7 @@ const jsonLd = {
           <Icon name="route" class="h-5 w-5 text-interactive" />
         </div>
         <h2 class="mt-4 font-semibold text-text-body">Fleet-scale support</h2>
-        <p class="mt-2 text-sm text-text-muted">
-          Support for providers who make mod_pagespeed part of their platform — talk to us about
-          what the program covers for your fleet.
-        </p>
+        <p class="mt-2 text-sm text-text-muted">{PARTNER_PROGRAM_SCOPE}</p>
       </div>
       <div class="card">
         <div class="h-10 w-10 rounded-lg bg-interactive/10 flex items-center justify-center">
@@ -89,7 +86,7 @@ const jsonLd = {
           >
             We-Amp terms
           </a>
-          . Partner terms are agreed per fleet.
+          . Terms are set per fleet.
         </p>
       </div>
     </div>

@@ -19,7 +19,7 @@ test.describe('home page accessible names', () => {
     const [h1] = await axQuery(page, 'main', 'heading');
     // Chromium puts a space around the hidden (out-of-flow) full stop.
     expect(squash(h1.name)).toMatch(
-      /^mod_pagespeed, the PageSpeed module for nginx and Apache ?\. Lighthouse 56 to 90\. On your own servers\.$/,
+      /^mod_pagespeed, the PageSpeed module for nginx and Apache ?\. Lighthouse 56 to 90 on our demo store\. On your own servers\.$/,
     );
   });
 

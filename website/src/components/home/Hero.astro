@@ -36,7 +36,7 @@ const demoLoad = demoStore.loadTime;
 const demoImageJpeg = demoStore.resources.images.totalJpeg;
 const demoImageAvif = demoStore.resources.images.totalAvif;
 const demoImageDelta = formatPct(pctDelta(demoImageJpeg, demoImageAvif));
-const demoMeasured = `Measured on our demo store, ${monthYear(demoMetrics.generated_at)}.`;
+const demoMeasured = `Measured on our demo store, built from deliberately heavy original assets, ${monthYear(demoMetrics.generated_at)}.`;
 ---
 
   <section class="pt-12 home-hero-top">
@@ -50,28 +50,13 @@ const demoMeasured = `Measured on our demo store, ${monthYear(demoMetrics.genera
             <span class="sr-only">.</span>
             <span class="hero-sub mt-4 block text-interactive">
               Lighthouse <span class="text-text-body">56</span> to{' '}
-              <span class="text-text-body">90</span>. On your own servers.
+              <span class="text-text-body">90</span> on our demo store. On your own servers.
             </span>
           </h1>
           <p class="lede hero-lede mt-5">
             mod_pagespeed transcodes images to AVIF, minifies CSS and JS, and injects critical CSS.
             It optimizes off the request path, and your own nginx or Apache serves the result from
             cache.
-          </p>
-          <p class="mt-3 max-w-xl text-body text-text-muted">
-            The same server can answer AI crawlers and agents too: a readable Markdown variant at the
-            same URL, signed-crawler checks and your terms of use. Experimental and off by default; some parts need the optimizer worker or nginx.{' '}
-            <a
-              href="/ai-agent-traffic/"
-              data-umami-event="cta_home_hero_agents"
-              class="link-arrow"
-            >
-              Agent traffic at your origin</a
-            >
-            <span class="text-text-annotation" aria-hidden="true">&middot;</span>
-            <a href="/platform/" data-umami-event="cta_home_hero_platform" class="link-arrow">
-              The agent platform and packs</a
-            >
           </p>
 
           <div class="hero-actions mt-6">
@@ -86,18 +71,15 @@ const demoMeasured = `Measured on our demo store, ${monthYear(demoMetrics.genera
             </a>
           </div>
           <p class="mt-4 max-w-xl text-small text-text-annotation">
-            No proxy, no CDN, nothing third-party in your request path. Running IIS or ASP.NET
-            Core?{' '}
+            No proxy, no CDN, nothing third-party in your request path. On IIS or ASP.NET Core?{' '}
             <a
               href="/download/#iis"
               data-umami-event="cta_home_hero_iis_aspnet"
               class="link-arrow"
             >
-              see the IIS and ASP.NET Core packages</a
-            >
-          </p>
-          <p class="mt-2 max-w-xl text-small text-text-annotation">
-            Already running mod_pagespeed 1.x or ngx_pagespeed? Your pagespeed directives carry over.{' '}
+              See the IIS and ASP.NET Core packages</a
+            >{' '}
+            Coming from mod_pagespeed 1.x or ngx_pagespeed? Your pagespeed directives carry over.{' '}
             <a
               href="/docs/upgrade/"
               data-umami-event="cta_home_hero_upgrade"
