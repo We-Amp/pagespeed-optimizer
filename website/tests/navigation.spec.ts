@@ -368,7 +368,7 @@ test.describe('Navigation', () => {
     await expect(desktopNav).toHaveAttribute('aria-current', 'page');
   });
 
-  test('Product dropdown lists features, agent traffic, how it works, alternatives and Core Web Vitals', async ({
+  test('Product dropdown lists features, agent traffic, rule packs, platform, how it works, alternatives and Core Web Vitals', async ({
     page,
   }) => {
     await page.goto('/');
@@ -380,6 +380,8 @@ test.describe('Navigation', () => {
     expect(hrefs).toEqual([
       '/features/',
       '/ai-agent-traffic/',
+      '/packs/',
+      '/platform/',
       '/how-it-works/',
       '/alternatives/',
       '/core-web-vitals/',
@@ -589,23 +591,23 @@ test.describe('Navigation', () => {
     const mobileMenu = page.locator('#mobile-menu');
     await expect(mobileMenu).toBeVisible();
 
-    // Same structure as the desktop nav: Docs direct, the Support group with
-    // its commercial events (position tagged for mobile), Contact.
-    const support = mobileMenu.locator('a[href="/support/"]');
-    await expect(support).toHaveAttribute('data-umami-event', 'cta_commercial');
-    await expect(support).toHaveAttribute('data-umami-event-position', 'support_plans_mobile');
-    // Pricing is listed once, inside the Support group; the menu has no
-    // Sponsor entry.
+    // Same groups as the desktop nav; the Support group keeps its commercial
+    // events (position tagged for mobile).
+    // Pricing is listed once, as its own row; the menu has no Sponsor entry.
     const pricing = mobileMenu.locator('a[href="/pricing/"]');
     await expect(pricing).toHaveCount(1);
     await expect(pricing).toBeVisible();
     await expect(pricing).toHaveAttribute('data-umami-event', 'cta_commercial');
-    await expect(pricing).toHaveAttribute(
-      'data-umami-event-position',
-      'nav_support_pricing_mobile',
-    );
+    await expect(pricing).toHaveAttribute('data-umami-event-position', 'header_pricing_mobile');
     await expect(mobileMenu.locator('a[href*="github.com/sponsors"]')).toHaveCount(0);
-    await expect(mobileMenu.locator('a').last()).toHaveAttribute('href', '/contact/');
+    await expect(mobileMenu.locator('a').last()).toHaveAttribute(
+      'href',
+      'https://github.com/We-Amp/mod_pagespeed',
+    );
+    await mobileMenu.locator('summary', { hasText: 'Support' }).click();
+    const support = mobileMenu.locator('a[href="/support/"]');
+    await expect(support).toHaveAttribute('data-umami-event', 'cta_commercial');
+    await expect(support).toHaveAttribute('data-umami-event-position', 'support_plans_mobile');
     for (const href of [
       '/support/#hardened-builds',
       '/hosting-partners/',
@@ -642,11 +644,17 @@ test.describe('Navigation', () => {
       await expect(product.locator(`a[href="${href}"]`), href).toBeVisible();
     }
 
-    // Docs: a plain home link, then one <details> per column.
+    await expect(product.locator('a[href="/packs/"]')).toContainText('Rule packs');
+
+    // Docs: a group like the others, holding the home link and one <details>
+    // per docs sidebar group.
+    const docs = mobileMenu.locator(':scope > details').first();
+    await docs.locator(':scope > summary').click();
     await expect(mobileMenu.locator('a[href="/docs/"]')).toContainText('Docs home');
-    const packsSection = mobileMenu.locator('details', { hasText: 'Rule & transform packs' });
-    await packsSection.locator('summary').click();
-    await expect(packsSection.locator('a[href="/packs/"]')).toContainText('Browse rule packs');
+    const install = docs.locator('details.mobile-docs-section', { hasText: 'Install' }).first();
+    await install.locator('summary').click();
+    await expect(install.locator('a[href="/docs/installation-docker/"]')).toBeVisible();
+    await expect(install.locator('a[href="/docs/#install"]')).toContainText(/All \d+ pages/);
 
     await mobileMenu.locator('a[href="/docs/"]').click();
     await expect(page).toHaveURL('/docs/');
