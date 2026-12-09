@@ -196,7 +196,7 @@ test.describe('QuickMessage widget', () => {
     }
   });
 
-  test('below 1280 px the launcher is a 24 px tab on the window edge, clear of the text', async ({
+  test('below 1280 px the launcher is a tab on the window edge, inside the gutter', async ({
     page,
   }) => {
     for (const vp of [
@@ -211,13 +211,19 @@ test.describe('QuickMessage widget', () => {
       const launcher = page.locator('[data-qm-launcher]');
       await expect(launcher).toBeVisible();
       const box = (await launcher.boundingBox())!;
-      expect(Math.round(box.width), `${vp.width}`).toBe(24);
+      // The text column ends at the page gutter: 16 px on a phone, 24 px
+      // from 640 px, 32 px from 1024 px. The tab fits inside it.
+      const gutter = vp.width >= 1024 ? 32 : vp.width >= 640 ? 24 : 16;
+      expect(Math.round(box.width), `${vp.width}`).toBe(vp.width >= 640 ? 24 : 16);
+      expect(box.width).toBeLessThanOrEqual(gutter);
       expect(Math.round(box.height), `${vp.width}`).toBe(44);
       expect(Math.round(vp.width - (box.x + box.width)), `${vp.width}`).toBe(0);
-      // The text column ends at the page gutter: 16 px on a phone, 24 px
-      // from 640 px, 32 px from 1024 px. From 640 px the tab fits inside it.
-      const gutter = vp.width >= 1024 ? 32 : vp.width >= 640 ? 24 : 16;
-      if (vp.width >= 640) expect(box.width).toBeLessThanOrEqual(gutter);
+      // On a phone the tap target stays 24 px wide.
+      const target = await launcher.evaluate((el) => {
+        const b = getComputedStyle(el, '::before');
+        return b.content === 'none' ? 0 : el.getBoundingClientRect().width - parseFloat(b.left);
+      });
+      expect(Math.round(target)).toBeGreaterThanOrEqual(24);
       // It still opens the panel, fully on screen.
       await launcher.click();
       const panel = (await page.locator('[data-qm-panel]').boundingBox())!;
