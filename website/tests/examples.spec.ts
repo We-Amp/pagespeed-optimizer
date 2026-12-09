@@ -66,7 +66,7 @@ test.describe('Example detail page', () => {
 
   test('states the measured result in words', async ({ page }) => {
     await expect(page.locator('[data-measured-text]')).toContainText('5 HTTP requests become 2');
-    await expect(page).toHaveTitle('Combine CSS live demo: before and after — mod_pagespeed');
+    await expect(page).toHaveTitle('Combine CSS in mod_pagespeed: live before and after');
   });
 
   test('links to the relevant filter docs', async ({ page }) => {
