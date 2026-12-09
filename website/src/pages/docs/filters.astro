@@ -154,10 +154,8 @@ const tone = (f: Filter) =>
 >
   <DocsMenu slot="breadcrumb-end" current={FILTER_REFERENCE} />
   <div class="docs-frame py-20">
-    <div class="docs-grid">
-      <DocsSidebar current={FILTER_REFERENCE} />
-
-      <section id="doc-content" tabindex="-1" class="docs-grid-full min-w-0 focus:outline-none">
+    <div class="page-grid">
+      <section id="doc-content" tabindex="-1" class="page-body focus:outline-none">
         <p class="eyebrow">Docs · Filters</p>
         <div class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:flex-wrap">
           <h1 class="h1-article break-words text-text-body">PageSpeed filters</h1>
@@ -293,7 +291,7 @@ pagespeed EnableFilters rewrite_images,lazyload_images     # IIS (pagespeed.conf
                   <td class="py-2 pr-4 align-top">
                     <a
                       href={f.link}
-                      class="inline-block py-1 font-mono text-interactive hover:text-interactive-hover break-all"
+                      class="inline-block py-1 font-mono text-interactive hover:text-interactive-hover whitespace-nowrap"
                       data-topic-link
                     >
                       {f.name}
@@ -423,6 +421,8 @@ pagespeed EnableFilters rewrite_images,lazyload_images     # IIS (pagespeed.conf
           </div>
         </div>
       </section>
+
+      <DocsSidebar current={FILTER_REFERENCE} />
     </div>
   </div>
 </BaseLayout>

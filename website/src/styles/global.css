@@ -974,34 +974,42 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     @apply mx-auto px-4 sm:px-6 lg:px-8;
     max-width: 72rem;
   }
-  /* The docs body grid: the sidebar (224px) starts on the logo's left edge
-     and the content column starts 40px after it, on every docs page. From
-     xl the grid has a 184px "On this page" column on the right (about 600px
-     of content beside it); a page without a contents list spans its content
-     over that column (.docs-grid-full), so the content keeps the same left
-     edge and only gets wider. Below lg it is one column and the sidebar
-     becomes the "Docs menu" disclosure. */
-  .docs-grid {
-    @media (min-width: 64rem) {
-      display: grid;
-      grid-template-columns: 224px minmax(0, 1fr);
-      column-gap: 2.5rem;
-    }
-    @media (min-width: 80rem) {
-      grid-template-columns: 224px minmax(0, 1fr) 184px;
-    }
-  }
-  .docs-grid-full {
-    @media (min-width: 80rem) {
-      grid-column: 2 / -1;
-    }
-  }
-  /* Running text in a docs page stays at a reading measure however wide
-     the content column gets, at any depth; tables, code, figures and
-     blocks that opt out of prose styling use the full column. .rn-lede is
-     the one-line summary of a release-notes entry. */
-  #doc-content :is(p, li, dd, dt, blockquote, figcaption, .rn-lede):not(table *, .not-prose *) {
+  /* The page grid: docs, filter pages, the docs hub, how-it-works guides
+     and long blog posts. The body starts on the logo's left edge, like the
+     title of every other page, and is at most 47.5rem wide, the reading
+     measure of every reading page. From xl (80rem) a rail sits 3rem to its
+     right, up to the header's right edge: "On this page" first and, in the
+     docs, the docs navigation under it. Below xl the rail is not shown; the
+     inline "On this page" disclosure and the "Docs menu" in the breadcrumb
+     row carry the same links. Tables and code that need more room scroll
+     inside the body. */
+  .page-body {
+    min-width: 0;
     max-width: 47.5rem;
+  }
+  .page-rail {
+    display: none;
+  }
+  @media (min-width: 80rem) {
+    .page-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 47.5rem) minmax(0, 1fr);
+      column-gap: 3rem;
+    }
+    .page-rail {
+      display: block;
+      min-width: 0;
+    }
+    /* A rail with only "On this page": pinned under the sticky header and
+       its own scroller when the list is taller than the window. The docs
+       rail has its own box (DocsSidebar.astro). */
+    .page-rail-inner {
+      position: sticky;
+      top: 5rem;
+      max-height: calc(100vh - 7rem);
+      overflow-y: auto;
+      padding-bottom: 2rem;
+    }
   }
   /* Text roles for marketing copy: size and leading only, colour comes from
      the usual text utilities.

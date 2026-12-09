@@ -663,8 +663,13 @@ test.describe('Docs sidebar', () => {
     await expect(entry).toHaveText('Release notes');
     await expect(entry).toBeVisible();
     await expect(nav.locator('button[aria-expanded="true"]')).toHaveText('Reference');
-    // The entry leads to this page but is not this page.
-    await expect(nav.locator('a[aria-current]')).toHaveCount(0);
+    // The entry leads to this page but is not this page: it is marked as the
+    // location, not as the page.
+    await expect(nav.locator('a[aria-current="page"]')).toHaveCount(0);
+    await expect(nav.locator('a[aria-current="true"]')).toHaveAttribute(
+      'href',
+      '/docs/release-notes/',
+    );
     // Reading order still walks the per-line pages.
     await expect(page.locator('nav[aria-label="Previous and next pages"] a')).not.toHaveCount(0);
   });
