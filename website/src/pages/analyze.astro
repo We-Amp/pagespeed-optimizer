@@ -119,16 +119,12 @@ const jsonLd = [
   <!-- ============================================================ -->
   <!-- Hero + URL input                                              -->
   <!-- ============================================================ -->
-  <section
-    class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-20 text-center"
-    aria-labelledby="analyze-title"
-  >
+  <section class="reading-column py-20" aria-labelledby="analyze-title">
     <SectionHeader
       id="analyze-title"
       eyebrow="Free · no account · no upload"
       title="PageSpeed Insights, with the fix attached."
       as="h1"
-      align="center"
     >
       Run Google's official PageSpeed Insights against any URL. We score the page on mobile and
       desktop, then map every failing Lighthouse audit to the filter in mod_pagespeed that fixes it
@@ -148,209 +144,216 @@ const jsonLd = [
   <!-- ============================================================ -->
   <!-- How it works — always visible, indexable                      -->
   <!-- ============================================================ -->
-  <section class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-16 border-t border-border">
-    <h2 class="h2-section text-center text-text-body">
-      From PageSpeed report to nginx config in three steps
-    </h2>
-    <p class="lede mt-3 text-center max-w-2xl mx-auto">
-      No account, no upload. Test a page, get the fixes.
-    </p>
+  <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+    <div class="border-t border-border py-16">
+      <h2 class="h2-section text-text-body">
+        From PageSpeed report to nginx config in three steps
+      </h2>
+      <p class="lede mt-3 max-w-2xl">No account, no upload. Test a page, get the fixes.</p>
 
-    <ol class="mt-10 grid gap-6 sm:grid-cols-3">
-      <li class="rounded-xl border border-border bg-bg-elevated p-6">
-        <div class="flex h-8 w-8 items-center justify-center rounded-full bg-interactive text-on-accent text-sm font-semibold">
-          1
-        </div>
-        <h3 class="mt-4 text-base font-semibold text-text-body">
-          Score your page on mobile and desktop
-        </h3>
-        <p class="mt-2 text-sm text-text-muted">
-          We call Google's official PageSpeed Insights v5 API for both form factors. Same engine
-          Search Console uses, same Lighthouse audits, same Core Web Vitals. Shown inline instead of
-          in a separate tab.
-        </p>
-      </li>
-      <li class="rounded-xl border border-border bg-bg-elevated p-6">
-        <div class="flex h-8 w-8 items-center justify-center rounded-full bg-interactive text-on-accent text-sm font-semibold">
-          2
-        </div>
-        <h3 class="mt-4 text-base font-semibold text-text-body">
-          See which audits mod_pagespeed will fix
-        </h3>
-        <p class="mt-2 text-sm text-text-muted">
-          Every failing audit is matched against a mapping table of over fifty Lighthouse audit IDs
-          and the mod_pagespeed filter inventory. Audits we cannot fix are labeled, not hidden.
-        </p>
-      </li>
-      <li class="rounded-xl border border-border bg-bg-elevated p-6">
-        <div class="flex h-8 w-8 items-center justify-center rounded-full bg-interactive text-on-accent text-sm font-semibold">
-          3
-        </div>
-        <h3 class="mt-4 text-base font-semibold text-text-body">Copy a working nginx config</h3>
-        <p class="mt-2 text-sm text-text-muted">
-          You get a ready-to-paste <code class="text-xs">pagespeed</code> directive block that
-          enables exactly the filters your page needs. Drop it in, reload nginx, re-run the test.
-        </p>
-      </li>
-    </ol>
+      <ol class="mt-10 grid gap-6 sm:grid-cols-3">
+        <li class="rounded-xl border border-border bg-bg-elevated p-6">
+          <div class="flex h-8 w-8 items-center justify-center rounded-full bg-interactive text-on-accent text-sm font-semibold">
+            1
+          </div>
+          <h3 class="mt-4 text-base font-semibold text-text-body">
+            Score your page on mobile and desktop
+          </h3>
+          <p class="mt-2 text-sm text-text-muted">
+            We call Google's official PageSpeed Insights v5 API for both form factors. Same engine
+            Search Console uses, same Lighthouse audits, same Core Web Vitals. Shown inline instead
+            of in a separate tab.
+          </p>
+        </li>
+        <li class="rounded-xl border border-border bg-bg-elevated p-6">
+          <div class="flex h-8 w-8 items-center justify-center rounded-full bg-interactive text-on-accent text-sm font-semibold">
+            2
+          </div>
+          <h3 class="mt-4 text-base font-semibold text-text-body">
+            See which audits mod_pagespeed will fix
+          </h3>
+          <p class="mt-2 text-sm text-text-muted">
+            Every failing audit is matched against a mapping table of over fifty Lighthouse audit
+            IDs and the mod_pagespeed filter inventory. Audits we cannot fix are labeled, not
+            hidden.
+          </p>
+        </li>
+        <li class="rounded-xl border border-border bg-bg-elevated p-6">
+          <div class="flex h-8 w-8 items-center justify-center rounded-full bg-interactive text-on-accent text-sm font-semibold">
+            3
+          </div>
+          <h3 class="mt-4 text-base font-semibold text-text-body">Copy a working nginx config</h3>
+          <p class="mt-2 text-sm text-text-muted">
+            You get a ready-to-paste <code class="text-xs">pagespeed</code> directive block that
+            enables exactly the filters your page needs. Drop it in, reload nginx, re-run the test.
+          </p>
+        </li>
+      </ol>
+    </div>
   </section>
 
   <!-- ============================================================ -->
   <!-- What gets fixed — content marketing for SEO                   -->
   <!-- ============================================================ -->
-  <section class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-16 border-t border-border">
-    <h2 class="h2-section text-center text-text-body">What mod_pagespeed fixes automatically</h2>
-    <p class="lede mt-3 text-center max-w-2xl mx-auto">
-      These are the PageSpeed Insights findings mod_pagespeed addresses on every request, with no
-      code changes on the origin. Most filters below have been production-tested in the upstream
-      <code class="text-sm">mod_pagespeed</code> codebase since 2010. A few are still marked
-      &ldquo;test first&rdquo;; the report from a test flags those per page.
-    </p>
+  <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+    <div class="border-t border-border py-16">
+      <h2 class="h2-section text-text-body">What mod_pagespeed fixes automatically</h2>
+      <p class="lede mt-3 max-w-2xl">
+        These are the PageSpeed Insights findings mod_pagespeed addresses on every request, with no
+        code changes on the origin. Most filters below have been production-tested in the upstream
+        <code class="text-sm">mod_pagespeed</code> codebase since 2010. A few are still marked
+        &ldquo;test first&rdquo;; the report from a test flags those per page.
+      </p>
 
-    {/* Toggle for the highlights cards; it changes only these cards (the
-        script at the end of the page). It needs JavaScript, so the layout's
-        noscript style hides it; without it every card shows, each marked with
-        the part it needs, which is the default (worker) view. The wrapper
-        carries the attribute so the flex class cannot override the hiding. */}
-    <div data-scan-needs-js>
-      <div id="psi-highlights-toggle" class="mt-8 flex flex-col items-center gap-2">
-        <span class="text-xs font-medium uppercase tracking-wide text-text-annotation">
-          Showing cards for
-        </span>
-        <div
-          class="inline-flex gap-1 rounded-lg bg-bg-elevated p-1"
-          role="group"
-          aria-label="Which part you configure"
-        >
-          <button
-            type="button"
-            data-edition="2.0"
-            aria-pressed="true"
-            class="product-tab rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
-            data-umami-event="psi-highlights-edition-toggle"
-            data-umami-event-edition="2.0"
+      {/* Toggle for the highlights cards; it changes only these cards (the
+          script at the end of the page). It needs JavaScript, so the layout's
+          noscript style hides it; without it every card shows, each marked with
+          the part it needs, which is the default (worker) view. The wrapper
+          carries the attribute so the flex class cannot override the hiding. */}
+      <div data-scan-needs-js>
+        <div id="psi-highlights-toggle" class="mt-8 flex flex-col items-center gap-2">
+          <span class="text-xs font-medium uppercase tracking-wide text-text-annotation">
+            Showing cards for
+          </span>
+          <div
+            class="inline-flex gap-1 rounded-lg bg-bg-elevated p-1"
+            role="group"
+            aria-label="Which part you configure"
           >
-            Optimizer worker
-          </button>
-          <button
-            type="button"
-            data-edition="1.1"
-            aria-pressed="false"
-            class="product-tab rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
-            data-umami-event="psi-highlights-edition-toggle"
-            data-umami-event-edition="1.1"
-          >
-            Module
-          </button>
+            <button
+              type="button"
+              data-edition="2.0"
+              aria-pressed="true"
+              class="product-tab rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
+              data-umami-event="psi-highlights-edition-toggle"
+              data-umami-event-edition="2.0"
+            >
+              Optimizer worker
+            </button>
+            <button
+              type="button"
+              data-edition="1.1"
+              aria-pressed="false"
+              class="product-tab rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
+              data-umami-event="psi-highlights-edition-toggle"
+              data-umami-event-edition="1.1"
+            >
+              Module
+            </button>
+          </div>
         </div>
       </div>
-    </div>
 
-    <ul id="psi-highlights-list" class="mt-10 grid gap-4 sm:grid-cols-2">
-      {fixedHighlights.map((item) => {
-        // Worker-side audits get a "Worker" coverage marker; module-side
-        // audits get a "Module" marker. Both parts ship in mod_pagespeed
-        // 2.1; the marker says where the fix runs, not which product you
-        // need. Cards toggle their hidden state client-side based on the
-        // chosen part.
-        const isTwoOnly = item.availableIn.includes('2.0') && !item.availableIn.includes('1.1');
-        const isOneOnly = item.availableIn.includes('1.1') && !item.availableIn.includes('2.0');
-        // Title overrides — keep the brand-honest framing for cards
-        // whose audit ID is generic (e.g. "Document request latency")
-        // but whose worker-only behaviour is the HTML cache.
-        const displayTitle =
-          isTwoOnly && item.auditId === 'document-latency-insight'
-            ? 'Mask slow origin TTFB with HTML caching'
-            : item.auditTitle;
-        return (
-          <li
-            data-highlight-id={item.auditId}
-            data-available-in={item.availableIn.join(',')}
-            class="rounded-xl border border-border bg-bg-elevated p-5"
+      <ul id="psi-highlights-list" class="mt-10 grid gap-4 sm:grid-cols-2">
+        {fixedHighlights.map((item) => {
+          // Worker-side audits get a "Worker" coverage marker; module-side
+          // audits get a "Module" marker. Both parts ship in mod_pagespeed
+          // 2.1; the marker says where the fix runs, not which product you
+          // need. Cards toggle their hidden state client-side based on the
+          // chosen part.
+          const isTwoOnly = item.availableIn.includes('2.0') && !item.availableIn.includes('1.1');
+          const isOneOnly = item.availableIn.includes('1.1') && !item.availableIn.includes('2.0');
+          // Title overrides — keep the brand-honest framing for cards
+          // whose audit ID is generic (e.g. "Document request latency")
+          // but whose worker-only behaviour is the HTML cache.
+          const displayTitle =
+            isTwoOnly && item.auditId === 'document-latency-insight'
+              ? 'Mask slow origin TTFB with HTML caching'
+              : item.auditTitle;
+          return (
+            <li
+              data-highlight-id={item.auditId}
+              data-available-in={item.availableIn.join(',')}
+              class="rounded-xl border border-border bg-bg-elevated p-5"
+            >
+              <div class="flex items-start justify-between gap-2">
+                <h3 class="text-base font-semibold text-text-body">{displayTitle}</h3>
+                {isTwoOnly && <Chip tone="neutral" label="Worker" />}
+                {isOneOnly && <Chip tone="neutral" label="Module" />}
+              </div>
+              <p class="mt-2 text-sm text-text-muted leading-relaxed">{item.explanation}</p>
+              {item.filters.length > 0 && (
+                <ul class="mt-3 flex flex-wrap gap-1.5 list-none">
+                  {item.filters.map((f) => (
+                    <li>
+                      <code class="inline-flex items-center rounded-md border border-border-strong bg-bg-secondary px-2 py-0.5 text-xs font-mono text-text-body">
+                        {f}
+                      </code>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      <div class="mt-10 rounded-xl border border-border bg-bg-secondary p-6">
+        <h3 class="text-base font-semibold text-text-body">What mod_pagespeed will not fix</h3>
+        <p class="mt-2 text-sm text-text-muted leading-relaxed max-w-[47.5rem]">
+          Trust matters more than coverage claims. mod_pagespeed runs byte-level rewrites on what
+          leaves your server; it does not edit application code. These stay out of reach: excessive
+          DOM size, unused JavaScript and tree-shaking, legacy-JS polyfills served to modern
+          browsers, third-party script impact (analytics, tag managers, ads), Interaction to Next
+          Paint (INP), forced reflows in handler code, and font-display behavior. Origin TTFB on the
+          first request is also out of reach. The optimizer worker can mask it on repeat visits by
+          caching HTML when the origin allows it, but the first hit always reaches the origin. The
+          report from a test labels every one of these. The{' '}
+          <a
+            href="/pagespeed-optimization/"
+            class="text-interactive hover:text-interactive-hover underline"
           >
-            <div class="flex items-start justify-between gap-2">
-              <h3 class="text-base font-semibold text-text-body">{displayTitle}</h3>
-              {isTwoOnly && <Chip tone="neutral" label="Worker" />}
-              {isOneOnly && <Chip tone="neutral" label="Module" />}
-            </div>
-            <p class="mt-2 text-sm text-text-muted leading-relaxed">{item.explanation}</p>
-            {item.filters.length > 0 && (
-              <ul class="mt-3 flex flex-wrap gap-1.5 list-none">
-                {item.filters.map((f) => (
-                  <li>
-                    <code class="inline-flex items-center rounded-md border border-border-strong bg-bg-secondary px-2 py-0.5 text-xs font-mono text-text-body">
-                      {f}
-                    </code>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-
-    <div class="mt-10 rounded-xl border border-border bg-bg-secondary p-6">
-      <h3 class="text-base font-semibold text-text-body">What mod_pagespeed will not fix</h3>
-      <p class="mt-2 text-sm text-text-muted leading-relaxed">
-        Trust matters more than coverage claims. mod_pagespeed runs byte-level rewrites on what
-        leaves your server; it does not edit application code. These stay out of reach: excessive
-        DOM size, unused JavaScript and tree-shaking, legacy-JS polyfills served to modern browsers,
-        third-party script impact (analytics, tag managers, ads), Interaction to Next Paint (INP),
-        forced reflows in handler code, and font-display behavior. Origin TTFB on the first request
-        is also out of reach. The optimizer worker can mask it on repeat visits by caching HTML when
-        the origin allows it, but the first hit always reaches the origin. The report from a test
-        labels every one of these. The{' '}
-        <a
-          href="/pagespeed-optimization/"
-          class="text-interactive hover:text-interactive-hover underline"
-        >
-          PageSpeed optimization guide
-        </a>{' '}
-        sets out the split between server and code by resource type.
-      </p>
+            PageSpeed optimization guide
+          </a>{' '}
+          sets out the split between server and code by resource type.
+        </p>
+      </div>
     </div>
   </section>
 
   <!-- ============================================================ -->
   <!-- FAQ — visible HTML mirrors the FAQPage JSON-LD                -->
   <!-- ============================================================ -->
-  <section class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 py-16 border-t border-border">
-    <h2 class="h2-section text-center text-text-body">PageSpeed test FAQ</h2>
-    <p class="lede mt-3 text-center max-w-2xl mx-auto">
-      Questions that come up the first time you open a Lighthouse report.
-    </p>
+  <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+    <div class="border-t border-border py-16">
+      <div class="max-w-[47.5rem]">
+        <h2 class="h2-section text-text-body">PageSpeed test FAQ</h2>
+        <p class="lede mt-3 max-w-2xl">
+          Questions that come up the first time you open a Lighthouse report.
+        </p>
 
-    <dl class="mt-10 space-y-6">
-      {faqEntries.map((entry) => (
-        <div class="rounded-xl border border-border bg-bg-elevated p-6">
-          <dt class="text-base font-semibold text-text-body">{entry.q}</dt>
-          <dd class="mt-2 text-sm text-text-muted leading-relaxed">{entry.a}</dd>
+        <dl class="mt-10 space-y-6">
+          {faqEntries.map((entry) => (
+            <div class="rounded-xl border border-border bg-bg-elevated p-6">
+              <dt class="text-base font-semibold text-text-body">{entry.q}</dt>
+              <dd class="mt-2 text-sm text-text-muted leading-relaxed">{entry.a}</dd>
+            </div>
+          ))}
+        </dl>
+
+        <div class="mt-10 flex flex-col items-start gap-3">
+          <div class="flex flex-wrap items-center gap-4">
+            <a href="/download/" class="btn-primary" data-umami-event="psi-faq-install-cta">
+              Download &amp; run &rarr;
+            </a>
+            <a href="/features/" class="btn-secondary" data-umami-event="psi-faq-features-cta">
+              See every filter &rarr;
+            </a>
+          </div>
+          <p class="text-xs text-text-annotation">{FREE_TO_RUN_LINE}</p>
+          <!-- prettier-ignore -->
+          <p class="mt-6 text-sm text-text-muted max-w-2xl">
+          Next: read what{' '}
+          <a href="/core-web-vitals/" class="text-interactive hover:text-interactive-hover underline">LCP, CLS, and INP</a>{' '}
+          mean, decode the{' '}
+          <a href="/pagespeed-markers/" class="text-interactive hover:text-interactive-hover underline">.pagespeed. URLs and markers</a>{' '}
+          in your report, dig into{' '}
+          <a href="/self-hosted-image-optimization/" class="text-interactive hover:text-interactive-hover underline">self-hosted image optimization</a>,
+          or see how to{' '}
+          <a href="/blog/reduce-ttfb-server-layer-2026/" class="text-interactive hover:text-interactive-hover underline">cut TTFB at the server layer</a>.
+        </p>
         </div>
-      ))}
-    </dl>
-
-    <div class="mt-10 flex flex-col items-center gap-3">
-      <div class="flex flex-wrap items-center justify-center gap-4">
-        <a href="/download/" class="btn-primary" data-umami-event="psi-faq-install-cta">
-          Download &amp; run &rarr;
-        </a>
-        <a href="/features/" class="btn-secondary" data-umami-event="psi-faq-features-cta">
-          See every filter &rarr;
-        </a>
       </div>
-      <p class="text-xs text-text-annotation">{FREE_TO_RUN_LINE}</p>
-      <!-- prettier-ignore -->
-      <p class="mt-6 text-sm text-text-muted text-center max-w-2xl">
-        Next: read what{' '}
-        <a href="/core-web-vitals/" class="text-interactive hover:text-interactive-hover underline">LCP, CLS, and INP</a>{' '}
-        mean, decode the{' '}
-        <a href="/pagespeed-markers/" class="text-interactive hover:text-interactive-hover underline">.pagespeed. URLs and markers</a>{' '}
-        in your report, dig into{' '}
-        <a href="/self-hosted-image-optimization/" class="text-interactive hover:text-interactive-hover underline">self-hosted image optimization</a>,
-        or see how to{' '}
-        <a href="/blog/reduce-ttfb-server-layer-2026/" class="text-interactive hover:text-interactive-hover underline">cut TTFB at the server layer</a>.
-      </p>
     </div>
   </section>
 

@@ -46,9 +46,43 @@ const FAMILIES: { family: string; title: Origin; urls: string[] }[] = [
       '/docs/filters/rewrite_images/',
     ],
   },
-  // Reading pages are not on the shared title origin yet; header only.
-  { family: 'blog', title: null, urls: ['/blog/avif-vs-webp-2026/'] },
+  {
+    family: 'reading',
+    title: 'frame',
+    urls: [
+      '/blog/avif-vs-webp-2026/',
+      '/blog/economics-of-image-optimization/',
+      '/security/',
+      '/ai-agent-traffic/',
+      '/mod-pagespeed-still-maintained/',
+      '/analyze/',
+      '/ai-crawler-cost/',
+      '/ai-crawler-cost/anubis-signed-agents/',
+      '/ai-readability/',
+      '/ai-readability/hosted-builders/',
+      '/blog/',
+      '/about/',
+      '/terms/',
+      '/privacy/',
+      '/license/',
+      '/psol/',
+      '/contact/',
+      '/calculator/',
+      '/core-web-vitals/',
+      '/core-web-vitals/lcp/',
+      '/alternatives/',
+      '/alternatives/imgix/',
+      '/how-it-works/',
+      '/pagespeed-optimization/',
+      '/hosting-partners/',
+      '/download/apt-yum/',
+      '/platform/consent/',
+    ],
+  },
 ];
+// Every reading column on a reading page has the same 760px text width, so
+// all of them share one right edge: the frame origin plus the measure.
+const READING_URLS = FAMILIES.find((f) => f.family === 'reading')!.urls;
 
 // Minimum content-column width per page and viewport: the "On this page"
 // column must not squeeze the docs content below a comfortable reading width.
@@ -57,13 +91,26 @@ const CONTENT_WIDTH: { url: string; width: number; min: number }[] = [
 ];
 
 // Running text (the elements the docs measure rule in global.css caps,
-// outside tables) on these docs pages is at most this wide.
+// outside tables) is at most this wide: in the docs content column, and in
+// the reading column of articles, blog posts and tool pages.
 const MEASURE = 760;
-const MEASURE_URLS = [
-  '/docs/',
-  '/docs/license/',
-  '/docs/release-notes-2-3/',
-  '/docs/filters/rewrite_images/',
+const TEXT = ':is(p, li, dd, dt, blockquote, figcaption, .rn-lede)';
+const MEASURE_URLS: { url: string; root: string }[] = [
+  { url: '/docs/', root: '#doc-content' },
+  { url: '/docs/license/', root: '#doc-content' },
+  { url: '/docs/release-notes-2-3/', root: '#doc-content' },
+  { url: '/docs/filters/rewrite_images/', root: '#doc-content' },
+  { url: '/blog/avif-vs-webp-2026/', root: 'main .reading-column' },
+  { url: '/security/', root: 'main .reading-column' },
+  { url: '/ai-agent-traffic/', root: 'main .reading-column' },
+  { url: '/ai-crawler-cost/', root: 'main .reading-column' },
+  { url: '/analyze/', root: 'main :is(.reading-column, .max-w-\\[47\\.5rem\\])' },
+  { url: '/about/', root: 'main .reading-column' },
+  { url: '/terms/', root: 'main .reading-column' },
+  { url: '/core-web-vitals/', root: 'main :is(.reading-column, article > section)' },
+  { url: '/core-web-vitals/lcp/', root: 'main .reading-column' },
+  { url: '/alternatives/imgix/', root: 'main .reading-column' },
+  { url: '/ai-readability/hosted-builders/', root: 'main .reading-column' },
 ];
 const MEASURE_WIDTHS = [1440, 1920];
 
@@ -140,22 +187,21 @@ for (const { url, width, min } of CONTENT_WIDTH) {
 }
 
 for (const width of MEASURE_WIDTHS) {
-  test.describe(`docs reading measure at ${width}px`, () => {
+  test.describe(`reading measure at ${width}px`, () => {
     test.use({ viewport: { width, height: HEIGHT } });
-    for (const url of MEASURE_URLS) {
+    for (const { url, root } of MEASURE_URLS) {
       test(`${url} running text is at most ${MEASURE}px wide`, async ({ page }) => {
         await page.goto(url);
-        const wide = await page.evaluate((max) => {
-          return Array.from(
-            document.querySelectorAll(
-              '#doc-content :is(p, li, dd, dt, blockquote, figcaption, .rn-lede)',
-            ),
-          )
-            .filter((p) => !p.closest('table'))
-            .map((p) => ({ w: p.getBoundingClientRect().width, t: (p.textContent ?? '').trim() }))
-            .filter((p) => p.w > max + 1)
-            .map((p) => `${Math.round(p.w)}px: ${p.t.slice(0, 60)}`);
-        }, MEASURE);
+        const wide = await page.evaluate(
+          ({ max, sel }) => {
+            return Array.from(document.querySelectorAll(sel))
+              .filter((p) => !p.closest('table'))
+              .map((p) => ({ w: p.getBoundingClientRect().width, t: (p.textContent ?? '').trim() }))
+              .filter((p) => p.w > max + 1)
+              .map((p) => `${Math.round(p.w)}px: ${p.t.slice(0, 60)}`);
+          },
+          { max: MEASURE, sel: `${root} ${TEXT}` },
+        );
         expect(wide, 'paragraphs wider than the measure').toEqual([]);
       });
     }
@@ -175,5 +221,29 @@ for (const width of [1024, 1440]) {
       expect(heights.length).toBeGreaterThan(1);
       expect(new Set(heights).size, `heights ${heights.join(', ')}`).toBe(1);
     });
+  });
+}
+
+for (const width of WIDTHS) {
+  test.describe(`reading column right edge at ${width}px`, () => {
+    test.use({ viewport: { width, height: HEIGHT } });
+    for (const url of READING_URLS) {
+      test(`${url} reading columns end at the frame origin + ${MEASURE}px`, async ({ page }) => {
+        await page.goto(url);
+        const rights = await page.evaluate(() =>
+          Array.from(document.querySelectorAll('main .reading-column'))
+            .filter((e) => e.getBoundingClientRect().width > 0)
+            .map((e) => {
+              const r = e.getBoundingClientRect();
+              return Math.round(r.right - parseFloat(getComputedStyle(e).paddingRight));
+            }),
+        );
+        expect(rights.length, 'reading columns on the page').toBeGreaterThan(0);
+        const want = frameOrigin(width) + MEASURE;
+        for (const r of rights) {
+          expect(Math.abs(r - want), `text right edge ${r}, want ${want}`).toBeLessThanOrEqual(1);
+        }
+      });
+    }
   });
 }

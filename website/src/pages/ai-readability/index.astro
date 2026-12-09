@@ -110,10 +110,7 @@ const jsonLd = [webApp, faqPage];
   breadcrumbLeafName="AI readability checker"
   ogImage="/og-cards/ai-readability.png"
 >
-  <section
-    class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 pt-16 sm:pt-20"
-    aria-labelledby="airead-title"
-  >
+  <section class="reading-column pt-16 sm:pt-20" aria-labelledby="airead-title">
     <SectionHeader
       id="airead-title"
       eyebrow="AI readability checker · a free tool"
@@ -129,7 +126,7 @@ const jsonLd = [webApp, faqPage];
       <ScanBox surface="airead" />
     </div>
 
-    <p class="mt-10 max-w-2xl text-sm text-text-muted leading-relaxed" data-airead-audience>
+    <p class="mt-10 text-sm text-text-muted leading-relaxed" data-airead-audience>
       This tool checks one page: how much of its text an AI crawler can read without running
       JavaScript, and how clearly the page describes itself to machines. It does not measure whether
       ChatGPT, Perplexity or Google mention your site in their answers. The check works for any
@@ -138,7 +135,7 @@ const jsonLd = [webApp, faqPage];
       can change is in the builder's settings.
     </p>
 
-    <p class="mt-4 max-w-2xl text-sm text-text-muted leading-relaxed">
+    <p class="mt-4 text-sm text-text-muted leading-relaxed">
       As far as published measurements show, most AI crawlers read your raw HTML and do not run your
       JavaScript, so anything your scripts render is invisible to them. Scan a page to see the gap.
       The mod_pagespeed optimizer worker, which serves this site, then optimizes that HTML on your
@@ -169,7 +166,7 @@ const jsonLd = [webApp, faqPage];
     <ResultsView />
   </div>
 
-  <section class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 pb-16 sm:pb-20">
+  <section class="reading-column pb-16 sm:pb-20">
     <!-- No-JS fallback (UX-9). The live scan is interactive, but the page should not
          be blank for crawlers and no-JS visitors. This is a static, illustrative sample
          result (not a live measurement) so the page is self-explanatory without scripts. -->
@@ -234,7 +231,7 @@ const jsonLd = [webApp, faqPage];
     <!-- Direct answer to the "can AI crawlers execute JavaScript" query, from the
          top-1,000 study on /blog/can-ai-read-your-website/ (numbers as published
          there). -->
-    <div class="mt-14 max-w-2xl">
+    <div class="mt-14">
       <h2 class="text-xl font-semibold text-text-body">Can AI crawlers execute JavaScript?</h2>
       <!-- prettier-ignore -->
       <p class="mt-2 text-sm text-text-annotation leading-relaxed">
@@ -256,7 +253,7 @@ const jsonLd = [webApp, faqPage];
 
     <!-- Per-bot rendering matrix: the measured behavior of three AI crawlers and
          the documented behavior of Googlebot. -->
-    <div class="mt-14 max-w-2xl">
+    <div class="mt-14">
       <h2 class="text-xl font-semibold text-text-body">Which AI crawlers render JavaScript?</h2>
       <p class="mt-2 text-sm text-text-annotation leading-relaxed">
         The table lists what is known for four crawlers. For the first three it rests on the 2024
@@ -309,7 +306,7 @@ const jsonLd = [webApp, faqPage];
     <!-- Visible FAQ rendering the same faqPage.mainEntity array emitted as
          FAQPage JSON-LD (single source of truth). Native <details>/<summary>
          accordion; the disclosure marker is hidden via the scoped <style> below. -->
-    <div class="mt-14 max-w-2xl">
+    <div class="mt-14">
       <h2 class="text-xl font-semibold text-text-body">Frequently asked questions</h2>
       <div class="mt-6 space-y-3">
         {faqEntries.map((item) => (

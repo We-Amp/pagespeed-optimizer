@@ -21,7 +21,7 @@ const privacyLink =
 
 <form
   id={`${idPrefix}-form`}
-  class:list={['mt-10 max-w-2xl text-left', surface === 'analyze' && 'mx-auto']}
+  class="mt-10 max-w-2xl text-left"
   action={surface === 'airead' ? '/ai-readability/' : '/analyze/'}
   method="get"
   novalidate
