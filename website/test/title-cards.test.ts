@@ -15,7 +15,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
-import { titleCards, cardVersion, DEFAULT_CARD } from '../src/lib/title-card-list.mjs';
+import {
+  titleCards,
+  cardVersion,
+  formatMonthYear,
+  DEFAULT_CARD,
+} from '../src/lib/title-card-list.mjs';
 import { ogCardPath, ogCardUrl, ogImageAlt, OG_DEFAULT_IMAGE } from '../src/data/og-image';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -55,6 +60,25 @@ describe('title cards', () => {
       expect(c.title, c.name).toBeTruthy();
       expect(c.eyebrow, c.name).toBeTruthy();
     }
+  });
+
+  it('list every blog post without its own coverImage, on the flat card path', () => {
+    const blog = cards.filter((c) => c.path.startsWith('/blog/'));
+    expect(blog.length).toBeGreaterThan(50);
+    const post = blog.find((c) => c.name === 'why-i-rebuilt-mod-pagespeed')!;
+    expect(post.path).toBe('/blog/why-i-rebuilt-mod-pagespeed/');
+    expect(post.eyebrow).toMatch(/^blog · [A-Z][a-z]+ \d{4}$/);
+    expect(ogCardPath(post.name)).toBe(
+      `/og-cards/why-i-rebuilt-mod-pagespeed.png?v=${cardVersion(post)}`,
+    );
+    // A post with a coverImage brings its own image and has no card.
+    expect(blog.some((c) => c.name === 'economics-of-image-optimization')).toBe(false);
+  });
+
+  it('formatMonthYear reads the date components, string or Date', () => {
+    expect(formatMonthYear('2026-06-06')).toBe('June 2026');
+    expect(formatMonthYear(new Date('2026-12-01T00:00:00Z'))).toBe('December 2026');
+    expect(formatMonthYear(undefined)).toBe('');
   });
 
   it('generated cards are not committed', () => {

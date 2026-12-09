@@ -2,11 +2,12 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 //
 // title-card-list.mjs: every social title card the site serves besides the
-// blog posts and the default card, as { name, path, eyebrow, title }.
+// default card, as { name, path, eyebrow, title }.
 //
 //   name     the file under public/og-cards/ without ".png" (it may hold a
-//            folder: "docs/getting-started"); pages point at it through
-//            ogCardPath(name) in src/data/og-image.ts
+//            folder: "docs/getting-started"; a blog post's card is the flat
+//            "<slug>"); pages point at it through ogCardPath(name) in
+//            src/data/og-image.ts
 //   path     the page that carries the card
 //   eyebrow  the mono label above the rule
 //   title    the page's H1, which the card repeats
@@ -14,8 +15,10 @@
 // scripts/generate-title-cards.mjs renders the list at build and dev-server
 // start (the folder cards are not committed); the tests read it to check that
 // every card is a 1200x630 PNG and that every page in it advertises its own
-// card. Docs, filter and how-it-works cards follow their
-// sources, so a new page gets a card on the next build. The hand-listed page
+// card. Docs, filter, how-it-works and blog cards follow their
+// sources, so a new page gets a card on the next build (the blog cards are
+// committed with their post; a post with `coverImage` brings its own image
+// and has no card here). The hand-listed page
 // cards (PAGE_CARDS) repeat the page's H1: edit both together.
 //
 // The pages read it too, at build time (src/data/og-image.ts): the card URL
@@ -255,9 +258,37 @@ function collection(/** @type {string} */ dir) {
     .map((f) => ({ id: f.replace(/\.mdx?$/, ''), data: frontmatter(path.join(base, f)) }));
 }
 
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/**
+ * "June 2026" for a frontmatter date (`YYYY-MM-DD`, as a string or as the Date
+ * a YAML parser may make of it), read from its components so the time zone
+ * never moves it to another month; '' when there is none.
+ */
+export function formatMonthYear(/** @type {unknown} */ date) {
+  const iso = date instanceof Date ? date.toISOString() : String(date ?? '');
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  const month = m ? MONTHS[Number(m[2]) - 1] : undefined;
+  return m && month ? `${month} ${m[1]}` : '';
+}
+
 /**
  * Every card in the list: the page cards, then one per docs page, filter
- * topic and how-it-works explainer.
+ * topic, how-it-works explainer and blog post (drafts included, so a post's
+ * card is ready when it is published).
  * @returns {TitleCard[]}
  */
 export function titleCards() {
@@ -290,6 +321,17 @@ export function titleCards() {
       title: data.title,
     });
   }
+  for (const { id, data } of collection('src/content/blog')) {
+    if (data.coverImage) continue;
+    cards.push({
+      name: id,
+      path: `/blog/${id}/`,
+      eyebrow: ['blog', formatMonthYear(data.date)].filter(Boolean).join(' · '),
+      title: data.title || id,
+    });
+  }
+  // A blog card and a flat page card share the og-cards/ folder: the check
+  // below also stops one from overwriting the other.
   const seen = new Set();
   for (const c of cards) {
     if (seen.has(c.name)) throw new Error(`title card ${c.name} listed twice`);

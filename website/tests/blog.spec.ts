@@ -196,3 +196,68 @@ test.describe('Blog Markdown twins', () => {
     expect(res.status()).toBe(404);
   });
 });
+
+// Blog index thumbnails: only a post with its own coverImage shows one (the
+// generated title cards repeat the title), sized and boxed so it causes no
+// layout shift, with alt text from the post.
+test.describe('Blog index thumbnails', () => {
+  test('only posts with their own cover image show a thumbnail', async ({ page }) => {
+    await page.goto('/blog/');
+    const thumbs = page.locator('main article img[data-blog-card-thumb]');
+    await expect(thumbs).toHaveCount(1);
+    await expect(page.locator('main img[src*="/og-cards/"]')).toHaveCount(0);
+    const thumb = page.locator(
+      'main article:has(a[href="/blog/economics-of-image-optimization/"]) img[data-blog-card-thumb]',
+    );
+    await expect(thumb).toHaveAttribute(
+      'src',
+      '/images/economics-of-image-optimization-card-384.webp',
+    );
+    await expect(thumb).toHaveAttribute('width', '384');
+    await expect(thumb).toHaveAttribute('height', '202');
+    await expect(thumb).toHaveAttribute('loading', /^(lazy|eager)$/);
+    const alt = await thumb.getAttribute('alt');
+    expect(alt).toMatch(/^Chart of monthly cost/);
+    const box = await thumb.boundingBox();
+    expect(Math.round((box!.width / box!.height) * 100) / 100).toBeCloseTo(1.9, 1);
+  });
+
+  test('the cover thumbnail is a small 384x202 WebP', async ({ request }) => {
+    const res = await request.get('/images/economics-of-image-optimization-card-384.webp');
+    expect(res.status()).toBe(200);
+    const body = await res.body();
+    expect(body.subarray(0, 4).toString('ascii')).toBe('RIFF');
+    expect(body.subarray(8, 12).toString('ascii')).toBe('WEBP');
+    expect(body.length).toBeLessThan(12000);
+  });
+
+  test('the thumbnail causes no layout shift while it loads', async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __thumbShift: number };
+      w.__thumbShift = 0;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          const shift = entry as unknown as { value: number; hadRecentInput: boolean };
+          if (!shift.hadRecentInput) w.__thumbShift += shift.value;
+        }
+      }).observe({ type: 'layout-shift', buffered: true });
+    });
+    // Delay the image so the page lays out before it arrives.
+    await page.route('**/images/economics-of-image-optimization-card*', async (route) => {
+      await new Promise((r) => setTimeout(r, 400));
+      await route.continue();
+    });
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/blog/', { waitUntil: 'load' });
+      await page
+        .locator('main article:has(a[href="/blog/economics-of-image-optimization/"])')
+        .scrollIntoViewIfNeeded();
+      await page.waitForTimeout(1200);
+      const shift = await page.evaluate(
+        () => (window as unknown as { __thumbShift: number }).__thumbShift,
+      );
+      expect(shift, `layout shift at ${width}px`).toBeLessThan(0.01);
+    }
+  });
+});

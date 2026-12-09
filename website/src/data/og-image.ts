@@ -6,8 +6,8 @@
 // own copy of a card far longer, so a changed card needs a new URL to reach
 // anyone: the query string. The default card's `v` is bumped by hand whenever
 // scripts/generate-title-cards.mjs changes og-default.png; the list cards
-// (src/lib/title-card-list.mjs) carry a hash of what they show, so a retitled
-// card gets a new URL by itself.
+// (src/lib/title-card-list.mjs, blog posts included) carry a hash of what
+// they show, so a retitled card gets a new URL by itself.
 
 import { WEBSITE } from './product-facts.mjs';
 import { titleCards, cardVersion, DEFAULT_CARD } from '../lib/title-card-list.mjs';
