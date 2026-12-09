@@ -5,6 +5,7 @@ seoTitle: 'Install mod_pagespeed: nginx, Apache, Docker, IIS'
 description: 'Pick an integration and get mod_pagespeed serving optimized pages: Apache or nginx module, Docker, IIS or ASP.NET Core, then run the same check.'
 order: 1
 group: 'Start here'
+menu: true
 lastUpdated: 2026-11-29
 faq:
   - q: 'Which mod_pagespeed integration should I pick?'

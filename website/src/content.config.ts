@@ -90,6 +90,12 @@ const docs = defineCollection({
     description: z.string().max(155, 'docs description must be 155 characters or fewer'),
     order: z.number().default(0),
     group: z.string().optional(),
+    // Listed in the header's Docs menu under its group (src/lib/docs-nav.ts,
+    // docsMenuGroups). The sidebar lists every page either way.
+    menu: z.boolean().optional(),
+    // A shorter label for that menu, where the title is long. The sidebar
+    // and the page keep the title.
+    navLabel: z.string().optional(),
     // Optional dateModified for TechArticle JSON-LD (parity with docs-1.1).
     lastUpdated: z.coerce.date().optional(),
     // Optional datePublished for TechArticle JSON-LD. When unset, the field

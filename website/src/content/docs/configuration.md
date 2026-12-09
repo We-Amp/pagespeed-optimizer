@@ -4,6 +4,8 @@ seoTitle: 'mod_pagespeed configuration: Apache, nginx, IIS directives'
 description: 'Every mod_pagespeed directive for Apache, nginx and IIS, generated from the module source: syntax, default and context, and where the config file lives.'
 order: 20
 group: 'Configure'
+menu: true
+navLabel: 'Apache and nginx directives'
 lastUpdated: 2026-11-14
 faq:
   - q: 'Where is the mod_pagespeed configuration file?'

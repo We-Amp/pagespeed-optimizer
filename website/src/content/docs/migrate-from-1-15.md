@@ -3,6 +3,7 @@ title: 'Migrate from mod_pagespeed 1.15'
 description: 'Move a 1.15 install to the current mod_pagespeed in place: one package upgrade adds the optimizer worker, configuration carries over, the old cache stays.'
 order: 12
 group: 'Upgrade and migrate'
+menu: true
 lastUpdated: 2026-11-15
 datePublished: 2026-10-08
 faq:

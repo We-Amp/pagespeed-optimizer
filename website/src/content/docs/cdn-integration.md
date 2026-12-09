@@ -3,6 +3,7 @@ title: 'Integrate with a CDN'
 description: 'Run mod_pagespeed behind Cloudflare, CloudFront or Fastly: how Vary headers affect edge caching, per-CDN cache-key settings and keeping hit rates high.'
 order: 24
 group: 'Configure'
+menu: true
 lastUpdated: 2026-11-30
 ---
 

@@ -5,7 +5,7 @@
 // analytics attributes their links carry. Rendered by
 // src/layouts/parts/SiteHeader.astro and SiteFooter.astro.
 
-// Primary nav (target IA): Docs (a structured, four-column menu), the tools,
+// Primary nav (target IA): Docs (the docs sidebar's groups), the tools,
 // the commercial offers and the product pages are four dropdowns; Blog and Contact are flat;
 // "Download & run" is the one button. Support items are paid CTAs and carry
 // the cta_commercial event with offer/surface/position properties (umami
@@ -22,75 +22,24 @@ export type NavChild = {
   umamiProps?: UmamiProps;
   external?: boolean;
 };
-export type DocsLink = { href: string; label: string; umamiEvent?: string };
-export type DocsSection = { title: string; position: string; links: DocsLink[] };
-// The Docs menu. Every /docs/<slug>/ href is checked against the docs
-// collection by test/nav-docs-links.test.ts. Plain links, one heading per column.
+// The Docs menu: "Docs home", then the docs sidebar's groups, built from the
+// docs collection by docsMenuGroups (src/lib/docs-nav.ts). Pages opt in with
+// `menu: true` in their frontmatter.
 export const docsHome = {
   href: '/docs/',
   label: 'Docs home',
   subtitle: 'All guides, by topic',
   umamiEvent: 'nav-docs',
 };
-export const docsSections: DocsSection[] = [
-  {
-    title: 'Get started',
-    position: 'getting_started',
-    links: [
-      { href: '/docs/getting-started/', label: 'Getting started' },
-      { href: '/docs/is-it-working/', label: 'Is it working?' },
-      { href: '/docs/installation-module/', label: 'Install on Apache and nginx' },
-      { href: '/docs/installation-docker/', label: 'Install with Docker' },
-      { href: '/docs/helm-deployment/', label: 'Deploy with Helm' },
-      { href: '/docs/install-iis/', label: 'Install on IIS' },
-      { href: '/docs/aspnet-getting-started/', label: 'ASP.NET Core middleware' },
-      { href: '/docs/upgrade/', label: 'Upgrade and migrate' },
-    ],
-  },
-  {
-    title: 'Configure',
-    position: 'configure',
-    links: [
-      { href: '/docs/configuration/', label: 'Apache and nginx directives' },
-      { href: '/docs/worker-configuration/', label: 'Worker configuration' },
-      { href: '/docs/cache-modes/', label: 'Cache modes' },
-      { href: '/docs/cdn-integration/', label: 'CDN integration' },
-      { href: '/docs/filter-selection/', label: 'Filter selection' },
-      { href: '/docs/filters/', label: 'Filter reference' },
-    ],
-  },
-  {
-    title: 'Rule & transform packs',
-    position: 'packs',
-    links: [
-      { href: '/packs/', label: 'Browse rule packs', umamiEvent: 'nav-packs' },
-      { href: '/docs/rule-packs/', label: 'Rule pack format' },
-      { href: '/platform/', label: 'Platform: agents and packs' },
-      { href: '/platform/edge-seo/', label: 'Edge SEO' },
-      { href: '/platform/consent/', label: 'Consent enforcement' },
-    ],
-  },
-  {
-    title: 'Operate & reference',
-    position: 'operate',
-    links: [
-      { href: '/docs/deployment/', label: 'Run in production' },
-      { href: '/docs/monitoring/', label: 'Monitoring' },
-      { href: '/docs/troubleshooting/', label: 'Troubleshooting' },
-      { href: '/docs/http-api/', label: 'Worker HTTP API' },
-      { href: '/docs/agent-optimize/', label: 'Markdown for AI agents' },
-      { href: '/docs/release-notes/', label: 'Release notes' },
-    ],
-  },
-];
 const commercial = (offer: string, position: string): UmamiProps => ({
   offer,
   surface: 'nav',
   position,
 });
-// The header's own Pricing link, next to the search button on wide screens.
-// Same page as the Pricing item in the Support menu; it reports its own
-// position. The phone menu has the Support group's item only.
+// The header's own Pricing link, next to the search button on desktop
+// widths, and the second row of the phone menu (position suffix _mobile).
+// The Support menu lists the same page on desktop; the phone menu skips that
+// item so Pricing is listed once there.
 export const headerPricing = {
   href: '/pricing/',
   label: 'Pricing',
@@ -103,14 +52,11 @@ export const navLinks: Array<{
   badge?: string;
   umamiEvent?: string;
   docsMenu?: boolean;
-  // Phone menu only: the group starts collapsed behind its label.
-  mobileCollapsed?: boolean;
   children?: NavChild[];
 }> = [
   { label: 'Docs', docsMenu: true },
   {
     label: 'Tools',
-    mobileCollapsed: true,
     children: [
       {
         href: '/ai-readability/',
@@ -199,7 +145,6 @@ export const navLinks: Array<{
   },
   {
     label: 'Product',
-    mobileCollapsed: true,
     children: [
       {
         href: '/features/',
@@ -212,6 +157,18 @@ export const navLinks: Array<{
         label: 'AI agent traffic',
         subtitle: 'What crawlers and agents cost and need, and what runs on your server',
         umamiEvent: 'nav-agent-traffic',
+      },
+      {
+        href: '/packs/',
+        label: 'Rule packs',
+        subtitle: 'Browse the rule and transform pack catalogue',
+        umamiEvent: 'nav-packs',
+      },
+      {
+        href: '/platform/',
+        label: 'Platform',
+        subtitle: 'Agents and packs: edge SEO, consent enforcement',
+        umamiEvent: 'nav-platform',
       },
       {
         href: '/how-it-works/',

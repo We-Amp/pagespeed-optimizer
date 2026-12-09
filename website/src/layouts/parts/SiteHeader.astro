@@ -9,15 +9,33 @@
 import SiteLogo from '../../components/SiteLogo.astro';
 import Icon from '../../components/Icon.astro';
 import { PRODUCT_DISPLAY_NAME } from '../../data/product-facts.mjs';
-import { docsHome, docsSections, headerPricing, navLinks, umamiAttrs } from '../../data/nav';
+import { getCollection } from 'astro:content';
+import { docsHome, headerPricing, navLinks, umamiAttrs } from '../../data/nav';
+import { docsMenuGroups, docsNavGroups, docsNavLocation } from '../../lib/docs-nav';
 
 const currentLabel = PRODUCT_DISPLAY_NAME;
 
 const currentPath = Astro.url.pathname;
-const docsPrefixes = ['/docs/', '/packs/', '/platform/'];
 const normPath = currentPath.endsWith('/') ? currentPath : `${currentPath}/`;
-const isDocsActive = docsPrefixes.some((p) => normPath.startsWith(p));
+const isDocsActive = normPath.startsWith('/docs/');
 const isExact = (href: string) => normPath === href;
+
+// The Docs menu's groups: the docs sidebar's groups and names, each with the
+// pages marked for the menu, plus a link to the whole group on the docs hub.
+const docs = await getCollection('docs');
+const docsMenu = docsMenuGroups(docs).map((g) => ({
+  ...g,
+  position: g.id.replaceAll('-', '_'),
+  allHref: g.total > g.items.length ? `${docsHome.href}#${g.id}` : null,
+}));
+// On a docs page the phone menu opens the group the sidebar opens, also for
+// a page the menu does not list (a filter page opens Filters).
+const docsKey = isDocsActive ? normPath.slice('/docs/'.length, -1) : '';
+const openDocsGroup = docsKey
+  ? docsNavLocation(docsNavGroups(docs), docs, docsKey).group
+  : null;
+// The phone menu lists Pricing as its own row, under the primary button.
+const isPricing = (href: string) => href === headerPricing.href;
 ---
     <header class="border-b border-border bg-bg-primary sticky top-0 z-50">
       <nav class="relative mx-auto max-w-6xl px-4 sm:px-6 lg:px-8" aria-label="Main navigation">
@@ -27,7 +45,7 @@ const isExact = (href: string) => normPath === href;
           </a>
 
           {/* Desktop nav */}
-          <div class="hidden lg:flex items-center gap-4">
+          <div class="hidden lg:flex items-center gap-3 xl:gap-4">
             {navLinks.map((link, index) =>
               link.docsMenu ? (
                 <div class="group nav-dropdown-group">
@@ -52,7 +70,7 @@ const isExact = (href: string) => normPath === href;
                     id={`nav-panel-${index}`}
                     class="nav-dropdown-panel absolute left-4 right-4 sm:left-6 sm:right-6 lg:left-8 lg:right-auto xl:right-8 pt-4 hidden z-50"
                   >
-                    <div class="nav-panel-box w-[34rem] xl:w-auto max-w-full max-h-[calc(100dvh-7rem)] overflow-auto rounded-[var(--radius-card)] border border-border bg-bg-elevated p-4">
+                    <div class="nav-panel-box w-[50rem] xl:w-auto max-w-full max-h-[calc(100dvh-7rem)] overflow-auto rounded-[var(--radius-card)] border border-border bg-bg-elevated p-4">
                       <a
                         href={docsHome.href}
                         data-umami-event={docsHome.umamiEvent}
@@ -62,22 +80,19 @@ const isExact = (href: string) => normPath === href;
                         <span class="text-sm font-medium text-text-body">{docsHome.label}</span>
                         <span class="block text-xs text-text-annotation">{docsHome.subtitle}</span>
                       </a>
-                      <div class="mt-3 grid grid-cols-2 xl:grid-cols-[repeat(4,max-content)] xl:justify-between gap-x-4 gap-y-5 border-t border-border pt-4">
-                        {docsSections.map((section, si) => (
+                      <div class="mt-3 grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-3 xl:gap-y-5 border-t border-border pt-4">
+                        {docsMenu.map((group, si) => (
                           <div>
-                            <p
-                              id={`docs-menu-h-${si}`}
-                              class="eyebrow px-3 pb-1 xl:whitespace-nowrap"
-                            >
-                              {section.title}
+                            <p id={`docs-menu-h-${si}`} class="eyebrow px-3 pb-1">
+                              {group.label}
                             </p>
                             <ul aria-labelledby={`docs-menu-h-${si}`}>
-                              {section.links.map((item) => (
+                              {group.items.map((item) => (
                                 <li>
                                   <a
                                     href={item.href}
-                                    data-umami-event={item.umamiEvent ?? 'nav-docs-menu'}
-                                    {...umamiAttrs({ position: section.position })}
+                                    data-umami-event="nav-docs-menu"
+                                    {...umamiAttrs({ position: group.position })}
                                     aria-current={isExact(item.href) ? 'page' : undefined}
                                     class:list={[
                                       'block rounded-md px-3 py-1.5 text-sm hover:bg-bg-secondary transition-colors',
@@ -90,6 +105,18 @@ const isExact = (href: string) => normPath === href;
                                   </a>
                                 </li>
                               ))}
+                              {group.allHref && (
+                                <li>
+                                  <a
+                                    href={group.allHref}
+                                    data-umami-event="nav-docs-menu"
+                                    {...umamiAttrs({ position: group.position })}
+                                    class="block rounded-md px-3 py-1.5 text-sm text-text-muted hover:bg-bg-secondary hover:text-text-body transition-colors"
+                                  >
+                                    All {group.total} pages &rarr;
+                                  </a>
+                                </li>
+                              )}
                             </ul>
                           </div>
                         ))}
@@ -195,7 +222,7 @@ const isExact = (href: string) => normPath === href;
               {...umamiAttrs(headerPricing.umamiProps)}
               aria-current={currentPath.startsWith(headerPricing.href) ? 'page' : undefined}
               class:list={[
-                'hidden xl:inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 text-sm font-medium transition-colors',
+                'inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 text-sm font-medium transition-colors',
                 currentPath.startsWith(headerPricing.href)
                   ? 'border-interactive text-interactive'
                   : 'border-border text-text-muted hover:text-text-body hover:border-text-annotation',
@@ -291,41 +318,63 @@ const isExact = (href: string) => normPath === href;
           >
             Download &amp; run
           </a>
+          <a
+            href={headerPricing.href}
+            data-umami-event={headerPricing.umamiEvent}
+            {...umamiAttrs(headerPricing.umamiProps, '_mobile')}
+            aria-current={currentPath.startsWith(headerPricing.href) ? 'page' : undefined}
+            class:list={[
+              'flex items-center gap-2 py-3 text-sm font-medium',
+              currentPath.startsWith(headerPricing.href)
+                ? 'text-interactive'
+                : 'text-text-muted hover:text-text-body',
+            ]}
+          >
+            {headerPricing.label}
+          </a>
+          {/* Every group is the same accordion, closed unless it holds the
+              current page. */}
           {navLinks.map((link) =>
             link.docsMenu ? (
-              <div>
-                <p class="eyebrow py-2">{link.label}</p>
+              <details class="group/m mobile-group" open={isDocsActive}>
+                <summary class="flex min-h-12 cursor-pointer items-center justify-between py-2">
+                  <span class="eyebrow">{link.label}</span>
+                  <Icon
+                    name="chevron-down"
+                    class="h-4 w-4 text-text-muted opacity-50 group-open/m:rotate-180"
+                  />
+                </summary>
                 <a
                   href={docsHome.href}
                   data-umami-event={`${docsHome.umamiEvent}-mobile`}
                   aria-current={isExact(docsHome.href) ? 'page' : undefined}
                   class:list={[
-                    'flex items-center gap-2 py-3 text-sm font-medium',
+                    'block py-3 pl-4 text-sm font-medium',
                     isExact(docsHome.href)
                       ? 'text-interactive'
                       : 'text-text-muted hover:text-text-body',
                   ]}
                 >
-                  <span>{docsHome.label}</span>
+                  {docsHome.label}
                 </a>
-                {docsSections.map((section) => (
-                  <details
-                    class="group mobile-docs-section"
-                    open={section.links.some((l) => isExact(l.href))}
-                  >
+                {docsMenu.map((group) => (
+                  <details class="group mobile-docs-section" open={group.label === openDocsGroup}>
                     <summary class="flex min-h-12 cursor-pointer items-center justify-between py-3 pl-4 text-sm font-medium text-text-muted hover:text-text-body">
-                      {section.title}
+                      {group.label}
                       <Icon name="chevron-down" class="h-4 w-4 opacity-50 group-open:rotate-180" />
                     </summary>
                     <ul>
-                      {section.links.map((item) => (
+                      {[
+                        ...group.items,
+                        ...(group.allHref
+                          ? [{ href: group.allHref, label: `All ${group.total} pages` }]
+                          : []),
+                      ].map((item) => (
                         <li>
                           <a
                             href={item.href}
-                            data-umami-event={
-                              item.umamiEvent ? `${item.umamiEvent}-mobile` : 'nav-docs-menu'
-                            }
-                            {...umamiAttrs({ position: section.position }, '_mobile')}
+                            data-umami-event="nav-docs-menu"
+                            {...umamiAttrs({ position: group.position }, '_mobile')}
                             aria-current={isExact(item.href) ? 'page' : undefined}
                             class:list={[
                               'block py-3 pl-8 text-sm font-medium',
@@ -341,58 +390,52 @@ const isExact = (href: string) => normPath === href;
                     </ul>
                   </details>
                 ))}
-              </div>
+              </details>
             ) : link.children ? (
-              ((children) => {
-                const items = children.map((child) => (
-                  <a
-                    href={child.href}
-                    data-umami-event={
-                      child.umamiProps
-                        ? child.umamiEvent
-                        : child.umamiEvent
-                          ? `${child.umamiEvent}-mobile`
-                          : undefined
-                    }
-                    {...umamiAttrs(child.umamiProps, '_mobile')}
-                    rel={child.external ? 'noopener' : undefined}
-                    class:list={[
-                      'block py-3 pl-4 text-sm font-medium',
-                      currentPath.startsWith(child.href)
-                        ? 'text-interactive'
-                        : 'text-text-muted hover:text-text-body',
-                    ]}
-                  >
-                    <span class="inline-flex items-center gap-1.5">
-                      {child.label}
-                      {child.badge && <span class="badge-interactive">{child.badge}</span>}
-                    </span>
-                    <span class="block text-xs text-text-annotation font-normal">
-                      {child.subtitle}
-                    </span>
-                  </a>
-                ));
-                return link.mobileCollapsed ? (
-                  <details
-                    class="group"
-                    open={children.some((c) => currentPath.startsWith(c.href))}
-                  >
-                    <summary class="flex min-h-12 cursor-pointer items-center justify-between py-2">
-                      <span class="eyebrow">{link.label}</span>
-                      <Icon
-                        name="chevron-down"
-                        class="h-4 w-4 text-text-muted opacity-50 group-open:rotate-180"
-                      />
-                    </summary>
-                    {items}
-                  </details>
-                ) : (
-                  <div>
-                    <p class="eyebrow py-2">{link.label}</p>
-                    {items}
-                  </div>
-                );
-              })(link.children)
+              <details
+                class="group mobile-group"
+                open={link.children
+                  .filter((c) => !isPricing(c.href))
+                  .some((c) => currentPath.startsWith(c.href))}
+              >
+                <summary class="flex min-h-12 cursor-pointer items-center justify-between py-2">
+                  <span class="eyebrow">{link.label}</span>
+                  <Icon
+                    name="chevron-down"
+                    class="h-4 w-4 text-text-muted opacity-50 group-open:rotate-180"
+                  />
+                </summary>
+                {link.children
+                  .filter((child) => !isPricing(child.href))
+                  .map((child) => (
+                    <a
+                      href={child.href}
+                      data-umami-event={
+                        child.umamiProps
+                          ? child.umamiEvent
+                          : child.umamiEvent
+                            ? `${child.umamiEvent}-mobile`
+                            : undefined
+                      }
+                      {...umamiAttrs(child.umamiProps, '_mobile')}
+                      rel={child.external ? 'noopener' : undefined}
+                      class:list={[
+                        'block py-3 pl-4 text-sm font-medium',
+                        currentPath.startsWith(child.href)
+                          ? 'text-interactive'
+                          : 'text-text-muted hover:text-text-body',
+                      ]}
+                    >
+                      <span class="inline-flex items-center gap-1.5">
+                        {child.label}
+                        {child.badge && <span class="badge-interactive">{child.badge}</span>}
+                      </span>
+                      <span class="block text-xs text-text-annotation font-normal">
+                        {child.subtitle}
+                      </span>
+                    </a>
+                  ))}
+              </details>
             ) : (
               <a
                 href={link.href}
@@ -410,6 +453,14 @@ const isExact = (href: string) => normPath === href;
               </a>
             ),
           )}
+          <a
+            href="https://github.com/We-Amp/mod_pagespeed"
+            rel="noopener noreferrer"
+            data-umami-event="nav_source_github_mobile"
+            class="flex items-center gap-2 py-3 text-sm font-medium text-text-muted hover:text-text-body"
+          >
+            Source on GitHub
+          </a>
         </div>
       </nav>
       <div class="rule-ticked" role="presentation" aria-hidden="true"></div>
@@ -439,7 +490,8 @@ const isExact = (href: string) => normPath === href;
       #mobile-menu summary::-webkit-details-marker {
         display: none;
       }
-      /* Links inside a Docs section sit under the summary's rule, not their own. */
+      /* Links inside a group sit under the summary's rule, not their own;
+         the nested Docs sections keep their summary rule. */
       #mobile-menu details a:not(.btn-primary) {
         border-top: 0;
       }

@@ -3,6 +3,7 @@ title: 'Serve Markdown to AI agents'
 description: 'Serve AI agents a rendered Markdown copy of your pages at the same URL, and synthesize an /llms.txt — off by default, nothing leaves your server.'
 order: 60
 group: 'Agents'
+menu: true
 lastUpdated: 2026-12-05
 faq:
   - q: 'Does this change what browsers and search engines see?'

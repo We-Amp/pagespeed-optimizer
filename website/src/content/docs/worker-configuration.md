@@ -3,6 +3,8 @@ title: 'Worker and reverse-proxy configuration'
 description: 'Every optimizer worker flag and thin nginx module directive of mod_pagespeed (the Docker and reverse-proxy shape), generated from the source.'
 order: 22
 group: 'Configure'
+menu: true
+navLabel: 'Worker configuration'
 lastUpdated: 2026-10-22
 faq:
   - q: 'What is the difference between safe and aggressive cache modes?'

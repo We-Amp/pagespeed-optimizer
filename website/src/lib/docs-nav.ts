@@ -2,7 +2,10 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 //
 // The docs navigation tree: the groups and links the docs sidebar and the
-// phone "Docs menu" show, built from the docs collection.
+// phone "Docs menu" show, built from the docs collection. The header's Docs
+// menu is the same tree cut down to the pages marked `menu: true`
+// (docsMenuGroups), so the header, the sidebar and the docs hub use one set
+// of group names.
 //
 // It is the collection's own grouping (frontmatter `group`, pages by `order`)
 // with two differences:
@@ -15,7 +18,7 @@
 
 export interface DocsNavEntry {
   id: string;
-  data: { title: string; order: number; group?: string };
+  data: { title: string; order: number; group?: string; menu?: boolean; navLabel?: string };
 }
 
 export interface DocsNavItem {
@@ -28,6 +31,13 @@ export interface DocsNavItem {
 export interface DocsNavGroup {
   label: string;
   items: DocsNavItem[];
+}
+
+export interface DocsMenuGroup extends DocsNavGroup {
+  /** Anchor of the group's section on the docs hub (/docs/#<id>). */
+  id: string;
+  /** How many pages the group has in the sidebar; the menu lists fewer. */
+  total: number;
 }
 
 export interface DocsNavLocation {
@@ -86,4 +96,35 @@ export function docsNavLocation(
   const doc = docs.find((d) => d.id === current);
   if (doc?.data.group === RELEASE_LINES_GROUP) return { group: groupOf(RELEASE_NOTES), item: null };
   return { group: null, item: null };
+}
+
+/** The anchor of a group's section on the docs hub: "Upgrade and migrate" is "upgrade-and-migrate". */
+export function docsGroupId(label: string): string {
+  return label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+/**
+ * The header Docs menu: every sidebar group, in sidebar order and under the
+ * sidebar's name, holding the pages marked `menu: true` (and the filter
+ * reference), under their `navLabel` when they have one. A group with no
+ * marked page shows its first page.
+ */
+export function docsMenuGroups(docs: DocsNavEntry[]): DocsMenuGroup[] {
+  const marked = new Set(docs.filter((d) => d.data.menu).map((d) => d.id));
+  marked.add(FILTER_REFERENCE);
+  const navLabel = new Map(docs.map((d) => [d.id, d.data.navLabel]));
+  return docsNavGroups(docs).map((g) => {
+    const picked = g.items
+      .filter((i) => marked.has(i.key))
+      .map((i) => ({ ...i, label: navLabel.get(i.key) ?? i.label }));
+    return {
+      label: g.label,
+      id: docsGroupId(g.label),
+      total: g.items.length,
+      items: picked.length > 0 ? picked : g.items.slice(0, 1),
+    };
+  });
 }

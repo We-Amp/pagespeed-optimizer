@@ -3,6 +3,7 @@ title: 'Is it working?'
 description: 'Confirm mod_pagespeed is active: the response header per server, MISS then HIT, ?PageSpeed=off, the admin console and the worker health endpoint.'
 order: 2
 group: 'Start here'
+menu: true
 lastUpdated: 2026-11-29
 datePublished: 2026-10-08
 faq:

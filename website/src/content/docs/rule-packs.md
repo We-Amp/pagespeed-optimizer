@@ -3,6 +3,7 @@ title: 'Rule packs'
 description: 'Rule packs for Apache, nginx and IIS: JSON rules for the canonical, title, description, hreflang and JSON-LD of your pages, in report mode first.'
 order: 47
 group: 'Filters'
+menu: true
 lastUpdated: 2026-10-20
 ---
 
