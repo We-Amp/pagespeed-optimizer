@@ -19,7 +19,7 @@ import {
   measuredSentences,
   notAppliedNote,
 } from '../../lib/example-impact';
-import { topicForExample } from '../../data/filters';
+import { FILTERS, topicForExample } from '../../data/filters';
 import { FREE_TO_RUN_LINE } from '../../data/product-facts.mjs';
 import examplesData from '../../data/examples-data.json';
 import { productRef } from '../../data/software-jsonld';
@@ -35,6 +35,8 @@ const { ex } = Astro.props;
 // How this filter manifests when it isn't a plain HTML rewrite (beacon-gated,
 // header-level, or config-dependent). Drives the no-diff note + iframe caveat.
 const mechanism = MECHANISM[ex.slug];
+// Same count as the filter reference (/docs/filters/): shipped names only.
+const shippedFilterCount = FILTERS.filter((f) => !f.alias && !f.alternateSpellingOf).length;
 
 // "New in <minor>" marker for examples that first shipped in a recent release,
 // derived from `ex.addedIn` (e.g. '1.15.0-r20' → 'New in 1.15').
@@ -506,9 +508,9 @@ const jsonLd: Record<string, unknown> | undefined = impact.indexable
       <div class="mt-14 rounded-lg border border-border bg-bg-secondary/60 p-6 sm:p-8 text-center">
         <h2 class="h2-section text-text-body">Run this on your own site</h2>
         <p class="mt-3 text-sm text-text-muted max-w-xl mx-auto">
-          This is one of {EXAMPLES.length} filters the mod_pagespeed module applies in place —
-          self-hosted on Apache, nginx, and IIS. Install and run it: it optimizes right away and
-          adds the optimized response headers shown above.
+          This is one of the {shippedFilterCount} filters mod_pagespeed applies in place. It runs on
+          your own Apache, nginx or IIS server. Install and run it: it optimizes right away and adds
+          the optimized response headers shown above.
           {FREE_TO_RUN_LINE}
         </p>
         <div class="mt-6 flex justify-center">

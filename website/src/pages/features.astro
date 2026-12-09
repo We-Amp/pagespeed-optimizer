@@ -42,7 +42,7 @@ const faqPage = {
       name: 'How does critical CSS extraction work?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'The optimizer worker uses heuristic critical CSS extraction that runs standalone — no headless browser required. The worker scans HTML and matches CSS selectors against the DOM structure, analyzing the first 300 elements inside the body, fixed-position elements, semantic patterns (header, nav, hero), and universal selectors. Critical CSS is injected as a style tag before </head>, eliminating render-blocking stylesheet requests. An optional browser analysis pipeline adds CSS coverage validation, waterfall capture, and visual comparison for advanced use cases.',
+        text: 'The optimizer worker uses heuristic critical CSS extraction that runs standalone — no headless browser required. The worker scans HTML and matches CSS selectors against the DOM structure, analyzing the first 300 elements inside the body, fixed-position elements, semantic patterns (header, nav, hero), and universal selectors. Critical CSS is injected as a style tag before </head>, so first paint does not wait for external stylesheets. An optional browser analysis pipeline adds CSS coverage validation, waterfall capture, and visual comparison for advanced use cases.',
       },
     },
     {
@@ -164,7 +164,7 @@ const jsonLd = [softwareApplication, faqPage];
             </a>
           </p>
           <p class="mt-1 text-body text-text-muted">
-            Safe minification, automatic script deferral — no AST transforms
+            Whitespace-and-comment minification and script deferral. No AST transforms.
           </p>
         </div>
         <div class="card card-stretch">
@@ -618,9 +618,8 @@ const jsonLd = [softwareApplication, faqPage];
         <div>
           <h2 class="h2-section text-text-body">HTML optimization</h2>
           <p class="mt-4 text-text-muted">
-            The worker rewrites HTML to inject critical CSS and generate preload hints. Combined
-            with the caching proxy's Early Hints support, pages render faster without any changes to
-            your application.
+            The worker rewrites HTML to inject critical CSS and generate preload hints, with no
+            change to your application.
           </p>
           <p class="mt-3 text-body text-text-muted">
             Docs:{' '}
@@ -673,7 +672,7 @@ const jsonLd = [softwareApplication, faqPage];
                 <p class="text-body text-text-muted">
                   Third-party origins discovered during HTML processing automatically receive{' '}
                   <code class="text-small bg-bg-elevated px-1 rounded">Link: rel=preconnect</code>{' '}
-                  headers, eliminating DNS/TLS setup time for external resources. Enabled by
+                  headers, so DNS and TLS setup for external resources starts earlier. Enabled by
                   default.
                 </p>
               </div>
@@ -732,8 +731,7 @@ const jsonLd = [softwareApplication, faqPage];
                   </code>{' '}
                   elements. The LCP candidate (or first body image as fallback) receives{' '}
                   <code class="text-small bg-bg-elevated px-1 rounded">fetchpriority="high"</code>{' '}
-                  instead, ensuring above-the-fold content loads at full priority. Enabled by
-                  default.
+                  instead, so the browser fetches it first. Enabled by default.
                 </p>
               </div>
             </li>
@@ -777,8 +775,8 @@ const jsonLd = [softwareApplication, faqPage];
                 <p class="font-medium text-text-body">Font preloading</p>
                 <p class="text-body text-text-muted">
                   Font URLs discovered during CSS and HTML processing are injected as preload hints.
-                  Fonts are among the last resources browsers discover naturally — preloading them
-                  eliminates the flash of invisible text (FOIT).
+                  Fonts are among the last resources browsers discover on their own. Preloading them
+                  shortens the flash of invisible text (FOIT).
                 </p>
               </div>
             </li>
@@ -897,7 +895,8 @@ const jsonLd = [softwareApplication, faqPage];
                   1
                 </span>
                 <p class="text-text-muted">
-                  Caching proxy classifies the request into a 32-bit capability mask
+                  The module reads the client's request headers, and the optimizer library turns
+                  them into a 32-bit capability mask
                 </p>
               </li>
               <li class="flex items-start gap-3">
@@ -1078,8 +1077,8 @@ const jsonLd = [softwareApplication, faqPage];
       <div class="text-center">
         <h2 class="h2-section text-text-body">Architecture overview</h2>
         <p class="mt-4 text-text-muted max-w-2xl mx-auto">
-          Three purpose-built components. Optimization in a separate process. Each component does
-          one thing well and communicates through minimal, well-defined interfaces.
+          Two parts share one cache. The module runs inside your web server and serves variants from
+          the cache. The optimizer worker runs in its own process and writes variants into it.
         </p>
       </div>
       <div class="mt-12 grid grid-cols-1 md:grid-cols-3 gap-8">
@@ -1087,12 +1086,13 @@ const jsonLd = [softwareApplication, faqPage];
           <div class="h-10 w-10 rounded-lg bg-interactive/10 flex items-center justify-center mb-4">
             <Icon name="route" class="h-5 w-5 text-interactive" />
           </div>
-          <h3 class="font-semibold text-text-body">Caching proxy</h3>
-          <p class="mt-1 text-small font-medium text-interactive">High-performance reverse proxy</p>
+          <h3 class="font-semibold text-text-body">The module</h3>
+          <p class="mt-1 text-small font-medium text-interactive">Inside your web server</p>
           <p class="mt-3 text-body text-text-muted">
-            Deploys in front of any HTTP origin server. Classifies incoming requests by parsing
-            Accept headers, Client Hints, and Save-Data signals. Composes cache keys, serves cache
-            hits via zero-copy mmap, and passes cache misses through to the origin.
+            Runs in Apache, nginx or IIS. Reads the Accept, User-Agent, Save-Data and
+            Accept-Encoding headers of each request, serves the variant that fits the client, and
+            passes misses through to your application. The Docker images run nginx with the module
+            as a reverse proxy in front of any HTTP origin.
           </p>
         </div>
         <div class="panel">
@@ -1102,19 +1102,17 @@ const jsonLd = [softwareApplication, faqPage];
           <h3 class="font-semibold text-text-body">Cyclone cache</h3>
           <p class="mt-1 text-small font-medium text-interactive">Variant-aware disk cache</p>
           <p class="mt-3 text-body text-text-muted">
-            High-performance disk cache with capability-based keys. Supports best-fit fallback so
-            near-miss variants can be served while the exact match is being generated. Data is
-            memory-mapped for zero-copy serving.
+            Disk cache keyed by URL and client capability. Supports best-fit fallback so near-miss
+            variants can be served while the exact match is being generated. Data is memory-mapped
+            for zero-copy serving.
           </p>
         </div>
         <div class="panel">
           <div class="h-10 w-10 rounded-lg bg-interactive/10 flex items-center justify-center mb-4">
             <Icon name="cpu" class="h-5 w-5 text-interactive" />
           </div>
-          <h3 class="font-semibold text-text-body">The worker</h3>
-          <p class="mt-1 text-small font-medium text-interactive">
-            Lightweight optimization worker
-          </p>
+          <h3 class="font-semibold text-text-body">The optimizer worker</h3>
+          <p class="mt-1 text-small font-medium text-interactive">In its own process</p>
           <p class="mt-3 text-body text-text-muted">
             Receives optimization requests via Unix socket. Runs HTML parsing, image transcoding,
             CSS/JS minification, and critical CSS extraction. Results are written to the Cyclone
@@ -1177,8 +1175,8 @@ const jsonLd = [softwareApplication, faqPage];
         <div>
           <h2 class="h2-section text-text-body">Monitoring &amp; operations</h2>
           <p class="mt-4 text-text-muted">
-            Health checks, Prometheus metrics, cache invalidation, and Kubernetes-ready deployment.
-            Wire it into the observability stack you already run.
+            Health checks, Prometheus metrics, cache purge and a Helm chart. Wire it into the
+            observability stack you already run.
           </p>
           <p class="mt-4">
             <a
@@ -1224,8 +1222,8 @@ const jsonLd = [softwareApplication, faqPage];
               <div>
                 <p class="font-medium text-text-body">Helm chart for Kubernetes</p>
                 <p class="text-body text-text-muted">
-                  Deploy as a Kubernetes pod with the included Helm chart. The caching proxy and
-                  worker run as sidecar containers sharing a cache volume.
+                  Deploy as a Kubernetes pod with the included Helm chart. nginx with the module and
+                  the worker run as two containers sharing a cache volume.
                 </p>
               </div>
             </li>

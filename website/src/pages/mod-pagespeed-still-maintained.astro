@@ -14,6 +14,23 @@ import {
   LICENSE_CLAUSE_CAP,
 } from '../data/product-facts.mjs';
 import { productRef } from '../data/software-jsonld';
+import { VERSION_MAP } from '../data/version-map.mjs';
+
+// Release cadence, read from the version map so it moves with every release:
+// the newest row is the current release, the oldest is 2.1.0 (the first
+// release of the converged product).
+const longDate = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+const latestRelease = VERSION_MAP[0];
+const latestReleaseDate = longDate(latestRelease.date);
+const releaseCount = VERSION_MAP.length;
+const firstReleaseDate = longDate(VERSION_MAP[VERSION_MAP.length - 1].date);
+const releaseCadence = `The latest release is mod_pagespeed ${latestRelease.release}, published ${latestReleaseDate}: ${releaseCount} releases since ${firstReleaseDate}.`;
 
 // Answers the literal query "is mod_pagespeed still maintained / dead /
 // deprecated". Captures the P0#1 maintained-successor / orphan-capture cluster:
@@ -29,7 +46,7 @@ import { productRef } from '../data/software-jsonld';
 // (2026-06-13): the last Google-era stable release (1.13.35.2, Feb 2018), the
 // move to the ASF incubator and its single incubating release (1.14.36.1, Aug
 // 2020), the podling retirement (2023-03-17), the GitHub repository archival (2025-04-10), the commit-per-year gap (2024=0,
-// 2025=0, 633+ in 2026 after development resumed 2026-01-24), the CVE
+// 2025=0; development resumed 2026-01-24; the release cadence is read from version-map.mjs), the CVE
 // clearances (libwebp 1.1.0->1.5.0 clearing CVE-2023-4863; curl 8.x; nginx
 // CVE-2026-49975 ABI drift handled), and the pre-convergence product-line split. The inventory
 // gives no year for the Google->ASF handoff itself, so no handoff year is
@@ -85,7 +102,9 @@ const faqEntries = [
   },
   {
     q: 'Who maintains mod_pagespeed now?',
-    a: 'We-Amp B.V., a Dutch company. We-Amp helped maintain the open-source project and prepared its last releases throughout the Google era and the Apache incubation, as an external committer on the project. Development resumed on 2026-01-24, with more than 633 commits landing in 2026 after the two-year gap.',
+    a:
+      'We-Amp B.V., a Dutch company. We-Amp helped maintain the open-source project and prepared its last releases throughout the Google era and the Apache incubation, as an external committer on the project. Development resumed on 2026-01-24 after the two-year gap. ' +
+      releaseCadence,
   },
   {
     q: 'Is the maintained version a drop-in replacement?',
@@ -141,7 +160,7 @@ const timeline = [
   {
     when: '2026',
     what:
-      'More than 633 commits land. mod_pagespeed ' +
+      'mod_pagespeed ' +
       V1_LINE +
       ' ships as signed apt and yum packages, and the from-scratch ModPageSpeed 2.0 rewrite goes GA on ' +
       V2_GA_DATE +
@@ -201,10 +220,10 @@ const toneClasses: Record<'neutral' | 'caution' | 'live', string> = {
           mod_pagespeed is maintained. We-Amp B.V. helped maintain the open-source project and
           prepared its last releases throughout the Google era and the Apache incubation, as an
           external committer on the project. After a two-year gap, active development resumed on
-          2026-01-24, with more than 633 commits landing in 2026. The maintained line is the current
-          mod_pagespeed, an open-source (Apache-2.0) drop-in continuation with the same directives
-          and filter names. It converges the 1.15 line and the from-scratch ModPageSpeed 2.0 rewrite
-          (GA {V2_GA_DATE}) into one product.
+          2026-01-24. {releaseCadence} The maintained line is the current mod_pagespeed, an
+          open-source (Apache-2.0) drop-in continuation with the same directives and filter names.
+          It converges the 1.15 line and the from-scratch ModPageSpeed 2.0 rewrite (GA {V2_GA_DATE})
+          into one product.
         </p>
         <div class="mt-5 flex flex-wrap gap-3">
           <a
@@ -278,8 +297,8 @@ const toneClasses: Record<'neutral' | 'caution' | 'live', string> = {
         Commits per year, for reference: <span class="display-num">2020</span> = 61,
         <span class="display-num">2021</span> = 4, <span class="display-num">2022</span> = 6,
         <span class="display-num">2023</span> = 7, <span class="display-num">2024</span> = 0,
-        <span class="display-num">2025</span> = 0, then more than
-        <span class="display-num">633</span> in <span class="display-num">2026</span>.
+        <span class="display-num">2025</span> = 0. Development resumed in January
+        <span class="display-num">2026</span>.
       </p>
     </section>
 

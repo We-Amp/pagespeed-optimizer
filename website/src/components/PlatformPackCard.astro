@@ -17,6 +17,9 @@ interface Props {
     body: string;
     more?: { href: string; label: string };
     docs?: { href: string; label: string };
+    /** The pack ships today: its form asks a question, not for a waitlist. */
+    available?: boolean;
+    submitLabel?: string;
   };
 }
 
@@ -45,5 +48,10 @@ const { pack } = Astro.props;
       </a>
     </p>
   )}
-  <PlatformInterestForm wedge={pack.wedge} pack={pack.title} />
+  <PlatformInterestForm
+    wedge={pack.wedge}
+    pack={pack.title}
+    available={pack.available}
+    submitLabel={pack.submitLabel}
+  />
 </article>

@@ -44,7 +44,7 @@ const agentFeatures: Array<{
     schemaName: 'HTML cache for agent requests (experimental, off by default)',
     title: 'HTML cache for agents',
     status: 'Experimental, off by default. Report-only first.',
-    body: 'Apache, nginx and IIS keep a copy of each anonymous, shareable page they serve, so agent requests can be answered, with the optimizer worker, without running your application again. Counters and a decision log show what would be stored before anything is served.',
+    body: 'Apache, nginx and IIS store each anonymous, shareable page they serve, so agent requests can be answered, with the optimizer worker, without running your application again. Counters and a decision log show what would be stored before anything is served.',
     href: '/docs/html-cache/',
     label: 'HTML cache operator guide',
   },
@@ -76,6 +76,8 @@ const packs: Array<{
   body: string;
   more?: { href: string; label: string };
   docs?: { href: string; label: string };
+  available?: boolean;
+  submitLabel?: string;
 }> = [
   {
     wedge: 'page-integrity',
@@ -103,6 +105,8 @@ const packs: Array<{
     body: 'Canonicals, hreflang, titles and structured data set at serve time, with no CMS change and no CDN. The pack applies the rules you write to the HTML stream in the interceptor, so once enforced a fix reaches every page the rule matches.',
     more: { href: '/platform/edge-seo/', label: 'What it fixes and who it is for' },
     docs: { href: '/docs/rule-packs/', label: 'Rule packs reference' },
+    available: true,
+    submitLabel: 'Ask about the edge-SEO pack',
   },
   {
     wedge: 'response-firewall',
@@ -115,6 +119,8 @@ const packs: Array<{
     icon: 'braces',
     title: 'Write your own',
     body: "A pack is a declarative JSON file: you can write your own edge-SEO rules in the same format and run them in report mode first. The server can check a pack's signature against keys you trust. Tell us if you would write custom filters.",
+    available: true,
+    submitLabel: 'Tell us what you would write',
   },
 ];
 
