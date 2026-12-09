@@ -2175,14 +2175,18 @@ describe('canonical sources hold ground-truth product facts', () => {
       path.join(WEBSITE_ROOT, 'scripts/generate-title-cards.mjs'),
       'utf8',
     );
+    // The default card is defined with the card list (DEFAULT_CARD), which
+    // the generator renders and the pages read for the alt text.
+    const cardList = readFileSync(path.join(WEBSITE_ROOT, 'src/lib/title-card-list.mjs'), 'utf8');
     // The default card's eyebrow is the product-name constant, never a
     // literal (and never a version: owner ruling, 2026-10-20).
-    expect(generator).toMatch(/\beyebrow: PRODUCT_DISPLAY_NAME,/);
-    expect(generator).toContain(
-      "import { PRODUCT_DISPLAY_NAME } from '../src/data/product-facts.mjs';",
-    );
+    expect(cardList).toMatch(/\beyebrow: PRODUCT_DISPLAY_NAME,/);
+    expect(cardList).toContain("import { PRODUCT_DISPLAY_NAME } from '../data/product-facts.mjs';");
+    expect(generator).toMatch(/\beyebrow: DEFAULT_CARD\.eyebrow,/);
     expect(facts.PRODUCT_DISPLAY_NAME).toBe('mod_pagespeed');
-    expect(generator).not.toMatch(/mod_pagespeed 2\.1|ModPageSpeed|MPS ?2\.0/);
+    for (const src of [generator, cardList]) {
+      expect(src).not.toMatch(/mod_pagespeed 2\.1|ModPageSpeed|MPS ?2\.0/);
+    }
   });
 
   it('ASPNETCORE_RIDS includes linux-arm64 (2.0 is multi-arch, not x86_64-only)', () => {

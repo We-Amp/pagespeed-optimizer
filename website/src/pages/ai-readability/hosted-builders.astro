@@ -12,6 +12,7 @@
 // When a vendor page changes, re-read it, update the statement and the date.
 // Do not add a platform statement without a vendor source.
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { ogCardPath } from '../../data/og-image';
 import SectionHeader from '../../components/instrument/SectionHeader.astro';
 import Icon from '../../components/Icon.astro';
 
@@ -203,7 +204,7 @@ const body = 'mt-3 text-base text-text-muted leading-relaxed';
   description={description}
   jsonLd={faqPage}
   breadcrumbLeafName="Hosted builders"
-  ogImage="/og-cards/ai-readability-hosted-builders.png"
+  ogImage={ogCardPath('ai-readability-hosted-builders')}
 >
   <article class="reading-column pt-16 sm:pt-20 pb-16 sm:pb-20">
     <nav aria-label="Breadcrumb" class="text-sm text-text-annotation">

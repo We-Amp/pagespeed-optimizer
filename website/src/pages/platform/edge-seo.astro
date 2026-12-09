@@ -7,6 +7,7 @@
 // (edge-seo) with an optional "sites you manage" count. The pack is free and
 // available now, as /packs/ says.
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { ogCardPath } from '../../data/og-image';
 import PageHero from '../../components/PageHero.astro';
 import PlatformInterestForm from '../../components/PlatformInterestForm.astro';
 
@@ -35,7 +36,7 @@ const jsonLd = {
 <BaseLayout
   title="Edge SEO at the origin for mod_pagespeed"
   description={description}
-  ogImage="/og-cards/platform-edge-seo.png?v=3"
+  ogImage={ogCardPath('platform-edge-seo')}
   jsonLd={jsonLd}
 >
   <PageHero

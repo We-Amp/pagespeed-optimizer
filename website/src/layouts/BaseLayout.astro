@@ -26,6 +26,9 @@ interface Props {
   title: string;
   description?: string;
   ogImage?: string;
+  // Alt text for ogImage. A listed title card or the default card supplies
+  // its own (the title it shows); pass this for any other image.
+  ogImageAlt?: string;
   // Single schema object, or an array when a page needs to emit multiple
   // top-level JSON-LD nodes (e.g. /1.1/ emits Product + FAQPage as separate
   // <script> tags so each is a first-class schema for Google's parsers and
@@ -74,6 +77,7 @@ const {
   title,
   description = `${PRODUCT_DISPLAY_NAME} — automatic web performance optimization for Apache and nginx. ${LICENSE_CLAUSE_CAP}. Your servers, your rules.`,
   ogImage,
+  ogImageAlt,
   jsonLd,
   noindex = false,
   csp,
@@ -141,6 +145,7 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
       title={title}
       description={description}
       ogImage={ogImage}
+      ogImageAlt={ogImageAlt}
       jsonLd={jsonLd}
       noindex={noindex}
       csp={csp}

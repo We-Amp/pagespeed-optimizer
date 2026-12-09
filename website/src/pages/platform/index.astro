@@ -10,6 +10,7 @@
 // on the form) rather than per page. No prices beyond "free", no dates, and
 // no default-on claim for an agent feature until a release makes it true. The social card is rendered at build time by scripts/generate-title-cards.mjs (PAGE_CARDS).
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { ogCardPath } from '../../data/og-image';
 import PageHero from '../../components/PageHero.astro';
 import Icon from '../../components/Icon.astro';
 import PlatformInterestForm from '../../components/PlatformInterestForm.astro';
@@ -171,7 +172,7 @@ const jsonLd = {
   title="mod_pagespeed platform: fast for people, legible for agents"
   description={description}
   breadcrumbLeafName="Platform"
-  ogImage="/og-cards/platform.png?v=4"
+  ogImage={ogCardPath('platform')}
   jsonLd={jsonLd}
 >
   <PageHero id="platform-title" eyebrow="Platform" title="Two jobs at your origin">

@@ -28,7 +28,7 @@
 //     renderer points at that file.
 //
 // Page cards:
-//   scripts/lib/title-card-list.mjs lists the other pages that carry a card
+//   src/lib/title-card-list.mjs lists the other pages that carry a card
 //   of their own: the docs pages (og-cards/docs/), the filter topics
 //   (og-cards/filters/), the how-it-works explainers (og-cards/how-it-works/)
 //   and hand-listed static pages such as the guides and the alternatives
@@ -65,8 +65,7 @@ import { Resvg } from '@resvg/resvg-js';
 // build time. wawoff2 is a thin WASM wrapper around Google's woff2 tool
 // and adds ~140KB of devDeps.
 import wawoff from 'wawoff2';
-import { PRODUCT_DISPLAY_NAME } from '../src/data/product-facts.mjs';
-import { titleCards } from './lib/title-card-list.mjs';
+import { DEFAULT_CARD, titleCards } from '../src/lib/title-card-list.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -346,8 +345,8 @@ async function main() {
   if (
     await renderCardIfChanged(
       buildTree({
-        eyebrow: PRODUCT_DISPLAY_NAME,
-        title: 'PageSpeed module for nginx and Apache',
+        eyebrow: DEFAULT_CARD.eyebrow,
+        title: DEFAULT_CARD.title,
       }),
       defaultCardPath,
       'og-default.png',

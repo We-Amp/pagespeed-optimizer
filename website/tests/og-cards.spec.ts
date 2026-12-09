@@ -3,11 +3,13 @@
 //
 // Per-page social cards outside the blog: each hand-listed page, and a sample
 // of the docs, filter and how-it-works pages, advertises its own title card
-// as og:image and twitter:image (never the shared default), the card is served
-// as a 1200x630 PNG, and the card's title is still the page's H1.
+// as og:image and twitter:image (never the shared default) with ?v=<hash of
+// the card> and the card title as alt text, the card is served as a 1200x630
+// PNG, and the card's title is still the page's H1. Pages on the default card
+// and blog posts carry alt text too.
 
 import { test, expect } from '@playwright/test';
-import { titleCards } from '../scripts/lib/title-card-list.mjs';
+import { titleCards, cardVersion, DEFAULT_CARD } from '../src/lib/title-card-list.mjs';
 
 const all = titleCards();
 const sampled = new Set([
@@ -32,13 +34,21 @@ test.describe('Per-page title cards', () => {
       expect(og).toBeTruthy();
       const url = new URL(og!);
       expect(url.pathname).toBe(`/og-cards/${card.name}.png`);
+      expect(url.searchParams.get('v'), 'version query').toBe(cardVersion(card));
       expect(tw).toBe(og);
+      const alt = await page.locator('meta[property="og:image:alt"]').getAttribute('content');
+      expect(alt).toBe(card.title);
+      await expect(page.locator('meta[name="twitter:image:alt"]')).toHaveAttribute(
+        'content',
+        card.title,
+      );
       expect(og).not.toMatch(/og-default\.png/);
 
       // JSON-LD `image` values, where the page declares one, use the same card.
       const ld = await page.locator('script[type="application/ld+json"]').allTextContents();
       for (const m of ld.join('\n').matchAll(/"image":"([^"]+)"/g)) {
         expect(m[1], 'JSON-LD image').not.toMatch(/og-default\.png/);
+        if (m[1].includes('/og-cards/')) expect(m[1], 'JSON-LD image').toBe(og);
       }
 
       const res = await request.get(url.pathname + url.search);
@@ -53,4 +63,30 @@ test.describe('Per-page title cards', () => {
       expect(h1).toBe(norm(card.title));
     });
   }
+});
+
+test.describe('Social image alt text', () => {
+  test('a page on the default card names its title', async ({ page }) => {
+    await page.goto('/pricing/');
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+      'content',
+      /\/og-default\.png/,
+    );
+    await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute(
+      'content',
+      DEFAULT_CARD.title,
+    );
+    await expect(page.locator('meta[name="twitter:image:alt"]')).toHaveAttribute(
+      'content',
+      DEFAULT_CARD.title,
+    );
+  });
+
+  test('a blog post card is described by the post title', async ({ page }) => {
+    await page.goto('/blog/why-i-rebuilt-mod-pagespeed/');
+    const h1 = norm(await page.locator('main h1').first().innerText());
+    const alt = await page.locator('meta[property="og:image:alt"]').getAttribute('content');
+    expect(norm(alt ?? '')).toBe(h1);
+    await expect(page.locator('meta[name="twitter:image:alt"]')).toHaveAttribute('content', alt!);
+  });
 });

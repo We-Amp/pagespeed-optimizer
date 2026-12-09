@@ -8,6 +8,7 @@
 // pack is described in the conditional: it does not ship. No URL checker
 // here on purpose.
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { ogCardPath } from '../../data/og-image';
 import PageHero from '../../components/PageHero.astro';
 import PlatformInterestForm from '../../components/PlatformInterestForm.astro';
 
@@ -26,7 +27,7 @@ const jsonLd = {
 <BaseLayout
   title="Consent enforcement at the origin for mod_pagespeed"
   description={description}
-  ogImage="/og-cards/platform-consent.png?v=2"
+  ogImage={ogCardPath('platform-consent')}
   jsonLd={jsonLd}
 >
   <PageHero
