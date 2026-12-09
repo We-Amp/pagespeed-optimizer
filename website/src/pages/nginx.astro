@@ -16,7 +16,7 @@ import {
   SIDECAR_NGINX_VERSION,
 } from '../data/product-facts.mjs';
 
-const pageTitle = 'PageSpeed for nginx: the maintained ngx_pagespeed module';
+const pageTitle = 'mod_pagespeed for nginx: the ngx_pagespeed successor';
 const pageDescription =
   'mod_pagespeed for nginx: the ngx_pagespeed module as a signed package for your distribution’s nginx. Install, configure, migrate from ngx_pagespeed.';
 
@@ -87,7 +87,7 @@ const jsonLd = [
       <a
         href="/docs/migrate-from-ngx-pagespeed/"
         data-umami-event="cta_nginx_migrate"
-        class="rounded-md border border-border-strong px-4 py-2 text-sm font-medium text-text-body hover:border-border-strong"
+        class="btn-secondary"
       >
         Migrate from ngx_pagespeed
       </a>
@@ -162,10 +162,20 @@ server {
     # The optimizer worker: its notification socket and its cache volume
     pagespeed DaemonSocketPath /run/pagespeed-optimizer/notify.sock;
     pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;
+    # Admin pages: localhost only (the package installs this file)
+    include /etc/nginx/snippets/pagespeed_admin_localhost.conf;
 }`}</code></pre>
       <p>
-        Then run <code>sudo nginx -t && sudo systemctl restart nginx</code>. A response from the
-        site carries <code>X-Page-Speed: on</code> when the module handled it;{' '}
+        Every <code>server</code> block with <code>pagespeed on</code> serves the admin console, so
+        keep the <code>include</code> line: it limits the admin pages to localhost. The package
+        installs that file from 2.5.2; on an older package, create it as in the{' '}
+        <a href="/docs/installation-module/#native-nginx-module">module installation guide</a>.
+      </p>
+      <p>
+        Then run{' '}
+        <code>sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx</code>;
+        <code>enable</code> makes nginx start at boot on Enterprise Linux. A response from the site
+        carries <code>X-Page-Speed: on</code> when the module handled it;{' '}
         <a href="/docs/is-it-working/">Is it working?</a> covers the other checks. The full
         directive set is in the <a href="/docs/configuration/">configuration reference</a>, and the
         filters are listed in the <a href="/docs/filters/">filter reference</a>.
