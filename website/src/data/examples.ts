@@ -138,7 +138,7 @@ export const EXAMPLES: Example[] = [
     filters: 'convert_to_avif_animated',
     blurb: 'Re-encodes animated GIFs as animated AVIF for browsers that accept it.',
     note: 'Your browser must accept AVIF (it sends Accept: image/avif) for the optimized frame to show it.',
-    look: 'The GIF URL ends in .avif, and the animation still plays at a fraction of the bytes.',
+    look: 'The GIF URL in the diff ends in .avif.',
   },
   {
     slug: 'prioritize_critical_images',
@@ -166,7 +166,7 @@ export const EXAMPLES: Example[] = [
     title: 'Resize images for mobile',
     category: 'Images',
     page: 'resize_mobile_images.html',
-    filters: 'resize_mobile_images,insert_image_dimensions',
+    filters: 'resize_mobile_images',
     blurb:
       'Like inline preview images, with a placeholder scaled down further for mobile browsers; the full image replaces it once the page has loaded.',
     note: 'Acts only for mobile browsers, after a real visit has reported which images sit above the fold. Open the optimized frame on a phone.',
@@ -198,7 +198,7 @@ export const EXAMPLES: Example[] = [
     filters: 'lazyload_images',
     blurb:
       'Adds loading="lazy" to images so the browser fetches off-screen ones only as the visitor scrolls near them; older browsers get a small script instead.',
-    look: 'Each image tag gains loading="lazy"; scroll the optimized frame and the lower images load only as they come into view.',
+    look: 'Every image tag except the first gains loading="lazy" (the first stays eager in case it is the main image); scroll the optimized frame and the lower images load only as they come into view.',
   },
   {
     slug: 'sprite_images',
@@ -481,7 +481,7 @@ export const EXAMPLES: Example[] = [
     filters: 'add_instrumentation',
     blurb:
       "Adds a script, about 4 KB, that reports each real visit's load time and Core Web Vitals (LCP, CLS, INP) back to your server.",
-    look: 'The page gains a script at the top of the head and another before </body>.',
+    look: 'The page gains a one-line timing script at the end of the head and the reporting script before </body>.',
   },
 
   // --------------------------------------------------------------- Caching
