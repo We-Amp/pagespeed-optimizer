@@ -7,7 +7,11 @@
 import { describe, expect, it } from 'vitest';
 import { VERSION_MAP } from '../src/data/version-map.mjs';
 import {
+  FIRST_RELEASE,
   FIRST_RELEASE_DATE,
+  FIRST_RELEASE_MONTH,
+  LATEST_RELEASE,
+  LATEST_RELEASE_DATE,
   RELEASE_CADENCE_SENTENCE,
   RELEASE_COUNT,
   longDate,
@@ -26,6 +30,15 @@ describe('release cadence', () => {
       `The latest release is mod_pagespeed ${latest.release}, published ${longDate(latest.date)}, the ${ordinal(VERSION_MAP.length)} release since ${first.release} on ${longDate(first.date)}.`,
     );
     expect(FIRST_RELEASE_DATE).toBe(longDate(first.date));
+  });
+
+  it('exposes the newest and oldest rows for the home proof strip and the tiers', () => {
+    const latest = VERSION_MAP[0];
+    const first = VERSION_MAP[VERSION_MAP.length - 1];
+    expect(LATEST_RELEASE).toBe(latest.release);
+    expect(LATEST_RELEASE_DATE).toBe(longDate(latest.date));
+    expect(FIRST_RELEASE).toBe(first.release);
+    expect(FIRST_RELEASE_MONTH).toBe(longDate(first.date).replace(/^\d+ /, ''));
   });
 
   it('writes dates and ordinals in plain English', () => {

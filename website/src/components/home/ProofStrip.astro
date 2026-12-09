@@ -4,13 +4,21 @@
 //
 // Home proof strip: four short facts under the hero, on the recessed band.
 // Four columns at >=1024px, two by two from 640px, one column below. The
-// figures and the license line come from src/data/product-facts.mjs, never
-// from literals.
+// figures and the license line come from src/data/product-facts.mjs, the
+// release facts from src/data/release-cadence.mjs, never from literals.
 //
 // The markup keeps the indentation it has inside the page layout (see
 // Hero.astro).
 
 import { BUILTWITH_AS_OF, FREE_TO_RUN_LINE } from '../../data/product-facts.mjs';
+import {
+  FIRST_RELEASE,
+  FIRST_RELEASE_MONTH,
+  LATEST_RELEASE,
+  LATEST_RELEASE_DATE,
+  RELEASE_COUNT,
+  ordinal,
+} from '../../data/release-cadence.mjs';
 
 interface Props {
   // The live-site count as a rounded-down lower bound (roundDownDisplay).
@@ -50,10 +58,17 @@ const { liveSites } = Astro.props;
           </dd>
         </div>
         <div>
-          <dt>Who builds it</dt>
+          <dt>Maintained</dt>
           <dd>
-            Built by We-Amp &mdash; the team that helped build ngx_pagespeed and maintains
-            mod_pagespeed today.
+            {LATEST_RELEASE}, released {LATEST_RELEASE_DATE}: the {ordinal(RELEASE_COUNT)} release
+            since {FIRST_RELEASE} in {FIRST_RELEASE_MONTH}. Fuzzed continuously by OSS-Fuzz.{' '}
+            <a
+              href="/mod-pagespeed-still-maintained/"
+              data-umami-event="cta_home_proof_maintained"
+              class="link-arrow"
+            >
+              Release history</a
+            >
           </dd>
         </div>
       </dl>

@@ -90,6 +90,9 @@ const orientationPages = [
   '/docs/getting-started/',
   '/docs/installation-module/',
   '/docs/configuration/',
+  '/docs/filters/',
+  '/docs/filters/recompress_images/',
+  '/docs/css-filters/',
 ];
 
 test.describe('search capture: Google-referral orientation', () => {
@@ -123,7 +126,7 @@ test.describe('search capture: Google-referral orientation', () => {
   }
 
   test('other docs pages do not carry the orientation', async ({ page }) => {
-    await page.goto('/docs/filters/', {
+    await page.goto('/docs/worker-configuration/', {
       referer: 'https://developers.google.com/speed/pagespeed/module/',
     });
     await expect(page.locator('#referral-orientation')).toHaveCount(0);
