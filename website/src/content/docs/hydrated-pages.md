@@ -31,14 +31,14 @@ may drop on those pages.
 
 These filters do not run on a page mod_pagespeed recognizes as hydrated:
 
-- **CSS:** [`rewrite_css`](/docs/filters/rewrite_css/), [`flatten_css_imports`](/docs/filters/flatten_css_imports/), [`rewrite_style_attributes`](/docs/filters/rewrite_style_attributes/), [`rewrite_style_attributes_with_url`](/docs/filters/rewrite_style_attributes_with_url/), [`fallback_rewrite_css_urls`](/docs/filters/fallback_rewrite_css_urls/), [`combine_css`](/docs/filters/combine_css/), [`inline_css`](/docs/filters/inline_css/), [`inline_google_font_css`](/docs/filters/inline_google_font_css/), [`inline_import_to_link`](/docs/filters/inline_import_to_link/), [`outline_css`](/docs/filters/outline_css/), [`move_css_to_head`](/docs/filters/move_css_to_head/), [`move_css_above_scripts`](/docs/filters/move_css_above_scripts/), [`prioritize_critical_css`](/docs/filters/prioritize_critical_css/)
+- **CSS:** [`rewrite_css`](/docs/filters/rewrite_css/), [`flatten_css_imports`](/docs/css-filters/#flatten_css_imports), [`rewrite_style_attributes`](/docs/css-filters/#rewrite_style_attributes), [`rewrite_style_attributes_with_url`](/docs/css-filters/#rewrite_style_attributes_with_url), [`fallback_rewrite_css_urls`](/docs/css-filters/#fallback_rewrite_css_urls), [`combine_css`](/docs/filters/combine_css/), [`inline_css`](/docs/filters/inline_css/), [`inline_google_font_css`](/docs/css-filters/#inline_google_font_css), [`inline_import_to_link`](/docs/css-filters/#inline_import_to_link), [`outline_css`](/docs/filters/outline_css/), [`move_css_to_head`](/docs/filters/move_css_to_head/), [`move_css_above_scripts`](/docs/filters/move_css_above_scripts/), [`prioritize_critical_css`](/docs/filters/prioritize_critical_css/)
 - **JavaScript:** [`rewrite_javascript`](/docs/filters/rewrite_javascript/), [`combine_javascript`](/docs/filters/combine_javascript/), [`inline_javascript`](/docs/filters/inline_javascript/), [`outline_javascript`](/docs/filters/outline_javascript/)
 - **HTML:** [`remove_comments`](/docs/filters/remove_comments/), [`collapse_whitespace`](/docs/filters/collapse_whitespace/)
 
 [`defer_javascript`](/docs/filters/defer_javascript/) does not run on these
 pages either.
 
-[`extend_cache`](/docs/filters/extend_cache/), [`rewrite_domains`](/docs/filters/rewrite_domains/)
+[`extend_cache`](/docs/filters/extend_cache/), [`rewrite_domains`](/docs/cache-control/#rewrite_domains)
 and [`trim_urls`](/docs/filters/trim_urls/) skip stylesheets and scripts on
 these pages.
 
