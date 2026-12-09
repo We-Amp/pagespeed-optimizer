@@ -5,6 +5,7 @@ import DocsSidebar from '../../components/docs/DocsSidebar.astro';
 import { FILTER_REFERENCE } from '../../lib/docs-nav';
 import { PRODUCT_DISPLAY_NAME } from '../../data/product-facts.mjs';
 import { productRef } from '../../data/software-jsonld';
+import CodeBlock from '../../components/CodeBlock.astro';
 import {
   FILTERS,
   FILTER_SETS,
@@ -155,7 +156,8 @@ const tone = (f: Filter) =>
       <DocsSidebar current={FILTER_REFERENCE} />
 
       <section id="doc-content" tabindex="-1" class="docs-grid-full min-w-0 focus:outline-none">
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:flex-wrap">
+        <p class="eyebrow">filter reference</p>
+        <div class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:flex-wrap">
           <h1 class="h1-article break-words text-text-body">PageSpeed filters</h1>
           <a
             href="/docs/"
@@ -215,13 +217,14 @@ const tone = (f: Filter) =>
           <em>OFB</em> and leaves URLs unchanged, <strong>PassThrough</strong> enables none. Add or
           remove individual filters by name:
         </p>
-        <pre
-          tabindex="0"
-          class="mt-3 rounded-lg border border-border bg-bg-elevated p-4 text-sm font-mono overflow-x-auto"
-        ><code>pagespeed EnableFilters rewrite_images,lazyload_images;   # nginx
+        <CodeBlock
+          lang="nginx"
+          code={`pagespeed EnableFilters rewrite_images,lazyload_images;   # nginx
 pagespeed DisableFilters convert_jpeg_to_webp;
 ModPagespeedEnableFilters rewrite_images,lazyload_images   # Apache
-pagespeed EnableFilters rewrite_images,lazyload_images     # IIS (pagespeed.config)</code></pre>
+pagespeed EnableFilters rewrite_images,lazyload_images     # IIS (pagespeed.config)`}
+          class="mt-3"
+        />
         <p class="mt-2 text-sm text-text-muted">
           Scoping per virtual host and location,{' '}
           <code class="text-sm bg-bg-elevated px-1.5 py-0.5 rounded font-mono">ForbidFilters</code>{' '}

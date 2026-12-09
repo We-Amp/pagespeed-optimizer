@@ -2,6 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import { COMMERCIAL_EMAIL } from '../data/product-facts.mjs';
+import Button from '../components/Button.astro';
 
 // Topics: one per offer, each with a one-line hint shown under the select.
 // Values are what the capture endpoint logs as the lead topic. Old values that
@@ -296,14 +297,14 @@ const nextSteps = [
       </p>
 
       <div class="flex flex-col gap-2">
-        <button
+        <Button
+          variant="primary"
           id="contact-submit"
           type="submit"
-          class="btn-primary"
           aria-describedby="contact-form-hint"
         >
           Send message
-        </button>
+        </Button>
         <p id="contact-form-hint" class="text-xs text-text-annotation">
           Prefer email?
           <a

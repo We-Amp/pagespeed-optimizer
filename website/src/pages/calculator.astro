@@ -2,6 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import demoMetrics from '../data/demo-metrics.json';
+import Button from '../components/Button.astro';
 
 // The demo store's page load on simulated 3G (the figure /demo/ and the home
 // hero show): modeled from the measured transfer size, before and after.
@@ -232,25 +233,25 @@ const demoLoad = demoStore.loadTime;
           label + sub-line stay reactive to input changes. */}
       <div class="mt-8 flex flex-col items-center gap-3 text-center">
         <div class="flex flex-wrap items-center justify-center gap-4">
-          <a
+          <Button
+            variant="primary"
             id="calculator-cta"
             href="/download/"
-            class="btn-primary"
             data-umami-event="calculator_cta_download"
           >
             Download &amp; run &rarr;
-          </a>
-          <a
+          </Button>
+          <Button
+            variant="secondary"
             id="calculator-trial-cta"
             href="/pricing/"
-            class="btn-secondary"
             data-umami-event="cta_commercial"
             data-umami-event-offer="pricing"
             data-umami-event-surface="calculator"
             data-umami-event-position="result"
           >
             Support pricing &rarr;
-          </a>
+          </Button>
         </div>
         <p id="calculator-cta-sub" class="text-sm text-text-muted">
           The software is free — the savings above are all net.

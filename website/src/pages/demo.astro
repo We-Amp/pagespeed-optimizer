@@ -7,6 +7,8 @@ import ReadoutPanel from '../components/instrument/ReadoutPanel.astro';
 import ByteDelta from '../components/instrument/ByteDelta.astro';
 import { monthYear } from '../lib/instrument';
 import metricsData from '../data/demo-metrics.json';
+import Button from '../components/Button.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 
 const sites = metricsData.sites;
 const generatedAt = metricsData.generated_at;
@@ -499,13 +501,13 @@ const siteData = sites.map((site) => {
       </p>
       <div class="mt-8 rounded-lg bg-bg-elevated border border-border p-6">
         <p class="text-sm font-medium text-text-body mb-3">Quick start:</p>
-        <pre
-          tabindex="0"
-          class="rounded-md bg-bg-recessed text-text-body p-4 text-sm overflow-x-auto"
-        ><code>docker compose -f deploy/docker-compose.yml up -d
+        <CodeBlock
+          lang="bash"
+          code={`docker compose -f deploy/docker-compose.yml up -d
 curl -I http://localhost:8080/          # X-PageSpeed: MISS (original)
 sleep 2                                 # Wait for worker optimization
-curl -I http://localhost:8080/          # X-PageSpeed: HIT  (optimized)</code></pre>
+curl -I http://localhost:8080/          # X-PageSpeed: HIT  (optimized)`}
+        />
         <p class="mt-4 text-sm text-text-muted">
           See the{' '}
           <a
@@ -534,13 +536,9 @@ curl -I http://localhost:8080/          # X-PageSpeed: HIT  (optimized)</code></
           label="Download & run"
           event="cta_demo_bottom"
         />
-        <a
-          href="/pricing/"
-          data-umami-event="cta_demo_bottom_buy"
-          class="inline-flex items-center justify-center gap-2 rounded-lg border border-on-accent/40 bg-transparent px-6 py-3 text-sm font-semibold text-on-accent hover:bg-interactive-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-accent transition-colors"
-        >
+        <Button variant="inverse-outline" href="/pricing/" data-umami-event="cta_demo_bottom_buy">
           Support pricing
-        </a>
+        </Button>
       </div>
     </div>
   </section>

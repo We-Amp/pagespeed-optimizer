@@ -16,6 +16,7 @@
 // stay continuous.
 
 import { FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
+import Button from './Button.astro';
 
 interface Props {
   href?: string;
@@ -37,11 +38,9 @@ const {
 
 // `inverse` = dark button on a cyan band (used in bottom CTA sections).
 // Keeps the same canonical text + analytics contract as primary.
-const variantClass =
-  variant === 'primary' ? 'btn-primary' : variant === 'secondary' ? 'btn-secondary' : 'btn-inverse';
 ---
 
-<a href={href} data-umami-event={event} class:list={[variantClass, extraClass]}>
+<Button href={href} variant={variant} data-umami-event={event} class={extraClass || undefined}>
   {label}
-</a>
+</Button>
 {showSubtext && <p class="mt-2 text-xs text-text-annotation text-center">{FREE_TO_RUN_LINE}</p>}

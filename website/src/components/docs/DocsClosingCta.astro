@@ -12,6 +12,7 @@
 
 import ConfigReviewPitch from '../ConfigReviewPitch.astro';
 import { FREE_TO_RUN_LINE, SUPPORT_TIERS, formatEur } from '../../data/product-facts.mjs';
+import Button from '../Button.astro';
 
 interface Props {
   /** The doc's sidebar group (frontmatter `group`). */
@@ -46,8 +47,6 @@ const supportDetail = `${formatEur(standard.prices.annualEur)} a year, with a ${
 
 const lead = 'text-sm font-semibold text-text-body';
 const detail = 'mt-1 text-sm text-text-muted';
-const primaryButton =
-  'inline-flex items-center rounded-lg bg-interactive hover:bg-interactive-hover px-5 py-2.5 text-sm font-semibold text-on-accent transition-colors';
 const textLink =
   'text-sm font-medium text-interactive underline decoration-interactive underline-offset-2 hover:decoration-interactive transition-colors';
 ---
@@ -64,9 +63,9 @@ const textLink =
       </p>
       <p class={detail}>{FREE_TO_RUN_LINE}</p>
       <div class="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
-        <a href="/download/" data-umami-event="cta_docs_footer_install" class={primaryButton}>
+        <Button variant="primary" href="/download/" data-umami-event="cta_docs_footer_install">
           Download &amp; run
-        </a>
+        </Button>
         <a
           href="/support/"
           data-umami-event="cta_commercial"
@@ -85,13 +84,13 @@ const textLink =
       <p class={lead}>PageSpeed for Envoy is experimental and built from source.</p>
       <p class={detail}>Contact us before you run it anywhere that matters.</p>
       <div class="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
-        <a
+        <Button
+          variant="primary"
           href="/contact/?topic=envoy"
           data-umami-event="cta_docs_footer_envoy_contact"
-          class={primaryButton}
         >
           Contact us
-        </a>
+        </Button>
         <a
           href="https://we-amp.com/consulting/#envoy"
           data-umami-event="cta_commercial"
@@ -118,16 +117,16 @@ const textLink =
         <ConfigReviewPitch surface="docs" variant="panel" />
       )}
       <div class="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
-        <a
+        <Button
+          variant="primary"
           href="/pricing/"
           data-umami-event="cta_commercial"
           data-umami-event-offer="pricing"
           data-umami-event-surface="docs"
           data-umami-event-position="footer"
-          class={primaryButton}
         >
           Support pricing
-        </a>
+        </Button>
         <a href="/download/" data-umami-event="cta_docs_footer_install" class={textLink}>
           Download &amp; run
         </a>

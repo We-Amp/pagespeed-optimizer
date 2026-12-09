@@ -9,6 +9,7 @@ import {
   MODULE_PACKAGE_VERSION,
 } from '../data/product-facts.mjs';
 import { stripHtml } from '../data/faq-shared';
+import Button from '../components/Button.astro';
 
 // /wordpress/ — landing page for the WordPress control-plane plugin
 // (/ Track A4). Also the Plugin URI target declared in the
@@ -117,13 +118,13 @@ const jsonLd = [
       </p>
     </Fragment>
     <div class="mt-8 flex flex-wrap gap-3">
-      <a href="#install" class="btn-primary" data-umami-event="cta_wordpress_install">
+      <Button variant="primary" href="#install" data-umami-event="cta_wordpress_install">
         How to install
-      </a>
-      <a href="/docs/cache-control/" class="btn-secondary" data-umami-event="cta_wordpress_docs">
+      </Button>
+      <Button variant="secondary" href="/docs/cache-control/" data-umami-event="cta_wordpress_docs">
         Read the caching docs
         <span aria-hidden="true">&rarr;</span>
-      </a>
+      </Button>
     </div>
     <p class="mt-3 text-small text-text-annotation">
       Free and GPL-2.0. Live in the{' '}
@@ -310,13 +311,13 @@ const jsonLd = [
           pages start carrying cache headers and the cache stays fresh as you publish.
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
-          <a href="#install" class="btn-primary" data-umami-event="cta_wordpress_install_footer">
+          <Button variant="primary" href="#install" data-umami-event="cta_wordpress_install_footer">
             How to install
-          </a>
-          <a href="/pricing/" class="btn-secondary" data-umami-event="cta_wordpress_pricing">
+          </Button>
+          <Button variant="secondary" href="/pricing/" data-umami-event="cta_wordpress_pricing">
             Support pricing
             <span aria-hidden="true">&rarr;</span>
-          </a>
+          </Button>
         </div>
         <p class="mt-3 text-xs text-text-annotation">
           The plugin is free and GPL-2.0, and mod_pagespeed itself is {LICENSE_CLAUSE} &mdash; free

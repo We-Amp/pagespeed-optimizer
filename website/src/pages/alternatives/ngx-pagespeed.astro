@@ -6,6 +6,8 @@ import { getRelease } from '../../lib/release';
 import { FREE_TO_RUN_LINE, LICENSE_CLAUSE, NGINX_APT_PROSE } from '../../data/product-facts.mjs';
 import { techArticleJsonLd } from '../../data/article-jsonld';
 import { articleLayoutProps, routeDates } from '../../lib/page-dates';
+import Button from '../../components/Button.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
 
 // Image names and tag come from the release manifest, so the compose sample
 // below cannot drift from the published images.
@@ -101,21 +103,22 @@ const jsonLd = [
       </p>
     </Fragment>
     <div class="mt-6 flex flex-wrap gap-3">
-      <a
+      <Button
+        variant="primary"
         href="https://packages.modpagespeed.com/"
         rel="noopener noreferrer external"
-        class="btn-primary"
         data-umami-event="cta_alternatives_ngxpagespeed_install_115"
       >
         Install the nginx module
-      </a>
-      <a
+      </Button>
+      <Button
+        size="sm"
+        variant="secondary"
         href="/pricing/"
         data-umami-event="cta_alternatives_ngxpagespeed_buy"
-        class="rounded-md border border-border-strong px-4 py-2 text-sm font-medium text-text-body hover:border-border-strong"
       >
         Support pricing
-      </a>
+      </Button>
     </div>
     <p class="mt-3 text-small text-text-annotation">{FREE_TO_RUN_LINE}</p>
   </PageHero>
@@ -123,13 +126,16 @@ const jsonLd = [
   <article class="reading-column pb-16">
     <div class="prose prose-stone max-w-none prose-headings:font-semibold prose-a:text-interactive dark:prose-invert">
       <h2>Install it in two commands</h2>
-      <pre><code>{`# Ubuntu / Debian
+      <CodeBlock
+        lang="bash"
+        code={`# Ubuntu / Debian
 curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
 apt install nginx-module-pagespeed
 
 # AlmaLinux / RHEL / Rocky
 curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
-dnf install nginx-module-pagespeed`}</code></pre>
+dnf install nginx-module-pagespeed`}
+      />
 
       <h2>mod_pagespeed, the maintained nginx module</h2>
       <p>
@@ -139,7 +145,9 @@ dnf install nginx-module-pagespeed`}</code></pre>
         filter selectors, and URL-based variant fan-out you already wrote.
       </p>
 
-      <pre><code>{`# nginx.conf: the native mod_pagespeed module
+      <CodeBlock
+        lang="nginx"
+        code={`# nginx.conf: the native mod_pagespeed module
 # The package loads the module; check with:
 #   sudo grep -Rns '^[[:space:]]*load_module.*pagespeed' /etc/nginx /usr/share/nginx/modules
 # Only a module installed by hand needs, at the top of nginx.conf:
@@ -148,7 +156,8 @@ dnf install nginx-module-pagespeed`}</code></pre>
 
 pagespeed on;
 pagespeed FileCachePath /var/cache/ngx_pagespeed;
-pagespeed RewriteLevel CoreFilters;`}</code></pre>
+pagespeed RewriteLevel CoreFilters;`}
+      />
 
       <p>
         If <code>nginx -t</code> reports <code>unknown directive "pagespeed"</code>, the module is
@@ -268,7 +277,9 @@ pagespeed RewriteLevel CoreFilters;`}</code></pre>
         variants, generated proactively rather than on demand.
       </p>
 
-      <pre><code>{`# docker-compose.yml — the nginx reverse proxy and the optimizer worker
+      <CodeBlock
+        lang="yaml"
+        code={`# docker-compose.yml — the nginx reverse proxy and the optimizer worker
 services:
   worker:
     image: ${workerImage}:${dockerTag}
@@ -281,7 +292,8 @@ services:
     volumes:
       - shared:/shared
 volumes:
-  shared:`}</code></pre>
+  shared:`}
+      />
 
       <p>
         On Kubernetes the Helm chart deploys the same two images as one pod. On ASP.NET Core, the
@@ -289,8 +301,11 @@ volumes:
         entirely:
       </p>
 
-      <pre><code>{`# ASP.NET Core — the middleware package
-dotnet add package WeAmp.PageSpeed.AspNetCore`}</code></pre>
+      <CodeBlock
+        lang="bash"
+        code={`# ASP.NET Core — the middleware package
+dotnet add package WeAmp.PageSpeed.AspNetCore`}
+      />
 
       <p>
         <a href="/features/">the full feature set</a> &middot;

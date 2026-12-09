@@ -6,6 +6,7 @@
 // only: nothing on this page runs or sends anything.
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { ogCardPath } from '../../data/og-image';
+import CodeBlock from '../../components/CodeBlock.astro';
 
 const title = 'Rate-limit traffic that claims to be an AI crawler';
 const description =
@@ -141,10 +142,7 @@ const code4 = [
       <code class="text-text-body">curl</code> and <code class="text-text-body">jq</code>. It writes
       the complete file, or the path you pass as its first argument:
     </p>
-    <pre
-      tabindex="0"
-      class="mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-text-body"
-    ><code>{code0}</code></pre>
+    <CodeBlock lang="bash" code={code0} class="mt-4" />
     <p class="mt-4 text-text-muted leading-relaxed">
       The script stops at the first list that fails to download, is not valid JSON or has no
       prefixes, and then leaves the old file in place.
@@ -224,26 +222,17 @@ const code4 = [
       The lists change. Rebuild the file on a schedule (weekly is plenty) and reload nginx.
     </p>
     <p class="mt-4 text-text-muted leading-relaxed">The file looks like this:</p>
-    <pre
-      tabindex="0"
-      class="mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-text-body"
-    ><code>{code1}</code></pre>
+    <CodeBlock lang="nginx" code={code1} class="mt-4" />
     <h2 class="mt-12 h2-article text-text-body">2. Classify and limit</h2>
     <p class="mt-4 text-text-muted leading-relaxed">
       In the <code class="text-text-body">http</code> block:
     </p>
-    <pre
-      tabindex="0"
-      class="mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-text-body"
-    ><code>{code2}</code></pre>
+    <CodeBlock lang="nginx" code={code2} class="mt-4" />
     <p class="mt-4 text-text-muted leading-relaxed">
       In the <code class="text-text-body">server</code> (or{' '}
       <code class="text-text-body">location</code>) blocks you want to protect:
     </p>
-    <pre
-      tabindex="0"
-      class="mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-text-body"
-    ><code>{code3}</code></pre>
+    <CodeBlock lang="nginx" code={code3} class="mt-4" />
     <p class="mt-4 text-text-muted leading-relaxed">
       Start with <code class="text-text-body">limit_req_dry_run on;</code> next to it and add{' '}
       <code class="text-text-body">$impostor</code> and{' '}
@@ -325,10 +314,7 @@ const code4 = [
     <p class="mt-4 text-text-muted leading-relaxed">
       Replace the <code class="text-text-body">$signed_ok</code> line above with:
     </p>
-    <pre
-      tabindex="0"
-      class="mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-text-body"
-    ><code>{code4}</code></pre>
+    <CodeBlock lang="nginx" code={code4} class="mt-4" />
     <p class="mt-4 text-text-muted leading-relaxed">
       Requests signed by a key you named are then never limited by this rule, from whatever address
       they come. Add <code class="text-text-body">"signed-agent" 1;</code> only if you also trust

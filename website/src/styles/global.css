@@ -162,6 +162,123 @@
 .dark .astro-code span[style*='--shiki-dark:#6a737d' i] {
   color: var(--color-text-annotation);
 }
+/* The code block: one figure for every code sample (Markdown through
+   src/lib/code-block.mjs, hand-written pages through CodeBlock.astro). A head
+   row holds the language label and docks the copy button, so the button never
+   covers code; the <pre> below scrolls sideways. 14px code everywhere, 13px in
+   the docs content column (#doc-content, the filter topics). The figure is
+   the frame, so the global pre bezel and tick strip move to it. Unlayered, so
+   it wins over the typography plugin's pre styles and page utilities. */
+.code-block {
+  position: relative;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background-color: var(--color-bg-elevated);
+  overflow: hidden;
+}
+.prose .code-block {
+  margin-block: 1.5em;
+}
+.code-block::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background:
+    repeating-linear-gradient(90deg, var(--color-tick) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(90deg, var(--color-border-strong) 0 1px, transparent 1px 64px);
+  pointer-events: none;
+}
+.code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  /* The copy button's 44px target, reserved before the script docks it, so
+     its arrival never shifts the code. */
+  min-block-size: 2.75rem;
+  padding-inline: 1rem 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.code-lang {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  color: var(--color-text-annotation);
+}
+.code-head > .code-copy-btn {
+  position: static;
+  margin-inline-start: auto;
+  border: 0;
+  border-left: 1px solid var(--color-border);
+  border-radius: 0;
+  background-color: transparent;
+}
+.code-head > .code-copy-btn[data-copied='true'] {
+  border-left-color: var(--color-success);
+}
+.code-block > pre,
+.prose .code-block > pre {
+  margin: 0;
+  padding: 1rem 1.25rem;
+  border-radius: 0;
+  box-shadow: none;
+  background-color: transparent;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.7;
+  overflow-x: auto;
+}
+.code-block > pre::before {
+  content: none;
+}
+.code-block > pre code,
+.prose .code-block > pre code {
+  font-size: inherit;
+  line-height: inherit;
+}
+/* A one-line block is one row: label, code, copy button. The head row's
+   box drops out (display: contents) so its label and the docked button sit
+   in the row; the third column is the button's 44px target, reserved before
+   the script docks it. */
+.code-block-line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 2.75rem;
+  grid-template-rows: minmax(2.75rem, auto);
+  align-items: center;
+}
+.code-block-line > .code-head {
+  display: contents;
+}
+.code-block-line .code-lang {
+  grid-column: 1;
+  grid-row: 1;
+  padding-inline-start: 1rem;
+}
+.code-block-line > pre,
+.prose .code-block-line > pre {
+  grid-column: 2;
+  grid-row: 1;
+  padding-block: 0.625rem;
+}
+.code-block-line .code-head > .code-copy-btn {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: stretch;
+}
+#doc-content .code-block > pre,
+[data-filter-topic] .code-block > pre {
+  font-size: 0.8125rem;
+}
+/* The block's own surface replaces Shiki's theme background. */
+.code-block .astro-code,
+.code-block .astro-code span {
+  background-color: transparent;
+}
+.code-block > pre:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
 
 /* Long unbreakable tokens — filter and directive names, flags, URLs, env
    vars — must never force a page wider than the viewport: when no fragment
@@ -1095,13 +1212,16 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
 
   /* Buttons — the primary is the ONLY full-saturation cyan FILL per viewport
      (CTA-salience discipline). Plex Mono labels read as instrument controls;
-     depth from finish, not shadow; 44px min target. */
+     depth from finish, not shadow. Every md button is 44px tall: 11px
+     padding, a 20px line and a 1px border (transparent on the fills). */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold transition-colors;
+    @apply inline-flex items-center justify-center gap-2 px-6 py-[11px] text-sm font-semibold transition-colors;
     font-family: var(--font-mono);
     letter-spacing: 0.04em;
     min-height: 2.75rem;
     border-radius: var(--radius-control);
+    /* A transparent border, so a fill is as tall as a bordered button. */
+    border: 1px solid transparent;
     background-color: var(--color-interactive);
     color: var(--color-on-accent);
   }
@@ -1110,7 +1230,7 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   }
   /* Secondary/ghost use cyan as outline/text — never a competing fill. */
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold transition-colors;
+    @apply inline-flex items-center justify-center gap-2 px-6 py-[11px] text-sm font-semibold transition-colors;
     font-family: var(--font-mono);
     letter-spacing: 0.04em;
     min-height: 2.75rem;
@@ -1138,18 +1258,37 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
      ring uses the on-accent ink, which is the colour that contrasts with the
      band around it. */
   .btn-inverse {
-    @apply inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold transition-colors;
+    @apply inline-flex items-center justify-center gap-2 px-6 py-[11px] text-sm font-semibold transition-colors;
+    font-family: var(--font-mono);
+    letter-spacing: 0.04em;
     min-height: 2.75rem;
     border-radius: var(--radius-control);
+    /* A transparent border, so a fill is as tall as a bordered button. */
+    border: 1px solid transparent;
     background-color: var(--color-bg-elevated);
     color: var(--color-interactive);
   }
   .btn-inverse:hover {
     background-color: var(--color-bg-primary);
   }
-  .btn-inverse:focus-visible {
+  .btn-inverse:focus-visible,
+  .btn-inverse-outline:focus-visible {
     outline: 2px solid var(--color-on-accent);
     outline-offset: 2px;
+  }
+  /* Inverse outline: the second button on a cyan band, beside .btn-inverse. */
+  .btn-inverse-outline {
+    @apply inline-flex items-center justify-center gap-2 px-6 py-[11px] text-sm font-semibold transition-colors;
+    font-family: var(--font-mono);
+    letter-spacing: 0.04em;
+    min-height: 2.75rem;
+    border-radius: var(--radius-control);
+    border: 1px solid color-mix(in srgb, var(--color-on-accent) 40%, transparent);
+    background-color: transparent;
+    color: var(--color-on-accent);
+  }
+  .btn-inverse-outline:hover {
+    background-color: var(--color-interactive-hover);
   }
   /* Compact size for a button inside the header bar, added to .btn-primary or
      .btn-secondary: 36px tall, so the full-size button in the page stays the
@@ -1166,6 +1305,19 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   @media (pointer: coarse) {
     .btn-sm {
       min-height: 2.75rem;
+    }
+  }
+  /* Icon-only button (Button icon): square, as wide as it is tall. */
+  .btn-icon {
+    padding-inline: 0;
+    min-width: 2.75rem;
+  }
+  .btn-sm.btn-icon {
+    min-width: 2.25rem;
+  }
+  @media (pointer: coarse) {
+    .btn-sm.btn-icon {
+      min-width: 2.75rem;
     }
   }
   .btn-primary:disabled,

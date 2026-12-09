@@ -5,6 +5,8 @@ import PageHero from '../../components/PageHero.astro';
 import { FREE_TO_RUN_LINE } from '../../data/product-facts.mjs';
 import { techArticleJsonLd } from '../../data/article-jsonld';
 import { articleLayoutProps, routeDates } from '../../lib/page-dates';
+import Button from '../../components/Button.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
 
 const faq = [
   {
@@ -78,20 +80,21 @@ const jsonLd = [
       </p>
     </Fragment>
     <div class="mt-6 flex flex-wrap gap-3">
-      <a
+      <Button
+        variant="primary"
         href="/download/"
-        class="btn-primary"
         data-umami-event="cta_alternatives_modpagespeed_install"
       >
         Download &amp; run
-      </a>
-      <a
+      </Button>
+      <Button
+        size="sm"
+        variant="secondary"
         href="/pricing/"
         data-umami-event="cta_alternatives_modpagespeed_buy"
-        class="rounded-md border border-border-strong px-4 py-2 text-sm font-medium text-text-body hover:border-border-strong"
       >
         Support pricing
-      </a>
+      </Button>
     </div>
     <p class="mt-3 text-small text-text-annotation">{FREE_TO_RUN_LINE}</p>
   </PageHero>
@@ -255,14 +258,20 @@ const jsonLd = [
         config. The IIS package ships as a signed installer on the mod_pagespeed GitHub release.
       </p>
 
-      <pre><code>{`# nginx (the package loads ngx_pagespeed_module.so itself)
+      <CodeBlock
+        lang="nginx"
+        code={`# nginx (the package loads ngx_pagespeed_module.so itself)
 pagespeed on;
-pagespeed FileCachePath /var/cache/ngx_pagespeed;`}</code></pre>
+pagespeed FileCachePath /var/cache/ngx_pagespeed;`}
+      />
 
-      <pre><code>{`# Apache (the package enables the module; on Debian/Ubuntu run
+      <CodeBlock
+        lang="apache"
+        code={`# Apache (the package enables the module; on Debian/Ubuntu run
 # sudo a2enmod pagespeed if it was disabled)
 ModPagespeed on
-ModPagespeedFileCachePath /var/cache/mod_pagespeed`}</code></pre>
+ModPagespeedFileCachePath /var/cache/mod_pagespeed`}
+      />
 
       <p>
         <a href="/download/apt-yum/">Install from apt / yum</a> &middot;

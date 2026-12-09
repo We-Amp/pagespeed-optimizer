@@ -6,6 +6,7 @@ import { pillars, spokeFor, type CwvPillar, type CwvSeeAlso } from '../../data/c
 import { FREE_TO_RUN_LINE } from '../../data/product-facts.mjs';
 import { FILTERS } from '../../data/filters';
 import { articleDateFields, articleLayoutProps, familyDates } from '../../lib/page-dates';
+import Button from '../../components/Button.astro';
 
 // Metric-pillar pages (D3): /core-web-vitals/{lcp,cls,inp}/. Content
 // lives in src/data/cwv-pillars.ts; spoke links are derived so the pillar never
@@ -92,7 +93,7 @@ const jsonLd = [
   jsonLd={jsonLd}
   {...articleLayoutProps(dates)}
 >
-  <PageHero id="metric-title" width="prose" title={pillar.h1}>
+  <PageHero id="metric-title" width="prose" eyebrow="Core Web Vitals" title={pillar.h1}>
     <div class="mt-6 space-y-4 text-prose" set:html={pillar.intro} />
 
     <!-- Thresholds -->
@@ -242,21 +243,22 @@ const jsonLd = [
           {FREE_TO_RUN_LINE}
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
-          <a
+          <Button
+            variant="primary"
             href="/analyze/"
-            class="btn-primary"
             data-umami-event={`cta_pillar_${pillar.metric}_analyze`}
           >
             Analyze a page
-          </a>
-          <a
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
             href="/pricing/"
-            class="inline-flex items-center gap-2 rounded-md border border-border-strong px-4 py-2 text-sm font-medium text-text-body transition-colors hover:border-interactive hover:text-interactive"
             data-umami-event={`cta_pillar_${pillar.metric}_pricing`}
           >
             Support pricing
             <span aria-hidden="true">&rarr;</span>
-          </a>
+          </Button>
         </div>
       </div>
     </section>

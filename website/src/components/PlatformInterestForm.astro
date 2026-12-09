@@ -24,6 +24,7 @@
 // Analytics: on a successful POST only, umami.track(<wedge>) plus the
 // site-wide lead_submit event with channel "platform".
 import { COMMERCIAL_EMAIL } from '../data/product-facts.mjs';
+import Button from './Button.astro';
 
 interface Props {
   /** The direction this form measures interest in; a form field, never copy. */
@@ -180,13 +181,14 @@ const inputClass =
   </p>
 
   <div class="flex flex-col gap-2">
-    <button
+    <Button
       type="submit"
-      class={`${available ? 'btn-secondary' : 'btn-primary'} self-start`}
+      variant={available ? 'secondary' : 'primary'}
+      class="self-start"
       data-submit
     >
       {submitLabel}
-    </button>
+    </Button>
     <p data-status role="status" aria-live="polite" class="min-h-5 text-sm"></p>
   </div>
 </form>

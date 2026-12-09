@@ -10,6 +10,8 @@ import { techArticleJsonLd } from '../data/article-jsonld';
 import { articleLayoutProps, routeDates } from '../lib/page-dates';
 import { getRelease } from '../lib/release';
 import { FREE_TO_RUN_LINE, PKG_ASPNETCORE } from '../data/product-facts.mjs';
+import Button from '../components/Button.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 
 const rel = await getRelease('2.1');
 const iisOs = rel.compat.iis.os.join(', ');
@@ -78,16 +80,16 @@ const jsonLd = [
       </p>
     </Fragment>
     <div class="mt-6 flex flex-wrap gap-3">
-      <a href="/docs/install-iis/" class="btn-primary" data-umami-event="cta_iis_install">
+      <Button variant="primary" href="/docs/install-iis/" data-umami-event="cta_iis_install">
         Install on IIS
-      </a>
-      <a
+      </Button>
+      <Button
+        variant="secondary"
         href="/download/#direct-downloads"
         data-umami-event="cta_iis_download"
-        class="btn-secondary"
       >
         Download the MSI
-      </a>
+      </Button>
     </div>
     <p class="mt-3 text-small text-text-annotation">{FREE_TO_RUN_LINE}</p>
   </PageHero>
@@ -134,8 +136,11 @@ const jsonLd = [
         <code>%ProgramData%\We-Amp\PageSpeed\pagespeed.config</code> sets the defaults and turns no
         site on by itself. The minimal file is two lines:
       </p>
-      <pre><code>{`pagespeed on
-pagespeed FileCachePath %ProgramData%\\We-Amp\\PageSpeed\\Cache`}</code></pre>
+      <CodeBlock
+        lang="text"
+        code={`pagespeed on
+pagespeed FileCachePath %ProgramData%\\We-Amp\\PageSpeed\\Cache`}
+      />
       <p>
         Directives use the nginx form without the semicolon, for example{' '}
         <code>pagespeed EnableFilters lazyload_images</code>. The{' '}
@@ -149,7 +154,10 @@ pagespeed FileCachePath %ProgramData%\\We-Amp\\PageSpeed\\Cache`}</code></pre>
         A response the module handled carries <code>X-Page-Speed: on</code>. From PowerShell on the
         server:
       </p>
-      <pre><code>{`(Invoke-WebRequest http://localhost/ -UseBasicParsing).Headers["X-Page-Speed"]`}</code></pre>
+      <CodeBlock
+        lang="powershell"
+        code={`(Invoke-WebRequest http://localhost/ -UseBasicParsing).Headers["X-Page-Speed"]`}
+      />
       <p>
         Then open <code>/pagespeed_global_admin</code> on the server itself for statistics and
         messages. <a href="/docs/is-it-working/">Is it working?</a> has the other checks.

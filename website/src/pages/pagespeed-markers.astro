@@ -5,6 +5,8 @@ import { ogCardPath, ogCardUrl } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import { LICENSE_CLAUSE, LICENSE_CLAUSE_CAP } from '../data/product-facts.mjs';
+import Button from '../components/Button.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 
 // Reference page for the runtime "markers" people see when debugging a live
 // mod_pagespeed install: HTML attributes, query parameters,
@@ -274,9 +276,7 @@ const faqJsonLd = {
           <p class="mt-3 text-sm text-text-muted">
             <span class="font-medium text-text-body">When you see it:</span> {m.seen}
           </p>
-          {m.example && <pre class="mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-sm">
-                <code class="text-text-body">{m.example}</code>
-              </pre>}
+          {m.example && <CodeBlock lang={m.exampleLang ?? 'text'} code={m.example} class="mt-4" />}
         </section>
       ))}
     </div>
@@ -349,12 +349,12 @@ const faqJsonLd = {
           carries over. The whole line is {LICENSE_CLAUSE}: free to install and run in production.
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
-          <a href="/download/" class="btn-primary" data-umami-event="cta_markers_upgrade">
+          <Button variant="primary" href="/download/" data-umami-event="cta_markers_upgrade">
             Download &amp; run &rarr;
-          </a>
-          <a href="/docs/" class="btn-secondary" data-umami-event="cta_markers_docs">
+          </Button>
+          <Button variant="secondary" href="/docs/" data-umami-event="cta_markers_docs">
             Read the 1.15 docs &rarr;
-          </a>
+          </Button>
         </div>
         <p class="mt-3 text-xs text-text-annotation">
           {LICENSE_CLAUSE_CAP}. Support plans available.

@@ -40,7 +40,7 @@ const CASES: Array<{ name: string; path: string; button: (page: Page) => Locator
   {
     name: 'code block',
     path: '/docs/getting-started/',
-    button: (page) => page.locator('article pre:not(.term-body) .code-copy-btn').first(),
+    button: (page) => page.locator('article .code-block .code-head .code-copy-btn').first(),
   },
   {
     name: 'term panel',

@@ -20,6 +20,8 @@ import SectionHeader from '../components/instrument/SectionHeader.astro';
 import { AUDIT_PRICE_EUR, formatEur } from '../data/product-facts.mjs';
 import { productRef } from '../data/software-jsonld';
 import own from '../data/own-agent-traffic.json';
+import Button from '../components/Button.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 
 const title = 'AI crawler and agent traffic: cost, verification, Markdown';
 const description =
@@ -206,16 +208,20 @@ const curlExample =
           many visits AI assistants sent back. Nothing is uploaded, and it works with any server.
         </p>
         <div class="mt-5 flex flex-wrap gap-3">
-          <a href="/ai-crawler-cost/" class="btn-primary" data-umami-event="cta_agents_cost_meter">
+          <Button
+            variant="primary"
+            href="/ai-crawler-cost/"
+            data-umami-event="cta_agents_cost_meter"
+          >
             Measure your AI crawler cost
-          </a>
-          <a
+          </Button>
+          <Button
+            variant="secondary"
             href="/ai-readability/"
-            class="btn-secondary"
             data-umami-event="cta_agents_readability"
           >
             See what an AI crawler sees <span aria-hidden="true">&rarr;</span>
-          </a>
+          </Button>
         </div>
       </div>
     </section>
@@ -531,7 +537,7 @@ const curlExample =
         <li>
           Ask a page for Markdown and look at the headers. The first request for a page can still
           get HTML while its Markdown variant is built.
-          <pre class="mt-2 overflow-x-auto rounded bg-bg-elevated p-3 text-xs"><code>{curlExample}</code></pre>
+          <CodeBlock lang="bash" code={curlExample} class="mt-2" />
         </li>
         <li>
           Every docs page and blog post also has a Markdown variant at its URL plus <code>.md</code>

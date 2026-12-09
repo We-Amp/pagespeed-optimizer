@@ -14,6 +14,8 @@ import {
   LICENSE_CLAUSE_CAP,
 } from '../data/product-facts.mjs';
 import { productRef } from '../data/software-jsonld';
+import Button from '../components/Button.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 import {
   FIRST_RELEASE_DATE,
   RELEASE_CADENCE_SENTENCE as releaseCadence,
@@ -209,20 +211,20 @@ const toneClasses: Record<'neutral' | 'caution' | 'live', string> = {
           into one product.
         </p>
         <div class="mt-5 flex flex-wrap gap-3">
-          <a
+          <Button
+            variant="primary"
             href="/download/"
-            class="btn-primary"
             data-umami-event="cta_stillmaintained_download_hero"
           >
             Install the maintained build
-          </a>
-          <a
+          </Button>
+          <Button
+            variant="secondary"
             href="/alternatives/mod-pagespeed/"
-            class="btn-secondary"
             data-umami-event="cta_stillmaintained_alternatives_hero"
           >
             The maintained mod_pagespeed <span aria-hidden="true">&rarr;</span>
-          </a>
+          </Button>
         </div>
       </div>
     </section>
@@ -441,7 +443,9 @@ const toneClasses: Record<'neutral' | 'caution' | 'live', string> = {
         . On Debian and Ubuntu the nginx module installs from apt &mdash; no compiling the 2020
         toolchain:
       </p>
-      <pre class="mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-sm"><code class="text-text-body">{`# add the signed repo, then:
+      <CodeBlock
+        lang="bash"
+        code={`# add the signed repo, then:
 apt-get install nginx-module-pagespeed
 
 # the package drops the module in and adds a modules-enabled
@@ -450,7 +454,9 @@ apt-get install nginx-module-pagespeed
 server {
     pagespeed on;
     pagespeed FileCachePath /var/cache/pagespeed;
-}`}</code></pre>
+}`}
+        class="mt-4"
+      />
       <p class="mt-4 text-sm text-text-muted">
         The signed apt matrix is exact-version-pinned to each distro&rsquo;s stock nginx (
         {NGINX_APT_MATRIX}), for {NGINX_APT_ARCHES}. The Apache module ships across the same distros
@@ -487,16 +493,20 @@ server {
           software and its signed packages are the same for everyone.
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
-          <a href="/download/" class="btn-primary" data-umami-event="cta_stillmaintained_download">
+          <Button
+            variant="primary"
+            href="/download/"
+            data-umami-event="cta_stillmaintained_download"
+          >
             Download &amp; run &rarr;
-          </a>
-          <a
+          </Button>
+          <Button
+            variant="secondary"
             href="/alternatives/mod-pagespeed/"
-            class="btn-secondary"
             data-umami-event="cta_stillmaintained_alternatives"
           >
             Read about the maintained module &rarr;
-          </a>
+          </Button>
         </div>
         <p class="mt-3 text-xs text-text-annotation">
           {LICENSE_CLAUSE_CAP}. Support plans available.

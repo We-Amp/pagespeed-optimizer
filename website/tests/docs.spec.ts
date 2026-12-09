@@ -388,8 +388,10 @@ test.describe('Docs mechanics', () => {
   test('code blocks have a copy button that copies the code', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.goto('/docs/installation-docker/');
-    const pre = page.locator('main pre:has(> code)').first();
-    const button = pre.locator('button.code-copy-btn');
+    // The button docks in the code block's head row, above the code.
+    const block = page.locator('main figure.code-block').first();
+    const pre = block.locator('pre:has(> code)');
+    const button = block.locator('.code-head > button.code-copy-btn');
     await expect(button).toBeAttached();
     await expect(button).toHaveAttribute('aria-label', /copy/i);
 
@@ -406,7 +408,7 @@ test.describe('Docs mechanics', () => {
   test('copy button is keyboard operable', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.goto('/docs/installation-docker/');
-    const button = page.locator('main pre:has(> code) button.code-copy-btn').first();
+    const button = page.locator('main .code-block .code-head > button.code-copy-btn').first();
     await button.focus();
     await page.keyboard.press('Enter');
     await expect(button).toHaveAttribute('data-copied', 'true');

@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { brandedTitle } from '../../lib/page-title';
 import { FREE_TO_RUN_LINE, PRODUCT_DISPLAY_NAME } from '../../data/product-facts.mjs';
 import { BLOG_INSTALL_PLATFORMS, INSTALL_PLATFORM_LINKS } from '../../data/blog-install-links';
+import Button from '../../components/Button.astro';
 
 // Build-time set of generated social cards. Blog pages are prerendered, so this
 // frontmatter runs during `astro build` with cwd = the project root — read the
@@ -79,8 +80,6 @@ const absoluteCardUrl = new URL(cardUrl, Astro.site ?? new URL('https://modpages
 // The closing panel follows the post's topic: Envoy posts point at the
 // experimental filter, every other post at the install page.
 const isEnvoy = post.data.tags?.includes('envoy') ?? false;
-const ctaButton =
-  'inline-flex items-center rounded-md bg-interactive hover:bg-interactive-hover px-4 py-2 text-sm font-semibold text-on-accent transition-colors';
 const ctaLink =
   'text-sm font-medium text-text-body hover:text-interactive underline decoration-border-strong underline-offset-2';
 // Server-specific install links for the fix posts (see the data file).
@@ -220,15 +219,15 @@ const jsonLdProp = [jsonLd, howToJsonLd, faqJsonLd].filter(
             Contact us before you run it anywhere that matters.
           </p>
           <div class="mt-5 flex flex-wrap items-center gap-3">
-            <a
+            <Button
+              variant="primary"
               href="/docs/install-envoy/"
               data-umami-event="cta_blog_bottom_envoy"
-              class={ctaButton}
             >
               <span>
                 Envoy filter guide <span aria-hidden="true">&rarr;</span>
               </span>
-            </a>
+            </Button>
             <a
               href="https://we-amp.com/consulting/#envoy"
               data-umami-event="cta_commercial"
@@ -248,11 +247,11 @@ const jsonLdProp = [jsonLd, howToJsonLd, faqJsonLd].filter(
           </p>
           <p class="mt-2 text-sm text-text-muted">No bandwidth fees · {FREE_TO_RUN_LINE}</p>
           <div class="mt-5 flex flex-wrap items-center gap-3">
-            <a href="/download/" data-umami-event="cta_blog_bottom_install" class={ctaButton}>
+            <Button variant="primary" href="/download/" data-umami-event="cta_blog_bottom_install">
               <span>
                 Download &amp; run <span aria-hidden="true">&rarr;</span>
               </span>
-            </a>
+            </Button>
             <a
               href="/pricing/"
               data-umami-event="cta_commercial"

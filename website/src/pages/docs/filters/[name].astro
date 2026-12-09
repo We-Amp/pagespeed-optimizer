@@ -5,6 +5,7 @@ import DocsSidebar from '../../../components/docs/DocsSidebar.astro';
 import { FILTER_REFERENCE } from '../../../lib/docs-nav';
 import SectionHeader from '../../../components/instrument/SectionHeader.astro';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
+import rehypeCodeBlocks from '../../../lib/code-block.mjs';
 import {
   loadFilterTopics,
   plainText,
@@ -27,6 +28,7 @@ import { FREE_TO_RUN_LINE } from '../../../data/product-facts.mjs';
 import { productRef } from '../../../data/software-jsonld';
 import { ORGANIZATION_PUBLISHER, ORGANIZATION_REF } from '../../../data/organization';
 import { auditsForFilter } from '../../../data/psi-filter-audits';
+import Button from '../../../components/Button.astro';
 
 // One topic page per filter the module accepts: /docs/filters/<name>/.
 //
@@ -60,6 +62,7 @@ const md = await createMarkdownProcessor({
     themes: { light: 'github-light', dark: 'github-dark' },
     defaultColor: false,
   },
+  rehypePlugins: [rehypeCodeBlocks],
 });
 const html = async (src: string) => (await md.render(src)).code;
 const inline = async (src: string) =>
@@ -577,13 +580,9 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
           </p>
           <p class="mt-1 text-prose">{FREE_TO_RUN_LINE}</p>
           <div class="mt-5">
-            <a
-              href="/download/"
-              data-umami-event="cta_filter_topic_install"
-              class="inline-flex items-center rounded-lg bg-interactive hover:bg-interactive-hover px-5 py-2.5 text-sm font-semibold text-on-accent transition-colors"
-            >
+            <Button variant="primary" href="/download/" data-umami-event="cta_filter_topic_install">
               Download &amp; run
-            </a>
+            </Button>
           </div>
         </aside>
       </section>
