@@ -464,7 +464,7 @@ export const IMAGE_FORMATS = /* @__PURE__ */ formatsFor(CURRENT_LINE);
 // table. Ports are listed only where the product source states them.
 export const CAPABILITY_SUPPORT = [
   {
-    // Zero-copy serving from the Cyclone cache, opt-in via CycloneZeroCopy /
+    // Zero-copy serving from the Cyclone Cache, opt-in via CycloneZeroCopy /
     // CycloneZeroCopyServe; on the 1.15 line as of v1.15.0+r19.
     capability: 'zero-copy-serving',
     editions: {

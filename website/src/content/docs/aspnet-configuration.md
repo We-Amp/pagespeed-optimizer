@@ -88,7 +88,7 @@ The cache is a single mmap'd Cyclone volume file — not a directory of fragment
 
 | Option                 | Type   | Default                           | Description                                                             |
 | ---------------------- | ------ | --------------------------------- | ----------------------------------------------------------------------- |
-| `VolumePath`           | string | `/var/cache/pagespeed/volume.dat` | Required. Path to the Cyclone cache volume file. Created the first time `Enabled` is true. |
+| `VolumePath`           | string | `/var/cache/pagespeed/volume.dat` | Required. Path to the Cyclone Cache volume file. Created the first time `Enabled` is true. |
 | `VolumeSizeBytes`      | ulong  | `1073741824` (1 GiB)              | Volume size in bytes.                                                   |
 | `EnableChecksum`       | bool   | `true`                            | Verify checksums on cache reads.                                        |
 | `RamCacheSizeBytes`    | long   | `67108864` (64 MiB)               | In-process RAM cache size in bytes. Set to `0` to disable.              |

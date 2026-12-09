@@ -15,7 +15,7 @@ faq:
     a: 'Point `pagespeed_cache_path` (nginx) and the worker cache at the same file (the packaged optimizer worker defaults to `--cache-dir /var/cache/pagespeed-optimizer/v3`). The optimizer worker owns the directory and every file in it (0660 `pagespeed:pagespeed`); the nginx worker user reaches them through membership in group `pagespeed`. Memory-mapped directory sharing is enabled automatically.'
   - q: 'What does the capability mask do?'
     a: 'The 32-bit mask encodes the client image format, viewport, pixel density, Save-Data, and transfer encoding into the cache key, so different optimized variants are served to different clients. Nginx derives the mask from request headers and client hints.'
-  - q: 'How large should the Cyclone cache be?'
+  - q: 'How large should the Cyclone Cache be?'
     a: 'Small blog or portfolio sites need 256 MB–1 GB (the `--cache-size` default is 1 GB); medium sites (~1,000 pages) need 1–2 GB; large sites (10,000+ pages) need 2–4 GB; and image-heavy sites need 4–8 GB, because each source image can produce up to 37 variants when all proactive flags are enabled. See the sizing table for details.'
 ---
 
@@ -105,7 +105,7 @@ pagespeed on;
 - **Default:** `(empty)`
 - **Context:** http, server, location
 
-Path of the Cyclone cache volume file.
+Path of the Cyclone Cache volume file.
 
 ```nginx
 pagespeed_cache_path /var/lib/pagespeed/cache.vol;
@@ -501,7 +501,7 @@ Cache size in bytes (default: 1073741824)
 factory_worker --cache-size 536870912  # 512 MB
 ```
 
-Total size of the Cyclone cache volume. The cache evicts least recently used
+Total size of the Cyclone Cache volume. The cache evicts least recently used
 entries when full. See [Sizing the cache](#sizing-the-cache).
 
 #### --ram-cache-size {#--ram-cache-size}
@@ -2563,7 +2563,7 @@ is written.
 
 ## Cross-process cache sharing
 
-Both nginx and the worker access the same Cyclone cache file. For this
+Both nginx and the worker access the same Cyclone Cache file. For this
 to work correctly:
 
 1. **Same file path** — `pagespeed_cache_path` and `--cache-path` must point to

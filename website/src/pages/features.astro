@@ -51,7 +51,7 @@ const faqPage = {
       name: 'What is zero-copy serving?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'Zero-copy serving means the Cyclone cache maps optimized resources directly into server output buffers using mmap. The response body is served directly from a memory-mapped cache file with no data copying and no per-request memory allocation. This achieves sub-millisecond cache hit latency.',
+        text: 'Zero-copy serving means the Cyclone Cache maps optimized resources directly into server output buffers using mmap. The response body is served directly from a memory-mapped cache file with no data copying and no per-request memory allocation. This achieves sub-millisecond cache hit latency.',
       },
     },
     {
@@ -884,7 +884,7 @@ const jsonLd = [softwareApplication, faqPage];
         <div>
           <h2 class="h2-section text-text-body">Zero-copy serving</h2>
           <p class="mt-4 text-text-muted">
-            The Cyclone cache maps optimized resources directly into server output buffers using
+            The Cyclone Cache maps optimized resources directly into server output buffers using
             mmap. The response body is served directly from a memory-mapped cache file with no data
             copying and no per-request memory allocation for content.
           </p>
@@ -1097,7 +1097,7 @@ const jsonLd = [softwareApplication, faqPage];
           <div class="h-10 w-10 rounded-lg bg-interactive/10 flex items-center justify-center mb-4">
             <Icon name="database" class="h-5 w-5 text-interactive" />
           </div>
-          <h3 class="font-semibold text-text-body">Cyclone cache</h3>
+          <h3 class="font-semibold text-text-body">Cyclone Cache</h3>
           <p class="mt-1 text-small font-medium text-interactive">Variant-aware disk cache</p>
           <p class="mt-3 text-body text-text-muted">
             Disk cache keyed by URL and client capability. Supports best-fit fallback so near-miss

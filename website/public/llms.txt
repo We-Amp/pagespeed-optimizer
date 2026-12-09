@@ -12,7 +12,7 @@ What it does:
 - CSS optimization: minification, heuristic critical-CSS extraction with an optional headless-browser pipeline, non-blocking stylesheet loading
 - JavaScript optimization: safe minification and browser-analysis-driven script deferral, no AST transforms
 - HTML optimization: critical CSS injection, 103 Early Hints in the Docker nginx image, lazy-loading attributes, image dimensions, LCP image preload, font preloading, preconnect hints
-- Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served zero-copy from the shared Cyclone cache
+- Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served zero-copy from the shared Cyclone Cache
 - The module's classic filter set: CSS and JavaScript combining, image spriting, in-place resource optimization, domain mapping, and the built-in admin console
 - Rule packs: declarative rules for canonicals, titles, descriptions, hreflang and JSON-LD, applied in the HTML stream, report mode first; the edge-SEO pack is free
 
@@ -22,7 +22,7 @@ For AI crawlers and agents (every item experimental and off by default; each is 
 - HTML cache: Apache, nginx and IIS store anonymous, shareable pages and, with the optimizer worker, answer agent requests from that store; report-only mode counts and logs before anything is served
 - Web Bot Auth: verifies the RFC 9421 signatures AI crawlers attach and labels each request; observe-only, never blocks; runs in the nginx module or the optimizer worker
 - RSL license capability tokens: validates `Authorization: License` tokens and answers 401, 402 or pass; on nginx, a `content-signal` header can be sent with the Markdown variant
-- modpagespeed.com uses Markdown for agents on itself: its pages answer `Accept: text/markdown`, and its robots.txt states a Content Signals policy
+- modpagespeed.com uses Markdown for agents on itself: a request for one of its pages that prefers `text/markdown` gets the Markdown variant at the same URL once the page is cached (the first request gets HTML); documentation, filter and blog pages are also served as Markdown at their URL with a `.md` suffix; its robots.txt states a Content Signals policy
 
 mod_pagespeed is open source under the Apache License 2.0: free to install and run, in development and in production, with free signed packages. What We-Amp sells is support, in three tiers; the software and its signed packages are the same for everyone, and security fixes reach every user at the same time:
 
@@ -45,7 +45,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 ## Install
 
 - [Install the module on Apache and nginx](https://modpagespeed.com/docs/installation-module/): Install the native mod_pagespeed module for Apache and nginx from the signed package repository: distributions, nginx compatibility, worker pairing.
-- [Install with Docker](https://modpagespeed.com/docs/installation-docker/): Run mod_pagespeed with Docker Compose: the nginx module, the worker and a shared Cyclone cache. A one-container quick try, then a production stack.
+- [Install with Docker](https://modpagespeed.com/docs/installation-docker/): Run mod_pagespeed with Docker Compose: the nginx module, the worker and a shared Cyclone Cache. A one-container quick try, then a production stack.
 - [Deploy with Helm](https://modpagespeed.com/docs/helm-deployment/): Install mod_pagespeed on Kubernetes with the official Helm chart: a two-container pod (module + optimizer worker), values, autoscaling and upgrades.
 - [cPanel / EasyApache 4](https://modpagespeed.com/docs/cpanel/): Install, uninstall and maintain mod_pagespeed on cPanel / EasyApache 4: the signed EA4 RPM, WHM setup, the cpanel/elevate runbook and ea-apache24 updates.
 - [Install on IIS](https://modpagespeed.com/docs/install-iis/): Install the mod_pagespeed IIS module on Windows Server: requirements, the signed MSI, IIS Express, the optional optimizer service and the first check.
@@ -148,8 +148,8 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 
 ## Agents
 
-- [Serve Markdown to AI agents](https://modpagespeed.com/docs/agent-optimize/): Serve AI agents a rendered Markdown copy of your pages at the same URL, and synthesize an /llms.txt — off by default, nothing leaves your server.
-- [HTML cache for AI agents](https://modpagespeed.com/docs/html-cache/): Operator guide to the experimental HTML cache: report-only first, the steps to serve Markdown copies, what is stored and served, purging and counters.
+- [Serve Markdown to AI agents](https://modpagespeed.com/docs/agent-optimize/): Serve AI agents a Markdown variant of each page at the same URL (Accept: text/markdown) and an /llms.txt. Off by default; nothing leaves your server.
+- [HTML cache for AI agents](https://modpagespeed.com/docs/html-cache/): Operator guide to the experimental HTML cache: report-only first, then Markdown variants for agents, what is stored and served, purging and counters.
 - [Verify AI crawlers with Web Bot Auth](https://modpagespeed.com/docs/web-bot-auth/): Check RFC 9421 signatures from AI crawlers at your origin and label each request with a verified bot identity — observe-only, off by default.
 - [Validate RSL license capability tokens](https://modpagespeed.com/docs/rsl-cap/): Validate Authorization: License capability tokens at your origin and return 401/402/pass — experimental operator access control, off by default.
 

@@ -1,19 +1,19 @@
 ---
 title: 'Serve Markdown to AI agents'
-description: 'Serve AI agents a rendered Markdown copy of your pages at the same URL, and synthesize an /llms.txt — off by default, nothing leaves your server.'
+description: 'Serve AI agents a Markdown variant of each page at the same URL (Accept: text/markdown) and an /llms.txt. Off by default; nothing leaves your server.'
 order: 60
 group: 'Agents'
 menu: true
 lastUpdated: 2026-12-05
 faq:
   - q: 'Does this change what browsers and search engines see?'
-    a: 'No. Browsers and crawlers receive your normal HTML at the same URL. Only a request that explicitly negotiates the agent representation (Accept: text/markdown), on a deployment where you have enabled agent optimization, receives the rendered-Markdown copy. The response carries Vary: Accept so shared caches never mix the two.'
+    a: 'No. Browsers and crawlers receive your normal HTML at the same URL. Only a request that explicitly negotiates the agent representation (Accept: text/markdown), on a deployment where you have enabled agent optimization, receives the Markdown variant. The response carries Vary: Accept so shared caches never mix the two.'
   - q: 'Is it on by default?'
     a: 'No. The capability ships in every build but stays off until you enable it with the `--agent-optimize` worker flag. There is no separate build.'
   - q: 'Does my content leave my server?'
     a: 'No. Rendering, cleaning, caching, and serving all happen on your own server. Serving a cached response performs zero outbound network I/O.'
   - q: 'Does this work with the module alone, or does it need the optimizer worker?'
-    a: 'It needs the optimizer worker. The rendered-Markdown variant runs in the optimizer worker behind nginx, using headless Chrome. The module recognizes and safely declines the agent request (it always serves normal HTML); it does not produce the rendered variant.'
+    a: 'It needs the optimizer worker, which produces the Markdown variant. In the reverse-proxy deployment the worker renders the page in headless Chrome behind nginx. With the module''s HTML cache (DaemonHtmlCache serve-variants) the worker derives the Markdown from the stored page without a browser, and the module serves it. The module alone never produces Markdown: without the worker an agent request gets the normal HTML.'
   - q: 'What is the synthesized /llms.txt, and is it your /llms.txt?'
     a: 'The optimizer worker can publish a synthesized /llms.txt for YOUR site — a Markdown index built from your own sitemap, off by default and enabled by its own worker flag. It is unrelated to the /llms.txt on modpagespeed.com, which describes our product. The index is built off the serving path and serving it performs zero outbound network I/O. It needs the worker: the module alone does not produce it.'
 ---

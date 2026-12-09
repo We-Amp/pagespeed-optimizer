@@ -193,7 +193,7 @@ lists every marker and the first checks to run;
    originals from the shared cache, builds optimized variants (image
    transcoding, CSS and JavaScript minification, critical CSS) and writes them
    back.
-3. The **Cyclone cache** is the shared, memory-mapped file both of them open.
+3. The **Cyclone Cache** is the shared, memory-mapped file both of them open.
 
 The native nginx module optimizes on its own until you set
 `pagespeed DaemonSocketPath` and `pagespeed DaemonVolumePath`; the Apache

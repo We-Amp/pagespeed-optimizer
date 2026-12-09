@@ -11,7 +11,7 @@
  *     filters index, `/docs/filters/` (`website/src/data/filters.ts`).
  *
  *   - **2.0** — No `EnableFilters` directive. The nginx module exposes a
- *     master switch (`pagespeed on;`) plus a Cyclone cache directive
+ *     master switch (`pagespeed on;`) plus a Cyclone Cache directive
  *     (`pagespeed_cache_path …`); the worker exposes per-transform on/off
  *     flags (e.g. `--no-lazy-load-images`). Image transcoding (WebP + AVIF +
  *     resize), CSS/JS minification, and content-hashed cache extension are

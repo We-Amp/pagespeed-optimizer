@@ -21,7 +21,7 @@ pagespeed on;
 
 ## pagespeed_cache_path
 
-Path of the Cyclone cache volume file.
+Path of the Cyclone Cache volume file.
 
 ```nginx
 pagespeed_cache_path /var/lib/pagespeed/cache.vol;

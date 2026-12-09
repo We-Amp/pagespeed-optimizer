@@ -132,7 +132,7 @@ Design decisions:
 ### CSS cache inlining
 
 Before passing HTML to Chrome, the worker resolves `<link rel="stylesheet">`
-tags against the Cyclone cache and injects `<style>` blocks into the HTML.
+tags against the Cyclone Cache and injects `<style>` blocks into the HTML.
 This enables Chrome's CSS Coverage API to compute real coverage percentages
 instead of returning 0% for external stylesheets. The
 [CSS cache inlining trick for the Coverage API](/blog/css-cache-inlining-for-coverage-api/)

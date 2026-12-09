@@ -98,7 +98,7 @@ OK {active_connections}/{max_connections} notifs={N} variants={N} proactive={N} 
 | `variants`           | Total optimized variants written to cache            |
 | `proactive`          | Proactively generated sibling variants               |
 | `errors`             | Total processing errors                              |
-| `cache_entries`      | Current number of entries in the Cyclone cache       |
+| `cache_entries`      | Current number of entries in the Cyclone Cache       |
 
 ### Example
 
@@ -1111,7 +1111,7 @@ be freed with `ps_free()`. Opaque result types have dedicated free functions
 
 ### Thread safety
 
-Cache operations are thread-safe (the underlying Cyclone cache uses lock-free
+Cache operations are thread-safe (the underlying Cyclone Cache uses lock-free
 reads and per-bucket write locks). `ps_html_result_t`, `ps_scan_result_t`,
 `ps_html_transform_t`, and write handles are not thread-safe — use one per
 thread.
