@@ -319,6 +319,9 @@ const H1_SIZES: { size: number; urls: string[] }[] = [
       '/calculator/',
       '/about/',
       '/contact/',
+      '/nginx/',
+      '/apache/',
+      '/iis/',
     ],
   },
   {
