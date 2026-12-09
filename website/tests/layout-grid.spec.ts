@@ -46,8 +46,22 @@ const FAMILIES: { family: string; title: Origin; urls: string[] }[] = [
       '/docs/filters/rewrite_images/',
     ],
   },
-  // Reading pages are not on the shared title origin yet; header only.
-  { family: 'blog', title: null, urls: ['/blog/avif-vs-webp-2026/'] },
+  {
+    family: 'reading',
+    title: 'frame',
+    urls: [
+      '/blog/avif-vs-webp-2026/',
+      '/blog/economics-of-image-optimization/',
+      '/security/',
+      '/ai-agent-traffic/',
+      '/mod-pagespeed-still-maintained/',
+      '/analyze/',
+      '/ai-crawler-cost/',
+      '/ai-crawler-cost/anubis-signed-agents/',
+      '/ai-readability/',
+      '/ai-readability/hosted-builders/',
+    ],
+  },
 ];
 
 // Minimum content-column width per page and viewport: the "On this page"
@@ -57,13 +71,20 @@ const CONTENT_WIDTH: { url: string; width: number; min: number }[] = [
 ];
 
 // Running text (the elements the docs measure rule in global.css caps,
-// outside tables) on these docs pages is at most this wide.
+// outside tables) is at most this wide: in the docs content column, and in
+// the reading column of articles, blog posts and tool pages.
 const MEASURE = 760;
-const MEASURE_URLS = [
-  '/docs/',
-  '/docs/license/',
-  '/docs/release-notes-2-3/',
-  '/docs/filters/rewrite_images/',
+const TEXT = ':is(p, li, dd, dt, blockquote, figcaption, .rn-lede)';
+const MEASURE_URLS: { url: string; root: string }[] = [
+  { url: '/docs/', root: '#doc-content' },
+  { url: '/docs/license/', root: '#doc-content' },
+  { url: '/docs/release-notes-2-3/', root: '#doc-content' },
+  { url: '/docs/filters/rewrite_images/', root: '#doc-content' },
+  { url: '/blog/avif-vs-webp-2026/', root: 'main .reading-column' },
+  { url: '/security/', root: 'main .reading-column' },
+  { url: '/ai-agent-traffic/', root: 'main .reading-column' },
+  { url: '/ai-crawler-cost/', root: 'main .reading-column' },
+  { url: '/analyze/', root: 'main' },
 ];
 const MEASURE_WIDTHS = [1440, 1920];
 
@@ -140,22 +161,21 @@ for (const { url, width, min } of CONTENT_WIDTH) {
 }
 
 for (const width of MEASURE_WIDTHS) {
-  test.describe(`docs reading measure at ${width}px`, () => {
+  test.describe(`reading measure at ${width}px`, () => {
     test.use({ viewport: { width, height: HEIGHT } });
-    for (const url of MEASURE_URLS) {
+    for (const { url, root } of MEASURE_URLS) {
       test(`${url} running text is at most ${MEASURE}px wide`, async ({ page }) => {
         await page.goto(url);
-        const wide = await page.evaluate((max) => {
-          return Array.from(
-            document.querySelectorAll(
-              '#doc-content :is(p, li, dd, dt, blockquote, figcaption, .rn-lede)',
-            ),
-          )
-            .filter((p) => !p.closest('table'))
-            .map((p) => ({ w: p.getBoundingClientRect().width, t: (p.textContent ?? '').trim() }))
-            .filter((p) => p.w > max + 1)
-            .map((p) => `${Math.round(p.w)}px: ${p.t.slice(0, 60)}`);
-        }, MEASURE);
+        const wide = await page.evaluate(
+          ({ max, sel }) => {
+            return Array.from(document.querySelectorAll(sel))
+              .filter((p) => !p.closest('table'))
+              .map((p) => ({ w: p.getBoundingClientRect().width, t: (p.textContent ?? '').trim() }))
+              .filter((p) => p.w > max + 1)
+              .map((p) => `${Math.round(p.w)}px: ${p.t.slice(0, 60)}`);
+          },
+          { max: MEASURE, sel: `${root} ${TEXT}` },
+        );
         expect(wide, 'paragraphs wider than the measure').toEqual([]);
       });
     }

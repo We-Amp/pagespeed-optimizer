@@ -776,6 +776,19 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     margin-left: max(0px, calc((100% - 72rem) / 2));
     margin-right: auto;
   }
+  /* The reading column: articles, blog posts and the tool pages. It starts
+     on the 72rem page container's left edge (the header logo's), like every
+     other page title, and its content is at most 47.5rem wide, the same
+     measure as running text in the docs. The rest of the container's width
+     stays free on the right. content-box, so the padding is the page gutter
+     and the 47.5rem is the text. */
+  .reading-column {
+    @apply px-4 sm:px-6 lg:px-8;
+    box-sizing: content-box;
+    max-width: 47.5rem;
+    margin-left: max(0px, calc((100% - 72rem) / 2));
+    margin-right: auto;
+  }
   /* The docs page box: the same 72rem page container as the header, so the
      docs body starts on the logo's left edge and ends on the header's
      right edge. */
