@@ -82,10 +82,14 @@ describe('title cards', () => {
   });
 
   it('generated cards are not committed', () => {
-    const res = spawnSync('git', ['ls-files', '--', 'docs', 'filters', 'how-it-works', 'pages'], {
-      cwd: cardDir,
-      encoding: 'utf8',
-    });
+    const res = spawnSync(
+      'git',
+      ['ls-files', '--', 'docs', 'filters', 'examples', 'how-it-works', 'pages'],
+      {
+        cwd: cardDir,
+        encoding: 'utf8',
+      },
+    );
     if (res.status !== 0) return; // not a git checkout
     expect(res.stdout.trim(), 'the build generates these; keep them out of git').toBe('');
   });

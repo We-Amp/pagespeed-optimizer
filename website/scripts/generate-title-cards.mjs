@@ -31,11 +31,11 @@
 // Page cards:
 //   src/lib/title-card-list.mjs lists every page that carries a card
 //   of its own: the blog posts (flat og-cards/{slug}.png), the docs pages (og-cards/docs/), the filter topics
-//   (og-cards/filters/), the how-it-works explainers (og-cards/how-it-works/)
-//   and hand-listed static pages such as the guides and the alternatives
+//   (og-cards/filters/), the gallery examples (og-cards/examples/), the
+//   how-it-works explainers (og-cards/how-it-works/) and hand-listed static pages such as the guides and the alternatives
 //   (og-cards/pages/, plus five older flat files). Each page points at its
 //   card through its ogImage prop (ogCardPath in src/data/og-image.ts).
-//   Those four folders are not committed (.gitignore): this script fills
+//   Those five folders are not committed (.gitignore): this script fills
 //   them on every build (prebuild) and before the dev server starts (predev),
 //   and deletes any card there that no longer has a page, so a docs title
 //   change never needs a PNG commit. The blog cards, the five flat page cards
@@ -85,7 +85,7 @@ const fontPaths = {
 const outDir = path.join(websiteRoot, 'public/og-cards');
 const defaultCardPath = path.join(websiteRoot, 'public/og-default.png');
 // Folders under og-cards/ that hold generated (uncommitted) list cards only.
-const GENERATED_FOLDERS = ['docs', 'filters', 'how-it-works', 'pages'];
+const GENERATED_FOLDERS = ['docs', 'filters', 'examples', 'how-it-works', 'pages'];
 
 const WIDTH = 1200;
 const HEIGHT = 630;

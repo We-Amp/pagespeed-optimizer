@@ -36,5 +36,6 @@ pnpm-debug.log*
 # prebuild and predev); the blog cards and the default card stay committed.
 public/og-cards/docs/
 public/og-cards/filters/
+public/og-cards/examples/
 public/og-cards/how-it-works/
 public/og-cards/pages/

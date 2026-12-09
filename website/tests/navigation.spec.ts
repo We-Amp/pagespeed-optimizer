@@ -284,7 +284,7 @@ test.describe('Navigation', () => {
       'AI readability check',
       'PageSpeed analyzer',
       'AI crawler cost',
-      'Filter examples',
+      'Examples',
       'Live admin console',
       'Savings calculator',
       'Demo',
@@ -300,7 +300,7 @@ test.describe('Navigation', () => {
     await page.goto('/');
     const footerLinks = (await page.locator('footer a').allInnerTexts()).map((t) => t.trim());
     const i = footerLinks.indexOf('Live admin console');
-    expect(i).toBeGreaterThan(footerLinks.indexOf('Filter examples'));
+    expect(i).toBeGreaterThan(footerLinks.indexOf('Examples'));
     expect(i).toBeLessThan(footerLinks.indexOf('Savings calculator'));
     await expect(
       page.locator('footer a[href="https://we-amp.com/pagespeed_global_admin/"]'),

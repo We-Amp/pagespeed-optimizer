@@ -19,7 +19,7 @@ const segmentNames: Record<string, string> = {
   docs: 'Docs',
   blog: 'Blog',
   demo: 'Demo',
-  examples: 'Filter examples',
+  examples: 'Examples',
   calculator: 'Savings calculator',
   contact: 'Contact',
   license: 'License',

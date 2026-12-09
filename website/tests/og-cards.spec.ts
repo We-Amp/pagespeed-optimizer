@@ -2,7 +2,7 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 //
 // Per-page social cards outside the blog: each hand-listed page, and a sample
-// of the docs, filter and how-it-works pages, advertises its own title card
+// of the docs, filter, example and how-it-works pages, advertises its own title card
 // as og:image and twitter:image (never the shared default) with ?v=<hash of
 // the card> and the card title as alt text, the card is served as a 1200x630
 // PNG, and the card's title is still the page's H1. Pages on the default card
@@ -17,6 +17,8 @@ const sampled = new Set([
   'docs/release-notes',
   'filters/rewrite_css',
   'filters/defer_javascript',
+  'examples/rewrite_css',
+  'examples/rewrite_style_attributes_with_url',
   'how-it-works/css-parsing',
 ]);
 // Blog post cards are flat too; a sample of them stands in for the rest.
