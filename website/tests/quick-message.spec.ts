@@ -218,10 +218,12 @@ test.describe('QuickMessage widget', () => {
       expect(box.width).toBeLessThanOrEqual(gutter);
       expect(Math.round(box.height), `${vp.width}`).toBe(44);
       expect(Math.round(vp.width - (box.x + box.width)), `${vp.width}`).toBe(0);
-      // On a phone the tap target stays 24 px wide.
+      // The tap target is at least 24 px wide; on a phone a transparent
+      // ::before strip widens the 16 px tab.
       const target = await launcher.evaluate((el) => {
+        const w = el.getBoundingClientRect().width;
         const b = getComputedStyle(el, '::before');
-        return b.content === 'none' ? 0 : el.getBoundingClientRect().width - parseFloat(b.left);
+        return b.content === 'none' || b.content === 'normal' ? w : w - parseFloat(b.left);
       });
       expect(Math.round(target)).toBeGreaterThanOrEqual(24);
       // It still opens the panel, fully on screen.
