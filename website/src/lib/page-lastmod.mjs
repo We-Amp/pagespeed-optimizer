@@ -16,8 +16,8 @@
  * no git), the route gets no entry and the sitemap omits its `lastmod`; a
  * build-time "today" is never substituted.
  */
-import { existsSync, readdirSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { dirname, join, relative, sep } from 'node:path';
 
 /**
  * The commit that imported the site into this repository (2026-09-17, "export
@@ -35,21 +35,63 @@ export const SITE_IMPORT_COMMIT = '14649b7b6f32a7da69883e72476f3ba007bb57bf';
  */
 export const LASTMOD_SKIP = /^Lastmod:\s*skip\s*$/im;
 
+/**
+ * Already-merged commits that should have carried `Lastmod: skip` but did not
+ * (a commit message cannot be changed after the merge). One full commit SHA
+ * per line; `#` starts a comment. The file sits in the site root (`website/`);
+ * every date reader treats a listed commit as if it had the trailer.
+ */
+export const IGNORE_REVS_FILE = '.lastmod-ignore-revs';
+
+/**
+ * @param {string} text contents of an ignore-revs file
+ * @returns {Set<string>} the full SHAs it lists (lower case)
+ */
+export function parseIgnoreRevs(text) {
+  /** @type {Set<string>} */
+  const revs = new Set();
+  for (const raw of text.split('\n')) {
+    const line = raw.replace(/#.*/, '').trim();
+    if (!line) continue;
+    if (!/^[0-9a-f]{40}$/i.test(line)) {
+      throw new Error(`${IGNORE_REVS_FILE}: not a full commit SHA: ${line}`);
+    }
+    revs.add(line.toLowerCase());
+  }
+  return revs;
+}
+
+/**
+ * The ignore-revs list that applies to files under `dir`: the nearest
+ * `IGNORE_REVS_FILE` in `dir` or a parent, stopping at the directory that
+ * holds `.git`. Empty when there is none.
+ * @param {string} dir absolute directory
+ * @returns {Set<string>}
+ */
+export function readIgnoreRevs(dir) {
+  for (let d = dir; ; d = dirname(d)) {
+    const file = join(d, IGNORE_REVS_FILE);
+    if (existsSync(file)) return parseIgnoreRevs(readFileSync(file, 'utf8'));
+    if (existsSync(join(d, '.git')) || dirname(d) === d) return new Set();
+  }
+}
+
 /** `git log` format read by `parseLog`. */
 export const LOG_FORMAT = '--format=%H%x1f%cs%x1f%B%x1e';
 
 /**
  * @param {string} out `git log` output in `LOG_FORMAT`
+ * @param {Set<string>} [ignoreRevs] commits treated as `Lastmod: skip` (see `IGNORE_REVS_FILE`)
  * @returns {Array<{ sha: string, date: string, skip: boolean }>} newest first
  */
-export function parseLog(out) {
+export function parseLog(out, ignoreRevs = new Set()) {
   return out
     .split('\x1e')
     .map((rec) => rec.replace(/^\s+/, ''))
     .filter(Boolean)
     .map((rec) => {
       const [sha, date, body = ''] = rec.split('\x1f');
-      return { sha, date, skip: LASTMOD_SKIP.test(body) };
+      return { sha, date, skip: LASTMOD_SKIP.test(body) || ignoreRevs.has(sha) };
     })
     .filter((e) => /^\d{4}-\d{2}-\d{2}$/.test(e.date));
 }

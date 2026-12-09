@@ -9,7 +9,7 @@
  * (see src/lib/git-date.ts and src/lib/page-dates.ts): published at the first
  * commit that added it, unless that is the site's import into this repository
  * or earlier (then unknown); modified at the last commit that touched it.
- * Commits with a `Lastmod: skip` line are skipped. When git cannot answer (no
+ * Commits with a `Lastmod: skip` line or listed in `.lastmod-ignore-revs` are skipped. When git cannot answer (no
  * git, an exported tree, a shallow clone) nothing is written; a build-time
  * "today" is never substituted. Run as part of `postbuild`.
  */
@@ -27,9 +27,12 @@ import {
   knownPublished,
   lastCountedDate,
   parseLog,
+  readIgnoreRevs,
 } from '../src/lib/page-lastmod.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
+// Commits treated as `Lastmod: skip` (.lastmod-ignore-revs), read once.
+const IGNORE_REVS = readIgnoreRevs(ROOT);
 const DIST = path.join(ROOT, 'dist', 'client');
 const OG_ARTICLE = /<meta property="og:type" content="article">\n?/;
 
@@ -66,8 +69,12 @@ function importDate() {
 /** @param {string} file @returns {{ published: string | null, modified: string | null }} */
 function fileDates(file) {
   try {
-    const modified = lastCountedDate(parseLog(git(['log', '--follow', LOG_FORMAT, '--', file])));
-    const first = firstCountedDate(parseLog(git(['log', '--follow', LOG_FORMAT, '--', file])));
+    const modified = lastCountedDate(
+      parseLog(git(['log', '--follow', LOG_FORMAT, '--', file]), IGNORE_REVS),
+    );
+    const first = firstCountedDate(
+      parseLog(git(['log', '--follow', LOG_FORMAT, '--', file]), IGNORE_REVS),
+    );
     return { published: clampPublished(knownPublished(first, importDate()), modified), modified };
   } catch (err) {
     if (/** @type {{ code?: string }} */ (err).code === 'ETIMEDOUT') {

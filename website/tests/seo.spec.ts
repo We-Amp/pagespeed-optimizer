@@ -196,6 +196,18 @@ test.describe('SEO', () => {
     expect(node.offers).toMatchObject({ price: 0, priceCurrency: 'EUR' });
   });
 
+  // A comparison cell's value is real text, not only a glyph and an
+  // aria-label: text extractors (the page's Markdown copy) drop aria-hidden
+  // text and ignore aria-label, and would read the cell as empty.
+  test('/alternatives/nitropack/ comparison cells carry Yes/No as text', async ({ page }) => {
+    await page.goto('/alternatives/nitropack/');
+    const row = page.locator('table tr', {
+      has: page.getByRole('rowheader', { name: 'Critical CSS injection' }),
+    });
+    await expect(row.locator('td')).toContainText(['Yes', 'Yes']);
+    await expect(row.locator('[aria-label]')).toHaveCount(0);
+  });
+
   // Every other page refers to the product by @id alone. A typed
   // SoftwareApplication on each page would be validated as a software-app
   // rich result of its own (and fail it: no rating, often no offer).
