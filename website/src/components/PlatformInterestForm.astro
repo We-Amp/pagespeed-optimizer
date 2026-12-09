@@ -54,10 +54,10 @@ const {
   pack,
   site = true,
   sites = false,
-  messageLabel = 'Message',
-  messageRequired = false,
-  messageHint,
   available = false,
+  messageLabel = available ? 'Your question' : 'Message',
+  messageRequired = available,
+  messageHint,
   submitLabel = available ? 'Ask about this pack' : 'Tell me when it ships',
 } = Astro.props;
 
@@ -180,7 +180,11 @@ const inputClass =
   </p>
 
   <div class="flex flex-col gap-2">
-    <button type="submit" class="btn-primary self-start" data-submit>
+    <button
+      type="submit"
+      class={`${available ? 'btn-secondary' : 'btn-primary'} self-start`}
+      data-submit
+    >
       {submitLabel}
     </button>
     <p data-status role="status" aria-live="polite" class="min-h-5 text-sm"></p>
@@ -283,6 +287,7 @@ const inputClass =
           channel: 'platform',
           topic: TOPIC,
           wedge,
+          intent: available ? 'question' : 'waitlist',
           source_path: window.location.pathname,
         });
         setStatus(

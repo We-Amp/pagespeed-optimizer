@@ -85,6 +85,37 @@ test.describe('Transform packs interest forms', () => {
         channel: 'platform',
         topic: 'platform',
         wedge: 'page-integrity',
+        intent: 'waitlist',
+        source_path: '/platform/',
+      },
+    });
+  });
+
+  test('a pack that ships links to it and asks a question', async ({ page }) => {
+    await page.route('**/ai-readability/api/contact', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+    });
+    await stubUmami(page);
+    await page.goto('/platform/');
+    const card = page.locator('article[aria-labelledby="pack-edge-seo"]');
+    await expect(card.getByRole('link', { name: 'Get the free pack' })).toHaveAttribute(
+      'href',
+      '/packs/#download',
+    );
+    const form = card.locator('form[data-platform-form]');
+    await expect(form.locator('textarea[name="message"]')).toHaveAttribute('required', '');
+    await form.locator('input[name="email"]').fill('grace@example.com');
+    await form.locator('textarea[name="message"]').fill('Does it handle hreflang clusters?');
+    await form.getByRole('button', { name: 'Ask about the edge-SEO pack' }).click();
+    await expect(form.locator('[data-status]')).toContainText('We will reply by email');
+    const events = await trackedEvents(page);
+    expect(events).toContainEqual({
+      name: 'lead_submit',
+      data: {
+        channel: 'platform',
+        topic: 'platform',
+        wedge: 'edge-seo',
+        intent: 'question',
         source_path: '/platform/',
       },
     });
@@ -98,6 +129,8 @@ test.describe('Transform packs interest forms', () => {
     await page.goto('/platform/');
     const form = page.locator('form[data-wedge="rewriter-sdk"]');
     await form.locator('input[name="email"]').fill('grace@example.com');
+    // A pack that ships asks a question, so the message is required.
+    await form.locator('textarea[name="message"]').fill('Rules for our product pages.');
     await form.locator('button[type="submit"]').click();
     await expect(form.locator('[data-status]')).toContainText('Could not send');
     expect(await trackedEvents(page)).toEqual([]);

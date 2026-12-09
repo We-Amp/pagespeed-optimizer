@@ -619,7 +619,8 @@ const jsonLd = [softwareApplication, faqPage];
           <h2 class="h2-section text-text-body">HTML optimization</h2>
           <p class="mt-4 text-text-muted">
             The worker rewrites HTML to inject critical CSS and generate preload hints, with no
-            change to your application.
+            change to your application. The nginx in the Docker image also sends those hints as 103
+            Early Hints.
           </p>
           <p class="mt-3 text-body text-text-muted">
             Docs:{' '}
@@ -655,7 +656,7 @@ const jsonLd = [softwareApplication, faqPage];
                 <p class="font-medium text-text-body">Early Hints (103)</p>
                 <p class="text-body text-text-muted">
                   The worker stores stylesheet preload hints in the cache. On subsequent requests,
-                  the server sends{' '}
+                  the nginx in the Docker image sends{' '}
                   <code class="text-small bg-bg-elevated px-1 rounded">103 Early Hints</code>
                   responses with{' '}
                   <code class="text-small bg-bg-elevated px-1 rounded">Link: rel=preload</code>{' '}
@@ -1077,8 +1078,9 @@ const jsonLd = [softwareApplication, faqPage];
       <div class="text-center">
         <h2 class="h2-section text-text-body">Architecture overview</h2>
         <p class="mt-4 text-text-muted max-w-2xl mx-auto">
-          Two parts share one cache. The module runs inside your web server and serves variants from
-          the cache. The optimizer worker runs in its own process and writes variants into it.
+          The module and the optimizer worker share one cache. The module runs inside your web
+          server and serves variants from the cache. The optimizer worker runs in its own process
+          and writes variants into it.
         </p>
       </div>
       <div class="mt-12 grid grid-cols-1 md:grid-cols-3 gap-8">

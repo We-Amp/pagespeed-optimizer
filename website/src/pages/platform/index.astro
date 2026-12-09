@@ -78,6 +78,7 @@ const packs: Array<{
   docs?: { href: string; label: string };
   available?: boolean;
   submitLabel?: string;
+  primary?: { href: string; label: string; event: string };
 }> = [
   {
     wedge: 'page-integrity',
@@ -107,6 +108,11 @@ const packs: Array<{
     docs: { href: '/docs/rule-packs/', label: 'Rule packs reference' },
     available: true,
     submitLabel: 'Ask about the edge-SEO pack',
+    primary: {
+      href: '/packs/#download',
+      label: 'Get the free pack',
+      event: 'cta_platform_get_edge_seo_pack',
+    },
   },
   {
     wedge: 'response-firewall',
@@ -121,6 +127,11 @@ const packs: Array<{
     body: "A pack is a declarative JSON file: you can write your own edge-SEO rules in the same format and run them in report mode first. The server can check a pack's signature against keys you trust. Tell us if you would write custom filters.",
     available: true,
     submitLabel: 'Tell us what you would write',
+    primary: {
+      href: '/packs/#pack-format',
+      label: 'Read the pack format',
+      event: 'cta_platform_pack_format',
+    },
   },
 ];
 

@@ -20,6 +20,8 @@ interface Props {
     /** The pack ships today: its form asks a question, not for a waitlist. */
     available?: boolean;
     submitLabel?: string;
+    /** Main action for a pack that ships today, shown above its question form. */
+    primary?: { href: string; label: string; event: string };
   };
 }
 
@@ -45,6 +47,13 @@ const { pack } = Astro.props;
     <p class="mt-2 text-sm">
       <a href={pack.docs.href} class="text-interactive hover:text-interactive-hover underline">
         {pack.docs.label}
+      </a>
+    </p>
+  )}
+  {pack.primary && (
+    <p class="mt-5">
+      <a href={pack.primary.href} class="btn-primary" data-umami-event={pack.primary.event}>
+        {pack.primary.label}
       </a>
     </p>
   )}
