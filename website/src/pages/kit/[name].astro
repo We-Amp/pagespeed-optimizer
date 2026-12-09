@@ -38,6 +38,9 @@ const shop = metricsData.sites.find((s) => s.id === 'ecommerce')!;
 const { html, css, js, images } = shop.resources;
 const measured = monthYear(metricsData.generated_at);
 const source = `Measured on our demo store, ${measured}.`;
+// The readout panel adds the Lighthouse score and load time, which are
+// projected from the measured sizes; its caption says so, as the home hero does.
+const readoutSource = `Image sizes measured on our demo store; the score and load time are projected from them, ${measured}.`;
 const imgPct = pctDelta(images.totalJpeg, images.totalAvif);
 const imgAfterPct = (images.totalAvif / images.totalJpeg) * 100;
 const builtwith = Number(BUILTWITH_SITES.replace(/,/g, ''));
@@ -101,7 +104,7 @@ const helperRows: Array<[string, string]> = [
         title="Readout · demo store"
         href="/demo/"
         hrefLabel="see it live"
-        source={source}
+        source={readoutSource}
       >
         <Readout
           label="Lighthouse performance score"

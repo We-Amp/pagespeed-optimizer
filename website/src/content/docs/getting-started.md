@@ -107,7 +107,8 @@ restart nginx. The
 [nginx install steps](/docs/installation-module/#native-nginx-module) are the
 full path: the shared settings for every server block, the admin console (nginx
 serves none until you set its path) and its access restriction, and the check
-that the worker is in use.
+that the worker is in use. Short per-server summaries: [Apache](/apache/),
+[nginx](/nginx/).
 
 ## Quickstart: Docker reverse proxy
 
@@ -138,6 +139,7 @@ directory. Then
 the two register the same handler. The [IIS install guide](/docs/install-iis/)
 has the requirements, IIS Express and the optional optimizer service. The IIS
 package ships as a signed installer on the mod_pagespeed GitHub release.
+Summary: [the IIS page](/iis/).
 
 ## Quickstart: ASP.NET Core
 

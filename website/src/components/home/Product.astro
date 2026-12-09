@@ -30,14 +30,26 @@ import Button from '../Button.astro';
                 <span class="stack-key">Apache</span>
                 <span>
                   native module + worker &rarr;{' '}
-                  <span class="font-semibold text-text-body">mod_pagespeed</span>
+                  <a
+                    href="/apache/"
+                    data-umami-event="cta_home_disambiguator_apache"
+                    class="font-semibold text-interactive hover:underline"
+                  >
+                    PageSpeed for Apache
+                  </a>
                 </span>
               </li>
               <li>
                 <span class="stack-key">nginx</span>
                 <span>
                   native module, and module + worker in the reverse-proxy deployment &rarr;{' '}
-                  <span class="font-semibold text-text-body">mod_pagespeed</span>
+                  <a
+                    href="/nginx/"
+                    data-umami-event="cta_home_disambiguator_nginx"
+                    class="font-semibold text-interactive hover:underline"
+                  >
+                    PageSpeed for nginx
+                  </a>
                 </span>
               </li>
               <li>
@@ -45,11 +57,11 @@ import Button from '../Button.astro';
                 <span>
                   &rarr;{' '}
                   <a
-                    href="/download/#iis"
+                    href="/iis/"
                     data-umami-event="cta_home_disambiguator_iis"
                     class="font-semibold text-interactive hover:underline"
                   >
-                    the IIS module
+                    PageSpeed for IIS
                   </a>{' '}
                   &mdash; the IIS package ships as a signed installer on the mod_pagespeed GitHub
                   release
@@ -92,6 +104,22 @@ import Button from '../Button.astro';
                     class="font-semibold text-interactive hover:underline"
                   >
                     the cPanel guide
+                  </a>
+                </span>
+              </li>
+              <li>
+                <span class="stack-key">Hosting provider</span>
+                <span>
+                  &rarr;{' '}
+                  <a
+                    href="/hosting-partners/"
+                    data-umami-event="cta_commercial"
+                    data-umami-event-offer="hosting"
+                    data-umami-event-surface="home"
+                    data-umami-event-position="stack"
+                    class="font-semibold text-interactive hover:underline"
+                  >
+                    the hosting partner program
                   </a>
                 </span>
               </li>

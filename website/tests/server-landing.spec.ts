@@ -20,3 +20,27 @@ test('/apache/ and /iis/ samples do not open the admin pages', async ({ page }) 
     expect(text, url).not.toMatch(/InfoUrlsLocalOnly\s+off|Require all granted|AdminDomains/i);
   }
 });
+
+test('server landing pages close with the release, the proof and the support path', async ({
+  page,
+}) => {
+  for (const url of ['/nginx/', '/apache/', '/iis/']) {
+    await page.goto(url);
+    const panel = page.locator('main [data-server-closing]');
+    await expect(panel, url).toHaveCount(1);
+    await expect(panel, url).toContainText('The latest release is mod_pagespeed');
+    await expect(panel.locator('a[href="/demo/"]'), url).toHaveCount(1);
+    await expect(panel.locator('[data-config-review]'), url).toHaveCount(1);
+    await expect(panel.locator('a[href="/pricing/"]'), url).toHaveText('Support pricing');
+  }
+});
+
+test('home stack panel links each server page and the hosting partner program', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const stack = page.locator('#s-product .stack-list');
+  for (const href of ['/apache/', '/nginx/', '/iis/', '/hosting-partners/']) {
+    await expect(stack.locator(`a[href="${href}"]`), href).toHaveCount(1);
+  }
+});

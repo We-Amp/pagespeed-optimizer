@@ -11,6 +11,7 @@ import { articleLayoutProps, routeDates } from '../lib/page-dates';
 import { getRelease } from '../lib/release';
 import Button from '../components/Button.astro';
 import CodeBlock from '../components/CodeBlock.astro';
+import ServerPageClosing from '../components/ServerPageClosing.astro';
 import {
   APACHE_PLATFORM_ROWS,
   FREE_TO_RUN_LINE,
@@ -228,6 +229,12 @@ sudo systemctl restart httpd`}
           <p>{entry.a}</p>
         </>
       ))}
+
+      <ServerPageClosing
+        installHref="/docs/installation-module/#native-apache-module"
+        installLabel="Install the Apache module"
+        installEvent="cta_apache_install_footer"
+      />
 
       <p>
         Also on this site: <a href="/nginx/">PageSpeed for nginx</a> &middot;{' '}

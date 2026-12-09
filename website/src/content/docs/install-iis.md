@@ -16,7 +16,8 @@ faq:
 mod_pagespeed runs on IIS as a native, in-process module: the successor to
 IISpeed. Download the signed MSI, run it, `iisreset`, and the module optimizes
 every site that has a `pagespeed.config`. The IIS package ships as a signed
-installer on the mod_pagespeed GitHub release.
+installer on the mod_pagespeed GitHub release. For the summary, with the
+IISpeed move and the optimizer service, see [PageSpeed for IIS](/iis/).
 
 Machine-readable recipe for coding agents: [modpagespeed.com/recipes/iis.md](https://modpagespeed.com/recipes/iis.md) (see [Install with a coding agent](/docs/agent-install/)).
 
