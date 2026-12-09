@@ -178,10 +178,12 @@ test.describe('QuickMessage widget', () => {
   test('the launcher is the only floating control: 40 px, 16 px from the corner', async ({
     page,
   }) => {
+    // From 1280 px the key sits in the page margin; below that it is a slim
+    // tab on the window edge (next test).
+    await page.setViewportSize({ width: 1280, height: 800 });
     for (const path of ['/', '/docs/configuration/', '/blog/']) {
       await page.goto(path);
       await expect(page.locator('[data-share-fab], #sticky-cta')).toHaveCount(0);
-      // Past the first viewport: at handset width the launcher waits for that.
       await page.evaluate(() => window.scrollTo(0, window.innerHeight));
       await expect(page.locator('[data-qm-launcher]')).toBeVisible();
       const box = await page.locator('[data-qm-launcher]').boundingBox();
@@ -191,6 +193,37 @@ test.describe('QuickMessage widget', () => {
       expect(Math.round(box!.height)).toBe(40);
       expect(Math.round(vp.width - (box!.x + box!.width))).toBe(16);
       expect(Math.round(vp.height - (box!.y + box!.height))).toBe(16);
+    }
+  });
+
+  test('below 1280 px the launcher is a 24 px tab on the window edge, clear of the text', async ({
+    page,
+  }) => {
+    for (const vp of [
+      { width: 1024, height: 768 },
+      { width: 820, height: 1180 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto('/pricing/');
+      // Past the first viewport: at handset width the launcher waits for that.
+      await page.evaluate(() => window.scrollTo(0, window.innerHeight));
+      const launcher = page.locator('[data-qm-launcher]');
+      await expect(launcher).toBeVisible();
+      const box = (await launcher.boundingBox())!;
+      expect(Math.round(box.width), `${vp.width}`).toBe(24);
+      expect(Math.round(box.height), `${vp.width}`).toBe(44);
+      expect(Math.round(vp.width - (box.x + box.width)), `${vp.width}`).toBe(0);
+      // The text column ends at the page gutter: 16 px on a phone, 24 px
+      // from 640 px, 32 px from 1024 px. From 640 px the tab fits inside it.
+      const gutter = vp.width >= 1024 ? 32 : vp.width >= 640 ? 24 : 16;
+      if (vp.width >= 640) expect(box.width).toBeLessThanOrEqual(gutter);
+      // It still opens the panel, fully on screen.
+      await launcher.click();
+      const panel = (await page.locator('[data-qm-panel]').boundingBox())!;
+      expect(panel.x).toBeGreaterThanOrEqual(0);
+      expect(panel.x + panel.width).toBeLessThanOrEqual(vp.width);
+      await page.keyboard.press('Escape');
     }
   });
 

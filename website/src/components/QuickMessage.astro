@@ -848,6 +848,32 @@
     overflow: hidden;
   }
 
+  /* Below 1280 px the page gutter is 16-32 px, too narrow for the 40 px key,
+     which then sat on top of the running text. There the launcher becomes a
+     slim tab flush with the right edge of the window: 24 px wide (the
+     smallest target size WCAG 2.5.8 allows), so it stays inside the gutter
+     from tablet width up and reaches at most 8 px into the text column on a
+     phone. From 1280 px the key sits in the page margin and keeps its shape. */
+  @media (max-width: 79.99rem) and (not (max-height: 480px)) {
+    .qm-root {
+      right: 0;
+    }
+    .qm-launcher {
+      width: 1.5rem;
+      height: 2.75rem;
+      border-right-width: 0;
+      border-radius: var(--radius-control) 0 0 var(--radius-control);
+    }
+    .qm-ico {
+      width: 18px;
+      height: 18px;
+    }
+    .qm-panel {
+      right: 1rem;
+      bottom: calc(2.75rem + 0.75rem);
+    }
+  }
+
   /* ── Reduced motion ──────────────────────────────────────────────────── */
   @media (prefers-reduced-motion: reduce) {
     .qm-panel {

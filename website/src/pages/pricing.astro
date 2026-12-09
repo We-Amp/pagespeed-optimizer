@@ -243,9 +243,9 @@ const auditPoints = [
 
   {/* FAQ */}
   <section id="faq" class="border-t border-border section">
-    <div class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
-      <h2 class="h2-section text-center text-text-body">Pricing questions</h2>
-      <div class="mt-8 space-y-3">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <h2 class="h2-section text-text-body">Pricing questions</h2>
+      <div class="mt-8 max-w-[47.5rem] space-y-3">
         {faqPricing.map((entry) => (
           <details class="group rounded-lg border border-border bg-bg-elevated">
             <summary class="flex items-center justify-between gap-3 cursor-pointer list-none px-4 py-3 text-body font-semibold text-text-body">
@@ -264,9 +264,9 @@ const auditPoints = [
 
   {/* Closing CTA */}
   <section id="start" class="border-t border-border bg-bg-secondary section">
-    <div class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 text-center">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
       <h2 class="h2-section text-text-body">Pick a tier, or ask a question first</h2>
-      <div class="mt-8 flex flex-wrap justify-center gap-3" data-closing-cta>
+      <div class="mt-8 flex flex-wrap gap-3" data-closing-cta>
         {SUPPORT_TIERS.map((tier) => (
           <Button
             href={tier.cta.href}
@@ -283,7 +283,7 @@ const auditPoints = [
           </Button>
         ))}
       </div>
-      <p class="mt-6 text-body text-text-muted">
+      <p class="mt-6 max-w-[47.5rem] text-body text-text-muted">
         Questions before you buy?{' '}
         <a
           href={`mailto:${COMMERCIAL_EMAIL}`}

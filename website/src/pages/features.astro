@@ -1079,9 +1079,9 @@ const jsonLd = [softwareApplication, faqPage];
   <!-- Architecture Overview -->
   <section class="section">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <div class="text-center">
+      <div>
         <h2 class="h2-section text-text-body">Architecture overview</h2>
-        <p class="mt-4 text-text-muted max-w-2xl mx-auto">
+        <p class="mt-4 text-text-muted max-w-2xl">
           The module and the optimizer worker share one cache. The module runs inside your web
           server and serves variants from the cache. The optimizer worker runs in its own process
           and writes variants into it.
@@ -1126,7 +1126,7 @@ const jsonLd = [softwareApplication, faqPage];
           </p>
         </div>
       </div>
-      <p class="mt-8 text-body text-text-muted text-center max-w-2xl mx-auto">
+      <p class="mt-8 text-body text-text-muted max-w-2xl">
         The Apache packages install the configuration that points the module at the optimizer
         worker. The native nginx module uses the worker once two directives point it there: install{' '}
         <code class="text-small bg-bg-elevated px-1 rounded">pagespeed-optimizer</code> first, then
@@ -1139,12 +1139,12 @@ const jsonLd = [softwareApplication, faqPage];
         </a>
         .
       </p>
-      <p class="mt-4 text-body text-text-muted text-center max-w-2xl mx-auto">
+      <p class="mt-4 text-body text-text-muted max-w-2xl">
         Beyond nginx, mod_pagespeed integrates as middleware for ASP.NET Core applications via the{' '}
         <code class="text-small bg-bg-elevated px-1 rounded">libpagespeed.so</code> C API — same
         optimization pipeline, different stack.
       </p>
-      <p class="mt-4 text-body text-text-muted text-center max-w-2xl mx-auto">
+      <p class="mt-4 text-body text-text-muted max-w-2xl">
         Go deeper into how it works:{' '}
         <a
           href="/how-it-works/css-parsing/"
@@ -1407,9 +1407,9 @@ const jsonLd = [softwareApplication, faqPage];
        and can never drift. Google's FAQ-rich-result policy requires the Q&A to be
        visible on the page. -->
   <section class="section">
-    <div class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
       <h2 class="h2-section text-text-body">Frequently asked questions</h2>
-      <div class="mt-8 space-y-3">
+      <div class="mt-8 max-w-[47.5rem] space-y-3">
         {faqPage.mainEntity.map((item) => (
           <details class="group rounded-lg border border-border bg-bg-elevated">
             <summary class="flex cursor-pointer items-center justify-between gap-4 px-5 py-4 font-medium text-text-body">
@@ -1433,12 +1433,12 @@ const jsonLd = [softwareApplication, faqPage];
 
   <!-- CTA -->
   <section class="bg-interactive py-24">
-    <div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 text-center">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
       <h2 class="h2-section text-on-accent">Try it on your own infrastructure</h2>
       <p class="mt-4 text-on-accent/90">
         Every optimization, on every install. The software is free. We sell support.
       </p>
-      <div class="mt-8 flex justify-center gap-4">
+      <div class="mt-8 flex flex-wrap gap-4">
         <CTAButton variant="inverse" event="cta_features_bottom" />
         <Button variant="inverse-outline" href="/demo/">
           See the demo

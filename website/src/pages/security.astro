@@ -19,7 +19,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       <!-- Reporting vulnerabilities -->
       <div>
         <h2 class="h2-section text-text-body">Reporting vulnerabilities</h2>
-        <p class="mt-4 text-text-muted">
+        <p class="mt-4 text-prose">
           If you've found a security vulnerability, please email
           <a
             href="mailto:security@modpagespeed.com"
@@ -45,7 +45,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           </a>{' '}
           repository. Do not open a public GitHub issue for security vulnerabilities.
         </p>
-        <p class="mt-4 text-text-muted">
+        <p class="mt-4 text-prose">
           We do not publish a PGP key for reports. GitHub private vulnerability reporting is the
           encrypted channel; if you need another one, ask by email and we will arrange it before you
           send details.
@@ -59,13 +59,13 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         <h2 id="end-of-life-notices" class="h2-section text-text-body">
           If we emailed you about an end-of-life release
         </h2>
-        <p class="mt-4 text-text-muted">
+        <p class="mt-4 text-prose">
           We write, once, to an organization whose public website answers with an
           <code>X-Mod-Pagespeed</code> or <code>X-Page-Speed</code> response header identifying a
           PageSpeed release that no longer receives security fixes. A notice from us looks like
           this:
         </p>
-        <ul class="mt-4 space-y-3 text-text-muted">
+        <ul class="mt-4 space-y-3 text-prose">
           <li class="flex items-start gap-3">
             <span class="mt-1 flex-shrink-0 text-text-annotation font-bold">&bull;</span>
             <span>
@@ -103,7 +103,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
             </span>
           </li>
         </ul>
-        <p class="mt-4 text-text-muted">
+        <p class="mt-4 text-prose">
           Before writing we request the homepage (once with the documented
           <code>?PageSpeed=off</code> parameter), one static file linked from it, and
           <code>security.txt</code>, following redirects, and the homepage once more just before
@@ -115,7 +115,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           lists every request we made, including any others to public pages. We do not log in, scan
           or test for vulnerabilities, and we do not publish host names.
         </p>
-        <p class="mt-4 text-text-muted">
+        <p class="mt-4 text-prose">
           If you would rather not hear from us, reply and say so: we stop the follow-up requests too
           and keep your domain on a do-not-contact list. How we handle the correspondence is in the{' '}
           <a
@@ -141,7 +141,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       <!-- What to include -->
       <div>
         <h2 class="h2-section text-text-body">What to include</h2>
-        <ul class="mt-4 space-y-3 text-text-muted">
+        <ul class="mt-4 space-y-3 text-prose">
           <li class="flex items-start gap-3">
             <span class="mt-1 flex-shrink-0 text-text-annotation font-bold">&bull;</span>
             <span>A description of the vulnerability and its potential impact.</span>
@@ -166,12 +166,12 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       <!-- Our commitment -->
       <div>
         <h2 class="h2-section text-text-body">Our commitment</h2>
-        <p class="mt-4 text-text-muted">
+        <p class="mt-4 text-prose">
           We acknowledge reports and follow a coordinated disclosure process: we work on a fix with
           the reporter, and after the fix is released the reporter may publish details. Critical
           vulnerabilities affecting production deployments jump the queue.
         </p>
-        <p class="mt-4 text-text-muted">
+        <p class="mt-4 text-prose">
           We keep reporters informed as we work on a fix. If a vulnerability is being exploited, we
           do not wait for a scheduled release: the fix is released as soon as it is ready.
         </p>
@@ -182,12 +182,12 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       <!-- Supported versions -->
       <div>
         <h2 class="h2-section text-text-body">Supported versions</h2>
-        <p class="mt-4 text-text-muted">
+        <p class="mt-4 text-prose">
           Security fixes are made in the latest release. Upgrading to it is the supported path from
           any earlier release. Security fixes reach every user at the same time, through the same
           public channels: nobody receives a fixed build before the public release.
         </p>
-        <p class="mt-4 text-text-muted">
+        <p class="mt-4 text-prose">
           The original project's releases, 1.14.36.1 and earlier, receive no security fixes, and we
           do not maintain them. The{' '}
           <a
@@ -205,7 +205,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       <!-- Safe harbor -->
       <div>
         <h2 class="h2-section text-text-body">Safe harbor</h2>
-        <p class="mt-4 text-text-muted">
+        <p class="mt-4 text-prose">
           We will not pursue legal action against security researchers who act in good faith. Good
           faith means: you report the vulnerability to us before disclosing publicly, you don't
           access or modify other users' data, and you don't degrade the service for others.
@@ -217,7 +217,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       <!-- Scope -->
       <div>
         <h2 class="h2-section text-text-body">Scope</h2>
-        <p class="mt-4 text-text-muted">
+        <p class="mt-4 text-prose">
           This security policy covers the mod_pagespeed software (the module, the optimizer worker,
           and the cache layer) on Apache, nginx and IIS, and the
           <a
@@ -235,7 +235,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       <!-- Security updates -->
       <div>
         <h2 class="h2-section text-text-body">Security updates</h2>
-        <p class="mt-4 text-text-muted">
+        <p class="mt-4 text-prose">
           Every security fix is listed on the
           <a
             href="/docs/release-notes/#security-updates"
@@ -276,7 +276,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         <div class="mt-4 space-y-6">
           <div>
             <h3 class="font-semibold text-text-body">Security disclosure</h3>
-            <p class="mt-2 text-text-muted">
+            <p class="mt-2 text-prose">
               Report vulnerabilities to
               <a
                 href="mailto:security@modpagespeed.com"
@@ -297,7 +297,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           </div>
           <div>
             <h3 class="font-semibold text-text-body">CVE history</h3>
-            <p class="mt-2 text-text-muted">
+            <p class="mt-2 text-prose">
               Tracked in the
               <a
                 href="/docs/release-notes/#security-updates"
@@ -310,7 +310,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           </div>
           <div>
             <h3 class="font-semibold text-text-body">Dependency audits</h3>
-            <p class="mt-2 text-text-muted">
+            <p class="mt-2 text-prose">
               The dependency gate blocks a change on any fixable vulnerability of medium severity or
               higher, checked against a pinned vulnerability database, and a daily scan against the
               live feed catches newly published ones.
@@ -318,7 +318,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           </div>
           <div>
             <h3 class="font-semibold text-text-body">Continuous AI security scanning</h3>
-            <p class="mt-2 text-text-muted">
+            <p class="mt-2 text-prose">
               mod_pagespeed has been enrolled in{' '}
               <a
                 href="https://github.com/anthropics/oss-scanner/blob/main/projects/mod_pagespeed/project.yaml"
@@ -340,7 +340,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           </div>
           <div>
             <h3 class="font-semibold text-text-body">Continuous fuzzing</h3>
-            <p class="mt-2 text-text-muted">
+            <p class="mt-2 text-prose">
               mod_pagespeed has been enrolled in{' '}
               <a
                 href="https://github.com/google/oss-fuzz/tree/master/projects/mod_pagespeed"
@@ -357,7 +357,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           </div>
           <div>
             <h3 class="font-semibold text-text-body">SBOM</h3>
-            <p class="mt-2 text-text-muted">
+            <p class="mt-2 text-prose">
               An SPDX 2.3 SBOM, with a VEX document, is published in the{' '}
               <a
                 href="https://github.com/We-Amp/pagespeed-optimizer/tree/main/sbom"
@@ -386,7 +386,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       <!-- Architecture note -->
       <div class="panel">
         <h2 class="text-xl font-bold text-text-body">Architecture note</h2>
-        <p class="mt-4 text-text-muted">
+        <p class="mt-4 text-prose">
           Both parts process untrusted content by design &mdash; they rewrite HTML, minify CSS and
           JavaScript, and transcode images from origins you configure. We take this attack surface
           seriously. Both parts of mod_pagespeed build on a current toolchain and run with
@@ -401,7 +401,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       <!-- Threat model -->
       <div>
         <h2 class="h2-section text-text-body">Threat model</h2>
-        <p class="mt-4 text-text-muted">
+        <p class="mt-4 text-prose">
           mod_pagespeed processes untrusted images, CSS, JS, and HTML from origin servers. The
           module talks to the worker over a local Unix socket. The worker opens no outbound
           connection on its own: its network traffic is the origin fetches you configure and any key
@@ -425,7 +425,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       <!-- Supply chain -->
       <div>
         <h2 class="h2-section text-text-body">Supply chain</h2>
-        <p class="mt-4 text-text-muted">
+        <p class="mt-4 text-prose">
           All dependencies are pinned with SHA-256 checksums in the build configuration.
         </p>
       </div>
