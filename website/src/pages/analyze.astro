@@ -115,7 +115,7 @@ const jsonLd = [
 ];
 ---
 
-<BaseLayout title={title} description={description} jsonLd={jsonLd}>
+<BaseLayout breadcrumb title={title} description={description} jsonLd={jsonLd}>
   <!-- ============================================================ -->
   <!-- Hero + URL input                                              -->
   <!-- ============================================================ -->
@@ -125,6 +125,7 @@ const jsonLd = [
       eyebrow="Free · no account · no upload"
       title="PageSpeed Insights, with the fix attached."
       as="h1"
+      titleClass="h1-page"
     >
       Run Google's official PageSpeed Insights against any URL. We score the page on mobile and
       desktop, then map every failing Lighthouse audit to the filter in mod_pagespeed that fixes it

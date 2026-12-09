@@ -1,0 +1,44 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// The visible breadcrumb trail. BaseLayout renders it at the top of <main>,
+// on the page container's left edge, for every page that passes
+// `breadcrumb`, so it sits at the same place on every page family. The trail
+// comes from src/lib/breadcrumbs.ts, the same function as the
+// BreadcrumbList JSON-LD, so the two always agree. Below sm the current item
+// is hidden: it repeats the H1 right under it, and a long leaf wraps to a
+// second line that pushes the title down on a phone.
+import type { BreadcrumbItem } from '../lib/breadcrumbs';
+
+interface Props {
+  items: BreadcrumbItem[];
+}
+
+const { items } = Astro.props;
+---
+
+<nav
+  class="site-breadcrumb mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-6"
+  aria-label="Breadcrumb"
+  data-pagefind-ignore
+>
+  <ol class="flex flex-wrap items-center gap-x-2 text-small text-text-annotation">
+    {items.map((item, i) =>
+      i < items.length - 1 ? (
+        <li class="flex items-center gap-x-2">
+          <a href={item.path} class="inline-block py-1 hover:text-text-body">
+            {item.name}
+          </a>
+          <span aria-hidden="true">/</span>
+        </li>
+      ) : (
+        <li class="hidden sm:list-item">
+          <span aria-current="page" class="inline-block py-1 text-text-muted break-words">
+            {item.name}
+          </span>
+        </li>
+      ),
+    )}
+  </ol>
+</nav>

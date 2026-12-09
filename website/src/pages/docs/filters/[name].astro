@@ -203,6 +203,7 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
 ---
 
 <BaseLayout
+  breadcrumb
   skipTarget="doc-content"
   ogImage={ogCardPath(`filters/${t.name}`)}
   title={t.title}
@@ -224,28 +225,14 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
         class="docs-grid-full min-w-0 focus:outline-none"
         data-filter-topic={t.name}
       >
-        <nav
-          class="mb-6 text-sm font-mono text-text-annotation"
-          aria-label="Breadcrumb"
-          data-pagefind-ignore
-        >
-          <a href="/" class="hover:text-text-body">
-            Home
-          </a>
-          <span class="mx-1">/</span>
-          <a href="/docs/" class="hover:text-text-body">
-            Docs
-          </a>
-          <span class="mx-1">/</span>
-          <a href="/docs/filters/" class="hover:text-text-body">
-            Filters
-          </a>
-          <span class="mx-1">/</span>
-          <span class="font-mono break-all">{t.name}</span>
-        </nav>
-
         <div class="[&_h1]:break-words">
-          <SectionHeader id="filter" as="h1" eyebrow={`filter · ${groupName}`} title={h1} />
+          <SectionHeader
+            id="filter"
+            as="h1"
+            titleClass="h1-article"
+            eyebrow={`filter · ${groupName}`}
+            title={h1}
+          />
         </div>
 
         <dl class="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm text-text-annotation">
@@ -277,10 +264,10 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
 
         {t.alias && members.length > 0 && (
           <div class="mt-8">
-            <h2 class="text-xl font-semibold text-text-body" id="members">
+            <h2 class="h2-article text-text-body" id="members">
               What it switches on
             </h2>
-            <p class="mt-2 text-sm text-text-muted">
+            <p class="mt-2 text-prose">
               <code>{t.name}</code> is a compound name. Enabling it enables these {members.length}{' '}
               filters; each can be disabled on its own.
             </p>
@@ -299,7 +286,7 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
 
         {body.length > 0 && (
           <div class="mt-10">
-            <h2 class="text-xl font-semibold text-text-body" id="how-it-works">
+            <h2 class="h2-article text-text-body" id="how-it-works">
               How it works
             </h2>
             {body.map((g) => (
@@ -314,7 +301,7 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
         )}
 
         <div class="mt-10">
-          <h2 class="text-xl font-semibold text-text-body" id="when-to-use">
+          <h2 class="h2-article text-text-body" id="when-to-use">
             When to use it
           </h2>
           <ul class="mt-3 list-disc space-y-1 pl-5 text-text-muted">
@@ -326,10 +313,10 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
 
         {audits.length > 0 && (
           <div class="mt-10" data-topic-audits>
-            <h2 class="text-xl font-semibold text-text-body" id="lighthouse-audits">
+            <h2 class="h2-article text-text-body" id="lighthouse-audits">
               Lighthouse audits this filter addresses
             </h2>
-            <p class="mt-3 text-sm text-text-muted">
+            <p class="mt-3 text-prose">
               PageSpeed Insights reports these Lighthouse audits. The{' '}
               <a class="text-interactive underline" href="/pagespeed-insights/">
                 audit map
@@ -338,7 +325,7 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
               what score a page gets. Partly addressed means mod_pagespeed handles part of what the
               audit flags, not all of it.
             </p>
-            <ul class="mt-3 list-disc space-y-2 pl-5 text-sm text-text-muted">
+            <ul class="mt-3 list-disc space-y-1 pl-5 text-prose">
               {audits.map((a) => (
                 <li data-audit={a.auditId} data-coverage={a.coverage} set:html={a.html} />
               ))}
@@ -347,7 +334,7 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
         )}
 
         <div class="mt-10">
-          <h2 class="text-xl font-semibold text-text-body" id="risks">
+          <h2 class="h2-article text-text-body" id="risks">
             Risks
           </h2>
           {risks ? (
@@ -372,12 +359,12 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
 
         {(serverBlocks.length > 0 || sectionConfig.length > 0 || worker) && (
           <div class="mt-10">
-            <h2 class="text-xl font-semibold text-text-body" id="configuration">
+            <h2 class="h2-article text-text-body" id="configuration">
               Configuration
             </h2>
             {serverBlocks.length > 0 && (
               <>
-                <p class="mt-3 text-sm text-text-muted">
+                <p class="mt-3 text-prose">
                   Enable it in the module configuration, at server, virtual-host or location scope:
                 </p>
                 <div class="mt-3 space-y-3">
@@ -394,7 +381,7 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
             )}
             {disableBlock && (
               <>
-                <p class="mt-4 text-sm text-text-muted">
+                <p class="mt-4 text-prose">
                   It is on by default under CoreFilters; to turn it off:
                 </p>
                 <div class={prose} set:html={disableBlock} />
@@ -410,7 +397,7 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
             {worker && (
               <>
                 <h3 class="mt-6 text-lg font-semibold text-text-body">On the worker</h3>
-                <p class="mt-2 text-sm text-text-muted" data-topic-worker>
+                <p class="mt-2 text-prose" data-topic-worker>
                   The worker runs its own pipeline, configured by flags. Its equivalent of this
                   filter is the{' '}
                   <a
@@ -423,7 +410,7 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
                 </p>
               </>
             )}
-            <p class="mt-4 text-sm text-text-muted">
+            <p class="mt-4 text-prose">
               Scoping, <code>ForbidFilters</code> and the thresholds filters read:{' '}
               <a class="text-interactive underline" href="/docs/filter-selection/">
                 Choosing filters
@@ -435,13 +422,13 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
 
         {impact && (
           <div class="mt-10" data-topic-example>
-            <h2 class="text-xl font-semibold text-text-body" id="example">
+            <h2 class="h2-article text-text-body" id="example">
               Live example
             </h2>
             <p class="mt-3 text-text-muted">{impact.ex.blurb}</p>
             {impact.tiles.length > 0 && (
               <>
-                <p class="mt-3 text-sm text-text-muted">
+                <p class="mt-3 text-prose">
                   Measured on the demo page, original against optimized:
                 </p>
                 <ul class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -464,19 +451,19 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
               impact.substantive &&
               !impact.notApplied &&
               impact.tiles.length === 0 && (
-                <p class="mt-3 text-sm text-text-muted">
+                <p class="mt-3 text-prose">
                   {exampleGrown
                     ? `In the example's capture ${exampleGrown}, so the example shows a source diff rather than a byte or request reduction.`
                     : 'This filter changes how the page is structured or delivered, not its size, so the example shows a source diff rather than a byte or request reduction.'}
                 </p>
               )}
             {exampleNotApplied && (
-              <p class="mt-3 text-sm text-text-muted" data-not-applied>
+              <p class="mt-3 text-prose" data-not-applied>
                 {exampleNotApplied}
               </p>
             )}
             {!exampleNotApplied && impact.nonSubstantive && (
-              <p class="mt-3 text-sm text-text-muted">
+              <p class="mt-3 text-prose">
                 {impact.mechanism === 'beacon'
                   ? 'mod_pagespeed applies this only after a real browser loads the page and reports back, so the example shows it live rather than as a captured diff.'
                   : impact.mechanism === 'header'
@@ -495,7 +482,7 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
               </a>
             </p>
             {alsoIn.length > 0 && (
-              <p class="mt-3 text-sm text-text-muted" data-topic-also>
+              <p class="mt-3 text-prose" data-topic-also>
                 Also applied in:{' '}
                 {alsoIn.map((ex, i) => (
                   <>
@@ -512,13 +499,13 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
         )}
         {!impact && alsoIn.length > 0 && (
           <div class="mt-10" data-topic-example>
-            <h2 class="text-xl font-semibold text-text-body" id="example">
+            <h2 class="h2-article text-text-body" id="example">
               Live examples
             </h2>
             <p class="mt-3 text-text-muted">
               No example isolates this filter. These apply it together with other filters:
             </p>
-            <ul class="mt-3 list-disc space-y-1 pl-5 text-sm">
+            <ul class="mt-3 list-disc space-y-1 pl-5 text-prose">
               {alsoIn.map((ex) => (
                 <li>
                   <a class="text-interactive hover:underline" href={`/examples/${ex.slug}/`}>
@@ -532,14 +519,14 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
 
         {faq.length > 0 && (
           <div class="mt-12 border-t border-border pt-8">
-            <h2 class="text-xl font-semibold text-text-body" id="faq">
+            <h2 class="h2-article text-text-body" id="faq">
               Frequently asked questions
             </h2>
             <dl class="mt-4 space-y-5" data-topic-faq>
               {faq.map((item) => (
                 <div>
                   <dt class="font-semibold text-text-body">{item.q}</dt>
-                  <dd class="mt-1 text-sm text-text-muted" set:html={item.html} />
+                  <dd class="mt-1 text-prose" set:html={item.html} />
                 </div>
               ))}
             </dl>
@@ -547,7 +534,7 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
         )}
 
         <div class="mt-12 border-t border-border pt-8" data-pagefind-ignore>
-          <h2 class="text-xl font-semibold text-text-body" id="related">
+          <h2 class="h2-article text-text-body" id="related">
             Related filters
           </h2>
           {related.length > 0 && (
@@ -562,7 +549,7 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
               ))}
             </ul>
           )}
-          <p class="mt-4 text-sm text-text-muted">
+          <p class="mt-4 text-prose">
             This page is drawn from the{' '}
             <a class="text-interactive underline" href={groupHref}>
               {t.name} entry on {groupName}
@@ -588,7 +575,7 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
           <p class="text-sm font-semibold text-text-body">
             mod_pagespeed applies its filters inside Apache, nginx and IIS.
           </p>
-          <p class="mt-1 text-sm text-text-muted">{FREE_TO_RUN_LINE}</p>
+          <p class="mt-1 text-prose">{FREE_TO_RUN_LINE}</p>
           <div class="mt-5">
             <a
               href="/download/"

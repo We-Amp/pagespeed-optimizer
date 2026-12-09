@@ -30,6 +30,7 @@ const SUPPORT_TARGETS = SUPPORT_TIERS.filter((t) => t.kind === 'support')
 ---
 
 <BaseLayout
+  breadcrumb
   title="mod_pagespeed terms of service"
   description={`Terms for modpagespeed.com, the package repositories and support subscriptions; the software is licensed under the ${LICENSE}. Run by ${VENDOR}`}
 >
@@ -53,7 +54,7 @@ const SUPPORT_TARGETS = SUPPORT_TIERS.filter((t) => t.kind === 'support')
     <div class="space-y-10">
       <!-- Scope -->
       <div>
-        <h2 class="text-2xl font-bold text-text-body">What these terms cover</h2>
+        <h2 class="h2-article text-text-body">What these terms cover</h2>
         <p class="mt-4 text-text-muted">
           {VENDOR}, a company registered in the Netherlands (KvK
           <span class="font-mono">{COMPANY_KVK}</span>) and based in Castricum, operates
@@ -78,7 +79,7 @@ const SUPPORT_TARGETS = SUPPORT_TIERS.filter((t) => t.kind === 'support')
 
       <!-- Software license -->
       <div>
-        <h2 class="text-2xl font-bold text-text-body">The software license</h2>
+        <h2 class="h2-article text-text-body">The software license</h2>
         <p class="mt-4 text-text-muted">
           The software &mdash; {PRODUCT}, and the predecessor lines mod_pagespeed {V1_LINE} and
           ModPageSpeed
@@ -105,7 +106,7 @@ const SUPPORT_TARGETS = SUPPORT_TIERS.filter((t) => t.kind === 'support')
 
       <!-- Free public channel -->
       <div>
-        <h2 class="text-2xl font-bold text-text-body">The free public packages</h2>
+        <h2 class="h2-article text-text-body">The free public packages</h2>
         <p class="mt-4 text-text-muted">
           The signed packages at
           <code class="font-mono text-sm">packages.modpagespeed.com</code> are free of charge for
@@ -125,7 +126,7 @@ const SUPPORT_TARGETS = SUPPORT_TIERS.filter((t) => t.kind === 'support')
 
       <!-- Subscriptions -->
       <div>
-        <h2 class="text-2xl font-bold text-text-body">Subscriptions</h2>
+        <h2 class="h2-article text-text-body">Subscriptions</h2>
         <p class="mt-4 text-text-muted">
           We sell support subscriptions, in three tiers: Standard, Priority and Enterprise. Support
           comes from the people who build the product: a direct channel, first-response targets for
@@ -277,7 +278,7 @@ const SUPPORT_TARGETS = SUPPORT_TIERS.filter((t) => t.kind === 'support')
 
       <!-- Acceptable use -->
       <div>
-        <h2 class="text-2xl font-bold text-text-body">Acceptable use of the services</h2>
+        <h2 class="h2-article text-text-body">Acceptable use of the services</h2>
         <p class="mt-4 text-text-muted">
           When using our websites, tools and repositories, you may not:
         </p>
@@ -298,7 +299,7 @@ const SUPPORT_TARGETS = SUPPORT_TIERS.filter((t) => t.kind === 'support')
 
       <!-- Your responsibilities -->
       <div>
-        <h2 class="text-2xl font-bold text-text-body">Your responsibilities</h2>
+        <h2 class="h2-article text-text-body">Your responsibilities</h2>
         <p class="mt-4 text-text-muted">
           The software runs inline in your web stack and rewrites your live HTTP responses. Before
           you deploy it to production &mdash; and before you deploy any new version, configuration
@@ -329,7 +330,7 @@ const SUPPORT_TARGETS = SUPPORT_TIERS.filter((t) => t.kind === 'support')
 
       <!-- Warranty and liability -->
       <div>
-        <h2 class="text-2xl font-bold text-text-body">Warranty and liability</h2>
+        <h2 class="h2-article text-text-body">Warranty and liability</h2>
         <p class="mt-4 text-text-muted">
           <strong>The software.</strong> The software is provided under the {LICENSE} on an
           &ldquo;as is&rdquo; basis, without warranties or conditions of any kind. The license says
@@ -387,7 +388,7 @@ const SUPPORT_TARGETS = SUPPORT_TIERS.filter((t) => t.kind === 'support')
 
       <!-- Force majeure -->
       <div>
-        <h2 class="text-2xl font-bold text-text-body">Circumstances beyond our control</h2>
+        <h2 class="h2-article text-text-body">Circumstances beyond our control</h2>
         <p class="mt-4 text-text-muted">
           We are not responsible for a failure or delay in operating our websites, repositories or
           support when it is caused by events beyond our reasonable control &mdash; for example,
@@ -401,7 +402,7 @@ const SUPPORT_TARGETS = SUPPORT_TIERS.filter((t) => t.kind === 'support')
 
       <!-- Data -->
       <div>
-        <h2 class="text-2xl font-bold text-text-body">Data</h2>
+        <h2 class="h2-article text-text-body">Data</h2>
         <p class="mt-4 text-text-muted">
           The software runs on your servers, sends nothing to us, and never processes your
           visitors&rsquo; data on our behalf. What our websites and services do with personal data,
@@ -418,7 +419,7 @@ const SUPPORT_TARGETS = SUPPORT_TIERS.filter((t) => t.kind === 'support')
 
       <!-- Changes -->
       <div>
-        <h2 class="text-2xl font-bold text-text-body">Changes to these terms</h2>
+        <h2 class="h2-article text-text-body">Changes to these terms</h2>
         <p class="mt-4 text-text-muted">
           We may update these terms as the product, the law or our processes change. Changes that
           affect a subscription are announced to subscribers by email at least 30 days before they
@@ -431,7 +432,7 @@ const SUPPORT_TARGETS = SUPPORT_TIERS.filter((t) => t.kind === 'support')
 
       <!-- Governing law -->
       <div>
-        <h2 class="text-2xl font-bold text-text-body">Governing law and venue</h2>
+        <h2 class="h2-article text-text-body">Governing law and venue</h2>
         <p class="mt-4 text-text-muted">
           These terms are governed by the laws of the Netherlands. Disputes arising from these terms
           or from your use of the services are submitted to the competent court in Amsterdam, the
@@ -442,7 +443,7 @@ const SUPPORT_TARGETS = SUPPORT_TIERS.filter((t) => t.kind === 'support')
 
       <!-- Severability and survival -->
       <div>
-        <h2 class="text-2xl font-bold text-text-body">Severability and survival</h2>
+        <h2 class="h2-article text-text-body">Severability and survival</h2>
         <p class="mt-4 text-text-muted">
           If a provision of these terms (or part of one) is found invalid or unenforceable, it is
           reduced to the minimum extent needed to make it enforceable or, if it cannot be, severed;
@@ -456,7 +457,7 @@ const SUPPORT_TARGETS = SUPPORT_TIERS.filter((t) => t.kind === 'support')
 
       <!-- Contact -->
       <div>
-        <h2 class="text-2xl font-bold text-text-body">Contact</h2>
+        <h2 class="h2-article text-text-body">Contact</h2>
         <p class="mt-4 text-text-muted">
           Questions about these terms or about a subscription go to
           <a

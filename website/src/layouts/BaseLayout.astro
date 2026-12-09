@@ -9,6 +9,8 @@ import SiteHeader from './parts/SiteHeader.astro';
 import SiteFooter from './parts/SiteFooter.astro';
 import RelatedLinks from './parts/RelatedLinks.astro';
 import { searchTitle, searchWeight } from '../lib/search-index';
+import Breadcrumb from '../components/Breadcrumb.astro';
+import { breadcrumbTrail } from '../lib/breadcrumbs';
 
 // The page shell. The pieces live next to this file: parts/HeadMeta.astro
 // (document metadata), parts/SiteHeader.astro and parts/SiteFooter.astro
@@ -68,6 +70,9 @@ interface Props {
   // navigation column (the docs sidebar) point it at their content column, so
   // the skip link lands past that navigation.
   skipTarget?: string;
+  // Show the visible breadcrumb trail at the top of <main> (reading and docs
+  // pages). It is the trail the BreadcrumbList JSON-LD carries.
+  breadcrumb?: boolean;
 }
 
 const {
@@ -86,6 +91,7 @@ const {
   articleModified,
   canonical,
   skipTarget = 'main-content',
+  breadcrumb = false,
 } = Astro.props;
 
 const is11Section = Astro.url.pathname.startsWith('/1.1/');
@@ -99,6 +105,7 @@ const bannerHref = '/docs/getting-started/';
 const bannerDismissKey = 'banner-dismissed:mps21-ga-2026a';
 
 const rawPath = Astro.url.pathname;
+const trail = breadcrumbTrail(rawPath, title, breadcrumbLeafName, breadcrumbSkipSegments);
 const pathSegments = rawPath
   .replace(/^\/|\/$/g, '')
   .split('/')
@@ -167,6 +174,7 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
         --color-bg-recessed: #070809;
         --color-text-body: #e8eaed;
         --color-text-muted: #a7aeb6;
+        --color-text-prose: #c9ced4;
         --color-text-annotation: #8a9099;
         --color-interactive: #5eb1c9;
         --color-interactive-hover: #84c7db;
@@ -310,6 +318,7 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
       data-pagefind-weight={searchExcluded ? undefined : searchWeight(rawPath)}
     >
       {searchTitle(rawPath) && <span hidden data-pagefind-meta={`title:${searchTitle(rawPath)}`} />}
+      {breadcrumb && trail.length >= 2 && <Breadcrumb items={trail} />}
       <slot />
       <RelatedLinks />
     </main>

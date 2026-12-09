@@ -318,6 +318,7 @@ h1,
 
   --color-text-body: #15171a; /* 16.6:1 on paper */
   --color-text-muted: #55606b; /* AA small on every light ground */
+  --color-text-prose: #353b42; /* long-form running text, between body and muted */
   --color-text-annotation: #5e6770; /* AA normal on every light ground */
 
   --color-interactive: #0e6f89; /* the ONE accent. 4.9:1 paper / 5.3:1 card */
@@ -367,6 +368,7 @@ h1,
 
   --color-text-body: #e8eaed; /* readout off-white. 16.2:1 */
   --color-text-muted: #a7aeb6; /* labels/eyebrows. AA small all surfaces */
+  --color-text-prose: #c9ced4; /* long-form running text. 11:1 on elevated */
   --color-text-annotation: #8a9099; /* AA normal all surfaces */
 
   --color-interactive: #5eb1c9; /* the ONE accent. 8.0:1 ground */
@@ -560,7 +562,7 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
    border/border-strong, code plates read elevated). Un-layered, these win
    over the `prose-stone` utility. */
 .prose {
-  --tw-prose-body: var(--color-text-muted);
+  --tw-prose-body: var(--color-text-prose);
   --tw-prose-headings: var(--color-text-body);
   --tw-prose-links: var(--color-interactive);
   --tw-prose-bold: var(--color-text-body);
@@ -582,6 +584,20 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
 .prose h2 {
   border-top: 1px solid var(--color-border);
   padding-top: 1.5rem;
+}
+/* Under the breadcrumb, the page's first block starts 40px lower on every
+   page (its own top padding was set for a page without a trail), so the
+   titles of one family line up too. Un-layered, so it wins over the page's
+   own pt-/py- utility. */
+.site-breadcrumb + * {
+  padding-top: 2.5rem;
+}
+/* Long-form section headings are 28px (see .h1-article); un-layered, like
+   the rest of this block, so it wins over the typography plugin's size. */
+.prose h2 {
+  font-size: 1.75rem;
+  line-height: 1.25;
+  font-weight: 700;
 }
 /* An <hr> right before an h2 already draws the rule; do not draw two. */
 .prose hr + h2 {
@@ -727,8 +743,17 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   /* Display headings: weight 700 and -0.02em on every page (Inter's optical
      size axis already tightens at these sizes, so tighter tracking makes
      glyphs touch), and balanced lines so a heading never ends on a lone word. */
+  /* Three title sizes, one per page family (at 1440px):
+       .h1-hero     56px  display, the home page only;
+       .h1-page     48px  product, buying, guide, comparison and tool pages
+                          (PageHero's default "marketing" size is the same);
+       .h1-article  40px  docs, filter docs, blog posts, how-it-works,
+                          examples, articles and legal pages (PageHero
+                          size="utility" is the same).
+     Long-form bodies then use a 28px H2 (below), so a section heading never
+     competes with the title. */
   .h1-hero {
-    @apply text-4xl sm:text-5xl lg:text-6xl font-bold leading-[1.1];
+    @apply text-4xl sm:text-5xl lg:text-[3.5rem] font-bold leading-[1.1];
     letter-spacing: -0.02em;
     text-wrap: balance;
   }
@@ -755,7 +780,31 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     @apply text-4xl md:text-5xl;
   }
   .page-hero--utility .page-hero-title {
-    @apply text-3xl sm:text-4xl;
+    @apply text-3xl sm:text-[2.5rem];
+  }
+  /* The one reading role for long-form running text (articles, guides,
+     docs, filter pages): 16/1.7 in the prose colour. Muted stays for
+     captions and secondary lines. .prose bodies use the same colour. */
+  .text-prose {
+    font-size: 1rem;
+    line-height: 1.7;
+    color: var(--color-text-prose);
+  }
+  .h1-page {
+    @apply text-4xl md:text-5xl font-bold leading-[1.1];
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  .h1-article {
+    @apply text-3xl sm:text-[2.5rem] font-bold leading-[1.15];
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  /* Section headings inside long-form bodies: 28px, so the H1 (40 or 48)
+     stays the one big line. Marketing sections keep .h2-section at 36. */
+  .h2-article,
+  :is(.reading-column, #doc-content, .long-form) .h2-section {
+    @apply text-[1.75rem] font-bold leading-[1.25];
   }
   .page-hero-lede {
     @apply mt-6 max-w-2xl;
@@ -776,7 +825,11 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
      box-sizing is content-box on purpose, unlike the other containers: the
      padding is the page gutter and the 47.5rem is the text, at every
      breakpoint. Do not switch it to border-box; the measure would then
-     shrink by the gutter. */
+     shrink by the gutter.
+     The rule for a reading page that also holds a card grid or a wide table
+     (the Core Web Vitals hub): grids and tables use the full page container,
+     prose stays on the 47.5rem measure. Such a page puts its article in the
+     container and caps the running text instead of using this column. */
   .reading-column {
     @apply px-4 sm:px-6 lg:px-8;
     box-sizing: content-box;

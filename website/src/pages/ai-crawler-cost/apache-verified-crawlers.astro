@@ -130,22 +130,14 @@ const pre = 'mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-tex
 ---
 
 <BaseLayout
+  breadcrumb
   ogImage={ogCardPath('pages/ai-crawler-cost-apache-verified-crawlers')}
   title={title}
   description={description}
   breadcrumbLeafName="Verified crawlers in Apache"
 >
   <article class="reading-column pt-16 sm:pt-20 pb-16 sm:pb-20">
-    <nav aria-label="Breadcrumb" class="text-sm text-text-annotation">
-      <a href="/ai-crawler-cost/" class={link}>
-        AI crawler cost meter
-      </a>
-      <span aria-hidden="true" class="mx-1">
-        /
-      </span>
-      <span aria-current="page">Verified crawlers in Apache</span>
-    </nav>
-    <h1 class="mt-6 text-3xl sm:text-4xl font-bold tracking-tight text-text-body text-balance">
+    <h1 class="h1-article text-text-body">
       Let real AI crawlers through Apache httpd and refuse the ones that only claim to be them
     </h1>
     <p class="mt-4 text-text-muted leading-relaxed">
@@ -168,9 +160,7 @@ const pre = 'mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-tex
       </a>
       .
     </p>
-    <h2 class="mt-12 text-2xl font-bold tracking-tight text-text-body">
-      Apache refuses with 403; it does not rate-limit
-    </h2>
+    <h2 class="mt-12 h2-article text-text-body">Apache refuses with 403; it does not rate-limit</h2>
     <p class="mt-4 text-text-muted leading-relaxed">
       Stock Apache has no request-rate limit.{' '}
       <a href={`${docs}mod/mod_ratelimit.html`} class={link}>
@@ -181,7 +171,7 @@ const pre = 'mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-tex
       starts in log-only mode: it logs the requests it would refuse and refuses nothing. Turn
       refusal on when the log looks right.
     </p>
-    <h2 class="mt-12 text-2xl font-bold tracking-tight text-text-body">1. Build the file</h2>
+    <h2 class="mt-12 h2-article text-text-body">1. Build the file</h2>
     <p class="mt-4 text-text-muted leading-relaxed">
       Save this as <code class="text-text-body">/usr/local/sbin/update-crawler-allow.sh</code>, make
       it executable and run it as root; it needs <code class="text-text-body">curl</code> and{' '}
@@ -285,9 +275,7 @@ const pre = 'mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-tex
         </tbody>
       </table>
     </div>
-    <h2 class="mt-12 text-2xl font-bold tracking-tight text-text-body">
-      2. Include it in the site
-    </h2>
+    <h2 class="mt-12 h2-article text-text-body">2. Include it in the site</h2>
     <p class="mt-4 text-text-muted leading-relaxed">
       In each <code class="text-text-body">VirtualHost</code> you want to protect, after the site's
       own access rules and outside any{' '}
@@ -303,7 +291,7 @@ const pre = 'mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-tex
       Then run <code class="text-text-body">apachectl configtest</code> and{' '}
       <code class="text-text-body">apachectl graceful</code>.
     </p>
-    <h2 class="mt-12 text-2xl font-bold tracking-tight text-text-body">3. Read the log first</h2>
+    <h2 class="mt-12 h2-article text-text-body">3. Read the log first</h2>
     <p class="mt-4 text-text-muted leading-relaxed">
       In log mode,{' '}
       <a href={`${docs}mod/mod_setenvif.html#setenvifexpr`} class={link}>
@@ -327,7 +315,7 @@ const pre = 'mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-tex
       new range still gets through. Every other line would be refused. If a line looks like a real
       crawler, check its address against the operator's list before you go on.
     </p>
-    <h2 class="mt-12 text-2xl font-bold tracking-tight text-text-body">4. Turn refusal on</h2>
+    <h2 class="mt-12 h2-article text-text-body">4. Turn refusal on</h2>
     <p class="mt-4 text-text-muted leading-relaxed">
       Run <code class="text-text-body">update-crawler-allow.sh refuse</code>. It rebuilds the file,
       tests it and reloads Apache. Each block now looks like this:
@@ -379,7 +367,7 @@ const pre = 'mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-tex
       include <code class="text-text-body">/usr/sbin</code>, where{' '}
       <code class="text-text-body">apachectl</code> lives.
     </p>
-    <h2 class="mt-12 text-2xl font-bold tracking-tight text-text-body">Things to know</h2>
+    <h2 class="mt-12 h2-article text-text-body">Things to know</h2>
     <ul class="mt-4 list-disc space-y-2 pl-5 text-text-muted">
       <li>
         <strong class="text-text-body">The DNS lookups are not cached.</strong> A Google or Bing
@@ -420,7 +408,7 @@ const pre = 'mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-tex
     <p class="mt-4 text-text-muted leading-relaxed">
       Checked with Apache httpd 2.4.71. The lists were checked on 2026-11-22.
     </p>
-    <h2 class="mt-12 text-2xl font-bold tracking-tight text-text-body">What this does not do</h2>
+    <h2 class="mt-12 h2-article text-text-body">What this does not do</h2>
     <p class="mt-4 text-text-muted leading-relaxed">
       It does not limit request rates, it does not block crawlers you have not listed, and it does
       not stop a scraper that sends a browser user agent. It refuses one cheap lie: claiming to be a

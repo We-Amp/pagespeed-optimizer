@@ -42,11 +42,13 @@ const itemListJsonLd = {
 ---
 
 <BaseLayout
+  breadcrumb
+  breadcrumbLeafName="Examples"
   title="mod_pagespeed examples: every filter, shown live"
   description="Every optimization the mod_pagespeed module performs, shown live: combine and minify CSS/JS, recompress images, inline critical CSS, extend cache."
   jsonLd={itemListJsonLd}
 >
-  <PageHero id="examples" size="utility" eyebrow="Live gallery" title="Optimization examples">
+  <PageHero id="examples" eyebrow="Live gallery" title="Optimization examples">
     <Fragment slot="lede">
       Every optimization the mod_pagespeed module performs, shown live. Each of these {total}{' '}
       examples is a small page served by the module — in-process in Apache, nginx and IIS. Open one

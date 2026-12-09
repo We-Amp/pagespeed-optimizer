@@ -90,6 +90,7 @@ if (faqJsonLd) jsonLdEntries.push(faqJsonLd);
 ---
 
 <BaseLayout
+  breadcrumb
   ogImage={ogCard}
   title={brandedTitle(doc.data.title)}
   description={doc.data.description}
@@ -104,20 +105,10 @@ if (faqJsonLd) jsonLdEntries.push(faqJsonLd);
   >
     <div class:list={['xl:grid xl:gap-12', showToc && 'xl:grid-cols-[minmax(0,1fr)_200px]']}>
       <article class="min-w-0">
-        <nav class="mb-6 font-mono text-xs text-text-annotation" aria-label="Breadcrumb">
-          <a href="/" class="hover:text-text-body">
-            Home
-          </a>
-          <span class="mx-1">/</span>
-          <a href="/how-it-works/" class="hover:text-text-body">
-            How it works
-          </a>
-          <span class="mx-1">/</span>
-          <span>{doc.data.title}</span>
-        </nav>
         <SectionHeader
           id="how-it-works-article"
           as="h1"
+          titleClass="h1-article"
           eyebrow="How it works"
           title={doc.data.title}
         >
@@ -136,9 +127,7 @@ if (faqJsonLd) jsonLdEntries.push(faqJsonLd);
 
         {faqItems.length > 0 && (
           <section id="faq" class="mt-16">
-            <h2 class="text-2xl font-bold tracking-tight text-text-body">
-              Frequently asked questions
-            </h2>
+            <h2 class="h2-article text-text-body">Frequently asked questions</h2>
             <div class="mt-6 space-y-3">
               {faqItems.map((item) => (
                 <details class="group rounded-lg border border-border bg-bg-elevated">

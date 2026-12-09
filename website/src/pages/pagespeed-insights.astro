@@ -158,6 +158,7 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
 ---
 
 <BaseLayout
+  breadcrumb
   ogImage={ogCardPath('pages/pagespeed-insights')}
   title={title}
   description={description}
@@ -166,13 +167,6 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
   {...articleLayoutProps(dates)}
 >
   <PageHero id="psi" width="prose" eyebrow="Lighthouse audit reference" title={heading}>
-    <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">
-      <a href="/" class="hover:text-text-body">
-        Home
-      </a>
-      <span class="mx-1">/</span>
-      <span>PageSpeed Insights</span>
-    </nav>
     <Fragment slot="lede">
       <p>
         PageSpeed Insights runs the Lighthouse audits and reports which ones a page fails. Some of
