@@ -31,7 +31,7 @@ const hasLede = Astro.slots.has('lede');
   class:list={[
     'page-hero',
     `page-hero--${size}`,
-    width === 'prose' ? 'container-prose' : 'mx-auto max-w-6xl px-4 sm:px-6 lg:px-8',
+    width === 'prose' ? 'reading-column' : 'mx-auto max-w-6xl px-4 sm:px-6 lg:px-8',
     extraClass,
   ]}
   aria-labelledby={id}

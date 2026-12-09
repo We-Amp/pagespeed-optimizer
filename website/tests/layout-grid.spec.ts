@@ -60,9 +60,29 @@ const FAMILIES: { family: string; title: Origin; urls: string[] }[] = [
       '/ai-crawler-cost/anubis-signed-agents/',
       '/ai-readability/',
       '/ai-readability/hosted-builders/',
+      '/blog/',
+      '/about/',
+      '/terms/',
+      '/privacy/',
+      '/license/',
+      '/psol/',
+      '/contact/',
+      '/calculator/',
+      '/core-web-vitals/',
+      '/core-web-vitals/lcp/',
+      '/alternatives/',
+      '/alternatives/imgix/',
+      '/how-it-works/',
+      '/pagespeed-optimization/',
+      '/hosting-partners/',
+      '/download/apt-yum/',
+      '/platform/consent/',
     ],
   },
 ];
+// Every reading column on a reading page has the same 760px text width, so
+// all of them share one right edge: the frame origin plus the measure.
+const READING_URLS = FAMILIES.find((f) => f.family === 'reading')!.urls;
 
 // Minimum content-column width per page and viewport: the "On this page"
 // column must not squeeze the docs content below a comfortable reading width.
@@ -84,7 +104,13 @@ const MEASURE_URLS: { url: string; root: string }[] = [
   { url: '/security/', root: 'main .reading-column' },
   { url: '/ai-agent-traffic/', root: 'main .reading-column' },
   { url: '/ai-crawler-cost/', root: 'main .reading-column' },
-  { url: '/analyze/', root: 'main' },
+  { url: '/analyze/', root: 'main :is(.reading-column, .max-w-\\[47\\.5rem\\])' },
+  { url: '/about/', root: 'main .reading-column' },
+  { url: '/terms/', root: 'main .reading-column' },
+  { url: '/core-web-vitals/', root: 'main :is(.reading-column, article > section)' },
+  { url: '/core-web-vitals/lcp/', root: 'main .reading-column' },
+  { url: '/alternatives/imgix/', root: 'main .reading-column' },
+  { url: '/ai-readability/hosted-builders/', root: 'main .reading-column' },
 ];
 const MEASURE_WIDTHS = [1440, 1920];
 
@@ -195,5 +221,29 @@ for (const width of [1024, 1440]) {
       expect(heights.length).toBeGreaterThan(1);
       expect(new Set(heights).size, `heights ${heights.join(', ')}`).toBe(1);
     });
+  });
+}
+
+for (const width of WIDTHS) {
+  test.describe(`reading column right edge at ${width}px`, () => {
+    test.use({ viewport: { width, height: HEIGHT } });
+    for (const url of READING_URLS) {
+      test(`${url} reading columns end at the frame origin + ${MEASURE}px`, async ({ page }) => {
+        await page.goto(url);
+        const rights = await page.evaluate(() =>
+          Array.from(document.querySelectorAll('main .reading-column'))
+            .filter((e) => e.getBoundingClientRect().width > 0)
+            .map((e) => {
+              const r = e.getBoundingClientRect();
+              return Math.round(r.right - parseFloat(getComputedStyle(e).paddingRight));
+            }),
+        );
+        expect(rights.length, 'reading columns on the page').toBeGreaterThan(0);
+        const want = frameOrigin(width) + MEASURE;
+        for (const r of rights) {
+          expect(Math.abs(r - want), `text right edge ${r}, want ${want}`).toBeLessThanOrEqual(1);
+        }
+      });
+    }
   });
 }

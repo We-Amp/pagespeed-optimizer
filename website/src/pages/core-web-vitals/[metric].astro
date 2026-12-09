@@ -90,7 +90,7 @@ const jsonLd = [
   jsonLd={jsonLd}
   {...articleLayoutProps(dates)}
 >
-  <PageHero id="metric-title" width="prose" class="max-w-4xl" title={pillar.h1}>
+  <PageHero id="metric-title" width="prose" title={pillar.h1}>
     <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">
       <a href="/" class="hover:text-text-body">
         Home
@@ -116,7 +116,7 @@ const jsonLd = [
     </div>
   </PageHero>
 
-  <article class="container-prose max-w-4xl pb-16">
+  <article class="reading-column pb-16">
     {serverFilters.length > 0 && (
       <section
         class="rounded-card border border-interactive/40 bg-interactive/10 p-6"
