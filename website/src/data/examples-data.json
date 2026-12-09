@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T18:39:36.441Z",
+  "generated_at": "2026-12-09T18:42:12.999Z",
   "origin": "https://demo-httpd-1.1.modpagespeed.com",
   "examples": {
     "rewrite_images": {
@@ -1449,7 +1449,7 @@
         "resourcesMeasured": 4
       },
       "after": {
-        "html": "<html>\n  <head>\n    <title>combine_css example</title>\n    <link rel=\"stylesheet\" type=\"text/css\" href=\"styles/yellow.css+blue.css+big.css+bold.css.pagespeed.cc.xo4He3_gYf.css\"/>\n    \n    \n    \n  </head>\n  <body>\n    <div class=\"blue yellow big bold\">\n      Hello, PageSpeed!\n    </div>\n  </body>\n</html>\n",
+        "html": "<html>\n  <head>\n    <title>combine_css example</title>\n    <link rel=\"stylesheet\" type=\"text/css\" href=\"styles/yellow.css+blue.css+big.css+bold.css.pagespeed.cc.dZIZ2IbM8p.css\"/>\n    \n    \n    \n  </head>\n  <body>\n    <div class=\"blue yellow big bold\">\n      Hello, PageSpeed!\n    </div>\n  </body>\n</html>\n",
         "htmlBytes": 305,
         "requestCount": 2,
         "resourceCount": 1,
@@ -1493,7 +1493,7 @@
         },
         {
           "t": "+",
-          "s": "    <link rel=\"stylesheet\" type=\"text/css\" href=\"styles/yellow.css+blue.css+big.css+bold.css.pagespeed.cc.xo4He3_gYf.css\"/>"
+          "s": "    <link rel=\"stylesheet\" type=\"text/css\" href=\"styles/yellow.css+blue.css+big.css+bold.css.pagespeed.cc.dZIZ2IbM8p.css\"/>"
         },
         {
           "t": "+",
@@ -1522,8 +1522,8 @@
       ],
       "heightBefore": 71,
       "widthBefore": 530,
-      "heightAfter": 310,
-      "widthAfter": 641
+      "heightAfter": 71,
+      "widthAfter": 530
     },
     "inline_css": {
       "status": "settled",
@@ -1550,7 +1550,7 @@
         "resourcesMeasured": 6
       },
       "after": {
-        "html": "<html>\n  <head>\n    <title>inline_css example</title>\n    <style>.yellow {background-color: yellow;}\n.blue {color: blue;}\n.big { font-size: 8em; }\n.bold { font-weight: bold; }\n</style>\n    <link rel=\"stylesheet\" href=\"styles/blue.css\" media=\"print\">\n    <link rel=\"stylesheet\" href=\"styles/bold.css\" media=\"not decodable\">\n    <style media=\", ,print, screen \">.yellow {background-color: yellow;}\n</style>\n    <style media=\"all\">.foo {\n    background-image: url(images/BikeCrashIcn.png);\n    width: 100px;\n    height: 100px;\n}</style>\n  </head>\n  <body>\n    <div class=\"blue yellow big bold\">\n      CSS that was linked should be inlined in the source.\n    </div>\n  </body>\n</html>\n",
+        "html": "<html>\n  <head>\n    <title>inline_css example</title>\n    <style>.yellow {background-color: yellow;}\n.blue {color: blue;}\n.big { font-size: 3em; }\n.bold { font-weight: bold; }\n</style>\n    <link rel=\"stylesheet\" href=\"styles/blue.css\" media=\"print\">\n    <link rel=\"stylesheet\" href=\"styles/bold.css\" media=\"not decodable\">\n    <style media=\", ,print, screen \">.yellow {background-color: yellow;}\n</style>\n    <style media=\"all\">.foo {\n    background-image: url(images/BikeCrashIcn.png);\n    width: 100px;\n    height: 100px;\n}</style>\n  </head>\n  <body>\n    <div class=\"blue yellow big bold\">\n      CSS that was linked should be inlined in the source.\n    </div>\n  </body>\n</html>\n",
         "htmlBytes": 681,
         "requestCount": 4,
         "resourceCount": 3,
@@ -1590,7 +1590,7 @@
         },
         {
           "t": "+",
-          "s": ".big { font-size: 8em; }"
+          "s": ".big { font-size: 3em; }"
         },
         {
           "t": "+",
@@ -1659,7 +1659,7 @@
       ],
       "heightBefore": 181,
       "widthBefore": 530,
-      "heightAfter": 1192,
+      "heightAfter": 181,
       "widthAfter": 530
     },
     "outline_css": {
@@ -2890,7 +2890,7 @@
         "resourcesMeasured": 7
       },
       "after": {
-        "html": "<!doctype html>\n<html>\n  <head>\n    <title>prioritize_critical_css example</title>\n    <link rel=\"stylesheet\" type=\"text/css\" href=\"styles/A.blue.css.pagespeed.cf.JgQj7wAyqo.css\">\n    <link rel=\"stylesheet\" type=\"text/css\" href=\"styles/A.big.css.pagespeed.cf.pSXIseppZs.css\">\n    <link rel=\"stylesheet\" href=\"styles/A.all_using_imports.css.pagespeed.cf.UWCtVOe4cC.css\"/>\n    <link rel=\"stylesheet\" href=\"styles/A.rewrite_css_images.css.pagespeed.cf.JWIi61uu6v.css\" media=\"all\">\n  </head>\n  <body>\n    <div class=\"foo\" style=\"display:inline-block;\"></div>\n    <span class=\"blue big\">Prioritize Critical CSS</span>\n    <div class=\"bold\">\n      <p>\n      This filter first instruments the page to discover which CSS selectors\n      will be used by the browser.  It uses instrumentation results to select\n      the critical CSS rules from the page and inlines those in &lt;style&gt;\n      tags at the top of the document.  It lazily loads the original CSS\n      &lt;style&gt; and &lt;link&gt; tags after the page has loaded. </p>\n      <p>\n      When you load this page, you may see one of several things:\n      <ul>\n        <li>An unoptimized, uninstrumented page if pagespeed is still loading\n        and processing the CSS resources on the page.</li>\n        <li>An unoptimized page with instrumentation code at the bottom, once\n        pagespeed has obtained all the CSS resources the page contains.</li>\n        <li>A page with the critical CSS in &lt;style&gt; tags at the top of the\n        document.  The original CSS will be in a &lt;noscript&gt; block at the\n        bottom of the page, followed by a script that makes them visible to the\n        browser.  This page might also contain additional instrumentation code\n        to ensure that the critical CSS is still valid.</li>\n      </ul>\n      <p>If you see a flash of unstyled content as the page is loading, it is\n      possible the beacon results that pagespeed collected did not include rules\n      that apply to your browser. </p>\n    </div>\n  </body>\n</html>\n",
+        "html": "<!doctype html>\n<html>\n  <head>\n    <title>prioritize_critical_css example</title>\n    <link rel=\"stylesheet\" type=\"text/css\" href=\"styles/A.blue.css.pagespeed.cf.JgQj7wAyqo.css\">\n    <link rel=\"stylesheet\" type=\"text/css\" href=\"styles/A.big.css.pagespeed.cf.HxuUXwDFmH.css\">\n    <link rel=\"stylesheet\" href=\"styles/A.all_using_imports.css.pagespeed.cf.UWCtVOe4cC.css\"/>\n    <link rel=\"stylesheet\" href=\"styles/A.rewrite_css_images.css.pagespeed.cf.JWIi61uu6v.css\" media=\"all\">\n  </head>\n  <body>\n    <div class=\"foo\" style=\"display:inline-block;\"></div>\n    <span class=\"blue big\">Prioritize Critical CSS</span>\n    <div class=\"bold\">\n      <p>\n      This filter first instruments the page to discover which CSS selectors\n      will be used by the browser.  It uses instrumentation results to select\n      the critical CSS rules from the page and inlines those in &lt;style&gt;\n      tags at the top of the document.  It lazily loads the original CSS\n      &lt;style&gt; and &lt;link&gt; tags after the page has loaded. </p>\n      <p>\n      When you load this page, you may see one of several things:\n      <ul>\n        <li>An unoptimized, uninstrumented page if pagespeed is still loading\n        and processing the CSS resources on the page.</li>\n        <li>An unoptimized page with instrumentation code at the bottom, once\n        pagespeed has obtained all the CSS resources the page contains.</li>\n        <li>A page with the critical CSS in &lt;style&gt; tags at the top of the\n        document.  The original CSS will be in a &lt;noscript&gt; block at the\n        bottom of the page, followed by a script that makes them visible to the\n        browser.  This page might also contain additional instrumentation code\n        to ensure that the critical CSS is still valid.</li>\n      </ul>\n      <p>If you see a flash of unstyled content as the page is loading, it is\n      possible the beacon results that pagespeed collected did not include rules\n      that apply to your browser. </p>\n    </div>\n  </body>\n</html>\n",
         "htmlBytes": 2024,
         "requestCount": 6,
         "resourceCount": 5,
@@ -2950,7 +2950,7 @@
         },
         {
           "t": "+",
-          "s": "    <link rel=\"stylesheet\" type=\"text/css\" href=\"styles/A.big.css.pagespeed.cf.pSXIseppZs.css\">"
+          "s": "    <link rel=\"stylesheet\" type=\"text/css\" href=\"styles/A.big.css.pagespeed.cf.HxuUXwDFmH.css\">"
         },
         {
           "t": "+",
@@ -2975,7 +2975,7 @@
       ],
       "heightBefore": 579,
       "widthBefore": 530,
-      "heightAfter": 957,
+      "heightAfter": 579,
       "widthAfter": 530
     },
     "rewrite_style_attributes": {
