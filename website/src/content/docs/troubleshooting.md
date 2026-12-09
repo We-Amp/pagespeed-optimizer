@@ -664,7 +664,7 @@ rather than the Docker / nginx reverse-proxy worker.
 
 - Optimization is progressive: the first request to a page triggers background optimization. Wait for the rewrite to complete and retry.
 - If repeated requests still serve the original resources, check cache directory permissions and disk space.
-- Verify the cache path exists and is writable by the web server process.
+- Verify the cache path exists and is writable by the web server process. A log line `CycloneCache failed to start` means the module could not open its cache file; see [Cache path and size](/docs/cache-configuration/#cache-path-and-size).
 
 ### Stylesheets and scripts respond slowly while images are being optimized {#slow-ce-while-optimizing-images}
 
@@ -792,7 +792,7 @@ Verify that the configuration options match between the HTML-serving VHost and t
 **Fix:**
 
 - With `EnableCachePurge on`, purge everything from the global admin page (a `POST` with the `X-Requested-With` header; a plain `GET` answers `405`, and the per-vhost `/pagespeed_admin` page refuses `*`): `curl -X POST -H 'X-Requested-With: XMLHttpRequest' 'http://yoursite.com/pagespeed_global_admin/cache?purge=*'`. Send it from a client the [admin access rules](/docs/admin-console/#setup) allow.
-- With `EnableCachePurge` off (the default), touch `cache.flush` in the `FileCachePath` directory: `sudo touch /var/cache/mod_pagespeed/cache.flush` on Apache, `sudo touch /var/cache/ngx_pagespeed/cache.flush` on nginx (the path in the Apache package's `pagespeed.conf` and in the nginx package's sample configuration; use the path your configuration names). See [Cache flushing and purging](/docs/cache-modes/#cache-flushing-and-purging).
+- With `EnableCachePurge` off (the default), touch `cache.flush` in the `FileCachePath` directory: `sudo touch /var/cache/mod_pagespeed/cache.flush` on Apache, `sudo touch /var/cache/ngx_pagespeed/cache.flush` on nginx (the path in the Apache package's `pagespeed.conf` and in the nginx package's sample configuration; use the path your configuration names). See [Flush and purge](/docs/cache-configuration/#flush-and-purge).
 - If resources are loaded from disk via `LoadFromFile`, changes are picked up after `LoadFromFileCacheTtlMs` expires (default: same as ImplicitCacheTtlMs, 5 minutes).
 - For immediate pickup, set a shorter `ImplicitCacheTtlMs` or purge the specific URL.
 

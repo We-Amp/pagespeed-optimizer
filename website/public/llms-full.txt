@@ -71,6 +71,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Set Cache-Control headers](https://modpagespeed.com/docs/cache-control/): no-cache vs no-store vs must-revalidate, quoted from RFC 9111, and which Cache-Control headers to set on your origin for mod_pagespeed.
 - [Worker and reverse-proxy configuration](https://modpagespeed.com/docs/worker-configuration/): Every optimizer worker flag and thin nginx module directive of mod_pagespeed (the Docker and reverse-proxy shape), generated from the source.
 - [Choose a cache mode: safe vs aggressive](https://modpagespeed.com/docs/cache-modes/): Safe or aggressive Cache-Control for optimized responses in mod_pagespeed, plus the module cache reference: Cyclone, memcached, Redis, purging, IPRO.
+- [Configure the cache: file, memcached and Redis](https://modpagespeed.com/docs/cache-configuration/): Set up the mod_pagespeed cache on Apache, nginx and IIS: cache path and size, shared memory, memcached, Redis, flushing, purging and sizing.
 - [Integrate with a CDN](https://modpagespeed.com/docs/cdn-integration/): Run mod_pagespeed behind Cloudflare, CloudFront or Fastly: how Vary headers affect edge caching, per-CDN cache-key settings and keeping hit rates high.
 - [Downstream caching with nginx proxy_cache and Varnish](https://modpagespeed.com/docs/downstream-caching/): Cache mod_pagespeed HTML in nginx proxy_cache or Varnish: key it on PS-CapabilityList, let the module purge stale pages, and keep beacons flowing.
 - [Domain configuration](https://modpagespeed.com/docs/domain-configuration/): Domain mapping in mod_pagespeed on nginx, Apache and IIS: Domain, MapOriginDomain, MapRewriteDomain, MapProxyDomain, ShardDomain and LoadFromFile.
@@ -612,6 +613,8 @@ recommended mode while you validate your setup. See
   flags and tuning options
 - [Run in production](https://modpagespeed.com/docs/deployment/): permissions, logging and cache sizing
   per deployment shape
+- [Configure the cache](https://modpagespeed.com/docs/cache-configuration/): the module's cache path and
+  size, memcached, Redis, flushing and purging
 - [Monitoring](https://modpagespeed.com/docs/monitoring/): health, metrics and what to alert on
 - [Troubleshooting](https://modpagespeed.com/docs/troubleshooting/): common issues and diagnostics
 
@@ -4832,6 +4835,9 @@ pagespeed on
 With that in place the module runs the CoreFilters set. Everything below is
 optional: pick a different [rewrite level](https://modpagespeed.com/docs/configuration/#rewritelevel), add or remove
 [filters](https://modpagespeed.com/docs/filters/), and tune the directives of the area you care about.
+For the cache (its path and size, shared memory, memcached, Redis, flushing and
+purging) there is a step-by-step guide:
+[Configure the cache](https://modpagespeed.com/docs/cache-configuration/).
 To see which filters your own pages would benefit from, run them through a
 [PageSpeed Insights test](https://modpagespeed.com/analyze/).
 
@@ -11659,6 +11665,9 @@ For CDN-specific guidance including Vary header recommendations, see
 
 ## Native module cache storage
 
+For a step-by-step setup of this cache (path, size, memcached, Redis, purging
+and sizing), see [Configure the cache](https://modpagespeed.com/docs/cache-configuration/).
+
 The in-process module (Apache, nginx, IIS) and the reverse-proxy worker both
 build on Cyclone Cache, the memory-mapped cache backend (open source:
 [cyclone-cache on GitHub](https://github.com/We-Amp/cyclone-cache)). The worker's own
@@ -12216,6 +12225,470 @@ an `ExperimentSpec` or in remote configuration.
 
 See the [configuration reference](https://modpagespeed.com/docs/configuration/) for the full list of native
 module directives and their defaults.
+
+---
+
+# Configure the cache: file, memcached and Redis
+
+Set up the mod_pagespeed cache on Apache, nginx and IIS: cache path and size, shared memory, memcached, Redis, flushing, purging and sizing.
+
+Canonical URL: https://modpagespeed.com/docs/cache-configuration/
+
+This guide is for the administrator who sets up the cache of the in-process
+module on Apache, nginx or IIS: where the cache lives and how big it is, the
+shared-memory metadata cache, memcached and Redis, how to flush or purge it, and
+how to tell whether it is big enough. Every directive named here links to its
+entry in the [configuration reference](https://modpagespeed.com/docs/configuration/#area-caching), which
+lists the syntax, default and context of each one.
+
+The optimizer worker (the Docker image, the Helm chart, or the worker beside a
+thin nginx) keeps its own cache volume with its own size flags: see
+[Sizing the cache](https://modpagespeed.com/docs/worker-configuration/#sizing-the-cache) on the worker
+page. For the `Cache-Control` headers the module sends to browsers and CDNs, see
+[Cache modes](https://modpagespeed.com/docs/cache-modes/).
+
+## What the module keeps, and where
+
+The module caches the resources it fetches, the optimized versions it builds,
+and metadata: the results of earlier optimizations, so a page can be rewritten
+without optimizing its resources again. It stores them in up to four places:
+
+| Layer                                                     | Directives                                                                                                                            | On by default |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| Cache file on disk (Cyclone Cache), memory-mapped         | [`FileCachePath`](https://modpagespeed.com/docs/configuration/#filecachepath), [`FileCacheSizeKb`](https://modpagespeed.com/docs/configuration/#filecachesizekb)                       | Yes, 1 GB     |
+| Shared-memory metadata cache                              | [`DefaultSharedMemoryCacheKB`](https://modpagespeed.com/docs/configuration/#defaultsharedmemorycachekb)                                                       | Yes, 50 MB    |
+| Per-process RAM tier in front of the cache file           | [`CycloneRamCacheKb`](https://modpagespeed.com/docs/configuration/#cycloneramcachekb)                                                                         | No            |
+| External cache shared between servers: memcached or Redis | [`MemcachedServers`](https://modpagespeed.com/docs/configuration/#memcachedservers), [`RedisServer`](https://modpagespeed.com/docs/configuration/#redisserver)                         | No            |
+
+The cache file is always there, also when an external cache is configured:
+the flush and purge files live next to it, and with memcached it holds the
+entries that are too large for memcached.
+
+## Cache path and size
+
+Set the directory and the size of the cache file in the server configuration:
+
+<!-- platform: nginx -->
+
+**nginx**
+
+```nginx
+http {
+    pagespeed FileCachePath /var/cache/ngx_pagespeed;
+    pagespeed FileCacheSizeKb 2097152;   # 2 GB
+}
+```
+
+`FileCachePath` is required wherever the module is on: without it `nginx -t`
+fails with `FileCachePath must be set`. The path must start with `/`. When the
+directory does not exist, nginx creates it while reading the configuration and,
+when it starts as root, gives it to the worker user. `/var/cache/ngx_pagespeed`
+is the path the package's sample configuration uses.
+
+<!-- platform: apache -->
+
+**Apache**
+
+```apache
+ModPagespeedFileCachePath /var/cache/mod_pagespeed/
+ModPagespeedFileCacheSizeKb 2097152
+```
+
+The path must start with `/`. Apache creates the directory when it is missing and
+gives it to the Apache user. The packaged `pagespeed.conf` already sets
+`/var/cache/mod_pagespeed/`.
+
+<!-- platform: iis -->
+
+**IIS**
+
+```text
+pagespeed FileCachePath "C:\ProgramData\We-Amp\PageSpeed\cache"
+pagespeed FileCacheSizeKb 2097152
+```
+
+This is the path the installed `pagespeed.config` sets. A directory under
+`C:\ProgramData\We-Amp\PageSpeed\cache\` is created for you when it is missing
+([`AutoCreateCachePath`](https://modpagespeed.com/docs/configuration/#autocreatecachepath), on by
+default). A directory anywhere else must exist and be writable by the app pool
+identity. With no `FileCachePath` at all the module does not start, and logs
+`FileCachePath is empty in pagespeed.config`.
+
+What you will find in the directory:
+
+- `cyclone.dat` is the cache file. [`FileCacheSizeKb`](https://modpagespeed.com/docs/configuration/#filecachesizekb)
+  (default `1048576`, 1 GB) is its target size: the cache evicts entries to stay
+  within it, so there is no cleaning job to schedule. Its eviction is
+  scan-resistant: one crawl over many rarely used URLs does not push out the
+  entries that are read all the time.
+- `cyclone.dat.small` holds the metadata and page properties (with the
+  shared-memory metadata cache on and no external cache, the default), apart
+  from the optimized images and other large responses, so large files churning
+  through the cache cannot evict them. It takes
+  [`FileCacheSmallTierPercent`](https://modpagespeed.com/docs/configuration/#filecachesmalltierpercent)
+  percent of `FileCacheSizeKb` (default `10`, at most `50`, `0` turns it off), so
+  it is part of the total, not added to it. Below roughly 256 MB of total cache it
+  is not used, and everything shares `cyclone.dat`.
+- `cache.flush` or `cache.purge`, when you flush or purge (see
+  [below](https://modpagespeed.com/docs/cache-configuration/#flush-and-purge)).
+
+Entries in the cache file survive a restart of the web server.
+
+Virtual hosts that name the same `FileCachePath` share one cache file. Give them
+the same cache settings (`FileCacheSizeKb`, `EnableCachePurge`,
+`CacheFlushFilename`). To keep the entries of
+servers with different host names apart in a shared cache, or to let them share
+entries on purpose, see [`CacheFragment`](https://modpagespeed.com/docs/configuration/#cachefragment).
+
+**If the cache file cannot be opened**, for example because the directory is not
+writable, the log says `CycloneCache failed to start at <path>. Falling back to
+LRU-only cache.` The module then keeps a cache in the memory of each process
+only, of [`LRUCacheKbPerProcess`](https://modpagespeed.com/docs/configuration/#lrucachekbperprocess) KB
+(50 MB when that is `0`, the default), which is lost on restart and not shared
+between processes. Fix the permissions and restart.
+
+**The old cleaning directives are gone.** `FileCacheCleanIntervalMs` and
+`FileCacheInodeLimit` belonged to the file-per-entry cache of the original
+mod_pagespeed. Apache and nginx still accept the names, log a warning that they
+have no effect, and ignore them; remove them from your configuration.
+
+## Shared-memory metadata cache
+
+On Apache and nginx the module keeps the metadata in a shared-memory segment
+that every process of the server reads, in front of the cache file. Its size is
+[`DefaultSharedMemoryCacheKB`](https://modpagespeed.com/docs/configuration/#defaultsharedmemorycachekb)
+(default `51200`, 50 MB); `0` turns it off.
+
+<!-- platform: nginx -->
+
+**nginx**
+
+```nginx
+http {
+    pagespeed DefaultSharedMemoryCacheKB 102400;
+}
+```
+
+<!-- platform: apache -->
+
+**Apache**
+
+```apache
+ModPagespeedDefaultSharedMemoryCacheKB 102400
+```
+
+Set it in the server configuration.
+
+<!-- platform: iis -->
+
+**IIS**
+
+```text
+pagespeed DefaultSharedMemoryCacheKB 102400
+```
+
+On IIS the same cache lives inside the worker process: its threads share it, but
+two worker processes of one app pool each have their own.
+
+Without an external cache, every metadata entry and page property is also
+written to the cache file, so after a restart the module reads them back instead
+of optimizing everything again. An entry too large for the segment skips it and
+is kept in the cache file only. With memcached or Redis configured, the segment
+sits in front of the external cache instead (see [below](https://modpagespeed.com/docs/cache-configuration/#memcached)).
+
+A size that is too small to be useful (a few megabytes) is refused: the log says
+`Shared memory cache unusably small` and the module runs without the segment.
+
+To give one group of virtual hosts its own segment, create a named one on
+Apache or nginx with
+[`CreateSharedMemoryMetadataCache`](https://modpagespeed.com/docs/configuration/#createsharedmemorymetadatacache)
+in the server configuration (Apache) or the `http` block (nginx). The name is
+the `FileCachePath` of those virtual hosts, spelled exactly the same, trailing
+slash included; the size is in KB:
+
+```apache
+ModPagespeedCreateSharedMemoryMetadataCache /var/cache/mod_pagespeed/ 102400
+```
+
+IIS accepts the directive, logs that it is not supported there, and ignores it.
+[`ShmMetadataCacheCheckpointIntervalSec`](https://modpagespeed.com/docs/configuration/#shmmetadatacachecheckpointintervalsec)
+is still accepted but no longer read: writing through to the cache file replaced
+the checkpoint.
+
+## Per-process memory: the RAM tier and the LRU directives
+
+There is no separate in-memory LRU cache per process. Reads come from the
+memory-mapped cache file, and the operating system keeps the parts in use in RAM.
+How that shows up in `top` and in container memory limits is explained in
+[Memory usage and monitoring](https://modpagespeed.com/docs/cache-modes/#memory-usage-and-monitoring).
+
+[`CycloneRamCacheKb`](https://modpagespeed.com/docs/configuration/#cycloneramcachekb) adds a RAM tier in
+each process, in front of the cache file: `0` (the default) leaves it off, a
+positive value is its size in KB per process, and `-1` takes the size from
+`LRUCacheKbPerProcess`. Because the operating system already keeps hot entries
+in memory, a RAM tier mostly holds a second copy of them, once per process. With
+it on, the start-up log line reads `CycloneCache enabled with <n> byte RAM cache`.
+
+[`LRUCacheKbPerProcess`](https://modpagespeed.com/docs/configuration/#lrucachekbperprocess) (default
+`0`) is used in two cases only: as the RAM tier size when `CycloneRamCacheKb` is
+`-1`, and as the size of the in-memory fallback when the cache file cannot be
+opened. [`LRUCacheByteLimit`](https://modpagespeed.com/docs/configuration/#lrucachebytelimit) has no
+effect.
+
+## Memcached
+
+memcached lets several servers share one cache. Support for it is built into the
+Linux packages for Apache and nginx only. The IIS module is built without it, so
+on IIS `MemcachedServers` has no effect: use [Redis](https://modpagespeed.com/docs/cache-configuration/#redis) there.
+
+<!-- platform: nginx -->
+
+**nginx**
+
+```nginx
+pagespeed MemcachedServers "cache1.example.com:11211,cache2.example.com:11211";
+pagespeed MemcachedTimeoutUs 500000;
+```
+
+<!-- platform: apache -->
+
+**Apache**
+
+```apache
+ModPagespeedMemcachedServers "cache1.example.com:11211,cache2.example.com:11211"
+ModPagespeedMemcachedTimeoutUs 500000
+```
+
+| Directive                                                           | Default  | Notes                                                                                                                |
+| ------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------- |
+| [`MemcachedServers`](https://modpagespeed.com/docs/configuration/#memcachedservers)         | (empty)  | Comma-separated `host[:port]` list; the port defaults to `11211`.                                                    |
+| [`MemcachedTimeoutUs`](https://modpagespeed.com/docs/configuration/#memcachedtimeoutus)     | `500000` | Time limit for each memcached operation, in microseconds.                                                            |
+| [`MemcachedThreads`](https://modpagespeed.com/docs/configuration/#memcachedthreads)         | `1`      | `0` runs memcached operations without a background thread; a value above `1` is reduced to `1` with a warning. |
+
+How the module uses it:
+
+- The resources and optimized versions go to memcached. An entry larger than
+  1,000,000 bytes goes to the local cache file instead, so `FileCachePath` and
+  `FileCacheSizeKb` still matter.
+- The metadata goes to memcached too, with the shared-memory segment in front of
+  it on each server.
+- When memcached fails four times within 30 seconds, the module treats it as
+  unhealthy: lookups miss and resources are not rewritten, so pages are served
+  with their original resources. After 30 seconds it tries again and logs
+  `MemcachedCache::IsHealthy: Attempting to recover`.
+- Configure memcached or Redis for a virtual host, not both. With both set the
+  module uses Redis, ignores memcached and logs `Redis and Memcached are enabled
+  simultaneously, will use Redis and ignore Memcached`.
+
+## Redis
+
+Redis is available on Apache, nginx and IIS.
+
+<!-- platform: nginx -->
+
+**nginx**
+
+```nginx
+pagespeed RedisServer "cache.example.com:6379";
+pagespeed RedisTimeoutUs 50000;
+```
+
+<!-- platform: apache -->
+
+**Apache**
+
+```apache
+ModPagespeedRedisServer "cache.example.com:6379"
+ModPagespeedRedisTimeoutUs 50000
+```
+
+<!-- platform: iis -->
+
+**IIS**
+
+```text
+pagespeed RedisServer "cache.example.com:6379"
+pagespeed RedisTimeoutUs 50000
+```
+
+| Directive                                                                  | Default | Notes                                                                                                                                                   |
+| -------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`RedisServer`](https://modpagespeed.com/docs/configuration/#redisserver)                          | (empty) | One server, as `host[:port]` (the port defaults to `6379`) or as a Unix socket, `unix:/path/to/redis.sock`, without a port.                              |
+| [`RedisTimeoutUs`](https://modpagespeed.com/docs/configuration/#redistimeoutus)                    | `50000` | Time limit for connecting and for each operation, in microseconds.                                                                                      |
+| [`RedisReconnectionDelayMs`](https://modpagespeed.com/docs/configuration/#redisreconnectiondelayms) | `1000`  | Wait after a failed reconnection before the next attempt.                                                                                               |
+| [`RedisDatabaseIndex`](https://modpagespeed.com/docs/configuration/#redisdatabaseindex)            | `0`     | When set, the module selects this database after connecting. Not for Redis Cluster, which uses database 0.                                              |
+| [`RedisTTLSec`](https://modpagespeed.com/docs/configuration/#redisttlsec)                          | `-1`    | `-1` stores keys without an expiry. A positive value stores every key with that expiry, so Redis can reclaim memory on its own.                        |
+| [`RedisUser`](https://modpagespeed.com/docs/configuration/#redisuser)                              | (empty) | Redis ACL user, used together with `RedisPassword`.                                                                                                     |
+| [`RedisPassword`](https://modpagespeed.com/docs/configuration/#redispassword)                      | (empty) | Sent with `AUTH` after every connect: alone, or with `RedisUser` when that is set. It is shown redacted where the module prints its configuration.       |
+
+How the module uses it:
+
+- Everything the module caches goes to Redis: resources, optimized versions and
+  metadata, with the shared-memory segment in front of the metadata on each
+  server. Unlike memcached there is no size cut-off to the local file, so Redis
+  holds large images too, up to
+  [`MaxCacheableContentLength`](https://modpagespeed.com/docs/configuration/#maxcacheablecontentlength)
+  (16 MB by default) each. Give Redis the memory for that, or set `RedisTTLSec`.
+- **Redis Cluster:** name one node in `RedisServer`. The module reads the
+  cluster's slot map and follows its redirections to the other nodes.
+- The connection is plain TCP or a Unix socket; the module has no TLS for Redis.
+  Keep Redis on the same host or a private network, and set a password.
+- While Redis cannot be reached, the module reconnects every
+  `RedisReconnectionDelayMs` and does not wait for it on each request.
+
+## Flush and purge
+
+How you clear the cache depends on
+[`EnableCachePurge`](https://modpagespeed.com/docs/configuration/#enablecachepurge). Off (the default)
+gives you one switch for the whole cache, the flush file. On lets you purge a
+single URL as well, at the cost of some extra work in the metadata cache.
+
+**On IIS the installed `pagespeed.config` sets `EnableCachePurge on`**, so on IIS
+you purge through the admin page, as described under
+[Purge with EnableCachePurge on](https://modpagespeed.com/docs/cache-configuration/#purge-with-enablecachepurge-on).
+
+### Flush everything with EnableCachePurge off
+
+Touch `cache.flush` in the `FileCachePath` directory:
+
+<!-- platform: nginx -->
+
+**nginx**
+
+```bash
+sudo touch /var/cache/ngx_pagespeed/cache.flush
+```
+
+<!-- platform: apache -->
+
+**Apache**
+
+```bash
+sudo touch /var/cache/mod_pagespeed/cache.flush
+```
+
+The module checks the file's modification time every
+[`CacheFlushPollIntervalSec`](https://modpagespeed.com/docs/configuration/#cacheflushpollintervalsec)
+seconds (default `5`; `0` turns the check off) and then treats everything cached
+before that time as expired. The `cache_flush_count` statistic counts the
+flushes. To use another file, set
+[`CacheFlushFilename`](https://modpagespeed.com/docs/configuration/#cacheflushfilename): a name that does
+not start with `/` is taken relative to `FileCachePath`.
+
+### Purge with EnableCachePurge on
+
+With `EnableCachePurge on` the module keeps its purge records in `cache.purge`
+in the `FileCachePath` directory (or in the file `CacheFlushFilename` names) and
+reads no timestamp from `cache.flush`, so touching that file does nothing.
+Purge through the admin pages instead. A purge is a `POST` with the header
+`X-Requested-With: XMLHttpRequest`, sent from a client your
+[admin access rules](https://modpagespeed.com/docs/admin-console/#setup) allow; a `GET` is answered with
+`405` and a `POST` without the header with `403`. The examples use the paths
+`/pagespeed_admin` and `/pagespeed_global_admin`; use the admin paths your
+configuration sets.
+
+```bash
+# One URL, from the admin page of the site it belongs to
+curl -X POST -H 'X-Requested-With: XMLHttpRequest' \
+  'http://example.com/pagespeed_admin/cache?purge=http://example.com/style.css'
+
+# The whole cache: only from the global admin page
+curl -X POST -H 'X-Requested-With: XMLHttpRequest' \
+  'http://example.com/pagespeed_global_admin/cache?purge=*'
+```
+
+The per-site admin page purges URLs of its own host only: a URL on another host,
+and `*`, are refused with `403`. With `EnableCachePurge` off, a purge request is
+answered with a JSON body that says `"success":false` and names the directive to
+add, so a script should check that field and not only the status code.
+
+### Purge with an HTTP method
+
+To purge a URL by sending a request for it with a method such as `PURGE`, set
+both `EnableCachePurge on` and [`PurgeMethod`](https://modpagespeed.com/docs/configuration/#purgemethod)
+(empty by default, which leaves this off):
+
+<!-- platform: nginx -->
+
+**nginx**
+
+```nginx
+pagespeed EnableCachePurge on;
+pagespeed PurgeMethod PURGE;
+```
+
+<!-- platform: apache -->
+
+**Apache**
+
+```apache
+ModPagespeedEnableCachePurge on
+ModPagespeedPurgeMethod PURGE
+```
+
+<!-- platform: iis -->
+
+**IIS**
+
+```text
+pagespeed EnableCachePurge on
+pagespeed PurgeMethod PURGE
+```
+
+```bash
+curl -X PURGE http://example.com/style.css
+```
+
+The module does not check who sends a request with that method. Allow it only
+from trusted addresses, in the web server or the firewall in front of it.
+
+### Several servers
+
+A flush or purge applies to the server that receives it: the flush and purge
+files are on that server's disk, also when the servers share memcached or Redis.
+Run it on every server.
+
+## Size the cache
+
+Start with the default 1 GB cache file and measure. The Caches page of the admin
+console (`/pagespeed_admin/cache`, see
+[Cache telemetry](https://modpagespeed.com/docs/admin-console/#cache-telemetry)) shows for each cache
+file the **Current size bytes**, **Evictions** and **Write buffer wraps**, and
+the Statistics page has the hit and miss counters per layer:
+
+| Statistics                                     | Layer                           |
+| ---------------------------------------------- | ------------------------------- |
+| `file_cache_hits`, `file_cache_misses`         | Cache file                      |
+| `file_cache_small_hits`, `file_cache_small_misses` | Metadata part of the cache file |
+| `shm_cache_hits`, `shm_cache_misses`           | Shared-memory metadata cache    |
+| `memcached_async_hits`, `memcached_async_misses` | memcached                     |
+| `redis_async_hits`, `redis_async_misses`       | Redis                           |
+
+- **Cache file:** when Current size bytes stays at the configured size while
+  Evictions keep climbing and the hit rate drops, raise `FileCacheSizeKb`. Wraps
+  deferred or writes dropped "by lease" that keep rising also mean a cache too
+  small for the rate at which it is written. The file never grows past
+  `FileCacheSizeKb`, so that number is the disk space to reserve.
+- **Memory:** the parts of the cache file in use are held in the operating
+  system's page cache, which the kernel reclaims under memory pressure. You do
+  not need RAM for the whole file; see
+  [Memory usage and monitoring](https://modpagespeed.com/docs/cache-modes/#memory-usage-and-monitoring).
+- **Shared memory:** if `shm_cache_misses` keeps growing against
+  `shm_cache_hits` on a busy server, raise `DefaultSharedMemoryCacheKB`. The
+  misses are then served from the cache file (or the external cache), so a small
+  segment costs speed, not results.
+- **Redis:** plan for whole responses of up to `MaxCacheableContentLength` each,
+  for every site that uses the server.
+
+## Related
+
+- [Cache modes](https://modpagespeed.com/docs/cache-modes/): the `Cache-Control` the module sends, and
+  the cache reference for zero-copy serving and IPRO
+- [Configuration reference: caching](https://modpagespeed.com/docs/configuration/#area-caching): every
+  cache directive with syntax, default and context
+- [Admin console](https://modpagespeed.com/docs/admin-console/): the Caches page and its purge views
+- [Troubleshooting](https://modpagespeed.com/docs/troubleshooting/#native-module-issues): a cache that
+  never warms, files that are not picked up
 
 ---
 
@@ -18282,7 +18755,7 @@ Per-vhost statistics are enabled by default on IIS. Each website gets its own se
 
 ## Cache telemetry
 
-The caches page (`/pagespeed_admin/cache`) reports cache observability counters for each Cyclone Cache:
+The caches page (`/pagespeed_admin/cache`) reports cache observability counters for each Cyclone Cache (to size the cache from them, see [Size the cache](https://modpagespeed.com/docs/cache-configuration/#size-the-cache)):
 
 - **Scope** — hit, read and eviction counts are for the server process that answered, since it started; entries, size and write buffer wraps are for the whole cache file. The statistics page shows totals for all processes.
 - **Current entries / Current size bytes** — how full the cache is.
@@ -20390,7 +20863,7 @@ rather than the Docker / nginx reverse-proxy worker.
 
 - Optimization is progressive: the first request to a page triggers background optimization. Wait for the rewrite to complete and retry.
 - If repeated requests still serve the original resources, check cache directory permissions and disk space.
-- Verify the cache path exists and is writable by the web server process.
+- Verify the cache path exists and is writable by the web server process. A log line `CycloneCache failed to start` means the module could not open its cache file; see [Cache path and size](https://modpagespeed.com/docs/cache-configuration/#cache-path-and-size).
 
 ### Stylesheets and scripts respond slowly while images are being optimized
 
@@ -20502,7 +20975,7 @@ Verify that the configuration options match between the HTML-serving VHost and t
 **Fix:**
 
 - With `EnableCachePurge on`, purge everything from the global admin page (a `POST` with the `X-Requested-With` header; a plain `GET` answers `405`, and the per-vhost `/pagespeed_admin` page refuses `*`): `curl -X POST -H 'X-Requested-With: XMLHttpRequest' 'http://yoursite.com/pagespeed_global_admin/cache?purge=*'`. Send it from a client the [admin access rules](https://modpagespeed.com/docs/admin-console/#setup) allow.
-- With `EnableCachePurge` off (the default), touch `cache.flush` in the `FileCachePath` directory: `sudo touch /var/cache/mod_pagespeed/cache.flush` on Apache, `sudo touch /var/cache/ngx_pagespeed/cache.flush` on nginx (the path in the Apache package's `pagespeed.conf` and in the nginx package's sample configuration; use the path your configuration names). See [Cache flushing and purging](https://modpagespeed.com/docs/cache-modes/#cache-flushing-and-purging).
+- With `EnableCachePurge` off (the default), touch `cache.flush` in the `FileCachePath` directory: `sudo touch /var/cache/mod_pagespeed/cache.flush` on Apache, `sudo touch /var/cache/ngx_pagespeed/cache.flush` on nginx (the path in the Apache package's `pagespeed.conf` and in the nginx package's sample configuration; use the path your configuration names). See [Flush and purge](https://modpagespeed.com/docs/cache-configuration/#flush-and-purge).
 - If resources are loaded from disk via `LoadFromFile`, changes are picked up after `LoadFromFileCacheTtlMs` expires (default: same as ImplicitCacheTtlMs, 5 minutes).
 - For immediate pickup, set a shorter `ImplicitCacheTtlMs` or purge the specific URL.
 

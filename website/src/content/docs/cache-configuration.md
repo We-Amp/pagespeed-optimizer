@@ -1,0 +1,496 @@
+---
+title: 'Configure the cache: file, memcached and Redis'
+seoTitle: 'Configure the PageSpeed cache: file, memcached and Redis'
+description: 'Set up the mod_pagespeed cache on Apache, nginx and IIS: cache path and size, shared memory, memcached, Redis, flushing, purging and sizing.'
+order: 23.5
+group: 'Configure'
+lastUpdated: 2026-12-09
+---
+
+This guide is for the administrator who sets up the cache of the in-process
+module on Apache, nginx or IIS: where the cache lives and how big it is, the
+shared-memory metadata cache, memcached and Redis, how to flush or purge it, and
+how to tell whether it is big enough. Every directive named here links to its
+entry in the [configuration reference](/docs/configuration/#area-caching), which
+lists the syntax, default and context of each one.
+
+The optimizer worker (the Docker image, the Helm chart, or the worker beside a
+thin nginx) keeps its own cache volume with its own size flags: see
+[Sizing the cache](/docs/worker-configuration/#sizing-the-cache) on the worker
+page. For the `Cache-Control` headers the module sends to browsers and CDNs, see
+[Cache modes](/docs/cache-modes/).
+
+## What the module keeps, and where
+
+The module caches the resources it fetches, the optimized versions it builds,
+and metadata: the results of earlier optimizations, so a page can be rewritten
+without optimizing its resources again. It stores them in up to four places:
+
+| Layer                                                     | Directives                                                                                                                            | On by default |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| Cache file on disk (Cyclone Cache), memory-mapped         | [`FileCachePath`](/docs/configuration/#filecachepath), [`FileCacheSizeKb`](/docs/configuration/#filecachesizekb)                       | Yes, 1 GB     |
+| Shared-memory metadata cache                              | [`DefaultSharedMemoryCacheKB`](/docs/configuration/#defaultsharedmemorycachekb)                                                       | Yes, 50 MB    |
+| Per-process RAM tier in front of the cache file           | [`CycloneRamCacheKb`](/docs/configuration/#cycloneramcachekb)                                                                         | No            |
+| External cache shared between servers: memcached or Redis | [`MemcachedServers`](/docs/configuration/#memcachedservers), [`RedisServer`](/docs/configuration/#redisserver)                         | No            |
+
+The cache file is always there, also when an external cache is configured:
+the flush and purge files live next to it, and with memcached it holds the
+entries that are too large for memcached.
+
+## Cache path and size
+
+Set the directory and the size of the cache file in the server configuration:
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+http {
+    pagespeed FileCachePath /var/cache/ngx_pagespeed;
+    pagespeed FileCacheSizeKb 2097152;   # 2 GB
+}
+```
+
+`FileCachePath` is required wherever the module is on: without it `nginx -t`
+fails with `FileCachePath must be set`. The path must start with `/`. When the
+directory does not exist, nginx creates it while reading the configuration and,
+when it starts as root, gives it to the worker user. `/var/cache/ngx_pagespeed`
+is the path the package's sample configuration uses.
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedFileCachePath /var/cache/mod_pagespeed/
+ModPagespeedFileCacheSizeKb 2097152
+```
+
+The path must start with `/`. Apache creates the directory when it is missing and
+gives it to the Apache user. The packaged `pagespeed.conf` already sets
+`/var/cache/mod_pagespeed/`.
+
+</div>
+
+<!-- platform: iis -->
+
+<div data-platform="iis" data-platform-label="IIS">
+
+```text
+pagespeed FileCachePath "C:\ProgramData\We-Amp\PageSpeed\cache"
+pagespeed FileCacheSizeKb 2097152
+```
+
+This is the path the installed `pagespeed.config` sets. A directory under
+`C:\ProgramData\We-Amp\PageSpeed\cache\` is created for you when it is missing
+([`AutoCreateCachePath`](/docs/configuration/#autocreatecachepath), on by
+default). A directory anywhere else must exist and be writable by the app pool
+identity. With no `FileCachePath` at all the module does not start, and logs
+`FileCachePath is empty in pagespeed.config`.
+
+</div>
+
+What you will find in the directory:
+
+- `cyclone.dat` is the cache file. [`FileCacheSizeKb`](/docs/configuration/#filecachesizekb)
+  (default `1048576`, 1 GB) is its target size: the cache evicts entries to stay
+  within it, so there is no cleaning job to schedule. Its eviction is
+  scan-resistant: one crawl over many rarely used URLs does not push out the
+  entries that are read all the time.
+- `cyclone.dat.small` holds the metadata and page properties (with the
+  shared-memory metadata cache on and no external cache, the default), apart
+  from the optimized images and other large responses, so large files churning
+  through the cache cannot evict them. It takes
+  [`FileCacheSmallTierPercent`](/docs/configuration/#filecachesmalltierpercent)
+  percent of `FileCacheSizeKb` (default `10`, at most `50`, `0` turns it off), so
+  it is part of the total, not added to it. Below roughly 256 MB of total cache it
+  is not used, and everything shares `cyclone.dat`.
+- `cache.flush` or `cache.purge`, when you flush or purge (see
+  [below](#flush-and-purge)).
+
+Entries in the cache file survive a restart of the web server.
+
+Virtual hosts that name the same `FileCachePath` share one cache file. Give them
+the same cache settings (`FileCacheSizeKb`, `EnableCachePurge`,
+`CacheFlushFilename`). To keep the entries of
+servers with different host names apart in a shared cache, or to let them share
+entries on purpose, see [`CacheFragment`](/docs/configuration/#cachefragment).
+
+**If the cache file cannot be opened**, for example because the directory is not
+writable, the log says `CycloneCache failed to start at <path>. Falling back to
+LRU-only cache.` The module then keeps a cache in the memory of each process
+only, of [`LRUCacheKbPerProcess`](/docs/configuration/#lrucachekbperprocess) KB
+(50 MB when that is `0`, the default), which is lost on restart and not shared
+between processes. Fix the permissions and restart.
+
+**The old cleaning directives are gone.** `FileCacheCleanIntervalMs` and
+`FileCacheInodeLimit` belonged to the file-per-entry cache of the original
+mod_pagespeed. Apache and nginx still accept the names, log a warning that they
+have no effect, and ignore them; remove them from your configuration.
+
+## Shared-memory metadata cache
+
+On Apache and nginx the module keeps the metadata in a shared-memory segment
+that every process of the server reads, in front of the cache file. Its size is
+[`DefaultSharedMemoryCacheKB`](/docs/configuration/#defaultsharedmemorycachekb)
+(default `51200`, 50 MB); `0` turns it off.
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+http {
+    pagespeed DefaultSharedMemoryCacheKB 102400;
+}
+```
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedDefaultSharedMemoryCacheKB 102400
+```
+
+Set it in the server configuration.
+
+</div>
+
+<!-- platform: iis -->
+
+<div data-platform="iis" data-platform-label="IIS">
+
+```text
+pagespeed DefaultSharedMemoryCacheKB 102400
+```
+
+On IIS the same cache lives inside the worker process: its threads share it, but
+two worker processes of one app pool each have their own.
+
+</div>
+
+Without an external cache, every metadata entry and page property is also
+written to the cache file, so after a restart the module reads them back instead
+of optimizing everything again. An entry too large for the segment skips it and
+is kept in the cache file only. With memcached or Redis configured, the segment
+sits in front of the external cache instead (see [below](#memcached)).
+
+A size that is too small to be useful (a few megabytes) is refused: the log says
+`Shared memory cache unusably small` and the module runs without the segment.
+
+To give one group of virtual hosts its own segment, create a named one on
+Apache or nginx with
+[`CreateSharedMemoryMetadataCache`](/docs/configuration/#createsharedmemorymetadatacache)
+in the server configuration (Apache) or the `http` block (nginx). The name is
+the `FileCachePath` of those virtual hosts, spelled exactly the same, trailing
+slash included; the size is in KB:
+
+```apache
+ModPagespeedCreateSharedMemoryMetadataCache /var/cache/mod_pagespeed/ 102400
+```
+
+IIS accepts the directive, logs that it is not supported there, and ignores it.
+[`ShmMetadataCacheCheckpointIntervalSec`](/docs/configuration/#shmmetadatacachecheckpointintervalsec)
+is still accepted but no longer read: writing through to the cache file replaced
+the checkpoint.
+
+## Per-process memory: the RAM tier and the LRU directives
+
+There is no separate in-memory LRU cache per process. Reads come from the
+memory-mapped cache file, and the operating system keeps the parts in use in RAM.
+How that shows up in `top` and in container memory limits is explained in
+[Memory usage and monitoring](/docs/cache-modes/#memory-usage-and-monitoring).
+
+[`CycloneRamCacheKb`](/docs/configuration/#cycloneramcachekb) adds a RAM tier in
+each process, in front of the cache file: `0` (the default) leaves it off, a
+positive value is its size in KB per process, and `-1` takes the size from
+`LRUCacheKbPerProcess`. Because the operating system already keeps hot entries
+in memory, a RAM tier mostly holds a second copy of them, once per process. With
+it on, the start-up log line reads `CycloneCache enabled with <n> byte RAM cache`.
+
+[`LRUCacheKbPerProcess`](/docs/configuration/#lrucachekbperprocess) (default
+`0`) is used in two cases only: as the RAM tier size when `CycloneRamCacheKb` is
+`-1`, and as the size of the in-memory fallback when the cache file cannot be
+opened. [`LRUCacheByteLimit`](/docs/configuration/#lrucachebytelimit) has no
+effect.
+
+## Memcached
+
+memcached lets several servers share one cache. Support for it is built into the
+Linux packages for Apache and nginx only. The IIS module is built without it, so
+on IIS `MemcachedServers` has no effect: use [Redis](#redis) there.
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+pagespeed MemcachedServers "cache1.example.com:11211,cache2.example.com:11211";
+pagespeed MemcachedTimeoutUs 500000;
+```
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedMemcachedServers "cache1.example.com:11211,cache2.example.com:11211"
+ModPagespeedMemcachedTimeoutUs 500000
+```
+
+</div>
+
+| Directive                                                           | Default  | Notes                                                                                                                |
+| ------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------- |
+| [`MemcachedServers`](/docs/configuration/#memcachedservers)         | (empty)  | Comma-separated `host[:port]` list; the port defaults to `11211`.                                                    |
+| [`MemcachedTimeoutUs`](/docs/configuration/#memcachedtimeoutus)     | `500000` | Time limit for each memcached operation, in microseconds.                                                            |
+| [`MemcachedThreads`](/docs/configuration/#memcachedthreads)         | `1`      | `0` runs memcached operations without a background thread; a value above `1` is reduced to `1` with a warning. |
+
+How the module uses it:
+
+- The resources and optimized versions go to memcached. An entry larger than
+  1,000,000 bytes goes to the local cache file instead, so `FileCachePath` and
+  `FileCacheSizeKb` still matter.
+- The metadata goes to memcached too, with the shared-memory segment in front of
+  it on each server.
+- When memcached fails four times within 30 seconds, the module treats it as
+  unhealthy: lookups miss and resources are not rewritten, so pages are served
+  with their original resources. After 30 seconds it tries again and logs
+  `MemcachedCache::IsHealthy: Attempting to recover`.
+- Configure memcached or Redis for a virtual host, not both. With both set the
+  module uses Redis, ignores memcached and logs `Redis and Memcached are enabled
+  simultaneously, will use Redis and ignore Memcached`.
+
+## Redis
+
+Redis is available on Apache, nginx and IIS.
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+pagespeed RedisServer "cache.example.com:6379";
+pagespeed RedisTimeoutUs 50000;
+```
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedRedisServer "cache.example.com:6379"
+ModPagespeedRedisTimeoutUs 50000
+```
+
+</div>
+
+<!-- platform: iis -->
+
+<div data-platform="iis" data-platform-label="IIS">
+
+```text
+pagespeed RedisServer "cache.example.com:6379"
+pagespeed RedisTimeoutUs 50000
+```
+
+</div>
+
+| Directive                                                                  | Default | Notes                                                                                                                                                   |
+| -------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`RedisServer`](/docs/configuration/#redisserver)                          | (empty) | One server, as `host[:port]` (the port defaults to `6379`) or as a Unix socket, `unix:/path/to/redis.sock`, without a port.                              |
+| [`RedisTimeoutUs`](/docs/configuration/#redistimeoutus)                    | `50000` | Time limit for connecting and for each operation, in microseconds.                                                                                      |
+| [`RedisReconnectionDelayMs`](/docs/configuration/#redisreconnectiondelayms) | `1000`  | Wait after a failed reconnection before the next attempt.                                                                                               |
+| [`RedisDatabaseIndex`](/docs/configuration/#redisdatabaseindex)            | `0`     | When set, the module selects this database after connecting. Not for Redis Cluster, which uses database 0.                                              |
+| [`RedisTTLSec`](/docs/configuration/#redisttlsec)                          | `-1`    | `-1` stores keys without an expiry. A positive value stores every key with that expiry, so Redis can reclaim memory on its own.                        |
+| [`RedisUser`](/docs/configuration/#redisuser)                              | (empty) | Redis ACL user, used together with `RedisPassword`.                                                                                                     |
+| [`RedisPassword`](/docs/configuration/#redispassword)                      | (empty) | Sent with `AUTH` after every connect: alone, or with `RedisUser` when that is set. It is shown redacted where the module prints its configuration.       |
+
+How the module uses it:
+
+- Everything the module caches goes to Redis: resources, optimized versions and
+  metadata, with the shared-memory segment in front of the metadata on each
+  server. Unlike memcached there is no size cut-off to the local file, so Redis
+  holds large images too, up to
+  [`MaxCacheableContentLength`](/docs/configuration/#maxcacheablecontentlength)
+  (16 MB by default) each. Give Redis the memory for that, or set `RedisTTLSec`.
+- **Redis Cluster:** name one node in `RedisServer`. The module reads the
+  cluster's slot map and follows its redirections to the other nodes.
+- The connection is plain TCP or a Unix socket; the module has no TLS for Redis.
+  Keep Redis on the same host or a private network, and set a password.
+- While Redis cannot be reached, the module reconnects every
+  `RedisReconnectionDelayMs` and does not wait for it on each request.
+
+## Flush and purge {#flush-and-purge}
+
+How you clear the cache depends on
+[`EnableCachePurge`](/docs/configuration/#enablecachepurge). Off (the default)
+gives you one switch for the whole cache, the flush file. On lets you purge a
+single URL as well, at the cost of some extra work in the metadata cache.
+
+**On IIS the installed `pagespeed.config` sets `EnableCachePurge on`**, so on IIS
+you purge through the admin page, as described under
+[Purge with EnableCachePurge on](#purge-with-enablecachepurge-on).
+
+### Flush everything with EnableCachePurge off
+
+Touch `cache.flush` in the `FileCachePath` directory:
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```bash
+sudo touch /var/cache/ngx_pagespeed/cache.flush
+```
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```bash
+sudo touch /var/cache/mod_pagespeed/cache.flush
+```
+
+</div>
+
+The module checks the file's modification time every
+[`CacheFlushPollIntervalSec`](/docs/configuration/#cacheflushpollintervalsec)
+seconds (default `5`; `0` turns the check off) and then treats everything cached
+before that time as expired. The `cache_flush_count` statistic counts the
+flushes. To use another file, set
+[`CacheFlushFilename`](/docs/configuration/#cacheflushfilename): a name that does
+not start with `/` is taken relative to `FileCachePath`.
+
+### Purge with EnableCachePurge on
+
+With `EnableCachePurge on` the module keeps its purge records in `cache.purge`
+in the `FileCachePath` directory (or in the file `CacheFlushFilename` names) and
+reads no timestamp from `cache.flush`, so touching that file does nothing.
+Purge through the admin pages instead. A purge is a `POST` with the header
+`X-Requested-With: XMLHttpRequest`, sent from a client your
+[admin access rules](/docs/admin-console/#setup) allow; a `GET` is answered with
+`405` and a `POST` without the header with `403`. The examples use the paths
+`/pagespeed_admin` and `/pagespeed_global_admin`; use the admin paths your
+configuration sets.
+
+```bash
+# One URL, from the admin page of the site it belongs to
+curl -X POST -H 'X-Requested-With: XMLHttpRequest' \
+  'http://example.com/pagespeed_admin/cache?purge=http://example.com/style.css'
+
+# The whole cache: only from the global admin page
+curl -X POST -H 'X-Requested-With: XMLHttpRequest' \
+  'http://example.com/pagespeed_global_admin/cache?purge=*'
+```
+
+The per-site admin page purges URLs of its own host only: a URL on another host,
+and `*`, are refused with `403`. With `EnableCachePurge` off, a purge request is
+answered with a JSON body that says `"success":false` and names the directive to
+add, so a script should check that field and not only the status code.
+
+### Purge with an HTTP method
+
+To purge a URL by sending a request for it with a method such as `PURGE`, set
+both `EnableCachePurge on` and [`PurgeMethod`](/docs/configuration/#purgemethod)
+(empty by default, which leaves this off):
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+pagespeed EnableCachePurge on;
+pagespeed PurgeMethod PURGE;
+```
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedEnableCachePurge on
+ModPagespeedPurgeMethod PURGE
+```
+
+</div>
+
+<!-- platform: iis -->
+
+<div data-platform="iis" data-platform-label="IIS">
+
+```text
+pagespeed EnableCachePurge on
+pagespeed PurgeMethod PURGE
+```
+
+</div>
+
+```bash
+curl -X PURGE http://example.com/style.css
+```
+
+The module does not check who sends a request with that method. Allow it only
+from trusted addresses, in the web server or the firewall in front of it.
+
+### Several servers
+
+A flush or purge applies to the server that receives it: the flush and purge
+files are on that server's disk, also when the servers share memcached or Redis.
+Run it on every server.
+
+## Size the cache
+
+Start with the default 1 GB cache file and measure. The Caches page of the admin
+console (`/pagespeed_admin/cache`, see
+[Cache telemetry](/docs/admin-console/#cache-telemetry)) shows for each cache
+file the **Current size bytes**, **Evictions** and **Write buffer wraps**, and
+the Statistics page has the hit and miss counters per layer:
+
+| Statistics                                     | Layer                           |
+| ---------------------------------------------- | ------------------------------- |
+| `file_cache_hits`, `file_cache_misses`         | Cache file                      |
+| `file_cache_small_hits`, `file_cache_small_misses` | Metadata part of the cache file |
+| `shm_cache_hits`, `shm_cache_misses`           | Shared-memory metadata cache    |
+| `memcached_async_hits`, `memcached_async_misses` | memcached                     |
+| `redis_async_hits`, `redis_async_misses`       | Redis                           |
+
+- **Cache file:** when Current size bytes stays at the configured size while
+  Evictions keep climbing and the hit rate drops, raise `FileCacheSizeKb`. Wraps
+  deferred or writes dropped "by lease" that keep rising also mean a cache too
+  small for the rate at which it is written. The file never grows past
+  `FileCacheSizeKb`, so that number is the disk space to reserve.
+- **Memory:** the parts of the cache file in use are held in the operating
+  system's page cache, which the kernel reclaims under memory pressure. You do
+  not need RAM for the whole file; see
+  [Memory usage and monitoring](/docs/cache-modes/#memory-usage-and-monitoring).
+- **Shared memory:** if `shm_cache_misses` keeps growing against
+  `shm_cache_hits` on a busy server, raise `DefaultSharedMemoryCacheKB`. The
+  misses are then served from the cache file (or the external cache), so a small
+  segment costs speed, not results.
+- **Redis:** plan for whole responses of up to `MaxCacheableContentLength` each,
+  for every site that uses the server.
+
+## Related
+
+- [Cache modes](/docs/cache-modes/): the `Cache-Control` the module sends, and
+  the cache reference for zero-copy serving and IPRO
+- [Configuration reference: caching](/docs/configuration/#area-caching): every
+  cache directive with syntax, default and context
+- [Admin console](/docs/admin-console/): the Caches page and its purge views
+- [Troubleshooting](/docs/troubleshooting/#native-module-issues): a cache that
+  never warms, files that are not picked up

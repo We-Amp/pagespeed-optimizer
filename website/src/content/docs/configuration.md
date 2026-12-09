@@ -137,6 +137,9 @@ pagespeed on
 With that in place the module runs the CoreFilters set. Everything below is
 optional: pick a different [rewrite level](#rewritelevel), add or remove
 [filters](/docs/filters/), and tune the directives of the area you care about.
+For the cache (its path and size, shared memory, memcached, Redis, flushing and
+purging) there is a step-by-step guide:
+[Configure the cache](/docs/cache-configuration/).
 To see which filters your own pages would benefit from, run them through a
 [PageSpeed Insights test](/analyze/).
 

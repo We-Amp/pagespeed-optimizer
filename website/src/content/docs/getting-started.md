@@ -228,6 +228,8 @@ recommended mode while you validate your setup. See
   flags and tuning options
 - [Run in production](/docs/deployment/): permissions, logging and cache sizing
   per deployment shape
+- [Configure the cache](/docs/cache-configuration/): the module's cache path and
+  size, memcached, Redis, flushing and purging
 - [Monitoring](/docs/monitoring/): health, metrics and what to alert on
 - [Troubleshooting](/docs/troubleshooting/): common issues and diagnostics
 
