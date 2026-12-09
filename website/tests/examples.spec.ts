@@ -66,7 +66,7 @@ test.describe('Example detail page', () => {
 
   test('states the measured result in words', async ({ page }) => {
     await expect(page.locator('[data-measured-text]')).toContainText('5 HTTP requests become 2');
-    await expect(page).toHaveTitle('Combine CSS in mod_pagespeed: live before and after');
+    await expect(page).toHaveTitle('Combine CSS example: mod_pagespeed before and after');
   });
 
   test('links to the relevant filter docs', async ({ page }) => {
@@ -86,6 +86,14 @@ test.describe('An example page follows its capture status', () => {
     await page.goto('/examples/hint_preload_subresources/');
     await expect(page.locator('[data-hint-header]')).toContainText('rel=preload');
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+  });
+
+  test('an example whose filter guide is noindex is noindex too', async ({ page }) => {
+    await page.goto('/examples/pedantic/');
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+    await expect(
+      page.locator('script[type="application/ld+json"]', { hasText: 'TechArticle' }),
+    ).toHaveCount(0);
   });
 
   test('a capture settled as a browser is indexable and says so', async ({ page }) => {

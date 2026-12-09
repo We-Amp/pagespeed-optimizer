@@ -391,6 +391,7 @@ describe('agent files cover the docs collection', () => {
       'Compare',
       'Download, pricing and support',
       'Machine-readable',
+      'Examples',
       'Blog',
       'Distribution',
     ]);

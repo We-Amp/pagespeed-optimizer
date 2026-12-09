@@ -12,8 +12,9 @@
 //     => public/llms.txt       the llms.txt convention: H1, summary, about,
 //                              then every docs page grouped as the sidebar
 //                              groups them, the tools, the download/pricing/
-//                              support pages, the blog posts (newest first) and
-//                              the distribution channels
+//                              support pages, the indexable gallery examples,
+//                              the blog posts (newest first) and the
+//                              distribution channels
 //     => public/llms-full.txt  the same index followed by the Markdown of
 //                              every docs page (the text /docs/<slug>.md serves),
 //                              the filters hub and the indexable filter topics
@@ -137,6 +138,7 @@ export function render(template, name) {
  *   topics: import('../src/lib/filter-topics.mjs').Topic[],
  *   allTopics: import('../src/lib/filter-topics.mjs').Topic[],
  *   demos: Record<string, import('../src/lib/filter-demos.ts').DemoLink[]>,
+ *   examples: Array<{ slug: string, title: string, blurb: string }>,
  *   posts: import('../src/lib/blog-markdown.mjs').Post[],
  * }} Context
  */
@@ -158,6 +160,23 @@ async function loadDemos(root, topics) {
 }
 
 /**
+ * The indexable gallery examples, from the rule the example pages and the
+ * sitemap use (src/lib/example-seo.ts).
+ * @param {string} root
+ */
+async function loadExamples(root) {
+  /** @type {{ module: typeof import('../src/lib/example-seo.ts') }} */
+  const { module } = await runnerImport(resolve(root, 'src/lib/example-seo.ts'), {
+    configFile: false,
+    root,
+    logLevel: 'silent',
+  });
+  return module
+    .indexableExamples()
+    .map((ex) => ({ slug: ex.slug, title: ex.title, blurb: ex.blurb }));
+}
+
+/**
  * Everything the builders read, loaded once.
  * @param {string} [root]
  * @returns {Promise<Context>}
@@ -175,6 +194,7 @@ export async function loadContext(root = WEBSITE_ROOT) {
     topics,
     allTopics,
     demos: await loadDemos(root, topics),
+    examples: await loadExamples(root),
     posts: loadPosts(root),
   };
 }
@@ -260,6 +280,12 @@ export function buildIndex(ctx) {
     }
     lines.push('');
   }
+  // The gallery: one line per indexable example, in catalog order.
+  lines.push('## Examples', '');
+  for (const ex of ctx.examples) {
+    lines.push(entry(`${ex.title} example`, `${SITE}/examples/${ex.slug}/`, ex.blurb));
+  }
+  lines.push('');
   lines.push('## Blog', '');
   for (const post of ctx.posts) {
     lines.push(

@@ -18,7 +18,7 @@ import rehypeNextReleaseHeadings from './src/lib/rehype-next-release-headings.mj
 import remarkLiteralTextDirectives from './src/lib/remark-literal-text-directives.mjs';
 import { gitFileHistory, gitLastModified } from './src/lib/git-date';
 import { EXAMPLES } from './src/data/examples';
-import { exampleImpact } from './src/lib/example-impact';
+import { exampleIndexable } from './src/lib/example-seo';
 import {
   exampleLastmods,
   routeFamilyLastmods,
@@ -128,12 +128,11 @@ for (const t of filterTopics) {
   if (iso) lastmodMap.set(t.path, iso);
 }
 
-// Slugs of /examples/<slug>/ pages search engines may index: settled
-// before/after data from a filter that acted. The rest are noindex (see
-// examples/[slug].astro) and are kept out of the sitemap until the generator
-// captures them applied — self-healing on next build.
+// Slugs of /examples/<slug>/ pages search engines may index (the rule is in
+// src/lib/example-seo.ts). The rest are noindex (see examples/[slug].astro)
+// and are kept out of the sitemap until they qualify, on the next build.
 const examplesWithData = new Set(
-  EXAMPLES.filter((ex) => exampleImpact(ex.slug)?.indexable).map((ex) => ex.slug),
+  EXAMPLES.filter((ex) => exampleIndexable(ex.slug)).map((ex) => ex.slug),
 );
 
 /** True when the last path segment has no file extension. */

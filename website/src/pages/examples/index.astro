@@ -4,6 +4,8 @@ import PageHero from '../../components/PageHero.astro';
 import { EXAMPLES, CATEGORY_ORDER, CATEGORY_BLURB, DEMO_ORIGIN } from '../../data/examples';
 import examplesData from '../../data/examples-data.json';
 import { headlineMetric } from '../../lib/example-impact';
+import { galleryDescription, galleryTitle } from '../../lib/example-seo';
+import { ogCardPath } from '../../data/og-image';
 
 const data = examplesData as {
   generated_at: string | null;
@@ -44,8 +46,9 @@ const itemListJsonLd = {
 <BaseLayout
   breadcrumb
   breadcrumbLeafName="Examples"
-  title="mod_pagespeed examples: every filter, shown live"
-  description="Every optimization the mod_pagespeed module performs, shown live: combine and minify CSS/JS, recompress images, inline critical CSS, extend cache."
+  title={galleryTitle(total)}
+  description={galleryDescription(total)}
+  ogImage={ogCardPath('pages/examples')}
   jsonLd={itemListJsonLd}
 >
   <PageHero id="examples" eyebrow="Live gallery" title="Optimization examples">

@@ -5,9 +5,9 @@
 // default card, as { name, path, eyebrow, title }.
 //
 //   name     the file under public/og-cards/ without ".png" (it may hold a
-//            folder: "docs/getting-started"; a blog post's card is the flat
-//            "<slug>"); pages point at it through ogCardPath(name) in
-//            src/data/og-image.ts
+//            folder: "docs/getting-started", "examples/rewrite_css"; a blog
+//            post's card is the flat "<slug>"); pages point at it through
+//            ogCardPath(name) in src/data/og-image.ts
 //   path     the page that carries the card
 //   eyebrow  the mono label above the rule
 //   title    the page's H1, which the card repeats
@@ -15,7 +15,7 @@
 // scripts/generate-title-cards.mjs renders the list at build and dev-server
 // start (the folder cards are not committed); the tests read it to check that
 // every card is a 1200x630 PNG and that every page in it advertises its own
-// card. Docs, filter, how-it-works and blog cards follow their
+// card. Docs, filter, example, how-it-works and blog cards follow their
 // sources, so a new page gets a card on the next build (the blog cards are
 // committed with their post; a post with `coverImage` brings its own image
 // and has no card here). The hand-listed page
@@ -31,6 +31,7 @@ import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { loadFilterTopics, GROUP_TITLES, websiteRoot } from './filter-topics.mjs';
 import { PRODUCT_DISPLAY_NAME } from '../data/product-facts.mjs';
+import { exampleCatalogRecords } from './page-lastmod.mjs';
 
 /**
  * The default card (og-default.png): the product name over the home page's
@@ -93,6 +94,12 @@ export const PAGE_CARDS = [
   },
   // Docs and guide hubs.
   { name: 'pages/docs', path: '/docs/', eyebrow: 'docs', title: 'Documentation' },
+  {
+    name: 'pages/examples',
+    path: '/examples/',
+    eyebrow: 'live gallery',
+    title: 'Optimization examples',
+  },
   {
     name: 'pages/docs-filters',
     path: '/docs/filters/',
@@ -285,10 +292,33 @@ export function formatMonthYear(/** @type {unknown} */ date) {
   return m && month ? `${month} ${m[1]}` : '';
 }
 
+/** A single-quoted string field of a catalog record, unescaped. */
+function quotedField(/** @type {string} */ record, /** @type {string} */ field) {
+  const m = new RegExp(`^ {4}${field}: '((?:[^'\\\\]|\\\\.)*)',$`, 'm').exec(record);
+  return m ? m[1].replace(/\\(.)/g, '$1') : undefined;
+}
+
+/**
+ * Slug, title and category of every gallery example, read from the
+ * src/data/examples.ts catalog text (this module runs in plain Node, which
+ * does not load the TypeScript catalog; test/example-seo.test.ts checks the
+ * two agree).
+ * @returns {Array<{ slug: string, title: string, category: string }>}
+ */
+export function exampleCards() {
+  const text = fs.readFileSync(path.join(websiteRoot(), 'src/data/examples.ts'), 'utf8');
+  return [...exampleCatalogRecords(text)].map(([slug, record]) => {
+    const title = quotedField(record, 'title');
+    const category = quotedField(record, 'category');
+    if (!title || !category) throw new Error(`examples.ts: ${slug} has no title or category`);
+    return { slug, title, category };
+  });
+}
+
 /**
  * Every card in the list: the page cards, then one per docs page, filter
- * topic, how-it-works explainer and blog post (drafts included, so a post's
- * card is ready when it is published).
+ * topic, gallery example, how-it-works explainer and blog post (drafts
+ * included, so a post's card is ready when it is published).
  * @returns {TitleCard[]}
  */
 export function titleCards() {
@@ -311,6 +341,14 @@ export function titleCards() {
       path: `/docs/filters/${t.name}/`,
       eyebrow: `filter · ${group}`,
       title: `${t.human} (${t.name})`,
+    });
+  }
+  for (const { slug, title, category } of exampleCards()) {
+    cards.push({
+      name: `examples/${slug}`,
+      path: `/examples/${slug}/`,
+      eyebrow: `example · ${category}`,
+      title,
     });
   }
   for (const { id, data } of collection('src/content/how-it-works')) {
