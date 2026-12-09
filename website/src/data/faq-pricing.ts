@@ -34,7 +34,7 @@ export const faqPricing: FaqEntry[] = [
   },
   {
     q: 'What does support cover?',
-    a: 'Configuration, upgrades and incidents for the people at your organization who can open tickets, for mod_pagespeed on Apache, nginx, IIS, Docker and ASP.NET Core. It does not cover changes to your own application code or site content; that is the audit or a consulting engagement.',
+    a: 'Configuration, upgrades and incidents for the people at your organization who can open tickets, for mod_pagespeed on Apache, nginx, IIS, Docker and ASP.NET Core. It does not cover changes to your own application code or site content; that is consulting work.',
   },
   {
     q: 'Which tier do I need?',

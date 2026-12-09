@@ -87,7 +87,7 @@ const jsonLd = {
 
 const tierPrice = (t: (typeof SUPPORT_TIERS)[number]) =>
   `${t.prices.from ? 'from ' : ''}${formatEur(t.prices.annualEur)}`;
-const metaDescription = `mod_pagespeed and its rule packs are free and open. Support costs ${SUPPORT_TIERS.slice(0, -1).map(tierPrice).join(', ')} or ${tierPrice(SUPPORT_TIERS[SUPPORT_TIERS.length - 1])} a year, excl. VAT. Fixed-price audit and consulting.`;
+const metaDescription = `mod_pagespeed and its rule packs are free and open. Support costs ${SUPPORT_TIERS.slice(0, -1).map(tierPrice).join(', ')} or ${tierPrice(SUPPORT_TIERS[SUPPORT_TIERS.length - 1])} a year, excl. VAT. Agent-readiness audit and consulting.`;
 
 const auditPoints = [
   'What a crawler that does not run JavaScript sees, compared with what a browser renders',
@@ -117,7 +117,8 @@ const auditPoints = [
     <h2 class="sr-only">Support tiers</h2>
     <SupportTiers surface="pricing" />
     <p class="mt-6 max-w-3xl text-text-muted" data-pricing-what>
-      Beyond support, we sell expertise: the audit below, and consulting and integration work.
+      Beyond support, we sell expertise: the agent-readiness audit below, and consulting and
+      integration work.
     </p>
     <div class="mt-6 rounded-lg border border-border bg-bg-secondary p-5 text-body text-text-muted">
       <p data-response-targets>
@@ -184,7 +185,7 @@ const auditPoints = [
       <p class="mt-6 text-body text-text-muted">
         Want the quick version first? The{' '}
         <a href="/ai-readability/" class="text-interactive hover:text-interactive-hover underline">
-          AI readability check
+          AI readability checker
         </a>{' '}
         is free and takes one URL.
       </p>
@@ -289,7 +290,8 @@ const auditPoints = [
         <a href="/contact/" class="text-interactive hover:text-interactive-hover underline">
           contact form
         </a>
-        . We usually reply within one business day (CET).
+        . We usually reply within one business day (CET); a committed first-response time comes with
+        a support subscription.
       </p>
       <p class="mt-4 text-small text-text-annotation" data-terms-version={TERMS_VERSION_WEB}>
         Subscriptions are governed by the{' '}
