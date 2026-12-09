@@ -22,6 +22,7 @@
 
 import Icon from './Icon.astro';
 import Chip from './instrument/Chip.astro';
+import Button from './Button.astro';
 import {
   CHECKOUT_LINE,
   SUPPORT_TIERS,
@@ -76,13 +77,11 @@ const EMPHASIZED = 'priority';
             </li>
           ))}
         </ul>
-        <a
+        <Button
           href={tier.cta.href}
           rel={tier.cta.external ? 'noopener' : undefined}
-          class:list={[
-            'mt-6 w-full px-3 @[17.25rem]:whitespace-nowrap',
-            featured ? 'btn-primary border border-transparent' : 'btn-secondary',
-          ]}
+          variant={featured ? 'primary' : 'secondary'}
+          class={`mt-6 w-full px-3 @[17.25rem]:whitespace-nowrap${featured ? ' border border-transparent' : ''}`}
           data-umami-event="cta_commercial"
           data-umami-event-offer={tier.cta.offer}
           data-umami-event-surface={surface}
@@ -90,7 +89,7 @@ const EMPHASIZED = 'priority';
         >
           <!-- prettier-ignore -->
           <span>{tier.cta.label}<span aria-hidden="true">&nbsp;&rarr;</span></span>
-        </a>
+        </Button>
       </div>
     );
   })}

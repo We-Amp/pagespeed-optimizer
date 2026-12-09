@@ -19,6 +19,7 @@ import ReadoutPanel from '../instrument/ReadoutPanel.astro';
 import ProofStrip from './ProofStrip.astro';
 import { formatPct, monthYear, pctDelta } from '../../lib/instrument';
 import demoMetrics from '../../data/demo-metrics.json';
+import Button from '../Button.astro';
 
 interface Props {
   // The live-site count as a rounded-down lower bound (roundDownDisplay).
@@ -60,12 +61,12 @@ const demoMeasured = `Measured on our demo store, built from deliberately heavy 
           </p>
 
           <div class="hero-actions mt-6">
-            <a href="/download/" class="btn-primary" data-umami-event="cta_primary_home_hero">
+            <Button variant="primary" href="/download/" data-umami-event="cta_primary_home_hero">
               Download &amp; run
-            </a>
-            <a href="/demo/" class="btn-secondary" data-umami-event="cta_home_hero_demo">
+            </Button>
+            <Button variant="secondary" href="/demo/" data-umami-event="cta_home_hero_demo">
               See the demo
-            </a>
+            </Button>
             <a href="/docs/" class="link-arrow hero-docs" data-umami-event="cta_home_hero_docs">
               Read the docs
             </a>

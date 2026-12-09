@@ -5,6 +5,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import { FILTERS } from '../../data/filters';
 import { LICENSE_CLAUSE } from '../../data/product-facts.mjs';
+import Button from '../../components/Button.astro';
 
 // /wordpress/speed/ — hub guide for speeding up a slow or inconsistent
 // WordPress site. Scoped honestly: HTML page caching comes from the
@@ -226,12 +227,16 @@ const pre = 'mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-
       </p>
     </Fragment>
     <div class="mt-8 flex flex-wrap gap-3">
-      <a href="/analyze/" class="btn-primary" data-umami-event="cta_wp_speed_hero_analyze">
+      <Button variant="primary" href="/analyze/" data-umami-event="cta_wp_speed_hero_analyze">
         Analyze a page &rarr;
-      </a>
-      <a href="#what-to-install" class="btn-secondary" data-umami-event="cta_wp_speed_hero_install">
+      </Button>
+      <Button
+        variant="secondary"
+        href="#what-to-install"
+        data-umami-event="cta_wp_speed_hero_install"
+      >
         What to install
-      </a>
+      </Button>
     </div>
     <p class="mt-6 font-mono text-xs text-text-annotation" data-pagefind-ignore>
       Last reviewed <time datetime={reviewed}>{reviewedLabel}</time>
@@ -812,23 +817,23 @@ const pre = 'mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-
           Docker image with the plugin remains the recommended page cache.
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
-          <a href="/analyze/" class="btn-primary" data-umami-event="cta_wp_speed_analyze">
+          <Button variant="primary" href="/analyze/" data-umami-event="cta_wp_speed_analyze">
             Analyze a page
-          </a>
-          <a
+          </Button>
+          <Button
+            variant="secondary"
             href="/docs/installation-docker/"
-            class="btn-secondary"
             data-umami-event="cta_wp_speed_docker"
           >
             Get the nginx Docker image
-          </a>
-          <a
+          </Button>
+          <Button
+            variant="secondary"
             href="/wordpress/#install"
-            class="btn-secondary"
             data-umami-event="cta_wp_speed_install"
           >
             Install the plugin
-          </a>
+          </Button>
         </div>
         <p class="mt-4 text-xs text-text-annotation">
           Need help with a rollout? See the{' '}

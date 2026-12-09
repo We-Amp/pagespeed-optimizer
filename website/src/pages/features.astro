@@ -8,6 +8,7 @@ import Icon from '../components/Icon.astro';
 import { getRelease } from '../lib/release';
 import { productWebPageJsonLd } from '../data/software-jsonld';
 import { FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
+import Button from '../components/Button.astro';
 
 // Single source of truth for the NuGet install command — the 2.0 release
 // manifest drives the `--prerelease` flag (display.nuget_install_flags).
@@ -102,19 +103,19 @@ const jsonLd = [softwareApplication, faqPage];
       microseconds, with no third party in the request path.
     </Fragment>
     <div class="mt-8 flex flex-wrap items-center gap-3">
-      <a href="/download/" class="btn-primary" data-umami-event="cta_features_hero_download">
+      <Button variant="primary" href="/download/" data-umami-event="cta_features_hero_download">
         Download &amp; run
-      </a>
-      <a
+      </Button>
+      <Button
+        variant="secondary"
         href="/pricing/"
-        class="btn-secondary"
         data-umami-event="cta_commercial"
         data-umami-event-offer="support"
         data-umami-event-surface="features"
         data-umami-event-position="hero"
       >
         Support pricing
-      </a>
+      </Button>
     </div>
     <div class="mt-4 flex">
       <a
@@ -981,20 +982,14 @@ const jsonLd = [softwareApplication, faqPage];
             caches never mix the two.
           </p>
           <div class="mt-6 flex flex-wrap gap-3">
-            <a
-              href="/ai-readability/"
-              class="inline-flex items-center gap-2 rounded-md bg-interactive text-on-accent px-4 py-2 text-sm font-medium hover:bg-interactive-hover transition-colors"
-            >
+            <Button size="sm" variant="primary" href="/ai-readability/">
               Scan your site with RenderPeek
               <span aria-hidden="true">&rarr;</span>
-            </a>
-            <a
-              href="/docs/agent-optimize/"
-              class="inline-flex items-center gap-2 rounded-md border border-border-strong px-4 py-2 text-sm font-medium text-text-body hover:bg-bg-elevated transition-colors"
-            >
+            </Button>
+            <Button size="sm" variant="secondary" href="/docs/agent-optimize/">
               Read the docs
               <span aria-hidden="true">&rarr;</span>
-            </a>
+            </Button>
           </div>
         </div>
         <div class="mt-8 lg:mt-0">
@@ -1340,13 +1335,10 @@ const jsonLd = [softwareApplication, faqPage];
       </div>
 
       <div class="mt-8">
-        <a
-          href="/docs/aspnet-getting-started/"
-          class="inline-flex items-center rounded-md bg-interactive text-on-accent px-5 py-2.5 text-sm font-medium hover:bg-interactive-hover transition-colors"
-        >
+        <Button variant="primary" href="/docs/aspnet-getting-started/">
           Install the NuGet package
           <Icon name="arrow-right" class="ml-2 h-4 w-4" />
-        </a>
+        </Button>
       </div>
     </div>
   </section>
@@ -1440,12 +1432,9 @@ const jsonLd = [softwareApplication, faqPage];
       </p>
       <div class="mt-8 flex justify-center gap-4">
         <CTAButton variant="inverse" event="cta_features_bottom" />
-        <a
-          href="/demo/"
-          class="inline-flex items-center justify-center gap-2 rounded-lg border border-on-accent/40 bg-transparent px-6 py-3 text-sm font-semibold text-on-accent hover:bg-interactive-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-accent transition-colors"
-        >
+        <Button variant="inverse-outline" href="/demo/">
           See the demo
-        </a>
+        </Button>
       </div>
       <p class="mt-4 text-sm text-on-accent/80">{FREE_TO_RUN_LINE}</p>
     </div>

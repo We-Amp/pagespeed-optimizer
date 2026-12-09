@@ -15,6 +15,7 @@
 
 import Chip from '../instrument/Chip.astro';
 import { LICENSE_CLAUSE } from '../../data/product-facts.mjs';
+import Button from '../Button.astro';
 ---
 
       <div id="s-product" class="mt-12">
@@ -145,10 +146,10 @@ import { LICENSE_CLAUSE } from '../../data/product-facts.mjs';
                 .
               </li>
             </ul>
-            <a href="/features/" class="btn-secondary mt-auto self-start">
+            <Button variant="secondary" href="/features/" class="mt-auto self-start">
               {' '}
               <span>See what it does <span aria-hidden="true">&rarr;</span></span>{' '}
-            </a>
+            </Button>
           </div>
         </div>
       </div>

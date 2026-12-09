@@ -8,6 +8,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import { techArticleJsonLd } from '../data/article-jsonld';
 import { articleLayoutProps, routeDates } from '../lib/page-dates';
+import Button from '../components/Button.astro';
 import {
   FREE_TO_RUN_LINE,
   NGINX_PLATFORM_ROWS,
@@ -80,20 +81,20 @@ const jsonLd = [
       </p>
     </Fragment>
     <div class="mt-6 flex flex-wrap gap-3">
-      <a
+      <Button
+        variant="primary"
         href="/docs/installation-module/#native-nginx-module"
-        class="btn-primary"
         data-umami-event="cta_nginx_install"
       >
         Install the nginx module
-      </a>
-      <a
+      </Button>
+      <Button
+        variant="secondary"
         href="/docs/migrate-from-ngx-pagespeed/"
         data-umami-event="cta_nginx_migrate"
-        class="btn-secondary"
       >
         Migrate from ngx_pagespeed
-      </a>
+      </Button>
     </div>
     <p class="mt-3 text-small text-text-annotation">{FREE_TO_RUN_LINE}</p>
   </PageHero>

@@ -1,0 +1,51 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// Button: the one button on the site. A link when it has an href, otherwise a
+// <button>. Styles are the .btn-* classes in global.css (Plex Mono label,
+// --radius-control, 44px target; 36px for size="sm").
+//
+//   primary          the one full cyan fill per viewport
+//   secondary        outlined, for the second action beside a primary
+//   ghost            text only, cyan
+//   inverse          the filled button on a cyan band (closing sections)
+//   inverse-outline  the outlined button on a cyan band, beside an inverse one
+//
+// Any other attribute (data-umami-event, target, rel, aria-*, id, type,
+// disabled) is passed through to the element.
+//
+// Do not hand-roll a button from utility classes: test/button-gate.test.ts
+// fails on a link or button that sets its own cyan fill.
+
+import type { HTMLAttributes } from 'astro/types';
+
+type Variant = 'primary' | 'secondary' | 'ghost' | 'inverse' | 'inverse-outline';
+
+type Props = Omit<HTMLAttributes<'a'> & HTMLAttributes<'button'>, 'class'> & {
+  href?: string;
+  variant?: Variant;
+  size?: 'md' | 'sm';
+  class?: string;
+};
+
+const {
+  href,
+  variant = 'primary',
+  size = 'md',
+  class: extraClass,
+  type = 'button',
+  ...rest
+} = Astro.props;
+const classes = [`btn-${variant}`, size === 'sm' && 'btn-sm', extraClass];
+---
+
+{href ? (
+  <a href={href} class:list={classes} {...rest}>
+    <slot />
+  </a>
+) : (
+  <button type={type} class:list={classes} {...rest}>
+    <slot />
+  </button>
+)}

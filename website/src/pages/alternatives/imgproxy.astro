@@ -5,6 +5,7 @@ import PageHero from '../../components/PageHero.astro';
 import CompareTable from '../../components/vs/CompareTable.astro';
 import { techArticleJsonLd } from '../../data/article-jsonld';
 import { articleLayoutProps, routeDates } from '../../lib/page-dates';
+import Button from '../../components/Button.astro';
 import {
   editionClause,
   FREE_TO_RUN_LINE,
@@ -270,23 +271,25 @@ pagespeed FileCachePath /var/cache/pagespeed;</code></pre>
           size. Install and run it. {FREE_TO_RUN_LINE}
         </p>
         <div class="mt-5 flex flex-wrap gap-3">
-          <a href="/download/" class="btn-primary" data-umami-event="cta_vs_imgproxy_install">
+          <Button variant="primary" href="/download/" data-umami-event="cta_vs_imgproxy_install">
             Download &amp; run
-          </a>
-          <a
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
             href="/pricing/"
-            class="rounded-md border border-border-strong px-4 py-2 text-sm font-medium text-text-body hover:border-border-strong"
             data-umami-event="cta_vs_imgproxy_buy"
           >
             Support pricing
-          </a>
-          <a
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
             href="#migrating-from-imgproxy-to-modpagespeed"
-            class="rounded-md border border-border-strong px-4 py-2 text-sm font-medium text-text-body hover:border-border-strong"
             data-umami-event="cta_vs_imgproxy_migrate"
           >
             See the migration steps &rarr;
-          </a>
+          </Button>
         </div>
       </div>
     </section>

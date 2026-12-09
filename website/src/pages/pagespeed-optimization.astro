@@ -5,6 +5,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import { FILTERS } from '../data/filters';
 import { LICENSE_CLAUSE, FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
+import Button from '../components/Button.astro';
 
 // PageSpeed optimization guide. Organised by resource type (images, CSS,
 // JavaScript, HTML, caching) and by where the work is applied; the audit-by-
@@ -1163,16 +1164,16 @@ ModPagespeedEnableFilters lazyload_images,insert_image_dimensions`}</code></pre>
           a server module addresses.
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
-          <a href="/analyze/" class="btn-primary" data-umami-event="cta_psopt_analyze">
+          <Button variant="primary" href="/analyze/" data-umami-event="cta_psopt_analyze">
             Analyze a page
-          </a>
-          <a
+          </Button>
+          <Button
+            variant="secondary"
             href="/docs/getting-started/"
-            class="btn-secondary"
             data-umami-event="cta_psopt_install"
           >
             Install guide <span aria-hidden="true">&rarr;</span>
-          </a>
+          </Button>
         </div>
         <p class="mt-3 text-xs text-text-annotation">{FREE_TO_RUN_LINE}</p>
       </div>

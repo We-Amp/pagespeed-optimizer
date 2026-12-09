@@ -15,6 +15,7 @@ import {
   FREE_TO_RUN_LINE,
 } from '../data/product-facts.mjs';
 import { getMappingByAuditId } from '../data/psi-mps-mapping';
+import Button from '../components/Button.astro';
 
 // Self-hosted image optimization landing page. SEO target: "self-hosted image
 // optimization", "cloudinary alternative", "imgproxy/thumbor alternative",
@@ -645,13 +646,21 @@ dotnet add package ${PKG_ASPNETCORE}`}</code></pre>
           {FREE_TO_RUN_LINE}
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
-          <a href="/download/" class="btn-primary" data-umami-event="cta_selfhostedimages_download">
+          <Button
+            variant="primary"
+            href="/download/"
+            data-umami-event="cta_selfhostedimages_download"
+          >
             Download &amp; run
-          </a>
-          <a href="/pricing/" class="btn-secondary" data-umami-event="cta_selfhostedimages_pricing">
+          </Button>
+          <Button
+            variant="secondary"
+            href="/pricing/"
+            data-umami-event="cta_selfhostedimages_pricing"
+          >
             Support pricing
             <span aria-hidden="true">&rarr;</span>
-          </a>
+          </Button>
         </div>
         <p class="mt-3 text-xs text-text-annotation">
           Free software, not per-image or per-byte billing &mdash; see the{' '}

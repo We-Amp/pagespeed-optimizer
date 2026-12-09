@@ -8,6 +8,9 @@
 // scripts are off (data-scan-needs-js). Field names match the JS lead
 // form's payload; `company` is the honeypot, hidden off-screen the same way
 // the site's quick-message form hides it.
+
+import Button from '../Button.astro';
+
 interface Props {
   /** The contact topic posted with the inquiry. */
   topic: string;
@@ -87,9 +90,9 @@ const field =
           </label>
           <textarea id="noscript-message" name="message" rows="4" class={field}></textarea>
         </div>
-        <button type="submit" class="btn-primary">
+        <Button variant="primary" type="submit">
           Send message
-        </button>
+        </Button>
       </form>
     </div>
   </section>

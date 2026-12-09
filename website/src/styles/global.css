@@ -1139,6 +1139,8 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
      band around it. */
   .btn-inverse {
     @apply inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold transition-colors;
+    font-family: var(--font-mono);
+    letter-spacing: 0.04em;
     min-height: 2.75rem;
     border-radius: var(--radius-control);
     background-color: var(--color-bg-elevated);
@@ -1147,9 +1149,24 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   .btn-inverse:hover {
     background-color: var(--color-bg-primary);
   }
-  .btn-inverse:focus-visible {
+  .btn-inverse:focus-visible,
+  .btn-inverse-outline:focus-visible {
     outline: 2px solid var(--color-on-accent);
     outline-offset: 2px;
+  }
+  /* Inverse outline: the second button on a cyan band, beside .btn-inverse. */
+  .btn-inverse-outline {
+    @apply inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold transition-colors;
+    font-family: var(--font-mono);
+    letter-spacing: 0.04em;
+    min-height: 2.75rem;
+    border-radius: var(--radius-control);
+    border: 1px solid color-mix(in srgb, var(--color-on-accent) 40%, transparent);
+    background-color: transparent;
+    color: var(--color-on-accent);
+  }
+  .btn-inverse-outline:hover {
+    background-color: var(--color-interactive-hover);
   }
   /* Compact size for a button inside the header bar, added to .btn-primary or
      .btn-secondary: 36px tall, so the full-size button in the page stays the

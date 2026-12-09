@@ -7,6 +7,7 @@ import { FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
 import ScanBox from '../components/scan/ScanBox.astro';
 import ResultsView from '../components/scan/ResultsView.astro';
 import NoscriptLead from '../components/scan/NoscriptLead.astro';
+import Button from '../components/Button.astro';
 
 const title = 'Free PageSpeed Insights test, with the fix attached';
 const description =
@@ -334,12 +335,12 @@ const jsonLd = [
 
         <div class="mt-10 flex flex-col items-start gap-3">
           <div class="flex flex-wrap items-center gap-4">
-            <a href="/download/" class="btn-primary" data-umami-event="psi-faq-install-cta">
+            <Button variant="primary" href="/download/" data-umami-event="psi-faq-install-cta">
               Download &amp; run &rarr;
-            </a>
-            <a href="/features/" class="btn-secondary" data-umami-event="psi-faq-features-cta">
+            </Button>
+            <Button variant="secondary" href="/features/" data-umami-event="psi-faq-features-cta">
               See every filter &rarr;
-            </a>
+            </Button>
           </div>
           <p class="text-xs text-text-annotation">{FREE_TO_RUN_LINE}</p>
           <!-- prettier-ignore -->

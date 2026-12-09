@@ -15,6 +15,7 @@ import {
 } from '../data/product-facts.mjs';
 import { getMappingByAuditId } from '../data/psi-mps-mapping';
 import { stripHtml } from '../data/faq-shared';
+import Button from '../components/Button.astro';
 
 // /aspnet-core-performance/ — the .NET storefront page (SEO doc P1#8, the
 // "category nobody fills"). nginx and Apache have had a server-side page
@@ -154,17 +155,21 @@ app.Run();`;
       </p>
     </Fragment>
     <div class="mt-8 flex flex-wrap gap-3">
-      <a href="/go/nuget/?pkg=aspnetcore" class="btn-primary" data-umami-event="cta_aspnet_nuget">
+      <Button
+        variant="primary"
+        href="/go/nuget/?pkg=aspnetcore"
+        data-umami-event="cta_aspnet_nuget"
+      >
         Get it on NuGet
-      </a>
-      <a
+      </Button>
+      <Button
+        variant="secondary"
         href="/docs/aspnet-configuration/"
-        class="btn-secondary"
         data-umami-event="cta_aspnet_docs"
       >
         Read the .NET docs
         <span aria-hidden="true">&rarr;</span>
-      </a>
+      </Button>
     </div>
     <p class="mt-3 text-small text-text-annotation">{FREE_TO_RUN_LINE}</p>
   </PageHero>
@@ -391,17 +396,17 @@ app.Run();`;
           optimizing from the first requests.
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
-          <a
+          <Button
+            variant="primary"
             href="/go/nuget/?pkg=aspnetcore"
-            class="btn-primary"
             data-umami-event="cta_aspnet_nuget_footer"
           >
             Get it on NuGet
-          </a>
-          <a href="/pricing/" class="btn-secondary" data-umami-event="cta_aspnet_pricing">
+          </Button>
+          <Button variant="secondary" href="/pricing/" data-umami-event="cta_aspnet_pricing">
             Support pricing
             <span aria-hidden="true">&rarr;</span>
-          </a>
+          </Button>
         </div>
         <p class="mt-3 text-xs text-text-annotation">{FREE_TO_RUN_LINE}</p>
       </div>

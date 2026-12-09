@@ -2,6 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import Icon from '../components/Icon.astro';
+import Button from '../components/Button.astro';
 import {
   LICENSING_TERMS_URL,
   PARTNER_PROGRAM_SCOPE,
@@ -161,16 +162,16 @@ const jsonLd = {
           />
         </div>
         <div class="sm:col-span-3 flex flex-wrap items-center justify-center gap-4 pt-2">
-          <button
+          <Button
+            variant="primary"
             type="submit"
-            class="btn-primary"
             data-umami-event="cta_commercial"
             data-umami-event-offer="hosting"
             data-umami-event-surface="hosting-partners"
             data-umami-event-position="qualifier_form"
           >
             Continue to the contact form
-          </button>
+          </Button>
           <a
             href="/contact/?topic=hosting"
             class="text-sm text-interactive hover:text-interactive-hover underline"

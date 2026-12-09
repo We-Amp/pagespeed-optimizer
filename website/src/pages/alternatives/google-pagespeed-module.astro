@@ -7,6 +7,7 @@ import { FREE_TO_RUN_LINE, LICENSE_CLAUSE, PKG_ASPNETCORE } from '../../data/pro
 import { stripHtml } from '../../data/faq-shared';
 import { techArticleJsonLd } from '../../data/article-jsonld';
 import { articleLayoutProps, routeDates } from '../../lib/page-dates';
+import Button from '../../components/Button.astro';
 
 // `html`, when set, is the visible answer with links; the FAQPage JSON-LD
 // carries its text, so the structured data and the page say the same thing.
@@ -122,16 +123,21 @@ const jsonLd = [
       PageSpeed Insights, a diagnostic tool that scores pages. Here is how not to confuse them.
     </p>
     <div class="mt-6 flex flex-wrap gap-3">
-      <a href="/download/" class="btn-primary" data-umami-event="cta_alternatives_google_download">
+      <Button
+        variant="primary"
+        href="/download/"
+        data-umami-event="cta_alternatives_google_download"
+      >
         Download &amp; run
-      </a>
-      <a
+      </Button>
+      <Button
+        size="sm"
+        variant="secondary"
         href="/pricing/"
         data-umami-event="cta_alternatives_google_buy"
-        class="rounded-md border border-border-strong px-4 py-2 text-sm font-medium text-text-body hover:border-border-strong"
       >
         Support pricing
-      </a>
+      </Button>
     </div>
     <p class="mt-3 text-small text-text-annotation">{FREE_TO_RUN_LINE}</p>
   </PageHero>

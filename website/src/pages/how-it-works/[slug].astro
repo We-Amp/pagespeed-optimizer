@@ -10,6 +10,7 @@ import { FREE_TO_RUN_LINE } from '../../data/product-facts.mjs';
 import { productRef } from '../../data/software-jsonld';
 import { brandedTitle } from '../../lib/page-title';
 import { tocHeadings as pageTocHeadings } from '../../lib/toc-headings';
+import Button from '../../components/Button.astro';
 
 export async function getStaticPaths() {
   const pages = await getCollection('how-it-works');
@@ -174,13 +175,9 @@ if (faqJsonLd) jsonLdEntries.push(faqJsonLd);
           </p>
           <p class="mt-1 text-sm text-text-muted">{FREE_TO_RUN_LINE}</p>
           <div class="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
-            <a
-              href="/download/"
-              data-umami-event="cta_howitworks_install"
-              class="inline-flex items-center rounded-lg bg-interactive hover:bg-interactive-hover px-5 py-2.5 text-sm font-semibold text-on-accent transition-colors"
-            >
+            <Button variant="primary" href="/download/" data-umami-event="cta_howitworks_install">
               Download &amp; run
-            </a>
+            </Button>
             <a
               href="/features/"
               data-umami-event="cta_howitworks_features"

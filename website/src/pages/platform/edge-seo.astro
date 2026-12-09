@@ -10,6 +10,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import { ogCardPath } from '../../data/og-image';
 import PageHero from '../../components/PageHero.astro';
 import PlatformInterestForm from '../../components/PlatformInterestForm.astro';
+import Button from '../../components/Button.astro';
 
 const fixes = [
   { what: 'Canonical tags', how: 'set where missing, by rule.' },
@@ -105,9 +106,9 @@ const jsonLd = {
     <div class="mt-10 rounded-lg border border-border bg-bg-elevated p-6 sm:p-8">
       <h2 class="text-lg font-semibold text-text-body">Get the pack, or ask about it</h2>
       <p class="mt-4">
-        <a href="/packs/#download" class="btn-primary" data-umami-event="cta_edge_seo_get_pack">
+        <Button variant="primary" href="/packs/#download" data-umami-event="cta_edge_seo_get_pack">
           Get the free pack
-        </a>
+        </Button>
       </p>
       <p class="mt-6 text-sm text-text-muted">
         Questions before you run it? Leave an email, roughly how many sites you would run it on, and

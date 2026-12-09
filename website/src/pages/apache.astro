@@ -9,6 +9,7 @@ import PageHero from '../components/PageHero.astro';
 import { techArticleJsonLd } from '../data/article-jsonld';
 import { articleLayoutProps, routeDates } from '../lib/page-dates';
 import { getRelease } from '../lib/release';
+import Button from '../components/Button.astro';
 import {
   APACHE_PLATFORM_ROWS,
   FREE_TO_RUN_LINE,
@@ -83,20 +84,20 @@ const jsonLd = [
       </p>
     </Fragment>
     <div class="mt-6 flex flex-wrap gap-3">
-      <a
+      <Button
+        variant="primary"
         href="/docs/installation-module/#native-apache-module"
-        class="btn-primary"
         data-umami-event="cta_apache_install"
       >
         Install the Apache module
-      </a>
-      <a
+      </Button>
+      <Button
+        variant="secondary"
         href="/docs/migrate-from-google-mod-pagespeed/"
         data-umami-event="cta_apache_migrate"
-        class="btn-secondary"
       >
         Move from mod-pagespeed-stable
-      </a>
+      </Button>
     </div>
     <p class="mt-3 text-small text-text-annotation">{FREE_TO_RUN_LINE}</p>
   </PageHero>

@@ -8,6 +8,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import ShareButtons from '../../components/ShareButtons.astro';
 import { ORGANIZATION_REF } from '../../data/organization';
+import Button from '../../components/Button.astro';
 
 const title = 'AI crawler cost meter: free log analysis in your browser';
 const description =
@@ -410,13 +411,9 @@ const onBehalfNext = [
     </details>
     <div id="cc-notes" class="mt-6 space-y-2 text-sm text-text-muted"></div>
     <div class="mt-6 flex flex-wrap items-center gap-3">
-      <button
-        id="cc-copy"
-        type="button"
-        class="inline-flex items-center rounded-md bg-interactive hover:bg-interactive-hover px-4 py-2 text-sm font-semibold text-on-accent transition-colors"
-      >
+      <Button variant="primary" size="sm" id="cc-copy" type="button">
         Copy summary
-      </button>
+      </Button>
       <span id="cc-copied" class="text-sm text-text-muted"></span>
     </div>
     <pre

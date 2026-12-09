@@ -12,6 +12,7 @@ import { PRODUCT_DISPLAY_NAME } from '../../data/product-facts.mjs';
 import { getCollection } from 'astro:content';
 import { docsHome, headerPricing, navLinks, umamiAttrs } from '../../data/nav';
 import { docsMenuGroups, docsNavGroups, docsNavLocation } from '../../lib/docs-nav';
+import Button from '../../components/Button.astro';
 
 const currentLabel = PRODUCT_DISPLAY_NAME;
 
@@ -246,13 +247,12 @@ const isPricing = (href: string) => href === headerPricing.href;
                 ></path>
               </svg>
             </a>
-            <a
+            <Button variant="primary" size="sm"
               href="/download/"
               data-umami-event="cta_nav_download"
-              class="btn-primary btn-sm ml-2 whitespace-nowrap"
-            >
+              class="ml-2 whitespace-nowrap">
               Download &amp; run
-            </a>
+            </Button>
           </div>
 
           {/* Dark-only identity — theme toggle removed; the site is
@@ -311,13 +311,12 @@ const isPricing = (href: string) => href === headerPricing.href;
           id="mobile-menu"
           class="hidden lg:hidden pb-4 max-h-[calc(100dvh-121px)] overflow-y-auto"
         >
-          <a
+          <Button variant="primary"
             href="/download/"
             data-umami-event="cta_nav_download_mobile"
-            class="btn-primary mb-3 w-full"
-          >
+            class="mb-3 w-full">
             Download &amp; run
-          </a>
+          </Button>
           <a
             href={headerPricing.href}
             data-umami-event={headerPricing.umamiEvent}

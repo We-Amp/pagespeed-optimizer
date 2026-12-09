@@ -14,6 +14,7 @@ import {
   type Coverage,
 } from '../data/psi-mps-mapping';
 import { MAX_VARIANTS, FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
+import Button from '../components/Button.astro';
 
 // PageSpeed Insights / Lighthouse intercept hub. Every audit row, badge, and
 // snippet on this page is derived from PSI_MPS_MAPPING (the single legally
@@ -187,12 +188,12 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
       </p>
     </Fragment>
     <div class="mt-8 flex flex-wrap gap-3">
-      <a href="/analyze/" class="btn-primary" data-umami-event="cta_psi_analyze_hero">
+      <Button variant="primary" href="/analyze/" data-umami-event="cta_psi_analyze_hero">
         Analyze a page
-      </a>
-      <a href="/download/" class="btn-secondary" data-umami-event="cta_psi_download_hero">
+      </Button>
+      <Button variant="secondary" href="/download/" data-umami-event="cta_psi_download_hero">
         Download &amp; run <span aria-hidden="true">&rarr;</span>
-      </a>
+      </Button>
     </div>
     <p class="mt-4 text-xs text-text-annotation max-w-3xl">
       PageSpeed Insights and Lighthouse are products of Google LLC. mod_pagespeed is built by We-Amp
@@ -495,12 +496,12 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
           and clear the ones it owns. It starts optimizing from the first requests.
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
-          <a href="/analyze/" class="btn-primary" data-umami-event="cta_psi_analyze">
+          <Button variant="primary" href="/analyze/" data-umami-event="cta_psi_analyze">
             Analyze a page
-          </a>
-          <a href="/download/" class="btn-secondary" data-umami-event="cta_psi_download">
+          </Button>
+          <Button variant="secondary" href="/download/" data-umami-event="cta_psi_download">
             Download &amp; run <span aria-hidden="true">&rarr;</span>
-          </a>
+          </Button>
         </div>
         <p class="mt-3 text-xs text-text-annotation">{FREE_TO_RUN_LINE}</p>
       </div>

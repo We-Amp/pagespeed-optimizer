@@ -20,6 +20,7 @@ import SectionHeader from '../components/instrument/SectionHeader.astro';
 import { AUDIT_PRICE_EUR, formatEur } from '../data/product-facts.mjs';
 import { productRef } from '../data/software-jsonld';
 import own from '../data/own-agent-traffic.json';
+import Button from '../components/Button.astro';
 
 const title = 'AI crawler and agent traffic: cost, verification, Markdown';
 const description =
@@ -206,16 +207,20 @@ const curlExample =
           many visits AI assistants sent back. Nothing is uploaded, and it works with any server.
         </p>
         <div class="mt-5 flex flex-wrap gap-3">
-          <a href="/ai-crawler-cost/" class="btn-primary" data-umami-event="cta_agents_cost_meter">
+          <Button
+            variant="primary"
+            href="/ai-crawler-cost/"
+            data-umami-event="cta_agents_cost_meter"
+          >
             Measure your AI crawler cost
-          </a>
-          <a
+          </Button>
+          <Button
+            variant="secondary"
             href="/ai-readability/"
-            class="btn-secondary"
             data-umami-event="cta_agents_readability"
           >
             See what an AI crawler sees <span aria-hidden="true">&rarr;</span>
-          </a>
+          </Button>
         </div>
       </div>
     </section>

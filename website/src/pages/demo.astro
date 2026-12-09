@@ -7,6 +7,7 @@ import ReadoutPanel from '../components/instrument/ReadoutPanel.astro';
 import ByteDelta from '../components/instrument/ByteDelta.astro';
 import { monthYear } from '../lib/instrument';
 import metricsData from '../data/demo-metrics.json';
+import Button from '../components/Button.astro';
 
 const sites = metricsData.sites;
 const generatedAt = metricsData.generated_at;
@@ -534,13 +535,9 @@ curl -I http://localhost:8080/          # X-PageSpeed: HIT  (optimized)</code></
           label="Download & run"
           event="cta_demo_bottom"
         />
-        <a
-          href="/pricing/"
-          data-umami-event="cta_demo_bottom_buy"
-          class="inline-flex items-center justify-center gap-2 rounded-lg border border-on-accent/40 bg-transparent px-6 py-3 text-sm font-semibold text-on-accent hover:bg-interactive-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-accent transition-colors"
-        >
+        <Button variant="inverse-outline" href="/pricing/" data-umami-event="cta_demo_bottom_buy">
           Support pricing
-        </a>
+        </Button>
       </div>
     </div>
   </section>

@@ -2,6 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { ogCardPath } from '../data/og-image';
 import PageHero from '../components/PageHero.astro';
+import Button from '../components/Button.astro';
 
 // Core Web Vitals pillar/hub. Consolidates the 15-post programmatic cluster
 // (fix-{cls,inp,lcp}-{aspnet-core,magento,nginx,woocommerce,wordpress}-2026)
@@ -158,12 +159,12 @@ const faqJsonLd = {
       </p>
     </Fragment>
     <div class="mt-8 flex flex-wrap gap-3">
-      <a href="/analyze/" class="btn-primary" data-umami-event="cta_cwv_hero_analyze">
+      <Button variant="primary" href="/analyze/" data-umami-event="cta_cwv_hero_analyze">
         Analyze a page &rarr;
-      </a>
-      <a href="/features/" class="btn-secondary" data-umami-event="cta_cwv_hero_features">
+      </Button>
+      <Button variant="secondary" href="/features/" data-umami-event="cta_cwv_hero_features">
         See what mod_pagespeed fixes
-      </a>
+      </Button>
     </div>
   </PageHero>
 
@@ -513,13 +514,13 @@ const faqJsonLd = {
           the first requests, and it is free in development and in production.
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
-          <a href="/analyze/" class="btn-primary" data-umami-event="cta_cwv_analyze">
+          <Button variant="primary" href="/analyze/" data-umami-event="cta_cwv_analyze">
             Analyze a page
-          </a>
-          <a href="/pricing/" class="btn-secondary" data-umami-event="cta_cwv_pricing">
+          </Button>
+          <Button variant="secondary" href="/pricing/" data-umami-event="cta_cwv_pricing">
             Support pricing
             <span aria-hidden="true">&rarr;</span>
-          </a>
+          </Button>
         </div>
       </div>
     </section>

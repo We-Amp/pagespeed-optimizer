@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2024-2026 We-Amp B.V.
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import Button from '../../components/Button.astro';
 ---
 
 <BaseLayout
@@ -15,12 +16,12 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
       We usually reply within one business day (CET).
     </p>
     <div class="mt-10 flex flex-wrap justify-center gap-4">
-      <a href="/" class="btn-primary" data-umami-event="cta_thanks_home">
+      <Button variant="primary" href="/" data-umami-event="cta_thanks_home">
         Back to the home page
-      </a>
-      <a href="/contact/" class="btn-secondary" data-umami-event="cta_thanks_contact">
+      </Button>
+      <Button variant="secondary" href="/contact/" data-umami-event="cta_thanks_contact">
         Send another message
-      </a>
+      </Button>
     </div>
   </section>
 </BaseLayout>

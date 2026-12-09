@@ -165,6 +165,10 @@
 
       <div class="qm-foot">
         <span class="qm-note">no account needed</span>
+        {/* The one button that sets .btn-primary itself instead of using
+            Button.astro: this component sits early in the layout's imports,
+            and any import here moves the site stylesheet after page styles
+            in <head> (test/layout-import-order.test.ts). */}
         <button type="submit" data-qm-submit class="btn-primary qm-send">
           <span data-qm-send-label>Send</span>
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none">

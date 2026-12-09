@@ -6,6 +6,7 @@ import { getRelease } from '../../lib/release';
 import { FREE_TO_RUN_LINE, LICENSE_CLAUSE, NGINX_APT_PROSE } from '../../data/product-facts.mjs';
 import { techArticleJsonLd } from '../../data/article-jsonld';
 import { articleLayoutProps, routeDates } from '../../lib/page-dates';
+import Button from '../../components/Button.astro';
 
 // Image names and tag come from the release manifest, so the compose sample
 // below cannot drift from the published images.
@@ -101,21 +102,22 @@ const jsonLd = [
       </p>
     </Fragment>
     <div class="mt-6 flex flex-wrap gap-3">
-      <a
+      <Button
+        variant="primary"
         href="https://packages.modpagespeed.com/"
         rel="noopener noreferrer external"
-        class="btn-primary"
         data-umami-event="cta_alternatives_ngxpagespeed_install_115"
       >
         Install the nginx module
-      </a>
-      <a
+      </Button>
+      <Button
+        size="sm"
+        variant="secondary"
         href="/pricing/"
         data-umami-event="cta_alternatives_ngxpagespeed_buy"
-        class="rounded-md border border-border-strong px-4 py-2 text-sm font-medium text-text-body hover:border-border-strong"
       >
         Support pricing
-      </a>
+      </Button>
     </div>
     <p class="mt-3 text-small text-text-annotation">{FREE_TO_RUN_LINE}</p>
   </PageHero>

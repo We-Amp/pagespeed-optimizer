@@ -8,6 +8,7 @@
 import Icon from './Icon.astro';
 import PlatformInterestForm from './PlatformInterestForm.astro';
 import type { ComponentProps } from 'astro/types';
+import Button from './Button.astro';
 
 interface Props {
   pack: {
@@ -52,9 +53,9 @@ const { pack } = Astro.props;
   )}
   {pack.primary && (
     <p class="mt-5">
-      <a href={pack.primary.href} class="btn-primary" data-umami-event={pack.primary.event}>
+      <Button variant="primary" href={pack.primary.href} data-umami-event={pack.primary.event}>
         {pack.primary.label}
-      </a>
+      </Button>
     </p>
   )}
   <PlatformInterestForm
