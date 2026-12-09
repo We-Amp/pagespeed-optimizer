@@ -3,6 +3,7 @@ title: 'Install on IIS'
 description: 'Install the mod_pagespeed IIS module on Windows Server: requirements, the signed MSI, IIS Express, the optional optimizer service and the first check.'
 order: 7
 group: 'Install'
+menu: true
 lastUpdated: 2026-10-20
 datePublished: 2026-10-08
 faq:

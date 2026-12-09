@@ -3,6 +3,7 @@ title: 'Filter selection'
 description: 'Choose which mod_pagespeed filters run: RewriteLevel presets, the CoreFilters default, EnableFilters, DisableFilters, ForbidFilters and thresholds.'
 order: 41
 group: 'Filters'
+menu: true
 lastUpdated: 2026-10-22
 ---
 

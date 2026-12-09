@@ -3,6 +3,7 @@ title: 'Migrate from ngx_pagespeed'
 description: 'Replace an open-source ngx_pagespeed build, compiled in or from a third-party package, with the signed mod_pagespeed nginx module: what carries over.'
 order: 13
 group: 'Upgrade and migrate'
+menu: true
 lastUpdated: 2026-11-15
 datePublished: 2026-10-08
 faq:

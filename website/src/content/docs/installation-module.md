@@ -4,6 +4,7 @@ seoTitle: 'Install mod_pagespeed on Apache and nginx: signed packages'
 description: 'Install the native mod_pagespeed module for Apache and nginx from the signed package repository: distributions, nginx compatibility, worker pairing.'
 order: 3
 group: 'Install'
+menu: true
 lastUpdated: 2026-11-02
 faq:
   - q: 'Is there a native nginx module for mod_pagespeed?'

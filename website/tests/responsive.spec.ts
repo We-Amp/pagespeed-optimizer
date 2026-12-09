@@ -33,10 +33,14 @@ test.describe('Responsive layout', () => {
     await page.locator('#mobile-menu-btn').click();
     await expect(menu).toBeVisible();
 
-    // Menu should contain nav links: Docs direct, the Support group, Contact.
-    await expect(menu.locator('a[href="/docs/"]')).toBeVisible();
-    await expect(menu.locator('a[href="/support/"]').first()).toBeVisible();
+    // Pricing and Contact are rows of their own; the groups open on a tap.
+    await expect(menu.locator('a[href="/pricing/"]')).toBeVisible();
     await expect(menu.locator('a[href="/contact/"]')).toBeVisible();
+    await expect(menu.locator('a[href="/docs/"]')).toBeHidden();
+    await menu.locator('summary', { hasText: 'Docs' }).click();
+    await expect(menu.locator('a[href="/docs/"]')).toBeVisible();
+    await menu.locator('summary', { hasText: 'Support' }).click();
+    await expect(menu.locator('a[href="/support/"]').first()).toBeVisible();
   });
 
   test('pricing cards are visible on mobile', async ({ page }) => {

@@ -3,6 +3,7 @@ title: 'Monitoring'
 description: 'Monitor mod_pagespeed: the admin console, the worker health socket and /v1/health, /v1/stats and Prometheus /v1/metrics, logs, and what to alert on.'
 order: 55
 group: 'Operate'
+menu: true
 lastUpdated: 2026-12-05
 datePublished: 2026-10-08
 faq:
