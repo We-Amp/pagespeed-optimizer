@@ -277,7 +277,8 @@ test.describe('Docs mechanics', () => {
     const reference = page.locator('main h2', { hasText: /^\s*Reference\s*$/ });
     await expect(reference).toHaveCount(1);
     // The filters reference page sits inside that one Reference section.
-    await expect(page.locator('main a[href="/docs/filters/"]')).toHaveCount(2); // popular + card
+    // Counted in the hub's own column: the docs sidebar links it as well.
+    await expect(page.locator('#doc-content a[href="/docs/filters/"]')).toHaveCount(2); // popular + card
     const popular = page.locator('nav[aria-label="Popular pages"] a');
     await expect(popular).toHaveCount(5);
     await expect(popular.first()).toHaveAttribute('href', '/docs/getting-started/');
@@ -475,7 +476,7 @@ test.describe('Docs structure', () => {
     }
     // The hero card is Getting started; "Is it working?" sits in its own
     // Start here section rather than vanishing behind the hero.
-    await expect(page.locator('main a[href="/docs/is-it-working/"]')).toHaveCount(1);
+    await expect(page.locator('#doc-content a[href="/docs/is-it-working/"]')).toHaveCount(1);
   });
 
   test('retitled pages keep their URLs', async ({ page }) => {
