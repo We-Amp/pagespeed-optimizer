@@ -1,6 +1,13 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
+import demoMetrics from '../data/demo-metrics.json';
+
+// The demo store's page load on simulated 3G (the figure /demo/ and the home
+// hero show): modeled from the measured transfer size, before and after.
+const demoStore = demoMetrics.sites.find((site) => site.id === 'ecommerce');
+if (!demoStore) throw new Error('demo-metrics.json: the ecommerce site entry is missing');
+const demoLoad = demoStore.loadTime;
 ---
 
 <BaseLayout
@@ -53,7 +60,7 @@ import PageHero from '../components/PageHero.astro';
       <div>
         <label for="bwcost" class="eyebrow">
           {' '}
-          Bandwidth cost per GB ($){' '}
+          Bandwidth cost per GB (USD){' '}
         </label>
         <input
           type="number"
@@ -122,8 +129,8 @@ import PageHero from '../components/PageHero.astro';
         <a href="/demo/" class="text-interactive underline hover:text-interactive">
           demo pages
         </a>
-        ; this calculator uses a conservative 60%. Actual savings depend on your content mix,
-        original image formats, and quality settings.
+        ; this calculator uses 60%, near the middle of that range. Actual savings depend on your
+        content mix, original image formats, and quality settings.
       </p>
 
       {/* Methodology — intermediate monthly numbers, collapsed by default */}
@@ -171,11 +178,16 @@ import PageHero from '../components/PageHero.astro';
         </div>
       </details>
 
-      <!-- CWV estimate -->
+      <!-- Load time on the demo store -->
       <div class="mt-6 rounded-lg border border-interactive/40 bg-interactive/10 p-4">
         <p class="text-sm text-text-body">
-          <span class="font-semibold">Illustrative LCP improvement: ~40% faster</span> — an estimate
-          derived from the assumed 60% page-weight reduction, not a measured product output.
+          <span class="font-semibold">
+            On our demo store, page load went from {demoLoad.before} s to {demoLoad.after} s
+          </span>{' '}
+          on simulated 3G, modeled from the measured page weight before and after.{' '}
+          <a href="/demo/" class="text-interactive underline hover:text-interactive">
+            See the demo
+          </a>
         </p>
       </div>
 
@@ -256,7 +268,7 @@ import PageHero from '../components/PageHero.astro';
         >
           image and CSS/JS optimization
         </a>{' '}
-        is harder to price, and larger:
+        is harder to price:
       </p>
       <ul class="mt-3 space-y-2 text-sm text-text-muted">
         <li class="flex items-start gap-2">
@@ -280,7 +292,7 @@ import PageHero from '../components/PageHero.astro';
           <span>
             <span class="font-medium text-text-body">Less engineering time.</span> No build
             pipeline, hand-written srcset or image workflow to maintain. Once configured, it works
-            on every response the server sends.
+            on the pages and assets the server sends.
           </span>
         </li>
         <li class="flex items-start gap-2">
@@ -288,7 +300,7 @@ import PageHero from '../components/PageHero.astro';
           <span>
             <span class="font-medium text-text-body">Free software vs. CDN fees.</span>
             mod_pagespeed costs nothing, whatever your traffic or server count. CDN and image-CDN
-            optimization is priced per site or by usage, so it grows with your bill.
+            optimization is priced per site or by usage, so the cost grows with your traffic.
           </span>
         </li>
       </ul>
@@ -375,7 +387,7 @@ import PageHero from '../components/PageHero.astro';
 
       // Current monthly bandwidth in TB
       const currentTB = (pageviews * pageWeightKB) / 1024 / 1024 / 1024;
-      // Optimized bandwidth (estimated 60% reduction — typical for image-heavy content)
+      // Optimized bandwidth: 60%, the middle of the 48-69% measured on our demo pages
       const optimizedTB = currentTB * 0.4;
       // Bandwidth saved
       const savedTB = currentTB * 0.6;

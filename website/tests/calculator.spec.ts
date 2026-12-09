@@ -92,6 +92,9 @@ test.describe('Calculator page', () => {
     const main = page.locator('main');
     await expect(main).not.toContainText('Industry');
     await expect(main).not.toContainText('$200/mo');
+    await expect(main).not.toContainText('~40% faster');
+    await expect(main).not.toContainText('conservative');
+    await expect(main).toContainText('On our demo store, page load went from 1.8 s to 0.8 s');
     await expect(main.getByRole('link', { name: 'demo pages' })).toHaveAttribute('href', '/demo/');
     const pricing = page.locator('#calculator-trial-cta');
     await expect(pricing).toHaveAttribute('data-umami-event', 'cta_commercial');
