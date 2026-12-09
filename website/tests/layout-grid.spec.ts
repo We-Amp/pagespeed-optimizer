@@ -77,6 +77,9 @@ const FAMILIES: { family: string; title: Origin; urls: string[] }[] = [
       '/hosting-partners/',
       '/download/apt-yum/',
       '/platform/consent/',
+      '/nginx/',
+      '/apache/',
+      '/iis/',
     ],
   },
 ];
@@ -111,6 +114,9 @@ const MEASURE_URLS: { url: string; root: string }[] = [
   { url: '/core-web-vitals/lcp/', root: 'main .reading-column' },
   { url: '/alternatives/imgix/', root: 'main .reading-column' },
   { url: '/ai-readability/hosted-builders/', root: 'main .reading-column' },
+  { url: '/nginx/', root: 'main .reading-column' },
+  { url: '/apache/', root: 'main .reading-column' },
+  { url: '/iis/', root: 'main .reading-column' },
 ];
 const MEASURE_WIDTHS = [1440, 1920];
 
