@@ -41,19 +41,38 @@ jobs:
       issues: write
     # pinned to 24.04: ubuntu-latest is 26.04 since 2026-11-07; migrate via https://github.com/We-Amp/pagespeed-optimizer/issues/687
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30 # two generator passes; the second also renders every page
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24' # native TypeScript import of examples.ts (no build step needed)
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      # The generator renders each before/after page in headless Chromium to
+      # record its height and width (heightBefore/After, widthBefore/After);
+      # it loads Playwright from the website's dev dependencies.
+      - name: Install website dependencies
+        working-directory: website
+        run: npm ci
+
+      - name: Install Chromium (with system dependencies)
+        working-directory: website
+        env:
+          UBUNTU_MIRROR: ${{ vars.UBUNTU_MIRROR }}
+        run: |
+          # setup only configures apt retries and the mirror; --with-deps
+          # runs its own apt-get update.
+          bash ../tools/ci/apt-robust.sh setup
+          npx playwright install --with-deps chromium
 
       # Warm the demo's cache first (resource filters settle on a second view),
       # then discard this pass's output so the real measurement below compares
       # against the committed baseline — not against its own cold-cache run.
       - name: Warm the demo cache
         run: |
-          node tools/examples-gallery/generate.mjs || true
+          node tools/examples-gallery/generate.mjs --no-render || true
           git checkout -- website/src/data/examples-data.json
 
       - name: Regenerate examples-data.json from the warm demo

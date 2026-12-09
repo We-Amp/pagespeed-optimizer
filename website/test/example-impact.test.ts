@@ -93,10 +93,10 @@ describe('a saving that came with a cost', () => {
     );
   });
 
-  it('does not state a request rise the capture caused by missing an @import', () => {
-    // The original prioritize_critical_css page loads a stylesheet through
-    // @import, which the capture does not count.
-    expect(exampleImpact('prioritize_critical_css')!.savings.requests).toBeLessThan(0);
+  it('counts the stylesheets the original loads through @import', () => {
+    // The original prioritize_critical_css page loads stylesheets through
+    // @import; the capture follows them, so the optimized page saves requests.
+    expect(exampleImpact('prioritize_critical_css')!.savings.requests).toBeGreaterThan(0);
     expect(tradeOffClauses(exampleImpact('prioritize_critical_css')!)).toEqual([]);
   });
 
@@ -205,7 +205,7 @@ describe('a capture that missed a resource', () => {
 
   it('leaves the other gallery badges as they were', () => {
     expect(headlineMetric('combine_css')).toBe('−3 requests');
-    expect(headlineMetric('rewrite_images')).toBe('−96% bytes');
+    expect(headlineMetric('rewrite_images')).toBe('−1 request');
     expect(headlineMetric('outline_css')).toBe('−91% HTML');
   });
 });
@@ -266,8 +266,9 @@ describe('an example whose filter did not act', () => {
       expect(impact.status, slug).toBe('settled');
       expect(impact.notApplied, slug).toBeNull();
       expect(impact.indexable, slug).toBe(true);
-      expect(impact.browserOnly, slug).toBe(true);
-      expect(browserOnlyNote(impact), slug).toMatch(/requested the optimized page as a browser\.$/);
+      // Every capture is made as a browser now, so none had to fall back to one.
+      expect(impact.browserOnly, slug).toBe(false);
+      expect(browserOnlyNote(impact), slug).toBeNull();
       expect(
         impact.diff!.some((l) => l.t === '+'),
         slug,
@@ -284,10 +285,10 @@ describe('an example whose filter did not act', () => {
       'the HTML document grows from 964 B to 1.6 KB, and the total weight (HTML plus the files it loads) rises from 83.3 KB to 83.9 KB, 1% larger',
     );
     expect(growthClause(exampleImpact('defer_javascript')!)).toBe(
-      'the HTML document grows from 1.0 KB to 1.8 KB, the page makes 6 HTTP requests instead of 5, and the total weight (HTML plus the files it loads) rises from 264.5 KB to 285.5 KB, 8% larger',
+      'the HTML document grows from 1.1 KB to 1.8 KB, the page makes 6 HTTP requests instead of 5, and the total weight (HTML plus the files it loads) rises from 264.6 KB to 285.7 KB, 8% larger',
     );
     expect(growthClause(exampleImpact('insert_dns_prefetch')!)).toBe(
-      'the HTML document grows from 281 B to 392 B',
+      'the HTML document grows from 565 B to 677 B',
     );
     expect(growthClause(exampleImpact('combine_css')!)).toBeNull();
     // The original's @import stylesheet is not counted, so neither its
@@ -320,7 +321,7 @@ describe('an example whose filter did not act', () => {
       'the HTML document grows from 393 B to 421 B',
     );
     expect(growthClause(exampleImpact('rewrite_css_extend_cache')!)).toBe(
-      'the HTML document grows from 390 B to 431 B, and the total weight (HTML plus the files it loads) rises from 490 B to 597 B, 22% larger',
+      'the HTML document grows from 390 B to 431 B',
     );
   });
 

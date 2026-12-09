@@ -96,10 +96,12 @@ test.describe('An example page follows its capture status', () => {
     ).toHaveCount(0);
   });
 
-  test('a capture settled as a browser is indexable and says so', async ({ page }) => {
+  test('a capture settled as a browser is indexable', async ({ page }) => {
     await page.goto('/examples/defer_javascript/');
     await expect(page.locator('[data-not-applied]')).toHaveCount(0);
-    await expect(page.locator('[data-browser-only]')).toContainText('as a browser');
+    // Every capture is now made as a browser, so none falls back to one and
+    // the "as a browser" note does not show (see issue #1103).
+    await expect(page.locator('[data-browser-only]')).toHaveCount(0);
     await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
   });
 });
