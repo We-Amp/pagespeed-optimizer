@@ -694,7 +694,13 @@ test.describe('Docs sidebar', () => {
     await expect(nav).toBeVisible();
     await expect(nav.locator('button[aria-expanded="true"]')).toHaveText('Filters');
     await expect(nav.locator('a[href="/docs/filters/"]')).toBeVisible();
-    await expect(nav.locator('a[aria-current]')).toHaveCount(0);
+    // A filter page has no entry of its own: its category page is marked as
+    // the location, not as the page.
+    await expect(nav.locator('a[aria-current="page"]')).toHaveCount(0);
+    await expect(nav.locator('a[aria-current="true"]')).toHaveAttribute(
+      'href',
+      '/docs/image-filters/',
+    );
     await expect(page.locator('main h1')).toHaveCount(1);
   });
 

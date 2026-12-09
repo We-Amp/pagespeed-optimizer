@@ -702,12 +702,25 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   border-top: 1px solid var(--color-border);
   padding-top: 1.5rem;
 }
-/* Under the breadcrumb, the page's first block starts 40px lower on every
-   page (its own top padding was set for a page without a trail), so the
-   titles of one family line up too. Un-layered, so it wins over the page's
-   own pt-/py- utility. */
+/* The page head. Every page but home opens the same way: the 32px strip
+   (or the empty bar in its place), the header, the breadcrumb row, then the
+   page's first block, whose top padding is 40px on every page (its own top
+   padding was set for a page without a trail), then a one-line eyebrow
+   (`<p class="eyebrow">`) and, 12px under it, the H1 (`mt-3`). So the title
+   starts at the same height on every page at a given width, and clicking
+   from page to page moves nothing above it; tests/layout-grid.spec.ts checks
+   it per page family. Un-layered, so it wins over the page's own pt-/py-
+   utility. */
 .site-breadcrumb + * {
   padding-top: 2.5rem;
+}
+/* The empty bar a page without the telemetry strip shows in its place: the
+   strip's 32px and its colours, so the header starts at the same height on
+   every page. */
+.telemetry-placeholder {
+  block-size: 32px;
+  background-color: var(--color-bg-recessed);
+  border-bottom: 1px solid var(--color-border);
 }
 /* Long-form section headings are 28px (see .h1-article); un-layered, like
    the rest of this block, so it wins over the typography plugin's size. */
@@ -1734,6 +1747,7 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
      dialog, the docs menu disclosure and the inline "On this page" details
      are interactive-only; so is the code copy button. */
   [data-ui='telemetry-strip'],
+  .telemetry-placeholder,
   header:has(> nav[aria-label='Main navigation']),
   .qm-root,
   #site-search,

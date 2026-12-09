@@ -33,7 +33,20 @@ const ORIGINS: Record<Exclude<Origin, null>, (w: number) => number> = {
 };
 
 const FAMILIES: { family: string; title: Origin; urls: string[] }[] = [
-  { family: 'marketing', title: 'frame', urls: ['/', '/pricing/', '/download/'] },
+  {
+    family: 'marketing',
+    title: 'frame',
+    urls: [
+      '/',
+      '/pricing/',
+      '/download/',
+      '/features/',
+      '/support/',
+      '/platform/',
+      '/packs/',
+      '/demo/',
+    ],
+  },
   {
     family: 'docs',
     title: 'docs',
@@ -254,20 +267,19 @@ for (const width of WIDTHS) {
   });
 }
 
-// Breadcrumb: every reading and docs page shows the shared trail, at the same
-// place: on the page container's left edge, 24px under the header. Marketing
-// pages show none.
+// Breadcrumb: every page but home shows the shared trail, at the same place:
+// its row starts right under the header and the trail on the page
+// container's left edge. Home shows none.
 const BREADCRUMB_URLS = [
   ...new Set([
-    ...READING_URLS,
-    ...FAMILIES.find((f) => f.family === 'docs')!.urls,
+    ...FAMILIES.flatMap((f) => f.urls).filter((u) => u !== '/'),
     '/how-it-works/',
     '/how-it-works/async-rewriting/',
     '/examples/collapse_whitespace/',
     '/cyclone-benchmark/',
   ]),
 ];
-const NO_BREADCRUMB_URLS = FAMILIES.find((f) => f.family === 'marketing')!.urls;
+const NO_BREADCRUMB_URLS = ['/'];
 
 for (const width of [390, 1024, 1440]) {
   test.describe(`breadcrumb at ${width}px`, () => {
@@ -277,11 +289,12 @@ for (const width of [390, 1024, 1440]) {
         await page.goto(url);
         const m = await page.evaluate(() => {
           const nav = document.querySelector('main nav[aria-label="Breadcrumb"]');
+          const row = document.querySelector('main .site-breadcrumb');
           const header = document.querySelector('body > header')!.getBoundingClientRect();
-          if (!nav) return null;
+          if (!nav || !row) return null;
           const first = nav.querySelector('a, span')!.getBoundingClientRect();
           return {
-            gap: Math.round(nav.getBoundingClientRect().top - header.bottom),
+            gap: Math.round(row.getBoundingClientRect().top - header.bottom),
             x: Math.round(first.left),
             count: document.querySelectorAll('nav[aria-label="Breadcrumb"]').length,
           };
@@ -363,5 +376,70 @@ for (const width of [1440, 1920]) {
         });
       }
     }
+  });
+}
+
+// The page head (global.css, "The page head"): the header starts at the same
+// height on every page (pages without the telemetry strip show an empty bar
+// of its height), and under it every page but home has the breadcrumb row,
+// the eyebrow row and then the H1. So the H1 starts at one y per viewport
+// width on every page of every family, and clicking between any two pages
+// moves nothing above the title. Only y is checked here; the title's x per
+// family is the ORIGINS check above.
+const HEAD_WIDTHS = [390, 820, 1024, 1440, 1920];
+const HEADER_TOP = 32;
+const H1_TOP: Record<number, number> = { 390: 228, 820: 228, 1024: 228, 1440: 228, 1920: 228 };
+const HEAD_URLS: { family: string; urls: string[] }[] = [
+  ...FAMILIES.map(({ family, urls }) => ({ family, urls: urls.filter((u) => u !== '/') })),
+  {
+    family: 'docs (more)',
+    urls: ['/docs/configuration/', '/docs/filters/defer_javascript/', '/docs/release-notes/'],
+  },
+  {
+    family: 'blog, guides and tools',
+    urls: [
+      '/blog/ai-crawler-cost-from-your-access-log/',
+      '/how-it-works/',
+      '/how-it-works/async-rewriting/',
+      '/cyclone-benchmark/',
+      '/pagespeed-markers/',
+      '/hosting-partners/',
+      '/ai-crawler-cost/apache-verified-crawlers/',
+    ],
+  },
+];
+
+for (const width of HEAD_WIDTHS) {
+  test.describe(`page head at ${width}px`, () => {
+    test.use({ viewport: { width, height: HEIGHT } });
+    for (const { family, urls } of HEAD_URLS) {
+      for (const url of urls) {
+        test(`${family}: ${url} header at ${HEADER_TOP}, title at ${H1_TOP[width]}`, async ({
+          page,
+        }) => {
+          await page.goto(url);
+          const m = await page.evaluate(() => {
+            const top = (sel: string) => {
+              const el = document.querySelector(sel);
+              return el ? Math.round(el.getBoundingClientRect().top + window.scrollY) : null;
+            };
+            return { header: top('body > header'), h1: top('main h1') };
+          });
+          expect(m.header, 'header top').toBe(HEADER_TOP);
+          expect(m.h1, 'title top').toBe(H1_TOP[width]);
+        });
+      }
+    }
+  });
+}
+
+// The pages without the telemetry strip keep the header at the same height.
+for (const url of ['/ai-crawler-cost/', '/error/404/']) {
+  test(`${url} header starts at ${HEADER_TOP}px`, async ({ page }) => {
+    await page.goto(url);
+    const top = await page
+      .locator('body > header')
+      .evaluate((h) => Math.round(h.getBoundingClientRect().top + window.scrollY));
+    expect(top).toBe(HEADER_TOP);
   });
 }

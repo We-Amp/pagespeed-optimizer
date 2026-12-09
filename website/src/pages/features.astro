@@ -85,12 +85,14 @@ const jsonLd = [softwareApplication, faqPage];
 ---
 
 <BaseLayout
+  breadcrumb
+  breadcrumbLeafName="Features"
   title="mod_pagespeed features: WebP/AVIF, critical CSS, minify"
   description="Self-hosted WebP/AVIF/SVG transcoding, heuristic critical CSS and variant-aware caching: the full mod_pagespeed feature set."
   jsonLd={jsonLd}
 >
   <!-- Hero -->
-  <PageHero>
+  <PageHero eyebrow="Product · features">
     <Fragment slot="title">
       Server-side image optimization:
       <br />

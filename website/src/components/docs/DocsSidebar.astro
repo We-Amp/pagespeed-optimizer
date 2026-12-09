@@ -4,16 +4,13 @@
  *
  *   - from lg up, a left rail. It stays in view while the page scrolls and
  *     scrolls on its own when it is taller than the window;
- *   - below lg, the same navigation in a "Docs menu" disclosure above the
- *     content (plain links: nothing navigates on a change of input).
+ *   - below lg, the same navigation in a "Docs menu" disclosure in the
+ *     breadcrumb row (DocsMenu.astro), so the title starts at the same
+ *     height as on every other page.
  *
  * The page provides the grid: this component is its first cell, the content
  * column the second (the `.docs-grid` class in global.css).
- *
- * `menu={false}` leaves out the "Docs menu" disclosure, for the docs hub,
- * whose own page body already lists every guide on small screens.
  */
-import Icon from '../Icon.astro';
 import DocsNav from './DocsNav.astro';
 import { FREE_TO_RUN_LINE } from '../../data/product-facts.mjs';
 import Button from '../Button.astro';
@@ -21,11 +18,11 @@ import Button from '../Button.astro';
 interface Props {
   /** The page being shown: a docs slug, `filters`, or `filters/<name>`. */
   current: string;
-  /** Render the below-lg "Docs menu" disclosure (default true). */
-  menu?: boolean;
+  /** The entry this page belongs under, for a page without its own entry. */
+  section?: string;
 }
 
-const { current, menu = true } = Astro.props;
+const { current, section } = Astro.props;
 ---
 
 <!-- Sidebar navigation -->
@@ -35,7 +32,7 @@ const { current, menu = true } = Astro.props;
   aria-label="Documentation"
   data-pagefind-ignore
 >
-  <DocsNav current={current} idPrefix="docs-rail" />
+  <DocsNav current={current} section={section} idPrefix="docs-rail" />
 
   {/* Sidebar install CTA — quietly persistent on every docs page */}
   <Button
@@ -102,25 +99,6 @@ const { current, menu = true } = Astro.props;
   })();
 </script>
 
-<!-- Mobile navigation: a disclosure listing the same groups as the
-     sidebar. Plain links, so nothing navigates on a change of input
-     (WCAG 3.2.2). -->
-{menu && (
-  <details
-    id="docs-menu"
-    class="lg:hidden mb-8 rounded-lg border border-border bg-bg-elevated"
-    data-pagefind-ignore
-  >
-    <summary class="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 text-sm font-semibold text-text-body">
-      Docs menu
-      <Icon name="chevron-down" class="docs-menu-chevron h-4 w-4 shrink-0 text-text-annotation" />
-    </summary>
-    <nav aria-label="Documentation menu" class="border-t border-border px-2 pb-1 pt-2">
-      <DocsNav current={current} idPrefix="docs-menu" variant="menu" />
-    </nav>
-  </details>
-)}
-
 <script>
   // Bring the current page's entry into the rail's own view on load. Only the
   // rail scrolls: the page position (an anchor, a restored scroll) is left
@@ -137,19 +115,6 @@ const { current, menu = true } = Astro.props;
 </script>
 
 <style>
-  /* The "Docs menu" disclosure uses native <details>/<summary>; hide the
-     default marker so the chevron is the only affordance. The chevron is
-     rendered by the Icon component, hence :global(). */
-  #docs-menu > summary {
-    list-style: none;
-  }
-  #docs-menu > summary::-webkit-details-marker {
-    display: none;
-  }
-  #docs-menu[open] > summary :global(.docs-menu-chevron) {
-    transform: rotate(180deg);
-  }
-
   /* The rail is pinned under the sticky header (4rem) with 1rem of air, and is
      its own scroller once it is taller than the window. The negative margin
      and matching padding give focus rings room inside the clipped box without
