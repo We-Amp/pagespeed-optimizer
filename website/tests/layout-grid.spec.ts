@@ -49,6 +49,12 @@ const FAMILIES: { family: string; title: Origin; urls: string[] }[] = [
   { family: 'blog', title: null, urls: ['/blog/avif-vs-webp-2026/'] },
 ];
 
+// Minimum content-column width per page and viewport: the "On this page"
+// column must not squeeze the docs content below a comfortable reading width.
+const CONTENT_WIDTH: { url: string; width: number; min: number }[] = [
+  { url: '/docs/getting-started/', width: 1440, min: 640 },
+];
+
 async function measure(page: Page) {
   return page.evaluate(() => {
     const left = (sel: string) => {
@@ -81,5 +87,18 @@ for (const width of WIDTHS) {
         });
       }
     }
+  });
+}
+
+for (const { url, width, min } of CONTENT_WIDTH) {
+  test.describe(`docs content width at ${width}px`, () => {
+    test.use({ viewport: { width, height: HEIGHT } });
+    test(`${url} content column is at least ${min}px`, async ({ page }) => {
+      await page.goto(url);
+      const w = await page.evaluate(
+        () => document.querySelector('#doc-content')?.getBoundingClientRect().width ?? 0,
+      );
+      expect(w, `content width ${w}`).toBeGreaterThanOrEqual(min);
+    });
   });
 }

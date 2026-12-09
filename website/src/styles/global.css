@@ -775,6 +775,20 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
      spans its content over that column (.docs-grid-full), so the content
      keeps the same left edge and only gets wider. Below lg it is one column
      and the sidebar becomes the "Docs menu" disclosure. */
+  /* The docs page box. Its left edge is the 72rem page container's (the
+     logo's), so the sidebar and the content start where they do on every
+     other docs width. From xl it may grow to the right, up to 80rem, so
+     the content column next to the "On this page" column stays near 680px
+     instead of being squeezed by it. */
+  .docs-frame {
+    @apply mx-auto px-4 sm:px-6 lg:px-8;
+    max-width: 72rem;
+    @media (min-width: 80rem) {
+      max-width: 80rem;
+      margin-left: max(0px, calc((100% - 72rem) / 2));
+      margin-right: auto;
+    }
+  }
   .docs-grid {
     @media (min-width: 64rem) {
       display: grid;
@@ -789,6 +803,11 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     @media (min-width: 80rem) {
       grid-column: 2 / -1;
     }
+  }
+  /* Running text in a docs page stays at a reading measure however wide
+     the content column gets; tables, code and figures use the full column. */
+  .docs-grid .prose > :is(p, ul, ol, dl, blockquote) {
+    max-width: 47.5rem;
   }
   /* Text roles for marketing copy: size and leading only, colour comes from
      the usual text utilities.
