@@ -3,7 +3,7 @@
 // installs into, how to turn it on, and where to go next. Every version and
 // distribution comes from product-facts.mjs or the release manifest; the
 // install steps link into the module guide rather than repeat it.
-import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
+import { ogCardPath, ogCardUrl } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import { techArticleJsonLd } from '../data/article-jsonld';
@@ -46,7 +46,7 @@ const jsonLd = [
     url: 'https://modpagespeed.com/nginx/',
     headline: pageTitle,
     description: pageDescription,
-    image: OG_DEFAULT_IMAGE_URL,
+    image: ogCardUrl('pages/nginx'),
     about: [{ '@type': 'SoftwareApplication', name: 'nginx' }],
     dates,
   }),
@@ -63,6 +63,7 @@ const jsonLd = [
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/nginx')}
   title={pageTitle}
   description={pageDescription}
   jsonLd={jsonLd}

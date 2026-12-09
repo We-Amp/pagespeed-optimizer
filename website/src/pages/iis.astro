@@ -3,7 +3,7 @@
 // installed and configured, and where to go next. Requirements come from the
 // release manifest; the install steps link into the IIS guide rather than
 // repeat it.
-import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
+import { ogCardPath, ogCardUrl } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import { techArticleJsonLd } from '../data/article-jsonld';
@@ -44,7 +44,7 @@ const jsonLd = [
     url: 'https://modpagespeed.com/iis/',
     headline: pageTitle,
     description: pageDescription,
-    image: OG_DEFAULT_IMAGE_URL,
+    image: ogCardUrl('pages/iis'),
     about: [{ '@type': 'SoftwareApplication', name: 'Internet Information Services (IIS)' }],
     dates,
   }),
@@ -61,6 +61,7 @@ const jsonLd = [
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/iis')}
   title={pageTitle}
   description={pageDescription}
   jsonLd={jsonLd}

@@ -180,6 +180,17 @@ export const PAGE_CARDS = [
     eyebrow: 'AI crawler cost · a guide',
     title: 'Rate-limit traffic that claims to be an AI crawler but is not',
   },
+  // Server landing pages.
+  ...[
+    ['nginx', 'PageSpeed for nginx'],
+    ['apache', 'PageSpeed for Apache'],
+    ['iis', 'PageSpeed for IIS'],
+  ].map(([slug, title]) => ({
+    name: `pages/${slug}`,
+    path: `/${slug}/`,
+    eyebrow: 'server guide',
+    title,
+  })),
   // Alternatives.
   {
     name: 'pages/alternatives',

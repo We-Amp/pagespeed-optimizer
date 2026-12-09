@@ -3,7 +3,7 @@
 // to configure it, and where to go next. Distributions come from
 // product-facts.mjs and the Apache version from the release manifest; the
 // install steps link into the module guide rather than repeat it.
-import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
+import { ogCardPath, ogCardUrl } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import { techArticleJsonLd } from '../data/article-jsonld';
@@ -48,7 +48,7 @@ const jsonLd = [
     url: 'https://modpagespeed.com/apache/',
     headline: pageTitle,
     description: pageDescription,
-    image: OG_DEFAULT_IMAGE_URL,
+    image: ogCardUrl('pages/apache'),
     about: [{ '@type': 'SoftwareApplication', name: 'Apache HTTP Server' }],
     dates,
   }),
@@ -65,6 +65,7 @@ const jsonLd = [
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/apache')}
   title={pageTitle}
   description={pageDescription}
   jsonLd={jsonLd}
