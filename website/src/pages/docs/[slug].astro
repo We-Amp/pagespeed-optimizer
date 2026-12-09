@@ -2,6 +2,7 @@
 import { OG_DEFAULT_IMAGE } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import DocsSidebar from '../../components/docs/DocsSidebar.astro';
+import DocsClosingCta from '../../components/docs/DocsClosingCta.astro';
 import ShareButtons from '../../components/ShareButtons.astro';
 import OnThisPage from '../../components/OnThisPage.astro';
 import Icon from '../../components/Icon.astro';
@@ -15,7 +16,7 @@ import { gitFirstCommitted, gitLastModified } from '../../lib/git-date';
 import { clampPublished } from '../../lib/page-lastmod.mjs';
 import { htmlToPlainText } from '../../lib/jsonld';
 import { brandedTitle } from '../../lib/page-title';
-import { FREE_TO_RUN_LINE, PRODUCT_DISPLAY_NAME } from '../../data/product-facts.mjs';
+import { PRODUCT_DISPLAY_NAME } from '../../data/product-facts.mjs';
 import { productRef } from '../../data/software-jsonld';
 import { ORGANIZATION_PUBLISHER } from '../../data/organization';
 import { basename } from 'node:path';
@@ -467,34 +468,7 @@ const showReferralOrientation = [
           />
         </div>
 
-        <aside
-          class="mt-12 rounded-lg border border-interactive/40 bg-interactive/10 p-6 text-center"
-          data-pagefind-ignore
-        >
-          <p class="text-sm font-semibold text-text-body">
-            Done reading? Download and run it; it starts optimizing from the first requests.
-          </p>
-          <p class="mt-1 text-sm text-text-muted">{FREE_TO_RUN_LINE}</p>
-          <div class="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
-            <a
-              href="/download/"
-              data-umami-event="cta_docs_footer_install"
-              class="inline-flex items-center rounded-lg bg-interactive hover:bg-interactive-hover px-5 py-2.5 text-sm font-semibold text-on-accent transition-colors"
-            >
-              Download &amp; run
-            </a>
-            <a
-              href="/support/"
-              data-umami-event="cta_commercial"
-              data-umami-event-offer="support"
-              data-umami-event-surface="docs"
-              data-umami-event-position="footer"
-              class="text-sm font-medium text-interactive underline decoration-interactive underline-offset-2 hover:decoration-interactive transition-colors"
-            >
-              Support plans
-            </a>
-          </div>
-        </aside>
+        <DocsClosingCta group={doc.data.group} slug={doc.id} />
       </article>
 
       {showToc && (

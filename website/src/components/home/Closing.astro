@@ -28,13 +28,22 @@ import { LICENSE_CLAUSE_CAP } from '../../data/product-facts.mjs';
         </p>
         <div class="mt-6 flex flex-wrap justify-center gap-4">
           <CTAButton event="cta_primary_home_bottom" />
-          <a href="/calculator/" class="btn-secondary">
-            {' '}
-            Run the numbers{' '}
+          <a href="/analyze/" class="btn-secondary" data-umami-event="cta_home_bottom_analyze">
+            Test your site
           </a>
         </div>
         <p class="mt-5 text-small text-text-muted">
-          Support from the people who build it is what&rsquo;s for sale.
+          Support from the people who build it is what&rsquo;s for sale.{' '}
+          <a
+            href="/pricing/"
+            data-umami-event="cta_commercial"
+            data-umami-event-offer="pricing"
+            data-umami-event-surface="home"
+            data-umami-event-position="closing"
+            class="link-arrow"
+          >
+            Support pricing</a
+          >
         </p>
         <p id="s-sponsor" class="mt-2 text-small text-text-muted">
           Sponsorship on GitHub funds the ongoing work.{' '}

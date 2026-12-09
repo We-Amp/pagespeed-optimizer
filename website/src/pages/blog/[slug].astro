@@ -82,7 +82,13 @@ if (!post.data.coverImage && !generatedCards.has(`${post.id}.png`)) {
 }
 const absoluteCardUrl = new URL(cardUrl, Astro.site ?? new URL('https://modpagespeed.com')).href;
 
-const isOneOne = post.data.product === '1.1';
+// The closing panel follows the post's topic: Envoy posts point at the
+// experimental filter, every other post at the install page.
+const isEnvoy = post.data.tags?.includes('envoy') ?? false;
+const ctaButton =
+  'inline-flex items-center rounded-md bg-interactive hover:bg-interactive-hover px-4 py-2 text-sm font-semibold text-on-accent transition-colors';
+const ctaLink =
+  'text-sm font-medium text-text-body hover:text-interactive underline decoration-border-strong underline-offset-2';
 // Server-specific install links for the fix posts (see the data file).
 const installLinks = (BLOG_INSTALL_PLATFORMS[post.id] ?? []).map((p) => INSTALL_PLATFORM_LINKS[p]);
 const installKind = installLinks[0]?.kind ?? 'module';
@@ -211,56 +217,55 @@ const jsonLdProp = [jsonLd, howToJsonLd, faqJsonLd].filter(
     <ShareButtons title={post.data.title} url={canonicalUrl} surface="blog" />
 
     <aside class="mt-12 rounded-lg border border-interactive/40 bg-interactive/10 p-6">
-      {isOneOne ? (
+      {isEnvoy ? (
         <>
           <p class="text-base font-semibold text-text-body">
-            Run {productLabel} — Apache, nginx and IIS.
+            PageSpeed for Envoy is experimental and built from source.
           </p>
           <p class="mt-2 text-sm text-text-muted">
-            Signed builds · Current dependency graph · Apache License 2.0
-          </p>
-          <p class="mt-2 text-sm text-text-muted">
-            The IIS package ships as a signed installer on the mod_pagespeed GitHub release.
+            Read the Envoy filter guide before you run it anywhere that matters.
           </p>
           <div class="mt-5 flex flex-wrap items-center gap-3">
             <a
-              href="/docs/getting-started/"
-              data-umami-event="cta_blog_bottom_install"
-              class="inline-flex items-center rounded-md bg-interactive hover:bg-interactive-hover px-4 py-2 text-sm font-semibold text-on-accent transition-colors"
+              href="/docs/install-envoy/"
+              data-umami-event="cta_blog_bottom_envoy"
+              class={ctaButton}
             >
               <span>
-                Get started <span aria-hidden="true">&rarr;</span>
+                Envoy filter guide <span aria-hidden="true">&rarr;</span>
               </span>
             </a>
             <a
-              href="/pricing/"
-              data-umami-event="cta_blog_bottom_buy"
-              class="text-sm font-medium text-text-body hover:text-interactive underline decoration-border-strong underline-offset-2"
+              href="https://we-amp.com/consulting/#envoy"
+              data-umami-event="cta_commercial"
+              data-umami-event-offer="consulting"
+              data-umami-event-surface="blog"
+              data-umami-event-position="bottom"
+              class={ctaLink}
             >
-              See pricing
+              Envoy performance consulting
             </a>
           </div>
         </>
       ) : (
         <>
           <p class="text-base font-semibold text-text-body">
-            Run mod_pagespeed — deploy with Docker Compose in 5 minutes.
+            Install {productLabel} on your own server in a few minutes.
           </p>
           <p class="mt-2 text-sm text-text-muted">No bandwidth fees · {FREE_TO_RUN_LINE}</p>
           <div class="mt-5 flex flex-wrap items-center gap-3">
-            <a
-              href="/docs/getting-started/"
-              data-umami-event="cta_blog_bottom_install"
-              class="inline-flex items-center rounded-md bg-interactive hover:bg-interactive-hover px-4 py-2 text-sm font-semibold text-on-accent transition-colors"
-            >
+            <a href="/download/" data-umami-event="cta_blog_bottom_install" class={ctaButton}>
               <span>
-                Install &amp; run <span aria-hidden="true">&rarr;</span>
+                Download &amp; run <span aria-hidden="true">&rarr;</span>
               </span>
             </a>
             <a
               href="/pricing/"
-              data-umami-event="cta_blog_bottom_buy"
-              class="text-sm font-medium text-text-body hover:text-interactive underline decoration-border-strong underline-offset-2"
+              data-umami-event="cta_commercial"
+              data-umami-event-offer="pricing"
+              data-umami-event-surface="blog"
+              data-umami-event-position="bottom"
+              class={ctaLink}
             >
               Support pricing
             </a>

@@ -159,6 +159,12 @@ export const PRICING_TERMS_LINE = 'Prices are per year, billed annually, excl. V
 export const PRICE_HOLD_LINE =
   'The price you sign at holds for one year. Existing customers keep their current rate; nobody is repriced mid-term.';
 export const PRICING_LINE = `${PRICING_TERMS_LINE} ${PRICE_HOLD_LINE}`;
+// How Standard and Priority are paid for, and how Enterprise is ordered. Said
+// the same way in the /pricing/ FAQ ("How do I buy?") and under the tier cards.
+export const CHECKOUT_LINE =
+  'Standard and Priority are bought at checkout. FastSpring, our reseller and merchant of record, takes the payment, charges the VAT that applies and issues the invoice.';
+export const ENTERPRISE_ORDER_LINE =
+  'Enterprise runs on a master agreement with purchase order and invoice.';
 export const RESPONSE_TARGETS_LINE =
   'Response targets are first-response times. Support runs on CET business days, and business hours are CET.';
 // The fixed-price agent-readiness audit (one site, one report, one review call).
