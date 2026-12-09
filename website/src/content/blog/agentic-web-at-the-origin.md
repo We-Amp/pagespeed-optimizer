@@ -25,7 +25,7 @@ A request arrives with `User-Agent: GPTBot`. Is it GPTBot? The User-Agent string
 
 The emerging answer is cryptographic. Web Bot Auth, built on RFC 9421 HTTP Message Signatures, lets a bot sign its requests with an Ed25519 key whose public half is published. The origin verifies the signature and knows the request came from the holder of that key, not from someone copying a header. That is identity you can act on, not a string you have to trust.
 
-Both parts — the module and the optimizer worker — include an experimental, observe-only Web Bot Auth verifier, off by default. When you enable it, it checks the signature and labels each request with the verified bot's identity, exposed where you can read it in your config and your logs. It does not block. It tells you which requests carry a valid signature and who signed them, so you can build policy on real data before you enforce anything.
+The nginx module and the optimizer worker both include an experimental, observe-only Web Bot Auth verifier, off by default. When you enable it, it checks the signature and labels each request with the verified bot's identity, exposed where you can read it in your config and your logs. It does not block. It tells you which requests carry a valid signature and who signed them, so you can build policy on real data before you enforce anything.
 
 The signature format, the key directory, and the verdict surface are covered in [Verify AI crawlers with Web Bot Auth and RFC 9421](/blog/verify-ai-crawlers-web-bot-auth/); the optimizer worker's configuration flags live in the [Web Bot Auth docs](/docs/web-bot-auth/).
 
@@ -33,7 +33,7 @@ The signature format, the key directory, and the verdict surface are covered in 
 
 Once you can name a bot, the next question is whether it should be here for free. A bot that pulls ten thousand pages to train a model uses your infrastructure differently than a human reading one article. "Pay per crawl" has moved from a talking point to something operators want to enforce, and the origin is where you already meter the bytes.
 
-Both parts ship RSL-CAP, a capability-token check that runs at the origin. It reads an `Authorization: License` token, validates the signature, and refuses access unless the token carries the right license and scope. It turns "I can see this bot" into "this bot needs the right credential to proceed."
+The nginx module and the optimizer worker ship RSL-CAP, a capability-token check that runs at the origin. It reads an `Authorization: License` token, validates the signature, and refuses access unless the token carries the right license and scope. It turns "I can see this bot" into "this bot needs the right credential to proceed."
 
 Be clear-eyed about its status. RSL-CAP is experimental and off by default — an operator access-control layer for teams ready to run the token side, not a product you can buy today and not something that lights up on a stock install. It validates the token and returns a status code (allow, or 401/402); it never meters, charges, or settles money. The mechanism and the failure modes are in [Pay per crawl at the origin](/blog/pay-per-crawl-at-the-origin/), and the optimizer worker's configuration is in the [RSL-CAP docs](/docs/rsl-cap/). For the exact responses a request gets with and without a valid token, read the shipped smoke test rather than trusting a status code quoted from memory.
 
@@ -59,7 +59,7 @@ You could answer some of these at a third-party proxy. Several CDNs now offer bo
 
 But notice what the proxy model asks of you. To verify a bot's signature, it terminates your TLS and reads your requests. To gate crawl access, it sits between you and your clients and decides who proceeds. To serve agent-friendly content, it rewrites your responses on its own boxes. Every one of these moves a decision about *your* content and *your* traffic onto infrastructure you do not control, governed by a contract you renegotiate.
 
-mod_pagespeed runs these checks at your origin, on your own servers. The module verifies the signature and checks the crawl token before your origin spends a byte. Your worker generates the markdown from your pages. The same optimizer that was already touching the image carries the provenance through rather than stripping it. No request leaves your perimeter to ask a vendor whether it should be allowed. The policy lives where the content lives.
+mod_pagespeed runs these checks at your origin, on your own servers. On nginx, the module verifies the signature and checks the crawl token before your origin spends a byte. Your worker generates the markdown from your pages. The same optimizer that was already touching the image carries the provenance through rather than stripping it. No request leaves your perimeter to ask a vendor whether it should be allowed. The policy lives where the content lives.
 
 It also means you keep the escape hatch. Each feature is independently configurable with its own default, so you can enable one without the others and test on staging first. The spoke posts and docs carry the exact directive and how to disable it if it does the wrong thing on your inputs. Observe-mode verification and default-on provenance preservation are the low-risk entry points. The gating and the markdown layers are opt-in for a reason.
 

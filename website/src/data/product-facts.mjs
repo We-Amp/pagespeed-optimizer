@@ -665,7 +665,7 @@ const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 export const LICENSE_CLAUSE_CAP = /* @__PURE__ */ capitalize(LICENSE_CLAUSE);
 // The one-line CTA footer most pages carry. Derived, so the publication flip
 // reaches every page at once.
-const freeToRun = (cap) => `${cap} — free in development and in production.`;
+const freeToRun = (cap) => `${cap}, free in development and in production.`;
 export const FREE_TO_RUN_LINE = /* @__PURE__ */ freeToRun(LICENSE_CLAUSE_CAP);
 
 /**

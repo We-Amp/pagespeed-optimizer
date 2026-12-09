@@ -1,5 +1,6 @@
 ---
 title: 'JavaScript filters'
+seoTitle: 'PageSpeed JavaScript filters: minify, combine, defer, inline'
 description: 'Minify, combine, inline, and defer JavaScript in mod_pagespeed. Directives, defaults, and the trade-offs for each JS filter on Apache, nginx, and IIS.'
 order: 45
 group: 'Filters'

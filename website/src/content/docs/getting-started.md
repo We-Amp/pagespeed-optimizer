@@ -200,10 +200,11 @@ The native nginx module optimizes on its own until you set
 packages install that wiring; the ASP.NET Core middleware starts the worker
 itself as a child process. [How it works](/how-it-works/) covers the mechanics.
 
-### Request flow (nginx integrations) {#request-flow-nginx-integrations}
+### Request flow (Docker reverse proxy and Helm) {#request-flow-nginx-integrations}
 
-1. nginx classifies the client's capabilities (image format support, viewport,
-   transfer encoding, Save-Data) into a 32-bit capability mask.
+1. The module in the bundled nginx classifies the client's capabilities (image
+   format support, viewport, accepted content encoding, Save-Data) into a 32-bit
+   capability mask.
 2. The cache is checked for an optimized variant matching that mask.
 3. **On a hit**, the variant is served from the memory-mapped cache file with
    `X-PageSpeed: HIT`: no copies, no origin round-trip.

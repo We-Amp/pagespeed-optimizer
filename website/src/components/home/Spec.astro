@@ -31,10 +31,12 @@ import { MAX_VARIANTS } from '../../data/product-facts.mjs';
             <b>&le; {MAX_VARIANTS} variants</b>
           </p>
           <h3 class="mt-4 font-semibold text-text-body">
-            One decode pass, up to {MAX_VARIANTS} variants out
+            WebP, AVIF and resized variants, up to {MAX_VARIANTS} per image
           </h3>
           <p class="mt-2 text-body text-text-muted">
-            Automatic WebP and AVIF transcoding with viewport-aware resizing. Every variant is
+            With proactive generation on (--proactive-image-variants, off by default), the optimizer
+            worker decodes each image once per viewport, density and Save-Data combination and
+            encodes WebP, AVIF and the original from that decode. Every variant is
             verified against the original with SSIMULACRA2 before it reaches the cache, using
             ML-predicted per-format quality. The optimizer worker can{' '}
             <a

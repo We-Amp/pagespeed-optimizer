@@ -101,8 +101,13 @@ const jsonLd = [softwareApplication, faqPage];
       </span>
     </Fragment>
     <Fragment slot="lede">
-      One decode pass yields up to 37 cache variants; the right one is served via mmap, in
-      microseconds, with no third party in the request path.
+      In the optimizer worker, with proactive generation on, one image yields up to 37 cache
+      variants; the right one is served via mmap, in microseconds, with no third party in the
+      request path. The module's own filters, and which of them run by default, are in the
+      <a href="/docs/filters/" class="text-interactive underline">
+        filter reference
+      </a>
+      .
     </Fragment>
     <div class="mt-8 flex flex-wrap items-center gap-3">
       <Button variant="primary" href="/download/" data-umami-event="cta_features_hero_download">
@@ -271,8 +276,9 @@ const jsonLd = [softwareApplication, faqPage];
               <div>
                 <p class="font-medium text-text-body">WebP/AVIF transcoding</p>
                 <p class="text-body text-text-muted">
-                  Content-negotiated format selection based on the client's Accept header. Serve
-                  WebP to Chrome, AVIF to supporting browsers, original to the rest.
+                  Format chosen from the client's Accept header: AVIF to browsers that ask for
+                  image/avif, WebP to clients that accept WebP or any image type, the optimized
+                  original to the rest.
                 </p>
               </div>
             </li>
@@ -332,10 +338,10 @@ const jsonLd = [softwareApplication, faqPage];
               <div>
                 <p class="font-medium text-text-body">Proactive variant generation</p>
                 <p class="text-body text-text-muted">
-                  A single image decode produces up to 37 cache variants: 3 raster formats (WebP,
-                  AVIF, original) across 3 viewports, 2 pixel densities, and 2 Save-Data states,
-                  plus a resolution-independent SVG variant for eligible images. One request warms
-                  the cache for all client types.
+                  In the optimizer worker, with proactive generation on, one request produces up to
+                  37 cache variants: 3 raster formats (WebP, AVIF, original) across 3 viewports, 2
+                  pixel densities, and 2 Save-Data states, plus a resolution-independent SVG variant
+                  for eligible images. One request warms the cache for all client types.
                 </p>
               </div>
             </li>
@@ -1116,7 +1122,7 @@ const jsonLd = [softwareApplication, faqPage];
           <p class="mt-3 text-body text-text-muted">
             Receives optimization requests via Unix socket. Runs HTML parsing, image transcoding,
             CSS/JS minification, and critical CSS extraction. Results are written to the Cyclone
-            cache for subsequent zero-copy serving.
+            Cache for subsequent zero-copy serving.
           </p>
         </div>
       </div>

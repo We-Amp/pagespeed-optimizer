@@ -33,7 +33,7 @@ const titles: Array<[string, string]> = [
   ['/blog/content-hash-urls/', 'What is a content hash? Hashed URLs in mod_pagespeed'],
   ['/security/', 'Security policy and vulnerability reporting'],
   // A docs title without a seoTitle: the title plus the product-name suffix.
-  ['/docs/security/', 'Security hardening guide — mod_pagespeed'],
+  ['/docs/security/', 'Security hardening guide | mod_pagespeed'],
 ];
 
 test.describe('search capture: titles', () => {

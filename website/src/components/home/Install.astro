@@ -69,8 +69,9 @@ const installPlatforms = [
           <p class="step-no"><span>STEP 3</span></p>
           <h3 class="mt-2 font-semibold text-text-body">Check the response headers</h3>
           <p class="mt-1 text-body text-text-muted">
-            <code class="text-sm [overflow-wrap:anywhere]">curl -I your-site | grep -iE 'page-?speed'</code>. A PageSpeed
-            response header confirms the module is active.
+            <code class="text-sm [overflow-wrap:anywhere]">curl -s -o /dev/null -D - your-site</code>. An X-Mod-Pagespeed
+            (Apache) or X-Page-Speed (nginx, IIS) header confirms the module is active. Its default
+            value is "on"; ExposeVersionInHeaders sends the version instead.
           </p>
         </li>
       </ol>

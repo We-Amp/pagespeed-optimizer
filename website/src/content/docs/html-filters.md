@@ -1,5 +1,6 @@
 ---
 title: 'HTML filters'
+seoTitle: 'PageSpeed HTML filters: minify HTML, trim URLs, add hints'
 description: 'HTML optimization filters in mod_pagespeed: collapse whitespace, strip comments, elide attributes, DNS prefetch, and resource preload hints.'
 order: 46
 group: 'Filters'

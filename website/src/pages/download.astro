@@ -225,7 +225,9 @@ const jsonLd = await productWebPageJsonLd({
 
   <!-- One merged "pick your integration" section: native servers + Docker/Helm + ASP.NET Core -->
   <section id="integrations" class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-8 lg:pt-12">
-    <h2 class="h2-section text-text-body">Apache, nginx, Docker, Helm, IIS &amp; ASP.NET Core</h2>
+    <h2 class="h2-section text-text-body">
+      Apache, nginx, Docker, Helm, IIS, ASP.NET Core &amp; WordPress
+    </h2>
     <p class="mt-4 max-w-3xl text-text-muted">
       Apache and nginx get a native module from the signed apt/yum repository. Docker runs a
       container fronting nginx, with a Helm chart for Kubernetes. Windows/IIS gets a signed
@@ -341,15 +343,15 @@ const jsonLd = await productWebPageJsonLd({
       </p>
       <p class="mt-3 text-small text-text-annotation">
         The native packages (nginx, Apache, IIS, {V1_LINE}) optimize pages but don&rsquo;t cache
-        them; add nginx proxy_cache, Varnish or a CDN in front and set{' '}
+        them for every visitor; add nginx proxy_cache, Varnish or a CDN in front and set{' '}
         <code class="rounded bg-bg-elevated px-1 py-0.5 text-small">ModifyCachingHeaders off</code>
         so the plugin&rsquo;s headers reach that cache.
       </p>
       <p class="text-small">
-        The nginx and Apache packages also have an HTML cache, available and opt-in (optimizer C API
-        1.15 or later, nginx 1.13.10 or later). By default it serves only known AI agents and AI
-        crawlers, and only anonymous requests, so logged-in users always reach PHP. For page caching
-        for every visitor, pick nginx (Docker) or add a front cache.
+        On nginx (1.13.10 or later) and Apache, an opt-in HTML cache can also answer from stored
+        pages. By default it answers only known AI agents and AI crawlers, and only anonymous
+        requests, so logged-in users always reach PHP. For page caching for every visitor, pick
+        nginx (Docker) or add a front cache.
       </p>
       <p class="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-small">
         <a

@@ -1,5 +1,6 @@
 ---
 title: 'CSS filters'
+seoTitle: 'PageSpeed CSS filters: combine, minify, inline, critical CSS'
 description: 'CSS filters in mod_pagespeed: minify, combine, inline and flatten @import CSS, plus critical-CSS extraction. Apache, nginx and IIS syntax with tuning.'
 order: 44
 group: 'Filters'
