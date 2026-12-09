@@ -272,6 +272,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Inline preview images example](https://modpagespeed.com/examples/inline_preview_images/): Shows an inlined low-quality placeholder until the full image loads.
 - [Lazy-load images example](https://modpagespeed.com/examples/lazyload_images/): Adds loading="lazy" to images so the browser fetches off-screen ones only as the visitor scrolls near them; older browsers get a small script instead.
 - [Sprite images example](https://modpagespeed.com/examples/sprite_images/): Combines PNG and GIF background images referenced in CSS into a single sprite.
+- [Deduplicate inlined images example](https://modpagespeed.com/examples/dedup_inlined_images/): Sends the data of a repeated inlined image once; the repeats reuse it through a short script.
 - [Minify CSS example](https://modpagespeed.com/examples/rewrite_css/): Strips whitespace and comments, then rewrites CSS to the smallest equivalent form.
 - [Combine CSS example](https://modpagespeed.com/examples/combine_css/): Combines multiple stylesheet files into one to cut HTTP requests.
 - [Inline CSS example](https://modpagespeed.com/examples/inline_css/): Inlines small external stylesheets (up to 2 KB by default) to remove a render-blocking request.
