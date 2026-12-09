@@ -12406,6 +12406,20 @@ in the server configuration (Apache) or the `http` block (nginx). The name is
 the `FileCachePath` of those virtual hosts, spelled exactly the same, trailing
 slash included; the size is in KB:
 
+<!-- platform: nginx -->
+
+**nginx**
+
+```nginx
+http {
+    pagespeed CreateSharedMemoryMetadataCache /var/cache/ngx_pagespeed 102400;
+}
+```
+
+<!-- platform: apache -->
+
+**Apache**
+
 ```apache
 ModPagespeedCreateSharedMemoryMetadataCache /var/cache/mod_pagespeed/ 102400
 ```

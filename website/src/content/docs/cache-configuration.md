@@ -191,9 +191,27 @@ in the server configuration (Apache) or the `http` block (nginx). The name is
 the `FileCachePath` of those virtual hosts, spelled exactly the same, trailing
 slash included; the size is in KB:
 
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+http {
+    pagespeed CreateSharedMemoryMetadataCache /var/cache/ngx_pagespeed 102400;
+}
+```
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
 ```apache
 ModPagespeedCreateSharedMemoryMetadataCache /var/cache/mod_pagespeed/ 102400
 ```
+
+</div>
 
 IIS accepts the directive, logs that it is not supported there, and ignores it.
 [`ShmMetadataCacheCheckpointIntervalSec`](/docs/configuration/#shmmetadatacachecheckpointintervalsec)
