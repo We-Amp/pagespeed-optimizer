@@ -275,7 +275,9 @@ include at the top of `/etc/nginx/nginx.conf`:
 `include /etc/nginx/modules-enabled/*.conf;` on Debian and Ubuntu (Enterprise
 Linux below).
 The package ships its `load_module` line there and takes it away when removed,
-so removing the package leaves nginx able to start.
+so removing the package leaves nginx able to start once the `pagespeed` lines
+are gone from your configuration too (otherwise nginx stops with
+[unknown directive "pagespeed"](/docs/nginx-unknown-directive-pagespeed/)).
 
 **On a Debian or Ubuntu host** that runs nginx.org's repository, install the
 package as in the steps above, with the other package name:

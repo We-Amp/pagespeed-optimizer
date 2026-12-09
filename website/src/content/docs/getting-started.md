@@ -83,7 +83,8 @@ add a `load_module` line: nginx refuses to load the module twice.
 shows the line the package added. Only a module you built or copied in by hand
 needs `load_module modules/ngx_pagespeed_module.so;` (on Enterprise Linux
 `load_module /usr/lib64/nginx/modules/ngx_pagespeed_module.so;`) at the top of
-`nginx.conf`. Then turn the module on in a `server` block, pointed at the
+`nginx.conf`; without it, nginx stops with
+[unknown directive "pagespeed"](/docs/nginx-unknown-directive-pagespeed/). Then turn the module on in a `server` block, pointed at the
 worker:
 
 ```nginx

@@ -59,7 +59,9 @@ decide whether to move nginx back to the distribution package too; otherwise
    `ngx_pagespeed_module.so` itself; remove any `load_module` line that named
    the old build, so that
    `sudo grep -Rns '^[[:space:]]*load_module.*pagespeed' /etc/nginx /usr/share/nginx/modules`
-   shows exactly one line, the package's.
+   shows exactly one line, the package's. If `nginx -t` then reports
+   `unknown directive "pagespeed"`, no line loads the module; see
+   [nginx: unknown directive "pagespeed"](/docs/nginx-unknown-directive-pagespeed/).
 4. **Test and restart:** `sudo nginx -t && sudo systemctl restart nginx`.
 5. **Verify:** `curl -I http://localhost/ | grep X-Page-Speed`. The header
    is present and reads `on` by default; set the server-wide

@@ -386,7 +386,9 @@ describe('agent files cover the docs collection', () => {
     expect(headings.slice(0, groupLabels.length)).toEqual(groupLabels);
     expect(headings.slice(groupLabels.length)).toEqual([
       'Tools',
+      'Guides',
       'AI agents and crawlers',
+      'Compare',
       'Download, pricing and support',
       'Machine-readable',
       'Blog',

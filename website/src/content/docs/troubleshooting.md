@@ -373,6 +373,13 @@ failed during initialization.
 
 ## Common error messages
 
+### nginx: unknown directive "pagespeed" {#unknown-directive-pagespeed}
+
+nginx read a `pagespeed` directive while the module is not loaded, so it
+refuses the whole configuration. Either load the module or remove the
+`pagespeed` lines; [nginx: unknown directive "pagespeed"](/docs/nginx-unknown-directive-pagespeed/) lists the causes
+and the steps.
+
 ### "Failed to open cache at ..." {#failed-to-open-cache-at}
 
 The worker cannot open or create the cache file, or refused to start. The

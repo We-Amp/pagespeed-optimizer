@@ -1,5 +1,5 @@
 ---
-import { ORGANIZATION_PUBLISHER } from '../../data/organization';
+import { FOUNDER, ORGANIZATION_PUBLISHER } from '../../data/organization';
 import { OG_DEFAULT_IMAGE } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import NewsletterSignup from '../../components/NewsletterSignup.astro';
@@ -103,11 +103,8 @@ const jsonLd = {
   ...(post.data.lastUpdated && {
     dateModified: post.data.lastUpdated.toISOString(),
   }),
-  author: {
-    '@type': 'Person',
-    name: post.data.author,
-    url: 'https://www.linkedin.com/in/oschaaf',
-  },
+  author:
+    post.data.author === FOUNDER.name ? FOUNDER : { '@type': 'Person', name: post.data.author },
   publisher: ORGANIZATION_PUBLISHER,
   image: absoluteCardUrl,
   mainEntityOfPage: {

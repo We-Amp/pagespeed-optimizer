@@ -35,7 +35,7 @@ const h1 = 'PageSpeed optimization: what to fix, and what a server can do for yo
 const filter = (name: string) => {
   const f = FILTERS.find((x) => x.name === name);
   if (!f) throw new Error(`pagespeed-optimization: no filter named "${name}" in filters.json`);
-  return { name: f.name, href: f.topic, risk: f.risk };
+  return { name: f.name, href: f.link, risk: f.risk };
 };
 
 type Coverage = 'yes' | 'partly' | 'no';

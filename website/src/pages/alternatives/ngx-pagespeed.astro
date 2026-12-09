@@ -154,6 +154,12 @@ pagespeed FileCachePath /var/cache/ngx_pagespeed;
 pagespeed RewriteLevel CoreFilters;`}</code></pre>
 
       <p>
+        If <code>nginx -t</code> reports <code>unknown directive "pagespeed"</code>, the module is
+        not loaded.{' '}
+        <a href="/docs/nginx-unknown-directive-pagespeed/">Fix unknown directive "pagespeed"</a>.
+      </p>
+
+      <p>
         It is the same ngx_pagespeed module: the same directive surface as open-source
         mod_pagespeed, with a modernized, secured filter stack and new optimizers. What changed: the
         module builds against current nginx, ships current image and TLS dependencies, and takes CVE
