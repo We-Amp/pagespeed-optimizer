@@ -321,7 +321,7 @@
     },
     "insert_dns_prefetch": {
       "category": "HTML",
-      "summary": "Adds <link rel=dns-prefetch> for third-party domains",
+      "summary": "Adds preconnect hints for the first two third-party domains, dns-prefetch for the rest",
       "risk": "Generally safe",
       "note": null
     },
@@ -435,7 +435,7 @@
     },
     "prioritize_critical_images": {
       "category": "Image",
-      "summary": "Sets fetchpriority=high on the LCP image",
+      "summary": "Sets fetchpriority=high on up to two beacon-reported above-the-fold images",
       "risk": "Test first",
       "note": null
     },
