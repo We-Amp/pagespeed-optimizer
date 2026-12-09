@@ -8,7 +8,10 @@
  *     content (plain links: nothing navigates on a change of input).
  *
  * The page provides the grid: this component is its first cell, the content
- * column the second (`lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-12`).
+ * column the second (the `.docs-grid` class in global.css).
+ *
+ * `menu={false}` leaves out the "Docs menu" disclosure, for the docs hub,
+ * whose own page body already lists every guide on small screens.
  */
 import Icon from '../Icon.astro';
 import DocsNav from './DocsNav.astro';
@@ -17,9 +20,11 @@ import { FREE_TO_RUN_LINE } from '../../data/product-facts.mjs';
 interface Props {
   /** The page being shown: a docs slug, `filters`, or `filters/<name>`. */
   current: string;
+  /** Render the below-lg "Docs menu" disclosure (default true). */
+  menu?: boolean;
 }
 
-const { current } = Astro.props;
+const { current, menu = true } = Astro.props;
 ---
 
 <!-- Sidebar navigation -->
@@ -98,19 +103,21 @@ const { current } = Astro.props;
 <!-- Mobile navigation: a disclosure listing the same groups as the
      sidebar. Plain links, so nothing navigates on a change of input
      (WCAG 3.2.2). -->
-<details
-  id="docs-menu"
-  class="lg:hidden mb-8 rounded-lg border border-border bg-bg-elevated"
-  data-pagefind-ignore
->
-  <summary class="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 text-sm font-semibold text-text-body">
-    Docs menu
-    <Icon name="chevron-down" class="docs-menu-chevron h-4 w-4 shrink-0 text-text-annotation" />
-  </summary>
-  <nav aria-label="Documentation menu" class="border-t border-border px-2 pb-1 pt-2">
-    <DocsNav current={current} idPrefix="docs-menu" variant="menu" />
-  </nav>
-</details>
+{menu && (
+  <details
+    id="docs-menu"
+    class="lg:hidden mb-8 rounded-lg border border-border bg-bg-elevated"
+    data-pagefind-ignore
+  >
+    <summary class="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 text-sm font-semibold text-text-body">
+      Docs menu
+      <Icon name="chevron-down" class="docs-menu-chevron h-4 w-4 shrink-0 text-text-annotation" />
+    </summary>
+    <nav aria-label="Documentation menu" class="border-t border-border px-2 pb-1 pt-2">
+      <DocsNav current={current} idPrefix="docs-menu" variant="menu" />
+    </nav>
+  </details>
+)}
 
 <script>
   // Bring the current page's entry into the rail's own view on load. Only the

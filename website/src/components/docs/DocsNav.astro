@@ -135,4 +135,9 @@ const pad = variant === 'rail' ? 'px-3' : 'px-2';
   .docs-nav-toggle[aria-expanded='true'] :global(.docs-nav-chevron) {
     transform: rotate(180deg);
   }
+  /* Slightly tighter tracking than the eyebrow default, so the longest group
+     label ("Upgrade and migrate") stays on one line in the 224px rail. */
+  .docs-nav-toggle {
+    letter-spacing: 0.1em;
+  }
 </style>

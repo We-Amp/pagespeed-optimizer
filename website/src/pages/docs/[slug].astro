@@ -292,24 +292,17 @@ const showReferralOrientation = [
   jsonLd={jsonLdEntries}
   breadcrumbLeafName={doc.data.title}
   alternateMarkdown={markdownUrl}
-  wideHeader
 >
-  <div
-    class:list={[
-      'mx-auto px-4 sm:px-6 lg:px-8 py-20',
-      showToc ? 'max-w-6xl xl:max-w-7xl' : 'max-w-6xl',
-    ]}
-  >
-    <div
-      class:list={[
-        'lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-12',
-        showToc && 'xl:grid-cols-[240px_minmax(0,1fr)_200px]',
-      ]}
-    >
+  <div class="docs-frame py-20">
+    <div class="docs-grid">
       <DocsSidebar current={doc.id} />
 
       <!-- Content -->
-      <article id="doc-content" tabindex="-1" class="min-w-0 focus:outline-none">
+      <article
+        id="doc-content"
+        tabindex="-1"
+        class:list={['min-w-0 focus:outline-none', !showToc && 'docs-grid-full']}
+      >
         {showReferralOrientation && <ReferralOrientation />}
         <nav
           class="mb-6 text-sm font-mono text-text-annotation"

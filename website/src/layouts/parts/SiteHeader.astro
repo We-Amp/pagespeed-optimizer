@@ -11,14 +11,6 @@ import Icon from '../../components/Icon.astro';
 import { PRODUCT_DISPLAY_NAME } from '../../data/product-facts.mjs';
 import { docsHome, docsSections, headerPricing, navLinks, umamiAttrs } from '../../data/nav';
 
-// `wide`: the docs pages with a three-column body use the wider 80rem box,
-// so their header keeps that width from xl up; every other page shares the
-// 72rem page container with the footer and the page content.
-interface Props {
-  wide?: boolean;
-}
-const { wide = false } = Astro.props;
-
 const currentLabel = PRODUCT_DISPLAY_NAME;
 
 const currentPath = Astro.url.pathname;
@@ -28,13 +20,7 @@ const isDocsActive = docsPrefixes.some((p) => normPath.startsWith(p));
 const isExact = (href: string) => normPath === href;
 ---
     <header class="border-b border-border bg-bg-primary sticky top-0 z-50">
-      <nav
-        class:list={[
-          'relative mx-auto max-w-6xl px-4 sm:px-6 lg:px-8',
-          wide && 'xl:max-w-7xl',
-        ]}
-        aria-label="Main navigation"
-      >
+      <nav class="relative mx-auto max-w-6xl px-4 sm:px-6 lg:px-8" aria-label="Main navigation">
         <div class="flex h-16 items-center justify-between">
           <a href="/" class="flex shrink-0 items-center">
             <SiteLogo width={216} height={32} class="h-8 w-auto" label={`${currentLabel} — Home`} />
