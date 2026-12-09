@@ -32,7 +32,6 @@ import {
   formatEur,
 } from '../data/product-facts.mjs';
 import {
-  FIRST_RELEASE,
   FIRST_RELEASE_MONTH,
   LATEST_RELEASE,
   LATEST_RELEASE_DATE,
@@ -111,8 +110,8 @@ const EMPHASIZED = 'priority';
 </p>
 <p class="mt-2 max-w-[47.5rem] text-small text-text-muted" data-release-facts>
   Current release {LATEST_RELEASE} ({LATEST_RELEASE_DATE}), {RELEASE_COUNT} releases since{' '}
-  {FIRST_RELEASE} in {FIRST_RELEASE_MONTH}. Fuzzed continuously by OSS-Fuzz. Signed packages, with
-  an SBOM and VEX on every release since 2.6.0.{' '}
+  {FIRST_RELEASE_MONTH}. Fuzzed continuously by OSS-Fuzz. Signed packages, with an SBOM and VEX on
+  every release since 2.6.0.{' '}
   <a
     href="/mod-pagespeed-still-maintained/"
     class="text-interactive hover:text-interactive-hover underline underline-offset-2"

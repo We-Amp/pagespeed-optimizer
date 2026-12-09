@@ -93,6 +93,7 @@ const orientationPages = [
   '/docs/filters/',
   '/docs/filters/recompress_images/',
   '/docs/css-filters/',
+  '/docs/worker-configuration/',
 ];
 
 test.describe('search capture: Google-referral orientation', () => {
@@ -124,11 +125,4 @@ test.describe('search capture: Google-referral orientation', () => {
       expect(events.filter((e) => e.name === 'referral_orientation_shown')).toHaveLength(0);
     });
   }
-
-  test('other docs pages do not carry the orientation', async ({ page }) => {
-    await page.goto('/docs/worker-configuration/', {
-      referer: 'https://developers.google.com/speed/pagespeed/module/',
-    });
-    await expect(page.locator('#referral-orientation')).toHaveCount(0);
-  });
 });
