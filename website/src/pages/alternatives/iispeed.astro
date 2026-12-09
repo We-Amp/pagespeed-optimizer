@@ -1,5 +1,5 @@
 ---
-import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
+import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import { techArticleJsonLd } from '../../data/article-jsonld';
@@ -40,7 +40,7 @@ const jsonLd = [
     headline: 'IISpeed successor: the mod_pagespeed IIS module (2026)',
     description:
       'IISpeed is deprecated. Its successor is the mod_pagespeed IIS module, with a free license transfer; ASP.NET Core apps use the AspNetCore NuGet package.',
-    image: OG_DEFAULT_IMAGE_URL,
+    image: ogCardUrl('pages/alternatives-iispeed'),
     about: [{ '@type': 'Thing', name: 'IISpeed' }],
     dates,
   }),
@@ -57,6 +57,7 @@ const jsonLd = [
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/alternatives-iispeed')}
   title="IISpeed successor: the mod_pagespeed IIS module (2026)"
   description="IISpeed is deprecated. Its successor is the mod_pagespeed IIS module, with a free license transfer; ASP.NET Core apps use the AspNetCore NuGet package."
   jsonLd={jsonLd}

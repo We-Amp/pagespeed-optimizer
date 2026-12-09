@@ -28,12 +28,17 @@
 //     renderer points at that file.
 //
 // Page cards:
-//   PAGE_CARDS below lists the .astro pages that carry a card of their own
-//   (public/og-cards/{slug}.png, referenced by the page's ogImage prop).
-//   They have no source file to compare mtimes against, so they are always
-//   rendered and written only when the bytes differ: the output is
-//   deterministic for a given font set and script, so a build on a current
-//   tree leaves the directory clean.
+//   scripts/lib/title-card-list.mjs lists the other pages that carry a card
+//   of their own: the docs pages (og-cards/docs/), the filter topics
+//   (og-cards/filters/), the how-it-works explainers (og-cards/how-it-works/)
+//   and hand-listed static pages such as the guides and the alternatives
+//   (og-cards/pages/, plus five older flat files). Each page points at its
+//   card through its ogImage prop (ogCardPath in src/data/og-image.ts).
+//   Those four folders are not committed (.gitignore): this script fills
+//   them on every build (prebuild) and before the dev server starts (predev),
+//   and deletes any card there that no longer has a page, so a docs title
+//   change never needs a PNG commit. The blog cards, the five flat page cards
+//   and og-default.png stay committed.
 //
 // Determinism:
 //   - Every card is rendered on every run and written only when the bytes
@@ -61,6 +66,7 @@ import { Resvg } from '@resvg/resvg-js';
 // and adds ~140KB of devDeps.
 import wawoff from 'wawoff2';
 import { PRODUCT_DISPLAY_NAME } from '../src/data/product-facts.mjs';
+import { titleCards } from './lib/title-card-list.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -79,6 +85,8 @@ const fontPaths = {
 };
 const outDir = path.join(websiteRoot, 'public/og-cards');
 const defaultCardPath = path.join(websiteRoot, 'public/og-default.png');
+// Folders under og-cards/ that hold generated (uncommitted) list cards only.
+const GENERATED_FOLDERS = ['docs', 'filters', 'how-it-works', 'pages'];
 
 const WIDTH = 1200;
 const HEIGHT = 630;
@@ -95,37 +103,6 @@ const colors = {
   bitLit: '#5eb1c9', // --color-bit-lit
   bitClear: '#20242a', // --color-bit-clear
 };
-
-// Static pages with a card of their own: slug -> file name under og-cards/,
-// eyebrow and title as the card shows them. The eyebrow is the page's own
-// eyebrow and the title its H1.
-const PAGE_CARDS = [
-  {
-    slug: 'platform',
-    eyebrow: 'transform packs',
-    title: 'One interceptor, many packs',
-  },
-  {
-    slug: 'platform-consent',
-    eyebrow: 'planned · consent enforcement at the origin',
-    title: 'Does your site leak before consent?',
-  },
-  {
-    slug: 'platform-edge-seo',
-    eyebrow: 'edge SEO at the origin',
-    title: 'Technical SEO fixes at serve time, for sites that are not on a CDN',
-  },
-  {
-    slug: 'ai-readability',
-    eyebrow: 'AI readability checker · a free tool',
-    title: 'Can AI crawlers read your page?',
-  },
-  {
-    slug: 'ai-readability-hosted-builders',
-    eyebrow: 'AI readability · a guide',
-    title: 'AI readability on Wix, Squarespace and Shopify: what you can change',
-  },
-];
 
 // Minimal YAML frontmatter parser. The blog frontmatter shape is
 // deliberately simple — string/date scalars + a string array for tags. We
@@ -339,7 +316,14 @@ async function main() {
   // mtime to compare against). Returns true when the file changed.
   async function renderCardIfChanged(tree, outPath, label) {
     const svg = await satori(tree, { width: WIDTH, height: HEIGHT, fonts });
-    const png = new Resvg(svg, { fitTo: { mode: 'width', value: WIDTH } }).render().asPng();
+    // satori has already turned every glyph into a path, so resvg needs no
+    // fonts; skipping its system-font scan makes each card about 10x faster.
+    const png = new Resvg(svg, {
+      fitTo: { mode: 'width', value: WIDTH },
+      font: { loadSystemFonts: false },
+    })
+      .render()
+      .asPng();
     if (fs.existsSync(outPath) && Buffer.compare(fs.readFileSync(outPath), png) === 0) {
       console.log(`skipped (unchanged): ${label}`);
       return false;
@@ -372,17 +356,23 @@ async function main() {
     generated++;
   else skipped++;
 
-  for (const card of PAGE_CARDS) {
-    const outPath = path.join(outDir, `${card.slug}.png`);
-    const tree = buildTree({ title: card.title, eyebrow: card.eyebrow });
-    if (await renderCardIfChanged(tree, outPath, `og-cards/${card.slug}.png`)) generated++;
-    else skipped++;
-  }
-
   const entries = fs
     .readdirSync(blogDir)
     .filter((f) => f.endsWith('.md'))
     .sort();
+  const blogSlugs = new Set(entries.map((f) => f.replace(/\.md$/, '')));
+
+  const cards = titleCards();
+  for (const card of cards) {
+    if (blogSlugs.has(card.name)) {
+      throw new Error(`title card ${card.name} would overwrite the blog post card of that name`);
+    }
+    const outPath = path.join(outDir, `${card.name}.png`);
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    const tree = buildTree({ title: card.title, eyebrow: card.eyebrow });
+    if (await renderCardIfChanged(tree, outPath, `og-cards/${card.name}.png`)) generated++;
+    else skipped++;
+  }
 
   for (const filename of entries) {
     const slug = filename.replace(/\.md$/, '');
@@ -409,8 +399,22 @@ async function main() {
     else skipped++;
   }
 
+  // The generated folders hold list cards only: drop a card whose page is
+  // gone or renamed, so it is not served from a stale working tree.
+  const listed = new Set(cards.map((c) => `${c.name}.png`));
+  for (const folder of GENERATED_FOLDERS) {
+    const dir = path.join(outDir, folder);
+    if (!fs.existsSync(dir)) continue;
+    for (const f of fs.readdirSync(dir)) {
+      if (!listed.has(`${folder}/${f}`)) {
+        fs.rmSync(path.join(dir, f), { recursive: true, force: true });
+        console.log(`removed (no page): og-cards/${folder}/${f}`);
+      }
+    }
+  }
+
   console.log(
-    `\ntitle cards: ${generated} generated, ${skipped} skipped, ${entries.length + PAGE_CARDS.length + 1} total`,
+    `\ntitle cards: ${generated} generated, ${skipped} skipped, ${entries.length + cards.length + 1} total`,
   );
 }
 

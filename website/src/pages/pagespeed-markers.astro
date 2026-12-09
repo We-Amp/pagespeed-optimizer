@@ -1,7 +1,7 @@
 ---
 import { articleDateFields, articleLayoutProps, routeDates } from '../lib/page-dates';
 import { ORGANIZATION_PUBLISHER } from '../data/organization';
-import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
+import { ogCardPath, ogCardUrl } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import { LICENSE_CLAUSE, LICENSE_CLAUSE_CAP } from '../data/product-facts.mjs';
@@ -172,7 +172,7 @@ const articleJsonLd = {
   description,
   url: 'https://modpagespeed.com/pagespeed-markers/',
   about: markers.map((m) => ({ '@type': 'Thing', name: m.name })),
-  image: OG_DEFAULT_IMAGE_URL,
+  image: ogCardUrl('pages/pagespeed-markers'),
   author: { '@type': 'Organization', name: 'We-Amp B.V.' },
   publisher: ORGANIZATION_PUBLISHER,
 };
@@ -214,6 +214,7 @@ const faqJsonLd = {
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/pagespeed-markers')}
   title={title}
   description={description}
   jsonLd={[articleJsonLd, faqJsonLd]}

@@ -5,6 +5,7 @@
 // Recipe linked from the AI crawler cost meter at /ai-crawler-cost/. Static copy
 // only: nothing on this page runs or sends anything.
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { ogCardPath } from '../../data/og-image';
 
 const title = 'Let signed AI agents past Anubis';
 const description =
@@ -28,7 +29,12 @@ const code2 = [
 ].join('\n');
 ---
 
-<BaseLayout title={title} description={description} breadcrumbLeafName="Signed agents and Anubis">
+<BaseLayout
+  ogImage={ogCardPath('pages/ai-crawler-cost-anubis-signed-agents')}
+  title={title}
+  description={description}
+  breadcrumbLeafName="Signed agents and Anubis"
+>
   <article class="reading-column pt-16 sm:pt-20 pb-16 sm:pb-20">
     <nav aria-label="Breadcrumb" class="text-sm text-text-annotation">
       <a href="/ai-crawler-cost/" class="text-interactive hover:text-interactive-hover">

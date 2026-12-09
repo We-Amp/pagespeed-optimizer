@@ -5,6 +5,7 @@
 // Recipe linked from the AI crawler cost meter at /ai-crawler-cost/. Static copy
 // only: nothing on this page runs or sends anything.
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { ogCardPath } from '../../data/og-image';
 
 const title = 'Rate-limit traffic that claims to be an AI crawler';
 const description =
@@ -102,6 +103,7 @@ const code4 = [
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/ai-crawler-cost-rate-limit-impostor-crawlers')}
   title={title}
   description={description}
   breadcrumbLeafName="Rate-limit impostor crawlers"

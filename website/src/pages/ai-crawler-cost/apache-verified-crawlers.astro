@@ -5,6 +5,7 @@
 // Recipe linked from the AI crawler cost meter at /ai-crawler-cost/. Static copy
 // only: nothing on this page runs or sends anything.
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { ogCardPath } from '../../data/og-image';
 
 const title = 'Refuse traffic that fakes an AI crawler in Apache httpd';
 const description =
@@ -129,6 +130,7 @@ const pre = 'mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-tex
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/ai-crawler-cost-apache-verified-crawlers')}
   title={title}
   description={description}
   breadcrumbLeafName="Verified crawlers in Apache"

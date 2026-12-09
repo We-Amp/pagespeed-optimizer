@@ -1,5 +1,5 @@
 ---
-import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
+import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import CompareTable from '../../components/vs/CompareTable.astro';
@@ -77,7 +77,7 @@ const jsonLd = [
     headline: 'mod_pagespeed vs imgproxy: image proxy vs full pipeline',
     description:
       'Both self-hosted; imgproxy is image-only while mod_pagespeed is a full HTML pipeline (images, CSS, JS, critical CSS). Where each tool actually shines.',
-    image: OG_DEFAULT_IMAGE_URL,
+    image: ogCardUrl('pages/alternatives-imgproxy'),
     about: [{ '@type': 'Thing', name: 'imgproxy' }],
     dates,
   }),
@@ -85,6 +85,7 @@ const jsonLd = [
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/alternatives-imgproxy')}
   title="mod_pagespeed vs imgproxy: image proxy vs full pipeline"
   description="Both self-hosted; imgproxy is image-only while mod_pagespeed is a full HTML pipeline (images, CSS, JS, critical CSS). Where each tool actually shines."
   jsonLd={jsonLd}

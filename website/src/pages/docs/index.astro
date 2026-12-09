@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { ogCardPath } from '../../data/og-image';
 import Icon from '../../components/Icon.astro';
 import DocsSidebar from '../../components/docs/DocsSidebar.astro';
 import { docsGroupId } from '../../lib/docs-nav';
@@ -100,6 +101,7 @@ const docsJsonLd = {
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/docs')}
   title="mod_pagespeed documentation: Apache, nginx and IIS"
   description="Install, configure and run mod_pagespeed on Apache, nginx and IIS, or as a Docker reverse proxy: install guides, every directive and filter, operations."
   jsonLd={docsJsonLd}

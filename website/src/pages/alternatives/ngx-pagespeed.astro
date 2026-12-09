@@ -1,5 +1,5 @@
 ---
-import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
+import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import { getRelease } from '../../lib/release';
@@ -57,7 +57,7 @@ const jsonLd = [
     headline: 'ngx_pagespeed alternative in 2026 — maintained nginx module',
     description:
       'ngx_pagespeed no longer builds on modern nginx. mod_pagespeed is the maintained native module: same directives, builds on current nginx, CVE-patched.',
-    image: OG_DEFAULT_IMAGE_URL,
+    image: ogCardUrl('pages/alternatives-ngx-pagespeed'),
     // The archived upstream nginx port, named apart from the product itself.
     about: [
       {
@@ -81,6 +81,7 @@ const jsonLd = [
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/alternatives-ngx-pagespeed')}
   title="ngx_pagespeed alternative in 2026: maintained nginx module"
   description="ngx_pagespeed no longer builds on modern nginx. mod_pagespeed is the maintained native module: same directives, builds on current nginx, CVE-patched."
   jsonLd={jsonLd}

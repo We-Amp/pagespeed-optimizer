@@ -1,5 +1,5 @@
 ---
-import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
+import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import { pillars, spokeFor, type CwvPillar, type CwvSeeAlso } from '../../data/cwv-pillars';
@@ -58,7 +58,7 @@ const jsonLd = [
     about: pillar.name,
     url,
     mainEntityOfPage: url,
-    image: OG_DEFAULT_IMAGE_URL,
+    image: ogCardUrl(`pages/core-web-vitals-${pillar.metric}`),
     author: { '@type': 'Organization', name: 'We-Amp B.V.' },
     // Inline the publisher: the https://we-amp.com/#organization node this
     // previously referenced by @id is only embedded on / and /about/, so the
@@ -85,6 +85,7 @@ const jsonLd = [
 ---
 
 <BaseLayout
+  ogImage={ogCardPath(`pages/core-web-vitals-${pillar.metric}`)}
   title={pillar.title}
   description={pillar.description}
   jsonLd={jsonLd}

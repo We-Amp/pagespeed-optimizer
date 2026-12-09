@@ -1,5 +1,5 @@
 ---
-import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
+import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import CompareTable from '../../components/vs/CompareTable.astro';
@@ -96,7 +96,7 @@ const jsonLd = [
     headline: 'mod_pagespeed vs imgix: full HTML pipeline vs an image CDN',
     description:
       'The self-hosted imgix alternative. imgix is a managed image CDN; mod_pagespeed optimizes images, CSS, JS and HTML at your origin. No SaaS, no usage bill.',
-    image: OG_DEFAULT_IMAGE_URL,
+    image: ogCardUrl('pages/alternatives-imgix'),
     about: [{ '@type': 'Thing', name: 'imgix' }],
     dates,
   }),
@@ -104,6 +104,7 @@ const jsonLd = [
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/alternatives-imgix')}
   title="mod_pagespeed vs imgix: full HTML pipeline vs an image CDN"
   description="The self-hosted imgix alternative. imgix is a managed image CDN; mod_pagespeed optimizes images, CSS, JS and HTML at your origin. No SaaS, no usage bill."
   jsonLd={jsonLd}

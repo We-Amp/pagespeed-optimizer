@@ -1,7 +1,7 @@
 ---
 import { articleDateFields, articleLayoutProps, routeDates } from '../lib/page-dates';
 import { ORGANIZATION_PUBLISHER } from '../data/organization';
-import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
+import { ogCardPath, ogCardUrl } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import SectionHeader from '../components/instrument/SectionHeader.astro';
 import {
@@ -64,7 +64,7 @@ const articleJsonLd = {
     // The maintained product, by the shared node's @id.
     await productRef(),
   ],
-  image: OG_DEFAULT_IMAGE_URL,
+  image: ogCardUrl('pages/mod-pagespeed-still-maintained'),
   author: { '@type': 'Organization', name: 'We-Amp B.V.' },
   publisher: ORGANIZATION_PUBLISHER,
 };
@@ -170,6 +170,7 @@ const toneClasses: Record<'neutral' | 'caution' | 'live', string> = {
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/mod-pagespeed-still-maintained')}
   title={title}
   description={description}
   jsonLd={[articleJsonLd, faqJsonLd]}

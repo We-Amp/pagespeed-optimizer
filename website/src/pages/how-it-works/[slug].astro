@@ -1,5 +1,5 @@
 ---
-import { OG_DEFAULT_IMAGE } from '../../data/og-image';
+import { ogCardPath } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import OnThisPage from '../../components/OnThisPage.astro';
 import Icon from '../../components/Icon.astro';
@@ -46,8 +46,9 @@ const siblings = (await getCollection('how-it-works'))
   .filter((d) => d.id !== doc.id)
   .sort((a, b) => a.data.order - b.data.order);
 
-const schemaImage = new URL(OG_DEFAULT_IMAGE, Astro.site ?? new URL('https://modpagespeed.com'))
-  .href;
+// The explainer's own title card, for og:image and the schema `image`.
+const ogCard = ogCardPath(`how-it-works/${doc.id}`);
+const schemaImage = new URL(ogCard, Astro.site ?? new URL('https://modpagespeed.com')).href;
 
 const jsonLd: Record<string, unknown> = {
   '@context': 'https://schema.org',
@@ -89,6 +90,7 @@ if (faqJsonLd) jsonLdEntries.push(faqJsonLd);
 ---
 
 <BaseLayout
+  ogImage={ogCard}
   title={brandedTitle(doc.data.title)}
   description={doc.data.description}
   jsonLd={jsonLdEntries}

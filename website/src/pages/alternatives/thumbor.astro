@@ -1,5 +1,5 @@
 ---
-import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
+import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import CompareTable from '../../components/vs/CompareTable.astro';
@@ -74,7 +74,7 @@ const jsonLd = [
     headline: 'mod_pagespeed vs Thumbor: image server vs HTML pipeline',
     description:
       'Thumbor is an open-source Python image server with face-aware smart cropping. mod_pagespeed optimizes images plus CSS, JS and HTML. Which alternative fits.',
-    image: OG_DEFAULT_IMAGE_URL,
+    image: ogCardUrl('pages/alternatives-thumbor'),
     about: [{ '@type': 'Thing', name: 'Thumbor' }],
     dates,
   }),
@@ -82,6 +82,7 @@ const jsonLd = [
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/alternatives-thumbor')}
   title="mod_pagespeed vs Thumbor: image server vs HTML pipeline"
   description="Thumbor is an open-source Python image server with face-aware smart cropping. mod_pagespeed optimizes images plus CSS, JS and HTML. Which alternative fits."
   jsonLd={jsonLd}

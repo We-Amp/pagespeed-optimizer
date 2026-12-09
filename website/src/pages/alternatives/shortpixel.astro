@@ -1,5 +1,5 @@
 ---
-import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
+import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import CompareTable from '../../components/vs/CompareTable.astro';
@@ -99,7 +99,7 @@ const jsonLd = [
     headline: 'mod_pagespeed vs ShortPixel: self-hosted alternative',
     description:
       'A self-hosted ShortPixel alternative for WordPress and any CMS: mod_pagespeed optimizes images and the whole page at your origin. No third-party CDN.',
-    image: OG_DEFAULT_IMAGE_URL,
+    image: ogCardUrl('pages/alternatives-shortpixel'),
     about: [{ '@type': 'Thing', name: 'ShortPixel' }],
     dates,
   }),
@@ -107,6 +107,7 @@ const jsonLd = [
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/alternatives-shortpixel')}
   title="mod_pagespeed vs ShortPixel: self-hosted alternative"
   description="A self-hosted ShortPixel alternative for WordPress and any CMS: mod_pagespeed optimizes images and the whole page at your origin. No third-party CDN."
   jsonLd={jsonLd}
