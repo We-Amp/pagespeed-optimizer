@@ -25,8 +25,8 @@
 //   - If a post sets `coverImage: /path/to/img.png` in frontmatter, the
 //     renderer uses that path verbatim and the generator skips it.
 //   - Otherwise the post is in src/lib/title-card-list.mjs, the generator
-//     synthesizes /og-cards/{slug}.png, and the post page and the blog index
-//     point at it with the list's ?v= hash (ogCardPath, ogCardThumbPath).
+//     synthesizes /og-cards/{slug}.png, and the post page points at it with
+//     the list's ?v= hash (ogCardPath).
 //
 // Page cards:
 //   src/lib/title-card-list.mjs lists every page that carries a card
@@ -39,8 +39,7 @@
 //   them on every build (prebuild) and before the dev server starts (predev),
 //   and deletes any card there that no longer has a page, so a docs title
 //   change never needs a PNG commit. The blog cards, the five flat page cards
-//   and og-default.png stay committed. og-cards/thumbs/ (generated) holds a
-//   small WebP of each blog card for the blog index.
+//   and og-default.png stay committed.
 //
 // Determinism:
 //   - Every card is rendered on every run and written only when the bytes
@@ -67,7 +66,6 @@ import { Resvg } from '@resvg/resvg-js';
 // build time. wawoff2 is a thin WASM wrapper around Google's woff2 tool
 // and adds ~140KB of devDeps.
 import wawoff from 'wawoff2';
-import sharp from 'sharp';
 import { DEFAULT_CARD, titleCards } from '../src/lib/title-card-list.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -88,11 +86,6 @@ const outDir = path.join(websiteRoot, 'public/og-cards');
 const defaultCardPath = path.join(websiteRoot, 'public/og-default.png');
 // Folders under og-cards/ that hold generated (uncommitted) list cards only.
 const GENERATED_FOLDERS = ['docs', 'filters', 'how-it-works', 'pages'];
-// Blog index thumbnails: og-cards/thumbs/<slug>.webp, a 384x202 WebP of each
-// blog card (the index shows it at up to 192 CSS px, so 2x). Generated, not
-// committed, like the folders above.
-const THUMB_FOLDER = 'thumbs';
-const THUMB_WIDTH = 384;
 
 const WIDTH = 1200;
 const HEIGHT = 630;
@@ -309,39 +302,11 @@ async function main() {
 
   const cards = titleCards();
   for (const card of cards) {
-    if (card.name === THUMB_FOLDER) {
-      throw new Error(
-        `title card ${card.name} would collide with the og-cards/${THUMB_FOLDER}/ folder`,
-      );
-    }
     const outPath = path.join(outDir, `${card.name}.png`);
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     const tree = buildTree({ title: card.title, eyebrow: card.eyebrow });
     if (await renderCardIfChanged(tree, outPath, `og-cards/${card.name}.png`)) generated++;
     else skipped++;
-  }
-
-  // The blog index thumbnails, from the cards just rendered.
-  const blogCards = cards.filter((c) => c.path.startsWith('/blog/'));
-  const thumbDir = path.join(outDir, THUMB_FOLDER);
-  fs.mkdirSync(thumbDir, { recursive: true });
-  for (const card of blogCards) {
-    const thumbPath = path.join(thumbDir, `${card.name}.webp`);
-    const webp = await sharp(path.join(outDir, `${card.name}.png`))
-      .resize({ width: THUMB_WIDTH })
-      .webp({ quality: 80, effort: 6 })
-      .toBuffer();
-    if (!fs.existsSync(thumbPath) || Buffer.compare(fs.readFileSync(thumbPath), webp) !== 0) {
-      fs.writeFileSync(thumbPath, webp);
-      console.log(`generated: og-cards/${THUMB_FOLDER}/${card.name}.webp`);
-    }
-  }
-  const thumbs = new Set(blogCards.map((c) => `${c.name}.webp`));
-  for (const f of fs.readdirSync(thumbDir)) {
-    if (!thumbs.has(f)) {
-      fs.rmSync(path.join(thumbDir, f), { recursive: true, force: true });
-      console.log(`removed (no post): og-cards/${THUMB_FOLDER}/${f}`);
-    }
   }
 
   // The generated folders hold list cards only: drop a card whose page is

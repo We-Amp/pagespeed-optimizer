@@ -5,6 +5,8 @@ date: 2026-02-07
 lastUpdated: 2026-12-03
 author: 'Otto van der Schaaf'
 coverImage: '/images/economics-of-image-optimization-card.png'
+coverImageAlt: 'Chart of monthly cost against image requests per month: the image CDN cost rises with traffic while the self-hosted cost stays flat, and the two lines cross at a break-even point.'
+coverImageThumb: '/images/economics-of-image-optimization-card-384.webp'
 tags: ['image optimization cost', 'image CDN', 'image CDN pricing', 'self-hosted image cdn', 'gdpr', 'economics']
 draft: false
 faq:

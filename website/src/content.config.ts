@@ -33,6 +33,12 @@ const blog = defineCollection({
     // a plain string (not Astro's image() helper) so the renderer can decide
     // absolute vs relative URL composition.
     coverImage: z.string().optional(),
+    // With coverImage: what the image shows (the blog index shows it as a
+    // thumbnail with this alt text, and a cover that only repeats the title
+    // may leave it empty), and an optional small copy for that thumbnail (a
+    // 384x202 WebP; the index falls back to coverImage itself).
+    coverImageAlt: z.string().optional(),
+    coverImageThumb: z.string().optional(),
     // Product line a post belongs to. Drives the per-post CTA aside and the
     // BaseLayout title suffix in [slug].astro. Defaults to '2.0' so existing
     // posts keep their current ModPageSpeed 2.0 framing; 1.1-era posts set

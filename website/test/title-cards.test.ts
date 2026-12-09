@@ -21,13 +21,7 @@ import {
   formatMonthYear,
   DEFAULT_CARD,
 } from '../src/lib/title-card-list.mjs';
-import {
-  ogCardPath,
-  ogCardThumbPath,
-  ogCardUrl,
-  ogImageAlt,
-  OG_DEFAULT_IMAGE,
-} from '../src/data/og-image';
+import { ogCardPath, ogCardUrl, ogImageAlt, OG_DEFAULT_IMAGE } from '../src/data/og-image';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cardDir = path.join(root, 'public/og-cards');
@@ -77,9 +71,6 @@ describe('title cards', () => {
     expect(ogCardPath(post.name)).toBe(
       `/og-cards/why-i-rebuilt-mod-pagespeed.png?v=${cardVersion(post)}`,
     );
-    expect(ogCardThumbPath(post.name)).toBe(
-      `/og-cards/thumbs/why-i-rebuilt-mod-pagespeed.webp?v=${cardVersion(post)}`,
-    );
     // A post with a coverImage brings its own image and has no card.
     expect(blog.some((c) => c.name === 'economics-of-image-optimization')).toBe(false);
   });
@@ -91,14 +82,10 @@ describe('title cards', () => {
   });
 
   it('generated cards are not committed', () => {
-    const res = spawnSync(
-      'git',
-      ['ls-files', '--', 'docs', 'filters', 'how-it-works', 'pages', 'thumbs'],
-      {
-        cwd: cardDir,
-        encoding: 'utf8',
-      },
-    );
+    const res = spawnSync('git', ['ls-files', '--', 'docs', 'filters', 'how-it-works', 'pages'], {
+      cwd: cardDir,
+      encoding: 'utf8',
+    });
     if (res.status !== 0) return; // not a git checkout
     expect(res.stdout.trim(), 'the build generates these; keep them out of git').toBe('');
   });
