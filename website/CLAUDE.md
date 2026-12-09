@@ -38,8 +38,12 @@ Run everything from `website/`.
 | `npm run gen:llms` | Regenerate `public/llms.txt` and `public/llms-full.txt` from the docs collection, and `public/.well-known/ai-plugin.json` from its template (see "The agent files"). |
 | `MOD_PAGESPEED_SRC=<clone> npm run gen:references` | Regenerate `src/data/reference/*.json` from the mod_pagespeed clone at the tag in `source-pin.json` plus this tree's worker and thin-module sources, and re-render the generated regions of `configuration.md` and `worker-configuration.md`. |
 
-The prebuild step also regenerates the blog title cards (`public/og-cards/`) and
-the agent files, so a build never ships stale generated output.
+The prebuild step also regenerates the title cards (`public/og-cards/`: one per
+blog post, plus the docs, filter, how-it-works, guide and alternatives pages listed
+by `scripts/lib/title-card-list.mjs`) and the agent files, so a build never ships
+stale generated output. Commit a blog card a build writes or changes; the list
+cards (`og-cards/{docs,filters,how-it-works,pages}/`) are not committed, and
+`predev` renders them before `astro dev` starts.
 
 Astro 7 detects an AI-agent session and then starts `astro dev` as a background
 process (`npx astro dev status|logs|stop` manage it). Playwright's `webServer` sees

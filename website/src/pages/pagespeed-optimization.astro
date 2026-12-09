@@ -1,6 +1,6 @@
 ---
 import { ORGANIZATION_PUBLISHER } from '../data/organization';
-import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
+import { ogCardPath, ogCardUrl } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import { FILTERS } from '../data/filters';
@@ -377,7 +377,7 @@ const articleJsonLd = {
   mainEntityOfPage: 'https://modpagespeed.com/pagespeed-optimization/',
   datePublished: published,
   dateModified: reviewed,
-  image: OG_DEFAULT_IMAGE_URL,
+  image: ogCardUrl('pages/pagespeed-optimization'),
   author: { '@type': 'Organization', name: 'We-Amp B.V.' },
   publisher: ORGANIZATION_PUBLISHER,
 };
@@ -451,6 +451,7 @@ const badgeBase =
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/pagespeed-optimization')}
   title={title}
   description={description}
   jsonLd={[articleJsonLd, faqJsonLd]}

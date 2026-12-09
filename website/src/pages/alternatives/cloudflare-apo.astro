@@ -1,5 +1,5 @@
 ---
-import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
+import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import CompareTable from '../../components/vs/CompareTable.astro';
@@ -94,7 +94,7 @@ const jsonLd = [
     headline: 'mod_pagespeed vs Cloudflare APO: self-hosted vs the edge',
     description:
       'A Cloudflare APO alternative: APO caches WordPress HTML at the edge; mod_pagespeed optimizes at your origin on any stack. Self-hosted vs SaaS, in numbers.',
-    image: OG_DEFAULT_IMAGE_URL,
+    image: ogCardUrl('pages/alternatives-cloudflare-apo'),
     about: [{ '@type': 'Thing', name: 'Cloudflare APO' }],
     dates,
   }),
@@ -102,6 +102,7 @@ const jsonLd = [
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/alternatives-cloudflare-apo')}
   title="mod_pagespeed vs Cloudflare APO: self-hosted vs the edge"
   description="A Cloudflare APO alternative: APO caches WordPress HTML at the edge; mod_pagespeed optimizes at your origin on any stack. Self-hosted vs SaaS, in numbers."
   jsonLd={jsonLd}

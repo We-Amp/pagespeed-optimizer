@@ -1,5 +1,5 @@
 ---
-import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
+import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import CompareTable from '../../components/vs/CompareTable.astro';
@@ -86,7 +86,7 @@ const jsonLd = [
     headline: 'NitroPack alternative: self-hosted vs managed SaaS',
     description:
       'NitroPack runs optimization in its cloud and meters traffic. mod_pagespeed is the self-hosted alternative: free to run, and content stays on your origin.',
-    image: OG_DEFAULT_IMAGE_URL,
+    image: ogCardUrl('pages/alternatives-nitropack'),
     about: [{ '@type': 'Thing', name: 'NitroPack' }],
     dates,
   }),
@@ -94,6 +94,7 @@ const jsonLd = [
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/alternatives-nitropack')}
   title="NitroPack alternative: self-hosted vs managed SaaS"
   description="NitroPack runs optimization in its cloud and meters traffic. mod_pagespeed is the self-hosted alternative: free to run, and content stays on your origin."
   jsonLd={jsonLd}

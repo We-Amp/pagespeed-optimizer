@@ -1,6 +1,6 @@
 ---
 import { ORGANIZATION_PUBLISHER } from '../data/organization';
-import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
+import { ogCardPath, ogCardUrl } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import { productRef } from '../data/software-jsonld';
@@ -195,7 +195,7 @@ const articleJsonLd = {
   description:
     'WebP and AVIF transcoding with perceptual-quality targeting, on your own server. No per-transform fee, no egress on the optimization round-trip, and images never leave your origin.',
   url: 'https://modpagespeed.com/self-hosted-image-optimization/',
-  image: OG_DEFAULT_IMAGE_URL,
+  image: ogCardUrl('pages/self-hosted-image-optimization'),
   about: [{ '@type': 'Thing', name: 'Self-hosted image optimization' }, await productRef()],
   author: { '@type': 'Organization', name: 'We-Amp B.V.' },
   publisher: ORGANIZATION_PUBLISHER,
@@ -247,6 +247,7 @@ const faqJsonLd = {
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/self-hosted-image-optimization')}
   title="Self-hosted image optimization: no CDN egress bill"
   description="How to optimize images for websites: resize, convert to WebP and AVIF, set dimensions and lazy-load, on your own server with no per-transform fee."
   jsonLd={[articleJsonLd, faqJsonLd, howToJsonLd]}

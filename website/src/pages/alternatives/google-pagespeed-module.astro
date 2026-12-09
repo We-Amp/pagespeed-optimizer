@@ -1,5 +1,5 @@
 ---
-import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
+import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import ConfigReviewPitch from '../../components/ConfigReviewPitch.astro';
 import PageHero from '../../components/PageHero.astro';
@@ -63,7 +63,7 @@ const jsonLd = [
     headline: 'What is the Google PageSpeed module, and where does it run?',
     description:
       "Google's original PageSpeed module is archived. Its maintained, open-source continuation, mod_pagespeed, runs in Apache, nginx and IIS. How to install it.",
-    image: OG_DEFAULT_IMAGE_URL,
+    image: ogCardUrl('pages/alternatives-google-pagespeed-module'),
     about: [
       { '@type': 'Thing', name: 'PageSpeed Module' },
       // Google's diagnostic tool, which the page tells apart from the module.
@@ -90,6 +90,7 @@ const jsonLd = [
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/alternatives-google-pagespeed-module')}
   title="What is the Google PageSpeed module, and where does it run?"
   description="Google's original PageSpeed module is archived. Its maintained, open-source continuation, mod_pagespeed, runs in Apache, nginx and IIS. How to install it."
   jsonLd={jsonLd}

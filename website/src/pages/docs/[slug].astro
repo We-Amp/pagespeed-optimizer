@@ -1,5 +1,5 @@
 ---
-import { OG_DEFAULT_IMAGE } from '../../data/og-image';
+import { ogCardPath } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import DocsSidebar from '../../components/docs/DocsSidebar.astro';
 import DocsClosingCta from '../../components/docs/DocsClosingCta.astro';
@@ -134,11 +134,10 @@ const editUrl = `https://github.com/We-Amp/pagespeed-optimizer/edit/main/website
 // link and advertised in <head> as the text/markdown alternate.
 const markdownUrl = `/docs/${doc.id}.md`;
 
-// Docs have no per-page OG cards (the og-cards generator is blog-only), so the
-// schema `image` is the same /og-default.png the page's og:image meta resolves
-// to in BaseLayout — never a URL that could 404.
-const schemaImage = new URL(OG_DEFAULT_IMAGE, Astro.site ?? new URL('https://modpagespeed.com'))
-  .href;
+// Every docs page has its own title card (scripts/lib/title-card-list.mjs):
+// the og:image meta and the schema `image` both point at it.
+const ogCard = ogCardPath(`docs/${doc.id}`);
+const schemaImage = new URL(ogCard, Astro.site ?? new URL('https://modpagespeed.com')).href;
 
 // Build HowTo JSON-LD for installation docs
 let jsonLd: Record<string, unknown> | undefined;
@@ -288,6 +287,7 @@ const showReferralOrientation = [
 
 <BaseLayout
   skipTarget="doc-content"
+  ogImage={ogCard}
   title={pageTitle}
   description={doc.data.description}
   jsonLd={jsonLdEntries}

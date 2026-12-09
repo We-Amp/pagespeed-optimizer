@@ -1,5 +1,5 @@
 ---
-import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
+import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import CompareTable from '../../components/vs/CompareTable.astro';
@@ -92,7 +92,7 @@ const jsonLd = [
     headline: 'mod_pagespeed vs Cloudinary — self-hosted alternative',
     description:
       'Cloudinary alternative: mod_pagespeed optimizes images self-hosted at your origin — no media leaves your servers — plus CSS, JS, and HTML in one pipeline.',
-    image: OG_DEFAULT_IMAGE_URL,
+    image: ogCardUrl('pages/alternatives-cloudinary'),
     about: [{ '@type': 'Thing', name: 'Cloudinary' }],
     dates,
   }),
@@ -100,6 +100,7 @@ const jsonLd = [
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/alternatives-cloudinary')}
   title="mod_pagespeed vs Cloudinary: a self-hosted alternative"
   description="Cloudinary alternative: mod_pagespeed optimizes images self-hosted at your origin — no media leaves your servers — plus CSS, JS, and HTML in one pipeline."
   jsonLd={jsonLd}

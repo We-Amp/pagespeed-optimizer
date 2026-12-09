@@ -31,3 +31,10 @@ pnpm-debug.log*
 
 # Lighthouse CI local output (website/lighthouserc.json writes reports here)
 .lighthouseci/
+
+# Title cards the build generates (scripts/generate-title-cards.mjs, run by
+# prebuild and predev); the blog cards and the default card stay committed.
+public/og-cards/docs/
+public/og-cards/filters/
+public/og-cards/how-it-works/
+public/og-cards/pages/

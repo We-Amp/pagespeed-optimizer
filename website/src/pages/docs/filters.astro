@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { ogCardPath } from '../../data/og-image';
 import DocsSidebar from '../../components/docs/DocsSidebar.astro';
 import { FILTER_REFERENCE } from '../../lib/docs-nav';
 import { PRODUCT_DISPLAY_NAME } from '../../data/product-facts.mjs';
@@ -141,6 +142,7 @@ const tone = (f: Filter) =>
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/docs-filters')}
   skipTarget="doc-content"
   title="PageSpeed filters: the complete reference"
   description={`What PageSpeed filters are, how to enable them, and all ${counts.shipped} mod_pagespeed filters with what each one changes.`}

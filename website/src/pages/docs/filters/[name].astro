@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { ogCardPath } from '../../../data/og-image';
 import DocsSidebar from '../../../components/docs/DocsSidebar.astro';
 import { FILTER_REFERENCE } from '../../../lib/docs-nav';
 import SectionHeader from '../../../components/instrument/SectionHeader.astro';
@@ -203,6 +204,7 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
 
 <BaseLayout
   skipTarget="doc-content"
+  ogImage={ogCardPath(`filters/${t.name}`)}
   title={t.title}
   description={t.description}
   jsonLd={jsonLd}

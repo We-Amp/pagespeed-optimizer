@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { ogCardPath } from '../../data/og-image';
 import PageHero from '../../components/PageHero.astro';
 import { BUILTWITH_AS_OF, BUILTWITH_SITES, LICENSE_CLAUSE_CAP } from '../../data/product-facts.mjs';
 import { roundDownDisplay } from '../../lib/instrument';
@@ -118,6 +119,7 @@ const builtwithLiveRounded = roundDownDisplay(Number(BUILTWITH_SITES.replace(/,/
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/alternatives')}
   title="mod_pagespeed vs WP Rocket, NitroPack, Cloudinary & more"
   description="Side-by-side mod_pagespeed comparisons with WP Rocket, NitroPack, Cloudinary and more, plus the maintained path from ngx_pagespeed and IISpeed."
   jsonLd={jsonLd}

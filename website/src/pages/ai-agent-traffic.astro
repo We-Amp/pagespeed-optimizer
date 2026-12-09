@@ -14,7 +14,7 @@
 // the visible <dl> and the JSON-LD.
 import { articleDateFields, articleLayoutProps, routeDates } from '../lib/page-dates';
 import { ORGANIZATION_PUBLISHER, ORGANIZATION_REF } from '../data/organization';
-import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
+import { ogCardPath, ogCardUrl } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import SectionHeader from '../components/instrument/SectionHeader.astro';
 import { AUDIT_PRICE_EUR, formatEur } from '../data/product-facts.mjs';
@@ -50,7 +50,7 @@ const articleJsonLd = {
     '@type': 'CreativeWork',
     url: 'https://modpagespeed.com/blog/can-ai-read-your-website/',
   },
-  image: OG_DEFAULT_IMAGE_URL,
+  image: ogCardUrl('pages/ai-agent-traffic'),
   author: ORGANIZATION_REF,
   publisher: ORGANIZATION_PUBLISHER,
 };
@@ -171,6 +171,7 @@ const curlExample =
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/ai-agent-traffic')}
   title={title}
   description={description}
   jsonLd={[articleJsonLd, faqJsonLd]}

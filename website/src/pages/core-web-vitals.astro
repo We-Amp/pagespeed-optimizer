@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { ogCardPath } from '../data/og-image';
 import PageHero from '../components/PageHero.astro';
 
 // Core Web Vitals pillar/hub. Consolidates the 15-post programmatic cluster
@@ -136,6 +137,7 @@ const faqJsonLd = {
 ---
 
 <BaseLayout
+  ogImage={ogCardPath('pages/core-web-vitals')}
   title="Fix Core Web Vitals: LCP, CLS and INP by platform"
   description="Core Web Vitals definition and optimization techniques: what a server fixes for LCP and CLS, where INP lives, and per-platform fix guides."
   jsonLd={[jsonLd, faqJsonLd]}
