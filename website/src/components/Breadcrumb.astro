@@ -6,7 +6,9 @@
 // on the page container's left edge, for every page that passes
 // `breadcrumb`, so it sits at the same place on every page family. The trail
 // comes from src/lib/breadcrumbs.ts, the same function as the
-// BreadcrumbList JSON-LD, so the two always agree.
+// BreadcrumbList JSON-LD, so the two always agree. Below sm the current item
+// is hidden: it repeats the H1 right under it, and a long leaf wraps to a
+// second line that pushes the title down on a phone.
 import type { BreadcrumbItem } from '../lib/breadcrumbs';
 
 interface Props {
@@ -31,7 +33,7 @@ const { items } = Astro.props;
           <span aria-hidden="true">/</span>
         </li>
       ) : (
-        <li>
+        <li class="hidden sm:list-item">
           <span aria-current="page" class="inline-block py-1 text-text-muted break-words">
             {item.name}
           </span>

@@ -15,7 +15,7 @@ const description =
 ---
 
 <BaseLayout breadcrumb title={title} description={description} ogType="article">
-  <div class="cb reading-column pb-16">
+  <div class="cb mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pb-16 [&>header>*]:max-w-[47.5rem] [&>section>p]:max-w-[47.5rem]">
     <header class="hero">
       <div class="eyebrow">Cyclone Cache · data explorer</div>
       <h1 class="h1-article text-text-body">Cyclone vs. the classic file cache: the numbers</h1>
@@ -48,7 +48,7 @@ const description =
       </div>
       <p class="note">
         Higher is better for throughput; lower is better for latency and on-disk footprint. Notice
-        the same scenario's advantage grows on the slower (workstation) storage — and that the file
+        the same scenario's advantage grows on the slower (workstation) storage, and that the file
         cache wins exactly one row: over-provisioned + idle, on the laptop's fast NVMe/APFS SSD.
       </p>
     </section>
@@ -126,7 +126,7 @@ const description =
         Workstation, in-process RAM tier off. <strong>Read-bound</strong> = the working set is
         memory-resident; <strong>under pressure</strong> = physical memory capped at 512 MB, so
         reads fall through to disk. A curve further left and standing up straighter means faster
-        reads with a tighter tail — the gap between Cyclone and the previous build widens under
+        reads with a tighter tail: the gap between Cyclone and the previous build widens under
         pressure.
       </p>
     </section>
@@ -135,7 +135,7 @@ const description =
       <h2>Advantage vs. disk speed</h2>
       <p>
         Every headline result as a Cyclone/file-cache ratio, both machines side by side. The slower
-        disk (darker bars) widens the gap in every pair.
+        disk (teal bars, the workstation) widens the gap in every pair.
       </p>
       <div class="chart" id="ax-chart"></div>
       <div class="legend" id="ax-legend"></div>
@@ -172,9 +172,9 @@ const description =
       <p class="note">
         A later, controlled re-measure of <em>just</em> the read path (2026-07-14): concurrent reads
         made lock-free, one per-write sync dropped. Same 64-core workstation, the in-process RAM
-        tier turned <strong>off</strong> — mod_pagespeed's default serve config, with reads coming
-        straight from the mapped volume — physical memory swept to create pressure, average of two
-        runs. This is a different configuration and a different build from every chart above —
+        tier turned <strong>off</strong> (mod_pagespeed's default serve config, with reads coming
+        straight from the mapped volume), physical memory swept to create pressure, average of two
+        runs. This is a different configuration and a different build from every chart above:
         compare bars only within this chart, not across sections. Faded bars are the previous
         Cyclone; solid bars are the reworked build.
       </p>
@@ -333,6 +333,11 @@ const description =
   .cb .sec {
     padding: 44px 0;
     border-bottom: 1px solid var(--line);
+  }
+  /* Section rhythm: each chart section starts well clear of the stat row or
+     caption above it. */
+  .cb > section {
+    margin-top: 56px;
   }
   .cb h2 {
     font-family: var(--disp);
@@ -982,6 +987,11 @@ const description =
     height: auto;
     min-width: 0;
     max-width: none;
+  }
+  /* The sticky first column takes the dialog surface, not the page ground. */
+  .cb .lightbox-inner th:first-child,
+  .cb .lightbox-inner td:first-child {
+    background: var(--panel);
   }
   .cb .lightbox-inner table {
     min-width: 0;
@@ -1662,7 +1672,7 @@ const description =
       opr = op.cyc.ops / op.file.ops;
     document.getElementById('rx-stats').innerHTML = `
     <div class="stat"><div class="n good">${(d.cyc.ops / d.file.ops).toFixed(1)}×</div><div class="c">Cyclone throughput advantage under pressure</div></div>
-    <div class="stat"><div class="n">${d.cyc.hit.toFixed(0)}% vs ${d.file.hit.toFixed(0)}%</div><div class="c">hit rate — Cyclone lower, yet faster</div></div>
+    <div class="stat"><div class="n">${d.cyc.hit.toFixed(0)}% vs ${d.file.hit.toFixed(0)}%</div><div class="c">hit rate: Cyclone lower, yet faster</div></div>
     <div class="stat"><div class="n">${(d.file.p999 / d.cyc.p999).toFixed(1)}×</div><div class="c">Cyclone's better p999 tail (${fmt(d.cyc.p999)} vs ${fmt(d.file.p999)}µs)</div></div>
     <div class="stat"><div class="n ${opr < 1 ? 'warn' : 'good'}">${opr < 1 ? opr.toFixed(2) + '×' : opr.toFixed(1) + '×'}</div><div class="c">${opr < 1 ? 'when over-provisioned + idle, the file cache is actually faster here' : 'Cyclone still wins even over-provisioned on this disk'}</div></div>`;
   }
@@ -1727,7 +1737,7 @@ const description =
       'font-size': 11.5,
       fill: 'var(--muted)',
     });
-    xlab.textContent = 'operation latency (log scale) — curves further LEFT are faster';
+    xlab.textContent = 'operation latency (log scale): curves further LEFT are faster';
     svg.appendChild(xlab);
     const curve = (pts, col, op) => {
       let dd = '';
@@ -1901,7 +1911,7 @@ const description =
     });
     document.getElementById('ax-chart').replaceChildren(svg);
     document.getElementById('ax-legend').innerHTML =
-      `<span class="key"><i style="background:var(--cyclone2)"></i>Laptop · fast APFS SSD</span> <span class="key"><i style="background:var(--cyclone)"></i>Workstation · realistic ext4</span> — darker bars (slower disk) are taller in every pair.`;
+      `<span class="key"><i style="background:var(--cyclone2)"></i>Laptop · fast APFS SSD</span> <span class="key"><i style="background:var(--cyclone)"></i>Workstation · realistic ext4</span>: the teal bars (workstation, slower disk) are taller in every pair.`;
   }
 
   /* ---- SCANNER sawtooth ---- */
@@ -1984,7 +1994,7 @@ const description =
       ratio = T.CycloneCache.pps / T.FileCache.pps;
     document.getElementById('sx-stats').innerHTML = `
     <div class="stat"><div class="n good">${ratio.toFixed(1)}×</div><div class="c">Cyclone faster overall streaming 100k files</div></div>
-    <div class="stat"><div class="n">${fmt(T.CycloneCache.pps)} vs ${fmt(T.FileCache.pps)}</div><div class="c">puts/s — Cyclone flat, file cache dragged by the janitor</div></div>
+    <div class="stat"><div class="n">${fmt(T.CycloneCache.pps)} vs ${fmt(T.FileCache.pps)}</div><div class="c">puts/s: Cyclone flat, file cache dragged by the janitor</div></div>
     <div class="stat"><div class="n warn">${T.FileCache.disk.toFixed(0)} MB</div><div class="c">file-cache overshoot past the 32 MB cap (Cyclone held it)</div></div>`;
   }
 
@@ -2071,7 +2081,7 @@ const description =
     const tr = pick('tr');
     document.getElementById('gx-stats').innerHTML = `
     <div class="stat"><div class="n">${fmt(tr.fits)}</div><div class="c">Cyclone ops/s when the cache fits RAM (1 GB in a 2 GB box)</div></div>
-    <div class="stat"><div class="n warn">${fmt(tr.over)}</div><div class="c">…drops to this when oversized past RAM (4 GB) — mmap pressure is real</div></div>
+    <div class="stat"><div class="n warn">${fmt(tr.over)}</div><div class="c">…drops to this when oversized past RAM (4 GB): mmap pressure is real</div></div>
     <div class="stat"><div class="n good">still ${(tr.over / tr.fover).toFixed(1)}×</div><div class="c">yet even thrashing, it beats the file cache (${fmt(tr.fover)} ops/s)</div></div>`;
   }
 
@@ -2339,14 +2349,14 @@ const description =
       'font-size': 11,
       fill: 'var(--muted)',
     });
-    yl.textContent = 'throughput (ops/s) — RAM tier off';
+    yl.textContent = 'throughput (ops/s), RAM tier off';
     svg.appendChild(yl);
     document.getElementById('rp-chart').replaceChildren(svg);
     const codeDelta = (d.new[0] / d.old[0]).toFixed(1),
       vsFile = (d.new[0] / d.file[0]).toFixed(1);
     document.getElementById('rp-stats').innerHTML = `
-    <div class="stat"><div class="n good">${vsFile}×</div><div class="c">new Cyclone vs file cache, read-bound (RAM tier off — mod_pagespeed's default; narrows under pressure)</div></div>
-    <div class="stat"><div class="n good">${codeDelta}×</div><div class="c">new vs previous Cyclone, read-bound (same box, same config — the pure code delta)</div></div>
+    <div class="stat"><div class="n good">${vsFile}×</div><div class="c">new Cyclone vs file cache, read-bound (RAM tier off, mod_pagespeed's default; narrows under pressure)</div></div>
+    <div class="stat"><div class="n good">${codeDelta}×</div><div class="c">new vs previous Cyclone, read-bound (same box, same config: the pure code delta)</div></div>
     <div class="stat"><div class="n">67–134 → 8–17 ms</div><div class="c">p999 read latency under pressure, old → new</div></div>
     <div class="stat"><div class="n warn">0.76×</div><div class="c">at 384 MB the file cache still wins; Cyclone's hit rate also runs lower (~79% vs ~88%)</div></div>`;
   }
