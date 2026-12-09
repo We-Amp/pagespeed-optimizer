@@ -5,32 +5,45 @@
 // The configuration-review offer for readers moving an existing setup to the
 // current mod_pagespeed: the onboarding configuration review that Standard
 // support includes. Price and the review itself come from SUPPORT_TIERS, so
-// the sentence cannot drift from the tier card. Used on the migration docs
-// (through DocsClosingCta) and on the Google PageSpeed module alternative page.
+// the sentence cannot drift from the tier card. Two forms: `inline`, one
+// paragraph with a "Support pricing" link (the Google PageSpeed module
+// comparison page), and `panel`, a bold lead plus a muted detail line for the
+// migration docs' closing panel, which has its own buttons.
 
 import { SUPPORT_TIERS, formatEur } from '../data/product-facts.mjs';
 
 interface Props {
   /** umami `surface` property: the page family ("docs", "alternatives"). */
   surface: string;
-  /** Extra classes for the paragraph. */
+  /** `inline` (default): one paragraph with a link; `panel`: lead and detail lines. */
+  variant?: 'inline' | 'panel';
+  /** Extra classes for the inline paragraph. */
   class?: string;
-  /** Append the "Support pricing" link (off where the caller has its own button). */
-  link?: boolean;
 }
 
-const { surface, class: extraClass = '', link = true } = Astro.props;
+const { surface, variant = 'inline', class: extraClass = '' } = Astro.props;
 const standard = SUPPORT_TIERS.find((tier) => tier.id === 'standard');
 if (!standard || !standard.includes.includes('One onboarding configuration review')) {
   throw new Error('ConfigReviewPitch: Standard support no longer lists the configuration review');
 }
-const priceNote = `(${formatEur(standard.prices.annualEur)} a year)`;
+const price = formatEur(standard.prices.annualEur);
+const priceNote = `(${price} a year)`;
 ---
 
-<p class={extraClass} data-config-review>
-  If you are moving a production configuration to the current mod_pagespeed, Standard support
-  {priceNote} includes one onboarding review of it by the engineers who maintain the module.
-  {link && (
+{variant === 'panel' ? (
+  <div data-config-review>
+    <p class="text-sm font-semibold text-text-body">
+      Moving a production configuration? Standard support includes one review of it.
+    </p>
+    <p class="mt-1 text-sm text-text-muted">
+      {price} a year. The engineers who maintain the module review your configuration once, at
+      onboarding.
+    </p>
+  </div>
+) : (
+  <p class={extraClass} data-config-review>
+    If you are moving a production configuration to the current mod_pagespeed, Standard support
+    {priceNote} includes one onboarding review of it by the engineers who maintain the module.
     <a
       href="/pricing/"
       data-umami-event="cta_commercial"
@@ -41,5 +54,5 @@ const priceNote = `(${formatEur(standard.prices.annualEur)} a year)`;
     >
       Support pricing
     </a>
-  )}
-</p>
+  </p>
+)}

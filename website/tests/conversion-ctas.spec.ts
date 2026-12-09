@@ -13,7 +13,9 @@ test.describe('docs closing panel', () => {
     await page.goto('/docs/configuration/');
     const panel = page.locator('[data-docs-closing]');
     await expect(panel).toHaveAttribute('data-docs-closing', 'support');
-    await expect(panel).toContainText('For a production site, Standard support');
+    await expect(panel).toContainText(
+      'Standard support is a ticket and email channel to the engineers who build mod_pagespeed.',
+    );
     await expect(panel).toContainText('first response within 2 business days');
     const pricing = panel.getByRole('link', { name: 'Support pricing' });
     await expect(pricing).toHaveAttribute('href', '/pricing/');
@@ -30,13 +32,30 @@ test.describe('docs closing panel', () => {
     const panel = page.locator('[data-docs-closing]');
     await expect(panel).toHaveAttribute('data-docs-closing', 'migrate');
     await expect(panel.locator('[data-config-review]')).toContainText(
-      'includes one onboarding review of it',
+      'Moving a production configuration? Standard support includes one review of it.',
     );
     await expect(panel.locator('[data-config-review]')).toContainText('€490');
     await expect(panel.getByRole('link', { name: 'Support pricing' })).toHaveAttribute(
       'href',
       '/pricing/',
     );
+  });
+
+  test('the Envoy filter page asks the reader to get in touch', async ({ page }) => {
+    await page.goto('/docs/install-envoy/');
+    const panel = page.locator('[data-docs-closing]');
+    await expect(panel).toHaveAttribute('data-docs-closing', 'envoy');
+    await expect(panel).toContainText('PageSpeed for Envoy is experimental and built from source.');
+    await expect(panel).toContainText('Contact us before you run it anywhere that matters.');
+    await expect(panel.getByRole('link', { name: 'Contact us' })).toHaveAttribute(
+      'href',
+      '/contact/',
+    );
+    await expect(panel.getByRole('link', { name: 'Envoy performance consulting' })).toHaveAttribute(
+      'href',
+      'https://we-amp.com/consulting/#envoy',
+    );
+    await expect(panel.getByRole('link', { name: 'Download & run' })).toHaveCount(0);
   });
 
   test('install pages and the security policy keep the install panel', async ({ page }) => {
@@ -72,7 +91,9 @@ test('the tier cards state how checkout and ordering work', async ({ page }) => 
     const line = page.locator('#tiers [data-checkout-line]');
     await expect(line).toContainText('FastSpring, our reseller and merchant of record');
     await expect(line).toContainText('charges the VAT that applies and issues the invoice');
-    await expect(line).toContainText('master agreement with purchase order and invoice');
+    await expect(line).not.toContainText('master agreement');
+    // The software-for-everyone statement comes first, the checkout mechanics second.
+    await expect(page.locator('#tiers [data-same-software] + [data-checkout-line]')).toHaveCount(1);
   }
 });
 
@@ -81,6 +102,9 @@ test.describe('blog closing panel', () => {
     await page.goto('/blog/envoy-cpu-series/');
     const guide = page.getByRole('link', { name: 'Envoy filter guide' });
     await expect(guide).toHaveAttribute('href', '/docs/install-envoy/');
+    await expect(page.locator('main')).toContainText(
+      'Contact us before you run it anywhere that matters.',
+    );
     await expect(
       page.getByRole('link', { name: 'Envoy performance consulting', exact: true }),
     ).toHaveAttribute('data-umami-event-offer', 'consulting');

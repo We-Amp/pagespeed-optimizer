@@ -55,7 +55,7 @@ test.describe('Landing page', () => {
       'href',
       '/download/',
     );
-    await expect(ctaSection.locator('a:has-text("Test your site")')).toHaveAttribute(
+    await expect(ctaSection.locator('a:has-text("Test a page")')).toHaveAttribute(
       'href',
       '/analyze/',
     );
