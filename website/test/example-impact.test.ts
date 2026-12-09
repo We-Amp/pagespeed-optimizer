@@ -13,6 +13,8 @@ import {
   growthClause,
   exampleImpact,
   headlineMetric,
+  cardLabel,
+  effectKind,
   measuredSentences,
   notAppliedNote,
   demonstrates,
@@ -179,7 +181,9 @@ describe('a capture that missed a resource', () => {
   it('shows remove_quotes only its HTML saving, now that its image is counted', () => {
     const impact = exampleImpact('remove_quotes')!;
     expect(impact.tiles.map((t) => t.label)).toEqual(['HTML size']);
-    expect(headlineMetric('remove_quotes')).toBe('−5% HTML');
+    // An HTML-only saving is not a net figure for the card.
+    expect(headlineMetric('remove_quotes')).toBeNull();
+    expect(cardLabel('remove_quotes')).toBe('Smaller HTML');
   });
 
   it('does not count a connection hint as a missed resource', () => {
@@ -203,10 +207,45 @@ describe('a capture that missed a resource', () => {
     );
   });
 
-  it('leaves the other gallery badges as they were', () => {
+  it('headlines a net saving and labels everything else', () => {
     expect(headlineMetric('combine_css')).toBe('−3 requests');
-    expect(headlineMetric('rewrite_images')).toBe('−1 request');
-    expect(headlineMetric('outline_css')).toBe('−91% HTML');
+    expect(headlineMetric('rewrite_images')).toBe('−96% bytes');
+    // Total bytes fell even though the page makes more requests.
+    expect(headlineMetric('responsive_images')).toBe('−68% bytes');
+    // Smaller HTML, but more requests and a heavier page.
+    expect(headlineMetric('outline_css')).toBeNull();
+    expect(cardLabel('outline_css')).toBe('Trade-off');
+    // One request fewer, but a heavier page.
+    expect(headlineMetric('combine_javascript')).toBeNull();
+    expect(cardLabel('combine_javascript')).toBe('Trade-off');
+    // No net figure means a neutral label, never both or neither.
+    for (const ex of EXAMPLES) {
+      const impact = exampleImpact(ex.slug)!;
+      if (!impact.hasData && !impact.notApplied) continue;
+      const both = [headlineMetric(ex.slug), cardLabel(ex.slug)].filter(Boolean);
+      expect(both, ex.slug).toHaveLength(1);
+    }
+  });
+
+  it('names how each kind of effect shows', () => {
+    const kind = (slug: string) => effectKind(exampleImpact(slug)!);
+    expect(kind('combine_css')).toBe('requests');
+    expect(kind('rewrite_images')).toBe('bytes');
+    expect(kind('move_css_to_head')).toBe('markup');
+    expect(kind('lazyload_images')).toBe('browser');
+    expect(kind('prioritize_critical_images')).toBe('beacon');
+    expect(kind('hint_preload_subresources')).toBe('header');
+    expect(cardLabel('prioritize_critical_images')).toBe('After a visit');
+    expect(cardLabel('hint_preload_subresources')).toBe('Response header');
+    expect(cardLabel('lazyload_images')).toBe('Some browsers');
+    expect(cardLabel('move_css_to_head')).toBe('Markup change');
+  });
+
+  it('puts no figure on a card whose diff is empty', () => {
+    const impact = exampleImpact('dedup_inlined_images')!;
+    if (impact.diff && impact.diff.length === 0) {
+      expect(headlineMetric('dedup_inlined_images')).toBeNull();
+    }
   });
 });
 
@@ -400,6 +439,22 @@ describe('the rendering follows the status in the data', () => {
     expect(impact.notApplied).toBe('header');
     expect(notAppliedNote(impact, 'x')).toMatch(/gained 1 preload hint in its Link header/);
     expect(headlineMetric('combine_css')).toBeNull();
+  });
+
+  it('prefers a large byte drop over fewer requests on a card', () => {
+    // rewrite_images saving one request too: the 96% byte drop is the headline.
+    entries.rewrite_images.savings.requests = 1;
+    entries.rewrite_images.after.requestCount = entries.rewrite_images.before.requestCount - 1;
+    expect(headlineMetric('rewrite_images')).toBe('−96% bytes');
+    // Below the threshold, fewer requests lead (combine_css saves 3% bytes).
+    expect(headlineMetric('combine_css')).toBe('−3 requests');
+  });
+
+  it('labels a not-applied example as not shown on the demo', () => {
+    entries.combine_css.status = 'not-applied';
+    expect(effectKind(exampleImpact('combine_css')!)).toBe('not-applied');
+    expect(headlineMetric('combine_css')).toBeNull();
+    expect(cardLabel('combine_css')).toBe('Not on the demo');
   });
 
   it('turns a settled example into a not-applied note when its status says not-applied', () => {

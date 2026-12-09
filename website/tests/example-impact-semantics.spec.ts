@@ -62,9 +62,7 @@ for (const path of PAGES) {
     test('back link is named without its arrow', async ({ page }) => {
       await gotoSettled(page, path);
       const names = (await axQuery(page, 'main', 'link')).map((l) => l.name);
-      expect(names.filter((n) => n.includes('All optimization examples'))).toEqual([
-        'All optimization examples',
-      ]);
+      expect(names.filter((n) => n.includes('All examples'))).toEqual(['All examples']);
     });
   });
 }
