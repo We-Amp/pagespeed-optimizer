@@ -101,12 +101,23 @@ const jsonLd = {
     </p>
 
     <div class="mt-10 rounded-lg border border-border bg-bg-elevated p-6 sm:p-8">
-      <h2 class="text-lg font-semibold text-text-body">Tell us you need this</h2>
-      <p class="mt-2 text-sm text-text-muted">
-        Leave an email, and roughly how many sites you would run it on. We email you when the
-        compliance or privacy packs ship.
+      <h2 class="text-lg font-semibold text-text-body">Get the pack, or ask about it</h2>
+      <p class="mt-4">
+        <a href="/packs/#download" class="btn-primary" data-umami-event="cta_edge_seo_get_pack">
+          Get the free pack
+        </a>
       </p>
-      <PlatformInterestForm wedge="edge-seo" pack="Edge SEO at the origin" sites={true} />
+      <p class="mt-6 text-sm text-text-muted">
+        Questions before you run it? Leave an email, roughly how many sites you would run it on, and
+        your question.
+      </p>
+      <PlatformInterestForm
+        wedge="edge-seo"
+        pack="Edge SEO at the origin"
+        sites={true}
+        available={true}
+        submitLabel="Ask about the edge-SEO pack"
+      />
     </div>
 
     <p class="mt-8 text-sm text-text-annotation">

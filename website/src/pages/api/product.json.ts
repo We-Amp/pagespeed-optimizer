@@ -117,7 +117,9 @@ const productData = {
     optimizations: ['images', 'css', 'js', 'html'],
     max_variants_per_image: MAX_VARIANTS,
     zero_copy_serving: true,
-    early_hints_103: true,
+    // 103 Early Hints are sent by the nginx in the Docker image only; the
+    // native Apache, nginx and IIS modules do not send them.
+    early_hints_103: 'docker-nginx',
     save_data_support: true,
     critical_css_extraction: true,
     proactive_variant_generation: true,
