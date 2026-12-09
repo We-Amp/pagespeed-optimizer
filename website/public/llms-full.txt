@@ -92,13 +92,17 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Combine heads (combine_heads)](https://modpagespeed.com/docs/filters/combine_heads/): Merges multiple <head> elements.
 - [Combine JavaScript (combine_javascript)](https://modpagespeed.com/docs/filters/combine_javascript/): Combines multiple JS files into one.
 - [Convert GIF to PNG (convert_gif_to_png)](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Converts GIF to PNG.
+- [Convert JPEG to AVIF (convert_jpeg_to_avif)](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Converts photographic JPEG to AVIF for capable browsers.
 - [Convert JPEG to WebP (convert_jpeg_to_webp)](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Converts JPEG to WebP for capable browsers.
 - [Convert PNG to JPEG (convert_png_to_jpeg)](https://modpagespeed.com/docs/filters/convert_png_to_jpeg/): Converts opaque photographic PNGs to lossy WebP or JPEG.
+- [Animated AVIF (convert_to_avif_animated)](https://modpagespeed.com/docs/filters/convert_to_avif_animated/): Converts animated images to AVIF.
+- [Lossless AVIF (convert_to_avif_lossless)](https://modpagespeed.com/docs/filters/convert_to_avif_lossless/): Converts PNG/GIF to lossless AVIF.
 - [Lossless WebP (convert_to_webp_lossless)](https://modpagespeed.com/docs/filters/convert_to_webp_lossless/): Converts PNG/GIF graphics (not photos) to lossless WebP.
 - [Deduplicate inlined images (dedup_inlined_images)](https://modpagespeed.com/docs/filters/dedup_inlined_images/): Replaces repeated inlined images with JS reference.
 - [Defer JavaScript (defer_javascript)](https://modpagespeed.com/docs/filters/defer_javascript/): Defers JS execution until after page load.
 - [In-place browser optimization (in_place_optimize_for_browser)](https://modpagespeed.com/docs/filters/in_place_optimize_for_browser/): Browser-specific in-place optimization.
 - [Inline CSS (inline_css)](https://modpagespeed.com/docs/filters/inline_css/): Inlines small external CSS into HTML.
+- [Inline Google Fonts CSS (inline_google_font_css)](https://modpagespeed.com/docs/filters/inline_google_font_css/): Inlines Google Fonts CSS.
 - [Inline images (inline_images)](https://modpagespeed.com/docs/filters/inline_images/): Inlines small images as data: URIs.
 - [Inline JavaScript (inline_javascript)](https://modpagespeed.com/docs/filters/inline_javascript/): Inlines small external JS into HTML.
 - [Inline preview images (inline_preview_images)](https://modpagespeed.com/docs/filters/inline_preview_images/): Inserts low-quality image placeholders.
@@ -113,6 +117,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Outline JavaScript (outline_javascript)](https://modpagespeed.com/docs/filters/outline_javascript/): Externalizes large inline JS blocks.
 - [Prioritize critical CSS (prioritize_critical_css)](https://modpagespeed.com/docs/filters/prioritize_critical_css/): Inlines the CSS a page uses, loads the rest async.
 - [Prioritize critical images (prioritize_critical_images)](https://modpagespeed.com/docs/filters/prioritize_critical_images/): Sets fetchpriority=high on the LCP image.
+- [Recompress AVIF (recompress_avif)](https://modpagespeed.com/docs/filters/recompress_avif/): AVIF-specific recompression.
 - [Recompress JPEG (recompress_jpeg)](https://modpagespeed.com/docs/filters/recompress_jpeg/): JPEG-specific recompression.
 - [Recompress PNG (recompress_png)](https://modpagespeed.com/docs/filters/recompress_png/): PNG-specific recompression.
 - [Recompress WebP (recompress_webp)](https://modpagespeed.com/docs/filters/recompress_webp/): WebP-specific recompression.
@@ -14555,7 +14560,7 @@ Full guides: [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/conv
 
 Four filters transcode images to AVIF. Each one targets a different kind of source:
 
-- **`convert_jpeg_to_avif`** encodes photographic JPEG sources as AVIF.
+- **`convert_jpeg_to_avif`** encodes photographic sources as lossy AVIF: JPEGs, and PNG or GIF images the module classifies as photographic.
 - **`convert_to_avif_lossless`** encodes flat-palette and screenshot-style sources (PNG, GIF) as lossless AVIF.
 - **`convert_to_avif_animated`** encodes animated sources as AVIF.
 - **`recompress_avif`** re-encodes AVIF images you already serve.
@@ -14567,6 +14572,24 @@ All four are opt-in for the images the module rewrites in your HTML. They sit ou
 AVIF is served only when the request advertises `Accept: image/avif`. There is no User-Agent sniffing. A client that does not advertise AVIF falls through the existing format order unchanged. The cache key folds in the client's AVIF capability, so variants are stored and served per capability exactly as WebP variants are.
 
 The AV1 encoder is statically linked into the module. There is no separate package or codec library to install.
+
+### How each filter decides
+
+`convert_jpeg_to_avif` is the switch for lossy AVIF. For a JPEG it runs after the WebP candidate: when the request advertises AVIF, the module encodes an AVIF copy and keeps it only if it is smaller than the WebP or recompressed JPEG it already has, or if no other candidate was produced. AVIF usually wins on photographic JPEGs; where it does not, the smaller file ships and the AVIF encode is discarded. The same filter allows lossy AVIF for PNG and GIF sources that the image analysis classifies as photographic, the way `convert_jpeg_to_webp` allows lossy WebP for them.
+
+`convert_jpeg_to_avif` encodes at `AvifRecompressionQuality` (60 by default), at `AvifRecompressionQualityForSmallScreens` (50) for small-screen clients, and at `AvifQualityForSaveData` (45) when the request carries `Save-Data: on`. A JPEG that carries a C2PA content-credentials manifest is not converted to AVIF or WebP, because neither encoder carries the manifest; it goes on to plain JPEG recompression, which keeps it. The `image_avif_rewrites` statistic counts the AVIF files the module wrote, and `image_avif_conversion_jpeg_timeouts` counts JPEG encodes abandoned at `AvifTimeoutMs`. In the captured [demo](https://modpagespeed.com/examples/convert_jpeg_to_avif/), with `rewrite_images` also on, the page's four images went from 269,870 to 9,758 bytes, and the 1023x766 JPEG shown as a 256x192 thumbnail was resized and served as AVIF.
+
+`convert_to_avif_lossless` covers images that are not photographs: logos, icons, diagrams and screenshots in PNG or still GIF. Anything the image analysis classifies as a graphic is encoded as lossless AVIF, pixel for pixel, for a client that advertises AVIF. It is the AVIF counterpart of `convert_to_webp_lossless`, and it competes with what the module would otherwise send: the lossless AVIF is kept only when it is smaller than the lossless WebP or optimized PNG candidate, so a graphic can still leave as WebP or PNG.
+
+With `convert_to_avif_lossless` on, the module also allows AVIF with transparency, so a photographic PNG with an alpha channel can leave as lossy AVIF when `convert_jpeg_to_avif` is on as well. When the [lossy fallback for large PNG graphics](https://modpagespeed.com/docs/image-filters/#png_lossy_fallback) runs and `convert_to_avif_lossless` is on, the module compares the lossless AVIF with the lossy WebP and serves the smaller. A PNG that carries a C2PA manifest keeps its PNG format, with the manifest carried through, and `convert_to_avif_lossless` tries no AVIF for it.
+
+`convert_to_avif_animated` re-encodes animated GIFs as animated AVIF for clients that advertise AVIF. It is the AVIF counterpart of `convert_to_webp_animated`. The frames are encoded at `AvifAnimatedRecompressionQuality` (50 by default), or at `AvifQualityForSaveData` when the request carries `Save-Data: on`. The animated AVIF is kept only when it is smaller than what the module would otherwise send, such as an animated WebP. Animated GIF is a poor format for video-like content, so the savings can be large: in the captured [demo](https://modpagespeed.com/examples/convert_to_avif_animated/), a 583,374-byte animated GIF was served as a 22,201-byte animated AVIF, under 4 percent of the original.
+
+`convert_to_avif_animated` encodes many frames, so animated sources are the ones most likely to reach `AvifTimeoutMs`. Two statistics on the admin console show whether that happens: `image_avif_conversion_gif_animated_timeouts` counts encodes abandoned without output, and `image_avif_conversion_gif_animated_overruns` counts encodes that finished but took longer than the budget. A timeout raises no error: the GIF, or the other format the module produced, keeps serving.
+
+`recompress_avif` decodes an AVIF image your page already references and encodes it again at the AVIF quality for the request: `AvifRecompressionQuality`, the small-screen value or the Save-Data value. It is the AVIF counterpart of `recompress_webp` and `recompress_jpeg`. The output stays AVIF, and the source's EXIF, ICC color profile and XMP data are carried through the transcode. Use it when you publish AVIF at a high quality, for example straight from an export tool, and want the delivered file smaller.
+
+`recompress_avif` changes only the encoding: the module does not read AVIF dimensions yet, so the resizing filters leave an AVIF at its stored size. An AVIF that carries a C2PA manifest is left byte for byte as it is. As with every image rewrite, the recompressed file replaces the original only when it is smaller by the margin [`ImageLimitOptimizedPercent`](https://modpagespeed.com/docs/configuration/#imagelimitoptimizedpercent) sets; otherwise the original keeps serving. Its encodes are counted by `image_avif_conversion_avif_timeouts` when they run past `AvifTimeoutMs`.
 
 ### Caveat: `RewriteLevel AllFilters` enables all four
 
@@ -15420,7 +15443,22 @@ pagespeed EnableFilters inline_import_to_link;
 
 [Full guide →](https://modpagespeed.com/docs/filters/inline_google_font_css/)
 
-Not a core filter. Fetches the CSS from the Google Fonts API and inlines it directly into the HTML, eliminating one round trip. Requires HTTPS fetching to be enabled. GDPR considerations apply in the EU: inlining the CSS avoids the browser contacting Google Fonts servers directly, which can help with compliance.
+Not a core filter. A page that uses Google Fonts usually loads a stylesheet from `fonts.googleapis.com/css` or `/css2`. The file is small, but it blocks rendering and lives on another host, so the browser opens a connection to Google Fonts before it can paint text. `inline_google_font_css` fetches that stylesheet on the server and puts its `@font-face` rules into the page as a `<style>` block, which removes the request. Requires HTTPS fetching to be enabled. Live demo: [inline_google_font_css](https://modpagespeed.com/examples/inline_google_font_css/).
+
+#### What it changes
+
+- The font files still load from `fonts.gstatic.com`. To open that connection early, the filter adds `<link rel="preconnect" href="…//fonts.gstatic.com" crossorigin>` before the font link, using the font link's scheme, unless the page already has a preconnect to that host that the font fetch can use. The hint is added even when the stylesheet cannot be inlined, because the browser fetches the font files either way.
+- A link to `/css` or `/css2` without a `display=` parameter is fetched with `display=swap`, so the inlined rules carry `font-display: swap` and text shows in a fallback font while the web font loads. A `display=` value you set is kept. Material Icons (`/icon`) is left alone, because its ligatures would show as words under swap.
+- Google Fonts returns different CSS for different browsers. The module fetches with the visitor's User-Agent and caches the result per normalized User-Agent, so each browser family gets the rules written for it.
+- A stylesheet larger than [`GoogleFontCssInlineMaxBytes`](https://modpagespeed.com/docs/configuration/#googlefontcssinlinemaxbytes), 48 KB by default, stays a link.
+
+#### When it leaves the link alone
+
+The filter does not inline when `ModifyCachingHeaders` is off or a downstream cache purge location is configured. The inlined rules differ per browser, and a cache in front of the module would store one browser's version for everyone. With the `debug` filter on, the page carries a comment that names the reason.
+
+#### Privacy
+
+Inlining does not take Google out of the page load: the browser still requests the font files from `fonts.gstatic.com`, so visitors' IP addresses still reach Google. To load fonts without any request to Google, host the font files on your own server instead.
 
 Enable:
 
@@ -31319,12 +31357,12 @@ A PageSpeed filter is one named optimization that mod_pagespeed, the in-process 
 | Filter | Core | OFB | Risk | What it does |
 | --- | --- | --- | --- | --- |
 | [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/) | Yes | Yes | Generally safe | Converts GIF to PNG |
-| [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif) | - | - | Test first | Converts photographic JPEG to AVIF for capable browsers |
+| [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/) | - | - | Test first | Converts photographic JPEG to AVIF for capable browsers |
 | [`convert_jpeg_to_progressive`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_progressive) | Yes | Yes | Generally safe | Converts large JPEGs to progressive format |
 | [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/) | Yes | Yes | Generally safe | Converts JPEG to WebP for capable browsers |
 | [`convert_png_to_jpeg`](https://modpagespeed.com/docs/filters/convert_png_to_jpeg/) | Yes | Yes | Generally safe | Converts opaque photographic PNGs to lossy WebP or JPEG |
-| [`convert_to_avif_animated`](https://modpagespeed.com/docs/image-filters/#convert_to_avif_animated) | - | - | Test first | Converts animated images to AVIF |
-| [`convert_to_avif_lossless`](https://modpagespeed.com/docs/image-filters/#convert_to_avif_lossless) | - | - | Test first | Converts PNG/GIF to lossless AVIF |
+| [`convert_to_avif_animated`](https://modpagespeed.com/docs/filters/convert_to_avif_animated/) | - | - | Test first | Converts animated images to AVIF |
+| [`convert_to_avif_lossless`](https://modpagespeed.com/docs/filters/convert_to_avif_lossless/) | - | - | Test first | Converts PNG/GIF to lossless AVIF |
 | [`convert_to_webp_animated`](https://modpagespeed.com/docs/image-filters/#convert_to_webp_animated) | - | - | Test first | Converts animated GIF to WebP |
 | [`convert_to_webp_lossless`](https://modpagespeed.com/docs/filters/convert_to_webp_lossless/) | Yes | - | Test first | Converts PNG/GIF graphics (not photos) to lossless WebP |
 | [`dedup_inlined_images`](https://modpagespeed.com/docs/filters/dedup_inlined_images/) | - | - | Generally safe | Replaces repeated inlined images with JS reference |
@@ -31338,7 +31376,7 @@ A PageSpeed filter is one named optimization that mod_pagespeed, the in-process 
 | [`jpeg_subsampling`](https://modpagespeed.com/docs/image-filters/#jpeg_subsampling) | Yes | Yes | Generally safe | Reduces chroma sampling to 4:2:0 |
 | [`lazyload_images`](https://modpagespeed.com/docs/filters/lazyload_images/) | - | - | Generally safe | Defers offscreen image loading |
 | [`prioritize_critical_images`](https://modpagespeed.com/docs/filters/prioritize_critical_images/) | - | - | Test first | Sets fetchpriority=high on the LCP image |
-| [`recompress_avif`](https://modpagespeed.com/docs/image-filters/#recompress_avif) | - | - | Test first | AVIF-specific recompression |
+| [`recompress_avif`](https://modpagespeed.com/docs/filters/recompress_avif/) | - | - | Test first | AVIF-specific recompression |
 | [`recompress_jpeg`](https://modpagespeed.com/docs/filters/recompress_jpeg/) | Yes | Yes | Generally safe | JPEG-specific recompression |
 | [`recompress_png`](https://modpagespeed.com/docs/filters/recompress_png/) | Yes | Yes | Generally safe | PNG-specific recompression |
 | [`recompress_webp`](https://modpagespeed.com/docs/filters/recompress_webp/) | Yes | Yes | Generally safe | WebP-specific recompression |
@@ -31363,7 +31401,7 @@ A PageSpeed filter is one named optimization that mod_pagespeed, the in-process 
 | [`fallback_rewrite_css_urls`](https://modpagespeed.com/docs/css-filters/#fallback_rewrite_css_urls) | Yes | - | Generally safe | Rewrites resource URLs in unparseable CSS |
 | [`flatten_css_imports`](https://modpagespeed.com/docs/css-filters/#flatten_css_imports) | Yes | - | Generally safe | Inlines CSS @import rules |
 | [`inline_css`](https://modpagespeed.com/docs/filters/inline_css/) | Yes | - | Generally safe | Inlines small external CSS into HTML |
-| [`inline_google_font_css`](https://modpagespeed.com/docs/css-filters/#inline_google_font_css) | - | - | Generally safe | Inlines Google Fonts CSS |
+| [`inline_google_font_css`](https://modpagespeed.com/docs/filters/inline_google_font_css/) | - | - | Generally safe | Inlines Google Fonts CSS |
 | [`inline_import_to_link`](https://modpagespeed.com/docs/css-filters/#inline_import_to_link) | Yes | - | Generally safe | Converts `<style>`@import`</style>` to `<link>` |
 | [`move_css_above_scripts`](https://modpagespeed.com/docs/filters/move_css_above_scripts/) | - | - | Generally safe | Moves CSS `<link>` above `<script>` tags |
 | [`move_css_to_head`](https://modpagespeed.com/docs/filters/move_css_to_head/) | - | - | Generally safe | Moves CSS `<link>` into `<head>` |
@@ -31662,7 +31700,7 @@ Add `ModPagespeedDisableFilters combine_css` on Apache or `pagespeed DisableFilt
 - [`extend_cache_css`](https://modpagespeed.com/docs/css-filters/#extend_cache_css): Extend cache for CSS
 - [`fallback_rewrite_css_urls`](https://modpagespeed.com/docs/css-filters/#fallback_rewrite_css_urls): Fallback CSS URL rewriting
 - [`flatten_css_imports`](https://modpagespeed.com/docs/css-filters/#flatten_css_imports): Flatten CSS @imports
-- [`inline_google_font_css`](https://modpagespeed.com/docs/css-filters/#inline_google_font_css): Inline Google Fonts CSS
+- [`inline_google_font_css`](https://modpagespeed.com/docs/filters/inline_google_font_css/): Inline Google Fonts CSS
 
 This page is drawn from the [combine_css entry on CSS filters](https://modpagespeed.com/docs/css-filters/#combine_css). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
 
@@ -32006,11 +32044,134 @@ Add `ModPagespeedDisableFilters convert_gif_to_png` on Apache or `pagespeed Disa
 - [`convert_png_to_jpeg`](https://modpagespeed.com/docs/filters/convert_png_to_jpeg/): Convert PNG to JPEG
 - [`convert_to_webp_animated`](https://modpagespeed.com/docs/image-filters/#convert_to_webp_animated): Animated WebP
 - [`convert_to_webp_lossless`](https://modpagespeed.com/docs/filters/convert_to_webp_lossless/): Lossless WebP
-- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif): Convert JPEG to AVIF
-- [`convert_to_avif_animated`](https://modpagespeed.com/docs/image-filters/#convert_to_avif_animated): Animated AVIF
-- [`convert_to_avif_lossless`](https://modpagespeed.com/docs/image-filters/#convert_to_avif_lossless): Lossless AVIF
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
+- [`convert_to_avif_animated`](https://modpagespeed.com/docs/filters/convert_to_avif_animated/): Animated AVIF
+- [`convert_to_avif_lossless`](https://modpagespeed.com/docs/filters/convert_to_avif_lossless/): Lossless AVIF
 
 This page is drawn from the [convert_gif_to_png entry on Image filters](https://modpagespeed.com/docs/image-filters/#convert_gif_to_png). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
+
+---
+
+# Convert JPEG to AVIF (convert_jpeg_to_avif)
+
+Converts photographic JPEG to AVIF for capable browsers. The convert_jpeg_to_avif filter: what it does, its risks and the Apache, nginx and IIS directives.
+
+Canonical URL: https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/
+
+- Category: Image
+- CoreFilters: No
+- OptimizeForBandwidth: No
+- Risk: Test first
+
+**`convert_jpeg_to_avif`** encodes photographic sources as lossy AVIF: JPEGs, and PNG or GIF images the module classifies as photographic.
+
+## How it works
+
+Four filters transcode images to AVIF.
+
+All four are opt-in for the images the module rewrites in your HTML. They sit outside `rewrite_images` and outside the CoreFilters set, so enabling `rewrite_images` alone produces no rewritten AVIF URLs — you have to name the AVIF filters you want.
+
+**Direct image requests are different when the optimizer worker is connected.** When a browser requests the original image URL (in-place optimization) and the module is configured with the [optimizer worker](https://modpagespeed.com/docs/worker-configuration/), the worker chooses the format from the request's `Accept` header and needs no AVIF filter: a client that names `image/avif` gets AVIF; any other client that accepts WebP (by naming `image/webp`, `image/*` or `*/*`, or by sending no `Accept`) gets WebP; and when the copy in the negotiated format is not smaller or fails the quality check, the optimized original is served. A client that names `image/avif` never gets WebP instead. A current Chrome therefore typically receives AVIF for original image URLs and WebP for the rewritten URLs in the page. See [Image format and the Accept header](https://modpagespeed.com/docs/cdn-integration/#image-format-negotiation).
+
+AVIF is served only when the request advertises `Accept: image/avif`. There is no User-Agent sniffing. A client that does not advertise AVIF falls through the existing format order unchanged. The cache key folds in the client's AVIF capability, so variants are stored and served per capability exactly as WebP variants are.
+
+The AV1 encoder is statically linked into the module. There is no separate package or codec library to install.
+
+### How each filter decides
+
+`convert_jpeg_to_avif` is the switch for lossy AVIF. For a JPEG it runs after the WebP candidate: when the request advertises AVIF, the module encodes an AVIF copy and keeps it only if it is smaller than the WebP or recompressed JPEG it already has, or if no other candidate was produced. AVIF usually wins on photographic JPEGs; where it does not, the smaller file ships and the AVIF encode is discarded. The same filter allows lossy AVIF for PNG and GIF sources that the image analysis classifies as photographic, the way `convert_jpeg_to_webp` allows lossy WebP for them.
+
+`convert_jpeg_to_avif` encodes at `AvifRecompressionQuality` (60 by default), at `AvifRecompressionQualityForSmallScreens` (50) for small-screen clients, and at `AvifQualityForSaveData` (45) when the request carries `Save-Data: on`. A JPEG that carries a C2PA content-credentials manifest is not converted to AVIF or WebP, because neither encoder carries the manifest; it goes on to plain JPEG recompression, which keeps it. The `image_avif_rewrites` statistic counts the AVIF files the module wrote, and `image_avif_conversion_jpeg_timeouts` counts JPEG encodes abandoned at `AvifTimeoutMs`. In the captured [demo](https://modpagespeed.com/examples/convert_jpeg_to_avif/), with `rewrite_images` also on, the page's four images went from 269,870 to 9,758 bytes, and the 1023x766 JPEG shown as a 256x192 thumbnail was resized and served as AVIF.
+
+With `convert_to_avif_lossless` on, the module also allows AVIF with transparency, so a photographic PNG with an alpha channel can leave as lossy AVIF when `convert_jpeg_to_avif` is on as well. When the [lossy fallback for large PNG graphics](https://modpagespeed.com/docs/image-filters/#png_lossy_fallback) runs and `convert_to_avif_lossless` is on, the module compares the lossless AVIF with the lossy WebP and serves the smaller. A PNG that carries a C2PA manifest keeps its PNG format, with the manifest carried through, and `convert_to_avif_lossless` tries no AVIF for it.
+
+### Caveat: `RewriteLevel AllFilters` enables all four
+
+"Opt-in" holds for filters you name explicitly. The four AVIF filters are not in the dangerous-filter set, so `RewriteLevel AllFilters` switches all of them on. If you run `AllFilters`, you are running the AVIF filters whether or not you listed them.
+
+## When to use it
+
+- Not in CoreFilters: it runs only when you enable it by name.
+- Risk rating on these docs: **Test first**.
+
+## Risks
+
+- **An AVIF candidate costs a full extra decode and encode per image.** The module encodes an AVIF candidate and keeps it only if it beats the WebP or optimized-original candidate. Each candidate is produced from its own decode; the decode is not shared between formats. AV1 encoding is also slower than WebP encoding at comparable quality, so enabling AVIF measurably raises the CPU cost of the first rewrite of every image. Watch `ImageMaxRewritesAtOnce` and the rewrite deadline on busy origins.
+
+- **Pick-smaller means some of that work is discarded.** When the AVIF candidate is not smaller, it is dropped and the existing variant is served. The CPU is spent either way.
+
+- **Images with C2PA content credentials are not converted.** A source carrying a C2PA manifest is left alone by all four filters, so its provenance chain survives the pipeline.
+
+- **Delivery depends on the `Accept` header reaching the module.** As with `convert_jpeg_to_webp`, a CDN or proxy that rewrites `Accept` or ignores `Vary: Accept` can cross-serve formats. Test with your CDN configuration before rolling out.
+
+## Configuration
+
+Enable it in the module configuration, at server, virtual-host or location scope:
+
+**Apache**
+
+```apache
+ModPagespeedEnableFilters convert_jpeg_to_avif
+```
+
+**nginx**
+
+```nginx
+pagespeed EnableFilters convert_jpeg_to_avif;
+```
+
+**IIS (pagespeed.config)**
+
+```text
+pagespeed EnableFilters convert_jpeg_to_avif
+```
+
+On IIS, use the same filter names in `pagespeed.config` without the trailing semicolon — see [IIS configuration](https://modpagespeed.com/docs/iis-configuration/).
+
+| Parameter                                 | Default | Description                                                                        |
+| ----------------------------------------- | ------- | ---------------------------------------------------------------------------------- |
+| `AvifRecompressionQuality`                | 60      | AVIF quality level; -1 uses `ImageRecompressionQuality`                            |
+| `AvifRecompressionQualityForSmallScreens` | 50      | AVIF quality for small-screen clients; -1 uses `AvifRecompressionQuality`          |
+| `AvifAnimatedRecompressionQuality`        | 50      | Quality for animated AVIF output                                                   |
+| `AvifQualityForSaveData`                  | 45      | AVIF quality for clients sending `Save-Data: on`                                   |
+| `AvifTimeoutMs`                           | 5000    | Wall-clock budget for one AVIF encode; the encode is abandoned when it is exceeded |
+
+These mirror the `Webp*` quality parameters: a value of -1 falls back to the more general setting, so you can set `ImageRecompressionQuality` alone and let AVIF follow it.
+
+`AvifTimeoutMs` exists because AV1 still-image encoding is materially slower than WebP. The budget stops one expensive image from occupying a rewrite slot indefinitely; when it is hit the AVIF candidate is abandoned and the existing WebP or optimized-original output is served, so a timeout costs CPU but never a broken image. Raise it if large photographic sources are being skipped, lower it if AVIF encodes are crowding out other rewrites.
+
+Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
+
+## Live example
+
+See the before and after, with the source diff: [convert_jpeg_to_avif example](https://modpagespeed.com/examples/convert_jpeg_to_avif/).
+
+## Frequently asked questions
+
+**What does the convert_jpeg_to_avif filter do?**
+
+`convert_jpeg_to_avif` encodes photographic sources as lossy AVIF: JPEGs, and PNG or GIF images the module classifies as photographic.
+
+**Is convert_jpeg_to_avif enabled by default?**
+
+No. `convert_jpeg_to_avif` is not in CoreFilters, the default RewriteLevel; it runs only when you enable it by name with `EnableFilters`.
+
+**How do I enable convert_jpeg_to_avif on Apache and nginx?**
+
+Add `ModPagespeedEnableFilters convert_jpeg_to_avif` on Apache or `pagespeed EnableFilters convert_jpeg_to_avif;` on nginx. On IIS, add `pagespeed EnableFilters convert_jpeg_to_avif` to pagespeed.config.
+
+## Related filters
+
+- [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Convert JPEG to WebP
+- [`convert_to_avif_lossless`](https://modpagespeed.com/docs/filters/convert_to_avif_lossless/): Lossless AVIF
+- [`rewrite_images`](https://modpagespeed.com/docs/filters/rewrite_images/): Optimize images
+- [`convert_to_avif_animated`](https://modpagespeed.com/docs/filters/convert_to_avif_animated/): Animated AVIF
+- [`recompress_avif`](https://modpagespeed.com/docs/filters/recompress_avif/): Recompress AVIF
+- [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Convert GIF to PNG
+- [`convert_jpeg_to_progressive`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_progressive): Progressive JPEG
+- [`convert_png_to_jpeg`](https://modpagespeed.com/docs/filters/convert_png_to_jpeg/): Convert PNG to JPEG
+
+This page is drawn from the [convert_jpeg_to_avif entry on Image filters](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
 
 ---
 
@@ -32123,7 +32284,7 @@ Add `ModPagespeedDisableFilters convert_jpeg_to_webp` on Apache or `pagespeed Di
 
 ## Related filters
 
-- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif): Convert JPEG to AVIF
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
 - [`rewrite_images`](https://modpagespeed.com/docs/filters/rewrite_images/): Optimize images
 - [`recompress_jpeg`](https://modpagespeed.com/docs/filters/recompress_jpeg/): Recompress JPEG
 - [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Convert GIF to PNG
@@ -32246,11 +32407,249 @@ Add `ModPagespeedDisableFilters convert_png_to_jpeg` on Apache or `pagespeed Dis
 - [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Convert JPEG to WebP
 - [`convert_to_webp_animated`](https://modpagespeed.com/docs/image-filters/#convert_to_webp_animated): Animated WebP
 - [`convert_to_webp_lossless`](https://modpagespeed.com/docs/filters/convert_to_webp_lossless/): Lossless WebP
-- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif): Convert JPEG to AVIF
-- [`convert_to_avif_animated`](https://modpagespeed.com/docs/image-filters/#convert_to_avif_animated): Animated AVIF
-- [`convert_to_avif_lossless`](https://modpagespeed.com/docs/image-filters/#convert_to_avif_lossless): Lossless AVIF
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
+- [`convert_to_avif_animated`](https://modpagespeed.com/docs/filters/convert_to_avif_animated/): Animated AVIF
+- [`convert_to_avif_lossless`](https://modpagespeed.com/docs/filters/convert_to_avif_lossless/): Lossless AVIF
 
 This page is drawn from the [convert_png_to_jpeg entry on Image filters](https://modpagespeed.com/docs/image-filters/#convert_png_to_jpeg). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
+
+---
+
+# Animated AVIF (convert_to_avif_animated)
+
+Converts animated images to AVIF. The convert_to_avif_animated filter: what it does, its risks and the Apache, nginx and IIS directives.
+
+Canonical URL: https://modpagespeed.com/docs/filters/convert_to_avif_animated/
+
+- Category: Image
+- CoreFilters: No
+- OptimizeForBandwidth: No
+- Risk: Test first
+
+**`convert_to_avif_animated`** encodes animated sources as AVIF.
+
+## How it works
+
+Four filters transcode images to AVIF.
+
+All four are opt-in for the images the module rewrites in your HTML. They sit outside `rewrite_images` and outside the CoreFilters set, so enabling `rewrite_images` alone produces no rewritten AVIF URLs — you have to name the AVIF filters you want.
+
+**Direct image requests are different when the optimizer worker is connected.** When a browser requests the original image URL (in-place optimization) and the module is configured with the [optimizer worker](https://modpagespeed.com/docs/worker-configuration/), the worker chooses the format from the request's `Accept` header and needs no AVIF filter: a client that names `image/avif` gets AVIF; any other client that accepts WebP (by naming `image/webp`, `image/*` or `*/*`, or by sending no `Accept`) gets WebP; and when the copy in the negotiated format is not smaller or fails the quality check, the optimized original is served. A client that names `image/avif` never gets WebP instead. A current Chrome therefore typically receives AVIF for original image URLs and WebP for the rewritten URLs in the page. See [Image format and the Accept header](https://modpagespeed.com/docs/cdn-integration/#image-format-negotiation).
+
+AVIF is served only when the request advertises `Accept: image/avif`. There is no User-Agent sniffing. A client that does not advertise AVIF falls through the existing format order unchanged. The cache key folds in the client's AVIF capability, so variants are stored and served per capability exactly as WebP variants are.
+
+The AV1 encoder is statically linked into the module. There is no separate package or codec library to install.
+
+### How each filter decides
+
+`convert_to_avif_animated` re-encodes animated GIFs as animated AVIF for clients that advertise AVIF. It is the AVIF counterpart of `convert_to_webp_animated`. The frames are encoded at `AvifAnimatedRecompressionQuality` (50 by default), or at `AvifQualityForSaveData` when the request carries `Save-Data: on`. The animated AVIF is kept only when it is smaller than what the module would otherwise send, such as an animated WebP. Animated GIF is a poor format for video-like content, so the savings can be large: in the captured [demo](https://modpagespeed.com/examples/convert_to_avif_animated/), a 583,374-byte animated GIF was served as a 22,201-byte animated AVIF, under 4 percent of the original.
+
+`convert_to_avif_animated` encodes many frames, so animated sources are the ones most likely to reach `AvifTimeoutMs`. Two statistics on the admin console show whether that happens: `image_avif_conversion_gif_animated_timeouts` counts encodes abandoned without output, and `image_avif_conversion_gif_animated_overruns` counts encodes that finished but took longer than the budget. A timeout raises no error: the GIF, or the other format the module produced, keeps serving.
+
+### Caveat: `RewriteLevel AllFilters` enables all four
+
+"Opt-in" holds for filters you name explicitly. The four AVIF filters are not in the dangerous-filter set, so `RewriteLevel AllFilters` switches all of them on. If you run `AllFilters`, you are running the AVIF filters whether or not you listed them.
+
+## When to use it
+
+- Not in CoreFilters: it runs only when you enable it by name.
+- Risk rating on these docs: **Test first**.
+
+## Risks
+
+- **An AVIF candidate costs a full extra decode and encode per image.** The module encodes an AVIF candidate and keeps it only if it beats the WebP or optimized-original candidate. Each candidate is produced from its own decode; the decode is not shared between formats. AV1 encoding is also slower than WebP encoding at comparable quality, so enabling AVIF measurably raises the CPU cost of the first rewrite of every image. Watch `ImageMaxRewritesAtOnce` and the rewrite deadline on busy origins.
+
+- **Pick-smaller means some of that work is discarded.** When the AVIF candidate is not smaller, it is dropped and the existing variant is served. The CPU is spent either way.
+
+- **Images with C2PA content credentials are not converted.** A source carrying a C2PA manifest is left alone by all four filters, so its provenance chain survives the pipeline.
+
+- **Delivery depends on the `Accept` header reaching the module.** As with `convert_jpeg_to_webp`, a CDN or proxy that rewrites `Accept` or ignores `Vary: Accept` can cross-serve formats. Test with your CDN configuration before rolling out.
+
+## Configuration
+
+Enable it in the module configuration, at server, virtual-host or location scope:
+
+**Apache**
+
+```apache
+ModPagespeedEnableFilters convert_to_avif_animated
+```
+
+**nginx**
+
+```nginx
+pagespeed EnableFilters convert_to_avif_animated;
+```
+
+**IIS (pagespeed.config)**
+
+```text
+pagespeed EnableFilters convert_to_avif_animated
+```
+
+On IIS, use the same filter names in `pagespeed.config` without the trailing semicolon — see [IIS configuration](https://modpagespeed.com/docs/iis-configuration/).
+
+| Parameter                                 | Default | Description                                                                        |
+| ----------------------------------------- | ------- | ---------------------------------------------------------------------------------- |
+| `AvifRecompressionQuality`                | 60      | AVIF quality level; -1 uses `ImageRecompressionQuality`                            |
+| `AvifRecompressionQualityForSmallScreens` | 50      | AVIF quality for small-screen clients; -1 uses `AvifRecompressionQuality`          |
+| `AvifAnimatedRecompressionQuality`        | 50      | Quality for animated AVIF output                                                   |
+| `AvifQualityForSaveData`                  | 45      | AVIF quality for clients sending `Save-Data: on`                                   |
+| `AvifTimeoutMs`                           | 5000    | Wall-clock budget for one AVIF encode; the encode is abandoned when it is exceeded |
+
+These mirror the `Webp*` quality parameters: a value of -1 falls back to the more general setting, so you can set `ImageRecompressionQuality` alone and let AVIF follow it.
+
+`AvifTimeoutMs` exists because AV1 still-image encoding is materially slower than WebP. The budget stops one expensive image from occupying a rewrite slot indefinitely; when it is hit the AVIF candidate is abandoned and the existing WebP or optimized-original output is served, so a timeout costs CPU but never a broken image. Raise it if large photographic sources are being skipped, lower it if AVIF encodes are crowding out other rewrites.
+
+Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
+
+## Live example
+
+See the before and after, with the source diff: [convert_to_avif_animated example](https://modpagespeed.com/examples/convert_to_avif_animated/).
+
+## Frequently asked questions
+
+**What does the convert_to_avif_animated filter do?**
+
+`convert_to_avif_animated` encodes animated sources as AVIF.
+
+**Is convert_to_avif_animated enabled by default?**
+
+No. `convert_to_avif_animated` is not in CoreFilters, the default RewriteLevel; it runs only when you enable it by name with `EnableFilters`.
+
+**How do I enable convert_to_avif_animated on Apache and nginx?**
+
+Add `ModPagespeedEnableFilters convert_to_avif_animated` on Apache or `pagespeed EnableFilters convert_to_avif_animated;` on nginx. On IIS, add `pagespeed EnableFilters convert_to_avif_animated` to pagespeed.config.
+
+## Related filters
+
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
+- [`convert_to_avif_lossless`](https://modpagespeed.com/docs/filters/convert_to_avif_lossless/): Lossless AVIF
+- [`recompress_avif`](https://modpagespeed.com/docs/filters/recompress_avif/): Recompress AVIF
+- [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Convert GIF to PNG
+- [`convert_jpeg_to_progressive`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_progressive): Progressive JPEG
+- [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Convert JPEG to WebP
+- [`convert_png_to_jpeg`](https://modpagespeed.com/docs/filters/convert_png_to_jpeg/): Convert PNG to JPEG
+- [`convert_to_webp_animated`](https://modpagespeed.com/docs/image-filters/#convert_to_webp_animated): Animated WebP
+
+This page is drawn from the [convert_to_avif_animated entry on Image filters](https://modpagespeed.com/docs/image-filters/#convert_to_avif_animated). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
+
+---
+
+# Lossless AVIF (convert_to_avif_lossless)
+
+Converts PNG/GIF to lossless AVIF. The convert_to_avif_lossless filter: what it does, its risks and the Apache, nginx and IIS directives.
+
+Canonical URL: https://modpagespeed.com/docs/filters/convert_to_avif_lossless/
+
+- Category: Image
+- CoreFilters: No
+- OptimizeForBandwidth: No
+- Risk: Test first
+
+**`convert_to_avif_lossless`** encodes flat-palette and screenshot-style sources (PNG, GIF) as lossless AVIF.
+
+## How it works
+
+Four filters transcode images to AVIF.
+
+All four are opt-in for the images the module rewrites in your HTML. They sit outside `rewrite_images` and outside the CoreFilters set, so enabling `rewrite_images` alone produces no rewritten AVIF URLs — you have to name the AVIF filters you want.
+
+**Direct image requests are different when the optimizer worker is connected.** When a browser requests the original image URL (in-place optimization) and the module is configured with the [optimizer worker](https://modpagespeed.com/docs/worker-configuration/), the worker chooses the format from the request's `Accept` header and needs no AVIF filter: a client that names `image/avif` gets AVIF; any other client that accepts WebP (by naming `image/webp`, `image/*` or `*/*`, or by sending no `Accept`) gets WebP; and when the copy in the negotiated format is not smaller or fails the quality check, the optimized original is served. A client that names `image/avif` never gets WebP instead. A current Chrome therefore typically receives AVIF for original image URLs and WebP for the rewritten URLs in the page. See [Image format and the Accept header](https://modpagespeed.com/docs/cdn-integration/#image-format-negotiation).
+
+AVIF is served only when the request advertises `Accept: image/avif`. There is no User-Agent sniffing. A client that does not advertise AVIF falls through the existing format order unchanged. The cache key folds in the client's AVIF capability, so variants are stored and served per capability exactly as WebP variants are.
+
+The AV1 encoder is statically linked into the module. There is no separate package or codec library to install.
+
+### How each filter decides
+
+`convert_to_avif_lossless` covers images that are not photographs: logos, icons, diagrams and screenshots in PNG or still GIF. Anything the image analysis classifies as a graphic is encoded as lossless AVIF, pixel for pixel, for a client that advertises AVIF. It is the AVIF counterpart of `convert_to_webp_lossless`, and it competes with what the module would otherwise send: the lossless AVIF is kept only when it is smaller than the lossless WebP or optimized PNG candidate, so a graphic can still leave as WebP or PNG.
+
+With `convert_to_avif_lossless` on, the module also allows AVIF with transparency, so a photographic PNG with an alpha channel can leave as lossy AVIF when `convert_jpeg_to_avif` is on as well. When the [lossy fallback for large PNG graphics](https://modpagespeed.com/docs/image-filters/#png_lossy_fallback) runs and `convert_to_avif_lossless` is on, the module compares the lossless AVIF with the lossy WebP and serves the smaller. A PNG that carries a C2PA manifest keeps its PNG format, with the manifest carried through, and `convert_to_avif_lossless` tries no AVIF for it.
+
+### Caveat: `RewriteLevel AllFilters` enables all four
+
+"Opt-in" holds for filters you name explicitly. The four AVIF filters are not in the dangerous-filter set, so `RewriteLevel AllFilters` switches all of them on. If you run `AllFilters`, you are running the AVIF filters whether or not you listed them.
+
+## When to use it
+
+- Not in CoreFilters: it runs only when you enable it by name.
+- Risk rating on these docs: **Test first**.
+
+## Risks
+
+- **An AVIF candidate costs a full extra decode and encode per image.** The module encodes an AVIF candidate and keeps it only if it beats the WebP or optimized-original candidate. Each candidate is produced from its own decode; the decode is not shared between formats. AV1 encoding is also slower than WebP encoding at comparable quality, so enabling AVIF measurably raises the CPU cost of the first rewrite of every image. Watch `ImageMaxRewritesAtOnce` and the rewrite deadline on busy origins.
+
+- **Pick-smaller means some of that work is discarded.** When the AVIF candidate is not smaller, it is dropped and the existing variant is served. The CPU is spent either way.
+
+- **Images with C2PA content credentials are not converted.** A source carrying a C2PA manifest is left alone by all four filters, so its provenance chain survives the pipeline.
+
+- **Delivery depends on the `Accept` header reaching the module.** As with `convert_jpeg_to_webp`, a CDN or proxy that rewrites `Accept` or ignores `Vary: Accept` can cross-serve formats. Test with your CDN configuration before rolling out.
+
+## Configuration
+
+Enable it in the module configuration, at server, virtual-host or location scope:
+
+**Apache**
+
+```apache
+ModPagespeedEnableFilters convert_to_avif_lossless
+```
+
+**nginx**
+
+```nginx
+pagespeed EnableFilters convert_to_avif_lossless;
+```
+
+**IIS (pagespeed.config)**
+
+```text
+pagespeed EnableFilters convert_to_avif_lossless
+```
+
+On IIS, use the same filter names in `pagespeed.config` without the trailing semicolon — see [IIS configuration](https://modpagespeed.com/docs/iis-configuration/).
+
+| Parameter                                 | Default | Description                                                                        |
+| ----------------------------------------- | ------- | ---------------------------------------------------------------------------------- |
+| `AvifRecompressionQuality`                | 60      | AVIF quality level; -1 uses `ImageRecompressionQuality`                            |
+| `AvifRecompressionQualityForSmallScreens` | 50      | AVIF quality for small-screen clients; -1 uses `AvifRecompressionQuality`          |
+| `AvifAnimatedRecompressionQuality`        | 50      | Quality for animated AVIF output                                                   |
+| `AvifQualityForSaveData`                  | 45      | AVIF quality for clients sending `Save-Data: on`                                   |
+| `AvifTimeoutMs`                           | 5000    | Wall-clock budget for one AVIF encode; the encode is abandoned when it is exceeded |
+
+These mirror the `Webp*` quality parameters: a value of -1 falls back to the more general setting, so you can set `ImageRecompressionQuality` alone and let AVIF follow it.
+
+`AvifTimeoutMs` exists because AV1 still-image encoding is materially slower than WebP. The budget stops one expensive image from occupying a rewrite slot indefinitely; when it is hit the AVIF candidate is abandoned and the existing WebP or optimized-original output is served, so a timeout costs CPU but never a broken image. Raise it if large photographic sources are being skipped, lower it if AVIF encodes are crowding out other rewrites.
+
+Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
+
+## Frequently asked questions
+
+**What does the convert_to_avif_lossless filter do?**
+
+`convert_to_avif_lossless` encodes flat-palette and screenshot-style sources (PNG, GIF) as lossless AVIF.
+
+**Is convert_to_avif_lossless enabled by default?**
+
+No. `convert_to_avif_lossless` is not in CoreFilters, the default RewriteLevel; it runs only when you enable it by name with `EnableFilters`.
+
+**How do I enable convert_to_avif_lossless on Apache and nginx?**
+
+Add `ModPagespeedEnableFilters convert_to_avif_lossless` on Apache or `pagespeed EnableFilters convert_to_avif_lossless;` on nginx. On IIS, add `pagespeed EnableFilters convert_to_avif_lossless` to pagespeed.config.
+
+## Related filters
+
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
+- [`convert_to_avif_animated`](https://modpagespeed.com/docs/filters/convert_to_avif_animated/): Animated AVIF
+- [`recompress_avif`](https://modpagespeed.com/docs/filters/recompress_avif/): Recompress AVIF
+- [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Convert GIF to PNG
+- [`convert_jpeg_to_progressive`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_progressive): Progressive JPEG
+- [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Convert JPEG to WebP
+- [`convert_png_to_jpeg`](https://modpagespeed.com/docs/filters/convert_png_to_jpeg/): Convert PNG to JPEG
+- [`convert_to_webp_animated`](https://modpagespeed.com/docs/image-filters/#convert_to_webp_animated): Animated WebP
+
+This page is drawn from the [convert_to_avif_lossless entry on Image filters](https://modpagespeed.com/docs/image-filters/#convert_to_avif_lossless). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
 
 ---
 
@@ -32361,9 +32760,9 @@ Add `ModPagespeedDisableFilters convert_to_webp_lossless` on Apache or `pagespee
 - [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Convert JPEG to WebP
 - [`convert_png_to_jpeg`](https://modpagespeed.com/docs/filters/convert_png_to_jpeg/): Convert PNG to JPEG
 - [`convert_to_webp_animated`](https://modpagespeed.com/docs/image-filters/#convert_to_webp_animated): Animated WebP
-- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif): Convert JPEG to AVIF
-- [`convert_to_avif_animated`](https://modpagespeed.com/docs/image-filters/#convert_to_avif_animated): Animated AVIF
-- [`convert_to_avif_lossless`](https://modpagespeed.com/docs/image-filters/#convert_to_avif_lossless): Lossless AVIF
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
+- [`convert_to_avif_animated`](https://modpagespeed.com/docs/filters/convert_to_avif_animated/): Animated AVIF
+- [`convert_to_avif_lossless`](https://modpagespeed.com/docs/filters/convert_to_avif_lossless/): Lossless AVIF
 
 This page is drawn from the [convert_to_webp_lossless entry on Image filters](https://modpagespeed.com/docs/image-filters/#convert_to_webp_lossless). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
 
@@ -32447,7 +32846,7 @@ Add `ModPagespeedEnableFilters dedup_inlined_images` on Apache or `pagespeed Ena
 - [`inline_preview_images`](https://modpagespeed.com/docs/filters/inline_preview_images/): Inline preview images
 - [`resize_mobile_images`](https://modpagespeed.com/docs/image-filters/#resize_mobile_images): Resize images for mobile
 - [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Convert GIF to PNG
-- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif): Convert JPEG to AVIF
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
 - [`convert_jpeg_to_progressive`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_progressive): Progressive JPEG
 - [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Convert JPEG to WebP
 - [`convert_png_to_jpeg`](https://modpagespeed.com/docs/filters/convert_png_to_jpeg/): Convert PNG to JPEG
@@ -32618,12 +33017,12 @@ Add `ModPagespeedEnableFilters in_place_optimize_for_browser` on Apache or `page
 ## Related filters
 
 - [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Convert GIF to PNG
-- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif): Convert JPEG to AVIF
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
 - [`convert_jpeg_to_progressive`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_progressive): Progressive JPEG
 - [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Convert JPEG to WebP
 - [`convert_png_to_jpeg`](https://modpagespeed.com/docs/filters/convert_png_to_jpeg/): Convert PNG to JPEG
-- [`convert_to_avif_animated`](https://modpagespeed.com/docs/image-filters/#convert_to_avif_animated): Animated AVIF
-- [`convert_to_avif_lossless`](https://modpagespeed.com/docs/image-filters/#convert_to_avif_lossless): Lossless AVIF
+- [`convert_to_avif_animated`](https://modpagespeed.com/docs/filters/convert_to_avif_animated/): Animated AVIF
+- [`convert_to_avif_lossless`](https://modpagespeed.com/docs/filters/convert_to_avif_lossless/): Lossless AVIF
 - [`convert_to_webp_animated`](https://modpagespeed.com/docs/image-filters/#convert_to_webp_animated): Animated WebP
 
 This page is drawn from the [in_place_optimize_for_browser entry on Image filters](https://modpagespeed.com/docs/image-filters/#in_place_optimize_for_browser). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
@@ -32751,6 +33150,106 @@ This page is drawn from the [inline_css entry on CSS filters](https://modpagespe
 
 ---
 
+# Inline Google Fonts CSS (inline_google_font_css)
+
+Inlines Google Fonts CSS. How the mod_pagespeed inline_google_font_css filter works, when to use it, its risks and the Apache, nginx and IIS directives.
+
+Canonical URL: https://modpagespeed.com/docs/filters/inline_google_font_css/
+
+- Category: CSS
+- CoreFilters: No
+- OptimizeForBandwidth: No
+- Risk: Generally safe
+
+A page that uses Google Fonts usually loads a stylesheet from `fonts.googleapis.com/css` or `/css2`. The file is small, but it blocks rendering and lives on another host, so the browser opens a connection to Google Fonts before it can paint text. `inline_google_font_css` fetches that stylesheet on the server and puts its `@font-face` rules into the page as a `<style>` block, which removes the request.
+
+## How it works
+
+Requires HTTPS fetching to be enabled. Live demo: [inline_google_font_css](https://modpagespeed.com/examples/inline_google_font_css/).
+
+### What it changes
+
+- The font files still load from `fonts.gstatic.com`. To open that connection early, the filter adds `<link rel="preconnect" href="…//fonts.gstatic.com" crossorigin>` before the font link, using the font link's scheme, unless the page already has a preconnect to that host that the font fetch can use. The hint is added even when the stylesheet cannot be inlined, because the browser fetches the font files either way.
+- A link to `/css` or `/css2` without a `display=` parameter is fetched with `display=swap`, so the inlined rules carry `font-display: swap` and text shows in a fallback font while the web font loads. A `display=` value you set is kept. Material Icons (`/icon`) is left alone, because its ligatures would show as words under swap.
+- Google Fonts returns different CSS for different browsers. The module fetches with the visitor's User-Agent and caches the result per normalized User-Agent, so each browser family gets the rules written for it.
+- A stylesheet larger than [`GoogleFontCssInlineMaxBytes`](https://modpagespeed.com/docs/configuration/#googlefontcssinlinemaxbytes), 48 KB by default, stays a link.
+
+### When it leaves the link alone
+
+The filter does not inline when `ModifyCachingHeaders` is off or a downstream cache purge location is configured. The inlined rules differ per browser, and a cache in front of the module would store one browser's version for everyone. With the `debug` filter on, the page carries a comment that names the reason.
+
+### Privacy
+
+Inlining does not take Google out of the page load: the browser still requests the font files from `fonts.gstatic.com`, so visitors' IP addresses still reach Google. To load fonts without any request to Google, host the font files on your own server instead.
+
+## When to use it
+
+- Not in CoreFilters: it runs only when you enable it by name.
+- Risk rating on these docs: **Generally safe**.
+
+## Risks
+
+The [CSS filters](https://modpagespeed.com/docs/css-filters/#inline_google_font_css) page lists no specific risks for this filter. If a page misbehaves with it, `DisableFilters inline_google_font_css` turns it off for the scope you set it in.
+
+## Configuration
+
+Enable it in the module configuration, at server, virtual-host or location scope:
+
+**Apache**
+
+```apache
+ModPagespeedEnableFilters inline_google_font_css
+```
+
+**nginx**
+
+```nginx
+pagespeed EnableFilters inline_google_font_css;
+```
+
+**IIS (pagespeed.config)**
+
+```text
+pagespeed EnableFilters inline_google_font_css
+```
+
+Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
+
+## Live example
+
+See the before and after, with the source diff: [inline_google_font_css example](https://modpagespeed.com/examples/inline_google_font_css/).
+
+## Frequently asked questions
+
+**What does the inline_google_font_css filter do?**
+
+A page that uses Google Fonts usually loads a stylesheet from `fonts.googleapis.com/css` or `/css2`. The file is small, but it blocks rendering and lives on another host, so the browser opens a connection to Google Fonts before it can paint text. `inline_google_font_css` fetches that stylesheet on the server and puts its `@font-face` rules into the page as a `<style>` block, which removes the request.
+
+**Is inline_google_font_css enabled by default?**
+
+No. `inline_google_font_css` is not in CoreFilters, the default RewriteLevel; it runs only when you enable it by name with `EnableFilters`.
+
+**How do I enable inline_google_font_css on Apache and nginx?**
+
+Add `ModPagespeedEnableFilters inline_google_font_css` on Apache or `pagespeed EnableFilters inline_google_font_css;` on nginx. On IIS, add `pagespeed EnableFilters inline_google_font_css` to pagespeed.config.
+
+## Related filters
+
+- [`combine_css`](https://modpagespeed.com/docs/filters/combine_css/): Combine CSS
+- [`compute_critical_css`](https://modpagespeed.com/docs/css-filters/#compute_critical_css): Compute critical CSS
+- [`extend_cache_css`](https://modpagespeed.com/docs/css-filters/#extend_cache_css): Extend cache for CSS
+- [`fallback_rewrite_css_urls`](https://modpagespeed.com/docs/css-filters/#fallback_rewrite_css_urls): Fallback CSS URL rewriting
+- [`flatten_css_imports`](https://modpagespeed.com/docs/css-filters/#flatten_css_imports): Flatten CSS @imports
+- [`inline_css`](https://modpagespeed.com/docs/filters/inline_css/): Inline CSS
+- [`inline_import_to_link`](https://modpagespeed.com/docs/css-filters/#inline_import_to_link): Convert @import to link
+- [`move_css_above_scripts`](https://modpagespeed.com/docs/filters/move_css_above_scripts/): Move CSS above scripts
+
+This page is drawn from the [inline_google_font_css entry on CSS filters](https://modpagespeed.com/docs/css-filters/#inline_google_font_css). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
+
+Google Analytics, AdSense, Fonts and Hosted Libraries are Google products. We-Amp isn't affiliated with or endorsed by Google.
+
+---
+
 # Inline images (inline_images)
 
 Inlines small images as data: URIs. How the mod_pagespeed inline_images filter works, when to use it, its risks and the Apache, nginx and IIS directives.
@@ -32875,7 +33374,7 @@ Add `ModPagespeedDisableFilters inline_images` on Apache or `pagespeed DisableFi
 - [`rewrite_images`](https://modpagespeed.com/docs/filters/rewrite_images/): Optimize images
 - [`resize_mobile_images`](https://modpagespeed.com/docs/image-filters/#resize_mobile_images): Resize images for mobile
 - [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Convert GIF to PNG
-- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif): Convert JPEG to AVIF
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
 - [`convert_jpeg_to_progressive`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_progressive): Progressive JPEG
 - [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Convert JPEG to WebP
 
@@ -33084,7 +33583,7 @@ Add `ModPagespeedEnableFilters inline_preview_images` on Apache or `pagespeed En
 - [`inline_images`](https://modpagespeed.com/docs/filters/inline_images/): Inline images
 - [`resize_mobile_images`](https://modpagespeed.com/docs/image-filters/#resize_mobile_images): Resize images for mobile
 - [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Convert GIF to PNG
-- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif): Convert JPEG to AVIF
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
 - [`convert_jpeg_to_progressive`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_progressive): Progressive JPEG
 - [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Convert JPEG to WebP
 - [`convert_png_to_jpeg`](https://modpagespeed.com/docs/filters/convert_png_to_jpeg/): Convert PNG to JPEG
@@ -33280,11 +33779,11 @@ Add `ModPagespeedEnableFilters insert_image_dimensions` on Apache or `pagespeed 
 - [`resize_images`](https://modpagespeed.com/docs/filters/resize_images/): Resize images
 - [`resize_rendered_image_dimensions`](https://modpagespeed.com/docs/image-filters/#resize_rendered_image_dimensions): Resize to rendered dimensions
 - [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Convert GIF to PNG
-- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif): Convert JPEG to AVIF
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
 - [`convert_jpeg_to_progressive`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_progressive): Progressive JPEG
 - [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Convert JPEG to WebP
 - [`convert_png_to_jpeg`](https://modpagespeed.com/docs/filters/convert_png_to_jpeg/): Convert PNG to JPEG
-- [`convert_to_avif_animated`](https://modpagespeed.com/docs/image-filters/#convert_to_avif_animated): Animated AVIF
+- [`convert_to_avif_animated`](https://modpagespeed.com/docs/filters/convert_to_avif_animated/): Animated AVIF
 
 This page is drawn from the [insert_image_dimensions entry on Image filters](https://modpagespeed.com/docs/image-filters/#insert_image_dimensions). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
 
@@ -33483,7 +33982,7 @@ Add `ModPagespeedEnableFilters lazyload_images` on Apache or `pagespeed EnableFi
 - [`prioritize_critical_images`](https://modpagespeed.com/docs/filters/prioritize_critical_images/): Prioritize critical images
 - [`defer_iframe`](https://modpagespeed.com/docs/html-filters/#defer_iframe): Defer iframes
 - [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Convert GIF to PNG
-- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif): Convert JPEG to AVIF
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
 - [`convert_jpeg_to_progressive`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_progressive): Progressive JPEG
 - [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Convert JPEG to WebP
 
@@ -33672,7 +34171,7 @@ Add `ModPagespeedEnableFilters move_css_above_scripts` on Apache or `pagespeed E
 - [`fallback_rewrite_css_urls`](https://modpagespeed.com/docs/css-filters/#fallback_rewrite_css_urls): Fallback CSS URL rewriting
 - [`flatten_css_imports`](https://modpagespeed.com/docs/css-filters/#flatten_css_imports): Flatten CSS @imports
 - [`inline_css`](https://modpagespeed.com/docs/filters/inline_css/): Inline CSS
-- [`inline_google_font_css`](https://modpagespeed.com/docs/css-filters/#inline_google_font_css): Inline Google Fonts CSS
+- [`inline_google_font_css`](https://modpagespeed.com/docs/filters/inline_google_font_css/): Inline Google Fonts CSS
 - [`inline_import_to_link`](https://modpagespeed.com/docs/css-filters/#inline_import_to_link): Convert @import to link
 
 This page is drawn from the [move_css_above_scripts entry on CSS filters](https://modpagespeed.com/docs/css-filters/#move_css_above_scripts). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
@@ -33789,7 +34288,7 @@ Add `ModPagespeedEnableFilters move_css_to_head` on Apache or `pagespeed EnableF
 - [`fallback_rewrite_css_urls`](https://modpagespeed.com/docs/css-filters/#fallback_rewrite_css_urls): Fallback CSS URL rewriting
 - [`flatten_css_imports`](https://modpagespeed.com/docs/css-filters/#flatten_css_imports): Flatten CSS @imports
 - [`inline_css`](https://modpagespeed.com/docs/filters/inline_css/): Inline CSS
-- [`inline_google_font_css`](https://modpagespeed.com/docs/css-filters/#inline_google_font_css): Inline Google Fonts CSS
+- [`inline_google_font_css`](https://modpagespeed.com/docs/filters/inline_google_font_css/): Inline Google Fonts CSS
 - [`inline_import_to_link`](https://modpagespeed.com/docs/css-filters/#inline_import_to_link): Convert @import to link
 
 This page is drawn from the [move_css_to_head entry on CSS filters](https://modpagespeed.com/docs/css-filters/#move_css_to_head). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
@@ -33904,7 +34403,7 @@ Add `ModPagespeedEnableFilters outline_css` on Apache or `pagespeed EnableFilter
 - [`fallback_rewrite_css_urls`](https://modpagespeed.com/docs/css-filters/#fallback_rewrite_css_urls): Fallback CSS URL rewriting
 - [`flatten_css_imports`](https://modpagespeed.com/docs/css-filters/#flatten_css_imports): Flatten CSS @imports
 - [`inline_css`](https://modpagespeed.com/docs/filters/inline_css/): Inline CSS
-- [`inline_google_font_css`](https://modpagespeed.com/docs/css-filters/#inline_google_font_css): Inline Google Fonts CSS
+- [`inline_google_font_css`](https://modpagespeed.com/docs/filters/inline_google_font_css/): Inline Google Fonts CSS
 - [`inline_import_to_link`](https://modpagespeed.com/docs/css-filters/#inline_import_to_link): Convert @import to link
 
 This page is drawn from the [outline_css entry on CSS filters](https://modpagespeed.com/docs/css-filters/#outline_css). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
@@ -34113,7 +34612,7 @@ Add `ModPagespeedEnableFilters prioritize_critical_css` on Apache or `pagespeed 
 - [`extend_cache_css`](https://modpagespeed.com/docs/css-filters/#extend_cache_css): Extend cache for CSS
 - [`fallback_rewrite_css_urls`](https://modpagespeed.com/docs/css-filters/#fallback_rewrite_css_urls): Fallback CSS URL rewriting
 - [`flatten_css_imports`](https://modpagespeed.com/docs/css-filters/#flatten_css_imports): Flatten CSS @imports
-- [`inline_google_font_css`](https://modpagespeed.com/docs/css-filters/#inline_google_font_css): Inline Google Fonts CSS
+- [`inline_google_font_css`](https://modpagespeed.com/docs/filters/inline_google_font_css/): Inline Google Fonts CSS
 
 This page is drawn from the [prioritize_critical_css entry on CSS filters](https://modpagespeed.com/docs/css-filters/#prioritize_critical_css). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
 
@@ -34196,15 +34695,132 @@ Add `ModPagespeedEnableFilters prioritize_critical_images` on Apache or `pagespe
 ## Related filters
 
 - [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Convert GIF to PNG
-- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif): Convert JPEG to AVIF
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
 - [`convert_jpeg_to_progressive`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_progressive): Progressive JPEG
 - [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Convert JPEG to WebP
 - [`convert_png_to_jpeg`](https://modpagespeed.com/docs/filters/convert_png_to_jpeg/): Convert PNG to JPEG
-- [`convert_to_avif_animated`](https://modpagespeed.com/docs/image-filters/#convert_to_avif_animated): Animated AVIF
-- [`convert_to_avif_lossless`](https://modpagespeed.com/docs/image-filters/#convert_to_avif_lossless): Lossless AVIF
+- [`convert_to_avif_animated`](https://modpagespeed.com/docs/filters/convert_to_avif_animated/): Animated AVIF
+- [`convert_to_avif_lossless`](https://modpagespeed.com/docs/filters/convert_to_avif_lossless/): Lossless AVIF
 - [`convert_to_webp_animated`](https://modpagespeed.com/docs/image-filters/#convert_to_webp_animated): Animated WebP
 
 This page is drawn from the [prioritize_critical_images entry on Image filters](https://modpagespeed.com/docs/image-filters/#prioritize_critical_images). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
+
+---
+
+# Recompress AVIF (recompress_avif)
+
+AVIF-specific recompression. How the mod_pagespeed recompress_avif filter works, when to use it, its risks and the Apache, nginx and IIS directives.
+
+Canonical URL: https://modpagespeed.com/docs/filters/recompress_avif/
+
+- Category: Image
+- CoreFilters: No
+- OptimizeForBandwidth: No
+- Risk: Test first
+
+**`recompress_avif`** re-encodes AVIF images you already serve.
+
+## How it works
+
+Four filters transcode images to AVIF.
+
+All four are opt-in for the images the module rewrites in your HTML. They sit outside `rewrite_images` and outside the CoreFilters set, so enabling `rewrite_images` alone produces no rewritten AVIF URLs — you have to name the AVIF filters you want.
+
+**Direct image requests are different when the optimizer worker is connected.** When a browser requests the original image URL (in-place optimization) and the module is configured with the [optimizer worker](https://modpagespeed.com/docs/worker-configuration/), the worker chooses the format from the request's `Accept` header and needs no AVIF filter: a client that names `image/avif` gets AVIF; any other client that accepts WebP (by naming `image/webp`, `image/*` or `*/*`, or by sending no `Accept`) gets WebP; and when the copy in the negotiated format is not smaller or fails the quality check, the optimized original is served. A client that names `image/avif` never gets WebP instead. A current Chrome therefore typically receives AVIF for original image URLs and WebP for the rewritten URLs in the page. See [Image format and the Accept header](https://modpagespeed.com/docs/cdn-integration/#image-format-negotiation).
+
+AVIF is served only when the request advertises `Accept: image/avif`. There is no User-Agent sniffing. A client that does not advertise AVIF falls through the existing format order unchanged. The cache key folds in the client's AVIF capability, so variants are stored and served per capability exactly as WebP variants are.
+
+The AV1 encoder is statically linked into the module. There is no separate package or codec library to install.
+
+### How each filter decides
+
+`recompress_avif` decodes an AVIF image your page already references and encodes it again at the AVIF quality for the request: `AvifRecompressionQuality`, the small-screen value or the Save-Data value. It is the AVIF counterpart of `recompress_webp` and `recompress_jpeg`. The output stays AVIF, and the source's EXIF, ICC color profile and XMP data are carried through the transcode. Use it when you publish AVIF at a high quality, for example straight from an export tool, and want the delivered file smaller.
+
+`recompress_avif` changes only the encoding: the module does not read AVIF dimensions yet, so the resizing filters leave an AVIF at its stored size. An AVIF that carries a C2PA manifest is left byte for byte as it is. As with every image rewrite, the recompressed file replaces the original only when it is smaller by the margin [`ImageLimitOptimizedPercent`](https://modpagespeed.com/docs/configuration/#imagelimitoptimizedpercent) sets; otherwise the original keeps serving. Its encodes are counted by `image_avif_conversion_avif_timeouts` when they run past `AvifTimeoutMs`.
+
+### Caveat: `RewriteLevel AllFilters` enables all four
+
+"Opt-in" holds for filters you name explicitly. The four AVIF filters are not in the dangerous-filter set, so `RewriteLevel AllFilters` switches all of them on. If you run `AllFilters`, you are running the AVIF filters whether or not you listed them.
+
+## When to use it
+
+- Not in CoreFilters: it runs only when you enable it by name.
+- Risk rating on these docs: **Test first**.
+
+## Risks
+
+- **An AVIF candidate costs a full extra decode and encode per image.** The module encodes an AVIF candidate and keeps it only if it beats the WebP or optimized-original candidate. Each candidate is produced from its own decode; the decode is not shared between formats. AV1 encoding is also slower than WebP encoding at comparable quality, so enabling AVIF measurably raises the CPU cost of the first rewrite of every image. Watch `ImageMaxRewritesAtOnce` and the rewrite deadline on busy origins.
+
+- **Pick-smaller means some of that work is discarded.** When the AVIF candidate is not smaller, it is dropped and the existing variant is served. The CPU is spent either way.
+
+- **Images with C2PA content credentials are not converted.** A source carrying a C2PA manifest is left alone by all four filters, so its provenance chain survives the pipeline.
+
+- **Delivery depends on the `Accept` header reaching the module.** As with `convert_jpeg_to_webp`, a CDN or proxy that rewrites `Accept` or ignores `Vary: Accept` can cross-serve formats. Test with your CDN configuration before rolling out.
+
+## Configuration
+
+Enable it in the module configuration, at server, virtual-host or location scope:
+
+**Apache**
+
+```apache
+ModPagespeedEnableFilters recompress_avif
+```
+
+**nginx**
+
+```nginx
+pagespeed EnableFilters recompress_avif;
+```
+
+**IIS (pagespeed.config)**
+
+```text
+pagespeed EnableFilters recompress_avif
+```
+
+On IIS, use the same filter names in `pagespeed.config` without the trailing semicolon — see [IIS configuration](https://modpagespeed.com/docs/iis-configuration/).
+
+| Parameter                                 | Default | Description                                                                        |
+| ----------------------------------------- | ------- | ---------------------------------------------------------------------------------- |
+| `AvifRecompressionQuality`                | 60      | AVIF quality level; -1 uses `ImageRecompressionQuality`                            |
+| `AvifRecompressionQualityForSmallScreens` | 50      | AVIF quality for small-screen clients; -1 uses `AvifRecompressionQuality`          |
+| `AvifAnimatedRecompressionQuality`        | 50      | Quality for animated AVIF output                                                   |
+| `AvifQualityForSaveData`                  | 45      | AVIF quality for clients sending `Save-Data: on`                                   |
+| `AvifTimeoutMs`                           | 5000    | Wall-clock budget for one AVIF encode; the encode is abandoned when it is exceeded |
+
+These mirror the `Webp*` quality parameters: a value of -1 falls back to the more general setting, so you can set `ImageRecompressionQuality` alone and let AVIF follow it.
+
+`AvifTimeoutMs` exists because AV1 still-image encoding is materially slower than WebP. The budget stops one expensive image from occupying a rewrite slot indefinitely; when it is hit the AVIF candidate is abandoned and the existing WebP or optimized-original output is served, so a timeout costs CPU but never a broken image. Raise it if large photographic sources are being skipped, lower it if AVIF encodes are crowding out other rewrites.
+
+Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
+
+## Frequently asked questions
+
+**What does the recompress_avif filter do?**
+
+`recompress_avif` re-encodes AVIF images you already serve.
+
+**Is recompress_avif enabled by default?**
+
+No. `recompress_avif` is not in CoreFilters, the default RewriteLevel; it runs only when you enable it by name with `EnableFilters`.
+
+**How do I enable recompress_avif on Apache and nginx?**
+
+Add `ModPagespeedEnableFilters recompress_avif` on Apache or `pagespeed EnableFilters recompress_avif;` on nginx. On IIS, add `pagespeed EnableFilters recompress_avif` to pagespeed.config.
+
+## Related filters
+
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
+- [`convert_to_avif_animated`](https://modpagespeed.com/docs/filters/convert_to_avif_animated/): Animated AVIF
+- [`convert_to_avif_lossless`](https://modpagespeed.com/docs/filters/convert_to_avif_lossless/): Lossless AVIF
+- [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Convert GIF to PNG
+- [`convert_jpeg_to_progressive`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_progressive): Progressive JPEG
+- [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Convert JPEG to WebP
+- [`convert_png_to_jpeg`](https://modpagespeed.com/docs/filters/convert_png_to_jpeg/): Convert PNG to JPEG
+- [`convert_to_webp_animated`](https://modpagespeed.com/docs/image-filters/#convert_to_webp_animated): Animated WebP
+
+This page is drawn from the [recompress_avif entry on Image filters](https://modpagespeed.com/docs/image-filters/#recompress_avif). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
 
 ---
 
@@ -34304,7 +34920,7 @@ Add `ModPagespeedDisableFilters recompress_jpeg` on Apache or `pagespeed Disable
 - [`recompress_png`](https://modpagespeed.com/docs/filters/recompress_png/): Recompress PNG
 - [`recompress_webp`](https://modpagespeed.com/docs/filters/recompress_webp/): Recompress WebP
 - [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Convert GIF to PNG
-- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif): Convert JPEG to AVIF
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
 - [`convert_jpeg_to_progressive`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_progressive): Progressive JPEG
 - [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Convert JPEG to WebP
 - [`convert_png_to_jpeg`](https://modpagespeed.com/docs/filters/convert_png_to_jpeg/): Convert PNG to JPEG
@@ -34409,7 +35025,7 @@ Add `ModPagespeedDisableFilters recompress_png` on Apache or `pagespeed DisableF
 - [`recompress_jpeg`](https://modpagespeed.com/docs/filters/recompress_jpeg/): Recompress JPEG
 - [`recompress_webp`](https://modpagespeed.com/docs/filters/recompress_webp/): Recompress WebP
 - [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Convert GIF to PNG
-- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif): Convert JPEG to AVIF
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
 - [`convert_jpeg_to_progressive`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_progressive): Progressive JPEG
 - [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Convert JPEG to WebP
 - [`convert_png_to_jpeg`](https://modpagespeed.com/docs/filters/convert_png_to_jpeg/): Convert PNG to JPEG
@@ -34514,7 +35130,7 @@ Add `ModPagespeedDisableFilters recompress_webp` on Apache or `pagespeed Disable
 - [`recompress_jpeg`](https://modpagespeed.com/docs/filters/recompress_jpeg/): Recompress JPEG
 - [`recompress_png`](https://modpagespeed.com/docs/filters/recompress_png/): Recompress PNG
 - [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Convert GIF to PNG
-- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif): Convert JPEG to AVIF
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
 - [`convert_jpeg_to_progressive`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_progressive): Progressive JPEG
 - [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Convert JPEG to WebP
 - [`convert_png_to_jpeg`](https://modpagespeed.com/docs/filters/convert_png_to_jpeg/): Convert PNG to JPEG
@@ -34750,7 +35366,7 @@ Add `ModPagespeedDisableFilters resize_images` on Apache or `pagespeed DisableFi
 - [`rewrite_images`](https://modpagespeed.com/docs/filters/rewrite_images/): Optimize images
 - [`resize_rendered_image_dimensions`](https://modpagespeed.com/docs/image-filters/#resize_rendered_image_dimensions): Resize to rendered dimensions
 - [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Convert GIF to PNG
-- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif): Convert JPEG to AVIF
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
 - [`convert_jpeg_to_progressive`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_progressive): Progressive JPEG
 - [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Convert JPEG to WebP
 
@@ -34873,7 +35489,7 @@ Add `ModPagespeedEnableFilters responsive_images` on Apache or `pagespeed Enable
 - [`lazyload_images`](https://modpagespeed.com/docs/filters/lazyload_images/): Lazy-load images
 - [`prioritize_critical_images`](https://modpagespeed.com/docs/filters/prioritize_critical_images/): Prioritize critical images
 - [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Convert GIF to PNG
-- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif): Convert JPEG to AVIF
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
 - [`convert_jpeg_to_progressive`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_progressive): Progressive JPEG
 - [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Convert JPEG to WebP
 - [`convert_png_to_jpeg`](https://modpagespeed.com/docs/filters/convert_png_to_jpeg/): Convert PNG to JPEG
@@ -34996,7 +35612,7 @@ Add `ModPagespeedDisableFilters rewrite_css` on Apache or `pagespeed DisableFilt
 - [`extend_cache_css`](https://modpagespeed.com/docs/css-filters/#extend_cache_css): Extend cache for CSS
 - [`fallback_rewrite_css_urls`](https://modpagespeed.com/docs/css-filters/#fallback_rewrite_css_urls): Fallback CSS URL rewriting
 - [`flatten_css_imports`](https://modpagespeed.com/docs/css-filters/#flatten_css_imports): Flatten CSS @imports
-- [`inline_google_font_css`](https://modpagespeed.com/docs/css-filters/#inline_google_font_css): Inline Google Fonts CSS
+- [`inline_google_font_css`](https://modpagespeed.com/docs/filters/inline_google_font_css/): Inline Google Fonts CSS
 
 This page is drawn from the [rewrite_css entry on CSS filters](https://modpagespeed.com/docs/css-filters/#rewrite_css). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
 
@@ -35315,12 +35931,12 @@ Add `ModPagespeedEnableFilters sprite_images` on Apache or `pagespeed EnableFilt
 ## Related filters
 
 - [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Convert GIF to PNG
-- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif): Convert JPEG to AVIF
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
 - [`convert_jpeg_to_progressive`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_progressive): Progressive JPEG
 - [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Convert JPEG to WebP
 - [`convert_png_to_jpeg`](https://modpagespeed.com/docs/filters/convert_png_to_jpeg/): Convert PNG to JPEG
-- [`convert_to_avif_animated`](https://modpagespeed.com/docs/image-filters/#convert_to_avif_animated): Animated AVIF
-- [`convert_to_avif_lossless`](https://modpagespeed.com/docs/image-filters/#convert_to_avif_lossless): Lossless AVIF
+- [`convert_to_avif_animated`](https://modpagespeed.com/docs/filters/convert_to_avif_animated/): Animated AVIF
+- [`convert_to_avif_lossless`](https://modpagespeed.com/docs/filters/convert_to_avif_lossless/): Lossless AVIF
 - [`convert_to_webp_animated`](https://modpagespeed.com/docs/image-filters/#convert_to_webp_animated): Animated WebP
 
 This page is drawn from the [sprite_images entry on Image filters](https://modpagespeed.com/docs/image-filters/#sprite_images). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
@@ -35692,7 +36308,7 @@ Add `ModPagespeedDisableFilters recompress_images` on Apache or `pagespeed Disab
 - [`recompress_png`](https://modpagespeed.com/docs/filters/recompress_png/): Recompress PNG
 - [`recompress_webp`](https://modpagespeed.com/docs/filters/recompress_webp/): Recompress WebP
 - [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Convert GIF to PNG
-- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif): Convert JPEG to AVIF
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
 
 This page is drawn from the [recompress_images entry on Image filters](https://modpagespeed.com/docs/image-filters/#recompress_images). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
 
@@ -35851,7 +36467,7 @@ Add `ModPagespeedDisableFilters rewrite_images` on Apache or `pagespeed DisableF
 
 - [`recompress_images`](https://modpagespeed.com/docs/filters/recompress_images/): Recompress images
 - [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Convert JPEG to WebP
-- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#convert_jpeg_to_avif): Convert JPEG to AVIF
+- [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Convert JPEG to AVIF
 - [`resize_images`](https://modpagespeed.com/docs/filters/resize_images/): Resize images
 - [`lazyload_images`](https://modpagespeed.com/docs/filters/lazyload_images/): Lazy-load images
 - [`convert_gif_to_png`](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Convert GIF to PNG

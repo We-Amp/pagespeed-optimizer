@@ -260,7 +260,22 @@ pagespeed EnableFilters inline_import_to_link;
 
 [Full guide →](/docs/filters/inline_google_font_css/)
 
-Not a core filter. Fetches the CSS from the Google Fonts API and inlines it directly into the HTML, eliminating one round trip. Requires HTTPS fetching to be enabled. GDPR considerations apply in the EU: inlining the CSS avoids the browser contacting Google Fonts servers directly, which can help with compliance.
+Not a core filter. A page that uses Google Fonts usually loads a stylesheet from `fonts.googleapis.com/css` or `/css2`. The file is small, but it blocks rendering and lives on another host, so the browser opens a connection to Google Fonts before it can paint text. `inline_google_font_css` fetches that stylesheet on the server and puts its `@font-face` rules into the page as a `<style>` block, which removes the request. Requires HTTPS fetching to be enabled. Live demo: [inline_google_font_css](/examples/inline_google_font_css/).
+
+#### What it changes
+
+- The font files still load from `fonts.gstatic.com`. To open that connection early, the filter adds `<link rel="preconnect" href="…//fonts.gstatic.com" crossorigin>` before the font link, using the font link's scheme, unless the page already has a preconnect to that host that the font fetch can use. The hint is added even when the stylesheet cannot be inlined, because the browser fetches the font files either way.
+- A link to `/css` or `/css2` without a `display=` parameter is fetched with `display=swap`, so the inlined rules carry `font-display: swap` and text shows in a fallback font while the web font loads. A `display=` value you set is kept. Material Icons (`/icon`) is left alone, because its ligatures would show as words under swap.
+- Google Fonts returns different CSS for different browsers. The module fetches with the visitor's User-Agent and caches the result per normalized User-Agent, so each browser family gets the rules written for it.
+- A stylesheet larger than [`GoogleFontCssInlineMaxBytes`](/docs/configuration/#googlefontcssinlinemaxbytes), 48 KB by default, stays a link.
+
+#### When it leaves the link alone
+
+The filter does not inline when `ModifyCachingHeaders` is off or a downstream cache purge location is configured. The inlined rules differ per browser, and a cache in front of the module would store one browser's version for everyone. With the `debug` filter on, the page carries a comment that names the reason.
+
+#### Privacy
+
+Inlining does not take Google out of the page load: the browser still requests the font files from `fonts.gstatic.com`, so visitors' IP addresses still reach Google. To load fonts without any request to Google, host the font files on your own server instead.
 
 Enable:
 
