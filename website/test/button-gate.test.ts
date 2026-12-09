@@ -3,8 +3,9 @@
 //
 // button-gate.test.ts: every button in the page markup goes through
 // src/components/Button.astro. A link or button in an .astro file may not
-// set a .btn-* class itself, and may not hand-roll a cyan fill
-// (bg-interactive with text-on-accent; a focus: or hover: variant, like the
+// set a .btn-* class itself, and may not hand-roll a button look: a cyan
+// fill (bg-interactive with text-on-accent), a cyan tint (bg-interactive/NN; a card, rounded-card, may be tinted)
+// or the 40px rounded-lg h-10 box (for the fill, a focus: or hover: variant, like the
 // skip link's, is allowed). Script and style blocks are not
 // scanned: client code that builds markup at run time uses the .btn-* classes
 // directly, and stylesheets may select them.
@@ -49,6 +50,10 @@ describe('button gate', () => {
         offenders.push(`${rel} sets a .btn-* class; use <Button variant=...>`);
       } else if (/[\s"'`]bg-interactive[\s"'`]/.test(tag) && /[\s"'`]text-on-accent\b/.test(tag)) {
         offenders.push(`${rel} hand-rolls a cyan button; use <Button>`);
+      } else if (/[\s"'`]bg-interactive\/\d/.test(tag) && !/\brounded-card\b/.test(tag)) {
+        offenders.push(`${rel} hand-rolls a tinted cyan button; use <Button>`);
+      } else if (/[\s"'`]rounded-lg[\s"'`]/.test(tag) && /[\s"'`]h-10[\s"'`]/.test(tag)) {
+        offenders.push(`${rel} hand-rolls a 40px button; use <Button>`);
       }
     }
   }

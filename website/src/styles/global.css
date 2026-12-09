@@ -1273,6 +1273,19 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
       min-height: 2.75rem;
     }
   }
+  /* Icon-only button (Button icon): square, as wide as it is tall. */
+  .btn-icon {
+    padding-inline: 0;
+    min-width: 2.75rem;
+  }
+  .btn-sm.btn-icon {
+    min-width: 2.25rem;
+  }
+  @media (pointer: coarse) {
+    .btn-sm.btn-icon {
+      min-width: 2.75rem;
+    }
+  }
   .btn-primary:disabled,
   .btn-primary[aria-disabled='true'],
   .btn-secondary:disabled,

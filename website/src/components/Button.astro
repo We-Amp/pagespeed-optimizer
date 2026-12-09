@@ -26,6 +26,8 @@ type Props = Omit<HTMLAttributes<'a'> & HTMLAttributes<'button'>, 'class'> & {
   href?: string;
   variant?: Variant;
   size?: 'md' | 'sm';
+  /** A square button holding only an icon (name it with aria-label). */
+  icon?: boolean;
   class?: string;
 };
 
@@ -33,11 +35,12 @@ const {
   href,
   variant = 'primary',
   size = 'md',
+  icon = false,
   class: extraClass,
   type = 'button',
   ...rest
 } = Astro.props;
-const classes = [`btn-${variant}`, size === 'sm' && 'btn-sm', extraClass];
+const classes = [`btn-${variant}`, size === 'sm' && 'btn-sm', icon && 'btn-icon', extraClass];
 ---
 
 {href ? (

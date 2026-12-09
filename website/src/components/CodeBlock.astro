@@ -16,7 +16,7 @@
 
 import type { BundledLanguage } from 'shiki';
 import { Code } from 'astro:components';
-import { codeLangLabel } from '../lib/code-block.mjs';
+import { codeBlockLabel } from '../lib/code-block.mjs';
 
 interface Props {
   code: string;
@@ -27,11 +27,13 @@ interface Props {
 }
 
 const { code, lang = 'text', label, labelledby, class: extraClass } = Astro.props;
-const langLabel = codeLangLabel(lang);
+const langLabel = codeBlockLabel(lang, code);
 ---
 
-<figure class:list={['code-block', extraClass]} data-lang={langLabel || 'text'}>
-  <div class="code-head">{langLabel && <span class="code-lang">{langLabel}</span>}</div>
+<figure class:list={['code-block', extraClass]} data-lang={langLabel}>
+  <div class="code-head">
+    <span class="code-lang">{langLabel}</span>
+  </div>
   <Code
     code={code}
     lang={lang === 'text' ? 'plaintext' : lang}
