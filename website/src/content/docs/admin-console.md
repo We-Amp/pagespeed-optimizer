@@ -317,7 +317,7 @@ Per-vhost statistics are enabled by default on IIS. Each website gets its own se
 
 ## Cache telemetry
 
-The caches page (`/pagespeed_admin/cache`) reports cache observability counters for each Cyclone Cache:
+The caches page (`/pagespeed_admin/cache`) reports cache observability counters for each Cyclone Cache (to size the cache from them, see [Size the cache](/docs/cache-configuration/#size-the-cache)):
 
 - **Scope** — hit, read and eviction counts are for the server process that answered, since it started; entries, size and write buffer wraps are for the whole cache file. The statistics page shows totals for all processes.
 - **Current entries / Current size bytes** — how full the cache is.

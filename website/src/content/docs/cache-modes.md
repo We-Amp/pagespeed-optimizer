@@ -146,6 +146,9 @@ For CDN-specific guidance including Vary header recommendations, see
 
 ## Native module cache storage
 
+For a step-by-step setup of this cache (path, size, memcached, Redis, purging
+and sizing), see [Configure the cache](/docs/cache-configuration/).
+
 The in-process module (Apache, nginx, IIS) and the reverse-proxy worker both
 build on Cyclone Cache, the memory-mapped cache backend (open source:
 [cyclone-cache on GitHub](https://github.com/We-Amp/cyclone-cache)). The worker's own
