@@ -215,7 +215,7 @@ describe('an example whose filter did not act', () => {
 
   it('reads the status the generator wrote', () => {
     expect(statusOf('combine_css')).toBe('settled');
-    expect(statusOf('prioritize_critical_images')).toBe('not-applied');
+    expect(statusOf('prioritize_critical_images')).toBe('beacon');
     expect(statusOf('resize_rendered_image_dimensions')).toBe('beacon');
     expect(statusOf('hint_preload_subresources')).toBe('header');
     expect(statusOf('extend_cache')).toBe('settled');
@@ -238,7 +238,7 @@ describe('an example whose filter did not act', () => {
   });
 
   it('explains a beacon entry and never shows its instrumented page as a saving', () => {
-    for (const slug of ['resize_rendered_image_dimensions']) {
+    for (const slug of ['prioritize_critical_images', 'resize_rendered_image_dimensions']) {
       const impact = exampleImpact(slug)!;
       expect(impact.notApplied).toBe('beacon');
       expect(impact.diff).toBeUndefined();

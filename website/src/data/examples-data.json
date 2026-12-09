@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T18:21:25.536Z",
+  "generated_at": "2026-12-09T18:39:36.441Z",
   "origin": "https://demo-httpd-1.1.modpagespeed.com",
   "examples": {
     "rewrite_images": {
@@ -290,21 +290,20 @@
       "widthAfter": 530
     },
     "prioritize_critical_images": {
-      "status": "not-applied",
+      "status": "beacon",
       "settled": false,
       "statusEvidence": {
-        "userAgent": "default",
+        "userAgent": "browser",
         "userAgentsTried": [
-          "browser",
-          "default"
+          "browser"
         ],
-        "requests": 18,
-        "windowSeconds": 78,
+        "requests": 12,
+        "windowSeconds": 64,
         "moduleHeader": "2.11.0",
-        "bodyChanged": false,
-        "beaconInstrumented": false
+        "bodyChanged": true,
+        "beaconInstrumented": true
       },
-      "attempts": 6,
+      "attempts": 12,
       "psHeader": "2.11.0",
       "before": {
         "html": "<html>\n  <head>\n    <title>prioritize_critical_images example</title>\n  </head>\n  <body>\n    <img src=\"images/Puzzle.jpg\" width=\"256\" height=\"192\" title=\"A photographic image rendered above the fold. Once the critical-images beacon has reported real-browser data, PageSpeed marks it fetchpriority=high so the browser fetches it first.\"/><br/>\n  </body>\n</html>\n",
@@ -315,15 +314,64 @@
         "resourcesMeasured": 1
       },
       "after": {
-        "html": "<html>\n  <head>\n    <title>prioritize_critical_images example</title>\n  </head>\n  <body>\n    <img src=\"images/Puzzle.jpg\" width=\"256\" height=\"192\" title=\"A photographic image rendered above the fold. Once the critical-images beacon has reported real-browser data, PageSpeed marks it fetchpriority=high so the browser fetches it first.\"/><br/>\n  </body>\n</html>\n",
-        "htmlBytes": 361,
+        "html": "<html>\n  <head>\n    <title>prioritize_critical_images example</title>\n  </head>\n  <body>\n    <script data-pagespeed-no-defer type=\"text/javascript\">//<![CDATA[\n(()=>{var h=function(t,i,e){var n;if(window.XMLHttpRequest)n=new XMLHttpRequest;else if(window.ActiveXObject)try{n=new ActiveXObject(\"Msxml2.XMLHTTP\")}catch(o){try{n=new ActiveXObject(\"Microsoft.XMLHTTP\")}catch(c){}}if(!n)return!1;var a=t.indexOf(\"?\")==-1?\"?\":\"&\",s=t+a+\"url=\"+encodeURIComponent(i);return n.open(\"POST\",s),n.setRequestHeader(\"Content-Type\",\"application/x-www-form-urlencoded\"),n.send(e),!0},g=function(t,i,e){if(t.addEventListener)t.addEventListener(i,e,!1);else if(t.attachEvent)t.attachEvent(\"on\"+i,e);else{var n=t[\"on\"+i];t[\"on\"+i]=function(){e.call(this),n&&n.call(this)}}};var f=function(){var t=window.innerHeight||document.documentElement.clientHeight||document.body.clientHeight,i=window.innerWidth||document.documentElement.clientWidth||document.body.clientWidth;return{height:t,width:i}};var m=Date.now||(function(){return+new Date});window.pagespeed=window.pagespeed||{};var r=window.pagespeed;r.CriticalImages=r.CriticalImages||{};r.CriticalImages.Beacon_=function(t,i,e,n,a){this.beaconUrl_=t,this.htmlUrl_=i,this.optionsHash_=e,this.nonce_=a,this.windowSize_=f(),this.checkRenderedImageSizes_=n,this.imgLocations_={},this.criticalImages_=[],this.criticalImagesKeys_={}};r.CriticalImages.Beacon_.prototype.elLocation_=function(t){var i=t.getBoundingClientRect(),e=document.body,n=\"pageXOffset\"in window?window.pageXOffset:(document.documentElement||e.parentNode||e).scrollLeft,a=\"pageYOffset\"in window?window.pageYOffset:(document.documentElement||e.parentNode||e).scrollTop;return{top:i.top+a,left:i.left+n}};r.CriticalImages.Beacon_.prototype.isCritical_=function(t){if(t.offsetWidth<=0&&t.offsetHeight<=0)return!1;var i=this.elLocation_(t),e=i.top.toString()+\",\"+i.left;return this.imgLocations_.hasOwnProperty(e)?!1:(this.imgLocations_[e]=!0,i.top<=this.windowSize_.height&&i.left<=this.windowSize_.width)};r.CriticalImages.isHtmlSpace_=function(t){return t==\" \"||t==\"\t\"||t==`\n`||t==\"\\f\"||t==\"\\r\"};r.CriticalImages.parseSrcSetUrls_=function(t){for(var i=[],e=0,n=t.length;;){for(;e<n&&(r.CriticalImages.isHtmlSpace_(t.charAt(e))||t.charAt(e)==\",\");)++e;if(e>=n)break;for(var a=e;a<n&&!r.CriticalImages.isHtmlSpace_(t.charAt(a));)++a;var s=t.substring(e,a);e=a;for(var o=!0;s.charAt(s.length-1)==\",\";)s=s.substring(0,s.length-1),o=!1;if(o)for(var c=!1;e<n;){var l=t.charAt(e);if(l==\"(\")c=!0;else if(l==\")\"&&c)c=!1;else if(l==\",\"&&!c)break;++e}i.push(s)}return i};r.CriticalImages.absolutifyUrl_=function(t){var i=document.createElement(\"a\");return i.href=t,i.href};r.CriticalImages.Beacon_.prototype.imageKey_=function(t){var i=t.getAttribute(\"data-pagespeed-url-hash\");if(i)return i;var e=t.getAttribute(\"data-pagespeed-srcset-url-hashes\");if(!e)return null;var n=t.currentSrc;if(!n)return null;for(var a=r.CriticalImages.parseSrcSetUrls_(t.getAttribute(\"srcset\")||\"\"),s=e.split(\",\"),o=0;o<a.length&&o<s.length;++o)if(s[o]&&r.CriticalImages.absolutifyUrl_(a[o])==n)return s[o];return null};r.CriticalImages.Beacon_.prototype.insertIfImageIsCritical_=function(t){var i=this.imageKey_(t);i&&!(i in this.criticalImagesKeys_)&&this.isCritical_(t)&&(this.criticalImages_.push(i),this.criticalImagesKeys_[i]=!0)};r.CriticalImages.Beacon_.prototype.checkImageForCriticality=function(t){t.getBoundingClientRect&&this.insertIfImageIsCritical_(t)};r.CriticalImages.checkImageForCriticality=function(t){r.CriticalImages.beaconObj_.checkImageForCriticality(t)};r.CriticalImages.checkCriticalImages=function(){r.CriticalImages.beaconObj_.checkCriticalImages_()};r.CriticalImages.Beacon_.prototype.checkCriticalImages_=function(){this.imgLocations_={};for(var t=[\"IMG\",\"INPUT\"],i=[],e=0;e<t.length;++e)i=i.concat(Array.from(document.getElementsByTagName(t[e])));if(i.length!=0&&i[0].getBoundingClientRect){for(var e=0,n;n=i[e];++e)this.insertIfImageIsCritical_(n);var a=\"oh=\"+this.optionsHash_;this.nonce_&&(a+=\"&n=\"+this.nonce_);var s=this.criticalImages_.length!=0;if(s){a+=\"&ci=\"+encodeURIComponent(this.criticalImages_[0]);for(var e=1;e<this.criticalImages_.length;++e){var o=\",\"+encodeURIComponent(this.criticalImages_[e]);a.length+o.length<=131072&&(a+=o)}}if(this.checkRenderedImageSizes_){var o=\"&rd=\"+encodeURIComponent(JSON.stringify(this.getImageRenderedMap()));a.length+o.length<=131072&&(a+=o),s=!0}r.CriticalImages.beaconData_=a,s&&h(this.beaconUrl_,this.htmlUrl_,a)}};r.CriticalImages.Beacon_.prototype.getImageRenderedMap=function(){var t={},i=document.getElementsByTagName(\"IMG\");if(i.length==0)return{};var e=i[0];if(!(\"naturalWidth\"in e)||!(\"naturalHeight\"in e))return{};for(var n=0;e=i[n];++n){var a=this.imageKey_(e);a&&(!(a in t)&&e.width>0&&e.height>0&&e.naturalWidth>0&&e.naturalHeight>0||a in t&&e.width>=t[a].rw&&e.height>=t[a].rh)&&(t[a]={rw:e.width,rh:e.height,ow:e.naturalWidth,oh:e.naturalHeight})}return t};r.CriticalImages.beaconData_=\"\";r.CriticalImages.getBeaconData=function(){return r.CriticalImages.beaconData_};r.CriticalImages.Run=function(t,i,e,n,a,s){var o=new r.CriticalImages.Beacon_(t,i,e,a,s);if(r.CriticalImages.beaconObj_=o,n){var c=function(){window.setTimeout(function(){o.checkCriticalImages_()},0)};g(window,\"load\",c)}};})();\n\npagespeed.CriticalImages.Run('/mod_pagespeed_beacon','https://demo-httpd-1.1.modpagespeed.com/mod_pagespeed_example/prioritize_critical_images.html','Kr1WJ55VTr',true,false,'as0eBoMxH88');\n//]]></script><img src=\"images/Puzzle.jpg\" width=\"256\" height=\"192\" title=\"A photographic image rendered above the fold. Once the critical-images beacon has reported real-browser data, PageSpeed marks it fetchpriority=high so the browser fetches it first.\" data-pagespeed-url-hash=\"919418431\" onload=\"if(window.pagespeed){if(pagespeed.CriticalImages){pagespeed.CriticalImages.checkImageForCriticality(this);}}\"/><br/>\n  </body>\n</html>\n",
+        "htmlBytes": 5883,
         "requestCount": 2,
         "resourceCount": 1,
         "resourceBytes": 241260,
         "resourcesMeasured": 1
       },
       "savings": null,
-      "diff": [],
+      "diff": [
+        {
+          "t": "@",
+          "s": "… 2 unchanged lines …"
+        },
+        {
+          "t": " ",
+          "s": "    <title>prioritize_critical_images example</title>"
+        },
+        {
+          "t": " ",
+          "s": "  </head>"
+        },
+        {
+          "t": " ",
+          "s": "  <body>"
+        },
+        {
+          "t": "-",
+          "s": "    <img src=\"images/Puzzle.jpg\" width=\"256\" height=\"192\" title=\"A photographic image rendered above the fold. Once the critical-images beacon has reported real-browser data, PageSpeed marks it fetchpriority=high so the browser fetches it first.\"/><br/>"
+        },
+        {
+          "t": "+",
+          "s": "    <script data-pagespeed-no-defer type=\"text/javascript\">//<![CDATA[ (()=>{var h=function(t,i,e){var n;if(window.XMLHttpRequest)n=new XMLHttpRequest;else if(window.ActiveXObject)try{n=new ActiveXObject(\"Msxml2.XMLHTTP\")}catch(o){try{n=new ActiveXObject(\"Microsoft.XMLHTTP\")}catch(c){}}if(!n)return!1;var a=t.indexOf(\"?\")==-1?\"?\":\"&\",s=t+a+\"url=\"+encodeURIComponent(i);return n.open(\"POST\",s),n.setRequestHeader(\"Content-Type\",\"application/x-www-form-urlencoded\"),n.send(e),!0},g=function(t,i,e){if(t.addEventListener)t.addEventListener(i,e,!1);else if(t.attachEvent)t.attachEvent(\"on\"+i,e);else{var n=t[\"on\"+i];t[\"on\"+i]=function(){e.call(this),n&&n.call(this)}}};var f=function(){var t=window.innerHeight||document.documentElement.clientHeight||document.body.clientHeight,i=window.innerWidth||document.documentElement.clientWidth||document.body.clientWidth;return{height:t,width:i}};var m=Date.now||(function(){return+new Date});window.pagespeed=window.pagespeed||{};var r=window.pagespeed;r.CriticalImages=r.CriticalImages||{};r.CriticalImages.Beacon_=function(t,i,e,n,a){this.beaconUrl_=t,this.htmlUrl_=i,this.optionsHash_=e,this.nonce_=a,this.windowSize_=f(),this.checkRenderedImageSizes_=n,this.imgLocations_={},this.criticalImages_=[],this.criticalImagesKeys_={}};r.CriticalImages.Beacon_.prototype.elLocation_=function(t){var i=t.getBoundingClientRect(),e=document.body,n=\"pageXOffset\"in window?window.pageXOffset:(document.documentElement||e.parentNode||e).scrollLeft,a=\"pageYOffset\"in window?window.pageYOffset:(document.documentElement||e.parentNode||e).scrollTop;return{top:i.top+a,left:i.left+n}};r.CriticalImages.Beacon_.prototype.isCritical_=function(t){if(t.offsetWidth<=0&&t.offsetHeight<=0)return!1;var i=this.elLocation_(t),e=i.top.toString()+\",\"+i.left;return this.imgLocations_.hasOwnProperty(e)?!1:(this.imgLocations_[e]=!0,i.top<=this.windowSize_.height&&i.left<=this.windowSize_.width)};r.CriticalImages.isHtmlSpace_=function(t){return t==\" \"||t==\"\t\"||t==` `||t==\"\\f\"||t==\"\\r\"};r.CriticalImages.parseSrcSetUrls_=function(t){for(var i=[],e=0,n=t.length;;){for(;e<n&&(r.CriticalImages.isHtmlSpace_(t.charAt(e))||t.charAt(e)==\",\");)++e;if(e>=n)break;for(var a=e;a<n&&!r.CriticalImages.isHtmlSpace_(t.charAt(a));)++a;var s=t.substring(e,a);e=a;for(var o=!0;s.charAt(s.length-1)==\",\";)s=s.substring(0,s.length-1),o=!1;if(o)for(var c=!1;e<n;){var l=t.charAt(e);if(l==\"(\")c=!0;else if(l==\")\"&&c)c=!1;else if(l==\",\"&&!c)break;++e}i.push(s)}return i};r.CriticalImages.absolutifyUrl_=function(t){var i=document.createElement(\"a\");return i.href=t,i.href};r.CriticalImages.Beacon_.prototype.imageKey_=function(t){var i=t.getAttribute(\"data-pagespeed-url-hash\");if(i)return i;var e=t.getAttribute(\"data-pagespeed-srcset-url-hashes\");if(!e)return null;var n=t.currentSrc;if(!n)return null;for(var a=r.CriticalImages.parseSrcSetUrls_(t.getAttribute(\"srcset\")||\"\"),s=e.split(\",\"),o=0;o<a.length&&o<s.length;++o)if(s[o]&&r.CriticalImages.absolutifyUrl_(a[o])==n)return s[o];return null};r.CriticalImages.Beacon_.prototype.insertIfImageIsCritical_=function(t){var i=this.imageKey_(t);i&&!(i in this.criticalImagesKeys_)&&this.isCritical_(t)&&(this.criticalImages_.push(i),this.criticalImagesKeys_[i]=!0)};r.CriticalImages.Beacon_.prototype.checkImageForCriticality=function(t){t.getBoundingClientRect&&this.insertIfImageIsCritical_(t)};r.CriticalImages.checkImageForCriticality=function(t){r.CriticalImages.beaconObj_.checkImageForCriticality(t)};r.CriticalImages.checkCriticalImages=function(){r.CriticalImages.beaconObj_.checkCriticalImages_()};r.CriticalImages.Beacon_.prototype.checkCriticalImages_=function(){this.imgLocations_={};for(var t=[\"IMG\",\"INPUT\"],i=[],e=0;e<t.length;++e)i=i.concat(Array.from(document.getElementsByTagName(t[e])));if(i.length!=0&&i[0].getBoundingClientRect){for(var e=0,n;n=i[e];++e)this.insertIfImageIsCritical_(n);var a=\"oh=\"+this.optionsHash_;this.nonce_&&(a+=\"&n=\"+this.nonce_);var s=this.criticalImages_.length!=0;if(s){a+=\"&ci=\"+encodeURIComponent(this.criticalImages_[0]);for(var e=1;e<this.criticalImages_.length;++e){var o=\",\"+encodeURIComponent(this.criticalImages_[e]);a.length+o.length<=131072&&(a+=o)}}if(this.checkRenderedImageSizes_){var o=\"&rd=\"+encodeURIComponent(JSON.stringify(this.getImageRenderedMap()));a.length+o.length<=131072&&(a+=o),s=!0}r.CriticalImages.beaconData_=a,s&&h(this.beaconUrl_,this.htmlUrl_,a)}};r.CriticalImages.Beacon_.prototype.getImageRenderedMap=function(){var t={},i=document.getElementsByTagName(\"IMG\");if(i.length==0)return{};var e=i[0];if(!(\"naturalWidth\"in e)||!(\"naturalHeight\"in e))return{};for(var n=0;e=i[n];++n){var a=this.imageKey_(e);a&&(!(a in t)&&e.width>0&&e.height>0&&e.naturalWidth>0&&e.naturalHeight>0||a in t&&e.width>=t[a].rw&&e.height>=t[a].rh)&&(t[a]={rw:e.width,rh:e.height,ow:e.naturalWidth,oh:e.naturalHeight})}return t};r.CriticalImages.beaconData_=\"\";r.CriticalImages.getBeaconData=function(){return r.CriticalImages.beaconData_};r.CriticalImages.Run=function(t,i,e,n,a,s){var o=new r.CriticalImages.Beacon_(t,i,e,a,s);if(r.CriticalImages.beaconObj_=o,n){var c=function(){window.setTimeout(function(){o.checkCriticalImages_()},0)};g(window,\"load\",c)}};})();"
+        },
+        {
+          "t": "+",
+          "s": ""
+        },
+        {
+          "t": "+",
+          "s": "pagespeed.CriticalImages.Run('/mod_pagespeed_beacon','https://demo-httpd-1.1.modpagespeed.com/mod_pagespeed_example/prioritize_critical_images.html','Kr1WJ55VTr',true,false,'as0eBoMxH88');"
+        },
+        {
+          "t": "+",
+          "s": "//]]></script><img src=\"images/Puzzle.jpg\" width=\"256\" height=\"192\" title=\"A photographic image rendered above the fold. Once the critical-images beacon has reported real-browser data, PageSpeed marks it fetchpriority=high so the browser fetches it first.\" data-pagespeed-url-hash=\"919418431\" onload=\"if(window.pagespeed){if(pagespeed.CriticalImages){pagespeed.CriticalImages.checkImageForCriticality(this);}}\"/><br/>"
+        },
+        {
+          "t": " ",
+          "s": "  </body>"
+        },
+        {
+          "t": " ",
+          "s": "</html>"
+        },
+        {
+          "t": " ",
+          "s": ""
+        }
+      ],
       "heightBefore": 208,
       "widthBefore": 530,
       "heightAfter": 208,

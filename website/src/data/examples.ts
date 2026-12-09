@@ -170,7 +170,7 @@ export const EXAMPLES: Example[] = [
     blurb:
       'Like inline preview images, with a placeholder scaled down further for mobile browsers; the full image replaces it once the page has loaded.',
     note: 'Acts only for mobile browsers, after a real visit has reported which images sit above the fold. Open the optimized frame on a phone.',
-    look: 'On a phone, the photo first appears as a small, blurry inline preview, then sharpens when the full image arrives.',
+    look: 'In this desktop capture the only change is a <noscript> fallback for visitors without JavaScript, so both frames look the same. The smaller preview appears only on a phone, after a real visit has reported which images sit above the fold.',
   },
   {
     slug: 'resize_rendered_image_dimensions',
@@ -188,7 +188,7 @@ export const EXAMPLES: Example[] = [
     page: 'inline_preview_images.html',
     filters: 'inline_preview_images',
     blurb: 'Shows an inlined low-quality placeholder until the full image loads.',
-    look: 'Once a real browser has reported back, the photo shows a blurry inline preview first, which the full image replaces after the page loads.',
+    look: 'Until a real browser has reported which images sit above the fold, the only change is a <noscript> fallback for visitors without JavaScript, so both frames look the same. After that, the photo shows a blurry inline preview first, which the full image replaces once the page has loaded.',
   },
   {
     slug: 'lazyload_images',
