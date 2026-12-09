@@ -24,6 +24,7 @@ import {
   type LeadPayload,
 } from '../../lib/scan/lead';
 import { buildReportMarkdown } from '../../lib/scan/report';
+import { INSTALL_ROUTES, installRouteFor, type InstallRoute } from '../../lib/scan/install-route';
 import type { PsiBody, PsiResults, ScanOutcome, ScanReport } from './app';
 
 interface ScanState {
@@ -219,6 +220,7 @@ export function initLeadForm(state: ScanState) {
     message('', false);
     submitBtn.disabled = true;
     setBusy(false);
+    showRoute(INSTALL_ROUTES.download);
   }
 
   function sync() {
@@ -243,6 +245,7 @@ export function initLeadForm(state: ScanState) {
       chipsEl.replaceChildren();
       chips = chipsFor(scan.report, speed);
       chips.forEach(addChip);
+      showRoute(installRouteFor(scan.report));
       auditEl.classList.toggle('invisible', !scan.report);
       form.hidden = false;
       submitBtn.disabled = false;
@@ -405,9 +408,26 @@ export function initLeadForm(state: ScanState) {
   root
     .querySelector<HTMLElement>('[data-scan-cta="audit"]')
     ?.setAttribute('data-umami-event-surface', surface);
+  // The install button goes to the page for the web server the scan saw; the
+  // event keeps its name and carries the destination as a property.
+  const reasonEl = nextRow.querySelector<HTMLElement>('[data-scan-route-reason]');
+  function showRoute(route: InstallRoute) {
+    if (reasonEl) {
+      reasonEl.textContent = route.reason;
+      reasonEl.hidden = !route.reason;
+    }
+    if (!download) return;
+    download.setAttribute('href', route.href);
+    download.textContent = `${route.label} \u2192`;
+    download.setAttribute('data-umami-event-route', route.id);
+  }
+  showRoute(INSTALL_ROUTES.download);
   if (surface === 'airead') {
     download?.setAttribute('data-umami-event', 'airead-cta-optimize');
-    support?.setAttribute('data-umami-event', 'airead-cta-buy');
+    support?.setAttribute('data-umami-event', 'cta_commercial');
+    support?.setAttribute('data-umami-event-offer', 'support');
+    support?.setAttribute('data-umami-event-surface', 'airead');
+    support?.setAttribute('data-umami-event-position', 'scan_result');
   } else {
     download?.setAttribute('data-umami-event', 'psi-result-install-cta');
     support?.setAttribute('data-umami-event', 'cta_commercial');
