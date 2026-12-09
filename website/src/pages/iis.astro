@@ -29,7 +29,7 @@ const faq = [
   },
   {
     q: 'Does it work with classic ASP.NET and WebForms?',
-    a: `Yes. It is an IIS module, so it optimizes what IIS serves, whatever framework produced it, with no application code changes. ASP.NET Core applications can use the ${PKG_ASPNETCORE} NuGet middleware instead, or beside it.`,
+    a: `Yes. It is an IIS module, so it optimizes what IIS serves, whatever framework produced it, with no application code changes. ASP.NET Core applications can use the ${PKG_ASPNETCORE} NuGet middleware instead.`,
   },
   {
     q: 'Does the installer include the optimizer worker?',
@@ -81,7 +81,7 @@ const jsonLd = [
       <a
         href="/download/#direct-downloads"
         data-umami-event="cta_iis_download"
-        class="rounded-md border border-border-strong px-4 py-2 text-sm font-medium text-text-body hover:border-border-strong"
+        class="btn-secondary"
       >
         Download the MSI
       </a>
@@ -182,8 +182,8 @@ pagespeed FileCachePath %ProgramData%\\We-Amp\\PageSpeed\\Cache`}</code></pre>
       <h2 id="aspnet-core">ASP.NET Core applications</h2>
       <p>
         For an ASP.NET Core application, the <code>{PKG_ASPNETCORE}</code> NuGet middleware
-        optimizes inside the application instead, on Windows, Linux or macOS. It can run beside the
-        IIS module. See the <a href="/docs/aspnet-getting-started/">ASP.NET Core quickstart</a> and{' '}
+        optimizes inside the application instead, on Windows, Linux or macOS. See the{' '}
+        <a href="/docs/aspnet-getting-started/">ASP.NET Core quickstart</a> and{' '}
         <a href="/aspnet-core-performance/">ASP.NET Core performance</a>.
       </p>
 
