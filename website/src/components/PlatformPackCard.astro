@@ -17,6 +17,11 @@ interface Props {
     body: string;
     more?: { href: string; label: string };
     docs?: { href: string; label: string };
+    /** The pack ships today: its form asks a question, not for a waitlist. */
+    available?: boolean;
+    submitLabel?: string;
+    /** Main action for a pack that ships today, shown above its question form. */
+    primary?: { href: string; label: string; event: string };
   };
 }
 
@@ -45,5 +50,17 @@ const { pack } = Astro.props;
       </a>
     </p>
   )}
-  <PlatformInterestForm wedge={pack.wedge} pack={pack.title} />
+  {pack.primary && (
+    <p class="mt-5">
+      <a href={pack.primary.href} class="btn-primary" data-umami-event={pack.primary.event}>
+        {pack.primary.label}
+      </a>
+    </p>
+  )}
+  <PlatformInterestForm
+    wedge={pack.wedge}
+    pack={pack.title}
+    available={pack.available}
+    submitLabel={pack.submitLabel}
+  />
 </article>

@@ -29,7 +29,7 @@ test.describe('Landing page', () => {
     await expect(
       page.locator('h3:has-text("One decode pass, up to 37 variants out")'),
     ).toBeVisible();
-    await expect(page.locator('h3:has-text("Render-blocking CSS eliminated")')).toBeVisible();
+    await expect(page.locator('h3:has-text("Critical CSS inlined in the head")')).toBeVisible();
     await expect(
       page.locator('h3:has-text("Cache hits are a pointer, not a pipeline")'),
     ).toBeVisible();
