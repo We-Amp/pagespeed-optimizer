@@ -212,20 +212,22 @@ test.describe('QuickMessage widget', () => {
       await expect(launcher).toBeVisible();
       const box = (await launcher.boundingBox())!;
       // The text column ends at the page gutter: 16 px on a phone, 24 px
-      // from 640 px, 32 px from 1024 px. The tab fits inside it.
+      // from 640 px, 32 px from 1024 px. From 640 px the tab fits inside it;
+      // on a phone it is 20 px wide and reaches 4 px past the text edge.
+      const phone = vp.width < 640;
       const gutter = vp.width >= 1024 ? 32 : vp.width >= 640 ? 24 : 16;
-      expect(Math.round(box.width), `${vp.width}`).toBe(vp.width >= 640 ? 24 : 16);
-      expect(box.width).toBeLessThanOrEqual(gutter);
-      expect(Math.round(box.height), `${vp.width}`).toBe(44);
+      expect(Math.round(box.width), `${vp.width}`).toBe(phone ? 20 : 24);
+      expect(box.width).toBeLessThanOrEqual(gutter + (phone ? 4 : 0));
+      expect(Math.round(box.height), `${vp.width}`).toBe(phone ? 48 : 44);
       expect(Math.round(vp.width - (box.x + box.width)), `${vp.width}`).toBe(0);
       // The tap target is at least 24 px wide; on a phone a transparent
-      // ::before strip widens the 16 px tab.
+      // ::before strip widens the 20 px tab to 32 px.
       const target = await launcher.evaluate((el) => {
         const w = el.getBoundingClientRect().width;
         const b = getComputedStyle(el, '::before');
         return b.content === 'none' || b.content === 'normal' ? w : w - parseFloat(b.left);
       });
-      expect(Math.round(target)).toBeGreaterThanOrEqual(24);
+      expect(Math.round(target)).toBeGreaterThanOrEqual(phone ? 32 : 24);
       // It still opens the panel, fully on screen.
       await launcher.click();
       const panel = (await page.locator('[data-qm-panel]').boundingBox())!;
