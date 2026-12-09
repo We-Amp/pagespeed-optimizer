@@ -71,7 +71,7 @@ test.describe('/ai-readability/hosted-builders/', () => {
       'Hosted builders',
     ]);
     await expect(page.locator('main nav[aria-label="Breadcrumb"]')).toHaveText(
-      /^\s*AI readability checker\s*\/\s*Hosted builders\s*$/,
+      /^\s*Home\s*\/\s*AI readability checker\s*\/\s*Hosted builders\s*$/,
     );
     expect(crumbs.itemListElement.map((i: { item: string }) => i.item)).toEqual([
       'https://modpagespeed.com/',

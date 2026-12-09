@@ -214,6 +214,7 @@ const faqJsonLd = {
 ---
 
 <BaseLayout
+  breadcrumb
   ogImage={ogCardPath('pages/pagespeed-markers')}
   title={title}
   description={description}
@@ -226,13 +227,6 @@ const faqJsonLd = {
     width="prose"
     title=".pagespeed. URLs and data-pagespeed-no-defer, explained"
   >
-    <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">
-      <a href="/" class="hover:text-text-body">
-        Home
-      </a>
-      <span class="mx-1">/</span>
-      <span>PageSpeed markers</span>
-    </nav>
     <Fragment slot="lede">
       If you are looking at a page served through mod_pagespeed, you will run into markers it leaves
       behind: HTML attributes like{' '}

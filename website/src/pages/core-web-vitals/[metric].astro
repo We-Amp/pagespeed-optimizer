@@ -85,6 +85,7 @@ const jsonLd = [
 ---
 
 <BaseLayout
+  breadcrumb
   ogImage={ogCardPath(`pages/core-web-vitals-${pillar.metric}`)}
   title={pillar.title}
   description={pillar.description}
@@ -92,18 +93,7 @@ const jsonLd = [
   {...articleLayoutProps(dates)}
 >
   <PageHero id="metric-title" width="prose" title={pillar.h1}>
-    <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">
-      <a href="/" class="hover:text-text-body">
-        Home
-      </a>
-      <span class="mx-1">/</span>
-      <a href="/core-web-vitals/" class="hover:text-text-body">
-        Core Web Vitals
-      </a>
-      <span class="mx-1">/</span>
-      <span>{pillar.abbr}</span>
-    </nav>
-    <div class="mt-6 max-w-3xl" set:html={pillar.intro} />
+    <div class="mt-6 space-y-4 text-prose" set:html={pillar.intro} />
 
     <!-- Thresholds -->
     <div class="mt-8 inline-flex flex-wrap items-center gap-x-6 gap-y-2 rounded-card border border-border bg-bg-elevated px-6 py-4 text-sm">
@@ -157,8 +147,8 @@ const jsonLd = [
     <!-- What it measures -->
     <section class:list={[serverFilters.length > 0 && 'mt-14']}>
       <h2 class="h2-section text-text-body">What {pillar.abbr} measures</h2>
-      <p class="mt-4 text-text-body" set:html={pillar.measures} />
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose" set:html={pillar.measures} />
+      <p class="mt-4 text-prose">
         A single lab run from{' '}
         <a
           href="/pagespeed-insights/"
@@ -206,7 +196,7 @@ const jsonLd = [
     <!-- Per-platform spokes -->
     <section class="mt-16">
       <h2 class="h2-section text-text-body">Fix {pillar.abbr} on your platform</h2>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         The same metric fails for different reasons on different stacks. Pick yours for the concrete
         diagnosis and fix.
       </p>
@@ -245,7 +235,7 @@ const jsonLd = [
     <section class="mt-16">
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-8">
         <h2 class="h2-section text-text-body">Measure, then fix</h2>
-        <p class="mt-3 text-text-body">
+        <p class="mt-3 text-prose">
           Start with a measurement. Run a page through the analyzer to see what is driving its{' '}
           {pillar.abbr}, then fix it at the server layer with mod_pagespeed &mdash; it optimizes
           immediately.

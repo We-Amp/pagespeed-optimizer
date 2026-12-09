@@ -209,6 +209,7 @@ const pre = 'mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-
 ---
 
 <BaseLayout
+  breadcrumb
   ogImage={ogCardPath('pages/wordpress-speed')}
   title={title}
   description={description}
@@ -216,17 +217,6 @@ const pre = 'mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-
   breadcrumbLeafName="Speed"
 >
   <PageHero id="wp-speed" width="prose" eyebrow="WordPress guide" title={h1}>
-    <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">
-      <a href="/" class="hover:text-text-body">
-        Home
-      </a>
-      <span class="mx-1">/</span>
-      <a href="/wordpress/" class="hover:text-text-body">
-        WordPress
-      </a>
-      <span class="mx-1">/</span>
-      <span>Speed</span>
-    </nav>
     <Fragment slot="lede">
       <p>
         A slow WordPress site is usually slow in PHP: every uncached request runs WordPress, its

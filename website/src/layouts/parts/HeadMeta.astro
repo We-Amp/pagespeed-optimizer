@@ -10,6 +10,7 @@
 // content brings its own line breaks.
 import { OG_DEFAULT_IMAGE } from '../../data/og-image';
 import { PRODUCT_DISPLAY_NAME } from '../../data/product-facts.mjs';
+import { breadcrumbTrail } from '../../lib/breadcrumbs';
 import { safeJsonLd } from '../../lib/jsonld';
 // The same files global.css names in @font-face: the build gives both one
 // hashed /_astro/ URL, so the preload and the face are a single fetch.
@@ -88,84 +89,13 @@ const canonicalUrl =
 const currentPath = rawPath;
 
 // --- BreadcrumbList JSON-LD ---
-const segmentNames: Record<string, string> = {
-  features: 'Features',
-  analyze: 'Analyze',
-  pricing: 'Pricing',
-  docs: 'Docs',
-  blog: 'Blog',
-  demo: 'Demo',
-  examples: 'Filter examples',
-  calculator: 'Savings calculator',
-  contact: 'Contact',
-  license: 'License',
-  terms: 'Terms',
-  privacy: 'Privacy',
-  security: 'Security',
-  alternatives: 'Alternatives',
-  'pagespeed-markers': 'PageSpeed markers',
-  'how-it-works': 'How it works',
-  'core-web-vitals': 'Core Web Vitals',
-  download: 'Download',
-  'aspnet-getting-started': 'ASP.NET getting started',
-  'aspnet-configuration': 'ASP.NET configuration',
-  platform: 'Platform',
-  'ai-agent-traffic': 'AI agent traffic',
-  'ai-crawler-cost': 'AI crawler cost',
-  'ai-readability': 'AI readability checker',
-  packs: 'Rule packs',
-  consent: 'Consent enforcement at the origin',
-  'edge-seo': 'Edge SEO at the origin',
-  wordpress: 'WordPress',
-};
-
-// Fallback for a segment with no entry above: sentence case, with the
-// acronyms the site's slugs use kept upper case ("ai-readability" becomes
-// "AI readability", not "Ai Readability").
-const segmentAcronyms = new Set(['ai', 'api', 'cls', 'css', 'iis', 'inp', 'js', 'lcp', 'ttfb']);
-function formatSegment(segment: string): string {
-  if (segmentNames[segment]) return segmentNames[segment];
-  return segment
-    .split('-')
-    .map((word, index) =>
-      segmentAcronyms.has(word)
-        ? word.toUpperCase()
-        : index === 0
-          ? word.charAt(0).toUpperCase() + word.slice(1)
-          : word,
-    )
-    .join(' ');
-}
-
-// The page's own title, minus a trailing " — product" or " | site" suffix,
-// names the last breadcrumb when the page does not pass breadcrumbLeafName.
-const titleLeafName = title.replace(/\s+[—|]\s+[^—|]*$/, '').trim();
-
-const pathSegments = currentPath
-  .replace(/^\/|\/$/g, '')
-  .split('/')
-  .filter(Boolean);
-
-// Build each item's URL from the FULL, real path (cumulative up to its own
-// index) before filtering — an omitted segment must not shift a later
-// segment's URL, only remove its own ListItem from the visible list.
-const breadcrumbItems = [
-  { name: 'Home', url: 'https://modpagespeed.com/' },
-  ...pathSegments
-    .map((segment, index) => ({
-      segment,
-      name: formatSegment(segment),
-      url: 'https://modpagespeed.com/' + pathSegments.slice(0, index + 1).join('/') + '/',
-    }))
-    .filter(({ segment }) => !breadcrumbSkipSegments.includes(segment))
-    .map(({ name, url }) => ({ name, url })),
-];
-
-// Align the emitted BreadcrumbList leaf with the page's visible breadcrumb
-// leaf: slug pages render their human title, but formatSegment(slug) diverges.
-// When breadcrumbLeafName is provided, override the final ListItem.name.
-if (breadcrumbItems.length >= 2)
-  breadcrumbItems[breadcrumbItems.length - 1].name = breadcrumbLeafName ?? titleLeafName;
+// The same trail the visible breadcrumb shows (src/lib/breadcrumbs.ts).
+const breadcrumbItems = breadcrumbTrail(
+  currentPath,
+  title,
+  breadcrumbLeafName,
+  breadcrumbSkipSegments,
+).map(({ name, path }) => ({ name, url: new URL(path, 'https://modpagespeed.com').href }));
 
 const breadcrumbJsonLd =
   breadcrumbItems.length >= 2

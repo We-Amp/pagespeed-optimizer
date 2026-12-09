@@ -24,10 +24,7 @@ const allPages = [
   '/terms/',
   '/pagespeed-markers/',
   '/pagespeed-optimization/',
-  // Hand-written HTML in public/, outside the layout's head tags. The dev
-  // server serves a public/ file only by its full name (the directory URL is
-  // its 404 page there), so name the file.
-  '/cyclone-benchmark/index.html',
+  '/cyclone-benchmark/',
   // /privacy/ points at the notice on we-amp.com; it is covered by its own
   // suite in terms-privacy.spec.ts
 ];

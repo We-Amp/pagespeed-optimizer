@@ -100,30 +100,19 @@ const jsonLd = [
 ---
 
 <BaseLayout
+  breadcrumb
   ogImage={ogCardPath('pages/alternatives-cloudinary')}
   title="mod_pagespeed vs Cloudinary: a self-hosted alternative"
   description="Cloudinary alternative: mod_pagespeed optimizes images self-hosted at your origin — no media leaves your servers — plus CSS, JS, and HTML in one pipeline."
   jsonLd={jsonLd}
   {...articleLayoutProps(dates)}
 >
-  <PageHero id="cloudinary-title" width="prose" title="mod_pagespeed vs Cloudinary">
-    <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">
-      <a href="/" class="hover:text-text-body">
-        Home
-      </a>
-      <span class="mx-1">/</span>
-      <a href="/alternatives/" class="hover:text-text-body">
-        Alternatives
-      </a>
-      <span class="mx-1">/</span>
-      <span>vs Cloudinary</span>
-    </nav>
-  </PageHero>
+  <PageHero id="cloudinary-title" width="prose" title="mod_pagespeed vs Cloudinary" />
 
   <article class="reading-column pb-16">
     <section>
       <h2 class="h2-section text-text-body">TL;DR</h2>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         Cloudinary is a managed media platform &mdash; images and video are uploaded to Cloudinary,
         transformed via URL-driven APIs, and delivered through its CDN. mod_pagespeed is a
         self-hosted optimization layer that includes images but also handles CSS, JS, and HTML. If
@@ -212,15 +201,15 @@ const jsonLd = [
 
     <section class="mt-12">
       <h2 class="h2-section text-text-body">How they overlap</h2>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         Both produce optimized images and serve different variants to different clients, cutting
         image bytes on the wire; on the mod_pagespeed side that is WebP and AVIF.
       </p>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         The overlap is image format conversion and responsive sizing. For CSS, JS, HTML, video, and
         asset management, the products are in different categories.
       </p>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         One axis a remote media CDN doesn&rsquo;t touch is the HTML document itself. Because
         mod_pagespeed runs at your origin, origin-side HTML rewriting and lighter markup improve
         what crawlers and AI agents actually see &mdash; the page they parse, not just the media
@@ -231,7 +220,7 @@ const jsonLd = [
         </a>{' '}
         for where that line of work is headed.
       </p>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         You can also use them together: Cloudinary for user-uploaded media and video; mod_pagespeed
         for the rest of the page (critical CSS, JS minification, optimization of any non-Cloudinary
         images). That composition is common when video is in scope.
@@ -242,16 +231,16 @@ const jsonLd = [
       <h2 id="migrating-from-cloudinary-to-modpagespeed" class="h2-section text-text-body">
         Migrating from Cloudinary to mod_pagespeed
       </h2>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         Migration is reasonable if your image use is straightforward (resize, reformat, lazy load)
         and the Cloudinary bill is growing faster than the value. It's not reasonable if you depend
         on video transcoding, the DAM, or Cloudinary-specific features like AI tagging.
       </p>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         Partial migration is more common than full migration: keep Cloudinary for video and user
         uploads; let mod_pagespeed handle the HTML-referenced static images on the origin.
       </p>
-      <p class="mt-4 text-text-body">If you do migrate (or partially migrate):</p>
+      <p class="mt-4 text-prose">If you do migrate (or partially migrate):</p>
       <ol class="mt-3 space-y-2 list-decimal pl-6 text-text-body">
         <li>
           Audit your templates for hard-coded Cloudinary URLs. mod_pagespeed rewrites origin image
@@ -311,7 +300,7 @@ sudo apt install nginx-module-pagespeed   # or: sudo dnf install nginx-module-pa
       ><code>pagespeed on;
 pagespeed EnableFilters resize_images,convert_jpeg_to_webp;
 pagespeed FileCachePath /var/cache/pagespeed;</code></pre>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         Both arrive at "the browser gets WebP when it supports it." The difference is the asset's
         home address: Cloudinary's CDN versus your origin (optionally with a generic CDN in front).
         AVIF output is available on the mod_pagespeed side too.
@@ -321,7 +310,7 @@ pagespeed FileCachePath /var/cache/pagespeed;</code></pre>
     <section class="mt-12">
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-7">
         <h2 class="h2-section text-text-body">Bring image work back to your origin</h2>
-        <p class="mt-3 text-text-body">
+        <p class="mt-3 text-prose">
           Keep Cloudinary for video and the DAM; move HTML-referenced images plus CSS, JS, and
           critical CSS to the origin. On our own pages the full pipeline measures
           <span class="font-mono tabular-nums font-semibold text-success">&minus;68%</span> page

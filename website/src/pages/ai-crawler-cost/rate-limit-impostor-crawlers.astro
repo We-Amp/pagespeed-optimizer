@@ -103,22 +103,14 @@ const code4 = [
 ---
 
 <BaseLayout
+  breadcrumb
   ogImage={ogCardPath('pages/ai-crawler-cost-rate-limit-impostor-crawlers')}
   title={title}
   description={description}
   breadcrumbLeafName="Rate-limit impostor crawlers"
 >
   <article class="reading-column pt-16 sm:pt-20 pb-16 sm:pb-20">
-    <nav aria-label="Breadcrumb" class="text-sm text-text-annotation">
-      <a href="/ai-crawler-cost/" class="text-interactive hover:text-interactive-hover">
-        AI crawler cost meter
-      </a>
-      <span aria-hidden="true" class="mx-1">
-        /
-      </span>
-      <span aria-current="page">Rate-limit impostor crawlers</span>
-    </nav>
-    <h1 class="mt-6 text-3xl sm:text-4xl font-bold tracking-tight text-text-body text-balance">
+    <h1 class="h1-article text-text-body">
       Rate-limit traffic that claims to be an AI crawler but is not
     </h1>
     <p class="mt-4 text-text-muted leading-relaxed">
@@ -140,9 +132,7 @@ const code4 = [
       </a>
       .
     </p>
-    <h2 class="mt-12 text-2xl font-bold tracking-tight text-text-body">
-      1. Build the address list
-    </h2>
+    <h2 class="mt-12 h2-article text-text-body">1. Build the address list</h2>
     <p class="mt-4 text-text-muted leading-relaxed">
       Each operator publishes a JSON file of prefixes. Build the list for every operator in the map
       below, or delete that operator's lines from the map: an operator that is in the map but
@@ -238,7 +228,7 @@ const code4 = [
       tabindex="0"
       class="mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-text-body"
     ><code>{code1}</code></pre>
-    <h2 class="mt-12 text-2xl font-bold tracking-tight text-text-body">2. Classify and limit</h2>
+    <h2 class="mt-12 h2-article text-text-body">2. Classify and limit</h2>
     <p class="mt-4 text-text-muted leading-relaxed">
       In the <code class="text-text-body">http</code> block:
     </p>
@@ -274,7 +264,7 @@ const code4 = [
         module first, or every request looks like an impostor.
       </li>
     </ul>
-    <h2 class="mt-12 text-2xl font-bold tracking-tight text-text-body">
+    <h2 class="mt-12 h2-article text-text-body">
       3. With signed requests: use the verifier's verdict
     </h2>
     <p class="mt-4 text-text-muted leading-relaxed">
@@ -344,7 +334,7 @@ const code4 = [
       they come. Add <code class="text-text-body">"signed-agent" 1;</code> only if you also trust
       every key in the directories you allowed.
     </p>
-    <h2 class="mt-12 text-2xl font-bold tracking-tight text-text-body">What this does not do</h2>
+    <h2 class="mt-12 h2-article text-text-body">What this does not do</h2>
     <p class="mt-4 text-text-muted leading-relaxed">
       It does not block crawlers you have not listed, and it does not stop a scraper that sends a
       browser user agent. It limits one cheap lie: claiming to be a known crawler. To see how much

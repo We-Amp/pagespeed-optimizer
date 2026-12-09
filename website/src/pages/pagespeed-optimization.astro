@@ -451,6 +451,7 @@ const badgeBase =
 ---
 
 <BaseLayout
+  breadcrumb
   ogImage={ogCardPath('pages/pagespeed-optimization')}
   title={title}
   description={description}
@@ -458,13 +459,6 @@ const badgeBase =
   breadcrumbLeafName="PageSpeed optimization"
 >
   <PageHero id="psopt" width="prose" eyebrow="Guide" title={h1}>
-    <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">
-      <a href="/" class="hover:text-text-body">
-        Home
-      </a>
-      <span class="mx-1">/</span>
-      <span>PageSpeed optimization</span>
-    </nav>
     <Fragment slot="lede">
       <p>
         PageSpeed optimization is the work of making pages load, render and respond faster, as

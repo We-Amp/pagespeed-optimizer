@@ -30,24 +30,14 @@ const code2 = [
 ---
 
 <BaseLayout
+  breadcrumb
   ogImage={ogCardPath('pages/ai-crawler-cost-anubis-signed-agents')}
   title={title}
   description={description}
   breadcrumbLeafName="Signed agents and Anubis"
 >
   <article class="reading-column pt-16 sm:pt-20 pb-16 sm:pb-20">
-    <nav aria-label="Breadcrumb" class="text-sm text-text-annotation">
-      <a href="/ai-crawler-cost/" class="text-interactive hover:text-interactive-hover">
-        AI crawler cost meter
-      </a>
-      <span aria-hidden="true" class="mx-1">
-        /
-      </span>
-      <span aria-current="page">Signed agents and Anubis</span>
-    </nav>
-    <h1 class="mt-6 text-3xl sm:text-4xl font-bold tracking-tight text-text-body text-balance">
-      Let signed AI agents past Anubis
-    </h1>
+    <h1 class="h1-article text-text-body">Let signed AI agents past Anubis</h1>
     <p class="mt-4 text-text-muted leading-relaxed">
       <a
         href="https://github.com/TecharoHQ/anubis"
@@ -82,9 +72,7 @@ const code2 = [
       <code class="text-text-body">human</code>, <code class="text-text-body">unknown</code> or{' '}
       <code class="text-text-body">signed-agent</code>.
     </p>
-    <h2 class="mt-12 text-2xl font-bold tracking-tight text-text-body">
-      1. Pass the verdict to Anubis
-    </h2>
+    <h2 class="mt-12 h2-article text-text-body">1. Pass the verdict to Anubis</h2>
     <pre
       tabindex="0"
       class="mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-text-body"
@@ -99,9 +87,7 @@ const code2 = [
       <code class="text-text-body">proxy_set_header</code> of its own does not inherit them, and
       would pass a client's <code class="text-text-body">X-Verified-Bot</code> through.
     </p>
-    <h2 class="mt-12 text-2xl font-bold tracking-tight text-text-body">
-      2. Make sure only nginx can reach Anubis
-    </h2>
+    <h2 class="mt-12 h2-article text-text-body">2. Make sure only nginx can reach Anubis</h2>
     <p class="mt-4 text-text-muted leading-relaxed">
       Anubis trusts the header, so nothing but nginx may talk to it. Bind it to the loopback address
       or a Unix socket:
@@ -113,9 +99,7 @@ const code2 = [
     <p class="mt-4 text-text-muted leading-relaxed">
       If Anubis is reachable from outside, anyone can send the header and skip the challenge.
     </p>
-    <h2 class="mt-12 text-2xl font-bold tracking-tight text-text-body">
-      3. Allow verified signatures first
-    </h2>
+    <h2 class="mt-12 h2-article text-text-body">3. Allow verified signatures first</h2>
     <p class="mt-4 text-text-muted leading-relaxed">
       Rules are checked from the top and the first match decides. Put the allow rule above the
       default configuration (set <code class="text-text-body">POLICY_FNAME</code> to this file):
@@ -129,16 +113,14 @@ const code2 = [
       allowed in nginx, use{' '}
       <code class="text-text-body">^(signed-agent|.+, ed25519-verified)$</code> instead.
     </p>
-    <h2 class="mt-12 text-2xl font-bold tracking-tight text-text-body">
-      What already passes without this
-    </h2>
+    <h2 class="mt-12 h2-article text-text-body">What already passes without this</h2>
     <p class="mt-4 text-text-muted leading-relaxed">
       The default configuration lets several search crawlers through when they come from their
       published addresses (<code class="text-text-body">(data)/crawlers/_allow-good.yaml</code>,
       which covers Googlebot, Bingbot, Applebot, DuckDuckBot and others). This recipe adds agents
       that prove who they are with a signature, from any address.
     </p>
-    <h2 class="mt-12 text-2xl font-bold tracking-tight text-text-body">Check it</h2>
+    <h2 class="mt-12 h2-article text-text-body">Check it</h2>
     <p class="mt-4 text-text-muted leading-relaxed">
       Send a signed request through nginx and an unsigned one with the same user agent. The signed
       one reaches your site; the unsigned one gets Anubis's deny or challenge page. The module ships

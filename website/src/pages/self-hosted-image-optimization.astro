@@ -247,6 +247,7 @@ const faqJsonLd = {
 ---
 
 <BaseLayout
+  breadcrumb
   ogImage={ogCardPath('pages/self-hosted-image-optimization')}
   title="Self-hosted image optimization: no CDN egress bill"
   description="How to optimize images for websites: resize, convert to WebP and AVIF, set dimensions and lazy-load, on your own server with no per-transform fee."
@@ -260,13 +261,6 @@ const faqJsonLd = {
     eyebrow="Image delivery"
     title="Self-hosted image optimization, without the egress bill"
   >
-    <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">
-      <a href="/" class="hover:text-text-body">
-        Home
-      </a>
-      <span class="mx-1">/</span>
-      <span>Self-hosted image optimization</span>
-    </nav>
     <Fragment slot="lede">
       <p>
         Hosted image services optimize your images well, then bill you per transformation, per

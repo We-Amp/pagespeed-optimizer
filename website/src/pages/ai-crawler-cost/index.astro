@@ -185,12 +185,10 @@ const onBehalfNext = [
 ];
 ---
 
-<BaseLayout title={title} description={description} csp={csp} jsonLd={jsonLd}>
+<BaseLayout breadcrumb title={title} description={description} csp={csp} jsonLd={jsonLd}>
   <section class="reading-column pt-12 sm:pt-16">
     <p class="text-xs font-semibold uppercase tracking-wider text-text-annotation">Tools</p>
-    <h1 class="mt-2 text-3xl sm:text-4xl font-bold tracking-tight text-text-body">
-      AI crawler cost meter
-    </h1>
+    <h1 class="mt-2 h1-page text-text-body">AI crawler cost meter</h1>
     <p class="mt-4 text-lg text-text-muted">
       Drop an access log. Nothing from it leaves your browser. The page reports what each AI crawler
       asked for, what that cost at the rate you set, and how many visits AI assistants sent back.
@@ -277,7 +275,7 @@ const onBehalfNext = [
   </section>
 
   <section id="cc-results" class="reading-column pt-12" hidden>
-    <h2 class="text-2xl font-bold tracking-tight text-text-body">Result</h2>
+    <h2 class="h2-article text-text-body">Result</h2>
     <p id="cc-period" class="mt-1 text-sm text-text-muted"></p>
     <p id="cc-ratio" aria-live="polite" class="mt-6 text-xl font-semibold text-text-body"></p>
     <p id="cc-ratio-note" class="mt-1 text-sm text-text-muted"></p>
@@ -429,7 +427,7 @@ const onBehalfNext = [
   </section>
 
   <section class="reading-column pt-16">
-    <h2 class="text-2xl font-bold tracking-tight text-text-body">What to do about it</h2>
+    <h2 class="h2-article text-text-body">What to do about it</h2>
     <p class="mt-4 text-text-muted">
       The overview of what each kind of AI reader costs and needs is on
       <a
@@ -459,7 +457,7 @@ const onBehalfNext = [
   </section>
 
   <section class="reading-column pt-16">
-    <h2 class="text-2xl font-bold tracking-tight text-text-body">Check the claim yourself</h2>
+    <h2 class="h2-article text-text-body">Check the claim yourself</h2>
     <ol class="mt-4 list-decimal space-y-2 pl-5 text-text-muted">
       <li>Load this page.</li>
       <li>
@@ -484,9 +482,7 @@ const onBehalfNext = [
   </section>
 
   <section class="reading-column pt-16">
-    <h2 class="text-2xl font-bold tracking-tight text-text-body">
-      What it costs, and how it compares
-    </h2>
+    <h2 class="h2-article text-text-body">What it costs, and how it compares</h2>
     <p class="mt-4 text-text-muted">
       This page is free and reads the log locally. Other kinds of tool that report AI crawler
       traffic work like this:

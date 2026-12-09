@@ -194,11 +194,12 @@ const faqPage = {
 };
 
 const link = 'text-interactive underline underline-offset-2 hover:text-interactive-hover';
-const h2 = 'text-xl font-semibold text-text-body';
+const h2 = 'h2-article text-text-body';
 const body = 'mt-3 text-base text-text-muted leading-relaxed';
 ---
 
 <BaseLayout
+  breadcrumb
   title={title}
   description={description}
   jsonLd={faqPage}
@@ -206,21 +207,13 @@ const body = 'mt-3 text-base text-text-muted leading-relaxed';
   ogImage="/og-cards/ai-readability-hosted-builders.png"
 >
   <article class="reading-column pt-16 sm:pt-20 pb-16 sm:pb-20">
-    <nav aria-label="Breadcrumb" class="text-sm text-text-annotation">
-      <a href="/ai-readability/" class={link} set:text="AI readability checker" />
-      <span aria-hidden="true" class="mx-1">
-        /
-      </span>
-      <span aria-current="page">Hosted builders</span>
-    </nav>
-
     <div class="mt-6">
       <SectionHeader
         id="hosted-title"
         eyebrow="AI readability · a guide"
         title={h1}
         as="h1"
-        titleClass="text-3xl sm:text-4xl font-bold tracking-tight text-balance"
+        titleClass="h1-article"
       >
         For most AI crawlers, two things decide whether they can read a page on a hosted builder:
         the text has to be in the HTML the platform serves, and the platform must not block the

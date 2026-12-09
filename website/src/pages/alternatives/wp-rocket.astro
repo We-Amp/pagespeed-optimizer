@@ -98,30 +98,19 @@ const jsonLd = [
 ---
 
 <BaseLayout
+  breadcrumb
   ogImage={ogCardPath('pages/alternatives-wp-rocket')}
   title="WP Rocket alternative: mod_pagespeed at the server layer"
   description="A WP Rocket alternative: WP Rocket optimizes inside WordPress; mod_pagespeed optimizes at the nginx server layer on any CMS. Plugin vs server, in numbers."
   jsonLd={jsonLd}
   {...articleLayoutProps(dates)}
 >
-  <PageHero id="wp-rocket-title" width="prose" title="mod_pagespeed vs WP Rocket">
-    <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">
-      <a href="/" class="hover:text-text-body">
-        Home
-      </a>
-      <span class="mx-1">/</span>
-      <a href="/alternatives/" class="hover:text-text-body">
-        Alternatives
-      </a>
-      <span class="mx-1">/</span>
-      <span>vs WP Rocket</span>
-    </nav>
-  </PageHero>
+  <PageHero id="wp-rocket-title" width="prose" title="mod_pagespeed vs WP Rocket" />
 
   <article class="reading-column pb-16">
     <section>
       <h2 class="h2-section text-text-body">TL;DR</h2>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         WP Rocket is the long-running WordPress performance plugin. It runs as a PHP plugin inside
         WordPress and does caching, minification, lazy loading, and other in-CMS optimizations.
         mod_pagespeed runs at the server layer, below the CMS, and optimizes whatever the origin
@@ -196,15 +185,15 @@ const jsonLd = [
 
     <section class="mt-12">
       <h2 class="h2-section text-text-body">How they overlap</h2>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         Both products optimize WordPress sites. Both produce minified CSS/JS, defer render-blocking
         resources, and extract critical CSS. Both reduce the number of bytes the browser downloads.
       </p>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         The overlap is large for the WordPress-only case. The difference matters when your stack
         isn't WordPress, or when you want the optimization layer to be independent of any CMS.
       </p>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         You can also run them together: WP Rocket inside WordPress, mod_pagespeed in nginx. They
         don't conflict if configured to avoid double-minifying the same assets. Most operators pick
         one.
@@ -215,18 +204,18 @@ const jsonLd = [
       <h2 id="migrating-from-wp-rocket-to-modpagespeed" class="h2-section text-text-body">
         Migrating from WP Rocket to mod_pagespeed
       </h2>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         Migration is reasonable if your stack diversified beyond WordPress, if you're consolidating
         sites onto an nginx host and want optimization configured once at the server layer rather
         than as a plugin in every install, or if you want the optimization layer to outlive any
         specific CMS.
       </p>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         mod_pagespeed is the better fit when the optimization layer needs to outlive any one CMS,
         scale across many sites from a single nginx host, or apply to non-WordPress responses on the
         same origin.
       </p>
-      <p class="mt-4 text-text-body">If you do migrate:</p>
+      <p class="mt-4 text-prose">If you do migrate:</p>
       <ol class="mt-3 space-y-2 list-decimal pl-6 text-text-body">
         <li>
           Disable WP Rocket's minification and cache before enabling mod_pagespeed, so the two don't
@@ -256,7 +245,7 @@ const jsonLd = [
 
     <section class="mt-12">
       <h2 class="h2-section text-text-body">Code &amp; config side-by-side</h2>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         <strong>Enabling minification and lazy loading in WP Rocket</strong>: toggle the checkboxes
         in <code>wp-admin &rarr; WP Rocket &rarr; File Optimization / Media</code>. No server
         config.
@@ -292,7 +281,7 @@ sudo apt install nginx-module-pagespeed   # or: sudo dnf install nginx-module-pa
 pagespeed RewriteLevel CoreFilters;
 pagespeed EnableFilters lazyload_images,rewrite_css,rewrite_javascript,prioritize_critical_css;
 pagespeed FileCachePath /var/cache/pagespeed;</code></pre>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         The functional output overlaps. The difference is which layer owns the configuration &mdash;
         wp-admin or nginx.conf.
       </p>
@@ -301,7 +290,7 @@ pagespeed FileCachePath /var/cache/pagespeed;</code></pre>
     <section class="mt-12">
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-7">
         <h2 class="h2-section text-text-body">Switching from WP Rocket</h2>
-        <p class="mt-3 text-text-body">
+        <p class="mt-3 text-prose">
           Server-layer optimization that works on WordPress and everything else nginx serves. On our
           own pages it measures
           <span class="font-mono tabular-nums font-semibold text-success">&minus;68%</span> page

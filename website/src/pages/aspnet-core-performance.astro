@@ -128,6 +128,7 @@ app.Run();`;
 ---
 
 <BaseLayout
+  breadcrumb
   ogImage={ogCardPath('pages/aspnet-core-performance')}
   title="ASP.NET Core performance: server-side optimization for .NET"
   description="Server-side optimization for ASP.NET Core and IIS: image transcoding, critical CSS, and minification below your app — NuGet middleware or IIS module."
@@ -141,13 +142,6 @@ app.Run();`;
     eyebrow="Server-side optimization for .NET"
     title="ASP.NET Core performance, optimized at the server layer"
   >
-    <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">
-      <a href="/" class="hover:text-text-body">
-        Home
-      </a>
-      <span class="mx-1">/</span>
-      <span>ASP.NET Core performance</span>
-    </nav>
     <Fragment slot="lede">
       <p>
         nginx and Apache shops have had a server-side page optimizer for over a decade. The official

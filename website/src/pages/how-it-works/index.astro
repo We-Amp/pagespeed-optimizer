@@ -30,6 +30,7 @@ const jsonLd = {
 ---
 
 <BaseLayout
+  breadcrumb
   ogImage={ogCardPath('pages/how-it-works')}
   title={title}
   description={description}
@@ -44,13 +45,6 @@ const jsonLd = {
     eyebrow="How it works"
     title="How a server-side web optimizer works"
   >
-    <nav slot="before" class="mb-6 text-micro text-text-annotation" aria-label="Breadcrumb">
-      <a href="/" class="hover:text-text-body">
-        Home
-      </a>
-      <span class="mx-1">/</span>
-      <span>How it works</span>
-    </nav>
     <Fragment slot="lede">
       The docs tell you which directives to set; the blog covers what to fix on a given stack. These
       are the explainers in between &mdash; how the optimization actually works under the hood. The

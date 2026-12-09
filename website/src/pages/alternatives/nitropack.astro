@@ -94,30 +94,19 @@ const jsonLd = [
 ---
 
 <BaseLayout
+  breadcrumb
   ogImage={ogCardPath('pages/alternatives-nitropack')}
   title="NitroPack alternative: self-hosted vs managed SaaS"
   description="NitroPack runs optimization in its cloud and meters traffic. mod_pagespeed is the self-hosted alternative: free to run, and content stays on your origin."
   jsonLd={jsonLd}
   {...articleLayoutProps(dates)}
 >
-  <PageHero id="nitropack-title" width="prose" title="mod_pagespeed vs NitroPack">
-    <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">
-      <a href="/" class="hover:text-text-body">
-        Home
-      </a>
-      <span class="mx-1">/</span>
-      <a href="/alternatives/" class="hover:text-text-body">
-        Alternatives
-      </a>
-      <span class="mx-1">/</span>
-      <span>vs NitroPack</span>
-    </nav>
-  </PageHero>
+  <PageHero id="nitropack-title" width="prose" title="mod_pagespeed vs NitroPack" />
 
   <article class="reading-column pb-16">
     <section>
       <h2 class="h2-section text-text-body">TL;DR</h2>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         NitroPack is a managed SaaS that plugs into WordPress (and other PHP stacks) and offloads
         optimization to its cloud. mod_pagespeed runs on your server and does the same kind of work
         without sending content to a third party. NitroPack is faster to set up and takes the
@@ -192,7 +181,7 @@ const jsonLd = [
 
     <section class="mt-12">
       <h2 class="h2-section text-text-body">How they overlap</h2>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         The list of optimizations both products perform is broadly similar: image compression and
         format conversion, lazy loading, CSS/JS minification,{' '}
         <a href="/features/" class="text-interactive hover:text-interactive-hover underline">
@@ -201,7 +190,7 @@ const jsonLd = [
         . Both target Core Web Vitals &mdash; mod_pagespeed through LCP, render-blocking, and image
         work; INP and most CLS are application-side and outside its scope.
       </p>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         Where they differ is the deployment model and the cost model. NitroPack does the work in its
         cloud and meters each site by monthly traffic tier; mod_pagespeed does the work on your
         servers and is free to run, with no traffic meter.
@@ -212,17 +201,17 @@ const jsonLd = [
       <h2 id="migrating-from-nitropack-to-modpagespeed" class="h2-section text-text-body">
         Migrating from NitroPack to mod_pagespeed
       </h2>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         Migration is reasonable if your traffic outgrew NitroPack's pageview tiers, if your stack
         diversified beyond WordPress, or if compliance constraints rule out third-party content
         processing.
       </p>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         mod_pagespeed is the right move when you want optimization to live on your origin and keep
         content out of a vendor's data center &mdash; compliance, multi-tenant hosting, or no
         per-request or per-GB bill at all: the software is free.
       </p>
-      <p class="mt-4 text-text-body">If you do migrate:</p>
+      <p class="mt-4 text-prose">If you do migrate:</p>
       <ol class="mt-3 space-y-2 list-decimal pl-6 text-text-body">
         <li>
           Stand up mod_pagespeed on a staging origin and verify the filters you depended on
@@ -251,7 +240,7 @@ const jsonLd = [
 
     <section class="mt-12">
       <h2 class="h2-section text-text-body">Code &amp; config side-by-side</h2>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         <strong>Enabling NitroPack</strong>: install the WordPress plugin, sign up, paste the site
         ID. Optimization happens in NitroPack's cloud &mdash; no server-side config.
       </p>
@@ -278,7 +267,7 @@ sudo apt install nginx-module-pagespeed   # or: sudo dnf install nginx-module-pa
 pagespeed RewriteLevel CoreFilters;
 pagespeed EnableFilters lazyload_images,prioritize_critical_css,convert_jpeg_to_webp;
 pagespeed FileCachePath /var/cache/pagespeed;</code></pre>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         The same response is generated, but the work happens inside your nginx process instead of
         inside someone else's data center. The trade is operational ownership against vendor lock-in
         and traffic-tier cost scaling.
@@ -288,7 +277,7 @@ pagespeed FileCachePath /var/cache/pagespeed;</code></pre>
     <section class="mt-12">
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-7">
         <h2 class="h2-section text-text-body">Outgrowing metered SaaS</h2>
-        <p class="mt-3 text-text-body">
+        <p class="mt-3 text-prose">
           No per-request or per-GB bill at all &mdash; the software is free &mdash; content stays on
           your origin, works on any stack, no HTML routed through a third party. On our own pages
           the origin pipeline measures

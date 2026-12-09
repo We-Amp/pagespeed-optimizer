@@ -253,3 +253,112 @@ for (const width of WIDTHS) {
     }
   });
 }
+
+// Breadcrumb: every reading and docs page shows the shared trail, at the same
+// place: on the page container's left edge, 24px under the header. Marketing
+// pages show none.
+const BREADCRUMB_URLS = [
+  ...new Set([
+    ...READING_URLS,
+    ...FAMILIES.find((f) => f.family === 'docs')!.urls,
+    '/how-it-works/',
+    '/how-it-works/async-rewriting/',
+    '/examples/collapse_whitespace/',
+    '/cyclone-benchmark/',
+  ]),
+];
+const NO_BREADCRUMB_URLS = FAMILIES.find((f) => f.family === 'marketing')!.urls;
+
+for (const width of [390, 1024, 1440]) {
+  test.describe(`breadcrumb at ${width}px`, () => {
+    test.use({ viewport: { width, height: HEIGHT } });
+    for (const url of BREADCRUMB_URLS) {
+      test(`${url} shows the trail under the header, on the frame edge`, async ({ page }) => {
+        await page.goto(url);
+        const m = await page.evaluate(() => {
+          const nav = document.querySelector('main nav[aria-label="Breadcrumb"]');
+          const header = document.querySelector('body > header')!.getBoundingClientRect();
+          if (!nav) return null;
+          const first = nav.querySelector('a, span')!.getBoundingClientRect();
+          return {
+            gap: Math.round(nav.getBoundingClientRect().top - header.bottom),
+            x: Math.round(first.left),
+            count: document.querySelectorAll('nav[aria-label="Breadcrumb"]').length,
+          };
+        });
+        expect(m, 'breadcrumb').not.toBeNull();
+        expect(m!.count, 'one breadcrumb').toBe(1);
+        expect(m!.gap, 'distance below the header').toBe(0);
+        expect(Math.abs(m!.x - frameOrigin(width)), `x ${m!.x}`).toBeLessThanOrEqual(1);
+      });
+    }
+    for (const url of NO_BREADCRUMB_URLS) {
+      test(`${url} has no visible breadcrumb`, async ({ page }) => {
+        await page.goto(url);
+        await expect(page.locator('main nav[aria-label="Breadcrumb"]')).toHaveCount(0);
+      });
+    }
+  });
+}
+
+// Title sizes: three steps, one per family (desktop widths).
+const H1_SIZES: { size: number; urls: string[] }[] = [
+  { size: 56, urls: ['/'] },
+  {
+    size: 48,
+    urls: [
+      '/pricing/',
+      '/download/',
+      '/features/',
+      '/pagespeed-optimization/',
+      '/alternatives/imgix/',
+      '/core-web-vitals/',
+      '/analyze/',
+      '/ai-crawler-cost/',
+      '/ai-readability/',
+      '/calculator/',
+      '/about/',
+      '/contact/',
+    ],
+  },
+  {
+    size: 40,
+    urls: [
+      '/docs/',
+      '/docs/getting-started/',
+      '/docs/filters/',
+      '/docs/filters/rewrite_images/',
+      '/blog/',
+      '/blog/avif-vs-webp-2026/',
+      '/how-it-works/',
+      '/how-it-works/async-rewriting/',
+      '/examples/collapse_whitespace/',
+      '/terms/',
+      '/license/',
+      '/security/',
+      '/mod-pagespeed-still-maintained/',
+      '/ai-agent-traffic/',
+      '/ai-crawler-cost/anubis-signed-agents/',
+      '/ai-readability/hosted-builders/',
+      '/cyclone-benchmark/',
+    ],
+  },
+];
+
+for (const width of [1440, 1920]) {
+  test.describe(`title size at ${width}px`, () => {
+    test.use({ viewport: { width, height: HEIGHT } });
+    for (const { size, urls } of H1_SIZES) {
+      for (const url of urls) {
+        test(`${url} title is ${size}px`, async ({ page }) => {
+          await page.goto(url);
+          const fs = await page
+            .locator('main h1')
+            .first()
+            .evaluate((h) => parseFloat(getComputedStyle(h).fontSize));
+          expect(fs).toBe(size);
+        });
+      }
+    }
+  });
+}
