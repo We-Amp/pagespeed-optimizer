@@ -138,6 +138,24 @@ export const SURFACES = [
     section: 'Guides',
     items: [
       {
+        path: '/nginx/',
+        title: 'PageSpeed for nginx',
+        description:
+          'The native nginx module (ngx_pagespeed port) from signed packages pinned to each distribution nginx: install, configure, migrate from ngx_pagespeed.',
+      },
+      {
+        path: '/apache/',
+        title: 'PageSpeed for Apache',
+        description:
+          'The Apache 2.4 module from signed packages: install, where pagespeed.conf lives, cPanel, and the move from mod-pagespeed-stable.',
+      },
+      {
+        path: '/iis/',
+        title: 'PageSpeed for IIS',
+        description:
+          'The native IIS module from a signed MSI: requirements, pagespeed.config, the optimizer service, and the move from IISpeed.',
+      },
+      {
         path: '/core-web-vitals/',
         title: 'Core Web Vitals',
         description:

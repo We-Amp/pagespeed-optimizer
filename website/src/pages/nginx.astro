@@ -1,0 +1,258 @@
+---
+// The nginx landing page: what the native nginx module is, which nginx it
+// installs into, how to turn it on, and where to go next. Every version and
+// distribution comes from product-facts.mjs or the release manifest; the
+// install steps link into the module guide rather than repeat it.
+import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHero from '../components/PageHero.astro';
+import { techArticleJsonLd } from '../data/article-jsonld';
+import { articleLayoutProps, routeDates } from '../lib/page-dates';
+import {
+  FREE_TO_RUN_LINE,
+  NGINX_PLATFORM_ROWS,
+  PKG_NGINX_MODULE,
+  PKG_OPTIMIZER,
+  SIDECAR_NGINX_VERSION,
+} from '../data/product-facts.mjs';
+
+const pageTitle = 'mod_pagespeed for nginx: the ngx_pagespeed successor';
+const pageDescription =
+  'mod_pagespeed for nginx: the ngx_pagespeed module as a signed package for your distribution’s nginx. Install, configure, migrate from ngx_pagespeed.';
+
+const faq = [
+  {
+    q: 'Is this the same module as ngx_pagespeed?',
+    a: 'Yes. The native nginx module is the ngx_pagespeed port of mod_pagespeed, built from the mod_pagespeed source. The file is still ngx_pagespeed_module.so and it takes the same pagespeed directives and filter names.',
+  },
+  {
+    q: 'Do I need a load_module line?',
+    a: 'Not with the package. It loads the module itself, through /etc/nginx/modules-enabled/ on Debian and Ubuntu and /usr/share/nginx/modules/ on Enterprise Linux. Only a module you install by hand needs a load_module line.',
+  },
+  {
+    q: 'Which nginx versions does it support?',
+    a: 'Each package is built for the stock nginx of one distribution release, from nginx 1.18 on Ubuntu 22.04 to 1.28 on Ubuntu 26.04, plus a separate package for nginx.org’s stable nginx. nginx refuses to load a module built for another version, so the package follows the nginx your distribution ships.',
+  },
+  {
+    q: 'nginx -t says unknown directive "pagespeed". What is wrong?',
+    a: 'No line loads the module into the nginx that read the configuration. The usual causes are a module that is not installed, an include that nginx.org’s nginx.conf does not have, or a second nginx binary. The troubleshooting page for this error walks through each one.',
+  },
+];
+
+const dates = routeDates('/nginx/');
+
+const jsonLd = [
+  await techArticleJsonLd({
+    url: 'https://modpagespeed.com/nginx/',
+    headline: pageTitle,
+    description: pageDescription,
+    image: OG_DEFAULT_IMAGE_URL,
+    about: [{ '@type': 'SoftwareApplication', name: 'nginx' }],
+    dates,
+  }),
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faq.map((entry) => ({
+      '@type': 'Question',
+      name: entry.q,
+      acceptedAnswer: { '@type': 'Answer', text: entry.a },
+    })),
+  },
+];
+---
+
+<BaseLayout
+  title={pageTitle}
+  description={pageDescription}
+  jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
+>
+  <PageHero id="nginx-title" width="prose" title="PageSpeed for nginx">
+    <Fragment slot="lede">
+      <p>
+        mod_pagespeed runs inside nginx as a dynamic module: the ngx_pagespeed port, maintained and
+        shipped as a signed package. It rewrites pages, optimizes images, CSS and JavaScript, and
+        caches the results. Your existing <code>pagespeed</code> directives carry over.
+      </p>
+    </Fragment>
+    <div class="mt-6 flex flex-wrap gap-3">
+      <a
+        href="/docs/installation-module/#native-nginx-module"
+        class="btn-primary"
+        data-umami-event="cta_nginx_install"
+      >
+        Install the nginx module
+      </a>
+      <a
+        href="/docs/migrate-from-ngx-pagespeed/"
+        data-umami-event="cta_nginx_migrate"
+        class="btn-secondary"
+      >
+        Migrate from ngx_pagespeed
+      </a>
+    </div>
+    <p class="mt-3 text-small text-text-annotation">{FREE_TO_RUN_LINE}</p>
+  </PageHero>
+
+  <article class="reading-column pb-16">
+    <div class="prose prose-stone max-w-none prose-headings:font-semibold prose-a:text-interactive dark:prose-invert">
+      <h2 id="install">Install</h2>
+      <p>
+        Add the signed repository, then install the optimizer worker and the module, in that order.
+        The package loads the module itself, so you add no <code>load_module</code> line.
+      </p>
+      <pre><code>{`curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
+
+# Debian / Ubuntu
+sudo apt-get install ${PKG_OPTIMIZER}
+sudo apt-get install ${PKG_NGINX_MODULE}
+
+# AlmaLinux / RHEL / Rocky
+sudo dnf install ${PKG_OPTIMIZER}
+sudo dnf install ${PKG_NGINX_MODULE}`}</code></pre>
+      <p>
+        Install the worker first, in its own command: the module package adds the nginx user to the
+        worker's group only if that group already exists. The module also runs without the worker,
+        on its own filters. The{' '}
+        <a href="/docs/installation-module/#native-nginx-module">module installation guide</a> has
+        every step, including the admin console restriction.
+      </p>
+
+      <h2 id="supported-nginx">Which nginx it supports</h2>
+      <p>
+        Each <code>{PKG_NGINX_MODULE}</code> package is built for the stock nginx of one
+        distribution release. nginx refuses to load a module built for another version, and{' '}
+        <code>--with-compat</code> does not relax that check, so there is no version to match by
+        hand:
+      </p>
+      <ul>
+        {NGINX_PLATFORM_ROWS.map((row) => (
+          <li>{row}</li>
+        ))}
+      </ul>
+      <p>
+        Running nginx.org's stable nginx instead of your distribution's? Install{' '}
+        <code>nginx-module-pagespeed-nginxorg</code>, built for nginx {SIDECAR_NGINX_VERSION} on
+        Debian 13, Ubuntu 24.04 and Enterprise Linux 9 (amd64). Its setup differs in one include
+        line; see{' '}
+        <a href="/docs/installation-module/#nginxorgs-nginx-and-the-nginx-docker-image">
+          nginx.org's nginx and the nginx Docker image
+        </a>
+        . For an nginx we do not package, <a href="/contact/">contact us</a> for a matching pinned
+        build.
+      </p>
+
+      <h2 id="configure">Turn it on for a site</h2>
+      <p>
+        Put the shared settings in the <code>http</code> block, for example in{' '}
+        <code>/etc/nginx/conf.d/pagespeed.conf</code>, and turn the module on per{' '}
+        <code>server</code> block:
+      </p>
+      <pre><code>{`# http block: off in every server block that does not turn it on
+pagespeed standby;
+pagespeed FileCachePath /var/cache/ngx_pagespeed;
+
+server {
+    listen 80;
+    server_name example.com;
+    root /var/www/example.com;
+
+    pagespeed on;
+    # The optimizer worker: its notification socket and its cache volume
+    pagespeed DaemonSocketPath /run/pagespeed-optimizer/notify.sock;
+    pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;
+    # Admin pages: localhost only (the package installs this file)
+    include /etc/nginx/snippets/pagespeed_admin_localhost.conf;
+}`}</code></pre>
+      <p>
+        Every <code>server</code> block with <code>pagespeed on</code> serves the admin console, so
+        keep the <code>include</code> line: it limits the admin pages to localhost. The package
+        installs that file from 2.5.2; on an older package, create it as in the{' '}
+        <a href="/docs/installation-module/#native-nginx-module">module installation guide</a>.
+      </p>
+      <p>
+        Then run{' '}
+        <code>sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx</code>;
+        <code>enable</code> makes nginx start at boot on Enterprise Linux. A response from the site
+        carries <code>X-Page-Speed: on</code> when the module handled it;{' '}
+        <a href="/docs/is-it-working/">Is it working?</a> covers the other checks. The full
+        directive set is in the <a href="/docs/configuration/">configuration reference</a>, and the
+        filters are listed in the <a href="/docs/filters/">filter reference</a>.
+      </p>
+
+      <h2 id="what-it-does">What it does on nginx</h2>
+      <ul>
+        <li>
+          Rewrites HTML as nginx serves it: critical CSS, lazy-loaded images, image dimensions,
+          preload and DNS-prefetch hints.
+        </li>
+        <li>
+          Recompresses JPEG, PNG and GIF images, and converts them to WebP, or with the AVIF filters
+          to AVIF, for the clients that accept those formats.
+        </li>
+        <li>Minifies and combines CSS and JavaScript, and extends their cache lifetime.</li>
+        <li>
+          With the optimizer worker, builds the optimized variants of each resource off the request
+          path and serves them from a shared cache.
+        </li>
+        <li>
+          Ships the <a href="/docs/admin-console/">admin console</a> at{' '}
+          <code>/pagespeed_admin/</code> for statistics, messages and cache purges.
+        </li>
+      </ul>
+
+      <h2 id="migrate">Coming from ngx_pagespeed or the archived module</h2>
+      <p>
+        The open-source ngx_pagespeed repository was marked read-only in 2025, and its sources no
+        longer build cleanly against current nginx. Moving to the maintained module is a package
+        swap: remove the old build and its <code>load_module</code> line, install{' '}
+        <code>{PKG_NGINX_MODULE}</code>, and keep your <code>pagespeed</code> directives.
+      </p>
+      <ul>
+        <li>
+          <a href="/docs/migrate-from-ngx-pagespeed/">Migrate from ngx_pagespeed</a>: a compiled-in
+          module or a third-party package.
+        </li>
+        <li>
+          <a href="/docs/migrate-from-google-mod-pagespeed/#nginx">
+            Migrate from the archived Google module
+          </a>
+          : the swap in one block, what maps to what, roll back.
+        </li>
+        <li>
+          <a href="/alternatives/ngx-pagespeed/">ngx_pagespeed alternative</a>: why the module is
+          maintained again and what changed.
+        </li>
+        <li>
+          <a href="/docs/nginx-unknown-directive-pagespeed/">
+            nginx: unknown directive "pagespeed"
+          </a>
+          : the most common error after a move.
+        </li>
+      </ul>
+
+      <h2 id="docker">Containers: the nginx reverse proxy</h2>
+      <p>
+        If you run containers, or your origin is not nginx, the same product also ships as a Docker
+        reverse proxy with nginx {SIDECAR_NGINX_VERSION} bundled, and as a Helm chart for
+        Kubernetes. It takes its own, smaller set of directives. See the{' '}
+        <a href="/docs/installation-docker/">Docker / nginx reverse proxy guide</a>.
+      </p>
+
+      <h2 id="faq">Frequently asked questions</h2>
+      {faq.map((entry) => (
+        <>
+          <h3>{entry.q}</h3>
+          <p>{entry.a}</p>
+        </>
+      ))}
+
+      <p>
+        Also on this site: <a href="/apache/">PageSpeed for Apache</a> &middot;{' '}
+        <a href="/iis/">PageSpeed for IIS</a> &middot;{' '}
+        <a href="/download/apt-yum/">the apt and yum repository</a>
+      </p>
+    </div>
+  </article>
+</BaseLayout>

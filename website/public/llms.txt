@@ -187,6 +187,9 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 
 ## Guides
 
+- [PageSpeed for nginx](https://modpagespeed.com/nginx/): The native nginx module (ngx_pagespeed port) from signed packages pinned to each distribution nginx: install, configure, migrate from ngx_pagespeed.
+- [PageSpeed for Apache](https://modpagespeed.com/apache/): The Apache 2.4 module from signed packages: install, where pagespeed.conf lives, cPanel, and the move from mod-pagespeed-stable.
+- [PageSpeed for IIS](https://modpagespeed.com/iis/): The native IIS module from a signed MSI: requirements, pagespeed.config, the optimizer service, and the move from IISpeed.
 - [Core Web Vitals](https://modpagespeed.com/core-web-vitals/): What LCP, CLS and INP measure, what a server can fix for each, and the per-platform fix guides.
 - [Fix Largest Contentful Paint (LCP)](https://modpagespeed.com/core-web-vitals/lcp/): LCP by phase: time to first byte, load delay, load duration and render delay, with the server-side and in-app fixes.
 - [Fix Cumulative Layout Shift (CLS)](https://modpagespeed.com/core-web-vitals/cls/): Reserve space with image dimensions and critical CSS set by the server, then handle fonts, iframes and injected content.
