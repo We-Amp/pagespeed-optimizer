@@ -1,0 +1,223 @@
+---
+// The Apache landing page: what the Apache module is, where it installs, how
+// to configure it, and where to go next. Distributions come from
+// product-facts.mjs and the Apache version from the release manifest; the
+// install steps link into the module guide rather than repeat it.
+import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHero from '../components/PageHero.astro';
+import { techArticleJsonLd } from '../data/article-jsonld';
+import { articleLayoutProps, routeDates } from '../lib/page-dates';
+import { getRelease } from '../lib/release';
+import {
+  APACHE_PLATFORM_ROWS,
+  FREE_TO_RUN_LINE,
+  PKG_APACHE_MODULE,
+  PKG_OPTIMIZER,
+} from '../data/product-facts.mjs';
+
+const rel = await getRelease('2.1');
+const apacheVersions = rel.compat.apache.apache_versions.join(', ');
+
+const pageTitle = 'PageSpeed module for Apache: install and configure';
+const pageDescription = `mod_pagespeed for Apache ${apacheVersions}: the signed module package, where pagespeed.conf lives, which directives to set, and the move from mod-pagespeed-stable.`;
+
+const faq = [
+  {
+    q: 'Is this the same mod_pagespeed Apache module?',
+    a: 'Yes. It keeps the ModPagespeed directives and the filter names, so an existing configuration carries over. It is built for Apache 2.4 and ships from the signed packages.modpagespeed.com repository.',
+  },
+  {
+    q: 'Where is the configuration file?',
+    a: 'The package installs pagespeed.conf in /etc/apache2/mods-available/ on Debian and Ubuntu and in /etc/httpd/conf.d/ on AlmaLinux, RHEL and Rocky. It turns the module on with the CoreFilters set and a file cache; edit it to change filters.',
+  },
+  {
+    q: 'Does it work with .htaccess?',
+    a: 'Yes. ModPagespeed directives are accepted in the server configuration, a VirtualHost, a Directory or Location block, and .htaccess.',
+  },
+  {
+    q: 'Does it run on cPanel?',
+    a: 'Yes. cPanel and WHM hosts use a signed EasyApache 4 RPM instead of the distribution package; the cPanel guide covers install, WHM setup and OS upgrades.',
+  },
+];
+
+const dates = routeDates('/apache/');
+
+const jsonLd = [
+  await techArticleJsonLd({
+    url: 'https://modpagespeed.com/apache/',
+    headline: pageTitle,
+    description: pageDescription,
+    image: OG_DEFAULT_IMAGE_URL,
+    about: [{ '@type': 'SoftwareApplication', name: 'Apache HTTP Server' }],
+    dates,
+  }),
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faq.map((entry) => ({
+      '@type': 'Question',
+      name: entry.q,
+      acceptedAnswer: { '@type': 'Answer', text: entry.a },
+    })),
+  },
+];
+---
+
+<BaseLayout
+  title={pageTitle}
+  description={pageDescription}
+  jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
+>
+  <PageHero id="apache-title" width="prose" class="max-w-3xl" title="PageSpeed for Apache">
+    <Fragment slot="lede">
+      <p>
+        mod_pagespeed is an Apache module. It rewrites pages as Apache serves them, optimizes
+        images, CSS and JavaScript, and caches the results. It installs from a signed package for
+        Apache {apacheVersions}, and the <code>ModPagespeed</code> directives you already use carry
+        over.
+      </p>
+    </Fragment>
+    <div class="mt-6 flex flex-wrap gap-3">
+      <a
+        href="/docs/installation-module/#native-apache-module"
+        class="btn-primary"
+        data-umami-event="cta_apache_install"
+      >
+        Install the Apache module
+      </a>
+      <a
+        href="/docs/migrate-from-google-mod-pagespeed/"
+        data-umami-event="cta_apache_migrate"
+        class="rounded-md border border-border-strong px-4 py-2 text-sm font-medium text-text-body hover:border-border-strong"
+      >
+        Move from mod-pagespeed-stable
+      </a>
+    </div>
+    <p class="mt-3 text-small text-text-annotation">{FREE_TO_RUN_LINE}</p>
+  </PageHero>
+
+  <article class="container-prose max-w-3xl pb-16">
+    <div class="prose prose-stone max-w-none prose-headings:font-semibold prose-a:text-interactive dark:prose-invert">
+      <h2 id="install">Install</h2>
+      <p>
+        Add the signed repository, install <code>{PKG_APACHE_MODULE}</code>, and restart Apache:
+      </p>
+      <pre><code>{`curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
+
+# Debian / Ubuntu
+sudo apt-get install ${PKG_APACHE_MODULE}
+sudo systemctl restart apache2
+
+# AlmaLinux / RHEL / Rocky
+sudo dnf install ${PKG_APACHE_MODULE}
+sudo systemctl restart httpd`}</code></pre>
+      <p>
+        The package pulls in the <code>{PKG_OPTIMIZER}</code> worker and installs the configuration
+        that points the module at it, so Apache needs no further setup to use the worker. The{' '}
+        <a href="/docs/installation-module/#native-apache-module">module installation guide</a> has
+        the details, including how error pages and internal redirects behave.
+      </p>
+
+      <h2 id="supported-platforms">Where it installs</h2>
+      <p>The repository ships the Apache module for these distribution releases:</p>
+      <ul>
+        {APACHE_PLATFORM_ROWS.map((row) => (
+          <li>{row}</li>
+        ))}
+      </ul>
+      <p>
+        On a cPanel or WHM host, use the signed EasyApache 4 RPM instead: see the{' '}
+        <a href="/docs/cpanel/">cPanel / EasyApache 4 guide</a>. The{' '}
+        <a href="/download/apt-yum/">apt and yum repository page</a> lists both modules and the
+        signing key.
+      </p>
+
+      <h2 id="configure">Configure it</h2>
+      <p>
+        The package drops a default <code>pagespeed.conf</code>: in{' '}
+        <code>/etc/apache2/mods-available/</code> on Debian and Ubuntu, in{' '}
+        <code>/etc/httpd/conf.d/</code> on Enterprise Linux. It turns the module on with a file
+        cache, so a fresh install optimizes with the <code>CoreFilters</code> set before you edit
+        anything. To change filters for one site, set them in its virtual host:
+      </p>
+      <pre><code>{`<VirtualHost *:80>
+    ServerName example.com
+    ModPagespeed on
+    ModPagespeedEnableFilters rewrite_images,lazyload_images
+</VirtualHost>`}</code></pre>
+      <p>
+        Directives also work in <code>&lt;Directory&gt;</code> and <code>&lt;Location&gt;</code>{' '}
+        blocks and in <code>.htaccess</code>. Every directive is in the{' '}
+        <a href="/docs/configuration/">configuration reference</a>, and every filter in the{' '}
+        <a href="/docs/filters/">filter reference</a>.
+      </p>
+
+      <h2 id="check">Check that it works</h2>
+      <p>
+        A response the module handled carries <code>X-Mod-Pagespeed: on</code>. The admin console at{' '}
+        <code>/pagespeed_admin/</code> is on after install and limited to localhost; it shows
+        statistics, messages and the cache. <a href="/docs/is-it-working/">Is it working?</a> covers
+        the other checks, and the <a href="/docs/admin-console/">admin console guide</a> the
+        console.
+      </p>
+
+      <h2 id="what-it-does">What it does on Apache</h2>
+      <ul>
+        <li>
+          Rewrites HTML as Apache serves it: critical CSS, lazy-loaded images, image dimensions,
+          preload and DNS-prefetch hints.
+        </li>
+        <li>
+          Recompresses JPEG, PNG and GIF images, and converts them to WebP, or with the AVIF filters
+          to AVIF, for the clients that accept those formats.
+        </li>
+        <li>Minifies and combines CSS and JavaScript, and extends their cache lifetime.</li>
+        <li>
+          Hands in-place optimization to the optimizer worker, which builds the optimized variants
+          of each resource off the request path.
+        </li>
+      </ul>
+
+      <h2 id="migrate">Coming from mod-pagespeed-stable or mod_pagespeed 1.15</h2>
+      <p>
+        The archived Google packages (<code>mod-pagespeed-stable</code> and{' '}
+        <code>mod-pagespeed-beta</code>) stopped receiving updates, and their repository signing key
+        no longer verifies. The move is a package swap in one transaction, and your{' '}
+        <code>pagespeed.conf</code>, <code>.htaccess</code> files and <code>.pagespeed.</code>{' '}
+        resource URLs stay as they are.
+      </p>
+      <ul>
+        <li>
+          <a href="/docs/migrate-from-google-mod-pagespeed/">
+            Migrate from the archived Google module
+          </a>
+          : the apt and dnf swap, the configuration prompt, roll back.
+        </li>
+        <li>
+          <a href="/docs/migrate-from-1-15/">Migrate from mod_pagespeed 1.15</a>: one package
+          upgrade adds the optimizer worker.
+        </li>
+        <li>
+          <a href="/alternatives/google-pagespeed-module/">Google PageSpeed module alternative</a>:
+          what happened to the original project.
+        </li>
+      </ul>
+
+      <h2 id="faq">Frequently asked questions</h2>
+      {faq.map((entry) => (
+        <>
+          <h3>{entry.q}</h3>
+          <p>{entry.a}</p>
+        </>
+      ))}
+
+      <p>
+        Also on this site: <a href="/nginx/">PageSpeed for nginx</a> &middot;{' '}
+        <a href="/iis/">PageSpeed for IIS</a> &middot;{' '}
+        <a href="/download/apt-yum/">the apt and yum repository</a>
+      </p>
+    </div>
+  </article>
+</BaseLayout>

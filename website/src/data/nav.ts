@@ -294,6 +294,9 @@ export const footerGroups: Array<{ title: string; links: FooterLink[] }> = [
     links: [
       { href: '/docs/', label: 'Docs' },
       { href: '/docs/getting-started/', label: 'Getting started' },
+      { href: '/apache/', label: 'PageSpeed for Apache' },
+      { href: '/nginx/', label: 'PageSpeed for nginx' },
+      { href: '/iis/', label: 'PageSpeed for IIS' },
       { href: '/download/apt-yum/', label: 'Apache and nginx packages' },
       { href: '/docs/migrate-from-ngx-pagespeed/', label: 'Migrate from ngx_pagespeed' },
       { href: '/docs/installation-docker/', label: 'Docker' },
