@@ -97,8 +97,8 @@ export const PAGE_CARDS = [
   {
     name: 'pages/examples',
     path: '/examples/',
-    eyebrow: 'live gallery',
-    title: 'Optimization examples',
+    eyebrow: 'examples',
+    title: 'Examples',
   },
   {
     name: 'pages/docs-filters',
@@ -292,10 +292,10 @@ export function formatMonthYear(/** @type {unknown} */ date) {
   return m && month ? `${month} ${m[1]}` : '';
 }
 
-/** A single-quoted string field of a catalog record, unescaped. */
+/** A quoted string field ('…' or "…") of a catalog record, unescaped. */
 function quotedField(/** @type {string} */ record, /** @type {string} */ field) {
-  const m = new RegExp(`^ {4}${field}: '((?:[^'\\\\]|\\\\.)*)',$`, 'm').exec(record);
-  return m ? m[1].replace(/\\(.)/g, '$1') : undefined;
+  const m = new RegExp(`^ {4}${field}: (['"])((?:(?!\\1)[^\\\\]|\\\\.)*)\\1,$`, 'm').exec(record);
+  return m ? m[2].replace(/\\(.)/g, '$1') : undefined;
 }
 
 /**

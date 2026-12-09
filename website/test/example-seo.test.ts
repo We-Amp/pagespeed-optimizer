@@ -24,18 +24,20 @@ import {
   indexableExamples,
   noindexReason,
   ownWords,
+  rendersDiff,
 } from '../src/lib/example-seo';
 import { exampleCards, titleCards } from '../src/lib/title-card-list.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 describe('example titles and descriptions', () => {
-  it('every title says "example", names mod_pagespeed and fits a search result', () => {
+  it('every title says "example" and fits a search result', () => {
     for (const ex of EXAMPLES) {
       const t = exampleTitle(ex);
       expect([...t].length, t).toBeLessThanOrEqual(TITLE_MAX);
       expect(t.startsWith(`${ex.title} example`), t).toBe(true);
-      expect(t, t).toContain('mod_pagespeed');
+      // A tail names mod_pagespeed in full, or the title ends at "example".
+      expect(t === `${ex.title} example` || /example: mod_pagespeed \S/.test(t), t).toBe(true);
     }
   });
 
@@ -44,7 +46,7 @@ describe('example titles and descriptions', () => {
       'Minify CSS example: mod_pagespeed before and after',
     );
     expect(exampleTitle({ title: 'Rewrite style attributes with url()' })).toBe(
-      'Rewrite style attributes with url() example: mod_pagespeed',
+      'Rewrite style attributes with url() example',
     );
   });
 
@@ -55,7 +57,16 @@ describe('example titles and descriptions', () => {
       expect(d.length, d).toBeLessThanOrEqual(DESCRIPTION_MAX);
       expect(d.startsWith(ex.blurb), d).toBe(true);
       if (impact.tiles.length === 0) expect(d, ex.slug).not.toMatch(/savings/);
+      if (!rendersDiff(impact)) expect(d, ex.slug).not.toMatch(/source diff/);
     }
+  });
+
+  it('a beacon page, which renders no diff, does not promise one', () => {
+    const impact = exampleImpact('resize_rendered_image_dimensions')!;
+    expect(impact.notApplied).toBe('beacon');
+    expect(rendersDiff(impact)).toBe(false);
+    expect(exampleDescription(impact)).not.toMatch(/source diff/);
+    expect(exampleDescription(impact)).toMatch(/ Live before and after\.$/);
   });
 
   it('the gallery title and description carry the catalog count and fit', () => {
@@ -63,7 +74,9 @@ describe('example titles and descriptions', () => {
       expect([...galleryTitle(n)].length).toBeLessThanOrEqual(TITLE_MAX);
       expect(galleryDescription(n).length).toBeLessThanOrEqual(DESCRIPTION_MAX);
     }
-    expect(galleryTitle()).toContain(`${EXAMPLES.length} filters`);
+    expect(galleryTitle()).toBe(
+      `mod_pagespeed examples: ${EXAMPLES.length} live before-and-after demos`,
+    );
     expect(galleryDescription()).toMatch(new RegExp(`^${EXAMPLES.length} `));
     expect(galleryTitle()).not.toMatch(/every/i);
   });
@@ -120,6 +133,7 @@ describe('example title cards', () => {
       expect(c?.title, ex.slug).toBe(ex.title);
     }
     expect(byPath.get('/examples/')?.name).toBe('pages/examples');
+    expect(byPath.get('/examples/')?.title).toBe('Examples');
   });
 });
 

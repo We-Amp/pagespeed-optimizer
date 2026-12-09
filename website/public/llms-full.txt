@@ -181,7 +181,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 ## Tools
 
 - [Live demo](https://modpagespeed.com/demo/): Watch mod_pagespeed optimize real sites: measured CSS/JS minification and WebP/AVIF transcoding, with modeled load-time projections.
-- [Optimization examples](https://modpagespeed.com/examples/): Live before-and-after demos of the module's filters: the original and optimized page, the source diff and the measured savings. Each demo is listed under Examples.
+- [Examples](https://modpagespeed.com/examples/): Live before-and-after demos of the module's filters: the original and optimized page, the source diff and the measured result.
 - [Analyze a page](https://modpagespeed.com/analyze/): Score any URL with PageSpeed Insights and see which findings the product addresses.
 - [Savings calculator](https://modpagespeed.com/calculator/): Estimate bandwidth and cost savings from automatic image optimization, CSS/JS minification, and variant-aware caching.
 - [How it works](https://modpagespeed.com/how-it-works/): How the module works inside: asynchronous rewriting, CSS parsing and the metadata cache.

@@ -14,7 +14,7 @@ const L = {
   howItWorks: { href: '/how-it-works/', label: 'How it works' },
   alternatives: { href: '/alternatives/', label: 'Alternatives' },
   cwv: { href: '/core-web-vitals/', label: 'Core Web Vitals' },
-  examples: { href: '/examples/', label: 'Filter examples' },
+  examples: { href: '/examples/', label: 'Examples' },
   analyze: { href: '/analyze/', label: 'PageSpeed analyzer' },
   upgrade: { href: '/docs/upgrade/', label: 'Upgrade and migrate' },
   stillMaintained: { href: '/mod-pagespeed-still-maintained/', label: 'Is it still maintained?' },

@@ -86,9 +86,9 @@ export const SURFACES = [
       },
       {
         path: '/examples/',
-        title: 'Optimization examples',
+        title: 'Examples',
         description:
-          "Live before-and-after demos of the module's filters: the original and optimized page, the source diff and the measured savings. Each demo is listed under Examples.",
+          "Live before-and-after demos of the module's filters: the original and optimized page, the source diff and the measured result.",
       },
       {
         path: '/analyze/',

@@ -80,7 +80,7 @@ export const navLinks: Array<{
       },
       {
         href: '/examples/',
-        label: 'Filter examples',
+        label: 'Examples',
         subtitle: 'Each filter, before and after',
       },
       {
@@ -279,7 +279,7 @@ export const footerGroups: Array<{ title: string; links: FooterLink[] }> = [
         label: 'AI crawler cost',
         umamiEvent: 'nav-crawler-cost-footer',
       },
-      { href: '/examples/', label: 'Filter examples' },
+      { href: '/examples/', label: 'Examples' },
       {
         href: 'https://we-amp.com/pagespeed_global_admin/',
         label: 'Live admin console',
