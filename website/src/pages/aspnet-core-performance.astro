@@ -16,6 +16,7 @@ import {
 import { getMappingByAuditId } from '../data/psi-mps-mapping';
 import { stripHtml } from '../data/faq-shared';
 import Button from '../components/Button.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 
 // /aspnet-core-performance/ — the .NET storefront page (SEO doc P1#8, the
 // "category nobody fills"). nginx and Apache have had a server-side page
@@ -270,7 +271,7 @@ app.Run();`;
         responses your endpoints produce.
       </p>
       <pre class="mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-sm"><code class="text-text-body">dotnet add package {PKG_ASPNETCORE}</code></pre>
-      <pre class="mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-sm"><code class="text-text-body">{programCs}</code></pre>
+      <CodeBlock lang="csharp" code={programCs} class="mt-4" />
       <p class="mt-4 text-text-body">
         That is the whole integration for the common case. Optimization runs out of band: a worker
         process starts automatically alongside your app, reads originals from a shared cache,

@@ -6,6 +6,7 @@
 // only: nothing on this page runs or sends anything.
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { ogCardPath } from '../../data/og-image';
+import CodeBlock from '../../components/CodeBlock.astro';
 
 const title = 'Let signed AI agents past Anubis';
 const description =
@@ -73,10 +74,7 @@ const code2 = [
       <code class="text-text-body">signed-agent</code>.
     </p>
     <h2 class="mt-12 h2-article text-text-body">1. Pass the verdict to Anubis</h2>
-    <pre
-      tabindex="0"
-      class="mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-text-body"
-    ><code>{code0}</code></pre>
+    <CodeBlock lang="nginx" code={code0} class="mt-4" />
     <p class="mt-4 text-text-muted leading-relaxed">
       Because <code class="text-text-body">proxy_set_header</code> names{' '}
       <code class="text-text-body">X-Verified-Bot</code>, nginx never forwards a header of that name
@@ -92,10 +90,7 @@ const code2 = [
       Anubis trusts the header, so nothing but nginx may talk to it. Bind it to the loopback address
       or a Unix socket:
     </p>
-    <pre
-      tabindex="0"
-      class="mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-text-body"
-    ><code>{code1}</code></pre>
+    <CodeBlock lang="text" code={code1} class="mt-4" />
     <p class="mt-4 text-text-muted leading-relaxed">
       If Anubis is reachable from outside, anyone can send the header and skip the challenge.
     </p>
@@ -104,10 +99,7 @@ const code2 = [
       Rules are checked from the top and the first match decides. Put the allow rule above the
       default configuration (set <code class="text-text-body">POLICY_FNAME</code> to this file):
     </p>
-    <pre
-      tabindex="0"
-      class="mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-text-body"
-    ><code>{code2}</code></pre>
+    <CodeBlock lang="yaml" code={code2} class="mt-4" />
     <p class="mt-4 text-text-muted leading-relaxed">
       Only keys you named pass. To let through every valid signature from the key directories you
       allowed in nginx, use{' '}

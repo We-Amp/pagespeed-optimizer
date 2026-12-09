@@ -16,6 +16,7 @@ import {
 } from '../data/product-facts.mjs';
 import { getMappingByAuditId } from '../data/psi-mps-mapping';
 import Button from '../components/Button.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 
 // Self-hosted image optimization landing page. SEO target: "self-hosted image
 // optimization", "cloudinary alternative", "imgproxy/thumbor alternative",
@@ -514,13 +515,17 @@ const faqJsonLd = {
         Image transcoding, resizing, and recompression are on as soon as it is enabled &mdash; there
         is no per-filter list to assemble. On nginx, mod_pagespeed is two directives:
       </p>
-      <pre class="mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-sm"><code class="text-text-body">{`# With the optimizer worker (pagespeed-nginx image)
+      <CodeBlock
+        lang="nginx"
+        code={`# With the optimizer worker (pagespeed-nginx image)
 pagespeed on;
 pagespeed_cache_path /var/lib/pagespeed/cache.vol;
 
 # With the native module (nginx package)
 pagespeed on;
-pagespeed FileCachePath /var/cache/ngx_pagespeed;`}</code></pre>
+pagespeed FileCachePath /var/cache/ngx_pagespeed;`}
+        class="mt-4"
+      />
       <p class="mt-4 text-text-body">
         That is the whole image pipeline: the worker reads originals from the cache, generates the
         variants, and writes them back; the nginx reverse proxy serves the matching variant from the
@@ -533,8 +538,12 @@ pagespeed FileCachePath /var/cache/ngx_pagespeed;`}</code></pre>
         For .NET, the same engine ships as ASP.NET Core middleware &mdash; one package, native
         worker bundled, no separate image server to deploy:
       </p>
-      <pre class="mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-sm"><code class="text-text-body">{`# ASP.NET Core — mod_pagespeed middleware
-dotnet add package ${PKG_ASPNETCORE}`}</code></pre>
+      <CodeBlock
+        lang="bash"
+        code={`# ASP.NET Core — mod_pagespeed middleware
+dotnet add package ${PKG_ASPNETCORE}`}
+        class="mt-4"
+      />
       <p class="mt-4 text-sm text-text-muted">
         See the{' '}
         <a

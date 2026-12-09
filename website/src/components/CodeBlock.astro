@@ -1,0 +1,47 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// CodeBlock: a code sample on a hand-written page, in the same figure as the
+// Markdown code blocks (src/lib/code-block.mjs): a head row with the language
+// label and the docked copy button, over the Shiki-highlighted <pre>. The
+// frame, padding and type size are in global.css (`.code-block`): 13px inside
+// the docs content column, 14px everywhere else.
+//
+//   <CodeBlock lang="nginx" code={`pagespeed on;`} />
+//
+// `lang` is a Shiki language id ('text' for no highlighting). The <pre> is a
+// focusable region so a keyboard user can scroll a wide sample; name it with
+// `labelledby` (the id of the visible lead-in) or `label`.
+
+import type { BundledLanguage } from 'shiki';
+import { Code } from 'astro:components';
+import { codeLangLabel } from '../lib/code-block.mjs';
+
+interface Props {
+  code: string;
+  lang?: BundledLanguage | 'text';
+  label?: string;
+  labelledby?: string;
+  class?: string;
+}
+
+const { code, lang = 'text', label, labelledby, class: extraClass } = Astro.props;
+const langLabel = codeLangLabel(lang);
+---
+
+<figure class:list={['code-block', extraClass]} data-lang={langLabel || 'text'}>
+  <div class="code-head">{langLabel && <span class="code-lang">{langLabel}</span>}</div>
+  <Code
+    code={code}
+    lang={lang === 'text' ? 'plaintext' : lang}
+    themes={{ light: 'github-light', dark: 'github-dark' }}
+    defaultColor={false}
+    tabindex="0"
+    role="region"
+    aria-label={
+      labelledby ? undefined : (label ?? (langLabel ? `${langLabel} sample` : 'Code sample'))
+    }
+    aria-labelledby={labelledby}
+  />
+</figure>

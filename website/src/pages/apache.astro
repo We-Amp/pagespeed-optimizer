@@ -10,6 +10,7 @@ import { techArticleJsonLd } from '../data/article-jsonld';
 import { articleLayoutProps, routeDates } from '../lib/page-dates';
 import { getRelease } from '../lib/release';
 import Button from '../components/Button.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 import {
   APACHE_PLATFORM_ROWS,
   FREE_TO_RUN_LINE,
@@ -108,7 +109,9 @@ const jsonLd = [
       <p>
         Add the signed repository, install <code>{PKG_APACHE_MODULE}</code>, and restart Apache:
       </p>
-      <pre><code>{`curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
+      <CodeBlock
+        lang="bash"
+        code={`curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
 
 # Debian / Ubuntu
 sudo apt-get install ${PKG_APACHE_MODULE}
@@ -116,7 +119,8 @@ sudo systemctl restart apache2
 
 # AlmaLinux / RHEL / Rocky
 sudo dnf install ${PKG_APACHE_MODULE}
-sudo systemctl restart httpd`}</code></pre>
+sudo systemctl restart httpd`}
+      />
       <p>
         The package pulls in the <code>{PKG_OPTIMIZER}</code> worker and installs the configuration
         that points the module at it, so Apache needs no further setup to use the worker. The{' '}
@@ -146,11 +150,14 @@ sudo systemctl restart httpd`}</code></pre>
         cache, so a fresh install optimizes with the <code>CoreFilters</code> set before you edit
         anything. To change filters for one site, set them in its virtual host:
       </p>
-      <pre><code>{`<VirtualHost *:80>
+      <CodeBlock
+        lang="apache"
+        code={`<VirtualHost *:80>
     ServerName example.com
     ModPagespeed on
     ModPagespeedEnableFilters rewrite_images,lazyload_images
-</VirtualHost>`}</code></pre>
+</VirtualHost>`}
+      />
       <p>
         Directives also work in <code>&lt;Directory&gt;</code> and <code>&lt;Location&gt;</code>{' '}
         blocks and in <code>.htaccess</code>. Every directive is in the{' '}

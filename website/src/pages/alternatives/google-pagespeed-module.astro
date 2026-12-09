@@ -8,6 +8,7 @@ import { stripHtml } from '../../data/faq-shared';
 import { techArticleJsonLd } from '../../data/article-jsonld';
 import { articleLayoutProps, routeDates } from '../../lib/page-dates';
 import Button from '../../components/Button.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
 
 // `html`, when set, is the visible answer with links; the FAQPage JSON-LD
 // carries its text, so the structured data and the page say the same thing.
@@ -279,9 +280,12 @@ const jsonLd = [
         <a href="/docs/installation-module/#native-nginx-module">nginx install steps</a> show.
       </p>
 
-      <pre><code>{`# Apache — the native mod_pagespeed module
+      <CodeBlock
+        lang="apache"
+        code={`# Apache — the native mod_pagespeed module
 # The package enables it; on Debian/Ubuntu run sudo a2enmod pagespeed if it was disabled
-ModPagespeed on`}</code></pre>
+ModPagespeed on`}
+      />
 
       <h2>Apache, nginx, Docker, Kubernetes &mdash; which integration fits</h2>
       <p>
@@ -333,8 +337,11 @@ ModPagespeed on`}</code></pre>
         bundled nginx optimizer on loopback behind your Kestrel app.
       </p>
 
-      <pre><code>{`# ASP.NET Core — the middleware package
-dotnet add package WeAmp.PageSpeed.AspNetCore`}</code></pre>
+      <CodeBlock
+        lang="bash"
+        code={`# ASP.NET Core — the middleware package
+dotnet add package WeAmp.PageSpeed.AspNetCore`}
+      />
 
       <h2>PageSpeed Insights is a different product</h2>
       <p>

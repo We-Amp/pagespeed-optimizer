@@ -175,10 +175,11 @@ test.describe('Small text links on phones', () => {
 
 // The scrollable install snippets on the comparison pages take keyboard focus
 // (so they can be scrolled without a pointer) and use 14 px code on phones.
+// They are code blocks (CodeBlock.astro): the <pre> inside the figure.
 test('alternatives install snippets: focusable, 14px on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/alternatives/cloudflare-apo/');
-  const pres = page.locator('main pre.overflow-x-auto');
+  const pres = page.locator('main .code-block > pre');
   expect(await pres.count()).toBeGreaterThan(0);
   const info = await pres.evaluateAll((els) =>
     els.map((el) => ({

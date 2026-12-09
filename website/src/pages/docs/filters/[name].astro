@@ -5,6 +5,7 @@ import DocsSidebar from '../../../components/docs/DocsSidebar.astro';
 import { FILTER_REFERENCE } from '../../../lib/docs-nav';
 import SectionHeader from '../../../components/instrument/SectionHeader.astro';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
+import rehypeCodeBlocks from '../../../lib/code-block.mjs';
 import {
   loadFilterTopics,
   plainText,
@@ -61,6 +62,7 @@ const md = await createMarkdownProcessor({
     themes: { light: 'github-light', dark: 'github-dark' },
     defaultColor: false,
   },
+  rehypePlugins: [rehypeCodeBlocks],
 });
 const html = async (src: string) => (await md.render(src)).code;
 const inline = async (src: string) =>

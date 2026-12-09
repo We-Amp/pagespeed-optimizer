@@ -9,6 +9,7 @@ import PageHero from '../components/PageHero.astro';
 import { techArticleJsonLd } from '../data/article-jsonld';
 import { articleLayoutProps, routeDates } from '../lib/page-dates';
 import Button from '../components/Button.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 import {
   FREE_TO_RUN_LINE,
   NGINX_PLATFORM_ROWS,
@@ -106,7 +107,9 @@ const jsonLd = [
         Add the signed repository, then install the optimizer worker and the module, in that order.
         The package loads the module itself, so you add no <code>load_module</code> line.
       </p>
-      <pre><code>{`curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
+      <CodeBlock
+        lang="bash"
+        code={`curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
 
 # Debian / Ubuntu
 sudo apt-get install ${PKG_OPTIMIZER}
@@ -114,7 +117,8 @@ sudo apt-get install ${PKG_NGINX_MODULE}
 
 # AlmaLinux / RHEL / Rocky
 sudo dnf install ${PKG_OPTIMIZER}
-sudo dnf install ${PKG_NGINX_MODULE}`}</code></pre>
+sudo dnf install ${PKG_NGINX_MODULE}`}
+      />
       <p>
         Install the worker first, in its own command: the module package adds the nginx user to the
         worker's group only if that group already exists. The module also runs without the worker,
@@ -153,7 +157,9 @@ sudo dnf install ${PKG_NGINX_MODULE}`}</code></pre>
         <code>/etc/nginx/conf.d/pagespeed.conf</code>, and turn the module on per{' '}
         <code>server</code> block:
       </p>
-      <pre><code>{`# http block: off in every server block that does not turn it on
+      <CodeBlock
+        lang="nginx"
+        code={`# http block: off in every server block that does not turn it on
 pagespeed standby;
 pagespeed FileCachePath /var/cache/ngx_pagespeed;
 
@@ -168,7 +174,8 @@ server {
     pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;
     # Admin pages: localhost only (the package installs this file)
     include /etc/nginx/snippets/pagespeed_admin_localhost.conf;
-}`}</code></pre>
+}`}
+      />
       <p>
         Every <code>server</code> block with <code>pagespeed on</code> serves the admin console, so
         keep the <code>include</code> line: it limits the admin pages to localhost. The package

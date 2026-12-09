@@ -6,6 +6,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import { LICENSE_CLAUSE, LICENSE_CLAUSE_CAP } from '../data/product-facts.mjs';
 import Button from '../components/Button.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 
 // Reference page for the runtime "markers" people see when debugging a live
 // mod_pagespeed install: HTML attributes, query parameters,
@@ -275,9 +276,7 @@ const faqJsonLd = {
           <p class="mt-3 text-sm text-text-muted">
             <span class="font-medium text-text-body">When you see it:</span> {m.seen}
           </p>
-          {m.example && <pre class="mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-sm">
-                <code class="text-text-body">{m.example}</code>
-              </pre>}
+          {m.example && <CodeBlock lang={m.exampleLang ?? 'text'} code={m.example} class="mt-4" />}
         </section>
       ))}
     </div>

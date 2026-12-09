@@ -6,6 +6,7 @@ import CompareTable from '../../components/vs/CompareTable.astro';
 import { techArticleJsonLd } from '../../data/article-jsonld';
 import { articleLayoutProps, routeDates } from '../../lib/page-dates';
 import Button from '../../components/Button.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
 import {
   editionClause,
   FREE_TO_RUN_LINE,
@@ -301,26 +302,26 @@ const jsonLd = [
         Install the nginx module on {NGINX_APT_SHORT_NBSP} (amd64 + arm64), or
         AlmaLinux/RHEL/Rocky&nbsp;{NGINX_RPM_SHORT}:
       </p>
-      <pre
-        tabindex="0"
-        role="region"
-        aria-labelledby="config-1"
-        class="mt-3 overflow-x-auto rounded bg-bg-secondary p-4 text-sm sm:text-xs leading-snug text-text-body"
-      ><code>curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
-sudo apt install nginx-module-pagespeed   # or: sudo dnf install nginx-module-pagespeed</code></pre>
+      <CodeBlock
+        lang="bash"
+        code={`curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
+sudo apt install nginx-module-pagespeed   # or: sudo dnf install nginx-module-pagespeed`}
+        labelledby="config-1"
+        class="mt-3"
+      />
       <p id="config-2" class="mt-4 text-text-body">
         Then enable the image filters (nginx config; applies to images on your own origin, with no
         URL rewriting and no third-party service in the path):
       </p>
-      <pre
-        tabindex="0"
-        role="region"
-        aria-labelledby="config-2"
-        class="mt-3 overflow-x-auto rounded bg-bg-secondary p-4 text-sm sm:text-xs leading-snug text-text-body"
-      ><code>pagespeed on;
+      <CodeBlock
+        lang="nginx"
+        code={`pagespeed on;
 pagespeed RewriteLevel CoreFilters;
 pagespeed EnableFilters convert_jpeg_to_webp,recompress_images,resize_images,prioritize_critical_css;
-pagespeed FileCachePath /var/cache/pagespeed;</code></pre>
+pagespeed FileCachePath /var/cache/pagespeed;`}
+        labelledby="config-2"
+        class="mt-3"
+      />
       <p class="mt-4 text-prose">
         Both serve a modern image format negotiated for the browser. The difference is where it
         happens &mdash; imgix&rsquo;s edge, or your own server &mdash; and that mod_pagespeed also

@@ -11,6 +11,7 @@ import { articleLayoutProps, routeDates } from '../lib/page-dates';
 import { getRelease } from '../lib/release';
 import { FREE_TO_RUN_LINE, PKG_ASPNETCORE } from '../data/product-facts.mjs';
 import Button from '../components/Button.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 
 const rel = await getRelease('2.1');
 const iisOs = rel.compat.iis.os.join(', ');
@@ -135,8 +136,11 @@ const jsonLd = [
         <code>%ProgramData%\We-Amp\PageSpeed\pagespeed.config</code> sets the defaults and turns no
         site on by itself. The minimal file is two lines:
       </p>
-      <pre><code>{`pagespeed on
-pagespeed FileCachePath %ProgramData%\\We-Amp\\PageSpeed\\Cache`}</code></pre>
+      <CodeBlock
+        lang="text"
+        code={`pagespeed on
+pagespeed FileCachePath %ProgramData%\\We-Amp\\PageSpeed\\Cache`}
+      />
       <p>
         Directives use the nginx form without the semicolon, for example{' '}
         <code>pagespeed EnableFilters lazyload_images</code>. The{' '}
@@ -150,7 +154,10 @@ pagespeed FileCachePath %ProgramData%\\We-Amp\\PageSpeed\\Cache`}</code></pre>
         A response the module handled carries <code>X-Page-Speed: on</code>. From PowerShell on the
         server:
       </p>
-      <pre><code>{`(Invoke-WebRequest http://localhost/ -UseBasicParsing).Headers["X-Page-Speed"]`}</code></pre>
+      <CodeBlock
+        lang="powershell"
+        code={`(Invoke-WebRequest http://localhost/ -UseBasicParsing).Headers["X-Page-Speed"]`}
+      />
       <p>
         Then open <code>/pagespeed_global_admin</code> on the server itself for statistics and
         messages. <a href="/docs/is-it-working/">Is it working?</a> has the other checks.

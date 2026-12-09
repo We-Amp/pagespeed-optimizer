@@ -21,6 +21,7 @@ import { AUDIT_PRICE_EUR, formatEur } from '../data/product-facts.mjs';
 import { productRef } from '../data/software-jsonld';
 import own from '../data/own-agent-traffic.json';
 import Button from '../components/Button.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 
 const title = 'AI crawler and agent traffic: cost, verification, Markdown';
 const description =
@@ -536,7 +537,7 @@ const curlExample =
         <li>
           Ask a page for Markdown and look at the headers. The first request for a page can still
           get HTML while its Markdown variant is built.
-          <pre class="mt-2 overflow-x-auto rounded bg-bg-elevated p-3 text-xs"><code>{curlExample}</code></pre>
+          <CodeBlock lang="bash" code={curlExample} class="mt-2" />
         </li>
         <li>
           Every docs page and blog post also has a Markdown variant at its URL plus <code>.md</code>

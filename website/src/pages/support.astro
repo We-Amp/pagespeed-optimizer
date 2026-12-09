@@ -22,6 +22,7 @@ import Icon from '../components/Icon.astro';
 import { faqSupport } from '../data/faq-support';
 import { stripHtml } from '../data/faq-shared';
 import Button from '../components/Button.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 import {
   PRODUCT_NAME,
   COMMERCIAL_EMAIL,
@@ -322,10 +323,7 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
           <code>SHA256SUMS</code> against a keyring that holds only that key, then check the files
           against it.
         </p>
-        <pre
-          tabindex="0"
-          class="mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-text-body"
-        ><code>{verifyRecipe}</code></pre>
+        <CodeBlock lang="bash" code={verifyRecipe} class="mt-4" />
         <p class="mt-3 text-small text-text-annotation">
           On dnf, the{' '}
           <a

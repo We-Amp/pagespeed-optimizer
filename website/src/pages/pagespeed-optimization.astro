@@ -6,6 +6,7 @@ import PageHero from '../components/PageHero.astro';
 import { FILTERS } from '../data/filters';
 import { LICENSE_CLAUSE, FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
 import Button from '../components/Button.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 
 // PageSpeed optimization guide. Organised by resource type (images, CSS,
 // JavaScript, HTML, caching) and by where the work is applied; the audit-by-
@@ -1050,9 +1051,13 @@ const badgeBase =
         <code>server</code> block. The default filters are active as soon as the module is on;
         <code>EnableFilters</code> adds the opt-in ones.
       </p>
-      <pre class="mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-sm"><code class="text-text-body">{`pagespeed on;
+      <CodeBlock
+        lang="nginx"
+        code={`pagespeed on;
 pagespeed FileCachePath /var/cache/ngx_pagespeed;
-pagespeed EnableFilters lazyload_images,insert_image_dimensions;`}</code></pre>
+pagespeed EnableFilters lazyload_images,insert_image_dimensions;`}
+        class="mt-4"
+      />
       <p class="mt-3 text-sm text-text-muted">
         The
         <a href="/docs/installation-module/#native-nginx-module" class={link}>
@@ -1070,8 +1075,12 @@ pagespeed EnableFilters lazyload_images,insert_image_dimensions;`}</code></pre>
         </a>{' '}
         have the commands.
       </p>
-      <pre class="mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-sm"><code class="text-text-body">{`ModPagespeed on
-ModPagespeedEnableFilters lazyload_images,insert_image_dimensions`}</code></pre>
+      <CodeBlock
+        lang="apache"
+        code={`ModPagespeed on
+ModPagespeedEnableFilters lazyload_images,insert_image_dimensions`}
+        class="mt-4"
+      />
 
       <h3 class="mt-10 text-xl font-semibold text-text-body">PageSpeed optimization on IIS</h3>
       <p class="mt-3 text-text-body">

@@ -647,12 +647,12 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
               },
             );
           });
-          /* A term panel reserves its head row for the button, so the button
-             never covers the transcript; other code blocks keep the top-right
-             overlay inside the pre. The copied text is the pre's code either
-             way. */
-          var panel = pre.closest('.term-panel');
-          var head = panel ? panel.querySelector('.term-head') : null;
+          /* A term panel and a code block (.code-block, see
+             src/lib/code-block.mjs) reserve a head row for the button, so the
+             button never covers the code; any other pre keeps the top-right
+             overlay inside it. The copied text is the pre's code either way. */
+          var panel = pre.closest('.term-panel, .code-block');
+          var head = panel ? panel.querySelector(':scope > .term-head, :scope > .code-head') : null;
           (head || pre).appendChild(btn);
         }
 

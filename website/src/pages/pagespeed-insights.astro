@@ -15,6 +15,7 @@ import {
 } from '../data/psi-mps-mapping';
 import { MAX_VARIANTS, FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
 import Button from '../components/Button.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 
 // PageSpeed Insights / Lighthouse intercept hub. Every audit row, badge, and
 // snippet on this page is derived from PSI_MPS_MAPPING (the single legally
@@ -403,9 +404,7 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
                     <p class="mt-4 font-mono text-xs uppercase tracking-wide text-text-annotation">
                       Module (named filters)
                     </p>
-                    <pre class="mt-2 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-sm">
-                        <code class="text-text-body">{m.snippet11}</code>
-                      </pre>
+                    <CodeBlock lang="nginx" code={m.snippet11} class="mt-2" />
                   </>
                 )}
                 {m.snippet20 && (
@@ -413,9 +412,7 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
                     <p class="mt-4 font-mono text-xs uppercase tracking-wide text-text-annotation">
                       Optimizer worker (nginx)
                     </p>
-                    <pre class="mt-2 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-sm">
-                        <code class="text-text-body">{m.snippet20}</code>
-                      </pre>
+                    <CodeBlock lang="nginx" code={m.snippet20} class="mt-2" />
                   </>
                 )}
                 {ex && (

@@ -15,6 +15,7 @@ import {
 } from '../data/product-facts.mjs';
 import { productRef } from '../data/software-jsonld';
 import Button from '../components/Button.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 import {
   FIRST_RELEASE_DATE,
   RELEASE_CADENCE_SENTENCE as releaseCadence,
@@ -442,7 +443,9 @@ const toneClasses: Record<'neutral' | 'caution' | 'live', string> = {
         . On Debian and Ubuntu the nginx module installs from apt &mdash; no compiling the 2020
         toolchain:
       </p>
-      <pre class="mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-sm"><code class="text-text-body">{`# add the signed repo, then:
+      <CodeBlock
+        lang="bash"
+        code={`# add the signed repo, then:
 apt-get install nginx-module-pagespeed
 
 # the package drops the module in and adds a modules-enabled
@@ -451,7 +454,9 @@ apt-get install nginx-module-pagespeed
 server {
     pagespeed on;
     pagespeed FileCachePath /var/cache/pagespeed;
-}`}</code></pre>
+}`}
+        class="mt-4"
+      />
       <p class="mt-4 text-sm text-text-muted">
         The signed apt matrix is exact-version-pinned to each distro&rsquo;s stock nginx (
         {NGINX_APT_MATRIX}), for {NGINX_APT_ARCHES}. The Apache module ships across the same distros

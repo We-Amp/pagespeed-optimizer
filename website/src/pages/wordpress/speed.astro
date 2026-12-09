@@ -6,6 +6,7 @@ import PageHero from '../../components/PageHero.astro';
 import { FILTERS } from '../../data/filters';
 import { LICENSE_CLAUSE } from '../../data/product-facts.mjs';
 import Button from '../../components/Button.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
 
 // /wordpress/speed/ — hub guide for speeding up a slow or inconsistent
 // WordPress site. Scoped honestly: HTML page caching comes from the
@@ -206,7 +207,6 @@ const sections = [
 
 const link = 'text-interactive hover:text-interactive-hover underline';
 const code = 'rounded bg-bg-elevated px-1 py-0.5 text-xs';
-const pre = 'mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-sm';
 ---
 
 <BaseLayout
@@ -349,20 +349,20 @@ const pre = 'mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-
         Then split the response time into its parts. curl reports each phase as a cumulative time
         from the start of the request:
       </p>
-      <pre class={pre}><code class="text-text-body">{curlSplit}</code></pre>
+      <CodeBlock lang="bash" code={curlSplit} class="mt-4" />
       <p class="mt-4 text-text-body">
         A large gap between <code class={code}>tls</code> and <code class={code}>ttfb</code> is
         server time: PHP, the database or a queue in front of them. Now run the same request a
         hundred times and read two percentiles:
       </p>
-      <pre class={pre}><code class="text-text-body">{curlPercentiles}</code></pre>
+      <CodeBlock lang="bash" code={curlPercentiles} class="mt-4" />
       <p class="mt-4 text-text-body">
         For an inconsistent site, the gap between the two is what to read. A good p50 with a bad p95
         means most requests are cached and some are not: cache misses, pages that are not cacheable,
         or saturated PHP workers. A bad p50 means the cache is not working at all, or the server is
         slow for everyone. Check the headers too, with and without a cookie:
       </p>
-      <pre class={pre}><code class="text-text-body">{curlHeaders}</code></pre>
+      <CodeBlock lang="bash" code={curlHeaders} class="mt-4" />
       <p class="mt-4 text-text-body">
         Run these against WordPress itself, not through the cache; for example, request the backend
         directly, changing the address to wherever WordPress listens:{' '}
@@ -494,18 +494,18 @@ const pre = 'mt-4 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-
             WordPress loads every autoloaded option on every uncached request. Plugins leave large
             ones behind, sometimes after they are removed:
           </p>
-          <pre class={pre}><code class="text-text-body">{wpOptions}</code></pre>
+          <CodeBlock lang="bash" code={wpOptions} class="mt-4" />
           <p class="mt-4">
             wp-cron runs scheduled jobs inside visitor requests, so one unlucky visitor waits for a
             backup or a feed import. Turn it off and run it from the system crontab:
           </p>
-          <pre class={pre}><code class="text-text-body">{wpCron}</code></pre>
+          <CodeBlock lang="bash" code={wpCron} class="mt-4" />
           <p class="mt-4">
             Then add this line to the web server user&rsquo;s crontab, opened with{' '}
             <code class={code}>sudo crontab -u www-data -e</code>; the web server user is{' '}
             <code class={code}>www-data</code> on Debian and Ubuntu:
           </p>
-          <pre class={pre}><code class="text-text-body">{wpCronTab}</code></pre>
+          <CodeBlock lang="text" code={wpCronTab} class="mt-4" />
           <p class="mt-4">
             Heartbeat polls <code class={code}>admin-ajax.php</code> every 10 seconds while the post
             editor is open (15 seconds before WordPress 6.7), and no page cache can answer those
