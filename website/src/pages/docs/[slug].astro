@@ -134,7 +134,7 @@ const editUrl = `https://github.com/We-Amp/pagespeed-optimizer/edit/main/website
 // link and advertised in <head> as the text/markdown alternate.
 const markdownUrl = `/docs/${doc.id}.md`;
 
-// Every docs page has its own title card (scripts/lib/title-card-list.mjs):
+// Every docs page has its own title card (src/lib/title-card-list.mjs):
 // the og:image meta and the schema `image` both point at it.
 const ogCard = ogCardPath(`docs/${doc.id}`);
 const schemaImage = new URL(ogCard, Astro.site ?? new URL('https://modpagespeed.com')).href;

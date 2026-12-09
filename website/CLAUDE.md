@@ -40,7 +40,7 @@ Run everything from `website/`.
 
 The prebuild step also regenerates the title cards (`public/og-cards/`: one per
 blog post, plus the docs, filter, how-it-works, guide and alternatives pages listed
-by `scripts/lib/title-card-list.mjs`) and the agent files, so a build never ships
+by `src/lib/title-card-list.mjs`) and the agent files, so a build never ships
 stale generated output. Commit a blog card a build writes or changes; the list
 cards (`og-cards/{docs,filters,how-it-works,pages}/`) are not committed, and
 `predev` renders them before `astro dev` starts.

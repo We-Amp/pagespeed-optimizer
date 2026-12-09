@@ -17,14 +17,34 @@
 // card. Docs, filter and how-it-works cards follow their
 // sources, so a new page gets a card on the next build. The hand-listed page
 // cards (PAGE_CARDS) repeat the page's H1: edit both together.
+//
+// The pages read it too, at build time (src/data/og-image.ts): the card URL
+// carries ?v=<cardVersion>, a hash of what the card shows, so a retitled card
+// gets a new URL, and the card title is the image's alt text.
 
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
-import { loadFilterTopics, GROUP_TITLES } from '../../src/lib/filter-topics.mjs';
+import { loadFilterTopics, GROUP_TITLES, websiteRoot } from './filter-topics.mjs';
+import { PRODUCT_DISPLAY_NAME } from '../data/product-facts.mjs';
 
-const websiteRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+/**
+ * The default card (og-default.png): the product name over the home page's
+ * title tagline.
+ */
+export const DEFAULT_CARD = {
+  eyebrow: PRODUCT_DISPLAY_NAME,
+  title: 'PageSpeed module for nginx and Apache',
+};
+
+/**
+ * A short hash of what a card shows (eyebrow and title), for the ?v= query of
+ * its URL: it changes exactly when the rendered card would.
+ */
+export function cardVersion(/** @type {{ eyebrow: string, title: string }} */ card) {
+  return createHash('sha256').update(`${card.eyebrow}\n${card.title}`).digest('hex').slice(0, 8);
+}
 
 /**
  * @typedef {{ name: string, path: string, eyebrow: string, title: string }} TitleCard
@@ -227,7 +247,7 @@ function frontmatter(/** @type {string} */ file) {
 
 /** Entries of a content collection folder: { id, data } per .md/.mdx file. */
 function collection(/** @type {string} */ dir) {
-  const base = path.join(websiteRoot, dir);
+  const base = path.join(websiteRoot(), dir);
   return fs
     .readdirSync(base)
     .filter((f) => /\.mdx?$/.test(f))

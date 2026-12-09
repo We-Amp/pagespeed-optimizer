@@ -8,7 +8,7 @@
 // HTML, so whitespace in this file is whitespace in every page. For the same
 // reason the slot shares a line with its neighbours: the layout's slot
 // content brings its own line breaks.
-import { OG_DEFAULT_IMAGE } from '../../data/og-image';
+import { OG_DEFAULT_IMAGE, ogImageAlt as cardAlt } from '../../data/og-image';
 import { PRODUCT_DISPLAY_NAME } from '../../data/product-facts.mjs';
 import { breadcrumbTrail } from '../../lib/breadcrumbs';
 import { safeJsonLd } from '../../lib/jsonld';
@@ -21,6 +21,7 @@ interface Props {
   title: string;
   description: string;
   ogImage?: string;
+  ogImageAlt?: string;
   jsonLd?: Record<string, unknown> | Record<string, unknown>[];
   noindex?: boolean;
   csp?: string;
@@ -37,6 +38,7 @@ const {
   title,
   description,
   ogImage,
+  ogImageAlt,
   jsonLd,
   noindex = false,
   csp,
@@ -57,6 +59,9 @@ const {
 // Until then 1.1 pages fall back to the shared default rather than referencing
 // a missing file.
 const resolvedOgImage = ogImage ?? OG_DEFAULT_IMAGE;
+// Alt text: what the page passed, else the title a known card shows, else the
+// page title (an image the page brought, such as a blog cover image).
+const resolvedOgImageAlt = ogImageAlt ?? cardAlt(resolvedOgImage) ?? title;
 
 const siteUrl = Astro.site ?? new URL('https://modpagespeed.com');
 const absoluteOgImage = new URL(resolvedOgImage, siteUrl).href;
@@ -152,6 +157,7 @@ const jsonLdScripts = [...jsonLdEntries, breadcrumbJsonLd].filter(
     <meta property="og:image:type" content={ogImageType} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={resolvedOgImageAlt} />
     <meta property="og:type" content={ogType} />
     {ogType === 'article' && articlePublished && (
       <meta property="article:published_time" content={articlePublished.toISOString()} />
@@ -166,6 +172,7 @@ const jsonLdScripts = [...jsonLdEntries, breadcrumbJsonLd].filter(
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={absoluteOgImage} />
+    <meta name="twitter:image:alt" content={resolvedOgImageAlt} />
     {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
     <link
       rel="alternate"

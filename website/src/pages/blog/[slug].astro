@@ -169,6 +169,7 @@ const jsonLdProp = [jsonLd, howToJsonLd, faqJsonLd].filter(
   breadcrumbLeafName={post.data.title}
   description={post.data.description}
   ogImage={cardUrl}
+  ogImageAlt={cardUrl === fallbackCardUrl ? undefined : post.data.title}
   jsonLd={jsonLdProp}
   alternateMarkdown={`/blog/${post.id}.md`}
   ogType="article"

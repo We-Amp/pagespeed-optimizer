@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { ogCardPath } from '../../data/og-image';
 import Icon from '../../components/Icon.astro';
 import SectionHeader from '../../components/instrument/SectionHeader.astro';
 import ScanBox from '../../components/scan/ScanBox.astro';
@@ -109,7 +110,7 @@ const jsonLd = [webApp, faqPage];
   description={description}
   jsonLd={jsonLd}
   breadcrumbLeafName="AI readability checker"
-  ogImage="/og-cards/ai-readability.png"
+  ogImage={ogCardPath('ai-readability')}
 >
   <section class="reading-column pt-16 sm:pt-20" aria-labelledby="airead-title">
     <SectionHeader
