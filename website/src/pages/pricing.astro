@@ -26,6 +26,7 @@ import {
   PRICE_HOLD_LINE,
   PRICING_TERMS_LINE,
   PARTNER_PROGRAM_SCOPE,
+  PARTNER_TERMS_LINE,
   PRODUCT_DISPLAY_NAME,
   RESPONSE_TARGETS_LINE,
   SUPPORT_TIERS,
@@ -212,8 +213,8 @@ const auditPoints = [
       <div>
         <h2 class="font-semibold text-text-body">For hosting providers</h2>
         <p class="mt-1 text-body text-text-muted max-w-3xl">
-          The hosting partner program covers multi-tenant fleets: {PARTNER_PROGRAM_SCOPE} Partner
-          terms are agreed per fleet.
+          The hosting partner program covers multi-tenant fleets: {PARTNER_PROGRAM_SCOPE}{' '}
+          {PARTNER_TERMS_LINE}
         </p>
       </div>
       <a

@@ -158,6 +158,7 @@ export const SAME_SOFTWARE_LINE =
 // and /hosting-partners/. The partner rate stays unpublished.
 export const PARTNER_PROGRAM_SCOPE =
   'Priority-level support for your second- and third-line team, plus cPanel/EA4 and distribution-channel upkeep. Unlimited hosted domains.';
+export const PARTNER_TERMS_LINE = 'Partner terms are agreed per fleet.';
 // The pricing terms, said the same way everywhere they are said.
 export const PRICING_TERMS_LINE = 'Prices are per year, billed annually, excl. VAT.';
 export const PRICE_HOLD_LINE =

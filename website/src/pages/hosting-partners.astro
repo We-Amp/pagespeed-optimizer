@@ -2,7 +2,11 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import Icon from '../components/Icon.astro';
-import { LICENSING_TERMS_URL, PARTNER_PROGRAM_SCOPE } from '../data/product-facts.mjs';
+import {
+  LICENSING_TERMS_URL,
+  PARTNER_PROGRAM_SCOPE,
+  PARTNER_TERMS_LINE,
+} from '../data/product-facts.mjs';
 
 // Partner-program page (converged model): the software is free everywhere, so
 // the hosting offer is the support subscription shaped for providers —
@@ -86,7 +90,7 @@ const jsonLd = {
           >
             We-Amp terms
           </a>
-          . Terms are set per fleet.
+          . {PARTNER_TERMS_LINE}
         </p>
       </div>
     </div>
