@@ -29,7 +29,7 @@ without optimizing its resources again. It stores them in up to four places:
 | Layer                                                     | Directives                                                                                                                            | On by default |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
 | Cache file on disk (Cyclone Cache), memory-mapped         | [`FileCachePath`](/docs/configuration/#filecachepath), [`FileCacheSizeKb`](/docs/configuration/#filecachesizekb)                       | Yes, 1 GB     |
-| Shared-memory metadata cache                              | [`DefaultSharedMemoryCacheKB`](/docs/configuration/#defaultsharedmemorycachekb)                                                       | Yes, 50 MB    |
+| Shared-memory metadata cache                              | [`DefaultSharedMemoryCacheKB`](/docs/configuration/#defaultsharedmemorycachekb)                                                       | Yes, 50 MB (5 MB on IIS) |
 | Per-process RAM tier in front of the cache file           | [`CycloneRamCacheKb`](/docs/configuration/#cycloneramcachekb)                                                                         | No            |
 | External cache shared between servers: memcached or Redis | [`MemcachedServers`](/docs/configuration/#memcachedservers), [`RedisServer`](/docs/configuration/#redisserver)                         | No            |
 
@@ -53,7 +53,7 @@ http {
 ```
 
 `FileCachePath` is required wherever the module is on: without it `nginx -t`
-fails with `FileCachePath must be set`. The path must start with `/`. When the
+fails with an error that `FileCachePath` must be set. The path must start with `/`. When the
 directory does not exist, nginx creates it while reading the configuration and,
 when it starts as root, gives it to the worker user. `/var/cache/ngx_pagespeed`
 is the path the package's sample configuration uses.
@@ -84,10 +84,13 @@ pagespeed FileCachePath "C:\ProgramData\We-Amp\PageSpeed\cache"
 pagespeed FileCacheSizeKb 2097152
 ```
 
-This is the path the installed `pagespeed.config` sets. A directory under
-`C:\ProgramData\We-Amp\PageSpeed\cache\` is created for you when it is missing
+This is the path the installed `pagespeed.config` sets, and the installer
+creates that directory. A site that does not set its own `FileCachePath` gets a
+directory of its own below it, `<FileCachePath>/<site id>`, so sites do not share
+a cache file on IIS. A missing directory strictly below
+`C:\ProgramData\We-Amp\PageSpeed\cache\` is created for you
 ([`AutoCreateCachePath`](/docs/configuration/#autocreatecachepath), on by
-default). A directory anywhere else must exist and be writable by the app pool
+default); a directory anywhere else must exist and be writable by the app pool
 identity. With no `FileCachePath` at all the module does not start, and logs
 `FileCachePath is empty in pagespeed.config`.
 
@@ -97,9 +100,8 @@ What you will find in the directory:
 
 - `cyclone.dat` is the cache file. [`FileCacheSizeKb`](/docs/configuration/#filecachesizekb)
   (default `1048576`, 1 GB) is its target size: the cache evicts entries to stay
-  within it, so there is no cleaning job to schedule. Its eviction is
-  scan-resistant: one crawl over many rarely used URLs does not push out the
-  entries that are read all the time.
+  within it, so there is no cleaning job to schedule. The cache file is written
+  as a ring: when it is full, the oldest entries are overwritten first.
 - `cyclone.dat.small` holds the metadata and page properties (with the
   shared-memory metadata cache on and no external cache, the default), apart
   from the optimized images and other large responses, so large files churning
@@ -113,22 +115,25 @@ What you will find in the directory:
 
 Entries in the cache file survive a restart of the web server.
 
-Virtual hosts that name the same `FileCachePath` share one cache file. Give them
-the same cache settings (`FileCacheSizeKb`, `EnableCachePurge`,
-`CacheFlushFilename`). To keep the entries of
-servers with different host names apart in a shared cache, or to let them share
-entries on purpose, see [`CacheFragment`](/docs/configuration/#cachefragment).
+On Apache and nginx, virtual hosts that name the same `FileCachePath` share one
+cache file. Give them the same cache settings (`FileCacheSizeKb`,
+`EnableCachePurge`, `CacheFlushFilename`). To keep the entries of servers with
+different host names apart in a shared cache, or to let them share entries on
+purpose, see [`CacheFragment`](/docs/configuration/#cachefragment). On IIS each
+site has its own cache directory unless it sets its own `FileCachePath` (see the
+IIS tab above).
 
 **If the cache file cannot be opened**, for example because the directory is not
 writable, the log says `CycloneCache failed to start at <path>. Falling back to
 LRU-only cache.` The module then keeps a cache in the memory of each process
 only, of [`LRUCacheKbPerProcess`](/docs/configuration/#lrucachekbperprocess) KB
-(50 MB when that is `0`, the default), which is lost on restart and not shared
+(50 MB when that is `0`, the default on Apache and nginx; IIS defaults to
+`10240`, 10 MB), which is lost on restart and not shared
 between processes. Fix the permissions and restart.
 
 **The old cleaning directives are gone.** `FileCacheCleanIntervalMs` and
 `FileCacheInodeLimit` belonged to the file-per-entry cache of the original
-mod_pagespeed. Apache and nginx still accept the names, log a warning that they
+mod_pagespeed. All three servers still accept the names, log a warning that they
 have no effect, and ignore them; remove them from your configuration.
 
 ## Shared-memory metadata cache
@@ -171,7 +176,8 @@ pagespeed DefaultSharedMemoryCacheKB 102400
 ```
 
 On IIS the same cache lives inside the worker process: its threads share it, but
-two worker processes of one app pool each have their own.
+two worker processes of one app pool each have their own. Its default size on
+IIS is `5120` (5 MB).
 
 </div>
 
@@ -233,7 +239,7 @@ in memory, a RAM tier mostly holds a second copy of them, once per process. With
 it on, the start-up log line reads `CycloneCache enabled with <n> byte RAM cache`.
 
 [`LRUCacheKbPerProcess`](/docs/configuration/#lrucachekbperprocess) (default
-`0`) is used in two cases only: as the RAM tier size when `CycloneRamCacheKb` is
+`0`, `10240` on IIS) is used in two cases only: as the RAM tier size when `CycloneRamCacheKb` is
 `-1`, and as the size of the in-memory fallback when the cache file cannot be
 opened. [`LRUCacheByteLimit`](/docs/configuration/#lrucachebytelimit) has no
 effect.
@@ -462,7 +468,8 @@ pagespeed PurgeMethod PURGE
 curl -X PURGE http://example.com/style.css
 ```
 
-The module does not check who sends a request with that method. Allow it only
+A URL ending in `*` purges the whole cache. The module does not check who sends
+a request with that method. Allow it only
 from trusted addresses, in the web server or the firewall in front of it.
 
 ### Several servers
@@ -476,7 +483,7 @@ Run it on every server.
 Start with the default 1 GB cache file and measure. The Caches page of the admin
 console (`/pagespeed_admin/cache`, see
 [Cache telemetry](/docs/admin-console/#cache-telemetry)) shows for each cache
-file the **Current size bytes**, **Evictions** and **Write buffer wraps**, and
+file the **Current size bytes** and **Evictions**, and
 the Statistics page has the hit and miss counters per layer:
 
 | Statistics                                     | Layer                           |
@@ -488,9 +495,7 @@ the Statistics page has the hit and miss counters per layer:
 | `redis_async_hits`, `redis_async_misses`       | Redis                           |
 
 - **Cache file:** when Current size bytes stays at the configured size while
-  Evictions keep climbing and the hit rate drops, raise `FileCacheSizeKb`. Wraps
-  deferred or writes dropped "by lease" that keep rising also mean a cache too
-  small for the rate at which it is written. The file never grows past
+  Evictions keep climbing and the hit rate drops, raise `FileCacheSizeKb`. The file never grows past
   `FileCacheSizeKb`, so that number is the disk space to reserve.
 - **Memory:** the parts of the cache file in use are held in the operating
   system's page cache, which the kernel reclaims under memory pressure. You do
@@ -499,7 +504,7 @@ the Statistics page has the hit and miss counters per layer:
 - **Shared memory:** if `shm_cache_misses` keeps growing against
   `shm_cache_hits` on a busy server, raise `DefaultSharedMemoryCacheKB`. The
   misses are then served from the cache file (or the external cache), so a small
-  segment costs speed, not results.
+  segment slows lookups but does not change the output.
 - **Redis:** plan for whole responses of up to `MaxCacheableContentLength` each,
   for every site that uses the server.
 
