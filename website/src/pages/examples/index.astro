@@ -3,7 +3,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import { EXAMPLES, CATEGORY_ORDER, CATEGORY_BLURB, DEMO_ORIGIN } from '../../data/examples';
 import examplesData from '../../data/examples-data.json';
-import { headlineMetric } from '../../lib/example-impact';
+import { cardLabel, headlineMetric } from '../../lib/example-impact';
 import { galleryDescription, galleryTitle } from '../../lib/example-seo';
 import { ogCardPath } from '../../data/og-image';
 
@@ -27,6 +27,15 @@ const byCategory = CATEGORY_ORDER.map((cat) => ({
 })).filter((g) => g.items.length > 0);
 
 const total = EXAMPLES.length;
+
+// "Measured Nov 12, 2026." as one string, so no space can land before the stop.
+const measuredLine = data.generated_at
+  ? `Measured ${new Date(data.generated_at).toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    })}.`
+  : null;
 
 // ItemList structured data so search engines understand the hub → spoke
 // relationship between this index and the per-filter detail pages.
@@ -85,18 +94,7 @@ const itemListJsonLd = {
       pages descend from the example set that shipped with the original open-source mod_pagespeed,
       which was created at Google. Examples that name Google services (Google Fonts, and an image
       hosted on gstatic.com) work with those services; We-Amp isn't affiliated with Google.
-      {data.generated_at && (
-        <>
-          {' '}
-          Measured{' '}
-          {new Date(data.generated_at).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-          })}
-          .
-        </>
-      )}
+      {measuredLine && ` ${measuredLine}`}
     </p>
   </PageHero>
 
@@ -127,7 +125,10 @@ const itemListJsonLd = {
           </div>
           <ul class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {g.items.map((ex) => {
+              // A net saving of the whole page, or else a neutral label for
+              // how the effect shows (lib/example-impact.ts).
               const metric = headlineMetric(ex.slug);
+              const label = metric ? null : cardLabel(ex.slug);
               return (
                 <li>
                   <a
@@ -143,6 +144,7 @@ const itemListJsonLd = {
                           <span class="badge-interactive">{newLabel(ex.addedIn)}</span>
                         )}
                         {metric && <span class="badge-success">{metric}</span>}
+                        {label && <span class="badge-neutral">{label}</span>}
                       </div>
                     </div>
                     <p class="mt-2 text-body sm:text-sm text-text-muted">{ex.blurb}</p>

@@ -113,6 +113,9 @@ function enablesFilter(ex: Example, name: string): boolean {
     .includes(name);
 }
 
+/** A total-byte drop of at least this many percent outranks fewer requests on a card. */
+export const BYTES_FIRST_PCT = 10;
+
 export function exampleImpact(slug: string): ExampleImpact | null {
   const ex = EXAMPLES.find((e) => e.slug === slug);
   if (!ex) return null;
@@ -407,19 +410,86 @@ export function tradeOffClauses(impact: ExampleImpact): string[] {
 }
 
 /**
- * The one-line badge on a gallery card: the largest kind of saving the
- * capture shows, by the same rules as the tiles. Null when there is none.
+ * The one-line figure on a gallery card: a net saving of the whole page,
+ * fewer HTTP requests or fewer total bytes (HTML plus every file it loads,
+ * all of them measured). Fewer requests count only when the page did not get
+ * heavier in total. Null otherwise, so a card never headlines one figure of a
+ * page that got heavier overall. An HTML-only saving is not a net figure:
+ * cardLabel names it instead.
+ *
+ * The rule is asymmetric on purpose. Total bytes is the whole-page figure, so
+ * a fall in it is a net saving even when the page makes more requests (the
+ * detail page states the extra requests next to it). A fall in requests is
+ * only a net saving when the page did not get heavier in total. When both
+ * apply, a byte drop of BYTES_FIRST_PCT or more is shown; below that, the
+ * request figure.
  */
 export function headlineMetric(slug: string): string | null {
-  const d = (examplesData as { examples: Record<string, any> }).examples[slug];
-  if (!d || d.error || exampleStatus(d) !== 'settled' || !d.savings) return null;
-  if (exampleImpact(slug)?.notApplied) return null;
-  const s = d.savings;
-  const missed = captureMissedResources(d);
-  if (s.requests > 0 && !missed) return `−${s.requests} request${s.requests === 1 ? '' : 's'}`;
-  if (s.totalBytesPct > 0 && !missed) return `−${s.totalBytesPct}% bytes`;
-  if (s.htmlBytesPct > 0) return `−${s.htmlBytesPct}% HTML`;
-  return null;
+  const impact = exampleImpact(slug);
+  if (!impact || !impact.hasData || !impact.substantive || impact.notApplied) return null;
+  const { measured: d, savings: s, missedResources: missed, diff } = impact;
+  if (!s || !diff?.some((line) => line.t === '+' || line.t === '-')) return null;
+  if (missed) return null;
+  const allMeasured =
+    d.before.resourcesMeasured === d.before.resourceCount &&
+    d.after.resourcesMeasured === d.after.resourceCount;
+  const bytes = s.totalBytesPct > 0 && allMeasured ? `−${s.totalBytesPct}% bytes` : null;
+  // A large byte drop is the bigger story: an image example that also saves a
+  // request reads "−96% bytes", not "−1 request".
+  if (bytes && s.totalBytesPct >= BYTES_FIRST_PCT) return bytes;
+  const heavier = totalRise(d, s) !== null;
+  if (s.requests > 0 && !heavier) return `−${s.requests} request${s.requests === 1 ? '' : 's'}`;
+  return bytes;
+}
+
+/**
+ * How an example's effect shows, which decides what the page says under the
+ * live frames: 'beacon' after a real browser reports back, 'header' in the
+ * response headers, 'not-applied' not at all in the latest capture,
+ * 'browser' only for browsers that support it, 'requests' or 'bytes' as a
+ * measured saving, 'markup' as a change to the source with no saving.
+ */
+export type EffectKind =
+  'beacon' | 'header' | 'not-applied' | 'browser' | 'requests' | 'bytes' | 'markup';
+
+export function effectKind(impact: ExampleImpact): EffectKind {
+  const { notApplied, mechanism, browserOnly, tiles } = impact;
+  if (notApplied === 'beacon' || mechanism === 'beacon') return 'beacon';
+  if (notApplied === 'header' || mechanism === 'header') return 'header';
+  if (notApplied) return 'not-applied';
+  if (mechanism === 'browser' || browserOnly) return 'browser';
+  // Like the card (headlineMetric): a large total-byte drop leads.
+  if (
+    (impact.savings?.totalBytesPct ?? 0) >= BYTES_FIRST_PCT &&
+    tiles.some((t) => t.label === 'Total bytes')
+  ) {
+    return 'bytes';
+  }
+  if (tiles.some((t) => t.label === 'HTTP requests')) return 'requests';
+  if (tiles.length > 0) return 'bytes';
+  return 'markup';
+}
+
+/**
+ * The neutral label on a gallery card with no net figure (headlineMetric):
+ * how the effect shows, so a card never looks like a saving it is not.
+ * Null when the card has a net figure or there is no capture yet.
+ */
+export function cardLabel(slug: string): string | null {
+  if (headlineMetric(slug)) return null;
+  const impact = exampleImpact(slug);
+  if (!impact || !impact.present) return null;
+  const kind = effectKind(impact);
+  if (kind === 'beacon') return 'After a visit';
+  if (kind === 'header') return 'Response header';
+  if (kind === 'not-applied') return 'Not on the demo';
+  if (kind === 'browser') return 'Some browsers';
+  if (!impact.hasData) return null;
+  const s = impact.savings;
+  const saved = !!s && (s.requests > 0 || s.totalBytesPct > 0 || s.htmlBytesPct > 0);
+  if (saved && tradeOffClauses(impact).length > 0) return 'Trade-off';
+  if (s?.htmlBytesPct > 0) return 'Smaller HTML';
+  return 'Markup change';
 }
 
 /**

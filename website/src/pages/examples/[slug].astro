@@ -14,11 +14,14 @@ import {
 } from '../../data/examples';
 import {
   browserOnlyNote,
+  effectKind,
   exampleImpact,
   growthClause,
   measuredSentences,
   notAppliedNote,
+  tradeOffClauses,
 } from '../../lib/example-impact';
+import { diffRowText, frameBox } from '../../lib/example-frame';
 import { FILTERS, topicForExample } from '../../data/filters';
 import { FREE_TO_RUN_LINE } from '../../data/product-facts.mjs';
 import examplesData from '../../data/examples-data.json';
@@ -101,6 +104,31 @@ const exampleSource = generatedAt
 const before = beforeUrl(ex);
 const after = afterUrl(ex);
 
+// What the visitor should look for in the frames, when the catalog says.
+const look = ex.look;
+// How this example's effect shows: picks the line under the frames.
+const kind = effectKind(impact);
+const demoHost = DEMO_ORIGIN.replace('https://', '');
+const hasDiff = !!diff && diff.length > 0 && substantive;
+// A saving in one figure while another went the other way: the caption must
+// not name only the gain.
+const tradeOff = (kind === 'bytes' || kind === 'requests') && tradeOffClauses(impact).length > 0;
+// The filter names as separate chips that wrap at a comma, and inside a name
+// at an underscore; never mid-word on a phone.
+const filterChips = ex.filters
+  .split(',')
+  .map(
+    (name) =>
+      `<code class="filter-chip rounded bg-bg-elevated px-1.5 py-0.5 font-mono text-text-body">${name
+        .replace(/[&<>"]/g, '')
+        .split('_')
+        .join('_<wbr>')}</code>`,
+  )
+  .join(',<wbr> ');
+// Frame height from the measured page height, and a scale for fixtures
+// wider than the frame (lib/example-frame.ts). Null fields keep the default.
+const box = frameBox(ex.slug, impact.measured);
+
 const DOC_FOR_CATEGORY: Record<ExampleCategory, string> = {
   CSS: '/docs/css-filters/',
   JavaScript: '/docs/javascript-filters/',
@@ -160,12 +188,12 @@ const jsonLd: Record<string, unknown> | undefined = indexable
 >
   <section class="py-12 sm:py-16">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <div class="mt-4 max-w-3xl">
+      <div class="max-w-3xl">
         <SectionHeader
           id="example"
           as="h1"
           titleClass="h1-article"
-          eyebrow="A module filter."
+          eyebrow="Module filter"
           title={ex.title}
         />
         <div class="mt-3 flex flex-wrap items-center gap-2">
@@ -177,10 +205,7 @@ const jsonLd: Record<string, unknown> | undefined = indexable
         <p class="lede mt-4">{ex.blurb}</p>
         <p class="mt-3 text-sm text-text-annotation">
           Filter
-          <code class="font-mono break-all rounded bg-bg-elevated px-1.5 py-0.5 text-text-body">
-            {ex.filters}
-          </code>
-          ·{' '}
+          <span set:html={filterChips} />·{' '}
           <a class="text-interactive hover:underline" href={docHref}>
             Filter docs
           </a>
@@ -201,6 +226,13 @@ const jsonLd: Record<string, unknown> | undefined = indexable
           </p>
         )}
       </div>
+
+      {/* What to look at in the frames, when the catalog says. */}
+      {look && (
+        <p class="mt-8 max-w-3xl text-body text-text-body" data-look>
+          <strong class="font-semibold">What to look at:</strong> {look}
+        </p>
+      )}
 
       {/* Live before/after */}
       {/* Registered BEFORE the frames below are parsed, and in the CAPTURE phase
@@ -223,17 +255,53 @@ const jsonLd: Record<string, unknown> | undefined = indexable
           true,
         );
       </script>
-      <div class="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-2">
+      {/* On a phone the two frames would stack a screen apart, so one frame
+          shows at a time and this control switches it. Hidden from lg up,
+          where they sit side by side; without script both frames stack. */}
+      <div
+        class="mt-8 hidden gap-2 lg:hidden"
+        role="group"
+        aria-label="Show the original or the optimized page"
+        data-frame-switch
+      >
+        {['Original', 'Optimized'].map((name, i) => (
+          <button
+            type="button"
+            class="product-tab min-h-11 flex-1 rounded-md px-4 text-sm font-medium transition-colors"
+            aria-pressed={i === 0 ? 'true' : 'false'}
+            aria-controls={`frame-${name.toLowerCase()}`}
+            data-show={name.toLowerCase()}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      <div
+        class="mt-4 grid grid-cols-1 gap-6 lg:mt-8 lg:grid-cols-2"
+        data-frames
+        style={
+          [
+            box.height !== null && `--frame-content-h: ${box.height}px`,
+            box.width !== null && `--frame-page-w: ${box.width}px`,
+          ]
+            .filter(Boolean)
+            .join('; ') || undefined
+        }
+      >
         {[
           // Both frames load eagerly so they race in parallel. They sit
           // side-by-side above the fold on desktop, so lazy-loading the
           // Optimized one only made the product's hero frame appear to lag
-          // behind the Original — bad optics for the thing we're selling.
+          // behind the Original.
           { kind: 'Original', url: before, eager: true },
           { kind: 'Optimized', url: after, eager: true },
         ].map((frame) => (
-          <div class="rounded-lg border border-border bg-bg-elevated overflow-hidden">
-            <div class="flex items-center justify-between px-4 py-2 border-b border-border bg-bg-secondary">
+          <div
+            class="rounded-lg border border-border bg-bg-elevated overflow-hidden"
+            id={`frame-${frame.kind.toLowerCase()}`}
+            data-frame-card={frame.kind.toLowerCase()}
+          >
+            <div class="flex items-center justify-between border-b border-border bg-bg-secondary pl-4">
               <span
                 class:list={[
                   'text-sm font-semibold',
@@ -245,21 +313,28 @@ const jsonLd: Record<string, unknown> | undefined = indexable
               </span>
               {/* Both frames have an "Open in new tab" link; the frame's own
                   label leads the link's name ("Original Open in new tab"), so
-                  the two stay apart in a list of links. */}
+                  the two stay apart in a list of links. The link fills the
+                  head row's height, a 44px target. */}
               <a
                 href={frame.url}
                 target="_blank"
                 rel="nofollow noopener"
-                class="text-xs text-interactive hover:underline"
+                class="inline-flex min-h-11 items-center px-4 text-xs text-interactive hover:underline"
                 id={`frame-${frame.kind.toLowerCase()}-open`}
                 aria-labelledby={`frame-${frame.kind.toLowerCase()}-kind frame-${frame.kind.toLowerCase()}-open`}
               >
                 Open in new tab
               </a>
             </div>
-            <div class="relative h-[min(560px,70vh)]" data-frame>
-              {/* Loading skeleton — hidden once the iframe fires `load`, or replaced by the
-                    fallback if it never does (slow / blocked / cross-origin demo host). */}
+            <div
+              class:list={[
+                'example-frame relative',
+                box.height !== null && 'example-frame-fit',
+                box.width !== null && 'example-frame-scaled',
+              ]}
+              data-frame
+            >
+              {/* Loading skeleton: hidden once the iframe fires `load`. */}
               <div
                 class="absolute inset-0 flex items-center justify-center bg-bg-secondary"
                 data-skeleton
@@ -267,19 +342,24 @@ const jsonLd: Record<string, unknown> | undefined = indexable
               >
                 <div class="h-6 w-6 rounded-full border-2 border-border-strong" />
               </div>
-              {/* Timeout fallback — shown only if the preview never loads. */}
+              {/* Announces the note below. Always in the page and empty, so
+                  screen readers pick up the text when the timeout sets it. */}
+              <p class="sr-only" role="status" data-frame-status></p>
+              {/* Shown over the frame's foot if the preview has not loaded
+                    after a while. The frame stays: a slow page often still
+                    arrives, and the note goes away when it does. */}
               <div
-                class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg-secondary px-6 text-center hidden"
+                class="absolute inset-x-0 bottom-0 z-10 flex flex-wrap items-center justify-between gap-x-4 border-t border-border bg-bg-secondary/95 pl-4 text-sm text-text-muted hidden"
                 data-fallback
               >
-                <p class="text-sm text-text-muted">
-                  Preview unavailable — the live demo host didn't respond.
+                <p class="py-2" aria-hidden="true">
+                  Still loading from the live demo host.
                 </p>
                 <a
                   href={frame.url}
                   target="_blank"
                   rel="nofollow noopener"
-                  class="text-sm font-medium text-interactive hover:underline"
+                  class="inline-flex min-h-11 items-center px-4 font-medium text-interactive hover:underline"
                   id={`frame-${frame.kind.toLowerCase()}-fallback-open`}
                   aria-labelledby={`frame-${frame.kind.toLowerCase()}-kind frame-${frame.kind.toLowerCase()}-fallback-open`}
                 >
@@ -288,8 +368,8 @@ const jsonLd: Record<string, unknown> | undefined = indexable
               </div>
               <iframe
                 src={frame.url}
-                class="h-full w-full bg-white"
-                title={`${ex.title} — ${frame.kind.toLowerCase()}`}
+                class="example-frame-page bg-white"
+                title={`${ex.title}: ${frame.kind.toLowerCase()}`}
                 loading={frame.eager ? 'eager' : 'lazy'}
                 sandbox="allow-scripts allow-same-origin"
                 data-iframe
@@ -299,10 +379,11 @@ const jsonLd: Record<string, unknown> | undefined = indexable
         ))}
       </div>
 
-      {/* Hide the skeleton when each preview iframe loads; if it never does
-          within the timeout, swap in the "Preview unavailable" fallback. The
-          demo host is a separate origin, so a slow/blocked frame would
-          otherwise leave a blank white box with no explanation. */}
+      {/* Settle each preview: hide the skeleton when its iframe loads. If it
+          has not loaded within the timeout, show the skeleton's place to the
+          frame anyway and add a "still loading" note with a direct link; the
+          note goes away if the page arrives later. Also: the phone switch,
+          and the scale for demo pages wider than the frame. */}
       <script is:inline>
         (function () {
           var TIMEOUT_MS = 12000;
@@ -310,20 +391,22 @@ const jsonLd: Record<string, unknown> | undefined = indexable
             var iframe = frame.querySelector('[data-iframe]');
             var skeleton = frame.querySelector('[data-skeleton]');
             var fallback = frame.querySelector('[data-fallback]');
+            var status = frame.querySelector('[data-frame-status]');
             if (!iframe || !skeleton || !fallback) return;
-            var settled = false;
+            var loadedOnce = false;
             var timer = setTimeout(function () {
-              if (settled) return;
-              settled = true;
+              if (loadedOnce) return;
               skeleton.classList.add('hidden');
-              iframe.classList.add('hidden');
               fallback.classList.remove('hidden');
+              if (status) status.textContent = 'Still loading from the live demo host.';
             }, TIMEOUT_MS);
             function loaded() {
-              if (settled) return;
-              settled = true;
+              if (loadedOnce) return;
+              loadedOnce = true;
               clearTimeout(timer);
               skeleton.classList.add('hidden');
+              fallback.classList.add('hidden');
+              if (status) status.textContent = '';
             }
             // The frame may already have loaded before this script ran; the stamp
             // set above the frames is the only record of it, because the event is
@@ -334,24 +417,80 @@ const jsonLd: Record<string, unknown> | undefined = indexable
             }
             iframe.addEventListener('load', loaded);
           });
+
+          var frames = document.querySelector('[data-frames]');
+          var sw = document.querySelector('[data-frame-switch]');
+          if (frames && sw) {
+            var buttons = sw.querySelectorAll('button[data-show]');
+            var show = function (which) {
+              frames.setAttribute('data-show', which);
+              buttons.forEach(function (b) {
+                b.setAttribute('aria-pressed', String(b.getAttribute('data-show') === which));
+              });
+            };
+            buttons.forEach(function (b) {
+              b.addEventListener('click', function () {
+                show(b.getAttribute('data-show'));
+              });
+            });
+            sw.classList.remove('hidden');
+            sw.classList.add('flex');
+            show('original');
+          }
+
+          // A demo page wider than the frame is laid out at its own width and
+          // drawn scaled down to fit (--frame-scale), so the whole page shows.
+          var scaled = document.querySelectorAll('.example-frame-scaled');
+          if (scaled.length && frames && 'ResizeObserver' in window) {
+            var pageW = parseFloat(getComputedStyle(frames).getPropertyValue('--frame-page-w'));
+            if (pageW > 0) {
+              var ro = new ResizeObserver(function (entries) {
+                entries.forEach(function (entry) {
+                  var w = entry.contentRect.width;
+                  if (w > 0) {
+                    entry.target.style.setProperty('--frame-scale', String(Math.min(1, w / pageW)));
+                  }
+                });
+              });
+              scaled.forEach(function (el) {
+                ro.observe(el);
+              });
+            }
+          }
         })();
       </script>
-      <p class="mt-3 text-xs text-text-annotation">
-        Both frames render identically — that's the goal. The win is in the bytes and requests
-        below, not the look. They're served live by the mod_pagespeed module on
-        <code class="font-mono">{DEMO_ORIGIN.replace('https://', '')}</code>; the optimized frame
-        applies only this filter. Right after a cache purge it may briefly match the original while
-        the worker rewrites it — reload to see the result.
-        {browserOnlyText && <span data-browser-only> {browserOnlyText}</span>}
-        {mechanism === 'beacon' && (
-          <span>
+      <p class="mt-3 max-w-3xl text-sm text-text-annotation" data-frame-caption={kind}>
+        {tradeOff &&
+          'Both frames should look the same. The optimized page saves in one place and costs in another: the measured difference is below.'}
+        {kind === 'bytes' &&
+          !tradeOff &&
+          (impact.tiles.some((t) => t.label === 'Total bytes')
+            ? 'Both frames should look the same: the optimized page loads fewer bytes. The measured difference is below.'
+            : "Both frames should look the same: the optimized page's HTML is smaller. The measured difference is below.")}
+        {kind === 'requests' &&
+          !tradeOff &&
+          'Both frames should look the same: the optimized page makes fewer HTTP requests. The measured difference is below.'}
+        {kind === 'markup' &&
+          (hasDiff
+            ? "Both frames should look the same: this filter changes how the page's source is written, not what it shows. The change is in the source diff below."
+            : "Both frames should look the same: this filter changes how the page's source is written, not what it shows.")}
+        {kind === 'browser' &&
+          'mod_pagespeed applies this filter only for browsers that support it. Your browser loads the optimized frame, so the change shows there live.'}
+        {kind === 'beacon' &&
+          'mod_pagespeed applies this filter after a real browser loads the page and reports what it rendered, and it re-measures every few minutes. The optimized frame can take a reload, or briefly show the original, before it reflects the change.'}
+        {kind === 'header' &&
+          'Both frames look the same and their HTML is identical: this filter adds hints to the HTTP response headers instead.'}
+        {kind === 'not-applied' &&
+          'Both frames come from the live demo; the optimized one asks for only this filter.'}{' '}
+        Served live by mod_pagespeed on <code class="font-mono">{demoHost}</code>.
+        {kind !== 'beacon' && (
+          <>
             {' '}
-            This filter is <strong class="font-semibold">beacon-driven</strong>: mod_pagespeed
-            instruments the page, a real browser reports back, then it serves the optimized form and
-            re-measures every few minutes — so the optimized frame can take a reload, or briefly
-            revert to the original, before it reflects the change.
-          </span>
+            Right after a cache purge the optimized frame may briefly match the original while the
+            module rewrites it; reload to see the result.
+          </>
         )}
+        {browserOnlyText && <span data-browser-only> {browserOnlyText}</span>}
       </p>
       {notAppliedText && (
         <p
@@ -372,31 +511,31 @@ const jsonLd: Record<string, unknown> | undefined = indexable
       {!notAppliedText && nonSubstantive && (
         <p class="mt-4 rounded-md border border-border bg-bg-secondary/60 px-4 py-3 text-sm text-text-muted">
           {mechanism === 'beacon'
-            ? "mod_pagespeed applies this only after a real browser loads the page and reports back (and re-measures periodically), so there's no server-side diff to capture here — the frames above show it live."
+            ? "mod_pagespeed applies this only after a real browser loads the page and reports back (and re-measures periodically), so there's no server-side diff to capture here. The frames above show it live."
             : mechanism === 'header'
-              ? 'This optimization works at the HTTP response-header or document-head hint level, so it leaves no change in the page body to diff — see it live in the frames above (or in the response headers).'
+              ? 'This optimization works at the HTTP response-header or document-head hint level, so it leaves no change in the page body to diff. See it live in the frames above, or in the response headers.'
               : mechanism === 'config'
-                ? "This filter needs configuration or content the public demo doesn't provide (e.g. an Analytics account id or a recognized JavaScript library), so there's no diff to show here — see the filter docs for what it does."
-                : 'This optimization leaves no change in the HTML source to diff — the frames above show it applied live.'}
+                ? "This filter needs configuration or content the public demo doesn't provide (such as an Analytics account id or a recognized JavaScript library), so there's no diff to show here. See the filter docs for what it does."
+                : 'This optimization leaves no change in the HTML source to diff. The frames above show it applied live.'}
         </p>
       )}
       {!notAppliedText && (!present || impact.status === 'unsettled') && (
         <p class="mt-4 rounded-md border border-border bg-bg-secondary/60 px-4 py-3 text-sm text-text-muted">
-          The source diff and measured savings for this example are generated from the live demo —
-          they'll appear here once the backend has processed it.
+          The source diff and measured savings for this example are generated from the live demo.
+          They'll appear here once the backend has processed it.
         </p>
       )}
 
       {/* Measured impact */}
       {hasData && substantive && !impact.notApplied && tiles.length === 0 && (
         <div class="mt-12">
-          <h2 class="h2-section text-text-body">Measured impact</h2>
+          <h2 class="h2-article text-text-body">Measured impact</h2>
           <p class="mt-3 text-sm text-text-muted" data-no-reduction>
             {grown ? (
               `In this capture ${grown}, so there's no byte or request reduction to chart. The change shows in the source diff below.`
             ) : (
               <>
-                This filter changes how the page is structured or delivered, not its size — so
+                This filter changes how the page is structured or delivered, not its size, so
                 there's no byte or request reduction to chart. The change shows in the source diff
                 below.
               </>
@@ -406,7 +545,7 @@ const jsonLd: Record<string, unknown> | undefined = indexable
       )}
       {(requestsTile || bytePlates.length > 0) && (
         <div class="mt-12">
-          <h2 class="h2-section text-text-body">Measured impact</h2>
+          <h2 class="h2-article text-text-body">Measured impact</h2>
           {measuredText && (
             <p class="mt-3 max-w-3xl text-sm text-text-muted" data-measured-text>
               {measuredText}
@@ -454,43 +593,33 @@ const jsonLd: Record<string, unknown> | undefined = indexable
         </div>
       )}
 
-      {/* Source diff */}
-      {diff && diff.length > 0 && substantive && (
+      {/* Source diff, in the site's code-block frame: the head row names it
+          and carries the legend. Each row's text is a single child with no
+          whitespace around it, so a row prints as one line. */}
+      {hasDiff && (
         <div class="mt-12">
-          <h2 id="source-diff-title" class="h2-section text-text-body">
+          <h2 id="source-diff-title" class="h2-article text-text-body">
             What changed in the source
           </h2>
           <p class="mt-2 text-sm text-text-annotation">
             The page's HTML, before and after this filter.
-            <span class="diff-legend-del">Red</span> lines are removed,
-            <span class="diff-legend-add">green</span> lines are added.
           </p>
-          <div
-            class="mt-5 overflow-x-auto rounded-lg border border-border bg-bg-secondary"
-            tabindex="0"
-            role="region"
-            aria-labelledby="source-diff-title"
-          >
-            <pre class="text-xs leading-relaxed font-mono py-3" data-copy-attached="1">
-                <code>
-                  {diff.map((line) => (
-                    <div
-                      class:list={[
-                        'px-4 whitespace-pre',
-                        line.t === '+' &&
-                          'diff-add',
-                        line.t === '-' &&
-                          'diff-del',
-                        line.t === '@' && 'text-text-annotation italic',
-                        line.t === ' ' && 'text-text-muted',
-                      ]}
-                    >
-                      {line.t === '@' ? line.s : `${line.t} ${line.s}`}
-                    </div>
-                  ))}
-                </code>
-              </pre>
-          </div>
+          <figure class="code-block example-diff mt-5" data-lang="HTML diff">
+            <div class="code-head">
+              <span class="code-lang">HTML diff</span>
+              <span class="flex gap-4 pr-4 font-mono text-xs" data-diff-legend>
+                <span class="diff-legend-del">- removed</span>
+                <span class="diff-legend-add">+ added</span>
+              </span>
+            </div>
+            <pre
+              class="whitespace-normal"
+              tabindex="0"
+              role="region"
+              aria-labelledby="source-diff-title"
+              data-copy-attached="1"
+            ><code>{diff!.map((line) => { const row = diffRowText(line); return (<div class:list={['diff-row', row.long && 'diff-row-long', line.t === '+' && 'diff-add', line.t === '-' && 'diff-del', line.t === '@' && 'text-text-annotation italic', line.t === ' ' && 'text-text-muted']}><span set:text={row.text} /></div>); })}</code></pre>
+          </figure>
         </div>
       )}
 
@@ -499,8 +628,7 @@ const jsonLd: Record<string, unknown> | undefined = indexable
         <h2 class="h2-section text-text-body">Run this on your own site</h2>
         <p class="mt-3 text-sm text-text-muted max-w-xl mx-auto">
           This is one of the {shippedFilterCount} filters mod_pagespeed applies in place. It runs on
-          your own Apache, nginx or IIS server. Install and run it: it optimizes right away and adds
-          the optimized response headers shown above.
+          your own Apache, nginx or IIS server. Install and run it: it optimizes right away.
           {FREE_TO_RUN_LINE}
         </p>
         <div class="mt-6 flex justify-center">
@@ -511,7 +639,7 @@ const jsonLd: Record<string, unknown> | undefined = indexable
       {/* Footer nav */}
       <div class="mt-10 border-t border-border pt-6">
         <a class="tap-area text-sm font-medium text-interactive hover:underline" href="/examples/">
-          <span aria-hidden="true">← </span>All optimization examples
+          <span aria-hidden="true">← </span>All examples
         </a>
       </div>
     </div>
@@ -519,6 +647,63 @@ const jsonLd: Record<string, unknown> | undefined = indexable
 </BaseLayout>
 
 <style>
+  /* The live frames. Default: a fixed box. With a measured page height
+     (--frame-content-h on [data-frames]) the box fits the page, between
+     160px and the old cap. A page wider than the frame
+     (--frame-page-w) is laid out at its own width and drawn scaled by
+     --frame-scale (set by the script under the frames), so its height is
+     scaled the same way. */
+  /* A filter name wraps only at an underscore (<wbr>); a single piece
+     longer than the line breaks anywhere as a last resort. */
+  .filter-chip {
+    overflow-wrap: anywhere;
+  }
+  .example-frame {
+    height: min(560px, 70vh);
+  }
+  .example-frame-fit {
+    height: clamp(160px, calc(var(--frame-content-h) * var(--frame-scale, 1)), min(560px, 70vh));
+  }
+  .example-frame-page {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .example-frame-scaled .example-frame-page {
+    width: var(--frame-page-w);
+    height: calc(100% / var(--frame-scale, 1));
+    transform: scale(var(--frame-scale, 1));
+    transform-origin: 0 0;
+  }
+  /* Phones and tablets show one frame at a time (the switch above them). */
+  @media (max-width: 1023px) {
+    [data-frames][data-show='original'] [data-frame-card='optimized'],
+    [data-frames][data-show='optimized'] [data-frame-card='original'] {
+      display: none;
+    }
+  }
+  /* Diff rows: one line each. The rows grow to the widest one, so a row's
+     tint spans the whole scrolled width; a very long row wraps instead. */
+  .example-diff > pre {
+    padding-inline: 0;
+    font-size: 0.8125rem;
+    line-height: 1.6;
+  }
+  .example-diff > pre code {
+    display: inline-block;
+    min-width: 100%;
+  }
+  .diff-row {
+    padding-inline: 1.25rem;
+    white-space: pre;
+  }
+  .diff-row-long {
+    /* Wrapped lines hang under the text, not under the +/- marker. */
+    padding-left: calc(1.25rem + 2ch);
+    text-indent: -2ch;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
   /* The source diff is the one place the site uses red and green, so the
      colours live here rather than in the shared tokens. The site is
      dark-only (print included), so there is one set of values. */

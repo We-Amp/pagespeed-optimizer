@@ -15,7 +15,7 @@ test.describe('Examples gallery index', () => {
   test('renders the hero and all category sections', async ({ page }) => {
     // Scope to the in-page h1 — the Astro dev toolbar injects its own h1 nodes
     // (outside <main>), so a bare `h1` locator is not strict-mode safe in dev.
-    await expect(page.locator('main h1')).toHaveText('Examples');
+    await expect(page.locator('main h1')).toHaveText(/^\s*Examples\s*$/);
     for (const id of ['images', 'css', 'javascript', 'html', 'caching', 'resources']) {
       await expect(page.locator(`section#${id}`)).toBeVisible();
     }
@@ -60,8 +60,8 @@ test.describe('Example detail page', () => {
   });
 
   test('labels the frames Original and Optimized', async ({ page }) => {
-    await expect(page.locator('text=Original').first()).toBeVisible();
-    await expect(page.locator('text=Optimized').first()).toBeVisible();
+    await expect(page.locator('#frame-original-kind')).toHaveText('Original');
+    await expect(page.locator('#frame-optimized-kind')).toHaveText('Optimized');
   });
 
   test('states the measured result in words', async ({ page }) => {
