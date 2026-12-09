@@ -161,17 +161,26 @@ test.describe('Transform packs interest forms', () => {
     await expect(form).toHaveCount(1);
     await expect(form).toHaveAttribute('data-wedge', 'edge-seo');
     await form.locator('input[name="email"]').fill('grace@example.com');
+    await expect(page.getByRole('link', { name: 'Get the free pack' })).toHaveAttribute(
+      'href',
+      '/packs/#download',
+    );
+    await expect(form.locator('textarea[name="message"]')).toHaveAttribute('required', '');
     await form.locator('input[name="sites"]').fill('40');
-    await form.locator('button[type="submit"]').click();
-    await expect(form.locator('[data-status]')).toContainText('Thanks');
+    await form.locator('textarea[name="message"]').fill('Can it set hreflang per path?');
+    await form.getByRole('button', { name: 'Ask about the edge-SEO pack' }).click();
+    await expect(form.locator('[data-status]')).toContainText('We will reply by email');
     expect(posted).toMatchObject({
       topic: 'platform',
       wedge: 'edge-seo',
       url: '/platform/edge-seo/',
-      message: 'Pack: Edge SEO at the origin\nSites managed: 40',
+      message: 'Pack: Edge SEO at the origin\nSites managed: 40\n\nCan it set hreflang per path?',
     });
     const events = await trackedEvents(page);
     expect(events.map((e) => e.name)).toEqual(['edge-seo', 'lead_submit']);
+    expect(events.find((e) => e.name === 'lead_submit')?.data).toMatchObject({
+      intent: 'question',
+    });
   });
 
   test('the footer links to the hub', async ({ page }) => {
