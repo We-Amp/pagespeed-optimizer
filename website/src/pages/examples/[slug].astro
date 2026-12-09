@@ -126,8 +126,8 @@ const pageDescription = `${ex.blurb}${descriptionTails.find((tail) => ex.blurb.l
 // The title names what the page is, a live before-and-after demo, within the
 // ~60 characters a search result shows: the longest tail that fits wins.
 const titleTails = [
-  ' live demo: before and after — mod_pagespeed',
-  ' live demo — mod_pagespeed',
+  ' in mod_pagespeed: live before and after',
+  ' in mod_pagespeed: live demo',
   ' live demo',
 ];
 const pageTitle = `${ex.title}${titleTails.find((tail) => [...`${ex.title}${tail}`].length <= 60) ?? ''}`;
