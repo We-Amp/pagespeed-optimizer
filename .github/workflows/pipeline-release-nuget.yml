@@ -408,7 +408,7 @@ jobs:
       # pin bundles 0.118.0.
       - name: Vulnerability scan (grype on SPDX SBOM)
         id: grype
-        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           sbom: "sbom/mod_pagespeed-2.1.spdx.json"
           vex: ${{ steps.vex.outputs.vex_path }}
@@ -1587,7 +1587,7 @@ jobs:
             "binary:${D}/factory_worker" \
             "sharedlib:${D}/libpagespeed.so"
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
 
