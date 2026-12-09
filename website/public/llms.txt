@@ -265,17 +265,19 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 
 ## Examples
 
-- [Optimize images example](https://modpagespeed.com/examples/rewrite_images/): Recompresses images, resizes them to their display size, and inlines small ones.
-- [Convert JPEG to AVIF example](https://modpagespeed.com/examples/convert_jpeg_to_avif/): Re-encodes photographic JPEGs as AVIF for browsers that accept it.
+- [Optimize images example](https://modpagespeed.com/examples/rewrite_images/): Recompresses images, converts them to WebP for browsers that accept it, resizes them to their display size, and inlines small ones.
+- [Convert JPEG to AVIF example](https://modpagespeed.com/examples/convert_jpeg_to_avif/): Re-encodes photographic JPEGs as AVIF for browsers that accept it, when the AVIF comes out smaller.
 - [Convert animated GIF to AVIF example](https://modpagespeed.com/examples/convert_to_avif_animated/): Re-encodes animated GIFs as animated AVIF for browsers that accept it.
 - [Responsive images example](https://modpagespeed.com/examples/responsive_images/): Serves a srcset so each device downloads an image sized for its screen.
 - [Inline preview images example](https://modpagespeed.com/examples/inline_preview_images/): Shows an inlined low-quality placeholder until the full image loads.
-- [Lazy-load images example](https://modpagespeed.com/examples/lazyload_images/): Defers off-screen images until they scroll into the viewport.
-- [Sprite images example](https://modpagespeed.com/examples/sprite_images/): Combines background images referenced in CSS into a single sprite.
+- [Lazy-load images example](https://modpagespeed.com/examples/lazyload_images/): Adds loading="lazy" to images so the browser fetches off-screen ones only as the visitor scrolls near them; older browsers get a small script instead.
+- [Sprite images example](https://modpagespeed.com/examples/sprite_images/): Combines PNG and GIF background images referenced in CSS into a single sprite.
 - [Minify CSS example](https://modpagespeed.com/examples/rewrite_css/): Strips whitespace and comments, then rewrites CSS to the smallest equivalent form.
 - [Combine CSS example](https://modpagespeed.com/examples/combine_css/): Combines multiple stylesheet files into one to cut HTTP requests.
-- [Inline CSS example](https://modpagespeed.com/examples/inline_css/): Inlines small external stylesheets to remove a render-blocking request.
-- [Outline CSS example](https://modpagespeed.com/examples/outline_css/): Moves large inline <style> blocks into external files so they can be cached.
+- [Inline CSS example](https://modpagespeed.com/examples/inline_css/): Inlines small external stylesheets (up to 2 KB by default) to remove a render-blocking request.
+- [Outline CSS example](https://modpagespeed.com/examples/outline_css/): Moves large inline <style> blocks (3,000 bytes or more by default) into external files the browser can cache.
+- [Move CSS to head example](https://modpagespeed.com/examples/move_css_to_head/): Moves stylesheets into the <head> so the browser finds them sooner.
+- [Move CSS above scripts example](https://modpagespeed.com/examples/move_css_above_scripts/): Reorders CSS ahead of scripts so styles are not blocked by JavaScript.
 - [Inline Google Fonts CSS example](https://modpagespeed.com/examples/inline_google_font_css/): Inlines the small font-loading CSS that the Google Fonts API serves.
 - [Prioritize critical CSS example](https://modpagespeed.com/examples/prioritize_critical_css/): Inlines above-the-fold CSS and loads the rest after first paint.
 - [Cache-extend images in CSS example](https://modpagespeed.com/examples/rewrite_css_extend_cache/): Rewrites image URLs inside CSS to content-hashed, cacheable URLs.
@@ -283,18 +285,17 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Minify JavaScript example](https://modpagespeed.com/examples/rewrite_javascript/): Strips comments and whitespace from JavaScript.
 - [Combine JavaScript example](https://modpagespeed.com/examples/combine_javascript/): Combines multiple script files into one to cut HTTP requests.
 - [Inline JavaScript example](https://modpagespeed.com/examples/inline_javascript/): Inlines small external scripts to remove a request.
-- [Outline JavaScript example](https://modpagespeed.com/examples/outline_javascript/): Moves large inline <script> blocks into external files so they can be cached.
+- [Outline JavaScript example](https://modpagespeed.com/examples/outline_javascript/): Moves large inline <script> blocks (3,000 bytes or more by default) into external files the browser can cache.
 - [Defer JavaScript example](https://modpagespeed.com/examples/defer_javascript/): Defers script execution until the page has loaded.
 - [Collapse whitespace example](https://modpagespeed.com/examples/collapse_whitespace/): Removes redundant whitespace from the HTML.
 - [Remove comments example](https://modpagespeed.com/examples/remove_comments/): Strips HTML comments from the markup.
 - [Combine heads example](https://modpagespeed.com/examples/combine_heads/): Merges multiple <head> elements into one.
 - [Extend cache example](https://modpagespeed.com/examples/extend_cache/): Rewrites resource URLs to content-hashed names so they cache for a year.
-- [Local storage cache example](https://modpagespeed.com/examples/local_storage_cache/): Stores inlined CSS and images in the browser's local storage for repeat visits.
-- [Optimize for bandwidth example](https://modpagespeed.com/examples/optimize_for_bandwidth/): Optimizes resources in place without changing their URLs — safe for any cache.
-- [Insert DNS prefetch example](https://modpagespeed.com/examples/insert_dns_prefetch/): Injects <link rel="dns-prefetch"> hints so the browser resolves DNS early.
-- [Insert speculation rules example](https://modpagespeed.com/examples/insert_speculation_rules/): Injects a speculation-rules script so supporting browsers prefetch same-origin links a visitor is likely to open next.
+- [Optimize for bandwidth example](https://modpagespeed.com/examples/optimize_for_bandwidth/): Optimizes resources in place without changing their URLs, so the page stays safe behind any cache.
+- [Insert DNS prefetch example](https://modpagespeed.com/examples/insert_dns_prefetch/): Adds preconnect hints for the first two third-party hosts a page uses, and dns-prefetch hints for the rest.
+- [Insert speculation rules example](https://modpagespeed.com/examples/insert_speculation_rules/): Adds a speculation-rules block so supporting browsers prefetch a same-origin link as the visitor starts to interact with it.
 - [Trim URLs example](https://modpagespeed.com/examples/trim_urls/): Shortens resource URLs to relative form where it is safe to do so.
-- [Proxy external resources example](https://modpagespeed.com/examples/map_proxy_domain/): Proxies and optimizes trusted resources hosted on domains without PageSpeed.
+- [Proxy external resources example](https://modpagespeed.com/examples/map_proxy_domain/): Fetches images from a trusted host that does not run mod_pagespeed, optimizes them, and serves them from your own domain.
 
 ## Blog
 
