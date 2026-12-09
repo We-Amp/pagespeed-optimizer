@@ -17,6 +17,7 @@ import {
 } from '../../lib/scan/status';
 import { renderAireadPanel } from './panels/airead';
 import { initLeadForm } from './lead-form';
+import { INSTALL_ROUTES, installRouteFor } from '../../lib/scan/install-route';
 import { renderRisk } from './panels/risk';
 import {
   classifyError,
@@ -395,7 +396,9 @@ export function init() {
         : anyPending
           ? 'pending'
           : emptyLine(attention, PILLARS.filter((p) => statuses[p].state !== 'none').length);
-    const key = JSON.stringify([steps, none, readableLine, anyPending]);
+    // A known server: the install step for it closes the list.
+    const route = scanPending ? INSTALL_ROUTES.download : installRouteFor(state.lastReport);
+    const key = JSON.stringify([steps, none, readableLine, anyPending, route.id]);
     if (key === paintedSteps) return lastSteps;
     paintedSteps = key;
     stepsEl.dataset.state = anyPending ? 'pending' : steps.length ? 'steps' : 'none';
@@ -426,6 +429,21 @@ export function init() {
       show.textContent = showLabel(step.pillar);
       show.addEventListener('click', () => showStep(step));
       li.append(text, ' ', tag, ' ', show);
+      stepsList.append(li);
+    }
+    if (steps.length > 0 && route.id !== 'download') {
+      const li = document.createElement('li');
+      li.dataset.scanInstallStep = '';
+      const link = document.createElement('a');
+      link.className = 'font-medium text-interactive underline';
+      link.href = route.href;
+      link.textContent = `${route.label} \u2192`;
+      link.dataset.scanStepInstall = route.id;
+      link.dataset.umamiEvent =
+        surface === 'airead' ? 'airead-cta-optimize' : 'psi-result-install-cta';
+      link.dataset.umamiEventRoute = route.id;
+      link.dataset.umamiEventPosition = 'steps';
+      li.append(link);
       stepsList.append(li);
     }
     stepsList.hidden = steps.length === 0;

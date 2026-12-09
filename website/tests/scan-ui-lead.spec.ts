@@ -768,14 +768,16 @@ test.describe('next steps and share', () => {
     await mock(page, { report: JSON.parse(fixture('full')) });
     await runScan(page);
     const next = page.locator('[data-scan-next]');
-    await expect(next.getByRole('link', { name: /Download & run/ })).toHaveAttribute(
-      'data-umami-event',
-      'airead-cta-optimize',
-    );
-    await expect(next.getByRole('link', { name: /Support pricing/ })).toHaveAttribute(
-      'data-umami-event',
-      'airead-cta-buy',
-    );
+    // The sample answers as Apache: the install button goes to the Apache page.
+    const install = next.getByRole('link', { name: /Install the Apache module/ });
+    await expect(install).toHaveAttribute('data-umami-event', 'airead-cta-optimize');
+    await expect(install).toHaveAttribute('data-umami-event-route', 'apache');
+    await expect(install).toHaveAttribute('href', '/apache/#install');
+    const support = next.getByRole('link', { name: /Support pricing/ });
+    await expect(support).toHaveAttribute('data-umami-event', 'cta_commercial');
+    await expect(support).toHaveAttribute('data-umami-event-offer', 'support');
+    await expect(support).toHaveAttribute('data-umami-event-surface', 'airead');
+    await expect(support).toHaveAttribute('data-umami-event-position', 'scan_result');
     const audit = page.locator('[data-scan-audit]');
     await expect(audit).toBeVisible();
     await expect(audit).toContainText(
@@ -851,11 +853,87 @@ test.describe('next steps and share', () => {
     expect(events.filter((e) => e.name === 'airead-copy-link')).toHaveLength(0);
   });
 
+  test('route the install button by the server the scan saw', async ({ page }) => {
+    const base = JSON.parse(fixture('full'));
+    const cases: Array<[object, string, string, string]> = [
+      [
+        {
+          platform: {
+            status: 'ok',
+            kind: 'unknown',
+            originControl: 'unknown',
+            evidence: [{ signal: 'header', id: 'server-nginx' }],
+          },
+        },
+        'Install the nginx module',
+        '/nginx/#install',
+        'nginx',
+      ],
+      [
+        {
+          responseExposure: {
+            ...base.report.responseExposure,
+            tells: [{ product: 'microsoft-iis', source: 'server', version: '10.0' }],
+          },
+        },
+        'Install on IIS',
+        '/iis/#install',
+        'iis',
+      ],
+      [
+        {
+          responseExposure: {
+            ...base.report.responseExposure,
+            tells: [{ product: 'wordpress', source: 'meta-generator', version: '6.8' }],
+          },
+        },
+        'Install the WordPress plugin',
+        '/wordpress/#install',
+        'wordpress',
+      ],
+      [
+        {
+          responseExposure: {
+            ...base.report.responseExposure,
+            tells: [],
+            delivery: { cdn: 'cloudflare', server: 'cloudflare' },
+          },
+        },
+        'Download & run',
+        '/download/#install',
+        'download',
+      ],
+    ];
+    for (const [patch, label, href, route] of cases) {
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await mock(page, { report: { ...base, report: { ...base.report, ...patch } } });
+      await runScan(page);
+      const install = page.locator('[data-scan-next] [data-scan-cta="download"]');
+      await expect(install).toHaveText(`${label} →`);
+      await expect(install).toHaveAttribute('href', href);
+      await expect(install).toHaveAttribute('data-umami-event', 'airead-cta-optimize');
+      await expect(install).toHaveAttribute('data-umami-event-route', route);
+      const reason = page.locator('[data-scan-route-reason]');
+      const step = page.locator('[data-scan-steps-list] [data-scan-step-install]');
+      if (route === 'download') {
+        await expect(reason).toBeHidden();
+        await expect(step).toHaveCount(0);
+      } else {
+        await expect(reason).toBeVisible();
+        await expect(reason).toContainText('so this goes to the');
+        await expect(step).toHaveText(`${label} →`);
+        await expect(step).toHaveAttribute('href', href);
+        await expect(step).toHaveAttribute('data-umami-event', 'airead-cta-optimize');
+        await expect(step).toHaveAttribute('data-umami-event-position', 'steps');
+      }
+    }
+  });
+
   test('use the analyzer’s events on the analyzer page', async ({ page }) => {
     await mock(page);
     await runScan(page, '/analyze/');
     const next = page.locator('[data-scan-next]');
-    await expect(next.getByRole('link', { name: /Download & run/ })).toHaveAttribute(
+    await expect(next.getByRole('link', { name: /Install the Apache module/ })).toHaveAttribute(
       'data-umami-event',
       'psi-result-install-cta',
     );

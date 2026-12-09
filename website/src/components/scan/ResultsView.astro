@@ -234,6 +234,7 @@ const pillars = [
   </form>
 
   <div class="mt-8 flex flex-col items-center gap-3" data-scan-next data-server-offer hidden>
+    <p class="text-center text-sm text-text-muted" data-scan-route-reason hidden></p>
     <div class="flex flex-wrap items-center justify-center gap-4">
       <Button variant="primary" href="/download/#install" class="min-h-11" data-scan-cta="download">Download &amp; run &rarr;</Button>
       <Button variant="secondary" href="/pricing/" class="min-h-11" data-scan-cta="support">Support pricing &rarr;</Button>
@@ -345,10 +346,11 @@ const pillars = [
     text-decoration: underline;
     cursor: pointer;
   }
+  /* Room for three steps and the install step for a known server. */
   @media (min-width: 640px) {
     .scan-steps,
     .scan-steps[data-state='pending'] {
-      min-height: 18.5rem;
+      min-height: 20.5rem;
     }
   }
   @media (min-width: 1024px) {
