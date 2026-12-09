@@ -22,7 +22,12 @@
 
 import Icon from './Icon.astro';
 import Chip from './instrument/Chip.astro';
-import { SUPPORT_TIERS, SAME_SOFTWARE_LINE, formatEur } from '../data/product-facts.mjs';
+import {
+  CHECKOUT_LINE,
+  SUPPORT_TIERS,
+  SAME_SOFTWARE_LINE,
+  formatEur,
+} from '../data/product-facts.mjs';
 
 interface Props {
   /** Page slug for the umami `surface` property (e.g. "pricing"). */
@@ -90,6 +95,9 @@ const EMPHASIZED = 'priority';
     );
   })}
 </div>
-<p class="mt-4 text-small text-text-muted" data-same-software>
+<p class="mt-4 max-w-[47.5rem] text-small text-text-muted" data-same-software>
   {SAME_SOFTWARE_LINE}
+</p>
+<p class="mt-2 max-w-[47.5rem] text-small text-text-muted" data-checkout-line>
+  {CHECKOUT_LINE}
 </p>

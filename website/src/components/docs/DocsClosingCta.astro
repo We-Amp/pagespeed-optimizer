@@ -1,0 +1,133 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// The panel at the end of a docs page. What it offers depends on who reads the
+// page: the configuration and operations pages are read by people who already
+// run mod_pagespeed, so they get support first; the upgrade and migration pages
+// get the onboarding configuration review; the Envoy filter page, which has no
+// package to download, asks the reader to get in touch; every other page
+// (getting started, install, filters, release notes) keeps the install call to
+// action. Each variant is one bold lead, one muted detail line and two links.
+
+import ConfigReviewPitch from '../ConfigReviewPitch.astro';
+import { FREE_TO_RUN_LINE, SUPPORT_TIERS, formatEur } from '../../data/product-facts.mjs';
+
+interface Props {
+  /** The doc's sidebar group (frontmatter `group`). */
+  group?: string;
+  /** The doc's slug, for the pages that get a panel of their own. */
+  slug: string;
+}
+
+const { group, slug } = Astro.props;
+
+// Pages in a support group where a sales pitch does not fit: the security
+// policy and the uninstall steps.
+const INSTALL_PANEL_SLUGS = new Set(['security', 'uninstall']);
+
+type Variant = 'support' | 'migrate' | 'envoy' | 'install';
+const variant: Variant =
+  slug === 'install-envoy'
+    ? 'envoy'
+    : INSTALL_PANEL_SLUGS.has(slug)
+      ? 'install'
+      : group === 'Configure' || group === 'Operate'
+        ? 'support'
+        : group === 'Upgrade and migrate'
+          ? 'migrate'
+          : 'install';
+
+// The support detail line: the Standard price and first-response target.
+const standard = SUPPORT_TIERS.find((tier) => tier.id === 'standard');
+if (!standard) throw new Error('DocsClosingCta: no Standard support tier');
+const target = standard.firstResponse;
+const supportDetail = `${formatEur(standard.prices.annualEur)} a year, with a ${target.charAt(0).toLowerCase()}${target.slice(1)}.`;
+
+const lead = 'text-sm font-semibold text-text-body';
+const detail = 'mt-1 text-sm text-text-muted';
+const primaryButton =
+  'inline-flex items-center rounded-lg bg-interactive hover:bg-interactive-hover px-5 py-2.5 text-sm font-semibold text-on-accent transition-colors';
+const textLink =
+  'text-sm font-medium text-interactive underline decoration-interactive underline-offset-2 hover:decoration-interactive transition-colors';
+---
+
+<aside
+  class="mt-12 rounded-lg border border-interactive/40 bg-interactive/10 p-6 text-center"
+  data-pagefind-ignore
+  data-docs-closing={variant}
+>
+  {variant === 'install' && (
+    <>
+      <p class={lead}>
+        Done reading? Download and run it; it starts optimizing from the first requests.
+      </p>
+      <p class={detail}>{FREE_TO_RUN_LINE}</p>
+      <div class="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
+        <a href="/download/" data-umami-event="cta_docs_footer_install" class={primaryButton}>
+          Download &amp; run
+        </a>
+        <a
+          href="/support/"
+          data-umami-event="cta_commercial"
+          data-umami-event-offer="support"
+          data-umami-event-surface="docs"
+          data-umami-event-position="footer"
+          class={textLink}
+        >
+          What support covers
+        </a>
+      </div>
+    </>
+  )}
+  {variant === 'envoy' && (
+    <>
+      <p class={lead}>PageSpeed for Envoy is experimental and built from source.</p>
+      <p class={detail}>Contact us before you run it anywhere that matters.</p>
+      <div class="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
+        <a href="/contact/" data-umami-event="cta_docs_footer_envoy_contact" class={primaryButton}>
+          Contact us
+        </a>
+        <a
+          href="https://we-amp.com/consulting/#envoy"
+          data-umami-event="cta_commercial"
+          data-umami-event-offer="consulting"
+          data-umami-event-surface="docs"
+          data-umami-event-position="footer"
+          class={textLink}
+        >
+          Envoy performance consulting
+        </a>
+      </div>
+    </>
+  )}
+  {(variant === 'support' || variant === 'migrate') && (
+    <>
+      {variant === 'support' ? (
+        <>
+          <p class={lead}>
+            Standard support is a ticket and email channel to the engineers who build mod_pagespeed.
+          </p>
+          <p class={detail}>{supportDetail}</p>
+        </>
+      ) : (
+        <ConfigReviewPitch surface="docs" variant="panel" />
+      )}
+      <div class="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
+        <a
+          href="/pricing/"
+          data-umami-event="cta_commercial"
+          data-umami-event-offer="pricing"
+          data-umami-event-surface="docs"
+          data-umami-event-position="footer"
+          class={primaryButton}
+        >
+          Support pricing
+        </a>
+        <a href="/download/" data-umami-event="cta_docs_footer_install" class={textLink}>
+          Download &amp; run
+        </a>
+      </div>
+    </>
+  )}
+</aside>

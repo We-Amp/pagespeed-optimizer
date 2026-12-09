@@ -46,7 +46,7 @@ test.describe('Landing page', () => {
   });
 
   test('bottom CTA section is visible', async ({ page }) => {
-    // Bottom CTA mirrors hero verb — "Download & run" + "Run the numbers".
+    // Bottom CTA: "Download & run" plus the analyzer, and a link to support pricing.
     // The band's full-cyan background is retired (one cyan fill per viewport);
     // the CTA now lives in a card-featured panel labelled by #s-cta.
     const ctaSection = page.locator('section[aria-labelledby="s-cta"]');
@@ -55,9 +55,13 @@ test.describe('Landing page', () => {
       'href',
       '/download/',
     );
-    await expect(ctaSection.locator('a:has-text("Run the numbers")')).toHaveAttribute(
+    await expect(ctaSection.locator('a:has-text("Test a page")')).toHaveAttribute(
       'href',
-      '/calculator/',
+      '/analyze/',
+    );
+    await expect(ctaSection.locator('a:has-text("Support pricing")')).toHaveAttribute(
+      'href',
+      '/pricing/',
     );
   });
 
