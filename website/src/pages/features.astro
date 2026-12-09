@@ -976,7 +976,7 @@ const jsonLd = [softwareApplication, faqPage];
           <p class="mt-4 text-text-muted">
             Rendering, cleaning, and serving all happen on your own server. Browsers and search
             engines keep receiving your normal HTML — only a request that explicitly negotiates the
-            agent representation gets the rendered copy, and the response carries{' '}
+            agent representation gets the rendered variant, and the response carries{' '}
             <code class="text-small bg-bg-elevated px-1 rounded">Vary: Accept</code> so shared
             caches never mix the two.
           </p>
@@ -1249,9 +1249,15 @@ const jsonLd = [softwareApplication, faqPage];
               <div>
                 <p class="font-medium text-text-body">Web console</p>
                 <p class="text-body text-text-muted">
-                  Built-in web console at{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">/console/</code>
-                  for cache inspection, live dashboard, and URL analysis.{' '}
+                  The optimizer worker has a web console at{' '}
+                  <code class="text-small bg-bg-elevated px-1 rounded">/console/</code>: cache
+                  inspection, a live dashboard and URL analysis. The module has its own admin pages
+                  at <code class="text-small bg-bg-elevated px-1 rounded">/pagespeed_admin/</code>{' '}
+                  (one site) and{' '}
+                  <code class="text-small bg-bg-elevated px-1 rounded">
+                    /pagespeed_global_admin/
+                  </code>{' '}
+                  (the whole server).{' '}
                   <a
                     href="https://we-amp.com/pagespeed_global_admin/"
                     class="text-interactive underline underline-offset-2"

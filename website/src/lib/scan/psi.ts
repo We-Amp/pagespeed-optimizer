@@ -48,7 +48,7 @@ export function markMappingFailed() {
 
 export const EDITION_BLURB: Record<Edition, string> = {
   '2.0':
-    'The optimizer worker: a separate process behind the module (or an nginx reverse proxy fronting any origin, or the ASP.NET Core middleware). It runs its own optimization engine and caches HTML in shared memory, so slow origins serve from RAM on repeat visits.',
+    'The optimizer worker: a separate process behind the module (or an nginx reverse proxy fronting any origin, or the ASP.NET Core middleware). It does its work in its own process and caches HTML in shared memory, so slow origins serve from RAM on repeat visits.',
   '1.1':
     'The module: in-process inside Apache, nginx or IIS, optimizing on background threads. No extra hop, and the classic named filters on every server.',
 };

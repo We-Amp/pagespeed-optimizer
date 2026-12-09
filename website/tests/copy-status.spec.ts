@@ -188,7 +188,7 @@ test.describe('visible copy feedback keeps the accessible name', () => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   });
 
-  test('contact address: "(copied)" shows, the name stays', async ({ page }) => {
+  test('contact address: "Copied" shows, the name stays', async ({ page }) => {
     await gotoSettled(page, '/contact/');
     await spyAnnouncer(page);
     const button = page.locator('#contact-copy-email');
@@ -197,10 +197,10 @@ test.describe('visible copy feedback keeps the accessible name', () => {
       (await axQuery(page, '#contact-copy-email', 'button')).map((b) => b.name);
     expect(await name()).toEqual(['Copy email address']);
     await page.keyboard.press('Enter');
-    await expect(button).toHaveText('(copied)');
+    await expect(button).toHaveText('Copied');
     expect(await name()).toEqual(['Copy email address']);
     await expect(button).toBeFocused();
     await expect.poll(() => calls(page)).toEqual(['Copied to clipboard']);
-    await expect(button).toHaveText('(copy)', { timeout: 4000 });
+    await expect(button).toHaveText('Copy', { timeout: 4000 });
   });
 });

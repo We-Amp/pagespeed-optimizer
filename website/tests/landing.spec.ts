@@ -39,7 +39,9 @@ test.describe('Landing page', () => {
   });
 
   test('how-it-works section renders 3 steps', async ({ page }) => {
-    await expect(page.locator('h2:has-text("Install. Configure. Verify.")')).toBeVisible();
+    await expect(
+      page.locator('h2:has-text("Install it, turn on filters, check the headers")'),
+    ).toBeVisible();
     await expect(page.locator('h3:has-text("Install")')).toBeVisible();
     await expect(page.locator('h3:has-text("Tell it what to optimize")')).toBeVisible();
     await expect(page.locator('h3:has-text("Check the response headers")')).toBeVisible();

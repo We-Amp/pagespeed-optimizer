@@ -274,7 +274,7 @@ export function alsoFoundSentences(r: Report): AireadModel['alsoFound'] {
         offers
           ? {
               wedge: 'markdown-origin',
-              text: 'This page did not return Markdown when asked for it (Accept: text/markdown). The mod_pagespeed optimizer worker can serve a rendered Markdown copy at the same URL, on your own server. It is experimental and off by default. The module alone never renders Markdown; with AgentOptimize on it only adds Vary: Accept.',
+              text: 'This page did not return Markdown when asked for it (Accept: text/markdown). The mod_pagespeed optimizer worker can serve a rendered Markdown variant at the same URL, on your own server. It is experimental and off by default. The module alone never renders Markdown; with AgentOptimize on it only adds Vary: Accept.',
               link: { label: 'How it works', href: '/docs/agent-optimize/' },
             }
           : {
