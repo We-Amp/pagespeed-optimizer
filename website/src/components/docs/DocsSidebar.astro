@@ -1,17 +1,20 @@
 ---
 /**
- * DocsSidebar: the navigation of a documentation page, in its two forms.
+ * DocsSidebar: the local navigation of a documentation page, in its two forms.
  *
- *   - from lg up, a left rail. It stays in view while the page scrolls and
- *     scrolls on its own when it is taller than the window;
- *   - below lg, the same navigation in a "Docs menu" disclosure in the
- *     breadcrumb row (DocsMenu.astro), so the title starts at the same
- *     height as on every other page.
+ *   - from xl up, the right-hand rail of the page grid (`.page-grid` in
+ *     global.css): "On this page" first, capped at 40% of the window and
+ *     16rem with its own scroll, then the docs tree. The rail stays in view while the
+ *     page scrolls, and the tree scrolls on its own when the rail is taller
+ *     than the window;
+ *   - below xl, the tree in a "Docs menu" disclosure in the breadcrumb row
+ *     (DocsMenu.astro) and the inline "On this page" disclosure in the body.
  *
- * The page provides the grid: this component is its first cell, the content
- * column the second (the `.docs-grid` class in global.css).
+ * The page body comes first in the grid and this component second, so the
+ * body starts on the logo's left edge like every other page.
  */
 import DocsNav from './DocsNav.astro';
+import OnThisPage from '../OnThisPage.astro';
 import { FREE_TO_RUN_LINE } from '../../data/product-facts.mjs';
 import Button from '../Button.astro';
 
@@ -20,31 +23,36 @@ interface Props {
   current: string;
   /** The entry this page belongs under, for a page without its own entry. */
   section?: string;
+  /** The page's "On this page" headings; none for a page without a list. */
+  toc?: { depth: number; slug: string; text: string }[];
 }
 
-const { current, section } = Astro.props;
+const { current, section, toc = [] } = Astro.props;
 ---
 
-<!-- Sidebar navigation -->
-<nav
-  id="docs-rail"
-  class="docs-rail hidden lg:block"
-  aria-label="Documentation"
-  data-pagefind-ignore
->
-  <DocsNav current={current} section={section} idPrefix="docs-rail" />
+<div class="page-rail" data-pagefind-ignore>
+  <div id="docs-rail-box" class="docs-rail-box">
+    {toc.length > 0 && (
+      <div class="docs-rail-toc">
+        <OnThisPage variant="rail" headings={toc} />
+      </div>
+    )}
+    <nav id="docs-rail" class="docs-rail" aria-label="Documentation">
+      <DocsNav current={current} section={section} idPrefix="docs-rail" />
 
-  {/* Sidebar install CTA — quietly persistent on every docs page */}
-  <Button
-    variant="secondary"
-    class="mt-3 w-full"
-    href="/download/"
-    data-umami-event="cta_docs_sidebar_install"
-  >
-    Download &amp; run
-  </Button>
-  <p class="mt-2 px-1 text-xs text-text-annotation text-center">{FREE_TO_RUN_LINE}</p>
-</nav>
+      {/* Sidebar install CTA — quietly persistent on every docs page */}
+      <Button
+        variant="secondary"
+        class="mt-3 w-full"
+        href="/download/"
+        data-umami-event="cta_docs_sidebar_install"
+      >
+        Download &amp; run
+      </Button>
+      <p class="mt-2 px-1 text-xs text-text-annotation text-center">{FREE_TO_RUN_LINE}</p>
+    </nav>
+  </div>
+</div>
 {/* Fit the rail to where it is now, before it paints (see the styles below),
     and keep a focused entry clear of the rail's edges. Inline and right after
     the markup so the first paint already has the fitted height. Without
@@ -54,23 +62,24 @@ const { current, section } = Astro.props;
     so it changes nothing where that scroll already honours the padding. */}
 <script is:inline>
   (function () {
+    var box = document.getElementById('docs-rail-box');
     var rail = document.getElementById('docs-rail');
-    if (!rail) return;
+    if (!box || !rail) return;
     var set = '';
     var queued = false;
     function fit() {
       queued = false;
-      var style = getComputedStyle(rail);
+      var style = getComputedStyle(box);
       var top = '';
       if (style.position === 'sticky') {
         var pin = parseFloat(style.top) || 0;
-        var at = Math.min(rail.getBoundingClientRect().top, window.innerHeight);
+        var at = Math.min(box.getBoundingClientRect().top, window.innerHeight);
         top = Math.ceil(Math.max(pin, at)) + 'px';
       }
       if (top === set) return;
       set = top;
-      if (top) rail.style.setProperty('--docs-rail-top', top);
-      else rail.style.removeProperty('--docs-rail-top');
+      if (top) box.style.setProperty('--docs-rail-top', top);
+      else box.style.removeProperty('--docs-rail-top');
     }
     function queue() {
       if (queued) return;
@@ -100,41 +109,65 @@ const { current, section } = Astro.props;
 </script>
 
 <script>
-  // Bring the current page's entry into the rail's own view on load. Only the
-  // rail scrolls: the page position (an anchor, a restored scroll) is left
+  // Bring the current entry (the page, or the entry a page without one
+  // belongs under) into the tree's own view on load, when it is out of view:
+  // its group label goes to the top of the tree's box, or, when the entry
+  // would still be below the box, the entry goes to its middle. Only the
+  // tree scrolls: the page position (an anchor, a restored scroll) is left
   // alone.
   const rail = document.getElementById('docs-rail');
-  const here = rail?.querySelector<HTMLElement>('a[aria-current="page"]');
+  const here = rail?.querySelector<HTMLElement>('a[aria-current]');
   if (rail && here && rail.scrollHeight > rail.clientHeight) {
     const box = rail.getBoundingClientRect();
     const link = here.getBoundingClientRect();
     if (link.top < box.top || link.bottom > box.bottom) {
-      rail.scrollTop += link.top - box.top - rail.clientHeight / 2 + link.height / 2;
+      const group = here.closest('.docs-nav-group') ?? here;
+      let d = group.getBoundingClientRect().top - box.top;
+      if (link.bottom - d > box.bottom) {
+        d = link.top - box.top - rail.clientHeight / 2 + link.height / 2;
+      }
+      rail.scrollTop += d;
     }
   }
 </script>
 
 <style>
-  /* The rail is pinned under the sticky header (4rem) with 1rem of air, and is
-     its own scroller once it is taller than the window. The negative margin
-     and matching padding give focus rings room inside the clipped box without
-     moving the links. Scroll padding keeps a focused entry clear of the
-     scroller's edges (WCAG 2.4.11 Focus Not Obscured).
-     The height leaves 5rem free at the bottom of the window as well as the
+  /* The rail box is pinned under the sticky header (4rem) with 1rem of air
+     and is a column: "On this page" on top, at most 40% of the window or
+     16rem high and scrolling on its own, and the docs tree under it, which takes the
+     rest of the box and is its own scroller once it is taller than that.
+     The tree's negative margin and matching padding give focus rings room
+     inside the clipped box without moving the links. Scroll padding keeps a
+     focused entry clear of the scroller's edges (WCAG 2.4.11 Focus Not
+     Obscured).
+     The box leaves 5rem free at the bottom of the window as well as the
      5rem at the top: the page scroller may reserve that much at its bottom
      edge (scroll padding for a pinned control), and an entry focused inside
      such a band would scroll the page along with the rail.
-     Until it pins, the rail sits lower than its sticky top: the script after
+     Until it pins, the box sits lower than its sticky top: the script after
      the markup sets --docs-rail-top to where its top is, so the bottom keeps
      that 5rem clear at every scroll position, not only once pinned. Firefox
      scrolls a focused entry only partly into a scroller and ignores the
-     scroll padding; the same script scrolls the rail the rest of the way. */
-  @media (width >= 64rem) {
-    .docs-rail {
+     scroll padding; the same script scrolls the tree the rest of the way. */
+  @media (width >= 80rem) {
+    .docs-rail-box {
       position: sticky;
       top: 5rem;
-      align-self: start;
+      display: flex;
+      flex-direction: column;
       max-height: calc(100vh - var(--docs-rail-top, 5rem) - 5rem);
+    }
+    .docs-rail-toc {
+      flex: none;
+      max-height: min(40vh, 16rem);
+      overflow-y: auto;
+      margin-bottom: 1.5rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--color-border);
+    }
+    .docs-rail {
+      flex: 0 1 auto;
+      min-height: 0;
       overflow-y: auto;
       margin: -0.25rem -0.5rem 0;
       padding: 0.25rem 0.5rem 1rem;
@@ -142,22 +175,26 @@ const { current, section } = Astro.props;
     }
   }
   /* Pages with the platform selector reserve 8.5rem at the top of the page
-     scroller (global.css), not 5rem. The rail starts below that band there,
+     scroller (global.css), not 5rem. The box starts below that band there,
      for the same reason it ends above the bottom one: an entry focused
      inside the band would scroll the page. Not on short viewports: this
      selector outweighs the rule below, which must win there. */
-  @media (width >= 64rem) and (min-height: 481px) {
-    :global(html:has(#platform-selector)) .docs-rail {
+  @media (width >= 80rem) and (min-height: 481px) {
+    :global(html:has(#platform-selector)) .docs-rail-box {
       top: 8.5rem;
       max-height: calc(100vh - var(--docs-rail-top, 8.5rem) - 5rem);
     }
   }
-  /* Short viewports (a phone in landscape, a desktop window at 400% zoom): the
-     header scrolls away there, and a pinned rail would be a sliver, so the
-     rail scrolls with the page as well. */
+  /* Short viewports (a desktop window at 400% zoom): the header scrolls away
+     there, and a pinned rail would be a sliver, so the rail scrolls with the
+     page as well. */
   @media (max-height: 480px) {
-    .docs-rail {
+    .docs-rail-box {
       position: static;
+      max-height: none;
+    }
+    .docs-rail-toc,
+    .docs-rail {
       max-height: none;
       overflow-y: visible;
     }

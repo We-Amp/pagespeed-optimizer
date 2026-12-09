@@ -1,9 +1,9 @@
 ---
 /**
- * DocsMenu: the docs navigation below lg, as a "Docs menu" disclosure at the
- * right end of the breadcrumb row. From lg up the same tree is the docs
- * navigation column (DocsSidebar.astro); the `lg:hidden` below is the one
- * place that says from which width the column takes over.
+ * DocsMenu: the docs navigation below xl, as a "Docs menu" disclosure at the
+ * right end of the breadcrumb row. From xl up the same tree is in the page's
+ * right rail (DocsSidebar.astro); the `xl:hidden` below is the one place
+ * that says from which width the rail takes over.
  *
  * It sits in the breadcrumb row, not above the title, so a docs title starts
  * at the same height as every other page's title, at every width. The row
@@ -28,7 +28,7 @@ interface Props {
 const { current, section } = Astro.props;
 ---
 
-<details id="docs-menu" class="-my-2 shrink-0 lg:hidden" data-pagefind-ignore>
+<details id="docs-menu" class="-my-2 shrink-0 xl:hidden" data-pagefind-ignore>
   <summary class="flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-md border border-border bg-bg-elevated px-3 text-small font-semibold text-text-body hover:border-text-annotation">
     Docs menu
     <Icon name="chevron-down" class="docs-menu-chevron h-4 w-4 shrink-0 text-text-annotation" />

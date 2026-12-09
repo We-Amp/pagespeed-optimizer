@@ -225,13 +225,11 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
     section={t.section.page}
   />
   <div class="docs-frame py-20">
-    <div class="docs-grid">
-      <DocsSidebar current={`${FILTER_REFERENCE}/${t.name}`} section={t.section.page} />
-
+    <div class="page-grid">
       <section
         id="doc-content"
         tabindex="-1"
-        class="docs-grid-full min-w-0 focus:outline-none"
+        class="page-body focus:outline-none"
         data-filter-topic={t.name}
       >
         <div class="[&_h1]:break-words">
@@ -592,6 +590,8 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
           </div>
         </aside>
       </section>
+
+      <DocsSidebar current={`${FILTER_REFERENCE}/${t.name}`} section={t.section.page} />
     </div>
   </div>
 </BaseLayout>
