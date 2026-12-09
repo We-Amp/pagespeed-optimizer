@@ -18,24 +18,42 @@
 // window for the same number of requests. This run also serves as a cache
 // warm-up for those URLs.
 //
-// When the body does not settle with the default user agent, the after page is
-// polled once more as a desktop browser: several filters (lazyload_images,
-// defer_javascript, the beacon filters) only act for a browser user agent.
-// settle-status.mjs then records why an example has or lacks a diff as its
-// `status` (settled | header | beacon | not-applied | unsettled); see README.md.
+// Every request is made as a current desktop browser (user agent and Accept
+// header), because that is what a visitor's frame shows: several filters
+// (image inlining, lazyload_images, defer_javascript, the beacon filters) act
+// only for a browser. When the body does not settle that way, the after page is
+// polled once more without a browser user agent. settle-status.mjs then records
+// why an example has or lacks a diff as its `status` (settled | header | beacon
+// | not-applied | unsettled); see README.md.
 //
-// Usage (Node >= 22, run after the demo backend is deployed):
+// Each before and after page is also opened in headless Chromium to record how
+// tall and how wide it lays out in a gallery frame (heightBefore, heightAfter,
+// widthBefore, widthAfter). The run fails, and leaves examples-data.json
+// alone, when an example that applied in the committed data no longer does
+// (see "Regressions" in README.md).
+//
+// Usage (Node >= 22, run after the demo backend is deployed; the page sizes
+// need the website's dev dependencies: `cd website && npm ci && npx
+// playwright install chromium`):
 //   node tools/examples-gallery/generate.mjs
 //   node tools/examples-gallery/generate.mjs --only combine_css,rewrite_images
+//   node tools/examples-gallery/generate.mjs --allow-regression   # accept a regression
+//   node tools/examples-gallery/generate.mjs --no-render          # skip the page sizes
 //   DEMO_ORIGIN=https://demo-httpd-1.1.modpagespeed.com node tools/examples-gallery/generate.mjs
 
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { writeFileSync } from "node:fs";
-import { extractResources } from "./extract-resources.mjs";
+import { createRequire } from "node:module";
+import {
+  extractCssRefs,
+  extractResources,
+  resolveRefs,
+} from "./extract-resources.mjs";
 import { resourceFetchUrl } from "./resource-fetch-url.mjs";
 import {
   classifySettle,
+  findRegressions,
   legacyStatus,
   materialSignature,
 } from "./settle-status.mjs";
@@ -51,7 +69,7 @@ const OUT = resolve(WEBSITE, "src/data/examples-data.json");
 
 // ---- tunables --------------------------------------------------------------
 const POLL_ATTEMPTS = 12; // max polls waiting for async rewrite to settle
-const BROWSER_POLL_ATTEMPTS = 6; // max polls of the browser-UA retry
+const FALLBACK_POLL_ATTEMPTS = 6; // max polls of the retry without a browser UA
 const POLL_INTERVAL = 1000; // ms before the second poll ...
 const POLL_BACKOFF = 1.5; // ... growing by this factor ...
 const POLL_INTERVAL_MAX = 8000; // ... up to this (12 polls span about 60 s)
@@ -62,57 +80,147 @@ const BROWSER_UA =
 const MAX_DIFF_LINES = 120; // cap source-diff length stored per example
 const MAX_BODY_CHARS = 8000; // cap raw HTML stored per side
 const MAX_RESOURCE_BYTES = 8 * 1024 * 1024; // skip absurdly large subresources
+const MAX_RESOURCES = 200; // per page, including those found in CSS
+const ACCEPT = "text/html,image/avif,image/webp,*/*";
+// Page sizes: each page is laid out at the width of one gallery frame on a
+// desktop screen (two frames side by side in the 1152px content column), in a
+// 1px-tall viewport so the document height is the content's height. A page wider
+// than the frame is laid out again at its own width, as the gallery then draws
+// it scaled down, and its height is measured at that width.
+const FRAME_WIDTH = 530;
+const RENDER_SETTLE_MS = 500; // after the load event (deferred scripts run on load)
+const RENDER_TIMEOUT_MS = 30000;
 
 const ORIGIN = process.env.DEMO_ORIGIN || DEMO_ORIGIN;
 const onlyArg = process.argv.indexOf("--only");
 const ONLY =
   onlyArg !== -1 ? new Set(process.argv[onlyArg + 1].split(",")) : null;
+const ALLOW_REGRESSION = process.argv.includes("--allow-regression");
+const NO_RENDER = process.argv.includes("--no-render");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function fetchText(url, userAgent) {
-  const headers = { "Accept-Encoding": "identity", "Accept": "image/avif,image/webp,*/*" };
+async function fetchText(url, userAgent = BROWSER_UA) {
+  const headers = { "Accept-Encoding": "identity", "Accept": ACCEPT };
   if (userAgent) headers["User-Agent"] = userAgent;
   const res = await fetch(url, { headers, redirect: "follow" });
   const body = await res.text();
   return { status: res.status, headers: res.headers, body };
 }
 
-async function fetchBytes(url) {
+// Fetch one subresource as the browser would. Returns its size in bytes and,
+// for a stylesheet, its text (to follow its url() and @import references), or
+// null when it could not be fetched.
+async function fetchResource(url) {
   try {
     const res = await fetch(url, {
-      headers: { "Accept-Encoding": "identity", "Accept": "image/avif,image/webp,*/*" },
+      headers: {
+        "Accept-Encoding": "identity",
+        "Accept": ACCEPT,
+        "User-Agent": BROWSER_UA,
+      },
     });
     if (!res.ok) return null;
     const len = res.headers.get("content-length");
-    if (len && Number(len) > MAX_RESOURCE_BYTES) return Number(len);
+    if (len && Number(len) > MAX_RESOURCE_BYTES) return { bytes: Number(len), css: null };
     const buf = await res.arrayBuffer();
-    return buf.byteLength;
+    const isCss = /\btext\/css\b/i.test(res.headers.get("content-type") || "");
+    return {
+      bytes: buf.byteLength,
+      css: isCss ? new TextDecoder().decode(buf) : null,
+    };
   } catch {
     return null;
   }
 }
 
 async function measure(html, pageUrl) {
-  const resources = extractResources(html, pageUrl);
+  // The page's own references, then (breadth-first) those of every stylesheet
+  // it loads, imported stylesheets included.
+  const resources = extractResources(html, pageUrl, { css: true });
+  const seen = new Set(resources);
   let resourceBytes = 0;
   let counted = 0;
-  for (const u of resources) {
+  for (let i = 0; i < resources.length && i < MAX_RESOURCES; i++) {
+    const u = resources[i];
     // Unchanged URLs are fetched with optimization off on both sides; see
     // resource-fetch-url.mjs.
-    const b = await fetchBytes(resourceFetchUrl(u, ORIGIN));
-    if (b != null) {
-      resourceBytes += b;
-      counted++;
+    const r = await fetchResource(resourceFetchUrl(u, ORIGIN));
+    if (r == null) continue;
+    resourceBytes += r.bytes;
+    counted++;
+    if (r.css == null) continue;
+    for (const ref of resolveRefs(extractCssRefs(r.css), u)) {
+      if (!seen.has(ref)) {
+        seen.add(ref);
+        resources.push(ref);
+      }
     }
   }
+  const resourceCount = Math.min(resources.length, MAX_RESOURCES);
   return {
     htmlBytes: Buffer.byteLength(html, "utf8"),
-    requestCount: 1 + resources.length, // the document + its subresources
-    resourceCount: resources.length,
+    requestCount: 1 + resourceCount, // the document + its subresources
+    resourceCount,
     resourceBytes,
     resourcesMeasured: counted,
   };
+}
+
+// ---- page sizes (headless Chromium) ----------------------------------------
+let browserPromise = null;
+async function browserContext() {
+  if (NO_RENDER) return null;
+  browserPromise ??= (async () => {
+    try {
+      const require = createRequire(resolve(WEBSITE, "package.json"));
+      const { chromium } = require("@playwright/test");
+      const browser = await chromium.launch();
+      const context = await browser.newContext({
+        userAgent: BROWSER_UA,
+        viewport: { width: FRAME_WIDTH, height: 1 },
+      });
+      return { browser, context };
+    } catch (err) {
+      // Without the website's dev dependencies there is no browser; the run
+      // goes on and keeps the sizes already recorded.
+      console.log(`(page sizes skipped: ${err.message.split("\n")[0]})`);
+      return null;
+    }
+  })();
+  return browserPromise;
+}
+
+// How the page lays out in a gallery frame: { width, height } in CSS pixels,
+// or null when it could not be loaded.
+async function renderSize(url) {
+  const b = await browserContext();
+  if (!b) return null;
+  const page = await b.context.newPage();
+  try {
+    await page.goto(url, { waitUntil: "load", timeout: RENDER_TIMEOUT_MS });
+    await page.waitForTimeout(RENDER_SETTLE_MS);
+    const size = () =>
+      page.evaluate(() => {
+        const d = document.documentElement;
+        const body = document.body;
+        return {
+          width: Math.max(d.scrollWidth, body ? body.scrollWidth : 0),
+          height: Math.max(d.scrollHeight, body ? body.scrollHeight : 0),
+        };
+      });
+    let { width, height } = await size();
+    if (width > FRAME_WIDTH) {
+      await page.setViewportSize({ width, height: 1 });
+      await page.waitForTimeout(100);
+      ({ height } = await size());
+    }
+    return { width: Math.round(width), height: Math.round(height) };
+  } catch {
+    return null;
+  } finally {
+    await page.close();
+  }
 }
 
 // Minimal LCS line diff. Returns [{ t: ' '|'-'|'+', s }]. Inputs capped upstream.
@@ -249,8 +357,9 @@ function canonicalizeForDiff(html) {
   return out;
 }
 
-async function pollAfter(beforeBody, url, { userAgent = "default", attempts = POLL_ATTEMPTS } = {}) {
-  const ua = userAgent === "browser" ? BROWSER_UA : undefined;
+async function pollAfter(beforeBody, url, { userAgent = "browser", attempts = POLL_ATTEMPTS } = {}) {
+  // "default" sends no User-Agent header of its own (Node's fetch default).
+  const ua = userAgent === "browser" ? BROWSER_UA : null;
   const started = Date.now();
   let last = null;
   let lastHeaders = {};
@@ -340,8 +449,8 @@ async function run() {
       if (verdict.status === "not-applied" || verdict.status === "unsettled") {
         polls.push(
           await pollAfter(before.body, aUrl, {
-            userAgent: "browser",
-            attempts: BROWSER_POLL_ATTEMPTS,
+            userAgent: "default",
+            attempts: FALLBACK_POLL_ATTEMPTS,
           }),
         );
         verdict = classifySettle(beforeSide, polls);
@@ -359,6 +468,10 @@ async function run() {
           canonicalizeForDiff(trim(after.body)),
         ),
       );
+
+      // Page sizes, after the capture so the after page is warm.
+      const sizeBefore = await renderSize(bUrl);
+      const sizeAfter = await renderSize(aUrl);
 
       out.examples[ex.slug] = {
         status: verdict.status,
@@ -385,9 +498,20 @@ async function run() {
         },
         diff,
       };
+      // Flat, so a reader needs no knowledge of the before/after shape.
+      // Absent when the page could not be rendered.
+      if (sizeBefore) {
+        out.examples[ex.slug].heightBefore = sizeBefore.height;
+        out.examples[ex.slug].widthBefore = sizeBefore.width;
+      }
+      if (sizeAfter) {
+        out.examples[ex.slug].heightAfter = sizeAfter.height;
+        out.examples[ex.slug].widthAfter = sizeAfter.width;
+      }
       const s = out.examples[ex.slug].savings;
       console.log(
         `${verdict.status} (${verdict.evidence.requests}x, ${verdict.evidence.userAgent} UA)` +
+          (sizeAfter ? `  ${sizeAfter.width}x${sizeAfter.height}` : "") +
           (s
             ? `  reqs ${s.requests >= 0 ? "-" : "+"}${Math.abs(s.requests)}  bytes -${s.totalBytesPct}%`
             : ""),
@@ -398,7 +522,11 @@ async function run() {
     }
   }
 
-  // Read the prior file (for the --only merge below, and the no-churn check).
+  const rendered = browserPromise && (await browserPromise);
+  if (rendered) await rendered.browser.close();
+
+  // Read the prior file (for the --only merge below, the regression check and
+  // the no-churn check).
   let prev = null;
   try {
     prev = JSON.parse(
@@ -406,6 +534,33 @@ async function run() {
     );
   } catch {
     /* no prior file */
+  }
+
+  // An example that applied in the committed data and no longer does fails
+  // the run, before anything is written. Only the examples captured in this
+  // run are compared; one dropped from the catalog is not a regression.
+  if (prev) {
+    const regressions = findRegressions(prev.examples, out.examples);
+    if (regressions.length) {
+      console.log(`\n${regressions.length} example(s) no longer apply:`);
+      for (const r of regressions) console.log(`  ${r.slug}: ${r.was} -> ${r.now}`);
+      if (!ALLOW_REGRESSION) {
+        console.log(
+          "examples-data.json left as-is. Re-run once the demo is warm, or pass --allow-regression to record it.",
+        );
+        process.exitCode = 1;
+        return;
+      }
+    }
+  }
+
+  // A page that was not rendered this run keeps the size recorded before.
+  for (const [slug, e] of Object.entries(out.examples)) {
+    const p = prev?.examples?.[slug];
+    if (!p || e.error) continue;
+    for (const k of ["heightBefore", "widthBefore", "heightAfter", "widthAfter"]) {
+      if (e[k] == null && p[k] != null) e[k] = p[k];
+    }
   }
 
   // Merge with existing file when running with --only so partial runs don't wipe data.
@@ -430,9 +585,14 @@ async function run() {
   // measurement noise. (cf. the dep-scan daily cron, fixed to stop timestamp churn.)
   // See materialSignature in settle-status.mjs.
   const materialSig = materialSignature;
+  // A file that does not record page sizes yet is updated once to add them.
+  const sizesAdded = Object.entries(out.examples).some(
+    ([slug, e]) => e.heightAfter != null && prev?.examples?.[slug]?.heightAfter == null,
+  );
   if (
     prev &&
     prev.origin === out.origin &&
+    !sizesAdded &&
     materialSig(prev.examples) === materialSig(out.examples)
   ) {
     console.log(
