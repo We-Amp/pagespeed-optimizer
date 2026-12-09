@@ -90,6 +90,8 @@ const ACCEPT = "text/html,image/avif,image/webp,*/*";
 const FRAME_WIDTH = 530;
 const RENDER_SETTLE_MS = 500; // after the load event (deferred scripts run on load)
 const RENDER_TIMEOUT_MS = 30000;
+// The module's beacon endpoints (Apache and nginx defaults).
+const BEACON_URL = /\/(?:mod|ngx)_pagespeed_beacon\b/;
 
 const ORIGIN = process.env.DEMO_ORIGIN || DEMO_ORIGIN;
 const onlyArg = process.argv.indexOf("--only");
@@ -180,6 +182,13 @@ async function browserContext() {
         userAgent: BROWSER_UA,
         viewport: { width: FRAME_WIDTH, height: 1 },
       });
+      // Never report back to the demo host. The beacon filters
+      // (prioritize_critical_images, prioritize_critical_css,
+      // resize_rendered_image_dimensions, inline_preview_images, ...) learn
+      // what is above the fold from real browsers; a report from this
+      // 1px-tall, frame-wide viewport would teach them a layout no visitor
+      // has.
+      await context.route(BEACON_URL, (route) => route.abort());
       return { browser, context };
     } catch (err) {
       // Without the website's dev dependencies there is no browser; the run
