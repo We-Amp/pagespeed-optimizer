@@ -42,6 +42,19 @@ export const PRODUCT_BRAND = {
   alternateName: ['ngx_pagespeed', 'ModPageSpeed 2.0'],
 };
 
+/**
+ * The founder, the author of the blog. One node with a stable `@id` on the
+ * About page, so every post's author resolves to the same person.
+ */
+export const FOUNDER_ID = 'https://modpagespeed.com/about/#founder';
+export const FOUNDER = {
+  '@type': 'Person',
+  '@id': FOUNDER_ID,
+  name: 'Otto van der Schaaf',
+  url: 'https://modpagespeed.com/about/',
+  sameAs: ['https://www.linkedin.com/in/oschaaf', 'https://github.com/oschaaf'],
+};
+
 export const ORGANIZATION = {
   '@type': 'Organization',
   '@id': ORGANIZATION_ID,
@@ -51,11 +64,7 @@ export const ORGANIZATION = {
   description:
     'Dutch software and consulting company specializing in HTTP infrastructure, web performance, and reverse proxy engineering.',
   foundingDate: '2012',
-  founder: {
-    '@type': 'Person',
-    name: 'Otto van der Schaaf',
-    sameAs: ['https://www.linkedin.com/in/oschaaf', 'https://github.com/oschaaf'],
-  },
+  founder: FOUNDER,
   address: {
     '@type': 'PostalAddress',
     addressLocality: 'Castricum',
