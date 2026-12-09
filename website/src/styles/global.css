@@ -768,35 +768,28 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     margin-left: max(0px, calc((100% - 72rem) / 2));
     margin-right: auto;
   }
-  /* The docs body, inside the same 72rem page container as the header: the
-     sidebar (240px) starts on the logo's left edge and the content column
-     starts 48px after it, on every docs page. From xl the grid has a 200px
-     "On this page" column on the right; a page without a contents list
-     spans its content over that column (.docs-grid-full), so the content
-     keeps the same left edge and only gets wider. Below lg it is one column
-     and the sidebar becomes the "Docs menu" disclosure. */
-  /* The docs page box. Its left edge is the 72rem page container's (the
-     logo's), so the sidebar and the content start where they do on every
-     other docs width. From xl it may grow to the right, up to 80rem, so
-     the content column next to the "On this page" column stays near 680px
-     instead of being squeezed by it. */
+  /* The docs page box: the same 72rem page container as the header, so the
+     docs body starts on the logo's left edge and ends on the header's
+     right edge. */
   .docs-frame {
     @apply mx-auto px-4 sm:px-6 lg:px-8;
     max-width: 72rem;
-    @media (min-width: 80rem) {
-      max-width: 80rem;
-      margin-left: max(0px, calc((100% - 72rem) / 2));
-      margin-right: auto;
-    }
   }
+  /* The docs body grid: the sidebar (224px) starts on the logo's left edge
+     and the content column starts 40px after it, on every docs page. From
+     xl the grid has a 184px "On this page" column on the right (about 600px
+     of content beside it); a page without a contents list spans its content
+     over that column (.docs-grid-full), so the content keeps the same left
+     edge and only gets wider. Below lg it is one column and the sidebar
+     becomes the "Docs menu" disclosure. */
   .docs-grid {
     @media (min-width: 64rem) {
       display: grid;
-      grid-template-columns: 240px minmax(0, 1fr);
-      column-gap: 3rem;
+      grid-template-columns: 224px minmax(0, 1fr);
+      column-gap: 2.5rem;
     }
     @media (min-width: 80rem) {
-      grid-template-columns: 240px minmax(0, 1fr) 200px;
+      grid-template-columns: 224px minmax(0, 1fr) 184px;
     }
   }
   .docs-grid-full {
@@ -805,8 +798,10 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     }
   }
   /* Running text in a docs page stays at a reading measure however wide
-     the content column gets; tables, code and figures use the full column. */
-  .docs-grid .prose > :is(p, ul, ol, dl, blockquote) {
+     the content column gets, at any depth; tables, code, figures and
+     blocks that opt out of prose styling use the full column. .rn-lede is
+     the one-line summary of a release-notes entry. */
+  #doc-content :is(p, li, dd, dt, blockquote, figcaption, .rn-lede):not(table *, .not-prose *) {
     max-width: 47.5rem;
   }
   /* Text roles for marketing copy: size and leading only, colour comes from
