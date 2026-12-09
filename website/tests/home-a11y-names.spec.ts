@@ -57,7 +57,7 @@ test.describe('home page accessible names', () => {
     // Five sections keep a name (the agent section among them); the sixth region is the scrollable headers
     // terminal, which is named so its keyboard focus is announced.
     expect(regions).toEqual([
-      'Install. Configure. Verify.',
+      'Install it, turn on filters, check the headers',
       'Running on our own sites',
       'Captured response headers of the modpagespeed.com homepage',
       'The second job, on the same server.',

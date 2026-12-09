@@ -52,7 +52,7 @@ const faq = [
   },
   {
     q: 'How do I act on what it finds?',
-    a: `Block crawlers with robots.txt or a server rule, rate-limit traffic that claims to be a crawler but comes from outside the operator's published ranges, or serve agents a smaller Markdown copy. The recipes below need only stock nginx or Apache. With the free, open-source mod_pagespeed optimizer worker behind nginx you can also serve agents a Markdown copy (experimental, off by default), and on nginx the module can label requests from crawlers that sign them (observe-only: it never blocks).`,
+    a: `Block crawlers with robots.txt or a server rule, rate-limit traffic that claims to be a crawler but comes from outside the operator's published ranges, or serve agents a smaller Markdown variant. The recipes below need only stock nginx or Apache. With the free, open-source mod_pagespeed optimizer worker behind nginx you can also serve agents a Markdown variant (experimental, off by default), and on nginx the module can label requests from crawlers that sign them (observe-only: it never blocks).`,
   },
 ];
 const jsonLd = [
@@ -91,7 +91,7 @@ const next = [
     target: 'module',
     href: '/download/',
     heading: 'Act on it at the origin with mod_pagespeed',
-    body: `With the mod_pagespeed optimizer worker behind nginx you can serve agents a Markdown copy of your pages (experimental, off by default). On nginx the module can also label requests from crawlers that sign them; it observes and never blocks. Both are free.`,
+    body: `With the mod_pagespeed optimizer worker behind nginx you can serve agents a Markdown variant of your pages (experimental, off by default). On nginx the module can also label requests from crawlers that sign them; it observes and never blocks. Both are free.`,
     label: 'Download mod_pagespeed',
   },
   {

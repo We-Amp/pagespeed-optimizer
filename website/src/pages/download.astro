@@ -102,7 +102,7 @@ const integrations = [
     name: 'Apache',
     badge: 'Native module',
     description:
-      'Prebuilt signed package from the apt/yum repository — apt-get on Debian and Ubuntu, dnf on Enterprise Linux. Drop-in replacement for the open-source build.',
+      'Prebuilt signed package from the apt/yum repository: apt-get on Debian and Ubuntu, dnf on Enterprise Linux. Replaces an older or self-built mod_pagespeed module; your pagespeed directives carry over.',
     requirements: `${MODULE_APT_SHORT} (amd64 + arm64); RHEL/AlmaLinux/Rocky 9 (x86_64 + aarch64) & 10 (x86_64); Apache ${rel21.compat.apache.apache_versions.join('/')}.`,
     href: '/download/apt-yum/',
     cta: 'Install on Apache',
@@ -170,8 +170,8 @@ const integrations = [
     name: 'ASP.NET Core Sidecar',
     badge: 'NuGet · Linux',
     description:
-      'WeAmp.PageSpeed.Sidecar adds the current mod_pagespeed module to your Kestrel app via middleware, with a bundled nginx optimizer on loopback behind it. One dotnet add package pulls the native binaries.',
-    note: 'Now GA. Want the classic nginx-module behavior under .NET? Start here.',
+      'WeAmp.PageSpeed.Sidecar adds the current mod_pagespeed module to your Kestrel app via middleware, with a bundled nginx and ngx_pagespeed on loopback behind it. One dotnet add package pulls the native binaries.',
+    note: 'Your Kestrel app stays the public front door; a request the sidecar cannot optimize passes straight through.',
     requirements: '.NET 8 or .NET 10 on Linux (linux-x64, linux-arm64).',
     href: '/docs/aspnet-getting-started/#the-sidecar-weamppagespeedsidecar',
     cta: 'Sidecar guide',

@@ -36,9 +36,9 @@ const jsonLd = {
 >
   <PageHero title="PageSpeed Optimization Libraries (PSOL)" size="utility" width="prose">
     <Fragment slot="lede">
-      PSOL was Google's server-independent C++ optimization engine &mdash; the core inside
+      PSOL was Google's set of server-independent C++ optimization libraries, the core inside
       mod_pagespeed that rewrote HTML, CSS, JavaScript, and images. The original project's last
-      open-source release shipped in 2020, under the Apache incubator. The engine kept working, and
+      open-source release shipped in 2020, under the Apache incubator. The code kept working, and
       it's still maintained. Here's how to run it today.
     </Fragment>
   </PageHero>
@@ -72,8 +72,8 @@ const jsonLd = {
         <h2 class="h2-section text-text-body">What happened to it</h2>
         <p class="mt-4 text-text-muted">
           Google open-sourced mod_pagespeed in 2010. Its last Google release was 1.13.35.2 in 2018;
-          the final open-source release came in 2020 under the Apache incubator. Development
-          continued at
+          the final open-source release came in 2020 under the Apache incubator. After a dormant
+          period in 2024 and 2025, development resumed in January 2026 at
           <a
             href="https://we-amp.com/"
             class="text-interactive hover:text-interactive-hover underline"
@@ -91,12 +91,12 @@ const jsonLd = {
 
       <!-- Run the engine today -->
       <div>
-        <h2 class="h2-section text-text-body">Run the optimization engine today</h2>
+        <h2 class="h2-section text-text-body">Run the optimization core today</h2>
         <p class="mt-4 text-text-muted">
           PSOL is no longer a standalone build target, but the optimizations it pioneered are
           unchanged &mdash;{' '}
           <a href="/how-it-works/" class="text-interactive hover:text-interactive-hover underline">
-            how the engine rewrites a page
+            how the optimization core rewrites a page
           </a>{' '}
           works the way it always has. The same core now ships three ways. Pick the one that matches
           where your HTML lives.
@@ -184,7 +184,7 @@ const jsonLd = {
           The Doxygen class reference that lived at{' '}
           <code class="rounded bg-bg-elevated px-1.5 py-0.5 text-sm">/psol/hierarchy.html</code> is
           gone, and we don't publish PSOL as a standalone library to link against. If you came here
-          for programmatic access to the optimization engine, the optimizer worker HTTP API is the
+          for programmatic access to the optimization core, the optimizer worker HTTP API is the
           maintained equivalent &mdash; every endpoint the web console uses is open to your own
           scripts.
         </p>

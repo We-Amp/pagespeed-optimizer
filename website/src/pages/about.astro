@@ -19,7 +19,7 @@ const jsonLd = {
 
 <BaseLayout
   title="About We-Amp, the team behind mod_pagespeed"
-  description="Built by We-Amp B.V. — a Dutch web-optimization company that helped build ngx_pagespeed and maintains mod_pagespeed, home of IISpeed's IIS integration."
+  description="We-Amp B.V. builds mod_pagespeed. The Dutch team helped build ngx_pagespeed, maintained mod_pagespeed and made IISpeed."
   jsonLd={jsonLd}
 >
   {/* Hero */}
@@ -29,8 +29,7 @@ const jsonLd = {
       on the coast north of Amsterdam. It's led by Otto van der Schaaf, an Apache PageSpeed
       (incubating) committer and Apache Traffic Server PMC member since 2012, who helped build
       ngx_pagespeed, maintained mod_pagespeed, and release-managed 1.14.36.1, the project's only
-      Apache release. One product in two parts, one shared optimization core, and a line that traces
-      back to the original mod_pagespeed in 2010.
+      Apache release. The line traces back to the original mod_pagespeed release in 2010.
     </Fragment>
   </PageHero>
   <div class="reading-column">
@@ -160,10 +159,9 @@ const jsonLd = {
     <div class="mt-6 space-y-5 text-text-muted">
       <p>
         The 2026 web is HTTP/2 and HTTP/3, container orchestration, nginx in front of nearly
-        everything, AVIF in every browser worth optimizing for. The performance story is no longer
-        "the network is slow" &mdash; it's "your origin is doing too much work and shipping too many
-        bytes." Server-side optimization should live next to your origin, not in someone else's data
-        center two hops away.
+        everything, AVIF in every browser worth optimizing for. Today the slow part is usually the
+        origin: too much work per request and too many bytes. Server-side optimization should live
+        next to your origin, not in someone else's data center two hops away.
       </p>
       <p>
         mod_pagespeed reflects that reality. The module serves and the optimizer worker optimizes;

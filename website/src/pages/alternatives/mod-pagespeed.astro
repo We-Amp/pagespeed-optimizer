@@ -212,10 +212,10 @@ const jsonLd = [
       <p>
         The current mod_pagespeed is one product with two moving parts. The native module loads
         in-process, handles the request and optimizes on background threads; the
-        <code>pagespeed-optimizer</code> worker runs its own optimization engine in a separate
-        process. The worker reads originals from a shared Cyclone cache, generates up to 37 variants
-        per asset (WebP, AVIF, viewport sizes, pixel densities, save-data, plus SVG for eligible
-        images), and writes them back. The serving side returns cache hits via zero-copy
+        <code>pagespeed-optimizer</code> worker does its work in a separate process. The worker
+        reads originals from a shared Cyclone cache, generates up to 37 variants per asset (WebP,
+        AVIF, viewport sizes, pixel densities, save-data, plus SVG for eligible images), and writes
+        them back. The serving side returns cache hits via zero-copy
         <code>mmap</code>. On the deb and rpm channels the two install and upgrade together as a
         matching pair, and the Apache packages install the configuration that points the module at
         the worker. The nginx module package does not pull the worker in: install

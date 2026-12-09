@@ -48,8 +48,8 @@ const siteData = sites.map((site) => {
     <Fragment slot="lede">
       <p>
         Four real sites — an e-commerce store, a blog, a news portal, and a portfolio — each built
-        from original, unoptimized assets. mod_pagespeed cuts total page weight by 48&ndash;69%
-        across them; on the image-heavy store,
+        from deliberately heavy original assets. mod_pagespeed cuts total page weight by
+        48&ndash;69% across them; on the image-heavy store,
         <a class="text-interactive underline underline-offset-2" href="/blog/avif-vs-webp-2026/">
           AVIF transcoding
         </a>{' '}
@@ -57,10 +57,10 @@ const siteData = sites.map((site) => {
         number below is measured.
       </p>
       <p class="mt-4 text-small text-text-annotation">
-        This is mod_pagespeed optimizing whole sites: the optimizer worker running its own
-        optimization engine in a separate process behind the module. The module is the other half —
-        in-process inside Apache, nginx or IIS, with granular per-filter control so you switch each
-        optimization on or off yourself. See that filter-by-filter on the
+        This is mod_pagespeed optimizing whole sites: the optimizer worker doing the work in its own
+        process behind the module. The module is the other half: in-process inside Apache, nginx or
+        IIS, with granular per-filter control so you switch each optimization on or off yourself.
+        See that filter-by-filter on the
         <a class="text-interactive underline underline-offset-2" href="/examples/">
           filter examples
         </a>

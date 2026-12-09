@@ -20,7 +20,7 @@ faq:
 ---
 
 mod_pagespeed is one product in two parts: a module that runs inside your
-web server and an optimizer worker that runs its own optimization engine in a separate process beside it. Pick the
+web server and an optimizer worker that does its work in a separate process beside it. Pick the
 integration that matches how you serve pages, run the few lines under it, then
 check the result with the same two requests. Every path below is free to
 install and run; the software is licensed under the Apache License 2.0.

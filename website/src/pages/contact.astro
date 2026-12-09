@@ -287,7 +287,7 @@ const nextSteps = [
           Send message
         </button>
         <p id="contact-form-hint" class="text-xs text-text-annotation">
-          We usually reply within one business day (CET). Prefer email? Reach us at
+          Prefer email?
           <a
             href={`mailto:${COMMERCIAL_EMAIL}`}
             class="text-interactive hover:text-interactive-hover underline"
@@ -301,9 +301,8 @@ const nextSteps = [
             class="tap-area ml-1 text-interactive hover:text-interactive-hover underline"
             aria-label="Copy email address"
           >
-            (copy)
+            Copy
           </button>
-          .
         </p>
         <p id="contact-status" role="status" aria-live="polite" class="min-h-5 text-sm"></p>
       </div>
@@ -395,7 +394,7 @@ const nextSteps = [
             // Visible feedback only: the button's aria-label stays "Copy email
             // address", so its accessible name does not change.
             const prev = copyBtn.textContent;
-            copyBtn.textContent = '(copied)';
+            copyBtn.textContent = 'Copied';
             window.setTimeout(() => {
               copyBtn.textContent = prev;
             }, 1500);
