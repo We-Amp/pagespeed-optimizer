@@ -37,6 +37,8 @@ import {
   formatFingerprint,
   RESPONSE_TARGETS_LINE,
   SOURCE_PUBLICATION,
+  AUDIT_PRICE_EUR,
+  formatEur,
 } from '../data/product-facts.mjs';
 
 const PRODUCT = `${PRODUCT_NAME}`;
@@ -376,7 +378,12 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
           When the question is your site rather than the software, We-Amp's consulting practice
           takes over: a fixed-price performance and configuration audit delivered as a written
           report, integration into your stack, rules written for your own sites, and longer
-          engagements on caching and reverse-proxy infrastructure.
+          engagements on caching and reverse-proxy infrastructure. For AI-agent readability there is
+          a separate{' '}
+          <a href="/pricing/#audit" class="text-interactive hover:text-interactive-hover underline">
+            agent-readiness audit
+          </a>{' '}
+          at {formatEur(AUDIT_PRICE_EUR)} per site.
         </p>
         <Button
           variant="secondary"
@@ -431,7 +438,8 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
           >
             {COMMERCIAL_EMAIL}
           </a>
-          . We usually reply within one business day (CET). Vulnerability reports go to{' '}
+          . We usually reply within one business day (CET); a committed first-response time comes
+          with a support subscription. Vulnerability reports go to{' '}
           <a
             href="mailto:security@modpagespeed.com"
             class="text-interactive hover:text-interactive-hover underline"

@@ -14,7 +14,7 @@ read from each one. Of the 711 sites we could read at all, **403 — 57% — sho
 non-rendering agent a nearly empty page.** The content is there for your browser.
 It is invisible to most AI crawlers. (That is 40% of the full top 1,000.)
 
-To measure it, we built a scanner — [RenderPeek](/ai-readability/) — and pointed
+To measure it, we built a scanner, [the AI readability checker](/ai-readability/), and pointed
 it at the top 1,000 sites on the web (Majestic's referring-domains ranking — the
 most-_linked_ sites, not the most-visited). For each one it does what a careful
 AI tool does: fetches the raw HTML, renders the page in a real browser, then
@@ -127,7 +127,7 @@ The fix is the same one that helps search engines and slow connections: get your
 content into the HTML your server sends.
 
 1. **See what a non-rendering fetcher sees.** Turn off JavaScript in your
-   browser and reload the page, or [scan it with RenderPeek](/ai-readability/),
+   browser and reload the page, or [scan it with the checker](/ai-readability/),
    which counts the readable tokens in the raw HTML and after rendering. A large
    gap between the two is the problem measured above.
 2. **Server-side render or pre-render** your main content so it is present before
@@ -142,7 +142,7 @@ content into the HTML your server sends.
    is about: one `h1`, `h2` and `h3` sections that follow the content, real
    paragraphs and lists, and JSON-LD for the page type.
 5. **Decide per crawler in robots.txt.** Allow or block each AI crawler by name.
-   RenderPeek lists the AI crawlers your robots.txt blocks by name.
+   The checker lists the AI crawlers your robots.txt blocks by name.
    Because robots.txt is advisory, an origin that needs to know who is
    asking can check signatures; see
    [which AI crawlers sign their requests](/blog/which-ai-crawlers-sign-their-requests/)
@@ -160,8 +160,8 @@ sees. The [setup is in the docs](/docs/agent-optimize/).
 
 ## Check your own site
 
-You can run the same AI readability check RenderPeek ran on the top 1,000.
-[RenderPeek](/ai-readability/) renders one page, grades it A–F, shows you exactly
+You can run the same check on your own pages.
+[The AI readability checker](/ai-readability/) renders one page, grades it A–F, shows you exactly
 what an agent reads from your raw HTML versus after JavaScript, and gives you a
 shareable result link. Free, no signup.
 
@@ -176,7 +176,7 @@ site is now something the standard web tooling measures, not a fringe concern.
 One thing that audit cannot do, though, is see the gap measured above. Lighthouse
 runs inside your browser and audits the page _after_ JavaScript has run, so it
 always holds the fully-rendered DOM. It cannot show you what a non-rendering agent
-gets from your raw HTML. Measuring that difference is exactly why RenderPeek
+gets from your raw HTML. Measuring that difference is exactly why the checker
 renders the page _and_ fetches the static HTML, then compares the two.
 
 WebMCP is about a different capability — an agent acting on your page, calling that
@@ -184,7 +184,7 @@ search box or submitting that form — but one catch ties it back to everything
 above. The common way to register WebMCP tools runs in JavaScript. So on a page
 whose content is already JavaScript-only, a non-rendering agent gets neither your
 content nor your tools. The fix is the same on both sides: put it in the HTML your
-server sends. (RenderPeek now flags WebMCP readiness as a bonus check on top of
+server sends. (The checker now flags WebMCP readiness as a bonus check on top of
 the five read-side checks in the rubric.)
 
 ## Methodology

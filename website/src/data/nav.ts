@@ -60,8 +60,8 @@ export const navLinks: Array<{
     children: [
       {
         href: '/ai-readability/',
-        label: 'AI readability check',
-        subtitle: 'What AI crawlers see on your page (RenderPeek)',
+        label: 'AI readability checker',
+        subtitle: 'What AI crawlers see on your page',
         badge: 'New',
         umamiEvent: 'nav-ai-readability',
       },
@@ -270,7 +270,7 @@ export const footerGroups: Array<{ title: string; links: FooterLink[] }> = [
     links: [
       {
         href: '/ai-readability/',
-        label: 'AI readability check',
+        label: 'AI readability checker',
         umamiEvent: 'nav-ai-readability-footer',
       },
       { href: '/analyze/', label: 'PageSpeed analyzer', umamiEvent: 'nav-analyze-footer' },

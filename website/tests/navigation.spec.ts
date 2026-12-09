@@ -281,7 +281,7 @@ test.describe('Navigation', () => {
     const panel = page.locator('.nav-dropdown-panel:visible');
     const labels = (await panel.locator('a span.text-sm').allInnerTexts()).map((t) => t.trim());
     expect(labels).toEqual([
-      'AI readability check',
+      'AI readability checker',
       'PageSpeed analyzer',
       'AI crawler cost',
       'Examples',

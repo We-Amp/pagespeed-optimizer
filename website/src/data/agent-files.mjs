@@ -258,7 +258,7 @@ export const SURFACES = [
       },
       {
         path: '/ai-readability/',
-        title: 'RenderPeek, the free AI-readability checker',
+        title: 'The free AI readability checker',
         description:
           'Paste a URL and see what an AI agent reads on your page: the readable content with and without JavaScript, markup bloat, and how well the page is described for machines. No signup.',
       },
