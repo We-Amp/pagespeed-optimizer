@@ -150,7 +150,7 @@ Each mapping was classified into one of three buckets:
 ### 2.0's HTML caching
 
 The load-bearing 1.15-vs-2.0 difference for sites with slow origin TTFB is
-that 2.0 caches HTML responses in the shared-memory Cyclone cache when the
+that 2.0 caches HTML responses in the shared-memory Cyclone Cache when the
 origin allows it (`Cache-Control: public, max-age=N, must-revalidate` on
 HTML, or set `pagespeed_html_max_age` for origins that send no
 Cache-Control). Cache HITs are served zero-copy from the memory-mapped
@@ -170,7 +170,7 @@ HTML caching.
 
 Most 1.15 filters don't have a separate 2.0 directive because the matching
 transform is always-on (and the snippet just emits `pagespeed on;` plus
-the Cyclone cache path). One audit (`efficient-animated-content`) is
+the Cyclone Cache path). One audit (`efficient-animated-content`) is
 declared 1.15-only — animated GIF → WebP transcoding doesn't have a
 documented 2.0 control surface in the configuration reference.
 

@@ -1,6 +1,6 @@
 ---
 title: 'Install with Docker'
-description: 'Run mod_pagespeed with Docker Compose: the nginx module, the worker and a shared Cyclone cache. A one-container quick try, then a production stack.'
+description: 'Run mod_pagespeed with Docker Compose: the nginx module, the worker and a shared Cyclone Cache. A one-container quick try, then a production stack.'
 order: 4
 group: 'Install'
 menu: true
@@ -9,7 +9,7 @@ lastUpdated: 2026-10-22
 
 Deploy mod_pagespeed with Docker Compose. You run three containers — nginx
 with the pagespeed module, the worker, and your origin server — sharing a
-Cyclone cache volume. To try it against your own site in seconds first, start
+Cyclone Cache volume. To try it against your own site in seconds first, start
 with the single combined container below.
 
 Machine-readable recipe for coding agents: [modpagespeed.com/recipes/docker.md](https://modpagespeed.com/recipes/docker.md) (see [Install with a coding agent](/docs/agent-install/)).
@@ -113,7 +113,7 @@ volumes:
   shared:
 ```
 
-The `shared` volume is where the Cyclone cache file and Unix socket live. Both
+The `shared` volume is where the Cyclone Cache file and Unix socket live. Both
 the nginx and worker containers mount it at `/shared`.
 
 **Every process that shares the cache volume must share one host, and should
@@ -181,7 +181,7 @@ http {
 The two `pagespeed_*` directives are all you need:
 
 - `pagespeed on` — enables the module for this server block
-- `pagespeed_cache_path` — path to the shared Cyclone cache file
+- `pagespeed_cache_path` — path to the shared Cyclone Cache file
 
 The worker socket path and other shared settings are read
 automatically from `pagespeed-shared.conf`, which the worker writes next to

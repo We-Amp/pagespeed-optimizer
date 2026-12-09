@@ -1,6 +1,6 @@
 ---
 title: 'HTML cache for AI agents'
-description: 'Operator guide to the experimental HTML cache: report-only first, the steps to serve Markdown copies, what is stored and served, purging and counters.'
+description: 'Operator guide to the experimental HTML cache: report-only first, then Markdown variants for agents, what is stored and served, purging and counters.'
 order: 60.5
 group: 'Agents'
 menu: true

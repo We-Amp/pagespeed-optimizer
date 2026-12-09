@@ -433,7 +433,7 @@ export function buildConfigSnippet11(items: AggregatedAudit[]): string {
 /**
  * The worker has no `EnableFilters` directive — image transcoding + CSS/JS
  * minification + critical CSS + content-hashed cache extension all run
- * from `pagespeed on;` plus a Cyclone cache file path. The only audit
+ * from `pagespeed on;` plus a Cyclone Cache file path. The only audit
  * that contributes a non-default directive is `document-latency-insight`
  * / `server-response-time` (set `pagespeed_html_max_age` to cache HTML
  * for some seconds when the origin sends no Cache-Control), or
@@ -495,7 +495,7 @@ export function buildConfigSnippet20(items: AggregatedAudit[]): string {
     '# launch the worker with the listed flags (or use the equivalent',
     '# appsettings.json keys in the ASP.NET Core middleware).',
     '',
-    '# nginx — master switch + Cyclone cache file (required).',
+    '# nginx — master switch + Cyclone Cache file (required).',
     'pagespeed on;',
     'pagespeed_cache_path /var/lib/pagespeed/cache.vol;',
   ];

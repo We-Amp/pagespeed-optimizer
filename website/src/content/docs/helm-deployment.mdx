@@ -11,7 +11,7 @@ import ImageTag from '../../components/release/ImageTag.astro';
 
 The official Helm chart deploys mod_pagespeed as a two-container pod: the module
 and the optimizer worker run as separate containers in the same pod, sharing
-an `emptyDir` volume for the Cyclone cache. This page covers installation,
+an `emptyDir` volume for the Cyclone Cache. This page covers installation,
 configuration, scaling, and upgrades.
 
 Machine-readable recipe for coding agents: [modpagespeed.com/recipes/helm.md](https://modpagespeed.com/recipes/helm.md) (see [Install with a coding agent](/docs/agent-install/)).
@@ -135,7 +135,7 @@ helm install pagespeed weamp/pagespeed -f my-values.yaml
 | ------------------------- | --------------------------------- | ------------------------------- |
 | `worker.image.repository` | `ghcr.io/we-amp/pagespeed-worker` | Worker container image          |
 | `image.tag`               | `2.11.0` (unset in the chart: tracks its `appVersion`) | One tag for both images; `worker.image.tag` and `nginx.image.tag` are rejected |
-| `worker.cacheSize`        | `1073741824` (1 GB)               | Cyclone cache size in bytes     |
+| `worker.cacheSize`        | `1073741824` (1 GB)               | Cyclone Cache size in bytes     |
 | `worker.extraArgs`        | `[]`                              | Additional CLI flags for worker |
 
 Pass additional worker flags via `extraArgs`:

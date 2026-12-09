@@ -33,7 +33,7 @@ What it does:
 - CSS optimization: minification, heuristic critical-CSS extraction with an optional headless-browser pipeline, non-blocking stylesheet loading
 - JavaScript optimization: safe minification and browser-analysis-driven script deferral, no AST transforms
 - HTML optimization: critical CSS injection, 103 Early Hints in the Docker nginx image, lazy-loading attributes, image dimensions, LCP image preload, font preloading, preconnect hints
-- Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served zero-copy from the shared Cyclone cache
+- Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served zero-copy from the shared Cyclone Cache
 - The module's classic filter set: CSS and JavaScript combining, image spriting, in-place resource optimization, domain mapping, and the built-in admin console
 - Rule packs: declarative rules for canonicals, titles, descriptions, hreflang and JSON-LD, applied in the HTML stream, report mode first; the edge-SEO pack is free
 
@@ -43,7 +43,7 @@ For AI crawlers and agents (every item experimental and off by default; each is 
 - HTML cache: Apache, nginx and IIS store anonymous, shareable pages and, with the optimizer worker, answer agent requests from that store; report-only mode counts and logs before anything is served
 - Web Bot Auth: verifies the RFC 9421 signatures AI crawlers attach and labels each request; observe-only, never blocks; runs in the nginx module or the optimizer worker
 - RSL license capability tokens: validates \`Authorization: License\` tokens and answers 401, 402 or pass; on nginx, a \`content-signal\` header can be sent with the Markdown variant
-- modpagespeed.com uses Markdown for agents on itself: its pages answer \`Accept: text/markdown\`, and its robots.txt states a Content Signals policy
+- modpagespeed.com uses Markdown for agents on itself: a request for one of its pages that prefers \`text/markdown\` gets Markdown at the same URL. Documentation, filter and blog pages answer from the first request, and are also served at their URL with a \`.md\` suffix; other pages answer once the page is cached (the first request gets HTML). Its robots.txt states a Content Signals policy
 
 {{PRODUCT_NAME}} is {{LICENSE_CLAUSE}}: free to install and run, in development and in production, with free signed packages. What We-Amp sells is support, in three tiers; the software and its signed packages are the same for everyone, and security fixes reach every user at the same time:
 

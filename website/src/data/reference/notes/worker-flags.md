@@ -48,7 +48,7 @@ back to it.
 factory_worker --cache-size 536870912  # 512 MB
 ```
 
-Total size of the Cyclone cache volume. The cache evicts least recently used
+Total size of the Cyclone Cache volume. The cache evicts least recently used
 entries when full. See [Sizing the cache](#sizing-the-cache).
 
 ## --ram-cache-size

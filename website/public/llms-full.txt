@@ -12,7 +12,7 @@ What it does:
 - CSS optimization: minification, heuristic critical-CSS extraction with an optional headless-browser pipeline, non-blocking stylesheet loading
 - JavaScript optimization: safe minification and browser-analysis-driven script deferral, no AST transforms
 - HTML optimization: critical CSS injection, 103 Early Hints in the Docker nginx image, lazy-loading attributes, image dimensions, LCP image preload, font preloading, preconnect hints
-- Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served zero-copy from the shared Cyclone cache
+- Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served zero-copy from the shared Cyclone Cache
 - The module's classic filter set: CSS and JavaScript combining, image spriting, in-place resource optimization, domain mapping, and the built-in admin console
 - Rule packs: declarative rules for canonicals, titles, descriptions, hreflang and JSON-LD, applied in the HTML stream, report mode first; the edge-SEO pack is free
 
@@ -22,7 +22,7 @@ For AI crawlers and agents (every item experimental and off by default; each is 
 - HTML cache: Apache, nginx and IIS store anonymous, shareable pages and, with the optimizer worker, answer agent requests from that store; report-only mode counts and logs before anything is served
 - Web Bot Auth: verifies the RFC 9421 signatures AI crawlers attach and labels each request; observe-only, never blocks; runs in the nginx module or the optimizer worker
 - RSL license capability tokens: validates `Authorization: License` tokens and answers 401, 402 or pass; on nginx, a `content-signal` header can be sent with the Markdown variant
-- modpagespeed.com uses Markdown for agents on itself: its pages answer `Accept: text/markdown`, and its robots.txt states a Content Signals policy
+- modpagespeed.com uses Markdown for agents on itself: a request for one of its pages that prefers `text/markdown` gets Markdown at the same URL. Documentation, filter and blog pages answer from the first request, and are also served at their URL with a `.md` suffix; other pages answer once the page is cached (the first request gets HTML). Its robots.txt states a Content Signals policy
 
 mod_pagespeed is open source under the Apache License 2.0: free to install and run, in development and in production, with free signed packages. What We-Amp sells is support, in three tiers; the software and its signed packages are the same for everyone, and security fixes reach every user at the same time:
 
@@ -45,7 +45,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 ## Install
 
 - [Install the module on Apache and nginx](https://modpagespeed.com/docs/installation-module/): Install the native mod_pagespeed module for Apache and nginx from the signed package repository: distributions, nginx compatibility, worker pairing.
-- [Install with Docker](https://modpagespeed.com/docs/installation-docker/): Run mod_pagespeed with Docker Compose: the nginx module, the worker and a shared Cyclone cache. A one-container quick try, then a production stack.
+- [Install with Docker](https://modpagespeed.com/docs/installation-docker/): Run mod_pagespeed with Docker Compose: the nginx module, the worker and a shared Cyclone Cache. A one-container quick try, then a production stack.
 - [Deploy with Helm](https://modpagespeed.com/docs/helm-deployment/): Install mod_pagespeed on Kubernetes with the official Helm chart: a two-container pod (module + optimizer worker), values, autoscaling and upgrades.
 - [cPanel / EasyApache 4](https://modpagespeed.com/docs/cpanel/): Install, uninstall and maintain mod_pagespeed on cPanel / EasyApache 4: the signed EA4 RPM, WHM setup, the cpanel/elevate runbook and ea-apache24 updates.
 - [Install on IIS](https://modpagespeed.com/docs/install-iis/): Install the mod_pagespeed IIS module on Windows Server: requirements, the signed MSI, IIS Express, the optional optimizer service and the first check.
@@ -148,8 +148,8 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 
 ## Agents
 
-- [Serve Markdown to AI agents](https://modpagespeed.com/docs/agent-optimize/): Serve AI agents a rendered Markdown copy of your pages at the same URL, and synthesize an /llms.txt — off by default, nothing leaves your server.
-- [HTML cache for AI agents](https://modpagespeed.com/docs/html-cache/): Operator guide to the experimental HTML cache: report-only first, the steps to serve Markdown copies, what is stored and served, purging and counters.
+- [Serve Markdown to AI agents](https://modpagespeed.com/docs/agent-optimize/): Serve AI agents a Markdown variant of each page at the same URL (Accept: text/markdown) and an /llms.txt. Off by default; nothing leaves your server.
+- [HTML cache for AI agents](https://modpagespeed.com/docs/html-cache/): Operator guide to the experimental HTML cache: report-only first, then Markdown variants for agents, what is stored and served, purging and counters.
 - [Verify AI crawlers with Web Bot Auth](https://modpagespeed.com/docs/web-bot-auth/): Check RFC 9421 signatures from AI crawlers at your origin and label each request with a verified bot identity — observe-only, off by default.
 - [Validate RSL license capability tokens](https://modpagespeed.com/docs/rsl-cap/): Validate Authorization: License capability tokens at your origin and return 401/402/pass — experimental operator access control, off by default.
 
@@ -542,7 +542,7 @@ lists every marker and the first checks to run;
    originals from the shared cache, builds optimized variants (image
    transcoding, CSS and JavaScript minification, critical CSS) and writes them
    back.
-3. The **Cyclone cache** is the shared, memory-mapped file both of them open.
+3. The **Cyclone Cache** is the shared, memory-mapped file both of them open.
 
 The native nginx module optimizes on its own until you set
 `pagespeed DaemonSocketPath` and `pagespeed DaemonVolumePath`; the Apache
@@ -1324,13 +1324,13 @@ Two options. Install the native nginx module — a dynamic module from the signe
 
 # Install with Docker
 
-Run mod_pagespeed with Docker Compose: the nginx module, the worker and a shared Cyclone cache. A one-container quick try, then a production stack.
+Run mod_pagespeed with Docker Compose: the nginx module, the worker and a shared Cyclone Cache. A one-container quick try, then a production stack.
 
 Canonical URL: https://modpagespeed.com/docs/installation-docker/
 
 Deploy mod_pagespeed with Docker Compose. You run three containers — nginx
 with the pagespeed module, the worker, and your origin server — sharing a
-Cyclone cache volume. To try it against your own site in seconds first, start
+Cyclone Cache volume. To try it against your own site in seconds first, start
 with the single combined container below.
 
 Machine-readable recipe for coding agents: [modpagespeed.com/recipes/docker.md](https://modpagespeed.com/recipes/docker.md) (see [Install with a coding agent](https://modpagespeed.com/docs/agent-install/)).
@@ -1434,7 +1434,7 @@ volumes:
   shared:
 ```
 
-The `shared` volume is where the Cyclone cache file and Unix socket live. Both
+The `shared` volume is where the Cyclone Cache file and Unix socket live. Both
 the nginx and worker containers mount it at `/shared`.
 
 **Every process that shares the cache volume must share one host, and should
@@ -1502,7 +1502,7 @@ http {
 The two `pagespeed_*` directives are all you need:
 
 - `pagespeed on` — enables the module for this server block
-- `pagespeed_cache_path` — path to the shared Cyclone cache file
+- `pagespeed_cache_path` — path to the shared Cyclone Cache file
 
 The worker socket path and other shared settings are read
 automatically from `pagespeed-shared.conf`, which the worker writes next to
@@ -1776,7 +1776,7 @@ Canonical URL: https://modpagespeed.com/docs/helm-deployment/
 
 The official Helm chart deploys mod_pagespeed as a two-container pod: the module
 and the optimizer worker run as separate containers in the same pod, sharing
-an `emptyDir` volume for the Cyclone cache. This page covers installation,
+an `emptyDir` volume for the Cyclone Cache. This page covers installation,
 configuration, scaling, and upgrades.
 
 Machine-readable recipe for coding agents: [modpagespeed.com/recipes/helm.md](https://modpagespeed.com/recipes/helm.md) (see [Install with a coding agent](https://modpagespeed.com/docs/agent-install/)).
@@ -1900,7 +1900,7 @@ helm install pagespeed weamp/pagespeed -f my-values.yaml
 | ------------------------- | --------------------------------- | ------------------------------- |
 | `worker.image.repository` | `ghcr.io/we-amp/pagespeed-worker` | Worker container image          |
 | `image.tag`               | `2.11.0` (unset in the chart: tracks its `appVersion`) | One tag for both images; `worker.image.tag` and `nginx.image.tag` are rejected |
-| `worker.cacheSize`        | `1073741824` (1 GB)               | Cyclone cache size in bytes     |
+| `worker.cacheSize`        | `1073741824` (1 GB)               | Cyclone Cache size in bytes     |
 | `worker.extraArgs`        | `[]`                              | Additional CLI flags for worker |
 
 Pass additional worker flags via `extraArgs`:
@@ -4381,7 +4381,7 @@ Yes. It continues the same codebase, keeps the `pagespeed` and `ModPagespeed` di
 
 **What do I lose?**
 
-No working feature. A handful of long-inert filters and experimental options are accepted and ignored with a warning, and the old file cache is left in place while the new Cyclone cache warms up. The same goes for seven removed option names (`FileCacheInodeLimit`, `FileCacheCleanIntervalMs`, `MaxPrefetchJsElements`, `DistributeFetches` and the three `DistributedRewrite*` names): since mod_pagespeed 2.9.0, nginx logs a warning for each and keeps running, as Apache does. Releases before 2.9.0 fail `nginx -t` on them.
+No working feature. A handful of long-inert filters and experimental options are accepted and ignored with a warning, and the old file cache is left in place while the new Cyclone Cache warms up. The same goes for seven removed option names (`FileCacheInodeLimit`, `FileCacheCleanIntervalMs`, `MaxPrefetchJsElements`, `DistributeFetches` and the three `DistributedRewrite*` names): since mod_pagespeed 2.9.0, nginx logs a warning for each and keeps running, as Apache does. Releases before 2.9.0 fail `nginx -t` on them.
 
 ---
 
@@ -4430,7 +4430,7 @@ version, server and a reproduction.
 
 | Upstream issue | What changed | Shipped in |
 | --- | --- | --- |
-| mod [#1332](https://github.com/apache/incubator-pagespeed-mod/issues/1332), [#1503](https://github.com/apache/incubator-pagespeed-mod/issues/1503), [#1648](https://github.com/apache/incubator-pagespeed-mod/issues/1648), [#1936](https://github.com/apache/incubator-pagespeed-mod/issues/1936); ngx [#1516](https://github.com/apache/incubator-pagespeed-ngx/issues/1516): the file cache cleaner loads the disk, the cache grows past its limit, file names get too long, and the log fills with lock-file and cache-clean errors | The file-per-entry disk cache is replaced by Cyclone Cache, a fixed-size, memory-mapped cache with no periodic cleanup passes. `FileCachePath` keeps working and now locates the Cyclone cache. | 1.1.0 ([release notes](https://modpagespeed.com/docs/release-notes-1-1/#v1-1-0), "Cyclone Cache") |
+| mod [#1332](https://github.com/apache/incubator-pagespeed-mod/issues/1332), [#1503](https://github.com/apache/incubator-pagespeed-mod/issues/1503), [#1648](https://github.com/apache/incubator-pagespeed-mod/issues/1648), [#1936](https://github.com/apache/incubator-pagespeed-mod/issues/1936); ngx [#1516](https://github.com/apache/incubator-pagespeed-ngx/issues/1516): the file cache cleaner loads the disk, the cache grows past its limit, file names get too long, and the log fills with lock-file and cache-clean errors | The file-per-entry disk cache is replaced by Cyclone Cache, a fixed-size, memory-mapped cache with no periodic cleanup passes. `FileCachePath` keeps working and now locates the Cyclone Cache. | 1.1.0 ([release notes](https://modpagespeed.com/docs/release-notes-1-1/#v1-1-0), "Cyclone Cache") |
 | mod [#1855](https://github.com/apache/incubator-pagespeed-mod/issues/1855) (**likely**): the module fails under SELinux in enforcing mode | The error in the report ("Failed to mkdir … outputlock") came from the old cache's lock files, which no longer exist. | 1.1.0 ([release notes](https://modpagespeed.com/docs/release-notes-1-1/#v1-1-0), "Cyclone Cache") |
 | mod [#1287](https://github.com/apache/incubator-pagespeed-mod/issues/1287): respect `s-maxage` (the `s-maxage` half of the report) | `s-maxage` is honored for shared-cache freshness. It can only shorten the lifetime set by `max-age` or `Expires`, and `s-maxage=0` keeps a response out of the cache. `Age` is not covered. | 2.5.0 ([CHANGELOG](https://github.com/We-Amp/mod_pagespeed/blob/master/CHANGELOG.md#250---2026-10-19), Changed) |
 | ngx [#1271](https://github.com/apache/incubator-pagespeed-ngx/issues/1271): `Vary: Accept-Encoding` repeated on optimized resources | The nginx module's filters run at their intended place in nginx's filter chain, so responses carry exactly one `Vary: Accept-Encoding`. | 2.2.0 ([CHANGELOG](https://github.com/We-Amp/mod_pagespeed/blob/master/CHANGELOG.md#220---2026-10-06), "nginx: the module's filters run at their intended place in nginx's filter chain") |
@@ -8770,7 +8770,7 @@ pagespeed on;
 - **Default:** `(empty)`
 - **Context:** http, server, location
 
-Path of the Cyclone cache volume file.
+Path of the Cyclone Cache volume file.
 
 ```nginx
 pagespeed_cache_path /var/lib/pagespeed/cache.vol;
@@ -9166,7 +9166,7 @@ Cache size in bytes (default: 1073741824)
 factory_worker --cache-size 536870912  # 512 MB
 ```
 
-Total size of the Cyclone cache volume. The cache evicts least recently used
+Total size of the Cyclone Cache volume. The cache evicts least recently used
 entries when full. See [Sizing the cache](https://modpagespeed.com/docs/worker-configuration/#sizing-the-cache).
 
 #### --ram-cache-size
@@ -11229,7 +11229,7 @@ is written.
 
 ## Cross-process cache sharing
 
-Both nginx and the worker access the same Cyclone cache file. For this
+Both nginx and the worker access the same Cyclone Cache file. For this
 to work correctly:
 
 1. **Same file path** — `pagespeed_cache_path` and `--cache-path` must point to
@@ -11475,7 +11475,7 @@ Point `pagespeed_cache_path` (nginx) and the worker cache at the same file (the 
 
 The 32-bit mask encodes the client image format, viewport, pixel density, Save-Data, and transfer encoding into the cache key, so different optimized variants are served to different clients. Nginx derives the mask from request headers and client hints.
 
-**How large should the Cyclone cache be?**
+**How large should the Cyclone Cache be?**
 
 Small blog or portfolio sites need 256 MB–1 GB (the `--cache-size` default is 1 GB); medium sites (~1,000 pages) need 1–2 GB; large sites (10,000+ pages) need 2–4 GB; and image-heavy sites need 4–8 GB, because each source image can produce up to 37 variants when all proactive flags are enabled. See the sizing table for details.
 
@@ -11768,7 +11768,7 @@ pagespeed CycloneRamCacheKb 8192
 
 ### Legacy LRU directives
 
-`LRUCacheKbPerProcess` and `LRUCacheByteLimit` are accepted for compatibility. With the Cyclone backend, `LRUCacheKbPerProcess` matters in two cases only: it sizes the RAM tier when `CycloneRamCacheKb` is `-1`, and it sizes the in-memory fallback cache when the Cyclone cache file cannot be created (for example, an unwritable cache directory). `LRUCacheByteLimit` has no effect with the Cyclone backend.
+`LRUCacheKbPerProcess` and `LRUCacheByteLimit` are accepted for compatibility. With the Cyclone backend, `LRUCacheKbPerProcess` matters in two cases only: it sizes the RAM tier when `CycloneRamCacheKb` is `-1`, and it sizes the in-memory fallback cache when the Cyclone Cache file cannot be created (for example, an unwritable cache directory). `LRUCacheByteLimit` has no effect with the Cyclone backend.
 
 ### Zero-copy serving
 
@@ -11844,7 +11844,7 @@ ModPagespeedDefaultSharedMemoryCacheKB 100000
 pagespeed DefaultSharedMemoryCacheKB 100000
 ```
 
-In v1.15.0+r17 and later, every entry stored in the shared memory cache is also written to the Cyclone cache on disk. Shared memory serves hot reads; Cyclone holds the durable copy. After a restart, mod_pagespeed reads the metadata back from disk, so the server comes back warm instead of re-optimizing everything. Entries remain subject to normal cache capacity and eviction. Earlier 1.15 revisions started with a cold shared memory cache after a restart. `ShmMetadataCacheCheckpointIntervalSec` is a no-op from this revision on, superseded by the write-through.
+In v1.15.0+r17 and later, every entry stored in the shared memory cache is also written to the Cyclone Cache on disk. Shared memory serves hot reads; Cyclone holds the durable copy. After a restart, mod_pagespeed reads the metadata back from disk, so the server comes back warm instead of re-optimizing everything. Entries remain subject to normal cache capacity and eviction. Earlier 1.15 revisions started with a cold shared memory cache after a restart. `ShmMetadataCacheCheckpointIntervalSec` is a no-op from this revision on, superseded by the write-through.
 
 Page properties — beacon-collected data such as critical image and selector information — get the same treatment in v1.15.0+r17 and later: they are written through to Cyclone as they are stored, so they survive restarts and do not have to be re-learned from live traffic.
 
@@ -13509,7 +13509,7 @@ The cache is a single mmap'd Cyclone volume file — not a directory of fragment
 
 | Option                 | Type   | Default                           | Description                                                             |
 | ---------------------- | ------ | --------------------------------- | ----------------------------------------------------------------------- |
-| `VolumePath`           | string | `/var/cache/pagespeed/volume.dat` | Required. Path to the Cyclone cache volume file. Created the first time `Enabled` is true. |
+| `VolumePath`           | string | `/var/cache/pagespeed/volume.dat` | Required. Path to the Cyclone Cache volume file. Created the first time `Enabled` is true. |
 | `VolumeSizeBytes`      | ulong  | `1073741824` (1 GiB)              | Volume size in bytes.                                                   |
 | `EnableChecksum`       | bool   | `true`                            | Verify checksums on cache reads.                                        |
 | `RamCacheSizeBytes`    | long   | `67108864` (64 MiB)               | In-process RAM cache size in bytes. Set to `0` to disable.              |
@@ -17313,7 +17313,7 @@ the cache volume survives. See [Upgrade](https://modpagespeed.com/docs/upgrade/#
 ## Kubernetes (Helm)
 
 The official Helm chart deploys the worker and nginx as sidecar containers in a
-single pod, sharing an `emptyDir` volume for the Cyclone cache and one PID
+single pod, sharing an `emptyDir` volume for the Cyclone Cache and one PID
 namespace (`shareProcessNamespace: true`). It is published
 to a Helm repository hosted on `modpagespeed.com`. See the dedicated
 [Helm deployment guide](https://modpagespeed.com/docs/helm-deployment/) for the full configuration
@@ -18246,7 +18246,7 @@ Per-vhost statistics are enabled by default on IIS. Each website gets its own se
 
 ## Cache telemetry
 
-The caches page (`/pagespeed_admin/cache`) reports cache observability counters for each Cyclone cache:
+The caches page (`/pagespeed_admin/cache`) reports cache observability counters for each Cyclone Cache:
 
 - **Scope** — hit, read and eviction counts are for the server process that answered, since it started; entries, size and write buffer wraps are for the whole cache file. The statistics page shows totals for all processes.
 - **Current entries / Current size bytes** — how full the cache is.
@@ -18830,7 +18830,7 @@ Design decisions:
 ### CSS cache inlining
 
 Before passing HTML to Chrome, the worker resolves `<link rel="stylesheet">`
-tags against the Cyclone cache and injects `<style>` blocks into the HTML.
+tags against the Cyclone Cache and injects `<style>` blocks into the HTML.
 This enables Chrome's CSS Coverage API to compute real coverage percentages
 instead of returning 0% for external stylesheets. The
 [CSS cache inlining trick for the Coverage API](https://modpagespeed.com/blog/css-cache-inlining-for-coverage-api/)
@@ -20559,7 +20559,7 @@ Verify that the configuration options match between the HTML-serving VHost and t
 
 # Serve Markdown to AI agents
 
-Serve AI agents a rendered Markdown copy of your pages at the same URL, and synthesize an /llms.txt — off by default, nothing leaves your server.
+Serve AI agents a Markdown variant of each page at the same URL (Accept: text/markdown) and an /llms.txt. Off by default; nothing leaves your server.
 
 Canonical URL: https://modpagespeed.com/docs/agent-optimize/
 
@@ -20978,7 +20978,7 @@ deep-dive on
 
 **Does this change what browsers and search engines see?**
 
-No. Browsers and crawlers receive your normal HTML at the same URL. Only a request that explicitly negotiates the agent representation (Accept: text/markdown), on a deployment where you have enabled agent optimization, receives the rendered-Markdown copy. The response carries Vary: Accept so shared caches never mix the two.
+No. Browsers and crawlers receive your normal HTML at the same URL. Only a request that explicitly negotiates the agent representation (Accept: text/markdown), on a deployment where you have enabled agent optimization, receives the Markdown variant. The response carries Vary: Accept so shared caches never mix the two.
 
 **Is it on by default?**
 
@@ -20990,7 +20990,7 @@ No. Rendering, cleaning, caching, and serving all happen on your own server. Ser
 
 **Does this work with the module alone, or does it need the optimizer worker?**
 
-It needs the optimizer worker. The rendered-Markdown variant runs in the optimizer worker behind nginx, using headless Chrome. The module recognizes and safely declines the agent request (it always serves normal HTML); it does not produce the rendered variant.
+It needs the optimizer worker, which produces the Markdown variant. In the reverse-proxy deployment the worker renders the page in headless Chrome behind nginx. With the module's HTML cache (DaemonHtmlCache serve-variants or serve-cached-html) the worker derives the Markdown from the stored page without a browser, and the module serves it. The module alone never produces Markdown: without the worker an agent request gets the normal HTML.
 
 **What is the synthesized /llms.txt, and is it your /llms.txt?**
 
@@ -21000,7 +21000,7 @@ The optimizer worker can publish a synthesized /llms.txt for YOUR site — a Mar
 
 # HTML cache for AI agents
 
-Operator guide to the experimental HTML cache: report-only first, the steps to serve Markdown copies, what is stored and served, purging and counters.
+Operator guide to the experimental HTML cache: report-only first, then Markdown variants for agents, what is stored and served, purging and counters.
 
 Canonical URL: https://modpagespeed.com/docs/html-cache/
 
@@ -21881,7 +21881,7 @@ OK {active_connections}/{max_connections} notifs={N} variants={N} proactive={N} 
 | `variants`           | Total optimized variants written to cache            |
 | `proactive`          | Proactively generated sibling variants               |
 | `errors`             | Total processing errors                              |
-| `cache_entries`      | Current number of entries in the Cyclone cache       |
+| `cache_entries`      | Current number of entries in the Cyclone Cache       |
 
 ### Example
 
@@ -22894,7 +22894,7 @@ be freed with `ps_free()`. Opaque result types have dedicated free functions
 
 ### Thread safety
 
-Cache operations are thread-safe (the underlying Cyclone cache uses lock-free
+Cache operations are thread-safe (the underlying Cyclone Cache uses lock-free
 reads and per-bucket write locks). `ps_html_result_t`, `ps_scan_result_t`,
 `ps_html_transform_t`, and write handles are not thread-safe — use one per
 thread.
