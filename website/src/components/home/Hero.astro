@@ -37,7 +37,7 @@ const demoLoad = demoStore.loadTime;
 const demoImageJpeg = demoStore.resources.images.totalJpeg;
 const demoImageAvif = demoStore.resources.images.totalAvif;
 const demoImageDelta = formatPct(pctDelta(demoImageJpeg, demoImageAvif));
-const demoMeasured = `Measured on our demo store, built from deliberately heavy original assets, ${monthYear(demoMetrics.generated_at)}.`;
+const demoMeasured = `Image sizes measured on our demo store, built from deliberately heavy original assets; the score and load time are projected from them, ${monthYear(demoMetrics.generated_at)}.`;
 ---
 
   <section class="pt-12 home-hero-top">

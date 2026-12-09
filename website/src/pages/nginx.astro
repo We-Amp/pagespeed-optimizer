@@ -10,6 +10,7 @@ import { techArticleJsonLd } from '../data/article-jsonld';
 import { articleLayoutProps, routeDates } from '../lib/page-dates';
 import Button from '../components/Button.astro';
 import CodeBlock from '../components/CodeBlock.astro';
+import ServerPageClosing from '../components/ServerPageClosing.astro';
 import {
   FREE_TO_RUN_LINE,
   NGINX_PLATFORM_ROWS,
@@ -18,9 +19,9 @@ import {
   SIDECAR_NGINX_VERSION,
 } from '../data/product-facts.mjs';
 
-const pageTitle = 'mod_pagespeed for nginx: the ngx_pagespeed successor';
+const pageTitle = 'PageSpeed module for nginx: install and configure';
 const pageDescription =
-  'mod_pagespeed for nginx: the ngx_pagespeed module as a signed package for your distribution’s nginx. Install, configure, migrate from ngx_pagespeed.';
+  'The PageSpeed module for nginx: install mod_pagespeed as a signed package for your distribution’s nginx, turn it on per server block, check it works.';
 
 const faq = [
   {
@@ -263,6 +264,12 @@ server {
           <p>{entry.a}</p>
         </>
       ))}
+
+      <ServerPageClosing
+        installHref="/docs/installation-module/#native-nginx-module"
+        installLabel="Install the nginx module"
+        installEvent="cta_nginx_install_footer"
+      />
 
       <p>
         Also on this site: <a href="/apache/">PageSpeed for Apache</a> &middot;{' '}

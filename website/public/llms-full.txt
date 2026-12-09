@@ -493,7 +493,8 @@ restart nginx. The
 [nginx install steps](https://modpagespeed.com/docs/installation-module/#native-nginx-module) are the
 full path: the shared settings for every server block, the admin console (nginx
 serves none until you set its path) and its access restriction, and the check
-that the worker is in use.
+that the worker is in use. Short per-server summaries: [Apache](https://modpagespeed.com/apache/),
+[nginx](https://modpagespeed.com/nginx/).
 
 ## Quickstart: Docker reverse proxy
 
@@ -524,6 +525,7 @@ directory. Then
 the two register the same handler. The [IIS install guide](https://modpagespeed.com/docs/install-iis/)
 has the requirements, IIS Express and the optional optimizer service. The IIS
 package ships as a signed installer on the mod_pagespeed GitHub release.
+Summary: [the IIS page](https://modpagespeed.com/iis/).
 
 ## Quickstart: ASP.NET Core
 
@@ -851,6 +853,8 @@ RHEL) — edit that file to turn filters on. The admin console
 limited to localhost; see the [admin console](https://modpagespeed.com/docs/admin-console/). The Apache packages also install the
 configuration that points the module at the `pagespeed-optimizer` worker, so the
 module reaches the worker without further configuration.
+[The Apache page](https://modpagespeed.com/apache/) has the short version, with the config file
+locations and the move from mod-pagespeed-stable.
 
 Running Apache under cPanel/WHM? Use the signed EasyApache 4 RPM instead —
 see the [cPanel / EasyApache 4 guide](https://modpagespeed.com/docs/cpanel/). See
@@ -883,6 +887,8 @@ and 10. It is the ngx_pagespeed port of mod_pagespeed, built from the
 mod_pagespeed source, and it loads into the nginx your distribution ships.
 Each build is pinned to that distribution's stock nginx (1.18 through 1.28),
 so there is no version to match by hand.
+Which nginx builds exist, and how to move from ngx_pagespeed, is on
+[the nginx page](https://modpagespeed.com/nginx/).
 
 > **Two nginx modules, one file name**
 >
@@ -2280,7 +2286,8 @@ Canonical URL: https://modpagespeed.com/docs/install-iis/
 mod_pagespeed runs on IIS as a native, in-process module: the successor to
 IISpeed. Download the signed MSI, run it, `iisreset`, and the module optimizes
 every site that has a `pagespeed.config`. The IIS package ships as a signed
-installer on the mod_pagespeed GitHub release.
+installer on the mod_pagespeed GitHub release. For the summary, with the
+IISpeed move and the optimizer service, see [PageSpeed for IIS](https://modpagespeed.com/iis/).
 
 Machine-readable recipe for coding agents: [modpagespeed.com/recipes/iis.md](https://modpagespeed.com/recipes/iis.md) (see [Install with a coding agent](https://modpagespeed.com/docs/agent-install/)).
 
@@ -3748,7 +3755,8 @@ installed a third-party package build of it such as the GetPageSpeed packages,
 the move is a package swap: remove the old module, install the signed
 `nginx-module-pagespeed`, keep your `pagespeed` directives. The package loads
 the module itself, so after a restart the same configuration runs on a module
-built against current nginx and kept security-patched.
+built against current nginx and kept security-patched. For a fresh install
+rather than a move, start at [PageSpeed for nginx](https://modpagespeed.com/nginx/).
 
 ## Before you start
 
@@ -4003,7 +4011,8 @@ IISpeed is deprecated; its successor is the native IIS module that
 mod_pagespeed ships, from the same code lineage. The move is an uninstall,
 an install and a check: your configuration files and your cache directory stay
 in place and keep working. The IIS package ships as a signed installer on the
-mod_pagespeed GitHub release.
+mod_pagespeed GitHub release. [The IIS module page](https://modpagespeed.com/iis/) has the requirements
+and the first-run check.
 
 ## Before you start
 
@@ -4106,7 +4115,8 @@ binaries still install but have had no security fixes since. The current mod_pag
 developed by We-Amp B.V. and not affiliated with or endorsed by Google,
 continues that codebase: same
 directives, same filter names, built against current Apache and nginx, with
-ongoing security fixes. The move is a package swap and a restart.
+ongoing security fixes. The move is a package swap and a restart. The per-server
+pages, [Apache](https://modpagespeed.com/apache/) and [nginx](https://modpagespeed.com/nginx/), have the short install path.
 
 ## If apt or rpm already reports an error
 

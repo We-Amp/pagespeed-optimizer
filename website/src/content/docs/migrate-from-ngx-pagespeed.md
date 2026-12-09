@@ -19,7 +19,8 @@ installed a third-party package build of it such as the GetPageSpeed packages,
 the move is a package swap: remove the old module, install the signed
 `nginx-module-pagespeed`, keep your `pagespeed` directives. The package loads
 the module itself, so after a restart the same configuration runs on a module
-built against current nginx and kept security-patched.
+built against current nginx and kept security-patched. For a fresh install
+rather than a move, start at [PageSpeed for nginx](/nginx/).
 
 ## Before you start
 

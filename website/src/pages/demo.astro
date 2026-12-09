@@ -14,8 +14,11 @@ const sites = metricsData.sites;
 const generatedAt = metricsData.generated_at;
 // The e-commerce readout is the store; the other three panels cover the
 // remaining demo sites. Same date, same source file.
-const measuredOnStore = `Measured on our demo store, ${monthYear(generatedAt)}.`;
-const measuredOnSites = `Measured on our demo sites, ${monthYear(generatedAt)}.`;
+// The readout shows page weight (measured) next to load time and the
+// Lighthouse score (both projected from the measured sizes); the caption
+// says which is which, as the home hero does.
+const measuredOnStore = `Page sizes measured on our demo store; the score and load time are projected from them, ${monthYear(generatedAt)}.`;
+const measuredOnSites = `Page sizes measured on our demo sites; the score and load time are projected from them, ${monthYear(generatedAt)}.`;
 
 function formatBytes(bytes: number): string {
   if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB';

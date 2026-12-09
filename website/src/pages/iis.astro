@@ -12,6 +12,7 @@ import { getRelease } from '../lib/release';
 import { FREE_TO_RUN_LINE, PKG_ASPNETCORE } from '../data/product-facts.mjs';
 import Button from '../components/Button.astro';
 import CodeBlock from '../components/CodeBlock.astro';
+import ServerPageClosing from '../components/ServerPageClosing.astro';
 
 const rel = await getRelease('2.1');
 const iisOs = rel.compat.iis.os.join(', ');
@@ -205,6 +206,12 @@ pagespeed FileCachePath %ProgramData%\\We-Amp\\PageSpeed\\Cache`}
           <p>{entry.a}</p>
         </>
       ))}
+
+      <ServerPageClosing
+        installHref="/docs/install-iis/"
+        installLabel="Install on IIS"
+        installEvent="cta_iis_install_footer"
+      />
 
       <p>
         Also on this site: <a href="/apache/">PageSpeed for Apache</a> &middot;{' '}

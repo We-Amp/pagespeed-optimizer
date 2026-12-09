@@ -19,7 +19,8 @@ binaries still install but have had no security fixes since. The current mod_pag
 developed by We-Amp B.V. and not affiliated with or endorsed by Google,
 continues that codebase: same
 directives, same filter names, built against current Apache and nginx, with
-ongoing security fixes. The move is a package swap and a restart.
+ongoing security fixes. The move is a package swap and a restart. The per-server
+pages, [Apache](/apache/) and [nginx](/nginx/), have the short install path.
 
 ## If apt or rpm already reports an error {#package-errors}
 

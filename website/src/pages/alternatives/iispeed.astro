@@ -71,22 +71,29 @@ const jsonLd = [
         IISpeed is deprecated because We-Amp consolidated two IIS code paths into one (mod_pagespeed
         1.15). Existing customers get a free license transfer. IISpeed was We-Amp's native IIS port
         of mod_pagespeed, first released in 2012 &mdash; image optimization, CSS/JS minification,
-        and critical CSS injection on the IIS pipeline for Windows-hosted sites.
+        and critical CSS injection on the IIS pipeline for Windows-hosted sites. Its successor is{' '}
+        <a href="/iis/" class="text-interactive hover:text-interactive-hover underline">
+          PageSpeed for IIS
+        </a>
+        , the mod_pagespeed IIS module.
       </p>
     </Fragment>
     <div class="mt-6 flex flex-wrap gap-3">
       <Button
         variant="primary"
-        href="/download/#iis"
+        href="/iis/#install"
         data-umami-event="cta_alternatives_iispeed_install"
       >
-        Download &amp; run mod_pagespeed for IIS
+        Install on IIS
       </Button>
       <Button
         size="sm"
         variant="secondary"
         href="/pricing/"
-        data-umami-event="cta_alternatives_iispeed_pricing"
+        data-umami-event="cta_commercial"
+        data-umami-event-offer="pricing"
+        data-umami-event-surface="alternatives"
+        data-umami-event-position="hero"
       >
         Support pricing
       </Button>

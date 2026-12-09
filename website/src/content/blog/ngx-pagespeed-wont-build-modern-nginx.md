@@ -122,7 +122,7 @@ Each prebuilt `.so` is pinned to its distro's stock nginx version, because nginx
 | AlmaLinux / RHEL / Rocky 9 | 1.20.1 | x86_64, aarch64 |
 | AlmaLinux / RHEL / Rocky 10 | the distro's stock nginx | x86_64 |
 
-So arm64 servers are covered on Debian, Ubuntu and the RHEL 9 family. If you run nginx.org's stable nginx instead of your distro's, a separate `nginx-module-pagespeed-nginxorg` package covers it on Debian 13, Ubuntu 24.04 and the RHEL 9 family, on amd64 (x86_64) only. A hand-rolled nginx outside those builds still needs a module compiled against its exact version; the [nginx compatibility table](/docs/installation-module/#nginx-compatibility) lists every packaged version. The Apache module ships the same way (`mod-pagespeed` via apt or dnf), so a mixed Apache and nginx fleet stays on one repository.
+So arm64 servers are covered on Debian, Ubuntu and the RHEL 9 family. If you run nginx.org's stable nginx instead of your distro's, a separate `nginx-module-pagespeed-nginxorg` package covers it on Debian 13, Ubuntu 24.04 and the RHEL 9 family, on amd64 (x86_64) only. A hand-rolled nginx outside those builds still needs a module compiled against its exact version; the [nginx compatibility table](/docs/installation-module/#nginx-compatibility) lists every packaged version. The [Apache module](/apache/) ships the same way (`mod-pagespeed` via apt or dnf), so a mixed Apache and nginx fleet stays on one repository.
 
 ## Adding the optimizer worker {#when-to-reach-for-20-instead}
 
@@ -132,4 +132,4 @@ The module on its own is the smallest change. If you are reworking this part of 
 
 The from-source ngx_pagespeed build fails on modern nginx for two reasons. nginx 1.23 turned multi-value headers such as `cache_control` from arrays into linked lists, and the archived module code still treats them as arrays. The precompiled PSOL libraries reference symbols that current glibc and toolchains no longer provide (`sys_siglist` most often), and they were never built for arm64. The upstream repository is no longer actively developed, so neither will be fixed there. You can keep patching the from-source build, or install the signed, prebuilt module with apt or dnf and skip the compile entirely.
 
-The [ngx_pagespeed alternatives](/alternatives/ngx-pagespeed/) page lays out the options side by side. Install steps are at [apt + yum setup](/download/apt-yum/).
+The [ngx_pagespeed alternatives](/alternatives/ngx-pagespeed/) page lays out the options side by side. Install and configuration steps are on [PageSpeed for nginx](/nginx/) and [apt + yum setup](/download/apt-yum/).

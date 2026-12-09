@@ -52,6 +52,8 @@ RHEL) — edit that file to turn filters on. The admin console
 limited to localhost; see the [admin console](/docs/admin-console/). The Apache packages also install the
 configuration that points the module at the `pagespeed-optimizer` worker, so the
 module reaches the worker without further configuration.
+[The Apache page](/apache/) has the short version, with the config file
+locations and the move from mod-pagespeed-stable.
 
 Running Apache under cPanel/WHM? Use the signed EasyApache 4 RPM instead —
 see the [cPanel / EasyApache 4 guide](/docs/cpanel/). See
@@ -84,6 +86,8 @@ and 10. It is the ngx_pagespeed port of mod_pagespeed, built from the
 mod_pagespeed source, and it loads into the nginx your distribution ships.
 Each build is pinned to that distribution's stock nginx (1.18 through 1.28),
 so there is no version to match by hand.
+Which nginx builds exist, and how to move from ngx_pagespeed, is on
+[the nginx page](/nginx/).
 
 :::note[Two nginx modules, one file name]
 Two different nginx modules install a file named `ngx_pagespeed_module.so`.
