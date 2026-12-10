@@ -11,7 +11,8 @@ name: Website
 #                       non-frozen content; the 2.1 manifest does not lag the
 #                       shipped release), npm ci, the source checks (npm run
 #                       format:check for Prettier, npm run lint for ESLint
-#                       plus astro check), the vitest unit + sync gates, a
+#                       plus astro check), the configuration-name check
+#                       (npm run check:names), the vitest unit + sync gates, a
 #                       production build, and the built-output content lint
 #                       (npm run check:content), so nothing that cannot
 #                       render or that contradicts its own data ships.
@@ -54,9 +55,12 @@ on:
       - 'website/**'
       - 'shared/product-facts.mjs'
       - '.github/workflows/website.yml'
-      # Sources the generated references are derived from (reference drift gates).
+      # Sources the generated references are derived from (reference drift
+      # gates) and the configuration-name check reads (npm run check:names).
       - 'src/worker/main.cc'
       - 'src/nginx/ngx_pagespeed_module.cc'
+      - 'src/browser/chrome_process.cc'
+      - 'samples/aspnetcore/src/WeAmp.PageSpeed.AspNetCore/Options/**'
       - 'docker/nginx-version.txt'
   pull_request:
     branches: [main]
@@ -66,6 +70,8 @@ on:
       - '.github/workflows/website.yml'
       - 'src/worker/main.cc'
       - 'src/nginx/ngx_pagespeed_module.cc'
+      - 'src/browser/chrome_process.cc'
+      - 'samples/aspnetcore/src/WeAmp.PageSpeed.AspNetCore/Options/**'
       - 'docker/nginx-version.txt'
   # Called by pipeline-pr.yml for pull requests and merge groups unless
   # WEBSITE_GATE is `off`.
@@ -202,6 +208,14 @@ jobs:
       # not fail the step; errors do. Cheap: seconds, on the install above.
       - name: lint
         run: npm run lint
+
+      # Blog posts and docs pages may only name module directives, worker
+      # flags and ASP.NET Core options the product has: the known names come
+      # from the generated reference data and the option classes, intentional
+      # historical mentions from website/scripts/config-names-allow.json.
+      # Reads the Markdown sources, so it needs no build.
+      - name: Configuration names in content exist
+        run: npm run check:names
 
       # Live-state tests (the package index, the Helm chart) read
       # RELEASE_WINDOW from the "Detect a release window" step.

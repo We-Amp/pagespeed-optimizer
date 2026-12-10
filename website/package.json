@@ -11,6 +11,7 @@
     "postbuild": "node scripts/attach-link-punctuation.mjs && node scripts/stamp-static-page-dates.mjs && node scripts/mark-code-untranslated.mjs && node scripts/build-page-twins.mjs && node scripts/build-search-index.mjs",
     "capture:telemetry": "node scripts/capture-telemetry.mjs",
     "check:content": "node scripts/check-built-content.mjs",
+    "check:names": "node scripts/check-config-names.mjs",
     "gen:llms": "node scripts/generate-llms.mjs",
     "gen:references": "node scripts/generate-references.mjs --module-src \"${MOD_PAGESPEED_SRC:-../../mod_pagespeed}\" && node scripts/render-references.mjs",
     "preview": "astro preview",

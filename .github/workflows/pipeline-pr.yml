@@ -721,8 +721,9 @@ jobs:
             fi
             # The website gate (website.yml, the `website` job below): the
             # site, the facts it shares with the product, its own workflow and
-            # the product sources its generated references come from.
-            if grep -qE '^(website/|shared/product-facts\.mjs$|\.github/workflows/website\.yml$|src/worker/main\.cc$|src/nginx/ngx_pagespeed_module\.cc$|docker/nginx-version\.txt$)' "${changed}"; then
+            # the product sources its generated references and its
+            # configuration-name check (npm run check:names) come from.
+            if grep -qE '^(website/|shared/product-facts\.mjs$|\.github/workflows/website\.yml$|src/worker/main\.cc$|src/nginx/ngx_pagespeed_module\.cc$|src/browser/chrome_process\.cc$|samples/aspnetcore/src/WeAmp\.PageSpeed\.AspNetCore/Options/|docker/nginx-version\.txt$)' "${changed}"; then
               website=true
             fi
           elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then

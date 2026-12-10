@@ -33,6 +33,7 @@ Run everything from `website/`.
 | `PRICING_ALLOW_STALE=1 npm run build` | Production build. The prebuild step fetches localized prices; without network or credentials it refuses unless this variable is set, in which case it builds from the committed `src/data/fastspring-pricing.json`. CI always sets it. |
 | `npm run format` / `npm run format:check` | Prettier over `src/`, `tests/`, `test/`, `scripts/` and the root configs (never the Markdown content). Run before staging; CI runs `format:check`. |
 | `npm run lint` | ESLint plus `astro check`. CI runs it; warnings and hints do not fail it, errors do. |
+| `npm run check:names` | Fails when a blog post or docs page names a module directive, worker flag or ASP.NET Core option the product does not have (see "Configuration names in content"). Needs no build; CI runs it. |
 | `npx vitest run` | Unit tests and the sync/content gates in `test/`. Fast; run this first. |
 | `npx playwright test` | Browser suite in `tests/`. Starts the dev server itself (`webServer` in `playwright.config.ts`); run `npx playwright install chromium` once. |
 | `npm run gen:llms` | Regenerate `public/llms.txt` and `public/llms-full.txt` from the docs collection, and `public/.well-known/ai-plugin.json` from its template (see "The agent files"). |
@@ -239,11 +240,31 @@ layout's `<noscript>` style hides those, so a visitor without JavaScript sees th
 `NoscriptLead` form and the static content, never a form that cannot work. The browser
 specs are `tests/scan-ui*.spec.ts` and `tests/scan-noscript.spec.ts`.
 
+## Configuration names in content
+
+`npm run check:names` (`scripts/check-config-names.mjs`, rules in
+`scripts/lib/config-names.mjs`) reads every blog, docs and how-it-works source and
+compares the configuration names it finds with the product's own lists: module
+directives from `src/data/reference/module-directives.json`, thin-module directives
+and worker flags from their generated JSON, ASP.NET Core options from the classes in
+`samples/aspnetcore/src/WeAmp.PageSpeed.AspNetCore/Options/`. It only reads a name
+where its shape and position say what it is (`ModPagespeedX` in any case; `pagespeed X`
+and `pagespeed_x ...;` statements in code; flags in a command that runs the worker, or a
+lone inline flag of a worker flag family, where families other tools share such as
+`--enable-*` or `--max-*` count only on a line or in a section about the worker;
+`PageSpeed__A__B`, appsettings.json keys, `AddPageSpeed` lambda assignments and inline
+`options.Html.X` / `Html.X` paths), so a hit is worth reading. Fix the content; for an
+intentional mention of a name that does not exist (a placeholder, a migration table
+naming an old directive), add an entry with a reason to
+`scripts/config-names-allow.json`. An entry that matches nothing fails the check.
+
 ## Gates in `test/`
 
 `npx vitest run` runs them all; the two build-output gates skip themselves when
 `dist/` is absent and run for real after `npm run build`.
 
+- `config-names.test.ts`: the matcher behind `npm run check:names`, and the option
+  tables of `aspnet-configuration.md` against the ASP.NET Core option classes.
 - `content-accuracy.test.ts` — denylist of known-wrong product claims (phantom
   versions, wrong platform or edition claims) over content, pages, data, templates and
   the generated agent files; the canary fixtures prove every rule still fires.
