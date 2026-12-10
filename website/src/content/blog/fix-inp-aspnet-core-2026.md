@@ -6,7 +6,7 @@ author: 'Otto van der Schaaf'
 tags: ['core-web-vitals', 'inp', 'aspnet-core', 'blazor']
 draft: false
 product: '2.0'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 howTo:
   name: How to fix INP on ASP.NET Core
   description: Diagnose the worst interaction on ASP.NET Core, then reduce JavaScript parse and transfer cost on Razor Pages / MVC with the WeAmp.PageSpeed middleware and framework-level tuning, while routing architectural Blazor Server INP to a rendering-model change.
@@ -21,14 +21,14 @@ howTo:
     - name: Identify the worst interaction
       text: Record the user flow in Chrome DevTools Performance panel and read the Interactions track to name the slowest interaction. Add the web-vitals library with attribution in _Layout.cshtml to log onINP and identify the responsible handler, and read the field-data INP in PageSpeed Insights. For Blazor Server, inspect the SignalR WebSocket frame round-trip time in the Network panel.
     - name: Reduce parse and transfer cost on Razor Pages / MVC
-      text: For Razor Pages / MVC, enable the WeAmp.PageSpeed ASP.NET Core middleware in Program.cs. JavaScript minification is always-on worker behavior; script deferral (options.Html.EnableScriptDeferral, default on) pushes the scripts its browser analysis proves safe past first paint so jQuery parse no longer collides with the first click. Stage deferral first since it changes execution order. Blazor Server is out of scope here because no response-stream rewriter can shorten a SignalR network round-trip.
+      text: For Razor Pages / MVC, enable the WeAmp.PageSpeed ASP.NET Core middleware in Program.cs. It minifies the external JavaScript files it serves and caches (always on, no toggle); it does not defer scripts, so add defer or move scripts to end-of-body yourself, and stage that first since it changes execution order. Blazor Server is out of scope here because no response-stream rewriter can shorten a SignalR network round-trip.
     - name: Apply framework-level tuning
       text: On Razor Pages / MVC, replace jQuery validation with native HTML5 validation, bundle and minify build-time assets, and move scripts to end-of-body instead of the head. On Blazor Server, switch to Blazor WebAssembly or @rendermode InteractiveAuto, avoid StateHasChanged() near the tree root, use ShouldRender() overrides, and pre-render non-interactive routes.
     - name: Confirm the fix took
       text: Compare web-vitals onINP attribution logs before and after deploy and re-record the DevTools Performance flow to confirm the worst interaction is under 200 ms on Razor/MVC. Re-run PageSpeed Insights and check the field INP, then review the Search Console Core Web Vitals report after 28 days. For Blazor Server, re-check the SignalR frame round-trip, which is the floor the app can approach but not go below.
 ---
 
-ASP.NET Core has two different INP profiles depending on the frontend. Razor Pages / MVC with vanilla JS or jQuery has a fixable INP problem — the [**WeAmp.PageSpeed ASP.NET Core middleware**](/blog/aspnet-core-middleware/) runs the same in-process optimization pipeline, which minifies JavaScript and defers the scripts its browser analysis proves safe — so startup script work stops competing for the main thread. Blazor Server has an INP problem that is **architectural and unfixable without changing the rendering model**: every interaction is a SignalR round-trip, which means INP is bounded below by network latency plus server render time. Both cases covered below.
+ASP.NET Core has two different INP profiles depending on the frontend. Razor Pages / MVC with vanilla JS or jQuery has a fixable INP problem: the [**WeAmp.PageSpeed ASP.NET Core middleware**](/blog/aspnet-core-middleware/) runs the same in-process optimization pipeline, which minifies the external JavaScript it serves, and the framework fixes below keep startup script work from competing with the first click. Blazor Server has an INP problem that is **architectural and unfixable without changing the rendering model**: every interaction is a SignalR round-trip, which means INP is bounded below by network latency plus server render time. Both cases covered below.
 
 ## What INP measures
 
@@ -65,10 +65,11 @@ Output: a specific interaction, the script (or `_blazor` SignalR frame), and whe
 
 Blazor Server is out of scope for this step; skip to the framework-level tuning below.
 
-**For Razor Pages / MVC sites**, the [WeAmp.PageSpeed ASP.NET Core middleware](/blog/aspnet-core-middleware/) (NuGet) runs the same in-process optimization pipeline as the nginx interceptor. Two behaviors lower INP, both on by default:
+**For Razor Pages / MVC sites**, the [WeAmp.PageSpeed ASP.NET Core middleware](/blog/aspnet-core-middleware/) (NuGet) runs the same in-process optimization pipeline as the nginx interceptor. It lowers parse and transfer cost in one way:
 
-- **[JavaScript minification](/blog/safe-javascript-minification-semicolon-insertion/)** — always-on worker behavior; it strips inline and external JS down. The `.min.js` files are already minified, but inline `<script>` blocks in Razor partials usually are not. There is no toggle to switch it on.
-- **Script deferral** (`options.Html.EnableScriptDeferral`, default on) — defers the scripts the worker's browser analysis proves safe, so jQuery + jQuery Validation parse no longer collides with the first click. Because it changes execution order — code in `<script>` blocks that depends on `$(document).ready` running before other scripts may break — stage and profile it before relying on it in production.
+- **[JavaScript minification](/blog/safe-javascript-minification-semicolon-insertion/)**: the middleware minifies external `.js` files it serves and caches (always on, no toggle); inline `<script>` blocks stay as written.
+
+The middleware does not defer scripts in its default setup. Moving jQuery and jQuery Validation out of the way of the first click is a framework fix: add `defer` or move the scripts to end-of-body (see below). Because that changes execution order (code in `<script>` blocks that depends on `$(document).ready` running before other scripts may break), stage and profile it before relying on it in production.
 
 Wire it up in `Program.cs`:
 
@@ -83,8 +84,6 @@ builder.Services.AddPageSpeed(options =>
     options.Cache.VolumeSizeBytes = 256 * 1024 * 1024;
 
     // JS minification is always-on worker behavior — no toggle.
-    // Script deferral defaults to on; shown here for clarity.
-    options.Html.EnableScriptDeferral = true;
 });
 
 var app = builder.Build();
@@ -131,8 +130,6 @@ builder.Services.AddPageSpeed(options =>
     options.Cache.VolumeSizeBytes = 256 * 1024 * 1024;
 
     // JS minification is always-on worker behavior — no toggle.
-    // Script deferral defaults to on; shown here for clarity.
-    options.Html.EnableScriptDeferral = true;
 });
 
 // In the pipeline, before MVC:
@@ -153,7 +150,7 @@ The Blazor Server section, expanded because it dominates the failure modes here.
 - **SignalR reconnect spikes.** Even on Blazor WebAssembly, if you use SignalR for real-time updates and the connection drops, the next interaction may record a multi-second INP. Implement client-side queuing.
 - **`StateHasChanged()` on hot paths.** A Blazor component that re-renders on every prop change cascades through its children. Profile with Blazor's built-in diagnostic counters before assuming MPS is the answer.
 
-ASP.NET Core's INP story is almost entirely about what frontend you ship. mod_pagespeed handles the Razor / jQuery case cleanly; the Blazor Server case is one we route to the framework, not to ourselves.
+ASP.NET Core's INP story is almost entirely about what frontend you ship. mod_pagespeed trims the bytes of your external scripts, and the Razor / jQuery INP fixes are framework-level; the Blazor Server case is one we route to the framework, not to ourselves.
 
 ## Related
 
@@ -162,8 +159,8 @@ ASP.NET Core's INP story is almost entirely about what frontend you ship. mod_pa
 - [How to fix CLS on ASP.NET Core](/blog/fix-cls-aspnet-core-2026/)
 - [How to fix Cumulative Layout Shift (CLS)](/core-web-vitals/cls/): causes, thresholds and the server-side fixes
 - [How to fix INP on nginx (generic)](/blog/fix-inp-nginx-2026/)
-- [ModPageSpeed 2.0 as ASP.NET Core middleware](/blog/aspnet-core-middleware/)
-- [mod_pagespeed filters reference](/docs/filters/)
+- [mod_pagespeed for ASP.NET Core](/blog/aspnet-core-middleware/)
+- [ASP.NET Core configuration](/docs/aspnet-configuration/)
 - [The full INP guide](/core-web-vitals/inp/)
 - [Test your page in the analyzer](/analyze/)
 

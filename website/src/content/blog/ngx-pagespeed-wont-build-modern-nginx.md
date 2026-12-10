@@ -2,7 +2,7 @@
 title: "ngx_pagespeed won't build on nginx 1.23+: errors and fix"
 description: "Why archived ngx_pagespeed fails to compile on nginx 1.23+ (header API change, sys_siglist, no arm64 PSOL), and the prebuilt module for apt or dnf."
 date: 2026-06-06
-lastUpdated: 2026-12-01
+lastUpdated: 2026-12-10
 tags: ['ngx_pagespeed', 'nginx', 'migration', 'troubleshooting']
 product: '1.1'
 howTo:
@@ -89,7 +89,7 @@ sudo apt-get install nginx-module-pagespeed   # Debian/Ubuntu
 sudo dnf install nginx-module-pagespeed       # AlmaLinux/RHEL/Rocky
 ```
 
-The package loads the module itself (through `/etc/nginx/modules-enabled/` on Debian and Ubuntu, `/usr/share/nginx/modules/` on the RHEL family), so add no `load_module` line. Most `pagespeed` directives carry over unchanged; check [Migrate from ngx_pagespeed](/docs/migrate-from-ngx-pagespeed/) for the few removed names that stop nginx from starting. Enable it in your `http {}` block the same way you always did:
+The package loads the module itself (through `/etc/nginx/modules-enabled/` on Debian and Ubuntu, `/usr/share/nginx/modules/` on the RHEL family), so add no `load_module` line. Most `pagespeed` directives carry over unchanged; check [Migrate from ngx_pagespeed](/docs/migrate-from-ngx-pagespeed/) for the seven deprecated names: the current module accepts them with a warning and they do nothing, so delete them. Enable it in your `http {}` block the same way you always did:
 
 ```nginx
 pagespeed on;

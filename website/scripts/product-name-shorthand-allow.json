@@ -103,11 +103,6 @@
       "why": "a dated blog post: it used the shorthand when it was published"
     },
     {
-      "file": "src/content/blog/google-dl-ssl-mod-pagespeed-download.md",
-      "line": "mod_pagespeed 2 is the drop-in continuation. It optimizes out of the",
-      "why": "a dated blog post: it used the shorthand when it was published"
-    },
-    {
       "file": "src/content/blog/mod-pagespeed-alternatives.md",
       "line": "description: 'Google mod_pagespeed and ngx_pagespeed are no longer actively developed. mod_pagespeed 2 is the maintained continuation. Here is how the paths compare.'",
       "why": "a dated blog post: it used the shorthand when it was published"
