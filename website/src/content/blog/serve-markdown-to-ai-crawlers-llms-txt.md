@@ -2,7 +2,7 @@
 title: 'Serving markdown to AI crawlers, and synthesizing /llms.txt'
 description: 'How to serve markdown to AI crawlers on the same URL via Accept: text/markdown, synthesize /llms.txt from the sitemap, and honor AI opt-out directives.'
 date: 2026-06-14
-lastUpdated: 2026-11-22
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ['architecture', 'deep-dive', 'operations']
 draft: false
@@ -13,7 +13,7 @@ product: '2.0'
 
 A crawler sends `GET /docs/configuration/` with `Accept: text/markdown`. Instead of a few hundred kilobytes of HTML wrapped in nav bars, script tags, and a cookie banner, it gets back a markdown document: headings, paragraphs, a code fence, the canonical link targets, and nothing else. The response carries `Content-Type: text/markdown`, `Vary: Accept`, `X-Robots-Tag: noindex`, and `Cache-Control: private`. The same origin also publishes a synthesized `/llms.txt` site-index built from its own sitemap.
 
-This is the feature in the mod_pagespeed optimizer worker that **serves markdown to AI crawlers** on the same URL a browser uses. It ships in the worker but is **experimental and off by default**; it is content negotiation, not a separate endpoint or a separate build. Two things up front. The markdown variant is **operator-gated**: it is selected only when you have enabled agent optimization and the request asks for it. And the whole pipeline **honors AI opt-out signals**: `robots.txt` AI blocks, `X-Robots-Tag: noai`, `Google-Extended`, and known AI user agents. Both are in the code below.
+This is the feature in the mod_pagespeed optimizer worker that **serves markdown to AI crawlers** on the same URL a browser uses. It ships in the worker but is **experimental and off by default**; it is content negotiation, not a separate endpoint or a separate build. Two things up front. The markdown variant is **operator-gated**: it is selected only when you have enabled agent optimization and the request asks for it. And the `/llms.txt` builder **honors AI opt-out signals**: `robots.txt` blocks for all crawlers or for known AI crawlers, `X-Robots-Tag: noai`, `<meta name="robots" content="noai">` and `Google-Extended: none`. The per-URL Markdown copy is not filtered by them: an agent that asks for Markdown gets it for any page it could fetch as HTML. Both are in the code below.
 
 ## How to serve markdown to AI crawlers: SAX HTML to markdown, with a `<main>`/`<article>` guard
 
@@ -91,7 +91,7 @@ Token matching is case-insensitive and comma/space/semicolon delimited, so `noin
 - [/blog/remove-unused-javascript-chrome-coverage/](/blog/remove-unused-javascript-chrome-coverage/) — another use of the rendered-DOM pipeline this feature shares.
 - [/how-it-works/metadata-cache/](/how-it-works/metadata-cache/) — how variants and sentinels are keyed and stored.
 
-If you run a docs site or a content property and you want crawlers to read it as markdown instead of guessing at your DOM, the extractor, the `/llms.txt` builder, and the opt-out handling are all in the shipped 2.0 worker. See [/docs/agent-optimize/](/docs/agent-optimize/) for the flags and the `--agent-optimize-paths` allow-list. To see what a crawler reads on one of your pages today, and whether the scan finds an `/llms.txt` on your site, use the free [AI readability checker](/ai-readability/).
+If you run a docs site or a content property and you want crawlers to read it as markdown instead of guessing at your DOM, the extractor, the `/llms.txt` builder, and the opt-out handling are all in the shipped optimizer worker. See [/docs/agent-optimize/](/docs/agent-optimize/) for the flags and the `--agent-optimize-paths` allow-list. To see what a crawler reads on one of your pages today, and whether the scan finds an `/llms.txt` on your site, use the free [AI readability checker](/ai-readability/).
 
 ---
 

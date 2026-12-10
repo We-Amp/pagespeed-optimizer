@@ -5,11 +5,11 @@ date: 2026-06-22
 author: 'Otto van der Schaaf'
 tags: ['ai-agents', 'security', 'nginx']
 draft: false
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 tool: crawler-cost
 ---
 
-> **Status: experimental (preview).** The Web Bot Auth verifier ships in mod_pagespeed 1.15 and, as of 2.0.34, in ModPageSpeed 2.0 — off by default and observe-only in both. The 2.0 configuration is documented at [Verify AI crawlers with Web Bot Auth](/docs/web-bot-auth/); the 1.15 directives below are still a preview.
+> **Status: experimental.** The Web Bot Auth verifier ships in the mod_pagespeed nginx module and, since 2.0.34, in the optimizer worker. It is off by default and observe-only in both. The worker is configured as described in [Verify AI crawlers with Web Bot Auth](/docs/web-bot-auth/); the module's nginx directives are below.
 
 ## The user-agent string is not evidence
 
@@ -31,33 +31,35 @@ This is the same shape as the reverse-DNS check, but it binds to the agent's key
 
 ## How the module's verifier classifies a crawler {#how-the-115-verifier-classifies-a-crawler}
 
-The module includes an nginx verifier for the Web Bot Auth scheme. It is observe-only. It checks the signature off the blocking path and writes its verdict into an nginx variable, `$x_verified_bot`, then hands control back to your config. It never blocks.
+The module includes an nginx verifier for the Web Bot Auth scheme. It is observe-only. It checks the signature against keys it already holds (the local file, or what the background fetch cached), without fetching anything on the request path, before your content handler runs, and writes its verdict into an nginx variable, `$x_verified_bot`, then hands control back to your config. It never blocks.
 
-The verdict covers three cases. A signature that checks out against a known key produces the recognized bot name plus a verified marker. An unsigned request produces a `human`-style marker. A tampered signature, or one that points at a key you do not have, produces an `unknown`-style marker. The smoke test below has the exact strings.
+The verdict covers three cases. A signature that checks out against a known key produces the recognized bot name plus a verified marker. An unsigned request produces a `human`-style marker. A tampered signature, or one that points at a key you do not have, produces an `unknown`-style marker. A valid signature from a key you hold but did not name in `WebBotAuthVerifiedBots` produces `signed-agent`. The smoke test below has the exact strings.
 
-What you do with the verdict is your decision. Log it, route on it, or add it to a response header for debugging. The verifier labels; it does not act.
+What you do with the verdict is your decision. Log it, route on it, or add it to a response header for debugging. The verifier labels; it never blocks.
 
-The honest framing: the Web Bot Auth verifier is available to enable in mod_pagespeed 1.15 and ModPageSpeed 2.0 (2.0.34+), off by default, classification-only. The 1.15 directives below are still a preview; the 2.0 surface is [documented](/docs/web-bot-auth/). It does not block bad bots. Deciding what a verified agent may reach — allow the request, or return a 401/402 — is a separate, experimental layer: [pay-per-crawl at the origin](/blog/pay-per-crawl-at-the-origin/). That is not what this verifier does.
+The honest framing: the Web Bot Auth verifier is available in the nginx module and the optimizer worker (2.0.34+), off by default, classification-only. The worker's surface is [documented](/docs/web-bot-auth/). It does not block bad bots. Deciding what a verified agent may reach (allow the request, or return a 401/402) is a separate, experimental layer: [pay-per-crawl at the origin](/blog/pay-per-crawl-at-the-origin/). That is not what this verifier does.
 
 ## The directives, with their real defaults
 
-Three directives wire up the local-file path. A fourth adds aggregate telemetry. Every one is off or empty until you set it.
+Three directives wire up the local-file path. A fourth adds aggregate telemetry, and two more opt into bot detection and a verified-crawl counter. Every one is off or empty until you set it.
 
-- `WebBotAuth` — default **off**. Set `pagespeed WebBotAuth on;` to enable observe-only classification. Nothing happens without this.
-- `WebBotAuthKeyDirectoryFile` — default **empty**. Path to a local JWKS file holding the signer's published public keys.
-- `WebBotAuthVerifiedBots` — default **empty**. Comma-separated `keyid=name` pairs that map each key id to a human-readable bot name. This is how a verified signature becomes `examplebot` instead of an opaque key id.
-- `WebBotAuthTelemetry` — default **off**. Counts verified and signed-agent requests in a statistic when you want the aggregate rather than per-request labels.
+- `WebBotAuth`: default **off**. Set `pagespeed WebBotAuth on;` to enable observe-only classification. Nothing happens without this.
+- `WebBotAuthKeyDirectoryFile`: default **empty**. Path to a local JWKS file holding the signer's published public keys.
+- `WebBotAuthVerifiedBots`: default **empty**. Comma-separated `keyid=name` pairs that map each key id to a human-readable bot name. This is how a verified signature becomes `examplebot` instead of an opaque key id.
+- `WebBotAuthTelemetry`: default **off**. Counts verified and signed-agent requests in a statistic when you want the aggregate rather than per-request labels.
+- `WebBotAuthBotDetection`: default **off**. Requires `WebBotAuth`. When on, a request with a signature that verifies counts as an automated client for mod_pagespeed's own bot detection even if it sends a browser user-agent: no measurement beacons, no lazyload for that request. It still never blocks.
+- `WebBotAuthPublicCounter`: default **off**. `private` or `public` turns on the opt-in verified-crawl counter at `/.well-known/webbotauth-counter`; the bearer token comes from the `PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN` environment variable. See [the counter section](/docs/web-bot-auth/#opt-in-verified-crawl-counter).
 
-That is the whole surface for the local-file mode. You supply the keys on disk, you name them, you turn it on.
+Set these, and the network-mode directives below, in a `server` block (or at `http` level); nginx rejects them inside `location`. You supply the keys on disk, you name them, you turn it on.
 
 ### Resolving keys over the network
 
-A second mode fetches the JWKS directory over HTTPS instead of reading a file. It is also default-off, gated behind empty values, and it needs the curl-based fetcher build. Without that build, mod_pagespeed falls back to local-file resolution.
+A second mode fetches the JWKS directory over HTTPS instead of reading a file. It is also default-off and gated behind empty values. It uses the curl fetcher, the default, and a cache the module reads synchronously (the default file cache). With `UseNativeFetcher on`, or with a memcached or redis metadata cache, the warm-fetch is skipped with a warning and only `WebBotAuthKeyDirectoryFile` is used. It needs `WebBotAuthKeyDirectoryUrl`, `WebBotAuthDirectoryHost` and `WebBotAuthKeyDirectoryAllowlist` together.
 
-- `WebBotAuthKeyDirectoryUrl` — the HTTPS JWKS URL. The fetch runs on a background thread, off the request path, so classification reads from cached key material rather than blocking on a live fetch.
-- `WebBotAuthKeyDirectoryAllowlist` — an SSRF allowlist. Empty means warm-fetch is disabled and the verifier fails closed. You name the hosts it is allowed to reach, or it reaches nothing.
-- `WebBotAuthDirectoryHost` — the directory host.
-- `WebBotAuthKeyDirectoryRefreshSec` — refresh interval; empty defaults to 3600 seconds.
+- `WebBotAuthKeyDirectoryUrl`: the HTTPS JWKS URL. The fetch runs on a background thread, off the request path, so classification reads from cached key material rather than blocking on a live fetch.
+- `WebBotAuthKeyDirectoryAllowlist`: an SSRF allowlist. Empty means warm-fetch is disabled and the verifier fails closed. You list the https origins (`scheme://host[:port]`) it is allowed to reach, or it reaches nothing.
+- `WebBotAuthDirectoryHost`: the directory host.
+- `WebBotAuthKeyDirectoryRefreshSec`: refresh interval; empty defaults to 3600 seconds.
 
 The design intent: pull key material out of band, off the request path, and fetch only from hosts you explicitly allow. The allowlist is the control lever. By design the verifier only reaches hosts you list, and an empty allowlist disables warm-fetch entirely, so the network mode is fail-closed.
 

@@ -2,7 +2,7 @@
 title: '55 of 150 AI crawler operators publish Web Bot Auth keys'
 description: 'We asked 150 AI crawler operators for their Web Bot Auth key directory on 19 October 2026. 55 served one. The script, the data, and what to do with it.'
 date: 2026-10-19
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ['benchmarks', 'ai-crawlers', 'ai-agents', 'security']
 draft: false
@@ -78,7 +78,7 @@ An unsigned request claiming to be Google-Agent is not fake for that alone; it f
 
 ## Index keys by thumbprint, not `kid`
 
-Many directories carry no `kid` at all (Meta's, Klaviyo's and You.com's among them), and Google's five keys carry short labels instead of the JWK thumbprint the September draft asks for when `kid` is present. Index each key by the [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638.html) thumbprint you compute yourself, and by its `kid` when it has one.
+On 19 October many directories carried no `kid` at all (Meta's, Klaviyo's and You.com's among them; Meta has since added thumbprint `kid` values), and Google's five keys carry short labels instead of the JWK thumbprint the September draft asks for when `kid` is present. Index each key by the [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638.html) thumbprint you compute yourself, and by its `kid` when it has one.
 
 ## What an origin can do today
 
@@ -90,7 +90,7 @@ Use the signals as a ladder, strongest first:
 
 Then decide what each verified identity may do: allow it, rate-limit it, or ask for a license. [Pay-per-crawl at the origin](/blog/pay-per-crawl-at-the-origin/) covers the 401 and 402 side. The free [AI readability checker](/ai-readability/) lists AI crawlers that your robots.txt blocks by name.
 
-If you run mod_pagespeed, its verifier takes this kind of list directly; it has shipped in every build since 2.0.34. `PAGESPEED_WEB_BOT_AUTH_KEY_DIRECTORIES` is a comma-separated set of HTTPS directory URLs, fetched in the background. The verdict lands in an `x-verified-bot` response header. It is experimental, off by default and observe-only; the [docs page](/docs/web-bot-auth/) has the setup.
+If you run the mod_pagespeed optimizer worker, its verifier takes this kind of list directly; it has shipped in every build since 2.0.34. `PAGESPEED_WEB_BOT_AUTH_KEY_DIRECTORIES` is a comma-separated set of HTTPS directory URLs, fetched in the background, and the verdict lands in an `x-verified-bot` response header (the nginx module exposes it as `$x_verified_bot`). It looks keys up by `kid` and does not compute thumbprints yet, so a key published without a `kid` (as in several directories in the table above) does not verify today. It is experimental, off by default and observe-only; the [docs page](/docs/web-bot-auth/) has the setup.
 
 ## Rerun it
 
