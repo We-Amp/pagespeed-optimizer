@@ -4,7 +4,7 @@ description: 'When a 304 ETag round-trip beats PURGE and keeps optimized AVIF an
 date: 2026-06-13
 lastUpdated: 2026-10-22
 author: 'Otto van der Schaaf'
-tags: ['caching', 'operations', 'performance', 'deep-dive', 'images']
+tags: ['caching', 'operations', 'performance', 'deep-dive', 'image-optimization']
 draft: false
 product: '2.0'
 ---

@@ -3,7 +3,7 @@ title: 'Keep C2PA content credentials through image optimization'
 description: 'mod_pagespeed detects C2PA Content Credentials manifests and keeps image provenance instead of stripping it when optimizing. On by default in both parts.'
 date: 2026-06-22
 author: 'Otto van der Schaaf'
-tags: ['images', 'c2pa', 'provenance', 'content-credentials']
+tags: ['image-optimization', 'c2pa', 'provenance', 'content-credentials']
 lastUpdated: 2026-07-04
 draft: false
 ---

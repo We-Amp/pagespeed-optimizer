@@ -4,7 +4,7 @@ description: 'Raster to SVG auto-vectorization in mod_pagespeed: the optimizer w
 date: 2026-06-13
 lastUpdated: 2026-10-22
 author: 'Otto van der Schaaf'
-tags: ['images', 'image-optimization', 'performance', 'deep-dive', 'caching']
+tags: ['image-optimization', 'performance', 'deep-dive', 'caching']
 draft: false
 product: '2.0'
 ---

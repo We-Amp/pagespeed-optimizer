@@ -4,7 +4,7 @@ description: 'How the mod_pagespeed worker warms hot URLs: nginx flags a hot URL
 date: 2026-06-14
 lastUpdated: 2026-10-22
 author: 'Otto van der Schaaf'
-tags: ['caching', 'architecture', 'images', 'performance']
+tags: ['caching', 'architecture', 'image-optimization', 'performance']
 draft: false
 product: '2.0'
 ---

@@ -4,7 +4,7 @@ description: 'Content-aware image optimization classifies each image and denoise
 date: 2026-06-13
 lastUpdated: 2026-10-22
 author: 'Otto van der Schaaf'
-tags: ['images', 'image-optimization', 'deep-dive', 'performance']
+tags: ['image-optimization', 'deep-dive', 'performance']
 draft: false
 product: '2.0'
 ---
