@@ -913,11 +913,12 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     @apply text-3xl sm:text-[2.5rem];
   }
   /* The one reading role for long-form running text (articles, guides,
-     docs, filter pages): 16/1.7 in the prose colour. Muted stays for
-     captions and secondary lines. .prose bodies use the same colour. */
+     docs, filter pages, the about, legal and recipe pages): 16/1.75 in the
+     prose colour, the same size, leading and colour as a .prose body (blog
+     posts, docs). Muted stays for ledes, captions and secondary lines. */
   .text-prose {
     font-size: 1rem;
-    line-height: 1.7;
+    line-height: 1.75;
     color: var(--color-text-prose);
   }
   .h1-page {

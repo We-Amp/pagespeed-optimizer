@@ -141,7 +141,7 @@ const link = 'text-interactive hover:text-interactive-hover';
     <h1 class="mt-3 h1-article text-text-body">
       Let real AI crawlers through Apache httpd and refuse the ones that only claim to be them
     </h1>
-    <p class="mt-4 text-text-muted leading-relaxed">
+    <p class="mt-4 text-prose">
       Anyone can send <code class="text-text-body">User-Agent: GPTBot</code>. The big crawler
       operators publish the address ranges their crawlers use, so Apache can check the claim. With
       this recipe, a request that claims to be a listed crawler gets through only when it comes from
@@ -149,7 +149,7 @@ const link = 'text-interactive hover:text-interactive-hover';
       lookup, confirmed by a forward lookup, names the operator. No rule matches a request with a
       browser user agent, so browsers are not affected.
     </p>
-    <p class="mt-4 text-text-muted leading-relaxed">
+    <p class="mt-4 text-prose">
       It uses stock Apache httpd 2.4 modules only:{' '}
       <code class="text-text-body">mod_authz_core</code>,{' '}
       <code class="text-text-body">mod_authz_host</code>,{' '}
@@ -162,7 +162,7 @@ const link = 'text-interactive hover:text-interactive-hover';
       .
     </p>
     <h2 class="mt-12 h2-article text-text-body">Apache refuses with 403; it does not rate-limit</h2>
-    <p class="mt-4 text-text-muted leading-relaxed">
+    <p class="mt-4 text-prose">
       Stock Apache has no request-rate limit.{' '}
       <a href={`${docs}mod/mod_ratelimit.html`} class={link}>
         <code>mod_ratelimit</code>
@@ -173,7 +173,7 @@ const link = 'text-interactive hover:text-interactive-hover';
       refusal on when the log looks right.
     </p>
     <h2 class="mt-12 h2-article text-text-body">1. Build the file</h2>
-    <p class="mt-4 text-text-muted leading-relaxed">
+    <p class="mt-4 text-prose">
       Save this as <code class="text-text-body">/usr/local/sbin/update-crawler-allow.sh</code>, make
       it executable and run it as root; it needs <code class="text-text-body">curl</code> and{' '}
       <code class="text-text-body">jq</code>. The first argument is the mode,{' '}
@@ -182,8 +182,8 @@ const link = 'text-interactive hover:text-interactive-hover';
       systems pass <code class="text-text-body">/etc/httpd/conf/crawler-allow.conf</code>.
     </p>
     <CodeBlock lang="bash" code={code0} class="mt-4" />
-    <p class="mt-4 text-text-muted leading-relaxed">What it does, in order:</p>
-    <ol class="mt-4 list-decimal space-y-2 pl-5 text-text-muted">
+    <p class="mt-4 text-prose">What it does, in order:</p>
+    <ol class="mt-4 list-decimal space-y-2 pl-5 text-prose">
       <li>
         Downloads each list to its own temporary file. It stops at the first list that fails to
         download, is not valid JSON, has no prefixes or has an entry that is not an address range.
@@ -207,12 +207,12 @@ const link = 'text-interactive hover:text-interactive-hover';
         new list takes effect only after this reload.
       </li>
     </ol>
-    <p class="mt-4 text-text-muted leading-relaxed">
+    <p class="mt-4 text-prose">
       Run it once in log mode now: <code class="text-text-body">update-crawler-allow.sh log</code>.
       In log mode each block looks like this:
     </p>
     <CodeBlock lang="apache" code={code1} class="mt-4" />
-    <p class="mt-4 text-text-muted leading-relaxed">Published lists, as of 2026-11-22:</p>
+    <p class="mt-4 text-prose">Published lists, as of 2026-11-22:</p>
     <div class="mt-4 overflow-x-auto">
       <table class="w-full text-sm text-left text-text-muted">
         <thead>
@@ -277,7 +277,7 @@ const link = 'text-interactive hover:text-interactive-hover';
       </table>
     </div>
     <h2 class="mt-12 h2-article text-text-body">2. Include it in the site</h2>
-    <p class="mt-4 text-text-muted leading-relaxed">
+    <p class="mt-4 text-prose">
       In each <code class="text-text-body">VirtualHost</code> you want to protect, after the site's
       own access rules and outside any{' '}
       <a href={`${docs}mod/core.html#if`} class={link}>
@@ -288,12 +288,12 @@ const link = 'text-interactive hover:text-interactive-hover';
       <code class="text-text-body">/var/log/httpd/</code>.
     </p>
     <CodeBlock lang="apache" code={code2} class="mt-4" />
-    <p class="mt-4 text-text-muted leading-relaxed">
+    <p class="mt-4 text-prose">
       Then run <code class="text-text-body">apachectl configtest</code> and{' '}
       <code class="text-text-body">apachectl graceful</code>.
     </p>
     <h2 class="mt-12 h2-article text-text-body">3. Read the log first</h2>
-    <p class="mt-4 text-text-muted leading-relaxed">
+    <p class="mt-4 text-prose">
       In log mode,{' '}
       <a href={`${docs}mod/mod_setenvif.html#setenvifexpr`} class={link}>
         <code>SetEnvIfExpr</code>
@@ -309,7 +309,7 @@ const link = 'text-interactive hover:text-interactive-hover';
       writes the requests that are still marked. Nothing is refused. A line looks like this:
     </p>
     <CodeBlock lang="text" code={code3} class="mt-4" />
-    <p class="mt-4 text-text-muted leading-relaxed">
+    <p class="mt-4 text-prose">
       The second field is the operator the request claimed. A tag ending in{' '}
       <code class="text-text-body">-dns</code> means a Google or Bing claim from an address that is
       not on the list. In refuse mode Apache then asks DNS, so a real Google or Bing crawler from a
@@ -317,12 +317,12 @@ const link = 'text-interactive hover:text-interactive-hover';
       crawler, check its address against the operator's list before you go on.
     </p>
     <h2 class="mt-12 h2-article text-text-body">4. Turn refusal on</h2>
-    <p class="mt-4 text-text-muted leading-relaxed">
+    <p class="mt-4 text-prose">
       Run <code class="text-text-body">update-crawler-allow.sh refuse</code>. It rebuilds the file,
       tests it and reloads Apache. Each block now looks like this:
     </p>
     <CodeBlock lang="apache" code={code4} class="mt-4" />
-    <ul class="mt-4 list-disc space-y-2 pl-5 text-text-muted">
+    <ul class="mt-4 list-disc space-y-2 pl-5 text-prose">
       <li>
         A request whose user agent matches the{' '}
         <a href={`${docs}mod/core.html#if`} class={link}>
@@ -357,19 +357,19 @@ const link = 'text-interactive hover:text-interactive-hover';
         get into a password-protected location without a password.
       </li>
     </ul>
-    <p class="mt-4 text-text-muted leading-relaxed">
+    <p class="mt-4 text-prose">
       The lists change. Rebuild weekly from cron, in the mode you run in. Change{' '}
       <code class="text-text-body">log</code> to <code class="text-text-body">refuse</code> here
       when you turn refusal on:
     </p>
     <CodeBlock lang="text" code={code5} class="mt-4" />
-    <p class="mt-4 text-text-muted leading-relaxed">
+    <p class="mt-4 text-prose">
       The <code class="text-text-body">PATH</code> line matters: cron's default path does not
       include <code class="text-text-body">/usr/sbin</code>, where{' '}
       <code class="text-text-body">apachectl</code> lives.
     </p>
     <h2 class="mt-12 h2-article text-text-body">Things to know</h2>
-    <ul class="mt-4 list-disc space-y-2 pl-5 text-text-muted">
+    <ul class="mt-4 list-disc space-y-2 pl-5 text-prose">
       <li>
         <strong class="text-text-body">The DNS lookups are not cached.</strong> A Google or Bing
         claim from an address that is not on the list costs two DNS lookups, and Apache keeps no
@@ -406,11 +406,11 @@ const link = 'text-interactive hover:text-interactive-hover';
         its list lines and its <code class="text-text-body">block</code> line together.
       </li>
     </ul>
-    <p class="mt-4 text-text-muted leading-relaxed">
+    <p class="mt-4 text-prose">
       Checked with Apache httpd 2.4.71. The lists were checked on 2026-11-22.
     </p>
     <h2 class="mt-12 h2-article text-text-body">What this does not do</h2>
-    <p class="mt-4 text-text-muted leading-relaxed">
+    <p class="mt-4 text-prose">
       It does not limit request rates, it does not block crawlers you have not listed, and it does
       not stop a scraper that sends a browser user agent. It refuses one cheap lie: claiming to be a
       known crawler. To see how much of that you get, drop your access log on the{' '}

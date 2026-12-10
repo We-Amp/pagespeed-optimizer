@@ -52,7 +52,7 @@ const textLink =
 ---
 
 <aside
-  class="mt-12 rounded-lg border border-interactive/40 bg-interactive/10 p-6 text-center"
+  class="mt-12 rounded-lg border border-interactive/40 bg-interactive/10 p-6"
   data-pagefind-ignore
   data-docs-closing={variant}
 >
@@ -62,7 +62,7 @@ const textLink =
         Done reading? Download and run it; it starts optimizing from the first requests.
       </p>
       <p class={detail}>{FREE_TO_RUN_LINE}</p>
-      <div class="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
+      <div class="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
         <Button variant="primary" href="/download/" data-umami-event="cta_docs_footer_install">
           Download &amp; run
         </Button>
@@ -83,7 +83,7 @@ const textLink =
     <>
       <p class={lead}>PageSpeed for Envoy is experimental and built from source.</p>
       <p class={detail}>Contact us before you run it anywhere that matters.</p>
-      <div class="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
+      <div class="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
         <Button
           variant="primary"
           href="/contact/?topic=envoy"
@@ -116,7 +116,7 @@ const textLink =
       ) : (
         <ConfigReviewPitch surface="docs" variant="panel" />
       )}
-      <div class="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
+      <div class="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
         <Button
           variant="primary"
           href="/pricing/"

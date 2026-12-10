@@ -418,8 +418,8 @@ const siteData = sites.map((site) => {
   {/* Live consoles */}
   <section class="py-16">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <h2 class="h2-section text-text-body text-center">See the live consoles</h2>
-      <p class="mt-4 text-text-muted text-center max-w-2xl mx-auto">
+      <h2 class="h2-section text-text-body">See the live consoles</h2>
+      <p class="mt-4 text-text-muted max-w-[47.5rem]">
         Both are the module's admin console, the same one you get with a mod_pagespeed install. They
         are real, publicly reachable instances running on our own infrastructure, so open them and
         click around.
@@ -499,9 +499,9 @@ const siteData = sites.map((site) => {
 
   {/* Try it yourself */}
   <section class="py-16 bg-bg-secondary">
-    <div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
-      <h2 class="h2-section text-text-body text-center">Verify on your own content</h2>
-      <p class="mt-4 text-text-muted text-center max-w-2xl mx-auto">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <h2 class="h2-section text-text-body">Verify on your own content</h2>
+      <p class="mt-4 text-text-muted max-w-[47.5rem]">
         Run mod_pagespeed locally with Docker and measure the difference on your own site.
       </p>
       <div class="mt-8 rounded-lg bg-bg-elevated border border-border p-6">
@@ -529,12 +529,12 @@ curl -I http://localhost:8080/          # X-PageSpeed: HIT  (optimized)`}
 
   {/* CTA */}
   <section class="bg-interactive py-16">
-    <div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 text-center">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
       <h2 class="h2-section text-on-accent">Free to run. See these results on your own site.</h2>
-      <p class="mt-4 text-on-accent/80">
+      <p class="mt-4 max-w-[47.5rem] text-on-accent/80">
         Apache-2.0 &mdash; free to install and run, in development and in production.
       </p>
-      <div class="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+      <div class="mt-6 flex flex-wrap gap-3">
         <CTAButton
           variant="inverse"
           href="/download/"

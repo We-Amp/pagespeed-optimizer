@@ -117,17 +117,13 @@ const jsonLd = {
       .
     </p>
 
-    <div class="mt-14 rounded-card border border-border bg-bg-secondary p-6 md:p-8 text-center">
+    <div class="mt-14 rounded-card border border-border bg-bg-secondary p-6 md:p-8">
       <h2 class="h2-section text-text-body">Talk to us about your fleet</h2>
-      <p class="mt-3 text-text-muted max-w-2xl mx-auto">
+      <p class="mt-3 text-text-muted max-w-[47.5rem]">
         Three answers and we come back with what the partnership looks like for your fleet. The
         contact form opens with them filled in.
       </p>
-      <form
-        action="/contact/"
-        method="get"
-        class="mt-8 grid grid-cols-1 gap-4 text-left sm:grid-cols-3"
-      >
+      <form action="/contact/" method="get" class="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <input type="hidden" name="topic" value="hosting" />
         <div>
           <label for="hp-hosts" class="eyebrow">
@@ -161,7 +157,7 @@ const jsonLd = {
             class={fieldClass}
           />
         </div>
-        <div class="sm:col-span-3 flex flex-wrap items-center justify-center gap-4 pt-2">
+        <div class="sm:col-span-3 flex flex-wrap items-center gap-3 pt-2">
           <Button
             variant="primary"
             type="submit"
