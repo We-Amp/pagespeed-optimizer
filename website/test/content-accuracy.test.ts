@@ -1562,6 +1562,7 @@ const DENYLIST: DenyRule[] = [
     // RULE (owner decision D3, 2026-12-10): IISpeed is end of life and gets no
     // further fixes, including security fixes. "Deprecated", "in transition" and
     // "ongoing support" all tell a reader it is still looked after.
+    why: 'IISpeed is end of life and gets no further fixes, including security fixes (owner decision D3, 2026-12-10). Describing it as supported, deprecated or in transition tells a reader it is still maintained. Say it is end of life and point to the free license transfer to mod_pagespeed.',
     re: /IISpeed\b[^.\n]*\b(?:ongoing support|is (?:now )?deprecated|in transition)\b/i,
     bad: 'Existing IISpeed installations keep working with ongoing support.',
     good: 'IISpeed is end of life and gets no further fixes, including security fixes.',
