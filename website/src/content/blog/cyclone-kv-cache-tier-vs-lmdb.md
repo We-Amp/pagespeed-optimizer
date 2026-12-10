@@ -2,6 +2,7 @@
 title: 'Cyclone as an LLM KV-cache tier: eight rounds to match LMDB'
 description: 'How Cyclone became an LLM KV-cache offload tier: eight rounds against LMDB and file-per-block, from 0.06 GB/s cold reads to ahead of LMDB.'
 date: 2026-10-08
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ['performance', 'benchmarks', 'caching']
 product: '2.0'
@@ -9,7 +10,7 @@ faq:
   - q: 'Is Cyclone faster than LMDB for KV-cache offload?'
     a: 'On cold reads, yes: at every measured size from 64 KiB to 32 MiB, Cyclone reads 1.05-1.4x a same-day LMDB with checksums on. Under churn with the KV preset it meets the pre-registered bar on both access patterns: hit p99 0.19x the LMDB figure while serving 1.55-1.66x as much. Warm reads are the same class, and the Cyclone hit ratio under churn stays 3.4-4.1 points below an LRU.'
   - q: 'What does CacheConfig::for_kv_tier() change?'
-    a: 'Exactly two fields: fill_large_document_tail and write_behind become true. Everything else keeps the library default. The measured costs are a 6-22% slower median hit and 18-31% lower bulk-load throughput; write_behind is Linux-only and can block, so the preset is for writers on worker threads, not event loops.'
+    a: 'Exactly two fields: fill_large_document_tail and write_behind become true. Everything else keeps the library default. The measured costs are an 8-21% slower median hit and 23-31% lower bulk-load throughput; write_behind is Linux-only and can block, so the preset is for writers on worker threads, not event loops.'
   - q: 'Does this make Cyclone a replacement for LMDB?'
     a: 'No. The README positions it as a node-local tier behind a KV connector for large blocks: it is not a distributed store, has no GPU-direct or RDMA path, and ships no Python bindings. Warm reads are level (9.18 against 9.45 GB/s copy, inside the noise), LMDB with an LRU keeps a 3.4-4.1 point higher hit ratio under churn, and file-per-block writes faster at 8 and 32 MiB.'
   - q: 'What hardware did the benchmark run on?'
@@ -21,6 +22,8 @@ Cyclone is We-Amp's open-source cache library (Apache-2.0), the memory-mapped st
 The headline, after eight rounds of measurement against LMDB, RocksDB and one file per block: on Linux/NVMe, Cyclone now reads cold blocks at least level with a same-day LMDB at every measured size from 64 KiB to 32 MiB, and 1.3-1.4x faster at 64 KiB to 512 KiB and at 32 MiB, with the checksum verified on every cold read. Under bounded-capacity churn, its KV preset meets the benchmark's pre-registered bar against LMDB on both access patterns: a hit-latency tail at 0.19x LMDB's while serving 1.55-1.66x as much. Getting there took several fixes. The first cold measurement was 0.06 GB/s against LMDB's 2.15, and the first churn verdict was an explicit "not significantly better". This is the story of what was changed, round by round, and what each change bought.
 
 Everything below is measured on two laptops: an Apple M5 (macOS, warm page cache only) and an i7-8750H with a Samsung 970 PRO NVMe (Linux, ext4, page cache dropped before cold phases). The main sweep uses 512 KiB to 32 MiB blocks (the cold-read checks go down to 64 KiB), because Llama-3-8B fp16 KV works out to about 131 KB per token, so a 16-token block is about 2 MiB and a 256-token chunk about 32 MiB. Full method, raw data and per-run caveats are in [the benchmark document](https://github.com/We-Amp/cyclone-cache/blob/main/doc/kv-cache-benchmark.md) in the [cyclone-cache repository](https://github.com/We-Amp/cyclone-cache).
+
+How the benchmark was designed, and why its first verdict was partial: [the method behind this](https://we-amp.com/writing/kv-cache-offload-tier-benchmark/).
 
 ## Rounds 1 and 2: the baseline and the cold-read gap
 
@@ -89,7 +92,7 @@ Cyclone's first job was the HTTP object cache behind mod_pagespeed, where it rep
 
 **Is Cyclone faster than LMDB for KV-cache offload?** On cold reads, yes: at every measured size from 64 KiB to 32 MiB, Cyclone reads 1.05-1.4x a same-day LMDB with checksums on. Under churn with the KV preset it meets the pre-registered bar on both access patterns: hit p99 0.19x the LMDB figure while serving 1.55-1.66x as much. Warm reads are the same class, and the Cyclone hit ratio under churn stays 3.4-4.1 points below an LRU.
 
-**What does CacheConfig::for_kv_tier() change?** Exactly two fields: fill_large_document_tail and write_behind become true. Everything else keeps the library default. The measured costs are a 6-22% slower median hit and 18-31% lower bulk-load throughput; write_behind is Linux-only and can block, so the preset is for writers on worker threads, not event loops.
+**What does CacheConfig::for_kv_tier() change?** Exactly two fields: fill_large_document_tail and write_behind become true. Everything else keeps the library default. The measured costs are an 8-21% slower median hit and 23-31% lower bulk-load throughput; write_behind is Linux-only and can block, so the preset is for writers on worker threads, not event loops.
 
 **Does this make Cyclone a replacement for LMDB?** No. The README positions it as a node-local tier behind a KV connector for large blocks: it is not a distributed store, has no GPU-direct or RDMA path, and ships no Python bindings. Warm reads are level (9.18 against 9.45 GB/s copy, inside the noise), LMDB with an LRU keeps a 3.4-4.1 point higher hit ratio under churn, and file-per-block writes faster at 8 and 32 MiB.
 
