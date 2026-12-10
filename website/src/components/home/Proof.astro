@@ -26,7 +26,7 @@ import Readout from '../instrument/Readout.astro';
 // The admin console's Overview, as dark readouts instead of a screenshot. The
 // numbers are the ones the console showed on our own servers in the snapshot
 // this section carried from November 2026 (the screenshot's alt text listed
-// them); they are a snapshot, not live, and the caption says so. The live
+// them); they are a snapshot, not live, and the panel title says so. The live
 // console link below shows today's numbers.
 const consoleSnapshot = {
   moduleSavedMb: 1.53,
@@ -37,10 +37,9 @@ const consoleSnapshot = {
   optimizerSavedMb: 41.5,
   optimizerTotalMb: 52.6,
   optimizerSavedPct: 79,
-  optimizerUptime: '2d 1h 55m',
 };
 const consoleSource =
-  'Snapshot of the console on our own servers, November 2026. A console is normally private; ours is public on purpose.';
+  "A console is normally private; ours is public on purpose. Today's numbers are in the live console.";
 
 // Section 01 header panel: the captured response headers of this site's
 // homepage, verbatim from src/data/telemetry-capture.json (written by
@@ -128,7 +127,7 @@ const bestSavings = Math.max(
         <div class="mt-8">
           <ReadoutPanel
             id="home-console-readout"
-            title="Readout · admin console"
+            title="Snapshot · admin console · November 2026"
             source={consoleSource}
           >
             <Readout
@@ -137,8 +136,8 @@ const bestSavings = Math.max(
               gauge={{ min: 0, max: consoleSnapshot.moduleTotalMb, after: consoleSnapshot.moduleSavedMb }}
             />
             <Readout
-              label={`of ${consoleSnapshot.cacheableRequests} cacheable resource requests served from the optimizer's cache`}
-              after={String(consoleSnapshot.servedFromCache)}
+              label="cacheable requests served from the optimizer's cache"
+              after={`${consoleSnapshot.servedFromCache} of ${consoleSnapshot.cacheableRequests}`}
               gauge={{ min: 0, max: consoleSnapshot.cacheableRequests, after: consoleSnapshot.servedFromCache }}
             />
             <Readout
@@ -146,7 +145,6 @@ const bestSavings = Math.max(
               after={`${consoleSnapshot.optimizerSavedMb} MB`}
               gauge={{ min: 0, max: consoleSnapshot.optimizerTotalMb, after: consoleSnapshot.optimizerSavedMb }}
             />
-            <Readout label="optimizer uptime" after={consoleSnapshot.optimizerUptime} tone="neutral" />
           </ReadoutPanel>
         </div>
         <div class="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">

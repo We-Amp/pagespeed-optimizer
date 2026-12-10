@@ -745,7 +745,7 @@ const description =
       document.getElementById('cx-stats').innerHTML = `
     <div class="stat"><div class="n good">${ratio.toFixed(1)}×</div><div class="c">Cyclone vs the file cache at 64 threads</div></div>
     <div class="stat"><div class="n">${fmt(d.cyclone[li] / d.cyclone[0])}×</div><div class="c">Cyclone scaling, 1 → 64 threads</div></div>
-    <div class="stat"><div class="n warn">${DATA.threads[peakFi]} thr</div><div class="c">where the file cache peaks, then declines</div></div>`;
+    <div class="stat"><div class="n file">${DATA.threads[peakFi]} thr</div><div class="c">where the file cache peaks, then declines</div></div>`;
     }
 
     /* ---- REALISTIC PRESSURE (bars) ---- */
@@ -830,7 +830,7 @@ const description =
     <div class="stat"><div class="n good">${(d.cyc.ops / d.file.ops).toFixed(1)}×</div><div class="c">Cyclone throughput advantage under pressure</div></div>
     <div class="stat"><div class="n">${d.cyc.hit.toFixed(0)}% vs ${d.file.hit.toFixed(0)}%</div><div class="c">hit rate: lower for Cyclone, with higher throughput</div></div>
     <div class="stat"><div class="n">${(d.file.p999 / d.cyc.p999).toFixed(1)}×</div><div class="c">Cyclone's better p999 tail (${fmt(d.cyc.p999)} vs ${fmt(d.file.p999)}µs)</div></div>
-    <div class="stat"><div class="n ${opr < 1 ? 'warn' : 'good'}">${opr < 1 ? opr.toFixed(2) + '×' : opr.toFixed(1) + '×'}</div><div class="c">${opr < 1 ? 'over-provisioned and idle: the file cache is faster on this disk' : 'Cyclone ahead even when over-provisioned, on this disk'}</div></div>`;
+    <div class="stat"><div class="n ${opr < 1 ? 'file' : 'good'}">${opr < 1 ? opr.toFixed(2) + '×' : opr.toFixed(1) + '×'}</div><div class="c">${opr < 1 ? 'over-provisioned and idle: the file cache is faster on this disk' : 'Cyclone ahead even when over-provisioned, on this disk'}</div></div>`;
     }
 
     /* ---- LATENCY DISTRIBUTION (CDF) ---- */
@@ -1029,7 +1029,9 @@ const description =
         const bx = box.l + gi * gw,
           bw = Math.min(46, gw * 0.3);
         [
-          ['mac', s.get('mac'), bx + gw / 2 - bw - 5, 'var(--cyclone2)'],
+          // Both bars are Cyclone's ratio, so both are teal: the laptop
+          // outlined, the workstation solid.
+          ['mac', s.get('mac'), bx + gw / 2 - bw - 5, 'none'],
           ['tr', s.get('tr'), bx + gw / 2 + 5, 'var(--cyclone)'],
         ].forEach(([m, v, xx, col]) => {
           svg.appendChild(
@@ -1040,6 +1042,7 @@ const description =
               height: Math.max(2, ih - (Y(v) - box.t)),
               rx: 4,
               fill: col,
+              ...(col === 'none' && { stroke: 'var(--cyclone)', 'stroke-width': 1.5 }),
             }),
           );
           const vt = el('text', {
@@ -1067,7 +1070,7 @@ const description =
       });
       document.getElementById('ax-chart').replaceChildren(svg);
       document.getElementById('ax-legend').innerHTML =
-        `<span class="key"><i style="background:var(--cyclone2)"></i>Laptop · fast APFS SSD</span> <span class="key"><i style="background:var(--cyclone)"></i>Workstation · realistic ext4</span>: the solid teal bars (workstation, slower disk) are taller in every pair.`;
+        `<span class="key"><i class="sw-c2"></i>Laptop · fast APFS SSD</span> <span class="key"><i style="background:var(--cyclone)"></i>Workstation · realistic ext4</span>: the solid teal bars (workstation, slower disk) are taller in every pair.`;
     }
 
     /* ---- SCANNER sawtooth ---- */
@@ -1151,7 +1154,7 @@ const description =
       document.getElementById('sx-stats').innerHTML = `
     <div class="stat"><div class="n good">${ratio.toFixed(1)}×</div><div class="c">Cyclone faster overall streaming 100k files</div></div>
     <div class="stat"><div class="n">${fmt(T.CycloneCache.pps)} vs ${fmt(T.FileCache.pps)}</div><div class="c">puts/s: Cyclone steady; the file cache slowed by its eviction janitor</div></div>
-    <div class="stat"><div class="n warn">${T.FileCache.disk.toFixed(0)} MB</div><div class="c">file-cache overshoot past the 32 MB cap (Cyclone held it)</div></div>`;
+    <div class="stat"><div class="n file">${T.FileCache.disk.toFixed(0)} MB</div><div class="c">file-cache overshoot past the 32 MB cap (Cyclone held it)</div></div>`;
     }
 
     /* ---- OVERFLOW ---- */
@@ -1242,7 +1245,7 @@ const description =
       const tr = pick('tr');
       document.getElementById('gx-stats').innerHTML = `
     <div class="stat"><div class="n">${fmt(tr.fits)}</div><div class="c">Cyclone ops/s when the cache fits RAM (1 GB in a 2 GB box)</div></div>
-    <div class="stat"><div class="n warn">${fmt(tr.over)}</div><div class="c">Cyclone ops/s when the cache is larger than RAM (4 GB) and pages to disk</div></div>
+    <div class="stat"><div class="n">${fmt(tr.over)}</div><div class="c">Cyclone ops/s when the cache is larger than RAM (4 GB) and pages to disk</div></div>
     <div class="stat"><div class="n good">still ${(tr.over / tr.fover).toFixed(1)}×</div><div class="c">ahead of the file cache even while paging (${fmt(tr.fover)} ops/s)</div></div>`;
     }
 
@@ -1411,7 +1414,7 @@ const description =
             tie = Math.abs(rat - 1) < 0.005;
           const verdict = tie
             ? `<td class="verdict">Tie · 1.00×</td>`
-            : `<td class="verdict ${win ? 'good' : 'warn'}">${win ? 'Cyclone' : 'File cache'} · ${(win ? rat : 1 / rat).toFixed(2)}×</td>`;
+            : `<td class="verdict ${win ? 'good' : 'file'}">${win ? 'Cyclone' : 'File cache'} · ${(win ? rat : 1 / rat).toFixed(2)}×</td>`;
           return `<tr><td>${r.sc}</td><td class="mut">${r.m}</td><td class="num">${fmtv(r.c, r.unit)}<span class="u">${r.unit}</span></td><td class="num">${fmtv(r.f, r.unit)}<span class="u">${r.unit}</span></td>${verdict}</tr>`;
         })
         .join('');
@@ -1524,7 +1527,7 @@ const description =
     <div class="stat"><div class="n good">${vsFile}×</div><div class="c">new Cyclone vs file cache, read-bound (RAM tier off, mod_pagespeed's default; narrows under pressure)</div></div>
     <div class="stat"><div class="n good">${codeDelta}×</div><div class="c">new vs previous Cyclone, read-bound (same box, same config: the pure code delta)</div></div>
     <div class="stat"><div class="n">67–134 → 8–17 ms</div><div class="c">p999 read latency under pressure, old → new</div></div>
-    <div class="stat"><div class="n warn">0.76×</div><div class="c">at 384 MB the file cache still wins; Cyclone's hit rate also runs lower (~79% vs ~88%)</div></div>`;
+    <div class="stat"><div class="n file">0.76×</div><div class="c">at 384 MB the file cache still wins; Cyclone's hit rate also runs lower (~79% vs ~88%)</div></div>`;
     }
     drawRP();
 
@@ -1606,8 +1609,7 @@ const description =
     --ink-soft: var(--color-text-muted);
     --muted: var(--color-text-annotation);
     --cyclone: #33c2b3;
-    /* The laptop bars in the advantage chart: Cyclone's teal, lighter, so the
-       hue keeps one meaning (Cyclone) on every chart. */
+    /* A faded Cyclone teal, for the previous Cyclone build only. */
     --cyclone2: color-mix(in srgb, var(--cyclone) 45%, var(--panel));
     --file: #c4885a;
     --amber: #d8a657;
@@ -1951,7 +1953,8 @@ const description =
     background: var(--file);
   }
   .cb .sw-c2 {
-    background: var(--cyclone2);
+    background: transparent;
+    border: 1.5px solid var(--cyclone);
   }
   .cb .stats {
     display: grid;
@@ -1975,8 +1978,10 @@ const description =
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.01em;
   }
-  .cb .stat .n.warn {
-    color: var(--warn);
+  /* File-cache figures take the file cache's series colour; red is kept for
+     the cap line only. */
+  .cb .stat .n.file {
+    color: var(--file);
   }
   .cb .stat .n.good {
     color: var(--good);
@@ -2261,7 +2266,7 @@ const description =
   .cb #datatable td.verdict.good {
     color: var(--cyclone);
   }
-  .cb #datatable td.verdict.warn {
+  .cb #datatable td.verdict.file {
     color: var(--file);
   }
   .cb #datatable tbody tr:hover {

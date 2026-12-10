@@ -343,7 +343,7 @@ const showReferralOrientation = [
         {hasPlatformContent && (
           <div
             id="platform-selector"
-            class="mt-6 flex gap-1 overflow-x-auto -mx-1 px-1 sticky top-16 z-40 bg-bg-elevated py-2"
+            class="mt-6 flex gap-1 overflow-x-auto sticky top-16 z-40 bg-bg-primary py-2"
             role="group"
             aria-label="Select platform"
             data-pagefind-ignore
@@ -538,7 +538,15 @@ const showReferralOrientation = [
       display: none;
     }
     #platform-selector.is-sticky {
-      box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1);
+      border-bottom: 1px solid var(--color-border);
+    }
+    @media (forced-colors: active) {
+      .platform-tab[aria-pressed='true'] {
+        forced-color-adjust: none;
+        background: SelectedItem;
+        color: SelectedItemText;
+        border-color: SelectedItem;
+      }
     }
   </style>
 </BaseLayout>

@@ -165,9 +165,10 @@
 /* github-dark paints keywords #F97583, and the nginx grammar scopes every
    directive name (`pagespeed`, `location`) as a keyword, so each nginx sample
    showed its main word in red, which reads as an error on a dark page. In
-   nginx blocks only, those tokens take the accent (6:1 on the block ground). */
+   nginx blocks only, those tokens are body text set semibold. */
 .dark .astro-code[data-language='nginx'] span[style*='--shiki-dark:#f97583' i] {
-  color: var(--color-interactive);
+  color: var(--color-text-body);
+  font-weight: 600;
 }
 /* The code block: one figure for every code sample (Markdown through
    src/lib/code-block.mjs, hand-written pages through CodeBlock.astro). A head
