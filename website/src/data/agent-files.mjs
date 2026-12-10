@@ -295,7 +295,7 @@ export const SURFACES = [
         path: '/alternatives/iispeed/',
         title: 'IISpeed successor',
         description:
-          'IISpeed is deprecated; its successor is the mod_pagespeed IIS module, and ASP.NET Core apps use the NuGet package.',
+          'IISpeed is end of life and gets no further fixes, including security fixes; its successor is the mod_pagespeed IIS module, and ASP.NET Core apps use the NuGet package.',
       },
       {
         path: '/alternatives/cloudflare-apo/',

@@ -4,7 +4,7 @@ seoTitle: 'mod_pagespeed 1.14.36.1 and earlier: end-of-life advisory'
 description: 'Advisory for the archived mod_pagespeed and ngx_pagespeed releases, 1.14.36.1 and earlier: what is known, how to check a server, what to do.'
 order: 17
 group: 'Upgrade and migrate'
-lastUpdated: 2026-11-17
+lastUpdated: 2026-12-10
 datePublished: 2026-11-17
 ---
 
@@ -30,8 +30,9 @@ Google.
   and 1.14.36.1 (2020); all earlier releases are covered too.
 - Builds made from the original project's unreleased source after 1.14.36.1. They
   identify themselves as `1.15.0.0-` followed by a number.
-- IISpeed, We-Amp's deprecated product for IIS, which was built on these releases. It
-  reports five numbers, such as `1.14.36.1.4`, and is end of life too.
+- IISpeed, We-Amp's product for IIS, which was built on these releases. It reports five
+  numbers, such as `1.14.36.1.4`. It is end of life and gets no further fixes, including
+  security fixes. The free license transfer to mod_pagespeed is the way forward.
 
 It does not cover releases of the current mod_pagespeed. For those, see the
 [security updates](/docs/release-notes/#security-updates) in the release notes and the
@@ -51,7 +52,7 @@ curl -sL -o /dev/null -D - https://www.example.com/ | grep -i -E 'x-mod-pagespee
 | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Four numbers up to `1.14.36.1`, such as `1.13.35.2-0` or `1.14.36.1-0` | Identifies as a release of the original project. End of life. |
 | `1.15.0.0-` and a number                                               | Identifies as a build of the original project's unreleased source. End of life.                                                   |
-| Five numbers, such as `1.14.36.1.4` | Usually IISpeed, We-Amp's deprecated product for IIS. End of life. |
+| Five numbers, such as `1.14.36.1.4` | Usually IISpeed, We-Amp's product for IIS. End of life, with no further fixes, including security fixes. |
 | Three numbers, such as `1.19.0` or `2.8.2`                             | A release of the current mod_pagespeed. Not covered here; check it against the [security updates](/docs/release-notes/#security-updates). |
 | Any other suffix, such as `1.13.35.2-5w` | Not matched here. Ask whoever built it what it contains. |
 | `on`, `1` or other text | The version is hidden. The current mod_pagespeed shows `on` by default since 2.7.0, but any build can be set to show it. Check the installed package, as shown below. |

@@ -11,7 +11,7 @@ import Button from '../../components/Button.astro';
 const faq = [
   {
     q: 'Is IISpeed still supported?',
-    a: 'Existing IISpeed installations keep working with ongoing support, but IISpeed itself no longer receives updates: its IIS integration lives on in the mod_pagespeed IIS module. New IIS deployments should use mod_pagespeed for IIS, and ASP.NET Core deployments the WeAmp.PageSpeed.AspNetCore NuGet package.',
+    a: 'No. IISpeed is end of life and gets no further fixes, including security fixes. Installed copies keep running, but they stay unpatched. Existing customers get a free license transfer to mod_pagespeed: the mod_pagespeed IIS module for IIS, and the WeAmp.PageSpeed.AspNetCore NuGet package for ASP.NET Core.',
   },
   {
     q: 'I hold an IISpeed license. What do I need to do?',
@@ -40,7 +40,7 @@ const jsonLd = [
     url: 'https://modpagespeed.com/alternatives/iispeed/',
     headline: 'IISpeed successor: the mod_pagespeed IIS module (2026)',
     description:
-      'IISpeed is deprecated. Its successor is the mod_pagespeed IIS module, with a free license transfer; ASP.NET Core apps use the AspNetCore NuGet package.',
+      'IISpeed is end of life, with no further fixes, including security fixes. Move to the mod_pagespeed IIS module with a free license transfer.',
     image: ogCardUrl('pages/alternatives-iispeed'),
     about: [{ '@type': 'Thing', name: 'IISpeed' }],
     dates,
@@ -61,17 +61,18 @@ const jsonLd = [
   breadcrumb
   ogImage={ogCardPath('pages/alternatives-iispeed')}
   title="IISpeed successor: the mod_pagespeed IIS module (2026)"
-  description="IISpeed is deprecated. Its successor is the mod_pagespeed IIS module, with a free license transfer; ASP.NET Core apps use the AspNetCore NuGet package."
+  description="IISpeed is end of life, with no further fixes, including security fixes. Move to the mod_pagespeed IIS module with a free license transfer."
   jsonLd={jsonLd}
   {...articleLayoutProps(dates)}
 >
   <PageHero eyebrow="Compare" id="iispeed-title" width="prose" title="IISpeed alternative">
     <Fragment slot="lede">
       <p>
-        IISpeed is deprecated because We-Amp consolidated two IIS code paths into one (mod_pagespeed
-        1.15). Existing customers get a free license transfer. IISpeed was We-Amp's native IIS port
-        of mod_pagespeed, first released in 2012 &mdash; image optimization, CSS/JS minification,
-        and critical CSS injection on the IIS pipeline for Windows-hosted sites. Its successor is{' '}
+        IISpeed is end of life and gets no further fixes, including security fixes. We-Amp
+        consolidated two IIS code paths into one (mod_pagespeed 1.15), and existing customers get a
+        free license transfer. IISpeed was We-Amp's native IIS port of mod_pagespeed, first released
+        in 2012 &mdash; image optimization, CSS/JS minification, and critical CSS injection on the
+        IIS pipeline for Windows-hosted sites. Its successor is{' '}
         <a href="/iis/" class="text-interactive hover:text-interactive-hover underline">
           PageSpeed for IIS
         </a>
@@ -107,10 +108,10 @@ const jsonLd = [
   <article class="reading-column pb-16">
     <div class="prose prose-stone max-w-none prose-headings:font-semibold prose-a:text-interactive dark:prose-invert">
       <p>
-        IISpeed is now deprecated. Existing customers get a free license transfer to either
+        IISpeed is end of life. Existing customers get a free license transfer to either
         mod_pagespeed (native IIS port) or to the WeAmp.PageSpeed.AspNetCore NuGet package for
-        ASP.NET Core. Existing installations keep working with ongoing support, but IISpeed itself
-        no longer receives updates: its IIS integration lives on in the mod_pagespeed IIS module.
+        ASP.NET Core. IISpeed itself receives no further fixes, including security fixes: its IIS
+        integration lives on in the mod_pagespeed IIS module.
       </p>
       <p>This page explains both forward paths.</p>
 
@@ -127,11 +128,10 @@ const jsonLd = [
         compatible across those releases.
       </p>
 
-      <h2>Why it's deprecated</h2>
+      <h2>Why it's end of life</h2>
       <ul>
         <li>
-          The .NET 4 and IIS 7-era toolchain is increasingly painful to build and test against
-          modern Windows.
+          IISpeed targets the .NET 4 and IIS 7-era platform, which modern Windows has moved past.
         </li>
         <li>
           The current image pipeline (WebP variants), Core Web Vitals signals, and the newer variant
@@ -220,7 +220,7 @@ app.Run();`}</code></pre>
             <td>mod_pagespeed for IIS</td>
           </tr>
           <tr>
-            <td>Existing IISpeed install you want to keep running with security patches</td>
+            <td>Existing IISpeed install that needs security fixes (IISpeed gets none)</td>
             <td>mod_pagespeed for IIS</td>
           </tr>
           <tr>
