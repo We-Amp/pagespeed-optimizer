@@ -5,7 +5,7 @@ date: 2026-06-22
 author: 'Otto van der Schaaf'
 tags: ['ai-agents', 'ai-crawlers', 'licensing', 'nginx']
 draft: false
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 tool: crawler-cost
 ---
 
@@ -37,15 +37,16 @@ This is not generally available. The enforcement primitive ships in the module, 
 
 ## The directives, and their defaults
 
-Enforcement is off until you turn it on. Every directive below ships empty or disabled by default, so installing the module does not gate any route until you enable `RslCapEnforcement` and set a required license and scope.
+Enforcement is off until you turn it on. Every directive below ships empty or disabled by default, so installing the module gates nothing until you enable `RslCapEnforcement`. Set `RslCapRequestedLicense` and `RslCapRequestedScope` in the same block: with either empty, every request is refused (401 without a token, 402 with a valid one).
 
-- `RslCapEnforcement` — the master switch. Default **off**. Turn it on per location with `pagespeed RslCapEnforcement on;`.
-- `RslCapKeyDirectoryFile` — path to a local JWKS file holding the issuer's public keys. Tokens are verified against these. Default empty.
-- `RslCapRequestedLicense` — the license id this route requires a token to grant. Default empty.
-- `RslCapRequestedScope` — the scope this route requires. Default empty.
-- `RslCapIssuer` — an optional issuer pin. An otherwise-valid token whose issuer does not match this value is rejected. Default empty.
+- `RslCapEnforcement`: the master switch. Default **off**. Turn it on per `server` block with `pagespeed RslCapEnforcement on;` (nginx rejects the RSL-CAP directives inside `location`).
+- `RslCapKeyDirectoryFile`: path to a local JWKS file holding the issuer's public keys. Tokens are verified against these. Default empty.
+- `RslCapRequestedLicense`: the license id a token must grant on this host. Default empty.
+- `RslCapRequestedScope`: the scope a token must grant on this host. Default empty.
+- `RslCapIssuer`: an optional issuer pin. An otherwise-valid token whose issuer does not match this value is rejected. Default empty.
+- `RslCapKeyDirectoryUrl`, `RslCapKeyDirectoryAllowlist`, `RslCapDirectoryHost`, `RslCapKeyDirectoryRefreshSec`: an optional network mode. The issuer's HTTPS JWKS directory is fetched off the request path and cached, from the https origins on the allowlist only. URL, allowlist and host are all needed; an empty allowlist disables the fetch. Refresh defaults to 3600 seconds.
 
-You decide, per location block, which license and scope a caller must hold. A documentation tree might require one scope, a high-cost search endpoint another, your marketing pages none at all. The gate is local config plus a key file. There is no call out to a licensing service in the hot path.
+You decide, per `server` block, which license and scope a caller must hold. To gate only part of a site, put that part on its own virtual host. The gate is local config plus a key file. There is no call out to a licensing service in the hot path.
 
 The optimizer worker ships the same experimental gate, configured through HTTPS JWKS key directories rather than a local file. Its verdict mapping and status codes match; see the [RSL-CAP configuration reference](/docs/rsl-cap/) for the worker's flags and environment variables.
 
@@ -57,7 +58,7 @@ The origin is the last hop before your content. Whatever reaches your applicatio
 
 The key file is yours. `RslCapKeyDirectoryFile` is a local file holding the issuer's public keys. The trust decision lives on your server, not in a vendor's account settings.
 
-The policy is per route. Because the directives sit inside nginx location blocks, the same server can gate one path behind a paid scope and leave the rest open. You are not buying one global on/off switch.
+The policy is per virtual host. The directives sit in nginx `server` blocks, so one host can be gated while another on the same nginx stays open.
 
 ## Verify it does what you think
 
@@ -65,14 +66,14 @@ A gate you have not watched refuse a request is a gate you are guessing about.
 
 Do not over-index on exact status codes from this description. The behavior is "unauthorized access is refused with a 401/402-class response," and the precise verdict per case is what the test asserts, not what a blog paragraph should pin down. The repo ships an nginx smoke test that enumerates the verdict cases: valid token that grants the license and scope, missing token, expired token, wrong issuer, right token but wrong scope. Read that test to see exactly what each case returns.
 
-Then exercise it on staging before it touches real traffic. Enable `RslCapEnforcement` on a single location with a real key file and a required license plus scope. Send a request carrying a valid `Authorization: License` token that grants them, and confirm it passes. Send one without, and confirm it is refused. Widen scope from there. Because every directive is default-off, the intended failure mode is to keep serving as before rather than lock out your own users. Verify that on staging rather than taking it on faith.
+Then exercise it on staging before it touches real traffic. Enable `RslCapEnforcement` on a single staging `server` block with a real key file and a required license plus scope. Send a request carrying a valid `Authorization: License` token that grants them, and confirm it passes. Send one without, and confirm it is refused. Widen scope from there. Enforcement fails closed: a misconfigured block refuses requests. Verify that on staging rather than taking it on faith.
 
-If you need to back out fast, the master switch is one line: set `RslCapEnforcement off;` on the affected location and the route serves the way it did before.
+If you need to back out fast, the master switch is one line: set `RslCapEnforcement off;` in the affected `server` block and the host serves the way it did before.
 
 ## Where this sits
 
 Capability-token enforcement is the access-control layer of a larger story: deciding, at your own origin, which automated clients get in and on what terms. It is experimental and off by default; there is no product to buy here today. For the full picture of running the agentic web at the layer you control, read the pillar on [the agentic web at the origin](/blog/agentic-web-at-the-origin/).
 
-The free half of that story is identity: telling a verified crawler apart from one wearing its user-agent string. That is a pre-release Web Bot Auth verifier that ships in 1.15, off by default, observe-only.
+The free half of that story is identity: telling a verified crawler apart from one wearing its user-agent string. That is the Web Bot Auth verifier in the nginx module and the optimizer worker, experimental, off by default, observe-only.
 
 If you are not ready to gate anything yet, start with identity instead of enforcement: read [how to verify AI crawlers with web bot auth](/blog/verify-ai-crawlers-web-bot-auth/), stand up the verifier on staging, and watch a real crawler get classified before you decide what to charge for.

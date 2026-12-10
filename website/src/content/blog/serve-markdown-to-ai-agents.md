@@ -5,7 +5,7 @@ date: 2026-06-22
 author: 'Otto van der Schaaf'
 tags: ['ai-agents', 'llms-txt', 'agent-optimize', 'content']
 product: '2.0'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 draft: false
 ---
 
@@ -31,14 +31,14 @@ The generation runs at your origin. There is no external service rendering your 
 
 ## It ships off by default, as an experimental feature
 
-`agent_optimize` runs in the optimizer worker; the module alone does not produce it. It ships **off by default** and is experimental, so evaluate it in staging before you enable it in production. Operator flags turn it on. On the module alone, with `AgentOptimize on`, the request is recognized and HTML responses carry `Vary: Accept`, but no markdown is ever rendered or served; the render depends on a headless browser only the optimizer worker runs. Turning it on takes two things:
+`agent_optimize` runs in the optimizer worker; the module alone does not produce it. It ships **off by default** and is experimental, so evaluate it in staging before you enable it in production. Operator flags turn it on. On the module alone, with `AgentOptimize on`, the request is recognized and HTML responses carry `Vary: Accept`, but no markdown is ever produced without the optimizer worker. With the module's HTML cache (`DaemonHtmlCache serve-variants`, on Apache, nginx and IIS) the worker derives the Markdown copy from the stored page without a browser; see [Serve the Markdown copy from the module](/docs/agent-optimize/#serve-the-markdown-copy-from-the-module-apache-and-nginx). The steps below are for the worker's own render route. Turning it on takes two things:
 
-1. **Enable browser analysis.** `agent_optimize` requires `--enable-browser-analysis`, because the markdown variant comes from a headless render.
+1. **Enable browser analysis.** The worker's own render route requires `--enable-browser-analysis`, because the markdown variant comes from a headless render.
 2. **Set the flag.** `--agent-optimize` (or `PAGESPEED_AGENT_OPTIMIZE=true`). Default: `false`.
 
 For the site index, `--agent-optimize-llms-txt` (env `PAGESPEED_AGENT_OPTIMIZE_LLMS_TXT=true`, default `false`) requires `--agent-optimize`, so enable both.
 
-This is not a "just works out of the box" feature, and it would be dishonest to sell it as one. It is default-off and dependent on browser analysis being on.
+This is not a "just works out of the box" feature, and it would be dishonest to sell it as one. It is default-off and, on the worker's own render route, dependent on browser analysis being on.
 
 ### The cost you are signing up for
 
@@ -50,10 +50,10 @@ The trade-off in plain terms: you spend origin compute to hand agents a cheaper,
 
 A few of the knobs worth knowing. These are not all of them, but they shape behavior the most:
 
-- `--agent-optimize-paths` — restrict markdown generation to specific path prefixes. Point it at your content paths so the worker is not rendering markdown for routes with no prose worth extracting.
-- `--agent-optimize-sitemap-url` — the sitemap the `/llms.txt` index is built from. Default `/sitemap.xml`, read from your own origin.
-- `--agent-optimize-cache-ttl` — how long a generated markdown variant stays cached. Default `86400` seconds (one day). Lower it if your content changes faster than that and you want the markdown to track more closely.
-- `--agent-optimize-respect-ai-directives` — on by default. The worker honors AI-directed crawl signals when deciding what to expose.
+- `--agent-optimize-paths`: limit which pages the synthesized `/llms.txt` lists (comma-separated path prefixes; also the page list when no sitemap is reachable). It does not limit which URLs get a Markdown copy.
+- `--agent-optimize-sitemap-url`: the sitemap the `/llms.txt` index is built from. Default `/sitemap.xml`, read from your own origin.
+- `--agent-optimize-cache-ttl`: the longest a synthesized `/llms.txt` is kept before it is rebuilt (it is also rebuilt when the sitemap changes). Default `86400` seconds (one day).
+- `--agent-optimize-respect-ai-directives`: on by default. The worker leaves pages out of `/llms.txt` (or skips `/llms.txt` entirely) when robots.txt or a page's `noai` directives say no.
 
 Because everything is cached, the usual escape hatches apply. If a generated variant is wrong, PURGE the path and let the next request regenerate it. If you want the feature gone, the flag is one line to remove.
 
@@ -70,6 +70,6 @@ Exact per-case responses, such as what happens on paths with no extractable cont
 
 ## Where this fits
 
-Serving markdown is one piece of treating AI agents as a first-class audience at the origin. The broader argument for why the agentic web is better served from your own infrastructure than bolted on as a separate stack is the [agentic web at the origin](/blog/agentic-web-at-the-origin/) pillar. For the implementation detail behind the render, the [deep dive on the markdown and llms.txt code path](/blog/serve-markdown-to-ai-crawlers-llms-txt/) walks the shipped filter. If you first want the evidence that AI crawlers miss JavaScript-rendered content, [can AI read your website?](/blog/can-ai-read-your-website/) has the data. To see how much of one of your own pages a crawler can read without JavaScript, run the free [AI readability checker](/ai-readability/). If you also want to know which agents are reaching you and which are impersonating real crawlers, the companion piece on [verifying AI crawlers with Web Bot Auth](/blog/verify-ai-crawlers-web-bot-auth/) covers the identity side. If your stack is .NET rather than nginx, the same 2.0 pipeline runs as [ASP.NET Core middleware](/blog/aspnet-core-middleware/).
+Serving markdown is one piece of treating AI agents as a first-class audience at the origin. The broader argument for why the agentic web is better served from your own infrastructure than bolted on as a separate stack is the [agentic web at the origin](/blog/agentic-web-at-the-origin/) pillar. For the implementation detail behind the render, the [deep dive on the markdown and llms.txt code path](/blog/serve-markdown-to-ai-crawlers-llms-txt/) walks the shipped filter. If you first want the evidence that AI crawlers miss JavaScript-rendered content, [can AI read your website?](/blog/can-ai-read-your-website/) has the data. To see how much of one of your own pages a crawler can read without JavaScript, run the free [AI readability checker](/ai-readability/). If you also want to know which agents are reaching you and which are impersonating real crawlers, the companion piece on [verifying AI crawlers with Web Bot Auth](/blog/verify-ai-crawlers-web-bot-auth/) covers the identity side. If your stack is .NET rather than nginx, the same pipeline runs as [ASP.NET Core middleware](/blog/aspnet-core-middleware/).
 
 To turn it on, start with `--enable-browser-analysis` and `--agent-optimize`, then read the [agent_optimize configuration reference](/docs/agent-optimize/) for the full flag list and defaults.
