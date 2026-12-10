@@ -45,6 +45,39 @@ test.describe('Blog', () => {
     });
   }
 
+  test('blog index topic chips link to tag pages', async ({ page }) => {
+    await page.goto('/blog/');
+    const topics = page.getByRole('navigation', { name: 'Blog topics' });
+    await expect(topics.getByRole('link', { name: /^All posts/ })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    const nginx = topics.getByRole('link', { name: /^nginx \d+$/ });
+    await expect(nginx).toHaveAttribute('href', '/blog/tag/nginx/');
+    await nginx.click();
+    await expect(page).toHaveURL(/\/blog\/tag\/nginx\/$/);
+    await expect(page.locator('main h1')).toHaveText('Posts tagged nginx');
+    await expect(
+      page.getByRole('navigation', { name: 'Blog topics' }).getByRole('link', { name: /^nginx/ }),
+    ).toHaveAttribute('aria-current', 'page');
+    // The page lists only the posts that carry the tag, and is not indexed.
+    const count = await page.locator('main article').count();
+    const label = await topics.getByRole('link', { name: /^nginx/ }).textContent();
+    expect(label).toContain(String(count));
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+  });
+
+  test('post tags link to their tag pages', async ({ page }) => {
+    await page.goto('/blog/critical-css-heuristics/');
+    const tags = page.getByRole('group', { name: 'Tags' }).getByRole('link');
+    expect(await tags.count()).toBeGreaterThan(0);
+    const first = tags.first();
+    const tag = (await first.textContent())!.trim();
+    await expect(first).toHaveAttribute('href', `/blog/tag/${tag}/`);
+    await first.click();
+    await expect(page.locator(`main a[href="/blog/critical-css-heuristics/"]`)).toBeAttached();
+  });
+
   test('blog post page has BaseLayout', async ({ page }) => {
     await page.goto('/blog/why-i-rebuilt-mod-pagespeed/');
     await expect(page.locator('header nav')).toBeVisible();

@@ -1,0 +1,42 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// /blog/tag/ — every tag the published posts carry, with its post count, each
+// linking to its tag page. noindex,follow like the tag pages themselves.
+
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import PageHero from '../../../components/PageHero.astro';
+import { blogTagCounts, blogTagHref } from '../../../lib/blog-tags';
+import { brandedTitle } from '../../../lib/page-title';
+import { getCollection } from 'astro:content';
+
+const posts = (await getCollection('blog')).filter((post) => !post.data.draft);
+const tags = [...blogTagCounts(posts)].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+---
+
+<BaseLayout
+  breadcrumb
+  breadcrumbLeafName="Tags"
+  noindex
+  title={brandedTitle('Blog tags')}
+  description={`All ${tags.length} tags on the mod_pagespeed blog, with the number of posts for each.`}
+>
+  <PageHero eyebrow={`Blog · ${tags.length} tags`} title="All tags" size="utility" width="prose" />
+
+  <section class="reading-column pb-20">
+    <ul class="flex flex-wrap gap-2" data-blog-tags>
+      {tags.map(([tag, count]) => (
+        <li>
+          <a
+            href={blogTagHref(tag)}
+            class="inline-flex items-center gap-2 rounded-full bg-interactive-wash ring-1 ring-interactive/40 px-3 py-1 text-sm font-medium text-interactive hover:ring-interactive hover:text-interactive-hover transition-colors"
+          >
+            {tag}
+            <span class="font-mono text-xs text-text-annotation">{count}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+</BaseLayout>

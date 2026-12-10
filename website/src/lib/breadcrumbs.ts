@@ -18,6 +18,7 @@ const segmentNames: Record<string, string> = {
   pricing: 'Pricing',
   docs: 'Docs',
   blog: 'Blog',
+  tag: 'Tags',
   demo: 'Demo',
   examples: 'Examples',
   calculator: 'Savings calculator',

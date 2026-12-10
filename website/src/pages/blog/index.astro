@@ -1,6 +1,9 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
+import BlogPostList from '../../components/blog/BlogPostList.astro';
+import BlogTopicChips from '../../components/blog/BlogTopicChips.astro';
+import { blogTagCounts } from '../../lib/blog-tags';
 import { getCollection } from 'astro:content';
 
 const posts = (await getCollection('blog'))
@@ -15,6 +18,8 @@ const posts = (await getCollection('blog'))
     if (bPin !== undefined) return 1;
     return b.data.date.getTime() - a.data.date.getTime();
   });
+
+const tagCounts = blogTagCounts(posts);
 
 // Blog index JSON-LD: an ordered list of the post URLs, in the order the page
 // shows them. Each post page carries its own full BlogPosting, so the index
@@ -49,64 +54,10 @@ const jsonLd = {
     {posts.length === 0 ? (
       <p class="text-text-annotation">No posts yet. Check back soon.</p>
     ) : (
-      <div class="space-y-6">
-        {posts.map((post, i) => (
-          <article
-            class:list={[
-              'card-resource group relative',
-              post.data.coverImage &&
-                'grid items-start gap-4 sm:grid-cols-[minmax(0,1fr)_12rem] sm:gap-6',
-            ]}
-          >
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-3">
-                <time datetime={post.data.date.toISOString()} class="eyebrow">
-                  {post.data.date.toLocaleDateString('en-US', {
-                    year: 'numeric',
-                    month: 'long',
-                    day: 'numeric',
-                  })}
-                </time>
-                {post.data.pinned !== undefined && <span class="badge-interactive">Featured</span>}
-              </div>
-              <h2 class="mt-2 break-words text-2xl font-bold text-text-body">
-                {/* One link per card: the title link is stretched over the whole
-                    card, so the post is a single tab stop with a descriptive name. */}
-                <a
-                  href={`/blog/${post.id}/`}
-                  class="hover:text-interactive transition-colors after:absolute after:inset-0 after:content-['']"
-                >
-                  {post.data.title}
-                </a>
-              </h2>
-              <p class="mt-2 text-text-muted">{post.data.description}</p>
-              <span
-                aria-hidden="true"
-                class="mt-3 inline-block text-sm font-medium text-interactive group-hover:text-interactive-hover"
-              >
-                Read post &rarr;
-              </span>
-            </div>
-            {/* A post with its own cover image shows it as a thumbnail (the
-                generated title cards only repeat the title, so they are not
-                shown). Sized and boxed at the card's aspect ratio, so it takes
-                its space before it loads; lazy below the first two posts. On a
-                phone it sits above the text. */}
-            {post.data.coverImage && (
-              <img
-                src={post.data.coverImageThumb ?? post.data.coverImage}
-                alt={post.data.coverImageAlt ?? ''}
-                width="384"
-                height="202"
-                loading={i < 2 ? 'eager' : 'lazy'}
-                decoding="async"
-                class="order-first aspect-[40/21] h-auto w-full max-w-[12rem] rounded border border-border object-cover sm:order-none sm:mt-1 sm:max-w-none"
-                data-blog-card-thumb
-              />
-            )}
-          </article>
-        ))}
-      </div>
+      <>
+        <BlogTopicChips counts={tagCounts} total={posts.length} />
+        <BlogPostList posts={posts} />
+      </>
     )}
   </section>
 </BaseLayout>

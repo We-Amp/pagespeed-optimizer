@@ -1,0 +1,89 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// BlogTopicChips — "All posts" plus the main blog topics, each a plain link to
+// its tag page, so filtering the blog needs no JavaScript. The chip of the
+// page being shown carries aria-current="page".
+
+import { BLOG_TOPICS, blogTagHref } from '../../lib/blog-tags';
+
+interface Props {
+  // Post count per tag (blogTagCounts over the published posts).
+  counts: Map<string, number>;
+  total: number;
+  // The tag of the page being shown; undefined on /blog/ itself.
+  current?: string;
+}
+
+const { counts, total, current } = Astro.props;
+
+const chips = [
+  { href: '/blog/', label: 'All posts', count: total, active: current === undefined },
+  ...BLOG_TOPICS.filter((t) => (counts.get(t.tag) ?? 0) > 0).map((t) => ({
+    href: blogTagHref(t.tag),
+    label: t.label,
+    count: counts.get(t.tag) ?? 0,
+    active: current === t.tag,
+  })),
+];
+---
+
+<nav aria-label="Blog topics" class="mb-10" data-blog-topics>
+  <ul class="flex flex-wrap gap-2">
+    {chips.map((chip) => (
+      <li>
+        <a
+          href={chip.href}
+          class="blog-topic"
+          aria-current={chip.active ? 'page' : undefined}
+          data-umami-event="blog_topic"
+          data-umami-event-topic={chip.label}
+        >
+          {chip.label}
+          <span class="blog-topic-count">{chip.count}</span>
+        </a>
+      </li>
+    ))}
+    <li>
+      <a href="/blog/tag/" class="link-arrow inline-flex min-h-9 items-center px-2 text-sm">
+        All tags
+      </a>
+    </li>
+  </ul>
+</nav>
+
+<style>
+  /* The install-tab look (InstallTabs.astro): quiet until hovered or current. */
+  .blog-topic {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.25rem;
+    padding: 0 0.875rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-chip);
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--color-text-muted);
+    transition:
+      background-color 150ms ease,
+      color 150ms ease,
+      border-color 150ms ease;
+  }
+  .blog-topic:hover,
+  .blog-topic[aria-current='page'] {
+    background-color: var(--color-interactive-wash);
+    border-color: color-mix(in srgb, var(--color-interactive) 40%, transparent);
+    color: var(--color-interactive);
+  }
+  .blog-topic:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+  .blog-topic-count {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--color-text-annotation);
+  }
+</style>
