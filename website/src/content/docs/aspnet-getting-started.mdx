@@ -4,7 +4,7 @@ description: 'Install the mod_pagespeed ASP.NET Core middleware via NuGet — th
 order: 9
 group: 'Install'
 menu: true
-lastUpdated: 2026-11-15
+lastUpdated: 2026-12-10
 ---
 
 import NugetCmd from '../../components/release/NugetCmd.astro';
@@ -123,7 +123,7 @@ Add a `PageSpeed` section to your appsettings.json. A minimal configuration:
 ```
 
 That's enough to turn on every default rewrite (critical-CSS inlining, LCP
-preload, lazy loading, image dimensions, async CSS, script deferral, …). Each
+preload, lazy loading, image dimensions, …). Each
 rewrite is its own boolean toggle under `PageSpeed:Html` — see the
 [configuration reference](/docs/aspnet-configuration/) for the full list.
 
@@ -227,8 +227,7 @@ curl -s -o /dev/null -D - http://localhost:<port>/hero.jpg -H 'Accept: image/avi
 
 The same URL returns smaller bytes per format. (Byte counts are from one sample
 image; yours will differ.) View the HTML source to see the rest: inlined
-critical CSS, lazy-loaded images, and deferred scripts where coverage analysis
-allows (tiny scripts may legitimately stay inline-blocking).
+critical CSS and lazy-loaded images.
 
 :::note[Coming from 1.x?]
 The middleware emits no `.pagespeed.` magic URLs. The HTML stays clean and the

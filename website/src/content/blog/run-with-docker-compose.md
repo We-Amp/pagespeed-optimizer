@@ -1,15 +1,15 @@
 ---
-title: 'Run ModPageSpeed 2.0 with Docker Compose'
-description: 'A working docker-compose.yml for ModPageSpeed 2.0 on nginx: worker + interceptor + shared Cyclone cache volume. Verify with curl, done.'
+title: 'Run mod_pagespeed with Docker Compose'
+description: 'A working docker-compose.yml for mod_pagespeed on nginx: worker + interceptor + shared Cyclone cache volume. Verify with curl, done.'
 date: 2026-05-20
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ['installation', 'docker', 'nginx']
 draft: false
 product: '2.0'
 ---
 
-> Written for the ModPageSpeed 2.0 line: the image tags and the `pagespeed_*` directives below are 2.0's. For mod_pagespeed, follow [the Docker install guide](/docs/installation-docker/).
+> This is the short version of the Docker setup; the full guide is [Install with Docker](/docs/installation-docker/).
 
 mod_pagespeed ships as two cooperating containers. One is a worker
 that transcodes images and minifies assets; the other is an nginx interceptor
@@ -26,13 +26,26 @@ working install.
 
 ## docker-compose.yml
 
-This is the production compose file from the mod_pagespeed repo, trimmed
+This is the production compose file (`deploy/docker-compose.yml` in the pagespeed-optimizer repository), trimmed
 for readability:
 
 ```yaml
 services:
+  pidns:
+    image: registry.k8s.io/pause:3.10.1@sha256:278fb9dbcca9518083ad1e11276933a2e96f23de604a3a08cc3c80002767d24c
+    user: '65535:65535'
+    network_mode: none
+    read_only: true
+    cap_drop: ['ALL']
+    security_opt: ['no-new-privileges:true']
+    restart: unless-stopped
+
   worker:
-    image: ghcr.io/we-amp/pagespeed-worker:${PAGESPEED_VERSION:-2.8.1}
+    image: ghcr.io/we-amp/pagespeed-worker:${PAGESPEED_VERSION:-2.11.0}
+    pid: 'service:pidns'
+    depends_on:
+      pidns:
+        condition: service_started
     volumes:
       - pagespeed-data:/data
     environment:
@@ -47,7 +60,8 @@ services:
       start_period: 5s
 
   nginx:
-    image: ghcr.io/we-amp/pagespeed-nginx:${PAGESPEED_VERSION:-2.8.1}
+    image: ghcr.io/we-amp/pagespeed-nginx:${PAGESPEED_VERSION:-2.11.0}
+    pid: 'service:pidns'
     ports:
       - '${NGINX_PORT:-80}:80'
       - '${NGINX_SSL_PORT:-443}:443'
@@ -62,6 +76,8 @@ services:
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     depends_on:
+      pidns:
+        condition: service_started
       worker:
         condition: service_healthy
     restart: unless-stopped
@@ -84,6 +100,9 @@ Note:
   open it via `mmap`, so writes from the worker show up in the nginx
   interceptor's address space immediately. No IPC, no socket round-trips for
   cache reads.
+- `pidns` gives the worker and nginx one PID namespace (`pid:
+  'service:pidns'`). Every process that shares the cache volume should
+  share one; it runs the small Kubernetes pause image and nothing else.
 - `extra_hosts: host.docker.internal:host-gateway` is what lets
   nginx in Docker reach an origin on the host on Linux. macOS and Windows
   Docker resolve this hostname by default; the explicit mapping is for
@@ -102,21 +121,23 @@ BACKEND_PORT=8081
 CACHE_SIZE=1073741824
 
 # Image tag (pin in production)
-PAGESPEED_VERSION=2.8.1
+PAGESPEED_VERSION=2.11.0
 ```
 
 ## Start it
 
 ```bash
 $ docker compose up -d
-[+] Running 3/3
+[+] Running 4/4
  ✔ Network modpagespeed_default  Created
+ ✔ Container modpagespeed-pidns-1   Started
  ✔ Container modpagespeed-worker-1  Healthy
  ✔ Container modpagespeed-nginx-1   Started
 
 $ docker compose ps
 NAME                       STATUS                    PORTS
 modpagespeed-nginx-1       Up 12s (healthy)          0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp
+modpagespeed-pidns-1       Up 22s
 modpagespeed-worker-1      Up 22s (healthy)
 ```
 
@@ -126,14 +147,17 @@ nginx never starts, check `docker compose logs worker` first.
 
 ## Verify
 
-The fastest check is the response header. mod_pagespeed emits
-`X-PageSpeed:` on optimized responses (the 1.x lineage uses
-`X-Mod-Pagespeed:` on Apache and `X-Page-Speed:` on nginx and IIS, same
-project family, different headers):
+The fastest check is the response header. The nginx image emits
+`X-PageSpeed:` on optimized responses (the native modules use
+`X-Mod-Pagespeed:` on Apache and `X-Page-Speed:` on nginx and IIS).
+Request a page twice with GET; the module does not cache HEAD requests,
+so `curl -I` never shows a HIT:
 
 ```bash
-$ curl -sI http://localhost/ | grep -i pagespeed
-x-pagespeed: HIT
+$ curl -s -o /dev/null -D - http://localhost/ | grep -i pagespeed
+X-PageSpeed: MISS
+$ curl -s -o /dev/null -D - http://localhost/ | grep -i pagespeed
+X-PageSpeed: HIT
 ```
 
 For more diagnostic depth, hit the nginx health endpoint and read the
@@ -143,14 +167,13 @@ worker socket:
 $ curl -s http://localhost/health
 OK
 
-$ docker compose exec worker socat - UNIX-CONNECT:/data/pagespeed.sock.health
-OK 0/128
+$ docker compose exec worker socat -u UNIX-CONNECT:/data/pagespeed.sock.health -
+OK 0/128 notifs=0 variants=0 proactive=0 errors=0 cache_entries=0 inflight=0
 ```
 
-`0/128` is `queue_depth/queue_capacity`. A worker that is constantly at
-`128/128` is bottlenecked on transcoding, usually a sign the cache volume
-is too small and variants are being evicted faster than they're being
-generated.
+`0/128` is active connections over `--max-connections`; the rest of the
+line counts notifications, variants written, errors and cache entries (see
+[Health endpoint](/docs/api-reference/#health-endpoint)).
 
 ## Custom nginx.conf
 
@@ -186,7 +209,6 @@ http {
 
         pagespeed on;
         pagespeed_cache_path /data/cache.vol;
-        pagespeed_enable_mmap_directory on;
 
         # Don't optimize these
         pagespeed_disallow /api/;
@@ -208,27 +230,24 @@ http {
 }
 ```
 
-Two non-obvious config items worth flagging:
+One non-obvious config item worth flagging:
 
 - `proxy_set_header Accept-Encoding "";` (the origin must return
   uncompressed bytes). PageSpeed caches raw HTML/CSS/JS and applies
   brotli/gzip at serve time. If your origin gzips eagerly, PageSpeed sees
   compressed bytes and the HTML pipeline silently skips.
-- `pagespeed_enable_mmap_directory on;` (required for shared-cache mode).
-  Without it, the nginx interceptor falls back to socket round-trips for every
-  read, which is functional but slow.
 
 ## Production checklist
 
 Before pointing real traffic at this:
 
-- Pin the image tag (`ghcr.io/we-amp/pagespeed-worker:2.8.1`, not `:latest`).
-- Set `CACHE_SIZE` to ~10% of the variants you expect (rule of thumb: 1
-  GiB per 5000 unique image URLs).
+- Pin the image tag (`ghcr.io/we-amp/pagespeed-worker:2.11.0`; the images publish no `latest` tag).
+- Size `CACHE_SIZE` for the originals and variants you expect; see
+  [Estimating cache size](/docs/deployment/#estimating-cache-size).
 - Add a logging driver. `json-file` with rotation is the compose-file
   default but consider shipping to your aggregator.
 - Set up TLS termination. The compose file leaves it off; mount your
-  certs and uncomment the `ssl_*` directives in `nginx.conf`.
+  certs and add a TLS `server` block to your `nginx.conf`.
 - Wire `/health` into your uptime monitor.
 - Consider the full [installation walkthrough](/docs/installation-docker/)
   for production deploy detail.

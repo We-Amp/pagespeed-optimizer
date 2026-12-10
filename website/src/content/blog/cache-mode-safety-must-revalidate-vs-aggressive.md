@@ -2,7 +2,7 @@
 title: 'Cache mode safety: must-revalidate vs aggressive TTLs'
 description: 'Why must-revalidate, not max-age, is the real safety net in mod_pagespeed, and when aggressive TTLs with stale-if-error are the right call.'
 date: 2026-06-13
-lastUpdated: 2026-11-30
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ['caching', 'operations', 'performance', 'nginx', 'architecture']
 draft: false
@@ -160,7 +160,7 @@ cache performance; you keep the escape hatch.
 - [How default cache TTL heuristics decide freshness](/blog/default-cache-ttl-heuristic-freshness/)
 - [Single-URL cache purge on an optimizing proxy](/blog/single-url-cache-purge-optimizing-proxy/)
 - [Reduce TTFB at the server layer](/blog/reduce-ttfb-server-layer-2026/)
-- [Run ModPageSpeed 2.0 with Docker Compose](/blog/run-with-docker-compose/)
+- [Run mod_pagespeed with Docker Compose](/blog/run-with-docker-compose/)
 - [How the metadata cache works](/how-it-works/metadata-cache/)
 - [Choose a cache mode (reference)](/docs/cache-modes/)
 

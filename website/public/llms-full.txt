@@ -362,7 +362,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Fix INP on ASP.NET Core: Razor vs Blazor](https://modpagespeed.com/blog/fix-inp-aspnet-core-2026/): 2026-05-20. How to fix INP on ASP.NET Core: Razor + jQuery responds well to bundling and the WeAmp.PageSpeed middleware; Blazor Server INP is architectural (WASM).
 - [mod_pagespeed download: dl-ssl.google.com is frozen](https://modpagespeed.com/blog/google-dl-ssl-mod-pagespeed-download/): 2026-05-20. The dl-ssl.google.com mod_pagespeed .deb is the last stable build, 1.13.35.2 (2018), with years of unpatched CVEs. Get the maintained download instead.
 - [Is mod_pagespeed deprecated? (2026)](https://modpagespeed.com/blog/mod-pagespeed-deprecated-2026/): 2026-05-20. Yes, mod_pagespeed 1.13.35.2 is deprecated: the binaries run but have had no security updates in years. What to use on Apache, nginx, IIS and ASP.NET Core.
-- [Run ModPageSpeed 2.0 with Docker Compose](https://modpagespeed.com/blog/run-with-docker-compose/): 2026-05-20. A working docker-compose.yml for ModPageSpeed 2.0 on nginx: worker + interceptor + shared Cyclone cache volume. Verify with curl, done.
+- [Run mod_pagespeed with Docker Compose](https://modpagespeed.com/blog/run-with-docker-compose/): 2026-05-20. A working docker-compose.yml for mod_pagespeed on nginx: worker + interceptor + shared Cyclone cache volume. Verify with curl, done.
 - [Server-side critical CSS for nginx, any backend](https://modpagespeed.com/blog/server-side-critical-css-nginx/): 2026-05-20. Extract and inline critical CSS at the nginx layer for any backend: PHP, Rails, Django, ASP.NET, Go. No WordPress plugin, headless browser or Node build.
 - [Fix CLS on ASP.NET Core: pre-size async holes](https://modpagespeed.com/blog/fix-cls-aspnet-core-2026/): 2026-05-19. How to fix CLS on ASP.NET Core: pre-size async view components, persist image dimensions, reserve banner space, rewrite img tags via middleware.
 - [Fix LCP on ASP.NET Core: Razor vs Blazor](https://modpagespeed.com/blog/fix-lcp-aspnet-core-2026/): 2026-05-18. Fix LCP on ASP.NET Core: async view components, immutable cache headers, deferred JS and the WeAmp.PageSpeed middleware, for Razor Pages, MVC and Blazor.
@@ -2659,7 +2659,7 @@ Add a `PageSpeed` section to your appsettings.json. A minimal configuration:
 ```
 
 That's enough to turn on every default rewrite (critical-CSS inlining, LCP
-preload, lazy loading, image dimensions, async CSS, script deferral, …). Each
+preload, lazy loading, image dimensions, …). Each
 rewrite is its own boolean toggle under `PageSpeed:Html` — see the
 [configuration reference](https://modpagespeed.com/docs/aspnet-configuration/) for the full list.
 
@@ -2763,8 +2763,7 @@ curl -s -o /dev/null -D - http://localhost:<port>/hero.jpg -H 'Accept: image/avi
 
 The same URL returns smaller bytes per format. (Byte counts are from one sample
 image; yours will differ.) View the HTML source to see the rest: inlined
-critical CSS, lazy-loaded images, and deferred scripts where coverage analysis
-allows (tiny scripts may legitimately stay inline-blocking).
+critical CSS and lazy-loaded images.
 
 > **Coming from 1.x?**
 >
@@ -14046,14 +14045,13 @@ the in-process .NET middleware does not default async-CSS on.
 
 | Option                   | Type | Default          | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ------------------------ | ---- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EnableCriticalCss`      | bool | `true`           | Extract above-the-fold CSS and inline it; defer the rest.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `EnableCriticalCss`      | bool | `true`           | Extract above-the-fold CSS and inline it. The full stylesheet is deferred only with `EnableAsyncCss`.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `EnableLazyLoad`         | bool | `true`           | Add `loading="lazy"` to below-the-fold images. "Below the fold" is by DOM source order, not CSS layout, and how many leading body images are exempt depends on LCP detection. When a valid LCP candidate is found, that image gets `fetchpriority="high"` and body images #1–#3 are exempt as an above-fold safety guard (lazy starts at the 4th image). When there is no LCP candidate, only the first body image is protected (it gets `fetchpriority="high"`) and lazy-loading starts at the 2nd image. |
 | `EnableImageDimensions`  | bool | `true`           | Add explicit `width`/`height` to images that omit them.                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `EnableLcpPreload`       | bool | `true`           | Emit a `<link rel="preload">` hint for the detected LCP image.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `EnablePreconnect`       | bool | `true`           | Emit `<link rel="preconnect">` hints for referenced third-party origins.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `EnableSpeculationRules` | bool | `false`          | Emit a speculation-rules script for in-page prefetching.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `EnableAsyncCss`         | bool | `false`          | Defer render-blocking stylesheets via a content-hashed async loader. Defaults `false` (opt-in), because the host must also serve the loader path. The middleware emits the loader only when this is `true` **and** critical-CSS inlining produced inlined rules for the page — both conditions are required. (The nginx/worker front-end is a separate code path with its own, stricter condition: it defers only for a page whose above-the-fold appearance it has confirmed unchanged against the stylesheet being served. The in-process middleware has no browser and so cannot make that confirmation; its byte-based check plus this opt-in flag are what gate it.)                                                  |
-| `EnableScriptDeferral`   | bool | `true`           | Defer scripts based on browser-coverage analysis. See [Browser analysis](https://modpagespeed.com/docs/browser-analysis/).                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `Viewport`               | enum | `Desktop`        | Viewport class used for capability-mask classification. `Mobile`, `Tablet`, or `Desktop`.                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `MaxHtmlSizeBytes`       | int  | `5242880` (5 MB) | Max HTML size to process. Larger documents pass through.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `MaxCssSizeBytes`        | int  | `2097152` (2 MB) | Max CSS size to process. Larger stylesheets pass through.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -14270,8 +14268,8 @@ There are two reasons to set `SocketPath` explicitly:
   where the worker lives in its own container or unit). The path is used
   verbatim.
 - **`null` or an empty string** disables worker coordination entirely. The
-  middleware still optimizes inline, but no out-of-process variants
-  (image transcoding, critical-CSS extraction) are built, and the Dashboard
+  middleware still optimizes inline, critical-CSS inlining included, but no
+  out-of-process variants (image transcoding) are built, and the Dashboard
   stays at zero. The worker logs a startup warning so this state is never
   silent. Only set this if you specifically want inline-only behavior.
 
@@ -14435,8 +14433,7 @@ minification untouched:
       "EnableCriticalCss": false,
       "EnableLcpPreload": false,
       "EnableAsyncCss": false,
-      "EnableSpeculationRules": false,
-      "EnableScriptDeferral": false
+      "EnableSpeculationRules": false
     }
   }
 }

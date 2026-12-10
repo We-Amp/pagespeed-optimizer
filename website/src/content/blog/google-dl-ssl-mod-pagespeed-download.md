@@ -5,7 +5,7 @@ date: 2026-05-20
 author: 'Otto van der Schaaf'
 tags: ['deprecation', 'history', 'downloads']
 draft: false
-lastUpdated: 2026-10-24
+lastUpdated: 2026-12-10
 ---
 
 If you landed here, you probably ran something like this and got a
@@ -82,22 +82,20 @@ Concrete list, not editorial.
 ### Unpatched CVEs in image-decoding dependencies
 
 `mod_pagespeed` bundles its own `libpng`, `libwebp`, `libjpeg-turbo`,
-and ICU versions, statically linked. The bundled versions are pinned to
-their 2018-era releases. Every CVE in those libraries since then is unpatched
-in the module's address space, including the ones that affect parsing
-attacker-controlled image bytes (e.g. CVE-2023-4863 in libwebp, a heap
-overflow that hit every browser using the bundled decoder), which is
-exactly what `mod_pagespeed` does on every request that hits its
-rewrite path.
+giflib and zlib, statically linked, so operating-system updates do not
+replace them. The bundled versions are the ones pinned at release:
+1.13.35.2 builds in libwebp 0.5.1, from 2016. That libwebp is in the
+range affected by CVE-2023-4863, a heap overflow in WebP decoding that
+affected browsers using the library, and image optimization, WebP
+included, is on in the default configuration. Whether that CVE can be
+exploited through the module is not known; the
+[end-of-life advisory](/docs/end-of-life-releases/) sets out what is
+known and what is not.
 
-A sampling of unpatched CVE territory in the bundled libraries:
-
-- `libwebp` (multiple buffer-overflow CVEs disclosed 2021–2024, including CVE-2023-4863)
-- `libpng` (read-out-of-bounds CVEs in chunk parsing)
-- ICU (multiple memory-safety issues in normalization)
+The other bundled copies, of libpng, libjpeg-turbo, giflib and zlib, date from 2016 and 2017; the advisory does not map CVEs to them.
 
 If your threat model accepts "module decodes attacker-controlled image
-bytes with five-year-old image libraries", the 2018 build is technically
+bytes with 2016-era image libraries", the 2018 build is technically
 functional. For most operators it is not.
 
 ### No build against newer Apache releases
@@ -168,14 +166,14 @@ curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
 sudo apt install nginx-module-pagespeed
 ```
 
-**RHEL / Rocky / Fedora (Apache):**
+**AlmaLinux / RHEL / Rocky (Apache):**
 
 ```bash
 curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
 sudo dnf install mod-pagespeed
 ```
 
-**RHEL / Rocky / Fedora (nginx):**
+**AlmaLinux / RHEL / Rocky (nginx):**
 
 ```bash
 curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
@@ -186,8 +184,9 @@ The setup script installs a signed apt or yum repository at
 `packages.modpagespeed.com`, signed with the We-Amp public GPG key. CVE
 patches ship through the same channel. The nginx package targets each
 distro's stock nginx (Ubuntu 24.04 ships nginx 1.24.0, AlmaLinux 9 ships
-1.20.1); for nginx.org stable or mainline builds, compile the module from
-the source tarball.
+1.20.1); for nginx.org's stable nginx, install
+`nginx-module-pagespeed-nginxorg` instead (Debian 13, Ubuntu 24.04,
+EL9; amd64). There is no build for nginx.org's mainline.
 
 Configuration in `/etc/httpd/conf.d/pagespeed.conf` or
 `/etc/nginx/conf.d/pagespeed.conf` is identical to the Google build. No
@@ -199,10 +198,12 @@ $ httpd -M 2>&1 | grep pagespeed
  pagespeed_module (shared)
 
 $ curl -sI http://localhost/ | grep -i pagespeed
-X-Mod-Pagespeed: <version>
+X-Mod-Pagespeed: on
 ```
 
-The header carries the version of the package you installed.
+The header reads `on`; set
+[`ExposeVersionInHeaders`](/docs/configuration/#expose-version-in-headers)
+to show the version.
 
 ```bash
 # nginx
@@ -212,10 +213,12 @@ pagespeed on;
 ...
 
 $ curl -sI http://localhost/ | grep -iE 'page-?speed'
-X-Page-Speed: <version>
+X-Page-Speed: on
 ```
 
-The header carries the version of the package you installed.
+The header reads `on`; set
+[`ExposeVersionInHeaders`](/docs/configuration/#expose-version-in-headers)
+to show the version.
 
 ### Path 2: the optimizer worker, from the 2.0 re-architecture {#path-2-modpagespeed-20-the-rewrite}
 
@@ -227,11 +230,6 @@ independent C++23 optimization core underneath.
 
 If you want a reverse-proxy plus async-worker model on nginx in front of
 any HTTP origin, this is the path.
-
-```bash
-# mod_pagespeed — ASP.NET Core middleware
-dotnet add package WeAmp.PageSpeed.AspNetCore
-```
 
 It optimizes out of the box, and it is licensed under Apache-2.0 and free
 to run in development and in production.
@@ -272,9 +270,9 @@ including disabling the old repository and rolling back.
 
 Your existing `pagespeed.conf` continues to work. Same filter names,
 same admin console at `/pagespeed_admin/` (and `/pagespeed_global_admin`
-in the module for the process-wide view). Cache directory under
-`/var/cache/mod_pagespeed` is preserved across the migration and will be
-re-populated as new requests hit.
+in the module for the process-wide view). The old per-resource cache
+files are left in place and ignored; the new module keeps a Cyclone
+volume under the same `FileCachePath`, which warms up as requests arrive.
 
 If you used the `dl-ssl.google.com` URL in a Dockerfile, CI script, or
 Ansible role, swap the install line for
@@ -286,11 +284,11 @@ install `mod-pagespeed` instead of `mod-pagespeed-stable`.
 The deprecation isn't loud. Google didn't take the file down, didn't
 add a banner, didn't redirect to anything. If you found this page by
 searching for `mod_pagespeed download`, you probably found the
-`dl-ssl.google.com` URL first and were about to install a 2020 binary
+`dl-ssl.google.com` URL first and were about to install a 2018 binary
 with years of unpatched CVEs.
 
 The maintained continuation lives on [modpagespeed.com](/): mod_pagespeed. The optimization work that `mod_pagespeed` did still matters. The
-2020 binary isn't where to get it in 2026.
+2018 binary isn't where to get it in 2026.
 
 ## Get the maintained build
 
@@ -299,12 +297,12 @@ The maintained continuation lives on [modpagespeed.com](/): mod_pagespeed. The o
 curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
 sudo apt install mod-pagespeed
 
-# RHEL / Rocky / Fedora
+# AlmaLinux / RHEL / Rocky
 curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
 sudo dnf install mod-pagespeed
 ```
 
-mod_pagespeed 2 is the drop-in continuation. It optimizes out of the
+The current mod_pagespeed is the drop-in continuation. It optimizes out of the
 box, and it is licensed under Apache-2.0 and free to run in development and
 in production — see the [license](/license/).
 Starting fresh on nginx? The
@@ -318,4 +316,4 @@ covers the rewrite.
 - [Google PageSpeed Module alternative](/alternatives/google-pagespeed-module/) — disambiguation
 - [All alternatives](/alternatives/)
 - [mod_pagespeed docs](/) — the maintained continuation
-- [Run ModPageSpeed 2.0 with Docker Compose](/blog/run-with-docker-compose/) — modern install path
+- [Run mod_pagespeed with Docker Compose](/blog/run-with-docker-compose/) — modern install path

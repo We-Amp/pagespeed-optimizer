@@ -5,7 +5,7 @@ date: 2026-02-10
 author: 'Otto van der Schaaf'
 tags: ['migration', 'guide', 'nginx']
 draft: false
-lastUpdated: 2026-11-29
+lastUpdated: 2026-12-10
 product: '2.0'
 faq:
   - q: "Can I run the archived 1.13.x and 2.0 side by side?"
@@ -224,4 +224,4 @@ curl -H "Accept: image/jpeg" -o /dev/null -w "%{content_type}" http://localhost/
 - [mod_pagespeed — the native Apache, nginx and IIS module](/)
 - [Migrate to mod_pagespeed](/mod-pagespeed-still-maintained/)
 - [Why I rebuilt mod_pagespeed](/blog/why-i-rebuilt-mod-pagespeed/)
-- [Run ModPageSpeed 2.0 with Docker Compose](/blog/run-with-docker-compose/)
+- [Run mod_pagespeed with Docker Compose](/blog/run-with-docker-compose/)
