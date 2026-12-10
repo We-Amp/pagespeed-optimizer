@@ -2,7 +2,7 @@
 title: 'Save-Data: lighter image variants for bandwidth-aware users'
 description: 'How mod_pagespeed reads Save-Data to serve lighter image variants: a further 24-45% cut on top of format and viewport sizing, at the shipped defaults.'
 date: 2026-02-06
-lastUpdated: 2026-10-25
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ['performance', 'image-optimization', 'save-data', 'bandwidth']
 draft: false
@@ -83,7 +83,7 @@ The rationale for removing ECT-based quality tuning:
 
 3. **The bit space is better used for transfer encoding.** Pre-compressed gzip and brotli alternates eliminate dynamic compression CPU cost on every cache HIT -- a concrete, measurable improvement for every request, versus ECT quality tuning that only affected the small fraction of requests from slow-connection clients.
 
-The quality model is now single-dimensional for bandwidth: Save-Data selects the base quality tier. Operators who need finer-grained quality control can adjust the Save-Data quality levels (`--savedata-jpeg-quality`, `--savedata-webp-quality`, `--savedata-avif-quality`).
+The quality model is now single-dimensional for bandwidth: Save-Data selects the base quality tier. Operators who need finer-grained quality control can adjust the Save-Data quality levels (`--savedata-jpeg-quality`, `--savedata-webp-quality`, `--savedata-avif-quality`). With learned quality prediction on (the default), the setting that moves Save-Data quality is `--savedata-score-reduction` (default 15 SSIMULACRA2 points); the `--savedata-*-quality` values apply when the model is off, when content analysis is off, for screenshots under 768px wide, or when the model returns no valid prediction.
 
 ## Proactive Save-Data variant generation
 
@@ -95,15 +95,7 @@ An operator can disable Save-Data sibling generation with `--no-proactive-saveda
 
 ## The fallback path for Save-Data
 
-When a Save-Data user requests an image and the Save-Data variant does not exist yet, the nginx interceptor's fallback chain takes over. The chain preserves the Save-Data preference as long as possible: it tries the same format and viewport at Save-Data=on before falling back to Save-Data=off variants. Specifically:
-
-1. Exact mask match (Save-Data=on, requested format, requested viewport)
-2. Downgrade pixel density while preserving Save-Data
-3. Downgrade image format while preserving Save-Data
-4. Baseline with Save-Data (original format, 1x, same viewport, Save-Data=on)
-5. Default mask (original content)
-
-The baseline fallback preserves the Save-Data bit because serving a normal-quality image to a user who explicitly asked for reduced data is worse than serving a lower-capability image at reduced quality. The only case where Save-Data is dropped is the ultimate fallback to the default mask (`0x08`), which is the original content.
+When a Save-Data user requests an image and the Save-Data variant does not exist yet, the cache selector scores every stored variant against the request. The size class (viewport) counts most, then the image format, then transfer encoding, pixel density and Save-Data. A modern format the client did not negotiate is never served: only the same format, an SVG, or the original format qualify. So the Save-Data user gets the normal-quality variant at their size and format, when one is stored, while the worker builds the Save-Data one. The reverse direction is penalized: a user without Save-Data gets a Save-Data variant only when no normal variant at their size is stored.
 
 ## Who sends Save-Data
 
@@ -142,7 +134,7 @@ The quality gap between normal and Save-Data modes (25 points for JPEG, 25 for W
 
 ## Monitoring Save-Data impact
 
-The worker's health endpoint and management socket report aggregate statistics that include Save-Data variants. The `proactive_variants_written` counter increments for each sibling variant written, including Save-Data siblings. The per-format counters (`webp_generated`, `avif_generated`, `jpeg_optimized`, `png_optimized`) count all variants regardless of Save-Data status.
+The worker's health endpoint and management socket report aggregate statistics that include Save-Data variants. The `variants.proactive` field in STATS (`proactive=` on the health socket, `pagespeed_proactive_variants_total` in metrics) increments for each sibling variant written, including Save-Data siblings. The per-format counts under `by_format` (`webp`, `avif`, `jpeg`, `png`), also exported as `pagespeed_format_generated_total`, count all variants regardless of Save-Data status.
 
 To measure the bandwidth impact of Save-Data support specifically, compare the average response size for requests with and without the `Save-Data: on` header in your nginx access logs. The measured difference for image responses on the photo corpus above was 24-45%, on top of whatever format and viewport optimization is already in effect.
 

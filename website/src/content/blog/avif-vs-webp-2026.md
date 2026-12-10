@@ -2,7 +2,7 @@
 title: 'AVIF vs WebP in 2026: which to serve, and how to serve both'
 description: 'AVIF beats WebP on size but is slower to encode. Serve AVIF, WebP or the original per request off the Accept header instead of one format for everyone.'
 date: 2026-06-06
-lastUpdated: 2026-11-29
+lastUpdated: 2026-12-10
 tags: ['avif', 'webp', 'image-optimization', 'content-negotiation', 'performance']
 product: '2.0'
 howTo:
@@ -93,7 +93,7 @@ Confirm the negotiation from the command line before trusting it in production. 
 ```
 curl -sI -H 'Accept: image/avif,image/webp,*/*' https://example.com/hero.jpg | grep -i 'content-type\|vary'
 # content-type: image/avif
-# vary: Accept
+# vary: Accept, Save-Data, User-Agent, Sec-CH-DPR
 ```
 
 Drop `avif` from the header and confirm it falls back to `image/webp`, then send `Accept: image/jpeg,image/png,image/gif` (any header without `image/webp`, `image/*` or `*/*`) and confirm you get the optimized original. Keep the wildcard out of that last request: `*/*`, `image/*` or no `Accept` header at all selects WebP, because a wildcard says the client takes any image type. Check that the response varies on `Accept`, then [confirm your CDN keeps the formats apart](/blog/jpeg-xl-accept-header-and-your-cdn-image-cache/#four-curl-commands-against-your-own-cdn). Then load the page in a real browser and read the `Content-Type` of the image request in the network panel. It should match what that browser advertises.
