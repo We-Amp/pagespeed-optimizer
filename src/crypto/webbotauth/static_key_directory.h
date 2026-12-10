@@ -46,8 +46,8 @@ class StaticKeyDirectory : public KeyDirectoryProvider {
   // the document, by RFC 7638 thumbprint or by `kid` (a thumbprint wins; see
   // FindDirectoryKey); kNotFound otherwise (unknown keyid, malformed doc, bad
   // length). A single JWK without a `kid` matches any keyid not in thumbprint
-  // form (SingleKidlessKeyMatches). Never returns
-  // kError: there is no fetch/SSRF surface to fail.
+  // form (SingleKidlessKeyMatches). A found key names "file" as its source.
+  // Never returns kError: there is no fetch/SSRF surface to fail.
   KeyLookupResult GetKey(std::string_view host, std::string_view keyid,
                          int64_t now_unix_sec) override;
 

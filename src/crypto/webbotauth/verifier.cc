@@ -9,10 +9,18 @@
 
 #include "src/crypto/webbotauth/verifier.h"
 
+#include <cstddef>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #include "ed25519.h"  // NOLINT(build/include_subdir)
+#include "src/crypto/webbotauth/base64.h"
+#include "src/crypto/webbotauth/classifier.h"
 #include "src/crypto/webbotauth/header_parser.h"
+#include "src/crypto/webbotauth/jwks.h"
+#include "src/crypto/webbotauth/key_directory.h"
 #include "src/crypto/webbotauth/signature_base.h"
 
 namespace pagespeed {
@@ -47,7 +55,72 @@ bool TimestampsFresh(const SignatureRequest& sig, int64_t now) {
   return true;
 }
 
+// The host of an https URL (lower-cased, without port), or empty when `url`
+// is not a plain https URL with a host.
+std::string HttpsUrlHost(std::string_view url) {
+  constexpr std::string_view kScheme = "https://";
+  if (url.size() <= kScheme.size()) return {};
+  for (size_t i = 0; i < kScheme.size(); ++i) {
+    char c = url[i];
+    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    if (c != kScheme[i]) return {};
+  }
+  std::string_view authority = url.substr(kScheme.size());
+  authority = authority.substr(0, authority.find_first_of("/?#"));
+  // Userinfo and IP literals in brackets are not directory hosts we match.
+  if (authority.find_first_of("@[]") != std::string_view::npos) return {};
+  const size_t colon = authority.find(':');
+  if (colon != std::string_view::npos) {
+    const std::string_view port = authority.substr(colon + 1);
+    for (char c : port) {
+      if (c < '0' || c > '9') return {};
+    }
+    authority = authority.substr(0, colon);
+  }
+  std::string host;
+  host.reserve(authority.size());
+  for (char c : authority) {
+    const bool ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+                    c == '-' || c == '.' || c == '_';
+    if (c >= 'A' && c <= 'Z') {
+      host.push_back(static_cast<char>(c - 'A' + 'a'));
+    } else if (ok) {
+      host.push_back(c);
+    } else {
+      return {};
+    }
+  }
+  return host;
+}
+
 }  // namespace
+
+std::string SignatureAgentHost(const std::vector<HeaderField>& fields) {
+  std::string host;
+  for (const HeaderField& field : fields) {
+    if (!EqualsIgnoreAsciiCase(field.name, "signature-agent")) continue;
+    // The value is an sf-string or a dictionary of sf-strings; read every
+    // quoted string. An escape, an unterminated string, a string that is not
+    // an https URL, or two different hosts leave no usable host.
+    std::string_view v = field.value;
+    size_t pos = 0;
+    while ((pos = v.find('"', pos)) != std::string_view::npos) {
+      const size_t end = v.find('"', pos + 1);
+      if (end == std::string_view::npos) return {};
+      const std::string_view quoted = v.substr(pos + 1, end - pos - 1);
+      pos = end + 1;
+      if (quoted.find('\\') != std::string_view::npos) return {};
+      std::string h = HttpsUrlHost(quoted);
+      if (h.empty()) return {};
+      if (host.empty()) {
+        host = std::move(h);
+      } else if (host != h) {
+        return {};
+      }
+    }
+  }
+  return host;
+}
 
 VerifyResult VerifyAndClassify(const RequestView& req,
                                KeyDirectoryProvider* provider,
@@ -123,17 +196,25 @@ VerifyResult VerifyAndClassify(const RequestView& req,
   }
 
   // 4. Resolve the signer's public key via the injectable provider. The host
-  //    is operator-mapped (NOT request-controlled). Any provider error (off
-  //    allowlist / SSRF refusal / fetch failure / not found) -> kUnknown.
+  //    is operator-mapped (NOT request-controlled). A Signature-Agent field
+  //    (covered, per 2b) is passed as a hint only: a provider that reads
+  //    several configured key sources may read just the one it names, and
+  //    never anything the operator did not configure. Any provider error (off
+  //    allowlist / SSRF refusal / fetch failure / not found / a keyid that
+  //    names different keys in several sources) -> kUnknown.
   if (provider == nullptr) {
     return Unknown("no-provider");
   }
-  KeyLookupResult key =
-      provider->GetKey(req.directory_host, sig.keyid, now_unix_sec);
+  const std::string agent_host = has_signature_agent_field
+                                     ? SignatureAgentHost(req.fields)
+                                     : std::string();
+  KeyLookupResult key = provider->GetKeyWithSourceHint(
+      req.directory_host, sig.keyid, now_unix_sec, agent_host);
   if (key.status != KeyLookupResult::kFound) {
-    VerifyResult r =
-        Unknown(key.status == KeyLookupResult::kNotFound ? "key-not-found"
-                                                         : "key-lookup-error");
+    const char* why = "key-lookup-error";
+    if (key.status == KeyLookupResult::kNotFound) why = "key-not-found";
+    if (key.status == KeyLookupResult::kAmbiguous) why = "ambiguous-keyid";
+    VerifyResult r = Unknown(why);
     r.keyid = sig.keyid;
     return r;
   }
@@ -178,12 +259,27 @@ VerifyResult VerifyAndClassify(const RequestView& req,
     return r;
   }
 
-  // 6. Cryptographically valid -> classify signed-agent vs verified-bot.
+  // 6. Cryptographically valid -> classify signed-agent vs verified-bot. The
+  //    registry entry must be bound to the key that verified: pass the
+  //    source it came from and, when the decision can depend on it, the
+  //    key's own RFC 7638 thumbprint (computed from its bytes, not read from
+  //    a directory).
+  std::string thumbprint;
+  if (NeedsKeyThumbprint(sig.keyid, registry)) {
+    thumbprint = Ed25519JwkThumbprint(Base64UrlEncodeUnpadded(key.raw_key_32));
+  }
+  VerifiedKey verified_key;
+  verified_key.keyid = sig.keyid;
+  verified_key.thumbprint = thumbprint;
+  verified_key.source = key.source;
+  verified_key.other_sources = &key.other_sources;
+  Classification c = ClassifyVerified(verified_key, registry);
   VerifyResult r;
-  std::string bot_name;
-  r.verdict = ClassifyVerified(sig.keyid, registry, &bot_name);
+  r.verdict = c.verdict;
   r.keyid = sig.keyid;
-  r.bot_name = bot_name;
+  r.bot_name = std::move(c.bot_name);
+  r.key_source = std::move(key.source);
+  r.counter_key = std::move(c.counter_key);
   r.reason = "verified";
   return r;
 }

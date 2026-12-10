@@ -179,6 +179,11 @@ struct SharedConfig {
   bool web_bot_auth = false;
   std::string web_bot_auth_verified_bots;
   std::string web_bot_auth_directory_hosts;
+  // The directory hosts that carry more than one key-directory URL, and
+  // whether the shared config stated them at all (an optimizer older than
+  // the key does not write it; an empty value is a statement).
+  std::string web_bot_auth_shared_directory_hosts;
+  bool web_bot_auth_shared_directory_hosts_stated = false;
   // Experimental: opt-in verified-crawl counter mode
   // (off/private/public; default off) gating /.well-known/webbotauth-counter.
   // NON-secret; the gating bearer token rides an env var, never shared config.
@@ -188,6 +193,8 @@ struct SharedConfig {
   // optional issuer pin, and the RSL issuer directory hosts (realm "rsl").
   bool rsl_cap_enforcement = false;
   std::string rsl_cap_directory_hosts;
+  std::string rsl_cap_shared_directory_hosts;
+  bool rsl_cap_shared_directory_hosts_stated = false;
   std::string rsl_cap_requested_license;
   std::string rsl_cap_requested_scope;
   std::string rsl_cap_issuer;
@@ -255,6 +262,7 @@ static std::vector<std::string> g_webbotauth_dir_hosts;
 static pagespeed::webbotauth::WarmedKeyStore g_rslcap_store;
 static time_t g_rslcap_keys_mtime = 0;
 static std::vector<std::string> g_rslcap_dir_hosts;
+static pagespeed::webbotauth::RslCapIssuerPin g_rslcap_issuer_pin;
 
 // Read pagespeed-shared.conf from disk (inline parser, no dependency on
 // //src/worker:shared_config).  Returns defaults on any error.
@@ -368,6 +376,12 @@ static SharedConfig ReadSharedConfig(std::string_view cache_path,
       config.web_bot_auth_verified_bots = std::string(value);
     } else if (key == "web_bot_auth_directory_hosts") {
       config.web_bot_auth_directory_hosts = std::string(value);
+    } else if (key == "web_bot_auth_shared_directory_hosts") {
+      config.web_bot_auth_shared_directory_hosts = std::string(value);
+      config.web_bot_auth_shared_directory_hosts_stated = true;
+    } else if (key == "rsl_cap_shared_directory_hosts") {
+      config.rsl_cap_shared_directory_hosts = std::string(value);
+      config.rsl_cap_shared_directory_hosts_stated = true;
     } else if (key == "web_bot_auth_public_counter") {
       if (value == "off" || value == "private" || value == "public") {
         config.web_bot_auth_public_counter = std::string(value);
@@ -525,64 +539,117 @@ static std::string_view wba_trim(std::string_view sv) {
   return sv;
 }
 
+// Split a comma-separated list of hosts, trimming each; empty items are
+// dropped.
+static std::vector<std::string> wba_split_hosts(std::string_view sv) {
+  std::vector<std::string> hosts;
+  size_t pos = 0;
+  while (pos < sv.size()) {
+    size_t comma = sv.find(',', pos);
+    if (comma == std::string_view::npos) comma = sv.size();
+    std::string_view host = wba_trim(sv.substr(pos, comma - pos));
+    pos = comma + 1;
+    if (!host.empty()) {
+      hosts.emplace_back(host);
+    }
+  }
+  return hosts;
+}
+
+// The configuration text the last set of Web Bot Auth / RSL-CAP
+// configuration messages was logged for.  The shared config is re-read on
+// every change of the file, by every worker; the messages about a map or a
+// pin are logged again only when the text they are about has changed.  Set
+// at configuration time in the master, so workers inherit it.
+static std::string g_webbotauth_logged_for;
+static std::string g_rslcap_logged_for;
+
 // Rebuild the parsed verified-bot registry + directory host list
 // from a freshly loaded shared config.  Called wherever g_shared_config is
 // (re)read.  Both specs are operator config; entries are whitespace-trimmed
 // ("kid1=a, kid2=b" registers "kid2"), and pairs with an empty keyid or an
 // empty bot name are skipped with a notice so a typo'd registry is visible.
+// Each key directory is one key source.  A directory host names one when a
+// single directory URL is configured on it: an entry may then name the host
+// its key comes from ("keyid@host=name").  With more than one key directory,
+// an entry that does neither that nor use the key's thumbprint names no key,
+// which is logged as a warning.
 static void RebuildWebBotAuthConfig(const SharedConfig& sc, ngx_log_t* log) {
-  pagespeed::webbotauth::VerifiedBotRegistry registry;
-  {
-    std::string_view spec(sc.web_bot_auth_verified_bots);
-    size_t pos = 0;
-    while (pos < spec.size()) {
-      size_t comma = spec.find(',', pos);
-      if (comma == std::string_view::npos) comma = spec.size();
-      std::string_view pair = wba_trim(spec.substr(pos, comma - pos));
-      pos = comma + 1;
-      if (pair.empty()) continue;
-      size_t eq = pair.find('=');
-      std::string_view keyid = eq == std::string_view::npos
-                                   ? std::string_view{}
-                                   : wba_trim(pair.substr(0, eq));
-      std::string_view name = eq == std::string_view::npos
-                                  ? std::string_view{}
-                                  : wba_trim(pair.substr(eq + 1));
-      if (keyid.empty() || name.empty()) {
-        if (log != nullptr) {
-          ngx_log_error(NGX_LOG_NOTICE, log, 0,
-                        "pagespeed: web_bot_auth_verified_bots entry \"%*s\" "
-                        "is not keyid=name, skipped",
-                        pair.size(), pair.data());
-        }
-        continue;
-      }
-      registry.Register(keyid, name);
-    }
-  }
-  g_webbotauth_registry = std::move(registry);
-
-  std::vector<std::string> hosts;
-  {
-    std::string_view sv(sc.web_bot_auth_directory_hosts);
-    size_t pos = 0;
-    while (pos < sv.size()) {
-      size_t comma = sv.find(',', pos);
-      if (comma == std::string_view::npos) comma = sv.size();
-      std::string_view host = wba_trim(sv.substr(pos, comma - pos));
-      pos = comma + 1;
-      if (!host.empty()) {
-        hosts.emplace_back(host);
+  pagespeed::webbotauth::KeySources sources;
+  sources.names = wba_split_hosts(sc.web_bot_auth_directory_hosts);
+  const bool stated = sc.web_bot_auth_shared_directory_hosts_stated;
+  if (!stated) {
+    // The optimizer did not say which hosts carry several directories (it is
+    // older than that key).  Not knowing, treat every host as one that may:
+    // only an entry keyed by the key's thumbprint is applied.
+    sources.shared_names = sources.names;
+  } else {
+    // Only configured hosts can be shared ones.
+    for (std::string& host :
+         wba_split_hosts(sc.web_bot_auth_shared_directory_hosts)) {
+      if (sources.IsName(host)) {
+        sources.shared_names.push_back(std::move(host));
       }
     }
   }
-  if (sc.web_bot_auth && hosts.empty() && log != nullptr) {
+  if (sc.web_bot_auth && sources.names.empty() && log != nullptr) {
     ngx_log_error(NGX_LOG_WARN, log, 0,
                   "pagespeed: web_bot_auth is enabled but no key-directory "
                   "hosts are published — signed requests will classify as "
                   "unknown until the worker warms a directory");
   }
-  g_webbotauth_dir_hosts = std::move(hosts);
+
+  pagespeed::webbotauth::VerifiedBotRegistry registry;
+  pagespeed::webbotauth::VerifiedBotsMapDiagnostics diagnostics;
+  pagespeed::webbotauth::ParseVerifiedBotsMap(sc.web_bot_auth_verified_bots,
+                                              sources, &registry, &diagnostics);
+  std::string logged_for = sc.web_bot_auth_verified_bots + "\n" +
+                           sc.web_bot_auth_directory_hosts + "\n" +
+                           sc.web_bot_auth_shared_directory_hosts +
+                           (stated ? "\n" : "\nnot stated");
+  if (log != nullptr && logged_for != g_webbotauth_logged_for) {
+    g_webbotauth_logged_for = std::move(logged_for);
+    if (!stated && !sources.names.empty() && !registry.empty()) {
+      ngx_log_error(NGX_LOG_WARN, log, 0,
+                    "pagespeed: the optimizer's shared configuration does "
+                    "not say which key directory hosts carry more than one "
+                    "key directory (web_bot_auth_shared_directory_hosts is "
+                    "missing), so web_bot_auth_verified_bots entries are "
+                    "applied only when keyed by the key's JWK thumbprint; "
+                    "update the optimizer and this module to the same "
+                    "release");
+      // The per-entry messages below would blame the entries; say it once.
+      diagnostics.needs_source.clear();
+      diagnostics.shared_source.clear();
+      diagnostics.read_as_qualified.clear();
+    }
+    for (const std::string& entry : diagnostics.malformed) {
+      ngx_log_error(NGX_LOG_WARN, log, 0,
+                    "pagespeed: web_bot_auth_verified_bots entry \"%*s\" "
+                    "is not keyid=name, skipped",
+                    entry.size(), entry.data());
+    }
+    for (const std::string& keyid : diagnostics.needs_source) {
+      ngx_log_error(NGX_LOG_WARN, log, 0,
+                    "pagespeed: web_bot_auth_verified_bots entry \"%*s\": %s",
+                    keyid.size(), keyid.data(),
+                    pagespeed::webbotauth::kVerifiedBotNeedsSourceText);
+    }
+    for (const std::string& spec : diagnostics.shared_source) {
+      ngx_log_error(NGX_LOG_WARN, log, 0,
+                    "pagespeed: web_bot_auth_verified_bots entry \"%*s\": %s",
+                    spec.size(), spec.data(),
+                    pagespeed::webbotauth::kVerifiedBotSharedSourceText);
+    }
+    for (const std::string& spec : diagnostics.read_as_qualified) {
+      ngx_log_error(NGX_LOG_NOTICE, log, 0,
+                    "pagespeed: web_bot_auth_verified_bots entry \"%*s\": %s",
+                    spec.size(), spec.data(),
+                    pagespeed::webbotauth::kVerifiedBotReadAsQualifiedText);
+    }
+  }
+  g_webbotauth_registry = std::move(registry);
+  g_webbotauth_dir_hosts = std::move(sources.names);
 }
 
 // Re-read the worker-published warmed key file when its mtime
@@ -651,26 +718,64 @@ static void RefreshWebBotAuthKeysIfChanged(std::string_view cache_path,
 // "rsl") into the lookup-order list the enforcement handler resolves keyids
 // against.  Same comma-split shape as the observe-only host list.
 static void RebuildRslCapConfig(const SharedConfig& sc, ngx_log_t* log) {
-  std::vector<std::string> hosts;
-  std::string_view sv(sc.rsl_cap_directory_hosts);
-  size_t pos = 0;
-  while (pos < sv.size()) {
-    size_t comma = sv.find(',', pos);
-    if (comma == std::string_view::npos) comma = sv.size();
-    std::string_view host = wba_trim(sv.substr(pos, comma - pos));
-    pos = comma + 1;
-    if (!host.empty()) {
-      hosts.emplace_back(host);
+  pagespeed::webbotauth::KeySources sources;
+  sources.names = wba_split_hosts(sc.rsl_cap_directory_hosts);
+  const bool stated = sc.rsl_cap_shared_directory_hosts_stated;
+  if (!stated) {
+    // As for Web Bot Auth: not knowing which hosts carry several issuer
+    // directories, no pin can be bound to one.
+    sources.shared_names = sources.names;
+  } else {
+    for (std::string& host :
+         wba_split_hosts(sc.rsl_cap_shared_directory_hosts)) {
+      if (sources.IsName(host)) {
+        sources.shared_names.push_back(std::move(host));
+      }
     }
   }
-  if (sc.rsl_cap_enforcement && hosts.empty() && log != nullptr) {
+  if (sc.rsl_cap_enforcement && sources.names.empty() && log != nullptr) {
     ngx_log_error(NGX_LOG_WARN, log, 0,
                   "pagespeed: rsl_cap_enforcement is enabled but no key-"
                   "directory hosts are published — every token will be "
                   "rejected as an unknown issuer until the worker warms a "
                   "directory");
   }
-  g_rslcap_dir_hosts = std::move(hosts);
+  // The optional issuer pin, "issuer" or "issuer@host".  With more than one
+  // issuer key directory a pin that names no host, or a host that carries
+  // several directories, does not say whose keys the issuer's are, so it
+  // accepts no token.
+  pagespeed::webbotauth::RslCapIssuerPin pin =
+      pagespeed::webbotauth::ParseRslCapIssuerPin(sc.rsl_cap_issuer, sources);
+  std::string logged_for =
+      sc.rsl_cap_issuer + "\n" + sc.rsl_cap_directory_hosts + "\n" +
+      sc.rsl_cap_shared_directory_hosts + (stated ? "\n" : "\nnot stated");
+  if (sc.rsl_cap_enforcement && log != nullptr &&
+      logged_for != g_rslcap_logged_for) {
+    g_rslcap_logged_for = std::move(logged_for);
+    const char* text = nullptr;
+    ngx_uint_t level = NGX_LOG_WARN;
+    if (!stated && !pin.empty() && !sources.names.empty()) {
+      text =
+          "the optimizer's shared configuration does not say which issuer "
+          "key directory hosts carry more than one key directory "
+          "(rsl_cap_shared_directory_hosts is missing), so every token is "
+          "rejected as an unknown issuer; update the optimizer and this "
+          "module to the same release";
+    } else if (pin.needs_source()) {
+      text = pagespeed::webbotauth::kRslCapPinNeedsSourceText;
+    } else if (pin.shared_source) {
+      text = pagespeed::webbotauth::kRslCapPinSharedSourceText;
+    } else if (pin.read_as_qualified()) {
+      text = pagespeed::webbotauth::kRslCapPinReadAsQualifiedText;
+      level = NGX_LOG_NOTICE;
+    }
+    if (text != nullptr) {
+      ngx_log_error(level, log, 0, "pagespeed: rsl_cap_issuer \"%*s\": %s",
+                    pin.text.size(), pin.text.data(), text);
+    }
+  }
+  g_rslcap_issuer_pin = std::move(pin);
+  g_rslcap_dir_hosts = std::move(sources.names);
 }
 
 // Re-read the worker-published RSL-CAP key file when its mtime
@@ -2567,9 +2672,11 @@ static void ngx_http_pagespeed_webbotauth_classify(
   // Wire the HTTP fields the verifier may need as RFC 9421 covered field
   // components (raw wire bytes, EVERY field line; canonicalization happens
   // in the core).  The Web Bot Auth draft covers
-  // ("@authority" "signature-agent"); the Signature-Agent value is
-  // advisory-only here — it participates in the signature base but NEVER
-  // selects a key directory (directory hosts stay operator-configured).
+  // ("@authority" "signature-agent"); the Signature-Agent value takes part
+  // in the signature base and, when its host is one of the
+  // operator-configured directory hosts, limits the key lookup to that
+  // host.  It never adds a directory and never causes a fetch (directory
+  // hosts stay operator-configured, the lookup reads the warmed store only).
   // Allocation happens only on this signed-request path, never for plain
   // traffic.
   ngx_http_pagespeed_collect_header_fields(r, sig_agent_name, "signature-agent",
@@ -2578,7 +2685,9 @@ static void ngx_http_pagespeed_webbotauth_classify(
   ngx_http_pagespeed_collect_header_fields(r, user_agent_name, "user-agent",
                                            &req.fields);
   // req.directory_host stays empty: the provider resolves the keyid across
-  // every operator-configured directory host (never a request-derived one).
+  // the operator-configured directory hosts (never a request-derived one).
+  // A keyid that names different keys in two of them is unknown unless the
+  // Signature-Agent host says which one is meant.
 
   wba::MultiHostWarmedKeyDirectoryProvider provider(
       &g_webbotauth_store, /*realm=*/"wba", g_webbotauth_dir_hosts);
@@ -2610,13 +2719,16 @@ static void ngx_http_pagespeed_webbotauth_classify(
                         result.verdict == wba::Verdict::kVerifiedBot;
   pagespeed::RecordWebBotAuthSigned(g_serve_stats, verified);
   // Opt-in counter (experimental): on a VERIFIED verdict, also
-  // record the per-signer count (keyed by the crypto-bound result.keyid) and
-  // bucket the verify latency.  ALL verified keyids are recorded here,
+  // record the per-signer count and bucket the verify latency.  The count is
+  // keyed by result.counter_key: the registry entry that named the key, else
+  // the keyid, kept apart from the registry's entries when no entry named
+  // this key, so a signer is never counted under a name it was not given.
+  // ALL verified keyids are recorded here,
   // including our own probe key — probe-kid / first-party exclusion is an
   // AGGREGATOR-side concern; the engine stays neutral.  These counters are
   // published only when the operator has enabled a non-off counter mode.
   if (verified) {
-    pagespeed::RecordWebBotAuthVerifiedSigner(g_serve_stats, result.keyid,
+    pagespeed::RecordWebBotAuthVerifiedSigner(g_serve_stats, result.counter_key,
                                               verify_latency_us);
   }
 
@@ -2713,27 +2825,26 @@ static ngx_int_t ngx_http_pagespeed_rslcap_handler(ngx_http_request_t* r) {
 
     // Resolve issuer keys from the worker-warmed store under realm "rsl"
     // (distinct trust domain from the observe-only "wba" keys).  The provider
-    // tries every operator-configured directory host; the request-supplied host
-    // is ignored (plane-split).  A pure, synchronous, side-effect-free read —
+    // reads the operator-configured directory hosts only; nothing from the
+    // request selects one (plane-split).  A pin written issuer@host limits
+    // the lookup to that host.  A pure, synchronous, side-effect-free read —
     // never a fetch on the request path.
     wba::MultiHostWarmedKeyDirectoryProvider provider(
         &g_rslcap_store, /*realm=*/"rsl", g_rslcap_dir_hosts);
     wba::RslCapValidator validator(&provider);
     wba::RslCapToken token;
-    wba::RslCapStatus status = validator.Validate(
-        auth, g_shared_config.rsl_cap_requested_license,
-        g_shared_config.rsl_cap_requested_scope, /*directory_host=*/"",
-        static_cast<int64_t>(ngx_time()), &token);
+    wba::RslCapStatus status =
+        validator.Validate(auth, g_shared_config.rsl_cap_requested_license,
+                           g_shared_config.rsl_cap_requested_scope,
+                           /*directory_host=*/g_rslcap_issuer_pin.source,
+                           static_cast<int64_t>(ngx_time()), &token);
 
     // Issuer pin (hardening): when an issuer is configured, an otherwise-
-    // authorized token whose iss does not match is rejected as an unknown
-    // issuer (401).  The core parses iss but leaves it unbound; this binds it
+    // authorized token is rejected as an unknown issuer (401) unless its iss
+    // matches AND the key that verified it came from the pinned issuer's key
+    // directory.  The core parses iss but leaves it unbound; this binds it
     // at the policy layer.
-    const std::string& want_iss = g_shared_config.rsl_cap_issuer;
-    if (status == wba::RslCapStatus::kAuthorized && !want_iss.empty() &&
-        token.iss != want_iss) {
-      status = wba::RslCapStatus::kUnknownIssuer;
-    }
+    status = wba::ApplyRslCapIssuerPin(status, token, g_rslcap_issuer_pin);
 
     // The verdict->status mapping is a kernel free function (unit-tested
     // without nginx).  0 = allow (NGX_DECLINED); 402/401 are returned verbatim.
@@ -5840,6 +5951,8 @@ std::string BuildCounterDoc(bool exact) {
   bool first_sig = true;
   for (const auto& sig : sigs) {
     std::string kid, name;
+    // `k` is the entry's key spec (keyid, or keyid@source); a slot carries
+    // that hash only when the entry named the key that was counted.
     g_webbotauth_registry.ForEach([&](std::string_view k, std::string_view nm) {
       if (pagespeed::HashWebBotAuthKeyid(k) == sig.hash) {
         kid.assign(k);

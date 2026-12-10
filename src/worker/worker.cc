@@ -36,6 +36,7 @@
 
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_format.h"
+#include "absl/strings/str_join.h"
 #include "lib/base/authority_host.h"
 #include "lib/base/message_handler.h"
 #include "lib/base/string_util.h"
@@ -71,6 +72,8 @@
 #include "src/browser/browser_css_extractor.h"
 #include "src/browser/optimization_profile.h"
 #include "src/browser/template_detector.h"
+#include "src/crypto/webbotauth/classifier.h"
+#include "src/crypto/webbotauth/rsl_cap_validator.h"
 #include "src/product_version/version.h"
 #include "src/worker/api_handlers.h"
 #include "src/worker/browser_analysis_manager_internal.h"
@@ -1563,6 +1566,9 @@ bool Worker::Initialize() {
       }
       shared.web_bot_auth_directory_hosts = std::move(hosts);
     }
+    shared.web_bot_auth_shared_directory_hosts = absl::StrJoin(
+        WebBotAuthSharedDirectoryHosts(config_.web_bot_auth_key_directories),
+        ",");
     // Web Bot Auth opt-in counter (experimental): publish the
     // non-secret mode (off/private/public) nginx reads to expose the
     // well-known counter endpoint.  Default off — the endpoint is invisible
@@ -1587,6 +1593,8 @@ bool Worker::Initialize() {
       }
       shared.rsl_cap_directory_hosts = std::move(hosts);
     }
+    shared.rsl_cap_shared_directory_hosts = absl::StrJoin(
+        WebBotAuthSharedDirectoryHosts(config_.rsl_cap_key_directories), ",");
     shared.cache_mode = config_.cache_mode;
     // Build comma-separated extensions (including expanded groups).
     {
@@ -2142,6 +2150,35 @@ bool Worker::Initialize() {
           "configured — signed requests will classify as unknown "
           "(use --web-bot-auth-key-directory)");
     }
+    // Each key directory is one key source.  With more than one, a
+    // verified-bot entry has to say which key it means.
+    webbotauth::KeySources wba_sources;
+    wba_sources.names =
+        WebBotAuthDirectoryHosts(config_.web_bot_auth_key_directories);
+    wba_sources.shared_names =
+        WebBotAuthSharedDirectoryHosts(config_.web_bot_auth_key_directories);
+    webbotauth::VerifiedBotRegistry wba_registry;
+    webbotauth::VerifiedBotsMapDiagnostics wba_diagnostics;
+    webbotauth::ParseVerifiedBotsMap(config_.web_bot_auth_verified_bots,
+                                     wba_sources, &wba_registry,
+                                     &wba_diagnostics);
+    for (const std::string& entry : wba_diagnostics.malformed) {
+      LogWarning(
+          "Web Bot Auth verified-bot entry \"%s\" is not keyid=name, skipped",
+          entry.c_str());
+    }
+    for (const std::string& keyid : wba_diagnostics.needs_source) {
+      LogWarning("Web Bot Auth verified-bot entry \"%s\": %s", keyid.c_str(),
+                 webbotauth::kVerifiedBotNeedsSourceText);
+    }
+    for (const std::string& spec : wba_diagnostics.shared_source) {
+      LogWarning("Web Bot Auth verified-bot entry \"%s\": %s", spec.c_str(),
+                 webbotauth::kVerifiedBotSharedSourceText);
+    }
+    for (const std::string& spec : wba_diagnostics.read_as_qualified) {
+      LogInfo("Web Bot Auth verified-bot entry \"%s\": %s", spec.c_str(),
+              webbotauth::kVerifiedBotReadAsQualifiedText);
+    }
   }
 
   // Initialize the Web Bot Auth key-directory refresh timer.
@@ -2185,6 +2222,23 @@ bool Worker::Initialize() {
           "RSL-CAP enforcement is enabled but --rsl-cap-requested-license "
           "and/or --rsl-cap-requested-scope is empty — every valid token will "
           "be denied with 402 (fail-closed)");
+    }
+    webbotauth::KeySources rsl_sources;
+    rsl_sources.names =
+        WebBotAuthDirectoryHosts(config_.rsl_cap_key_directories);
+    rsl_sources.shared_names =
+        WebBotAuthSharedDirectoryHosts(config_.rsl_cap_key_directories);
+    const webbotauth::RslCapIssuerPin rsl_pin =
+        webbotauth::ParseRslCapIssuerPin(config_.rsl_cap_issuer, rsl_sources);
+    if (rsl_pin.needs_source()) {
+      LogWarning("RSL-CAP issuer pin \"%s\": %s", rsl_pin.text.c_str(),
+                 webbotauth::kRslCapPinNeedsSourceText);
+    } else if (rsl_pin.shared_source) {
+      LogWarning("RSL-CAP issuer pin \"%s\": %s", rsl_pin.text.c_str(),
+                 webbotauth::kRslCapPinSharedSourceText);
+    } else if (rsl_pin.read_as_qualified()) {
+      LogInfo("RSL-CAP issuer pin \"%s\": %s", rsl_pin.text.c_str(),
+              webbotauth::kRslCapPinReadAsQualifiedText);
     }
   }
 
@@ -11170,6 +11224,10 @@ void Worker::BuildPrometheusMetrics(std::string& response) const {
       .browser_manager = browser_manager_.get(),
       .serve_stats = serve_stats_,
       .web_bot_auth_verified_bots = config_.web_bot_auth_verified_bots,
+      .web_bot_auth_directory_hosts =
+          WebBotAuthDirectoryHosts(config_.web_bot_auth_key_directories),
+      .web_bot_auth_shared_directory_hosts =
+          WebBotAuthSharedDirectoryHosts(config_.web_bot_auth_key_directories),
   };
   response = BuildPrometheusMetricsText(in);
 }

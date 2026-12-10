@@ -16,6 +16,7 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "nlohmann/json.hpp"
 #include "src/worker/http_server.h"
@@ -118,6 +119,13 @@ struct PrometheusMetricsInputs {
   // pagespeed_webbotauth per-signer series.  Empty = names
   // unresolved (signers appear by opaque keyid hash).
   std::string web_bot_auth_verified_bots;
+  // The configured key-directory hosts, and those among them that carry more
+  // than one directory URL (WebBotAuthDirectoryHosts /
+  // WebBotAuthSharedDirectoryHosts).  The registry is read with them exactly
+  // as nginx reads it, so a name is resolved only for an entry nginx can
+  // apply.  Empty = every entry is a plain keyid.
+  std::vector<std::string> web_bot_auth_directory_hosts = {};
+  std::vector<std::string> web_bot_auth_shared_directory_hosts = {};
 };
 
 // Builds the complete Prometheus text-exposition document from live worker

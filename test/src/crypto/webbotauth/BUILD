@@ -29,6 +29,25 @@ gtest_test(
 )
 
 gtest_test(
+    name = "key_source_test",
+    deps = [
+        "//src/crypto/webbotauth:webbotauth_core",
+        "@com_google_absl//absl/strings",
+        "@ed25519",
+    ],
+)
+
+gtest_test(
+    name = "jwks_vectors_test",
+    data = ["testdata/jwks_vectors.json"],
+    deps = [
+        "//src/crypto/webbotauth:webbotauth_core",
+        "@com_google_absl//absl/strings",
+        "@nlohmann_json//:json",
+    ],
+)
+
+gtest_test(
     name = "rsl_cap_validator_test",
     deps = [
         "//src/crypto/webbotauth:webbotauth_core",

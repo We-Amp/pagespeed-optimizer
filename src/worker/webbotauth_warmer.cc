@@ -60,6 +60,28 @@ std::vector<std::string> WebBotAuthDirectoryHosts(
   return hosts;
 }
 
+std::vector<std::string> WebBotAuthSharedDirectoryHosts(
+    const std::vector<std::string>& urls) {
+  std::vector<std::string> shared;
+  for (const std::string& host : WebBotAuthDirectoryHosts(urls)) {
+    std::vector<std::string_view> seen;
+    for (const std::string& url : urls) {
+      std::optional<UrlAuthority> auth = ParseHttpUrl(url);
+      if (!auth.has_value() || auth->host != host) continue;
+      bool duplicate = false;
+      for (std::string_view s : seen) {
+        if (s == url) {
+          duplicate = true;
+          break;
+        }
+      }
+      if (!duplicate) seen.push_back(url);
+    }
+    if (seen.size() > 1) shared.push_back(host);
+  }
+  return shared;
+}
+
 int64_t ParseMaxAgeSeconds(std::string_view cache_control) {
   // Scan comma-separated directives for a well-formed "max-age=N" token.
   size_t pos = 0;

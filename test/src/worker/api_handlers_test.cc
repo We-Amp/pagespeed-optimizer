@@ -1338,6 +1338,98 @@ TEST_F(ApiHandlersIntegrationTest, StatsJsonExposesZerocopyAndSwrCounters) {
   EXPECT_EQ(j["stale_serves"]["stale_if_error"], 2);
 }
 
+// The per-signer series resolves a name by the registry entry's key spec
+// ("keyid" or "keyid@source", trimmed), which is what a slot is keyed on when
+// that entry named the key. A signer counted under any other key is listed
+// by hash, never under a registry name.
+TEST_F(ApiHandlersIntegrationTest, SignerMetricsResolveNamesByKeySpec) {
+  ServeStats ss{};
+  ss.magic = ServeStats::kMagic;
+  ss.version = ServeStats::kVersion;
+  // Named by the unqualified entry, by the source-qualified entry, and a
+  // signer that used the keyid "pinned" with a key no entry named.
+  RecordWebBotAuthVerifiedSigner(&ss, "plain", 10);
+  RecordWebBotAuthVerifiedSigner(&ss, "pinned@keys.example.com", 10);
+  RecordWebBotAuthVerifiedSigner(&ss, "pinned@keys.example.com", 10);
+  RecordWebBotAuthVerifiedSigner(&ss, "other.example.com\npinned", 10);
+
+  PrometheusMetricsInputs in{
+      .stats = stats_,
+      .cache_entries = 0,
+      .cache_bytes = 0,
+      .active_connections = 0,
+      .max_connections = 1,
+      .in_flight_work = 0,
+      .serve_stats = &ss,
+      .web_bot_auth_verified_bots =
+          " plain = PlainBot , pinned@keys.example.com = PinnedBot",
+  };
+  const std::string m = BuildPrometheusMetricsText(in);
+  EXPECT_NE(
+      m.find("pagespeed_webbotauth_verified_signer_total{signer=\"PlainBot\"} "
+             "1\n"),
+      std::string::npos)
+      << m;
+  EXPECT_NE(
+      m.find("pagespeed_webbotauth_verified_signer_total{signer=\"PinnedBot\"} "
+             "2\n"),
+      std::string::npos)
+      << m;
+  // The third signer appears once, by hash.
+  size_t hashed = 0;
+  for (size_t pos = m.find("verified_signer_total{signer=\"hash:");
+       pos != std::string::npos;
+       pos = m.find("verified_signer_total{signer=\"hash:", pos + 1)) {
+    ++hashed;
+  }
+  EXPECT_EQ(1u, hashed) << m;
+}
+
+// The metrics read the registry with the configured key sources, as nginx
+// does: an entry qualified with a host that carries several directories is
+// not registered there, so its key spec resolves no name here either.
+TEST_F(ApiHandlersIntegrationTest, SignerMetricsSkipEntriesNginxCannotApply) {
+  ServeStats ss{};
+  ss.magic = ServeStats::kMagic;
+  ss.version = ServeStats::kVersion;
+  // A signer whose keyid literally reads like the entry's key spec.
+  RecordWebBotAuthVerifiedSigner(&ss, "pinned@keys.example.com", 10);
+  RecordWebBotAuthVerifiedSigner(&ss, "other@other.example.com", 10);
+
+  PrometheusMetricsInputs in{
+      .stats = stats_,
+      .cache_entries = 0,
+      .cache_bytes = 0,
+      .active_connections = 0,
+      .max_connections = 1,
+      .in_flight_work = 0,
+      .serve_stats = &ss,
+      .web_bot_auth_verified_bots =
+          "pinned@keys.example.com=PinnedBot,other@other.example.com=OtherBot",
+      .web_bot_auth_directory_hosts = {"keys.example.com", "other.example.com"},
+      .web_bot_auth_shared_directory_hosts = {"keys.example.com"},
+  };
+  const std::string m = BuildPrometheusMetricsText(in);
+  EXPECT_EQ(m.find("signer=\"PinnedBot\""), std::string::npos) << m;
+  EXPECT_NE(
+      m.find("pagespeed_webbotauth_verified_signer_total{signer=\"OtherBot\"} "
+             "1\n"),
+      std::string::npos)
+      << m;
+  EXPECT_NE(m.find("verified_signer_total{signer=\"hash:"), std::string::npos)
+      << m;
+
+  // With one directory on that host the same entry resolves its name.
+  in.web_bot_auth_shared_directory_hosts.clear();
+  const std::string m2 = BuildPrometheusMetricsText(in);
+  EXPECT_NE(
+      m2.find(
+          "pagespeed_webbotauth_verified_signer_total{signer=\"PinnedBot\"} "
+          "1\n"),
+      std::string::npos)
+      << m2;
+}
+
 // The HTTP and management-socket metrics surfaces share one builder
 // (BuildPrometheusMetricsText, #877) — they previously drifted in both
 // directions. These tests pin the merged union on the shared builder

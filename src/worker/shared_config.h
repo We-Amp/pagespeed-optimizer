@@ -169,6 +169,15 @@ struct SharedConfig {
   // against the warmed key store under each of these hosts.  Operator
   // config only — never derived from request data.
   std::string web_bot_auth_directory_hosts;
+  // The subset of web_bot_auth_directory_hosts on which MORE THAN ONE
+  // key-directory URL is configured (comma-separated).  Those directories
+  // share the host's store namespace, so the host name cannot say which of
+  // them a key came from: nginx counts such a host as more than one key
+  // source and does not accept it as a `keyid@host` qualifier.  Empty when
+  // every host has one directory; the key is written all the same, because
+  // nginx reads a MISSING key as "not stated" and then applies no entry that
+  // depends on the number of key sources.
+  std::string web_bot_auth_shared_directory_hosts;
   // Web Bot Auth opt-in counter (experimental): the mode nginx
   // reads to decide whether — and how — to expose the well-known counter
   // endpoint /.well-known/webbotauth-counter.  One of "off" (default;
@@ -188,6 +197,8 @@ struct SharedConfig {
   // the configured RSL key-directory URLs), used as the realm-"rsl" store-key
   // host namespace for enforcement key lookups.  Operator config only.
   std::string rsl_cap_directory_hosts;
+  // As web_bot_auth_shared_directory_hosts, for the RSL issuer directories.
+  std::string rsl_cap_shared_directory_hosts;
   // The license id and scope a token MUST grant to be authorized (empty fails
   // closed -> 402), and an optional issuer pin (empty = unbound).  Operator
   // config only — never derived from request data.

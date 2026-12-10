@@ -58,7 +58,19 @@ struct VerifyResult {
   std::string keyid;     // populated when a signature was parsed (logging)
   std::string bot_name;  // populated when verdict == kVerifiedBot
   std::string reason;    // diagnostic only; NEVER a trust assertion
+  // Populated when the signature verified (kSignedAgent / kVerifiedBot):
+  std::string key_source;   // the key source the verifying key came from
+  std::string counter_key;  // what the per-signer counter is keyed on (see
+                            // Classification::counter_key)
 };
+
+// The host named by the request's Signature-Agent field(s), lower-cased, or
+// empty when there is none that can be used: every quoted string in the
+// field value(s) must be an https URL, and they must all name one host. The
+// verifier passes it to the provider as a source hint
+// (KeyDirectoryProvider::GetKeyWithSourceHint), which only ever selects
+// among the operator-configured key sources.
+std::string SignatureAgentHost(const std::vector<HeaderField>& fields);
 
 // The single entry point. `provider` resolves keys (injectable; the test uses
 // a fake). `registry` promotes signed agents to verified bots. `now_unix_sec`

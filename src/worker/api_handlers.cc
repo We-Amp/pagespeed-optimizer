@@ -24,6 +24,7 @@
 #include "lib/classify/url_normalizer.h"
 #include "nlohmann/json.hpp"
 #include "src/browser/agent_fetcher.h"
+#include "src/crypto/webbotauth/classifier.h"
 #include "src/product_version/build_commit.h"
 #include "src/product_version/version.h"
 #include "src/worker/config_file.h"
@@ -31,6 +32,7 @@
 #include "src/worker/json_dump.h"
 #include "src/worker/serve_stats.h"
 #include "src/worker/shared_config.h"
+#include "src/worker/webbotauth_warmer.h"
 #include "src/worker/worker.h"
 
 namespace pagespeed {
@@ -1121,30 +1123,27 @@ std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in) {
     // decomposition of the verified total and a coarse verify-latency
     // histogram.  FIRST-PARTY ONLY (this /v1/metrics surface) — never on the
     // public well-known counter doc.  The per-signer slots key on an unsalted,
-    // reproducible FNV-1a-64 keyid hash; resolve names from the operator
-    // verified-bot registry, else fall back to the opaque hash.  Parse
-    // "keyid=name,keyid2=name2".
+    // reproducible FNV-1a-64 hash of the registry entry that named the key
+    // (its key spec, "keyid" or "keyid@source"), else of the keyid; resolve
+    // names from the operator verified-bot registry, else fall back to the
+    // opaque hash.
     {
-      // hash -> name from the operator registry.
+      // hash -> name from the operator registry, read as nginx reads it
+      // (same parser, same key sources): an entry nginx does not register,
+      // such as one qualified with a host that carries several directories,
+      // resolves no name here either.
       std::vector<std::pair<uint64_t, std::string>> name_by_hash;
-      std::string_view spec(in.web_bot_auth_verified_bots);
-      size_t p = 0;
-      while (p < spec.size()) {
-        size_t comma = spec.find(',', p);
-        std::string_view entry = spec.substr(p, comma == std::string_view::npos
-                                                    ? std::string_view::npos
-                                                    : comma - p);
-        size_t eq = entry.find('=');
-        if (eq != std::string_view::npos) {
-          std::string_view kid = entry.substr(0, eq);
-          std::string_view nm = entry.substr(eq + 1);
-          if (!kid.empty()) {
-            name_by_hash.emplace_back(HashWebBotAuthKeyid(kid),
-                                      std::string(nm));
-          }
-        }
-        if (comma == std::string_view::npos) break;
-        p = comma + 1;
+      {
+        webbotauth::KeySources sources;
+        sources.names = in.web_bot_auth_directory_hosts;
+        sources.shared_names = in.web_bot_auth_shared_directory_hosts;
+        webbotauth::VerifiedBotRegistry registry;
+        webbotauth::ParseVerifiedBotsMap(in.web_bot_auth_verified_bots, sources,
+                                         &registry, nullptr);
+        registry.ForEach([&](std::string_view key_spec, std::string_view nm) {
+          name_by_hash.emplace_back(HashWebBotAuthKeyid(key_spec),
+                                    std::string(nm));
+        });
       }
       auto resolve = [&](uint64_t h) -> std::string {
         for (const auto& [hh, nm] : name_by_hash) {
@@ -1312,9 +1311,15 @@ std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in) {
 static HttpResponse HandleMetrics(ApiContext& ctx,
                                   const HttpRequest& /*request*/) {
   std::string verified_bots;
+  std::vector<std::string> directory_hosts;
+  std::vector<std::string> shared_directory_hosts;
   if (ctx.get_config) {
     if (auto cfg = ctx.get_config()) {
       verified_bots = cfg->web_bot_auth_verified_bots;
+      directory_hosts =
+          WebBotAuthDirectoryHosts(cfg->web_bot_auth_key_directories);
+      shared_directory_hosts =
+          WebBotAuthSharedDirectoryHosts(cfg->web_bot_auth_key_directories);
     }
   }
   PrometheusMetricsInputs in{
@@ -1327,6 +1332,8 @@ static HttpResponse HandleMetrics(ApiContext& ctx,
       .browser_manager = ctx.browser_manager ? ctx.browser_manager() : nullptr,
       .serve_stats = ctx.serve_stats,
       .web_bot_auth_verified_bots = verified_bots,
+      .web_bot_auth_directory_hosts = std::move(directory_hosts),
+      .web_bot_auth_shared_directory_hosts = std::move(shared_directory_hosts),
   };
   return HttpResponse()
       .ContentType("text/plain; version=0.0.4; charset=utf-8")

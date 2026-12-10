@@ -18,8 +18,11 @@
 #ifndef PAGESPEED_SRC_CRYPTO_WEBBOTAUTH_RSL_CAP_VALIDATOR_H_
 #define PAGESPEED_SRC_CRYPTO_WEBBOTAUTH_RSL_CAP_VALIDATOR_H_
 
+#include <cstddef>
 #include <cstdint>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "src/crypto/webbotauth/key_directory.h"
 #include "src/crypto/webbotauth/rsl_cap_token.h"
@@ -53,6 +56,72 @@ enum class RslCapStatus : std::uint8_t {
   kExpired,
   kUnlicensed,
 };
+
+// The operator's optional issuer pin:
+//
+//   pin = issuer [ "@" source ]
+//
+// When the text after the LAST "@" is the name of a configured issuer key
+// source (a key-directory host; ASCII case-insensitive), the pin is
+// source-qualified and the issuer is the text before that "@". Otherwise the
+// whole value is the issuer, so an issuer that contains "@" keeps its
+// meaning. With exactly one issuer key source both readings of
+// `a@<that source>` are accepted (see ApplyRslCapIssuerPin).
+struct RslCapIssuerPin {
+  std::string text;         // the pin as written
+  std::string issuer;       // empty: no pin
+  std::string source;       // non-empty: source-qualified
+  size_t source_count = 0;  // configured issuer key sources (KeySources::count)
+  // The source the pin names stands for more than one key directory, so it
+  // does not say whose keys the issuer's are.
+  bool shared_source = false;
+
+  bool empty() const { return issuer.empty(); }
+  // An unqualified pin with more than one issuer key source configured names
+  // no key source, so it accepts no token until it is written
+  // `issuer@source`. The caller warns about it at configuration load.
+  bool needs_source() const {
+    return !issuer.empty() && source.empty() && source_count > 1;
+  }
+  // A pin that was read as source-qualified while more than one issuer key
+  // source is configured. Not a fault; the caller may note the reading.
+  bool read_as_qualified() const {
+    return !source.empty() && !shared_source && source_count > 1;
+  }
+};
+
+// What to tell the operator about a pin, after quoting it. One wording for
+// every place that logs it.
+inline constexpr char kRslCapPinNeedsSourceText[] =
+    "more than one issuer key directory is configured and the pin does not "
+    "say which one holds the issuer's keys, so every token is rejected as an "
+    "unknown issuer; write it as issuer@host when that host has one key "
+    "directory";
+inline constexpr char kRslCapPinSharedSourceText[] =
+    "more than one issuer key directory is configured on that host, so the "
+    "host does not say which one holds the issuer's keys and every token is "
+    "rejected as an unknown issuer; give the issuer's key directory a host "
+    "of its own";
+inline constexpr char kRslCapPinReadAsQualifiedText[] =
+    "read as an issuer and the key directory host that holds its keys; an "
+    "issuer that itself ends in @host is written issuer@host@host";
+
+RslCapIssuerPin ParseRslCapIssuerPin(std::string_view pin,
+                                     const KeySources& sources);
+// The same, for source names that each stand for one key directory.
+RslCapIssuerPin ParseRslCapIssuerPin(
+    std::string_view pin, const std::vector<std::string>& source_names);
+
+// Apply the issuer pin to a validation result. Only kAuthorized can change:
+// it becomes kUnknownIssuer unless the token's `iss` equals the pinned issuer
+// AND the key that verified the token came from the pinned issuer's key
+// source: the source a qualified pin names, or the only configured source for
+// an unqualified pin. With exactly one source, a qualified pin also accepts a
+// token whose `iss` equals the whole pin as written. A pin whose source
+// stands for several key directories accepts no token. `token` is the token
+// Validate filled in. An empty pin changes nothing.
+RslCapStatus ApplyRslCapIssuerPin(RslCapStatus status, const RslCapToken& token,
+                                  const RslCapIssuerPin& pin);
 
 // Maps an RSL-CAP verdict to the HTTP status the enforcement handler should
 // apply: 0 = allow (no enforcement response), 402 = valid identity but
@@ -95,7 +164,10 @@ class RslCapValidator {
   //      else                                            => kUnlicensed
   //
   // If `out_token` is non-null it receives the parsed token (populated as far
-  // as parsing got).
+  // as parsing got) and, once the signature has verified, the key source the
+  // issuer key came from. A `directory_host` that names a configured key
+  // source limits the lookup to it (see
+  // MultiHostWarmedKeyDirectoryProvider).
   RslCapStatus Validate(std::string_view auth_header,
                         std::string_view requested_license,
                         std::string_view requested_scope,
