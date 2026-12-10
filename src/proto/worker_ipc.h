@@ -46,11 +46,23 @@ inline constexpr uint32_t kMaxHostnameLength = 512;
 // the other end of the socket: this protocol has no version negotiation and
 // never will, so the ONLY safe response to a version byte that is not
 // kIpcVersion is to refuse the message whole.  A notification carrying any
-// other version — an older peer, or a NEWER one, which is the case that
-// actually arrives once modules ship out of tree on their own cadence — is
-// rejected without reading a single field past the version byte.  It is never
-// parsed best-effort, never partially applied, and never guessed at from its
-// length.
+// other version, from an older writer or a newer one, is rejected without
+// reading a single field past the version byte.  It is never parsed
+// best-effort, never partially applied, and never guessed at from its length.
+//
+// WHO WRITES THE FRAME.  The native module does not build frames itself: it
+// calls ps_notify_worker or ps_notify_worker_ex in libpagespeed.so, and that
+// library serializes the frame.  So the version byte is set by whichever
+// libpagespeed.so (pagespeed.dll on Windows) the module loads at run time,
+// not by the module.  When that is the worker's own library the two ends
+// agree by construction; a mismatch needs a writer built from a different
+// release than the worker reading the socket.
+//
+// The version byte is not the only compatibility surface.  The notification
+// flag bits 0x08 and 0x10 were added without a version bump (see
+// kNotifyFlagHtmlStored and kNotifyFlagMarkdownCompress): a reader that does
+// not know such a bit refuses only the frames that carry it, as malformed,
+// and still accepts every other frame.
 //
 // The cost of a refusal is bounded and known: the notification is dropped, so
 // the resource it named is not optimized this time round and the response is

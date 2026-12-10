@@ -630,8 +630,9 @@ purged
 `--chrome-page-timeout MS` (default: 60000),
 `--chrome-max-memory MB` (default: 512),
 `--chrome-startup-timeout MS` (default: 10000),
-`--no-browser-critical-css`, `--no-browser-lazy-loading`,
-`--no-browser-lcp-preload`, `--no-browser-image-sizing`,
+`--no-browser-critical-css`
+(`--no-browser-lazy-loading`,
+`--no-browser-lcp-preload`, `--no-browser-image-sizing`: deprecated, ignored),
 `--browser-queue-size N` (default: 1000),
 `--browser-profile-ttl SECONDS` (default: 86400; while same-origin mappable
 scripts are still cache-cold the effective TTL is clamped to
