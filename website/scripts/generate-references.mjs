@@ -556,7 +556,7 @@ export function buildModuleDirectives(moduleSrc, warnings) {
       description:
         d.origin === 'apache'
           ? 'Removed option; the name is still accepted and ignored.'
-          : 'Removed option. Apache still accepts the name and ignores it, with a warning. nginx does not recognize it: `nginx -t` fails and nginx will not start until you remove the line. It has no replacement.',
+          : 'Removed option. All three servers still accept the name and ignore it, with a warning that it has no effect; remove the line. It has no replacement.',
       descriptionSource: 'generator',
       descriptionByPlatform: {},
       platforms: d.origin === 'apache' ? ['apache'] : ['apache', 'nginx'],

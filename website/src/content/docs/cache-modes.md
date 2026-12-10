@@ -171,7 +171,7 @@ and [multi-server scope](#multi-server-deployments)),
 
 Key properties:
 
-- **Fixed-size cache file** — the cache never grows beyond the configured size. When it fills, the least-recently-used entries are evicted automatically.
+- **Fixed-size cache file:** the cache never grows beyond the configured size. It is written as a ring, so when it is full the oldest entries are overwritten first.
 - **Lock-free reads** — concurrent requests read from the cache without blocking each other.
 - **Memory-mapped I/O** — the operating system manages which parts of the cache file are held in RAM. Frequently accessed entries stay in memory without a separate in-process cache layer.
 - **Shared across processes** — nginx worker processes and Apache prefork children all share the same cache file. No duplication, no coordination overhead.
@@ -213,9 +213,9 @@ pagespeed FileCachePath %ProgramData%\We-Amp\PageSpeed\Cache
 pagespeed FileCacheSizeKb 2097152
 ```
 
-The default cache path is `%ProgramData%\We-Amp\PageSpeed\Cache`. The IIS app pool identity must have write access to this directory. The installer configures permissions automatically.
+The installed `pagespeed.config` sets `C:\ProgramData\We-Amp\PageSpeed\cache`. The IIS app pool identity must have write access to this directory. The installer configures permissions automatically.
 
-On IIS, the cache file is shared across all worker processes in the same app pool. If multiple app pools serve different sites, each uses its own cache file within its configured `FileCachePath`.
+On IIS, a site that does not set its own `FileCachePath` gets its own directory below the configured one, `<FileCachePath>/<site id>`, so sites do not share a cache file. On IIS the shared-memory metadata cache lives inside each worker process, which is why its default size is smaller there (`DefaultSharedMemoryCacheKB` `5120`), and `LRUCacheKbPerProcess` defaults to `10240`.
 
 </div>
 
@@ -362,7 +362,7 @@ The shared memory metadata cache allows all processes on a server to share small
 
 | Directive                    | Default |
 | ---------------------------- | ------: |
-| `DefaultSharedMemoryCacheKB` |   51200 |
+| `DefaultSharedMemoryCacheKB` |   51200 (5120 on IIS) |
 
 <!-- platform: nginx -->
 
@@ -406,7 +406,9 @@ Two virtual hosts that share the same `FileCachePath` also share the same shared
 
 The native module additionally supports memcached and Redis as external
 cache backends — useful when multiple servers need to share cached
-resources. **You cannot use both memcached and Redis for the same virtual
+resources. memcached support is built into the Linux packages for Apache and
+nginx only: the IIS module is built without it, so on IIS `MemcachedServers`
+has no effect. Use Redis on IIS. **You cannot use both memcached and Redis for the same virtual
 host.** Pick one.
 
 #### Memcached
@@ -435,31 +437,6 @@ ModPagespeedMemcachedTimeoutUs 500000
 
 </div>
 
-<!-- platform: iis -->
-
-<div data-platform="iis" data-platform-label="IIS">
-
-```text
-pagespeed MemcachedServers 127.0.0.1:11211
-pagespeed MemcachedTimeoutUs 500000
-```
-
-On Windows, install memcached as a Windows service:
-
-1. Download the 64-bit memcached binary for Windows
-2. Extract and open an elevated command prompt in the directory
-3. Run `memcached -d install` to install the service
-4. Run `net start memcached` to start the service
-
-The default memory pool is 64 MB. To increase it, modify the service's `ImagePath` in the registry at `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\memcached`:
-
-```text
-"C:\memcached\memcached.exe" -m 256 -d runservice
-```
-
-A file cache (`FileCachePath`) is still required alongside memcached — memcached has size limits per object, so the file cache handles larger resources and cache flushing.
-
-</div>
 
 | Directive            | Default |
 | -------------------- | ------: |
@@ -544,7 +521,7 @@ sudo touch /var/cache/mod_pagespeed/cache.flush
 
 mod_pagespeed checks the file's modification time every `CacheFlushPollIntervalSec` seconds (default 5). All entries cached before that time are treated as expired.
 
-This works only while `EnableCachePurge` is off (the default). With `EnableCachePurge on` the module keeps its purge records in `cache.purge` instead (or in the file `CacheFlushFilename` names) and reads no timestamp from `cache.flush`, so touching a file does nothing: purge everything through the [global admin page](#purge-via-admin-page) (`purge=*`).
+This works only while `EnableCachePurge` is off (the default). The `pagespeed.config` that the IIS installer writes sets `EnableCachePurge on`, so on a default IIS install touching `cache.flush` does nothing; purge through the admin page instead. With `EnableCachePurge on` the module keeps its purge records in `cache.purge` instead (or in the file `CacheFlushFilename` names) and reads no timestamp from `cache.flush`, so touching a file does nothing: purge everything through the [global admin page](#purge-via-admin-page) (`purge=*`).
 
 #### Purge via admin page
 
@@ -566,7 +543,7 @@ Releases up to and including 1.16.0 accepted a plain `GET` for these URLs. Scrip
 
 #### Purge via HTTP PURGE method
 
-When `EnableCachePurge` is on, mod_pagespeed accepts standard HTTP PURGE requests:
+When `EnableCachePurge` is on and `PurgeMethod` names the method (for example `PURGE`), mod_pagespeed purges the requested URL on a request with that method. `PurgeMethod` is empty by default, which leaves method purging off even with `EnableCachePurge on`. The module does not check who sends such a request, so allow the method only from trusted clients in the web server or firewall:
 
 <!-- platform: nginx -->
 
@@ -574,6 +551,7 @@ When `EnableCachePurge` is on, mod_pagespeed accepts standard HTTP PURGE request
 
 ```nginx
 pagespeed EnableCachePurge on;
+pagespeed PurgeMethod PURGE;
 ```
 
 </div>
@@ -584,6 +562,7 @@ pagespeed EnableCachePurge on;
 
 ```apache
 ModPagespeedEnableCachePurge on
+ModPagespeedPurgeMethod PURGE
 ```
 
 </div>
@@ -594,6 +573,7 @@ ModPagespeedEnableCachePurge on
 
 ```text
 pagespeed EnableCachePurge on
+pagespeed PurgeMethod PURGE
 ```
 
 </div>
@@ -610,11 +590,9 @@ Cache purge and flush operations apply only to the server that receives the requ
 
 ### Cache sizing
 
-Size the Cyclone Cache file at 3 to 4 times the total size of your original assets. mod_pagespeed stores variants alongside the originals, so the cache needs space for both.
+The cache holds the resources mod_pagespeed fetched as well as the optimized variants it built from them, so it needs space for both. How much depends on the site and the filters, so size it from measurements: start from the default and watch the [cache telemetry](/docs/admin-console/#cache-telemetry) on the admin console's Caches page. When **Current size bytes** stays at the configured size while **Evictions** keep climbing, raise `FileCacheSizeKb`.
 
-For example, if your site serves 500 MB of images, CSS, and JavaScript, set the cache to 1.5-2 GB.
-
-In v1.15.0+r18 and later, the default cache size is 1 GB (earlier revisions defaulted to 100 MB). Cache files are sparse, so the larger default raises the ceiling rather than reserving the space up front — disk grows only as content is cached, and Cyclone self-evicts at the target. On hosts where disk is tight, set an explicit lower `FileCacheSizeKb`.
+In v1.15.0+r18 and later, the default cache size is 1 GB (earlier revisions defaulted to 100 MB). Cache files are sparse on Linux and macOS, so there the larger default raises the ceiling rather than reserving the space up front: disk use grows only as content is cached, and Cyclone evicts at the target. On Windows (IIS) the cache file is not created sparse, so plan for its full configured size on disk. Where disk is tight, set a lower `FileCacheSizeKb`.
 
 This is the native module's own cache file; the reverse-proxy worker's Cyclone
 volume is sized separately — see [Sizing the Cache](/docs/worker-configuration/#sizing-the-cache)
