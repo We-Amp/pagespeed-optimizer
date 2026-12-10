@@ -3,7 +3,7 @@ title: 'Migrate from IISpeed'
 description: 'Move an IISpeed install to the mod_pagespeed IIS module: save the configuration, uninstall IISpeed, run the MSI, keep the cache, verify, roll back.'
 order: 14
 group: 'Upgrade and migrate'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 datePublished: 2026-10-08
 faq:
   - q: 'What happens to my IISpeed subscription?'
@@ -12,8 +12,8 @@ faq:
     a: 'No. The module reads your `iiswebspeed.config` files where no `pagespeed.config` exists, accepts the `iispeed` directive prefix, and reads the server-level file under `%ProgramData%\We-Amp\IISWebSpeed\`. Rename the files to `pagespeed.config` when convenient; the content stays the same.'
 ---
 
-IISpeed is deprecated; its successor is the native IIS module that
-mod_pagespeed ships, from the same code lineage. The move is an uninstall,
+IISpeed is end of life and gets no further fixes, including security fixes. Its successor is the native IIS module that
+mod_pagespeed ships, from the same code lineage, and the license transfer is free. The move is an uninstall,
 an install and a check: your configuration files and your cache directory stay
 in place and keep working. The IIS package ships as a signed installer on the
 mod_pagespeed GitHub release. [The IIS module page](/iis/) has the requirements

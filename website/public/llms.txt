@@ -223,7 +223,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [mod_pagespeed alternative](https://modpagespeed.com/alternatives/mod-pagespeed/): The archived Google module gets no more fixes; how to move to the maintained module and optimizer worker.
 - [The Google PageSpeed module](https://modpagespeed.com/alternatives/google-pagespeed-module/): What the original PageSpeed module was, its archived status, and where its maintained continuation runs.
 - [ngx_pagespeed alternative](https://modpagespeed.com/alternatives/ngx-pagespeed/): ngx_pagespeed no longer builds on current nginx; the maintained nginx module takes the same directives.
-- [IISpeed successor](https://modpagespeed.com/alternatives/iispeed/): IISpeed is deprecated; its successor is the mod_pagespeed IIS module, and ASP.NET Core apps use the NuGet package.
+- [IISpeed successor](https://modpagespeed.com/alternatives/iispeed/): IISpeed is end of life and gets no further fixes, including security fixes; its successor is the mod_pagespeed IIS module, and ASP.NET Core apps use the NuGet package.
 - [mod_pagespeed vs Cloudflare APO](https://modpagespeed.com/alternatives/cloudflare-apo/): Edge HTML caching for WordPress compared with optimization at your own origin on any stack.
 - [mod_pagespeed vs Cloudinary](https://modpagespeed.com/alternatives/cloudinary/): A managed image service compared with self-hosted image, CSS, JavaScript and HTML optimization.
 - [mod_pagespeed vs imgix](https://modpagespeed.com/alternatives/imgix/): An image CDN compared with a self-hosted optimizer for images, CSS, JavaScript and HTML.
