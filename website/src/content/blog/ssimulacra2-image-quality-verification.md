@@ -3,7 +3,7 @@ title: 'SSIMULACRA2: how to verify image quality after compression'
 seoTitle: 'SSIMULACRA2 (ssimu2): what the scores mean, how to use it'
 description: 'SSIMULACRA2 (ssimu2) is a perceptual image quality metric: 90 is visually lossless, 70 is high quality. What scores mean, the CLI, and a re-encode loop.'
 date: 2026-06-14
-lastUpdated: 2026-12-03
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ['image-optimization', 'performance', 'deep-dive']
 draft: false
@@ -92,7 +92,7 @@ The loop above is the same for every format, but it does not run on every encode
 
 WebP and AVIF are verified whenever `quality_verify` is on and the encode succeeded. In `TranscodeMulti`, the WebP branch (`EncodeWebpFromPixels`) and the AVIF branch (`EncodeAvifFromPixels`) each call `VerifySsimulacra2Quality()` right after encoding, so the pixel-derived WebP and AVIF variants are always scored.
 
-JPEG is the exception. `TranscodeMulti` optimizes JPEG with the stream-based `OptimizeJpeg`, which never decodes to pixels and runs no verification, so the desktop fast path emits an optimized JPEG with no SSIMULACRA2 score attached. JPEG verification only happens on the pixel re-encode path in `TranscodeMultiResized`, where a resized or denoised image is encoded with `EncodeJpegFromPixels` and then passed to `VerifySsimulacra2Quality()`. The same function also has two JPEG paths that skip scoring entirely: the early exit when the source quality is already at or below the target, and the stream fallback when there was no resize or denoise. Those run `Transcode()` and print no score, because the score log fires only when the measured value is `>= 0.0f`.
+JPEG is the exception. `TranscodeMulti` optimizes JPEG with the stream-based `OptimizeJpeg`, which never decodes to pixels and runs no verification, so the desktop fast path emits an optimized JPEG with no SSIMULACRA2 score attached. JPEG verification only happens on the pixel re-encode path in `TranscodeMultiResized`, where a resized image is encoded with `EncodeJpegFromPixels` and then passed to `VerifySsimulacra2Quality()`. The same function also has two JPEG paths that skip scoring entirely: the early exit when the source quality is already at or below the target, and the stream fallback when there was no resize. Those run the stream optimizer and print no score, because the score log fires only when the measured value is `>= 0.0f`.
 
 ## Save-Data shifts the target, not the metric
 
@@ -111,7 +111,7 @@ A couple of points worth keeping straight. Verification only kicks in when `qual
 ## Related
 
 - [Set how good it should look: a model predicts the encoding parameters](/blog/learned-quality-prediction/)
-- [Content classification and noise-adaptive denoising before encode](/blog/image-content-classification-and-denoise/)
+- [Content classification before encode](/blog/image-content-classification-and-denoise/)
 - [SVG auto-vectorization for flat graphics](/blog/svg-auto-vectorization/)
 - [Viewport-aware image optimization](/blog/viewport-aware-image-optimization/)
 - [AVIF vs WebP in 2026](/blog/avif-vs-webp-2026/)
@@ -120,7 +120,7 @@ A couple of points worth keeping straight. Verification only kicks in when `qual
 - [How async rewriting works](/how-it-works/async-rewriting/)
 - [Largest Contentful Paint](/core-web-vitals/lcp/)
 
-If you want to see the verify loop run on your own images, [download mod_pagespeed](/download/) and watch the worker log: every scored encode prints its SSIMULACRA2 value, and a `re-encoded` note whenever the loop had to correct a miss. The defaults (`target_ssimulacra2 = 70`, four attempts, a step of 5) are a sensible starting point, and every one of those fields is a config knob you can move once you've seen the scores your traffic produces. The full set lives under image transcoding in the [configuration reference](/docs/configuration/).
+If you want to see the verify loop run on your own images, [download mod_pagespeed](/download/) and watch the worker log: every scored encode prints its SSIMULACRA2 value, and a `re-encoded` note whenever the loop had to correct a miss. The defaults (target 70, four attempts, a step of 5) are a sensible starting point. The target and the tolerance band are settable (`--target-ssimulacra2`, `--ssimulacra2-tolerance`, or `--no-quality-verify` to skip the check); the attempt count and step are fixed. See [SSIMULACRA2 quality tuning](/docs/worker-configuration/#ssimulacra2-quality-tuning).
 
 On a deb or rpm install the target is a worker flag, set in `/etc/default/pagespeed-optimizer`. For example, to aim for "very high" instead of "high":
 

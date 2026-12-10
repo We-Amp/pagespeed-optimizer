@@ -2,7 +2,7 @@
 title: 'Learned image quality: a model predicts encoding parameters'
 description: 'One perception-based quality knob: a trained model predicts JPEG, WebP and AVIF encoding parameters per image in microseconds. No per-codec tuning.'
 date: 2026-06-06
-lastUpdated: 2026-10-25
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ['image-optimization', 'architecture', 'deep-dive']
 draft: false
@@ -55,7 +55,7 @@ The model runs where your images already are. It's compiled from the trained Lig
 
 A prediction can still miss on an unusual image, and you wouldn't catch it by eye, because you set a target rather than a number.
 
-So every encode is verified. The worker computes the actual SSIMULACRA2 score of the output and compares it to your target. The tolerance band is asymmetric, tighter on the low side: a score below target means quality loss a visitor might see, while a score slightly above just leaves a few bytes unspent. When the output falls outside the band, the worker treats it as an outlier and re-encodes. The model handles the common case and the verification step covers the tail.
+So the encodes are verified: every lossy WebP and AVIF variant, and every resized JPEG. The worker computes the actual SSIMULACRA2 score of the output and compares it to your target. The tolerance band is asymmetric, tighter on the low side: a score below target means quality loss a visitor might see, while a score slightly above just leaves a few bytes unspent. When the output falls outside the band, the worker treats it as an outlier and re-encodes. The model handles the common case and the verification step covers the tail.
 
 ## Content awareness
 
@@ -67,7 +67,7 @@ This is where the per-image savings come from. A photo tolerates aggressive comp
 
 Data-constrained visitors used to mean a second set of per-codec quality numbers. Here they need nothing extra. When a client sends the [Save-Data header](/blog/save-data-bandwidth/), the worker aims a fixed number of perceptual points lower (15 by default) and the same machinery hits the reduced target. If you ever want to change that offset, it's the same kind of single number as the main knob.
 
-It also works with the rest of 2.0. JPEG encoding goes through Jpegli, which gets more quality per byte than libjpeg-turbo at the same setting, so the chosen quality runs on a better encoder to begin with. If you do want manual control, the per-format models can be switched off individually (`--no-learned-quality-jpeg` and so on) and the original codec dials are still there underneath. That's an escape hatch, not a required step.
+It also works with the rest of the optimizer worker. JPEG encoding goes through Jpegli, which gets more quality per byte than libjpeg-turbo at the same setting, so the chosen quality runs on a better encoder to begin with. If you do want manual control, the per-format models can be switched off individually (`--no-learned-quality-jpeg` and so on) and the original codec dials are still there underneath. That's an escape hatch, not a required step.
 
 ## Why this matters
 

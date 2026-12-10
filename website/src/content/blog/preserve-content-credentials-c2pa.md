@@ -4,7 +4,7 @@ description: 'mod_pagespeed detects C2PA Content Credentials manifests and keeps
 date: 2026-06-22
 author: 'Otto van der Schaaf'
 tags: ['image-optimization', 'c2pa', 'provenance', 'content-credentials']
-lastUpdated: 2026-07-04
+lastUpdated: 2026-12-10
 draft: false
 ---
 
@@ -42,7 +42,7 @@ A manifest-bearing image may skip some optimization under the default. It will n
 
 That cost is real, and it is scoped. It only applies to images that actually carry a manifest, which is still a small slice of real-world traffic today. For most sites the measured impact is near zero, because almost none of their images are signed. The images that are signed are usually the ones where provenance is the point: press photos, AI-disclosure images, anything an editor signed on purpose.
 
-If you do not care about provenance on your site, you can turn the behavior off. Set `PreserveImageProvenance` to off (1.15) or pass `--no-preserve-c2pa` (2.0) and the worker goes back to strip-and-optimize for every image, signed or not. It is a single switch.
+If you do not care about provenance on your site, you can turn the behavior off. Set `PreserveImageProvenance off` in the module or pass `--no-preserve-c2pa` to the optimizer worker, and images go back to strip-and-optimize, signed or not. It is a single switch.
 
 ## Opt-in carry-through for PNG
 
