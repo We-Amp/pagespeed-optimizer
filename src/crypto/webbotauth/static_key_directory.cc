@@ -38,7 +38,7 @@ KeyLookupResult StaticKeyDirectory::GetKey(std::string_view /*host*/,
     match = &keys_[0];
   }
   if (match == nullptr) return KeyLookupResult::NotFound();
-  return KeyLookupResult::Found(match->raw_key_32);
+  return KeyLookupResult::Found(match->raw_key_32, kKeySourceFile);
 }
 
 }  // namespace webbotauth

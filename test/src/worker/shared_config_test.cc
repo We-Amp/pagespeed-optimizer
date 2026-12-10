@@ -18,6 +18,7 @@
 #include <cstdarg>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -193,6 +194,38 @@ TEST_F(SharedConfigTest, WriteReadRoundTripCarriesWebBotAuthFields) {
   EXPECT_TRUE(out.web_bot_auth);
   EXPECT_EQ(out.web_bot_auth_verified_bots, "kid1=crawler");
   EXPECT_EQ(out.web_bot_auth_directory_hosts, "keys.example.com");
+}
+
+// The hosts that carry several key-directory URLs are always written, empty
+// included, so a reader can tell "none" from "not stated", and read back.
+TEST_F(SharedConfigTest, WriteReadRoundTripCarriesSharedDirectoryHosts) {
+  auto path = (tmp_dir_ / "shared.conf").string();
+  SharedConfig plain;
+  plain.web_bot_auth_directory_hosts = "keys.example.com";
+  ASSERT_TRUE(WriteSharedConfigFile(path, plain));
+  SharedConfig plain_out = ReadSharedConfigFile(path);
+  EXPECT_TRUE(plain_out.web_bot_auth_shared_directory_hosts.empty());
+  EXPECT_TRUE(plain_out.rsl_cap_shared_directory_hosts.empty());
+  std::ifstream plain_file(path);
+  std::stringstream plain_text;
+  plain_text << plain_file.rdbuf();
+  EXPECT_NE(plain_text.str().find("\nweb_bot_auth_shared_directory_hosts=\n"),
+            std::string::npos);
+  EXPECT_NE(plain_text.str().find("\nrsl_cap_shared_directory_hosts=\n"),
+            std::string::npos);
+
+  SharedConfig in;
+  in.web_bot_auth_directory_hosts = "keys.example.com,dir.example.org";
+  in.web_bot_auth_shared_directory_hosts = "keys.example.com";
+  in.rsl_cap_directory_hosts = "issuer.example.com";
+  in.rsl_cap_shared_directory_hosts = "issuer.example.com";
+  ASSERT_TRUE(WriteSharedConfigFile(path, in));
+  SharedConfig out = ReadSharedConfigFile(path);
+  EXPECT_EQ(out.web_bot_auth_shared_directory_hosts, "keys.example.com");
+  EXPECT_EQ(out.rsl_cap_shared_directory_hosts, "issuer.example.com");
+
+  in.rsl_cap_shared_directory_hosts = "a\nb";
+  EXPECT_FALSE(WriteSharedConfigFile(path, in));
 }
 
 TEST_F(SharedConfigTest, WriteRejectsNewlineInWebBotAuthValues) {

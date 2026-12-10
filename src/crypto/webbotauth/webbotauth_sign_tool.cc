@@ -28,7 +28,7 @@
 // verifier's freshness window).
 //
 // Usage:
-//   webbotauth_sign_tool --emit=jwks   --kid=K
+//   webbotauth_sign_tool --emit=jwks   --kid=K [--key-seed=N]
 //   webbotauth_sign_tool --emit=headers --kid=K --method=GET \
 //       --authority=localhost --path=/wba-probe [--created=UNIXSEC] \
 //       [--expires=UNIXSEC] [--nonce=N] [--tag=web-bot-auth] \
@@ -42,6 +42,10 @@
 //        A negative --exp-in mints an already-expired token; --tamper flips a
 //        signature bit so verification must fail (kBadSignature).
 //   --emit=all prints labeled lines for jwks + headers.
+//
+// --key-seed=N (any --emit) derives a different deterministic keypair (N is
+// added to every seed byte; default 0), so a harness can stand up several
+// directories whose keys differ.
 //
 // --components selects the covered components (comma-separated; lowercase
 // names are RFC 9421 field components). --field (repeatable, name=value)
@@ -206,6 +210,7 @@ int Run(int argc, char** argv) {
   std::string lic_csv;
   std::string scope_csv;
   std::string exp_in_str;  // seconds from now until expiry (default 3600)
+  int key_seed = 0;        // added to every seed byte: selects the keypair
 
   for (int i = 1; i < argc; ++i) {
     std::string v;
@@ -252,6 +257,8 @@ int Run(int argc, char** argv) {
       scope_csv = v;
     } else if (FlagValue(argv[i], "--exp-in=", &v)) {
       exp_in_str = v;
+    } else if (FlagValue(argv[i], "--key-seed=", &v)) {
+      key_seed = atoi(v.c_str());
     } else if (strcmp(argv[i], "--tamper") == 0) {
       tamper = true;
     } else {
@@ -260,10 +267,11 @@ int Run(int argc, char** argv) {
     }
   }
 
-  // Deterministic keypair (same seed shape as verifier_test): bytes 1..32.
+  // Deterministic keypair (same seed shape as verifier_test): bytes 1..32,
+  // each shifted by --key-seed.
   unsigned char seed[32];
   for (int i = 0; i < 32; ++i) {
-    seed[i] = static_cast<unsigned char>(i + 1);
+    seed[i] = static_cast<unsigned char>(i + 1 + key_seed);
   }
   unsigned char public_key[32];
   unsigned char private_key[64];

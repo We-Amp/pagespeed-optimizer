@@ -41,7 +41,10 @@ std::string Ed25519JwkThumbprint(std::string_view x_member);
 
 // Read every valid OKP/Ed25519 key in `jwks_document` (a `{"keys":[...]}` JWKS
 // or a single JWK), appending each to *out with its thumbprint computed. Keys
-// are kept with or without a `kid`. Malformed entries, other key types, and
+// are kept with or without a `kid`. JSON string escapes, \uXXXX included, are
+// decoded, so an escaped member compares equal to its literal form. Malformed
+// entries, other key types, keys whose `kid` holds a control character
+// (0x00-0x1F, 0x7F), and
 // `x` values that do not decode to 32 bytes are skipped; parsing stops at the
 // first structurally malformed array entry, keeping what came before it. If
 // `single_jwk` is non-null it is set to true when the document is a single

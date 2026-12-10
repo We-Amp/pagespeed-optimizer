@@ -360,14 +360,113 @@ TEST(MultiHostProviderTest, ResolvesAcrossConfiguredHostsOnly) {
   // The provider borrows the host list (no copy); it must outlive it.
   const std::vector<std::string> hosts = {"a.example.com", "b.example.com"};
   MultiHostWarmedKeyDirectoryProvider provider(&store, "wba", hosts);
-  // "only" lives under a., "k2" under b. — both resolve regardless of the
-  // (ignored) request-supplied host argument.
-  EXPECT_EQ(KeyLookupResult::kFound,
-            provider.GetKey("ignored.example.org", "only", now).status);
-  EXPECT_EQ(KeyLookupResult::kFound,
-            provider.GetKey("ignored.example.org", "k2", now).status);
+  // "only" lives under a., "k2" under b. — both resolve whatever host
+  // argument is passed, as long as it is not a configured host, and each
+  // result names the configured host the key came from.
+  KeyLookupResult only = provider.GetKey("ignored.example.org", "only", now);
+  EXPECT_EQ(KeyLookupResult::kFound, only.status);
+  EXPECT_EQ("a.example.com", only.source);
+  EXPECT_TRUE(only.other_sources.empty());
+  KeyLookupResult k2 = provider.GetKey("", "k2", now);
+  EXPECT_EQ(KeyLookupResult::kFound, k2.status);
+  EXPECT_EQ("b.example.com", k2.source);
+  EXPECT_TRUE(k2.FromSource("B.EXAMPLE.COM"));
+  EXPECT_FALSE(k2.FromSource("a.example.com"));
+  EXPECT_FALSE(k2.FromSource(""));
   EXPECT_EQ(KeyLookupResult::kNotFound,
             provider.GetKey("ignored.example.org", "absent", now).status);
+}
+
+// A host argument that names a configured host limits the lookup to it; this
+// is how operator configuration selects one directory.
+TEST(MultiHostProviderTest, ConfiguredHostArgumentNarrowsTheLookup) {
+  WarmedKeyStore store;
+  const int64_t now = 1000;
+  WarmKeyDirectoryCache(&store, "wba", "a.example.com", OneKeyDoc(), now, 3600);
+  WarmKeyDirectoryCache(&store, "wba", "b.example.com", TwoKeyDoc(), now, 3600);
+  const std::vector<std::string> hosts = {"a.example.com", "b.example.com"};
+  MultiHostWarmedKeyDirectoryProvider provider(&store, "wba", hosts);
+
+  EXPECT_EQ(KeyLookupResult::kFound,
+            provider.GetKey("a.example.com", "only", now).status);
+  EXPECT_EQ(KeyLookupResult::kNotFound,
+            provider.GetKey("b.example.com", "only", now).status);
+  EXPECT_EQ(KeyLookupResult::kFound,
+            provider.GetKey("B.Example.Com", "k2", now).status);
+  // The request's hint does the same, and the host argument wins over it.
+  EXPECT_EQ(
+      KeyLookupResult::kNotFound,
+      provider.GetKeyWithSourceHint("", "only", now, "b.example.com").status);
+  KeyLookupResult hinted =
+      provider.GetKeyWithSourceHint("", "only", now, "A.example.com");
+  EXPECT_EQ(KeyLookupResult::kFound, hinted.status);
+  EXPECT_EQ("a.example.com", hinted.source);
+  EXPECT_EQ(
+      KeyLookupResult::kFound,
+      provider
+          .GetKeyWithSourceHint("a.example.com", "only", now, "b.example.com")
+          .status);
+  // A hint that names no configured host changes nothing.
+  EXPECT_EQ(
+      KeyLookupResult::kFound,
+      provider.GetKeyWithSourceHint("", "only", now, "c.example.com").status);
+}
+
+// The same keyid under two configured hosts: one key published twice resolves
+// (and names both hosts); two different keys do not resolve, in either
+// configuration order.
+TEST(MultiHostProviderTest, SharedKeyidResolvesOnlyWhenTheKeysAreTheSame) {
+  const int64_t now = 1000;
+  const std::string a = "a.example.com";
+  const std::string b = "b.example.com";
+  for (const std::vector<std::string>& hosts :
+       {std::vector<std::string>{a, b}, std::vector<std::string>{b, a}}) {
+    SCOPED_TRACE(absl::StrCat("first host: ", hosts[0]));
+    {
+      WarmedKeyStore store;
+      store.Put(WarmedKeyStore::StoreKey("wba", a, "kid"), Raw(kX), now + 60);
+      store.Put(WarmedKeyStore::StoreKey("wba", b, "kid"), Raw(kX), now + 60);
+      MultiHostWarmedKeyDirectoryProvider provider(&store, "wba", hosts);
+      KeyLookupResult r = provider.GetKey("", "kid", now);
+      ASSERT_EQ(KeyLookupResult::kFound, r.status);
+      EXPECT_EQ(Raw(kX), r.raw_key_32);
+      EXPECT_EQ(hosts[0], r.source);
+      ASSERT_EQ(1u, r.other_sources.size());
+      EXPECT_EQ(hosts[1], r.other_sources[0]);
+      EXPECT_TRUE(r.FromSource(a));
+      EXPECT_TRUE(r.FromSource(b));
+    }
+    {
+      WarmedKeyStore store;
+      store.Put(WarmedKeyStore::StoreKey("wba", a, "kid"), Raw(kX), now + 60);
+      store.Put(WarmedKeyStore::StoreKey("wba", b, "kid"), Raw(kX2), now + 60);
+      MultiHostWarmedKeyDirectoryProvider provider(&store, "wba", hosts);
+      KeyLookupResult r = provider.GetKey("", "kid", now);
+      EXPECT_EQ(KeyLookupResult::kAmbiguous, r.status);
+      EXPECT_TRUE(r.raw_key_32.empty());
+      // Naming one of the hosts settles it.
+      KeyLookupResult from_b = provider.GetKeyWithSourceHint("", "kid", now, b);
+      ASSERT_EQ(KeyLookupResult::kFound, from_b.status);
+      EXPECT_EQ(Raw(kX2), from_b.raw_key_32);
+      EXPECT_EQ(b, from_b.source);
+    }
+    {
+      // An expired or negative entry is not a second key: the live one
+      // resolves and names its own host.
+      WarmedKeyStore store;
+      store.Put(WarmedKeyStore::StoreKey("wba", a, "kid"), Raw(kX), now + 60);
+      store.Put(WarmedKeyStore::StoreKey("wba", b, "kid"), Raw(kX2), now - 1);
+      MultiHostWarmedKeyDirectoryProvider provider(&store, "wba", hosts);
+      KeyLookupResult r = provider.GetKey("", "kid", now);
+      ASSERT_EQ(KeyLookupResult::kFound, r.status);
+      EXPECT_EQ(a, r.source);
+      store.PutNegative(WarmedKeyStore::StoreKey("wba", b, "kid"), now + 60);
+      r = provider.GetKey("", "kid", now);
+      ASSERT_EQ(KeyLookupResult::kFound, r.status);
+      EXPECT_EQ(a, r.source);
+      EXPECT_TRUE(r.other_sources.empty());
+    }
+  }
 }
 
 TEST(MultiHostProviderTest, UnconfiguredHostNeverConsulted) {
@@ -376,11 +475,42 @@ TEST(MultiHostProviderTest, UnconfiguredHostNeverConsulted) {
   WarmKeyDirectoryCache(&store, "wba", "evil.example.com", OneKeyDoc(), now,
                         3600);
   // The provider only consults operator-configured hosts; keys warmed under
-  // any other host are unreachable from this lookup path.
+  // any other host are unreachable from this lookup path, whether that host
+  // is passed as the host argument or as the request's hint.
   const std::vector<std::string> hosts = {"good.example.com"};
   MultiHostWarmedKeyDirectoryProvider provider(&store, "wba", hosts);
   EXPECT_EQ(KeyLookupResult::kNotFound,
             provider.GetKey("evil.example.com", "only", now).status);
+  EXPECT_EQ(KeyLookupResult::kNotFound,
+            provider.GetKeyWithSourceHint("", "only", now, "evil.example.com")
+                .status);
+}
+
+// The other providers name their source too.
+TEST(KeySourceNameTest, SingleHostStoreAndLocalFileNameTheirSource) {
+  WarmedKeyStore store;
+  const int64_t now = 1000;
+  WarmKeyDirectoryCache(&store, "wba", "a.example.com", OneKeyDoc(), now, 3600);
+  WarmedKeyDirectoryProvider warmed(&store, "wba");
+  KeyLookupResult from_store = warmed.GetKey("a.example.com", "only", now);
+  ASSERT_EQ(KeyLookupResult::kFound, from_store.status);
+  EXPECT_EQ("a.example.com", from_store.source);
+
+  StaticKeyDirectory file(OneKeyDoc());
+  KeyLookupResult from_file = file.GetKey("", "only", now);
+  ASSERT_EQ(KeyLookupResult::kFound, from_file.status);
+  EXPECT_EQ("file", from_file.source);
+  EXPECT_TRUE(from_file.FromSource("FILE"));
+
+  // A chain hands the source through, and an ambiguous layer settles the
+  // lookup instead of falling through to the next layer.
+  const std::vector<std::string> hosts = {"a.example.com", "b.example.com"};
+  MultiHostWarmedKeyDirectoryProvider multi(&store, "wba", hosts);
+  ChainedKeyDirectoryProvider chain({&multi, &file});
+  EXPECT_EQ("a.example.com", chain.GetKey("", "only", now).source);
+  store.Put(WarmedKeyStore::StoreKey("wba", "b.example.com", "only"), Raw(kX2),
+            now + 60);
+  EXPECT_EQ(KeyLookupResult::kAmbiguous, chain.GetKey("", "only", now).status);
 }
 
 TEST(MultiHostProviderTest, EmptyHostListFailsClosed) {

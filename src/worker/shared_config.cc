@@ -235,6 +235,10 @@ SharedConfig ParseSharedConfig(std::string_view content) {
       config.web_bot_auth_verified_bots = std::string(value);
     } else if (key == "web_bot_auth_directory_hosts") {
       config.web_bot_auth_directory_hosts = std::string(value);
+    } else if (key == "web_bot_auth_shared_directory_hosts") {
+      config.web_bot_auth_shared_directory_hosts = std::string(value);
+    } else if (key == "rsl_cap_shared_directory_hosts") {
+      config.rsl_cap_shared_directory_hosts = std::string(value);
     } else if (key == "web_bot_auth_public_counter") {
       // Validate against the known modes; anything else keeps the default
       // ("off"), same idiom as cache_mode.
@@ -338,6 +342,8 @@ bool WriteSharedConfigFile(const std::string& path, const SharedConfig& config,
       has_newline(config.strip_query_params) ||
       has_newline(config.web_bot_auth_verified_bots) ||
       has_newline(config.web_bot_auth_directory_hosts) ||
+      has_newline(config.web_bot_auth_shared_directory_hosts) ||
+      has_newline(config.rsl_cap_shared_directory_hosts) ||
       has_newline(config.web_bot_auth_public_counter) ||
       has_newline(config.rsl_cap_directory_hosts) ||
       has_newline(config.rsl_cap_requested_license) ||
@@ -406,6 +412,13 @@ bool WriteSharedConfigFile(const std::string& path, const SharedConfig& config,
       "rsl_cap_requested_license=" + config.rsl_cap_requested_license + "\n";
   content += "rsl_cap_requested_scope=" + config.rsl_cap_requested_scope + "\n";
   content += "rsl_cap_issuer=" + config.rsl_cap_issuer + "\n";
+  // Always written, empty included: a reader tells "no host carries several
+  // directory URLs" (the key is there, empty) from "the writer did not say"
+  // (the key is missing, an older writer), and treats the second as unknown.
+  content += "web_bot_auth_shared_directory_hosts=" +
+             config.web_bot_auth_shared_directory_hosts + "\n";
+  content += "rsl_cap_shared_directory_hosts=" +
+             config.rsl_cap_shared_directory_hosts + "\n";
   // Emitted only when known.  Writing volume_size=0 would say "the volume is
   // zero bytes" to a reader that has no way to tell that apart from "the
   // writer did not know", and the two have to stay distinguishable — see the

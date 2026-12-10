@@ -37,17 +37,30 @@ namespace webbotauth {
 
 struct KeyLookupResult {
   enum Status : std::uint8_t {
-    kFound,     // raw_key_32 is a valid 32-byte Ed25519 public key
-    kNotFound,  // host reachable + allowlisted but keyid not present
-    kError,     // off-allowlist, SSRF-blocked, fetch/parse failure, timeout
+    kFound,      // raw_key_32 is a valid 32-byte Ed25519 public key
+    kNotFound,   // host reachable + allowlisted but keyid not present
+    kError,      // off-allowlist, SSRF-blocked, fetch/parse failure, timeout
+    kAmbiguous,  // several key sources hold different keys under this keyid
   };
   Status status = kError;  // default FAIL-CLOSED
   std::string raw_key_32;  // valid only when status == kFound
+  // The name of the key source the key came from: a configured key-directory
+  // host, or "file" for an operator-local key file. Empty when the provider
+  // has no notion of a source. Valid only when status == kFound.
+  std::string source;
+  // Further configured sources that hold the same key bytes under the same
+  // keyid (several directories may publish one key). Usually empty.
+  std::vector<std::string> other_sources;
 
-  static KeyLookupResult Found(std::string key) {
+  // True when `name` is `source` or one of `other_sources`, compared ASCII
+  // case-insensitively. An empty `name` never matches.
+  bool FromSource(std::string_view name) const;
+
+  static KeyLookupResult Found(std::string key, std::string_view source = {}) {
     KeyLookupResult r;
     r.status = kFound;
     r.raw_key_32 = std::move(key);
+    r.source = std::string(source);
     return r;
   }
   static KeyLookupResult NotFound() {
@@ -60,16 +73,68 @@ struct KeyLookupResult {
     r.status = kError;
     return r;
   }
+  static KeyLookupResult Ambiguous() {
+    KeyLookupResult r;
+    r.status = kAmbiguous;
+    return r;
+  }
+};
+
+// The source name of an operator-local key file.
+inline constexpr std::string_view kKeySourceFile = "file";
+
+// The key sources an operator configured, by name. A key-directory host is
+// one name, but it is one key SOURCE only when a single directory URL is
+// configured on it: several directory URLs on one host are read into one
+// namespace under that host name, so the name cannot say which of those
+// directories a key came from.
+struct KeySources {
+  KeySources() = default;  // not an aggregate: fill the members by name
+
+  // The distinct source names (key-directory hosts; "file" for a local key
+  // file).
+  std::vector<std::string> names;
+  // The names that stand for more than one configured key directory. Each is
+  // also in `names`. Such a name cannot qualify a verified-bot entry or an
+  // issuer pin.
+  std::vector<std::string> shared_names;
+
+  // True when exactly one key source is configured: one name, and one
+  // directory behind it.
+  bool single() const { return names.size() == 1 && shared_names.empty(); }
+  // A lower bound on the number of key sources that is exact for 0 and 1: a
+  // shared name counts as two.
+  size_t count() const { return names.size() + shared_names.size(); }
+  // `text` is a configured name (ASCII case-insensitive). On a match
+  // *written, when non-null, points at the name as configured.
+  bool IsName(std::string_view text,
+              const std::string** written = nullptr) const;
+  bool IsSharedName(std::string_view text) const;
 };
 
 // Injectable provider interface. Implementations MUST be total (never throw)
-// and MUST fail closed (return kError) on any uncertainty. `now_unix_sec` is
-// supplied so store layers can evaluate expiry deterministically (testable).
+// and MUST fail closed (return anything but kFound) on any uncertainty.
+// `now_unix_sec` is supplied so store layers can evaluate expiry
+// deterministically (testable).
 class KeyDirectoryProvider {
  public:
   virtual ~KeyDirectoryProvider() = default;
   virtual KeyLookupResult GetKey(std::string_view host, std::string_view keyid,
                                  int64_t now_unix_sec) = 0;
+
+  // GetKey with a source hint taken from the request (the host a covered
+  // Signature-Agent field names). A provider that reads several configured
+  // sources may use the hint to read only the configured source it names; a
+  // hint that names no configured source is ignored, and a hint never makes a
+  // provider read, or fetch from, a source the operator did not configure.
+  // The default ignores the hint.
+  virtual KeyLookupResult GetKeyWithSourceHint(std::string_view host,
+                                               std::string_view keyid,
+                                               int64_t now_unix_sec,
+                                               std::string_view source_hint) {
+    (void)source_hint;
+    return GetKey(host, keyid, now_unix_sec);
+  }
 };
 
 // TTL clamps (seconds).
@@ -168,8 +233,8 @@ int WarmKeyDirectoryCache(WarmedKeyStore* store, std::string_view realm,
 // The 2.0 analog of 1.15's cache-only CachedKeyDirectoryProvider
 // (read_through=false): a miss or an expired entry returns kNotFound
 // (fail-closed) WITHOUT any fetch and WITHOUT mutating the store -- a pure,
-// side-effect-free read that is safe on the request path. Does NOT own the
-// store.
+// side-effect-free read that is safe on the request path. A found key names
+// `host` as its source. Does NOT own the store.
 class WarmedKeyDirectoryProvider : public KeyDirectoryProvider {
  public:
   WarmedKeyDirectoryProvider(const WarmedKeyStore* store,
@@ -184,15 +249,28 @@ class WarmedKeyDirectoryProvider : public KeyDirectoryProvider {
   std::string realm_;
 };
 
-// Store-only request-path provider that resolves a keyid across EVERY
-// operator-configured directory host (2.0 wiring phase). The
-// verifier's RequestView carries a single directory_host, but 2.0 lets the
-// operator configure several key-directory URLs; this provider IGNORES the
-// request-supplied host and instead tries each configured host in order,
-// returning the first kFound. The host list comes ONLY from operator config,
-// never from the request. Same most-informative-status rule as
-// ChainedKeyDirectoryProvider; an empty host list returns kError
-// (fail-closed). Does NOT own the store.
+// Store-only request-path provider that resolves a keyid across the
+// operator-configured directory hosts (2.0 wiring phase). 2.0 lets the
+// operator configure several key-directory URLs; each directory host is one
+// key source. The host list comes ONLY from operator config, never from the
+// request, and a lookup never fetches.
+//
+// Which hosts a lookup reads:
+//   * `host` names a configured host (ASCII case-insensitive): that host only.
+//     This is the operator-supplied narrowing (e.g. a source-qualified RSL-CAP
+//     issuer pin).
+//   * otherwise a source hint (GetKeyWithSourceHint) that names a configured
+//     host: that host only.
+//   * otherwise every configured host. Any other `host` or hint value is
+//     ignored; it is never used as a store key.
+//
+// The result names the host the key came from (KeyLookupResult::source). When
+// several of the hosts read hold the keyid, the lookup is kFound only if they
+// all hold the same key bytes (the further hosts are listed in
+// other_sources); hosts that hold different keys under one keyid make it
+// kAmbiguous, whatever their configuration order. With no hit it is kNotFound
+// when any host reported kNotFound, as ChainedKeyDirectoryProvider; an empty
+// host list returns kError (fail-closed). Does NOT own the store.
 class MultiHostWarmedKeyDirectoryProvider : public KeyDirectoryProvider {
  public:
   // Does NOT own or copy `hosts` -- the caller's vector must outlive the
@@ -206,8 +284,15 @@ class MultiHostWarmedKeyDirectoryProvider : public KeyDirectoryProvider {
 
   KeyLookupResult GetKey(std::string_view host, std::string_view keyid,
                          int64_t now_unix_sec) override;
+  KeyLookupResult GetKeyWithSourceHint(std::string_view host,
+                                       std::string_view keyid,
+                                       int64_t now_unix_sec,
+                                       std::string_view source_hint) override;
 
  private:
+  // The configured host `name` names, or nullptr.
+  const std::string* ConfiguredHost(std::string_view name) const;
+
   const WarmedKeyStore* store_;  // not owned
   std::string realm_;
   const std::vector<std::string>* hosts_;  // not owned
@@ -232,6 +317,10 @@ class ChainedKeyDirectoryProvider : public KeyDirectoryProvider {
 
   KeyLookupResult GetKey(std::string_view host, std::string_view keyid,
                          int64_t now_unix_sec) override;
+  KeyLookupResult GetKeyWithSourceHint(std::string_view host,
+                                       std::string_view keyid,
+                                       int64_t now_unix_sec,
+                                       std::string_view source_hint) override;
 
  private:
   std::vector<KeyDirectoryProvider*> providers_;  // not owned

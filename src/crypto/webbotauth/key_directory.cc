@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "absl/strings/escaping.h"
+#include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "src/crypto/webbotauth/base64.h"
 #include "src/crypto/webbotauth/jwks.h"
@@ -183,40 +184,122 @@ int WarmKeyDirectoryCache(WarmedKeyStore* store, std::string_view realm,
   return static_cast<int>(keys.size());
 }
 
+bool KeySources::IsName(std::string_view text,
+                        const std::string** written) const {
+  if (text.empty()) return false;
+  for (const std::string& name : names) {
+    if (absl::EqualsIgnoreCase(name, text)) {
+      if (written != nullptr) *written = &name;
+      return true;
+    }
+  }
+  return false;
+}
+
+bool KeySources::IsSharedName(std::string_view text) const {
+  if (text.empty()) return false;
+  for (const std::string& name : shared_names) {
+    if (absl::EqualsIgnoreCase(name, text)) return true;
+  }
+  return false;
+}
+
+bool KeyLookupResult::FromSource(std::string_view name) const {
+  if (name.empty()) return false;
+  if (absl::EqualsIgnoreCase(source, name)) return true;
+  for (const std::string& other : other_sources) {
+    if (absl::EqualsIgnoreCase(other, name)) return true;
+  }
+  return false;
+}
+
 KeyLookupResult WarmedKeyDirectoryProvider::GetKey(std::string_view host,
                                                    std::string_view keyid,
                                                    int64_t now_unix_sec) {
   if (store_ == nullptr) return KeyLookupResult::NotFound();
-  return store_->Get(WarmedKeyStore::StoreKey(realm_, host, keyid),
-                     now_unix_sec);
+  KeyLookupResult r =
+      store_->Get(WarmedKeyStore::StoreKey(realm_, host, keyid), now_unix_sec);
+  if (r.status == KeyLookupResult::kFound) r.source = std::string(host);
+  return r;
+}
+
+const std::string* MultiHostWarmedKeyDirectoryProvider::ConfiguredHost(
+    std::string_view name) const {
+  if (name.empty() || hosts_ == nullptr) return nullptr;
+  for (const std::string& h : *hosts_) {
+    if (absl::EqualsIgnoreCase(h, name)) return &h;
+  }
+  return nullptr;
 }
 
 KeyLookupResult MultiHostWarmedKeyDirectoryProvider::GetKey(
     std::string_view host, std::string_view keyid, int64_t now_unix_sec) {
-  (void)host;  // operator-configured hosts only; never the request's host
+  return GetKeyWithSourceHint(host, keyid, now_unix_sec, {});
+}
+
+KeyLookupResult MultiHostWarmedKeyDirectoryProvider::GetKeyWithSourceHint(
+    std::string_view host, std::string_view keyid, int64_t now_unix_sec,
+    std::string_view source_hint) {
   if (store_ == nullptr || hosts_ == nullptr || hosts_->empty()) {
     return KeyLookupResult::Error();
   }
+  // Narrow to one configured host when the operator-supplied `host`, or else
+  // the request's hint, names one. Neither value is ever used as a store key
+  // itself: only a configured host is.
+  const std::string* only = ConfiguredHost(host);
+  if (only == nullptr) only = ConfiguredHost(source_hint);
+  // A narrowed lookup reads that one host, so its result names that host
+  // alone: other_sources stays empty even when another configured host
+  // publishes the same key. An entry or pin qualified with that other host
+  // therefore does not apply to a request that selected this one.
+
+  KeyLookupResult found;
+  bool have_found = false;
   bool any_not_found = false;
   for (const std::string& h : *hosts_) {
+    if (only != nullptr && &h != only) continue;
     KeyLookupResult r =
         store_->Get(WarmedKeyStore::StoreKey(realm_, h, keyid), now_unix_sec);
-    if (r.status == KeyLookupResult::kFound) return r;
     if (r.status == KeyLookupResult::kNotFound) any_not_found = true;
+    if (r.status != KeyLookupResult::kFound) continue;
+    if (!have_found) {
+      found = std::move(r);
+      found.source = h;
+      have_found = true;
+    } else if (r.raw_key_32 == found.raw_key_32) {
+      found.other_sources.push_back(h);
+    } else {
+      // Two configured hosts hold different keys under this keyid and
+      // nothing says which one the signer means.
+      return KeyLookupResult::Ambiguous();
+    }
   }
+  if (have_found) return found;
   return any_not_found ? KeyLookupResult::NotFound() : KeyLookupResult::Error();
 }
 
 KeyLookupResult ChainedKeyDirectoryProvider::GetKey(std::string_view host,
                                                     std::string_view keyid,
                                                     int64_t now_unix_sec) {
+  return GetKeyWithSourceHint(host, keyid, now_unix_sec, {});
+}
+
+KeyLookupResult ChainedKeyDirectoryProvider::GetKeyWithSourceHint(
+    std::string_view host, std::string_view keyid, int64_t now_unix_sec,
+    std::string_view source_hint) {
   bool any_not_found = false;
   for (KeyDirectoryProvider* p : providers_) {
     if (p == nullptr) {
       continue;
     }
-    KeyLookupResult r = p->GetKey(host, keyid, now_unix_sec);
+    KeyLookupResult r =
+        p->GetKeyWithSourceHint(host, keyid, now_unix_sec, source_hint);
     if (r.status == KeyLookupResult::kFound) {
+      return r;
+    }
+    if (r.status == KeyLookupResult::kAmbiguous) {
+      // A layer that cannot tell which key is meant settles it: falling
+      // through to a later layer would pick one of the candidates by order.
       return r;
     }
     if (r.status == KeyLookupResult::kNotFound) {
