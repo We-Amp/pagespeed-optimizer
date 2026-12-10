@@ -512,10 +512,11 @@ identical to heuristic-only mode.
    each page gets its own profile and re-analysis runs constantly. This is normal
    for highly dynamic sites but reduces the benefit.
 
-3. **Individual features disabled.** Check whether `--no-browser-critical-css`,
-   `--no-browser-lazy-loading`, `--no-browser-lcp-preload`, or
-   `--no-browser-image-sizing` flags are set. Each disables a specific browser
-   analysis output.
+3. **Critical CSS disabled.** Check whether `--no-browser-critical-css` is
+   set; it keeps the heuristic critical-CSS extraction. The
+   `--no-browser-lazy-loading`, `--no-browser-lcp-preload` and
+   `--no-browser-image-sizing` flags are accepted but ignored, so they never
+   explain missing output.
 
 ## SVG vectorization issues
 

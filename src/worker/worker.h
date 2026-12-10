@@ -135,8 +135,9 @@ struct WorkerStats {
   // causes have three different fixes and are indistinguishable from the
   // outside (in every case nothing gets optimized):
   //   _version   a peer speaking a different wire version — a deployment
-  //              problem, and the counter that matters once notify peers ship
-  //              on their own cadence.  Never counted as a parse error,
+  //              problem, and the counter that matters when the writer's
+  //              libpagespeed.so (pagespeed.dll on Windows) comes from a
+  //              different release than this worker.  Never counted as a parse error,
   //              because the frame was never parsed.
   //   _malformed a peer that agrees on the version but sent a truncated or
   //              corrupt frame — a transport or sender problem.

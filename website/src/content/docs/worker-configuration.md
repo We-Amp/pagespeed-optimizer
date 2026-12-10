@@ -1306,7 +1306,7 @@ Keeps the heuristic critical-CSS extraction even when browser analysis runs.
 - **Syntax:** `--no-browser-lazy-loading`
 - **Default:** —
 
-Disable browser fold detection
+Deprecated and ignored (accepted so existing command lines keep working)
 
 Accepted for compatibility, but it currently has no effect: no optimization
 reads this setting.
@@ -1316,7 +1316,7 @@ reads this setting.
 - **Syntax:** `--no-browser-lcp-preload`
 - **Default:** —
 
-Disable browser LCP detection
+Deprecated and ignored
 
 Accepted for compatibility, but it currently has no effect: no optimization
 reads this setting.
@@ -1326,7 +1326,7 @@ reads this setting.
 - **Syntax:** `--no-browser-image-sizing`
 - **Default:** —
 
-Disable browser image dimensions
+Deprecated and ignored
 
 Accepted for compatibility, but it currently has no effect: no optimization
 reads this setting.

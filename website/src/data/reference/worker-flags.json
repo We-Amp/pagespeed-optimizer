@@ -673,7 +673,7 @@
       "name": "--no-browser-lazy-loading",
       "arg": null,
       "default": null,
-      "description": "Disable browser fold detection",
+      "description": "Deprecated and ignored (accepted so existing command lines keep working)",
       "section": "Options",
       "platform": null
     },
@@ -681,7 +681,7 @@
       "name": "--no-browser-lcp-preload",
       "arg": null,
       "default": null,
-      "description": "Disable browser LCP detection",
+      "description": "Deprecated and ignored",
       "section": "Options",
       "platform": null
     },
@@ -689,7 +689,7 @@
       "name": "--no-browser-image-sizing",
       "arg": null,
       "default": null,
-      "description": "Disable browser image dimensions",
+      "description": "Deprecated and ignored",
       "section": "Options",
       "platform": null
     },

@@ -10039,7 +10039,7 @@ Keeps the heuristic critical-CSS extraction even when browser analysis runs.
 - **Syntax:** `--no-browser-lazy-loading`
 - **Default:** —
 
-Disable browser fold detection
+Deprecated and ignored (accepted so existing command lines keep working)
 
 Accepted for compatibility, but it currently has no effect: no optimization
 reads this setting.
@@ -10049,7 +10049,7 @@ reads this setting.
 - **Syntax:** `--no-browser-lcp-preload`
 - **Default:** —
 
-Disable browser LCP detection
+Deprecated and ignored
 
 Accepted for compatibility, but it currently has no effect: no optimization
 reads this setting.
@@ -10059,7 +10059,7 @@ reads this setting.
 - **Syntax:** `--no-browser-image-sizing`
 - **Default:** —
 
-Disable browser image dimensions
+Deprecated and ignored
 
 Accepted for compatibility, but it currently has no effect: no optimization
 reads this setting.
@@ -20797,10 +20797,11 @@ identical to heuristic-only mode.
    each page gets its own profile and re-analysis runs constantly. This is normal
    for highly dynamic sites but reduces the benefit.
 
-3. **Individual features disabled.** Check whether `--no-browser-critical-css`,
-   `--no-browser-lazy-loading`, `--no-browser-lcp-preload`, or
-   `--no-browser-image-sizing` flags are set. Each disables a specific browser
-   analysis output.
+3. **Critical CSS disabled.** Check whether `--no-browser-critical-css` is
+   set; it keeps the heuristic critical-CSS extraction. The
+   `--no-browser-lazy-loading`, `--no-browser-lcp-preload` and
+   `--no-browser-image-sizing` flags are accepted but ignored, so they never
+   explain missing output.
 
 ## SVG vectorization issues
 
