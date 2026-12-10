@@ -162,6 +162,14 @@
 .dark .astro-code span[style*='--shiki-dark:#6a737d' i] {
   color: var(--color-text-annotation);
 }
+/* github-dark paints keywords #F97583, and the nginx grammar scopes every
+   directive name (`pagespeed`, `location`) as a keyword, so each nginx sample
+   showed its main word in red, which reads as an error on a dark page. In
+   nginx blocks only, those tokens are body text set semibold. */
+.dark .astro-code[data-language='nginx'] span[style*='--shiki-dark:#f97583' i] {
+  color: var(--color-text-body);
+  font-weight: 600;
+}
 /* The code block: one figure for every code sample (Markdown through
    src/lib/code-block.mjs, hand-written pages through CodeBlock.astro). A head
    row holds the language label and docks the copy button, so the button never
@@ -893,8 +901,8 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     text-wrap: balance;
   }
   /* Page hero (components/PageHero.astro): left-aligned, on the same left
-     edge as the header logo. Two title sizes: `marketing` (36px phone, 48px
-     from tablet) for the product and buying pages, `utility` (30px phone,
+     edge as the header logo. Two title sizes: `marketing` (32px phone, 36px
+     from small screens, 48px from tablet) for the product and buying pages, `utility` (30px phone,
      36px from small screens) for listings and tools. The home page keeps its
      own, larger hero. */
   .page-hero {
@@ -907,7 +915,7 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     text-wrap: balance;
   }
   .page-hero--marketing .page-hero-title {
-    @apply text-4xl md:text-5xl;
+    @apply text-[2rem] sm:text-4xl md:text-5xl;
   }
   .page-hero--utility .page-hero-title {
     @apply text-3xl sm:text-[2.5rem];
@@ -922,7 +930,7 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     color: var(--color-text-prose);
   }
   .h1-page {
-    @apply text-4xl md:text-5xl font-bold leading-[1.1];
+    @apply text-[2rem] sm:text-4xl md:text-5xl font-bold leading-[1.1];
     letter-spacing: -0.02em;
     text-wrap: balance;
   }

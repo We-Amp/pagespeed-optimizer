@@ -88,15 +88,15 @@ test.describe('Landing page', () => {
   test('running-on-our-own-sites section shows the live console', async ({ page }) => {
     const section = page.locator('section[data-live-console]');
     await expect(section.locator('h2')).toHaveText('Running on our own sites');
-    const img = section.locator('img[src="/images/live-console-overview.webp"]');
-    await expect(img).toHaveAttribute('width', '1196');
-    await expect(img).toHaveAttribute('height', '306');
-    await expect(img).toHaveAttribute('loading', 'lazy');
-    await expect(img).toHaveAttribute(
-      'alt',
-      /^Admin console Overview\. Module: .* Optimizer: running/,
-    );
-    await expect(section.locator('figure:has(img) figcaption')).toContainText('public on purpose');
+    // The console Overview is shown as readouts (no screenshot), titled as a
+    // dated snapshot, with the "public on purpose" note in the caption.
+    await expect(section.locator('img')).toHaveCount(0);
+    const panel = section.locator('[data-ui="readout-panel"]');
+    await expect(panel.locator('[data-ui="readout"]')).toHaveCount(3);
+    await expect(panel).toContainText('1.53 MB');
+    await expect(panel).toContainText('Snapshot · admin console · November 2026');
+    await expect(panel).toContainText('18 of 24');
+    await expect(panel.locator('figcaption')).toContainText('public on purpose');
     const link = section.locator('a[href="https://we-amp.com/pagespeed_global_admin/"]');
     await expect(link).toHaveText('Open the live console');
   });
