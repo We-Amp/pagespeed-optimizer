@@ -30,6 +30,7 @@ import { productRef } from '../../../data/software-jsonld';
 import { ORGANIZATION_PUBLISHER, ORGANIZATION_REF } from '../../../data/organization';
 import { auditsForFilter } from '../../../data/psi-filter-audits';
 import Button from '../../../components/Button.astro';
+import ReferralOrientation from '../../../components/ReferralOrientation.astro';
 
 // One topic page per filter the module accepts: /docs/filters/<name>/.
 //
@@ -232,6 +233,7 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
         class="page-body focus:outline-none"
         data-filter-topic={t.name}
       >
+        <ReferralOrientation />
         <div class="[&_h1]:break-words">
           <SectionHeader
             id="filter"

@@ -53,6 +53,60 @@ const jsonLd = {
   </PageHero>
 
   <section class="reading-column pb-16">
+    <div class="mb-12" data-fleet-facts>
+      <h2 class="h2-section text-text-body">What it does on a shared fleet</h2>
+      <ul class="mt-5 space-y-3 text-text-muted">
+        <li class="flex gap-3">
+          <Icon name="check" class="mt-1 h-4 w-4 shrink-0 text-interactive" />
+          <span>
+            <strong class="font-semibold text-text-body">Smaller pages for every tenant.</strong>{' '}
+            You set it once in the server configuration and every site on the host is optimized,
+            with no change to the sites&rsquo; own files. The default{' '}
+            <a
+              href="/docs/configuration/#rewritelevel"
+              class="text-interactive hover:text-interactive-hover underline"
+            >
+              CoreFilters
+            </a>{' '}
+            minify CSS and JavaScript and recompress images, serving WebP to browsers that accept
+            it;{' '}
+            <a
+              href="/docs/image-filters/#avif"
+              class="text-interactive hover:text-interactive-hover underline"
+            >
+              AVIF
+            </a>{' '}
+            is opt-in.
+          </span>
+        </li>
+        <li class="flex gap-3">
+          <Icon name="check" class="mt-1 h-4 w-4 shrink-0 text-interactive" />
+          <span>
+            <strong class="font-semibold text-text-body">A site can opt out.</strong> On Apache, a
+            site owner can switch it off with <code>ModPagespeed off</code> or drop a filter with{' '}
+            <code>ModPagespeedDisableFilters</code> in their own <code>.htaccess</code>, where the
+            server allows <code>.htaccess</code> overrides. On nginx you set{' '}
+            <code>pagespeed off;</code> per server block. See{' '}
+            <a
+              href="/docs/configuration/#modpagespeed"
+              class="text-interactive hover:text-interactive-hover underline"
+            >
+              the module switch
+            </a>
+            .
+          </span>
+        </li>
+        <li class="flex gap-3">
+          <Icon name="check" class="mt-1 h-4 w-4 shrink-0 text-interactive" />
+          <span>
+            <strong class="font-semibold text-text-body">No domain count.</strong> mod_pagespeed is
+            free on every host and every hosted domain, and the partner program covers unlimited
+            hosted domains.
+          </span>
+        </li>
+      </ul>
+    </div>
+
     <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
       <div class="card">
         <div class="h-10 w-10 rounded-lg bg-interactive/10 flex items-center justify-center">

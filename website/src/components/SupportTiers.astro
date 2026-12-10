@@ -18,7 +18,9 @@
 // Every card CTA is a paid CTA and carries the cta_commercial event with the
 // tier's offer (buy-standard, buy-priority, enterprise), the page it sits on
 // (surface) and the tier as its position. The line under the cards says the
-// software and its signed packages are the same for everyone.
+// software and its signed packages are the same for everyone; the last line
+// states the release facts (src/data/release-cadence.mjs) that show the
+// product is maintained.
 
 import Icon from './Icon.astro';
 import Chip from './instrument/Chip.astro';
@@ -29,6 +31,12 @@ import {
   SAME_SOFTWARE_LINE,
   formatEur,
 } from '../data/product-facts.mjs';
+import {
+  FIRST_RELEASE_MONTH,
+  LATEST_RELEASE,
+  LATEST_RELEASE_DATE,
+  RELEASE_COUNT,
+} from '../data/release-cadence.mjs';
 
 interface Props {
   /** Page slug for the umami `surface` property (e.g. "pricing"). */
@@ -99,4 +107,17 @@ const EMPHASIZED = 'priority';
 </p>
 <p class="mt-2 max-w-[47.5rem] text-small text-text-muted" data-checkout-line>
   {CHECKOUT_LINE}
+</p>
+<p class="mt-2 max-w-[47.5rem] text-small text-text-muted" data-release-facts>
+  Current release {LATEST_RELEASE} ({LATEST_RELEASE_DATE}), {RELEASE_COUNT} releases since{' '}
+  {FIRST_RELEASE_MONTH}. Fuzzed continuously by OSS-Fuzz. Signed packages, with an SBOM and VEX on
+  every release since 2.6.0.{' '}
+  <a
+    href="/mod-pagespeed-still-maintained/"
+    class="text-interactive hover:text-interactive-hover underline underline-offset-2"
+    data-umami-event="cta_tiers_release_history"
+    data-umami-event-surface={surface}
+  >
+    Release history
+  </a>
 </p>

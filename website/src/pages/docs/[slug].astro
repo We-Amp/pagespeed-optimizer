@@ -279,14 +279,10 @@ if (faqJsonLd) jsonLdEntries.push(faqJsonLd);
 // product suffix (the same rule as the blog, see brandedTitle).
 const pageTitle = doc.data.seoTitle ?? brandedTitle(doc.data.title);
 const heading = doc.data.h1 ?? doc.data.title;
-// The three pages the archived PageSpeed Module docs on developers.google.com
-// send their readers to (via the legacy /doc/* redirects) carry the
-// referrer-gated orientation aside.
-const showReferralOrientation = [
-  'getting-started',
-  'installation-module',
-  'configuration',
-].includes(doc.id);
+// Every docs page carries the referrer-gated orientation aside: the legacy
+// /doc/* redirects from the archived PageSpeed Module docs on
+// developers.google.com land across the whole docs tree. The filter reference
+// pages (/docs/filters/ and /docs/filters/<name>/) render it too.
 ---
 
 <BaseLayout
@@ -304,7 +300,7 @@ const showReferralOrientation = [
     <div class="page-grid">
       <!-- Content -->
       <article id="doc-content" tabindex="-1" class="page-body focus:outline-none">
-        {showReferralOrientation && <ReferralOrientation />}
+        <ReferralOrientation />
         <p class="eyebrow">Docs{doc.data.group && ` · ${doc.data.group}`}</p>
         <h1 class="mt-3 h1-article text-text-body">{heading}</h1>
         <p
