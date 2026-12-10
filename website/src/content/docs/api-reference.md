@@ -3,7 +3,7 @@ title: 'API reference: IPC, sockets, and C API'
 description: 'mod_pagespeed internal interfaces: the module-to-worker IPC wire format, the health and management sockets, the capability mask and the ps_ C API.'
 order: 65
 group: 'Reference'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 ---
 
 This page documents the internal protocols and interfaces of mod_pagespeed:
@@ -14,27 +14,54 @@ processor into other applications.
 
 ## IPC wire format
 
-The nginx module sends fire-and-forget notifications to the worker over
-a Unix socket. There is no response — the worker reads the notification,
-processes the content from the shared cache, and writes optimized variants back.
+The nginx module, or the C API on behalf of the native module, sends
+fire-and-forget notifications to the worker over a Unix socket. There is no
+response: the worker reads the notification, processes the content from the
+shared cache, and writes optimized variants back.
 
 ### Message structure
 
-Each message consists of a 4-byte length header followed by the payload:
+Each message consists of a 4-byte length header followed by the payload. The
+current wire version is 6:
 
 ```text
 [4 bytes: payload_length (big-endian uint32)]
+[1 byte: version (6)]
 [4 bytes: url_length (big-endian uint32)]
 [url_length bytes: URL string]
 [4 bytes: hostname_length (big-endian uint32)]
 [hostname_length bytes: hostname string]
 [1 byte: content_type]
 [4 bytes: capability_mask (big-endian uint32)]
+[1 byte: scheme (0x01 http, 0x02 https)]
+[1 byte: agent_request (0 or 1)]
+[4 bytes: option_context_length (big-endian uint32)]
+[option_context_length bytes: option context]
+[1 byte: option_signature_length (0 or 64)]
+[option_signature_length bytes: option signature, lowercase hex]
+[1 byte: site_length (0 or 64)]
+[site_length bytes: site id, lowercase hex]
+[1 byte: flags]
 ```
 
-The `payload_length` field does not include itself — it is the total size of
-everything after the first 4 bytes. The hostname is required for cache key
-computation (`SHA-256(URL, hostname)`).
+The `payload_length` field does not include itself. It is the total size of
+everything after the first 4 bytes. The scheme, hostname and site are part of
+the cache key (see [Cache key format](#cache-key-format)). The option context
+and its signature are both present or both empty. The flags byte carries
+bit 0 (host vouched), bit 1 (from the module), bit 2 (legacy caller), bit 3
+(HTML stored by the module) and bit 4 (compress the stored Markdown copy);
+bits 5 to 7 must be zero. Bits 3 and 4 were added in 2.11.0 without a version
+change.
+
+There is no version negotiation. The worker refuses a message whose version
+byte differs from its own, older or newer, without reading any field after it.
+It also refuses a message that sets a flag bit it does not know. A refused
+notification is dropped and logged, and the original response is served. Send
+and receive with components from the same release: in the Docker images that
+is the nginx image and the worker image. The native mod_pagespeed module does
+not write this frame. It calls the C API (`ps_notify_worker_ex`) in the library
+installed with the worker, so the frame always carries that package's wire
+version.
 
 ### Content type values
 
@@ -49,28 +76,43 @@ computation (`SHA-256(URL, hostname)`).
 ### Example
 
 For URL `/style.css` (10 bytes), hostname `localhost` (9 bytes), content type
-CSS (`0x01`), capability mask `0x00000008` (Desktop/Identity):
+CSS (`0x01`), capability mask `0x00000008` (Desktop/Identity), scheme https,
+no option context, no site and no flags:
 
 ```text
-00 00 00 20          # payload_length = 32 bytes
+00 00 00 2A          # payload_length = 42 bytes
+06                   # version = 6
 00 00 00 0A          # url_length = 10
 2F 73 74 79 6C 65 2E 63 73 73  # "/style.css"
 00 00 00 09          # hostname_length = 9
 6C 6F 63 61 6C 68 6F 73 74     # "localhost"
 01                   # content_type = CSS
 00 00 00 08          # capability_mask = 0x08
+02                   # scheme = https
+00                   # agent_request = 0
+00 00 00 00          # option_context_length = 0
+00                   # option_signature_length = 0
+00                   # site_length = 0
+00                   # flags = 0
 ```
 
 ### Connection lifecycle
 
-1. Nginx opens a new Unix socket connection for each notification.
-2. Nginx writes the serialized message.
-3. Nginx closes the connection (fire-and-forget).
-4. On connection failure (ECONNREFUSED, ENOENT), nginx retries with
-   exponential backoff: 2 retries, 10ms initial delay, 3x multiplier
-   (10ms, 30ms).
-5. If all retries fail, the notification is dropped. The cache serves the
-   original content. Subsequent requests for the same URL re-notify.
+1. Each nginx worker process opens one Unix socket connection to the worker
+   on its first notification and keeps it open for the ones that follow.
+2. Nginx writes the serialized message on that connection. Nothing is read
+   back (fire-and-forget).
+3. If the write or the connect fails (for example after a worker restart),
+   nginx closes the connection, reconnects once and writes again. There is no
+   backoff and no further retry.
+4. If that attempt also fails, the notification is dropped. The cache serves
+   the original content, and a later request for the same URL notifies again.
+
+This is the nginx module in the Docker images. Callers of the C API
+(`ps_notify_worker`, `ps_notify_worker_ex`), including the native mod_pagespeed
+module and the ASP.NET Core package, open a connection for each notification,
+write it and close it. They do not retry, and a failed notification is dropped
+the same way.
 
 ## Health endpoint
 
@@ -85,8 +127,11 @@ is `/var/lib/pagespeed/pagespeed.sock.health`.
 ### Response format
 
 ```text
-OK {active_connections}/{max_connections} notifs={N} variants={N} proactive={N} errors={N} cache_entries={N}\n
+OK {active_connections}/{max_connections} notifs={N} variants={N} proactive={N} errors={N} cache_entries={N} inflight={N}\n
 ```
+
+When the cache was configured but could not be opened, the line starts with
+`DEGRADED` instead of `OK` and ends with `cache=unavailable`.
 
 ### Fields
 
@@ -99,11 +144,12 @@ OK {active_connections}/{max_connections} notifs={N} variants={N} proactive={N} 
 | `proactive`          | Proactively generated sibling variants               |
 | `errors`             | Total processing errors                              |
 | `cache_entries`      | Current number of entries in the Cyclone Cache       |
+| `inflight`           | Notifications queued or being processed right now    |
 
 ### Example
 
 ```text
-OK 3/128 notifs=4821 variants=2106 proactive=1580 errors=7 cache_entries=3412
+OK 3/128 notifs=4821 variants=2106 proactive=1580 errors=7 cache_entries=3412 inflight=2
 ```
 
 ### Usage
@@ -444,8 +490,11 @@ them by id when you want them.
 
 ### Cache key format
 
-Cache entries are keyed by `SHA-256(URL, hostname)` using Cyclone's native key
-system. Multiple variants of the same URL are stored as alternates within this
+Cache entries are keyed by a SHA-256 digest of `scheme://hostname/url`, with
+the hostname normalized, using Cyclone's native key system. The string carries
+a key-namespace prefix and, when the request belongs to a configured site, a
+site scope, so the same URL in two sites, or over http and https, is two
+entries. Multiple variants of the same URL are stored as alternates within this
 key, each identified by an `AlternateId` (the low 8 bits of the capability
 mask). Per-alternate metadata carries the full 32-bit mask and content type.
 

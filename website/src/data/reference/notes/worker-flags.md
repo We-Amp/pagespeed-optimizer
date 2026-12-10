@@ -48,8 +48,8 @@ back to it.
 factory_worker --cache-size 536870912  # 512 MB
 ```
 
-Total size of the Cyclone Cache volume. The cache evicts least recently used
-entries when full. See [Sizing the cache](#sizing-the-cache).
+Total size of the Cyclone Cache volume. The volume is written as a ring: when it
+is full, the oldest entries are overwritten first. See [Sizing the cache](#sizing-the-cache).
 
 ## --ram-cache-size
 
@@ -170,9 +170,10 @@ Image notifications are ignored.
 
 ## --proactive-image-variants
 
-Without this flag the worker produces only the single format the notification
-asked for (for example only WebP). With it, one decode yields WebP, AVIF and an
-optimized original. See [Proactive variant generation](#proactive-variant-generation).
+Without this flag the worker writes WebP, AVIF and an optimized original for
+the one client profile (viewport, pixel density and Save-Data) the notification
+asked for. With it, the same decode also covers the other viewports, densities
+and Save-Data states. See [Proactive variant generation](#proactive-variant-generation).
 
 ## --no-proactive-viewport-variants
 
@@ -441,6 +442,21 @@ above this threshold; elsewhere only page-count recycling applies.
 ## --no-browser-critical-css
 
 Keeps the heuristic critical-CSS extraction even when browser analysis runs.
+
+## --no-browser-lazy-loading
+
+Accepted for compatibility, but it currently has no effect: no optimization
+reads this setting.
+
+## --no-browser-lcp-preload
+
+Accepted for compatibility, but it currently has no effect: no optimization
+reads this setting.
+
+## --no-browser-image-sizing
+
+Accepted for compatibility, but it currently has no effect: no optimization
+reads this setting.
 
 ## --browser-profile-ttl
 

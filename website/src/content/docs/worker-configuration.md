@@ -5,7 +5,7 @@ order: 22
 group: 'Configure'
 menu: true
 navLabel: 'Worker configuration'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 faq:
   - q: 'What is the difference between safe and aggressive cache modes?'
     a: 'Safe mode adds `must-revalidate` to non-HTML responses, suppresses stale-while-revalidate synthesis, and strips `immutable`. Aggressive mode adds `public` and `stale-if-error=86400` and allows SWR synthesis. HTML always gets `no-cache` in both modes.'
@@ -501,8 +501,8 @@ Cache size in bytes (default: 1073741824)
 factory_worker --cache-size 536870912  # 512 MB
 ```
 
-Total size of the Cyclone Cache volume. The cache evicts least recently used
-entries when full. See [Sizing the cache](#sizing-the-cache).
+Total size of the Cyclone Cache volume. The volume is written as a ring: when it
+is full, the oldest entries are overwritten first. See [Sizing the cache](#sizing-the-cache).
 
 #### --ram-cache-size {#--ram-cache-size}
 
@@ -693,9 +693,10 @@ Image notifications are ignored.
 
 Enable proactive multi-format image generation (default: off)
 
-Without this flag the worker produces only the single format the notification
-asked for (for example only WebP). With it, one decode yields WebP, AVIF and an
-optimized original. See [Proactive variant generation](#proactive-variant-generation).
+Without this flag the worker writes WebP, AVIF and an optimized original for
+the one client profile (viewport, pixel density and Save-Data) the notification
+asked for. With it, the same decode also covers the other viewports, densities
+and Save-Data states. See [Proactive variant generation](#proactive-variant-generation).
 
 #### --no-proactive-viewport-variants {#--no-proactive-viewport-variants}
 
@@ -1307,6 +1308,9 @@ Keeps the heuristic critical-CSS extraction even when browser analysis runs.
 
 Disable browser fold detection
 
+Accepted for compatibility, but it currently has no effect: no optimization
+reads this setting.
+
 #### --no-browser-lcp-preload {#--no-browser-lcp-preload}
 
 - **Syntax:** `--no-browser-lcp-preload`
@@ -1314,12 +1318,18 @@ Disable browser fold detection
 
 Disable browser LCP detection
 
+Accepted for compatibility, but it currently has no effect: no optimization
+reads this setting.
+
 #### --no-browser-image-sizing {#--no-browser-image-sizing}
 
 - **Syntax:** `--no-browser-image-sizing`
 - **Default:** —
 
 Disable browser image dimensions
+
+Accepted for compatibility, but it currently has no effect: no optimization
+reads this setting.
 
 #### --browser-queue-size {#--browser-queue-size}
 
@@ -1791,7 +1801,7 @@ Per-format ML models predict the optimal encoder quality parameter for a target
 SSIMULACRA2 score. The models are trained LightGBM decision trees compiled to C
 at build time — zero runtime dependencies, ~5 microsecond inference per format.
 
-When enabled, the worker extracts 16 image features (edge density, noise level,
+When enabled, the worker extracts 17 image features (edge density, noise level,
 color entropy, spatial frequency, luminance, etc.) from the decoded pixels and
 predicts the encoder quality that hits the configured `target_ssimulacra2` score.
 SSIMULACRA2 verification still runs as a safety net: if the predicted quality
@@ -1801,13 +1811,12 @@ When disabled ([`--no-learned-quality`](#--no-learned-quality), or per format
 with [`--no-learned-quality-jpeg`](#--no-learned-quality-jpeg),
 [`--no-learned-quality-webp`](#--no-learned-quality-webp) and
 [`--no-learned-quality-avif`](#--no-learned-quality-avif)) or when a model
-returns an invalid prediction (e.g., the AVIF model is not yet trained), the
-worker falls back to the existing heuristic quality calculation based on content
-class and base quality. [`--savedata-score-reduction`](#--savedata-score-reduction)
+returns an invalid prediction, the worker falls back to the existing heuristic
+quality calculation based on content class and base quality. [`--savedata-score-reduction`](#--savedata-score-reduction)
 sets how many SSIMULACRA2 points Save-Data variants give up.
 
 ```bash
-# Disable learned quality for AVIF (stub model), keep JPEG and WebP
+# Disable learned quality for AVIF only, keep JPEG and WebP
 factory_worker --cache-path /data/cache.vol --no-learned-quality-avif
 
 # Disable all learned quality, fall back to heuristic
@@ -2296,9 +2305,10 @@ the kernel's view of the running process:
 **`"filtered"` means _a_ kernel syscall filter is attached — not that any
 particular hardening profile is in force.** A container runtime's default
 seccomp profile counts, so a container started with stock settings reports
-`"filtered"` without you configuring anything; a package install on a host
-reports `"none"` today. Read the field as "is this process confined at all",
-not as "is my intended profile applied".
+`"filtered"` without you configuring anything, and so does a package install on
+a host, whose unit attaches a filter even when its allow-list is switched off.
+Read the field as "is this process confined at all", not as "is my intended
+profile applied".
 
 This is read-only reporting, not a setting: the worker does not install the
 filter. On a host the service manager applies whatever the unit specifies,
@@ -2311,9 +2321,9 @@ flag that lies.
 
 [`--num-threads`](#--num-threads) sizes the notification thread pool (the
 default follows the CPU limit of the container or cgroup) and
-[`--ram-cache-size`](#--ram-cache-size) the RAM cache tier (the default is 6%
-of `--cache-size`, between 16 and 256 MB). The RAM cache uses write-around
-semantics: writes go directly to disk, reads populate the RAM cache on miss.
+[`--ram-cache-size`](#--ram-cache-size) the RAM cache tier (the default is
+64 MB; `0` disables it). The RAM cache uses write-around semantics: writes go
+directly to disk, reads populate the RAM cache on miss.
 This prevents cross-process staling between nginx and the worker.
 
 When `--num-threads` is not set, the pool size is the number of CPUs the worker
@@ -2504,8 +2514,9 @@ done
 ## Capability mask
 
 The module classifies each request into a 32-bit capability mask based on
-the client's capabilities. This mask is used as part of the cache key, allowing
-different optimized variants to be served to different clients.
+the client's capabilities. Variants are stored under the mask they were built
+for, and the mask selects which stored variant a client receives, so different
+clients get different optimized variants.
 
 ### Bitmask layout
 
@@ -2533,18 +2544,21 @@ The nginx module determines these values from request headers:
 
 ### Cache key format
 
-Variants are stored as alternates within a `SHA-256(URL, hostname)` cache key.
+Variants are stored as alternates within one cache key per URL, a SHA-256
+digest of the scheme, hostname and URL (see
+[Cache key format](/docs/api-reference/#cache-key-format)).
 The capability mask determines which alternate a client receives. For example,
 a WebP-capable desktop client with brotli requesting `/style.css` gets a different
 variant than a mobile client with gzip requesting the same URL.
 
 ### Variant fallback
 
-When an exact match isn't found in the cache, nginx tries progressively
-degraded fallback masks before falling back to mask `0x08` (the default for
-original content stored at Desktop/Identity). This means a client always
-gets a response — either the optimized variant, a close variant, or the
-original.
+When no exact match exists among the stored alternates, the selector scores
+every stored alternate against the client's mask in one pass and returns the
+best fit. A WebP or AVIF variant the client did not ask for is never chosen,
+and the original content stored at mask `0x08` (Desktop/Identity) is the
+fallback every client can take. This means a client always gets a response,
+either the optimized variant, a close variant, or the original.
 
 ## Content types
 

@@ -3,7 +3,7 @@ title: 'Browser analysis with headless Chrome'
 description: 'How the optimizer worker renders pages in headless Chrome to extract critical CSS, find the LCP element, measure JS coverage and gate visual regressions.'
 order: 54
 group: 'Operate'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 ---
 
 The optimizer worker can render pages in headless Chrome instead of relying on
@@ -120,8 +120,10 @@ Design decisions:
    structure, identifying the page template
 3. `LookupProfile()` checks the cache for an existing `OptimizationProfile`
    for this template hash
-4. **Profile found**: browser-validated critical CSS and LCP data are used
-   instead of heuristics
+4. **Profile found**: browser-validated critical CSS and the script deferral
+   list are used instead of heuristics. The measured LCP element is recorded in
+   the profile, but the LCP preload and image hints still come from the HTML
+   scanner
 5. **No profile**: `EnqueueAnalysis()` sends the request to the main event
    loop via `uv_async_send()`
 6. `DrainQueue()` dequeues items and runs the analysis pipeline across
@@ -224,10 +226,15 @@ parser-blocking JavaScript. The same Coverage-API technique drives
 
 | Category             | Description                                                        |
 | -------------------- | ------------------------------------------------------------------ |
-| `kSafeToDefer`       | Script has low main-thread impact; safe to add `defer`             |
-| `kCandidateForAsync` | Script is independent; could use `async` instead                   |
-| `kAlreadyAsync`      | Script already has `async` or `defer` attribute                    |
-| `kKeepSynchronous`   | Script must execute synchronously (DOM-dependent, inline handlers) |
+| `kSafeToDefer`       | No coverage at first paint and no DOM writes; safe to add `defer`  |
+| `kCandidateForAsync` | Under 10% coverage at first paint and no DOM writes                |
+| `kAlreadyAsync`      | Script already has `async`, `defer` or `type="module"`             |
+| `kKeepSynchronous`   | `document.write` or DOM changes before first paint, or 10% or more coverage at first paint |
+| `kNoCoverageData`    | The profiler recorded nothing for the script; never deferred       |
+
+Both deferral verdicts, `kSafeToDefer` and `kCandidateForAsync`, produce the
+same `defer` attribute; nothing is made `async`. Only external scripts are acted
+on; inline scripts are never deferred.
 
 ### SSRF defense
 
@@ -367,9 +374,9 @@ it for accurate analysis) but still enforce the other three layers.
 | `--browser-queue-size`         | 1000                             | Max queued analysis requests               |
 | `--browser-profile-ttl`        | 86400                            | Profile cache lifetime in seconds (24h)    |
 | `--no-browser-critical-css`    | (enabled)                        | Disable browser-based critical CSS         |
-| `--no-browser-lazy-loading`    | (enabled)                        | Disable browser-based lazy load decisions  |
-| `--no-browser-lcp-preload`     | (enabled)                        | Disable browser-based LCP detection        |
-| `--no-browser-image-sizing`    | (enabled)                        | Disable browser-based image dimensions     |
+| `--no-browser-lazy-loading`    | (no effect)                      | Accepted, but currently has no effect      |
+| `--no-browser-lcp-preload`     | (no effect)                      | Accepted, but currently has no effect      |
+| `--no-browser-image-sizing`    | (no effect)                      | Accepted, but currently has no effect      |
 
 ## Monitoring
 
@@ -411,7 +418,7 @@ Every failure falls back to the heuristic path:
 | Chrome crashes mid-analysis | Cancel current item, restart Chrome after 2s |
 | Analysis timeout            | Skip item, process next in queue             |
 | Cache read failure          | Skip item                                    |
-| Queue full                  | Head-drop oldest item                        |
+| Queue full                  | Lowest-priority item evicted if the new one outranks it, else the new one dropped |
 
 The worker logs all browser analysis errors at the `warning` level. Monitor
 them in the debug console (/logs) or via the management socket.
