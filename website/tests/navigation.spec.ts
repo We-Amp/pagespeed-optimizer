@@ -27,7 +27,7 @@ test.describe('Navigation', () => {
     await expect(page.locator('header nav .lg\\:flex > a:has-text("Rule packs")')).toHaveCount(0);
   });
 
-  test('Docs dropdown: Docs home, then the docs sidebar groups', async ({ page }) => {
+  test('Docs dropdown: Docs home, then one link per docs sidebar group', async ({ page }) => {
     await page.goto('/docs/getting-started/');
     const sidebarGroups = (await page.locator('#docs-rail .docs-nav-toggle').allInnerTexts()).map(
       (t) => t.trim().toLowerCase(),
@@ -38,37 +38,46 @@ test.describe('Navigation', () => {
     const home = panel.locator('a[href="/docs/"]');
     await expect(home).toContainText('Docs home');
     await expect(home).toHaveAttribute('data-umami-event', 'nav-docs');
-    // One vocabulary: the menu's headings are the sidebar's groups, in order.
-    const headings = (await panel.locator('p[id^="docs-menu-h-"]').allInnerTexts()).map((t) =>
+    // One vocabulary: the menu's group links are the sidebar's groups, in order,
+    // and the menu holds nothing else (no link per docs page).
+    const groups = panel.locator('a[data-docs-group]');
+    const labels = (await groups.locator('span:first-child').allInnerTexts()).map((t) =>
       t.trim().toLowerCase(),
     );
-    expect(headings).toEqual(sidebarGroups);
-    await expect(panel.locator('a[href="/docs/getting-started/"]')).toHaveText('Getting started');
-    const install = panel.locator('a[href="/docs/installation-docker/"]');
+    expect(labels).toEqual(sidebarGroups);
+    await expect(panel.locator('a')).toHaveCount(sidebarGroups.length + 1);
+    const install = panel.locator('a[href="/docs/#install"]');
     await expect(install).toHaveAttribute('data-umami-event', 'nav-docs-menu');
     await expect(install).toHaveAttribute('data-umami-event-position', 'install');
-    // A group the menu shortens links to its section on the docs hub.
-    const all = panel.locator('a[href="/docs/#install"]');
-    await expect(all).toContainText(/All \d+ pages/);
-    await all.click();
+    // The subtitle names some of the group's pages as text.
+    await expect(install.locator('span').nth(1)).not.toBeEmpty();
+    // The accessible name is the group label; the subtitle is its description.
+    await expect(install).toHaveAccessibleName('Install');
+    await expect(install).toHaveAccessibleDescription(/\S/);
+    await install.click();
     await expect(page).toHaveURL('/docs/#install');
     await expect(page.locator('#install')).toBeInViewport();
   });
 
-  test('"All N pages" names the card count of that group on the docs hub', async ({ page }) => {
-    await page.goto('/');
+  test('every docs group is reachable from the header Docs menu', async ({ page }) => {
+    // Below 1280 px the docs rail is hidden, so the header menu is the way to
+    // every group: each group link lands on that group's pages on the hub.
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await page.goto('/docs/getting-started/');
     await page.locator('header nav button.nav-dropdown-btn:has-text("Docs")').click();
     const links = await page
-      .locator('.nav-dropdown-panel:visible a[href^="/docs/#"]')
+      .locator('.nav-dropdown-panel:visible a[data-docs-group]')
       .evaluateAll((els) =>
-        els.map((e) => ({ href: e.getAttribute('href')!, text: e.textContent ?? '' })),
+        els.map((e) => [e.getAttribute('data-docs-group')!, e.getAttribute('href')!] as const),
       );
-    expect(links.length).toBeGreaterThan(0);
+    expect(links.length).toBeGreaterThanOrEqual(6);
+    // "Start here" opens its first guide directly; the others open their
+    // section of the hub.
+    expect(links.find(([id]) => id === 'start-here')?.[1]).toBe('/docs/getting-started/');
     await page.goto('/docs/');
-    for (const { href, text } of links) {
-      const n = Number(/All (\d+) pages/.exec(text)?.[1]);
-      const id = href.slice('/docs/#'.length);
-      await expect(page.locator(`#doc-content [id="${id}"] a`), href).toHaveCount(n);
+    for (const [id, href] of links) {
+      if (id !== 'start-here') expect(href).toBe(`/docs/#${id}`);
+      expect(await page.locator(`#doc-content [id="${id}"] a`).count(), id).toBeGreaterThan(0);
     }
   });
 
@@ -80,7 +89,7 @@ test.describe('Navigation', () => {
     const fits = await box.evaluate((e) => e.scrollHeight <= e.clientHeight);
     expect(fits, 'panel content fits without scrolling').toBe(true);
     const cols = await box
-      .locator('p[id^="docs-menu-h-"]')
+      .locator('a[data-docs-group]')
       .evaluateAll(
         (els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().left))).size,
       );
@@ -91,9 +100,11 @@ test.describe('Navigation', () => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto('/docs/filters/rewrite_images/');
     await page.locator('#mobile-menu-btn').click();
-    const open = page.locator('#mobile-menu details.mobile-docs-section[open]');
-    await expect(open).toHaveCount(1);
-    await expect(open.locator('summary')).toContainText('Filters');
+    await expect(page.locator('#mobile-menu > details').first()).toHaveAttribute('open', '');
+    await expect(page.locator('#mobile-menu a[href="/docs/#filters"]')).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
   });
 
   test('phone menu keeps Support closed on the pricing page', async ({ page }) => {
@@ -123,10 +134,12 @@ test.describe('Navigation', () => {
     await expect(btn).toHaveClass(/nav-item-active/);
     await btn.click();
     const panel = page.locator('.nav-dropdown-panel:visible');
-    await expect(panel.locator('a[href="/docs/cache-modes/"]')).toHaveAttribute(
+    // The page's group is marked as the current location.
+    await expect(panel.locator('a[href="/docs/#configure"]')).toHaveAttribute(
       'aria-current',
-      'page',
+      'true',
     );
+    await expect(panel.locator('a[aria-current]')).toHaveCount(1);
     await expect(panel.locator('a[href="/docs/"]')).not.toHaveAttribute('aria-current', 'page');
   });
 
@@ -159,26 +172,16 @@ test.describe('Navigation', () => {
     expect(box!.y + box!.height).toBeLessThanOrEqual(700);
   });
 
-  test('Docs menu groups hold at most seven links', async ({ page }) => {
-    await page.goto('/');
-    await page.locator('header nav button.nav-dropdown-btn:has-text("Docs")').click();
-    const lists = page.locator('.nav-dropdown-panel:visible ul');
-    const n = await lists.count();
-    expect(n).toBeGreaterThanOrEqual(6);
-    for (let i = 0; i < n; i++) {
-      expect(await lists.nth(i).locator('a').count()).toBeLessThanOrEqual(7);
-    }
-  });
-
-  test('mobile Docs menu opens the section holding the current page', async ({ page }) => {
+  test('mobile Docs menu opens on a docs page and marks its group', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto('/docs/cache-modes/');
     await page.locator('#mobile-menu-btn').click();
-    // The Docs group and, inside it, the section with the page.
     const open = page.locator('#mobile-menu details[open]');
-    await expect(open).toHaveCount(2);
-    await expect(open.nth(0).locator('summary').first()).toContainText('Docs');
-    await expect(open.nth(1).locator('summary')).toContainText('Configure');
+    await expect(open).toHaveCount(1);
+    await expect(open.locator('summary').first()).toContainText('Docs');
+    const group = open.locator('a[href="/docs/#configure"]');
+    await expect(group).toBeVisible();
+    await expect(group).toHaveAttribute('aria-current', 'true');
   });
 
   test('phone menu: every group is a closed accordion on a page outside them', async ({ page }) => {
@@ -694,15 +697,20 @@ test.describe('Navigation', () => {
 
     await expect(product.locator('a[href="/packs/"]')).toContainText('Rule packs');
 
-    // Docs: a group like the others, holding the home link and one <details>
-    // per docs sidebar group.
+    // Docs: a group like the others, holding the home link and one link per
+    // docs sidebar group.
     const docs = mobileMenu.locator(':scope > details').first();
     await docs.locator(':scope > summary').click();
     await expect(mobileMenu.locator('a[href="/docs/"]')).toContainText('Docs home');
-    const install = docs.locator('details.mobile-docs-section', { hasText: 'Install' }).first();
-    await install.locator('summary').click();
-    await expect(install.locator('a[href="/docs/installation-docker/"]')).toBeVisible();
-    await expect(install.locator('a[href="/docs/#install"]')).toContainText(/All \d+ pages/);
+    await expect(docs.locator('details')).toHaveCount(0);
+    await expect(docs.locator('a[href="/docs/#install"]')).toBeVisible();
+    await expect(docs.locator('a[data-docs-group]')).toHaveCount(
+      await page
+        .locator('header .nav-dropdown-panel')
+        .first()
+        .locator('a[data-docs-group]')
+        .count(),
+    );
 
     await mobileMenu.locator('a[href="/docs/"]').click();
     await expect(page).toHaveURL('/docs/');

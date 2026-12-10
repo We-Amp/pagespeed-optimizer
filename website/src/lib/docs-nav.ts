@@ -3,9 +3,9 @@
 //
 // The docs navigation tree: the groups and links the docs sidebar and the
 // phone "Docs menu" show, built from the docs collection. The header's Docs
-// menu is the same tree cut down to the pages marked `menu: true`
-// (docsMenuGroups), so the header, the sidebar and the docs hub use one set
-// of group names.
+// menu links each group of the same tree and names the pages marked
+// `menu: true` (docsMenuGroups), so the header, the sidebar and the docs hub
+// use one set of group names.
 //
 // It is the collection's own grouping (frontmatter `group`, pages by `order`)
 // with two differences:
@@ -108,9 +108,10 @@ export function docsGroupId(label: string): string {
 
 /**
  * The header Docs menu: every sidebar group, in sidebar order and under the
- * sidebar's name, holding the pages marked `menu: true` (and the filter
- * reference), under their `navLabel` when they have one. A group with no
- * marked page shows its first page.
+ * sidebar's name, with the pages marked `menu: true` (and the filter
+ * reference), under their `navLabel` when they have one; the header names
+ * them in the group link's subtitle. A group with no marked page names its
+ * first page.
  */
 export function docsMenuGroups(docs: DocsNavEntry[]): DocsMenuGroup[] {
   const marked = new Set(docs.filter((d) => d.data.menu).map((d) => d.id));
