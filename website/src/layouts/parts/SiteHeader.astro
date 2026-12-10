@@ -21,20 +21,29 @@ const normPath = currentPath.endsWith('/') ? currentPath : `${currentPath}/`;
 const isDocsActive = normPath.startsWith('/docs/');
 const isExact = (href: string) => normPath === href;
 
-// The Docs menu's groups: the docs sidebar's groups and names, each with the
-// pages marked for the menu, plus a link to the whole group on the docs hub.
+// The Docs menu: one link per docs sidebar group, to the group's section on
+// the docs hub, under the sidebar's name. The subtitle names the group's key
+// pages (the ones marked `menu: true`) as plain text, so the menu says what a
+// group holds without a link per page: every page carries this header, and a
+// link per docs page put the content of each page tens of kilobytes deeper.
+// On docs routes the docs navigation lists every page.
 const docs = await getCollection('docs');
-const docsMenu = docsMenuGroups(docs).map((g) => ({
-  ...g,
-  position: g.id.replaceAll('-', '_'),
-  allHref: g.total > g.items.length ? `${docsHome.href}#${g.id}` : null,
-}));
-// On a docs page the phone menu opens the group the sidebar opens, also for
-// a page the menu does not list (a filter page opens Filters).
+// The group this page belongs to (a filter page belongs to Filters); its link
+// is marked as the current location.
 const docsKey = isDocsActive ? normPath.slice('/docs/'.length, -1) : '';
-const openDocsGroup = docsKey
+const currentDocsGroup = docsKey
   ? docsNavLocation(docsNavGroups(docs), docs, docsKey).group
   : null;
+// "Start here" goes straight to its first guide, so the way in to the docs
+// stays one click from every page.
+const docsMenu = docsMenuGroups(docs).map((g) => ({
+  id: g.id,
+  label: g.label,
+  href: g.id === 'start-here' ? `${docsHome.href}getting-started/` : `${docsHome.href}#${g.id}`,
+  position: g.id.replaceAll('-', '_'),
+  subtitle: g.items.map((i) => i.label).join(', '),
+  current: g.label === currentDocsGroup,
+}));
 // The phone menu lists Pricing as its own row, under the primary button.
 const isPricing = (href: string) => href === headerPricing.href;
 // One "you are here" mark per page: a group button is marked for its own
@@ -89,47 +98,38 @@ const downloadCurrent =
                         <span class="text-sm font-medium text-text-body">{docsHome.label}</span>
                         <span class="block text-xs text-text-annotation">{docsHome.subtitle}</span>
                       </a>
-                      <div class="mt-3 grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-3 xl:gap-y-5 border-t border-border pt-4">
-                        {docsMenu.map((group, si) => (
-                          <div>
-                            <p id={`docs-menu-h-${si}`} class="eyebrow px-3 pb-1">
-                              {group.label}
-                            </p>
-                            <ul aria-labelledby={`docs-menu-h-${si}`}>
-                              {group.items.map((item) => (
-                                <li>
-                                  <a
-                                    href={item.href}
-                                    data-umami-event="nav-docs-menu"
-                                    {...umamiAttrs({ position: group.position })}
-                                    aria-current={isExact(item.href) ? 'page' : undefined}
-                                    class:list={[
-                                      'block rounded-md px-3 py-1.5 text-sm hover:bg-bg-secondary transition-colors',
-                                      isExact(item.href)
-                                        ? 'text-interactive font-medium'
-                                        : 'text-text-body',
-                                    ]}
-                                  >
-                                    {item.label}
-                                  </a>
-                                </li>
-                              ))}
-                              {group.allHref && (
-                                <li>
-                                  <a
-                                    href={group.allHref}
-                                    data-umami-event="nav-docs-menu"
-                                    {...umamiAttrs({ position: group.position })}
-                                    class="block rounded-md px-3 py-1.5 text-sm text-text-muted hover:bg-bg-secondary hover:text-text-body transition-colors"
-                                  >
-                                    All {group.total} pages &rarr;
-                                  </a>
-                                </li>
-                              )}
-                            </ul>
-                          </div>
+                      <ul class="mt-3 grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-1 border-t border-border pt-3">
+                        {docsMenu.map((group) => (
+                          <li>
+                            <a
+                              href={group.href}
+                              data-docs-group={group.id}
+                              data-umami-event="nav-docs-menu"
+                              {...umamiAttrs({ position: group.position })}
+                              aria-current={group.current ? 'true' : undefined}
+                              aria-labelledby={`docs-menu-${group.id}`}
+                              aria-describedby={`docs-menu-${group.id}-desc`}
+                              class="block rounded-md px-3 py-2 hover:bg-bg-secondary transition-colors"
+                            >
+                              <span
+                                id={`docs-menu-${group.id}`}
+                                class:list={[
+                                  'text-sm font-medium',
+                                  group.current ? 'text-interactive' : 'text-text-body',
+                                ]}
+                              >
+                                {group.label}
+                              </span>
+                              <span
+                                id={`docs-menu-${group.id}-desc`}
+                                class="block text-xs text-text-annotation"
+                              >
+                                {group.subtitle}
+                              </span>
+                            </a>
+                          </li>
                         ))}
-                      </div>
+                      </ul>
                     </div>
                   </div>
                 </div>
@@ -366,37 +366,27 @@ const downloadCurrent =
                   {docsHome.label}
                 </a>
                 {docsMenu.map((group) => (
-                  <details class="group mobile-docs-section" open={group.label === openDocsGroup}>
-                    <summary class="flex min-h-12 cursor-pointer items-center justify-between py-3 pl-4 text-sm font-medium text-text-muted hover:text-text-body">
-                      {group.label}
-                      <Icon name="chevron-down" class="h-4 w-4 opacity-50 group-open:rotate-180" />
-                    </summary>
-                    <ul>
-                      {[
-                        ...group.items,
-                        ...(group.allHref
-                          ? [{ href: group.allHref, label: `All ${group.total} pages` }]
-                          : []),
-                      ].map((item) => (
-                        <li>
-                          <a
-                            href={item.href}
-                            data-umami-event="nav-docs-menu"
-                            {...umamiAttrs({ position: group.position }, '_mobile')}
-                            aria-current={isExact(item.href) ? 'page' : undefined}
-                            class:list={[
-                              'block py-3 pl-8 text-sm font-medium',
-                              isExact(item.href)
-                                ? 'text-interactive'
-                                : 'text-text-muted hover:text-text-body',
-                            ]}
-                          >
-                            {item.label}
-                          </a>
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
+                  <a
+                    href={group.href}
+                    data-docs-group={group.id}
+                    data-umami-event="nav-docs-menu"
+                    {...umamiAttrs({ position: group.position }, '_mobile')}
+                    aria-current={group.current ? 'true' : undefined}
+                    aria-labelledby={`docs-menu-m-${group.id}`}
+                    aria-describedby={`docs-menu-m-${group.id}-desc`}
+                    class:list={[
+                      'block py-3 pl-4 text-sm font-medium',
+                      group.current ? 'text-interactive' : 'text-text-muted hover:text-text-body',
+                    ]}
+                  >
+                    <span id={`docs-menu-m-${group.id}`}>{group.label}</span>
+                    <span
+                      id={`docs-menu-m-${group.id}-desc`}
+                      class="block text-xs text-text-annotation font-normal"
+                    >
+                      {group.subtitle}
+                    </span>
+                  </a>
                 ))}
               </details>
             ) : link.children ? (
@@ -498,8 +488,7 @@ const downloadCurrent =
       #mobile-menu summary::-webkit-details-marker {
         display: none;
       }
-      /* Links inside a group sit under the summary's rule, not their own;
-         the nested Docs sections keep their summary rule. */
+      /* Links inside a group sit under the summary's rule, not their own. */
       #mobile-menu details a:not(.btn-primary) {
         border-top: 0;
       }

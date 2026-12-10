@@ -22,9 +22,10 @@ export type NavChild = {
   umamiProps?: UmamiProps;
   external?: boolean;
 };
-// The Docs menu: "Docs home", then the docs sidebar's groups, built from the
-// docs collection by docsMenuGroups (src/lib/docs-nav.ts). Pages opt in with
-// `menu: true` in their frontmatter.
+// The Docs menu: "Docs home", then one link per docs sidebar group (to its
+// section on the docs hub), built from the docs collection by docsMenuGroups
+// (src/lib/docs-nav.ts). Pages marked `menu: true` in their frontmatter are
+// named in their group's subtitle.
 export const docsHome = {
   href: '/docs/',
   label: 'Docs home',
