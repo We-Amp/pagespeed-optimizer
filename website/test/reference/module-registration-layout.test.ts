@@ -72,17 +72,37 @@ inline constexpr char
 
 describe('parseApacheCommandTable', () => {
   it('reads the 2.9.2 command table in mod_instaweb.cc', () => {
-    // The fetch options (APACHE_CONFIG_FETCH_OPTION*) have never been part of
-    // this table parse; the new layout keeps that, so the generated reference
-    // does not change with the source layout alone.
     const names = parseApacheCommandTable(OLD_MOD_INSTAWEB).map((c) => c.apacheName);
     expect(names).toEqual([
       '<ModPagespeedIf',
       'ModPagespeed',
       'ModPagespeedAllow',
       'ModPagespeedFileCachePath',
+      'ModPagespeedCustomFetchHeader',
+      'ModPagespeedMapOriginDomain',
       'ModPagespeedLoadFromFileRule',
     ]);
+  });
+
+  it('reads the fetch rows: <Directory> yes, .htaccess no, their own arity', () => {
+    // APACHE_CONFIG_FETCH_OPTION2/23 and kFetch2/kFetch23 register with
+    // RSRC_CONF | ACCESS_CONF: the server configuration and <Directory>,
+    // never .htaccess.
+    for (const src of [OLD_MOD_INSTAWEB, NEW_DIRECTIVE_TABLE_H]) {
+      const byName = new Map(parseApacheCommandTable(src).map((c) => [c.name, c]));
+      expect(byName.get('CustomFetchHeader')).toMatchObject({
+        directoryOk: true,
+        htaccessOk: false,
+        arity: 2,
+      });
+      expect(byName.get('MapOriginDomain')).toMatchObject({
+        directoryOk: true,
+        htaccessOk: false,
+        arity: '2-3',
+      });
+      expect(byName.get('Allow')).toMatchObject({ directoryOk: true, htaccessOk: true });
+      expect(byName.get('FileCachePath')).toMatchObject({ directoryOk: false, htaccessOk: false });
+    }
   });
 
   it('reads the 2.10.0 X-macro table in apache_directive_table.h', () => {
@@ -132,7 +152,7 @@ RewriteOptions::OptionSettingResult SystemProcessOptions::Parse2(
 `;
 
 describe('parseApacheCommandTable reports rows it cannot read', () => {
-  it('reports a table kind it does not know, but not the skipped fetch kinds', () => {
+  it('reports a table kind it does not know, and none for a clean table', () => {
     const problems: string[] = [];
     const src = NEW_DIRECTIVE_TABLE_H.replace(
       'X(kServer1, kModPagespeedFileCachePath',

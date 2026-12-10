@@ -485,9 +485,9 @@ values corrected when upgrading.
 
 <!-- generated:begin module-directives -->
 
-Generated from the mod_pagespeed source at tag [`v2.11.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.11.0): 345 directives.
+Generated from the mod_pagespeed source at tag [`v2.11.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.11.0): 348 directives.
 
-Areas: [Enabling and filter selection](#area-enabling-and-filter-selection) (13) · [Request handling and policy](#area-request-handling-and-policy) (34) · [In-place resource optimization](#area-in-place-resource-optimization) (15) · [Domains and URLs](#area-domains-and-urls) (24) · [Optimizer worker](#area-optimizer-worker) (12) · [Rule packs](#area-rule-packs) (4) · [Bot authentication and licensing](#area-bot-authentication-and-licensing) (19) · [Statistics, console and logging](#area-statistics-console-and-logging) (33) · [Images](#area-images) (46) · [CSS](#area-css) (10) · [JavaScript](#area-javascript) (9) · [Caching](#area-caching) (49) · [Fetching and origins](#area-fetching-and-origins) (19) · [HTML rewriting and page hints](#area-html-rewriting-and-page-hints) (11) · [Threads and limits](#area-threads-and-limits) (4) · [Experiments and analytics](#area-experiments-and-analytics) (6) · [Other](#area-other) (2) · [Deprecated and ignored](#area-deprecated-and-ignored) (35).
+Areas: [Enabling and filter selection](#area-enabling-and-filter-selection) (13) · [Request handling and policy](#area-request-handling-and-policy) (34) · [In-place resource optimization](#area-in-place-resource-optimization) (15) · [Domains and URLs](#area-domains-and-urls) (26) · [Optimizer worker](#area-optimizer-worker) (12) · [Rule packs](#area-rule-packs) (4) · [Bot authentication and licensing](#area-bot-authentication-and-licensing) (19) · [Statistics, console and logging](#area-statistics-console-and-logging) (33) · [Images](#area-images) (46) · [CSS](#area-css) (10) · [JavaScript](#area-javascript) (9) · [Caching](#area-caching) (49) · [Fetching and origins](#area-fetching-and-origins) (20) · [HTML rewriting and page hints](#area-html-rewriting-and-page-hints) (11) · [Threads and limits](#area-threads-and-limits) (4) · [Experiments and analytics](#area-experiments-and-analytics) (6) · [Other](#area-other) (2) · [Deprecated and ignored](#area-deprecated-and-ignored) (35).
 
 ### Enabling and filter selection {#area-enabling-and-filter-selection}
 
@@ -1067,7 +1067,7 @@ If true, allows proactive freshening of inputs to the resource when they are clo
 
 ### Domains and URLs {#area-domains-and-urls}
 
-[`ClientDomainRewrite`](#clientdomainrewrite), [`CssPreserveURLs`](#csspreserveurls), [`Domain`](#domain), [`DomainRewriteCookies`](#domainrewritecookies), [`DomainRewriteHyperlinks`](#domainrewritehyperlinks), [`DomainShardCount`](#domainshardcount), [`ImagePreserveURLs`](#imagepreserveurls), [`JsPreserveURLs`](#jspreserveurls), [`LoadFromFile`](#loadfromfile), [`LoadFromFileCacheTtlMs`](#loadfromfilecachettlms), [`LoadFromFileMatch`](#loadfromfilematch), [`LoadFromFileRule`](#loadfromfilerule), [`LoadFromFileRuleMatch`](#loadfromfilerulematch), [`MapRewriteDomain`](#maprewritedomain), [`MaxSegmentLength`](#maxsegmentlength), [`MaxUrlSize`](#maxurlsize), [`PreserveUrlRelativity`](#preserveurlrelativity), [`ProxySuffix`](#proxysuffix), [`RemoteConfigurationTimeoutMs`](#remoteconfigurationtimeoutms), [`RemoteConfigurationUrl`](#remoteconfigurationurl), [`ShardDomain`](#sharddomain), [`StaticAssetCDN`](#staticassetcdn), [`StaticAssetPrefix`](#staticassetprefix), [`UrlValuedAttribute`](#urlvaluedattribute)
+[`ClientDomainRewrite`](#clientdomainrewrite), [`CssPreserveURLs`](#csspreserveurls), [`Domain`](#domain), [`DomainRewriteCookies`](#domainrewritecookies), [`DomainRewriteHyperlinks`](#domainrewritehyperlinks), [`DomainShardCount`](#domainshardcount), [`ImagePreserveURLs`](#imagepreserveurls), [`JsPreserveURLs`](#jspreserveurls), [`LoadFromFile`](#loadfromfile), [`LoadFromFileCacheTtlMs`](#loadfromfilecachettlms), [`LoadFromFileMatch`](#loadfromfilematch), [`LoadFromFileRule`](#loadfromfilerule), [`LoadFromFileRuleMatch`](#loadfromfilerulematch), [`MapOriginDomain`](#maporigindomain), [`MapProxyDomain`](#mapproxydomain), [`MapRewriteDomain`](#maprewritedomain), [`MaxSegmentLength`](#maxsegmentlength), [`MaxUrlSize`](#maxurlsize), [`PreserveUrlRelativity`](#preserveurlrelativity), [`ProxySuffix`](#proxysuffix), [`RemoteConfigurationTimeoutMs`](#remoteconfigurationtimeoutms), [`RemoteConfigurationUrl`](#remoteconfigurationurl), [`ShardDomain`](#sharddomain), [`StaticAssetCDN`](#staticassetcdn), [`StaticAssetPrefix`](#staticassetprefix), [`UrlValuedAttribute`](#urlvaluedattribute)
 
 #### ClientDomainRewrite {#clientdomainrewrite}
 
@@ -1172,6 +1172,22 @@ Allows or disallows loading from file for a filename prefix after a LoadFromFile
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 LoadFromFileRule with a regular expression on the filename.
+
+#### MapOriginDomain {#maporigindomain}
+
+- **Syntax:** `ModPagespeedMapOriginDomain to_domain from_domain[,from_domain...] [host_header]` (Apache) · `pagespeed MapOriginDomain to_domain from_domain[,from_domain...] [host_header];` (nginx) · `pagespeed MapOriginDomain to_domain from_domain[,from_domain...] [host_header]` (IIS)
+- **Default:** —
+- **Context:** Apache: server config, virtual host, directory · nginx: http, server, location · IIS: pagespeed.config, match rules
+
+Fetches resources for the public domain(s) from the origin domain instead, optionally sending a different Host header.
+
+#### MapProxyDomain {#mapproxydomain}
+
+- **Syntax:** `ModPagespeedMapProxyDomain proxy_domain origin_domain [to_domain]` (Apache) · `pagespeed MapProxyDomain proxy_domain origin_domain [to_domain];` (nginx) · `pagespeed MapProxyDomain proxy_domain origin_domain [to_domain]` (IIS)
+- **Default:** —
+- **Context:** Apache: server config, virtual host, directory · nginx: http, server, location · IIS: pagespeed.config, match rules
+
+Proxies and optimizes resources from a separate origin domain under a path of this site.
 
 #### MapRewriteDomain {#maprewritedomain}
 
@@ -2837,7 +2853,7 @@ If this is set to true, fallback values will be used from property cache if actu
 
 ### Fetching and origins {#area-fetching-and-origins}
 
-[`BlockingRewriteKey`](#blockingrewritekey), [`BlockingRewriteRefererUrls`](#blockingrewriterefererurls), [`DangerPermitFetchFromUnknownHosts`](#dangerpermitfetchfromunknownhosts), [`ExperimentalMeasurementProxy`](#experimentalmeasurementproxy), [`FetcherTimeOutMs`](#fetchertimeoutms), [`FetchHttps`](#fetchhttps), [`FetchProxy`](#fetchproxy), [`FetchWithGzip`](#fetchwithgzip), [`NativeFetcherMaxKeepaliveRequests`](#nativefetchermaxkeepaliverequests), [`NegativeDeadlineFetchWaitMs`](#negativedeadlinefetchwaitms), [`RateLimitBackgroundFetches`](#ratelimitbackgroundfetches), [`SlurpDirectory`](#slurpdirectory), [`SlurpFlushLimit`](#slurpflushlimit), [`SlurpReadOnly`](#slurpreadonly), [`SslCertDirectory`](#sslcertdirectory), [`SslCertFile`](#sslcertfile), [`TestProxy`](#testproxy), [`TestProxySlurp`](#testproxyslurp), [`UseNativeFetcher`](#usenativefetcher)
+[`BlockingRewriteKey`](#blockingrewritekey), [`BlockingRewriteRefererUrls`](#blockingrewriterefererurls), [`CustomFetchHeader`](#customfetchheader), [`DangerPermitFetchFromUnknownHosts`](#dangerpermitfetchfromunknownhosts), [`ExperimentalMeasurementProxy`](#experimentalmeasurementproxy), [`FetcherTimeOutMs`](#fetchertimeoutms), [`FetchHttps`](#fetchhttps), [`FetchProxy`](#fetchproxy), [`FetchWithGzip`](#fetchwithgzip), [`NativeFetcherMaxKeepaliveRequests`](#nativefetchermaxkeepaliverequests), [`NegativeDeadlineFetchWaitMs`](#negativedeadlinefetchwaitms), [`RateLimitBackgroundFetches`](#ratelimitbackgroundfetches), [`SlurpDirectory`](#slurpdirectory), [`SlurpFlushLimit`](#slurpflushlimit), [`SlurpReadOnly`](#slurpreadonly), [`SslCertDirectory`](#sslcertdirectory), [`SslCertFile`](#sslcertfile), [`TestProxy`](#testproxy), [`TestProxySlurp`](#testproxyslurp), [`UseNativeFetcher`](#usenativefetcher)
 
 #### BlockingRewriteKey {#blockingrewritekey}
 
@@ -2854,6 +2870,14 @@ If the X-PSA-Pagespeed-Blocking-Rewrite header is present, and its value matches
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 wildcard_spec for referer urls which trigger blocking rewrites
+
+#### CustomFetchHeader {#customfetchheader}
+
+- **Syntax:** `ModPagespeedCustomFetchHeader name value` (Apache) · `pagespeed CustomFetchHeader name value;` (nginx) · `pagespeed CustomFetchHeader name value` (IIS)
+- **Default:** —
+- **Context:** Apache: server config, virtual host, directory · nginx: http, server, location · IIS: pagespeed.config, match rules
+
+Adds a request header to every fetch the module makes to an origin.
 
 #### DangerPermitFetchFromUnknownHosts {#dangerpermitfetchfromunknownhosts}
 
