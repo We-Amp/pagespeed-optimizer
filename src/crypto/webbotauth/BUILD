@@ -43,6 +43,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "@com_google_absl//absl/strings",
+        # SHA-256 for RFC 7638 JWK thumbprints (jwks.cc).
+        "@cyclone",
         "@ed25519",
     ],
 )

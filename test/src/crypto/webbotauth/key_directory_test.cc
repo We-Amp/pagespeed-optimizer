@@ -19,6 +19,7 @@
 
 #include "src/crypto/webbotauth/key_directory.h"
 
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -64,26 +65,33 @@ std::string Raw(const char* x) {
 
 // ---- ExtractAllEd25519Keys -------------------------------------------------
 
-TEST(ExtractAllEd25519KeysTest, EnumeratesEveryKeyedEntry) {
+TEST(ExtractAllEd25519KeysTest, EnumeratesEveryThumbprintThenEveryKid) {
   std::vector<std::pair<std::string, std::string>> out;
-  EXPECT_EQ(2u, ExtractAllEd25519Keys(TwoKeyDoc(), &out));
-  ASSERT_EQ(2u, out.size());
-  EXPECT_EQ("k1", out[0].first);
+  EXPECT_EQ(4u, ExtractAllEd25519Keys(TwoKeyDoc(), &out));
+  ASSERT_EQ(4u, out.size());
+  EXPECT_EQ(Ed25519JwkThumbprint(kX), out[0].first);
   EXPECT_EQ(Raw(kX), out[0].second);
-  EXPECT_EQ("k2", out[1].first);
+  EXPECT_EQ(Ed25519JwkThumbprint(kX2), out[1].first);
   EXPECT_EQ(Raw(kX2), out[1].second);
+  EXPECT_EQ("k1", out[2].first);
+  EXPECT_EQ(Raw(kX), out[2].second);
+  EXPECT_EQ("k2", out[3].first);
+  EXPECT_EQ(Raw(kX2), out[3].second);
 }
 
-TEST(ExtractAllEd25519KeysTest, SkipsKidlessArrayEntryButKeepsKeyed) {
+TEST(ExtractAllEd25519KeysTest, KidlessArrayEntryIsKeyedByThumbprint) {
   std::string doc = absl::StrCat(
       "{\"keys\":[", "{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"", kX,
       "\"},",  // no kid
       "{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"k2\",\"x\":\"", kX2,
       "\"}]}");
   std::vector<std::pair<std::string, std::string>> out;
-  EXPECT_EQ(1u, ExtractAllEd25519Keys(doc, &out));
-  ASSERT_EQ(1u, out.size());
-  EXPECT_EQ("k2", out[0].first);
+  EXPECT_EQ(3u, ExtractAllEd25519Keys(doc, &out));
+  ASSERT_EQ(3u, out.size());
+  EXPECT_EQ(Ed25519JwkThumbprint(kX), out[0].first);
+  EXPECT_EQ(Raw(kX), out[0].second);
+  EXPECT_EQ(Ed25519JwkThumbprint(kX2), out[1].first);
+  EXPECT_EQ("k2", out[2].first);
 }
 
 TEST(ExtractAllEd25519KeysTest, SingleJwkWithKidIsEnumerated) {
@@ -91,17 +99,21 @@ TEST(ExtractAllEd25519KeysTest, SingleJwkWithKidIsEnumerated) {
       "{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"solo\",\"x\":\"", kX,
       "\"}");
   std::vector<std::pair<std::string, std::string>> out;
-  EXPECT_EQ(1u, ExtractAllEd25519Keys(doc, &out));
-  ASSERT_EQ(1u, out.size());
-  EXPECT_EQ("solo", out[0].first);
+  EXPECT_EQ(2u, ExtractAllEd25519Keys(doc, &out));
+  ASSERT_EQ(2u, out.size());
+  EXPECT_EQ(Ed25519JwkThumbprint(kX), out[0].first);
+  EXPECT_EQ("solo", out[1].first);
 }
 
-TEST(ExtractAllEd25519KeysTest, KidlessSingleJwkIsSkipped) {
+// A kid-less single JWK is stored under its thumbprint only: the warmed store
+// never treats it as a wildcard for an arbitrary keyid.
+TEST(ExtractAllEd25519KeysTest, KidlessSingleJwkIsKeyedByThumbprintOnly) {
   std::string doc =
       absl::StrCat("{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"", kX, "\"}");
   std::vector<std::pair<std::string, std::string>> out;
-  EXPECT_EQ(0u, ExtractAllEd25519Keys(doc, &out));
-  EXPECT_TRUE(out.empty());
+  EXPECT_EQ(1u, ExtractAllEd25519Keys(doc, &out));
+  ASSERT_EQ(1u, out.size());
+  EXPECT_EQ(Ed25519JwkThumbprint(kX), out[0].first);
 }
 
 TEST(ExtractAllEd25519KeysTest, MalformedAndEmptyYieldNothing) {
@@ -117,8 +129,12 @@ TEST(ExtractAllEd25519KeysTest, MalformedAndEmptyYieldNothing) {
 TEST(WarmKeyDirectoryCacheTest, PopulatesEveryKidAndRequestPathResolves) {
   WarmedKeyStore store;
   const int64_t now = 1000;
+  std::set<std::string> written;
   EXPECT_EQ(2, WarmKeyDirectoryCache(&store, "wba", "keys.example.com",
-                                     TwoKeyDoc(), now, 3600));
+                                     TwoKeyDoc(), now, 3600, &written));
+  EXPECT_EQ((std::set<std::string>{"k1", "k2", Ed25519JwkThumbprint(kX),
+                                   Ed25519JwkThumbprint(kX2)}),
+            written);
 
   // Store-only request path: resolves purely from the warmed store, zero
   // fetch (there is no inner provider to fall through to by construction).
@@ -130,6 +146,10 @@ TEST(WarmKeyDirectoryCacheTest, PopulatesEveryKidAndRequestPathResolves) {
   KeyLookupResult k2 = reader.GetKey("keys.example.com", "k2", now);
   EXPECT_EQ(KeyLookupResult::kFound, k2.status);
   EXPECT_EQ(Raw(kX2), k2.raw_key_32);
+  KeyLookupResult t1 =
+      reader.GetKey("keys.example.com", Ed25519JwkThumbprint(kX), now);
+  EXPECT_EQ(KeyLookupResult::kFound, t1.status);
+  EXPECT_EQ(Raw(kX), t1.raw_key_32);
 }
 
 TEST(WarmKeyDirectoryCacheTest, StoreOnlyMissFailsClosed) {

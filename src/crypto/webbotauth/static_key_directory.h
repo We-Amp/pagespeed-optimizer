@@ -25,7 +25,9 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include "src/crypto/webbotauth/jwks.h"
 #include "src/crypto/webbotauth/key_directory.h"
 
 namespace pagespeed {
@@ -34,21 +36,27 @@ namespace webbotauth {
 // In-memory provider over one JWKS document. `host` and `now_unix_sec` are
 // ignored (a single local directory serves every signer the operator trusts;
 // there is no TTL because there is no fetch). Total and never throws.
+// The document is parsed once, at construction: every key's RFC 7638
+// thumbprint is computed then, never per request.
 class StaticKeyDirectory : public KeyDirectoryProvider {
  public:
-  explicit StaticKeyDirectory(std::string_view jwks_document)
-      : jwks_document_(jwks_document) {}
+  explicit StaticKeyDirectory(std::string_view jwks_document);
 
-  // kFound + the 32-byte key if `keyid` is a valid OKP/Ed25519 entry in the
-  // document; kNotFound otherwise (unknown keyid, malformed doc, bad length).
-  // Never returns kError: there is no fetch/SSRF surface to fail.
+  // kFound + the 32-byte key if `keyid` names a valid OKP/Ed25519 entry in
+  // the document, by RFC 7638 thumbprint or by `kid` (a thumbprint wins; see
+  // FindDirectoryKey); kNotFound otherwise (unknown keyid, malformed doc, bad
+  // length). A single JWK without a `kid` matches any keyid not in thumbprint
+  // form (SingleKidlessKeyMatches). Never returns
+  // kError: there is no fetch/SSRF surface to fail.
   KeyLookupResult GetKey(std::string_view host, std::string_view keyid,
                          int64_t now_unix_sec) override;
 
-  bool empty() const { return jwks_document_.empty(); }
+  bool empty() const { return empty_; }
 
  private:
-  const std::string jwks_document_;
+  bool empty_ = true;
+  bool single_jwk_ = false;
+  std::vector<DirectoryKey> keys_;
 };
 
 }  // namespace webbotauth

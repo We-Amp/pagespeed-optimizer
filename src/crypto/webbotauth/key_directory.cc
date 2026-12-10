@@ -168,21 +168,19 @@ int WarmKeyDirectoryCache(WarmedKeyStore* store, std::string_view realm,
   if (ttl_sec < kTtlMinSec) ttl_sec = kTtlMinSec;
   if (ttl_sec > kTtlMaxSec) ttl_sec = kTtlMaxSec;
 
-  std::vector<std::pair<std::string, std::string>> keys;
-  ExtractAllEd25519Keys(jwks_body, &keys);
+  std::vector<DirectoryKey> keys;
+  ParseEd25519Keys(jwks_body, &keys);
+  std::vector<std::pair<std::string, std::string>> entries;
+  AppendKeyIdPairs(keys, &entries);
 
-  int written = 0;
-  for (size_t i = 0; i < keys.size(); ++i) {
-    const std::string& kid = keys[i].first;
-    const std::string& raw_key = keys[i].second;
-    store->Put(WarmedKeyStore::StoreKey(realm, host, kid), raw_key,
+  for (const auto& [keyid, raw_key] : entries) {
+    store->Put(WarmedKeyStore::StoreKey(realm, host, keyid), raw_key,
                now_unix_sec + ttl_sec);
     if (written_kids != nullptr) {
-      written_kids->insert(kid);
+      written_kids->insert(keyid);
     }
-    ++written;
   }
-  return written;
+  return static_cast<int>(keys.size());
 }
 
 KeyLookupResult WarmedKeyDirectoryProvider::GetKey(std::string_view host,
