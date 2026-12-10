@@ -11,6 +11,7 @@ import RelatedLinks from './parts/RelatedLinks.astro';
 import { searchTitle, searchWeight } from '../lib/search-index';
 import Breadcrumb from '../components/Breadcrumb.astro';
 import { breadcrumbTrail } from '../lib/breadcrumbs';
+import { twinPathFor } from '../lib/page-twin-markdown.mjs';
 
 // The page shell. The pieces live next to this file: parts/HeadMeta.astro
 // (document metadata), parts/SiteHeader.astro and parts/SiteFooter.astro
@@ -55,6 +56,9 @@ interface Props {
   breadcrumbSkipSegments?: string[];
   // The page's Markdown twin (/docs/<slug>.md), advertised with
   // <link rel="alternate" type="text/markdown"> so agents can ask for the text.
+  // Pages without a Markdown source leave it out: an indexable page then gets
+  // the twin scripts/build-page-twins.mjs writes from its built HTML
+  // (/pricing/ -> /pricing.md).
   alternateMarkdown?: string;
   // Keep a noindex page in site search anyway (Pagefind is separate from
   // search-engine indexing): the thin filter topic pages use this.
@@ -127,6 +131,14 @@ const searchExcluded =
   /^\/(api|go|buy|error|1\.0)(\/|$)/.test(rawPath) ||
   /^\/(404|500)\/?$/.test(rawPath);
 
+// Every indexable page has a Markdown twin. A page that renders its own
+// (docs, blog) passes it; for the rest the postbuild step writes one from the
+// built HTML, at the path advertised here. Noindex pages, pages whose
+// canonical is elsewhere (or absent) and the utility routes get none.
+const pageTwin =
+  alternateMarkdown ??
+  (noindex || canonical !== undefined || searchExcluded ? undefined : twinPathFor(rawPath));
+
 // Telemetry strip exclusion: the archived product sections, utility and error
 // routes, any noindex page that is not kept in site search, and the crawler
 // cost meter itself (not its guides), whose own code must make no request
@@ -162,7 +174,7 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
       csp={csp}
       breadcrumbLeafName={breadcrumbLeafName}
       breadcrumbSkipSegments={breadcrumbSkipSegments}
-      alternateMarkdown={alternateMarkdown}
+      alternateMarkdown={pageTwin ?? undefined}
       ogType={ogType}
       articlePublished={articlePublished}
       articleModified={articleModified}

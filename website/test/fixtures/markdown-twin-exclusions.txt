@@ -1,0 +1,4 @@
+# Sitemap pages that have no Markdown twin, one path per line (`/path/`), each
+# with a comment saying why. test/page-twins-gate.test.ts fails on a sitemap
+# page that has no twin and is not listed here, and on a listed page that has
+# a twin or has left the sitemap. Empty: every sitemap page has a twin.
