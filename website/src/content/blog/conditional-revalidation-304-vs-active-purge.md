@@ -2,7 +2,7 @@
 title: '304 revalidation vs PURGE: which invalidation is cheaper'
 description: 'When a 304 ETag round-trip beats PURGE and keeps optimized AVIF and WebP variants on an HTML-only deploy with no rebuild.'
 date: 2026-06-13
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ['caching', 'operations', 'performance', 'deep-dive', 'image-optimization']
 draft: false
@@ -24,7 +24,7 @@ In mod_pagespeed this is on by default:
 pagespeed_conditional_revalidation on;   # default: on
 ```
 
-The docs are blunt about the alternative. Without conditional revalidation, `must-revalidate` degenerates into a full origin re-fetch on every stale request — which is why the cache-control guide gates its own recommendations behind "requires 2.0.x with conditional revalidation support." The header pattern only pays off if the revalidation underneath it is cheap.
+The docs are blunt about the alternative. Without conditional revalidation, `must-revalidate` degenerates into a full origin re-fetch on every stale request, which is why the cache-control guide notes that its recommendations "rely on conditional revalidation, which the 2.0 line introduced." The header pattern only pays off if the revalidation underneath it is cheap.
 
 ## Why purge discards what revalidation keeps
 

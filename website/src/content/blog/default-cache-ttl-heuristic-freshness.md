@@ -2,7 +2,7 @@
 title: 'Default cache TTL when the origin sends no Cache-Control'
 description: 'Default cache TTL with no Cache-Control: per-content-type heuristic TTLs, RFC 9111 Age adjustment and the shared-vs-private split in mod_pagespeed.'
 date: 2026-06-14
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ["caching","operations","performance","deep-dive"]
 draft: false
@@ -81,7 +81,7 @@ if (((cc & AM::kCCOriginSMaxagePresent) != 0) && input.is_shared_cache) {
 }
 ```
 
-If `s-maxage` is present and this is a shared cache, it wins over `max-age`. If the same response is evaluated by a private cache (`is_shared_cache = false`), `s-maxage` is skipped and `max-age` is used. The nginx module always sets `is_shared_cache = true` (`fi.is_shared_cache = true; // nginx is always a shared cache`); the in-process ASP.NET middleware is the integration that flips it false.
+If `s-maxage` is present and this is a shared cache, it wins over `max-age`. If the same response is evaluated by a private cache (`is_shared_cache = false`), `s-maxage` is skipped and `max-age` is used. The nginx module always sets `is_shared_cache = true` (`fi.is_shared_cache = true; // nginx is always a shared cache`); an embedder of the C API chooses with `cache_scope`: `PS_CACHE_SCOPE_PRIVATE` makes `EvaluateFreshness` skip `s-maxage` and `proxy-revalidate`, and zero (the default) means shared.
 
 The same split governs whether a stored entry is even allowed to be served stale. `ComputeSharedRevalidationRequired` in `cache_control_header.cc` is the single source of truth for "does RFC 9111 require revalidation before serving stale?":
 
@@ -122,7 +122,7 @@ The age itself is computed defensively by `ClampAge`. A `cache_inserted_at` more
 The `FreshnessVerdict` state machine then resolves to one of `kFresh`, `kServeNoCache`, or `kRevalidate`. (`kStaleServe` is retired — see below.) Crucially, `FreshnessResult` carries a separate `expired_by_age` flag, and getting that flag right is the difference between a working cache and one that thrashes:
 
 ```cpp
-const bool expired_by_age = !is_no_cache && (age > effective_max_age);
+const bool expired_by_age = !is_no_cache && (age >= effective_max_age);
 ```
 
 `expired_by_age` is true **only** for genuine age-based expiry. It is explicitly false for two cases that also yield `kRevalidate`: origin `no-cache` content (permanently "stale" by definition, since every use revalidates), and client force-refresh. When a browser sends `Cache-Control: no-cache` or `max-age=0` (a plain reload, or Ctrl+F5), the nginx module sets `force_revalidate`, and `EvaluateFreshness` returns:
@@ -148,7 +148,7 @@ This is the substance of the retired `kStaleServe` change (issue #652). Previous
 - [How it works: the metadata cache](/how-it-works/metadata-cache/)
 - [Cache modes documentation](/docs/cache-modes/)
 
-If your origin is silent on `Cache-Control`, the safe default behavior here keeps you correct: HTML revalidates, CSS/JS gets a short conservative TTL, and nothing is served stale without a re-fetch. When you want to tune the heuristic numbers, the `pagespeed_html_max_age` / `pagespeed_css_max_age` / `pagespeed_image_max_age` and `pagespeed_max_age` cap directives are documented under [cache configuration](/docs/cache-control/). [Grab a build](/download/) and run it in front of your stack — it is licensed under Apache-2.0 and free to run — to verify the freshness behavior against your own traffic.
+If your origin is silent on `Cache-Control`, the safe default behavior here keeps you correct: HTML revalidates, CSS/JS gets a short conservative TTL, and nothing is served stale without a re-fetch. When you want to tune the heuristic numbers, the `pagespeed_html_max_age` / `pagespeed_css_max_age` / `pagespeed_image_max_age` directives are documented under [cache configuration](/docs/cache-control/#modpagespeed-directives), and the `pagespeed_max_age` cap in the [worker configuration reference](/docs/worker-configuration/#pagespeed_max_age). [Grab a build](/download/) and run it in front of your stack (it is licensed under Apache-2.0 and free to run) to verify the freshness behavior against your own traffic.
 
 ---
 
