@@ -6,7 +6,7 @@ author: 'Otto van der Schaaf'
 tags: ['architecture', 'security', 'headless-chrome', 'agentic', 'deep-dive']
 draft: false
 product: '2.0'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 ---
 
 Rendering an untrusted page in a real browser is a server-side request forgery primitive handed to whoever wrote the page. The HTML can point a stylesheet at `http://169.254.169.254/latest/meta-data/iam/security-credentials/`, an XHR at an internal admin port, or a script at a hostname that resolves to RFC1918 space. If the browser's own network stack fetches those, the page has read your cloud metadata endpoint through your renderer. SSRF protection for headless browser rendering is therefore not a feature you bolt on; it is the precondition for letting Chrome touch attacker-controlled markup at all.
@@ -65,7 +65,7 @@ One scope note: the markdown post that mentions SSRF for `/llms.txt` fetching de
 - [/blog/visual-regression-gating-optimizations/](/blog/visual-regression-gating-optimizations/) — another off-request-path browser job.
 - [/blog/why-i-rebuilt-mod-pagespeed/](/blog/why-i-rebuilt-mod-pagespeed/) — why 2.0 is an independent rebuild.
 
-If you run a renderer over pages you do not control, the egress model is the part to read before you trust the output. The optimizer worker's `agent_optimize` path is off by default and documented at [/docs/agent-optimize/](/docs/agent-optimize/); the offline render that drives everyday optimization needs none of this and ships on by default. You can pull the worker image and read the policy code yourself from [/download/](/download/); it is licensed under Apache-2.0 and free to run, so you can verify the behavior described here on your own deployment.
+If you run a renderer over pages you do not control, the egress model is the part to read before you trust the output. The optimizer worker's `agent_optimize` path is off by default and documented at [/docs/agent-optimize/](/docs/agent-optimize/); the offline render that browser analysis uses (itself opt-in with `--enable-browser-analysis`) needs none of this. You can pull the worker image and read the policy code yourself from [/download/](/download/); it is licensed under Apache-2.0 and free to run, so you can verify the behavior described here on your own deployment.
 
 ---
 

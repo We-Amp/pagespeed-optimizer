@@ -2,7 +2,7 @@
 title: 'Remove unused JavaScript with Chrome coverage data'
 description: 'A headless Chrome V8 coverage pass measures which JavaScript runs before first paint, so the mod_pagespeed worker can defer the scripts that never run.'
 date: 2026-06-14
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ["performance","javascript","headless-chrome","core-web-vitals","deep-dive"]
 draft: false
@@ -37,12 +37,13 @@ This is the JavaScript counterpart to the CSS path. The CSS extractor runs with 
 
 ## Deciding which unused JavaScript is safe to remove
 
-A coverage fraction on its own is not an instruction. A script can sit at 0% coverage at FCP and still be unsafe to move, because moving JavaScript can change ordering and break pages. The classifier in `ScriptCoverageAnalyzer::Classify` turns the measured `ScriptInfo` into one of four `DeferralAdvice` values, in this order:
+A coverage fraction on its own is not an instruction. A script can sit at 0% coverage at FCP and still be unsafe to move, because moving JavaScript can change ordering and break pages. The classifier in `ScriptCoverageAnalyzer::Classify` turns the measured `ScriptInfo` into one of five `DeferralAdvice` values, in this order:
 
-1. **`kAlreadyAsync`** — the script already has `async`, `defer`, or `type="module"`. Nothing to do.
-2. **`kKeepSynchronous`** — the script calls `document.write`, or modifies the DOM before paint. Leave it alone.
-3. **`kSafeToDefer`** — `coverage_at_fcp` is exactly `0.0`, with no `document.write`. None of its bytes ran before first paint, so deferring it cannot change what the user first sees.
-4. **`kCandidateForAsync`** — `coverage_at_fcp` is below `0.10` (under 10% of bytes executed at FCP) with no `document.write`. A little ran, but most of it is dead weight on the critical path; a candidate for `async` rather than a clean defer.
+1. **`kAlreadyAsync`**: the script already has `async`, `defer`, or `type="module"`. Nothing to do.
+2. **`kKeepSynchronous`**: the script calls `document.write`, or modifies the DOM before paint. Leave it alone.
+3. **`kNoCoverageData`**: the profiler recorded nothing for the script (a blocked fetch, an unresolved `src`, a profiler gap). Without evidence, a 0% reading means nothing, so it is never deferred.
+4. **`kSafeToDefer`**: `coverage_at_fcp` is exactly `0.0`, with no `document.write`. None of its bytes ran before first paint, so deferring it cannot change what the user first sees.
+5. **`kCandidateForAsync`**: `coverage_at_fcp` is below `0.10` (under 10% of bytes executed at FCP) with no `document.write`. A little ran, but most of it is dead weight on the critical path; a candidate for `async` rather than a clean defer. In the shipped worker both this verdict and `kSafeToDefer` produce the same `defer` attribute, and only external scripts are acted on.
 
 Anything else (meaningful execution at FCP) falls through to `kKeepSynchronous`. The `document.write` check is deliberately conservative: the DOM-collection script flags a script when its inline text matches `/document\.write/`, and any positive match pins the script synchronous regardless of coverage. `document.write` after the parser has moved on can blow away the document, so a 0% reading does not buy you anything there.
 

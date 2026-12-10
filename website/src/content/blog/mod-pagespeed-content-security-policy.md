@@ -2,14 +2,14 @@
 title: "mod_pagespeed and Content-Security-Policy (CSP)"
 description: 'Does mod_pagespeed break a strict Content-Security-Policy? Where rewriting collides with a CSP, feature by feature, and how HonorCsp keeps pages compliant.'
 date: 2026-06-13
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 tags: ["security", "csp", "configuration", "mod_pagespeed"]
 product: "1.1"
 draft: false
 ---
 If you run a strict Content-Security-Policy and you want an automatic optimizer in front of your pages, you are right to be cautious. The two systems are working against each other. A CSP exists to constrain exactly what a page is allowed to load and execute. An optimizer earns its keep by changing what a page loads and executes. Put them together without thought and the optimizer rewrites a resource to a URL the policy never authorized, the browser refuses it, and a page that worked five minutes ago stops rendering.
 
-This post walks through where mod_pagespeed and a CSP actually collide, feature by feature, and how the mod_pagespeed module handles it: with the [`HonorCsp`](/docs/configuration/#native-module-configuration-directives) directive, which makes the optimizer read your policy and decline any rewrite it cannot prove the policy already allows. The short version is that the safe behavior is to refuse the rewrite, not to widen your policy to fit it.
+This post walks through where mod_pagespeed and a CSP actually collide, feature by feature, and how the mod_pagespeed module handles it: with the [`HonorCsp`](/docs/configuration/#honorcsp) directive, which makes the optimizer read your policy and decline any rewrite it cannot prove the policy already allows. The short version is that the safe behavior is to refuse the rewrite, not to widen your policy to fit it.
 
 ## Why automatic rewriting and CSP fight
 
@@ -37,7 +37,7 @@ When you ask mod_pagespeed to move resources to a CDN with [`MapRewriteDomain`](
 
 [`combine_css`](/docs/css-filters/#combine_css) and `combine_javascript` merge several files into one. The combined file has to live somewhere, and that somewhere is typically a common ancestor directory. If your policy allowed `/a/b/` and `/a/c/` but not `/a/`, the merged file lands at a path the policy never approved. Widening the policy to `/a/` to accommodate the merge would loosen your security to suit an optimization, which is backwards. The safe move is to skip the combine when it would produce a URL the policy does not already cover.
 
-JavaScript combining carries an extra wrinkle the original design flagged: the technique it described relied on `eval`, which a policy without `'unsafe-eval'` forbids. The authors' own conclusion was that this is not something an optimizer should switch on for you under a strict policy. Treat aggressive JS combining as opt-in, and verify it against your `script-src` before enabling it in production. Automatic JavaScript rewriting has [correctness edge cases of its own](/blog/safe-javascript-minification-semicolon-insertion/) worth understanding before you widen a policy to accommodate it.
+JavaScript combining carries an extra wrinkle: `combine_javascript`, a core filter, replaces each original script with a small inline `eval(...)`, which a policy without `'unsafe-eval'`, or one that forbids inline script, blocks. With `HonorCsp` on, the module does not combine scripts on such pages. Automatic JavaScript rewriting has [correctness edge cases of its own](/blog/safe-javascript-minification-semicolon-insertion/) worth understanding before you widen a policy to accommodate it.
 
 ### Inlining images as data: URIs
 
@@ -57,7 +57,7 @@ The hash path has a different trap. If an inline `<script>` or `<style>` is alre
 
 ## What HonorCsp does, and what it doesn't
 
-[`HonorCsp`](/docs/configuration/#native-module-configuration-directives) is on by default in the module. The optimizer parses the `Content-Security-Policy` headers on a response and uses them as a gate: a rewrite happens only when its output still satisfies the policy. When in doubt, it declines the rewrite and serves the resource unchanged. You lose a little optimization on the affected resources; you keep a working, policy-compliant page. The directive is written like this (set it to `off` to disable the check):
+[`HonorCsp`](/docs/configuration/#honorcsp) is on by default in the module. The optimizer parses the `Content-Security-Policy` headers on a response (and a policy in a `<meta>` tag in the page) and uses them as a gate: a rewrite happens only when its output still satisfies the policy. When in doubt, it declines the rewrite and serves the resource unchanged. You lose a little optimization on the affected resources; you keep a working, policy-compliant page. The directive is written like this (set it to `off` to disable the check):
 
 ```nginx
 # nginx
@@ -74,7 +74,7 @@ ModPagespeedHonorCsp on
 pagespeed HonorCsp on
 ```
 
-Two limits. First, `HonorCsp` reads the policy from HTTP response headers. The cleanest setup is to deliver your CSP site-wide on headers rather than only in `<meta>` tags, so the optimizer has the policy available when it needs it. Second, `HonorCsp` is a conservatism switch, not a policy generator. It will not author or relax a CSP for you, and it makes no attempt to handle a policy that varies from page to page or to predict a rewritten URL per user agent. Those were design explorations the original project considered, not behavior that shipped. If you want maximum optimization under a strict policy, the productive direction is to write your CSP at directory granularity where you can, and to include `data:` in `img-src` deliberately if you want inlining, rather than expecting the optimizer to widen the policy on your behalf.
+Two limits. First, `HonorCsp` reads the policy from the response headers and from a `<meta http-equiv="Content-Security-Policy">` tag in the page. Resources fetched and rewritten on their own (stylesheets, scripts, images) only carry headers, so the cleanest setup is still to send your CSP as a header site-wide. Second, `HonorCsp` is a conservatism switch, not a policy generator. It will not author or relax a CSP for you, and it makes no attempt to handle a policy that varies from page to page or to predict a rewritten URL per user agent. Those were design explorations the original project considered, not behavior that shipped. If you want maximum optimization under a strict policy, the productive direction is to write your CSP at directory granularity where you can, and to include `data:` in `img-src` deliberately if you want inlining, rather than expecting the optimizer to widen the policy on your behalf.
 
 A note on the optimizer worker: the `HonorCsp` directive described here is the module's. The optimizer worker has a different architecture, with optimization in a separate [worker process](/how-it-works/async-rewriting/), and its CSP handling is not a drop-in match for the directive. If you are on a strict policy today, validate against the module behavior documented above and test the worker against your own policy before relying on it.
 
