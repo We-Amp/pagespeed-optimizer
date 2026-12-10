@@ -130,11 +130,11 @@ const description =
       </p>
     </section>
 
-    <section class="feature">
+    <section>
       <h2>Advantage vs. disk speed</h2>
       <p>
         Every headline result as a Cyclone/file-cache ratio, both machines side by side. The slower
-        disk (teal bars, the workstation) widens the gap in every pair.
+        disk (solid teal bars, the workstation) widens the gap in every pair.
       </p>
       <div class="chart" id="ax-chart"></div>
       <div class="legend" id="ax-legend"></div>
@@ -1067,7 +1067,7 @@ const description =
       });
       document.getElementById('ax-chart').replaceChildren(svg);
       document.getElementById('ax-legend').innerHTML =
-        `<span class="key"><i style="background:var(--cyclone2)"></i>Laptop · fast APFS SSD</span> <span class="key"><i style="background:var(--cyclone)"></i>Workstation · realistic ext4</span>: the teal bars (workstation, slower disk) are taller in every pair.`;
+        `<span class="key"><i style="background:var(--cyclone2)"></i>Laptop · fast APFS SSD</span> <span class="key"><i style="background:var(--cyclone)"></i>Workstation · realistic ext4</span>: the solid teal bars (workstation, slower disk) are taller in every pair.`;
     }
 
     /* ---- SCANNER sawtooth ---- */
@@ -1202,7 +1202,7 @@ const description =
               width: Math.max(3, x(dv) - box.l),
               height: 22,
               rx: 4,
-              fill: over ? 'var(--warn)' : col,
+              fill: col,
             }),
           );
           const vt = el('text', {
@@ -1606,7 +1606,9 @@ const description =
     --ink-soft: var(--color-text-muted);
     --muted: var(--color-text-annotation);
     --cyclone: #33c2b3;
-    --cyclone2: #9a8bd6;
+    /* The laptop bars in the advantage chart: Cyclone's teal, lighter, so the
+       hue keeps one meaning (Cyclone) on every chart. */
+    --cyclone2: color-mix(in srgb, var(--cyclone) 45%, var(--panel));
     --file: #c4885a;
     --amber: #d8a657;
     --amber-tint: #d8a6571a;
@@ -2181,17 +2183,6 @@ const description =
     color: var(--muted);
     font-size: 12.5px;
     margin: -2px 0 12px;
-  }
-  .cb .feature {
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--cyclone) 8%, transparent),
-      transparent
-    );
-    border: 1px solid color-mix(in srgb, var(--cyclone) 22%, var(--panel));
-    border-radius: 18px;
-    padding: 24px 22px;
-    margin: 30px 0;
   }
   .cb .sig {
     margin-top: 20px;

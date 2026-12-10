@@ -49,7 +49,10 @@ const jsonLd = {
 >
   <PageHero eyebrow="Download · apt and yum" size="utility" width="prose">
     <Fragment slot="title">
-      Install from <code class="font-mono max-lg:wrap-anywhere">packages.modpagespeed.com</code>
+      Install from{' '}
+      {/* Break opportunities before the dots, so a phone wraps the name
+          between its parts and never inside a word. */}
+      <code class="font-mono max-lg:wrap-anywhere" set:html="packages<wbr>.modpagespeed<wbr>.com" />
     </Fragment>
     <Fragment slot="lede">
       A signed apt and yum repository for the mod_pagespeed Apache and nginx modules. One line

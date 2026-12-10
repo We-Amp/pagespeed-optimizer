@@ -86,7 +86,7 @@ const topicConfig = {
 };
 
 const inputClass =
-  'mt-1 block w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive';
+  'mt-1 block min-h-11 w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive';
 
 const nextSteps = [
   {
@@ -184,7 +184,7 @@ const nextSteps = [
           required
           aria-required="true"
           autocomplete="name"
-          class="mt-1 block w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive aria-[invalid=true]:border-accent aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-accent"
+          class="mt-1 block min-h-11 w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive aria-[invalid=true]:border-accent aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-accent"
         />
       </div>
 
@@ -200,7 +200,7 @@ const nextSteps = [
           required
           aria-required="true"
           autocomplete="email"
-          class="mt-1 block w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive aria-[invalid=true]:border-accent aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-accent"
+          class="mt-1 block min-h-11 w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive aria-[invalid=true]:border-accent aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-accent"
         />
       </div>
 
@@ -215,7 +215,7 @@ const nextSteps = [
           required
           aria-required="true"
           aria-describedby="contact-topic-hint"
-          class="mt-1 block w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive"
+          class="mt-1 block min-h-11 w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive"
         >
           {TOPICS.map((t) => (
             <option value={t.value}>{t.label}</option>
@@ -286,7 +286,7 @@ const nextSteps = [
           required
           aria-required="true"
           aria-describedby="contact-message-hint"
-          class="mt-1 block w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive aria-[invalid=true]:border-accent aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-accent"
+          class="mt-1 block min-h-11 w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive aria-[invalid=true]:border-accent aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-accent"
         ></textarea>
         <p id="contact-message-hint" class="mt-1 text-sm text-text-annotation">
           Plain text is fine. Logs and config snippets help.
