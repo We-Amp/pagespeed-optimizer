@@ -73,7 +73,7 @@ Many of the original mod_pagespeed 1.13.x directives have no direct equivalent b
 | `ModPagespeedDisableFilters rewrite_javascript`      | `--disable-js`                 | Worker flag                                                                                                       |
 | `ModPagespeedDisableFilters prioritize_critical_css` | `--disable-html`               | Worker flag                                                                                                       |
 | `ModPagespeedDisallow /pattern`                      | `pagespeed_disallow /pattern;` | nginx directive                                                                                                   |
-| `ModPagespeedCacheSizeMb`                            | `--cache-size`                 | Worker flag — value is now in **bytes**, not MB; multiply by 1048576 (e.g. `1024` MB → `--cache-size 1073741824`) |
+| `ModPagespeedFileCacheSizeKb`                        | `--cache-size`                 | Worker flag: value is now in **bytes**, not KB; multiply by 1024 (e.g. `1048576` KB → `--cache-size 1073741824`) |
 | `ModPagespeedFileCachePath`                          | `pagespeed_cache_path`         | nginx directive                                                                                                   |
 
 **Deliberately omitted features.** Several classic filters have no 2.0 equivalent because the 2.0 architecture makes them unnecessary or handles their use case differently. The [mod_pagespeed module](/) keeps these filters if you need them:
