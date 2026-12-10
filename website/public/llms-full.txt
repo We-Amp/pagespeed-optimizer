@@ -22,7 +22,7 @@ For AI crawlers and agents (every item experimental and off by default; each is 
 - HTML cache: Apache, nginx and IIS store anonymous, shareable pages and, with the optimizer worker, answer agent requests from that store; report-only mode counts and logs before anything is served
 - Web Bot Auth: verifies the RFC 9421 signatures AI crawlers attach and labels each request; observe-only, never blocks; runs in the nginx module or the optimizer worker
 - RSL license capability tokens: validates `Authorization: License` tokens and answers 401, 402 or pass; on nginx, a `content-signal` header can be sent with the Markdown variant
-- modpagespeed.com uses Markdown for agents on itself: a request for one of its pages that prefers `text/markdown` gets Markdown at the same URL. Documentation, filter and blog pages answer from the first request, and are also served at their URL with a `.md` suffix; other pages answer once the page is cached (the first request gets HTML). Its robots.txt states a Content Signals policy
+- modpagespeed.com uses Markdown for agents on itself: a request for one of its pages that prefers `text/markdown` gets Markdown at the same URL. Every page answers from the first request, and is also served at its URL with a `.md` suffix (`/pricing/` at `/pricing.md`, the home page at `/index.md`). Its robots.txt states a Content Signals policy
 
 mod_pagespeed is open source under the Apache License 2.0: free to install and run, in development and in production, with free signed packages. What We-Amp sells is support, in three tiers; the software and its signed packages are the same for everyone, and security fixes reach every user at the same time:
 
