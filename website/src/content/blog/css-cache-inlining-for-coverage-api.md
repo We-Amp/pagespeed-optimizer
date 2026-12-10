@@ -2,7 +2,7 @@
 title: "Chrome's Coverage API: inlining cached CSS for critical CSS"
 description: "How mod_pagespeed feeds the Chrome Coverage API critical CSS: the worker inlines cached stylesheets into a network-blocked sandbox to see real usage."
 date: 2026-06-13
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ["critical-css", "headless-chrome", "css", "caching", "architecture"]
 draft: false
@@ -51,7 +51,7 @@ The algorithm is deliberately small. For each scanned stylesheet link, up to a c
 - If the original `<link>` carried a `media` value other than `all`, and that value passes a character check (no `{ } ; < > \ ' " @`, so a crafted `media` attribute cannot break out of the wrapper), wrap the CSS in `@media <value> { ... }` so conditional rules stay conditional.
 - Collect a `<style>` block per stylesheet, in source order, injected before `</head>`.
 
-One decision saved an entire class of bugs: we do **not** remove the original `<link>` tags. With the network blocked they are inert, so they cause no double-loading. Stripping them would have meant regex surgery on live HTML — multiline tags, attribute-order variance, `<link>` inside `<noscript>` — for zero functional gain on HTML that is never user-facing. The injected `<style>` blocks carry the content; the dead links sit there harmlessly.
+The original `<link>` for each stylesheet that was inlined is removed, so Chrome sees each sheet once. That removal goes through an HTML parser, not regex surgery on live HTML, so multiline tags and attribute-order variance are not a pattern-matching problem. A link that was not inlined stays, and is inert with the network off. If the parse fails, the links are left in place and the styles are still injected; the step never produces a page with its links stripped and no styles. This HTML only feeds the analysis render and is never served.
 
 Per-stylesheet blocks (rather than one concatenated blob) preserve cascade source order more faithfully. The interleaving between newly-inlined external CSS and any pre-existing inline `<style>` can still differ from production, and that is fine for this purpose: the Coverage API reports every matching rule regardless of which one wins the cascade. We need the used-vs-unused split, not the final computed pixel.
 

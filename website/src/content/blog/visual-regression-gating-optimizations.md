@@ -1,19 +1,19 @@
 ---
 title: 'Visual-regression gating: reject CSS that changes the pixels'
-description: 'The mod_pagespeed worker pixel-diffs the rendered above-fold before caching a headless critical-CSS variant; if it looks different, it is discarded.'
+description: 'The mod_pagespeed worker pixel-diffs the above-fold before deferring a stylesheet; if the fold looks different, the stylesheet stays render-blocking.'
 date: 2026-06-13
 author: 'Otto van der Schaaf'
 tags: ["headless-chrome", "critical-css", "visual-regression", "operations", "deep-dive", "core-web-vitals"]
 draft: false
 product: '2.0'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 ---
 
 The dangerous failure mode for a critical-CSS pass isn't making a page slower. It's making the page *wrong*: a hero that loses its background, or a card grid that loses its gap, because the extractor decided a rule wasn't above-fold and dropped it. Slower is measurable. Visually broken is the kind of thing you find out about from a customer screenshot three days later. That is the case for a visual regression gate.
 
-The optimizer worker's design for browser-validated optimization treats that risk as the central problem. The headless tier runs a full Chrome render, pulls exact above-fold CSS from the Coverage API, and produces a smaller, more accurate critical-CSS variant than the heuristic pipeline can. But before that variant is ever allowed to replace the heuristic one in cache, it has to pass the visual regression gate: render the original, render the optimized version, diff the above-fold pixels, and if they differ beyond a tolerance, throw the optimized variant away and keep the heuristic one.
+The optimizer worker's design for browser-validated optimization treats that risk as the central problem. The headless tier runs a full Chrome render, pulls exact above-fold CSS from the Coverage API, and produces a smaller, more accurate critical-CSS variant than the heuristic pipeline can. But before the worker lets the inlined block stand in for the full stylesheet, the page has to pass the visual regression gate: render the page with its whole stylesheet, render the same markup with only the above-the-fold block, diff the above-fold pixels, and if they differ beyond a tolerance, keep the stylesheet render-blocking.
 
-This post is about the visual regression gate, why it exists, and how it sits inside a set of error budgets and content-integrity checks. A note on status up front: the headless layer is a design direction in the [headless browser optimization proposal](/how-it-works/async-rewriting/), and the gate exists as a standalone, tested library (`visual_regression_gate.h/cc`, 28 tests). It is not yet wired into the worker's notification pipeline. The heuristic pipeline is the shipped, always-on path. Everything below describes how the safety contract is meant to work, grounded in that proposal.
+This post is about the visual regression gate, why it exists, and how it sits inside a set of error budgets and content-integrity checks. A note on status up front: the gate ships in the worker's browser analysis (off by default, `--enable-browser-analysis`), wired in for one decision: whether a page's stylesheet may be deferred. The worker renders the page once with its whole stylesheet and once with only the above-the-fold block it would inline, then compares the folds. Other optimizations are not pixel-checked, and the error budgets further down are still a proposal. The docs list [three things the check cannot see](/docs/browser-analysis/#three-things-the-check-cannot-see): scripts do not run, images, fonts and imported stylesheets load in neither render, and a pass covers a template rather than each page.
 
 ## Why a smaller critical-CSS variant is a riskier one
 
@@ -25,18 +25,18 @@ So the more accurate the extraction, the higher the stakes if the extraction is 
 
 ## The visual regression gate: render both, diff the above-fold
 
-The gate runs before any browser-validated variant is written to cache. Four steps:
+The gate runs during browser analysis, before a page's stylesheet is allowed to stop blocking render. Four steps:
 
-1. Render the original page at the target viewport and capture a screenshot.
-2. Render the optimized page and capture a screenshot.
+1. Render the page with its full stylesheet at the target viewport and capture a screenshot.
+2. Render the same markup with only the candidate above-the-fold block and capture a screenshot.
 3. Pixel-diff the above-fold region, with anti-aliasing tolerance.
-4. If the diff exceeds the threshold (configurable, default 0.5% of pixels), reject the optimization and keep the heuristic variant.
+4. If the diff exceeds the threshold (0.5% of pixels), the stylesheet stays render-blocking and no above-the-fold block is inlined next to it.
 
 Three details matter here. First, it compares the *above-fold* region specifically, not the whole page. Critical CSS is an above-fold optimization; that's the region whose correctness it can affect on first paint, and it's the region a user sees before full CSS arrives. Diffing the whole document would dilute the signal with below-fold noise that the critical-CSS change has no bearing on.
 
 Second, the comparison carries anti-aliasing tolerance. Two renders of the same page are not byte-identical at the pixel level. Sub-pixel text rendering, font hinting, and compositing introduce small per-pixel differences that mean nothing. A naive exact-match diff would reject every optimization. The tolerance plus the 0.5% threshold is what separates "the renderer jittered a few edge pixels" from "an element moved or lost its styling." The implementation is a libpng RGBA pixel diff over the captured frames.
 
-Third, rejection is not failure. When the gate rejects a variant, the page keeps serving the heuristic-optimized version from the existing pipeline. The browser tier is strictly additive: its worst case is "serve the slightly-larger heuristic critical CSS," never "serve a broken page" and never "serve nothing." That's the same graceful-degradation principle the whole headless tier is built on, where a Chrome crash, timeout, or memory blowout also falls back to the heuristic variant. The gate just extends it from "browser failed" to "browser succeeded but produced output we don't trust."
+Third, rejection is not failure. When the gate rejects a page, its stylesheet stays render-blocking and the page keeps every other optimization. The browser tier is strictly additive: its worst case is "load the stylesheet the way the page always did," never "serve a broken page" and never "serve nothing." That's the same graceful-degradation principle the whole headless tier is built on, where a Chrome crash, timeout, or memory blowout also leaves the stylesheet render-blocking. The gate just extends it from "browser failed" to "browser succeeded but produced output we don't trust."
 
 ## Error budgets and integrity checks around the gate
 
@@ -47,11 +47,11 @@ The pixel diff is the last line, not the only one. The design puts it inside a s
 | CLS | +0.05 | Roll back to heuristic; log warning |
 | LCP | +200ms | Roll back to heuristic; log warning |
 | FCP | +100ms | Roll back to heuristic; log warning |
-| Visual diff | >0.5% pixels | Reject the variant; keep the heuristic variant |
+| Visual diff | >0.5% pixels | Keep the stylesheet render-blocking |
 | Missing font glyphs | Any | Disable font subsetting for that template |
 | New JS console errors | Any | Disable script deferral for that template |
 
-The point of separate budgets is that the optimization can fail in different ways and each failure gets its own defined response. A variant that regresses [CLS](/core-web-vitals/cls/) by more than 0.05 would be rolled back automatically. One that pushes [LCP](/core-web-vitals/lcp/) out by 200ms would be rolled back automatically. The visual diff is the correctness check rather than a performance one: a breach means the optimized render no longer looks like the original, so the variant is rejected and the heuristic variant keeps serving. A visual change is a correctness problem, not just a slower page.
+The point of separate budgets is that the optimization can fail in different ways and each failure gets its own defined response. A variant that regresses [CLS](/core-web-vitals/cls/) by more than 0.05 would be rolled back automatically. One that pushes [LCP](/core-web-vitals/lcp/) out by 200ms would be rolled back automatically. The visual diff is the correctness check rather than a performance one: a breach means the fold no longer looks the same with only the inlined block, so the stylesheet is not deferred. A visual change is a correctness problem, not just a slower page.
 
 Ahead of the screenshot comparison the design adds a cheap pre-flight pass. Capturing and diffing two renders costs real CPU and wall-clock time, so the proposal runs structural integrity checks first and bails early if the optimized HTML has changed something it never should have touched:
 
@@ -63,7 +63,7 @@ Ahead of the screenshot comparison the design adds a cheap pre-flight pass. Capt
 
 If a critical-CSS or unused-CSS pass somehow altered a form, a link, a meta tag, or your structured data, you want to know before you spend cycles rendering screenshots, and you want that variant rejected on a structural fault rather than relying on a pixel diff to maybe catch a downstream rendering symptom. These checks are about preserving the document's meaning; the visual gate is about preserving its appearance. Both have to pass.
 
-This layered design is also why the gate's existence makes the *aggressive* optimizations safe to attempt at all. [Unused-CSS removal](/blog/remove-unused-javascript-chrome-coverage/), which deletes rules the Coverage API never saw fire, is exactly the kind of thing that's terrifying without a backstop. With error budgets in front and a pixel diff at the end, the worst outcome of an over-aggressive removal is a rejected variant and a logged warning, not a degraded page in production.
+This layered design is also what would make more *aggressive* optimizations safe to attempt at all. Unused-CSS removal, which would delete rules the Coverage API never saw fire, is not something the worker ships today, and it is exactly the kind of thing that's terrifying without a backstop. With error budgets in front and a pixel diff at the end, the worst outcome of an over-aggressive removal would be a rejected variant and a logged warning, not a degraded page in production.
 
 ## Related
 
@@ -76,7 +76,7 @@ This layered design is also why the gate's existence makes the *aggressive* opti
 - [Cumulative Layout Shift, end to end](/core-web-vitals/cls/)
 - [How async rewriting keeps the request path clean](/how-it-works/async-rewriting/)
 
-Browser-validated optimization is worth doing only if the browser proposes a change and the system proves the change is safe before any user sees it. A pixel diff of the above-fold, with anti-alias tolerance and a rejection-keeps-the-fallback default, is the proof: a variant that changes what the fold looks like never reaches cache, so the aggressive path can run without a human watching each page. To see the shipped heuristic pipeline this gate is designed to protect, [download mod_pagespeed](/download/) and read how [async rewriting](/how-it-works/async-rewriting/) keeps all of this off the request path. It is licensed under Apache-2.0 and free to run in development and in production.
+Browser-validated optimization is worth doing only if the browser proposes a change and the system proves the change is safe before any user sees it. A pixel diff of the above-fold, with anti-alias tolerance and a rejection-keeps-the-fallback default, is the check: when the fold the render can see changes without the full stylesheet, that stylesheet is not deferred, so the aggressive path can run without a human watching each page. To see the shipped heuristic pipeline this gate is designed to protect, [download mod_pagespeed](/download/) and read how [async rewriting](/how-it-works/async-rewriting/) keeps all of this off the request path. It is licensed under Apache-2.0 and free to run in development and in production.
 
 ---
 

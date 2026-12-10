@@ -2,7 +2,7 @@
 title: "Flattening CSS @imports: harder than concat"
 description: "Why flattening CSS @import rules is harder than concatenation: media intersection, @charset aborts, url() rebasing, and the CssFlattenMaxBytes cap."
 date: 2026-06-13
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 tags: ["css", "performance", "deep-dive", "mod-pagespeed-1.1", "filters"]
 product: "1.1"
 draft: false
@@ -35,13 +35,9 @@ A stylesheet at `/css/theme/base.css` that references `url(../img/bg.png)` resol
 
 Flattening therefore rewrites every `url()` in an imported file to an absolute URL computed against the importing file's location, recursively, as it descends the chain. The base URL changes at each level of the import tree, so the filter tracks a stack of base URLs: push when it enters an imported file, pop when it leaves. This is the same class of problem that any CSS-combining or rewriting step has to solve, and it is why correct CSS optimization needs a real parser rather than search-and-replace. A regex that rewrites `url(...)` without understanding comments will happily mangle a URL that only appears inside `/* ... */`. The same parser-not-regex discipline governs the JavaScript side, where [safe minification hinges on automatic semicolon insertion](/blog/safe-javascript-minification-semicolon-insertion/) rather than pattern matching. mod_pagespeed parses the CSS first, which is also what lets the same pipeline content-hash and cache-extend the assets it finds. (See [how content-hashed URLs work](/blog/content-hash-urls/) for that side of it.)
 
-## 404 and 5xx are not the same failure
+## A failed fetch stops the flattening {#404-and-5xx-are-not-the-same-failure}
 
-When an imported file cannot be fetched, the response status tells you how to react.
-
-A **404** means the file is gone. The browser would have skipped that import and rendered the rest. So the flattener skips the missing import and keeps going, matching what the page would have done anyway.
-
-A **5xx** (a 502 or 503, say) means the file probably exists but the origin had a transient problem. Inlining the rest and silently dropping rules that might come back on the next request would change the page's styling in a way that flickers as the origin recovers. So on a server error the filter aborts the whole flattening and leaves the imports untouched. The page still works using the browser's own `@import` fetching; it just is not flattened this time.
+When an imported file cannot be fetched, whether the origin answers **404** or a **5xx** (a 502 or 503, say), the filter does not flatten that stylesheet: it leaves the `@import` rules in place and the browser fetches them itself. Inlining the rest and silently dropping rules that might come back would change the page's styling in a way that flickers as the origin recovers. The page still works using the browser's own `@import` fetching; it just is not flattened this time.
 
 The same caution applies to parse errors. If any file in the chain will not parse cleanly, flattening stops, because `@import` rules legally sit only at the top of a stylesheet and there is no safe place to leave a half-flattened result.
 

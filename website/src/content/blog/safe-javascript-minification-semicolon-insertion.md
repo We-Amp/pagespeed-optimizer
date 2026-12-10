@@ -2,7 +2,7 @@
 title: 'Safe JavaScript minification: semicolon insertion, fail-safe'
 description: 'Safe JavaScript minification means parsing, not stripping whitespace: semicolon insertion, regex-vs-divide and a fail-safe that ships the original as is.'
 date: 2026-06-14
-lastUpdated: 2026-09-06
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ['performance', 'deep-dive', 'filters', 'javascript']
 draft: false
@@ -16,7 +16,7 @@ return
   a + b
 ```
 
-A whitespace stripper that joins lines sees `return a + b` and ships it. But the original returns `undefined`: JavaScript inserts a semicolon after `return` at the line break, and `a + b` becomes dead code. Remove the newline and you have changed what the program computes. Safe JavaScript minification has to know this, which is why the optimizer worker's `jm` filter does not strip whitespace. It tokenizes.
+A whitespace stripper that joins lines sees `return a + b` and ships it. But the original returns `undefined`: JavaScript inserts a semicolon after `return` at the line break, and `a + b` becomes dead code. Remove the newline and you have changed what the program computes. Safe JavaScript minification has to know this, which is why mod_pagespeed's JavaScript minifier (the module's `rewrite_javascript` filter and the optimizer worker share it) does not strip whitespace. It tokenizes.
 
 The reason is built into the language. The comment at the top of `lib/js/js_tokenizer.cc` puts it bluntly: in `(x + y) / z` that slash is division, but the same slash *could* be the start of a regex literal if the token before the `(` was `if`. So you have to track parse state. And whitespace can matter because of semicolon insertion, and deciding whether a given piece of whitespace matters needs not just the previous parse state but a look *ahead* to the next token. You cannot lex JavaScript without partly parsing it.
 
@@ -28,8 +28,8 @@ The minifier runs through `JsMinifyingTokenizer` (in `lib/js/js_minify.cc`), whi
 
 The tokenizer answers that in `TryInsertLinebreakSemicolon()` (`js_tokenizer.cc`). It first skips past any following comments and whitespace into a lookahead queue, then decides based on the current parse state and the next real token. Two examples from the code:
 
-- After an expression (parse state `kExpression`), it runs the `line_continuation_pattern` regex against the upcoming input. If the next token *could* continue the statement, no semicolon is inserted, so the newline is droppable. `kLineContinuationRegex` matches operators that can legally start a continuation line. Its leading character class is `[=(*/%^&|<>?:,.]`, so a line starting with any of those (`=`, `(`, `*`, `/`, `%`, `^`, `&`, `|`, `<`, `>`, `?`, `:`, `,`, `.`) continues. The regex also handles the cases a single character can't decide: a `!=` (but not a bare `!`), a `+`/`-` that is not part of `++`/`--`, and the `in`/`instanceof` keywords.
-- After `return`, `throw`, `break`, `continue`, or `debugger`, the answer is always "insert." These are ECMAScript's restricted productions, where no line terminator is allowed between the keyword and its operand. In the tokenizer these become the parse states `kReturnThrow` and `kJumpKeyword`, and `TryInsertLinebreakSemicolon` falls straight through to inserting the semicolon. That is exactly the `return` / `a + b` case from the top of this post.
+- After an expression (parse state `kExpression`), it runs the `line_continuation_pattern` regex against the upcoming input. If the next token *could* continue the statement, no semicolon is inserted, so the newline is droppable. `kLineContinuationRegex` matches operators that can legally start a continuation line. Its leading character class is `[(*/%^&|<>?:,.]`, so a line starting with any of those (`(`, `*`, `/`, `%`, `^`, `&`, `|`, `<`, `>`, `?`, `:`, `,`, `.`) continues. The regex also handles the cases a single character can't decide: an `=` that does not start `=>` (a line break before an arrow always inserts a semicolon), a `!=` (but not a bare `!`), a `+`/`-` that is not part of `++`/`--`, and the `in`/`instanceof` keywords.
+- After `return`, `throw`, `yield`, `break`, `continue`, or `debugger`, the answer is always "insert." These are ECMAScript's restricted productions, where no line terminator is allowed between the keyword and its operand. In the tokenizer these become the parse states `kReturnThrow` and `kJumpKeyword`, and `TryInsertLinebreakSemicolon` falls straight through to inserting the semicolon. That is exactly the `return` / `a + b` case from the top of this post.
 
 When ASI does fire, the tokenizer emits a `kSemiInsert` token; the minifying layer turns that into a `\n` in the output so the browser's own ASI re-inserts the semicolon. When it does not fire, the newline collapses to nothing. The result is meaning-preserving: the only line breaks that survive are the ones the program actually depends on.
 
@@ -56,10 +56,13 @@ A minifier that is willing to abort needs a safe thing to do when it aborts. The
 ```cpp
 bool js_ok = js::MinifyUtf8Js(&js_patterns, js_input, &minified_js);
 if (!js_ok) {
-  LogWarning(
-      "JS minification had parse errors for %s, "
-      "serving original (variant not written)",
-      notification.url.c_str());
+  // Log once per resource per worker lifetime.
+  if (ShouldLogJsParseError(...)) {
+    LogWarning(
+        "JS minification had parse errors for %s, "
+        "serving original (variant not written)",
+        notification.url.c_str());
+  }
   // The tokenizer's error path emits the unlexable remainder raw,
   // so the output may be half-minified — never ship it.  Mark
   // processed: parse failure is deterministic for a given input,
@@ -71,7 +74,7 @@ if (!js_ok) {
 }
 ```
 
-When `MinifyUtf8Js` returns false, the worker discards `minified_js` entirely and writes no optimized variant. The customer keeps getting the original bytes. The comment spells out why the partial output cannot be trusted: on `kError`, `MinifyUtf8Js` appends the unlexable remainder of the input raw and returns false, so the buffer may be half-minified. Shipping that would be worse than shipping nothing.
+When `MinifyUtf8Js` returns false, the worker discards `minified_js` entirely and writes no optimized variant. The customer keeps getting the original bytes. The comment spells out why the partial output cannot be trusted: on `kError`, `MinifyUtf8Js` appends the unlexable remainder of the input raw and returns false, so the buffer may be half-minified. Shipping that would be worse than shipping nothing. The module does the same: when `rewrite_javascript` hits a parse error it keeps the original script and counts it in `javascript_minification_failures`.
 
 Two more details from the guard matter operationally. It increments `stats_.text_minify_parse_failures`, so a file the minifier cannot handle shows up in worker stats rather than disappearing silently. And it calls `MarkVariantProcessed` even on failure: a parse error is deterministic for a given input, so without that mark the worker would re-attempt the same doomed file on every notification forever. The failure is recorded once and not retried.
 
@@ -80,12 +83,12 @@ The shape of this is the whole point. The optimizer is allowed to be conservativ
 ## Related
 
 - [/blog/remove-unused-javascript-chrome-coverage/](/blog/remove-unused-javascript-chrome-coverage/) — detecting unused JS with the Chrome Coverage API, the other half of the JS story
-- [/blog/content-hash-urls/](/blog/content-hash-urls/) — why the `jm` filter's output URL carries a content hash
+- [/blog/content-hash-urls/](/blog/content-hash-urls/) — why the module's rewritten `.pagespeed.jm.` URLs carry a content hash
 - [/blog/flatten-css-imports-edge-cases/](/blog/flatten-css-imports-edge-cases/) — the same conservative, abort-on-ambiguity approach applied to CSS
 - [/blog/css-cache-inlining-for-coverage-api/](/blog/css-cache-inlining-for-coverage-api/) — cache-aware inlining for coverage measurement
 - [/blog/fix-inp-wordpress-2026/](/blog/fix-inp-wordpress-2026/) — cutting JavaScript work to fix INP on WordPress
 
-Minification shrinks the bytes you keep; [removing the unused JavaScript Chrome Coverage flags](/blog/remove-unused-javascript-chrome-coverage/) cuts the bytes you never needed. The `jm` filter is one of the optimizer worker's [optimization filters](/features/), and if you want to put it in front of your own scripts, [download mod_pagespeed](/download/) and watch the worker stats: `text_minify_parse_failures` will tell you immediately if any of your bundles trip the tokenizer, and the originals keep serving while you look. The [configuration docs](/docs/configuration/) cover the JS size cap and how to enable the filter. It is licensed under Apache-2.0 and free to run, so you can measure the savings on your own bundles.
+Minification shrinks the bytes you keep; [removing the unused JavaScript Chrome Coverage flags](/blog/remove-unused-javascript-chrome-coverage/) cuts the bytes you never needed. JavaScript minification is one of the [optimization filters](/features/), and if you want to put it in front of your own scripts, [download mod_pagespeed](/download/) and watch the worker stats: `text_minify_parse_failures` will tell you immediately if any of your bundles trip the tokenizer, and the originals keep serving while you look. The [configuration docs](/docs/configuration/) cover the JS size cap and how to enable the filter. It is licensed under Apache-2.0 and free to run, so you can measure the savings on your own bundles.
 
 ---
 

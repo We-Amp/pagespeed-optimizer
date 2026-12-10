@@ -5,10 +5,10 @@ date: 2026-10-19
 author: 'Otto van der Schaaf'
 tags: ['deep-dive', 'security', 'caching', 'architecture', 'mod_pagespeed']
 draft: false
-lastUpdated: 2026-11-26
+lastUpdated: 2026-12-10
 ---
 
-Is mod_pagespeed safe? It rewrites the HTML, CSS, JavaScript and images your origin serves, and a wrong rewrite breaks a page or drops a security header. Old reviews call its JavaScript minification risky, and hosting docs warn of crashes. In 2.5.0, a rewrite that fails any check the optimizer runs on it is not applied: mod_pagespeed serves the response without it.
+Is mod_pagespeed safe? It rewrites the HTML, CSS, JavaScript and images your origin serves, and a wrong rewrite breaks a page or drops a security header. Old reviews call its JavaScript minification risky, and hosting docs warn of crashes. Since 2.5.0, a rewrite that fails any check the optimizer runs on it is not applied: mod_pagespeed serves the response without it.
 
 mod_pagespeed runs as a module in Apache, nginx (ngx_pagespeed) or IIS, as container images with an nginx reverse proxy, and as ASP.NET Core middleware. The Apache and nginx modules can hand in-place optimization to a separate optimizer worker ([why the worker was split out of the web server](/blog/why-i-rebuilt-mod-pagespeed/)); the IIS module runs in-process and optimizes on its own, and its installer also carries the optimizer worker as a Windows service, installed disabled ([Install on IIS](/docs/install-iis/)). Older releases versioned the module (1.15.0+rN) and worker (2.0.x) apart; 2.1.0 merged them into one product.
 
@@ -98,10 +98,10 @@ The gates are scripts: the fuzz-seed replay and binary-hardening check above, an
 
 Security fixes are listed in one [security updates table](/docs/release-notes/#security-updates) by impact class, affected range and recommendation. Act on these first:
 
-- Update to 2.5.0 (affected: up to and including 2.4.0). Crafted images, scripts, stylesheets or cache contents could exit a worker process, exhaust resources, read out of bounds or expose process memory; the nginx module could cache a truncated response as complete; and some responses, including ones marked private, could be cached longer than the origin allowed. The table lists the rest, including URL-signing fixes. The IIS installer on the download page is now the 2.5.0 build; an IIS host still on the 1.15.0 installer is inside the affected range.
-- Before that upgrade, update any package pin, image tag, NuGet range or header match on `1.`: package versions jump from 1.19.0 to 2.5.0.
-- Upgrade the module and the worker together, worker first, off-peak: the cache starts cold once and disk use doubles while versions overlap. Change explicit `v2` cache paths to `v3`.
-- On the ASP.NET Core middleware 2.0.13 and later, including 2.11.0 (no fix release yet), anyone who can reach the site can use the web console and proxied worker API paths without authentication to read or change the optimizer configuration and purge the cache; 2.0.4 through 2.0.12 served the console and fewer proxied paths, also without authentication. Set `PageSpeed:Console:Enabled` to `false` in production, or put your own authentication in front of both. If the console was reachable, follow the cleanup in the [2.4.0 known issue](/docs/release-notes-2-4/).
+- Update to the latest release from the [download page](/download/). Security fixes ship in new releases, and each release carries the fixes of the releases before it, so an older install misses every fix published since; the table gives each fix's affected range. As one example, 2.5.0 fixed crafted images, scripts, stylesheets or cache contents that could exit a worker process, exhaust resources, read out of bounds or expose process memory; an nginx module that could cache a truncated response as complete; and some responses, including ones marked private, that could be cached longer than the origin allowed. An IIS host still on the 1.15.0 installer misses every fix published since, including the IIS module fixes.
+- Before upgrading from a 1.x release, update any package pin, image tag, NuGet range or header match on `1.`: package versions jumped from 1.19.0 to 2.5.0 and follow the release number since.
+- Read the upgrade notes in the [release notes](/docs/release-notes/) of the release you move to and of any release you skip. Coming from 2.4.0 or earlier, upgrade the module and the worker together, worker first, off-peak: the cache starts cold once and disk use doubles while versions overlap. Change explicit `v2` cache paths to `v3`.
+- On the ASP.NET Core middleware 2.0.13 and later, current releases included until a fix release ships, anyone who can reach the site can use the web console and proxied worker API paths without authentication to read or change the optimizer configuration and purge the cache; 2.0.4 through 2.0.12 served the console and fewer proxied paths, also without authentication. Set `PageSpeed:Console:Enabled` to `false` in production, or put your own authentication in front of both. If the console was reachable, follow the cleanup in the [2.4.0 known issue](/docs/release-notes-2-4/).
 - If you run mod_pagespeed or ngx_pagespeed 1.14.36.1 or earlier (including 1.13.35.2), from upstream or a third-party package, that lineage predates fixes such as CVE-2023-4863. Ask your vendor which of those fixes it carries, or move to a maintained line ([why 1.13.35.2 gets no security updates](/blog/mod-pagespeed-deprecated-2026/), [maintained alternatives](/blog/mod-pagespeed-alternatives/)).
 
 For day-to-day operation:
