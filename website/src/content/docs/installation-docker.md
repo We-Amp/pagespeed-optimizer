@@ -4,7 +4,7 @@ description: 'Run mod_pagespeed with Docker Compose: the nginx module, the worke
 order: 4
 group: 'Install'
 menu: true
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 ---
 
 Deploy mod_pagespeed with Docker Compose. You run three containers — nginx
@@ -373,8 +373,9 @@ production are covered under [Monitoring](/docs/monitoring/).
 ## Cache size
 
 The images default to a 512 MB cache. Set `CACHE_SIZE` (in bytes) in the worker
-container's environment, as the production Compose file does; the image's
-entrypoint passes it to the worker. Sizing guidance is under
+container's environment, as the production Compose file does (it sets 1 GB
+unless you set `CACHE_SIZE` yourself); the image's entrypoint passes it to the
+worker. Sizing guidance is under
 [Run in production](/docs/deployment/#cache-sizing-recommendations).
 
 ## Stopping and restarting

@@ -4,11 +4,11 @@ description: 'Replace an open-source ngx_pagespeed build, compiled in or from a 
 order: 13
 group: 'Upgrade and migrate'
 menu: true
-lastUpdated: 2026-11-15
+lastUpdated: 2026-12-10
 datePublished: 2026-10-08
 faq:
   - q: 'Do my pagespeed directives carry over from ngx_pagespeed?'
-    a: 'Yes. The native nginx module keeps the `pagespeed` directive surface and the classic filter names. Every directive loads; a handful of long-inert filters and experimental options are accepted and ignored with a warning, and four directives are new. The exception is seven removed names that stop nginx from starting (listed under Configuration compatibility); remove them.'
+    a: 'Yes. The native nginx module keeps the `pagespeed` directive surface and the classic filter names. Every directive loads; a handful of long-inert filters and experimental options are accepted and ignored with a warning, and four directives are new. Seven removed names (listed under Configuration compatibility) are accepted with a deprecation warning since 2.9.0 and do nothing; earlier releases refuse to start with them. Delete them.'
   - q: 'Why does nginx refuse to load the new module?'
     a: 'Each module build is pinned to the exact nginx version your distribution ships. An nginx from another repository, including the one a third-party ngx_pagespeed package was built against, has a different version string and nginx refuses the module. Run the stock nginx, or contact us for a matching build.'
 ---

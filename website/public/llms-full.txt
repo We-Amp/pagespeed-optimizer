@@ -1739,8 +1739,9 @@ production are covered under [Monitoring](https://modpagespeed.com/docs/monitori
 ## Cache size
 
 The images default to a 512 MB cache. Set `CACHE_SIZE` (in bytes) in the worker
-container's environment, as the production Compose file does; the image's
-entrypoint passes it to the worker. Sizing guidance is under
+container's environment, as the production Compose file does (it sets 1 GB
+unless you set `CACHE_SIZE` yourself); the image's entrypoint passes it to the
+worker. Sizing guidance is under
 [Run in production](https://modpagespeed.com/docs/deployment/#cache-sizing-recommendations).
 
 ## Stopping and restarting
@@ -2978,7 +2979,6 @@ unless `Sidecar.AllowPublicAdmin` is enabled).
 - [Configuration reference](https://modpagespeed.com/docs/aspnet-configuration/) — all appsettings.json options, hot reload, environment-specific config
 - [ASP.NET Core performance overview](https://modpagespeed.com/aspnet-core-performance/) — what the pipeline optimizes and the results to expect
 - [How the ASP.NET Core middleware works](https://modpagespeed.com/blog/aspnet-core-middleware/) — the architecture behind `UsePageSpeed()`
-- [Image optimization in C#](https://modpagespeed.com/blog/aspnet-core-image-optimization-c-sharp/) — the content-negotiation path in detail
 - Fix [LCP](https://modpagespeed.com/blog/fix-lcp-aspnet-core-2026/), [INP](https://modpagespeed.com/blog/fix-inp-aspnet-core-2026/), and [CLS](https://modpagespeed.com/blog/fix-cls-aspnet-core-2026/) in ASP.NET Core — targeted Core Web Vitals guides
 - [Software license](https://modpagespeed.com/license/) — Apache License 2.0
 
@@ -3858,7 +3858,7 @@ path.
 
 **Do my pagespeed directives carry over from ngx_pagespeed?**
 
-Yes. The native nginx module keeps the `pagespeed` directive surface and the classic filter names. Every directive loads; a handful of long-inert filters and experimental options are accepted and ignored with a warning, and four directives are new. The exception is seven removed names that stop nginx from starting (listed under Configuration compatibility); remove them.
+Yes. The native nginx module keeps the `pagespeed` directive surface and the classic filter names. Every directive loads; a handful of long-inert filters and experimental options are accepted and ignored with a warning, and four directives are new. Seven removed names (listed under Configuration compatibility) are accepted with a deprecation warning since 2.9.0 and do nothing; earlier releases refuse to start with them. Delete them.
 
 **Why does nginx refuse to load the new module?**
 
@@ -9217,8 +9217,8 @@ Cache size in bytes (default: 1073741824)
 factory_worker --cache-size 536870912  # 512 MB
 ```
 
-Total size of the Cyclone Cache volume. The cache evicts least recently used
-entries when full. See [Sizing the cache](https://modpagespeed.com/docs/worker-configuration/#sizing-the-cache).
+Total size of the Cyclone Cache volume. The volume is written as a ring: when it
+is full, the oldest entries are overwritten first. See [Sizing the cache](https://modpagespeed.com/docs/worker-configuration/#sizing-the-cache).
 
 #### --ram-cache-size
 
@@ -9410,9 +9410,10 @@ Image notifications are ignored.
 
 Enable proactive multi-format image generation (default: off)
 
-Without this flag the worker produces only the single format the notification
-asked for (for example only WebP). With it, one decode yields WebP, AVIF and an
-optimized original. See [Proactive variant generation](https://modpagespeed.com/docs/worker-configuration/#proactive-variant-generation).
+Without this flag the worker writes WebP, AVIF and an optimized original for
+the one client profile (viewport, pixel density and Save-Data) the notification
+asked for. With it, the same decode also covers the other viewports, densities
+and Save-Data states. See [Proactive variant generation](https://modpagespeed.com/docs/worker-configuration/#proactive-variant-generation).
 
 #### --no-proactive-viewport-variants
 
@@ -10024,6 +10025,9 @@ Keeps the heuristic critical-CSS extraction even when browser analysis runs.
 
 Disable browser fold detection
 
+Accepted for compatibility, but it currently has no effect: no optimization
+reads this setting.
+
 #### --no-browser-lcp-preload
 
 - **Syntax:** `--no-browser-lcp-preload`
@@ -10031,12 +10035,18 @@ Disable browser fold detection
 
 Disable browser LCP detection
 
+Accepted for compatibility, but it currently has no effect: no optimization
+reads this setting.
+
 #### --no-browser-image-sizing
 
 - **Syntax:** `--no-browser-image-sizing`
 - **Default:** —
 
 Disable browser image dimensions
+
+Accepted for compatibility, but it currently has no effect: no optimization
+reads this setting.
 
 #### --browser-queue-size
 
@@ -10508,7 +10518,7 @@ Per-format ML models predict the optimal encoder quality parameter for a target
 SSIMULACRA2 score. The models are trained LightGBM decision trees compiled to C
 at build time — zero runtime dependencies, ~5 microsecond inference per format.
 
-When enabled, the worker extracts 16 image features (edge density, noise level,
+When enabled, the worker extracts 17 image features (edge density, noise level,
 color entropy, spatial frequency, luminance, etc.) from the decoded pixels and
 predicts the encoder quality that hits the configured `target_ssimulacra2` score.
 SSIMULACRA2 verification still runs as a safety net: if the predicted quality
@@ -10518,13 +10528,12 @@ When disabled ([`--no-learned-quality`](https://modpagespeed.com/docs/worker-con
 with [`--no-learned-quality-jpeg`](https://modpagespeed.com/docs/worker-configuration/#--no-learned-quality-jpeg),
 [`--no-learned-quality-webp`](https://modpagespeed.com/docs/worker-configuration/#--no-learned-quality-webp) and
 [`--no-learned-quality-avif`](https://modpagespeed.com/docs/worker-configuration/#--no-learned-quality-avif)) or when a model
-returns an invalid prediction (e.g., the AVIF model is not yet trained), the
-worker falls back to the existing heuristic quality calculation based on content
-class and base quality. [`--savedata-score-reduction`](https://modpagespeed.com/docs/worker-configuration/#--savedata-score-reduction)
+returns an invalid prediction, the worker falls back to the existing heuristic
+quality calculation based on content class and base quality. [`--savedata-score-reduction`](https://modpagespeed.com/docs/worker-configuration/#--savedata-score-reduction)
 sets how many SSIMULACRA2 points Save-Data variants give up.
 
 ```bash
-# Disable learned quality for AVIF (stub model), keep JPEG and WebP
+# Disable learned quality for AVIF only, keep JPEG and WebP
 factory_worker --cache-path /data/cache.vol --no-learned-quality-avif
 
 # Disable all learned quality, fall back to heuristic
@@ -11013,9 +11022,10 @@ the kernel's view of the running process:
 **`"filtered"` means _a_ kernel syscall filter is attached — not that any
 particular hardening profile is in force.** A container runtime's default
 seccomp profile counts, so a container started with stock settings reports
-`"filtered"` without you configuring anything; a package install on a host
-reports `"none"` today. Read the field as "is this process confined at all",
-not as "is my intended profile applied".
+`"filtered"` without you configuring anything, and so does a package install on
+a host, whose unit attaches a filter even when its allow-list is switched off.
+Read the field as "is this process confined at all", not as "is my intended
+profile applied".
 
 This is read-only reporting, not a setting: the worker does not install the
 filter. On a host the service manager applies whatever the unit specifies,
@@ -11028,9 +11038,9 @@ flag that lies.
 
 [`--num-threads`](https://modpagespeed.com/docs/worker-configuration/#--num-threads) sizes the notification thread pool (the
 default follows the CPU limit of the container or cgroup) and
-[`--ram-cache-size`](https://modpagespeed.com/docs/worker-configuration/#--ram-cache-size) the RAM cache tier (the default is 6%
-of `--cache-size`, between 16 and 256 MB). The RAM cache uses write-around
-semantics: writes go directly to disk, reads populate the RAM cache on miss.
+[`--ram-cache-size`](https://modpagespeed.com/docs/worker-configuration/#--ram-cache-size) the RAM cache tier (the default is
+64 MB; `0` disables it). The RAM cache uses write-around semantics: writes go
+directly to disk, reads populate the RAM cache on miss.
 This prevents cross-process staling between nginx and the worker.
 
 When `--num-threads` is not set, the pool size is the number of CPUs the worker
@@ -11221,8 +11231,9 @@ done
 ## Capability mask
 
 The module classifies each request into a 32-bit capability mask based on
-the client's capabilities. This mask is used as part of the cache key, allowing
-different optimized variants to be served to different clients.
+the client's capabilities. Variants are stored under the mask they were built
+for, and the mask selects which stored variant a client receives, so different
+clients get different optimized variants.
 
 ### Bitmask layout
 
@@ -11250,18 +11261,21 @@ The nginx module determines these values from request headers:
 
 ### Cache key format
 
-Variants are stored as alternates within a `SHA-256(URL, hostname)` cache key.
+Variants are stored as alternates within one cache key per URL, a SHA-256
+digest of the scheme, hostname and URL (see
+[Cache key format](https://modpagespeed.com/docs/api-reference/#cache-key-format)).
 The capability mask determines which alternate a client receives. For example,
 a WebP-capable desktop client with brotli requesting `/style.css` gets a different
 variant than a mobile client with gzip requesting the same URL.
 
 ### Variant fallback
 
-When an exact match isn't found in the cache, nginx tries progressively
-degraded fallback masks before falling back to mask `0x08` (the default for
-original content stored at Desktop/Identity). This means a client always
-gets a response — either the optimized variant, a close variant, or the
-original.
+When no exact match exists among the stored alternates, the selector scores
+every stored alternate against the client's mask in one pass and returns the
+best fit. A WebP or AVIF variant the client did not ask for is never chosen,
+and the original content stored at mask `0x08` (Desktop/Identity) is the
+fallback every client can take. This means a client always gets a response,
+either the optimized variant, a close variant, or the original.
 
 ## Content types
 
@@ -15102,7 +15116,7 @@ The AV1 encoder is statically linked into the module. There is no separate packa
 
 `convert_to_avif_lossless` covers images that are not photographs: logos, icons, diagrams and screenshots in PNG or still GIF. Anything the image analysis classifies as a graphic is encoded as lossless AVIF, pixel for pixel, for a client that advertises AVIF. It is the AVIF counterpart of `convert_to_webp_lossless`, and it competes with what the module would otherwise send: the lossless AVIF is kept only when it is smaller than the lossless WebP or optimized PNG candidate, so a graphic can still leave as WebP or PNG.
 
-With `convert_to_avif_lossless` on (or `recompress_avif` or `convert_to_avif_animated`), the module also allows AVIF with transparency, so a photographic PNG with an alpha channel can leave as lossy AVIF when `convert_jpeg_to_avif` is on as well. When the [lossy fallback for large PNG graphics](https://modpagespeed.com/docs/image-filters/#png_lossy_fallback) runs and `convert_to_avif_lossless` is on, the module compares the lossless AVIF with the lossy WebP and serves the smaller. A PNG that carries a C2PA manifest keeps its PNG format, with the manifest carried through, and `convert_to_avif_lossless` tries no AVIF for it.
+With `convert_to_avif_lossless` on (or `recompress_avif` or `convert_to_avif_animated`), the module also allows AVIF with transparency, so a photographic PNG with an alpha channel can leave as lossy AVIF when `convert_jpeg_to_avif` is on as well. When the [lossy fallback for large PNG graphics](https://modpagespeed.com/docs/image-filters/#png_lossy_fallback) runs and `convert_to_avif_lossless` is on, the module compares the lossless AVIF with the lossy WebP and serves the smaller. A PNG that carries a C2PA manifest keeps its PNG format, and `convert_to_avif_lossless` tries no AVIF for it: by default the original file is served byte for byte, and with [`ImageProvenanceCarry`](https://modpagespeed.com/docs/configuration/#imageprovenancecarry) on the PNG is recompressed (when it is not resized) with the manifest carried through.
 
 `convert_to_avif_animated` re-encodes animated GIFs as animated AVIF for clients that advertise AVIF. It is the AVIF counterpart of `convert_to_webp_animated`. The frames are encoded at `AvifAnimatedRecompressionQuality` (50 by default), or at `AvifQualityForSaveData` when the request carries `Save-Data: on`. The animated AVIF is kept only when it is smaller than what the module would otherwise send, such as an animated WebP. Animated GIF is a poor format for video-like content, so the savings can be large: in the captured [demo](https://modpagespeed.com/examples/convert_to_avif_animated/), a 583,374-byte animated GIF was served as a 22,201-byte animated AVIF, under 4 percent of the original.
 
@@ -15696,7 +15710,7 @@ The image filters above descend from a 2010 design for server-side image rewriti
 3. **Recompress per format, and only keep a smaller result.** Each format has its own codec strategy (`recompress_jpeg`, `recompress_png`, `recompress_webp`). A conversion (`convert_jpeg_to_webp`, `convert_png_to_jpeg`, `convert_gif_to_png`) or recompression is kept only when the output is smaller, which is what `ImageLimitOptimizedPercent` enforces.
 4. **Cache the negative result too.** If no variant is meaningfully smaller, the original URL is kept, and mod_pagespeed remembers that so it does not re-attempt a losing rewrite on every request.
 
-The output formats have changed since 2010: the native module transcodes to WebP through `rewrite_images`, and to AVIF through [opt-in filters](https://modpagespeed.com/docs/image-filters/#avif) enabled separately from it (direct requests for the original image URL are negotiated by the optimizer worker and need no AVIF filter, see [AVIF filters](https://modpagespeed.com/docs/image-filters/#avif)). The mod_pagespeed optimizer worker adds SVG auto-vectorization and Jpegli through its own independent optimization engine. The four invariants above describe how the native module's `rewrite_images` pipeline works. For how this works in production, see [Automatic WebP/AVIF on nginx: One Decode, 37 Variants](https://modpagespeed.com/blog/viewport-aware-image-optimization/) and [Image optimization cost: self-hosted vs CDN](https://modpagespeed.com/blog/economics-of-image-optimization/).
+The output formats have changed since 2010: the native module transcodes to WebP through `rewrite_images`, and to AVIF through [opt-in filters](https://modpagespeed.com/docs/image-filters/#avif) enabled separately from it (direct requests for the original image URL are negotiated by the optimizer worker and need no AVIF filter, see [AVIF filters](https://modpagespeed.com/docs/image-filters/#avif)). The mod_pagespeed optimizer worker adds SVG auto-vectorization and Jpegli through its own independent optimization engine. The four invariants above describe how the native module's `rewrite_images` pipeline works. For how this works in production, see [Automatic WebP/AVIF on nginx: One Decode, 37 Variants](https://modpagespeed.com/blog/viewport-aware-image-optimization/).
 
 _Adapted from the original mod_pagespeed image-rewriting design (Google, 2010), an open-source project now maintained by We-Amp B.V. Original material © Google Inc., released under the Apache License 2.0. mod_pagespeed and PageSpeed are trademarks of Google LLC. We-Amp B.V. is not affiliated with, endorsed by, or sponsored by Google, and maintains the open-source mod_pagespeed project independently._
 
@@ -19332,8 +19346,10 @@ Design decisions:
    structure, identifying the page template
 3. `LookupProfile()` checks the cache for an existing `OptimizationProfile`
    for this template hash
-4. **Profile found**: browser-validated critical CSS and LCP data are used
-   instead of heuristics
+4. **Profile found**: browser-validated critical CSS and the script deferral
+   list are used instead of heuristics. The measured LCP element is recorded in
+   the profile, but the LCP preload and image hints still come from the HTML
+   scanner
 5. **No profile**: `EnqueueAnalysis()` sends the request to the main event
    loop via `uv_async_send()`
 6. `DrainQueue()` dequeues items and runs the analysis pipeline across
@@ -19436,10 +19452,15 @@ parser-blocking JavaScript. The same Coverage-API technique drives
 
 | Category             | Description                                                        |
 | -------------------- | ------------------------------------------------------------------ |
-| `kSafeToDefer`       | Script has low main-thread impact; safe to add `defer`             |
-| `kCandidateForAsync` | Script is independent; could use `async` instead                   |
-| `kAlreadyAsync`      | Script already has `async` or `defer` attribute                    |
-| `kKeepSynchronous`   | Script must execute synchronously (DOM-dependent, inline handlers) |
+| `kSafeToDefer`       | No coverage at first paint and no DOM writes; safe to add `defer`  |
+| `kCandidateForAsync` | Under 10% coverage at first paint and no DOM writes                |
+| `kAlreadyAsync`      | Script already has `async`, `defer` or `type="module"`             |
+| `kKeepSynchronous`   | `document.write` or DOM changes before first paint, or 10% or more coverage at first paint |
+| `kNoCoverageData`    | The profiler recorded nothing for the script; never deferred       |
+
+Both deferral verdicts, `kSafeToDefer` and `kCandidateForAsync`, produce the
+same `defer` attribute; nothing is made `async`. Only external scripts are acted
+on; inline scripts are never deferred.
 
 ### SSRF defense
 
@@ -19579,9 +19600,9 @@ it for accurate analysis) but still enforce the other three layers.
 | `--browser-queue-size`         | 1000                             | Max queued analysis requests               |
 | `--browser-profile-ttl`        | 86400                            | Profile cache lifetime in seconds (24h)    |
 | `--no-browser-critical-css`    | (enabled)                        | Disable browser-based critical CSS         |
-| `--no-browser-lazy-loading`    | (enabled)                        | Disable browser-based lazy load decisions  |
-| `--no-browser-lcp-preload`     | (enabled)                        | Disable browser-based LCP detection        |
-| `--no-browser-image-sizing`    | (enabled)                        | Disable browser-based image dimensions     |
+| `--no-browser-lazy-loading`    | (no effect)                      | Accepted, but currently has no effect      |
+| `--no-browser-lcp-preload`     | (no effect)                      | Accepted, but currently has no effect      |
+| `--no-browser-image-sizing`    | (no effect)                      | Accepted, but currently has no effect      |
 
 ## Monitoring
 
@@ -19623,7 +19644,7 @@ Every failure falls back to the heuristic path:
 | Chrome crashes mid-analysis | Cancel current item, restart Chrome after 2s |
 | Analysis timeout            | Skip item, process next in queue             |
 | Cache read failure          | Skip item                                    |
-| Queue full                  | Head-drop oldest item                        |
+| Queue full                  | Lowest-priority item evicted if the new one outranks it, else the new one dropped |
 
 The worker logs all browser analysis errors at the `warning` level. Monitor
 them in the debug console (/logs) or via the management socket.
@@ -20773,9 +20794,10 @@ production serving.
 **Symptom:** Debug logs show `svg_size_rejected` counter increasing. SVGs are
 produced but discarded.
 
-This is the size gate working correctly. If the vectorized SVG is larger than
-the raster original (which is common for photos and complex images), the SVG
-variant is discarded. The `svg_bytes_saved` stat shows cumulative savings for
+This is the size gate working correctly. If the vectorized SVG is not smaller
+than the smallest raster variant written for the image in the same pass (or
+the original, when it is smaller still), the SVG variant is discarded. This
+is common for photos and complex images. The `svg_bytes_saved` stat shows cumulative savings for
 SVGs that did pass the gate.
 
 ### SVG path count exceeded
@@ -22311,27 +22333,54 @@ processor into other applications.
 
 ## IPC wire format
 
-The nginx module sends fire-and-forget notifications to the worker over
-a Unix socket. There is no response — the worker reads the notification,
-processes the content from the shared cache, and writes optimized variants back.
+The nginx module, or the C API on behalf of the native module, sends
+fire-and-forget notifications to the worker over a Unix socket. There is no
+response: the worker reads the notification, processes the content from the
+shared cache, and writes optimized variants back.
 
 ### Message structure
 
-Each message consists of a 4-byte length header followed by the payload:
+Each message consists of a 4-byte length header followed by the payload. The
+current wire version is 6:
 
 ```text
 [4 bytes: payload_length (big-endian uint32)]
+[1 byte: version (6)]
 [4 bytes: url_length (big-endian uint32)]
 [url_length bytes: URL string]
 [4 bytes: hostname_length (big-endian uint32)]
 [hostname_length bytes: hostname string]
 [1 byte: content_type]
 [4 bytes: capability_mask (big-endian uint32)]
+[1 byte: scheme (0x01 http, 0x02 https)]
+[1 byte: agent_request (0 or 1)]
+[4 bytes: option_context_length (big-endian uint32)]
+[option_context_length bytes: option context]
+[1 byte: option_signature_length (0 or 64)]
+[option_signature_length bytes: option signature, lowercase hex]
+[1 byte: site_length (0 or 64)]
+[site_length bytes: site id, lowercase hex]
+[1 byte: flags]
 ```
 
-The `payload_length` field does not include itself — it is the total size of
-everything after the first 4 bytes. The hostname is required for cache key
-computation (`SHA-256(URL, hostname)`).
+The `payload_length` field does not include itself. It is the total size of
+everything after the first 4 bytes. The scheme, hostname and site are part of
+the cache key (see [Cache key format](https://modpagespeed.com/docs/api-reference/#cache-key-format)). The option context
+and its signature are both present or both empty. The flags byte carries
+bit 0 (host vouched), bit 1 (from the module), bit 2 (legacy caller), bit 3
+(HTML stored by the module) and bit 4 (compress the stored Markdown copy);
+bits 5 to 7 must be zero. Bits 3 and 4 were added in 2.11.0 without a version
+change.
+
+There is no version negotiation. The worker refuses a message whose version
+byte differs from its own, older or newer, without reading any field after it.
+It also refuses a message that sets a flag bit it does not know. A refused
+notification is dropped and logged, and the original response is served. Send
+and receive with components from the same release: in the Docker images that
+is the nginx image and the worker image. The native mod_pagespeed module does
+not write this frame. It calls the C API (`ps_notify_worker_ex`) in the library
+installed with the worker, so the frame always carries that package's wire
+version.
 
 ### Content type values
 
@@ -22346,28 +22395,43 @@ computation (`SHA-256(URL, hostname)`).
 ### Example
 
 For URL `/style.css` (10 bytes), hostname `localhost` (9 bytes), content type
-CSS (`0x01`), capability mask `0x00000008` (Desktop/Identity):
+CSS (`0x01`), capability mask `0x00000008` (Desktop/Identity), scheme https,
+no option context, no site and no flags:
 
 ```text
-00 00 00 20          # payload_length = 32 bytes
+00 00 00 2A          # payload_length = 42 bytes
+06                   # version = 6
 00 00 00 0A          # url_length = 10
 2F 73 74 79 6C 65 2E 63 73 73  # "/style.css"
 00 00 00 09          # hostname_length = 9
 6C 6F 63 61 6C 68 6F 73 74     # "localhost"
 01                   # content_type = CSS
 00 00 00 08          # capability_mask = 0x08
+02                   # scheme = https
+00                   # agent_request = 0
+00 00 00 00          # option_context_length = 0
+00                   # option_signature_length = 0
+00                   # site_length = 0
+00                   # flags = 0
 ```
 
 ### Connection lifecycle
 
-1. Nginx opens a new Unix socket connection for each notification.
-2. Nginx writes the serialized message.
-3. Nginx closes the connection (fire-and-forget).
-4. On connection failure (ECONNREFUSED, ENOENT), nginx retries with
-   exponential backoff: 2 retries, 10ms initial delay, 3x multiplier
-   (10ms, 30ms).
-5. If all retries fail, the notification is dropped. The cache serves the
-   original content. Subsequent requests for the same URL re-notify.
+1. Each nginx worker process opens one Unix socket connection to the worker
+   on its first notification and keeps it open for the ones that follow.
+2. Nginx writes the serialized message on that connection. Nothing is read
+   back (fire-and-forget).
+3. If the write or the connect fails (for example after a worker restart),
+   nginx closes the connection, reconnects once and writes again. There is no
+   backoff and no further retry.
+4. If that attempt also fails, the notification is dropped. The cache serves
+   the original content, and a later request for the same URL notifies again.
+
+This is the nginx module in the Docker images. Callers of the C API
+(`ps_notify_worker`, `ps_notify_worker_ex`), including the native mod_pagespeed
+module and the ASP.NET Core package, open a connection for each notification,
+write it and close it. They do not retry, and a failed notification is dropped
+the same way.
 
 ## Health endpoint
 
@@ -22382,8 +22446,11 @@ is `/var/lib/pagespeed/pagespeed.sock.health`.
 ### Response format
 
 ```text
-OK {active_connections}/{max_connections} notifs={N} variants={N} proactive={N} errors={N} cache_entries={N}\n
+OK {active_connections}/{max_connections} notifs={N} variants={N} proactive={N} errors={N} cache_entries={N} inflight={N}\n
 ```
+
+When the cache was configured but could not be opened, the line starts with
+`DEGRADED` instead of `OK` and ends with `cache=unavailable`.
 
 ### Fields
 
@@ -22396,11 +22463,12 @@ OK {active_connections}/{max_connections} notifs={N} variants={N} proactive={N} 
 | `proactive`          | Proactively generated sibling variants               |
 | `errors`             | Total processing errors                              |
 | `cache_entries`      | Current number of entries in the Cyclone Cache       |
+| `inflight`           | Notifications queued or being processed right now    |
 
 ### Example
 
 ```text
-OK 3/128 notifs=4821 variants=2106 proactive=1580 errors=7 cache_entries=3412
+OK 3/128 notifs=4821 variants=2106 proactive=1580 errors=7 cache_entries=3412 inflight=2
 ```
 
 ### Usage
@@ -22741,8 +22809,11 @@ them by id when you want them.
 
 ### Cache key format
 
-Cache entries are keyed by `SHA-256(URL, hostname)` using Cyclone's native key
-system. Multiple variants of the same URL are stored as alternates within this
+Cache entries are keyed by a SHA-256 digest of `scheme://hostname/url`, with
+the hostname normalized, using Cyclone's native key system. The string carries
+a key-namespace prefix and, when the request belongs to a configured site, a
+site scope, so the same URL in two sites, or over http and https, is two
+entries. Multiple variants of the same URL are stored as alternates within this
 key, each identified by an `AlternateId` (the low 8 bits of the capability
 mask). Per-alternate metadata carries the full 32-bit mask and content type.
 
@@ -32606,7 +32677,7 @@ The AV1 encoder is statically linked into the module. There is no separate packa
 
 `convert_jpeg_to_avif` encodes at `AvifRecompressionQuality` (60 by default), at `AvifRecompressionQualityForSmallScreens` (50) for small-screen clients, and at `AvifQualityForSaveData` (45) when the request carries `Save-Data: on`. A JPEG that carries a C2PA content-credentials manifest is not converted to AVIF or WebP, because neither encoder carries the manifest; it goes on to plain JPEG recompression, which keeps it. The `image_avif_rewrites` statistic counts the AVIF files the module wrote. A still-image AV1 encode cannot be interrupted once it starts, so the module estimates its cost first and declines an encode that would not fit `AvifTimeoutMs`: `image_avif_conversion_jpeg_timeouts` counts those refusals, and `image_avif_conversion_jpeg_overruns` counts admitted encodes that finished but took longer than the budget. In the captured [demo](https://modpagespeed.com/examples/convert_jpeg_to_avif/), with `rewrite_images` also on, the page's four images went from 269,870 to 9,758 bytes, and the 1023x766 JPEG shown as a 256x192 thumbnail was resized and served as AVIF.
 
-With `convert_to_avif_lossless` on (or `recompress_avif` or `convert_to_avif_animated`), the module also allows AVIF with transparency, so a photographic PNG with an alpha channel can leave as lossy AVIF when `convert_jpeg_to_avif` is on as well. When the [lossy fallback for large PNG graphics](https://modpagespeed.com/docs/image-filters/#png_lossy_fallback) runs and `convert_to_avif_lossless` is on, the module compares the lossless AVIF with the lossy WebP and serves the smaller. A PNG that carries a C2PA manifest keeps its PNG format, with the manifest carried through, and `convert_to_avif_lossless` tries no AVIF for it.
+With `convert_to_avif_lossless` on (or `recompress_avif` or `convert_to_avif_animated`), the module also allows AVIF with transparency, so a photographic PNG with an alpha channel can leave as lossy AVIF when `convert_jpeg_to_avif` is on as well. When the [lossy fallback for large PNG graphics](https://modpagespeed.com/docs/image-filters/#png_lossy_fallback) runs and `convert_to_avif_lossless` is on, the module compares the lossless AVIF with the lossy WebP and serves the smaller. A PNG that carries a C2PA manifest keeps its PNG format, and `convert_to_avif_lossless` tries no AVIF for it: by default the original file is served byte for byte, and with [`ImageProvenanceCarry`](https://modpagespeed.com/docs/configuration/#imageprovenancecarry) on the PNG is recompressed (when it is not resized) with the manifest carried through.
 
 ### Caveat: `RewriteLevel AllFilters` enables all four
 
@@ -32968,7 +33039,7 @@ The AV1 encoder is statically linked into the module. There is no separate packa
 
 ### How each filter decides
 
-With `convert_to_avif_lossless` on (or `recompress_avif` or `convert_to_avif_animated`), the module also allows AVIF with transparency, so a photographic PNG with an alpha channel can leave as lossy AVIF when `convert_jpeg_to_avif` is on as well. When the [lossy fallback for large PNG graphics](https://modpagespeed.com/docs/image-filters/#png_lossy_fallback) runs and `convert_to_avif_lossless` is on, the module compares the lossless AVIF with the lossy WebP and serves the smaller. A PNG that carries a C2PA manifest keeps its PNG format, with the manifest carried through, and `convert_to_avif_lossless` tries no AVIF for it.
+With `convert_to_avif_lossless` on (or `recompress_avif` or `convert_to_avif_animated`), the module also allows AVIF with transparency, so a photographic PNG with an alpha channel can leave as lossy AVIF when `convert_jpeg_to_avif` is on as well. When the [lossy fallback for large PNG graphics](https://modpagespeed.com/docs/image-filters/#png_lossy_fallback) runs and `convert_to_avif_lossless` is on, the module compares the lossless AVIF with the lossy WebP and serves the smaller. A PNG that carries a C2PA manifest keeps its PNG format, and `convert_to_avif_lossless` tries no AVIF for it: by default the original file is served byte for byte, and with [`ImageProvenanceCarry`](https://modpagespeed.com/docs/configuration/#imageprovenancecarry) on the PNG is recompressed (when it is not resized) with the manifest carried through.
 
 `convert_to_avif_animated` re-encodes animated GIFs as animated AVIF for clients that advertise AVIF. It is the AVIF counterpart of `convert_to_webp_animated`. The frames are encoded at `AvifAnimatedRecompressionQuality` (50 by default), or at `AvifQualityForSaveData` when the request carries `Save-Data: on`. The animated AVIF is kept only when it is smaller than what the module would otherwise send, such as an animated WebP. Animated GIF is a poor format for video-like content, so the savings can be large: in the captured [demo](https://modpagespeed.com/examples/convert_to_avif_animated/), a 583,374-byte animated GIF was served as a 22,201-byte animated AVIF, under 4 percent of the original.
 
@@ -33093,7 +33164,7 @@ The AV1 encoder is statically linked into the module. There is no separate packa
 
 `convert_to_avif_lossless` covers images that are not photographs: logos, icons, diagrams and screenshots in PNG or still GIF. Anything the image analysis classifies as a graphic is encoded as lossless AVIF, pixel for pixel, for a client that advertises AVIF. It is the AVIF counterpart of `convert_to_webp_lossless`, and it competes with what the module would otherwise send: the lossless AVIF is kept only when it is smaller than the lossless WebP or optimized PNG candidate, so a graphic can still leave as WebP or PNG.
 
-With `convert_to_avif_lossless` on (or `recompress_avif` or `convert_to_avif_animated`), the module also allows AVIF with transparency, so a photographic PNG with an alpha channel can leave as lossy AVIF when `convert_jpeg_to_avif` is on as well. When the [lossy fallback for large PNG graphics](https://modpagespeed.com/docs/image-filters/#png_lossy_fallback) runs and `convert_to_avif_lossless` is on, the module compares the lossless AVIF with the lossy WebP and serves the smaller. A PNG that carries a C2PA manifest keeps its PNG format, with the manifest carried through, and `convert_to_avif_lossless` tries no AVIF for it.
+With `convert_to_avif_lossless` on (or `recompress_avif` or `convert_to_avif_animated`), the module also allows AVIF with transparency, so a photographic PNG with an alpha channel can leave as lossy AVIF when `convert_jpeg_to_avif` is on as well. When the [lossy fallback for large PNG graphics](https://modpagespeed.com/docs/image-filters/#png_lossy_fallback) runs and `convert_to_avif_lossless` is on, the module compares the lossless AVIF with the lossy WebP and serves the smaller. A PNG that carries a C2PA manifest keeps its PNG format, and `convert_to_avif_lossless` tries no AVIF for it: by default the original file is served byte for byte, and with [`ImageProvenanceCarry`](https://modpagespeed.com/docs/configuration/#imageprovenancecarry) on the PNG is recompressed (when it is not resized) with the manifest carried through.
 
 ### Caveat: `RewriteLevel AllFilters` enables all four
 
@@ -35263,7 +35334,7 @@ The AV1 encoder is statically linked into the module. There is no separate packa
 
 ### How each filter decides
 
-With `convert_to_avif_lossless` on (or `recompress_avif` or `convert_to_avif_animated`), the module also allows AVIF with transparency, so a photographic PNG with an alpha channel can leave as lossy AVIF when `convert_jpeg_to_avif` is on as well. When the [lossy fallback for large PNG graphics](https://modpagespeed.com/docs/image-filters/#png_lossy_fallback) runs and `convert_to_avif_lossless` is on, the module compares the lossless AVIF with the lossy WebP and serves the smaller. A PNG that carries a C2PA manifest keeps its PNG format, with the manifest carried through, and `convert_to_avif_lossless` tries no AVIF for it.
+With `convert_to_avif_lossless` on (or `recompress_avif` or `convert_to_avif_animated`), the module also allows AVIF with transparency, so a photographic PNG with an alpha channel can leave as lossy AVIF when `convert_jpeg_to_avif` is on as well. When the [lossy fallback for large PNG graphics](https://modpagespeed.com/docs/image-filters/#png_lossy_fallback) runs and `convert_to_avif_lossless` is on, the module compares the lossless AVIF with the lossy WebP and serves the smaller. A PNG that carries a C2PA manifest keeps its PNG format, and `convert_to_avif_lossless` tries no AVIF for it: by default the original file is served byte for byte, and with [`ImageProvenanceCarry`](https://modpagespeed.com/docs/configuration/#imageprovenancecarry) on the PNG is recompressed (when it is not resized) with the manifest carried through.
 
 `recompress_avif` decodes an AVIF image your page already references and encodes it again at the AVIF quality for the request: `AvifRecompressionQuality`, the small-screen value or the Save-Data value. It is the AVIF counterpart of `recompress_webp` and `recompress_jpeg`. The output stays AVIF, and the source's EXIF, ICC color profile and XMP data are carried through the transcode unless you [strip them](https://modpagespeed.com/docs/image-filters/#strip_metadata). Use it when you publish AVIF at a high quality, for example straight from an export tool, and want the delivered file smaller.
 

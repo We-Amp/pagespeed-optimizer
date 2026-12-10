@@ -4,7 +4,7 @@ description: 'Fix common mod_pagespeed issues: cache misses, images not converti
 order: 58
 group: 'Operate'
 menu: true
-lastUpdated: 2026-11-14
+lastUpdated: 2026-12-10
 ---
 
 Most mod_pagespeed problems surface in one place: the `X-PageSpeed`
@@ -563,9 +563,10 @@ production serving.
 **Symptom:** Debug logs show `svg_size_rejected` counter increasing. SVGs are
 produced but discarded.
 
-This is the size gate working correctly. If the vectorized SVG is larger than
-the raster original (which is common for photos and complex images), the SVG
-variant is discarded. The `svg_bytes_saved` stat shows cumulative savings for
+This is the size gate working correctly. If the vectorized SVG is not smaller
+than the smallest raster variant written for the image in the same pass (or
+the original, when it is smaller still), the SVG variant is discarded. This
+is common for photos and complex images. The `svg_bytes_saved` stat shows cumulative savings for
 SVGs that did pass the gate.
 
 ### SVG path count exceeded
