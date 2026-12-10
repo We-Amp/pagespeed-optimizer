@@ -3,7 +3,7 @@ title: 'Verify AI crawlers with Web Bot Auth'
 description: 'Check RFC 9421 signatures from AI crawlers at your origin and label each request with a verified bot identity — observe-only, off by default.'
 order: 61
 group: 'Agents'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 faq:
   - q: 'Does it ever block a request?'
     a: 'No. The verifier is observe-only: it labels signature-bearing requests with an x-verified-bot response header and counts verdicts in /v1/metrics. It never changes how a request is served — no blocking, no cache variation, no redirect.'
@@ -92,6 +92,18 @@ The matching worker command-line flags are `--web-bot-auth`,
   key id you have mapped renders as `<name>, ed25519-verified`; a valid
   signature from an unmapped key still verifies, but renders as the generic
   `signed-agent`.
+- **Key ids** are matched two ways. A signature's `keyid` names a directory
+  key when it equals the key's `kid`, or when it equals the key's
+  [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638.html) JWK SHA-256
+  thumbprint, which is the key id the Web Bot Auth drafts specify. Several
+  published directories carry no `kid` at all; their keys verify by
+  thumbprint. The thumbprint is computed from the decoded key bytes, a
+  thumbprint takes precedence over a `kid`, and a `keyid` in thumbprint form
+  only ever matches the key it is the thumbprint of. A `keyid` that matches
+  neither stays `unknown`. The verified-bots map accepts either form,
+  so a key without a `kid` is mapped by its thumbprint. Releases up to and
+  including 2.11.0 match `kid` only. The nginx module's `WebBotAuthVerifiedBots`
+  and key-directory directives work the same way.
 
 ## Reading the results
 

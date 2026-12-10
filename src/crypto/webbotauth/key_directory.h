@@ -147,16 +147,18 @@ class WarmedKeyStore {
   std::map<std::string, Entry, std::less<>> map_;
 };
 
-// Populate `store` with every kid-bearing OKP/Ed25519 key found in `jwks_body`
-// for directory `host` within trust `realm`, as POSITIVE entries that expire
-// at now_unix_sec + clamp(ttl_sec, [kTtlMinSec, kTtlMaxSec]). Returns the
-// number of keys written. `realm` namespaces the store so distinct trust
+// Populate `store` with every OKP/Ed25519 key found in `jwks_body` for
+// directory `host` within trust `realm`, as POSITIVE entries that expire at
+// now_unix_sec + clamp(ttl_sec, [kTtlMinSec, kTtlMaxSec]). Each key is stored
+// under its `kid` when it has one and under its RFC 7638 thumbprint (see
+// ExtractAllEd25519Keys), so a keyid of either form resolves and a key
+// without a `kid` is still found. Returns the number of keys written. `realm` namespaces the store so distinct trust
 // domains can never collide even under the same `host`. This is the
 // store-population core of the background warmer (A2), factored here (no
 // fetcher/thread deps) so it is unit-testable with a literal JWKS document.
-// If `written_kids` is non-null it is filled with the set of kids written, so
-// a caller (the warmer) can prune kids that have vanished from the directory
-// since the previous refresh.
+// If `written_kids` is non-null it is filled with the set of keyids (kids and
+// thumbprints) written, so a caller (the warmer) can prune keyids that have
+// vanished from the directory since the previous refresh.
 int WarmKeyDirectoryCache(WarmedKeyStore* store, std::string_view realm,
                           std::string_view host, std::string_view jwks_body,
                           int64_t now_unix_sec, int64_t ttl_sec,
