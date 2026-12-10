@@ -96,7 +96,9 @@ table above), so a cache that honours `Vary` keeps the formats apart. A CDN
 that ignores `Vary: Accept` caches whichever format the first visitor got, and
 can hand an AVIF or WebP body to a client that cannot decode it.
 
-To cache images at the edge, key them on `Accept`, normalized with the same
+To cache images at the edge,
+[key them on `Accept`](/blog/jpeg-xl-accept-header-and-your-cdn-image-cache/),
+normalized with the same
 mapping the optimizer uses, so the edge holds three copies per URL instead of
 one per distinct `Accept` string:
 
@@ -107,7 +109,10 @@ one per distinct `Accept` string:
 Forward the normalized value as the request's `Accept` (for example
 `image/avif`, `image/webp` or `image/jpeg`), so the origin answers for the
 class the edge cached it under. If you cannot do that, do not cache images at
-the edge.
+the edge. The linked post's nginx example puts a request whose `Accept` is a
+bare `*/*` in the original slot, not WebP. That works too, because that slot
+forwards an `Accept` with no wildcard; those clients then get the original
+format instead of WebP.
 
 **The native modules name the full list from 2.5.2.** Behind the native
 Apache, nginx or IIS module with the optimizer worker attached, an image

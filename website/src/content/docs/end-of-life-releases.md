@@ -196,7 +196,8 @@ its own expression:
 - The [Apache Incubator page](https://incubator.apache.org/projects/pagespeed.html)
   for the project's status.
 - Counts of deployed versions: the
-  [installed-base census](https://github.com/We-Amp/pagespeed-census).
+  [installed-base census](https://github.com/We-Amp/pagespeed-census), and
+  [what it found in September 2026](/blog/mod-pagespeed-sites-run-2020-or-earlier/).
 
 ## About this advisory {#about}
 

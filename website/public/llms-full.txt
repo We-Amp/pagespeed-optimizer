@@ -1347,7 +1347,7 @@ images and paired with the optimizer worker. The thin module's file is also
 named `ngx_pagespeed_module.so`, but it is a different module from the native
 one above (see [Two nginx modules, one file name](https://modpagespeed.com/docs/installation-module/#native-nginx-module)). The
 pair provides
-[image transcoding](https://modpagespeed.com/blog/nginx-image-optimization-module/),
+[image transcoding](https://modpagespeed.com/blog/viewport-aware-image-optimization/),
 CSS/JS minification, critical CSS, and zero-copy serving from the Cyclone
 shared-memory cache.
 
@@ -1364,6 +1364,11 @@ Yes. The native Apache and nginx module ships from the signed packages.modpagesp
 **How do I run mod_pagespeed on nginx today?**
 
 Two options. Install the native nginx module — a dynamic module from the signed packages.modpagespeed.com repository, built for Debian and Ubuntu on amd64 and arm64 and pinned to each distribution stock nginx (1.18 to 1.28). Or put the Docker / nginx reverse proxy in front of your origin. Install the optimizer worker (pagespeed-optimizer) first, then the module, and set pagespeed DaemonSocketPath and pagespeed DaemonVolumePath in the server block so the module hands in-place optimization to the worker; the module also runs without the worker, on its own filters only.
+
+
+## Background reading
+
+- [nginx image optimization module: automatic WebP, opt-in AVIF](https://modpagespeed.com/blog/nginx-image-optimization-module/): What the native nginx module does with images: WebP by default, AVIF as one opt-in switch.
 
 ---
 
@@ -2535,10 +2540,15 @@ places:
 - [Getting started](https://modpagespeed.com/docs/getting-started/): the packaged integrations
 - [Configuration reference](https://modpagespeed.com/docs/configuration/): the shared directive
   reference
-- [Envoy CPU series](https://modpagespeed.com/blog/envoy-cpu-series/): what the filter costs in CPU,
-  measured setting by setting
+- [Envoy CPU series](https://modpagespeed.com/blog/envoy-cpu-series/): what Envoy itself costs in CPU
+  around the filter (the filter was not loaded), and which settings and build
+  choices cut it
 - [Envoy performance consulting](https://we-amp.com/consulting/#envoy): the
   same measurement method applied to your own Envoy
+
+## Background reading
+
+- [PageSpeed for Envoy: what a PGO and ThinLTO build means](https://modpagespeed.com/blog/envoy-filter-pgo-thinlto/) (experimental): What a PGO and ThinLTO build could change for this filter; no filter numbers yet.
 
 ---
 
@@ -3864,6 +3874,11 @@ Yes. The native nginx module keeps the `pagespeed` directive surface and the cla
 
 Each module build is pinned to the exact nginx version your distribution ships. An nginx from another repository, including the one a third-party ngx_pagespeed package was built against, has a different version string and nginx refuses the module. Run the stock nginx, or contact us for a matching build.
 
+
+## Background reading
+
+- [ngx_pagespeed won't build on nginx 1.23+: errors and fix](https://modpagespeed.com/blog/ngx-pagespeed-wont-build-modern-nginx/): Why a compiled-in ngx_pagespeed fails to build on nginx 1.23 and later, error by error.
+
 ---
 
 # nginx: unknown directive pagespeed after Plesk 18.0.79
@@ -4710,7 +4725,8 @@ its own expression:
 - The [Apache Incubator page](https://incubator.apache.org/projects/pagespeed.html)
   for the project's status.
 - Counts of deployed versions: the
-  [installed-base census](https://github.com/We-Amp/pagespeed-census).
+  [installed-base census](https://github.com/We-Amp/pagespeed-census), and
+  [what it found in September 2026](https://modpagespeed.com/blog/mod-pagespeed-sites-run-2020-or-earlier/).
 
 ## About this advisory
 
@@ -11544,6 +11560,13 @@ The 32-bit mask encodes the client image format, viewport, pixel density, Save-D
 
 Small blog or portfolio sites need 256 MB–1 GB (the `--cache-size` default is 1 GB); medium sites (~1,000 pages) need 1–2 GB; large sites (10,000+ pages) need 2–4 GB; and image-heavy sites need 4–8 GB, because each source image can produce up to 37 variants when all proactive flags are enabled. See the sizing table for details.
 
+
+## Background reading
+
+- [Proactive variant generation: warming the cache for hot URLs](https://modpagespeed.com/blog/proactive-variant-generation-cache-warmup/): When warming hot URLs pays off, and what building the full variant matrix costs.
+- [SSIMULACRA2: how to verify image quality after compression](https://modpagespeed.com/blog/ssimulacra2-image-quality-verification/): What SSIMULACRA2 scores mean, which encodes are scored, and what happens below the band.
+- [Stop cache fragmentation: strip tracking params from URLs](https://modpagespeed.com/blog/cache-key-url-normalization-tracking-params/): The normalization steps in order, the parameter groups, and why stripping parameters is opt-in.
+
 ---
 
 # Choose a cache mode: safe vs aggressive
@@ -11878,7 +11901,7 @@ Not every response is eligible for the aliased serve. A response is served by re
 
 Three [statistics](https://modpagespeed.com/docs/admin-console/) make the behavior observable: `zerocopy_serve_aliased` (responses served by reference), `zerocopy_serve_copied_out` (aliased bytes safely copied out before reuse), and `zerocopy_serve_ineligible` (requests that fell back to copied serving). The first fallback also logs a one-time message explaining why; on Apache that message needs `LogLevel info`, while the statistic is always on.
 
-For the design background, see [zero-copy serving](https://modpagespeed.com/blog/memory-mapped-cache-zero-copy-serving/) and the [Cyclone vs. file-cache benchmark](https://modpagespeed.com/blog/cyclone-cache-vs-file-cache-benchmark/).
+For the design background, see [how the optimizer worker setup serves from the same memory-mapped cache](https://modpagespeed.com/blog/memory-mapped-cache-zero-copy-serving/) and the [Cyclone vs. file-cache benchmark](https://modpagespeed.com/blog/cyclone-cache-vs-file-cache-benchmark/).
 
 ### Shared memory metadata cache
 
@@ -12563,7 +12586,8 @@ How the module uses it:
 How you clear the cache depends on
 [`EnableCachePurge`](https://modpagespeed.com/docs/configuration/#enablecachepurge). Off (the default)
 gives you one switch for the whole cache, the flush file. On lets you purge a
-single URL as well, at the cost of some extra work in the metadata cache.
+single URL as well, at the cost of some
+[extra work in the metadata cache](https://modpagespeed.com/blog/single-url-cache-purge-optimizing-proxy/).
 
 **On IIS the installed `pagespeed.config` sets `EnableCachePurge on`**, so on IIS
 you purge through the admin page, as described under
@@ -12808,7 +12832,9 @@ table above), so a cache that honours `Vary` keeps the formats apart. A CDN
 that ignores `Vary: Accept` caches whichever format the first visitor got, and
 can hand an AVIF or WebP body to a client that cannot decode it.
 
-To cache images at the edge, key them on `Accept`, normalized with the same
+To cache images at the edge,
+[key them on `Accept`](https://modpagespeed.com/blog/jpeg-xl-accept-header-and-your-cdn-image-cache/),
+normalized with the same
 mapping the optimizer uses, so the edge holds three copies per URL instead of
 one per distinct `Accept` string:
 
@@ -12819,7 +12845,10 @@ one per distinct `Accept` string:
 Forward the normalized value as the request's `Accept` (for example
 `image/avif`, `image/webp` or `image/jpeg`), so the origin answers for the
 class the edge cached it under. If you cannot do that, do not cache images at
-the edge.
+the edge. The linked post's nginx example puts a request whose `Accept` is a
+bare `*/*` in the original slot, not WebP. That works too, because that slot
+forwards an `Accept` with no wildcard; those clients then get the original
+format instead of WebP.
 
 **The native modules name the full list from 2.5.2.** Behind the native
 Apache, nginx or IIS module with the optimizer worker attached, an image
@@ -14788,6 +14817,10 @@ With URL preservation enabled, mod_pagespeed still optimizes the resource conten
 - [PageSpeed filters](https://modpagespeed.com/docs/filters/) — every filter, what it does and which level enables it
 - [Configuration](https://modpagespeed.com/docs/configuration/) — general configuration directives
 
+## Background reading
+
+- [Is mod_pagespeed safe? How its rewrites are checked](https://modpagespeed.com/blog/is-mod-pagespeed-safe/): How each rewrite is checked before it is served, and what happens when a check fails.
+
 ---
 
 # Image filters
@@ -15710,7 +15743,7 @@ The image filters above descend from a 2010 design for server-side image rewriti
 3. **Recompress per format, and only keep a smaller result.** Each format has its own codec strategy (`recompress_jpeg`, `recompress_png`, `recompress_webp`). A conversion (`convert_jpeg_to_webp`, `convert_png_to_jpeg`, `convert_gif_to_png`) or recompression is kept only when the output is smaller, which is what `ImageLimitOptimizedPercent` enforces.
 4. **Cache the negative result too.** If no variant is meaningfully smaller, the original URL is kept, and mod_pagespeed remembers that so it does not re-attempt a losing rewrite on every request.
 
-The output formats have changed since 2010: the native module transcodes to WebP through `rewrite_images`, and to AVIF through [opt-in filters](https://modpagespeed.com/docs/image-filters/#avif) enabled separately from it (direct requests for the original image URL are negotiated by the optimizer worker and need no AVIF filter, see [AVIF filters](https://modpagespeed.com/docs/image-filters/#avif)). The mod_pagespeed optimizer worker adds SVG auto-vectorization and Jpegli through its own independent optimization engine. The four invariants above describe how the native module's `rewrite_images` pipeline works. For how this works in production, see [Automatic WebP/AVIF on nginx: One Decode, 37 Variants](https://modpagespeed.com/blog/viewport-aware-image-optimization/).
+The output formats have changed since 2010: the native module transcodes to WebP through `rewrite_images`, and to AVIF through [opt-in filters](https://modpagespeed.com/docs/image-filters/#avif) enabled separately from it (direct requests for the original image URL are negotiated by the optimizer worker and need no AVIF filter, see [AVIF filters](https://modpagespeed.com/docs/image-filters/#avif)). The mod_pagespeed optimizer worker adds SVG auto-vectorization and Jpegli through its own independent optimization engine. The four invariants above describe how the native module's `rewrite_images` pipeline works. For how the optimizer worker decodes each image once and builds its variants, see [Automatic WebP/AVIF on nginx: One Decode, 37 Variants](https://modpagespeed.com/blog/viewport-aware-image-optimization/).
 
 _Adapted from the original mod_pagespeed image-rewriting design (Google, 2010), an open-source project now maintained by We-Amp B.V. Original material © Google Inc., released under the Apache License 2.0. mod_pagespeed and PageSpeed are trademarks of Google LLC. We-Amp B.V. is not affiliated with, endorsed by, or sponsored by Google, and maintains the open-source mod_pagespeed project independently._
 
@@ -15719,6 +15752,11 @@ _Adapted from the original mod_pagespeed image-rewriting design (Google, 2010), 
 - [Filter selection](https://modpagespeed.com/docs/filter-selection/) -- how to enable and disable filters
 - [PageSpeed filters](https://modpagespeed.com/docs/filters/) -- all filters at a glance
 - [How the metadata cache works](https://modpagespeed.com/how-it-works/metadata-cache/) -- how an image is optimized once and served from cache thereafter
+
+## Background reading
+
+- [AVIF vs WebP in 2026: which to serve, and how to serve both](https://modpagespeed.com/blog/avif-vs-webp-2026/): AVIF against WebP on size and encode time, and how to serve both per request.
+- [Keep C2PA content credentials through image optimization](https://modpagespeed.com/blog/preserve-content-credentials-c2pa/): Why C2PA content credentials survive metadata stripping, and when a signed image is served unoptimized.
 
 ---
 
@@ -16059,7 +16097,7 @@ pagespeed CssOutlineMinBytes 3000;
 
 [Full guide →](https://modpagespeed.com/docs/filters/prioritize_critical_css/)
 
-Not a core filter. Test before deploying. Inlines the CSS rules a page uses and loads each full stylesheet without blocking the first paint. The full stylesheet is preloaded from the place its `<link>` had in the page and takes effect there as soon as it has arrived, so the order in which your rules apply does not change; a `<noscript>` copy of the link covers visitors without scripts, and inline `<style>` blocks are left as they are. By default the inlined rules cover every element in the page as visitors' browsers last saw it, so content further down the page is styled from the first paint too. Uses a JavaScript beacon to collect critical CSS data from real user visits. The beacon endpoint must be accessible for data collection to work. Can cut perceived load time, but test it against your own page layouts first. In v1.15.0+r18 and later, the filter honors a restrictive `Content-Security-Policy` when `HonorCsp` is enabled: on pages whose policy disallows inline styles or scripts, it passes the page through unchanged instead of injecting content the policy would block. For the trade-offs behind critical-CSS extraction, see [how critical CSS is identified](https://modpagespeed.com/blog/critical-css-heuristics/).
+Not a core filter. Test before deploying. Inlines the CSS rules a page uses and loads each full stylesheet without blocking the first paint. The full stylesheet is preloaded from the place its `<link>` had in the page and takes effect there as soon as it has arrived, so the order in which your rules apply does not change; a `<noscript>` copy of the link covers visitors without scripts, and inline `<style>` blocks are left as they are. By default the inlined rules cover every element in the page as visitors' browsers last saw it, so content further down the page is styled from the first paint too. Uses a [JavaScript beacon](https://modpagespeed.com/blog/critical-css-beacon-to-headless-history/) to collect critical CSS data from real user visits. The beacon endpoint must be accessible for data collection to work. Can cut perceived load time, but test it against your own page layouts first. In v1.15.0+r18 and later, the filter honors a restrictive `Content-Security-Policy` when `HonorCsp` is enabled: on pages whose policy disallows inline styles or scripts, it passes the page through unchanged instead of injecting content the policy would block.
 
 Enable:
 
@@ -16244,6 +16282,10 @@ pagespeed CssImageInlineMaxBytes 2048;
 - [PageSpeed filters](https://modpagespeed.com/docs/filters/) — every filter in one table
 - [JavaScript filters](https://modpagespeed.com/docs/javascript-filters/) — the matching minify, combine, and inline filters for JS
 - [How CSS parsing works](https://modpagespeed.com/how-it-works/css-parsing/) — the syntax-tree layer beneath the CSS filters
+
+## Background reading
+
+- [mod_pagespeed and scoped CSS: shadow DOM, @scope](https://modpagespeed.com/blog/scoped-css-shadow-dom-at-scope/): Which CSS filters move scoped styles, shadow DOM templates and @scope rules, and the workaround for older versions.
 
 ---
 
@@ -16669,7 +16711,7 @@ pagespeed JsOutlineMinBytes 3000;
 - [Filter selection](https://modpagespeed.com/docs/filter-selection/)
 - [PageSpeed filters](https://modpagespeed.com/docs/filters/) — every filter in one table
 - [Safe JavaScript minification and semicolon insertion](https://modpagespeed.com/blog/safe-javascript-minification-semicolon-insertion/)
-- [Remove unused JavaScript with Chrome coverage](https://modpagespeed.com/blog/remove-unused-javascript-chrome-coverage/)
+- [Remove unused JavaScript with Chrome coverage](https://modpagespeed.com/blog/remove-unused-javascript-chrome-coverage/) (the optimizer worker's browser analysis, not a module filter)
 
 ---
 
@@ -17191,6 +17233,10 @@ Since v1.15.0+r18, with `HonorCsp` (default on) nothing is injected on pages who
 
 - [PageSpeed filters](https://modpagespeed.com/docs/filters/) — every filter in one table
 - [Filter selection](https://modpagespeed.com/docs/filter-selection/)
+
+## Background reading
+
+- [Server-injected resource hints: Speculation Rules and more](https://modpagespeed.com/blog/server-injected-resource-hints-speculation-rules/): How the optimizer worker builds speculation rules and preconnect hints from real traffic, beyond the fixed rule of insert_speculation_rules.
 
 ---
 
@@ -18060,7 +18106,8 @@ worker; give it an ordering drop-in of its own with
   plus `mincore`), and the kernel stops it with `SIGSYS` on anything else;
   `systemctl status` then shows `status=31/SYS`. The package ships an opt-out
   drop-in example under `/usr/share/doc/pagespeed-optimizer/` and installs a
-  browser-analysis drop-in that admits what the Chrome sandbox needs.
+  browser-analysis drop-in that
+  [admits what the Chrome sandbox needs](https://modpagespeed.com/blog/our-seccomp-soak-passed-then-chrome-called-mincore/).
 - **`Before=apache2.service httpd.service nginx.service`**: ordering only, no
   dependency. The unit counts as started once its notification socket exists
   (it waits up to 30 seconds), so at boot the web server is released after the
@@ -19574,9 +19621,7 @@ across hundreds of pages.
 ## SSRF defense (4 layers)
 
 Browser analysis operates on cached content, not live network requests. Four
-layers prevent Chrome from making any outbound connections (the reasoning
-behind this air-gapped design is covered in
-[air-gapped headless fetch and SSRF pinning](https://modpagespeed.com/blog/air-gapped-headless-fetch-ssrf-pinning/)):
+layers prevent Chrome from making any outbound connections:
 
 1. `Network.emulateNetworkConditions({offline: true})` -- blocks all network
 2. `Fetch.enable` + `Fetch.requestPaused` -- intercept and fail all requests
@@ -19586,6 +19631,11 @@ behind this air-gapped design is covered in
 
 Font Glyph Scanner and Script Coverage Analyzer enable JavaScript (they need
 it for accurate analysis) but still enforce the other three layers.
+
+The experimental agent_optimize render must fetch some subresources: it keeps
+Chrome's network off and routes them through an IP-pinned fetcher that checks
+every redirect. See
+[SSRF protection for headless rendering](https://modpagespeed.com/blog/air-gapped-headless-fetch-ssrf-pinning/).
 
 ## Configuration flags
 
@@ -20229,6 +20279,10 @@ mod_pagespeed includes patches for all known CVEs from the open-source project. 
 - [Domain configuration](https://modpagespeed.com/docs/domain-configuration/) — domain authorization
 - [HTTPS configuration](https://modpagespeed.com/docs/https-configuration/) — SSL/TLS setup
 - [Configuring Content-Security-Policy with mod_pagespeed](https://modpagespeed.com/blog/mod-pagespeed-content-security-policy/) — keeping optimization CSP-safe
+
+## Background reading
+
+- [Is mod_pagespeed safe? How its rewrites are checked](https://modpagespeed.com/blog/is-mod-pagespeed-safe/): How rewrites are checked, how the worker is isolated, and what to do about updates.
 
 ---
 
@@ -20932,7 +20986,7 @@ This is tracked as [mod_pagespeed#781](https://github.com/We-Amp/mod_pagespeed/i
 
 ### Why does a `.pagespeed.` URL return 404?
 
-A rewritten URL such as `/css/a.css+b.css.pagespeed.cc.HASH.css` carries what the module needs to rebuild the file: the original URL (or URLs, for a combined file), the filter id and a content hash. A flushed cache or a page cached by a CDN does not by itself break it: when the module gets a request for a `.pagespeed.` URL it does not have, it fetches the original and rewrites it again. A request whose hash is stale (the original changed after the page was cached) is still answered, with a shortened cache lifetime, rather than with a 404; the exception is a JavaScript source map, which is refused when its hash does not match. A 404 therefore means one of the causes below. The log line each one leaves tells them apart (the ones marked "info" need the log level raised to info; the admin console's [message history](https://modpagespeed.com/docs/admin-console/#message-history) shows the same messages):
+A rewritten URL such as `/css/a.css+b.css.pagespeed.cc.HASH.css` carries what the module needs to rebuild the file: the original URL (or URLs, for a combined file), the filter id and a [content hash](https://modpagespeed.com/blog/content-hash-urls/). A flushed cache or a page cached by a CDN does not by itself break it: when the module gets a request for a `.pagespeed.` URL it does not have, it fetches the original and rewrites it again. A request whose hash is stale (the original changed after the page was cached) is still answered, with a shortened cache lifetime, rather than with a 404; the exception is a JavaScript source map, which is refused when its hash does not match. A 404 therefore means one of the causes below. The log line each one leaves tells them apart (the ones marked "info" need the log level raised to info; the admin console's [message history](https://modpagespeed.com/docs/admin-console/#message-history) shows the same messages):
 
 | Log text | Cause |
 | --- | --- |
@@ -22177,6 +22231,11 @@ A Web Bot Auth signature can inform whether a request is treated as an automated
 **What does "invalid" include?**
 
 Everything that carried signature material but fail-closed: tampered or expired Web Bot Auth signatures, signatures referencing keys you have not configured, and unparseable signature headers from other ecosystems (for example bare draft-cavage Signature headers used by some webhook and fediverse deliveries). Parseable RFC 9421 material that is simply not Web Bot Auth is counted separately as "other" and treated as unsigned.
+
+
+## Background reading
+
+- [55 of 150 AI crawler operators publish Web Bot Auth keys](https://modpagespeed.com/blog/which-ai-crawlers-sign-their-requests/) (experimental): Measured 19 October 2026: which AI crawler operators publish a key directory you can configure.
 
 ---
 
@@ -23493,6 +23552,11 @@ thread.
 - [Troubleshooting](https://modpagespeed.com/docs/troubleshooting/) — Using the management socket for
   diagnostics
 - [Deployment Guide](https://modpagespeed.com/docs/deployment/) — Monitoring setup with STATS
+
+## Background reading
+
+- [Fire-and-forget IPC: keep optimization off the request path](https://modpagespeed.com/blog/fire-and-forget-worker-ipc/): Why the module never waits for a reply from the worker, so a cache miss stays cheap.
+- [Cache key derivation: host-scoped keys and variant fallback](https://modpagespeed.com/blog/cache-key-derivation-and-alternate-fallback/): How host and URL become one cache key, and how the best stored variant is scored and picked.
 
 ---
 
@@ -35140,7 +35204,7 @@ Inlines the CSS rules a page uses and loads each full stylesheet without blockin
 
 ## How it works
 
-Uses a JavaScript beacon to collect critical CSS data from real user visits. The beacon endpoint must be accessible for data collection to work. Can cut perceived load time, but test it against your own page layouts first. In v1.15.0+r18 and later, the filter honors a restrictive `Content-Security-Policy` when `HonorCsp` is enabled: on pages whose policy disallows inline styles or scripts, it passes the page through unchanged instead of injecting content the policy would block. For the trade-offs behind critical-CSS extraction, see [how critical CSS is identified](https://modpagespeed.com/blog/critical-css-heuristics/).
+Uses a [JavaScript beacon](https://modpagespeed.com/blog/critical-css-beacon-to-headless-history/) to collect critical CSS data from real user visits. The beacon endpoint must be accessible for data collection to work. Can cut perceived load time, but test it against your own page layouts first. In v1.15.0+r18 and later, the filter honors a restrictive `Content-Security-Policy` when `HonorCsp` is enabled: on pages whose policy disallows inline styles or scripts, it passes the page through unchanged instead of injecting content the policy would block.
 
 If you prefer a smaller inline block and accept that content below the first screen may be partly styled until the full stylesheet arrives, turn on `CriticalCssAboveTheFoldOnly` (off by default): `ModPagespeedCriticalCssAboveTheFoldOnly on` on Apache, `pagespeed CriticalCssAboveTheFoldOnly on;` on nginx, `pagespeed CriticalCssAboveTheFoldOnly on` on IIS.
 

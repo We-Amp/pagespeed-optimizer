@@ -1,0 +1,63 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// "Background reading" near the end of a docs page: up to three blog posts
+// from src/data/docs-blog-links.ts, each with its title, the one-line reason
+// to read it and the post date. Renders nothing for a page without entries.
+// Sits in the docs content column (it is rendered inside the article).
+
+import { getEntry } from 'astro:content';
+import { docsBlogLinksFor } from '../../data/docs-blog-links.mjs';
+
+interface Props {
+  /** The docs id (file name under src/content/docs/). */
+  docId: string;
+}
+
+const { docId } = Astro.props;
+
+const items = await Promise.all(
+  docsBlogLinksFor(docId).map(async (link) => {
+    const post = await getEntry('blog', link.post);
+    if (!post || post.data.draft) {
+      throw new Error(`DocsBackgroundReading: ${docId} links missing or draft post ${link.post}`);
+    }
+    return { ...link, title: post.data.title, date: post.data.date };
+  }),
+);
+---
+
+{items.length > 0 && (
+  <section aria-labelledby="background-reading" class="mt-12" data-docs-background-reading>
+    <h2 id="background-reading" class="eyebrow">
+      Background reading
+    </h2>
+    <ul class="mt-4 space-y-5">
+      {items.map((item) => (
+        <li>
+          <a
+            href={`/blog/${item.post}/`}
+            data-umami-event="docs-background-reading"
+            data-umami-event-post={item.post}
+            class="font-medium text-interactive underline decoration-interactive underline-offset-2 transition-colors"
+          >
+            {item.title}
+          </a>
+          <p class="mt-1 text-sm text-text-muted">{item.why}</p>
+          <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-text-annotation">
+            <time datetime={item.date.toISOString().split('T')[0]}>
+              {item.date.toLocaleDateString('en-GB', {
+                day: 'numeric',
+                month: 'long',
+                year: 'numeric',
+                timeZone: 'UTC',
+              })}
+            </time>
+            {item.experimental && <span class="badge-accent">Experimental</span>}
+          </p>
+        </li>
+      ))}
+    </ul>
+  </section>
+)}

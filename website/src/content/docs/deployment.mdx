@@ -430,7 +430,8 @@ worker; give it an ordering drop-in of its own with
   plus `mincore`), and the kernel stops it with `SIGSYS` on anything else;
   `systemctl status` then shows `status=31/SYS`. The package ships an opt-out
   drop-in example under `/usr/share/doc/pagespeed-optimizer/` and installs a
-  browser-analysis drop-in that admits what the Chrome sandbox needs.
+  browser-analysis drop-in that
+  [admits what the Chrome sandbox needs](/blog/our-seccomp-soak-passed-then-chrome-called-mincore/).
 - **`Before=apache2.service httpd.service nginx.service`**: ordering only, no
   dependency. The unit counts as started once its notification socket exists
   (it waits up to 30 seconds), so at boot the web server is released after the

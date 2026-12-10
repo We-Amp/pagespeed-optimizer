@@ -543,7 +543,7 @@ images and paired with the optimizer worker. The thin module's file is also
 named `ngx_pagespeed_module.so`, but it is a different module from the native
 one above (see [Two nginx modules, one file name](#native-nginx-module)). The
 pair provides
-[image transcoding](/blog/nginx-image-optimization-module/),
+[image transcoding](/blog/viewport-aware-image-optimization/),
 CSS/JS minification, critical CSS, and zero-copy serving from the Cyclone
 shared-memory cache.
 

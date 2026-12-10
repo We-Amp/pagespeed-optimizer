@@ -354,7 +354,7 @@ Not every response is eligible for the aliased serve. A response is served by re
 
 Three [statistics](/docs/admin-console/) make the behavior observable: `zerocopy_serve_aliased` (responses served by reference), `zerocopy_serve_copied_out` (aliased bytes safely copied out before reuse), and `zerocopy_serve_ineligible` (requests that fell back to copied serving). The first fallback also logs a one-time message explaining why; on Apache that message needs `LogLevel info`, while the statistic is always on.
 
-For the design background, see [zero-copy serving](/blog/memory-mapped-cache-zero-copy-serving/) and the [Cyclone vs. file-cache benchmark](/blog/cyclone-cache-vs-file-cache-benchmark/).
+For the design background, see [how the optimizer worker setup serves from the same memory-mapped cache](/blog/memory-mapped-cache-zero-copy-serving/) and the [Cyclone vs. file-cache benchmark](/blog/cyclone-cache-vs-file-cache-benchmark/).
 
 ### Shared memory metadata cache
 
