@@ -6,7 +6,7 @@ author: 'Otto van der Schaaf'
 tags: ['caching', 'architecture', 'deep-dive', 'performance', 'nginx']
 draft: false
 product: '2.0'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 ---
 
 A browser asks for `https://example.com/`, and before the origin has produced a single byte of HTML, nginx writes back `HTTP/1.1 103 Early Hints` with a list of stylesheet preloads. The browser starts fetching CSS while the real response is still being assembled. That `103` payload did not come from the origin and it was not computed on the request path. It was read out of the cache, from a key that no client request can ever address.
@@ -15,7 +15,7 @@ This post is about sentinel cache keys, as they ship in mod_pagespeed. The proxy
 
 ## One key, many alternates, a reserved corner
 
-In the alternate model, the cache key is a SHA-256 digest of `hostname/url` via `CacheKey::from_url(url, hostname)`. Every variant of that resource lives under the same key as a separate alternate, identified by a `uint8_t` `AlternateId` — the low 8 bits of `CapabilityMask::Encode()`. The bit layout (`lib/classify/capability_mask.h`) is what makes the reservation work:
+In the alternate model, the cache key is a SHA-256 digest of the scheme, normalized host and URL (with a namespace tag and, for a configured site, a site scope), composed in `PageSpeedCache::ComposeKey`. Every variant of that resource lives under the same key as a separate alternate, identified by a `uint8_t` `AlternateId`: the low 8 bits of `CapabilityMask::Encode()`. The bit layout (`lib/classify/capability_mask.h`) is what makes the reservation work:
 
 - Bits 0-1: image format (00 Original, 01 WebP, 10 AVIF, 11 SVG)
 - Bits 2-3: viewport (00 Mobile, 01 Tablet, 10 Desktop, **11 unreachable**)
@@ -48,11 +48,11 @@ Each sentinel `AlternateId` is a named metadata channel. The enum `SentinelId` i
 | `kEarlyHints` | `0x1C` | Early Hints preload list | worker | nginx (serves 103) |
 | `kContentHash` | `0x3C` | SHA-256 of the raw origin body | worker | worker |
 | `kBrowserProfile` | `0x5C` | Per-template optimization profile | worker | worker |
-| `kOriginalContent` | `0x0C` | Reserved channel for original content | — | — |
+| `kOriginalContent` | `0x0C` | Durable original (the bytes the origin sent) | worker (`WriteOriginalAlternate`), or a front end through the C API | worker, by exact id; never selectable |
+| `kHeadersSidecar` | `0x6C` | Request-independent response headers | nginx (`WriteHeadersSidecar`) | nginx and worker, by exact id |
 | `kSubresourceManifest` | `0x4C` | Reserved channel for a subresource manifest | — | — |
-| `kReserved2` | `0x6C` | Reserved for future use | — | — |
 
-All of them satisfy `((id >> 2) & 3) == 3`, so none can collide with a client mask. (The enum carries a few more — `kWarmupRequest` `0x2C`, plus the agent-optimize channels `kAgentMarkdown`, `kLlmsTxt`, `kLlmsTxtMeta` — outside the scope of this post.) The first three rows are the ones doing work in the HTML pipeline today.
+All of them satisfy `((id >> 2) & 3) == 3`, so none can collide with a client mask. (The enum carries more: `kWarmupRequest` `0x2C`, the agent-optimize channels such as `kAgentMarkdown`, `kLlmsTxt` and `kLlmsTxtMeta`, a decline tombstone and a route index, all outside the scope of this post.) Every row with a writer is in use today; the first three are the ones this post follows through the HTML pipeline.
 
 **`kEarlyHints` (0x1C) — Early Hints.** When the worker processes HTML on the miss path, it collects stylesheet links from the scan result, adds an LCP image preload and third-party `preconnect` hints where it found them, sanitizes each URL against CR/LF injection, and writes the newline-delimited list with `WriteSentinel(..., SentinelId::kEarlyHints, ...)`. nginx is the reader. On a later HTML miss it reads `kEarlyHints` and calls `SendEarlyHints()`, which emits the `103 Early Hints` response before declining to the upstream. On an HTML hit it reads the same channel and attaches the preloads as `Link` headers. No re-scan, no parse on the serve path — the hint list is precomputed and sitting in the cache. That is why the `103` can go out before the origin responds.
 

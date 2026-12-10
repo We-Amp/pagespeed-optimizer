@@ -2,7 +2,7 @@
 title: 'nginx image optimization module: automatic WebP, opt-in AVIF'
 description: 'A native nginx module that transcodes images to WebP and AVIF on serve, negotiates on Accept and caches the variant. Signed apt/yum packages, no compiling.'
 date: 2026-06-06
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ['nginx', 'image-optimization', 'webp', 'avif']
 product: '1.1'
@@ -16,6 +16,8 @@ The mod_pagespeed module is that module. It runs inside nginx (and Apache) as a 
 > **Update — 2026-07-19:** This post originally sent readers to ModPageSpeed 2.0 for AVIF, because the 1.15 module only transcoded WebP. mod_pagespeed 1.15 now encodes AVIF too, on nginx as well as Apache and the native IIS module, with the AV1 encoder linked into the module — there is no extra package to install. The two formats reach you differently and the post has been revised to say so: WebP conversion is part of the default rewriting, while AVIF is enabled by turning on its filters. The sections below reflect the current module; the 2.0 comparisons have been rescoped to what is still 2.0-only.
 
 > **Correction — 2026-11-15:** The statement below that AVIF is something you turn on holds for the image URLs the module rewrites in your pages. It does not hold for direct requests to the original image URL when the optimizer worker is connected: the worker negotiates the format from the browser's `Accept` header, and a browser that names `image/avif` (current Chrome does) gets AVIF with no AVIF filter enabled, provided it is smaller and passes the quality check. See [AVIF filters](/docs/image-filters/#avif).
+
+> **Update, 2026-12-10:** The closing section used to send readers to a separate reverse-proxy setup for the wider variant matrix. The `pagespeed-optimizer` worker now installs beside the native module and provides it there; SVG auto-vectorization still needs the reverse-proxy setup. Ubuntu 26.04 packages were added to the platform list.
 
 ## What a server-layer image module does
 
@@ -43,7 +45,7 @@ Browsers announce what they can decode in the `Accept` header. A request carryin
 
 ## How to install it
 
-The module ships as a prebuilt, signed package from `packages.modpagespeed.com`. No compiler, no nginx source tree, no matching the module ABI to your nginx build by hand. Debian 12/13 and Ubuntu 22.04/24.04 are covered on both amd64 and arm64; Enterprise Linux 9 (AlmaLinux, Rocky, RHEL) is covered on x86_64 and aarch64, and Enterprise Linux 10 on x86_64.
+The module ships as a prebuilt, signed package from `packages.modpagespeed.com`. No compiler, no nginx source tree, no matching the module ABI to your nginx build by hand. Debian 12/13 and Ubuntu 22.04/24.04/26.04 are covered on both amd64 and arm64; Enterprise Linux 9 (AlmaLinux, Rocky, RHEL) is covered on x86_64 and aarch64, and Enterprise Linux 10 on x86_64.
 
 On Debian or Ubuntu:
 
@@ -82,7 +84,7 @@ shows its line), so there is no `load_module` line to add. Turn it on in
 
 ```nginx
 pagespeed on;
-pagespeed FileCachePath /var/cache/pagespeed;
+pagespeed FileCachePath /var/cache/ngx_pagespeed;
 ```
 
 Reload nginx and image requests start coming back as WebP, matched to each client. The full repository setup, GPG details, and the Apache package live on the [apt/yum install page](/download/apt-yum/). The signed package is the direct answer to the problem in [ngx_pagespeed won't build against modern nginx](/blog/ngx-pagespeed-wont-build-modern-nginx/): there is no build to fail.
@@ -118,4 +120,4 @@ One thing this module is not: a CDN. It optimizes images at your origin server. 
 
 For a lot of sites that is the right trade: the images get much smaller, your content never leaves your infrastructure — [self-hosted image optimization](/self-hosted-image-optimization/) in the literal sense — and the cost is flat instead of metered per transformation. If global edge latency is your primary constraint, the two approaches compose: run the module at the origin to shrink the bytes, and put a CDN in front to distribute them.
 
-The server-layer module gives you automatic WebP and opt-in AVIF, content-negotiated and cached, installed from a signed package with no build step. For SVG auto-vectorization and a wider variant matrix — viewport class, pixel density, and Save-Data alongside format — [mod_pagespeed](/) runs the same lineage as an nginx reverse-proxy worker. See the [product page](/) for the supported servers and the [feature list](/features/) for what else the module rewrites beyond images.
+The server-layer module gives you automatic WebP and opt-in AVIF, content-negotiated and cached, installed from a signed package with no build step. For a wider variant matrix (viewport class, pixel density and Save-Data alongside format), install the `pagespeed-optimizer` worker beside the module ([Install the native module](/docs/installation-module/#native-nginx-module)). SVG auto-vectorization is served by the [Docker / nginx reverse proxy](/docs/installation-module/#docker--nginx-reverse-proxy) setup. See the [product page](/) for the supported servers and the [feature list](/features/) for what else the module rewrites beyond images.

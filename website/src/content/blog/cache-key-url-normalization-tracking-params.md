@@ -2,7 +2,7 @@
 title: 'Stop cache fragmentation: strip tracking params from URLs'
 description: 'Strip tracking parameters to stop cache fragmentation: mod_pagespeed normalizes URLs before keying, drops UTM params, sorts the query, aliases hosts.'
 date: 2026-06-14
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ['caching', 'operations', 'performance', 'deep-dive']
 draft: false
@@ -42,7 +42,7 @@ An unknown group name resolves to an empty list, which is a no-op rather than an
 
 ## Host aliasing, and where this runs
 
-URL fragmentation has a hostname twin: the same site reachable as `example.com`, `www.example.com`, and `example.com:443` keys three ways for one page. `NormalizeCacheHostname` handles that. It first runs `NormalizeHostname` (which canonicalizes case and default ports), then consults a `host_aliases` map and substitutes the canonical host if the normalized name has an alias entry. The map is loaded from a `pagespeed-hosts.conf` sidecar next to the cache directory, with a `version` line that lets a v2 file reset the alias set.
+URL fragmentation has a hostname twin: the same site reachable as `example.com`, `www.example.com`, and `example.com:443` keys three ways for one page. `NormalizeCacheHostname` handles that. It first runs `NormalizeHostname` (which canonicalizes case and default ports), then consults a `host_aliases` map and substitutes the canonical host if the normalized name has an alias entry. The map is loaded from a `pagespeed-hosts.conf` sidecar next to the cache directory (written by the worker from its [`--host-alias`](/docs/worker-configuration/#--host-alias) flags), with a `version` line that lets a v2 file reset the alias set.
 
 The wiring is what keeps the serve side and the management side from drifting. In `ngx_pagespeed_module.cc`, the request's URI and args are joined and passed straight through `NormalizeCacheUrl(url, g_url_norm_config)` before the cache key is composed, and the request host goes through `NormalizeCacheHostname` against the same global config. That config is rebuilt from the comma-separated `strip_query_extensions` / `strip_query_params` lines in `pagespeed-shared.conf` plus the host aliases file, and it is reset cleanly on cache reopen.
 
@@ -58,7 +58,7 @@ The worker's cache API (`cache_handlers.cc`, `api_handlers.cc`) uses the same no
 - [Viewport-aware image optimization](/blog/viewport-aware-image-optimization/)
 - [Cache modes documentation](/docs/cache-modes/)
 
-If your hit rate looks lower than your traffic should produce, look at the keys before you blame the cache: tracking params, query order, and host aliases are the usual culprits, and all three are configuration away from collapsing into one entry. [Download mod_pagespeed](/download/) and set `strip_query_params` to the noise your origin ignores, then check the [cache modes documentation](/docs/cache-modes/) to pair normalization with the [right default-TTL and freshness heuristics](/blog/default-cache-ttl-heuristic-freshness/). The build is licensed under Apache-2.0 and free to run, so you can measure the hit-rate change on your own traffic.
+If your hit rate looks lower than your traffic should produce, look at the keys before you blame the cache: tracking params, query order, and host aliases are the usual culprits, and all three are configuration away from collapsing into one entry. [Download mod_pagespeed](/download/) and start the optimizer worker with [`--strip-query-params`](/docs/worker-configuration/#--strip-query-params) listing the noise your origin ignores (for example `utm_source,utm_medium,fbclid`; see [URL normalization](/docs/worker-configuration/#url-normalization)), then check the [cache modes documentation](/docs/cache-modes/) to pair normalization with the [right default-TTL and freshness heuristics](/blog/default-cache-ttl-heuristic-freshness/). The build is licensed under Apache-2.0 and free to run, so you can measure the hit-rate change on your own traffic.
 
 ---
 

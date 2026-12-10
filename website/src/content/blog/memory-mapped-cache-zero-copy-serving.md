@@ -1,17 +1,17 @@
 ---
 title: 'The memory-mapped cache: zero-copy serving from nginx'
-description: 'How mod_pagespeed shares one memory-mapped cache between nginx and the worker: large hits zero-copy via sendfile, small ones with a single copy.'
+description: 'How mod_pagespeed shares one memory-mapped cache between nginx and the worker: hits zero-copy via sendfile, one copy only where the protocol needs it.'
 date: 2026-06-13
-lastUpdated: 2026-11-29
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ['architecture', 'caching', 'performance', 'deep-dive', 'nginx']
 draft: false
 product: '2.0'
 faq:
   - q: 'How does mod_pagespeed serve a cache hit without copying the data?'
-    a: 'nginx and the optimizing worker share one memory-mapped cache file. For a large hit, nginx streams the bytes straight from that file to the socket with sendfile, so the payload never enters the serving process. For a small hit, it copies the bytes once from the mapped region, because the sendfile syscall would cost more than the copy.'
-  - q: 'Why does 2.0 use sendfile for large cache entries but a copy for small ones?'
-    a: 'The sendfile syscall has fixed setup overhead. Above about 32 KB, avoiding the payload copy is worth that overhead; below it, copying the few kilobytes out of mapped memory is cheaper than setting up the kernel transfer. The crossover is empirically tuned.'
+    a: 'nginx and the optimizing worker share one memory-mapped cache file. On a plain HTTP/1.x hit (with nginx''s `sendfile on`), nginx streams the bytes straight from that file to the socket with sendfile, at any entry size, so the payload never enters the serving process. Where something downstream would keep its own pointers into the body (HTTP/2, HTTP/3, Range requests, subrequests, or a filter such as gzip), it copies the bytes once out of the mapped region instead.'
+  - q: 'When does the optimizer setup copy a cache hit instead of using sendfile?'
+    a: 'The choice depends on the response, not on the entry size. On HTTP/2 and HTTP/3, for Range requests and subrequests, and when a filter needs the body in memory, nginx copies the entry out of the mapped file once, because those paths hold their own references to the body. It also copies when the cache is about to reuse the region under a response still in flight. Plain HTTP/1.x hits go through sendfile when nginx has `sendfile on`.'
 ---
 
 In mod_pagespeed 1.x, the optimization of `/styles/site.css` or `/photo.jpg` ran inside the web server process: the module served the original, rewrote the file on a background thread, and served the cached result to later requests.
@@ -34,15 +34,15 @@ This is a deliberate inversion of the 1.x data flow. In 1.x, the rewritten bytes
 
 The interceptor's serving path is short. On a request, it classifies the client into a `CapabilityMask` from the request headers, composes a `CacheKey` from the URL, hostname and scheme, and asks the cache for the best alternate for that mask. The 32-bit mask encodes the dimensions a variant can differ on: image format, viewport class, pixel density, Save-Data, and transfer encoding. Because a single URL can carry many alternates, the selector scores every stored alternate against the mask, and falls back to the original if no optimized variant exists yet.
 
-When a lookup succeeds, the interceptor does not allocate a response buffer and `memcpy` the cached entry into it. The optimization already happened, earlier, in the worker and off this request, so there is no transformation left to do on the wire. What remains is to describe the cached bytes to nginx and let the kernel move them. How that description is built depends on how large the entry is.
+When a lookup succeeds, the interceptor does not allocate a response buffer and `memcpy` the cached entry into it. The optimization already happened, earlier, in the worker and off this request, so there is no transformation left to do on the wire. What remains is to describe the cached bytes to nginx and let the kernel move them. How that description is built depends on what the response path can safely share.
 
-### Two ways to move the bytes, chosen by size
+### Two ways to move the bytes, chosen by protocol {#two-ways-to-move-the-bytes-chosen-by-size}
 
-For a large entry, the interceptor hands nginx a file buffer: an `ngx_buf_t` with `in_file` set, pointing at the shared cache file and the offset where the variant's bytes live. nginx streams it with `sendfile`, so the payload goes from the kernel's page cache straight to the socket and never enters the serving process at all. This is zero-copy in the strongest sense the operating system offers.
+Whenever it can, the interceptor hands nginx a file buffer: an `ngx_buf_t` with `in_file` set, pointing at the request's own duplicate of the cache file's descriptor and the offset where the variant's bytes live. With nginx's `sendfile on`, nginx streams it with `sendfile`, so the payload goes from the kernel's page cache straight to the socket and never enters the serving process at all. This is zero-copy in the strongest sense the operating system offers, and it applies at any entry size. If the descriptor cannot be duplicated, the interceptor points a memory buffer straight into the mapped file instead, still without a copy.
 
-For a small entry, `sendfile` is the wrong tool. The syscall carries fixed setup overhead, and arranging a kernel file transfer to move a few kilobytes costs more than simply copying those kilobytes out. So below a threshold the interceptor serves the entry as a memory buffer that points straight into the mapped file. The bytes are copied once, from mapped memory to the socket, and that single copy is cheaper than the syscall would have been. Either way nginx sets `Content-Type` from the variant's stored metadata and `Content-Length` from the mapped content size, and registers a cleanup handler to release the read handle when the request completes.
+Some responses cannot borrow the mapped bytes safely, because something downstream keeps its own pointers into the body after the interceptor's buffer is done with it. HTTP/2 and HTTP/3 split the body into frames that drain as the flow-control window opens, a Range request is cut into sub-range buffers, a subrequest does not own the connection's send loop, and filters such as gzip or sub_filter hold the body in memory. For those, the interceptor copies the entry once out of the mapped file into a buffer the request owns, and checks after the copy that the region was not overwritten while it read. It does the same when the cache is about to reuse the region under a response that is still in flight. Either way nginx sets `Content-Type` from the variant's stored metadata and `Content-Length` from the mapped content size, and registers a cleanup handler to release the read handle when the request completes.
 
-The crossover is empirically tuned and sits around 32 KB. The logic is a plain latency comparison: copying 32 KB out of mapped memory costs on the order of a couple of microseconds, small enough to vanish, while copying a megabyte costs closer to a hundred microseconds, large enough to dominate the response. Above the line, skip the copy and pay the syscall; below it, skip the syscall and pay the copy. This is the "except where it doesn't help" part of end-to-end zero-copy: the cache holds one design, and the serving path picks the cheaper mechanism for each object size.
+The rule is about safety, not size: borrow the mapped bytes when the interceptor's buffer is provably the only reference to them, and copy them once when it is not. This is the "except where it can't" part of end-to-end zero-copy: the cache holds one design, and the serving path picks the mechanism each response can use safely.
 
 Either path removes the cost 1.x could not avoid. The rewritten bytes no longer live inside the web server's request context, waiting to be threaded back into a response and copied on the way out. The response buffer _is_ the cache.
 
@@ -68,9 +68,9 @@ The Cyclone format is not compatible with the 1.x file cache, and there is no mi
 
 ## Frequently asked questions
 
-**How does mod_pagespeed serve a cache hit without copying the data?** nginx and the optimizing worker share one memory-mapped cache file. For a large hit, nginx streams the bytes straight from that file to the socket with sendfile, so the payload never enters the serving process. For a small hit, it copies the bytes once from the mapped region, because the sendfile syscall would cost more than the copy.
+**How does mod_pagespeed serve a cache hit without copying the data?** nginx and the optimizing worker share one memory-mapped cache file. On a plain HTTP/1.x hit (with nginx's `sendfile on`), nginx streams the bytes straight from that file to the socket with sendfile, at any entry size, so the payload never enters the serving process. Where something downstream would keep its own pointers into the body (HTTP/2, HTTP/3, Range requests, subrequests, or a filter such as gzip), it copies the bytes once out of the mapped region instead.
 
-**Why does 2.0 use sendfile for large cache entries but a copy for small ones?** The sendfile syscall has fixed setup overhead. Above about 32 KB, avoiding the payload copy is worth that overhead; below it, copying the few kilobytes out of mapped memory is cheaper than setting up the kernel transfer. The crossover is empirically tuned.
+**When does the optimizer setup copy a cache hit instead of using sendfile?** The choice depends on the response, not on the entry size. On HTTP/2 and HTTP/3, for Range requests and subrequests, and when a filter needs the body in memory, nginx copies the entry out of the mapped file once, because those paths hold their own references to the body. It also copies when the cache is about to reuse the region under a response still in flight. Plain HTTP/1.x hits go through sendfile when nginx has `sendfile on`.
 
 ## Related
 

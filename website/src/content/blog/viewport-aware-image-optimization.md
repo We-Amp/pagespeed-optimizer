@@ -2,12 +2,14 @@
 title: 'Automatic WebP/AVIF on nginx: one decode, 37 variants'
 description: 'Serve WebP and AVIF automatically on nginx, self-hosted. The mod_pagespeed worker decodes each image once and builds up to 37 responsive variants.'
 date: 2026-02-03
-lastUpdated: 2026-10-25
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ['architecture', 'image-optimization', 'performance', 'nginx']
 product: '2.0'
 draft: false
 ---
+
+> **Update, 2026-12-10:** Corrected how a request is classified (phones count as 2x density; the transfer encoding is part of the mask), how a variant is chosen when the exact one is missing (a scored selection, not a step-down chain), how the cache evicts (oldest entries first, not LRU), and that proactive generation is off by default.
 
 ## The problem with one-at-a-time transcoding
 
@@ -37,11 +39,11 @@ Eight bits encode the full range of client variation that matters for image serv
 
 The mask is constructed from HTTP headers. The `Accept` header reveals format support: `image/avif` means the client can decode AVIF, `image/webp` means WebP. The `User-Agent` header determines viewport class via mobile, tablet, and desktop indicators. The `Save-Data` header, when set to `on`, signals the user has opted for reduced data consumption. The `Accept-Encoding` header determines transfer encoding preference (brotli, gzip, or identity) for pre-compressed text variants.
 
-The cache lookup is then straightforward: the URL and hostname are [hashed to find the cache entry](/blog/cache-key-derivation-and-alternate-fallback/), and the mask selects the best-fit alternate. A request for `/images/hero.jpg` from a mobile Chrome browser uses mask `0x01` -- encoding WebP format, Mobile viewport, 1x density, Save-Data off, Identity transfer encoding -- to pick the right variant from the stored alternates.
+The cache lookup is then straightforward: the URL and hostname are [hashed to find the cache entry](/blog/cache-key-derivation-and-alternate-fallback/), and the mask selects the best-fit alternate. A request for `/images/hero.jpg` from a phone browser that announces `image/webp` but not `image/avif` uses mask `0x11` if it sends no `Accept-Encoding`: WebP format, Mobile viewport, 2x density (a phone counts as 2x unless a `Sec-CH-DPR` hint says otherwise), Save-Data off, Identity transfer encoding. Current mobile Chrome also announces `image/avif` and `br`, so its mask is `0x92` (AVIF, Mobile, 2x, Brotli). Images are stored with identity encoding, which the selector accepts for every client, so the AVIF image variant is what it gets.
 
 The default capability mask -- used when nginx stores the original content on a cache miss -- is `0x08`. This corresponds to Desktop, Identity, Original format, 1x density, Save-Data off. It is the identity configuration: the most common client type on the open web, which receives the content in its original form before the worker has optimized it.
 
-One subtlety: `CapabilityMask::Decode(0)` is not the same as the default constructor. Decoding zero produces Mobile, Identity, Original, 1x, Save-Data off. The default constructor produces Desktop, Identity. This matters when reasoning about the fallback chain and cache key semantics -- mask zero is the most constrained client, not the most common one.
+One subtlety: `CapabilityMask::Decode(0)` is not the same as the default constructor. Decoding zero produces Mobile, Identity, Original, 1x, Save-Data off. The default constructor produces Desktop, Identity. This matters when reasoning about fallback selection and cache key semantics -- mask zero is the most constrained client, not the most common one.
 
 ## Why a bitmask instead of a hash
 
@@ -83,7 +85,7 @@ The core of the proactive system is `ImageTranscoder::TranscodeMultiResized()`. 
 
 If the image is already narrower than the target width, no resize occurs. GIF input bypasses the resize path entirely and is routed to the animated-GIF-to-WebP pipeline.
 
-**Step 3: Encode.** The (possibly resized) pixel buffer is encoded into each requested output format. WebP uses lossy encoding at quality 75 (or 50 with Save-Data). AVIF uses the libaom encoder at the default `avif_quality` of 60 and speed 6 (or 45 with Save-Data), on a 0-100 scale where higher is better. The optimized original re-encodes JPEG at quality 85 with progressive scanning, or runs PNG through optipng for lossless reduction. Each encode produces an independent output buffer.
+**Step 3: Encode.** The (possibly resized) pixel buffer is encoded into each requested output format. WebP uses lossy encoding at quality 75 (or 50 with Save-Data). AVIF uses the libaom encoder at the default `avif_quality` of 60 and speed 6 (or 45 with Save-Data), on a 0-100 scale where higher is better. These are starting points: by default a learned quality model predicts the quality that reaches an SSIMULACRA2 target of 70, and verification re-encodes if the result misses it (see [Learned quality prediction](/docs/worker-configuration/#learned-quality-prediction)). The optimized original re-encodes JPEG at quality 85 with progressive scanning, or runs PNG through optipng for lossless reduction. Each encode produces an independent output buffer.
 
 **Step 4: Write.** Each output buffer is written to the Cyclone cache as an alternate identified by the appropriate capability mask. A Mobile/WebP/1x/SaveData-off variant gets one alternate ID, a Tablet/AVIF/2x/SaveData-on variant gets another. The variant writer checks whether each alternate already exists before writing, so re-processing the same image is idempotent.
 
@@ -129,19 +131,11 @@ An operator who knows their traffic is 95% desktop can disable viewport siblings
 
 ## Fallback when variants are missing
 
-Not every variant will exist in cache at every moment. A freshly deployed system starts with an empty cache. A low-traffic URL may only have been requested by one client type. The cache might evict rarely-accessed variants under LRU pressure.
+Not every variant will exist in cache at every moment. A freshly deployed system starts with an empty cache. A low-traffic URL may only have been requested by one client type. A full cache overwrites its oldest entries first.
 
-The nginx interceptor handles this with a fallback chain. When a cache lookup for the exact capability mask misses, the interceptor tries progressively degraded masks in a specific priority order:
+The nginx interceptor handles this by scoring every stored alternate against the client's mask and serving the best one. A variant at the client's viewport class wins first, so a phone never gets the desktop-size image when a phone-size one exists. Next comes an exact format match, then the optimized original-format variant. Encoding and density break ties; a Save-Data variant is held back for clients that did not ask for it. A WebP variant is never served to a client that negotiated AVIF (or the reverse), because the mask does not prove the client can decode it; such a client gets the original-format variant until its own format is ready. The original-format entry nginx stored on the first miss is reachable by every client, so there is always something to serve.
 
-1. **Downgrade pixel density.** Try the same format and viewport but at 1x density. A 1x image served to a 2x display looks slightly softer but loads faster.
-
-2. **Downgrade image format.** Try AVIF -> WebP -> Original. The format chain ensures the client always gets something it can render, even if the preferred format has not been generated yet.
-
-3. **Baseline fallback.** Original format, 1x density, preserving viewport and Save-Data. This is the most conservative variant.
-
-4. **Default mask.** The original content recorded by nginx on the first cache miss. This always exists because nginx writes it on the initial proxy response.
-
-The fallback chain means the system is eventually consistent. The first request for any URL always serves the original content (a cache "HIT" that happens to contain the original). The worker asynchronously generates optimized variants. Subsequent requests get progressively better variants as they become available. After the proactive loop completes, every client type gets its optimal variant on the next request.
+This fallback means the system is eventually consistent. The first request for any URL always serves the original content (a cache "HIT" that happens to contain the original). The worker asynchronously generates optimized variants. Subsequent requests get progressively better variants as they become available. After the proactive loop completes, every client type gets its optimal variant on the next request.
 
 ## Performance impact
 
@@ -153,7 +147,7 @@ Each unique client type that requests an image triggers a new decode + encode cy
 
 **With proactive variants (single decode per dimension set):**
 
-Each image is decoded at most 12 times (one per viewport/density/save-data combination). That is 12,000 decode passes, producing 480 MB of pixel data each (after resize, typically 5-15 MB). Total CPU time for decoding drops to 120-600 seconds. More importantly, the encoding work happens immediately while the pixel buffer is still in memory, with no cache pollution from intermediate results.
+Each image is decoded at most 12 times (one per viewport/density/save-data combination). That is 12,000 decode passes, about 480 GB of decoded pixel data at 40 MB per decode (the resized buffer is typically 5-15 MB). Total CPU time for decoding drops to 120-600 seconds. More importantly, the encoding work happens immediately while the pixel buffer is still in memory, with no cache pollution from intermediate results.
 
 **In practice, the savings are larger** because most images are not requested by all 37 client types. The proactive system front-loads the work: a single mobile/WebP notification triggers generation of up to 37 variants, and the next 36 client types find their variant already cached. The time-to-optimized for the long tail of client types drops from "whenever that client type first appears" to "a few hundred milliseconds after the first notification."
 
@@ -189,7 +183,7 @@ For a 161 KB JPEG source image (1600x900 pixels, measured on 2026-10-25 at the s
 | Optimized JPEG (Desktop, 1x)       | 54 KB         |
 | Optimized JPEG (Mobile 480px, 1x)  | 25 KB         |
 
-The nine measured variants of this image total about 250 KB, 1.5x the 161 KB original; the full 37-variant set adds the tablet and 2x density renditions, which were not measured here. For a 1,000-image catalog, the nine measured variants alone take roughly 250 MB of cache. The Cyclone cache handles this with LRU eviction: set `cache_size_bytes` to your available disk budget, and the least-recently-accessed variants get evicted first. Mobile/Save-Data/AVIF variants for a rarely-viewed product image will be evicted long before the Desktop/WebP variant of the hero banner.
+The nine measured variants of this image total about 250 KB, 1.5x the 161 KB original; the full 37-variant set adds the tablet and 2x density renditions, which were not measured here. For a 1,000-image catalog, the nine measured variants alone take roughly 250 MB of cache. Set the worker's [`--cache-size`](/docs/worker-configuration/#--cache-size) (default 1 GB) to your disk budget. The disk tier is written as a ring, so when it is full the oldest entries are overwritten first, whether they are popular or not, and a variant evicted that way is rebuilt on its next request.
 
 The resized variants are where the real bandwidth savings come from. That 161 KB JPEG, served as a 480px-wide AVIF to a [mobile device with Save-Data enabled](/blog/save-data-bandwidth/), drops to 8 KB -- a 95% reduction. The storage cost per image is paid once on disk; the bandwidth saving of 153 KB per mobile page view is paid on every request. Because the variant matrix lives in your own Cyclone cache rather than a third-party CDN, those savings come without the [per-image processing fees or egress charges](/blog/economics-of-image-optimization/) of a third-party service -- one of the practical benefits of [keeping image optimization self-hosted](/blog/self-hosted-image-optimization/).
 
@@ -214,7 +208,7 @@ Nginx-side configuration:
 | --------------------------- | ------- | -------------------------------------------------------------------- |
 | `pagespeed_hot_threshold N` | 5       | Fallback-hit count before sending warmup notification (0 to disable) |
 
-The defaults are tuned for the common case: a site with mixed device traffic that benefits from having all variants ready. Operators with specific traffic profiles can narrow the variant matrix by disabling dimensions they do not need, reducing both CPU time and cache footprint proportionally.
+Proactive generation is off by default. With `--proactive-image-variants` on, the sibling dimensions are on too, which suits a site with mixed device traffic that benefits from having all variants ready. Operators with specific traffic profiles can narrow the variant matrix by disabling dimensions they do not need, reducing both CPU time and cache footprint proportionally.
 
 ## The ScanlineResizer: area-based downscaling
 

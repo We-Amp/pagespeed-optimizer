@@ -2,7 +2,7 @@
 title: 'Fire-and-forget IPC: keep optimization off the request path'
 description: 'mod_pagespeed keeps optimization off the nginx request path: a small notification to the worker, no reply, so a cache miss stays cheap and none waits.'
 date: 2026-06-13
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ['architecture', 'performance', 'deep-dive', 'nginx', 'caching']
 draft: false
@@ -35,6 +35,10 @@ struct CacheNotification {
   ContentType content_type;
   uint32_t capability_mask;
   bool agent_request = false;  // set when the request asked for the agent representation
+  std::string option_context;  // per-request option context, usually empty
+  std::string option_signature;
+  std::string site;            // configured site id, or empty
+  // plus host_vouched, from_module, html_stored, ... (one flags byte on the wire)
 };
 ```
 
@@ -49,9 +53,15 @@ It serializes to a flat binary frame:
 [4 bytes: capability_mask]
 [1 byte:  scheme]
 [1 byte:  agent_request]
+[4 bytes: option_context_length][option_context bytes]
+[1 byte:  option_signature_length][option_signature bytes]
+[1 byte:  site_length][site bytes]
+[1 byte:  flags]
 ```
 
-No response body, no headers, no image data. The largest field is the URL itself; everything else is a handful of fixed-width bytes. The module writes this frame, does not wait, and moves on.
+No response body, no headers, no image data. In the ordinary case the largest field is the URL itself (the option context is usually empty and is capped at 16 KB); everything else is a handful of fixed-width bytes and, for a configured site, a 64-character site id. The module writes this frame, does not wait, and moves on.
+
+The version byte is not negotiated. A frame carrying any version other than the receiver's own is refused whole, and so is a frame with a flag bit the receiver does not know; the resource it named is then not optimized. In the Docker images the nginx module writes the frame itself, so update the module and the worker together. The native mod_pagespeed module sends its notifications through the worker's own library, so there the frame always matches the installed worker.
 
 On a cache miss, the nginx module passes the request to origin, and as the origin response streams back through the proxy it gets recorded into the Cyclone cache as the original (identity) variant. Then the module sends the `CacheNotification` and serves the origin response to the client unchanged. The worker receives the notification, reads the original content back out of the cache by URL, does its work, and writes the optimized variant back into the cache. The socket only ever carries a pointer to the work, never the work itself.
 
@@ -67,7 +77,7 @@ Trace a cache miss through the module:
 4. The module sends one `CacheNotification` to the worker over a Unix socket and does not wait for a reply.
 5. The client has its response.
 
-The only optimization-adjacent cost the client paid was the cache write of the original and a single non-blocking socket write of a few dozen bytes. Critical-CSS extraction and image transcoding happen entirely in the worker, after the response is gone. The user request is never blocked on an encode, a stylesheet scan, or a critical-CSS pass.
+The only optimization-adjacent cost the client paid was the cache write of the original and a single non-blocking socket write of a small frame. Critical-CSS extraction and image transcoding happen entirely in the worker, after the response is gone. The user request is never blocked on an encode, a stylesheet scan, or a critical-CSS pass.
 
 On the next request for that URL, the optimized variant is in the cache, and the module serves it directly from the memory-mapped cache with a zero-copy buffer pointing at the mmap'd bytes. That is where the win shows up: the first visitor pays for a pass-through and primes the cache; everyone after them gets the optimized variant at cache-hit latency.
 

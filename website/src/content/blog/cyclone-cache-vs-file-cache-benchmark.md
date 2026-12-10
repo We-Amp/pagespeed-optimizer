@@ -2,7 +2,7 @@
 title: 'Cyclone vs the file cache: a memory-mapped cache benchmark'
 description: 'Cache benchmark: Cyclone (memory-mapped, in-process RAM tier) vs the classic file-per-entry cache, across concurrency, traffic, latency tails and eviction.'
 date: 2026-07-04
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ['performance', 'benchmarks', 'caching']
 product: '2.0'
@@ -10,7 +10,7 @@ faq:
   - q: 'Is Cyclone faster than the old file-per-entry cache?'
     a: 'Under concurrency, eviction pressure, and on realistic server storage, yes: 4x to 6x on throughput in our tests, with a tighter latency tail. On an idle, over-provisioned cache backed by a fast NVMe SSD, the two are close and the file cache can edge ahead.'
   - q: 'Does the mod_pagespeed module benefit from Cyclone?'
-    a: 'Yes. The module has shipped Cyclone since 1.15 and reads from it zero-copy: a cache hit is a pointer into the mapped file rather than a system call plus a heap copy. That read path is exactly what this benchmark measures.'
+    a: 'Yes. The module has shipped Cyclone since 1.15 and reads hits from its memory-mapped volume without per-read file system calls. That read path is exactly what this benchmark measures. Serving a hit with no payload copy at all is opt-in through `CycloneZeroCopy`, which is off by default.'
   - q: 'Will a faster cache make my site load faster?'
     a: 'It helps most when the cache is on the hot path: high concurrency, lots of already-optimized assets, and cache eviction under load. On a lightly loaded site the cache was rarely the bottleneck, so the end-to-end gain is smaller.'
   - q: 'Did a later rework change these results?'
@@ -24,6 +24,8 @@ Every cache backend behind mod_pagespeed sits under one interface, so the optimi
 The most useful result is a trend. Cyclone's advantage is smallest on a laptop with a fast NVMe SSD and grows to **4x-6x** on the kind of storage a real server runs on. The faster the disk, the more the old design's per-file cost stays hidden.
 
 > **Update — 2026-07-14:** Since this was published we reworked Cyclone's read and write paths and re-measured on the same machine. Concurrent reads are now lock-free — a cache hit is a pointer into the mapped file with no lock handoff, so read throughput scales with cores instead of flattening under contention — and the write path dropped a per-write sync that had been serializing cache fills. The headline: in the read-bound regime, in the configuration mod_pagespeed serves with — the in-process RAM tier off by default, so reads come straight from the memory-mapped volume, the reworked Cyclone serves about 10x the read throughput of the file-per-entry cache. About 5x of that is the rework itself, measured against the previous Cyclone on the same box and config — the cleanest attribution of the change. It also flipped Cyclone's worst documented case, behavior under memory pressure, from a loss into a win, and pulled its latency tail down sharply. The controlled before-and-after, with numbers and caveats, is in [The read-path rework](#the-read-path-rework-a-controlled-re-measure) below; the original run is left in place, unchanged, for comparison.
+
+> **Update, 2026-12-10:** Corrected how the module and the optimizer worker serve from Cyclone. In the module, serving a hit without copying the payload is opt-in (`CycloneZeroCopy`, off by default). The nginx module that runs with the optimizer worker uses `sendfile` for hits at any size and copies only where the protocol or a filter requires it. Also corrected how the disk tier evicts: it overwrites its oldest entries first. The measurements are unchanged.
 
 <figure class="not-prose" style="margin:2.2rem 0">
 <svg viewBox="0 0 800 470" role="img" aria-label="Read throughput before and after the rework across four memory regimes" style="width:100%;height:auto;font-family:ui-sans-serif,system-ui,sans-serif">
@@ -85,7 +87,7 @@ The most useful result is a trend. Cyclone's advantage is smallest on a laptop w
 
 ## Two engines, one interface
 
-**Cyclone** keeps one memory-mapped file per volume. A read returns a pointer into mapped memory, with no `open`/`read`/`close` and no heap copy. An in-process RAM tier holds the hot set, eviction runs inline as entries are written, and the admission policy resists one-hit-wonders flushing the working set. Cyclone is open source: [github.com/We-Amp/cyclone-cache](https://github.com/We-Amp/cyclone-cache); we have since measured it as an LLM KV-cache storage tier against LMDB in [Cyclone as an LLM KV-cache tier](/blog/cyclone-kv-cache-tier-vs-lmdb/).
+**Cyclone** keeps one memory-mapped file per volume. A read returns a pointer into mapped memory, with no `open`/`read`/`close` and no heap copy. An optional in-process RAM tier holds the hot set, eviction runs inline as entries are written (the disk tier is a ring that overwrites its oldest entries first), and the RAM tier's admission policy resists one-hit-wonders flushing the working set. Cyclone is open source: [github.com/We-Amp/cyclone-cache](https://github.com/We-Amp/cyclone-cache); we have since measured it as an LLM KV-cache storage tier against LMDB in [Cyclone as an LLM KV-cache tier](/blog/cyclone-kv-cache-tier-vs-lmdb/).
 
 **The file-per-entry cache** stores one file per entry. Every read is `open`, then `read`, then `close`, plus a copy into a fresh buffer; every write creates a file. Eviction is deferred to a periodic janitor that walks the whole cache directory, an O(n) scan that grows with the file count.
 
@@ -246,7 +248,7 @@ This is not a tax Cyclone introduces. The file cache is fast for exactly the sam
 
 ## Where this lands in the product {#where-this-lands-in-the-products}
 
-The module already reads from Cyclone with no copy: a hit is a pointer into the mapped file, not a system call and a buffer allocation, which is exactly the read path these numbers measure — and from v1.15.0+r19 it can extend that to serving, behind the opt-in `CycloneZeroCopy` switch. The optimizer worker carries the memory-mapped path further into the request by default, serving cached bytes toward the socket without an intermediate copy. How it does that, streaming large hits with kernel `sendfile` straight from the shared cache file, copying small ones because the syscall would cost more, and staying correct while the cache changes underneath a slow client, is its own deep-dive: [zero-copy serving between nginx and the worker](/blog/memory-mapped-cache-zero-copy-serving/). If you run a file-cache configuration under real concurrency or eviction pressure, the update is worth taking.
+The module reads hits from Cyclone's mapped volume, the read path these numbers measure. With `CycloneZeroCopy on` (opt-in on every port since v1.15.0+r19) it also skips the payload copy, and `CycloneZeroCopyServe` carries the mapped bytes into the response by reference (on nginx and IIS as soon as `CycloneZeroCopy` is on; Apache needs it set explicitly). The optimizer worker carries the memory-mapped path further into the request by default, serving cached bytes toward the socket without an intermediate copy. How it does that, streaming hits with kernel `sendfile` straight from the shared cache file, copying only where the protocol or a filter requires it (for example HTTP/2, HTTP/3, Range requests), and staying correct while the cache changes underneath a slow client, is its own deep-dive: [zero-copy serving between nginx and the worker](/blog/memory-mapped-cache-zero-copy-serving/). If you run a file-cache configuration under real concurrency or eviction pressure, the update is worth taking.
 
 A fair boundary on the claim: this is a cache benchmark, not an end-to-end page-serving benchmark. It shows the cache component is faster, not that a page renders some fixed percentage sooner. On most requests, origin fetch and optimization work dominate the clock. The cache win reaches the visitor precisely when a server is busy, with many concurrent hits, a large working set, and eviction running hot. That is also when a server most needs the help.
 
@@ -258,7 +260,7 @@ The read path only became the bottleneck under a harsher regime: a working set f
 
 **Is Cyclone faster than the old file-per-entry cache?** Under concurrency, eviction pressure, and on realistic server storage, yes: 4x to 6x on throughput in our tests, with a tighter latency tail. On an idle, over-provisioned cache backed by a fast NVMe SSD, the two are close and the file cache can edge ahead.
 
-**Does the mod_pagespeed module benefit from Cyclone?** Yes. The module has shipped Cyclone since 1.15 and reads from it zero-copy: a cache hit is a pointer into the mapped file rather than a system call plus a heap copy. That read path is exactly what this benchmark measures.
+**Does the mod_pagespeed module benefit from Cyclone?** Yes. The module has shipped Cyclone since 1.15 and reads hits from its memory-mapped volume without per-read file system calls. That read path is exactly what this benchmark measures. Serving a hit with no payload copy at all is opt-in through `CycloneZeroCopy`, which is off by default.
 
 **Will a faster cache make my site load faster?** It helps most when the cache is on the hot path: high concurrency, lots of already-optimized assets, and cache eviction under load. On a lightly loaded site the cache was rarely the bottleneck, so the end-to-end gain is smaller.
 
