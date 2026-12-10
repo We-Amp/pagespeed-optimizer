@@ -2114,6 +2114,49 @@
       "safeToPrint": true
     },
     {
+      "name": "CustomFetchHeader",
+      "kind": "directive",
+      "area": "Fetching and origins",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedCustomFetchHeader name value",
+        "nginx": "pagespeed CustomFetchHeader name value;",
+        "iis": "pagespeed CustomFetchHeader name value"
+      },
+      "default": null,
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host",
+          "directory"
+        ],
+        "nginx": [
+          "http",
+          "server",
+          "location"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config",
+          "match rules"
+        ]
+      },
+      "since": null,
+      "description": "Adds a request header to every fetch the module makes to an origin.",
+      "descriptionSource": "docs",
+      "scope": "directory",
+      "scopeNginx": "directory",
+      "valueType": null,
+      "id": null,
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": null
+    },
+    {
       "name": "CycloneRamCacheKb",
       "kind": "option",
       "area": "Caching",
@@ -7925,6 +7968,92 @@
       "origin": "system",
       "deprecated": false,
       "safeToPrint": true
+    },
+    {
+      "name": "MapOriginDomain",
+      "kind": "directive",
+      "area": "Domains and URLs",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedMapOriginDomain to_domain from_domain[,from_domain...] [host_header]",
+        "nginx": "pagespeed MapOriginDomain to_domain from_domain[,from_domain...] [host_header];",
+        "iis": "pagespeed MapOriginDomain to_domain from_domain[,from_domain...] [host_header]"
+      },
+      "default": null,
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host",
+          "directory"
+        ],
+        "nginx": [
+          "http",
+          "server",
+          "location"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config",
+          "match rules"
+        ]
+      },
+      "since": null,
+      "description": "Fetches resources for the public domain(s) from the origin domain instead, optionally sending a different Host header.",
+      "descriptionSource": "docs",
+      "scope": "directory",
+      "scopeNginx": "directory",
+      "valueType": null,
+      "id": null,
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": null
+    },
+    {
+      "name": "MapProxyDomain",
+      "kind": "directive",
+      "area": "Domains and URLs",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedMapProxyDomain proxy_domain origin_domain [to_domain]",
+        "nginx": "pagespeed MapProxyDomain proxy_domain origin_domain [to_domain];",
+        "iis": "pagespeed MapProxyDomain proxy_domain origin_domain [to_domain]"
+      },
+      "default": null,
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host",
+          "directory"
+        ],
+        "nginx": [
+          "http",
+          "server",
+          "location"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config",
+          "match rules"
+        ]
+      },
+      "since": null,
+      "description": "Proxies and optimizes resources from a separate origin domain under a path of this site.",
+      "descriptionSource": "docs",
+      "scope": "directory",
+      "scopeNginx": "directory",
+      "valueType": null,
+      "id": null,
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": null
     },
     {
       "name": "MapRewriteDomain",

@@ -111,6 +111,13 @@ export const CONTEXT_BY_SCOPE = {
     query: false,
   },
   process: { apache: ['server config'], nginx: ['http'], query: false },
+  // The fetch directives (MapOriginDomain and friends): directory scope, but
+  // Apache refuses them in .htaccess (RSRC_CONF | ACCESS_CONF).
+  'directory-no-htaccess': {
+    apache: ['server config', 'virtual host', 'directory'],
+    nginx: ['http', 'server', 'location'],
+    query: false,
+  },
 };
 
 // IIS reads every directive from pagespeed.config; IisConfiguration refuses a
@@ -754,6 +761,8 @@ export function buildModuleDirectives(moduleSrc, warnings) {
       origin: factory ? 'factory' : shared ? 'rewrite_options' : 'apache',
       id: null,
       scope: factory ? 'process' : cmd.directoryOk ? 'directory' : 'server',
+      apacheScope:
+        !factory && cmd.directoryOk && !cmd.htaccessOk ? 'directory-no-htaccess' : undefined,
       scopeNginx: factory ? 'process' : nginxScopeFor(name),
       valueType: null,
       args: DIRECTIVE_ARGS[name] ?? (cmd.arity === 1 ? 'value' : null),

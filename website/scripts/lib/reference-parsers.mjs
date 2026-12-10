@@ -529,17 +529,20 @@ export function parseDeprecatedProperties(src, origin) {
 
 // Kinds of the PAGESPEED_APACHE_DIRECTIVE_TABLE(X) macro (apache_directive_table.h,
 // mod_pagespeed 2.10.0 and later), as the APACHE_* macro each replaced in
-// mod_instaweb.cc. The fetch kinds (APACHE_CONFIG_FETCH_OPTION2/23) were never
-// part of the mod_instaweb.cc parse below, so they are left out here too.
-// The fetch kinds, deliberately not parsed (see above).
-const DIRECTIVE_TABLE_SKIPPED_KINDS = new Set(['kFetch2', 'kFetch23']);
+// mod_instaweb.cc. `directoryOk`: accepted in <Directory>/<Location>;
+// `htaccessOk`: accepted in .htaccess too (OR_ALL). The fetch kinds
+// (APACHE_CONFIG_FETCH_OPTION2/23, RSRC_CONF | ACCESS_CONF) steer the server's
+// own fetches: accepted in the server configuration and in <Directory>, but
+// not in .htaccess.
 const DIRECTIVE_TABLE_KINDS = {
-  kScope: { directoryOk: false, arity: 1 },
-  kDir1: { directoryOk: true, arity: 1 },
-  kServer1: { directoryOk: false, arity: 1 },
-  kDir2: { directoryOk: true, arity: 2 },
-  kServer2: { directoryOk: false, arity: 2 },
-  kDir3: { directoryOk: true, arity: 3 },
+  kScope: { directoryOk: false, htaccessOk: false, arity: 1 },
+  kDir1: { directoryOk: true, htaccessOk: true, arity: 1 },
+  kServer1: { directoryOk: false, htaccessOk: false, arity: 1 },
+  kDir2: { directoryOk: true, htaccessOk: true, arity: 2 },
+  kFetch2: { directoryOk: true, htaccessOk: false, arity: 2 },
+  kFetch23: { directoryOk: true, htaccessOk: false, arity: '2-3' },
+  kServer2: { directoryOk: false, htaccessOk: false, arity: 2 },
+  kDir3: { directoryOk: true, htaccessOk: true, arity: 3 },
 };
 
 /** `const char kModPagespeedX[] = "..."` and `inline constexpr char` names. */
@@ -564,9 +567,9 @@ function apacheCommandName(nameTok, consts) {
  * - mod_pagespeed 2.10.0 and later: the PAGESPEED_APACHE_DIRECTIVE_TABLE(X)
  *   macro of X(kKind, kModPagespeedX, "help") rows in apache_directive_table.h;
  * - earlier: the static mod_pagespeed_filter_cmds table in mod_instaweb.cc,
- *   APACHE_CONFIG_(DIR_)OPTION[2|3|23](kModPagespeedX | "literal", "help").
- * A row of the X-macro table with a kind this parser does not know (other than
- * the skipped fetch kinds), or a name it cannot resolve, is reported in
+ *   APACHE_CONFIG_(DIR_|FETCH_)OPTION[2|3|23](kModPagespeedX | "literal", "help").
+ * A row of the X-macro table with a kind this parser does not know, or a name
+ * it cannot resolve, is reported in
  * `problems` instead of being dropped silently; the generator refuses those.
  */
 export function parseApacheCommandTable(src, problems = []) {
@@ -586,7 +589,6 @@ export function parseApacheCommandTable(src, problems = []) {
     for (const call of findCalls(body, 'X')) {
       const [kindTok, nameTok, ...helpParts] = call.args;
       const kindName = kindTok.trim();
-      if (DIRECTIVE_TABLE_SKIPPED_KINDS.has(kindName)) continue;
       const kind = DIRECTIVE_TABLE_KINDS[kindName];
       if (!kind) {
         problems.push(`unknown directive table kind ${kindName} (name ${nameTok.trim()})`);
@@ -601,6 +603,7 @@ export function parseApacheCommandTable(src, problems = []) {
         name: full.replace(/^<?ModPagespeed/, ''),
         apacheName: full,
         directoryOk: kind.directoryOk,
+        htaccessOk: kind.htaccessOk,
         arity: kind.arity,
         help: literalString(helpParts.join(',')),
       });
@@ -610,7 +613,7 @@ export function parseApacheCommandTable(src, problems = []) {
   const start = clean.indexOf('mod_pagespeed_filter_cmds[] = {');
   const end = clean.indexOf('};', start);
   const table = clean.slice(start, end);
-  const re = /APACHE_(CONFIG_DIR_OPTION|CONFIG_OPTION|SCOPE_OPTION)(\d*)\s*\(/g;
+  const re = /APACHE_(CONFIG_DIR_OPTION|CONFIG_FETCH_OPTION|CONFIG_OPTION|SCOPE_OPTION)(\d*)\s*\(/g;
   const out = [];
   let m;
   while ((m = re.exec(table)) !== null) {
@@ -626,7 +629,8 @@ export function parseApacheCommandTable(src, problems = []) {
     out.push({
       name: full.replace(/^<?ModPagespeed/, ''),
       apacheName: full,
-      directoryOk: m[1] === 'CONFIG_DIR_OPTION',
+      directoryOk: m[1] === 'CONFIG_DIR_OPTION' || m[1] === 'CONFIG_FETCH_OPTION',
+      htaccessOk: m[1] === 'CONFIG_DIR_OPTION',
       arity: m[2] === '' ? 1 : m[2] === '23' ? '2-3' : Number(m[2]),
       help: literalString(helpParts.join(',')),
     });
