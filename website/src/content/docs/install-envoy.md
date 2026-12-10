@@ -89,7 +89,8 @@ places:
 - [Getting started](/docs/getting-started/): the packaged integrations
 - [Configuration reference](/docs/configuration/): the shared directive
   reference
-- [Envoy CPU series](/blog/envoy-cpu-series/): what the filter costs in CPU,
-  measured setting by setting
+- [Envoy CPU series](/blog/envoy-cpu-series/): what Envoy itself costs in CPU
+  around the filter (the filter was not loaded), and which settings and build
+  choices cut it
 - [Envoy performance consulting](https://we-amp.com/consulting/#envoy): the
   same measurement method applied to your own Envoy

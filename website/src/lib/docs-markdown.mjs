@@ -12,7 +12,9 @@
 //   - frontmatter off; the page's H1 (`h1`, else the title) becomes the one
 //     H1, the description the lede, the canonical URL a line under it; the
 //     frontmatter `faq` pairs are appended as the page renders them (a
-//     "Frequently asked questions" section)
+//     "Frequently asked questions" section), then the page's background
+//     reading posts from src/data/docs-blog-links.mjs (a "Background reading"
+//     section)
 //   - MDX: `import` and `export const relNN = await getRelease(...)` lines go,
 //     `{relNN.path}` expressions and the release-aware components (<Version />,
 //     <ImageTag />, <NugetCmd />, <XPageSpeedExample />, <VersionMap />) resolve from the release
@@ -36,6 +38,7 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { PKG_ASPNETCORE } from '../data/product-facts.mjs';
 import { versionMapMarkdown } from '../data/version-map.mjs';
+import { docsBlogLinksFor } from '../data/docs-blog-links.mjs';
 
 export const SITE = 'https://modpagespeed.com';
 
@@ -135,6 +138,22 @@ export function nugetCommand(m) {
 // --- The docs collection ----------------------------------------------------
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
+
+/**
+ * The title of a published blog post, read from its frontmatter (the docs
+ * Markdown links background-reading posts by title).
+ * @param {string} post Blog post id.
+ * @param {string} [root]
+ * @returns {string}
+ */
+export function blogPostTitle(post, root = websiteRoot()) {
+  const file = resolve(root, 'src/content/blog', `${post}.md`);
+  const fm = readFileSync(file, 'utf8').match(FRONTMATTER);
+  if (!fm) throw new Error(`src/content/blog/${post}.md: no frontmatter block`);
+  const data = parseYaml(fm[1]);
+  if (data.draft) throw new Error(`src/content/blog/${post}.md is a draft`);
+  return data.title;
+}
 
 /**
  * Every published page of the docs collection, in sidebar order: by `order`,
@@ -551,6 +570,14 @@ export function renderDocMarkdown(doc, m) {
     parts.push('', '## Frequently asked questions', '');
     for (const { q, a } of data.faq)
       parts.push(`**${q}**`, '', absolutizeLinks(a, docUrl(slug)), '');
+  }
+  const reading = docsBlogLinksFor(slug);
+  if (reading.length) {
+    parts.push('', '## Background reading', '');
+    for (const { post, why, experimental } of reading)
+      parts.push(
+        `- [${blogPostTitle(post)}](${SITE}/blog/${post}/)${experimental ? ' (experimental)' : ''}: ${why}`,
+      );
   }
   // No trailing blank lines, one final newline (blank runs inside the body were
   // already collapsed by push(), fenced code excepted).

@@ -425,4 +425,4 @@ pagespeed JsOutlineMinBytes 3000;
 - [Filter selection](/docs/filter-selection/)
 - [PageSpeed filters](/docs/filters/) — every filter in one table
 - [Safe JavaScript minification and semicolon insertion](/blog/safe-javascript-minification-semicolon-insertion/)
-- [Remove unused JavaScript with Chrome coverage](/blog/remove-unused-javascript-chrome-coverage/)
+- [Remove unused JavaScript with Chrome coverage](/blog/remove-unused-javascript-chrome-coverage/) (the optimizer worker's browser analysis, not a module filter)

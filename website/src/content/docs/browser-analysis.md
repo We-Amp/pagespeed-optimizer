@@ -348,9 +348,7 @@ across hundreds of pages.
 ## SSRF defense (4 layers)
 
 Browser analysis operates on cached content, not live network requests. Four
-layers prevent Chrome from making any outbound connections (the reasoning
-behind this air-gapped design is covered in
-[air-gapped headless fetch and SSRF pinning](/blog/air-gapped-headless-fetch-ssrf-pinning/)):
+layers prevent Chrome from making any outbound connections:
 
 1. `Network.emulateNetworkConditions({offline: true})` -- blocks all network
 2. `Fetch.enable` + `Fetch.requestPaused` -- intercept and fail all requests
@@ -360,6 +358,11 @@ behind this air-gapped design is covered in
 
 Font Glyph Scanner and Script Coverage Analyzer enable JavaScript (they need
 it for accurate analysis) but still enforce the other three layers.
+
+The experimental agent_optimize render must fetch some subresources: it keeps
+Chrome's network off and routes them through an IP-pinned fetcher that checks
+every redirect. See
+[SSRF protection for headless rendering](/blog/air-gapped-headless-fetch-ssrf-pinning/).
 
 ## Configuration flags
 

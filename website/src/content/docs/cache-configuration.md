@@ -360,7 +360,8 @@ How the module uses it:
 How you clear the cache depends on
 [`EnableCachePurge`](/docs/configuration/#enablecachepurge). Off (the default)
 gives you one switch for the whole cache, the flush file. On lets you purge a
-single URL as well, at the cost of some extra work in the metadata cache.
+single URL as well, at the cost of some
+[extra work in the metadata cache](/blog/single-url-cache-purge-optimizing-proxy/).
 
 **On IIS the installed `pagespeed.config` sets `EnableCachePurge on`**, so on IIS
 you purge through the admin page, as described under
