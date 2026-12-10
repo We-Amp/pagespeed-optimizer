@@ -206,9 +206,13 @@ TEST_F(SharedConfigTest, WriteReadRoundTripCarriesSharedDirectoryHosts) {
   SharedConfig plain_out = ReadSharedConfigFile(path);
   EXPECT_TRUE(plain_out.web_bot_auth_shared_directory_hosts.empty());
   EXPECT_TRUE(plain_out.rsl_cap_shared_directory_hosts.empty());
-  std::ifstream plain_file(path);
   std::stringstream plain_text;
-  plain_text << plain_file.rdbuf();
+  {
+    // Closed before the next write: the file is replaced, which fails on
+    // Windows while a reader still has it open.
+    std::ifstream plain_file(path);
+    plain_text << plain_file.rdbuf();
+  }
   EXPECT_NE(plain_text.str().find("\nweb_bot_auth_shared_directory_hosts=\n"),
             std::string::npos);
   EXPECT_NE(plain_text.str().find("\nrsl_cap_shared_directory_hosts=\n"),
