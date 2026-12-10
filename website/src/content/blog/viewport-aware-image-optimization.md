@@ -4,7 +4,7 @@ description: 'Serve WebP and AVIF automatically on nginx, self-hosted. The mod_p
 date: 2026-02-03
 lastUpdated: 2026-10-25
 author: 'Otto van der Schaaf'
-tags: ['architecture', 'images', 'performance', 'nginx']
+tags: ['architecture', 'image-optimization', 'performance', 'nginx']
 product: '2.0'
 draft: false
 ---

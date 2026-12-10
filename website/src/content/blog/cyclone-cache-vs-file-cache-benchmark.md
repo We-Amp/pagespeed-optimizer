@@ -4,7 +4,7 @@ description: 'Cache benchmark: Cyclone (memory-mapped, in-process RAM tier) vs t
 date: 2026-07-04
 lastUpdated: 2026-10-22
 author: 'Otto van der Schaaf'
-tags: ['performance', 'benchmarks', 'cache']
+tags: ['performance', 'benchmarks', 'caching']
 product: '2.0'
 faq:
   - q: 'Is Cyclone faster than the old file-per-entry cache?'

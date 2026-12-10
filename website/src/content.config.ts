@@ -15,7 +15,11 @@ const blog = defineCollection({
     description: z.string().max(155, 'blog description must be 155 characters or fewer'),
     date: z.coerce.date(),
     author: z.string().default('Otto van der Schaaf'),
-    tags: z.array(z.string()).default([]),
+    // Each tag is the slug of its page, /blog/tag/<tag>/: lowercase, digits,
+    // '-', '.' and '_' (mod_pagespeed, ngx_pagespeed keep their names).
+    tags: z
+      .array(z.string().regex(/^[a-z0-9][a-z0-9._-]*$/, 'blog tag must be a lowercase slug'))
+      .default([]),
     draft: z.boolean().default(false),
     // Optional dateModified for BlogPosting JSON-LD. When unset, no
     // dateModified is emitted — emitting date == datePublished is

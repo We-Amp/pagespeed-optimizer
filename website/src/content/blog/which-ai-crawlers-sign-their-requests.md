@@ -4,7 +4,7 @@ description: 'We asked 150 AI crawler operators for their Web Bot Auth key direc
 date: 2026-10-19
 lastUpdated: 2026-10-22
 author: 'Otto van der Schaaf'
-tags: ['benchmark', 'ai-crawlers', 'ai-agents', 'security']
+tags: ['benchmarks', 'ai-crawlers', 'ai-agents', 'security']
 draft: false
 product: '2.0'
 ---

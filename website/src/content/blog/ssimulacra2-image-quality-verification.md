@@ -5,7 +5,7 @@ description: 'SSIMULACRA2 (ssimu2) is a perceptual image quality metric: 90 is v
 date: 2026-06-14
 lastUpdated: 2026-12-03
 author: 'Otto van der Schaaf'
-tags: ['images', 'image-optimization', 'performance', 'deep-dive']
+tags: ['image-optimization', 'performance', 'deep-dive']
 draft: false
 product: '2.0'
 ---

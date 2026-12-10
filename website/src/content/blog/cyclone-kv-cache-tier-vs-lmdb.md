@@ -3,7 +3,7 @@ title: 'Cyclone as an LLM KV-cache tier: eight rounds to match LMDB'
 description: 'How Cyclone became an LLM KV-cache offload tier: eight rounds against LMDB and file-per-block, from 0.06 GB/s cold reads to ahead of LMDB.'
 date: 2026-10-08
 author: 'Otto van der Schaaf'
-tags: ['performance', 'benchmarks', 'cache', 'ai']
+tags: ['performance', 'benchmarks', 'caching']
 product: '2.0'
 faq:
   - q: 'Is Cyclone faster than LMDB for KV-cache offload?'

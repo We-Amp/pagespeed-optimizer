@@ -3,7 +3,7 @@ title: 'Why our releases have more gates now'
 description: 'AI agents write, test and review the changes in every mod_pagespeed release. What a release must pass before it ships, and the release behind one gate.'
 date: 2026-11-26
 author: 'Otto van der Schaaf'
-tags: ['releases', 'security', 'deep-dive', 'mod_pagespeed']
+tags: ['release', 'security', 'deep-dive', 'mod_pagespeed']
 draft: false
 ---
 

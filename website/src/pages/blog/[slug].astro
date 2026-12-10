@@ -12,6 +12,7 @@ import { FREE_TO_RUN_LINE, PRODUCT_DISPLAY_NAME } from '../../data/product-facts
 import { BLOG_INSTALL_PLATFORMS, INSTALL_PLATFORM_LINKS } from '../../data/blog-install-links';
 import Button from '../../components/Button.astro';
 import OnThisPage from '../../components/OnThisPage.astro';
+import { blogTagHref, blogTagLabel } from '../../lib/blog-tags';
 
 // Build-time set of generated social cards. Blog pages are prerendered, so this
 // frontmatter runs during `astro build` with cwd = the project root — read the
@@ -200,11 +201,14 @@ const jsonLdProp = [jsonLd, howToJsonLd, faqJsonLd].filter(
           </a>
         </p>
         {post.data.tags.length > 0 && (
-          <div class="mt-4 flex flex-wrap gap-2">
+          <div class="mt-4 flex flex-wrap gap-2" aria-label="Tags" role="group">
             {post.data.tags.map((tag: string) => (
-              <span class="inline-block rounded-full bg-interactive-wash ring-1 ring-interactive/40 px-3 py-1 text-xs font-medium text-interactive">
-                {tag}
-              </span>
+              <a
+                href={blogTagHref(tag)}
+                class="inline-flex min-h-8 items-center rounded-full bg-interactive-wash ring-1 ring-interactive/40 px-3 py-1 text-xs font-medium text-interactive hover:ring-interactive hover:text-interactive-hover transition-colors"
+              >
+                {blogTagLabel(tag)}
+              </a>
             ))}
           </div>
         )}

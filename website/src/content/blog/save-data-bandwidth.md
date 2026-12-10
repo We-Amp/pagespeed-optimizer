@@ -4,7 +4,7 @@ description: 'How mod_pagespeed reads Save-Data to serve lighter image variants:
 date: 2026-02-06
 lastUpdated: 2026-10-25
 author: 'Otto van der Schaaf'
-tags: ['performance', 'images', 'save-data', 'bandwidth']
+tags: ['performance', 'image-optimization', 'save-data', 'bandwidth']
 draft: false
 product: '2.0'
 ---

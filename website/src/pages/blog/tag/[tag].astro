@@ -1,0 +1,64 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// /blog/tag/<tag>/ — the posts that carry one tag, newest first. One static
+// page per tag in use, so a tag on a post and a topic chip on /blog/ are plain
+// links. The pages are noindex,follow (a filtered copy of /blog/, which stays
+// the page to index) and are kept out of the sitemap in astro.config.mjs.
+
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import PageHero from '../../../components/PageHero.astro';
+import BlogPostList from '../../../components/blog/BlogPostList.astro';
+import BlogTopicChips from '../../../components/blog/BlogTopicChips.astro';
+import { blogTagCounts, blogTagLabel } from '../../../lib/blog-tags';
+import { brandedTitle } from '../../../lib/page-title';
+import { getCollection, type CollectionEntry } from 'astro:content';
+
+export async function getStaticPaths() {
+  const posts = (await getCollection('blog'))
+    .filter((post) => !post.data.draft)
+    .sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
+  const counts = blogTagCounts(posts);
+  return [...counts.keys()].map((tag) => ({
+    params: { tag },
+    props: {
+      tag,
+      posts: posts.filter((post) => post.data.tags.includes(tag)),
+      counts,
+      total: posts.length,
+    },
+  }));
+}
+
+interface Props {
+  tag: string;
+  posts: CollectionEntry<'blog'>[];
+  counts: Map<string, number>;
+  total: number;
+}
+
+const { tag, posts, counts, total } = Astro.props;
+const label = blogTagLabel(tag);
+const noun = posts.length === 1 ? 'post' : 'posts';
+---
+
+<BaseLayout
+  breadcrumb
+  breadcrumbLeafName={label}
+  noindex
+  title={brandedTitle(`Blog posts tagged ${label}`)}
+  description={`${posts.length} ${noun} on the mod_pagespeed blog tagged ${label}.`}
+>
+  <PageHero
+    eyebrow={`Blog · ${posts.length} ${noun}`}
+    title={`Posts tagged ${label}`}
+    size="utility"
+    width="prose"
+  />
+
+  <section class="reading-column pb-20">
+    <BlogTopicChips counts={counts} total={total} current={tag} />
+    <BlogPostList posts={posts} />
+  </section>
+</BaseLayout>

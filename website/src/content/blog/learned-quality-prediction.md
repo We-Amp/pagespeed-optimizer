@@ -4,7 +4,7 @@ description: 'One perception-based quality knob: a trained model predicts JPEG, 
 date: 2026-06-06
 lastUpdated: 2026-10-25
 author: 'Otto van der Schaaf'
-tags: ['images', 'architecture', 'deep-dive']
+tags: ['image-optimization', 'architecture', 'deep-dive']
 draft: false
 product: '2.0'
 ---
