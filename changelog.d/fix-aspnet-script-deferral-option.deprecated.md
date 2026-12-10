@@ -1,0 +1,1 @@
+Deprecated: ASP.NET Core: `HtmlProcessingOptions.EnableScriptDeferral` (`PageSpeed:Html:EnableScriptDeferral`) never had an effect, because the middleware does not defer scripts. It is now marked `[Obsolete]`, so code that sets it gets a compiler warning. Existing code still compiles and existing `appsettings.json` files still bind; the value is ignored.

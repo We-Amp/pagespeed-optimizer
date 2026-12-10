@@ -41,7 +41,13 @@ public sealed class HtmlProcessingOptions
     /// </summary>
     public bool EnableAsyncCss { get; set; } = false;
 
-    /// <summary>Enable script deferral based on browser coverage analysis.</summary>
+    /// <summary>
+    /// No longer used; the setting has no effect. The in-process HTML
+    /// processing has no script deferral, and the worker the package starts
+    /// runs without the browser analysis that script deferral needs. Kept so
+    /// existing code and configuration keep compiling and binding.
+    /// </summary>
+    [Obsolete("Has no effect: the ASP.NET Core middleware does not defer scripts. The setting is ignored.")]
     public bool EnableScriptDeferral { get; set; } = true;
 
     /// <summary>Default viewport for HTML processing.</summary>
