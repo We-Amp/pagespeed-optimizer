@@ -3590,7 +3590,7 @@ whole machine. A server with few workers on a many-core machine gets
 proportionally more.
 
 Releases before 2.7.0 ran one thread per pool on nginx, whatever the number of
-workers; to keep that, set both directives to `1`. If you have set
+workers; to restore that, set both directives to `1`. If you have set
 `NumRewriteThreads` or `NumExpensiveRewriteThreads` explicitly, your values
 continue to apply exactly as before.
 
@@ -3599,32 +3599,34 @@ continue to apply exactly as before.
 <div data-platform="iis" data-platform-label="IIS">
 
 The IIS module does not divide by a process count. Each site's pools default to
-half the machine's logical processors, and at least four threads, in each worker
-process; an application pool that hosts several sites runs that many for each
-of them. `NumRewriteThreads` and `NumExpensiveRewriteThreads` set the counts:
-in the server-level `pagespeed.config` for every site, or in a site's own
-`pagespeed.config` for that site, whose value wins. `auto` or `0` keeps the
-default size. The startup log reports the counts in use. See
-[IIS tuning](/docs/iis-configuration/#iis-tuning).
+half the machine's logical processors, with a minimum of four threads per pool,
+in each worker process; an application pool that hosts several sites runs that
+many for each of them. `NumRewriteThreads` and `NumExpensiveRewriteThreads` set
+the counts: in the server-level `pagespeed.config` for every site, or in a
+site's own `pagespeed.config` for that site, where a positive value wins over
+the server-level one. A site's `auto` or `0` does not override the server-level
+file: the site then uses the server-level count, and the default size applies
+only when neither file sets a positive count. The startup log reports the counts
+in use. See [IIS tuning](/docs/iis-configuration/#iis-tuning).
 
 </div>
 
 On Envoy the filter does not report a process count, so each pool resolves to
 **one thread** and the startup log says the minimum was used. The Envoy filter
 has no setting for the two counts: `NumRewriteThreads` and
-`NumExpensiveRewriteThreads` are not accepted in a virtual host's
-`custom_options`.
+`NumExpensiveRewriteThreads` in a virtual host's `custom_options` are ignored,
+with a warning in the log.
 
 ### Setting the counts explicitly
 
 An explicit positive value overrides the computed one entirely.
 
-| Value            | Effect                                                               |
-| ---------------- | -------------------------------------------------------------------- |
-| `auto`           | Resolve as described above. This is the default.                     |
-| `0`              | An alias for `auto`.                                                 |
-| positive integer | Use exactly this many threads per process, ignoring the computation. |
-| negative         | Rejected when the configuration is read.                             |
+| Value            | Effect                                                                                                                       |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `auto`           | Resolve as described above. This is the default.                                                                             |
+| `0`              | An alias for `auto`.                                                                                                         |
+| positive integer | Use exactly this many threads in each pool, per process (on IIS, per site in each worker process), ignoring the computation. |
+| negative         | Rejected when the configuration is read.                                                                                     |
 
 A negative value is rejected at configuration-read time rather than being
 clamped, which on Apache means the server does not start. Very large explicit
