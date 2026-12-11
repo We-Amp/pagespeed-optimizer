@@ -4,6 +4,42 @@ All notable changes to mod_pagespeed are documented in this file.
 
 ## Unreleased
 
+## 2.12.0 - 2026-12-11
+
+Security: the nginx bundled in the container images (`pagespeed-nginx` and the combined image) is updated to 1.30.9, which fixes seven security issues in nginx (CVE-2026-132779, CVE-2026-137663, CVE-2026-141128, CVE-2026-141132, CVE-2026-141133, CVE-2026-141135, CVE-2026-141138). Update recommended.
+
+Security: fixed host-handling issues in the nginx module and the worker. Affected: 2.11.0 and earlier. Update recommended.
+
+Security: Web Bot Auth verified-bot labelling and RSL-CAP issuer pinning are stricter when more than one key source is configured. Affected: 2.11.0 and earlier. An update is recommended for sites that act on the verified-bot label (for example rate-limit exemptions or allow rules) or that enforce RSL-CAP.
+
+Security: the bundled Brotli library is updated to 1.2.1, which includes the upstream fix for CVE-2026-111497. Affected: 2.11.0 and earlier. Update recommended.
+
+Changed: the worker parses URLs with a WHATWG URL Standard parser, matching the module. C API: `ps_css_flatten_imports` looks up imports by their absolute URL in browser form (lowercase host, no default port, percent-encoded); a lookup keyed by absolute URLs written another way should store them in that form.
+
+Changed: with `--agent-optimize` on, the worker now derives the Markdown copy of pages a web-server module (Apache, nginx, IIS) stores in `--html-mode full` as well as in `markdown-static` and `markdown-rendered`; before, `full` refused those pages and enabling Markdown copies for module-stored pages meant switching the whole worker to a Markdown mode, which also stopped HTML optimization on the optimizer's own nginx front. Only `off` (or `--agent-optimize` off) refuses them now; `--html-mode` governs only the nginx front's own HTML work, and nothing but the Markdown copies and their records (no HTML variant, no browser, no request) are ever made for a module-stored page in any mode. The worker publishes this as `derives_module_markdown` in `pagespeed-shared.conf`, its Markdown codings follow the same condition, and the C API (now 1.17) adds `ps_read_shared_config_module_markdown` so a module checks the worker's capability instead of its `html_mode` (it returns -1 for an older worker, which keeps the earlier rule).
+
+Changed: the nginx module applies agent optimization, and stylesheet inlining and flattening, only for host names the server configuration names exactly. List host names that only a regular-expression or trailing-wildcard `server_name` matches with the new `pagespeed_vouch_hosts` directive (server context; exact names, `*.example.com` and `.example.com`) to keep agent optimization and stylesheet inlining and flattening for those hosts.
+
+Deprecated: ASP.NET Core: `HtmlProcessingOptions.EnableScriptDeferral` (`PageSpeed:Html:EnableScriptDeferral`) never had an effect, because the middleware does not defer scripts. It is now marked `[Obsolete]`, so code that sets it gets a compiler warning. Existing code still compiles and existing `appsettings.json` files still bind; the value is ignored.
+
+Fixed: a host-handling issue in stylesheet flattening.
+
+Fixed: host aliases are honoured for a page's stylesheets.
+
+Fixed: host aliases are honoured for a page's scripts in the page analysis.
+
+Fixed: on a web server that handles requests on several threads, a read or write of a site's purge record could wait several seconds, and longer with more threads, while another process held that record, for example when disk writes were slow. One busy site's record could also hold up calls for other sites. Each call now waits at most about 2 s in total for the record (the file access itself comes on top), and a busy site's record no longer holds up other sites, except when two sites share a lock slot, where the same bound applies. A read that gives up still counts the site's cached pages as purged.
+
+Fixed: the page analysis inlines more of a page's own stylesheets.
+
+Fixed: the Web Bot Auth verifier now finds a directory key by its RFC 7638 JWK thumbprint as well as by its `kid`, so requests signed with keys that a directory publishes without a `kid` verify instead of classifying as `unknown`. `--web-bot-auth-verified-bots` and `PAGESPEED_WEB_BOT_AUTH_VERIFIED_BOTS` accept thumbprints as key ids.
+
+Upgrade: a site whose mod_pagespeed module is set to `DaemonHtmlCache serve-variants` or `serve-cached-html`, and that stayed in report-only only because this worker ran with `--agent-optimize` in `--html-mode full`, starts storing pages and serving from the HTML cache (the Markdown copies, and with `serve-cached-html` the stored pages too) once both this optimizer and a module that reads `ps_read_shared_config_module_markdown` (C API 1.17) are installed, with no configuration change. If you relied on that to keep the HTML cache from storing or serving, set `DaemonHtmlCache report-only` explicitly before upgrading; `--html-mode off` or turning `--agent-optimize` off also stops it, for the whole worker.
+
+Upgrade: server blocks whose names are regular expressions or trailing wildcards need their host names listed with `pagespeed_vouch_hosts` to keep agent optimization and stylesheet inlining and flattening for those hosts; nginx logs a warning at startup for a block whose names are all of that kind.
+
+Upgrade: update the worker and the nginx module together. With more than one `--web-bot-auth-key-directory` URL, write each `--web-bot-auth-verified-bots` entry as `keyid@host=name`, where `host` is the host of the key directory the key comes from, or use the key's RFC 7638 thumbprint as the keyid. Any other entry is labelled `signed-agent`, not a verified bot, and the worker and nginx log a warning when the configuration is loaded. If two key directories share a host, key the entry by the key's RFC 7638 thumbprint instead of `@host`. With more than one `--rsl-cap-key-directory` URL, write `--rsl-cap-issuer` as `issuer@host`; an unqualified issuer accepts no token (`401`) and a warning is logged at load.
+
 ## 2.11.0 - 2026-12-05
 
 Security: fixed cross-site scripting issues in HTML rewriting in the worker. Affected: 2.10.0 and earlier. Update recommended.

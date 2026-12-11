@@ -1,1 +1,0 @@
-Fixed: the Web Bot Auth verifier now finds a directory key by its RFC 7638 JWK thumbprint as well as by its `kid`, so requests signed with keys that a directory publishes without a `kid` verify instead of classifying as `unknown`. `--web-bot-auth-verified-bots` and `PAGESPEED_WEB_BOT_AUTH_VERIFIED_BOTS` accept thumbprints as key ids.
