@@ -8283,15 +8283,27 @@ read before the workers are pinned and dividing it would size each worker for th
 whole machine. A server with few workers on a many-core machine gets
 proportionally more.
 
-This is unchanged from earlier releases. If you have set `NumRewriteThreads` or
-`NumExpensiveRewriteThreads` explicitly, your values continue to apply exactly
-as before.
+Releases before 2.7.0 ran one thread per pool on nginx, whatever the number of
+workers; to keep that, set both directives to `1`. If you have set
+`NumRewriteThreads` or `NumExpensiveRewriteThreads` explicitly, your values
+continue to apply exactly as before.
 
 **IIS**
 
-The IIS module sizes its own pools and does not yet consult these directives.
-Its behaviour is unchanged in this release. See
+The IIS module does not divide by a process count. Each site's pools default to
+half the machine's logical processors, and at least four threads, in each worker
+process; an application pool that hosts several sites runs that many for each
+of them. `NumRewriteThreads` and `NumExpensiveRewriteThreads` set the counts:
+in the server-level `pagespeed.config` for every site, or in a site's own
+`pagespeed.config` for that site, whose value wins. `auto` or `0` keeps the
+default size. The startup log reports the counts in use. See
 [IIS tuning](https://modpagespeed.com/docs/iis-configuration/#iis-tuning).
+
+On Envoy the filter does not report a process count, so each pool resolves to
+**one thread** and the startup log says the minimum was used. The Envoy filter
+has no setting for the two counts: `NumRewriteThreads` and
+`NumExpensiveRewriteThreads` are not accepted in a virtual host's
+`custom_options`.
 
 ### Setting the counts explicitly
 
@@ -8323,9 +8335,9 @@ pagespeed NumRewriteThreads 4;
 pagespeed NumExpensiveRewriteThreads 4;
 ```
 
-Both directives are **global**. They cannot be set per virtual host or per
-location: the pools are built once per process, before any virtual host is
-consulted.
+On Apache and nginx both directives are **global**. They cannot be set per
+virtual host or per location: the pools are built once per process, before any
+virtual host is consulted.
 
 ### When to change them
 
