@@ -2940,8 +2940,11 @@ jobs:
       # Coverage-guided, URL_FUZZ_WORKERS processes for URL_FUZZ_SECONDS: the
       # step summary states the CPU time. Inputs up to 64 KiB, so a long
       # base or reference is tried, and a 30 s limit per input, so one that
-      # takes quadratic time is a finding. The first crash, sanitizer report,
-      # timeout or out-of-memory unit ends the campaign and fails the job;
+      # takes quadratic time is a finding. A slow unit is written only at
+      # 30 s too (-report_slow_units; libFuzzer's default is 10 s), so a
+      # runner stall that slows one input does not fail the job. The first
+      # crash, sanitizer report, timeout or out-of-memory unit ends the
+      # campaign and fails the job;
       # the unit is uploaded below.
       - name: Run libFuzzer
         id: fuzz
@@ -2963,6 +2966,7 @@ jobs:
             -max_total_time="${URL_FUZZ_SECONDS}" \
             -max_len=65536 \
             -timeout=30 \
+            -report_slow_units=30 \
             -rss_limit_mb=3072 \
             -artifact_prefix="${RUNNER_TEMP}/url-fuzz-crashes/" \
             -print_final_stats=1 > "${log}" 2>&1
@@ -3225,8 +3229,11 @@ jobs:
       # Coverage-guided, URL_FUZZ_WORKERS processes for URL_FUZZ_SECONDS: the
       # step summary states the CPU time. Inputs up to 64 KiB, so a long
       # base or reference is tried, and a 30 s limit per input, so one that
-      # takes quadratic time is a finding. The first crash, sanitizer report,
-      # timeout or out-of-memory unit ends the campaign and fails the job;
+      # takes quadratic time is a finding. A slow unit is written only at
+      # 30 s too (-report_slow_units; libFuzzer's default is 10 s), so a
+      # runner stall that slows one input does not fail the job. The first
+      # crash, sanitizer report, timeout or out-of-memory unit ends the
+      # campaign and fails the job;
       # the unit is uploaded below.
       - name: Run libFuzzer
         id: fuzz
@@ -3248,6 +3255,7 @@ jobs:
             -max_total_time="${URL_FUZZ_SECONDS}" \
             -max_len=65536 \
             -timeout=30 \
+            -report_slow_units=30 \
             -rss_limit_mb=3072 \
             -artifact_prefix="${RUNNER_TEMP}/url-fuzz-crashes/" \
             -print_final_stats=1 > "${log}" 2>&1
