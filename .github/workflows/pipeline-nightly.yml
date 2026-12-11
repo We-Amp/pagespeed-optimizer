@@ -2949,6 +2949,13 @@ jobs:
           set +e
           export ASAN_OPTIONS="handle_abort=1:allow_addr2line=true:detect_odr_violation=1"
           export UBSAN_OPTIONS="halt_on_error=true:print_stacktrace=1"
+          # The -fork parent can exit with one of its own allocations still
+          # live; without this, LeakSanitizer reports it and libFuzzer writes
+          # an empty crash unit. Only stacks through fuzzer::FuzzWithFork are
+          # suppressed: the workers' leak checks of the code under test stay on.
+          supp="${GITHUB_WORKSPACE}/tools/ci/libfuzzer-fork-parent-lsan.supp"
+          [ -f "${supp}" ] || { echo "::error::missing ${supp}"; exit 1; }
+          export LSAN_OPTIONS="suppressions=${supp}"
           log="${RUNNER_TEMP}/url-fuzz.log"
           "${RUNNER_TEMP}/url-fuzz-bin/fuzzer" "${RUNNER_TEMP}/url-fuzz-corpus" \
             -fork="${URL_FUZZ_WORKERS}" \
@@ -3227,6 +3234,13 @@ jobs:
           set +e
           export ASAN_OPTIONS="handle_abort=1:allow_addr2line=true:detect_odr_violation=1"
           export UBSAN_OPTIONS="halt_on_error=true:print_stacktrace=1"
+          # The -fork parent can exit with one of its own allocations still
+          # live; without this, LeakSanitizer reports it and libFuzzer writes
+          # an empty crash unit. Only stacks through fuzzer::FuzzWithFork are
+          # suppressed: the workers' leak checks of the code under test stay on.
+          supp="${GITHUB_WORKSPACE}/tools/ci/libfuzzer-fork-parent-lsan.supp"
+          [ -f "${supp}" ] || { echo "::error::missing ${supp}"; exit 1; }
+          export LSAN_OPTIONS="suppressions=${supp}"
           log="${RUNNER_TEMP}/url-fuzz.log"
           "${RUNNER_TEMP}/url-fuzz-bin/fuzzer" "${RUNNER_TEMP}/url-fuzz-corpus" \
             -fork="${URL_FUZZ_WORKERS}" \

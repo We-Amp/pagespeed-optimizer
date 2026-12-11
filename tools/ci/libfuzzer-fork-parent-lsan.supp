@@ -1,0 +1,9 @@
+# LeakSanitizer suppressions for libFuzzer's -fork driver.
+#
+# In fork mode the parent process (fuzzer::FuzzWithFork) can exit with an
+# allocation of its own still outstanding. LeakSanitizer then reports it and
+# libFuzzer writes an empty crash unit, which fails the job although no input
+# failed. The suppression matches only stacks that contain FuzzWithFork: the
+# workers run the inputs through FuzzerDriver's own loop, never through
+# FuzzWithFork, so a leak in the code under test is still reported.
+leak:fuzzer::FuzzWithFork
