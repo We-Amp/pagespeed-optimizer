@@ -1,1 +1,0 @@
-Changed: the worker parses URLs with a WHATWG URL Standard parser, matching the module. C API: `ps_css_flatten_imports` looks up imports by their absolute URL in browser form (lowercase host, no default port, percent-encoded); a lookup keyed by absolute URLs written another way should store them in that form.

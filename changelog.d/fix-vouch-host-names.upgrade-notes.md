@@ -1,1 +1,0 @@
-Upgrade: server blocks whose names are regular expressions or trailing wildcards need their host names listed with `pagespeed_vouch_hosts` to keep agent optimization and stylesheet inlining and flattening for those hosts; nginx logs a warning at startup for a block whose names are all of that kind.

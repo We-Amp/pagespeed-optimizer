@@ -1,1 +1,0 @@
-Security: the nginx bundled in the container images (`pagespeed-nginx` and the combined image) is updated to 1.30.9, which fixes seven security issues in nginx (CVE-2026-132779, CVE-2026-137663, CVE-2026-141128, CVE-2026-141132, CVE-2026-141133, CVE-2026-141135, CVE-2026-141138). Update recommended.
