@@ -1,1 +1,0 @@
-Changed: `--no-browser-lazy-loading`, `--no-browser-lcp-preload` and `--no-browser-image-sizing` now show as "Deprecated and ignored" in `--help` and the worker flag reference. They have had no effect for some time and are still accepted, so existing service files keep working.
