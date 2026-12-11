@@ -68,10 +68,10 @@ libwebp 1.6.0
   Copyright (c) 2010 Google Inc.
   https://github.com/webmproject/libwebp/blob/v1.6.0/COPYING
 
-brotli 1.2.0
+brotli 1.2.1
   License: MIT
   Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors
-  https://github.com/google/brotli/blob/v1.2.0/LICENSE
+  https://github.com/google/brotli/blob/v1.2.1/LICENSE
 
 giflib 5.2.2
   License: MIT

@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "mod_pagespeed-2.1",
-  "documentNamespace": "https://spdx.org/spdxdocs/mod_pagespeed-2.1-2026-12-06T16:00:38Z",
+  "documentNamespace": "https://spdx.org/spdxdocs/mod_pagespeed-2.1-2026-12-11T08:46:06Z",
   "creationInfo": {
-    "created": "2026-12-06T16:00:38Z",
+    "created": "2026-12-11T08:46:06Z",
     "creators": [
       "Tool: generate-sbom.py-1.0",
       "Organization: We-Amp B.V."
@@ -208,9 +208,9 @@
     {
       "SPDXID": "SPDXRef-Package-brotli",
       "name": "brotli",
-      "versionInfo": "1.2.0",
+      "versionInfo": "1.2.1",
       "supplier": "Organization: Google Inc.",
-      "downloadLocation": "https://github.com/google/brotli/archive/refs/tags/v1.2.0.tar.gz",
+      "downloadLocation": "https://github.com/google/brotli/archive/refs/tags/v1.2.1.tar.gz",
       "filesAnalyzed": false,
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
@@ -219,13 +219,13 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:github/google/brotli@1.2.0"
+          "referenceLocator": "pkg:github/google/brotli@1.2.1"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "816c96e8e8f193b40151dad7e8ff37b1221d019dbcb9c35cd3fadbfe6477dfec"
+          "checksumValue": "98d35d11a78dc453aebb7d10c3748f3f73ff78c8267c0dc697b8631f67bf7e8f"
         }
       ]
     },
