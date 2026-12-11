@@ -2940,8 +2940,11 @@ jobs:
       # Coverage-guided, URL_FUZZ_WORKERS processes for URL_FUZZ_SECONDS: the
       # step summary states the CPU time. Inputs up to 64 KiB, so a long
       # base or reference is tried, and a 30 s limit per input, so one that
-      # takes quadratic time is a finding. The first crash, sanitizer report,
-      # timeout or out-of-memory unit ends the campaign and fails the job;
+      # takes quadratic time is a finding. A slow unit is written only at
+      # 30 s too (-report_slow_units; libFuzzer's default is 10 s), so a
+      # runner stall that slows one input does not fail the job. The first
+      # crash, sanitizer report, timeout or out-of-memory unit ends the
+      # campaign and fails the job;
       # the unit is uploaded below.
       - name: Run libFuzzer
         id: fuzz
@@ -2949,6 +2952,13 @@ jobs:
           set +e
           export ASAN_OPTIONS="handle_abort=1:allow_addr2line=true:detect_odr_violation=1"
           export UBSAN_OPTIONS="halt_on_error=true:print_stacktrace=1"
+          # The -fork parent can exit with one of its own allocations still
+          # live; without this, LeakSanitizer reports it and libFuzzer writes
+          # an empty crash unit. Only stacks through fuzzer::FuzzWithFork are
+          # suppressed: the workers' leak checks of the code under test stay on.
+          supp="${GITHUB_WORKSPACE}/tools/ci/libfuzzer-fork-parent-lsan.supp"
+          [ -f "${supp}" ] || { echo "::error::missing ${supp}"; exit 1; }
+          export LSAN_OPTIONS="suppressions=${supp}"
           log="${RUNNER_TEMP}/url-fuzz.log"
           "${RUNNER_TEMP}/url-fuzz-bin/fuzzer" "${RUNNER_TEMP}/url-fuzz-corpus" \
             -fork="${URL_FUZZ_WORKERS}" \
@@ -2956,6 +2966,7 @@ jobs:
             -max_total_time="${URL_FUZZ_SECONDS}" \
             -max_len=65536 \
             -timeout=30 \
+            -report_slow_units=30 \
             -rss_limit_mb=3072 \
             -artifact_prefix="${RUNNER_TEMP}/url-fuzz-crashes/" \
             -print_final_stats=1 > "${log}" 2>&1
@@ -3218,8 +3229,11 @@ jobs:
       # Coverage-guided, URL_FUZZ_WORKERS processes for URL_FUZZ_SECONDS: the
       # step summary states the CPU time. Inputs up to 64 KiB, so a long
       # base or reference is tried, and a 30 s limit per input, so one that
-      # takes quadratic time is a finding. The first crash, sanitizer report,
-      # timeout or out-of-memory unit ends the campaign and fails the job;
+      # takes quadratic time is a finding. A slow unit is written only at
+      # 30 s too (-report_slow_units; libFuzzer's default is 10 s), so a
+      # runner stall that slows one input does not fail the job. The first
+      # crash, sanitizer report, timeout or out-of-memory unit ends the
+      # campaign and fails the job;
       # the unit is uploaded below.
       - name: Run libFuzzer
         id: fuzz
@@ -3227,6 +3241,13 @@ jobs:
           set +e
           export ASAN_OPTIONS="handle_abort=1:allow_addr2line=true:detect_odr_violation=1"
           export UBSAN_OPTIONS="halt_on_error=true:print_stacktrace=1"
+          # The -fork parent can exit with one of its own allocations still
+          # live; without this, LeakSanitizer reports it and libFuzzer writes
+          # an empty crash unit. Only stacks through fuzzer::FuzzWithFork are
+          # suppressed: the workers' leak checks of the code under test stay on.
+          supp="${GITHUB_WORKSPACE}/tools/ci/libfuzzer-fork-parent-lsan.supp"
+          [ -f "${supp}" ] || { echo "::error::missing ${supp}"; exit 1; }
+          export LSAN_OPTIONS="suppressions=${supp}"
           log="${RUNNER_TEMP}/url-fuzz.log"
           "${RUNNER_TEMP}/url-fuzz-bin/fuzzer" "${RUNNER_TEMP}/url-fuzz-corpus" \
             -fork="${URL_FUZZ_WORKERS}" \
@@ -3234,6 +3255,7 @@ jobs:
             -max_total_time="${URL_FUZZ_SECONDS}" \
             -max_len=65536 \
             -timeout=30 \
+            -report_slow_units=30 \
             -rss_limit_mb=3072 \
             -artifact_prefix="${RUNNER_TEMP}/url-fuzz-crashes/" \
             -print_final_stats=1 > "${log}" 2>&1
