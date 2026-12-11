@@ -1,1 +1,1 @@
-Fixed: imported stylesheets are read from the host they are imported from.
+Fixed: a host-handling issue in stylesheet flattening.

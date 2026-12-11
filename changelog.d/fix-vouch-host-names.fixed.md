@@ -1,1 +1,1 @@
-Fixed: host-handling issues in the nginx module and the worker that could apply optimizations to a page under a host name the server does not name, or read a stylesheet from the wrong host. An update is recommended.
+Fixed: host-handling issues in the nginx module and the worker. An update is recommended.
