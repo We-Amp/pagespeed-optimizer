@@ -72,7 +72,8 @@
 //   * no formatted line contains a line break, and a canonical field set
 //     always formats (a fact the grammar cannot carry is left out, never
 //     bent to fit);
-//   * a stale entry is never served, in any mode, an entry that cannot meet
+//   * a stale entry is never served, in any mode, except inside the grace
+//     window (see the 1.18 oracles below), an entry that cannot meet
 //     the request's min-fresh is never served, and report-only never
 //     enforces, never returns a storing action and never returns a serve
 //     action;

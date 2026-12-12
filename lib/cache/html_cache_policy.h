@@ -443,7 +443,8 @@ enum class HtmlServeReason : uint8_t {
   kPath,
   // Appended (C API 1.16).
   kNoAcceptableEncoding,
-  // Appended (C API 1.18).  kStaleIfError is reserved: not returned yet.
+  // Appended (C API 1.18).  kStaleIfError is reserved: never returned in
+  // this release.
   kStaleGrace,
   kStaleIfError,
 };

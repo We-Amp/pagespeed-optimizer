@@ -101,8 +101,9 @@ extern "C" {
  * derives the Markdown copy of pages a front end stores, published by the
  * worker itself (from 1.17 it does so in html_mode full as well as in a
  * Markdown mode) instead of inferred from ps_read_shared_config_html_mode.
- * 1.18 adds the grace window (an internal stale-while-revalidate) and the
- * fields stale-if-error will use: the grace_s and stale_if_error_s fields of
+ * 1.18 adds the grace window (an internal stale-while-revalidate) and
+ * stale-if-error fields that are reserved, with no effect in this release:
+ * the grace_s and stale_if_error_s fields of
  * ps_html_serve_request_t and PS_HTML_SERVE_REQUEST_ORIGIN_ERROR; the
  * origin_swr_s, origin_sie_s and stale_flags fields of ps_html_stored_facts_t
  * with the PS_HTML_STALE_* bits, which the two block-taking facts fillers
@@ -1748,8 +1749,9 @@ typedef struct {
 /* Bits of ps_html_stored_facts_t::stale_flags (PS_API 1.18), set from the
  * stored header block by ps_html_stored_facts_from_reads_ex and
  * ps_html_stored_facts_from_reads_coded only. Zero refuses every stale
- * verdict: a facts struct filled without a header block (the plain filler, a
- * NULL block, a hand-filled struct, a 1.17 caller) never gets one. */
+ * verdict: the library sets PS_HTML_STALE_EVALUATED only when it parses a
+ * format-3 header block, so the plain filler, a NULL block and a 1.17
+ * caller never get one. */
 /* The filler was given a format-3 header block (the one carrying a policy
  * stamp and the response's Cache-Control lines verbatim) for an HTML entry
  * and parsed its Cache-Control; a block with no Cache-Control line is
