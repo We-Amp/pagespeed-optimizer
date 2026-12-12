@@ -208,6 +208,7 @@ module's cache (for the file cache: empty its directory while the server is
 stopped). Servers of the old and the new version that share a cache do not read
 each other's entries.
 
+:::next-release{after="2.12.0"}
 ## Agent traffic {#agent-traffic}
 
 Apache, nginx, IIS and Envoy count how much of a site's page traffic comes
@@ -235,6 +236,7 @@ on`), needs no optimizer, and does not depend on the HTML cache
   `pagespeed AgentClassCounters off` in the IIS configuration file, and
   `AgentClassCounters: "off"` in a virtual host's `custom_options` in the
   Envoy filter configuration.
+:::
 
 ## Worker health
 

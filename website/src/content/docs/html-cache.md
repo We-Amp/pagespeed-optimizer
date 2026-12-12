@@ -53,16 +53,15 @@ On IIS, in the configuration file: `pagespeed DaemonHtmlCache report-only`.
   `daemon_html_refused_<reason>`). It never stores or serves anything, never
   changes a response or its headers, and sends nothing to the optimizer
   worker. Without such a library it does nothing at all: no
-  per-request work, no HTML cache counters, no log line.
+  per-request work, no counters, no log line.
 - **What it costs** once turned on, on Apache, nginx and IIS with such a
   library:
   - For every request the module handles, images and stylesheets included:
-    on nginx the main request's URL is parsed and its host checked; on
-    Apache the handler, file, path info and query of the request are noted;
-    on IIS the URL the request executes is read; and the request's
-    `User-Agent` is classified against the built-in list of AI agent tokens.
-    The `daemon_html_agent_class_*` counters are separate from the HTML
-    cache: see [Agent traffic](/docs/monitoring/#agent-traffic).
+    the request's `User-Agent` is classified against the built-in list of AI
+    agent tokens and counted in `daemon_html_agent_class_*`; on nginx the main
+    request's URL is parsed and its host checked; on Apache the
+    handler, file, path info and query of the request are noted; on IIS
+    the URL the request executes is read.
   - For each HTML response the module rewrites: the request's facts and the
     response's header lines are copied (as the origin sent them and as the
     server sends them; on Apache also a baseline, and a small per-response
@@ -88,6 +87,13 @@ On IIS, in the configuration file: `pagespeed DaemonHtmlCache report-only`.
     decision log like an access log.
 - **Serving** (`serve-variants`, `serve-cached-html`) needs an optimizer
   library with C API minor version 15 or later; see [What you need](#what-you-need) below.
+
+:::next-release{after="2.12.0"}
+The `daemon_html_agent_class_*` counters are no longer part of the HTML
+cache's work. They count only `200` HTML pages and Markdown answers, on
+every server, with or without an optimizer library and whatever
+`DaemonHtmlCache` says. See [Agent traffic](/docs/monitoring/#agent-traffic).
+:::
 
 ## What you need
 
