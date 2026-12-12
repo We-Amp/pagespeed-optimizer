@@ -46,7 +46,10 @@ describe('tool lens', () => {
       'answer:OAI-SearchBot:false',
       'answer:PerplexityBot:false',
     ]);
-    expect(m.summary).toContain('robots.txt blocks 2 of 3 AI crawlers');
+    // The summary is crawlerRulesLine's sentence (airead.ts), not worded here.
+    expect(m.summary).toBe(
+      'For the home page (/), robots.txt blocks 2 of the 3 AI training crawlers we check (GPTBot, CCBot) and 0 of the 2 search and user-triggered crawlers.',
+    );
   });
 
   it('robots-txt: an older result without the reading falls back to the verdict', () => {
