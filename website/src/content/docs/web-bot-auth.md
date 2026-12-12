@@ -155,7 +155,7 @@ only thumbprint entries, and logs a warning saying so.
 
 ## How long a signature is accepted {#signature-freshness}
 
-A signature is accepted while it is fresh: until the `expires` time the signer set, if it has one, otherwise for up to one hour after its `created` time, in both cases with up to five minutes of allowed clock difference. The module does not keep track of individual signed requests, so a signature is accepted again for as long as it is fresh. A signature must cover the host (`@authority`); unless it also covers the method and path, it is accepted for any request to that host. A verified label tells you which agent signed the request; it does not authorize the request. Use it to recognise agents, not as access control.
+A signature is accepted while it is fresh: until the `expires` time the signer set (plus up to five minutes of clock difference), if it has one, otherwise for up to one hour after its `created` time; a `created` time up to five minutes in the future is also accepted. The module does not keep track of individual signed requests, so a signature is accepted again for as long as it is fresh. A signature must cover the host (`@authority`); unless it also covers the method and path, it is accepted for any request to that host. A verified label tells you which agent signed the request; it does not authorize the request. Use it to recognise agents, not as access control.
 
 ## Reading the results
 
