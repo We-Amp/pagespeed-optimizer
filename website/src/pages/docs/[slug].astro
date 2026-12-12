@@ -8,7 +8,6 @@ import DocsBackgroundReading from '../../components/docs/DocsBackgroundReading.a
 import ShareButtons from '../../components/ShareButtons.astro';
 import OnThisPage from '../../components/OnThisPage.astro';
 import Icon from '../../components/Icon.astro';
-import ReleaseNotesDeepLink from '../../components/ReleaseNotesDeepLink.astro';
 import DirectiveFinder from '../../components/DirectiveFinder.astro';
 import ReferralOrientation from '../../components/ReferralOrientation.astro';
 import { getCollection, render } from 'astro:content';
@@ -376,14 +375,6 @@ const heading = doc.data.h1 ?? doc.data.title;
         <div class="mt-8 prose prose-stone max-w-none prose-headings:font-semibold prose-a:text-interactive prose-a:underline prose-a:underline-offset-2 prose-a:decoration-interactive hover:prose-a:decoration-interactive">
           <Content />
         </div>
-
-        {
-          /* Progressive enhancement for the release-notes page only (see
-            ReleaseNotesDeepLink.astro): a deep link or in-page link to a
-            release opens its collapsed <details> before scrolling to it.
-            Gated on doc.id so no other docs page pays for it. */
-          doc.id === 'release-notes' && <ReleaseNotesDeepLink />
-        }
 
         {
           /* The directive finder's behaviour and styles; its field is part of
