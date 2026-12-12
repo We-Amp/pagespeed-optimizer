@@ -50,7 +50,7 @@ const { Content, headings, remarkPluginFrontmatter } = await render(doc);
 
 const hasPlatformContent = doc.body?.includes('data-platform=') ?? false;
 
-// Render the page's `faq` frontmatter as a visible accordion (it was previously
+// Render the page's `faq` frontmatter as visible question headings (it was previously
 // emitted only as FAQPage JSON-LD — useful to crawlers, invisible to readers).
 // The answers carry inline markdown (code spans, links, bold), so run them
 // through Astro's own markdown engine rather than printing raw strings; the
@@ -257,7 +257,7 @@ if (doc.id === 'installation-docker') {
 }
 
 // Optional FAQPage JSON-LD assembled from the same answers as the visible
-// accordion. Each answer is the plain text of its rendered HTML, so the markup
+// section. Each answer is the plain text of its rendered HTML, so the markup
 // carries the words a reader sees, not the Markdown source (code spans, links,
 // bold). Emitted as a sibling schema (alongside TechArticle or HowTo), not a
 // replacement — Google parses each top-level JSON-LD script independently.

@@ -21,7 +21,7 @@ export async function getStaticPaths() {
 const { doc } = Astro.props;
 const { Content, headings, remarkPluginFrontmatter } = await render(doc);
 
-// FAQ accordion + FAQPage JSON-LD from frontmatter `faq` (mirrors docs/[slug]).
+// FAQ section + FAQPage JSON-LD from frontmatter `faq` (mirrors docs/[slug]).
 // Answers carry inline markdown, so render them through Astro's markdown engine.
 const faqProcessor = doc.data.faq?.length ? await createMarkdownProcessor({ gfm: true }) : null;
 const faqItems = faqProcessor
