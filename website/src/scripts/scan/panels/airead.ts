@@ -154,11 +154,11 @@ export function renderAireadPanel(panel: HTMLElement, ctx: PanelContext) {
     const group = el('div', 'mt-6');
     group.setAttribute('data-scan-ungraded', '');
     group.append(el('h3', 'text-sm font-semibold text-text-body', 'Also checked, not graded'));
-    const row = el('details', 'mt-2');
+    const row = el('details', 'group mt-2');
     row.setAttribute('data-scan-a11y', '');
     const rowSummary = el(
       'summary',
-      'flex min-h-11 cursor-pointer flex-wrap items-center gap-2 text-sm font-medium text-text-body',
+      "flex min-h-11 cursor-pointer flex-wrap items-center gap-2 text-sm font-medium text-text-body before:mr-2 before:inline-block before:content-['▸'] group-open:before:rotate-90",
     );
     rowSummary.append(
       el('span', 'badge-neutral', 'Not graded'),

@@ -14,6 +14,7 @@ import SectionHeader from '../instrument/SectionHeader.astro';
 import Icon from '../Icon.astro';
 import ScanBox from './ScanBox.astro';
 import ResultsView from './ResultsView.astro';
+import AireadStyles from './AireadStyles.astro';
 import NoscriptLead from './NoscriptLead.astro';
 import Bookmarklet from './Bookmarklet.astro';
 import { ogCardPath } from '../../data/og-image';
@@ -81,6 +82,7 @@ const jsonLd = toolJsonLd(tool, description, featureList, faq);
   <NoscriptLead topic="agents" />
 
   <div data-scan-needs-js data-pagefind-ignore class="[&_.scan-results]:mt-20">
+    <AireadStyles />
     <ResultsView tool={tool} surface="airead" />
   </div>
 

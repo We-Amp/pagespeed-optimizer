@@ -141,7 +141,7 @@ const alsoCheck = AI_READABILITY_TOOLS.filter((t) => t.tool !== tool);
     {pillars.map((p) => (
       <>
         {isAiread && p.id === 'speed' && (
-          <p class="scan-secondary-label" id={`${idPrefix}-secondary-label`}>
+          <p class="scan-secondary-label">
             Also on this page
           </p>
         )}
@@ -609,101 +609,6 @@ const alsoCheck = AI_READABILITY_TOOLS.filter((t) => t.tool !== tool);
     }
   }
 
-  /* /ai-readability/ and its tool pages answer one question. The AI
-     readability result is one full-width block, its panel directly under it
-     and open on arrival; Speed and Risk & SEO follow as two compact rows. */
-  .scan-results[data-surface='airead'] .scan-tiles {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .scan-results[data-surface='airead'] .scan-tile,
-  .scan-results[data-surface='airead'] .scan-panel,
-  .scan-results[data-surface='airead'] .scan-steps,
-  .scan-results[data-surface='airead'] .scan-also-check,
-  .scan-results[data-surface='airead'] .scan-secondary-label {
-    grid-row: auto;
-    grid-column: 1;
-  }
-  /* On a phone the block holds less room while it waits: with the answer
-     above it, a result with no step is the likelier one. */
-  @media (max-width: 639px) {
-    .scan-results[data-surface='airead'] .scan-steps[data-state='pending'] {
-      min-height: 7rem;
-    }
-  }
-  .scan-secondary-label {
-    margin-top: 0.75rem;
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: var(--color-text-muted);
-  }
-  .scan-results[data-surface='airead'] .scan-tile[data-scan-tile='speed'],
-  .scan-results[data-surface='airead'] .scan-tile[data-scan-tile='risk'],
-  .scan-results[data-surface='airead'][data-tool] .scan-tile[data-scan-tile='airead'] {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 0.75rem;
-    min-height: 3.5rem;
-    padding: 0.625rem 1rem;
-  }
-  .scan-results[data-surface='airead'] .scan-tile[data-scan-tile='speed'] .scan-tile-value,
-  .scan-results[data-surface='airead'] .scan-tile[data-scan-tile='risk'] .scan-tile-value,
-  .scan-results[data-surface='airead'][data-tool]
-    .scan-tile[data-scan-tile='airead']
-    .scan-tile-value {
-    flex: 1 1 10rem;
-    min-height: 0;
-    font-size: 1rem;
-    line-height: 1.5rem;
-  }
-  .scan-results[data-surface='airead'] .scan-tile[data-scan-tile='speed'] .scan-tile-toggle,
-  .scan-results[data-surface='airead'] .scan-tile[data-scan-tile='risk'] .scan-tile-toggle,
-  .scan-results[data-surface='airead'][data-tool]
-    .scan-tile[data-scan-tile='airead']
-    .scan-tile-toggle {
-    margin-top: 0;
-    align-self: center;
-    margin-left: auto;
-  }
-  /* The primary block: the page's own answer, larger than a row. */
-  .scan-results[data-surface='airead']:not([data-tool]) .scan-tile[data-scan-tile='airead'] {
-    min-height: 0;
-    border-color: var(--color-interactive);
-  }
-  .scan-results[data-surface='airead']:not([data-tool])
-    .scan-tile[data-scan-tile='airead']
-    .scan-tile-value {
-    font-size: 1.5rem;
-    line-height: 2rem;
-  }
-  /* A tool page shows its lens, then one row for the full result. */
-  .scan-results[data-surface='airead'][data-tool] .scan-steps,
-  .scan-results[data-surface='airead'][data-tool] .scan-audit-line {
-    display: none;
-  }
-  .scan-also-check {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.25rem 0.75rem;
-    font-size: 0.875rem;
-    color: var(--color-text-muted);
-  }
-  .scan-also-check[hidden] {
-    display: none;
-  }
-  .scan-also-check ul {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 1rem;
-  }
-  .scan-also-check a {
-    display: inline-block;
-    padding: 0.5rem 0;
-    font-weight: 500;
-    color: var(--color-interactive);
-    text-decoration: underline;
-  }
   @media (prefers-reduced-motion: no-preference) {
     .scan-skeleton {
       animation: scan-pulse 1.4s ease-in-out infinite;

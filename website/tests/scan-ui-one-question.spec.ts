@@ -122,6 +122,10 @@ test.describe('a tool page leads with its lens', () => {
       'Full AI readability result',
     );
     await expect(page.locator('[data-scan-steps]')).toBeHidden();
+    // The steps are not shown here, so the headline does not point at them.
+    await expect(page.locator('[data-scan-health]')).toHaveText(
+      '2 things to improve. The full result is below.',
+    );
     const order = await tops(page, [
       '[data-scan-lens]',
       '[data-scan-tile="airead"]',

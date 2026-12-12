@@ -433,8 +433,13 @@ test.describe('layout', () => {
 
   // Three steps are the tallest list: it must fit the room kept for it between
   // 640 and 1023 px as well, where the sentences wrap more.
-  for (const fixture of ['full', 'sample-static'] as const) {
-    test(`/analyze/: three steps shift the layout by at most 0.02 at 768 px (${fixture})`, async ({
+  for (const [path, fixture] of [
+    ['/analyze/', 'full'],
+    ['/analyze/', 'sample-static'],
+    ['/ai-readability/', 'full'],
+    ['/ai-readability/', 'sample-static'],
+  ] as const) {
+    test(`${path}: the steps shift the layout by at most 0.02 at 768 px (${fixture})`, async ({
       page,
     }) => {
       await page.addInitScript(() => {
@@ -452,14 +457,18 @@ test.describe('layout', () => {
       // not about.
       await page.setViewportSize({ width: 768, height: 800 });
       await mockScan(page, fixture, { scanDelay: 1500, psiDelay: 1500 });
-      await warm(page, '/analyze/?ui=v2');
-      await page.goto('/analyze/?ui=v2');
+      await warm(page, `${path}?ui=v2`);
+      await page.goto(`${path}?ui=v2`);
       await page.fill('#scan-url', 'https://example.com');
       await page.click('#scan-submit');
       const block = page.locator('[data-scan-steps]');
       await expect(block).toBeVisible();
       const reserved = (await block.boundingBox())!.height;
-      await expect(page.locator('[data-scan-step]')).toHaveCount(3, { timeout: 15000 });
+      if (path === '/analyze/') {
+        await expect(page.locator('[data-scan-step]')).toHaveCount(3, { timeout: 15000 });
+      } else {
+        await expect(page.locator('[data-scan-step]').first()).toBeVisible({ timeout: 15000 });
+      }
       await expect(page.locator('[data-scan-tile="speed"] [data-scan-status]')).toHaveText('Poor');
       // The list fits the room kept for it: the block did not grow.
       expect((await block.boundingBox())!.height).toBeLessThanOrEqual(reserved + 1);
@@ -471,31 +480,34 @@ test.describe('layout', () => {
 
   // A hosted result shows its notice only once the scan says so, which moves
   // the page once; it has its own ceiling.
-  test('/analyze/: a hosted result shifts the layout by at most 0.1', async ({ page }) => {
-    await page.addInitScript(() => {
-      const w = window as unknown as { __cls: number };
-      w.__cls = 0;
-      new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) {
-          const shift = entry as PerformanceEntry & { hadRecentInput?: boolean; value?: number };
-          if (!shift.hadRecentInput) w.__cls += shift.value ?? 0;
-        }
-      }).observe({ type: 'layout-shift', buffered: true });
+  for (const path of ['/analyze/', '/ai-readability/']) {
+    test(`${path}: a hosted result shifts the layout by at most 0.1`, async ({ page }) => {
+      await page.addInitScript(() => {
+        const w = window as unknown as { __cls: number };
+        w.__cls = 0;
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            const shift = entry as PerformanceEntry & { hadRecentInput?: boolean; value?: number };
+            if (!shift.hadRecentInput) w.__cls += shift.value ?? 0;
+          }
+        }).observe({ type: 'layout-shift', buffered: true });
+      });
+      await mockScan(page, 'hosted', { scanDelay: 1500, psiDelay: 1500 });
+      await warm(page, `${path}?ui=v2`);
+      await page.goto(`${path}?ui=v2`);
+      await page.fill('#scan-url', 'https://studio.example.org');
+      await page.click('#scan-submit');
+      await expect(page.locator('[data-scan-tile="speed"] [data-scan-status]')).toHaveText('Poor', {
+        timeout: 15000,
+      });
+      await expect(page.locator('[data-scan-fit-notice]')).toBeVisible();
+      if (path === '/analyze/') await expect(page.locator('[data-scan-step]')).toHaveCount(3);
+      else await expect(page.locator('[data-scan-step]').first()).toBeVisible();
+      await page.waitForTimeout(500);
+      const cls = await page.evaluate(() => (window as unknown as { __cls: number }).__cls);
+      expect(cls).toBeLessThanOrEqual(0.1);
     });
-    await mockScan(page, 'hosted', { scanDelay: 1500, psiDelay: 1500 });
-    await warm(page, '/analyze/?ui=v2');
-    await page.goto('/analyze/?ui=v2');
-    await page.fill('#scan-url', 'https://studio.example.org');
-    await page.click('#scan-submit');
-    await expect(page.locator('[data-scan-tile="speed"] [data-scan-status]')).toHaveText('Poor', {
-      timeout: 15000,
-    });
-    await expect(page.locator('[data-scan-fit-notice]')).toBeVisible();
-    await expect(page.locator('[data-scan-step]')).toHaveCount(3);
-    await page.waitForTimeout(500);
-    const cls = await page.evaluate(() => (window as unknown as { __cls: number }).__cls);
-    expect(cls).toBeLessThanOrEqual(0.1);
-  });
+  }
 
   test('/ai-readability/ results use the full tool width with a 16 px gutter on a phone', async ({
     page,

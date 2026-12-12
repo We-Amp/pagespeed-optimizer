@@ -426,7 +426,15 @@ export function init() {
         ? ''
         : anyPending
           ? 'pending'
-          : emptyLine(attention, counted.filter((p) => statuses[p].state !== 'none').length);
+          : emptyLine(
+              attention,
+              // One area is the whole answer there: measured is all of it or none.
+              isAiread
+                ? statuses.airead.state === 'none'
+                  ? 0
+                  : 3
+                : counted.filter((p) => statuses[p].state !== 'none').length,
+            );
     // A known server: the install step for it closes the list.
     const route = scanPending ? INSTALL_ROUTES.download : installRouteFor(state.lastReport);
     const key = JSON.stringify([steps, none, readableLine, anyPending, route.id]);
@@ -527,7 +535,11 @@ export function init() {
       value.removeAttribute('title');
     }
     const painted = paintSteps();
-    const headlineOpts = { shown: painted.shown, unreadable: painted.unreadable };
+    const headlineOpts = {
+      shown: painted.shown,
+      unreadable: painted.unreadable,
+      fullResult: !!lensEl,
+    };
     healthEl.textContent = isAiread
       ? aireadHeadline(statuses.airead, painted.total, headlineOpts)
       : healthLine(

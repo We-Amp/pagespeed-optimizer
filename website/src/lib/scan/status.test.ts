@@ -278,4 +278,14 @@ describe('aireadHeadline', () => {
       aireadHeadline({ state: 'poor', word: 'Mostly hidden', value: '' }, 2, { shown: 2 }),
     ).toBe('2 things to improve. Start with the steps below.');
   });
+
+  it('points a tool page at the full result, not at steps it does not show', () => {
+    const poor = { state: 'poor', word: 'Mostly hidden', value: '' } as const;
+    expect(aireadHeadline(poor, 2, { shown: 2, fullResult: true })).toBe(
+      '2 things to improve. The full result is below.',
+    );
+    expect(aireadHeadline(poor, 1, { fullResult: true })).toBe(
+      '1 thing to improve. The full result is below.',
+    );
+  });
 });
