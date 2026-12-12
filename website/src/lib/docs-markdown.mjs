@@ -574,7 +574,7 @@ export function renderDocMarkdown(doc, m) {
   if (data.faq?.length) {
     parts.push('', '## Frequently asked questions', '');
     for (const { q, a } of data.faq)
-      parts.push(`**${q}**`, '', absolutizeLinks(a, docUrl(slug)), '');
+      parts.push(`### ${q}`, '', absolutizeLinks(a, docUrl(slug)), '');
   }
   const reading = docsBlogLinksFor(slug);
   if (reading.length) {

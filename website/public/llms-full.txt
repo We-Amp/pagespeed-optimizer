@@ -628,23 +628,23 @@ release.
 
 ## Frequently asked questions
 
-**Which mod_pagespeed integration should I pick?**
+### Which mod_pagespeed integration should I pick?
 
 The native module when you run Apache or nginx on Debian, Ubuntu or Enterprise Linux; the Docker reverse proxy when you are container-native or your origin is something else; the IIS module on Windows Server; the NuGet middleware inside an ASP.NET Core app. All four run the same optimization pipeline.
 
-**How do I verify mod_pagespeed is working?**
+### How do I verify mod_pagespeed is working?
 
 Request a page twice with GET (`curl -s -o /dev/null -D -`). The native module adds `X-Mod-Pagespeed` (Apache) or `X-Page-Speed` (nginx and IIS) to the responses it handles, with the generic value `on` by default. The Docker reverse proxy and the ASP.NET Core middleware answer `X-PageSpeed: MISS` first and `X-PageSpeed: HIT` once the worker has written the optimized variant.
 
-**Does the native nginx module need the optimizer worker?**
+### Does the native nginx module need the optimizer worker?
 
 It runs without it, on its own filters only; the install path installs the worker too. Install the `pagespeed-optimizer` package first, then `nginx-module-pagespeed`, and set `pagespeed DaemonSocketPath` and `pagespeed DaemonVolumePath` in the server block so the module hands in-place optimization to the worker. The Apache packages install that wiring for you.
 
-**What are the prerequisites?**
+### What are the prerequisites?
 
 For the native module: Debian 12 or 13, Ubuntu 22.04, 24.04 or 26.04, or RHEL, AlmaLinux or Rocky 9 or 10, with Apache 2.4 or newer or the stock nginx of the distribution. For Docker: Docker 24 or newer; nginx ships inside the image. For IIS: Windows Server 2016 or later. For ASP.NET Core: .NET 8 or .NET 10.
 
-**What is safe cache mode and why is it the default?**
+### What is safe cache mode and why is it the default?
 
 Safe mode caches optimized resources for short periods (5 minutes for CSS/JS, 30 minutes for images) with mandatory revalidation, so misconfigurations self-correct quickly. It is the recommended mode while validating a new setup before switching to aggressive.
 
@@ -799,15 +799,15 @@ a page's source are explained on [PageSpeed markers](https://modpagespeed.com/pa
 
 ## Frequently asked questions
 
-**Which response header tells me mod_pagespeed is active?**
+### Which response header tells me mod_pagespeed is active?
 
 It depends on the integration. The Apache module adds `X-Mod-Pagespeed`, the nginx and IIS modules add `X-Page-Speed`, each carrying `on` by default from 2.7.0 (the version only when you set `ExposeVersionInHeaders`). The Docker reverse proxy and the ASP.NET Core middleware add `X-PageSpeed` with the cache outcome: `MISS` on the first request, `HIT` once the worker has written the optimized variant.
 
-**Why is the first request a MISS and the second a HIT?**
+### Why is the first request a MISS and the second a HIT?
 
 A page never waits for an image, stylesheet or script to be optimized. The first request for such a file serves the original bytes, stores them in the cache and notifies the worker; the worker writes the optimized variant; the next request for the same URL and client class is served from the cache.
 
-**How do I see a page without optimization for one request?**
+### How do I see a page without optimization for one request?
 
 On the Apache, nginx and IIS modules, append `?PageSpeed=off` to the URL; `?ModPagespeed=off` is the older spelling and is accepted on every platform too. The values `on`, `off`, `unplugged` and `noscript` need no token, but `on` does not override a configured `off`. The Docker reverse proxy does not read these parameters.
 
@@ -1358,11 +1358,11 @@ failing audits mod_pagespeed will fix, and read the
 
 ## Frequently asked questions
 
-**Is there a native nginx module for mod_pagespeed?**
+### Is there a native nginx module for mod_pagespeed?
 
 Yes. The native Apache and nginx module ships from the signed packages.modpagespeed.com repository — the same channel mod_pagespeed 1.15 uses.
 
-**How do I run mod_pagespeed on nginx today?**
+### How do I run mod_pagespeed on nginx today?
 
 Two options. Install the native nginx module — a dynamic module from the signed packages.modpagespeed.com repository, built for Debian and Ubuntu on amd64 and arm64 and pinned to each distribution stock nginx (1.18 to 1.28). Or put the Docker / nginx reverse proxy in front of your origin. Install the optimizer worker (pagespeed-optimizer) first, then the module, and set pagespeed DaemonSocketPath and pagespeed DaemonVolumePath in the server block so the module hands in-place optimization to the worker; the module also runs without the worker, on its own filters only.
 
@@ -2443,11 +2443,11 @@ Then open `/pagespeed_global_admin` on the server itself.
 
 ## Frequently asked questions
 
-**Can the IIS module and IISpeed run on the same host?**
+### Can the IIS module and IISpeed run on the same host?
 
 No. Both register the same handler in IIS and one or both fail at site startup. Uninstall IISpeed, run `iisreset`, then run the MSI. Your IISpeed configuration files keep working.
 
-**Does the IIS installer include the optimizer worker?**
+### Does the IIS installer include the optimizer worker?
 
 Yes, from the 2.5.0 installer on, as the Windows service `WeAmpPageSpeedOptimizer`, installed disabled. Until you turn it on and point the module at it with `DaemonSocketPath` and `DaemonVolumePath`, the module optimizes on its own exactly as before.
 
@@ -3427,11 +3427,11 @@ has the commands per shape.
 
 ## Frequently asked questions
 
-**Do I upgrade the module and the optimizer worker separately?**
+### Do I upgrade the module and the optimizer worker separately?
 
 No. They are a matched pair: install, upgrade and roll them back together, and start the optimizer before the web server. On the packages the Apache module depends on the worker package at the same version, so one upgrade command moves both.
 
-**How do security updates reach me?**
+### How do security updates reach me?
 
 As regular releases through the channel you installed from, listed under Security in the release notes by impact class with "update recommended". Security fixes reach everyone at the same time. A support subscription adds first-response targets and advance notice of planned security releases. Every release from 2.6.0 on carries its SPDX SBOM and VEX document, and both are also in the source tree.
 
@@ -3629,11 +3629,11 @@ and free.
 
 ## Frequently asked questions
 
-**Do I have to recreate my cache volume?**
+### Do I have to recreate my cache volume?
 
 No. On its first start, the optimizer worker (2.1.0 and later) migrates a volume created by 2.0 in place: it adopts the cache files into the unprivileged `pagespeed` user and keeps the warm cache, deleting nothing. Native-package installs are different: there the cache lives in a versioned directory and a package upgrade starts it cold by design.
 
-**Do I have to migrate right away?**
+### Do I have to migrate right away?
 
 No — migrate on your own schedule. Migrating earlier moves you onto the current release sooner.
 
@@ -3746,11 +3746,11 @@ has the commands.
 
 ## Frequently asked questions
 
-**Does my 1.15 configuration carry over?**
+### Does my 1.15 configuration carry over?
 
 Yes. The current mod_pagespeed keeps the same directives and the same filter names; 1.14 and 1.15 configurations load unchanged. The Apache packages add one file, `pagespeed_daemon.conf`, which points the module at the optimizer worker.
 
-**Is the cache purged?**
+### Is the cache purged?
 
 No. The optimizer worker opens its own volume under `/var/cache/pagespeed-optimizer/v3` and never touches the Cyclone volume a 1.15 install kept under its file-cache path. The first requests are cold; the old file stays where it is and makes a rollback warm.
 
@@ -3867,11 +3867,11 @@ path.
 
 ## Frequently asked questions
 
-**Do my pagespeed directives carry over from ngx_pagespeed?**
+### Do my pagespeed directives carry over from ngx_pagespeed?
 
 Yes. The native nginx module keeps the `pagespeed` directive surface and the classic filter names. Every directive loads; a handful of long-inert filters and experimental options are accepted and ignored with a warning, and four directives are new. Seven removed names (listed under Configuration compatibility) are accepted with a deprecation warning since 2.9.0 and do nothing; earlier releases refuse to start with them. Delete them.
 
-**Why does nginx refuse to load the new module?**
+### Why does nginx refuse to load the new module?
 
 Each module build is pinned to the exact nginx version your distribution ships. An nginx from another repository, including the one a third-party ngx_pagespeed package was built against, has a different version string and nginx refuses the module. Run the stock nginx, or contact us for a matching build.
 
@@ -4009,11 +4009,11 @@ by Plesk.
 
 ## Frequently asked questions
 
-**Why does nginx report unknown directive "pagespeed" after updating Plesk?**
+### Why does nginx report unknown directive "pagespeed" after updating Plesk?
 
 Plesk Obsidian 18.0.79 (23 June 2026) removed the ngx_pagespeed module from its nginx. nginx stops with an unknown directive error when a configuration still contains pagespeed lines and the module that defines them is gone. Remove or comment out those lines.
 
-**Does mod_pagespeed support the nginx that Plesk ships?**
+### Does mod_pagespeed support the nginx that Plesk ships?
 
 No. We have not documented or tested our module for Plesk's own nginx package, and we make no support claim for it.
 
@@ -4110,11 +4110,11 @@ every IIS site on the server down for the duration, as installing it did.
 
 ## Frequently asked questions
 
-**What happens to my IISpeed subscription?**
+### What happens to my IISpeed subscription?
 
 Request the license transfer through the form at https://modpagespeed.com/contact/?topic=iispeed-transfer. A running IISpeed subscription counts as Standard support for mod_pagespeed, at no extra cost, for as long as it runs. Standard is a ticket and email channel with a first-response target (within 2 business days, on CET business days), for one organization and one person at your organization who can open tickets. The software itself is free to install and run, in development and in production, and needs no subscription or licence. Other questions go to info@we-amp.com.
 
-**Do I have to rewrite my IISpeed configuration?**
+### Do I have to rewrite my IISpeed configuration?
 
 No. The module reads your `iiswebspeed.config` files where no `pagespeed.config` exists, accepts the `iispeed` directive prefix, and reads the server-level file under `%ProgramData%\We-Amp\IISWebSpeed\`. Rename the files to `pagespeed.config` when convenient; the content stays the same.
 
@@ -4439,11 +4439,11 @@ what changed and what did not.
 
 ## Frequently asked questions
 
-**Is the current mod_pagespeed a drop-in replacement for the archived module?**
+### Is the current mod_pagespeed a drop-in replacement for the archived module?
 
 Yes. It continues the same codebase, keeps the `pagespeed` and `ModPagespeed` directive surface and the classic filter names, and loads in process on Apache and nginx. Your configuration, `.htaccess` directives included, carries over; seven removed option names log a warning on nginx and are best deleted (see the next answer).
 
-**What do I lose?**
+### What do I lose?
 
 No working feature. A handful of long-inert filters and experimental options are accepted and ignored with a warning, and the old file cache is left in place while the new Cyclone Cache warms up. The same goes for seven removed option names (`FileCacheInodeLimit`, `FileCacheCleanIntervalMs`, `MaxPrefetchJsElements`, `DistributeFetches` and the three `DistributedRewrite*` names): since mod_pagespeed 2.9.0, nginx logs a warning for each and keeps running, as Apache does. Releases before 2.9.0 fail `nginx -t` on them.
 
@@ -8459,19 +8459,19 @@ See also [CDN integration](https://modpagespeed.com/docs/cdn-integration/).
 
 ## Frequently asked questions
 
-**Where is the mod_pagespeed configuration file?**
+### Where is the mod_pagespeed configuration file?
 
 Apache reads `pagespeed.conf` from `/etc/apache2/mods-available/` (Debian, Ubuntu) or `/etc/httpd/conf.d/` (RHEL, AlmaLinux, Rocky); nginx reads `pagespeed` directives from `nginx.conf`, in the `http`, `server` or `location` block; IIS reads `pagespeed.config` from the site root or `%ProgramData%\We-Amp\PageSpeed\`.
 
-**What is the minimal working configuration?**
+### What is the minimal working configuration?
 
 On Apache, `ModPagespeed on` and a writable `ModPagespeedFileCachePath`; the packaged `pagespeed.conf` already sets both. On nginx, the package already loads the module; add `pagespeed on;` and `pagespeed FileCachePath /var/cache/ngx_pagespeed;` in the server block, plus the three location blocks that let the module serve its own resources. On IIS, `pagespeed on` in `pagespeed.config`.
 
-**How do I write the same directive for Apache, nginx and IIS?**
+### How do I write the same directive for Apache, nginx and IIS?
 
 Prefix the directive name with `ModPagespeed` on Apache (`ModPagespeedEnableFilters rewrite_images`); on nginx write `pagespeed` followed by the name and a semicolon (`pagespeed EnableFilters rewrite_images;`); on IIS use the nginx form without the semicolon in `pagespeed.config`.
 
-**How do I turn mod_pagespeed off for one path?**
+### How do I turn mod_pagespeed off for one path?
 
 Scope the switch: `ModPagespeed off` inside a `<Location>` or `<Directory>` block on Apache, `pagespeed off;` inside a `location` block on nginx, or a `Disallow` directive for a URL wildcard on any server.
 
@@ -11564,23 +11564,23 @@ Example: `OK 5/128 notifs=1542 variants=986 proactive=724 errors=3 cache_entries
 
 ## Frequently asked questions
 
-**What is the difference between safe and aggressive cache modes?**
+### What is the difference between safe and aggressive cache modes?
 
 Safe mode adds `must-revalidate` to non-HTML responses, suppresses stale-while-revalidate synthesis, and strips `immutable`. Aggressive mode adds `public` and `stale-if-error=86400` and allows SWR synthesis. HTML always gets `no-cache` in both modes.
 
-**How do I disable PageSpeed for specific URLs?**
+### How do I disable PageSpeed for specific URLs?
 
 Use `pagespeed off` inside a `location` block to disable the module for that path, or `pagespeed_disallow` to skip individual URL patterns (prefix, suffix, or substring) while keeping the module active elsewhere.
 
-**How do I share the cache file between nginx and the worker?**
+### How do I share the cache file between nginx and the worker?
 
 Point `pagespeed_cache_path` (nginx) and the worker cache at the same file (the packaged optimizer worker defaults to `--cache-dir /var/cache/pagespeed-optimizer/v3`). The optimizer worker owns the directory and every file in it (0660 `pagespeed:pagespeed`); the nginx worker user reaches them through membership in group `pagespeed`. Memory-mapped directory sharing is enabled automatically.
 
-**What does the capability mask do?**
+### What does the capability mask do?
 
 The 32-bit mask encodes the client image format, viewport, pixel density, Save-Data, and transfer encoding into the cache key, so different optimized variants are served to different clients. Nginx derives the mask from request headers and client hints.
 
-**How large should the Cyclone Cache be?**
+### How large should the Cyclone Cache be?
 
 Small blog or portfolio sites need 256 MB–1 GB (the `--cache-size` default is 1 GB); medium sites (~1,000 pages) need 1–2 GB; large sites (10,000+ pages) need 2–4 GB; and image-heavy sites need 4–8 GB, because each source image can produce up to 37 variants when all proactive flags are enabled. See the sizing table for details.
 
@@ -18543,11 +18543,11 @@ own container image.
 
 ## Frequently asked questions
 
-**Does scaling the ASP.NET Core middleware across multiple instances add per-server cost?**
+### Does scaling the ASP.NET Core middleware across multiple instances add per-server cost?
 
 No. mod_pagespeed is licensed under Apache-2.0 and free to run in development and in production, so scaling out adds no software cost — size replica counts for traffic and availability.
 
-**What does the /healthz check report?**
+### What does the /healthz check report?
 
 The plain-text status: `Healthy` while the cache is operational, `Unhealthy` when the cache cannot be opened — wire monitoring to alert on `Unhealthy`.
 
@@ -20073,11 +20073,11 @@ for steady state. Log rotation is covered under
 
 ## Frequently asked questions
 
-**What is the one probe to wire into a load balancer or Kubernetes?**
+### What is the one probe to wire into a load balancer or Kubernetes?
 
 The worker health socket, the notification socket path with `.health` appended, which answers one line starting with `OK` while the worker is up (`DEGRADED` when its cache is unavailable); or `GET /v1/health` on the management API, which needs no token and reports `ready: true` while the worker has capacity. One of them is enough.
 
-**Where do Prometheus metrics come from?**
+### Where do Prometheus metrics come from?
 
 From `GET /v1/metrics` on the worker management API, in text exposition format, or from the `METRICS` command on the management socket. Every counter and gauge in `/v1/stats` is exposed.
 
@@ -20240,11 +20240,11 @@ and redeploy.
 
 ## Frequently asked questions
 
-**Does removing the packages delete the cache?**
+### Does removing the packages delete the cache?
 
 Not on `remove`. On Debian and Ubuntu, `apt-get purge` also deletes the worker cache at its default location, `/var/cache/pagespeed-optimizer`; a relocated cache directory and the module cache under `FileCachePath` are yours to delete, on every distribution.
 
-**Can I roll back to the previous release?**
+### Can I roll back to the previous release?
 
 Yes. Roll the module and the `pagespeed-optimizer` worker back together, optimizer first. After a release that changed the cache format the previous release files are still on disk, so the rollback starts with a warm cache.
 
@@ -21588,23 +21588,23 @@ deep-dive on
 
 ## Frequently asked questions
 
-**Does this change what browsers and search engines see?**
+### Does this change what browsers and search engines see?
 
 No. Browsers and crawlers receive your normal HTML at the same URL. Only a request that explicitly negotiates the agent representation (Accept: text/markdown), on a deployment where you have enabled agent optimization, receives the Markdown variant. The response carries Vary: Accept so shared caches never mix the two.
 
-**Is it on by default?**
+### Is it on by default?
 
 No. The capability ships in every build but stays off until you enable it with the `--agent-optimize` worker flag. There is no separate build.
 
-**Does my content leave my server?**
+### Does my content leave my server?
 
 No. Rendering, cleaning, caching, and serving all happen on your own server. Serving a cached response performs zero outbound network I/O.
 
-**Does this work with the module alone, or does it need the optimizer worker?**
+### Does this work with the module alone, or does it need the optimizer worker?
 
 It needs the optimizer worker, which produces the Markdown variant. In the reverse-proxy deployment the worker renders the page in headless Chrome behind nginx. With the module's HTML cache (DaemonHtmlCache serve-variants or serve-cached-html) the worker derives the Markdown from the stored page without a browser, and the module serves it. The module alone never produces Markdown: without the worker an agent request gets the normal HTML.
 
-**What is the synthesized /llms.txt, and is it your /llms.txt?**
+### What is the synthesized /llms.txt, and is it your /llms.txt?
 
 The optimizer worker can publish a synthesized /llms.txt for YOUR site — a Markdown index built from your own sitemap, off by default and enabled by its own worker flag. It is unrelated to the /llms.txt on modpagespeed.com, which describes our product. The index is built off the serving path and serving it performs zero outbound network I/O. It needs the worker: the module alone does not produce it.
 
@@ -22281,31 +22281,31 @@ isolated key trust domain from this verifier.
 
 ## Frequently asked questions
 
-**Does it ever block a request?**
+### Does it ever block a request?
 
 No. The verifier is observe-only: it labels signature-bearing requests with an x-verified-bot response header and counts verdicts in /v1/metrics. It never changes how a request is served — no blocking, no cache variation, no redirect.
 
-**Is it on by default?**
+### Is it on by default?
 
 No. The verifier ships in every 2.0.34+ build but stays off until you enable it with PAGESPEED_WEB_BOT_AUTH=true and configure at least one key directory. When off, requests are handled exactly as before.
 
-**Does verifying signatures slow requests down?**
+### Does verifying signatures slow requests down?
 
 No measurable cost. Requests without signature headers short-circuit before any work. Signature-bearing requests get at most one Ed25519 verification against keys already warmed in memory — verification never fetches anything over the network on the request path.
 
-**Which bots can it verify?**
+### Which bots can it verify?
 
 Any client that signs requests with RFC 9421 HTTP Message Signatures under the Web Bot Auth convention (tag="web-bot-auth", Ed25519) and publishes its public keys in an HTTPS JWKS key directory you configure. That covers Web Bot Auth adopters among AI crawlers and any signer you run yourself.
 
-**Does the module verify Web Bot Auth signatures too?**
+### Does the module verify Web Bot Auth signatures too?
 
 Yes. The module ships the same verifier core for nginx, configured with pagespeed directives and exposing the verdict as the $x_verified_bot nginx variable. The optimizer worker configures it via environment variables and emits the verdict as a response header.
 
-**What does the nginx WebBotAuthBotDetection directive do?**
+### What does the nginx WebBotAuthBotDetection directive do?
 
 A Web Bot Auth signature can inform whether a request is treated as an automated client, behind the opt-in WebBotAuthBotDetection directive (server configuration, default off). With it on, a request carrying a cryptographically valid Web Bot Auth signature (RFC 9421) is treated as an automated client whatever identifier it presents — so an agent that identifies honestly is classified correctly even when it sends a browser's user-agent string, which no identifier list can detect. Only a signature that verifies counts; an absent or failed signature changes nothing. Requires WebBotAuth, the existing directive that turns signature verification on. Off by default, so Web Bot Auth stays observe-only for every existing deployment: with the new directive off, a verification result still only labels the request — it populates the $x_verified_bot nginx variable, which you can log or pass to your own configuration, and the opt-in verified-request statistics.
 
-**What does "invalid" include?**
+### What does "invalid" include?
 
 Everything that carried signature material but fail-closed: tampered or expired Web Bot Auth signatures, signatures referencing keys you have not configured, and unparseable signature headers from other ecosystems (for example bare draft-cavage Signature headers used by some webhook and fediverse deliveries). Parseable RFC 9421 material that is simply not Web Bot Auth is counted separately as "other" and treated as unsigned.
 
@@ -22445,23 +22445,23 @@ origin](https://modpagespeed.com/blog/agentic-web-at-the-origin/).
 
 ## Frequently asked questions
 
-**Does it handle payment or billing?**
+### Does it handle payment or billing?
 
 No. The enforcement layer emits HTTP status codes only: it maps a capability-token verdict to allow, 401, or 402. It never settles, meters, escrows, or handles money, and never modifies a response beyond the status code.
 
-**Is it on by default?**
+### Is it on by default?
 
 No. Enforcement ships off by default. When disabled the request path is zero-cost — the handler does one flag check and passes the request through untouched, with no token parsing and no allocation. It only acts once you set PAGESPEED_RSL_CAP_ENFORCEMENT=true and configure the required license/scope and a key directory.
 
-**What is the difference from the Web Bot Auth verifier?**
+### What is the difference from the Web Bot Auth verifier?
 
 The Web Bot Auth verifier is observe-only — it labels and counts RFC 9421 request signatures and never blocks. RSL-CAP is an operator-gated access-control layer for a distinct token type (Authorization: License capability tokens): it validates the token and returns 401/402/pass. The two use separate, isolated key trust domains.
 
-**Where do the issuer keys come from?**
+### Where do the issuer keys come from?
 
 From HTTPS JWKS key directories you configure. The worker warm-fetches and refreshes them in the background into a dedicated trust realm, so validation on the request path is a single in-memory Ed25519 check and never waits on the network. v1 validates against key directories only — there is no live token-introspection endpoint or remote authorization call.
 
-**Does the module validate these tokens too?**
+### Does the module validate these tokens too?
 
 Yes. The module ships the same RSL-CAP validator core for nginx, configured with pagespeed directives. The optimizer worker configures it via environment variables.
 

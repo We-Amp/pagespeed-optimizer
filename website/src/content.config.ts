@@ -139,7 +139,7 @@ const howItWorks = defineCollection({
     summary: z.string().optional(),
     lastUpdated: z.coerce.date().optional(),
     datePublished: z.coerce.date().optional(),
-    // Optional FAQ pairs → FAQPage JSON-LD + visible accordion (content-checked).
+    // Optional FAQ pairs → FAQPage JSON-LD + visible FAQ section (content-checked).
     faq: z.array(z.object({ q: z.string(), a: z.string() })).optional(),
   }),
 });
