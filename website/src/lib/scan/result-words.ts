@@ -3,34 +3,32 @@
 //
 // Two small readings of a scan report for the scan controller: the sentence
 // a screen reader hears when the AI readability result arrives, and the
-// csr_gap value of the ai-scan event. Both handle an ungraded report: the
-// scanner returns grade and score null when the page could not be rendered
-// reliably (render.reliable === false, with render.reason), and marks a
-// category it could not measure with score null and flag 'not-measured'.
+// csr_gap value of the ai-scan event. Whether a result is ungraded (no grade
+// because the page could not be rendered reliably) and the not-measured flag
+// come from airead.ts, so there is one definition of each.
+
+import { isUngraded, NOT_MEASURED_FLAG } from './airead';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Report = Record<string, any>;
 
-/** True when the report carries no grade or no score. */
-export const isUngraded = (report: Report): boolean =>
-  report.grade == null || typeof report.score !== 'number';
-
 /** The screen-reader sentence for a result that arrived. */
 export function resultAnnouncement(report: Report): string {
-  if (!isUngraded(report)) {
-    return `AI readability ready: grade ${report.grade}, ${report.score} of 100.`;
+  if (isUngraded(report)) {
+    return 'AI readability ready: no grade, the page could not be rendered reliably.';
   }
-  return report.render?.reliable === false
-    ? 'AI readability ready: no grade, the page could not be rendered reliably.'
-    : 'AI readability ready: no grade for this page.';
+  if (report.grade == null || typeof report.score !== 'number') {
+    return 'AI readability ready: no grade for this page.';
+  }
+  return `AI readability ready: grade ${report.grade}, ${report.score} of 100.`;
 }
 
 /**
  * The csr_gap value of the ai-scan event: true when the scan found text that
  * needs JavaScript, 'not-measured' when it could not tell, false otherwise.
  */
-export function csrGapValue(report: Report): boolean | 'not-measured' {
+export function csrGapValue(report: Report): boolean | typeof NOT_MEASURED_FLAG {
   const cf = report.categories?.['Content fidelity'];
-  if (cf?.flag === 'not-measured' || (cf && cf.score === null)) return 'not-measured';
+  if (cf?.flag === NOT_MEASURED_FLAG || (cf && cf.score === null)) return NOT_MEASURED_FLAG;
   return cf?.flag === 'csr-gap';
 }
