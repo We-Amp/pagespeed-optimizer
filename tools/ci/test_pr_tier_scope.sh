@@ -606,6 +606,60 @@ run_scope CI_SCOPE=push DEFAULT_BRANCH=main DOCS_LANE=on
 check "${CUR}" false "proof=true"
 if lane_err_has 'burst guard'; then fail "${CUR}: burst guard fired"; else pass "${CUR}: no burst guard"; fi
 
+# The path-filter diff step of pipeline-pr.yml, run for real: its script is cut
+# out of the workflow and run in a temporary repository whose one child commit
+# changes only docs/x.md, a path no lane filter matches. A push turns every
+# lane filter on; a pull request and a merge group keep the path filters.
+WF="${HERE}/../../.github/workflows/pipeline-pr.yml"
+DSTEP="${WORK}/diff-step.sh"
+awk '
+  /^        id: diff$/ { f = 1; next }
+  f && /^        run: \|$/ { r = 1; next }
+  r && /^          / { sub(/^          /, ""); print; next }
+  r && /^$/ { print; next }
+  r { exit }
+' "${WF}" > "${DSTEP}"
+if [ -s "${DSTEP}" ] && grep -q 'path filters:' "${DSTEP}"; then
+  pass "diff-step-extracted"
+else
+  fail "diff-step-extracted: could not cut the diff step out of ${WF}"
+fi
+DREPO="${WORK}/diff-repo"
+rm -rf "${DREPO}"; mkdir -p "${DREPO}/docs"
+git -C "${DREPO}" init -q
+git -C "${DREPO}" config user.email t@example.com
+git -C "${DREPO}" config user.name t
+git -C "${DREPO}" config commit.gpgsign false
+echo a > "${DREPO}/README"; git -C "${DREPO}" add -A; git -C "${DREPO}" commit -q -m root
+echo b > "${DREPO}/docs/x.md"; git -C "${DREPO}" add -A; git -C "${DREPO}" commit -q -m child
+DBASE="$(git -C "${DREPO}" rev-parse HEAD^)"
+run_diff_step() { # event [fleet]
+  : > "${WORK}/diff-out"
+  (cd "${DREPO}" && GITHUB_EVENT_NAME="$1" BASE="${DBASE}" FLEET="${2-}" RUNNER_TEMP="${WORK}" \
+    GITHUB_OUTPUT="${WORK}/diff-out" bash "${DSTEP}" >/dev/null 2>&1) || return 1
+}
+diff_out_is() { # expected "css js etag tnginx dotnet website"
+  got="$(grep -E '^(css|js|etag|tnginx|dotnet|website)=' "${WORK}/diff-out" | cut -d= -f2 | tr '\n' ' ')"
+  [ "${got}" = "$1 " ]
+}
+diff_case() { # name expected event [fleet]
+  CUR="$1"
+  if run_diff_step "$3" "${4-}" && diff_out_is "$2"; then pass "${CUR}"; else fail "${CUR}: $(tr '\n' ' ' < "${WORK}/diff-out")"; fi
+}
+# docs-only change (HEAD)
+diff_case diff-step-push-fleet-all-lanes-true "true true true true true false" push true
+diff_case diff-step-push-no-fleet-css-js-off "false false true true true false" push false
+diff_case diff-step-push-fleet-unset-css-js-off "false false true true true false" push
+diff_case diff-step-pull-request-docs-unchanged "false false false false false false" pull_request true
+diff_case diff-step-merge-group-docs-unchanged "false false false false false false" merge_group true
+diff_case diff-step-dispatch-unchanged "false false true true true false" workflow_dispatch true
+# a serving change on top: the path filters still fire on pull_request and merge_group
+mkdir -p "${DREPO}/lib/css"; echo c > "${DREPO}/lib/css/a.cc"
+git -C "${DREPO}" add -A; git -C "${DREPO}" commit -q -m serving
+diff_case diff-step-pull-request-serving-filters-fire "true false false false true false" pull_request true
+diff_case diff-step-merge-group-serving-filters-fire "true false false false true false" merge_group true
+diff_case diff-step-push-serving-fleet-all-lanes-true "true true true true true false" push true
+
 if [ "${FAILS}" -ne 0 ]; then
   echo "${FAILS} case(s) failed"
   exit 1
