@@ -22,7 +22,7 @@ been requested before.
 **Possible causes:**
 
 1. **Cache file not shared.** The nginx module and worker must use the
-   same cache file path. Verify that `pagespeed_cache_path` in your nginx
+   same cache file path. Verify that `FileCachePath` in your nginx
    config matches the worker's cache (`--cache-dir` / `--cache-path`).
 
    **After upgrading to 2.1.0 or later this is the first thing to check.** The worker's
@@ -36,10 +36,10 @@ been requested before.
 
    ```bash
    # Check nginx config
-   nginx -T 2>/dev/null | grep pagespeed_cache_path
+   nginx -T 2>/dev/null | grep FileCachePath
 
-   # Check worker process
-   ps aux | grep factory_worker
+   # Check worker process (in a container the process is factory_worker)
+   systemctl status pagespeed-optimizer
    ```
 
 2. **Permissions.** The cache directory and every file in it must be owned
@@ -270,8 +270,8 @@ Enable debug-level logging to see detailed processing information:
 sudoedit /etc/default/pagespeed-optimizer
 sudo systemctl restart pagespeed-optimizer
 
-# Docker: set environment variable or modify command
-docker compose exec worker factory_worker --log-level debug ...
+# Docker: set PAGESPEED_LOG_LEVEL=debug in the worker's environment, then recreate it
+docker compose up -d worker
 ```
 
 Debug logging shows:
@@ -383,7 +383,7 @@ and the steps.
 
 ### "Failed to open cache at ..." {#failed-to-open-cache-at}
 
-The worker cannot open or create the cache file, or refused to start. The
+The worker logs `Cache open failed at …` when it cannot open the cache file, and a line starting `Cache directory …` when it refuses to start. (The lowercase `pagespeed: failed to open cache at` comes from the reverse-proxy nginx module.) The
 optimizer worker refuses to start (loudly, naming the cause) when its cache directory
 is missing, unwritable, or holds content owned by another uid — it never
 chowns or migrates content itself. Read the refusal line in the journal; it
@@ -431,7 +431,7 @@ is active.
 
 ### Chrome not found
 
-**Symptom:** Worker logs `Failed to start Chrome` or `chrome binary not found`
+**Symptom:** Worker logs `Chrome failed to start` or `Chrome binary not found or not executable`
 on startup with browser analysis enabled.
 
 **Fix:** The worker looks for Chrome at the path specified by `--chrome-binary`
@@ -451,7 +451,7 @@ workbench-demo Docker image includes it by default.
 
 ### CDP connection failures
 
-**Symptom:** Worker logs `CDP pipe read error` or `Chrome pipe EOF` during
+**Symptom:** Worker logs `Pipe read error` or `Chrome pipe closed (EOF)` during
 analysis. Browser profiles are not generated.
 
 **Possible causes:**
@@ -629,7 +629,7 @@ rather than the Docker / nginx reverse-proxy worker.
 
 <div data-platform="nginx" data-platform-label="nginx">
 
-- Verify the module is loaded: check `nginx -V` for the module.
+- Verify the module is loaded: `sudo nginx -T 2>/dev/null | grep -n 'load_module.*pagespeed'` should print the `load_module` line (run it when `nginx -t` passes). `nginx -V` lists only modules compiled into nginx, not a packaged dynamic module.
 - Verify `pagespeed on;` is set in your server block.
 - Check that the response Content-Type is `text/html`. mod_pagespeed only rewrites HTML responses.
 
@@ -708,7 +708,7 @@ Put it in the server configuration, outside any virtual host.
 
 Restart the web server to apply it. The directive is global and cannot be set per virtual host or location. The cost is more image work at the same time, so higher CPU use and more memory at peak while a page's images are being optimized; raise it in steps and watch request latency, as described in [Optimization threads](/docs/configuration/#optimization-threads). Reducing the number of images optimized per page also helps.
 
-This is tracked as [mod_pagespeed#781](https://github.com/We-Amp/mod_pagespeed/issues/781) and is being fixed in an upcoming release.
+This was fixed in 2.9.0 ([mod_pagespeed#781](https://github.com/We-Amp/mod_pagespeed/issues/781)): upgrade to 2.9.0 or later. The workaround above applies only to earlier releases.
 
 ### Why does a `.pagespeed.` URL return 404? {#optimized-resources-return-404}
 
@@ -724,7 +724,7 @@ A rewritten URL such as `/css/a.css+b.css.pagespeed.cc.HASH.css` carries what th
 
 <a id="pagespeed-404-original"></a>
 
-**The original cannot be fetched.** The module rebuilds a file from its original, so a 404 from the origin (the file was removed or renamed), a fetch that fails (the origin refuses the module's request, a TLS or DNS problem, a timeout) or a domain the module is not [authorized](/docs/domain-configuration/#domain-authorization) to fetch from all end as a 404 on the `.pagespeed.` URL. For a file with a single original (an image, a stylesheet, a script), a rewrite that fails while the original is fetchable is answered with the original instead. A _combined_ file has several originals and no such fallback: if one of them cannot be fetched at that moment, the whole combined URL answers 404. A fetch that timed out, could not connect or got a 5xx answer is remembered for ten seconds, then retried; a 404 or 410 that the origin itself sent is remembered for five minutes by default. To see which input failed, look in the log for the `Resource based on …` warning above and for `Fetch failed for resource url`, then request that original URL yourself, from the machine that runs the module. Pages in a CDN or a browser cache that still name a removed original stay broken until the page is refreshed; purge those pages rather than the `.pagespeed.` URLs.
+**The original cannot be fetched.** The module rebuilds a file from its original, so a 404 from the origin (the file was removed or renamed), a fetch that fails (the origin refuses the module's request, a TLS or DNS problem, a timeout) or a domain the module is not [authorized](/docs/domain-configuration/#domain-authorization) to fetch from all end as a 404 on the `.pagespeed.` URL. For a file with a single original (an image, a stylesheet, a script), a rewrite that fails while the original is fetchable is answered with the original instead. A _combined_ file has several originals and no such fallback: if one of them cannot be fetched at that moment, the whole combined URL answers 404. A fetch that timed out, could not connect or got a 5xx answer is remembered for ten seconds, then retried; a 404 or 410 that the origin itself sent is remembered for five minutes by default. To see which input failed, look in the log for the `Resource based on …` warning above then request that original URL yourself, from the machine that runs the module. Pages in a CDN or a browser cache that still name a removed original stay broken until the page is refreshed; purge those pages rather than the `.pagespeed.` URLs.
 
 <a id="pagespeed-404-signing"></a>
 

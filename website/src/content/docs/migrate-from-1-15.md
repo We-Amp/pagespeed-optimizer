@@ -4,7 +4,7 @@ description: 'Move a 1.15 install to the current mod_pagespeed in place: one pac
 order: 12
 group: 'Upgrade and migrate'
 menu: true
-lastUpdated: 2026-11-15
+lastUpdated: 2026-12-12
 datePublished: 2026-10-08
 faq:
   - q: 'Does my 1.15 configuration carry over?'
@@ -26,7 +26,7 @@ over; what you gain is the worker.
 | The module optimizes in process                   | The module still serves and rewrites in process; the `pagespeed-optimizer` worker builds optimized variants beside it and the module serves them from the shared cache |
 | One package per web server                        | The Apache module package depends on `pagespeed-optimizer` at the same version; one upgrade command moves both                                                   |
 | A Cyclone volume under the module's file-cache path | The module's own cache stays where it was; the worker keeps its volume under `/var/cache/pagespeed-optimizer/v3`                                             |
-| `X-Mod-Pagespeed` / `X-Page-Speed` headers        | Unchanged                                                                                                                                                      |
+| `X-Mod-Pagespeed` / `X-Page-Speed` headers        | Same names; the value is `on` instead of the version unless `ExposeVersionInHeaders on` is set                                                                  |
 | Admin console at `/pagespeed_admin`               | Unchanged, plus an Overview page and panels for the worker                                                                                                     |
 
 ## Upgrade
@@ -42,13 +42,15 @@ sudo dnf upgrade nginx-module-pagespeed    # nginx
 ```
 
 The `mod-pagespeed` package depends on `pagespeed-optimizer` at the exact same
-version, so the Apache upgrade pulls the worker in. The nginx package does
-not: `sudo apt-get install pagespeed-optimizer` (or `dnf install`), as its own
-command, adds it, and two directives hand nginx's in-place optimization to it;
+version, so the Apache upgrade pulls the worker in. The nginx package
+recommends the worker at the same version, so `apt-get` and `dnf` install it
+by default (not with `--no-install-recommends` or `install_weak_deps=False`;
+in that case run `sudo apt-get install pagespeed-optimizer` or `dnf install`
+as its own command). Two directives hand nginx's in-place optimization to it;
 see [Using the optimizer worker with nginx](/docs/installation-module/#using-the-optimizer-daemon-with-nginx).
-A worker installed after the module leaves the nginx user outside its group:
-run `sudo usermod -a -G pagespeed www-data` (`nginx` on Enterprise Linux) and
-restart nginx.
+The worker package adds the web server user to the `pagespeed` group whichever
+package was installed first. Restart nginx afterwards so the membership takes
+effect.
 
 Then start things in order:
 
@@ -100,7 +102,7 @@ confident you will not roll back.
 curl -I http://localhost/ | grep -i -E 'X-Mod-Pagespeed|X-Page-Speed'
 ```
 
-The header is unchanged. Open the admin console's Overview page: the optimizer
+The header name is unchanged; its value is `on` unless you set `ExposeVersionInHeaders on`. Open the admin console's Overview page: the optimizer
 card reads **Running** once the module has reached the worker, and the
 Statistics page's `ipro_daemon_served` rises as in-place requests are answered
 from the worker's cache. [Is it working?](/docs/is-it-working/) has the rest.

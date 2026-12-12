@@ -3658,7 +3658,7 @@ over; what you gain is the worker.
 | The module optimizes in process                   | The module still serves and rewrites in process; the `pagespeed-optimizer` worker builds optimized variants beside it and the module serves them from the shared cache |
 | One package per web server                        | The Apache module package depends on `pagespeed-optimizer` at the same version; one upgrade command moves both                                                   |
 | A Cyclone volume under the module's file-cache path | The module's own cache stays where it was; the worker keeps its volume under `/var/cache/pagespeed-optimizer/v3`                                             |
-| `X-Mod-Pagespeed` / `X-Page-Speed` headers        | Unchanged                                                                                                                                                      |
+| `X-Mod-Pagespeed` / `X-Page-Speed` headers        | Same names; the value is `on` instead of the version unless `ExposeVersionInHeaders on` is set                                                                  |
 | Admin console at `/pagespeed_admin`               | Unchanged, plus an Overview page and panels for the worker                                                                                                     |
 
 ## Upgrade
@@ -3674,13 +3674,15 @@ sudo dnf upgrade nginx-module-pagespeed    # nginx
 ```
 
 The `mod-pagespeed` package depends on `pagespeed-optimizer` at the exact same
-version, so the Apache upgrade pulls the worker in. The nginx package does
-not: `sudo apt-get install pagespeed-optimizer` (or `dnf install`), as its own
-command, adds it, and two directives hand nginx's in-place optimization to it;
+version, so the Apache upgrade pulls the worker in. The nginx package
+recommends the worker at the same version, so `apt-get` and `dnf` install it
+by default (not with `--no-install-recommends` or `install_weak_deps=False`;
+in that case run `sudo apt-get install pagespeed-optimizer` or `dnf install`
+as its own command). Two directives hand nginx's in-place optimization to it;
 see [Using the optimizer worker with nginx](https://modpagespeed.com/docs/installation-module/#using-the-optimizer-daemon-with-nginx).
-A worker installed after the module leaves the nginx user outside its group:
-run `sudo usermod -a -G pagespeed www-data` (`nginx` on Enterprise Linux) and
-restart nginx.
+The worker package adds the web server user to the `pagespeed` group whichever
+package was installed first. Restart nginx afterwards so the membership takes
+effect.
 
 Then start things in order:
 
@@ -3732,7 +3734,7 @@ confident you will not roll back.
 curl -I http://localhost/ | grep -i -E 'X-Mod-Pagespeed|X-Page-Speed'
 ```
 
-The header is unchanged. Open the admin console's Overview page: the optimizer
+The header name is unchanged; its value is `on` unless you set `ExposeVersionInHeaders on`. Open the admin console's Overview page: the optimizer
 card reads **Running** once the module has reached the worker, and the
 Statistics page's `ipro_daemon_served` rises as in-place requests are answered
 from the worker's cache. [Is it working?](https://modpagespeed.com/docs/is-it-working/) has the rest.
@@ -4149,6 +4151,13 @@ N: Updating from such a repository can't be done securely, and is therefore disa
 W: The repository 'http://dl.google.com/linux/mod-pagespeed/deb stable Release' is not signed.
 ```
 
+On Debian 13, the same condition reads:
+
+```text
+W: OpenPGP signature verification failed: http://dl.google.com/linux/mod-pagespeed/deb stable Release: Sub-process /usr/bin/sqv returned an error code (1), error message is: Missing key 78BD65473CB3BD13, which is needed to verify signature.
+E: The repository 'http://dl.google.com/linux/mod-pagespeed/deb stable Release' is not signed.
+```
+
 ```text
 W: GPG error: http://dl.google.com/linux/mod-pagespeed/deb stable Release: The following signatures were invalid: EXPKEYSIG 78BD65473CB3BD13 Google Inc. (Linux Packages Signing Authority) <linux-packages-keymaster@google.com>
 ```
@@ -4220,7 +4229,7 @@ whole. If a step stops, fix what it reports and run the remaining steps.
 - **Step 1, the archived apt source.** The archived package added its own
   source, `/etc/apt/sources.list.d/mod-pagespeed.list`. Its signing key no
   longer verifies, so while it is enabled every `apt-get update` fails with
-  `NO_PUBKEY 78BD65473CB3BD13` and "is not signed", and the install script in
+  `NO_PUBKEY 78BD65473CB3BD13` (`Missing key 78BD65473CB3BD13` on Debian 13) and "is not signed", and the install script in
   step 2 stops there. The archived package's daily cron job puts the source
   back while `/etc/default/mod-pagespeed` asks it to; an empty file turns that
   off. Newer versions of the install script do both for you.
@@ -20125,11 +20134,11 @@ sudo systemctl restart apache2   # httpd on Enterprise Linux, or nginx
 > `apt-mark manual apache2` or `apt-mark manual nginx` ran first.
 > `apt-get remove` or `purge` on its own leaves the web server installed.
 
-What stays after `remove`:
+What stays after `remove` on Debian and Ubuntu (`purge` deletes the
+configuration and the default cache):
 
 - The module configuration: `pagespeed.conf` and `pagespeed_daemon.conf` under
-  `/etc/apache2/` (Debian and Ubuntu) or `/etc/httpd/conf.d/` (Red Hat family),
-  and your own nginx `pagespeed` directives.
+  `/etc/apache2/`, and your own nginx `pagespeed` directives.
 - The worker's host overrides, `/etc/default/pagespeed-optimizer`, and
   `/etc/pagespeed-optimizer/daemon.env`.
 - The worker cache at `/var/cache/pagespeed-optimizer`. `purge` removes only
@@ -20142,9 +20151,17 @@ What stays after `remove`:
   `/etc/pki/rpm-gpg/RPM-GPG-KEY-modpagespeed`. Delete them to stop the
   repository from being offered.
 
+On the Red Hat family, `dnf remove` also deletes the worker cache at
+`/var/cache/pagespeed-optimizer` and `/etc/pagespeed-optimizer` (the generated
+tokens), and the configuration files you did not edit
+(`/etc/httpd/conf.d/pagespeed.conf`, `pagespeed_daemon.conf` and
+`/etc/default/pagespeed-optimizer`). A file you edited stays, renamed with a
+`.rpmsave` suffix. The repository files stay, as above.
+
 On cPanel / EasyApache 4: `sudo dnf remove ea-apache24-mod_pagespeed`. The
 package's uninstall script reloads EA4 Apache, so the module is gone at once;
-`/etc/apache2/conf.d/pagespeed.conf` stays on disk. See
+`/etc/apache2/conf.d/pagespeed.conf` is a `%config(noreplace)` file in the
+package, so rpm keeps it as `pagespeed.conf.rpmsave` only if you edited it. See
 [cPanel / EasyApache 4](https://modpagespeed.com/docs/cpanel/#uninstall).
 
 ## Docker
@@ -20242,7 +20259,7 @@ and redeploy.
 
 ### Does removing the packages delete the cache?
 
-Not on `remove`. On Debian and Ubuntu, `apt-get purge` also deletes the worker cache at its default location, `/var/cache/pagespeed-optimizer`; a relocated cache directory and the module cache under `FileCachePath` are yours to delete, on every distribution.
+On Debian and Ubuntu, not on `remove`; `apt-get purge` deletes the worker cache at its default location, `/var/cache/pagespeed-optimizer`. On the Red Hat family, `dnf remove` deletes it, because rpm has no separate purge step. A relocated cache directory and the module cache under `FileCachePath` are yours to delete, on every distribution.
 
 ### Can I roll back to the previous release?
 
@@ -20331,7 +20348,7 @@ been requested before.
 **Possible causes:**
 
 1. **Cache file not shared.** The nginx module and worker must use the
-   same cache file path. Verify that `pagespeed_cache_path` in your nginx
+   same cache file path. Verify that `FileCachePath` in your nginx
    config matches the worker's cache (`--cache-dir` / `--cache-path`).
 
    **After upgrading to 2.1.0 or later this is the first thing to check.** The worker's
@@ -20345,10 +20362,10 @@ been requested before.
 
    ```bash
    # Check nginx config
-   nginx -T 2>/dev/null | grep pagespeed_cache_path
+   nginx -T 2>/dev/null | grep FileCachePath
 
-   # Check worker process
-   ps aux | grep factory_worker
+   # Check worker process (in a container the process is factory_worker)
+   systemctl status pagespeed-optimizer
    ```
 
 2. **Permissions.** The cache directory and every file in it must be owned
@@ -20579,8 +20596,8 @@ Enable debug-level logging to see detailed processing information:
 sudoedit /etc/default/pagespeed-optimizer
 sudo systemctl restart pagespeed-optimizer
 
-# Docker: set environment variable or modify command
-docker compose exec worker factory_worker --log-level debug ...
+# Docker: set PAGESPEED_LOG_LEVEL=debug in the worker's environment, then recreate it
+docker compose up -d worker
 ```
 
 Debug logging shows:
@@ -20692,7 +20709,7 @@ and the steps.
 
 ### "Failed to open cache at ..."
 
-The worker cannot open or create the cache file, or refused to start. The
+The worker logs `Cache open failed at …` when it cannot open the cache file, and a line starting `Cache directory …` when it refuses to start. (The lowercase `pagespeed: failed to open cache at` comes from the reverse-proxy nginx module.) The
 optimizer worker refuses to start (loudly, naming the cause) when its cache directory
 is missing, unwritable, or holds content owned by another uid — it never
 chowns or migrates content itself. Read the refusal line in the journal; it
@@ -20740,7 +20757,7 @@ is active.
 
 ### Chrome not found
 
-**Symptom:** Worker logs `Failed to start Chrome` or `chrome binary not found`
+**Symptom:** Worker logs `Chrome failed to start` or `Chrome binary not found or not executable`
 on startup with browser analysis enabled.
 
 **Fix:** The worker looks for Chrome at the path specified by `--chrome-binary`
@@ -20760,7 +20777,7 @@ workbench-demo Docker image includes it by default.
 
 ### CDP connection failures
 
-**Symptom:** Worker logs `CDP pipe read error` or `Chrome pipe EOF` during
+**Symptom:** Worker logs `Pipe read error` or `Chrome pipe closed (EOF)` during
 analysis. Browser profiles are not generated.
 
 **Possible causes:**
@@ -20938,7 +20955,7 @@ rather than the Docker / nginx reverse-proxy worker.
 
 **nginx**
 
-- Verify the module is loaded: check `nginx -V` for the module.
+- Verify the module is loaded: `sudo nginx -T 2>/dev/null | grep -n 'load_module.*pagespeed'` should print the `load_module` line (run it when `nginx -t` passes). `nginx -V` lists only modules compiled into nginx, not a packaged dynamic module.
 - Verify `pagespeed on;` is set in your server block.
 - Check that the response Content-Type is `text/html`. mod_pagespeed only rewrites HTML responses.
 
@@ -21007,7 +21024,7 @@ Put it in the server configuration, outside any virtual host.
 
 Restart the web server to apply it. The directive is global and cannot be set per virtual host or location. The cost is more image work at the same time, so higher CPU use and more memory at peak while a page's images are being optimized; raise it in steps and watch request latency, as described in [Optimization threads](https://modpagespeed.com/docs/configuration/#optimization-threads). Reducing the number of images optimized per page also helps.
 
-This is tracked as [mod_pagespeed#781](https://github.com/We-Amp/mod_pagespeed/issues/781) and is being fixed in an upcoming release.
+This was fixed in 2.9.0 ([mod_pagespeed#781](https://github.com/We-Amp/mod_pagespeed/issues/781)): upgrade to 2.9.0 or later. The workaround above applies only to earlier releases.
 
 ### Why does a `.pagespeed.` URL return 404?
 
@@ -21021,7 +21038,7 @@ A rewritten URL such as `/css/a.css+b.css.pagespeed.cc.HASH.css` carries what th
 | `Invalid resource signature for … provided. Received …` (info) | [URL signing](https://modpagespeed.com/docs/troubleshooting/#pagespeed-404-signing) is on and the signature does not match |
 | `Resource based on … but cannot access the original` (warning) | [The original cannot be fetched](https://modpagespeed.com/docs/troubleshooting/#pagespeed-404-original) |
 
-**The original cannot be fetched.** The module rebuilds a file from its original, so a 404 from the origin (the file was removed or renamed), a fetch that fails (the origin refuses the module's request, a TLS or DNS problem, a timeout) or a domain the module is not [authorized](https://modpagespeed.com/docs/domain-configuration/#domain-authorization) to fetch from all end as a 404 on the `.pagespeed.` URL. For a file with a single original (an image, a stylesheet, a script), a rewrite that fails while the original is fetchable is answered with the original instead. A _combined_ file has several originals and no such fallback: if one of them cannot be fetched at that moment, the whole combined URL answers 404. A fetch that timed out, could not connect or got a 5xx answer is remembered for ten seconds, then retried; a 404 or 410 that the origin itself sent is remembered for five minutes by default. To see which input failed, look in the log for the `Resource based on …` warning above and for `Fetch failed for resource url`, then request that original URL yourself, from the machine that runs the module. Pages in a CDN or a browser cache that still name a removed original stay broken until the page is refreshed; purge those pages rather than the `.pagespeed.` URLs.
+**The original cannot be fetched.** The module rebuilds a file from its original, so a 404 from the origin (the file was removed or renamed), a fetch that fails (the origin refuses the module's request, a TLS or DNS problem, a timeout) or a domain the module is not [authorized](https://modpagespeed.com/docs/domain-configuration/#domain-authorization) to fetch from all end as a 404 on the `.pagespeed.` URL. For a file with a single original (an image, a stylesheet, a script), a rewrite that fails while the original is fetchable is answered with the original instead. A _combined_ file has several originals and no such fallback: if one of them cannot be fetched at that moment, the whole combined URL answers 404. A fetch that timed out, could not connect or got a 5xx answer is remembered for ten seconds, then retried; a 404 or 410 that the origin itself sent is remembered for five minutes by default. To see which input failed, look in the log for the `Resource based on …` warning above then request that original URL yourself, from the machine that runs the module. Pages in a CDN or a browser cache that still name a removed original stay broken until the page is refreshed; purge those pages rather than the `.pagespeed.` URLs.
 
 **URL signing.** With `UrlSigningKey` set, every `.pagespeed.` URL carries a signature, and the module treats a URL with a wrong or missing one as not its own, so the web server answers 404 for the file it does not have. Changing the key invalidates every signed URL in HTML that is already cached downstream. `pagespeed AcceptInvalidSignatures on;` (nginx) or `ModPagespeedAcceptInvalidSignatures on` (Apache) accepts them while you rotate the key. On nginx the signature also makes the hash segment longer (ten more characters by default), so the `[^.]{10}` in the `.pagespeed.` location block of the sample configuration no longer matches; use `[^.]{20}`.
 
