@@ -661,26 +661,25 @@ TEST_F(WorkerTest, HtmlWriteFailureCooldownSkipsWithMessage) {
   // First notification — sets the tentative cooldown.
   SendNotification(notification);
 
-  // Wait for processing to complete.
-  CapabilityMask mask = CapabilityMask::Decode(0);
-  for (int i = 0; i < 40 * kSanitizerBudgetScale; ++i) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    if (!ReadVariant(worker.cache(), url, mask).empty()) break;
-  }
+  // Wait for the first notification to retire, not merely for its variant
+  // to appear: the HTML variant is written before the pass finishes (the
+  // compressed siblings follow), and until the work item retires the URL is
+  // still in the in-flight set, so a repeat would be turned away as
+  // "already running" (notifications_skipped_inflight) and never reach the
+  // dedup or cooldown check this test covers.
+  ASSERT_NO_FATAL_FAILURE(WaitForNotificationRetiredWithVariant(worker));
 
   uint64_t skipped_before = worker.stats().notifications_skipped_dedup.load();
   uint64_t html_before = worker.stats().html_processed.load();
 
-  // Second notification immediately — should be skipped by either dedup
-  // or cooldown, exercising the cooldown remaining-time log path.  Poll for
-  // the skip counter to advance instead of a fixed sleep (slow shards can sit
-  // at the pipe read past a fixed budget).
+  // Second notification — should be skipped by either dedup or cooldown,
+  // exercising the cooldown remaining-time log path.  Wait for it to retire
+  // too, after which the counters are final.
   SendNotification(notification);
-  for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    if (worker.stats().notifications_skipped_dedup.load() > skipped_before)
-      break;
-  }
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 2,
+                                                           kWorkerStallBudget));
+  EXPECT_EQ(worker.stats().notifications_skipped_inflight.load(), 0u)
+      << "the repeat must not race the first pass's in-flight entry";
 
   // Verify the second notification was skipped.
   uint64_t skipped_after = worker.stats().notifications_skipped_dedup.load();
