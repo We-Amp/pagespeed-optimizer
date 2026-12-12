@@ -4151,6 +4151,10 @@ Worker::ImageVariantResult Worker::WriteImageVariants(
           stats_.learned_quality_fallbacks.fetch_add(
               multi.learned_quality_fallbacks, std::memory_order_relaxed);
         }
+        if (multi.savedata_quality_held > 0) {
+          stats_.learned_quality_savedata_held.fetch_add(
+              multi.savedata_quality_held, std::memory_order_relaxed);
+        }
 
         // Track SSIMULACRA2 quality verification stats (all formats).
         // A declined variant counts its own counter (like the size-gate
@@ -10069,6 +10073,10 @@ void Worker::HandleWarmupRequest(const CacheNotification& notification,
                  .source_quality = warmup_source_jpeg_quality});
             if (multi.final_jpeg_quality > 0) {
               learned_jpeg_quality = multi.final_jpeg_quality;
+            }
+            if (multi.savedata_quality_held > 0) {
+              stats_.learned_quality_savedata_held.fetch_add(
+                  multi.savedata_quality_held, std::memory_order_relaxed);
             }
 
             // Propagate content class from transcode result so warmup

@@ -336,6 +336,9 @@ struct WorkerStats {
   // Learned quality prediction counters
   std::atomic<uint64_t> learned_quality_predictions{0};
   std::atomic<uint64_t> learned_quality_fallbacks{0};
+  // Save-Data quality predictions lowered to stay below the normal tier's
+  // (#482).
+  std::atomic<uint64_t> learned_quality_savedata_held{0};
 
   // SVG auto-vectorization counters
   std::atomic<uint64_t> svg_candidates_evaluated{0};

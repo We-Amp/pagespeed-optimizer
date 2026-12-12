@@ -1768,6 +1768,133 @@ TEST(ImageTranscoderSaveDataTest, LowQualityJpegSourceSaveDataTierIsSmaller) {
   EXPECT_LT(saved.optimized_original.output_data.size(), jpeg.size());
 }
 
+// The learned-quality models are decision trees, not monotone in the target:
+// for this low-quality JPEG source the lower Save-Data target used to predict
+// a higher JPEG quality than the normal target at full size, so the Save-Data
+// JPEG came out larger than the normal one (45953 vs 41737 bytes).  The
+// worker refuses such a variant and a Save-Data client got the normal bytes
+// (#482).  The Save-Data prediction is now held under the normal tier's, but
+// a held JPEG quality is floored at 30 (it ships unverified), and here the
+// normal JPEG is already below 30: the Save-Data JPEG stays at quality 30 and
+// is not smaller (44972 bytes), so the worker's gate refuses it on purpose.
+// WebP and AVIF, which have no such floor, are smaller.
+TEST(ImageTranscoderSaveDataTest, LearnedSaveDataQualityHeldBelowNormalTier) {
+  pagespeed::NullMessageHandler handler;
+  pagespeed::ImageTranscoder transcoder(pagespeed::ImageTranscoderConfig{},
+                                        &handler);
+  const std::string jpeg = ReadTestFile("jpeg/q40_512x512.jpg");
+  ASSERT_FALSE(jpeg.empty());
+  const int source_quality =
+      ImageTranscoder::DetectSourceJpegQuality(jpeg, &handler);
+  const std::vector<CapabilityMask::ImageFormat> formats = {
+      CapabilityMask::ImageFormat::kOriginal,
+      CapabilityMask::ImageFormat::kWebP,
+      CapabilityMask::ImageFormat::kAvif,
+  };
+  // 512 px wide: no resize at tablet or desktop, the full-size encode.
+  auto normal = transcoder.TranscodeMultiResized(
+      jpeg, formats, CapabilityMask::Viewport::kDesktop,
+      CapabilityMask::PixelDensity::k1x, CapabilityMask::SaveData::kOff,
+      {.source_quality = source_quality});
+  auto saved = transcoder.TranscodeMultiResized(
+      jpeg, formats, CapabilityMask::Viewport::kDesktop,
+      CapabilityMask::PixelDensity::k1x, CapabilityMask::SaveData::kOn,
+      {.source_quality = source_quality});
+  ASSERT_TRUE(normal.used_learned_quality);
+  ASSERT_TRUE(saved.used_learned_quality);
+  EXPECT_GE(saved.savedata_quality_held, 1);
+  EXPECT_EQ(normal.savedata_quality_held, 0);
+  ASSERT_TRUE(normal.optimized_original.success);
+  ASSERT_TRUE(saved.optimized_original.success);
+  EXPECT_EQ(saved.final_jpeg_quality, 30);
+  EXPECT_GE(saved.optimized_original.output_data.size(),
+            normal.optimized_original.output_data.size());
+  const std::pair<const TranscodeResult*, const TranscodeResult*> pairs[] = {
+      {&normal.webp, &saved.webp}, {&normal.avif, &saved.avif}};
+  for (const auto& [n, sd] : pairs) {
+    ASSERT_TRUE(n->success) << n->error_message;
+    ASSERT_TRUE(sd->success) << sd->error_message;
+    EXPECT_LT(sd->output_data.size(), n->output_data.size())
+        << n->output_mime_type;
+  }
+}
+
+// A held Save-Data JPEG quality is floored at 30, the source cap's floor: the
+// full-size Save-Data JPEG ships without a quality check.  A Save-Data JPEG
+// quality of 1 against the normal 85 drives the hold's ceiling to 0, so only
+// the floor keeps the quality up.  The floor never lifts a quality above the
+// unheld prediction.
+TEST(ImageTranscoderSaveDataTest, HeldSaveDataJpegQualityFlooredAt30) {
+  pagespeed::NullMessageHandler handler;
+  const std::string jpeg = ReadTestFile("jpeg/q80_512x512.jpg");
+  ASSERT_FALSE(jpeg.empty());
+  const int source_quality =
+      ImageTranscoder::DetectSourceJpegQuality(jpeg, &handler);
+  const std::vector<CapabilityMask::ImageFormat> formats = {
+      CapabilityMask::ImageFormat::kOriginal};
+  auto run = [&](int savedata_jpeg_quality) {
+    pagespeed::ImageTranscoderConfig config;
+    config.savedata_jpeg_quality = savedata_jpeg_quality;
+    pagespeed::ImageTranscoder transcoder(config, &handler);
+    return transcoder.TranscodeMultiResized(
+        jpeg, formats, CapabilityMask::Viewport::kDesktop,
+        CapabilityMask::PixelDensity::k1x, CapabilityMask::SaveData::kOn,
+        {.source_quality = source_quality});
+  };
+  // Save-Data quality equal to the normal one: no hold, the raw prediction.
+  auto unheld = run(85);
+  ASSERT_TRUE(unheld.used_learned_quality);
+  EXPECT_EQ(unheld.savedata_quality_held, 0);
+  // Above 30, so the hold changes the prediction and is counted.
+  ASSERT_GT(unheld.final_jpeg_quality, 30)
+      << "fixture no longer exercises the floor";
+  auto held = run(1);
+  EXPECT_GE(held.savedata_quality_held, 1);
+  EXPECT_EQ(held.final_jpeg_quality, 30);
+}
+
+// The one pair that is identical on purpose: with learned quality off, the
+// source-quality cap binds both tiers' JPEG quality (85 and 60 both capped
+// to this source's 40), so the full-size Save-Data JPEG is byte for byte the
+// normal one.  Nothing smaller is produced at that quality; the worker's
+// Save-Data gate refuses the copy and counts it, and a Save-Data client gets
+// the normal variant.  WebP and AVIF have no cap and still get smaller.
+TEST(ImageTranscoderSaveDataTest,
+     CappedJpegSourceGivesIdenticalTiersOnPurpose) {
+  pagespeed::NullMessageHandler handler;
+  pagespeed::ImageTranscoderConfig config;
+  config.learned_quality = false;
+  pagespeed::ImageTranscoder transcoder(config, &handler);
+  const std::string jpeg = ReadTestFile("jpeg/q40_512x512.jpg");
+  ASSERT_FALSE(jpeg.empty());
+  const int source_quality =
+      ImageTranscoder::DetectSourceJpegQuality(jpeg, &handler);
+  ASSERT_LE(source_quality, config.savedata_jpeg_quality);
+  const std::vector<CapabilityMask::ImageFormat> formats = {
+      CapabilityMask::ImageFormat::kOriginal,
+      CapabilityMask::ImageFormat::kWebP,
+      CapabilityMask::ImageFormat::kAvif,
+  };
+  auto normal = transcoder.TranscodeMultiResized(
+      jpeg, formats, CapabilityMask::Viewport::kDesktop,
+      CapabilityMask::PixelDensity::k1x, CapabilityMask::SaveData::kOff,
+      {.source_quality = source_quality});
+  auto saved = transcoder.TranscodeMultiResized(
+      jpeg, formats, CapabilityMask::Viewport::kDesktop,
+      CapabilityMask::PixelDensity::k1x, CapabilityMask::SaveData::kOn,
+      {.source_quality = source_quality});
+  ASSERT_TRUE(normal.optimized_original.success);
+  ASSERT_TRUE(saved.optimized_original.success);
+  EXPECT_TRUE(saved.optimized_original.output_data ==
+              normal.optimized_original.output_data)
+      << saved.optimized_original.output_data.size() << " vs "
+      << normal.optimized_original.output_data.size();
+  ASSERT_TRUE(normal.webp.success && saved.webp.success);
+  EXPECT_LT(saved.webp.output_data.size(), normal.webp.output_data.size());
+  ASSERT_TRUE(normal.avif.success && saved.avif.success);
+  EXPECT_LT(saved.avif.output_data.size(), normal.avif.output_data.size());
+}
+
 // The worker runs mobile, tablet, then desktop for one Save-Data group and
 // carries each pass's final JPEG quality into the next as |carried_hint|.
 // The hint stands in for the JPEG verify search, which only runs on resized

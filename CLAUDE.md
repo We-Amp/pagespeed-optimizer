@@ -334,7 +334,8 @@ SSIMULACRA2 verification runs as safety net with asymmetric tolerance `[target -
 **Config fields** (`ImageTranscoderConfig`): `learned_quality`, `learned_quality_jpeg`,
 `learned_quality_webp`, `learned_quality_avif`, `savedata_score_reduction`.
 
-**Stats counters** (`WorkerStats`): `learned_quality_predictions`, `learned_quality_fallbacks`.
+**Stats counters** (`WorkerStats`): `learned_quality_predictions`, `learned_quality_fallbacks`,
+`learned_quality_savedata_held`.
 
 ### Windows Port Gotchas
 
