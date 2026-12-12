@@ -14,7 +14,11 @@ import {
   crawlerRulesLine,
   crawlersBlocked,
   formatAiread,
+  NOT_MEASURED_TEXT,
+  UNGRADED_LINE,
   isRenderUnreliable,
+  isUngraded,
+  renderReason,
   verdictLine,
 } from './airead';
 
@@ -659,5 +663,89 @@ describe('edge cases in the wording', () => {
     const emptyRow = formatAiread(empty).categories.at(-1)!;
     expect(emptyRow.verdict).toContain('No title.');
     expect(emptyRow.state).toBe('attention');
+  });
+});
+
+// The newer report shape: report.render, a category left unmeasured, and a
+// ready-made robots.txt sentence. Older and cached results keep the old one.
+describe('the newer report shape', () => {
+  const SUMMARY =
+    'For the home page (/), robots.txt blocks 2 of the 8 AI training crawlers we check (GPTBot, ClaudeBot) and 1 of the 13 search and user-triggered crawlers (OAI-SearchBot).';
+
+  it('prefers the ready-made robots.txt sentence and keeps the builder for older results', () => {
+    expect(crawlerRulesLine(fixture('summary'))).toBe(SUMMARY);
+    expect(crawlerRulesLine(fixture('unknown'))).toBe(
+      'robots.txt blocks 2 of 8 AI crawlers we check for training data and 1 of 13 that fetch pages to answer questions from the home page (/): GPTBot, ClaudeBot, OAI-SearchBot.',
+    );
+    const blank = fixture('summary');
+    blank.access.crawlerRules.summary = '  ';
+    expect(crawlerRulesLine(blank)).toBe(crawlerRulesLine(fixture('unknown')));
+    const row = formatAiread(fixture('summary')).categories.find(
+      (c) => c.name === 'Crawler access',
+    )!;
+    expect(row).toMatchObject({ verdict: SUMMARY, fromRules: true });
+  });
+
+  it('reads the render from report.render when present, else from the lenses', () => {
+    expect(isRenderUnreliable(fixture('ungraded'))).toBe(true);
+    expect(isRenderUnreliable(fixture('summary'))).toBe(false);
+    // render.reliable wins over a lens that reports a block.
+    const ok = { ...fixture('summary'), seoDefects: { status: 'blocked', verdict: 'unknown' } };
+    expect(isRenderUnreliable(ok)).toBe(false);
+    // Without report.render the older fields still decide.
+    expect(isRenderUnreliable(fixture('blocked'))).toBe(true);
+  });
+
+  it('gives the render reason as short plain text', () => {
+    expect(renderReason(fixture('ungraded'))).toBe('HTTP 403; title "Access Denied"');
+    expect(renderReason(fixture('summary'))).toBe('');
+    expect(renderReason(fixture('blocked'))).toBe('');
+    const long = fixture('ungraded');
+    long.render.reason = 'x'.repeat(500);
+    expect(renderReason(long).length).toBeLessThanOrEqual(120);
+    const none = fixture('ungraded');
+    none.render.reason = null;
+    expect(renderReason(none)).toBe('');
+  });
+
+  it('shows an ungraded result with no letter, no score and no null or NaN text', () => {
+    const r = fixture('ungraded');
+    expect(isUngraded(r)).toBe(true);
+    expect(isUngraded(fixture('summary'))).toBe(false);
+    expect(isUngraded(fixture('full'))).toBe(false);
+    const m = formatAiread(r);
+    expect(m.grade).toBeNull();
+    expect(m.score).toBeNull();
+    expect(m.word).toBe('Unclear');
+    expect(m.scoreLine).toBe(UNGRADED_LINE);
+    expect(m.renderReason).toBe('HTTP 403; title "Access Denied"');
+    expect(m.verdict).toBe(
+      'We could not render this page reliably, so how much of its text needs JavaScript was not measured.',
+    );
+    const text = m.categories[0];
+    expect(text).toMatchObject({
+      name: 'Content fidelity',
+      state: 'not-measured',
+      score: null,
+      pct: null,
+      flag: '',
+      verdict: NOT_MEASURED_TEXT,
+    });
+    // The other rows are still there and measured.
+    expect(m.categories.slice(1).every((c) => typeof c.score === 'number')).toBe(true);
+    const all = JSON.stringify(m);
+    expect(all).not.toMatch(/null\/|NaN|undefined|grade null/);
+  });
+
+  it('handles a null score on any category', () => {
+    const r = fixture('full');
+    r.categories['Token efficiency'].score = null;
+    const row = formatAiread(r).categories[1];
+    expect(row).toMatchObject({
+      state: 'not-measured',
+      score: null,
+      pct: null,
+      verdict: 'Not measured in this check.',
+    });
   });
 });

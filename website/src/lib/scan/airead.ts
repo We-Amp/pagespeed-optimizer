@@ -18,7 +18,8 @@ import { serverOffersApply } from './fit';
 import { plural } from './plural';
 
 interface Category {
-  score: number;
+  /** Null when the scan did not measure the category (see NOT_MEASURED_FLAG). */
+  score: number | null;
   max: number;
   flag?: string;
   verdict?: string;
@@ -26,8 +27,8 @@ interface Category {
 }
 interface Report {
   url?: string;
-  grade?: string;
-  score?: number;
+  grade?: string | null;
+  score?: number | null;
   categories?: Record<string, Category>;
   diff?: {
     staticCleanTokens?: number;
@@ -43,15 +44,67 @@ interface Report {
   metrics?: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   signals?: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   renderError?: unknown;
+  render?: unknown;
   [lens: string]: unknown;
 }
 
+// The report fields the newer scanner adds, read in one place so a rename in
+// the scanner is a change here only:
+//   report.render = { status: 'ok' | 'blocked' | 'failed', reliable, blockedBy, reason }
+//   a category the scan did not measure: { score: null, flag: 'not-measured' }
+//   report.access.crawlerRules.summary: one display sentence for the robots.txt reading
+/** The flag on a category the scan left out of the score. */
+export const NOT_MEASURED_FLAG = 'not-measured';
+/** The longest render reason shown; a longer one is cut. */
+export const MAX_RENDER_REASON = 120;
+
+interface RenderReading {
+  reliable: boolean;
+  reason: string;
+}
+
+/** The newer report's render reading, or null when the report has none (an older result). */
+function renderReading(r: Report): RenderReading | null {
+  const rn = r.render as { reliable?: unknown; reason?: unknown } | null | undefined;
+  if (!rn || typeof rn !== 'object' || typeof rn.reliable !== 'boolean') return null;
+  return { reliable: rn.reliable, reason: typeof rn.reason === 'string' ? rn.reason : '' };
+}
+
+/**
+ * Why the scan doubts its render, as one short phrase from the report, or an
+ * empty string. Plain text: the caller puts it in textContent.
+ */
+export function renderReason(r: Report | null | undefined): string {
+  if (!r || typeof r !== 'object') return '';
+  const rn = renderReading(r);
+  if (!rn || rn.reliable) return '';
+  return cutText(rn.reason, MAX_RENDER_REASON);
+}
+
+/**
+ * Whether the result carries no grade: the scan could not render the page
+ * reliably and so gave no letter and no score. Its rows are still shown.
+ */
+export function isUngraded(r: Report | null | undefined): boolean {
+  if (!r || typeof r !== 'object') return false;
+  const graded = typeof r.grade === 'string' && r.grade !== '' && typeof r.score === 'number';
+  return !graded && renderReading(r)?.reliable === false;
+}
+
+/** In place of the score line on a result without a grade. */
+export const UNGRADED_LINE = 'No grade: a page we could not render reliably is not graded.';
+
+/** Whether a category has a score the panel can show. */
+const measured = (c: Category): c is Category & { score: number } =>
+  typeof c.score === 'number' && Number.isFinite(c.score) && typeof c.max === 'number' && c.max > 0;
+
 /** How a category row reads at a glance: never colour alone, always a word. */
-export type RowState = 'pass' | 'attention' | 'fail';
+export type RowState = 'pass' | 'attention' | 'fail' | 'not-measured';
 export const ROW_STATE: Record<RowState, { icon: string; word: string; badge: string }> = {
   pass: { icon: '✓', word: 'Pass', badge: 'badge-success' },
   attention: { icon: '!', word: 'Attention', badge: 'badge-accent' },
   fail: { icon: '✕', word: 'Fail', badge: 'badge-accent' },
+  'not-measured': { icon: '–', word: 'Not measured', badge: 'badge-neutral' },
 };
 
 /**
@@ -71,12 +124,13 @@ export interface CategoryRow {
   name: string;
   /** The name shown. */
   label: string;
-  /** Pass, attention or fail. */
+  /** Pass, attention, fail or not measured. */
   state: RowState;
-  score: number;
+  /** Null when the row was not measured. */
+  score: number | null;
   max: number;
-  /** Bar width in percent. */
-  pct: number;
+  /** Bar width in percent; null when the row was not measured (no bar is drawn). */
+  pct: number | null;
   /** The flag chip text, or an empty string. */
   flag: string;
   verdict: string;
@@ -87,14 +141,17 @@ export interface CategoryRow {
 }
 
 export interface AireadModel {
-  grade: string;
-  score: number;
+  /** Null when the result is not graded (see isUngraded). */
+  grade: string | null;
+  score: number | null;
   /** The tile word for the result, from the gate; see GATE_WORD. */
   word: string;
   /** One sentence that answers the page's question; shown above the score. */
   verdict: string;
-  /** The score as supporting detail. */
+  /** The score as supporting detail, or why there is none. */
   scoreLine: string;
+  /** Why the scan doubts its render, from the report; empty when it does not. */
+  renderReason: string;
   url: string;
   categories: CategoryRow[];
   tokenLine: string;
@@ -154,6 +211,9 @@ const RISK_LENS_KEYS = ['preConsentLeak', 'scriptInventory', 'seoDefects', 'resp
  */
 export function isRenderUnreliable(r: Report | null | undefined): boolean {
   if (!r || typeof r !== 'object') return false;
+  // A newer report says so itself; an older or cached one is read from its lenses.
+  const rn = renderReading(r);
+  if (rn) return !rn.reliable;
   if (typeof r.renderError === 'string' && r.renderError.trim() !== '') return true;
   return RISK_LENS_KEYS.some((k) => (r[k] as { status?: unknown } | null)?.status === 'blocked');
 }
@@ -167,6 +227,8 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
  */
 export function contentShare(r: Report): number | null {
   const c = r.categories?.[CONTENT];
+  // Not measured: no share is stated, whatever else the result holds.
+  if (c && (c.score === null || c.flag === NOT_MEASURED_FLAG)) return null;
   const d = c?.detail ?? {};
   const m = r.metrics ?? {};
   const fid = num(d.fidelity);
@@ -243,8 +305,14 @@ export function verdictLine(r: Report): string {
   const share = contentShare(r);
   const pct = share === null ? 0 : pctOf(share);
   switch (gate) {
-    case 'unreliable':
+    case 'unreliable': {
+      // A newer report leaves the text row out of the score instead of grading a block page.
+      const c = r.categories?.[CONTENT];
+      if (c && !measured(c)) {
+        return 'We could not render this page reliably, so how much of its text needs JavaScript was not measured.';
+      }
       return 'We could not render this page reliably. The rows below may describe a block page, not the real one.';
+    }
     case 'thin':
       return 'We could read almost nothing on this page, even after running JavaScript. It may block automated visitors or need a login.';
     case 'hidden':
@@ -283,6 +351,11 @@ export function scoreLine(grade: string, score: number): string {
   return `Score ${score} of 100 · grade ${grade}. The score also counts metadata and page size.`;
 }
 
+/** The sentence on a row the scan did not measure. */
+export const NOT_MEASURED_TEXT =
+  'Not measured: the page could not be rendered reliably, so this is left out of the score.';
+export const NOT_MEASURED_OTHER = 'Not measured in this check.';
+
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 
 function contentSentence(r: Report, c: Category): string {
@@ -317,7 +390,7 @@ function tokenSentence(r: Report, c: Category): string {
   if (x === null) return '';
   const per = `About ${fmt(x)} ${x >= 1.5 ? 'tokens' : 'token'} of HTML per token of text`;
   // The words follow the score, so a nearly full bar never reads as a failure.
-  if (c.max > 0 && c.score / c.max >= IN_HTML) return `${per}. Little for a fetcher to strip.`;
+  if (measured(c) && c.score / c.max >= IN_HTML) return `${per}. Little for a fetcher to strip.`;
   return `${per}${raw !== null ? ` (${fmt(raw)} HTML tokens in all)` : ''}. Crawlers strip markup, so this costs fetch size, not answers; very large pages can be cut off.`;
 }
 
@@ -393,7 +466,8 @@ function listOf(items: readonly string[]): string {
 }
 
 function rowState(name: string, c: Category, r: Report): RowState {
-  const share = c.max > 0 ? c.score / c.max : 0;
+  if (!measured(c)) return 'not-measured';
+  const share = c.score / c.max;
   if (name === CONTENT) {
     if (c.flag === 'thin') return 'fail';
     if (isRenderUnreliable(r)) return 'attention';
@@ -425,6 +499,9 @@ function rowState(name: string, c: Category, r: Report): RowState {
 
 /** The site's sentence for a row, or the scanner's verdict where the site has none. */
 function rowSentence(name: string, c: Category, r: Report): string {
+  if (!measured(c)) {
+    return name === CONTENT && isRenderUnreliable(r) ? NOT_MEASURED_TEXT : NOT_MEASURED_OTHER;
+  }
   switch (name) {
     case CONTENT:
       return contentSentence(r, c);
@@ -472,6 +549,8 @@ const names = (v: unknown): string[] =>
 export function crawlerRulesLine(r: Report): string {
   const cr = r.access?.crawlerRules;
   if (!cr || typeof cr !== 'object') return '';
+  // A newer report carries the sentence ready-made; an older one is worded here.
+  if (typeof cr.summary === 'string' && cr.summary.trim() !== '') return cr.summary.trim();
   const tail = cr.truncated === true ? ' Part of the file was not read.' : '';
   if (cr.parsed !== true) {
     if (cr.reason === 'missing') {
@@ -688,9 +767,9 @@ export function formatAiread(r: Report): AireadModel {
     name,
     label: CATEGORY_LABEL[name] ?? name,
     state: rowState(name, c, r),
-    score: c.score,
+    score: measured(c) ? c.score : null,
     max: c.max,
-    pct: Math.round((c.score / c.max) * 100),
+    pct: measured(c) ? Math.round((c.score / c.max) * 100) : null,
     // A render the scan doubts says nothing about what JavaScript adds.
     flag: c.flag === 'csr-gap' && !unreliable ? CSR_GAP_FLAG : c.flag === 'thin' ? THIN_FLAG : '',
     // On the crawler access row the scan's reading of robots.txt, when there
@@ -699,14 +778,16 @@ export function formatAiread(r: Report): AireadModel {
     ...crawlerRow(name, rowSentence(name, c, r), r),
   }));
   const gate = aireadGate(r);
+  const ungraded = isUngraded(r);
   const d = r.diff ?? {};
   const tokens = (n: number | undefined) => '~' + (n ?? 0).toLocaleString();
   return {
-    grade: String(r.grade),
-    score: Number(r.score),
+    grade: ungraded ? null : String(r.grade),
+    score: ungraded ? null : Number(r.score),
     word: gate ? GATE_WORD[gate] : GRADE_WORD[String(r.grade)] || '',
     verdict: verdictLine(r),
-    scoreLine: scoreLine(String(r.grade), Number(r.score)),
+    scoreLine: ungraded ? UNGRADED_LINE : scoreLine(String(r.grade), Number(r.score)),
+    renderReason: renderReason(r),
     url: r.url ?? '',
     categories,
     tokenLine: `Readable text in raw HTML: ${tokens(d.staticCleanTokens)} tokens · after JavaScript: ${tokens(d.renderedCleanTokens)} tokens`,

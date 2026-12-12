@@ -18,7 +18,7 @@ interface Calls {
 async function mock(
   page: Page,
   opts: {
-    report?: 'full' | 'clean';
+    report?: 'full' | 'clean' | 'ungraded' | 'summary';
     scanStatus?: number;
     scanError?: string;
     abort?: boolean;
@@ -238,6 +238,34 @@ test.describe('AI readability panel', () => {
     await expect(page.locator('[data-scan-tile="airead"] [data-scan-value]')).toHaveText(
       'Grade A · 100/100',
     );
+  });
+});
+
+test.describe('a result the scan could not render reliably (no grade)', () => {
+  test('shows the reason, no letter or score, and the other rows', async ({ page }) => {
+    await mock(page, { report: 'ungraded' });
+    await runScan(page);
+    const tile = page.locator('[data-scan-tile="airead"]');
+    await expect(tile.locator('[data-scan-status]')).toHaveText('Unclear');
+    await expect(tile.locator('[data-scan-value]')).toHaveText('No grade');
+    await expect(page.locator('[data-scan-health]')).toHaveText(
+      'We could not render this page reliably: HTTP 403; title "Access Denied".',
+    );
+    await openAiread(page);
+    await expect(page.locator('[role="img"][aria-label^="Grade"]')).toHaveCount(0);
+    await expect(panel(page).locator('[data-scan-airead-score]')).toHaveText(
+      'No grade: a page we could not render reliably is not graded.',
+    );
+    await expect(panel(page).locator('[data-scan-render-reason]')).toHaveText(
+      'What the scan saw: HTTP 403; title "Access Denied"',
+    );
+    const text = panel(page).locator('[data-scan-cat="Content fidelity"]');
+    await expect(text.locator('[data-scan-cat-state]')).toHaveText(/Not measured$/);
+    await expect(text).not.toContainText('/30');
+    await expect(text.locator('i')).toHaveCount(0);
+    await expect(panel(page).locator('.scan-airead-cat')).toHaveCount(5);
+    for (const t of [/null/, /NaN/, /undefined/]) await expect(panel(page)).not.toContainText(t);
+    await expect(tile).not.toContainText(/null|NaN/);
   });
 });
 

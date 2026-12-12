@@ -43,21 +43,32 @@ export function renderAireadPanel(panel: HTMLElement, ctx: PanelContext) {
   const m = formatAiread(report);
 
   const head = el('div', 'flex items-center gap-4');
-  const badge = el(
-    'div',
-    'flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-border text-3xl font-bold text-text-body',
-    m.grade,
-  );
-  badge.setAttribute('role', 'img');
-  badge.setAttribute('aria-label', `Grade ${m.grade}, ${m.score} out of 100`);
+  // A result without a grade shows no letter and no score anywhere.
+  if (m.grade !== null && m.score !== null) {
+    const badge = el(
+      'div',
+      'flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-border text-3xl font-bold text-text-body',
+      m.grade,
+    );
+    badge.setAttribute('role', 'img');
+    badge.setAttribute('aria-label', `Grade ${m.grade}, ${m.score} out of 100`);
+    head.append(badge);
+  }
   const headText = el('div', 'min-w-0');
   // The verdict line answers the page's question; the score supports it.
   const verdictLine = el('p', 'text-base font-semibold text-text-body', m.verdict || m.word);
   verdictLine.setAttribute('data-scan-airead-verdict', '');
   const scoreLine = el('p', 'mt-1 text-sm text-text-muted', m.scoreLine);
   scoreLine.setAttribute('data-scan-airead-score', '');
-  headText.append(verdictLine, scoreLine);
-  head.append(badge, headText);
+  headText.append(verdictLine);
+  if (m.renderReason) {
+    // The scan's own words for what it saw; plain text only.
+    const reason = el('p', 'mt-1 text-sm text-text-muted', `What the scan saw: ${m.renderReason}`);
+    reason.setAttribute('data-scan-render-reason', '');
+    headText.append(reason);
+  }
+  headText.append(scoreLine);
+  head.append(headText);
   panel.append(head);
 
   const cats = el('div', 'mt-4 space-y-4');
@@ -76,14 +87,23 @@ export function renderAireadPanel(panel: HTMLElement, ctx: PanelContext) {
     state.append(icon, ' ', look.word);
     name.append(state, c.label);
     if (c.flag) name.append(' ', el('span', 'badge-accent ml-2', c.flag));
-    top.append(name, el('span', 'shrink-0', `${c.score}/${c.max}`));
-    const bar = el('div', 'mt-1 h-2 overflow-hidden rounded bg-bg-secondary');
-    const fill = el('i', 'block h-full bg-interactive');
-    fill.style.width = `${c.pct}%`;
-    bar.append(fill);
+    // A row without a score shows no number and no bar.
+    if (c.score !== null && c.pct !== null) {
+      top.append(name, el('span', 'shrink-0', `${c.score}/${c.max}`));
+    } else {
+      top.append(name);
+    }
+    row.append(top);
+    if (c.pct !== null) {
+      const bar = el('div', 'mt-1 h-2 overflow-hidden rounded bg-bg-secondary');
+      const fill = el('i', 'block h-full bg-interactive');
+      fill.style.width = `${c.pct}%`;
+      bar.append(fill);
+      row.append(bar);
+    }
     const verdict = el('div', 'mt-1 text-sm text-text-muted', c.verdict);
     if (c.fromRules) verdict.dataset.scanCrawlerRules = '';
-    row.append(top, bar, verdict);
+    row.append(verdict);
     if (c.note) {
       const note = el('p', 'mt-1 text-sm text-text-muted', c.note);
       note.dataset.scanCrawlerRules = '';

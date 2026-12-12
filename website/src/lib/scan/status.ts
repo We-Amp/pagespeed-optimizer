@@ -4,7 +4,14 @@
 // Pure tile-status rules for the scan summary strip. A tile always carries a
 // status word (never colour alone) and one value line.
 
-import { aireadGate, GATE_WORD, GRADE_WORD, type AireadGate } from './airead';
+import {
+  aireadGate,
+  GATE_WORD,
+  GRADE_WORD,
+  isUngraded,
+  renderReason,
+  type AireadGate,
+} from './airead';
 
 export type TileState = 'checking' | 'good' | 'needs-work' | 'poor' | 'clean' | 'flagged' | 'none';
 
@@ -16,6 +23,8 @@ export interface TileStatus {
   value: string;
   /** On the AI readability tile: which verdict applies, when the result says. */
   gate?: AireadGate;
+  /** On the AI readability tile: why the scan doubts its render, from the report. */
+  reason?: string;
 }
 
 export const CHECKING: TileStatus = { state: 'checking', word: 'Checking…', value: '' };
@@ -37,12 +46,26 @@ export function speedStatus(
 }
 
 interface ReportLike {
-  grade?: string;
-  score?: number;
+  grade?: string | null;
+  score?: number | null;
   [lens: string]: unknown;
 }
 
+/** The tile value on a result without a grade. */
+export const NO_GRADE = 'No grade';
+
 export function aireadStatus(report: ReportLike | null | undefined): TileStatus {
+  // A page the scan could not render reliably has rows but no grade.
+  if (report && isUngraded(report as Parameters<typeof isUngraded>[0])) {
+    const reason = renderReason(report as Parameters<typeof renderReason>[0]);
+    return {
+      state: GATE_STATE.unreliable,
+      word: GATE_WORD.unreliable,
+      value: NO_GRADE,
+      gate: 'unreliable',
+      ...(reason ? { reason } : {}),
+    };
+  }
   const grade = report?.grade;
   if (!report || typeof grade !== 'string' || typeof report.score !== 'number') {
     return NOT_MEASURED;
@@ -52,7 +75,17 @@ export function aireadStatus(report: ReportLike | null | undefined): TileStatus 
   // page whose text a crawler cannot get is never called readable whatever its
   // score. A result without a content reading falls back to the letter.
   const gate = aireadGate(report as Parameters<typeof aireadGate>[0]);
-  if (gate) return { state: GATE_STATE[gate], word: GATE_WORD[gate], value, gate };
+  if (gate) {
+    const reason =
+      gate === 'unreliable' ? renderReason(report as Parameters<typeof renderReason>[0]) : '';
+    return {
+      state: GATE_STATE[gate],
+      word: GATE_WORD[gate],
+      value,
+      gate,
+      ...(reason ? { reason } : {}),
+    };
+  }
   const state: TileState =
     grade === 'A' || grade === 'B' ? 'good' : grade === 'C' ? 'needs-work' : 'poor';
   return { state, word: GRADE_WORD[grade] ?? grade, value };
@@ -114,6 +147,11 @@ const NEEDS_ATTENTION: ReadonlySet<TileState> = new Set(['needs-work', 'poor', '
 export const UNREADABLE_LINE = 'We could read almost nothing on this page.';
 /** The scan doubts its own render: no count or finding is stated from it. */
 export const UNRELIABLE_LINE = 'We could not render this page reliably.';
+/** The same, with the scan's own reason (plain text, shown through textContent). */
+export function unreliableLine(reason: string): string {
+  const r = reason.trim().replace(/[.;:,\s]+$/, '');
+  return r ? `We could not render this page reliably: ${r}.` : UNRELIABLE_LINE;
+}
 /** The answer to the page's question, when the result supports it. */
 export const READABLE_HEADLINE = 'AI crawlers can read this page.';
 const COUNT: Record<number, string> = { 1: 'one', 2: 'two', 3: 'three' };
@@ -131,7 +169,8 @@ export function healthLine(
   const pending = statuses.filter((s) => s.state === 'checking').length;
   if (pending > 0) return `Checking ${pending} of 3 areas…`;
   // The scan doubts its render: whatever it measured may describe a block page.
-  if (statuses.some((s) => s.gate === 'unreliable')) return UNRELIABLE_LINE;
+  const unsure = statuses.find((s) => s.gate === 'unreliable');
+  if (unsure) return unsure.reason ? unreliableLine(unsure.reason) : UNRELIABLE_LINE;
   // The scan read next to nothing: a count of things to improve would be about an empty page.
   if (opts.unreadable) return UNREADABLE_LINE;
   // A good result says so first; the count of steps follows it.

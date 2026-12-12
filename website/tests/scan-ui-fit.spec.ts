@@ -38,7 +38,7 @@ type Posted = Array<Record<string, unknown>>;
 
 async function mock(
   page: Page,
-  report: 'hosted' | 'unknown' | 'full' | object,
+  report: 'hosted' | 'unknown' | 'full' | 'summary' | object,
   delay: { psi?: number; scan?: number } = {},
 ): Promise<Posted> {
   const posted: Posted = [];
@@ -421,5 +421,17 @@ test.describe('scan result without a hosted platform', () => {
     await runScan(page);
     await expect(page.locator('[data-scan-fit-line]')).toHaveText(LINE);
     expect(await chipIds(page)).toEqual([...GATED, 'consulting', 'agents', 'audit']);
+  });
+});
+
+test.describe('the robots.txt line from a newer result', () => {
+  test('the crawler row shows the scanner’s ready-made sentence', async ({ page }) => {
+    await mock(page, 'summary');
+    await runScan(page);
+    const airead = await open(page, 'airead');
+    const access = airead.locator('.scan-airead-cat', { hasText: 'Crawler access' });
+    await expect(access.locator('[data-scan-crawler-rules]')).toHaveText(
+      'For the home page (/), robots.txt blocks 2 of the 8 AI training crawlers we check (GPTBot, ClaudeBot) and 1 of the 13 search and user-triggered crawlers (OAI-SearchBot).',
+    );
   });
 });
