@@ -17355,7 +17355,7 @@ A minimal pack:
 
 `pack`, `sites` and `rules` are required; `defaults` and `tables` are optional. Unknown keys, repeated keys and unknown placeholders are load errors, so a typo cannot quietly become a different rule.
 
-- **`pack`**: `id` (1 to 64 lowercase letters, digits or `-`, unique among the server's packs) and `version` (`MAJOR.MINOR.PATCH`, or the pack fails to load) are required. Optional: `publisher` (default `local`; also the key id of a [signed pack](https://modpagespeed.com/docs/rule-packs/#signed-packs)), `description`, and `engine_min`, the module version the pack needs; an older module refuses to load it. The top-level key `signature` is reserved and is a load error.
+- **`pack`**: `id` (1 to 64 lowercase letters, digits or `-`, unique among the server's packs) and `version` (`MAJOR.MINOR.PATCH`, optionally with a pre-release or build suffix such as `1.0.0-rc.1`; any other form fails to load) are required. Optional: `publisher` (default `local`; also the key id of a [signed pack](https://modpagespeed.com/docs/rule-packs/#signed-packs)), `description`, and `engine_min`, the module version the pack needs; an older module refuses to load it. The top-level key `signature` is reserved and is a load error.
 - **`sites`**: a list of `{ "host", "mode" }`. `host` is a lowercase host name or `*.suffix`; `*.example.com` matches subdomains, not `example.com` itself. `mode` is `report` (default) or `enforce`.
 - **`defaults`**: `paths` and `exclude_paths` (glob lists), used by a rule that names none of its own. The fallback is per list: a rule's own `exclude_paths` replaces the defaults. Without `defaults`, paths are `/**`.
 - **`tables`**: named maps of per-URL values for rules to look up, and the `hreflang` table of language clusters.
@@ -17397,7 +17397,7 @@ Each rule's `on_present` setting says what to do when the page already has an el
 | `on_present`     | When it acts                                                                         | What it does to existing elements                                                                                       |
 | ---------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 | `keep` (default) | The page has none                                                                    | Removes exact duplicates. Does not change or remove a different value in the head.                                      |
-| `repair`         | None, or the existing ones are unusable, empty, outside the head, or in conflict     | Removes the unusable, empty and out-of-head ones, keeps the first usable one, and adds what is missing.                 |
+| `repair`         | None, or the existing ones are unusable, empty, outside the head, or in conflict     | Keeps the first usable one in the head and removes every other one (unusable, empty, out-of-head, duplicate or conflicting). Adds the rule's value only when no usable one is left. |
 | `replace`        | Always                                                                               | The page ends with exactly the rule's value.                                                                            |
 
 An element that already equals the target value is never rewritten, so running the filter over its own output changes nothing.
@@ -17405,7 +17405,7 @@ An element that already equals the target value is never rewritten, so running t
 For a canonical rule whose value is `https://www.example.com/a`:
 
 - `keep`: the page has no canonical. The filter adds `<link rel="canonical" href="https://www.example.com/a">` to the head. If the page already had a canonical in the head with another URL, it stays.
-- `repair`: the page has two canonicals with different URLs, or one in the body. The filter removes the one in the body, keeps the first usable one in the head, and adds the rule's value only if no usable one is left.
+- `repair`: the page has two canonicals with different URLs, or one in the body. The filter keeps the first usable one in the head, removes every other one (the one in the body, and a second one in the head), and adds the rule's value only if no usable one is left.
 - `replace`: the page has `https://www.example.com/old`. The page ends up with `https://www.example.com/a` and nothing else.
 
 A page without an explicit `<head>`, or whose `<head>` comes after `<body>`, is skipped (`no_head`). Elements inside `svg`, `math`, `template`, `noscript`, `noembed` and `noframes` are ignored.
@@ -17479,6 +17479,7 @@ One JSON object per line, one line per decision:
 | `before`  | A hash of the value before                                                                 |
 | `after`   | The value after, cut at 200 bytes                                                          |
 | `removed` | Present when elements were removed: their hrefs or `@type`s in clear text                  |
+| `claimed_by` | Present when another pack claimed the element: that pack's id (the `reason` is then `claimed`) |
 
 The line for the Link header action carries `"header": true`. One rule can log more than one line for a page: the head decision, the late element decision and the header decision.
 
@@ -17495,17 +17496,18 @@ The counters are on the statistics page, per virtual host with `UsePerVHostStati
 | Group           | Counters                                                                                                                                                                          |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Load            | `rule_pack_loads`, `rule_pack_load_errors`                                                                                                                                        |
-| Signatures      | `rule_pack_loads_signed`, `rule_pack_refused_unsigned`, `rule_pack_refused_signature_unreadable`, `rule_pack_refused_publisher_mismatch`, `rule_pack_refused_unknown_key`, `rule_pack_refused_bad_signature` |
+| Signatures      | `rule_pack_loads_signed`, `rule_pack_refused_unsigned`, `rule_pack_refused_signature_unreadable`, `rule_pack_refused_publisher_mismatch`, `rule_pack_refused_unknown_key`, `rule_pack_refused_bad_signature`, `rule_pack_refused_duplicate_id` |
 | Pages           | `rule_pack_pages_evaluated`, `rule_pack_pages_modified`, `rule_pack_pages_would_modify`                                                                                           |
 | Pages skipped   | `rule_pack_pages_skipped_host_not_listed`, `rule_pack_pages_skipped_no_head`, `rule_pack_pages_skipped_malformed_head`, `rule_pack_pages_skipped_not_rewritable`, `rule_pack_pages_skipped_size_limit` |
-| Decisions       | `rule_pack_decisions_applied`, `rule_pack_decisions_would_apply`                                                                                                                  |
+| Decisions       | `rule_pack_decisions_applied`, `rule_pack_decisions_would_apply`, `rule_pack_decisions_claimed`                                                                                                                  |
 | Late elements   | `rule_pack_late_removed`, `rule_pack_late_unremovable`                                                                                                                            |
 | Link header     | `rule_pack_headers_set`, `rule_pack_headers_flushed` (move only with the Link header action)                                                                                      |
 | Log             | `rule_pack_decision_log_lines`, `rule_pack_decision_log_dropped`                                                                                                                  |
 
 `rule_pack_pages_skipped_error` is reserved and always 0. There are no per-rule counters; per-rule numbers come from the decision log.
 
-The admin console also has a Rule packs page. It does not show signature results, and a pack refused by the signature check still shows as loaded there; for those, use the server log and the counters above.
+The admin console also has a Rule packs page. Its "verified" row does not report the signature result: it shows "not verified" for every pack, including a pack that passed the check
+([issue 1185](https://github.com/We-Amp/mod_pagespeed/issues/1185)). A pack refused by the signature check also still shows as loaded there. For the signature result, use the server log and the counters above.
 
 ## Limits
 
@@ -17534,7 +17536,7 @@ Literal table values are checked at load, so an over-long title in a table is a 
 | Description      | 1,000 characters |
 | Expanded JSON-LD | 16 KiB           |
 
-The added-bytes budget is 64 KiB per page, shared by the head and the end-of-document changes; it counts 256 bytes per change more when `debug` is on. If JSON-LD overflows it, only the JSON-LD change is dropped (`size_limit`) and the head changes stay. A JSON-LD block on the page over 1 MiB, or nested deeper than 64 levels, is not parsed, and the rule then leaves the page's JSON-LD alone.
+The added-bytes budget is 64 KiB per page for each pack (each kind is handled by one pack), shared by that pack's head and end-of-document changes; it counts 256 bytes per change more when `debug` is on. If JSON-LD overflows it, only the JSON-LD change is dropped (`size_limit`) and the head changes stay. A JSON-LD block on the page over 1 MiB, or nested deeper than 64 levels, is not parsed, and the rule then leaves the page's JSON-LD alone.
 
 ## Signed packs
 
@@ -21220,22 +21222,29 @@ The agent response is content-negotiated, with these guarantees:
 - The page **body and Content-Type for browsers are unchanged** — standard
   content negotiation on `Accept`, not cloaking.
 
-In the nginx module, while agent optimization is on,
+In the pagespeed-optimizer nginx module, while agent optimization is on,
 the HTML responses of your pages name `Accept` in their `Vary` too (for example
 `Vary: Accept-Encoding, User-Agent, Accept`), whether or not a Markdown copy
 exists yet, so a CDN in front of nginx keys the two apart from the first
 request. With agent optimization off, `Vary` is as before. Stylesheets,
-scripts and images are not affected.
+scripts and images are not affected. The mod_pagespeed modules add
+`Vary: Accept` with `AgentOptimize` on only to a response for a request that
+accepts `text/markdown`, or to every client once `DaemonHtmlCache` is
+`serve-variants` or later.
 
 On Apache with `DaemonHtmlCache serve-variants`, the HTML responses of your
 pages name `Accept` in their `Vary` as well, so a CDN in front of the server
 keys the two apart.
 
-- `x-markdown-tokens` (nginx module) — an estimate of the number of tokens in
+- `x-markdown-tokens` (pagespeed-optimizer nginx module) — an estimate of the number of tokens in
   the Markdown body, so an agent can budget its context before reading it. The estimate is
   the body size in bytes divided by four, rounded down; no tokenizer is run, so
   a model's own count differs. Treat it as an order of magnitude.
-- `content-signal` (nginx module) — only when you configure one (see below).
+- `content-signal` (pagespeed-optimizer nginx module) — only when you configure
+  one (see below).
+
+The Markdown copy served by the mod_pagespeed modules (Apache, nginx, IIS) has
+neither `x-markdown-tokens` nor `content-signal`.
 
 The rendering runs in the optimizer worker process behind nginx, reusing
 the same headless-Chrome subsystem as [browser analysis](https://modpagespeed.com/docs/browser-analysis/).
@@ -21254,9 +21263,49 @@ by default too. Its first step is `report-only`: it only counts and logs what it
 would store, stores and serves nothing, and stays quiet without an optimizer
 library that publishes the HTML store policy (C API minor version 12 or later).
 
+A page whose Markdown copy would be under 200 bytes gets none, and agents
+receive the HTML.
+
 While the flag is off, an agent request **transparently receives the normal
 HTML** of the same URL — never an error, never a half-rendered page. Turning the
 feature off is always safe.
+
+## Name your site in the server block
+
+In the pagespeed-optimizer nginx module (the one in the Docker images), agent
+optimization works only for a host name that the `server` block vouches for. A
+block vouches for a host when:
+
+- its `server_name` lists the host as an exact name (`www.example.com`), a
+  leading-wildcard name (`*.example.com`) or a dot name (`.example.com`), or
+- the block lists the host with `pagespeed_vouch_hosts`, which takes one or more
+  names:
+
+  ```nginx
+  server {
+      server_name _;
+      pagespeed_vouch_hosts www.example.com example.com;
+  }
+  ```
+
+A regular-expression name and a trailing-wildcard name (`www.example.*`) never
+vouch. Neither do the catch-all name `_` and an empty `server_name`. The
+`nginx.conf.template` in the Docker images uses `server_name _;`, so on the
+stock image you must set `server_name` to your site or add
+`pagespeed_vouch_hosts` before agent optimization does anything.
+
+For a host the block does not vouch for, while agent optimization is on:
+
+- an agent request gets your normal HTML, even when a Markdown copy of the page
+  already exists;
+- there is no `/llms.txt`;
+- the page is not sent to the worker, so it is not optimized either. The
+  response itself is served as usual.
+
+A catch-all block (`server_name _;`) gets no startup warning for this. nginx
+logs a warning only for a block whose names are all regular expressions or
+trailing wildcards. To check, request a page with `Accept: text/markdown` and
+look for `Content-Type: text/markdown` in the answer.
 
 ## Serve the Markdown copy from the module (Apache and nginx)
 
@@ -21318,9 +21367,10 @@ also serves that front can keep optimizing its HTML in `full`. `off` still turns
 the copies off.
 
 Only pages that your origin gives an explicit lifetime (`max-age`, `s-maxage`
-or `Expires`), and that a shared cache may keep, are stored. A `no-cache` page,
-or a static file nginx serves without an upstream `Cache-Control`, gains
-nothing. On nginx, an `add_header Cache-Control` beside the origin's own line
+or `Expires`), and that a shared cache may keep, are stored, unless you set
+`DaemonHtmlCacheAgentDefaultMaxAge` (see the table below). A `no-cache` page,
+or a static file nginx serves without an upstream `Cache-Control` while that
+setting is 0, gains nothing. On nginx, an `add_header Cache-Control` beside the origin's own line
 also leaves the page with no lifetime, so set the lifetime at the origin. The
 first request for a page gets HTML; the Markdown copy is derived after the page is stored. The Markdown answer
 carries only a fixed set of headers, so server-wide headers such as
@@ -21341,7 +21391,9 @@ On Apache and nginx the module can also answer an HTML request from the page
 it stored, instead of passing the request to the origin. This is the
 `DaemonHtmlCache serve-cached-html` mode. It is experimental and opt-in, and it
 serves the Markdown copies as `serve-variants` does. By default it answers only
-known AI agents and AI crawlers: ordinary browsers and search engines get
+known AI agents and AI crawlers (a `User-Agent` product token from the built-in
+table or, in the nginx module with `WebBotAuth on`, a valid Web Bot Auth
+signature, which [identifies the agent but does not authorize the request](https://modpagespeed.com/docs/web-bot-auth/#signature-freshness)): ordinary browsers and search engines get
 nothing from it unless you set `DaemonHtmlCacheServeScope all`.
 
 It needs everything the Markdown copies need:
@@ -21377,6 +21429,7 @@ same place. nginx spells each one `pagespeed <setting> <value>;` (for example
 | `DaemonHtmlCacheMaxAge` | Seconds, 0 to 86400. It only shortens the lifetime the origin gives a page; 0 means no cap. | `3600` |
 | `DaemonHtmlCacheCredentialed` | `anonymous-only` or `explicit-public` | `anonymous-only` |
 | `DaemonHtmlCacheIgnoreCookies` | `on` or `off`: whether the built-in list of analytics cookies is ignored | `on` |
+| `DaemonHtmlCacheAgentDefaultMaxAge` | Seconds, 0 to 86400. The lifetime given to a page that arrives with no caching header; such a page is answered only to agents (`DaemonHtmlCacheServeScope agents`). 0 means off. See [the reference](https://modpagespeed.com/docs/configuration/#daemonhtmlcacheagentdefaultmaxage). | `0` |
 | `DaemonHtmlCacheIgnoreCookie` | One cookie name, or a prefix ending in `*`, per line; repeat it for more. Session cookies are never ignored. | none |
 
 A stored page is served only while it is fresh: only pages the origin marks
@@ -21392,8 +21445,9 @@ credentials, a TLS client certificate, or a cookie outside the built-in list of
 analytics cookies goes to the origin. `DaemonHtmlCacheCredentialed
 explicit-public` lets requests with other cookies use pages the origin marks
 `public` or gives an `s-maxage`; requests with credentials never do. A page
-that repeats the value of an ignored cookie is not stored, and neither is a
-page sent with `Cache-Control: no-transform`. On nginx, a page that includes a
+that repeats the value of an ignored cookie is not stored. A page sent with
+`Cache-Control: no-transform` is stored and can be answered as HTML, unrewritten,
+but it never gets a Markdown copy. On nginx, a page that includes a
 subrequest's output (SSI `include`, `add_before_body`, `add_after_body`) is not
 stored, nor a stale, updating or revalidated answer from nginx's own
 `proxy_cache` or `fastcgi_cache`.
@@ -21410,7 +21464,7 @@ through the rewriter on every answer; what it saves is the origin's render.
 
 A Markdown response can tell agents how you allow your content to be used,
 with a `content-signal` header in the [Content Signals](https://contentsignals.org/)
-format. The nginx module sends it only when you set one; there is no default
+format. The pagespeed-optimizer nginx module sends it only when you set one; there is no default
 policy, and the module never states one for you:
 
 ```nginx
@@ -21423,7 +21477,8 @@ value. The header goes out with the Markdown copy and with `/llms.txt`, not with
 HTML. The value must be printable ASCII on one line, up to 512 bytes; nginx
 refuses to start with any other value. The module does not read a
 `content-signal` header from your origin's response: the directive is the only
-source. To state the same policy to crawlers that read `robots.txt`, add a
+source. The mod_pagespeed modules do not have this directive, and nginx refuses
+it there as an unknown directive. To state the same policy to crawlers that read `robots.txt`, add a
 `Content-Signal:` line there as well.
 
 ## Serve an `/llms.txt` site index
@@ -21442,12 +21497,16 @@ It is off by default and enabled with its own flag (`--agent-optimize-llms-txt`,
 which requires `--agent-optimize`). Per-page summaries come for free: from a page's
 already-rendered agent copy when one exists, or from a cheap title/description
 read otherwise. The file is **never** built by rendering pages on demand. The
-index is generated and cached off the serving path and refreshed lazily when your
-sitemap changes (or once a day at most).
+index is generated and cached off the serving path and rebuilt on the first
+`/llms.txt` request after the refresh interval (one day by default, set with
+`--agent-optimize-cache-ttl`). A sitemap change shows up only then.
 
-Content is left out if your `robots.txt` tells AI crawlers to stay away, or if a
-page opts out with `noai` / `X-Robots-Tag: noai`. A site that blocks AI crawlers
-entirely gets no `/llms.txt` at all.
+Content is left out if a page opts out with `noai` / `X-Robots-Tag: noai`. Only
+a site-wide block in `robots.txt` counts: `Disallow: /` for `User-agent: *` or
+for a known AI crawler. A site with such a block gets no `/llms.txt` at all;
+path-level `Disallow` rules are not applied. While AI directives are respected, a
+page is listed only after it has been checked for `noai`, so the index covers at
+most `--agent-optimize-llms-summary-fetch-cap` pages (200 by default).
 
 > **Not the same file as ours**
 >
@@ -21538,7 +21597,10 @@ by the kind of response:
   is stored and shared only when the origin marks it `Cache-Control: public` or
   gives a single `s-maxage` greater than 0. A stored page is served to a request
   with a cookie only under the same mark. Otherwise the request goes to your
-  origin.
+  origin. A request that carries a session cookie from the built-in list
+  (WordPress, WooCommerce, PHP, ASP.NET, Django, Laravel and Express sessions),
+  a malformed `Cookie` line or a `Cookie2` header never gets or records a
+  stored page, even one marked `public`.
 - A static asset (css, js, images) fetched for such a request is stored only when
   the origin states a lifetime, with `max-age` or `s-maxage` above 0 (or
   `Expires`, when no `Cache-Control` is sent). Without one, nothing is stored.
@@ -22089,8 +22151,11 @@ as unsigned.
 
 ## Enabling it
 
-Three environment variables on the worker container (Docker and Helm deploys
-alike). Changing them requires a worker restart.
+Three environment variables on the worker container, set in Docker Compose or
+with `docker run -e`. Changing them requires a worker restart. The Helm chart
+has no setting for them yet: its `worker.extraArgs` value does not reach the
+worker ([issue 1200](https://github.com/We-Amp/pagespeed-optimizer/issues/1200)),
+so with Helm you have to add the variables to the worker Deployment yourself.
 
 ```yaml
 services:
@@ -22174,6 +22239,10 @@ pagespeed-optimizer nginx module follows the worker's configuration; upgrade
 it and the worker together: a 2.12.0 module next to an older worker applies
 only thumbprint entries, and logs a warning saying so.
 
+## How long a signature is accepted
+
+A signature is accepted while it is fresh: until the `expires` time the signer set, if it has one, otherwise for up to one hour after its `created` time, in both cases with up to five minutes of allowed clock difference. The module does not keep track of individual signed requests, so a signature is accepted again for as long as it is fresh. A signature must cover the host (`@authority`); unless it also covers the method and path, it is accepted for any request to that host. A verified label tells you which agent signed the request; it does not authorize the request. Use it to recognise agents, not as access control.
+
 ## Reading the results
 
 Spot-check the header from your logs or by inspecting responses to a signed
@@ -22220,14 +22289,31 @@ services:
       - PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN=<a long random secret>
 ```
 
-The matching worker flag is `--web-bot-auth-public-counter <off|private|public>`.
+The mode is set by the worker flag `--web-bot-auth-public-counter
+<off|private|public>`. In the 2.12.0 and earlier Docker images the
+`PAGESPEED_WEB_BOT_AUTH_PUBLIC_COUNTER` variable has no effect and the mode
+stays `off`
+([issue 1198](https://github.com/We-Amp/pagespeed-optimizer/issues/1198)).
+
+nginx starts its worker processes with an empty environment, so the token
+variable only reaches the module if your `nginx.conf` names it in the main
+context:
+
+```nginx
+env PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN;
+```
+
+If you use your own `nginx.conf`, add that line. The `nginx.conf.template`
+shipped in the Docker images does not have it yet
+([issue 1199](https://github.com/We-Amp/pagespeed-optimizer/issues/1199)), so
+without it the token is never loaded.
 
 Behavior by mode:
 
 | Mode            | No / invalid token                 | Valid bearer token |
 | --------------- | ---------------------------------- | ------------------ |
-| `off` (default) | endpoint returns `404` (invisible) | `404`              |
-| `private`       | `404` (existence hidden)           | **exact** document |
+| `off` (default) | request passed to your origin      | origin's answer    |
+| `private`       | request passed to your origin      | **exact** document |
 | `public`        | **coarse** document (bucketed)     | **exact** document |
 
 - The **exact** document reports the counting-start date, an instance
@@ -22303,7 +22389,7 @@ Yes. The module ships the same verifier core for nginx, configured with pagespee
 
 ### What does the nginx WebBotAuthBotDetection directive do?
 
-A Web Bot Auth signature can inform whether a request is treated as an automated client, behind the opt-in WebBotAuthBotDetection directive (server configuration, default off). With it on, a request carrying a cryptographically valid Web Bot Auth signature (RFC 9421) is treated as an automated client whatever identifier it presents — so an agent that identifies honestly is classified correctly even when it sends a browser's user-agent string, which no identifier list can detect. Only a signature that verifies counts; an absent or failed signature changes nothing. Requires WebBotAuth, the existing directive that turns signature verification on. Off by default, so Web Bot Auth stays observe-only for every existing deployment: with the new directive off, a verification result still only labels the request — it populates the $x_verified_bot nginx variable, which you can log or pass to your own configuration, and the opt-in verified-request statistics.
+A Web Bot Auth signature can inform whether a request is treated as an automated client, behind the opt-in WebBotAuthBotDetection directive (server configuration, default off). With it on, a request carrying a cryptographically valid Web Bot Auth signature (RFC 9421) is treated as an automated client whatever identifier it presents — so an agent that identifies honestly is classified correctly even when it sends a browser's user-agent string, which no identifier list can detect. Only a signature that verifies counts; an absent or failed signature changes nothing. Requires WebBotAuth, the existing directive that turns signature verification on. Off by default, so Web Bot Auth stays observe-only for every existing deployment: with the new directive off, a verification result still only labels the request, except that with DaemonHtmlCache serve-cached-html a valid signature also counts the request as an agent for DaemonHtmlCacheServeScope agents — it populates the $x_verified_bot nginx variable, which you can log or pass to your own configuration, and the opt-in verified-request statistics.
 
 ### What does "invalid" include?
 
@@ -22361,6 +22447,8 @@ but this license/scope is not granted" — `401` responses carry a
 `WWW-Authenticate: License` challenge. The validator only emits the status — it
 never settles, meters, or handles money.
 
+A token is not bound to a site or to a request. Any server that trusts its issuer accepts it, as long as it has not expired and grants the license id and scope that server requires. If a token licensed for another site must not work on yours, require a license id that is specific to your site.
+
 Aggregate counts are exported at `/v1/metrics`:
 
 ```text
@@ -22371,9 +22459,23 @@ pagespeed_rslcap_requests_total{verdict="denied_402"}
 
 ## Enabling it
 
-Environment variables on the worker container (Docker and Helm deploys alike).
-Changing them requires a worker restart. RSL-CAP enforcement is available in
+Environment variables on the worker container, set in Docker Compose or with
+`docker run -e`. Changing them requires a worker restart. The Helm chart has no
+setting for them yet: its `worker.extraArgs` value does not reach the worker
+([issue 1200](https://github.com/We-Amp/pagespeed-optimizer/issues/1200)), so
+with Helm you have to add the variables to the worker Deployment yourself. RSL-CAP enforcement is available in
 releases after 2.0.35.
+
+> **The enforcement flag alone blocks every request**
+>
+> `PAGESPEED_RSL_CAP_ENFORCEMENT=true` turns enforcement on by itself. If you set
+> it without a key directory, every request to a `pagespeed on` server is
+> answered `401`, including requests from ordinary visitors and browsers. Set the
+> key directories, license and scope first, or in the same change, and check
+> the site after the restart. Until the first key fetch finishes (a few seconds
+> after start) the same applies, and so it does whenever the directory cannot be
+> fetched and the stored keys have expired. To turn enforcement off again, remove
+> the variable and restart the worker.
 
 ```yaml
 services:
@@ -22405,7 +22507,7 @@ The matching worker command-line flags are `--rsl-cap-enforcement`,
   against the configured key directories only — there is no live
   token-introspection endpoint or remote authorization call.
 - **Required license and scope** are fail-closed: if either is empty, every
-  token is denied with `402`. Set both to the values your issuer grants.
+  valid token is denied with `402`. Set both to the values your issuer grants.
 - **Issuer pin** is optional. When set, an otherwise-authorized token whose
   issuer does not match is rejected as an unknown issuer (`401`).
 - **Issuer pin with more than one key source** (2.12.0 and later): name the
@@ -22451,7 +22553,7 @@ No. The enforcement layer emits HTTP status codes only: it maps a capability-tok
 
 ### Is it on by default?
 
-No. Enforcement ships off by default. When disabled the request path is zero-cost — the handler does one flag check and passes the request through untouched, with no token parsing and no allocation. It only acts once you set PAGESPEED_RSL_CAP_ENFORCEMENT=true and configure the required license/scope and a key directory.
+No. Enforcement ships off by default. When disabled the request path is zero-cost — the handler does one flag check and passes the request through untouched, with no token parsing and no allocation. Setting PAGESPEED_RSL_CAP_ENFORCEMENT=true is enough to turn enforcement on, so set the key directory, license and scope first or at the same time. Without a reachable key directory every request is answered 401, and without a required license and scope every valid token is answered 402.
 
 ### What is the difference from the Web Bot Auth verifier?
 

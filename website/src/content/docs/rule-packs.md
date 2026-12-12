@@ -4,7 +4,7 @@ description: 'Rule packs for Apache, nginx and IIS: JSON rules for the canonical
 order: 47
 group: 'Filters'
 menu: true
-lastUpdated: 2026-10-20
+lastUpdated: 2026-12-12
 ---
 
 A rule pack is a JSON file of rules for the head of your HTML pages. The `rule_packs` filter reads it and, where a rule says so, adds a missing canonical link, title, meta description, hreflang cluster or JSON-LD block, and removes duplicates of them. It runs in the same rewriting chain as the other filters, on Apache, nginx and IIS.
@@ -92,7 +92,7 @@ A minimal pack:
 
 `pack`, `sites` and `rules` are required; `defaults` and `tables` are optional. Unknown keys, repeated keys and unknown placeholders are load errors, so a typo cannot quietly become a different rule.
 
-- **`pack`**: `id` (1 to 64 lowercase letters, digits or `-`, unique among the server's packs) and `version` (`MAJOR.MINOR.PATCH`, or the pack fails to load) are required. Optional: `publisher` (default `local`; also the key id of a [signed pack](#signed-packs)), `description`, and `engine_min`, the module version the pack needs; an older module refuses to load it. The top-level key `signature` is reserved and is a load error.
+- **`pack`**: `id` (1 to 64 lowercase letters, digits or `-`, unique among the server's packs) and `version` (`MAJOR.MINOR.PATCH`, optionally with a pre-release or build suffix such as `1.0.0-rc.1`; any other form fails to load) are required. Optional: `publisher` (default `local`; also the key id of a [signed pack](#signed-packs)), `description`, and `engine_min`, the module version the pack needs; an older module refuses to load it. The top-level key `signature` is reserved and is a load error.
 - **`sites`**: a list of `{ "host", "mode" }`. `host` is a lowercase host name or `*.suffix`; `*.example.com` matches subdomains, not `example.com` itself. `mode` is `report` (default) or `enforce`.
 - **`defaults`**: `paths` and `exclude_paths` (glob lists), used by a rule that names none of its own. The fallback is per list: a rule's own `exclude_paths` replaces the defaults. Without `defaults`, paths are `/**`.
 - **`tables`**: named maps of per-URL values for rules to look up, and the `hreflang` table of language clusters.
@@ -134,7 +134,7 @@ Each rule's `on_present` setting says what to do when the page already has an el
 | `on_present`     | When it acts                                                                         | What it does to existing elements                                                                                       |
 | ---------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 | `keep` (default) | The page has none                                                                    | Removes exact duplicates. Does not change or remove a different value in the head.                                      |
-| `repair`         | None, or the existing ones are unusable, empty, outside the head, or in conflict     | Removes the unusable, empty and out-of-head ones, keeps the first usable one, and adds what is missing.                 |
+| `repair`         | None, or the existing ones are unusable, empty, outside the head, or in conflict     | Keeps the first usable one in the head and removes every other one (unusable, empty, out-of-head, duplicate or conflicting). Adds the rule's value only when no usable one is left. |
 | `replace`        | Always                                                                               | The page ends with exactly the rule's value.                                                                            |
 
 An element that already equals the target value is never rewritten, so running the filter over its own output changes nothing.
@@ -142,7 +142,7 @@ An element that already equals the target value is never rewritten, so running t
 For a canonical rule whose value is `https://www.example.com/a`:
 
 - `keep`: the page has no canonical. The filter adds `<link rel="canonical" href="https://www.example.com/a">` to the head. If the page already had a canonical in the head with another URL, it stays.
-- `repair`: the page has two canonicals with different URLs, or one in the body. The filter removes the one in the body, keeps the first usable one in the head, and adds the rule's value only if no usable one is left.
+- `repair`: the page has two canonicals with different URLs, or one in the body. The filter keeps the first usable one in the head, removes every other one (the one in the body, and a second one in the head), and adds the rule's value only if no usable one is left.
 - `replace`: the page has `https://www.example.com/old`. The page ends up with `https://www.example.com/a` and nothing else.
 
 A page without an explicit `<head>`, or whose `<head>` comes after `<body>`, is skipped (`no_head`). Elements inside `svg`, `math`, `template`, `noscript`, `noembed` and `noframes` are ignored.
@@ -216,6 +216,7 @@ One JSON object per line, one line per decision:
 | `before`  | A hash of the value before                                                                 |
 | `after`   | The value after, cut at 200 bytes                                                          |
 | `removed` | Present when elements were removed: their hrefs or `@type`s in clear text                  |
+| `claimed_by` | Present when another pack claimed the element: that pack's id (the `reason` is then `claimed`) |
 
 The line for the Link header action carries `"header": true`. One rule can log more than one line for a page: the head decision, the late element decision and the header decision.
 
@@ -232,17 +233,18 @@ The counters are on the statistics page, per virtual host with `UsePerVHostStati
 | Group           | Counters                                                                                                                                                                          |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Load            | `rule_pack_loads`, `rule_pack_load_errors`                                                                                                                                        |
-| Signatures      | `rule_pack_loads_signed`, `rule_pack_refused_unsigned`, `rule_pack_refused_signature_unreadable`, `rule_pack_refused_publisher_mismatch`, `rule_pack_refused_unknown_key`, `rule_pack_refused_bad_signature` |
+| Signatures      | `rule_pack_loads_signed`, `rule_pack_refused_unsigned`, `rule_pack_refused_signature_unreadable`, `rule_pack_refused_publisher_mismatch`, `rule_pack_refused_unknown_key`, `rule_pack_refused_bad_signature`, `rule_pack_refused_duplicate_id` |
 | Pages           | `rule_pack_pages_evaluated`, `rule_pack_pages_modified`, `rule_pack_pages_would_modify`                                                                                           |
 | Pages skipped   | `rule_pack_pages_skipped_host_not_listed`, `rule_pack_pages_skipped_no_head`, `rule_pack_pages_skipped_malformed_head`, `rule_pack_pages_skipped_not_rewritable`, `rule_pack_pages_skipped_size_limit` |
-| Decisions       | `rule_pack_decisions_applied`, `rule_pack_decisions_would_apply`                                                                                                                  |
+| Decisions       | `rule_pack_decisions_applied`, `rule_pack_decisions_would_apply`, `rule_pack_decisions_claimed`                                                                                                                  |
 | Late elements   | `rule_pack_late_removed`, `rule_pack_late_unremovable`                                                                                                                            |
 | Link header     | `rule_pack_headers_set`, `rule_pack_headers_flushed` (move only with the Link header action)                                                                                      |
 | Log             | `rule_pack_decision_log_lines`, `rule_pack_decision_log_dropped`                                                                                                                  |
 
 `rule_pack_pages_skipped_error` is reserved and always 0. There are no per-rule counters; per-rule numbers come from the decision log.
 
-The admin console also has a Rule packs page. It does not show signature results, and a pack refused by the signature check still shows as loaded there; for those, use the server log and the counters above.
+The admin console also has a Rule packs page. Its "verified" row does not report the signature result: it shows "not verified" for every pack, including a pack that passed the check
+([issue 1185](https://github.com/We-Amp/mod_pagespeed/issues/1185)). A pack refused by the signature check also still shows as loaded there. For the signature result, use the server log and the counters above.
 
 ## Limits {#limits}
 
@@ -271,7 +273,7 @@ Literal table values are checked at load, so an over-long title in a table is a 
 | Description      | 1,000 characters |
 | Expanded JSON-LD | 16 KiB           |
 
-The added-bytes budget is 64 KiB per page, shared by the head and the end-of-document changes; it counts 256 bytes per change more when `debug` is on. If JSON-LD overflows it, only the JSON-LD change is dropped (`size_limit`) and the head changes stay. A JSON-LD block on the page over 1 MiB, or nested deeper than 64 levels, is not parsed, and the rule then leaves the page's JSON-LD alone.
+The added-bytes budget is 64 KiB per page for each pack (each kind is handled by one pack), shared by that pack's head and end-of-document changes; it counts 256 bytes per change more when `debug` is on. If JSON-LD overflows it, only the JSON-LD change is dropped (`size_limit`) and the head changes stay. A JSON-LD block on the page over 1 MiB, or nested deeper than 64 levels, is not parsed, and the rule then leaves the page's JSON-LD alone.
 
 ## Signed packs {#signed-packs}
 
