@@ -117,24 +117,38 @@ class ComplianceClient:
         between attempts, so one slow response must not use it all up and
         return the first MISS with no retry.
         """
-        deadline = time.time() + timeout
+        start = time.time()
+        deadline = start + timeout
         last_response = None
         attempts = 0
+        log = []
         while attempts < 2 or time.time() < deadline:
             attempts += 1
+            t0 = time.time()
             try:
                 resp = self.get(path, headers=headers, timeout=10)
                 last_response = resp
+                log.append(
+                    f"#{attempts} {time.time() - t0:.2f}s "
+                    f"{resp.headers.get('X-PageSpeed', '<absent>')}"
+                )
                 if resp.headers.get("X-PageSpeed") == "HIT":
                     if expect_smaller_than > 0:
                         if len(resp.content) < expect_smaller_than:
                             return resp
                     else:
                         return resp
-            except requests.RequestException:
-                pass
+            except requests.RequestException as exc:
+                log.append(f"#{attempts} {time.time() - t0:.2f}s {type(exc).__name__}")
             time.sleep(interval)
-        assert last_response is not None, f"No response for {path}"
+        assert last_response is not None, (
+            f"No response for {path} ({', '.join(log)})"
+        )
+        # Leave the per-attempt record where a failing assertion will show it.
+        print(
+            f"poll_for_hit {path}: no HIT in {time.time() - start:.1f}s over "
+            f"{attempts} attempts: {', '.join(log[-10:])}"
+        )
         return last_response
 
     @staticmethod
@@ -204,11 +218,20 @@ def docker_exec(service, command):
         cmd_parts = command.split()
     else:
         cmd_parts = list(command)
-    return subprocess.run(
-        ["docker", "compose", "-f", COMPOSE_FILE, "exec", "-T", service] + cmd_parts,
-        capture_output=True,
-        text=True,
-    )
+    try:
+        return subprocess.run(
+            ["docker", "compose", "-f", COMPOSE_FILE, "exec", "-T", service]
+            + cmd_parts,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+    except subprocess.TimeoutExpired:
+        # A hung exec reads as one failed attempt (rc 124) that the caller's
+        # own polling budget accounts for, instead of blocking the session.
+        return subprocess.CompletedProcess(
+            cmd_parts, 124, "", "docker exec timed out after 20s"
+        )
 
 
 def _wait_for_service(url: str, timeout: float = STARTUP_TIMEOUT):
