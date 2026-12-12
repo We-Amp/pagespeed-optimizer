@@ -425,6 +425,7 @@ export function renderDocMarkdown(doc, m) {
   const out = [];
   let fence = null; // { indent, marker } while inside a fenced code block
   let inCallout = false;
+  let rnEntryFull = false;
   /** @type {string[] | null} */
   let pre = null; // the lines of a JSX <pre> block being collected
   /** @type {string[] | null} */
@@ -529,6 +530,10 @@ export function renderDocMarkdown(doc, m) {
       push(`**${platform[2] || platform[1]}**`);
       continue;
     }
+    if (/^<div\b[^>]*class="[^"]*\brn-entry-full\b[^"]*"[^>]*>\s*$/.test(text)) {
+      rnEntryFull = true;
+      continue;
+    }
     if (/^<\/?(?:div|details)\b[^>]*>\s*$/.test(text)) continue;
     const summary = text.match(/^<summary>([\s\S]*)<\/summary>\s*$/);
     if (summary) {
@@ -537,7 +542,11 @@ export function renderDocMarkdown(doc, m) {
     }
     const summaryLine = text.match(/^<p class="rn-summary-line">([\s\S]*)<\/p>\s*$/);
     if (summaryLine) {
-      push(absolutizeLinks(summaryText(summaryLine[1]), docUrl(slug)));
+      // A full release entry (rn-entry-full) gets its per-release heading; the
+      // index and current-release lines stay plain.
+      const prefix = rnEntryFull ? '### ' : '';
+      rnEntryFull = false;
+      push(absolutizeLinks(`${prefix}${summaryText(summaryLine[1])}`, docUrl(slug)));
       continue;
     }
 
