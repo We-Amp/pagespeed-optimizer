@@ -477,9 +477,9 @@ factory_worker --cache-dir /var/cache/pagespeed-optimizer/v3
 ```
 
 The `v3` in the default is the compiled-in cache-directory generation. The
-directory must exist, be writable by the worker, and every file the worker
-creates there (the volume files, shared configuration and site records) must be
-owned by the worker's user; otherwise the worker refuses to start and names the
+directory must exist, be writable by the worker, and the volume files and
+shared configuration there must be owned by the worker's user and a per-site
+record must be a regular file; otherwise the worker refuses to start and names the
 cause. Other files in the directory are ignored.
 The packaged tmpfiles.d drop-in creates the default as 3770
 `pagespeed:pagespeed` (setgid so the group is inherited, sticky so one group
