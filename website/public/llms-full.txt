@@ -3734,8 +3734,9 @@ confident you will not roll back.
 curl -I http://localhost/ | grep -i -E 'X-Mod-Pagespeed|X-Page-Speed'
 ```
 
-The header name is unchanged; its value is `on` unless you set `ExposeVersionInHeaders on`. Open the admin console's Overview page: the optimizer
-card reads **Running** once the module has reached the worker, and the
+The header name is unchanged; its value is `on` unless you set
+`ExposeVersionInHeaders on`. Open the admin console's Overview page: the
+optimizer card reads **Running** once the module has reached the worker, and the
 Statistics page's `ipro_daemon_served` rises as in-place requests are answered
 from the worker's cache. [Is it working?](https://modpagespeed.com/docs/is-it-working/) has the rest.
 
@@ -20348,7 +20349,7 @@ been requested before.
 **Possible causes:**
 
 1. **Cache file not shared.** The nginx module and worker must use the
-   same cache file path. Verify that `FileCachePath` in your nginx
+   same cache file path. Verify that `DaemonVolumePath` in your nginx
    config matches the worker's cache (`--cache-dir` / `--cache-path`).
 
    **After upgrading to 2.1.0 or later this is the first thing to check.** The worker's
@@ -20362,7 +20363,7 @@ been requested before.
 
    ```bash
    # Check nginx config
-   nginx -T 2>/dev/null | grep FileCachePath
+   nginx -T 2>/dev/null | grep DaemonVolumePath
 
    # Check worker process (in a container the process is factory_worker)
    systemctl status pagespeed-optimizer
@@ -21038,7 +21039,7 @@ A rewritten URL such as `/css/a.css+b.css.pagespeed.cc.HASH.css` carries what th
 | `Invalid resource signature for … provided. Received …` (info) | [URL signing](https://modpagespeed.com/docs/troubleshooting/#pagespeed-404-signing) is on and the signature does not match |
 | `Resource based on … but cannot access the original` (warning) | [The original cannot be fetched](https://modpagespeed.com/docs/troubleshooting/#pagespeed-404-original) |
 
-**The original cannot be fetched.** The module rebuilds a file from its original, so a 404 from the origin (the file was removed or renamed), a fetch that fails (the origin refuses the module's request, a TLS or DNS problem, a timeout) or a domain the module is not [authorized](https://modpagespeed.com/docs/domain-configuration/#domain-authorization) to fetch from all end as a 404 on the `.pagespeed.` URL. For a file with a single original (an image, a stylesheet, a script), a rewrite that fails while the original is fetchable is answered with the original instead. A _combined_ file has several originals and no such fallback: if one of them cannot be fetched at that moment, the whole combined URL answers 404. A fetch that timed out, could not connect or got a 5xx answer is remembered for ten seconds, then retried; a 404 or 410 that the origin itself sent is remembered for five minutes by default. To see which input failed, look in the log for the `Resource based on …` warning above then request that original URL yourself, from the machine that runs the module. Pages in a CDN or a browser cache that still name a removed original stay broken until the page is refreshed; purge those pages rather than the `.pagespeed.` URLs.
+**The original cannot be fetched.** The module rebuilds a file from its original, so a 404 from the origin (the file was removed or renamed), a fetch that fails (the origin refuses the module's request, a TLS or DNS problem, a timeout) or a domain the module is not [authorized](https://modpagespeed.com/docs/domain-configuration/#domain-authorization) to fetch from all end as a 404 on the `.pagespeed.` URL. For a file with a single original (an image, a stylesheet, a script), a rewrite that fails while the original is fetchable is answered with the original instead. A _combined_ file has several originals and no such fallback: if one of them cannot be fetched at that moment, the whole combined URL answers 404. A fetch that timed out, could not connect or got a 5xx answer is remembered for ten seconds, then retried; a 404 or 410 that the origin itself sent is remembered for five minutes by default. To see which input failed, look in the log for the `Resource based on …` warning above, then request that original URL yourself, from the machine that runs the module. Pages in a CDN or a browser cache that still name a removed original stay broken until the page is refreshed; purge those pages rather than the `.pagespeed.` URLs.
 
 **URL signing.** With `UrlSigningKey` set, every `.pagespeed.` URL carries a signature, and the module treats a URL with a wrong or missing one as not its own, so the web server answers 404 for the file it does not have. Changing the key invalidates every signed URL in HTML that is already cached downstream. `pagespeed AcceptInvalidSignatures on;` (nginx) or `ModPagespeedAcceptInvalidSignatures on` (Apache) accepts them while you rotate the key. On nginx the signature also makes the hash segment longer (ten more characters by default), so the `[^.]{10}` in the `.pagespeed.` location block of the sample configuration no longer matches; use `[^.]{20}`.
 

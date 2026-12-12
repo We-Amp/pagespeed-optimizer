@@ -102,8 +102,9 @@ confident you will not roll back.
 curl -I http://localhost/ | grep -i -E 'X-Mod-Pagespeed|X-Page-Speed'
 ```
 
-The header name is unchanged; its value is `on` unless you set `ExposeVersionInHeaders on`. Open the admin console's Overview page: the optimizer
-card reads **Running** once the module has reached the worker, and the
+The header name is unchanged; its value is `on` unless you set
+`ExposeVersionInHeaders on`. Open the admin console's Overview page: the
+optimizer card reads **Running** once the module has reached the worker, and the
 Statistics page's `ipro_daemon_served` rises as in-place requests are answered
 from the worker's cache. [Is it working?](/docs/is-it-working/) has the rest.
 
