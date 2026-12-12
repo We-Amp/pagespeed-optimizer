@@ -386,7 +386,9 @@ every redirect. See
 ### Stats counters
 
 Browser analysis stats appear in the management socket `STATS` and
-`BROWSER-STATUS` commands, and in the web console dashboard:
+`BROWSER-STATUS` commands and as `pagespeed_browser_*` series in
+`GET /v1/metrics`. `GET /v1/stats` and the web console dashboard do not show
+them; `GET /v1/health` reports whether Chrome is running:
 
 | Counter                                   | Description                            |
 | ----------------------------------------- | -------------------------------------- |
