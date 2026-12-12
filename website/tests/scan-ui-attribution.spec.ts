@@ -75,10 +75,14 @@ test.describe('scan result: attribution, bookmarklet, noindex', () => {
     const href = (await link.getAttribute('href')) ?? '';
     expect(href).toContain("(function(){var u='");
     expect(href).toContain('/ai-readability/?src=bm&url=');
-    expect(href).toContain('encodeURIComponent(location.href)');
+    // Only the origin and the path leave the visited page: no query, no fragment.
+    expect(href).toContain('encodeURIComponent(location.origin+location.pathname)');
+    expect(href).not.toContain('encodeURIComponent(location.href)');
     // Clicked here it does not run; it says to drag it instead.
     await link.click();
-    await expect(page.locator('[data-bookmarklet-hint]')).toBeVisible();
+    await expect(page.locator('[data-bookmarklet-hint]')).toHaveText(
+      'Drag the button to your bookmarks bar instead of clicking it here.',
+    );
     await expect(page).toHaveURL(/\/ai-readability\/$/);
   });
 
@@ -99,5 +103,53 @@ test.describe('scan result: attribution, bookmarklet, noindex', () => {
     ]);
     expect(page.url()).not.toContain('src=bm');
     expect(page.url()).toContain('url=');
+  });
+  test('a scan that succeeds on "Try again" is counted once', async ({ page }) => {
+    await mockScan(page, 'full');
+    // The first scan request fails; the retry gets the report.
+    let first = true;
+    await page.route('**/ai-readability/api/scan**', async (route) => {
+      if (first) {
+        first = false;
+        return route.fulfill({
+          status: 503,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'scanner unavailable' }),
+        });
+      }
+      return route.fallback();
+    });
+    await startScan(page, false);
+    const tile = page.locator('[data-scan-tile="airead"]');
+    await expect(tile).toHaveAttribute('data-state', 'none', { timeout: 15000 });
+    await tile.click();
+    await page.locator('[data-scan-panel="airead"] button', { hasText: 'Try again' }).click();
+    await expect(tile).not.toHaveAttribute('data-state', /checking|none/, { timeout: 15000 });
+    const scans = (await trackedEvents(page)).filter((e) => e.name === 'ai-scan');
+    expect(scans).toHaveLength(1);
+  });
+});
+
+test.describe('analytics on the scan pages', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/umami.we-amp.com/**', (route) => route.abort());
+  });
+
+  for (const path of ['/ai-readability/', '/analyze/']) {
+    test(`${path} records page views without the query string`, async ({ page }) => {
+      await page.goto(path);
+      await expect(page.locator('script[data-website-id]')).toHaveAttribute(
+        'data-exclude-search',
+        'true',
+      );
+    });
+  }
+
+  test('other pages keep the default', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('script[data-website-id]')).not.toHaveAttribute(
+      'data-exclude-search',
+      /.*/,
+    );
   });
 });

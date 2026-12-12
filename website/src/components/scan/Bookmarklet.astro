@@ -5,8 +5,8 @@
 // The bookmarklet: one javascript: link a visitor drags to the bookmarks bar.
 // Clicked on any page, it opens the checker (or the tool page it was taken
 // from) for that page's address, with ?src=bm so the scan controller can count
-// runs that start this way. The link runs on the visited page, so it carries
-// only the address of the checker; it reads nothing from that page but its URL.
+// runs that start this way. The link runs on the visited page and reads only
+// its origin and path: no query string and no fragment, which can carry tokens.
 //
 // Clicked on this site, the link would check this site's own page. The small
 // script below turns that click into a hint about dragging it instead.
@@ -22,7 +22,7 @@ const { path = '/ai-readability/', label = 'Check AI readability' } = Astro.prop
 const target = new URL(`${path}?src=bm&url=`, Astro.site ?? 'https://modpagespeed.com').href;
 // window.open from a bookmark is a user gesture; when a browser blocks it all
 // the same, the current tab goes to the checker instead.
-const code = `javascript:(function(){var u='${target}'+encodeURIComponent(location.href);if(!window.open(u))location.href=u;})();`;
+const code = `javascript:(function(){var u='${target}'+encodeURIComponent(location.origin+location.pathname);if(!window.open(u))location.href=u;})();`;
 ---
 
 <p class="mt-6 text-sm text-text-muted leading-relaxed" data-airead-bookmarklet>
@@ -35,10 +35,14 @@ const code = `javascript:(function(){var u='${target}'+encodeURIComponent(locati
     set:text={label}
   />
   to your bookmarks bar, then click the bookmark on the page you want to check. It opens this check
-  with that page's address filled in and starts it.
-  <span class="block mt-1 text-text-annotation" data-bookmarklet-hint hidden>
-    Drag the button to your bookmarks bar instead of clicking it here.
-  </span>
+  with that page's address filled in and starts it. It sends only the page's address, without its
+  query string, so you can use it anywhere; add a query by hand if you need one.
+  <span
+    class="block mt-1 text-text-annotation"
+    role="status"
+    aria-live="polite"
+    data-bookmarklet-hint
+  ></span>
 </p>
 
 <script is:inline>
@@ -46,7 +50,8 @@ const code = `javascript:(function(){var u='${target}'+encodeURIComponent(locati
     link.addEventListener('click', function (ev) {
       ev.preventDefault();
       var hint = link.parentElement && link.parentElement.querySelector('[data-bookmarklet-hint]');
-      if (hint) hint.hidden = false;
+      if (hint)
+        hint.textContent = 'Drag the button to your bookmarks bar instead of clicking it here.';
     });
   });
 </script>

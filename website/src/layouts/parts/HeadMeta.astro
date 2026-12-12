@@ -82,6 +82,9 @@ const ogImageType = /\.webp(\?|$)/i.test(resolvedOgImage)
 // canonical (trailing-slash) form the whole site links with — keeps duplicate
 // signals from splitting. File-like paths (with an extension) are left as-is.
 const rawPath = Astro.url.pathname;
+// The scan pages carry the checked address in ?url=: the tracker records
+// their page views without the query string. Every other page is unchanged.
+const excludeSearch = /^\/(ai-readability|analyze)(\/|$)/.test(rawPath);
 const canonicalPath =
   rawPath.endsWith('/') || /\.[a-z0-9]+$/i.test(rawPath) ? rawPath : `${rawPath}/`;
 // canonical={false} (the error pages) drops both the canonical link and
@@ -213,6 +216,7 @@ const jsonLdScripts = [...jsonLdEntries, breadcrumbJsonLd].filter(
       data-website-id="d32585a5-6610-4a11-8e5b-ef093fabbd20"
       data-host-url="https://modpagespeed.com"
       data-domains="modpagespeed.com,www.modpagespeed.com"
+      data-exclude-search={excludeSearch ? 'true' : undefined}
     ></script>
     <title>{title}</title>
     {jsonLdScripts.map((script) => (

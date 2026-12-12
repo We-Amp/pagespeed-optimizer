@@ -311,6 +311,7 @@ export function init() {
     risk: CHECKING,
   };
   let runId = 0;
+  let trackedRun = 0;
   let running = false;
   let announcedFirst = false;
   let elapsedTimer = 0;
@@ -674,9 +675,12 @@ export function init() {
     state.lastScan = { report, error, reason: report ? '' : reason, permalink };
     const fit = fitFor(report);
     paintFit(fit);
-    if (report) {
+    // One ai-scan per run: a "Try again" on a tile re-runs the scan under the
+    // same run id and is not counted again once a result was counted.
+    if (report && trackedRun !== id) {
+      trackedRun = id;
       const platform = report.platform as { id?: unknown; originControl?: unknown } | undefined;
-      const id = platform?.id;
+      const platformId = platform?.id;
       const control = platform?.originControl;
       track('ai-scan', {
         // One page per run; a domain scan would say 'domain'.
@@ -693,7 +697,10 @@ export function init() {
           (report.categories as Record<string, { flag?: string }> | undefined)?.['Content fidelity']
             ?.flag === 'csr-gap',
         // Only a short id and the known words leave the page.
-        platform: typeof id === 'string' && /^[a-z0-9-]{1,40}$/.test(id) ? id : 'unknown',
+        platform:
+          typeof platformId === 'string' && /^[a-z0-9-]{1,40}$/.test(platformId)
+            ? platformId
+            : 'unknown',
         origin_control:
           typeof control === 'string' && ORIGIN_CONTROL.includes(control) ? control : 'unknown',
       });
