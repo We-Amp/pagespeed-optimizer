@@ -91,11 +91,16 @@ bool IsNameChar(char c) {
 // are invalid CSS anyway.  Shared by Phases 3 and 5 so both agree on
 // where value groups live.
 bool IsValueGroupBrace(const std::string& emitted, size_t seg_begin,
-                       size_t seg_colon, bool top_level) {
+                       size_t seg_colon, bool top_level, char sentinel) {
   if (seg_colon == std::string::npos) return false;
   size_t name_begin = seg_begin;
-  while (name_begin < seg_colon && IsCssWhitespace(emitted[name_begin]))
+  // A preserved comment's sentinel before the name separates like
+  // whitespace (#1142, see IsCommentSentinel).
+  while (name_begin < seg_colon &&
+         (IsCssWhitespace(emitted[name_begin]) ||
+          IsCommentSentinel(emitted[name_begin], sentinel))) {
     ++name_begin;
+  }
   // An empty pre-colon run is a pseudo-class/element selector prelude
   // (":hover", "::before") — unambiguous CSS Nesting, never a value
   // group (review on PR-E).
@@ -108,7 +113,7 @@ bool IsValueGroupBrace(const std::string& emitted, size_t seg_begin,
   for (size_t k = name_begin; k < seg_colon; ++k) {
     char sc = emitted[k];
     if (!IsNameChar(sc) && sc != '\\' && !IsCssWhitespace(sc) &&
-        !IsEscapeContentAt(emitted, k)) {
+        !IsCommentSentinel(sc, sentinel) && !IsEscapeContentAt(emitted, k)) {
       return false;
     }
   }
@@ -118,7 +123,7 @@ bool IsValueGroupBrace(const std::string& emitted, size_t seg_begin,
 
 // Phase 3: Remove trailing semicolons before closing braces.
 // Also handles consecutive semicolons before }.
-std::string Phase3(std::string_view input) {
+std::string Phase3(std::string_view input, char sentinel) {
   std::string r;
   r.reserve(input.size());
   State state = State::kNormal;
@@ -248,7 +253,7 @@ std::string Phase3(std::string_view input) {
             continue;
           }
         }
-        if (c == ':' && AtCustomPropertyColon(r)) {
+        if (c == ':' && AtCustomPropertyColon(r, sentinel)) {
           // Entering a custom-property value (see AtCustomPropertyColon).
           r += c;
           in_custom = true;
@@ -280,7 +285,9 @@ std::string Phase3(std::string_view input) {
           // '{' is quadratic on long values (review).
           if (seg_group < 0) {
             seg_group =
-                IsValueGroupBrace(r, seg_begin, seg_colon, bd == 0) ? 1 : 0;
+                IsValueGroupBrace(r, seg_begin, seg_colon, bd == 0, sentinel)
+                    ? 1
+                    : 0;
           }
           if (seg_group == 1) {
             ++value_bd;
@@ -379,7 +386,7 @@ std::string Phase3(std::string_view input) {
 }
 
 // Phase 4: Optimize decimal numbers (0.5 -> .5, -0.5 -> -.5).
-std::string Phase4(std::string_view input) {
+std::string Phase4(std::string_view input, char sentinel) {
   std::string r;
   r.reserve(input.size());
   State state = State::kNormal;
@@ -488,7 +495,7 @@ std::string Phase4(std::string_view input) {
           state = State::kInUrl;
           continue;
         }
-        if (c == ':' && AtCustomPropertyColon(r)) {
+        if (c == ':' && AtCustomPropertyColon(r, sentinel)) {
           // Entering a custom-property value (see AtCustomPropertyColon).
           r += c;
           in_custom = true;
@@ -1478,7 +1485,8 @@ std::string CollapseBlock(std::string_view block) {
   return result;
 }
 
-std::string Phase5(std::string_view input, int recursion_depth = 0) {
+std::string Phase5(std::string_view input, char sentinel,
+                   int recursion_depth = 0) {
   std::string result;
   result.reserve(input.size());
   size_t i = 0;
@@ -1652,7 +1660,7 @@ std::string Phase5(std::string_view input, int recursion_depth = 0) {
     if (seg_colon != std::string::npos) {
       if (seg_group < 0) {
         seg_group = IsValueGroupBrace(result, seg_begin, seg_colon,
-                                      recursion_depth == 0)
+                                      recursion_depth == 0, sentinel)
                         ? 1
                         : 0;
       }
@@ -1666,7 +1674,7 @@ std::string Phase5(std::string_view input, int recursion_depth = 0) {
     if (has_nested) {
       result += '{';
       if (recursion_depth < 128) {
-        result += Phase5(block_content, recursion_depth + 1);
+        result += Phase5(block_content, sentinel, recursion_depth + 1);
       } else {
         result += block_content;
       }
@@ -1697,10 +1705,10 @@ bool MinifyCss(std::string_view input, std::string* output) {
   }
   PreservedComments preserved;
   std::string r = Phase1(input, &preserved);
-  r = Phase2(r);
-  r = Phase3(r);
-  r = Phase4(r);
-  r = Phase5(r);
+  r = Phase2(r, preserved.sentinel);
+  r = Phase3(r, preserved.sentinel);
+  r = Phase4(r, preserved.sentinel);
+  r = Phase5(r, preserved.sentinel);
   // Put the preserved comments' exact bytes back (#582): the phases
   // saw only their one-byte sentinel.  If a phase lost or duplicated a
   // sentinel the pairing cannot be trusted: fail safe (the documented

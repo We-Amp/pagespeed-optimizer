@@ -168,6 +168,36 @@ TEST(CssMinifyTest, PreservedCommentInCustomPropertyValue) {
   ExpectMinify(":root{--x:/*! keep */ v}", ":root{--x:/*! keep */ v}");
 }
 
+TEST(CssMinifyTest, PreservedCommentBeforeCustomPropertyName) {
+  // A preserved comment before or after a custom property's name does
+  // not hide the name: the value stays verbatim, decimals included
+  // (#1142: "/*!?*/--x:0." became "/*!?*/--x:.").
+  ExpectMinify("a{/*! c */--x:0.5}", "a{/*! c */--x:0.5}");
+  ExpectMinify("a{color:red;/*! c */--x:0.5}", "a{color:red;/*! c */--x:0.5}");
+  ExpectMinify("a{--x/*! c */:0.5}", "a{--x/*! c */:0.5}");
+  ExpectMinify("/*!?*/--x:0.", "/*!?*/--x:0.");
+  // A brace group in the value stays a value group, not a nested block.
+  ExpectMinify("a{/*! c */--x:{a:0.5}}", "a{/*! c */--x:{a:0.5}}");
+  // An ordinary property after a preserved comment still minifies.
+  ExpectMinify("a{/*! c */margin:0.5em}", "a{/*! c */margin:.5em}");
+  // The value's brace group is not read as a block: its empty
+  // declaration and its trailing ';' stay.
+  ExpectMinify("a{/*! c */--x:{a;;b}}", "a{/*! c */--x:{a;;b}}");
+  ExpectMinify("a{/*! c */b:{L;}}", "a{/*! c */b:{L;}}");
+  // A top-level rule after a preserved comment is still a rule.
+  ExpectMinify("/*! l */a:hover{color:red;}", "/*! l */a:hover{color:red}");
+  // A comment inside the name ends it, as it ends the identifier token:
+  // "y" is the name, so the value is ordinary CSS.
+  ExpectMinify("a{/*! c */--x/*! d */y:0.5}", "a{/*! c */--x/*! d */y:.5}");
+  // A literal control byte is input content, not a comment: only the
+  // byte that stands for a preserved comment separates.
+  ExpectMinify(std::string_view("a{\x01--x:0.5}"), "a{\x01--x:.5}");
+  ExpectMinify(std::string_view("/*! c */a{\x01--x:0.5}"),
+               "/*! c */a{\x01--x:.5}");
+  ExpectMinify(std::string_view("a{\x01/*! c */--x:0.5}"),
+               "a{\x01/*! c */--x:.5}");
+}
+
 TEST(CssMinifyTest, PreservedCommentMarkerInsideStringOrUrlIsNotAComment) {
   // A "/*!" inside a string or url() is content, not a comment: it is
   // neither parsed as a preserved comment nor altered.
