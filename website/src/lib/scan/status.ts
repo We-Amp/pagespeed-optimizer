@@ -4,6 +4,8 @@
 // Pure tile-status rules for the scan summary strip. A tile always carries a
 // status word (never colour alone) and one value line.
 
+import { aireadGate, GATE_WORD, GRADE_WORD, type AireadGate } from './airead';
+
 export type TileState = 'checking' | 'good' | 'needs-work' | 'poor' | 'clean' | 'flagged' | 'none';
 
 export interface TileStatus {
@@ -12,6 +14,8 @@ export interface TileStatus {
   word: string;
   /** The single value line; empty while checking or not measured. */
   value: string;
+  /** On the AI readability tile: which verdict applies, when the result says. */
+  gate?: AireadGate;
 }
 
 export const CHECKING: TileStatus = { state: 'checking', word: 'Checking…', value: '' };
@@ -43,11 +47,25 @@ export function aireadStatus(report: ReportLike | null | undefined): TileStatus 
   if (!report || typeof grade !== 'string' || typeof report.score !== 'number') {
     return NOT_MEASURED;
   }
+  const value = `Grade ${grade} · ${report.score}/100`;
+  // The word and the state come from the two things the page is about, so a
+  // page whose text a crawler cannot get is never called readable whatever its
+  // score. A result without a content reading falls back to the letter.
+  const gate = aireadGate(report as Parameters<typeof aireadGate>[0]);
+  if (gate) return { state: GATE_STATE[gate], word: GATE_WORD[gate], value, gate };
   const state: TileState =
     grade === 'A' || grade === 'B' ? 'good' : grade === 'C' ? 'needs-work' : 'poor';
-  const word = state === 'good' ? 'Good' : state === 'needs-work' ? 'Needs work' : 'Poor';
-  return { state, word, value: `Grade ${grade} · ${report.score}/100` };
+  return { state, word: GRADE_WORD[grade] ?? grade, value };
 }
+
+const GATE_STATE: Record<AireadGate, TileState> = {
+  unreliable: 'needs-work',
+  thin: 'poor',
+  hidden: 'poor',
+  partly: 'needs-work',
+  blocked: 'needs-work',
+  readable: 'good',
+};
 
 // The four Risk & SEO lenses, in panel order, and the verdict that counts as
 // flagged for each.
@@ -94,6 +112,10 @@ export function riskStatus(report: ReportLike | null | undefined): TileStatus {
 const NEEDS_ATTENTION: ReadonlySet<TileState> = new Set(['needs-work', 'poor', 'flagged']);
 
 export const UNREADABLE_LINE = 'We could read almost nothing on this page.';
+/** The scan doubts its own render: no count or finding is stated from it. */
+export const UNRELIABLE_LINE = 'We could not render this page reliably.';
+/** The answer to the page's question, when the result supports it. */
+export const READABLE_HEADLINE = 'AI crawlers can read this page.';
 const COUNT: Record<number, string> = { 1: 'one', 2: 'two', 3: 'three' };
 
 /**
@@ -108,8 +130,20 @@ export function healthLine(
 ): string {
   const pending = statuses.filter((s) => s.state === 'checking').length;
   if (pending > 0) return `Checking ${pending} of 3 areas…`;
+  // The scan doubts its render: whatever it measured may describe a block page.
+  if (statuses.some((s) => s.gate === 'unreliable')) return UNRELIABLE_LINE;
   // The scan read next to nothing: a count of things to improve would be about an empty page.
   if (opts.unreadable) return UNREADABLE_LINE;
+  // A good result says so first; the count of steps follows it.
+  const good = statuses.some((s) => s.gate === 'readable');
+  if (good) {
+    if (improve === 1) return `${READABLE_HEADLINE} 1 thing to improve: the step below.`;
+    if (improve > 1 && improve > (opts.shown ?? improve)) {
+      return `${READABLE_HEADLINE} ${improve} things to improve; the first ${COUNT[opts.shown ?? 0] ?? opts.shown} are below.`;
+    }
+    if (improve > 1)
+      return `${READABLE_HEADLINE} ${improve} things to improve, in the steps below.`;
+  }
   if (improve === 1) return '1 thing to improve. Start with the step below.';
   if (improve > 1 && improve > (opts.shown ?? improve)) {
     return `${improve} things to improve. The first ${COUNT[opts.shown ?? 0] ?? opts.shown} are below.`;
@@ -118,6 +152,11 @@ export function healthLine(
   const measured = statuses.filter((s) => s.state !== 'none');
   if (measured.length === 0) return 'We could not check this page.';
   const n = measured.filter((s) => NEEDS_ATTENTION.has(s.state)).length;
+  if (good) {
+    return n === 0
+      ? `${READABLE_HEADLINE} Nothing else needs attention.`
+      : `${READABLE_HEADLINE} See the other panels for what they flagged.`;
+  }
   if (n === 0) {
     return measured.length === 1
       ? 'The one area checked needs no attention.'

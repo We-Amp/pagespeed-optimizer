@@ -159,7 +159,7 @@ test.describe('next steps on a scan result', () => {
       },
     ]);
     await expect(page.locator('[data-scan-health]')).toHaveText(
-      '2 things to improve. Start with the steps below.',
+      'AI crawlers can read this page. 2 things to improve, in the steps below.',
     );
   });
 
@@ -206,7 +206,7 @@ test.describe('next steps on a scan result', () => {
     ]);
     // The statement is not a step and is not counted.
     await expect(page.locator('[data-scan-health]')).toHaveText(
-      '1 thing to improve. Start with the step below.',
+      'AI crawlers can read this page. 1 thing to improve: the step below.',
     );
     await expect(page.locator('[data-scan-steps]')).not.toContainText(/cite|rank|mention/i);
     // The guide is linked once: beside the statement, not in the notice as well.
@@ -241,11 +241,11 @@ test.describe('next steps on a scan result', () => {
     await expect(page.locator('[data-scan-readable-text]')).toHaveText(READABLE);
     await expect(page.locator('[data-scan-readable-guide]')).toBeHidden();
     await expect(page.locator('[data-scan-health]')).toHaveText(
-      '3 things to improve. Start with the steps below.',
+      'AI crawlers can read this page. 3 things to improve, in the steps below.',
     );
   });
 
-  test('a clean result says nothing is urgent and keeps the areas sentence', async ({ page }) => {
+  test('a clean result says AI crawlers can read it and nothing is urgent', async ({ page }) => {
     await mockScan(page, 'sample-product', { speed: 'good' });
     await startScan(page);
     await expect(page.locator('[data-scan-step]')).toHaveCount(0);
@@ -254,15 +254,18 @@ test.describe('next steps on a scan result', () => {
       'Nothing urgent on this page. Open a panel for the details.',
     );
     await expect(page.locator('[data-scan-health]')).toHaveText(
-      'None of the 3 areas checked needs attention.',
+      'AI crawlers can read this page. Nothing else needs attention.',
     );
   });
 
-  test('a page the scan could not read gets a plain summary, not a count', async ({ page }) => {
+  test('a page the scan could not render reliably gets a plain summary, not a count', async ({
+    page,
+  }) => {
+    // The blocked fixture's risk lenses saw a challenge page instead of the real one.
     await mockScan(page, 'blocked', { speed: 'good' });
     await startScan(page);
     await expect(page.locator('[data-scan-health]')).toHaveText(
-      'We could read almost nothing on this page.',
+      'We could not render this page reliably.',
     );
     expect((await steps(page)).map((s) => s.text)).toEqual([
       'The scan found almost no text on this page, even after running JavaScript. Check that the page is public and does not block automated visitors, then scan it again.',

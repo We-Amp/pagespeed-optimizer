@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2024-2026 We-Amp B.V.
 //
-// Pure formatting for the AI readability panel: the grade, the five category
-// rows (the arithmetic and wording are approved; change them on purpose), the token
-// line, the raw-HTML Markdown, the robots.txt line and the "Also found"
-// sentences. No DOM here.
+// Pure formatting for the AI readability panel: the verdict line, the grade,
+// the five category rows (the arithmetic and wording are approved; change them
+// on purpose), the token line, the raw-HTML Markdown, the robots.txt line and
+// the "Also found" sentences. The row sentences are the site's own, built from
+// the numbers in the report; the scanner's verdict strings are not shown,
+// except on the crawler row of an older result. No DOM here.
 
 import {
   agentPassCtaApplies,
@@ -13,12 +15,14 @@ import {
   tollboothCtaApplies,
 } from './demand.mjs';
 import { serverOffersApply } from './fit';
+import { plural } from './plural';
 
 interface Category {
   score: number;
   max: number;
   flag?: string;
   verdict?: string;
+  detail?: any; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 interface Report {
   url?: string;
@@ -36,10 +40,39 @@ interface Report {
   agentSignals?: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   access?: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   platform?: unknown;
+  metrics?: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  signals?: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  renderError?: unknown;
+  [lens: string]: unknown;
 }
 
+/** How a category row reads at a glance: never colour alone, always a word. */
+export type RowState = 'pass' | 'attention' | 'fail';
+export const ROW_STATE: Record<RowState, { icon: string; word: string; badge: string }> = {
+  pass: { icon: '✓', word: 'Pass', badge: 'badge-success' },
+  attention: { icon: '!', word: 'Attention', badge: 'badge-accent' },
+  fail: { icon: '✕', word: 'Fail', badge: 'badge-accent' },
+};
+
+/**
+ * The name a visitor sees for each category. The scanner's names stay the
+ * keys (the data-scan-cat attribute and the next-step targets use them).
+ */
+export const CATEGORY_LABEL: Record<string, string> = {
+  'Content fidelity': 'Text in the raw HTML',
+  'Token efficiency': 'Markup around the text',
+  'Structured data': 'Metadata for machines',
+  'Crawler access': 'Crawler access',
+  'Citation readiness': 'Source details',
+};
+
 export interface CategoryRow {
+  /** The scanner's category name: the key, never shown. */
   name: string;
+  /** The name shown. */
+  label: string;
+  /** Pass, attention or fail. */
+  state: RowState;
   score: number;
   max: number;
   /** Bar width in percent. */
@@ -56,8 +89,12 @@ export interface CategoryRow {
 export interface AireadModel {
   grade: string;
   score: number;
-  /** strong, mixed, weak or poor. */
+  /** The tile word for the result, from the gate; see GATE_WORD. */
   word: string;
+  /** One sentence that answers the page's question; shown above the score. */
+  verdict: string;
+  /** The score as supporting detail. */
+  scoreLine: string;
   url: string;
   categories: CategoryRow[];
   tokenLine: string;
@@ -71,16 +108,354 @@ export interface AireadModel {
   }[];
 }
 
-const WORDS: Record<string, string> = {
-  A: 'strong',
-  B: 'strong',
-  C: 'mixed',
-  D: 'weak',
-  F: 'poor',
+/**
+ * The one word set for an AI readability result, used on the tile and in the
+ * panel. The word comes from the two things the page is about (how much text
+ * is in the raw HTML, and whether robots.txt lets the crawlers in), not from
+ * the letter.
+ */
+export type AireadGate = 'unreliable' | 'thin' | 'hidden' | 'partly' | 'blocked' | 'readable';
+export const GATE_WORD: Record<AireadGate, string> = {
+  unreliable: 'Unclear',
+  thin: 'Not readable',
+  hidden: 'Mostly hidden',
+  partly: 'Partly readable',
+  blocked: 'Readable, blocked',
+  readable: 'Readable',
 };
+/** The word for a result that carries no content reading (an older or partial result). */
+export const GRADE_WORD: Record<string, string> = {
+  A: 'Readable',
+  B: 'Mostly readable',
+  C: 'Partly readable',
+  D: 'Mostly hidden',
+  F: 'Not readable',
+};
+
+/** Under this share of the rendered text in the raw HTML the text counts as mostly hidden. */
+const HIDDEN = 0.4;
+/** From this share the text counts as being in the raw HTML. */
+const IN_HTML = 0.9;
+/** Under this share the raw HTML is called nearly empty. */
+const NEARLY_EMPTY = 0.15;
+
+const CONTENT = 'Content fidelity';
+const TOKENS = 'Token efficiency';
+const STRUCTURED = 'Structured data';
+const CITATION = 'Citation readiness';
+const RISK_LENS_KEYS = ['preConsentLeak', 'scriptInventory', 'seoDefects', 'responseExposure'];
+
+/**
+ * Whether the scan doubts its own browser render: a risk lens says the render
+ * was blocked (a bot wall or a challenge page), or the render failed. Every
+ * reading that compares the raw HTML with the render is then suspect. Keyed on
+ * the fields a report carries today; a dedicated report field can replace the
+ * body of this one function.
+ */
+export function isRenderUnreliable(r: Report | null | undefined): boolean {
+  if (!r || typeof r !== 'object') return false;
+  if (typeof r.renderError === 'string' && r.renderError.trim() !== '') return true;
+  return RISK_LENS_KEYS.some((k) => (r[k] as { status?: unknown } | null)?.status === 'blocked');
+}
+
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/**
+ * How much of the rendered page's text the raw HTML holds, 0 to 1, or null
+ * when the result does not say. From the text lengths when present, else from
+ * the content score.
+ */
+export function contentShare(r: Report): number | null {
+  const c = r.categories?.[CONTENT];
+  const d = c?.detail ?? {};
+  const m = r.metrics ?? {};
+  const fid = num(d.fidelity);
+  if (fid !== null) return Math.max(0, Math.min(1, fid));
+  const st = num(d.staticTextLen) ?? num(m.staticTextLen);
+  const rt = num(d.renderedTextLen) ?? num(m.renderedTextLen);
+  if (st !== null && rt !== null && rt > 0) return Math.max(0, Math.min(1, st / rt));
+  if (c && typeof c.score === 'number' && typeof c.max === 'number' && c.max > 0) {
+    return Math.max(0, Math.min(1, c.score / c.max));
+  }
+  return null;
+}
+
+const pctOf = (share: number) => Math.round(share * 100);
+
+interface CrawlerCounts {
+  /** True when robots.txt blocks every crawler without a rule of its own. */
+  wildcard: boolean;
+  trainingBlocked: string[];
+  trainingTotal: number;
+  answerBlocked: string[];
+  answerTotal: number;
+  /** From an older result: the crawlers robots.txt blocks, not split by group. */
+  legacyBlocked: string[] | null;
+}
+
+function crawlerCounts(r: Report): CrawlerCounts | null {
+  const cr = r.access?.crawlerRules;
+  if (cr && typeof cr === 'object') {
+    if (cr.parsed !== true) return null;
+    const tb = names(cr.training?.blocked);
+    const ab = names(cr.answer?.blocked);
+    return {
+      wildcard: cr.wildcardBlocksAll === true,
+      trainingBlocked: tb,
+      trainingTotal: tb.length + names(cr.training?.allowed).length,
+      answerBlocked: ab,
+      answerTotal: ab.length + names(cr.answer?.allowed).length,
+      legacyBlocked: null,
+    };
+  }
+  const legacy = r.access?.aiBotsBlocked ?? r.categories?.[CRAWLER_CATEGORY]?.detail?.aiBotsBlocked;
+  if (!Array.isArray(legacy)) return null;
+  return {
+    wildcard: false,
+    trainingBlocked: [],
+    trainingTotal: 0,
+    answerBlocked: [],
+    answerTotal: 0,
+    legacyBlocked: names(legacy),
+  };
+}
+
+/** Which of the six verdicts applies, or null when the result has no content reading. */
+export function aireadGate(r: Report | null | undefined): AireadGate | null {
+  if (!r || typeof r !== 'object') return null;
+  if (isRenderUnreliable(r)) return 'unreliable';
+  const c = r.categories?.[CONTENT];
+  if (c?.flag === 'thin') return 'thin';
+  const share = contentShare(r);
+  if (share === null) return null;
+  if (c?.flag === 'csr-gap' || share < HIDDEN) return 'hidden';
+  if (share < IN_HTML) return 'partly';
+  const cc = crawlerCounts(r);
+  if (cc && (cc.wildcard || cc.answerBlocked.length > 0 || (cc.legacyBlocked?.length ?? 0) > 0)) {
+    return 'blocked';
+  }
+  return 'readable';
+}
+
+/** The verdict line: one sentence that answers the page's question. */
+export function verdictLine(r: Report): string {
+  const gate = aireadGate(r);
+  const share = contentShare(r);
+  const pct = share === null ? 0 : pctOf(share);
+  switch (gate) {
+    case 'unreliable':
+      return 'We could not render this page reliably. The rows below may describe a block page, not the real one.';
+    case 'thin':
+      return 'We could read almost nothing on this page, even after running JavaScript. It may block automated visitors or need a login.';
+    case 'hidden':
+      return `A crawler that skips JavaScript gets about ${pct}% of this page’s text.`;
+    case 'partly':
+      return `About ${pct}% of this page’s text is in the raw HTML. The rest appears only after JavaScript runs.`;
+    case 'blocked': {
+      const cc = crawlerCounts(r)!;
+      if (cc.wildcard) {
+        return 'The text is in the raw HTML, but robots.txt blocks every crawler that has no rule of its own from the home page.';
+      }
+      if (cc.legacyBlocked) {
+        return `The text is in the raw HTML, but robots.txt blocks ${cc.legacyBlocked.length} of the AI crawlers we check from the home page.`;
+      }
+      return `The text is in the raw HTML, but robots.txt keeps ${cc.answerBlocked.length} of ${cc.answerTotal} answer crawlers out of the home page, among them ${cc.answerBlocked[0]}.`;
+    }
+    case 'readable': {
+      const cc = crawlerCounts(r);
+      if (!cc || cc.legacyBlocked) return 'The text of this page is in the raw HTML.';
+      const total = cc.trainingTotal + cc.answerTotal;
+      if (cc.trainingBlocked.length > 0) {
+        const blocks = `The text is in the raw HTML. For the home page, robots.txt blocks ${plural(cc.trainingBlocked.length, 'training crawler')}`;
+        return cc.answerTotal > 0
+          ? `${blocks} and lets all ${cc.answerTotal} answer crawlers in.`
+          : `${blocks}.`;
+      }
+      return `The text of this page is in the raw HTML, and robots.txt lets all ${total} AI crawlers we check fetch the home page.`;
+    }
+    default:
+      return '';
+  }
+}
+
+/** The score as supporting detail under the verdict line. */
+export function scoreLine(grade: string, score: number): string {
+  return `Score ${score} of 100 · grade ${grade}. The score also counts metadata and page size.`;
+}
+
+const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
+
+function contentSentence(r: Report, c: Category): string {
+  if (c.flag === 'thin') {
+    return 'Almost no text, even after rendering. The page may block automated visitors, need a login, or be mostly images.';
+  }
+  const share = contentShare(r);
+  if (share === null) return '';
+  const caveat = isRenderUnreliable(r)
+    ? ' The render looked like a block page, so this comparison may be wrong.'
+    : '';
+  if (share >= 0.995) {
+    return (
+      'All of this page’s text is in the HTML the server sends. A crawler does not need to run JavaScript to read it.' +
+      caveat
+    );
+  }
+  const held = `The raw HTML holds about ${pctOf(share)}% as much text as the rendered page.`;
+  if (caveat) return held + caveat;
+  if (share < NEARLY_EMPTY)
+    return `${held} A crawler that skips JavaScript gets a nearly empty page.`;
+  if (share < HIDDEN) return `${held} A crawler that skips JavaScript misses most of it.`;
+  return `${held} The rest appears only after JavaScript runs.`;
+}
+
+function tokenSentence(r: Report, c: Category): string {
+  const d = c.detail ?? {};
+  const m = r.metrics ?? {};
+  const raw = num(d.rawHtmlTokens) ?? num(m.rawHtmlTokens);
+  const clean = num(d.cleanTokens) ?? num(m.cleanTokens);
+  const x = num(d.bloatX) ?? (raw !== null && clean ? raw / clean : null);
+  if (x === null) return '';
+  const per = `About ${fmt(x)} ${x >= 1.5 ? 'tokens' : 'token'} of HTML per token of text`;
+  // The words follow the score, so a nearly full bar never reads as a failure.
+  if (c.max > 0 && c.score / c.max >= IN_HTML) return `${per}. Little for a fetcher to strip.`;
+  return `${per}${raw !== null ? ` (${fmt(raw)} HTML tokens in all)` : ''}. Crawlers strip markup, so this costs fetch size, not answers; very large pages can be cut off.`;
+}
+
+function structuredSentence(r: Report): string {
+  const s = r.signals;
+  if (!s || typeof s !== 'object') return '';
+  const types = names(s.jsonLdTypes);
+  const found: string[] = [];
+  if (s.hasJsonLd === true || types.length > 0) {
+    found.push(types.length ? `JSON-LD (${types.join(', ')})` : 'JSON-LD');
+  }
+  if (s.hasOG === true) found.push('Open Graph tags');
+  if (s.canonical === true) found.push('a canonical link');
+  if (s.metaDescription === true) found.push('a meta description');
+  if (found.length === 0) {
+    return 'No JSON-LD, Open Graph tags, canonical link or meta description found.';
+  }
+  const list = listOf(found);
+  if (s.hasJsonLd === true || types.length > 0) {
+    return `Found ${list}. Read after JavaScript ran; not validated.`;
+  }
+  return `Found ${list}. No JSON-LD. Add JSON-LD that says what this page is.`;
+}
+
+const ARTICLE = /Article|BlogPosting/i;
+
+function isArticle(r: Report): boolean {
+  return names(r.signals?.jsonLdTypes).some((t) => ARTICLE.test(t));
+}
+
+/** What the source-details row misses; author and date count on an article only. */
+function sourceMissing(r: Report): string[] {
+  const s = r.signals;
+  if (!s || typeof s !== 'object') return [];
+  const missing: string[] = [];
+  // A key the result does not carry is unknown, not missing.
+  if ('title' in s && !s.title) missing.push('title');
+  if (s.canonical === false) missing.push('canonical link');
+  if (isArticle(r)) {
+    if (s.author === false) missing.push('author name');
+    if (s.published === false && s.modified === false) missing.push('date');
+  }
+  return missing;
+}
+
+function sourceSentence(r: Report): string {
+  const s = r.signals;
+  if (!s || typeof s !== 'object') return '';
+  const has: string[] = [];
+  if (s.title) has.push('a title');
+  if (s.canonical === true) has.push('a canonical link');
+  if (s.author === true) has.push('an author');
+  if (s.published === true || s.modified === true) has.push('a date');
+  const missing = sourceMissing(r);
+  const parts: string[] = [];
+  if (has.length) parts.push(`Has ${listOf(has)}.`);
+  if (missing.includes('canonical link')) {
+    parts.push('No canonical link. Add one so a fetcher knows which address is the page’s own.');
+  }
+  if (missing.includes('title')) parts.push('No title.');
+  const art = missing.filter((m) => m === 'author name' || m === 'date');
+  if (art.length) {
+    parts.push(
+      `No ${listOf(art.map((m) => (m === 'author name' ? 'author name' : 'date')))}. On an article, add ${art.length === 1 ? 'it' : 'both'}.`,
+    );
+  }
+  return parts.join(' ');
+}
+
+function listOf(items: readonly string[]): string {
+  if (items.length <= 1) return items.join('');
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+function rowState(name: string, c: Category, r: Report): RowState {
+  const share = c.max > 0 ? c.score / c.max : 0;
+  if (name === CONTENT) {
+    if (c.flag === 'thin') return 'fail';
+    if (isRenderUnreliable(r)) return 'attention';
+    const g = contentShare(r) ?? share;
+    return g >= IN_HTML ? 'pass' : g >= HIDDEN && c.flag !== 'csr-gap' ? 'attention' : 'fail';
+  }
+  if (name === CRAWLER_CATEGORY) {
+    const cc = crawlerCounts(r);
+    if (cc) {
+      if (cc.wildcard || cc.answerBlocked.length > 0) return 'fail';
+      if (cc.legacyBlocked) return cc.legacyBlocked.length > 0 ? 'fail' : 'pass';
+      return cc.trainingBlocked.length > 0 ? 'attention' : 'pass';
+    }
+  }
+  if (name === CITATION && r.signals && typeof r.signals === 'object') {
+    return sourceMissing(r).length === 0 ? 'pass' : 'attention';
+  }
+  if (name === STRUCTURED && r.signals && typeof r.signals === 'object') {
+    const s = r.signals;
+    if (s.hasJsonLd === true || names(s.jsonLdTypes).length > 0) return 'pass';
+    return s.hasOG === true || s.canonical === true || s.metaDescription === true
+      ? 'attention'
+      : 'fail';
+  }
+  // Heavy markup costs fetch size, not what a crawler can read: never a fail.
+  if (name === TOKENS) return share >= IN_HTML ? 'pass' : 'attention';
+  return share >= IN_HTML ? 'pass' : share >= 0.5 ? 'attention' : 'fail';
+}
+
+/** The site's sentence for a row, or the scanner's verdict where the site has none. */
+function rowSentence(name: string, c: Category, r: Report): string {
+  switch (name) {
+    case CONTENT:
+      return contentSentence(r, c);
+    case TOKENS:
+      return tokenSentence(r, c);
+    case STRUCTURED:
+      return structuredSentence(r);
+    case CITATION:
+      return sourceSentence(r);
+    case CRAWLER_CATEGORY: {
+      const cc = crawlerCounts(r);
+      if (cc?.legacyBlocked && cc.legacyBlocked.length > 0) {
+        const shown = cc.legacyBlocked.slice(0, MAX_NAMED_CRAWLERS).join(', ');
+        const more = cc.legacyBlocked.length - MAX_NAMED_CRAWLERS;
+        return `robots.txt blocks ${plural(cc.legacyBlocked.length, 'AI crawler')} we check from the home page: ${shown}${more > 0 ? ` and ${more} more` : ''}.`;
+      }
+      if (cc?.legacyBlocked)
+        return 'robots.txt blocks none of the AI crawlers we check from the home page.';
+      return c.verdict ?? '';
+    }
+    default:
+      return '';
+  }
+}
 
 export const TOKEN_CAPTION =
   'As far as published measurements show, most AI crawlers read only the raw HTML. When the raw count is far below the count after JavaScript, those crawlers see little of your content.';
+
+/** The flag chips on the text row. */
+export const CSR_GAP_FLAG = 'mostly missing without JavaScript';
+export const THIN_FLAG = 'almost no text found';
 
 /** The category the robots.txt reading belongs to. */
 export const CRAWLER_CATEGORY = 'Crawler access';
@@ -308,24 +683,30 @@ const NO_SIGNATURE_CHECK =
   'The scan saw no sign that your server checks agent signatures or license tokens.';
 
 export function formatAiread(r: Report): AireadModel {
+  const unreliable = isRenderUnreliable(r);
   const categories = Object.entries(r.categories ?? {}).map(([name, c]) => ({
     name,
+    label: CATEGORY_LABEL[name] ?? name,
+    state: rowState(name, c, r),
     score: c.score,
     max: c.max,
     pct: Math.round((c.score / c.max) * 100),
-    flag:
-      c.flag === 'csr-gap' ? 'invisible without JS' : c.flag === 'thin' ? 'no content found' : '',
+    // A render the scan doubts says nothing about what JavaScript adds.
+    flag: c.flag === 'csr-gap' && !unreliable ? CSR_GAP_FLAG : c.flag === 'thin' ? THIN_FLAG : '',
     // On the crawler access row the scan's reading of robots.txt, when there
     // is one, takes the place of the verdict sentence, so the row says one
     // thing about robots.txt. The score is not touched.
-    ...crawlerRow(name, c.verdict ?? '', r),
+    ...crawlerRow(name, rowSentence(name, c, r), r),
   }));
+  const gate = aireadGate(r);
   const d = r.diff ?? {};
   const tokens = (n: number | undefined) => '~' + (n ?? 0).toLocaleString();
   return {
     grade: String(r.grade),
     score: Number(r.score),
-    word: WORDS[String(r.grade)] || '',
+    word: gate ? GATE_WORD[gate] : GRADE_WORD[String(r.grade)] || '',
+    verdict: verdictLine(r),
+    scoreLine: scoreLine(String(r.grade), Number(r.score)),
     url: r.url ?? '',
     categories,
     tokenLine: `Readable text in raw HTML: ${tokens(d.staticCleanTokens)} tokens · after JavaScript: ${tokens(d.renderedCleanTokens)} tokens`,

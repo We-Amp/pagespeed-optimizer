@@ -179,7 +179,7 @@ test.describe('shell tile states', () => {
     await expect(page.locator('[data-scan-results]')).toBeVisible();
     await expect(speed.locator('[data-scan-status]')).toHaveText('Poor', { timeout: 15000 });
     await expect(speed.locator('[data-scan-value]')).toHaveText('Mobile 40 · Desktop 95');
-    await expect(airead.locator('[data-scan-status]')).toHaveText('Needs work');
+    await expect(airead.locator('[data-scan-status]')).toHaveText('Partly readable');
     await expect(airead.locator('[data-scan-value]')).toHaveText('Grade C · 64/100');
     await expect(risk.locator('[data-scan-status]')).toHaveText('1 flagged');
     await expect(risk.locator('[data-scan-value]')).toHaveText('1 check needs attention');
@@ -304,7 +304,7 @@ test.describe('shell tile states', () => {
     await speed.click();
     await expect(speed).toHaveAttribute('aria-expanded', 'true');
     await expect(speed).toHaveAccessibleName(/^Speed Poor .* Hide details$/);
-    await expect(airead).toHaveAccessibleName(/^AI readability Needs work .* Show details$/);
+    await expect(airead).toHaveAccessibleName(/^AI readability Partly readable .* Show details$/);
     await expect(page.locator('#scan-panel-speed')).toBeVisible();
     await airead.click();
     await expect(speed).toHaveAttribute('aria-expanded', 'false');

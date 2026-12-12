@@ -325,7 +325,9 @@ const STATES: State[] = [
     run: async ({ page, mocks, shot }) => {
       await submitScan(page);
       await resultsSettled(page);
-      await expect(health(page)).toHaveText('None of the 3 areas checked needs attention.');
+      await expect(health(page)).toHaveText(
+        'AI crawlers can read this page. Nothing else needs attention.',
+      );
       await shot('clean', { fullPage: true });
     },
   },

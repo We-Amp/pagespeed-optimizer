@@ -1,15 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2024-2026 We-Amp B.V.
 
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   CHECKING,
   NOT_MEASURED,
+  READABLE_HEADLINE,
+  UNRELIABLE_LINE,
   aireadStatus,
   healthLine,
   riskStatus,
   speedStatus,
 } from './status';
+
+const fixture = (name: string) =>
+  JSON.parse(
+    readFileSync(
+      fileURLToPath(new URL(`../../../tests/fixtures/scan/report-${name}.json`, import.meta.url)),
+      'utf8',
+    ),
+  ).report;
 
 describe('speedStatus', () => {
   it('buckets on the mobile score', () => {
@@ -159,17 +171,64 @@ describe('healthLine', () => {
     // While a result is on its way the line still says so.
     expect(healthLine([CHECKING, good, good], 2)).toBe('Checking 1 of 3 areas…');
   });
+
+  it('says so first when AI crawlers can read the page', () => {
+    const readable = aireadStatus(fixture('clean'));
+    expect(healthLine([good, readable, good], 0)).toBe(
+      `${READABLE_HEADLINE} Nothing else needs attention.`,
+    );
+    expect(healthLine([poor, readable, good], 0)).toBe(
+      `${READABLE_HEADLINE} See the other panels for what they flagged.`,
+    );
+    expect(healthLine([poor, readable, good], 1)).toBe(
+      `${READABLE_HEADLINE} 1 thing to improve: the step below.`,
+    );
+    expect(healthLine([poor, readable, good], 2)).toBe(
+      `${READABLE_HEADLINE} 2 things to improve, in the steps below.`,
+    );
+    expect(healthLine([poor, readable, good], 4, { shown: 3 })).toBe(
+      `${READABLE_HEADLINE} 4 things to improve; the first three are below.`,
+    );
+    // A page whose text needs JavaScript gets no such line.
+    expect(healthLine([good, aireadStatus(fixture('full')), good], 1)).not.toContain(
+      READABLE_HEADLINE,
+    );
+  });
+
+  it('states no finding when the scan doubts its render', () => {
+    const unsure = aireadStatus(fixture('blocked'));
+    expect(healthLine([poor, unsure, NOT_MEASURED], 2)).toBe(UNRELIABLE_LINE);
+    expect(healthLine([poor, unsure, NOT_MEASURED], 2, { unreadable: true })).toBe(UNRELIABLE_LINE);
+    expect(healthLine([CHECKING, unsure, NOT_MEASURED], 2)).toBe('Checking 1 of 3 areas…');
+  });
 });
 
 describe('aireadStatus grades and gaps', () => {
+  // A result without a content reading falls back to the letter, in the same word set.
   it.each([
-    ['A', 'good', 'Good'],
-    ['B', 'good', 'Good'],
-    ['C', 'needs-work', 'Needs work'],
-    ['D', 'poor', 'Poor'],
-    ['F', 'poor', 'Poor'],
+    ['A', 'good', 'Readable'],
+    ['B', 'good', 'Mostly readable'],
+    ['C', 'needs-work', 'Partly readable'],
+    ['D', 'poor', 'Mostly hidden'],
+    ['F', 'poor', 'Not readable'],
   ])('grade %s is %s', (grade, state, word) => {
     expect(aireadStatus({ grade, score: 50 })).toMatchObject({ state, word });
+  });
+  // With a content reading the word follows the finding, not the letter.
+  it.each([
+    ['full', 'poor', 'Mostly hidden', 'hidden'],
+    ['clean', 'good', 'Readable', 'readable'],
+    ['blocked', 'needs-work', 'Unclear', 'unreliable'],
+    ['sample-static', 'good', 'Readable', 'readable'],
+  ])('the %s report is %s (%s)', (name, state, word, gate) => {
+    expect(aireadStatus(fixture(name))).toMatchObject({ state, word, gate });
+  });
+  it('never calls a page readable when most of its text needs JavaScript, whatever the grade', () => {
+    const r = fixture('full');
+    expect(aireadStatus({ ...r, grade: 'B', score: 70 })).toMatchObject({
+      state: 'poor',
+      word: 'Mostly hidden',
+    });
   });
   it('is not measured without a grade or a score', () => {
     expect(aireadStatus({ score: 50 })).toEqual(NOT_MEASURED);
