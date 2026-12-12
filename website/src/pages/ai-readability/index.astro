@@ -7,6 +7,7 @@ import SectionHeader from '../../components/instrument/SectionHeader.astro';
 import ScanBox from '../../components/scan/ScanBox.astro';
 import ResultsView from '../../components/scan/ResultsView.astro';
 import NoscriptLead from '../../components/scan/NoscriptLead.astro';
+import Bookmarklet from '../../components/scan/Bookmarklet.astro';
 import { ORGANIZATION_REF } from '../../data/organization';
 import { LICENSE_CLAUSE } from '../../data/product-facts.mjs';
 
@@ -127,6 +128,7 @@ const jsonLd = [webApp, faqPage];
 
     <div data-scan-needs-js data-pagefind-ignore>
       <ScanBox surface="airead" />
+      <Bookmarklet />
     </div>
 
     <p class="mt-10 text-sm text-text-muted leading-relaxed" data-airead-audience>
