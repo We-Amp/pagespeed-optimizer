@@ -73,7 +73,7 @@ test.describe('scan result: attribution, bookmarklet, noindex', () => {
     await page.goto('/ai-readability/');
     const link = page.locator('[data-bookmarklet]');
     const href = (await link.getAttribute('href')) ?? '';
-    expect(href.startsWith('javascript:')).toBe(true);
+    expect(href).toContain("(function(){var u='");
     expect(href).toContain('/ai-readability/?src=bm&url=');
     expect(href).toContain('encodeURIComponent(location.href)');
     // Clicked here it does not run; it says to drag it instead.
