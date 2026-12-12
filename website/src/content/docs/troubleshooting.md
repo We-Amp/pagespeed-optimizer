@@ -4,7 +4,7 @@ description: 'Fix common mod_pagespeed issues: cache misses, images not converti
 order: 58
 group: 'Operate'
 menu: true
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-12
 ---
 
 Most mod_pagespeed problems surface in one place: the `X-PageSpeed`
@@ -667,6 +667,31 @@ rather than the Docker / nginx reverse-proxy worker.
 - Optimization is progressive: the first request to a page triggers background optimization. Wait for the rewrite to complete and retry.
 - If repeated requests still serve the original resources, check cache directory permissions and disk space.
 - Verify the cache path exists and is writable by the web server process. A log line `CycloneCache failed to start` means the module could not open its cache file; see [Cache path and size](/docs/cache-configuration/#cache-path-and-size).
+
+### Apache prefork: resource fetches time out after a restart or cache flush {#apache-prefork-keepalive}
+
+**Symptom:** On Apache with the `prefork` MPM, right after a restart or a cache flush, some optimizations come out incomplete or are missing: an image sprite or a combined stylesheet is built from fewer inputs than the page has, or a page is served without a rewrite it normally gets. The error log shows `Fetch timed out:` warnings for resources on your own server, and the `curl_fetch_timeout_count` statistic in the [admin console](/docs/admin-console/) goes up. A while later, once the inputs have been fetched again, the results are complete.
+
+**Cause:** To optimize a page, the module fetches the page's resources, usually from the same server. It keeps those connections open so they can be reused. Under `prefork`, every open connection holds one whole Apache child process, even while it is idle. Apache keeps the child waiting for the next request for [`KeepAliveTimeout`](https://httpd.apache.org/docs/2.4/mod/core.html#keepalivetimeout) (5 seconds in the stock configuration), and then for up to about 2 more seconds while it closes the connection. A burst of fetches, such as a cold cache after a restart, can leave many children sitting idle this way. With a small [`MaxRequestWorkers`](https://httpd.apache.org/docs/2.4/mod/mpm_common.html#maxrequestworkers), new fetches and visitor requests then wait for a free child, and a fetch that waits longer than [`FetcherTimeOutMs`](/docs/configuration/#fetchertimeoutms) (5 seconds by default) fails.
+
+**Who is affected:** Apache with `prefork` (common with `mod_php`) and a small process pool. With the Debian and Ubuntu packaged `prefork` pool (150 children) or larger, this is unlikely to be noticeable. The `event` MPM and nginx do not tie up a worker for an idle keep-alive connection; the `worker` MPM ties up one thread rather than a whole process.
+
+**Fix:**
+
+- Shorten `KeepAliveTimeout`. A child held by an idle connection is then released after about the timeout plus 2 seconds. A value of 1 or 2 seconds is a common choice for `prefork`:
+
+  ```apache
+  KeepAliveTimeout 2
+  ```
+
+- If memory allows, raise `MaxRequestWorkers` (and `ServerLimit` with it) so a burst of fetches leaves children free for visitors.
+- Where you can, move to the `event` MPM. With PHP that means running PHP through PHP-FPM instead of `mod_php`.
+
+`MaxKeepAliveRequests` does not help here: it limits how many requests a connection carries, not how long an idle connection holds a child. Turning `KeepAlive` off avoids the problem but makes every visitor open a new connection for each request, so prefer a short `KeepAliveTimeout`.
+
+Restart Apache, or reload it gracefully, to apply the change.
+
+Newer releases of the module also close their own idle fetch connections after about a second under `prefork`, so a child is no longer held for the whole `KeepAliveTimeout`. The settings above still help: visitors' idle connections hold children the same way. This is tracked as [mod_pagespeed#1125](https://github.com/We-Amp/mod_pagespeed/issues/1125).
 
 ### Stylesheets and scripts respond slowly while images are being optimized {#slow-ce-while-optimizing-images}
 
