@@ -487,6 +487,41 @@ worker. A front end built before 1.17 keeps the earlier inference against a
 new worker too: it then gates on a narrower condition than the worker
 accepts, which loses nothing.
 
+**The grace window (PS_API 1.18).** The serve request grows by `grace_s`
+and `stale_if_error_s` (96 bytes on 64-bit targets), the stored facts by
+`origin_swr_s`, `origin_sie_s`, `stale_flags` and a reserved word (120), and
+the verdict by `serve_flags` and `stale_s` (80), all appended and pinned in
+the golden. Two serve reasons are appended, `stale_grace` (28) and
+`stale_if_error` (29), and the decision line gains the serve-side key
+`origin_status` and the engine reasons `grace_refresh`, `removed_stale`,
+`swap_refused` and `error_page`. Only the "fresh" test of the serve rules
+widens: an entry past its lifetime is still served while it is inside the
+grace window, below the operator's cap, which is a hard ceiling for grace on
+both bodies, and every refusal before and after that test applies unchanged.
+The window is the smallest of `grace_s`, the origin's
+`stale-while-revalidate` and one day, and it is zero for a request with
+`max-age`, `min-fresh` or a blocking cookie, for an entry that needs
+validation or says `must-revalidate` or `proxy-revalidate`, and for one with
+`s-maxage` but no `stale-while-revalidate`. A malformed or conflicting
+`stale-while-revalidate` reads as zero.
+
+Grace is fail-closed in both directions. Zero is the refusing value of every
+new field: grace needs `PS_HTML_STALE_EVALUATED` in the facts, which only
+`ps_html_stored_facts_from_reads_ex` and `_coded` set, and only from a
+format-3 header block, so the plain filler, a NULL or older block and a
+hand-filled struct never get a stale verdict. The library reads `grace_s`
+only from a 1.18-size request whose verdict struct reaches `serve_flags`, so
+an older caller, or a new request paired with an old verdict, is answered
+fresh-only. A caller sends `grace_s` only to a library whose
+`ps_version_minor()` is 18 or more; an older library reads the 1.15 prefix of
+the request and serves fresh entries only, which is the behaviour before
+grace. `stale_if_error_s`, `PS_HTML_SERVE_REQUEST_ORIGIN_ERROR`,
+`PS_HTML_SERVE_FLAG_SIE_ELIGIBLE` and the reason `stale_if_error` are part of
+the 1.18 layout but are not acted on yet: the library reads the first two as
+zero and never returns the last two. Grace and its window are serve-time
+values and do not enter the policy stamp, so turning grace on or retuning it
+does not re-record any page.
+
 **Language floor.** The anonymous union makes the header need C11 (or any
 C++) from 1.16; a C99 compiler needs anonymous-union support as an extension.
 `//test/lib/pagespeed:c_header_test` compiles the header as C11 with

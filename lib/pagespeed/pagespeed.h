@@ -101,6 +101,17 @@ extern "C" {
  * derives the Markdown copy of pages a front end stores, published by the
  * worker itself (from 1.17 it does so in html_mode full as well as in a
  * Markdown mode) instead of inferred from ps_read_shared_config_html_mode.
+ * 1.18 adds the grace window (an internal stale-while-revalidate) and the
+ * fields stale-if-error will use: the grace_s and stale_if_error_s fields of
+ * ps_html_serve_request_t and PS_HTML_SERVE_REQUEST_ORIGIN_ERROR; the
+ * origin_swr_s, origin_sie_s and stale_flags fields of ps_html_stored_facts_t
+ * with the PS_HTML_STALE_* bits, which the two block-taking facts fillers
+ * set; the serve_flags and stale_s fields of ps_html_serve_verdict_t with the
+ * PS_HTML_SERVE_FLAG_* bits; the serve reasons stale_grace and
+ * stale_if_error; and, in ps_html_decision_format, the reasons grace_refresh,
+ * removed_stale, swap_refused and error_page and the key origin_status. A
+ * caller sends grace_s only to a library whose ps_version_minor() is 18 or
+ * more; below that it serves fresh entries only, as before.
  *
  * A published constant is ABI surface too (see ABI.md), so a minor that adds
  * only one still moves the number: it is what a consumer compiles against to
@@ -114,7 +125,7 @@ extern "C" {
  * checked-in record of the current surface and is what the gate compares
  * against. */
 #define PS_API_VERSION_MAJOR 1
-#define PS_API_VERSION_MINOR 17
+#define PS_API_VERSION_MINOR 18
 #define PS_API_VERSION_PATCH 0
 
 PS_EXPORT int ps_version_major(void);
@@ -1542,6 +1553,13 @@ PS_EXPORT int ps_html_store_classify(
  * per refused cookie or header, with the name in detail: a caller needs no
  * reason of its own per name.
  *
+ * PS_API 1.18 appends one key, after detail, admitted only on a serve-side
+ * line: origin_status (the origin's 3-digit status, 100 to 599, written as a
+ * number). The serve reasons stale_grace and stale_if_error are admitted with
+ * the other serve reasons, and a serve-side line's reason may also carry
+ * grace_refresh, removed_stale, swap_refused and error_page, which a front
+ * end's own engine decides.
+ *
  * The line (no trailing newline) is written to `buf` NUL-terminated, and
  * `*out_len` receives its length. Returns 0 on success; -1 for a malformed
  * call (NULL arrays or elements with `count` > 0, a NULL `out_len`, a NULL
@@ -1631,6 +1649,11 @@ PS_EXPORT const char* ps_html_store_reason_name(int reason);
 /* PS_API 1.16. ps_markdown_select_encoding found no acceptable coding: the
  * Markdown path falls through with no_acceptable_encoding. */
 #define PS_HTML_SERVE_REQUEST_ENCODING_NONE 2048u
+/* PS_API 1.18. The origin failed this request (a 5xx or no answer) and the
+ * caller asks whether a stored entry may answer in its place
+ * (stale-if-error). Reserved in this release: the library reads it as clear,
+ * so no verdict changes. */
+#define PS_HTML_SERVE_REQUEST_ORIGIN_ERROR 4096u
 
 /* ps_html_serve_request_t::serve_scope (PS_API 1.15). Any other value reads
  * as PS_HTML_SERVE_SCOPE_AGENTS. */
@@ -1662,7 +1685,8 @@ typedef struct {
   int serve_scope; /* PS_HTML_SERVE_SCOPE_*: who the HTML path answers */
   int agent_class; /* 0 unknown, 1 to PS_HTML_AGENT_CLASS_MAX */
   /* The operator's cap on a served HTML entry's age, in seconds; 0 = none.
-   * It only shortens the origin's lifetime. The Markdown path ignores it. */
+   * It only shortens the origin's lifetime. A fresh Markdown copy ignores
+   * it; from PS_API 1.18 it bounds a grace serve on both paths. */
   uint32_t html_max_lifetime_s;
   /* PS_API 1.16, in the word 1.15 reserved (zero): the PS_MARKDOWN_ENCODING_*
    * coding of the Markdown copy asked for, the first of the order
@@ -1676,6 +1700,14 @@ typedef struct {
   /* The stamp of the credentialed policy in force (ps_html_policy_stamp);
    * 0 = none. Compared with the entry's own. */
   uint64_t policy_stamp;
+  /* PS_API 1.18. The operator's grace window, in seconds: how long past its
+   * lifetime an entry may still be served while a later request refreshes
+   * it (see ps_html_serve_classify, rule 5a). 0 = none, which is also what a
+   * caller whose struct_size ends before this field gets. */
+  uint32_t grace_s;
+  /* PS_API 1.18. The operator's stale-if-error window, in seconds. Reserved
+   * in this release: the library reads it as 0. */
+  uint32_t stale_if_error_s;
 } ps_html_serve_request_t;
 
 /* Bits of ps_html_stored_facts_t::flags. */
@@ -1713,6 +1745,31 @@ typedef struct {
 #define PS_HTML_FACTS_GZIP_NOT_SMALLER 0x10000u
 #define PS_HTML_FACTS_BR_NOT_SMALLER 0x20000u
 
+/* Bits of ps_html_stored_facts_t::stale_flags (PS_API 1.18), set from the
+ * stored header block by ps_html_stored_facts_from_reads_ex and
+ * ps_html_stored_facts_from_reads_coded only. Zero refuses every stale
+ * verdict: a facts struct filled without a header block (the plain filler, a
+ * NULL block, a hand-filled struct, a 1.17 caller) never gets one. */
+/* The filler was given a format-3 header block (the one carrying a policy
+ * stamp and the response's Cache-Control lines verbatim) for an HTML entry
+ * and parsed its Cache-Control; a block with no Cache-Control line is
+ * evaluated too. An older block is not evaluated. Required for any stale
+ * verdict. */
+#define PS_HTML_STALE_EVALUATED 0x1u
+/* The origin sent stale-while-revalidate; origin_swr_s is its value. A value
+ * that is not delta-seconds, or that repeats with another value, is recorded
+ * as present with 0. */
+#define PS_HTML_STALE_ORIGIN_SWR 0x2u
+/* The origin sent stale-if-error; origin_sie_s is its value, with the same
+ * rules. */
+#define PS_HTML_STALE_ORIGIN_SIE 0x4u
+/* The entry may never be served stale: must-revalidate, proxy-revalidate, or
+ * an entry that needs validation (no-cache, lifetime 0). */
+#define PS_HTML_STALE_NO_STALE 0x8u
+/* The origin sent s-maxage. Without stale-while-revalidate beside it, no
+ * grace applies. */
+#define PS_HTML_STALE_SMAXAGE 0x10u
+
 /* Why a copy was withheld (ps_html_stored_facts_t::withheld_reason). */
 #define PS_HTML_WITHHELD_BELOW_FLOOR 1   /* too little text to be useful */
 #define PS_HTML_WITHHELD_TOO_LARGE 2     /* over the deriver's size cap */
@@ -1744,6 +1801,14 @@ typedef struct {
   /* PS_API 1.15: the policy stamp the entry's header block carries
    * (ps_header_block_policy_stamp); 0 = none. */
   uint64_t entry_policy_stamp;
+  /* PS_API 1.18: the origin's stale-while-revalidate and stale-if-error
+   * values, meaningful with PS_HTML_STALE_ORIGIN_SWR and
+   * PS_HTML_STALE_ORIGIN_SIE; 0 otherwise. */
+  uint32_t origin_swr_s;
+  uint32_t origin_sie_s;
+  uint32_t stale_flags; /* PS_HTML_STALE_* */
+  /* PS_API 1.18. Zero; makes the struct's tail explicit. */
+  uint32_t reserved_1_18;
 } ps_html_stored_facts_t;
 
 /* Characters in a Markdown entity tag, W/"psm-" plus 16 hex digits and the
@@ -1784,6 +1849,14 @@ typedef struct {
 PS_EXPORT int ps_markdown_select_encoding(
     const char* const* accept_encoding_lines, size_t count, int* out_order);
 
+/* Bits of ps_html_serve_verdict_t::serve_flags (PS_API 1.18). */
+/* The entry is served past its lifetime (reason stale_grace or
+ * stale_if_error); stale_s says by how much. */
+#define PS_HTML_SERVE_FLAG_STALE 0x1u
+/* Reserved for stale-if-error: the entry could answer this request if the
+ * origin fails it. Never set in this release. */
+#define PS_HTML_SERVE_FLAG_SIE_ELIGIBLE 0x2u
+
 /* The answer. */
 typedef struct {
   size_t struct_size;
@@ -1811,6 +1884,13 @@ typedef struct {
   /* PS_API 1.16. Zero; makes the struct's tail explicit, so it has no
    * padding. The next field appended to this struct starts at byte 72. */
   int reserved_1_16;
+  /* PS_API 1.18. PS_HTML_SERVE_FLAG_*; 0 for a fresh serve and every other
+   * action. A caller whose struct_size ends before this field is never given
+   * a stale verdict: the library reads its grace_s as 0. */
+  uint32_t serve_flags;
+  /* PS_API 1.18. With PS_HTML_SERVE_FLAG_STALE, how far past its lifetime the
+   * entry is (its age minus the lifetime it was served under); 0 otherwise. */
+  uint32_t stale_s;
 } ps_html_serve_verdict_t;
 
 /* Decide whether a stored HTML page, or its Markdown copy, answers a request.
@@ -1841,12 +1921,31 @@ typedef struct {
  *   4b. (PS_API 1.15, the HTML path) The scope: `all` admits every request,
  *      `agents` an agent class from 1 to 3 or, with
  *      PS_HTML_SERVE_REQUEST_HTML_FALLBACK, a Markdown preference (`scope`).
- *   5. Freshness (RFC 9111 section 4.2). Stale entries are never served. The
+ *   5. Freshness (RFC 9111 section 4.2). A stale entry is served only inside
+ *      the grace window of rule 5a. The
  *      request's max-age and min-fresh are honoured; max-stale is not. With
  *      PS_HTML_SERVE_REQUEST_FRESH_ONLY a not-fresh entry falls through with
  *      its reason (`stale`, `needs_validation`, `parent_stale`) instead of
  *      validating. On the HTML path an entry whose age has reached
  *      html_max_lifetime_s then falls through (`capped`).
+ *   5a. (PS_API 1.18) The grace window. An entry past its lifetime L' (the
+ *      stored lifetime, on the HTML path no more than html_max_lifetime_s
+ *      when that is set, on the Markdown path no more than the copy's render
+ *      lifetime) is still servable while L' <= age < L' + G, and, when
+ *      html_max_lifetime_s (C) is set, age < C on both paths: the cap is a
+ *      hard ceiling for grace. On the Markdown path the age must also stay
+ *      below the render lifetime. G is min(grace_s, the origin's
+ *      stale-while-revalidate when it sent one, 86400), and G is 0 when any
+ *      of these holds: the facts lack PS_HTML_STALE_EVALUATED; the request
+ *      carries max-age or min-fresh; the request carries a blocking cookie
+ *      (PS_HTML_SERVE_REQUEST_HAS_COOKIE); the entry needs validation or
+ *      carries PS_HTML_STALE_NO_STALE; the facts carry PS_HTML_STALE_SMAXAGE
+ *      without PS_HTML_STALE_ORIGIN_SWR; grace_s is 0; or the verdict's
+ *      struct_size ends before serve_flags. An entry in its grace window
+ *      passes every later rule exactly as a fresh one would, and when it is
+ *      served the reason is `stale_grace`, serve_flags carries
+ *      PS_HTML_SERVE_FLAG_STALE and stale_s is age - L'. Every refusal
+ *      before rule 5 applies unchanged. A fresh entry is never affected.
  *   6. Markdown. The request selects it only by preference (the rule of
  *      ps_wants_agent_markdown, applied here to `accept`). The copy is served
  *      only from a fresh parent (else `parent_stale`); never for a parent
@@ -1906,7 +2005,9 @@ PS_EXPORT int ps_html_serve_classify(const ps_html_serve_request_t* request,
  * 1.15 appends scope, capped, conditional, credentialed, legacy_entry,
  * policy_mismatch, request_header and path (the last two decided by
  * ps_html_request_guard, never returned here); PS_API 1.16 appends
- * no_acceptable_encoding. New reasons are appended. Returns a static string, or NULL for a value outside
+ * no_acceptable_encoding; PS_API 1.18 appends stale_grace and stale_if_error
+ * (the second reserved, never returned in this release). New reasons are
+ * appended. Returns a static string, or NULL for a value outside
  * the set; a caller must treat a reason it does not know as a fall-through.
  * Available from PS_API 1.14. */
 PS_EXPORT const char* ps_html_serve_reason_name(int reason);
@@ -1994,8 +2095,11 @@ PS_EXPORT int ps_html_stored_facts_from_reads(
 /* ps_html_stored_facts_from_reads, with the page's header block: `sidecar`
  * is the block ps_headers_sidecar_read returned (NULL when there was none),
  * and entry_policy_stamp is filled from it (ps_header_block_policy_stamp; 0
- * for a block without one). Everything else is as above. Available from
- * PS_API 1.15. */
+ * for a block without one). From PS_API 1.18 the stale fields
+ * (origin_swr_s, origin_sie_s, stale_flags) are filled from the block's
+ * Cache-Control lines too, for a caller whose struct_size reaches them; see
+ * PS_HTML_STALE_*. ps_html_stored_facts_from_reads never sets them.
+ * Everything else is as above. Available from PS_API 1.15. */
 PS_EXPORT int ps_html_stored_facts_from_reads_ex(
     const ps_read_result_t* original, const ps_read_result_t* markdown,
     const ps_read_result_t* withheld_marker, int sidecar_present,
