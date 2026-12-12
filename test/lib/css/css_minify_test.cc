@@ -189,6 +189,11 @@ TEST(CssMinifyTest, PreservedCommentBeforeCustomPropertyName) {
   // A comment inside the name ends it, as it ends the identifier token:
   // "y" is the name, so the value is ordinary CSS.
   ExpectMinify("a{/*! c */--x/*! d */y:0.5}", "a{/*! c */--x/*! d */y:.5}");
+  // A literal control byte is input content, not a comment: only the
+  // byte that stands for a preserved comment separates.
+  ExpectMinify(std::string_view("a{\x01--x:0.5}"), "a{\x01--x:.5}");
+  ExpectMinify(std::string_view("/*! c */a{\x01--x:0.5}"),
+               "/*! c */a{\x01--x:.5}");
 }
 
 TEST(CssMinifyTest, PreservedCommentMarkerInsideStringOrUrlIsNotAComment) {

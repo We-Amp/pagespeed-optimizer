@@ -120,12 +120,9 @@ bool CommentIsPreserved(std::string_view input, size_t begin, size_t end) {
 
 // Sentinel for this input: the first candidate byte it does not
 // contain, or '\0' when preservation must be disabled.
-// The candidate sentinel bytes, in the order they are tried.
-inline constexpr char kFirstCommentSentinel = '\x01';
-inline constexpr char kLastCommentSentinel = '\x07';
-
 char ChooseCommentSentinel(std::string_view input) {
-  for (char c = kFirstCommentSentinel; c <= kLastCommentSentinel; ++c) {
+  for (const char c :
+       {'\x01', '\x02', '\x03', '\x04', '\x05', '\x06', '\x07'}) {
     if (input.find(c) == std::string_view::npos) return c;
   }
   return '\0';
@@ -183,17 +180,17 @@ bool IsEscapeContentAt(std::string_view text, size_t pos) {
   return slashes % 2 == 1;
 }
 
-// True for a byte Phase 1 may use as a preserved-comment sentinel (a
-// ChooseCommentSentinel candidate).  A preserved
-// comment separates tokens the way whitespace does, so the
-// property-name scans step over its sentinel at the edges of a name:
-// "a{/*! c */--x:0.5}" declares the custom property "--x", and its
-// value stays verbatim.  Without this the sentinel hid the name, and
-// Phase 4 rewrote the value to ".5" (#1142).  Control bytes never
-// occur in valid CSS, so a literal one treated the same way changes
-// only how garbage is minified.
-bool IsCommentSentinelCandidate(char c) {
-  return c >= kFirstCommentSentinel && c <= kLastCommentSentinel;
+// True when c is this call's preserved-comment sentinel (see
+// PreservedComments; '\0' = none).  A preserved comment separates
+// tokens the way whitespace does, so the property-name scans step over
+// its sentinel at the edges of a name: "a{/*! c */--x:0.5}" declares
+// the custom property "--x", and its value stays verbatim.  Without
+// this the sentinel hid the name, and Phase 4 rewrote the value to
+// ".5" (#1142).  Only the chosen sentinel counts: it never occurs in
+// the input, while another control byte is input content, and reading
+// that as a separator changed how garbage minified on a second pass.
+bool IsCommentSentinel(char c, char sentinel) {
+  return sentinel != '\0' && c == sentinel;
 }
 
 // True if a ':' about to be emitted sits in a declaration's property
@@ -227,9 +224,9 @@ bool IsCommentSentinelCandidate(char c) {
 // Preserved comments (#1142): a sentinel before or after the name is
 // skipped like a space ("{/*!c*/--x:", "--x/*!c*/:"), and one inside
 // the name ends it, as the comment ends the identifier token.
-bool AtCustomPropertyColon(const std::string& r) {
+bool AtCustomPropertyColon(const std::string& r, char sentinel) {
   size_t e = r.size();
-  while (e > 0 && (r[e - 1] == ' ' || IsCommentSentinelCandidate(r[e - 1])) &&
+  while (e > 0 && (r[e - 1] == ' ' || IsCommentSentinel(r[e - 1], sentinel)) &&
          !IsEscapeContentAt(r, e - 1)) {
     --e;
   }
@@ -268,13 +265,13 @@ bool AtCustomPropertyColon(const std::string& r) {
         (c == '{' || c == '}' || c == ';' || c == ':' || c == ',' || c == '(' ||
          c == ')' || c == '\'' || c == '"' || c == '+' || c == '>' ||
          c == '~' || c == '!' || c == '*' || c == '/' ||
-         IsCommentSentinelCandidate(c))) {
+         IsCommentSentinel(c, sentinel))) {
       break;
     }
     --s;
   }
   if (e - s < 2 || r[s] != '-' || r[s + 1] != '-') return false;
-  while (s > 0 && (r[s - 1] == ' ' || IsCommentSentinelCandidate(r[s - 1])) &&
+  while (s > 0 && (r[s - 1] == ' ' || IsCommentSentinel(r[s - 1], sentinel)) &&
          !IsEscapeContentAt(r, s - 1)) {
     --s;
   }
@@ -503,7 +500,7 @@ std::string Phase1(std::string_view input, PreservedComments* preserved) {
           state = State::kInUrl;
           continue;
         }
-        if (c == ':' && AtCustomPropertyColon(r)) {
+        if (c == ':' && AtCustomPropertyColon(r, preserved->sentinel)) {
           if (psp) {
             r += ' ';
             psp = false;
@@ -609,7 +606,8 @@ std::string Phase1(std::string_view input, PreservedComments* preserved) {
 
 // Phase 2: Remove unnecessary whitespace around operators.
 // Inside calc(), only preserve spaces around binary + and -.
-std::string Phase2(std::string_view input) {
+// sentinel: Phase 1's preserved-comment sentinel ('\0' = none).
+std::string Phase2(std::string_view input, char sentinel) {
   std::string r;
   r.reserve(input.size());
   State state = State::kNormal;
@@ -785,7 +783,7 @@ std::string Phase2(std::string_view input) {
           ++i;
           continue;
         }
-        if (c == ':' && AtCustomPropertyColon(r)) {
+        if (c == ':' && AtCustomPropertyColon(r, sentinel)) {
           // Entering a custom-property value (see AtCustomPropertyColon).
           in_custom = true;
           custom_bd = 0;
