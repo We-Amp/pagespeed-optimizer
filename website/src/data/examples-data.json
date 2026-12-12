@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T18:42:12.999Z",
+  "generated_at": "2026-12-12T10:59:53.043Z",
   "origin": "https://demo-httpd-1.1.modpagespeed.com",
   "examples": {
     "rewrite_images": {
@@ -218,12 +218,12 @@
         ],
         "requests": 2,
         "windowSeconds": 1,
-        "moduleHeader": "2.11.0",
+        "moduleHeader": "2.12.0",
         "bodyChanged": true,
         "beaconInstrumented": false
       },
       "attempts": 2,
-      "psHeader": "2.11.0",
+      "psHeader": "2.12.0",
       "before": {
         "html": "<html>\n  <head>\n    <title>convert_to_avif_animated example</title>\n  </head>\n  <body>\n    <img src=\"images/CradleAnimation.gif\"\n         title=\"An animated GIF.  PageSpeed will re-encode it as an animated\n                AVIF for browsers that accept it, so it can be served in fewer\n                bytes.\"/><br/>\n  </body>\n</html>\n",
         "htmlBytes": 334,
@@ -233,7 +233,7 @@
         "resourcesMeasured": 1
       },
       "after": {
-        "html": "<html>\n  <head>\n    <title>convert_to_avif_animated example</title>\n  </head>\n  <body>\n    <img src=\"images/xCradleAnimation.gif.pagespeed.ic.Q5TiZEvIoW.avif\" title=\"An animated GIF.  PageSpeed will re-encode it as an animated\n                AVIF for browsers that accept it, so it can be served in fewer\n                bytes.\"/><br/>\n  </body>\n</html>\n",
+        "html": "<html>\n  <head>\n    <title>convert_to_avif_animated example</title>\n  </head>\n  <body>\n    <img src=\"images/xCradleAnimation.gif.pagespeed.ic.qubiWhAX90.avif\" title=\"An animated GIF.  PageSpeed will re-encode it as an animated\n                AVIF for browsers that accept it, so it can be served in fewer\n                bytes.\"/><br/>\n  </body>\n</html>\n",
         "htmlBytes": 355,
         "requestCount": 2,
         "resourceCount": 1,
@@ -269,7 +269,7 @@
         },
         {
           "t": "+",
-          "s": "    <img src=\"images/xCradleAnimation.gif.pagespeed.ic.Q5TiZEvIoW.avif\" title=\"An animated GIF.  PageSpeed will re-encode it as an animated"
+          "s": "    <img src=\"images/xCradleAnimation.gif.pagespeed.ic.qubiWhAX90.avif\" title=\"An animated GIF.  PageSpeed will re-encode it as an animated"
         },
         {
           "t": " ",
