@@ -406,6 +406,9 @@ jobs:
       - name: Merge-queue fork guard - self-test
         run: bash tools/ci/test_queue_fork_guard.sh
 
+      - name: Merge-queue full tier on request check - self-test
+        run: bash tools/ci/test_full_request_check.sh
+
       - name: PR tier fleet scope - self-test
         run: bash tools/ci/test_pr_tier_scope.sh
       - name: Docs lane classifier - self-test
