@@ -37,14 +37,14 @@ LANES=(tnginx dotnet)
 TODAY_DIFF_OPT='--no-renames'
 
 # Paths no lane reads, in either lane.
-NOT_SERVING_COMMON='website/|docs/|changelog\.d/|deploy/|sbom/|\.github/|\.claude/|\.claude-plugin/|[^/]+\.md$|THIRD-PARTY-NOTICES$|NOTICE$|LICENSE$|\.clang-format$|\.clang-tidy$|\.rat-excludes$|\.pre-commit-config\.yaml$|\.gitignore$|\.git-blame-ignore-revs$|test/(lib|src|data|test_util)/|tools/(benchmark|changelog|examples-gallery|html-parse-corpus|http-compliance|lighthouse|load|measure-demo|packaging|quality-curves|realworld-tests|sbom|stress|url-corpus|workbench-demo|async-css-probe)/'
+NOT_SERVING_COMMON='website/|docs/|changelog\.d/|deploy/|sbom/|\.github/|\.claude/|\.claude-plugin/|[^/]+\.md$|THIRD-PARTY-NOTICES$|NOTICE$|LICENSE$|\.clang-format$|\.clang-tidy$|\.rat-excludes$|\.pre-commit-config\.yaml$|\.gitignore$|\.git-blame-ignore-revs$|test/(lib|src|test_util)/|tools/(benchmark|changelog|examples-gallery|html-parse-corpus|http-compliance|lighthouse|load|measure-demo|packaging|quality-curves|realworld-tests|sbom|stress|url-corpus|workbench-demo|async-css-probe)/'
 # tools/ci/ is serving by default; only these release and sweep scripts, their
 # test_ twins and the test data are not.
 TOOLS_CI_EXCEPT='release_[^/]*|ref_guard\.sh|nightly_red_report\.sh|runner_health\.sh|sweep-queued-runs\.sh|check-workflow-shape\.sh|check-public-hygiene\.sh|ci_release_gate\.sh|rehearsal_fulltier_gate\.sh|pair_rehearsal\.sh|nginx_org_lane\.sh|infra_classify\.sh|test_(release_|ref_guard|nightly_red_report|runner_health|sweep_queued_runs|check_workflow_shape|check_public_hygiene|ci_release_gate|rehearsal_fulltier_gate|pair_rehearsal|nginx_org_lane|infra_classify)[^/]*\.sh|testdata/'
 NOT_SERVING_COMMON="${NOT_SERVING_COMMON}|tools/ci/(${TOOLS_CI_EXCEPT})"
 
 # Extra paths one lane does not read.
-NOT_SERVING_tnginx='samples/|tools/workbench/'
+NOT_SERVING_tnginx='samples/|tools/workbench/|test/data/'
 NOT_SERVING_dotnet='t/|tools/[^/]*test-nginx[^/]*\.sh$|tools/seed-test-cache\.cc$'
 
 # --- REPO-SPECIFIC: today's positive lists ---------------------------------------

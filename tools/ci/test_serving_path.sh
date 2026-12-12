@@ -106,6 +106,7 @@ expect "sweep script"                  false false false false false  add:tools/
 expect "mixed docs and serving"        true  true  true  false true   add:docs/x.md add:src/worker/x.cc
 expect "mixed .github and release"     false false false false false  add:.github/workflows/ci.yml add:tools/ci/release_checksums_sig.sh
 expect "mixed exception and serving"   true  true  true  false false  add:tools/ci/release_checksums_sig.sh add:tools/ci/x.sh
+expect "dotnet test vectors (test/data)"  true  false true  false false  add:test/data/authority_host/authority-host-vectors.txt
 expect "samples only"                  true  false true  false true   add:samples/aspnetcore/x.cs
 expect "t/ only"                       true  true  false true  false  add:t/200-miss-path.t
 expect "workbench only"                true  false true  false true   add:tools/workbench/x.js
