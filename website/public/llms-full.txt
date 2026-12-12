@@ -18569,7 +18569,7 @@ mod_pagespeed includes built-in admin pages for monitoring, configuration inspec
 
 Two endpoints are exposed: `/pagespeed_admin` is the per-vhost admin handler, and `/pagespeed_global_admin` is the process-wide handler. Both are read-write (cache purge) and warrant the same access restrictions in production.
 
-The console heads the optimizer worker's card on its Overview page "Optimizer", and its sidebar groups the worker's pages (Status and Logs) under "Optimizer". This page keeps those labels where it names the UI and says "worker" everywhere else; the two words mean the same process.
+The console heads the optimizer worker's card on its Overview page "Optimizer", and its sidebar groups the worker's Status page under "Optimizer"; Logs sits in the unlabelled group at the top of the sidebar. This page keeps those labels where it names the UI and says "worker" everywhere else; the two words mean the same process.
 
 ![mod_pagespeed admin console Statistics table listing cache counters with a value column and a delta-since-open column, on our production sites](https://modpagespeed.com/images/console-statistics.png)
 
@@ -18579,17 +18579,22 @@ The console heads the optimizer worker's card on its Overview page "Optimizer", 
 
 ## Admin pages
 
-| Page           | URL                                | Description                                             |
-| -------------- | ---------------------------------- | ------------------------------------------------------- |
-| Overview       | `/pagespeed_admin/` (landing page) | Module and optimizer status, savings, and alerts        |
-| Statistics     | `/pagespeed_admin/statistics`      | Filter activity, cache hit rates, latency               |
-| Configuration  | `/pagespeed_admin/config`          | Active filters and directive values                     |
-| Histograms     | `/pagespeed_admin/histograms`      | Page load time, rewrite latency distributions           |
-| Caches         | `/pagespeed_admin/cache`           | Cache status, inspection, and purge                     |
-| Graphs         | `/pagespeed_admin/console`         | Historical graphs, under Statistics (needs StatisticsLogging) |
-| Logs           | `/pagespeed_admin/message_history` | Recent log messages, filterable by severity             |
-| Status         | (in the sidebar under "Optimizer") | Optimizer worker health, load and cache on one page     |
-| About, Support | (in the sidebar under "Help")      | Build/optimizer versions, documentation and legal links |
+| Page           | URL                                           | Description                                             |
+| -------------- | --------------------------------------------- | ------------------------------------------------------- |
+| Overview       | `/pagespeed_admin/` (landing page)            | Module and optimizer status, savings, and alerts        |
+| Savings        | `/pagespeed_admin/#/savings`                  | Bytes saved, per content type and per host              |
+| URLs           | `/pagespeed_global_admin/#/urls`              | Cached URLs (whole-server console only)                 |
+| Logs           | `/pagespeed_admin/#/logs`                     | Recent log messages, filterable by severity             |
+| Statistics     | `/pagespeed_admin/#/statistics`               | Filter activity, cache hit rates, latency               |
+| Graphs         | `/pagespeed_admin/#/graphs`                   | Historical graphs, under Statistics (needs StatisticsLogging) |
+| Histograms     | `/pagespeed_admin/#/histograms`               | Page load time, rewrite latency distributions           |
+| Caches         | `/pagespeed_admin/#/caches`                   | Cache status, inspection, and purge                     |
+| Configuration  | `/pagespeed_admin/#/configuration`            | Active filters and directive values                     |
+| Rule packs     | `/pagespeed_admin/#/rule-packs`               | Rule packs in use                                       |
+| Status         | `/pagespeed_admin/#/optimizer` (sidebar, "Optimizer") | Optimizer worker health, load and cache on one page |
+| About, Support | (in the sidebar under "Help")                 | Build/optimizer versions, documentation and legal links |
+
+Use the `#/` form in a browser. The plain paths under `/pagespeed_admin/` (`statistics`, `config`, `histograms`, `cache`, `message_history`) answer with the JSON that the pages read, not with a page.
 
 The console opens on the Overview page by default; the other pages are reached from the sidebar or with a [keyboard shortcut](https://modpagespeed.com/docs/admin-console/#keyboard-shortcuts).
 
@@ -18686,7 +18691,7 @@ The Debian/Ubuntu and RHEL-family packages already ship both blocks with `Requir
 
 **IIS**
 
-Add admin path directives to your `pagespeed.config`:
+The admin paths are on by default. To set them explicitly, or to change them, add the directives to your `pagespeed.config`:
 
 ```text
 pagespeed AdminPath /pagespeed_admin
@@ -18754,10 +18759,10 @@ These directives match the host name of the request, not the address of the clie
 
 The console opens on the Overview page. It answers three questions at a glance: is the module working, is the optimizer worker healthy, and what have they saved — plus a ranked list of anything that needs attention.
 
-A one-line health summary sits at the top: "All systems healthy", or "N issue(s) need attention" in warning or error color depending on the worst alert currently active. Below it are two cards:
+A one-line health summary sits at the top: "No findings", or a count such as "2 findings · 1 needs action" in a color that follows the worst finding currently active. Below it are two cards:
 
 - **Module**: bytes saved by optimization (and the percentage of the original size), how much was served from the optimizer's cache (of the in-place requests it handled), and resource fetch failures (linked to the [Logs page](https://modpagespeed.com/docs/admin-console/#message-history) filtered to warnings and worse). Before any traffic has been optimized, the card says so instead of showing zeros.
-- **Optimizer** (the optimizer worker): its state (Running, Not configured, Unreachable, Outdated, or Checking; see [Optimizer status page](https://modpagespeed.com/docs/admin-console/#optimizer-daemon-panels) for what each one means), version, uptime, and bytes saved on responses it served (with the percentage of the original size). A note appears when all of its worker threads are busy, when its version is older than this console supports, or when its version does not report the statistics needed for savings and alerts.
+- **Optimizer** (the optimizer worker): its state (Running, Not configured, Not answering, Outdated, or Checking; see [Optimizer status page](https://modpagespeed.com/docs/admin-console/#optimizer-daemon-panels) for what each one means), version, uptime, and bytes saved on responses it served (with the percentage of the original size). A note appears when all of its worker threads are busy, when its version is older than this console supports, or when its version does not report the statistics needed for savings and alerts.
 
 Both cards link to their detail page (All statistics, Optimizer status).
 
@@ -18767,18 +18772,23 @@ The optimizer's savings figures (on Overview, Savings and Optimizer status) are 
 
 The Overview raises alerts above the cards, ranked with errors before warnings:
 
-| Alert                             | Severity | Fires when                                                                                                                  |
-| --------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Optimizer health check failing    | Error    | One of the worker's health checks reports failure                                                                           |
-| Optimizer write failures          | Error    | The optimizer's count of failed cache writes increases (usually disk pressure or a permissions problem on its cache volume) |
-| Optimizer unreachable             | Warning  | The worker is configured but not answering                                                                                  |
-| Optimizer version                 | Warning  | The optimizer is too old for this console, or too old to report the statistics it reads                                     |
-| Optimizer errors                  | Warning  | The optimizer's error count increases                                                                                       |
-| Origin sends compressed responses | Warning  | The optimizer received a response it cannot optimize because the origin (or a proxy in front of it) compressed it           |
-| Module fetch failures             | Warning  | The module's resource-fetch-failure count increases; links to Logs                                                          |
-| Browser analysis stopped          | Warning  | Browser-based analysis is enabled but the browser is not running (falls back to heuristic analysis)                         |
-| Optimizer threads busy            | Warning  | Every optimizer worker thread is busy; new work waits                                                                       |
-| Optimizer connections             | Warning  | Optimizer connections are above 90% of the configured maximum; change notifications from the web server may be dropped      |
+| Alert                                    | Severity | Fires when                                                                                                                  |
+| ---------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Optimizer health check                   | Error    | One of the worker's health checks reports failure                                                                           |
+| Optimizer write failures                 | Error    | The optimizer's count of failed cache writes increases (usually disk pressure or a permissions problem on its cache volume) |
+| Optimizer cache not in use               | Error    | The optimizer answers, but the web server is not using its cache: none of the last CSS, JavaScript and image requests was served from it, or the module logged that the module and optimizer packages use different cache layouts |
+| Optimizer not answering                  | Warning  | The worker is configured but not answering                                                                                  |
+| Optimizer version                        | Warning  | The optimizer is too old for this console, or too old to report the statistics it reads                                     |
+| Admin console reachable from the network | Warning  | An admin page was requested from an address other than the server itself                                                    |
+| Optimizer errors                         | Warning  | The optimizer's error count increases                                                                                       |
+| Origin sends compressed responses        | Warning  | The optimizer received a response it cannot optimize because the origin (or a proxy in front of it) compressed it           |
+| Resources not usable for optimization    | Warning  | The module's resource-fetch-failure count increases (a failed fetch, or an answer that could not be cached); links to Logs  |
+| Browser analysis stopped                 | Warning  | Browser-based analysis is enabled but the browser is not running (falls back to heuristic analysis)                         |
+| Optimizer threads busy                   | Warning  | Every optimizer worker thread is busy; new work waits                                                                       |
+| Optimizer connections                    | Warning  | Connections to the optimizer's management API are above 90% of its limit                                                    |
+| Image work dropped under load            | Warning  | The server was too busy to optimize images; they are served as they are                                                     |
+
+Info-level findings follow the warnings: "This console is public by configuration", "Optimizer recently started", "Optimizer did not answer earlier", "Development build", and "Warnings in the log".
 
 An alert based on a counter (write failures, errors, fetch failures) fires only on an _increase_ between two refreshes, never on the first sample and never when a counter drops because the optimizer restarted; it then stays visible for about a minute after the last increase so a single event does not flash on and off. An alert based on a state (worker unreachable, threads busy, connections saturated) stays visible for as long as the condition holds. Dismissing an alert hides it until its condition clears and then reoccurs — it does not stay dismissed forever. No optimizer configured raises nothing.
 
@@ -18836,16 +18846,15 @@ ModPagespeedUsePerVHostStatistics on
 
 ```text
 pagespeed Statistics on
-pagespeed UsePerVHostStatistics on
 ```
 
-Per-vhost statistics are enabled by default on IIS. Each website gets its own set of counters, accessible at `/pagespeed_admin/statistics` on that site; site-wide aggregates remain at `/pagespeed_global_admin/statistics`.
+`UsePerVHostStatistics` is not supported on IIS and has no effect; the module logs a message and ignores it. Site-wide statistics are at `/pagespeed_global_admin/#/statistics`.
 
 `UsePerVHostStatistics` enables per-virtual-host stats while still exposing aggregates at the global admin path.
 
 ## Cache telemetry
 
-The caches page (`/pagespeed_admin/cache`) reports cache observability counters for each Cyclone Cache (to size the cache from them, see [Size the cache](https://modpagespeed.com/docs/cache-configuration/#size-the-cache)):
+The caches page (`/pagespeed_admin/#/caches`) reports cache observability counters for each Cyclone Cache (to size the cache from them, see [Size the cache](https://modpagespeed.com/docs/cache-configuration/#size-the-cache)):
 
 - **Scope** — hit, read and eviction counts are for the server process that answered, since it started; entries, size and write buffer wraps are for the whole cache file. The statistics page shows totals for all processes.
 - **Current entries / Current size bytes** — how full the cache is.
@@ -18869,11 +18878,11 @@ The retired `Daemon Status`, `Daemon Cache` and `Daemon Back-pressure` routes re
 
 The worker is an optional companion, so a section with nothing to show renders an honest empty state rather than an error, naming why:
 
-- **not configured on this server** — no `DaemonSocketPath`/`DaemonApiSocketPath` is set here; the module optimizes on its own.
+- **not configured on this server** — this server has no optimizer API connection: its `DaemonApiSocketPath` is empty, or the port (IIS) has none. On nginx and Apache `DaemonApiSocketPath` defaults to `/run/pagespeed-optimizer/api.sock`, so the state appears there only when you clear it; the module optimizes on its own.
 - **unreachable** — the worker is configured but the module can't reach it right now; the module keeps serving pages without it.
 - **this optimizer version does not provide this panel** — an older optimizer build that predates the endpoint this console reads. Update the optimizer package.
 
-None of these states raise the [connection banner](https://modpagespeed.com/docs/admin-console/#refresh-and-connectivity) or flip the top bar to "reconnecting" — only the module's own web server being unreachable does that. The Overview page's optimizer card summarizes the same states as Not configured, Unreachable, Outdated, or Checking (transient — the next refresh tries again).
+None of these states raise the [connection banner](https://modpagespeed.com/docs/admin-console/#refresh-and-connectivity) or flip the top bar to "reconnecting" — only the module's own web server being unreachable does that. The Overview page's optimizer card summarizes the same states as Not configured, Not answering, Outdated, or Checking (transient — the next refresh tries again).
 
 ## Graphs
 
@@ -18944,13 +18953,13 @@ ModPagespeedMessageBufferSize 100000
 pagespeed MessageBufferSize 100000
 ```
 
-Messages are collected globally from all IIS worker processes and accessible at `/pagespeed_global_admin/message_history`.
+Messages are collected globally from all IIS worker processes and shown on the Logs page (`/pagespeed_global_admin/#/logs`).
 
-Default is 0 (disabled).
+The default is 0 (disabled) on nginx and Apache (the Apache package sets 100000), and 131072 on IIS and Envoy.
 
 ### Filtering by severity
 
-The Logs page has a severity filter (Fatal, Error, Warning, Info) with a live count of each, and shows the most recent messages first. A link of the form `#/logs?level=warning` opens Logs already filtered to that severity and anything more severe (`#/logs?level=error` shows fatal and error only, and so on); an unrecognized or missing level shows everything. The Overview page's fetch-failures figure and its "Module fetch failures" alert both open Logs this way, preset to warnings and worse. The filter is a starting point, not a lock: change or clear it from the page once it's open (a "Show all" link is always there when a level is preset).
+The Logs page has a severity filter (Fatal, Error, Warning, Info, Debug) with a live count of each, and shows the most recent messages first. A link of the form `#/logs?level=warning` opens Logs already filtered to that severity and anything more severe (`#/logs?level=error` shows fatal and error only, and so on); an unrecognized or missing level shows everything. The Overview page's fetch-failures figure and its "Resources not usable for optimization" alert both open Logs this way, preset to warnings and worse. The filter is a starting point, not a lock: change or clear it from the page once it's open (a "Show all" link is always there when a level is preset).
 
 ## Views turned off on this console
 
@@ -18975,13 +18984,14 @@ Press `?` (or the **?** button in the top bar) to open the shortcut list. None o
 | Key          | Action                                                                                          |
 | ------------ | ----------------------------------------------------------------------------------------------- |
 | `?`          | Show the keyboard shortcuts dialog                                                              |
-| `r`          | Refresh the current page's data now (Configuration, About, and Support have nothing to refresh) |
+| `r`          | Refresh the current page's data now (About and Support have nothing to refresh) |
 | `/`          | Jump to the page's search box                                                                   |
 | `g` then `o` | Go to Overview                                                                                  |
 | `g` then `v` | Go to Savings                                                                                   |
-| `g` then `u` | Go to URLs                                                                                      |
+| `g` then `u` | Go to URLs (whole-server console only)                                                          |
 | `g` then `s` | Go to Statistics                                                                                |
 | `g` then `c` | Go to Configuration                                                                             |
+| `g` then `p` | Go to Rule packs                                                                                |
 | `g` then `h` | Go to Histograms                                                                                |
 | `g` then `a` | Go to Caches                                                                                    |
 | `g` then `m` | Go to Logs, showing the module's messages                                                       |
@@ -18996,7 +19006,7 @@ Press `?` (or the **?** button in the top bar) to open the shortcut list. None o
 
 The console is built to work with a keyboard or a screen reader, not just a mouse:
 
-- **Navigation:** the sidebar is grouped into Module, Optimizer, and Help; each item is a real link that marks the current page, and a "Skip to content" control leads the tab order. Moving to a new page puts focus on its heading and names the page in the browser tab title. Every interactive control shows a visible focus ring, headings don't skip levels, and an error that leaves a page empty is announced to assistive technology. If the initial configuration read fails when the console first opens, it's retried automatically once the connection to the server is next seen restored.
+- **Navigation:** the sidebar has an unlabelled top group (Overview, Savings, URLs, Logs), then Module, Optimizer, and Help; each item is a real link that marks the current page, and a "Skip to content" control leads the tab order. Moving to a new page puts focus on its heading and names the page in the browser tab title. Every interactive control shows a visible focus ring, headings don't skip levels, and an error that leaves a page empty is announced to assistive technology. If the initial configuration read fails when the console first opens, it's retried automatically once the connection to the server is next seen restored.
 - **Tables:** sortable column headers (on Statistics and the live snapshot table) are real buttons that announce the current sort order; a histogram can be chosen from the keyboard as well as the mouse.
 - **Tabs:** the Caches page's views (write-through pairs, shared-memory block size, disk-cache tiers, L1/L2 roles) are proper tabs that work with the arrow keys; on a server where cache purging is off, the purge views are hidden and the page explains how to turn purging on instead.
 - **Color schemes:** both the light and the dark theme meet the WCAG AA contrast ratio for secondary text (timestamps, hints, empty states, table headers), warning and success text, and links — including the Overview page's "All statistics" and "Optimizer status" links and an alert's "Details" link, which previously used the browser's default link color and were too faint against the dark background. Every console page passes an automated accessibility check in both color schemes.
@@ -19145,8 +19155,8 @@ Click a URL to open the inspector detail view:
   "Simulate Selection" to see which alternate the cache selector would serve.
   The scoring breakdown shows exactly how viewport (+2000), format match (+1000),
   encoding (+60), density (+40), and Save-Data (+20) contribute.
-- **Actions** -- Purge (delete all variants), Reprocess (purge + re-queue),
-  Add to Group
+- **Actions** -- Purge (delete all variants), Reprocess (clear the cooldown and
+  re-queue; nothing is deleted), Add to Group
 - **URL Groups** -- organize URLs into named groups for batch monitoring
 - **Clear Cache** -- reset the entire cache volume (with confirmation)
 
@@ -19698,6 +19708,9 @@ Browser analysis stats appear in the management socket `STATS` and
 | `browser.css_inlining_stylesheets_cached` | Stylesheets found in cache             |
 | `browser.css_inlining_bytes_inlined`      | Total CSS bytes injected               |
 
+`browser.scripts_analyzed` and `browser.scripts_deferrable` appear only in the
+`BROWSER-STATUS` command, not in `STATS`.
+
 ### Management socket
 
 The `BROWSER-STATUS` command on the management socket returns detailed JSON
@@ -19714,11 +19727,13 @@ Every failure falls back to the heuristic path:
 | Failure                     | Behavior                                     |
 | --------------------------- | -------------------------------------------- |
 | Chrome binary not found     | Heuristic only, no retry                     |
-| Chrome fails to start       | Retry after 2 seconds                        |
+| Chrome fails to start       | Retry after 2 seconds, doubling up to 5 minutes while Chrome keeps exiting within 60 seconds of starting |
 | Chrome crashes mid-analysis | Cancel current item, restart Chrome after 2s |
 | Analysis timeout            | Skip item, process next in queue             |
 | Cache read failure          | Skip item                                    |
 | Queue full                  | Lowest-priority item evicted if the new one outranks it, else the new one dropped |
+
+The current restart delay is `browser.chrome_restart_delay_ms` in `GET /v1/health`.
 
 The worker logs all browser analysis errors at the `warning` level. Monitor
 them in the debug console (/logs) or via the management socket.
@@ -19793,18 +19808,23 @@ three questions at a glance (is the module working, is the optimizer worker
 healthy, what have they saved) and raises alerts above the cards, errors
 before warnings:
 
-| Alert                             | Severity | Fires when                                                                                           |
-| --------------------------------- | -------- | ---------------------------------------------------------------------------------------------------- |
-| Optimizer health check failing    | Error    | one of the worker's health checks reports failure                                                    |
-| Optimizer write failures          | Error    | the worker's count of failed cache writes increases (disk pressure, or permissions on its volume)   |
-| Optimizer unreachable             | Warning  | the worker is configured but not answering                                                           |
-| Optimizer version                 | Warning  | the worker is too old for this console                                                               |
-| Optimizer errors                  | Warning  | the worker's error count increases                                                                   |
-| Origin sends compressed responses | Warning  | the worker received a response it cannot optimize because the origin compressed it                   |
-| Module fetch failures             | Warning  | the module's resource-fetch-failure count increases                                                  |
-| Browser analysis stopped          | Warning  | browser analysis is enabled but the browser is not running                                           |
-| Optimizer threads busy            | Warning  | every worker thread is busy; new work waits                                                          |
-| Optimizer connections             | Warning  | worker connections are above 90% of the maximum; change notifications may be dropped                 |
+| Alert                                    | Severity | Fires when                                                                                           |
+| ---------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------- |
+| Optimizer health check                   | Error    | one of the worker's health checks reports failure                                                    |
+| Optimizer write failures                 | Error    | the worker's count of failed cache writes increases (disk pressure, or permissions on its volume)   |
+| Optimizer cache not in use               | Error    | the worker answers, but the web server is not using its cache                                        |
+| Optimizer not answering                  | Warning  | the worker is configured but not answering                                                           |
+| Optimizer version                        | Warning  | the worker is too old for this console                                                               |
+| Admin console reachable from the network | Warning  | an admin page was requested from an address other than the server itself                             |
+| Optimizer errors                         | Warning  | the worker's error count increases                                                                   |
+| Origin sends compressed responses        | Warning  | the worker received a response it cannot optimize because the origin compressed it                   |
+| Resources not usable for optimization    | Warning  | the module's resource-fetch-failure count increases                                                  |
+| Browser analysis stopped                 | Warning  | browser analysis is enabled but the browser is not running                                           |
+| Optimizer threads busy                   | Warning  | every worker thread is busy; new work waits                                                          |
+| Optimizer connections                    | Warning  | connections to the worker's management API are above 90% of its limit                               |
+| Image work dropped under load            | Warning  | the server was too busy to optimize images                                                           |
+
+Info-level findings follow the warnings. [Admin console](https://modpagespeed.com/docs/admin-console/#alerts) describes each alert.
 
 The Statistics page carries the counters behind them. For the worker pairing,
 watch `ipro_daemon_served` (in-place requests answered from the worker's
@@ -19919,8 +19939,8 @@ To keep a history across restarts, turn on statistics logging. It needs two
 settings: `StatisticsLogging on`, and `LogDir` set to a directory the server
 can write to; without a `LogDir` nothing is logged
 ([Admin console](https://modpagespeed.com/docs/admin-console/#console) shows the configuration per server). The log is off by default,
-takes a sample every few minutes, and starts over when its file reaches its
-size limit (`StatisticsLoggingMaxFileSizeKb`), so it holds a limited history.
+takes a sample every few minutes, and drops the oldest records when its file
+reaches its size limit (`StatisticsLoggingMaxFileSizeKb`), so it holds a limited history.
 
 ### In the admin console
 
@@ -19985,8 +20005,8 @@ socat -u -T 4 UNIX-CONNECT:/run/pagespeed-optimizer/notify.sock.health -
 ```
 
 The first word is `OK`, or `DEGRADED` when the worker runs without its cache
-(the line then ends in `cache=unavailable`); `5/128` is active connections of
-the maximum, `inflight` the work in progress, and the rest are running totals.
+(the line then ends in `cache=unavailable`); `5/128` is the notification connections
+in use out of the limit set by `--max-connections`, `inflight` the work in progress, and the rest are running totals.
 `-u` makes socat read-only and `-T 4` gives the worker four seconds to answer;
 keep both if you write your own probe. A probe that pipes an empty input into
 socat gives up half a second after connecting and reports a busy worker as
@@ -20019,8 +20039,9 @@ when `DaemonApiSocketPath` is set, so a console that shows the worker as
   per content type, image formats produced, serve savings per content type
   and per host, and the serve classes.
   [Call the worker HTTP API](https://modpagespeed.com/docs/http-api/#get-v1stats) lists every field.
-- **`GET /v1/metrics`**: the same counters and gauges in Prometheus text
-  exposition format (`pagespeed_notifications_total`,
+- **`GET /v1/metrics`**: most of the same counters and gauges in Prometheus text
+  exposition format (the `serve_classes`, `known_sites`, `subresource_refusals`
+  and `agent_markdown` blocks of `/v1/stats` are JSON-only) (`pagespeed_notifications_total`,
   `pagespeed_variants_written_total`, `pagespeed_cache_entries`, the per-host
   `pagespeed_host_*_total` series, and so on). Scrape it over TCP
   (`--api-port`, loopback by default) or through a reverse proxy onto the unix
@@ -20064,8 +20085,9 @@ for steady state. Log rotation is covered under
 | The health socket not answering, or `/v1/health` reporting `ready: false` past one probe | health probes                          | the worker is down or saturated; the web server keeps serving originals meanwhile                            |
 | `errors.total` in `/v1/stats` rising steadily                                            | metrics                                | processing failures; read the worker log                                                                     |
 | `cache.size_bytes` approaching the configured cache size                                 | metrics                                | eviction is active; grow the cache (see [cache sizing](https://modpagespeed.com/docs/deployment/#cache-sizing-recommendations))     |
-| `connections.active` near `connections.max`                                              | metrics; console alert "Optimizer connections" | change notifications from the web server are being dropped; raise `--max-connections`                |
-| Console alerts "Optimizer unreachable" or "Optimizer health check failing"               | admin console                          | the pairing is broken; the module serves without the worker                                                  |
+| `connections.active` near `connections.max` in `/v1/health`, `/v1/stats` or `/v1/metrics` | metrics; console alert "Optimizer connections" | many management API clients (consoles, scrapers) are connected; the limit is fixed at 32 and `--max-connections` does not change it |
+| `5/128` in the health socket line, or `connections` in the management socket's `STATS` or `METRICS`, near the limit | health probes; management socket | the notification connections from the web server are near their limit; raise `--max-connections` |
+| Console alerts "Optimizer not answering" or "Optimizer health check"               | admin console                          | the pairing is broken; the module serves without the worker                                                  |
 | `X-PageSpeed: MISS` on every request, or `$pagespeed_cache_generation` reading `mismatch` | the reverse proxy's access log        | module and worker on different cache formats; upgrade or roll back both together                              |
 | Entrypoint exit status 78 (container images)                                             | container status                       | the worker image's entrypoint refused to start on a configuration or volume fault, never a transient one; the message names the path. The packaged unit has no exit 78: a refusal to start exits 1 and, after five tries in a minute, `systemctl status` shows the unit `failed` |
 | `systemctl status` showing `code=dumped, status=31/SYS`                                  | systemd                                | the system-call filter stopped the worker; the unit file's comments say how to read the kill                 |
@@ -20079,7 +20101,7 @@ The worker health socket, the notification socket path with `.health` appended, 
 
 ### Where do Prometheus metrics come from?
 
-From `GET /v1/metrics` on the worker management API, in text exposition format, or from the `METRICS` command on the management socket. Every counter and gauge in `/v1/stats` is exposed.
+From `GET /v1/metrics` on the worker management API, in text exposition format, or from the `METRICS` command on the management socket. Most counters and gauges in `/v1/stats` are exposed; a few blocks, such as `serve_classes`, are JSON-only.
 
 ---
 
@@ -22784,7 +22806,7 @@ pagespeed_notifications_total 4821
 # HELP pagespeed_notifications_skipped_total Notifications skipped (dedup).
 # TYPE pagespeed_notifications_skipped_total counter
 pagespeed_notifications_skipped_total 1200
-# HELP pagespeed_variants_written_total Total variants written to cache.
+# HELP pagespeed_variants_written_total Total variants written.
 # TYPE pagespeed_variants_written_total counter
 pagespeed_variants_written_total 2106
 # HELP pagespeed_proactive_variants_total Proactively generated variants.
@@ -22795,17 +22817,17 @@ pagespeed_proactive_variants_total 1580
 pagespeed_errors_total 7
 # HELP pagespeed_processing_seconds_total Cumulative processing time in seconds.
 # TYPE pagespeed_processing_seconds_total counter
-pagespeed_processing_seconds_total{type="html"} 0.450000
-pagespeed_processing_seconds_total{type="css"} 0.180000
-pagespeed_processing_seconds_total{type="js"} 0.150000
-pagespeed_processing_seconds_total{type="image"} 28.500000
+pagespeed_processing_seconds_total{type="html"} 0.45
+pagespeed_processing_seconds_total{type="css"} 0.18
+pagespeed_processing_seconds_total{type="js"} 0.15
+pagespeed_processing_seconds_total{type="image"} 28.5
 # HELP pagespeed_format_generated_total Variants generated by image format.
 # TYPE pagespeed_format_generated_total counter
 pagespeed_format_generated_total{format="webp"} 580
 pagespeed_format_generated_total{format="avif"} 490
 pagespeed_format_generated_total{format="jpeg"} 180
 pagespeed_format_generated_total{format="png"} 116
-# HELP pagespeed_cache_entries Current number of cache entries.
+# HELP pagespeed_cache_entries Cache entry count.
 # TYPE pagespeed_cache_entries gauge
 pagespeed_cache_entries 3412
 # HELP pagespeed_cache_bytes Current cache size in bytes.
@@ -22949,11 +22971,20 @@ header classification:
 | `0x4C`       | `PS_SENTINEL_SUBRESOURCE`     | Subresource metadata                     |
 | `0x5C`       | `PS_SENTINEL_BROWSER_PROFILE` | Browser analysis profile data            |
 | `0x6C`       | `PS_SENTINEL_HEADERS_SIDECAR` | Verbatim request-independent response headers |
+| `0xCC`       | `PS_SENTINEL_MARKDOWN_WITHHELD` | Marker that the Markdown copy of a page was refused for one stored original |
+| `0xDC`       | `PS_SENTINEL_MARKDOWN_BR`     | Brotli copy of a page's Markdown copy    |
+| `0xEC`       | `PS_SENTINEL_MARKDOWN_GZIP`   | Gzip copy of a page's Markdown copy      |
 
 `PS_SENTINEL_ORIGINAL` and `PS_SENTINEL_HEADERS_SIDECAR` are written with
 `ps_cache_write_original()` and `ps_cache_write_headers_sidecar()`, not with
 `ps_cache_write_sentinel()`, and neither is ever returned by selection — read
-them by id when you want them.
+them by id when you want them. The three Markdown ids are read by id with
+`ps_cache_read_alternate_site()` and are not writable through
+`ps_cache_write_sentinel()`.
+
+Every id whose viewport bits are `11` is a sentinel, so `0x7C`, `0x8C`, `0x9C`,
+`0xAC` and `0xBC` are also sentinels. They are owned by the optimizer, are not
+exported as constants, and `ps_cache_write_sentinel()` refuses them.
 
 ### Cache key format
 
@@ -23041,6 +23072,9 @@ if (err != PS_OK) {
 | `PS_CONTENT_IMAGE` | `3`   | `image/*`                |
 | `PS_CONTENT_OTHER` | `4`   | (other)                  |
 
+`ps_content_type_mime()` returns `image/jpeg` for `PS_CONTENT_IMAGE` and
+`application/octet-stream` for `PS_CONTENT_OTHER`.
+
 Use `ps_classify_content_type(header)` to map a `Content-Type` header string
 to a `ps_content_type_t`, and `ps_content_type_mime(type)` for the reverse.
 
@@ -23055,6 +23089,9 @@ to a `ps_content_type_t`, and `ps_content_type_mime(type)` for the reverse.
 | `PS_SENTINEL_SUBRESOURCE`     | `0x4C` | Subresource metadata              |
 | `PS_SENTINEL_BROWSER_PROFILE` | `0x5C` | Browser analysis profile data     |
 | `PS_SENTINEL_HEADERS_SIDECAR` | `0x6C` | Verbatim request-independent headers |
+| `PS_SENTINEL_MARKDOWN_WITHHELD` | `0xCC` | Markdown copy refused for a stored original |
+| `PS_SENTINEL_MARKDOWN_BR`     | `0xDC` | Brotli copy of the Markdown copy  |
+| `PS_SENTINEL_MARKDOWN_GZIP`   | `0xEC` | Gzip copy of the Markdown copy    |
 
 ### Cache functions
 
@@ -23062,7 +23099,7 @@ to a `ps_content_type_t`, and `ps_content_type_mime(type)` for the reverse.
 
 ```c
 ps_cache_config_t config;
-ps_cache_config_init(&config);            // zero-fills and sets struct_size
+ps_cache_config_init_sized(&config, sizeof(config));  // fills defaults, sets struct_size
 config.volume_path = "/data/cache.vol";
 config.volume_size = 1ULL << 30;          // 1 GB
 config.enable_checksum = 1;
@@ -23078,7 +23115,7 @@ ps_cache_close(cache);
 
 ```c
 ps_read_result_t* result = NULL;
-ps_error_t err = ps_cache_read_best(cache, url, hostname, mask, &result);
+ps_error_t err = ps_cache_read_best(cache, url, hostname, scheme, mask, &result);
 if (err == PS_OK) {
     const uint8_t* data;
     size_t len;
@@ -23159,7 +23196,7 @@ Write a sentinel entry (e.g., Early Hints):
 
 ```c
 ps_write_handle_t* wh = NULL;
-ps_cache_write_sentinel(cache, url, hostname,
+ps_cache_write_sentinel(cache, url, hostname, scheme,
                         PS_SENTINEL_EARLY_HINTS, hints_len, &wh);
 ps_write_data(wh, hints_data, hints_len);
 ps_write_close(wh);
@@ -23333,8 +23370,6 @@ nobody tests.
 | `ps_evaluate_freshness()`   | Fresh / serve-no-cache / revalidate, plus age and remaining TTL              |
 | `ps_freshness_config_init_sized()` | Default caps and per-content-type lifetimes (use `ps_freshness_config_init_auto`) |
 | `ps_build_cache_control()`  | Assemble the `Cache-Control` value to send with a hit                       |
-| `ps_vary_uncacheable()`     | Whether a response's `Vary` forbids storing it at all                       |
-| `ps_vary_varies_accept()`   | Whether the origin negotiates on `Accept` itself, so the stored entry must carry `PS_FLAG_ORIGIN_VARIES_ACCEPT` |
 | `ps_parse_cache_control()`  | Derive the `PS_CC_ORIGIN_*` flags from a `Cache-Control` header line         |
 
 | Function                    | Description                                                                 |
@@ -23379,12 +23414,12 @@ int score = ps_score_alternate(client_mask, stored_mask);
 // Normalize a hostname for cache key computation
 char normalized[256];
 int len = ps_normalize_hostname("WWW.Example.COM:443", normalized, sizeof(normalized));
-// normalized = "example.com", len = 11
+// normalized = "www.example.com", len = 15
 ```
 
 | Function                  | Signature                                                                         | Description                                                                                                       |
 | ------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `ps_normalize_hostname()` | `int ps_normalize_hostname(const char* hostname, char* out_buf, size_t buf_size)` | Lowercases hostname, strips `www.` prefix and port suffix. Returns length of normalized string, or `-1` on error. |
+| `ps_normalize_hostname()` | `int ps_normalize_hostname(const char* hostname, char* out_buf, size_t buf_size)` | Lowercases hostname, strips a trailing dot and a default port (`:80` or `:443`); other ports are kept and `www.` is not removed. Returns the full length of the normalized string (even if `out_buf` truncated it), or `-1` on error. |
 
 ### HTML processing
 
@@ -23688,13 +23723,17 @@ All endpoints are prefixed with `/v1/`. The server supports HTTP/1.1 only
 
 ### Server limits
 
-| Parameter        | Default | Flag                |
-| ---------------- | ------- | ------------------- |
-| Max connections  | 128     | `--max-connections` |
-| Request timeout  | 10s     | -                   |
-| Max request body | 64 KB   | -                   |
-| Max URL length   | 8192    | -                   |
-| Max header bytes | 64 KB   | -                   |
+| Parameter        | Default | Flag |
+| ---------------- | ------- | ---- |
+| Max connections  | 32      | -    |
+| Request timeout  | 10s     | -    |
+| Max request body | 64 KB   | -    |
+| Max URL length   | 8192    | -    |
+| Max header bytes | 64 KB   | -    |
+
+The connection limit is fixed. `--max-connections` (default 128) caps the
+notification connections from the web server, not the HTTP API. When the API
+is at its limit, new connections are accepted and closed without a response.
 
 ## Transports
 
@@ -23842,24 +23881,41 @@ curl http://localhost:9880/v1/health
   "status": "ok",
   "version": "2.0.42",
   "uptime_seconds": 3421,
+  "checks": {
+    "cache_open": { "pass": true },
+    "cache_configured": { "pass": true },
+    "shared_config_version": { "pass": true }
+  },
+  "git_commit": "975757d",
   "connections": {
     "active": 2,
     "max": 32
   },
   "inflight": 3,
-  "ready": true
+  "ready": true,
+  "browser_sandbox": "disabled",
+  "browser": { "enabled": false },
+  "syscall_filter": "filtered"
 }
 ```
 
 | Field                | Description                                               |
 | -------------------- | --------------------------------------------------------- |
-| `status`             | Always `"ok"` when the server is running                  |
+| `status`             | `"ok"`, or `"degraded"` when an entry in `checks` fails   |
+| `checks`             | Named checks (`cache_open`, `cache_configured`, `shared_config_version`), each with `pass` and, on failure, `detail` |
 | `version`            | Worker build version                                      |
+| `git_commit`         | Short commit hash of the build                            |
 | `uptime_seconds`     | Seconds since worker start                                |
 | `connections.active` | Current HTTP connections                                  |
-| `connections.max`    | Configured maximum                                        |
+| `connections.max`    | Maximum HTTP connections (32)                             |
 | `inflight`           | Thread pool tasks in progress                             |
 | `ready`              | `true` when `inflight < num_threads` (capacity available) |
+| `browser_sandbox`    | Browser sandbox state (see [Browser analysis](https://modpagespeed.com/docs/browser-analysis/)) |
+| `browser`            | `enabled`; when enabled also `chrome_running`, `chrome_consecutive_failures` and `chrome_restart_delay_ms` |
+| `syscall_filter`     | Whether a syscall filter is attached to the worker process |
+
+The response status is `200` in both the `"ok"` and `"degraded"` cases. Check
+the `status` field, not the HTTP status, to detect a degraded worker.
 
 ### GET /v1/stats
 
@@ -24089,18 +24145,21 @@ curl http://localhost:9880/v1/metrics
 # HELP pagespeed_notifications_total Total notifications received.
 # TYPE pagespeed_notifications_total counter
 pagespeed_notifications_total 4821
-# HELP pagespeed_variants_written_total Total variants written to cache.
+# HELP pagespeed_variants_written_total Total variants written.
 # TYPE pagespeed_variants_written_total counter
 pagespeed_variants_written_total 2106
-# HELP pagespeed_cache_entries Current number of cache entries.
+# HELP pagespeed_cache_entries Cache entry count.
 # TYPE pagespeed_cache_entries gauge
 pagespeed_cache_entries 3412
 ...
 ```
 
-All counters and gauges from `/v1/stats` are exposed as Prometheus metrics,
+Most counters and gauges from `/v1/stats` are exposed as Prometheus metrics,
 including SVG stats, learned quality, content analysis, and browser analysis
-counters.
+counters. These blocks are in `/v1/stats` only: `serve_classes`,
+`known_sites`, `subresource_refusals`, `agent_markdown`, the `by_encoding`
+split of `serve_savings`, and the `rejected_empty_site`, `rejected_hostname`,
+`rejected_module_render` and `legacy_ex_caller` notification counters.
 
 Serve savings per host are `pagespeed_host_hits_served_total`,
 `pagespeed_host_original_bytes_served_total` and
@@ -24114,7 +24173,8 @@ names `serve_savings_by_host` reports (the same host-name rule); the rest is
 
 ### GET /v1/config
 
-Returns the full worker configuration.
+Returns the runtime-configurable worker settings, the same set that is
+persisted alongside the cache volume.
 
 ```bash
 curl http://localhost:9880/v1/config
@@ -24141,7 +24201,8 @@ curl http://localhost:9880/v1/config
 }
 ```
 
-All worker configuration fields are included. See the
+Startup-only settings, such as the socket path, cache path, thread count and
+API flags, are not included. See the
 [Configuration Reference](https://modpagespeed.com/docs/configuration/) for field descriptions.
 
 ### PATCH /v1/config
@@ -24187,7 +24248,8 @@ curl -X PATCH http://localhost:9880/v1/config \
 | `config`   | Full configuration after applying changes          |
 
 Fields that fail validation are rejected individually. Valid fields in the same
-request are still applied. All boolean toggle fields (`disable_async_css`,
+request are still applied. A startup-only field is rejected with
+`"Cannot change at runtime"`. All boolean toggle fields (`disable_async_css`,
 `disable_script_deferral`, etc.) are hot-reloadable via `PATCH /v1/config`.
 
 ```json
@@ -24196,7 +24258,7 @@ request are still applied. All boolean toggle fields (`disable_async_css`,
     "jpeg_quality": 80
   },
   "rejected": {
-    "jpeg_quality_invalid": "unknown field"
+    "jpeg_quality_invalid": "Unknown or invalid type for field"
   },
   "warnings": [],
   "config": { ... }
@@ -24223,6 +24285,7 @@ curl "http://localhost:9880/v1/cache/urls?offset=0&limit=50"
 | `offset`   | int    | 0       | Skip this many entries                 |
 | `limit`    | int    | 100     | Max entries to return (capped at 1000) |
 | `hostname` | string | -       | Filter by hostname                     |
+| `site`     | string | -       | Filter by site id                      |
 
 **Response:**
 
@@ -24264,6 +24327,7 @@ curl "http://localhost:9880/v1/cache/alternates?url=/images/hero.jpg&hostname=ex
 | ---------- | ------ | -------- | ---------------------- |
 | `url`      | string | Yes      | The URL path           |
 | `hostname` | string | No       | Hostname for cache key |
+| `scheme`   | string | No       | `http` or `https` (default `https`). Entries stored under `http://` are found only with `scheme=http`; any other value returns 400 |
 | `site`     | string | No       | Site id (64 lowercase hex characters) as listed by `GET /v1/cache/urls`; required to find an entry stored per site. A malformed id returns 400, an id this instance never served returns 403 |
 
 **Response:**
@@ -24358,9 +24422,7 @@ curl "http://localhost:9880/v1/cache/select?url=/images/hero.jpg&hostname=exampl
 | `url`      | string | Yes      | The URL path                     |
 | `hostname` | string | No       | Hostname for cache key           |
 | `mask`     | int    | Yes      | 32-bit capability mask (decimal) |
-
-| Parameter  | Type   | Required | Description                      |
-| ---------- | ------ | -------- | -------------------------------- |
+| `scheme`   | string | No       | `http` or `https` (default `https`) |
 | `site`     | string | No       | Site id as listed by `GET /v1/cache/urls`; required to find an entry stored per site |
 
 The `mask` parameter is the decimal representation of the
@@ -24381,28 +24443,33 @@ values: `8` (Desktop/Original), `9` (Desktop/WebP), `10` (Desktop/AVIF).
     "save_data": false,
     "encoding": "identity"
   },
-  "selected": {
-    "alternate_id": 9,
-    "score": 1280,
-    "size": 58400,
-    "content_type": "image"
-  },
-  "all_scores": [
+  "scheme": "https",
+  "alternates": [
     {
       "alternate_id": 8,
-      "score": 100,
+      "is_sentinel": false,
+      "size": 145200,
+      "score": 2220,
       "mask": { "format": "original", "..." },
       "content_type": "image"
     },
     {
       "alternate_id": 9,
-      "score": 1280,
+      "is_sentinel": false,
+      "size": 58400,
+      "score": 3120,
       "mask": { "format": "webp", "..." },
       "content_type": "image"
     }
-  ]
+  ],
+  "best_index": 1,
+  "best_score": 3120
 }
 ```
+
+`alternates` lists every stored alternate with its score for the client mask.
+`best_index` is the position of the winner in that list, or `-1` when nothing
+scores above zero.
 
 ### GET /v1/cache/content
 
@@ -24421,6 +24488,8 @@ curl "http://localhost:9880/v1/cache/content?url=/images/hero.jpg&hostname=examp
 | `url`          | string | Yes      | The URL path                                 |
 | `hostname`     | string | No       | Hostname for cache key                       |
 | `alternate_id` | int    | Yes      | Alternate ID (low 8 bits of capability mask) |
+| `scheme`       | string | No       | `http` or `https` (default `https`)          |
+| `site`         | string | No       | Site id as listed by `GET /v1/cache/urls`    |
 
 **Response:** Raw binary content with appropriate `Content-Type` header. The
 response includes `Content-Disposition: attachment` and security headers. SVG
@@ -24459,9 +24528,19 @@ curl -X POST http://localhost:9880/v1/cache/purge \
 {
   "url": "/images/hero.jpg",
   "hostname": "example.com",
+  "scheme": "both",
   "deleted": 12
 }
 ```
+
+The body can also carry `scheme` (`http` or `https`) and `site`. Without a
+`scheme`, entries stored under both schemes are purged and the response says
+`"scheme": "both"`. The response also lists `sites`, `sites_checked` and
+`known_sites_incomplete`.
+
+A purge answers `403` when the hostname was never served through this
+instance, and `400` for an empty `hostname`. Without a `hostname` field it is
+taken from an absolute `url`.
 
 When `deleted` is `0`, the response includes a note explaining the URL was not
 found in cache.
@@ -24499,7 +24578,10 @@ Omitting the `confirm` field or providing the wrong value returns a 400 error.
 
 Clear the dedup set and cooldown for a URL, then enqueue it for reprocessing.
 Unlike purge, this does not delete the cached content. The worker re-reads the
-original from cache and regenerates all optimized variants.
+original from cache and regenerates all optimized variants. The body takes
+the same `url`, `hostname`, `scheme` (default `https`) and `site` fields as a
+single-URL purge, and the same `403` applies to a hostname that was never
+served.
 
 ```bash
 curl -X POST http://localhost:9880/v1/cache/reprocess \
@@ -24548,7 +24630,7 @@ curl http://localhost:9880/v1/cache/cooldowns
     {
       "url": "/about.html",
       "hostname": "example.com",
-      "reason": "tentative",
+      "reason": "processing",
       "remaining_seconds": 45,
       "duration_seconds": 60
     }
@@ -24558,13 +24640,15 @@ curl http://localhost:9880/v1/cache/cooldowns
 }
 ```
 
+Each entry also carries the `scheme` it was stored under.
+
 **Cooldown reasons:**
 
 | Reason          | Duration | Description                                                                |
 | --------------- | -------- | -------------------------------------------------------------------------- |
-| `tentative`     | 60s      | Processing in progress; prevents concurrent threads from duplicating work  |
+| `processing`    | 60s      | HTML processing in progress; prevents concurrent threads from duplicating work; cleared on success |
 | `write_failure` | 60s      | Cache write failed (reader contention on mmap handles)                     |
-| `revalidation`  | 3s       | HTML written with `kFlagNeedsRevalidation`; throttles CSS convergence loop |
+| `revalidation`  | 3s (5s)  | HTML written with `kFlagNeedsRevalidation`; throttles CSS convergence loop. 5s after a pass that dropped only the critical block |
 
 ---
 
@@ -24651,7 +24735,8 @@ The `png_base64` field contains the screenshot as a base64-encoded PNG image.
 | 502    | Browser renderer crashed during the capture             |
 | 503    | `--enable-browser-analysis` not set                     |
 | 503    | Chrome not running (crashed or still starting)          |
-| 504    | Navigation timed out                                    |
+| 503    | Another capture is running (one at a time); retry shortly |
+| 504    | Any other capture failure, such as a navigation timeout |
 
 ---
 
@@ -24777,7 +24862,7 @@ Live server statistics with delta compression. Sends a full snapshot on connect,
 then periodic deltas containing only changed fields.
 
 ```javascript
-const ws = new WebSocket('ws://localhost:9880/v1/ws/stats');
+const ws = new WebSocket('ws://localhost:9880/v1/ws/stats?interval=1000');
 
 // If auth is configured:
 ws.onopen = () => ws.send(JSON.stringify({ auth: 'my-token' }));
@@ -24806,7 +24891,11 @@ ws.onmessage = (event) => {
 | Message                  | Description                                            |
 | ------------------------ | ------------------------------------------------------ |
 | `{"auth": "token"}`      | Authenticate (required when auth is configured)        |
-| `{"set_interval_ms": N}` | Change push interval (100ms - 60000ms, default 1000ms) |
+
+After a successful in-band `auth` message the server sends
+`{"type":"auth_ok"}`, between the snapshot and the first delta. The push interval is
+set when the connection opens, with the `interval` query parameter in
+milliseconds (100 to 60000, default 1000). It cannot be changed afterwards.
 
 Sequence numbers increment per message for loss detection. Delta compression
 reduces typical message size from ~50 KB to ~1 KB.
@@ -24819,20 +24908,20 @@ Real-time optimization events. Events are batched at 100ms intervals.
 const ws = new WebSocket('ws://localhost:9880/v1/ws/events');
 ws.onmessage = (event) => {
   const msg = JSON.parse(event.data);
-  if (msg.type === 'event') {
-    console.log(msg.event_type, msg.detail);
-  } else if (msg.type === 'overflow') {
-    console.log('Dropped', msg.dropped_count, 'events');
+  if (msg.type === 'events') {
+    for (const e of msg.data) console.log(e.type, e.data);
   }
 };
 ```
 
 **Server messages:**
 
-| Type       | Description                                                                               |
-| ---------- | ----------------------------------------------------------------------------------------- |
-| `event`    | `{type: "event", sequence: N, timestamp: MS, event_type: "...", detail: {...}}`           |
-| `overflow` | `{type: "overflow", dropped_count: N}` -- oldest events dropped when buffer exceeds 64 KB |
+| Type     | Description                                                                          |
+| -------- | ------------------------------------------------------------------------------------ |
+| `events` | `{type: "events", sequence: N, data: [{type: "...", data: {...}}, ...]}`, one frame per 100ms batch |
+
+When a client's 64 KB send buffer is full, new events for that client are
+dropped without a message.
 
 **Event types:**
 
@@ -24951,11 +25040,14 @@ Some errors include a `details` field with additional context:
 | 404         | `NOT_FOUND`           | Endpoint or resource not found                       |
 | 405         | `METHOD_NOT_ALLOWED`  | Wrong HTTP method for endpoint                       |
 | 413         | `PAYLOAD_TOO_LARGE`   | Request body exceeds 64 KB                           |
-| 429         | `TOO_MANY_REQUESTS`   | Connection limit reached                             |
+| 415         | `UNSUPPORTED_MEDIA_TYPE` | `POST` or `PATCH` body is not `application/json`  |
 | 500         | `INTERNAL_ERROR`      | Server-side failure                                  |
 | 502         | `BAD_GATEWAY`         | Upstream (browser) failed while handling the request |
 | 503         | `SERVICE_UNAVAILABLE` | Feature not enabled or dependency unavailable        |
 | 504         | `GATEWAY_TIMEOUT`     | Request timed out                                    |
+
+When the connection limit (32) is reached, new connections are closed without
+a response, so there is no status code for it.
 
 ---
 
