@@ -32,7 +32,7 @@ This shape has a small configuration surface: two required nginx directives
 (`pagespeed on;` and `pagespeed_cache_path`), a shared configuration file the
 worker writes, and the worker's command-line flags. The reference below is
 generated from the product's source, so it lists exactly what the shipped
-binaries accept: the 16 directives of the thin module from its command table,
+binaries accept: the 18 directives of the thin module from its command table,
 and every flag of the worker from its own `--help` text, each as a fixed
 Syntax / Default block (the directives also list their context). Everything
 past the two required directives is optional tuning.
@@ -72,9 +72,10 @@ version does not matter for them.
 ## Thin module directives {#nginx-directives}
 
 The thin module's directives are available in the `http`, `server` and
-`location` contexts; a value set at a higher level is inherited by nested
-blocks. The module reads everything else (the worker socket, the HTML toggle,
-URL normalization, the cache mode when no directive sets it) from the
+`location` contexts, except [`pagespeed_vouch_hosts`](#pagespeed_vouch_hosts),
+which is valid in `server` only. A value set at a higher level is inherited by
+nested blocks; `pagespeed_vouch_hosts` is never inherited. The module
+reads everything else (the worker socket, the HTML toggle, URL normalization, the cache mode when no directive sets it) from the
 [shared configuration file](#shared-configuration-file).
 
 <!-- generated:begin thin-module-directives -->
@@ -332,6 +333,14 @@ to start with any other value. See
 - **Default:** —
 - **Context:** server
 
+Takes one or more host names: `pagespeed_vouch_hosts host [host ...];`. Each is
+an exact name, or a leading-wildcard form (`*.example.com` or `.example.com`).
+The block vouches for those names in addition to its `server_name` values. Use it
+when the block's `server_name` entries are regular expressions or trailing
+wildcards. A regular expression, a trailing wildcard, `_`, `*` or an empty name
+fails the configuration load. The directive is valid in `server` only and is
+never inherited, so an entry vouches only in the block that lists it.
+
 <!-- generated:end thin-module-directives -->
 
 ### Cache-Control directives {#cache-control-directives}
@@ -401,9 +410,15 @@ for changes.
 | `disable_html`         | Whether HTML optimization is disabled (`true`/`false`)                                                                                      | `--disable-html` |
 | `html_mode` | `off`, `markdown-static`, `markdown-rendered` or `full` (absent = `full`). Wins over `disable_html`, which is still written (`true` exactly when the mode is `off`) for older readers | `--html-mode MODE` |
 | `cache_dir_generation` | Cache-directory generation N (skew = loud handshake failure; nginx turns its cache off, see [the check](#cache-directory-generation-check)) | (compiled in)    |
+| `cache_mode` | `safe` or `aggressive`; the module uses it when no `pagespeed_cache_mode` directive sets one | `cache_mode` config key |
+| `strip_query_extensions` | Extensions whose query string is dropped from cache keys, with `--strip-query-groups` already expanded into the list | `--strip-query-extensions`, `--strip-query-groups` |
+| `strip_query_params` | Query parameters dropped from cache keys | `--strip-query-params` |
 | `derives_module_markdown` | `true` when the worker derives the Markdown copy of pages a web-server module stores (`--agent-optimize` on and `html_mode` not `off`), otherwise `false`. The module gates its HTML cache on it; absent means a worker that predates it, and the module then asks for a `markdown-*` mode as before | `--agent-optimize`, `--html-mode MODE` |
 
-The file is written atomically at mode 0640 `pagespeed:pagespeed`: readable
+The file also carries other keys the module reads (version, process id,
+Markdown and Web Bot Auth settings, RSL-CAP settings and the volume size).
+Host aliases are published in a separate file next to the cache. The file is
+written atomically at mode 0640 `pagespeed:pagespeed`: readable
 by the worker and its group-`pagespeed` peers, not by the world.
 
 The shared config file is written on worker startup and whenever settings change
@@ -462,8 +477,10 @@ factory_worker --cache-dir /var/cache/pagespeed-optimizer/v3
 ```
 
 The `v3` in the default is the compiled-in cache-directory generation. The
-directory must exist, be writable by the worker, and contain only files owned by
-the worker's user; otherwise the worker refuses to start and names the cause.
+directory must exist, be writable by the worker, and every file the worker
+creates there (the volume files, shared configuration and site records) must be
+owned by the worker's user; otherwise the worker refuses to start and names the
+cause. Other files in the directory are ignored.
 The packaged tmpfiles.d drop-in creates the default as 3770
 `pagespeed:pagespeed` (setgid so the group is inherited, sticky so one group
 member cannot remove another's files).
@@ -886,7 +903,8 @@ Range 0-100. See [SSIMULACRA2 quality tuning](#ssimulacra2-quality-tuning).
 
 Acceptable score deviation (default: 5.0)
 
-The band is asymmetric: `[target - 0.6 * tolerance, target + 1.6 * tolerance]`.
+Range 0-50; a value outside it makes the worker refuse to start. The band is
+asymmetric: `[target - 0.6 * tolerance, target + 1.6 * tolerance]`.
 See [SSIMULACRA2 quality tuning](#ssimulacra2-quality-tuning).
 
 #### --no-learned-quality {#--no-learned-quality}
@@ -933,7 +951,8 @@ See [Learned quality prediction](#learned-quality-prediction).
 
 Target SSIMULACRA2 reduction for Save-Data (default: 15.0)
 
-SSIMULACRA2 points subtracted from the target for Save-Data variants.
+SSIMULACRA2 points subtracted from the target for Save-Data variants. Range
+0-50; a value outside it makes the worker refuse to start.
 
 #### --gzip-level {#--gzip-level}
 
@@ -972,7 +991,9 @@ See [CSS import flattening](#css-import-flattening).
 Mobile viewport resize width (default: 480, 0=disable)
 
 Images wider than the target are downscaled, preserving aspect ratio; images
-already smaller are not resized. `0` disables resizing for the viewport. See
+already smaller are not resized. In the config file (`pagespeed.json`,
+`PATCH /v1/config`), `0` disables resizing for the viewport. The command-line
+flag currently accepts only 160-10000. See
 [Viewport resize widths](#viewport-resize-widths).
 
 #### --tablet-width {#--tablet-width}
@@ -982,7 +1003,8 @@ already smaller are not resized. `0` disables resizing for the viewport. See
 
 Tablet viewport resize width (default: 768, 0=disable)
 
-See [Viewport resize widths](#viewport-resize-widths).
+In the config file, `0` disables resizing for the viewport; the command-line
+flag currently accepts only 160-10000. See [Viewport resize widths](#viewport-resize-widths).
 
 #### --desktop-width {#--desktop-width}
 
@@ -991,7 +1013,9 @@ See [Viewport resize widths](#viewport-resize-widths).
 
 Desktop viewport resize width (default: 0=no resize)
 
-The default `0` means desktop images are not resized. See
+The default `0` means desktop images are not resized. Only the config file
+accepts `0` explicitly; the command-line flag currently accepts only 160-10000.
+See
 [Viewport resize widths](#viewport-resize-widths).
 
 #### --jpeg-quality {#--jpeg-quality}
@@ -1399,10 +1423,11 @@ With `--service`: appends the log to the given file instead of standard error.
 Comma-separated extensions (e.g., .jpg,.png,.css)
 
 ```bash
-factory_worker --strip-query-extensions css,js,png,jpg,webp
+factory_worker --strip-query-extensions .css,.js,.png,.jpg,.webp
 ```
 
-Consolidates cache entries for static assets that differ only by a cache-busting
+Each entry needs its leading dot and is matched against the lowercased
+extension of the URL path, so write entries in lowercase. Consolidates cache entries for static assets that differ only by a cache-busting
 query string. The whole query string is dropped for every listed extension, on
 every site the worker serves, so list an extension only when no site's server
 returns different content for it depending on the query string. See
@@ -1515,7 +1540,8 @@ Skip LCP images (default: true)
 
 Enabled by default because SVG render cost (path tessellation in the browser)
 can regress LCP for hero images. Set it to `false` when your LCP images are
-simple graphics that benefit from vectorization.
+simple graphics that benefit from vectorization. On the command line only `true`
+or `1` turn it on; any other value is read as `false`.
 
 #### --svg-timeout-ms {#--svg-timeout-ms}
 
@@ -1738,10 +1764,13 @@ are skipped, so the actual number of new writes is typically much smaller.
 [`--mobile-width`](#--mobile-width), [`--tablet-width`](#--tablet-width) and
 [`--desktop-width`](#--desktop-width) set the target width for viewport-based
 image resizing. Images wider than the target are downscaled (preserving aspect
-ratio). Images already smaller than the target are not resized.
+ratio). Images already smaller than the target are not resized. In the config
+file (`pagespeed.json` or `PATCH /v1/config`) each key also accepts `0`, which
+turns resizing off for that viewport class. The command-line flags currently
+accept only 160-10000.
 
 ```bash
-factory_worker --mobile-width 480 --tablet-width 768 --desktop-width 0
+factory_worker --mobile-width 480 --tablet-width 768
 ```
 
 ## URL normalization
@@ -1854,6 +1883,8 @@ The HTML transforms are on by default and switched off individually with
 [`--enable-speculation-rules`](#--enable-speculation-rules) switches on the one
 transform that is off by default. Script deferral has no flag of its own: it
 runs as part of HTML optimization and is governed by browser script analysis.
+To turn it off, set `"disable_script_deferral": true` in `pagespeed.json` or
+through `PATCH /v1/config`.
 
 Lazy loading skips the LCP candidate image (which gets `fetchpriority="high"`
 instead), the first 3 body images when an LCP candidate is identified, and the
@@ -2050,7 +2081,8 @@ coverage analysis has identified as safe to defer, so they execute
 after HTML parsing instead of blocking it. Scripts already marked
 `async`, `defer`, or `type="module"` are left unchanged. Runs as part of
 HTML optimization when [browser analysis](#browser-analysis) has produced a
-script profile; it has no flag of its own. (module equivalent:
+script profile; it has no flag of its own. The config key
+`disable_script_deferral` turns it off. (module equivalent:
 `defer_javascript`.)
 
 ### CSS minification {#css-minification}
@@ -2250,6 +2282,15 @@ generate a token into `/etc/pagespeed-optimizer/daemon.env` (mode 0640
 `root:pagespeed`) for you, along with `PAGESPEED_PURGE_TOKEN` for cache
 invalidation over the management socket.
 
+The worker also reads these environment variables.
+
+| Variable | Effect |
+| -------- | ------ |
+| `PAGESPEED_API_TOKEN` | The management API token. Surrounding whitespace is trimmed. A token shorter than 16 characters is treated as unset and the worker prints an error, so a TCP API then refuses to start unless `--api-no-auth` is set. |
+| `PAGESPEED_API_SOCKET` | `0`, `false`, `off` or `no` keeps the API socket off. `1`, `true` or `default` uses the packaged path. Any other value is taken as the socket path. |
+| `PAGESPEED_API_ALLOW_REMOTE`, `PAGESPEED_API_NO_AUTH`, `PAGESPEED_API_READ_OPEN` | Same as `--api-allow-remote`, `--api-no-auth` and `--api-read-open`. Only the exact value `true` enables them. |
+| `PAGESPEED_SECURITY_HEADERS` | The exact value `false` turns the security response headers off. |
+
 ## Headless browser sandbox
 
 Browser analysis runs headless Chrome over untrusted page content, so Chrome's
@@ -2395,8 +2436,10 @@ factory_worker --cache-path /data/cache.vol \
 
 ## Management socket
 
-The worker exposes a management socket at `{socket_path}.mgmt` (e.g.,
-`/var/lib/pagespeed/pagespeed.sock.mgmt`). This socket accepts newline-terminated
+The worker exposes a management socket at `{socket_path}.mgmt`. With the default
+socket that is `/run/pagespeed-optimizer/notify.sock.mgmt` (package installs);
+the Docker image uses `/data/pagespeed.sock.mgmt`. The commands below use the
+package path; substitute yours. This socket accepts newline-terminated
 text commands and returns a response before closing the connection; the one
 exception is a successful `AUTH`, which keeps the connection open for the
 `PURGE` that follows.
@@ -2405,13 +2448,13 @@ exception is a successful `AUTH`, which keeps the connection open for the
 
 ```bash
 # Using socat
-echo "STATS" | socat - UNIX-CONNECT:/var/lib/pagespeed/pagespeed.sock.mgmt
+echo "STATS" | socat - UNIX-CONNECT:/run/pagespeed-optimizer/notify.sock.mgmt
 
 # Using Python
 python3 -c "
 import socket
 s = socket.socket(socket.AF_UNIX)
-s.connect('/var/lib/pagespeed/pagespeed.sock.mgmt')
+s.connect('/run/pagespeed-optimizer/notify.sock.mgmt')
 s.sendall(b'STATS\n')
 print(s.recv(4096).decode())
 s.close()
@@ -2458,7 +2501,7 @@ URL](/docs/troubleshooting/#purge-and-re-test-a-specific-url) shows how to
 read it per deployment before running:
 
 ```bash
-printf 'AUTH %s\nPURGE example.com /images/photo.jpg\n' "$PAGESPEED_PURGE_TOKEN" | socat - UNIX-CONNECT:/var/lib/pagespeed/pagespeed.sock.mgmt
+printf 'AUTH %s\nPURGE example.com /images/photo.jpg\n' "$PAGESPEED_PURGE_TOKEN" | socat - UNIX-CONNECT:/run/pagespeed-optimizer/notify.sock.mgmt
 ```
 
 **Response:** `OK\n` to the `AUTH`, then `OK N entries deleted\n` where N is
@@ -2498,7 +2541,7 @@ connection, so each one sends `AUTH` again:
 
 ```bash
 for url in /style.css /app.js /hero.jpg; do
-  printf 'AUTH %s\nPURGE example.com %s\n' "$PAGESPEED_PURGE_TOKEN" "$url" | socat - UNIX-CONNECT:/var/lib/pagespeed/pagespeed.sock.mgmt
+  printf 'AUTH %s\nPURGE example.com %s\n' "$PAGESPEED_PURGE_TOKEN" "$url" | socat - UNIX-CONNECT:/run/pagespeed-optimizer/notify.sock.mgmt
 done
 ```
 
@@ -2778,14 +2821,16 @@ Connect to it to get the current status:
 python3 -c "
 import socket
 s = socket.socket(socket.AF_UNIX)
-s.connect('/var/lib/pagespeed/pagespeed.sock.health')
+s.connect('/run/pagespeed-optimizer/notify.sock.health')
 print(s.recv(256).decode())
 s.close()
 "
 ```
 
 **Response format:**
-`OK {active}/{max} notifs=N variants=N proactive=N errors=N cache_entries=N\n`
+`OK|DEGRADED {active}/{max} notifs=N variants=N proactive=N errors=N cache_entries=N inflight=N[ cache=unavailable]\n`
+
+The status word is `DEGRADED`, and ` cache=unavailable` is appended, when the cache is degraded.
 
 Example: `OK 5/128 notifs=1542 variants=986 proactive=724 errors=3 cache_entries=2048`
 

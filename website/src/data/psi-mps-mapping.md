@@ -120,8 +120,9 @@ fields hold edition-specific config syntax.
   by default; each transform has a `--no-…` worker flag to turn it off.
   The `factory_worker` binary exposes the per-transform flags
   (`--no-lazy-load-images`, `--no-image-dimensions`, `--no-lcp-preload`,
-  `--no-preconnect-injection`, `--no-async-css`, `--no-script-deferral`,
-  `--no-css-import-flattening`). Image transcoding (WebP + AVIF + viewport
+  `--no-preconnect-injection`, `--no-async-css`,
+  `--no-css-import-flattening`). Script deferral has no flag; the config key
+  `disable_script_deferral` turns it off. Image transcoding (WebP + AVIF + viewport
   - Save-Data + density variants), CSS/JS minification, and content-hashed
     cache extension are always-on under `pagespeed on` — turn off only via
     top-level switches like `--disable-image`. Source of truth:

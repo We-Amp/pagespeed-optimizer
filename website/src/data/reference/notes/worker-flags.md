@@ -26,8 +26,10 @@ factory_worker --cache-dir /var/cache/pagespeed-optimizer/v3
 ```
 
 The `v3` in the default is the compiled-in cache-directory generation. The
-directory must exist, be writable by the worker, and contain only files owned by
-the worker's user; otherwise the worker refuses to start and names the cause.
+directory must exist, be writable by the worker, and every file the worker
+creates there (the volume files, shared configuration and site records) must be
+owned by the worker's user; otherwise the worker refuses to start and names the
+cause. Other files in the directory are ignored.
 The packaged tmpfiles.d drop-in creates the default as 3770
 `pagespeed:pagespeed` (setgid so the group is inherited, sticky so one group
 member cannot remove another's files).
@@ -239,16 +241,21 @@ See [CSS import flattening](#css-import-flattening).
 ## --mobile-width
 
 Images wider than the target are downscaled, preserving aspect ratio; images
-already smaller are not resized. `0` disables resizing for the viewport. See
+already smaller are not resized. In the config file (`pagespeed.json`,
+`PATCH /v1/config`), `0` disables resizing for the viewport. The command-line
+flag currently accepts only 160-10000. See
 [Viewport resize widths](#viewport-resize-widths).
 
 ## --tablet-width
 
-See [Viewport resize widths](#viewport-resize-widths).
+In the config file, `0` disables resizing for the viewport; the command-line
+flag currently accepts only 160-10000. See [Viewport resize widths](#viewport-resize-widths).
 
 ## --desktop-width
 
-The default `0` means desktop images are not resized. See
+The default `0` means desktop images are not resized. Only the config file
+accepts `0` explicitly; the command-line flag currently accepts only 160-10000.
+See
 [Viewport resize widths](#viewport-resize-widths).
 
 ## --jpeg-quality
@@ -294,7 +301,8 @@ See [Learned quality prediction](#learned-quality-prediction).
 
 ## --savedata-score-reduction
 
-SSIMULACRA2 points subtracted from the target for Save-Data variants.
+SSIMULACRA2 points subtracted from the target for Save-Data variants. Range
+0-50; a value outside it makes the worker refuse to start.
 
 ## --target-ssimulacra2
 
@@ -302,7 +310,8 @@ Range 0-100. See [SSIMULACRA2 quality tuning](#ssimulacra2-quality-tuning).
 
 ## --ssimulacra2-tolerance
 
-The band is asymmetric: `[target - 0.6 * tolerance, target + 1.6 * tolerance]`.
+Range 0-50; a value outside it makes the worker refuse to start. The band is
+asymmetric: `[target - 0.6 * tolerance, target + 1.6 * tolerance]`.
 See [SSIMULACRA2 quality tuning](#ssimulacra2-quality-tuning).
 
 ## --no-quality-verify
@@ -468,10 +477,11 @@ has to analyze sites on private networks.
 ## --strip-query-extensions
 
 ```bash
-factory_worker --strip-query-extensions css,js,png,jpg,webp
+factory_worker --strip-query-extensions .css,.js,.png,.jpg,.webp
 ```
 
-Consolidates cache entries for static assets that differ only by a cache-busting
+Each entry needs its leading dot and is matched against the lowercased
+extension of the URL path, so write entries in lowercase. Consolidates cache entries for static assets that differ only by a cache-busting
 query string. The whole query string is dropped for every listed extension, on
 every site the worker serves, so list an extension only when no site's server
 returns different content for it depending on the query string. See
@@ -518,7 +528,8 @@ the stored SVGs, then `auto` to serve them. See
 
 Enabled by default because SVG render cost (path tessellation in the browser)
 can regress LCP for hero images. Set it to `false` when your LCP images are
-simple graphics that benefit from vectorization.
+simple graphics that benefit from vectorization. On the command line only `true`
+or `1` turn it on; any other value is read as `false`.
 
 ## --svg-preset
 
