@@ -269,7 +269,7 @@ refuses to start with any other value. The module does not read a
 `content-signal` header from your origin's response: the directive is the only
 source. To state the same policy to crawlers that read `robots.txt`, add a
 `Content-Signal:` line there as well. The
-[AI crawler checker](/ai-readability/robots-txt/) shows the `Content-Signal:`
+[robots.txt checker for AI crawlers](/ai-readability/robots-txt/) shows the `Content-Signal:`
 lines it finds in a site's `robots.txt`.
 
 ## Serve an `/llms.txt` site index

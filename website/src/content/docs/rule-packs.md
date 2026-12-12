@@ -15,7 +15,7 @@ The `rule_packs` filter and the free edge-SEO pack are available from mod_pagesp
 
 The filter does nothing without a pack file, and a pack starts in report mode: it records what it would change and changes nothing.
 
-To see which JSON-LD types and metadata tags a page carries before and after a pack, use the [JSON-LD checker for AI crawlers](/ai-readability/json-ld/).
+To see which JSON-LD types and metadata tags a page carries before and after a pack, use the [JSON-LD checker for AI](/ai-readability/json-ld/).
 
 ## What a pack does and does not do {#what-it-does}
 

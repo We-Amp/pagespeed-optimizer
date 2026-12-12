@@ -258,7 +258,7 @@ export const SURFACES = [
       },
       {
         path: '/ai-readability/robots-txt/',
-        title: 'AI crawler checker',
+        title: 'robots.txt checker for AI crawlers',
         description:
           'Reads the robots.txt of a site and lists, for each of 21 training, search and user-triggered AI crawlers, whether it may fetch the home page. Free, no signup.',
       },
@@ -270,7 +270,7 @@ export const SURFACES = [
       },
       {
         path: '/ai-readability/json-ld/',
-        title: 'JSON-LD checker for AI crawlers',
+        title: 'JSON-LD checker for AI',
         description:
           'Shows which JSON-LD types on a page are in the HTML a crawler gets without JavaScript, which appear only after scripts run, and which blocks do not parse. Free, no signup.',
       },

@@ -256,4 +256,4 @@ experimental [RSL-CAP token validation](/docs/rsl-cap/) layer, which validates
 isolated key trust domain from this verifier.
 
 To see which AI crawlers a site's `robots.txt` blocks by name, use the
-[AI crawler checker](/ai-readability/robots-txt/).
+[robots.txt checker for AI crawlers](/ai-readability/robots-txt/).

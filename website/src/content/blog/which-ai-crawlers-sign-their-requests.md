@@ -105,4 +105,4 @@ curl -s -o /dev/null -w '%{http_code} %{content_type}\n' \
 
 Today a published directory exists for ChatGPT agent, for Google-Agent (which signs some of its requests), for Meta's test agent and for a long tail of newer agent companies. For the big training and search crawlers, the published IP list is still the check that works.
 
-A signature says who sent a request; robots.txt says what you ask each crawler to leave alone. To see which AI crawlers your robots.txt blocks by name, use the [AI crawler checker](/ai-readability/robots-txt/).
+A signature says who sent a request; robots.txt says what you ask each crawler to leave alone. To see which AI crawlers your robots.txt blocks by name, use the [robots.txt checker for AI crawlers](/ai-readability/robots-txt/).
