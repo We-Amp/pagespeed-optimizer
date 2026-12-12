@@ -9,13 +9,14 @@ faq:
   - q: 'What happens to my IISpeed subscription?'
     a: 'Request the license transfer through the form at https://modpagespeed.com/contact/?topic=iispeed-transfer. A running IISpeed subscription counts as Standard support for mod_pagespeed, at no extra cost, for as long as it runs. Standard is a ticket and email channel with a first-response target (within 2 business days, on CET business days), for one organization and one person at your organization who can open tickets. The software itself is free to install and run, in development and in production, and needs no subscription or licence. Other questions go to info@we-amp.com.'
   - q: 'Do I have to rewrite my IISpeed configuration?'
-    a: 'No. The module reads your `iiswebspeed.config` files where no `pagespeed.config` exists, accepts the `iispeed` directive prefix, and reads the server-level file under `%ProgramData%\We-Amp\IISWebSpeed\`. Rename the files to `pagespeed.config` when convenient; the content stays the same.'
+    a: 'No, the directives stay the same: the module accepts the `iispeed` directive prefix and reads `iiswebspeed.config` files where no `pagespeed.config` exists. The installer does add `pagespeed.config` files, and those take precedence over your IISpeed files. Move your IISpeed settings into them, or remove them; step 3 has the details.'
 ---
 
 IISpeed is end of life and gets no further fixes, including security fixes. Its successor is the native IIS module that
 mod_pagespeed ships, from the same code lineage, and the license transfer is free. The move is an uninstall,
 an install and a check: your configuration files and your cache directory stay
-in place and keep working. The IIS package ships as a signed installer on the
+in place, and the installer adds `pagespeed.config` files that you need to
+reconcile with them (step 3). The IIS package ships as a signed installer on the
 mod_pagespeed GitHub release. [The IIS module page](/iis/) has the requirements
 and the first-run check.
 
@@ -23,8 +24,8 @@ and the first-run check.
 
 1. **Save your configuration.** Copy the `iiswebspeed.config` files (the
    server-level one under `%ProgramData%\We-Amp\IISWebSpeed\` and any
-   per-site file in a site's physical root) somewhere safe. You will not need
-   to edit them, but you want the copy if you roll back.
+   per-site file in a site's physical root) somewhere safe. You want the copy to
+   move your settings across in step 3, and if you roll back.
 2. **Keep the IISpeed installer** you installed from. It is your rollback.
 3. **Leave the cache.** The module reads the cache directory IISpeed used;
    there is nothing to drain.
@@ -51,11 +52,19 @@ requests are dropped. Plan a maintenance window.
    registers the module as a native HTTP module and creates the default cache
    directory at `%ProgramData%\We-Amp\PageSpeed\Cache`.
    [Install on IIS](/docs/install-iis/) has the requirements.
-3. **Check that the configuration is read.** The module looks for
-   `pagespeed.config` first and `iiswebspeed.config` second, in the site root
-   and then at the server level, so your files are picked up as they are. The
-   `iispeed` directive prefix is accepted alongside `pagespeed` and
-   `ModPagespeed`. A cache path inherited from IISpeed under the `IISWebSpeed`
+3. **Check that the configuration is read.** In each place it looks, the module
+   prefers `pagespeed.config` over `iiswebspeed.config`, and the installer
+   adds `pagespeed.config` files: one at
+   `%ProgramData%\We-Amp\PageSpeed\` (the server level) and one in the
+   IIS default web root, normally `C:\inetpub\wwwroot`. At the server level the
+   module uses the first of the `PageSpeed\` and `IISWebSpeed\` directories that
+   has a config file, so once the new file exists your `IISWebSpeed\` file is
+   not read. In the default web root, the new `pagespeed.config` takes
+   precedence over an `iiswebspeed.config` there. Sites whose root is another
+   directory keep their own `iiswebspeed.config`. Either move your IISpeed
+   settings into the new `pagespeed.config` files, or remove the new files so
+   that your IISpeed files are used. Directives with the `iispeed` prefix are
+   accepted alongside `pagespeed` and `ModPagespeed`. A cache path inherited from IISpeed under the `IISWebSpeed`
    tree keeps working, and each site's cache subdirectory is created on first
    request. [IIS configuration](/docs/iis-configuration/) has the lookup
    order.

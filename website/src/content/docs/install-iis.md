@@ -126,10 +126,8 @@ To turn it on:
 The application pools reach the pipe and the cache with the permissions the
 installer sets; no extra access rules are needed. Start the service before the
 application pools: the module attaches to the optimizer when a pool starts, so
-if the service was stopped then, or you start or restart it later, run
-`iisreset` again for the module to use it (the module does not reattach on its
-own yet; tracked in
-[mod_pagespeed#104](https://github.com/We-Amp/mod_pagespeed/issues/104)). To turn the optimizer off, remove the
+if the service was stopped then, the module checks again every 30 seconds and
+attaches once the service answers, so no `iisreset` is needed. To turn the optimizer off, remove the
 two lines and run `iisreset`; the module goes back to optimizing on its own.
 
 ### IIS Express
@@ -138,7 +136,9 @@ For local development with IIS Express, add the module to
 `applicationhost.config` in `%userprofile%\Documents\IISExpress\config\`:
 
 1. Copy the module DLL to a known location
-2. Add the module registration under `<globalModules>` and `<modules>`
+2. Register the module twice under `<globalModules>` and `<modules>`: as
+   `PageSpeedModule`, and as `PageSpeedFinalView` placed first in `<modules>`,
+   as the installer does
 3. Restart IIS Express
 
 ## Verify it works
