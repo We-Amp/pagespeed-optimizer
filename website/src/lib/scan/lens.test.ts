@@ -59,36 +59,124 @@ describe('tool lens', () => {
     expect(m.crawlers).toEqual([]);
   });
 
-  it('llms-txt: present, absent and not checked', () => {
-    expect(lensModel('llms-txt', { access: { llmsTxt: true } }).rows[0].value).toBe('answers');
-    expect(lensModel('llms-txt', { access: { llmsTxt: false } }).summary).toContain(
-      'has no /llms.txt',
-    );
+  it('llms-txt: a success status is neutral, not a pass', () => {
+    const found = lensModel('llms-txt', { access: { llmsTxt: true } });
+    expect(found.rows[0]).toEqual({
+      label: '/llms.txt',
+      value: 'answered with a success status; content not checked',
+      state: 'info',
+    });
+    expect(found.summary).toContain('What the file says is not checked');
+    const none = lensModel('llms-txt', { access: { llmsTxt: false } });
+    expect(none.summary).toContain('has no /llms.txt');
+    expect(none.rows[0].value).toContain('an empty answer counts as none');
     expect(lensModel('llms-txt', {}).rows[0].value).toBe('not checked');
   });
 
-  it('json-ld: lists the types and each metadata signal', () => {
+  const signals = {
+    hasJsonLd: true,
+    jsonLdTypes: ['Organization', 'Product'],
+    hasOG: true,
+    canonical: true,
+    metaDescription: false,
+    author: false,
+    published: true,
+    modified: false,
+  };
+  const sd = (jsonLd: object, defects: string[] = []) => ({
+    status: 'ok',
+    staticCompared: true,
+    defects,
+    jsonLd,
+  });
+
+  it('json-ld: in the HTML, before any script runs', () => {
     const m = lensModel('json-ld', {
-      signals: {
-        hasJsonLd: true,
-        jsonLdTypes: ['Organization', 'Product'],
-        hasOG: true,
-        canonical: true,
-        metaDescription: false,
-        author: false,
-        published: true,
-        modified: false,
-      },
+      signals,
+      seoDefects: sd({
+        static: { blocks: 1, invalid: 0, types: ['Organization', 'Product'] },
+        rendered: { blocks: 1, invalid: 0, types: ['Organization', 'Product'] },
+        renderOnlyTypes: [],
+      }),
       categories: { 'Structured data': { score: 18, max: 20 } },
     });
-    expect(m.summary).toBe('The page carries JSON-LD with 2 types.');
-    expect(m.rows[0]).toEqual({ label: 'JSON-LD', value: 'Organization, Product', state: 'good' });
+    expect(m.summary).toBe('The HTML carries JSON-LD with 2 types before any script runs.');
+    expect(m.rows[0]).toEqual({
+      label: 'JSON-LD in the HTML (no JavaScript)',
+      value: 'Organization, Product',
+      state: 'good',
+    });
+    expect(m.rows[1]).toEqual({
+      label: 'JSON-LD only after JavaScript',
+      value: 'none',
+      state: 'good',
+    });
+    expect(m.rows[2]).toEqual({
+      label: 'JSON-LD blocks that do not parse',
+      value: '0',
+      state: 'good',
+    });
     expect(m.rows.find((r) => r.label === 'Meta description')?.value).toBe('none');
     expect(m.rows.at(-1)).toEqual({
       label: 'Structured data (grade)',
       value: '18/20',
       state: 'info',
     });
+  });
+
+  it('json-ld: only after JavaScript, and blocks that do not parse', () => {
+    const m = lensModel('json-ld', {
+      signals,
+      seoDefects: sd(
+        {
+          static: { blocks: 0, invalid: 0, types: [] },
+          rendered: { blocks: 3, invalid: 1, types: ['Organization', 'Product'] },
+          renderOnlyTypes: ['Organization', 'Product'],
+        },
+        ['jsonld-js-only', 'jsonld-invalid'],
+      ),
+    });
+    expect(m.summary).toBe(
+      'The JSON-LD appears only after JavaScript runs: a crawler that does not run scripts sees none. 1 block does not parse.',
+    );
+    expect(m.rows[0]).toMatchObject({ value: 'none', state: 'attention' });
+    expect(m.rows[1]).toEqual({
+      label: 'JSON-LD only after JavaScript',
+      value: 'Organization, Product',
+      state: 'attention',
+    });
+    expect(m.rows[2]).toMatchObject({ value: '1', state: 'attention' });
+  });
+
+  it('json-ld: some types in the HTML, more after JavaScript', () => {
+    const m = lensModel('json-ld', {
+      signals,
+      seoDefects: sd(
+        {
+          static: { blocks: 1, invalid: 0, types: ['Organization'] },
+          rendered: { blocks: 2, invalid: 0, types: ['Organization', 'Product'] },
+          renderOnlyTypes: ['Product'],
+        },
+        ['jsonld-js-only'],
+      ),
+    });
+    expect(m.summary).toBe(
+      'The HTML carries JSON-LD, but 1 type appears only after JavaScript runs.',
+    );
+  });
+
+  it('json-ld: no comparison with the served HTML says so', () => {
+    const m = lensModel('json-ld', {
+      signals,
+      seoDefects: { status: 'ok', staticCompared: false, defects: [], jsonLd: {} },
+    });
+    expect(m.summary).toContain('could not compare the page with the HTML as served');
+    expect(m.rows[0]).toMatchObject({
+      label: 'JSON-LD after JavaScript',
+      value: 'Organization, Product',
+      state: 'info',
+    });
+    expect(m.rows[1]).toMatchObject({ value: 'not compared', state: 'unknown' });
   });
 
   it('markdown-negotiation: negotiated without Vary: Accept is called out', () => {

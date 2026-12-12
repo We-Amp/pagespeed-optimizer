@@ -108,7 +108,7 @@ export const PAGE_CARDS = [
     name: 'pages/ai-readability-json-ld',
     path: '/ai-readability/json-ld/',
     eyebrow: 'AI readability checker · a free tool',
-    title: 'JSON-LD checker: the structured data an AI crawler finds on your page',
+    title: 'JSON-LD checker for AI crawlers: is your structured data in the HTML?',
   },
   {
     name: 'pages/ai-readability-markdown-negotiation',

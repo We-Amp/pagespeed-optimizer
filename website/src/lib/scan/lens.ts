@@ -8,10 +8,13 @@
 //
 //   robots-txt            report.access.crawlerRules (the RFC 9309 reading of
 //                         robots.txt for "/") and report.agentSignals.contentSignals
-//   llms-txt              report.access.llmsTxt (did /llms.txt answer with a 2xx),
-//                         report.agentSignals.markdown and .link
-//   json-ld               report.signals (read from the page after JavaScript
-//                         runs) and the two metadata categories of the grade
+//   llms-txt              report.access.llmsTxt (did /llms.txt answer with a 2xx
+//                         and a non-empty body), report.agentSignals.markdown and .link
+//   json-ld               report.seoDefects.jsonLd (the HTML as served, without
+//                         JavaScript, against the page after one browser load:
+//                         blocks, @type values, blocks that do not parse),
+//                         report.signals (the other tags, after JavaScript) and
+//                         the two metadata categories of the grade
 //   markdown-negotiation  report.agentSignals.markdown and .link (one GET with
 //                         Accept: text/markdown, headers only)
 
@@ -63,9 +66,9 @@ export const LIMITS: Record<Tool, string> = {
   'robots-txt':
     'It reads the rules in /robots.txt for the home page (/) only. It does not test whether a crawler obeys them, and some fetchers that act for a person state that they may not.',
   'llms-txt':
-    'It checks that /llms.txt answers with a success status. It does not read or validate what the file says, and a site that answers every address with a page counts as having one.',
+    'It checks that /llms.txt answers with a success status and is not empty. It does not read or validate what the file says, and a site that answers every address with a page counts as having one.',
   'json-ld':
-    'It reads the page after JavaScript runs. It lists what is there; it does not check the data against schema.org rules or against the text on the page, and a JSON-LD block that does not parse still counts as present.',
+    'It compares the HTML as served, before any script runs, with the page after one browser load, and counts JSON-LD blocks that do not parse. It does not check the data against schema.org rules or against the text on the page.',
   'markdown-negotiation':
     'It requests this one page once with Accept: text/markdown and reads only the response headers, not the Markdown itself.',
 };
@@ -176,15 +179,19 @@ function llmsLens(r: Report): Omit<LensModel, 'tool' | 'heading' | 'limits' | 'c
   return {
     summary:
       found === true
-        ? 'This site answers at /llms.txt.'
+        ? 'This site answers at /llms.txt with a success status. What the file says is not checked.'
         : found === false
-          ? 'This site has no /llms.txt: the address did not answer with a success status.'
+          ? 'This site has no /llms.txt: the address did not answer with a success status, or the answer was empty.'
           : 'The scan did not check /llms.txt.',
     rows: [
       {
         label: '/llms.txt',
-        value: yesNo(found, 'answers', 'not found'),
-        state: found === true ? 'good' : found === false ? 'info' : 'unknown',
+        value: yesNo(
+          found,
+          'answered with a success status; content not checked',
+          'not found (an empty answer counts as none)',
+        ),
+        state: found === true || found === false ? 'info' : 'unknown',
       },
       ...markdownRows(r),
     ],
@@ -201,42 +208,114 @@ const FLAGS: [key: string, label: string][] = [
 ];
 const MAX_TYPES = 10;
 
-function jsonLdLens(r: Report): Omit<LensModel, 'tool' | 'heading' | 'limits' | 'crawlers'> {
-  const s = r.signals;
-  if (!s || typeof s !== 'object') {
-    return { summary: 'The scan returned no structured data reading.', rows: [] };
-  }
-  const types = names(s.jsonLdTypes);
-  const shown = types.slice(0, MAX_TYPES).join(', ');
+const typeList = (types: string[]): string => {
   const more = types.length > MAX_TYPES ? ` and ${types.length - MAX_TYPES} more` : '';
-  const rows: LensRow[] = [
-    {
-      label: 'JSON-LD',
-      value: s.hasJsonLd === true ? (types.length ? `${shown}${more}` : 'found, no @type') : 'none',
-      state: s.hasJsonLd === true ? 'good' : 'attention',
-    },
-    ...FLAGS.map(([key, label]) => ({
-      label,
-      value: yesNo(s[key], 'found', 'none'),
-      state: stateOf(s[key], true),
-    })),
-  ];
+  return `${types.slice(0, MAX_TYPES).join(', ')}${more}`;
+};
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const num = (v: unknown): number => (typeof v === 'number' && v > 0 ? v : 0);
+
+interface JsonLdSide {
+  blocks: number;
+  invalid: number;
+  types: string[];
+}
+const side = (v: unknown): JsonLdSide => {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  return { blocks: num(o.blocks), invalid: num(o.invalid), types: names(o.types) };
+};
+
+function jsonLdLens(r: Report): Omit<LensModel, 'tool' | 'heading' | 'limits' | 'crawlers'> {
+  const s = r.signals && typeof r.signals === 'object' ? r.signals : null;
+  const sd = r.seoDefects;
+  const compared = sd?.status === 'ok' && sd.staticCompared === true && sd.jsonLd;
+  const rows: LensRow[] = [];
+  let summary: string;
+
+  if (compared) {
+    const st = side(sd.jsonLd.static);
+    const rd = side(sd.jsonLd.rendered);
+    const renderOnly = names(sd.jsonLd.renderOnlyTypes);
+    const defects = names(sd.defects);
+    const jsOnly = defects.includes('jsonld-js-only');
+    const invalid = Math.max(st.invalid, rd.invalid);
+    rows.push({
+      label: 'JSON-LD in the HTML (no JavaScript)',
+      value: st.blocks
+        ? st.types.length
+          ? typeList(st.types)
+          : plural(st.blocks, 'block, no @type', 'blocks, no @type')
+        : 'none',
+      state: st.blocks && st.invalid < st.blocks ? 'good' : 'attention',
+    });
+    const afterJs = renderOnly.length
+      ? typeList(renderOnly)
+      : jsOnly
+        ? plural(rd.blocks, 'block', 'blocks')
+        : 'none';
+    rows.push({
+      label: 'JSON-LD only after JavaScript',
+      value: afterJs,
+      state: jsOnly ? 'attention' : 'good',
+    });
+    rows.push({
+      label: 'JSON-LD blocks that do not parse',
+      value: String(invalid),
+      state: invalid ? 'attention' : 'good',
+    });
+    const parts: string[] = [];
+    if (st.blocks && !jsOnly) {
+      parts.push(
+        st.types.length
+          ? `The HTML carries JSON-LD with ${plural(st.types.length, 'type', 'types')} before any script runs.`
+          : 'The HTML carries JSON-LD before any script runs, without a type the scan could read.',
+      );
+    } else if (st.blocks && jsOnly) {
+      parts.push(
+        renderOnly.length
+          ? `The HTML carries JSON-LD, but ${plural(renderOnly.length, 'type appears', 'types appear')} only after JavaScript runs.`
+          : 'The HTML carries JSON-LD, but more of it appears only after JavaScript runs.',
+      );
+    } else if (rd.blocks) {
+      parts.push(
+        'The JSON-LD appears only after JavaScript runs: a crawler that does not run scripts sees none.',
+      );
+    } else {
+      parts.push('The page carries no JSON-LD, with or without JavaScript.');
+    }
+    if (invalid) parts.push(`${plural(invalid, 'block does', 'blocks do')} not parse.`);
+    summary = parts.join(' ');
+  } else {
+    // No comparison with the served HTML (the scan could not use it, or an
+    // older scanner): report what the page carries after JavaScript and say so.
+    const types = s ? names(s.jsonLdTypes) : [];
+    rows.push({
+      label: 'JSON-LD after JavaScript',
+      value: s?.hasJsonLd === true ? (types.length ? typeList(types) : 'found, no @type') : 'none',
+      state: s ? (s.hasJsonLd === true ? 'info' : 'attention') : 'unknown',
+    });
+    rows.push({
+      label: 'JSON-LD in the HTML (no JavaScript)',
+      value: 'not compared',
+      state: 'unknown',
+    });
+    summary = s
+      ? 'The scan could not compare the page with the HTML as served, so it cannot say whether the JSON-LD is there before JavaScript runs.'
+      : 'The scan returned no structured data reading.';
+  }
+
+  if (s) {
+    for (const [key, label] of FLAGS) {
+      rows.push({ label, value: yesNo(s[key], 'found', 'none'), state: stateOf(s[key], true) });
+    }
+  }
   for (const name of ['Structured data', 'Citation readiness']) {
     const c = r.categories?.[name];
     if (c && typeof c.score === 'number' && typeof c.max === 'number') {
       rows.push({ label: `${name} (grade)`, value: `${c.score}/${c.max}`, state: 'info' });
     }
   }
-  const count = types.length;
-  return {
-    summary:
-      s.hasJsonLd === true
-        ? count
-          ? `The page carries JSON-LD with ${count === 1 ? '1 type' : `${count} types`}.`
-          : 'The page carries JSON-LD without a type the scan could read.'
-        : 'The page carries no JSON-LD.',
-    rows,
-  };
+  return { summary, rows };
 }
 
 function markdownLens(r: Report): Omit<LensModel, 'tool' | 'heading' | 'limits' | 'crawlers'> {

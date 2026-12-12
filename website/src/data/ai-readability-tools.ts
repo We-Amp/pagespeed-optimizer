@@ -40,7 +40,7 @@ export const AI_READABILITY_TOOLS: readonly ToolEntry[] = [
     tool: 'json-ld',
     path: '/ai-readability/json-ld/',
     name: 'JSON-LD checker for AI crawlers',
-    blurb: 'the JSON-LD types and metadata tags a page carries.',
+    blurb: 'which JSON-LD types are in the HTML and which appear only after JavaScript.',
     bookmark: 'Check JSON-LD',
   },
   {
