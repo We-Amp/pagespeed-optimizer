@@ -243,6 +243,19 @@ const perfScore = (r: PsiBody): number | null => {
   return typeof s === 'number' ? Math.round(s * 100) : null;
 };
 
+/**
+ * A page that shows a result is not a page of this site: keep it out of
+ * search indexes. The results view adds the same tag on load when the address
+ * names a URL; this covers a scan started from the form.
+ */
+export function markNoindex(doc: Document = document) {
+  if (doc.querySelector('meta[name="robots"]')) return;
+  const meta = doc.createElement('meta');
+  meta.name = 'robots';
+  meta.content = 'noindex,follow';
+  doc.head.append(meta);
+}
+
 function track(name: string, data?: Record<string, unknown>) {
   try {
     (window as unknown as { umami?: { track: (n: string, d?: unknown) => void } }).umami?.track(
@@ -259,6 +272,12 @@ export function init() {
   const form = document.querySelector<HTMLFormElement>('form[data-scan-box]');
   if (!root || !form) return;
   const surface = form.dataset.scanSurface === 'airead' ? 'airead' : 'analyze';
+  // The tool page the form sits on; the checker itself and /analyze/ have none.
+  const tool = /^[a-z0-9-]{1,40}$/.test(form.dataset.scanTool ?? '')
+    ? form.dataset.scanTool!
+    : surface === 'airead'
+      ? 'checker'
+      : 'analyze';
   const input = form.querySelector<HTMLInputElement>('input[name="url"]')!;
   const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
   const submitLabel = form.querySelector<HTMLElement>('[data-scan-submit-label]')!;
@@ -660,6 +679,13 @@ export function init() {
       const id = platform?.id;
       const control = platform?.originControl;
       track('ai-scan', {
+        // One page per run; a domain scan would say 'domain'.
+        mode: 'page',
+        // Which page the run started on (the checker, a tool page or /analyze/).
+        source_path: location.pathname,
+        // The install route the result points to (the next-steps link).
+        route: installRouteFor(report).id,
+        tool,
         domain: hostOf(url),
         grade: report.grade,
         score: report.score,
@@ -733,6 +759,7 @@ export function init() {
 
   function start(url: string) {
     const id = ++runId;
+    markNoindex();
     announcedFirst = false;
     setBusy(true);
     hostEl.textContent = hostOf(url);
@@ -784,6 +811,18 @@ export function init() {
 
   initLeadForm(state);
 
+  // "Check another site" under the result: back to an empty field.
+  root.querySelector<HTMLButtonElement>('[data-scan-again]')?.addEventListener('click', () => {
+    if (running) return;
+    input.value = '';
+    showError(null);
+    form.scrollIntoView({
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      block: 'center',
+    });
+    input.focus({ preventScroll: true });
+  });
+
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
     if (running) return;
@@ -812,6 +851,21 @@ export function init() {
     const preset = presetParams.get('url') ?? '';
     input.value = preset;
     const result = normalizeUrl(preset);
+    // ?src=bm: the run was started from the bookmarklet. It is counted once
+    // and taken out of the address, so a copied link does not count again.
+    if (presetParams.get('src') === 'bm') {
+      if (result.ok) track('airead-bookmarklet', { tool });
+      try {
+        presetParams.delete('src');
+        history.replaceState(
+          null,
+          '',
+          `${location.pathname}?${presetParams.toString()}${location.hash}`,
+        );
+      } catch {
+        /* a blocked history API must not stop the run */
+      }
+    }
     if (result.ok) start(result.url);
     else showError(result.reason);
   }
