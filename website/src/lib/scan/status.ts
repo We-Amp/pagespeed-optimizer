@@ -150,7 +150,10 @@ export const UNRELIABLE_LINE = 'We could not render this page reliably.';
 /** The same, with the scan's own reason (plain text, shown through textContent). */
 export function unreliableLine(reason: string): string {
   const r = reason.trim().replace(/[.;:,\s]+$/, '');
-  return r ? `We could not render this page reliably: ${r}.` : UNRELIABLE_LINE;
+  // A reason that only says the render failed would repeat the line.
+  return r && !/^the render failed\b/i.test(r)
+    ? `We could not render this page reliably: ${r}.`
+    : UNRELIABLE_LINE;
 }
 /** The answer to the page's question, when the result supports it. */
 export const READABLE_HEADLINE = 'AI crawlers can read this page.';

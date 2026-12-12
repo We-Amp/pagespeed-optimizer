@@ -63,7 +63,7 @@ export function renderAireadPanel(panel: HTMLElement, ctx: PanelContext) {
   headText.append(verdictLine);
   if (m.renderReason) {
     // The scan's own words for what it saw; plain text only.
-    const reason = el('p', 'mt-1 text-sm text-text-muted', `What the scan saw: ${m.renderReason}`);
+    const reason = el('p', 'mt-1 text-sm text-text-muted', `What the check saw: ${m.renderReason}`);
     reason.setAttribute('data-scan-render-reason', '');
     headText.append(reason);
   }

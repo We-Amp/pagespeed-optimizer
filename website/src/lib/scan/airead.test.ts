@@ -720,7 +720,7 @@ describe('the newer report shape', () => {
     expect(m.scoreLine).toBe(UNGRADED_LINE);
     expect(m.renderReason).toBe('HTTP 403; title "Access Denied"');
     expect(m.verdict).toBe(
-      'We could not render this page reliably, so how much of its text needs JavaScript was not measured.',
+      'We could not render this page reliably, so how much of its text needs JavaScript was not measured. Check that the page is public and does not block automated visitors, then check it again.',
     );
     const text = m.categories[0];
     expect(text).toMatchObject({

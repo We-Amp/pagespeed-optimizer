@@ -254,10 +254,10 @@ test.describe('a result the scan could not render reliably (no grade)', () => {
     await openAiread(page);
     await expect(page.locator('[role="img"][aria-label^="Grade"]')).toHaveCount(0);
     await expect(panel(page).locator('[data-scan-airead-score]')).toHaveText(
-      'No grade: a page we could not render reliably is not graded.',
+      'No grade: without a reliable render there is nothing to compare the raw HTML against.',
     );
     await expect(panel(page).locator('[data-scan-render-reason]')).toHaveText(
-      'What the scan saw: HTTP 403; title "Access Denied"',
+      'What the check saw: HTTP 403; title "Access Denied"',
     );
     const text = panel(page).locator('[data-scan-cat="Content fidelity"]');
     await expect(text.locator('[data-scan-cat-state]')).toHaveText(/Not measured$/);

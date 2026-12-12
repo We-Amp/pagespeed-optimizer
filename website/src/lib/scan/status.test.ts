@@ -252,6 +252,10 @@ describe('the newer report shape', () => {
     const noReason = fixture('ungraded');
     noReason.render.reason = '';
     expect(healthLine([poor, aireadStatus(noReason), NOT_MEASURED], 2)).toBe(UNRELIABLE_LINE);
+    // A reason that only says the render failed is not repeated.
+    const failed = fixture('ungraded');
+    failed.render.reason = 'the render failed (render timeout)';
+    expect(healthLine([poor, aireadStatus(failed), NOT_MEASURED], 2)).toBe(UNRELIABLE_LINE);
     // An older result has no reason to give.
     expect(healthLine([poor, aireadStatus(fixture('blocked')), NOT_MEASURED], 2)).toBe(
       UNRELIABLE_LINE,

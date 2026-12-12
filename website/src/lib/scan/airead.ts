@@ -92,7 +92,8 @@ export function isUngraded(r: Report | null | undefined): boolean {
 }
 
 /** In place of the score line on a result without a grade. */
-export const UNGRADED_LINE = 'No grade: a page we could not render reliably is not graded.';
+export const UNGRADED_LINE =
+  'No grade: without a reliable render there is nothing to compare the raw HTML against.';
 
 /** Whether a category has a score the panel can show. */
 const measured = (c: Category): c is Category & { score: number } =>
@@ -309,7 +310,7 @@ export function verdictLine(r: Report): string {
       // A newer report leaves the text row out of the score instead of grading a block page.
       const c = r.categories?.[CONTENT];
       if (c && !measured(c)) {
-        return 'We could not render this page reliably, so how much of its text needs JavaScript was not measured.';
+        return 'We could not render this page reliably, so how much of its text needs JavaScript was not measured. Check that the page is public and does not block automated visitors, then check it again.';
       }
       return 'We could not render this page reliably. The rows below may describe a block page, not the real one.';
     }
