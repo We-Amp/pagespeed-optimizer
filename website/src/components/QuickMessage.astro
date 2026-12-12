@@ -335,6 +335,9 @@
       launcher.setAttribute('aria-expanded', 'true');
       showForm(); // reset success->form if reopened after a send
       const focusInput = () => {
+        // The frame callback can land after the visitor has already moved into
+        // a field (fast typing, autofill); never pull focus back from it.
+        if (panel.contains(document.activeElement)) return;
         messageEl.focus();
         messageEl.setSelectionRange(messageEl.value.length, messageEl.value.length);
       };
