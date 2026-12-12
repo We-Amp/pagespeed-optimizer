@@ -16,7 +16,7 @@ mod_pagespeed includes built-in admin pages for monitoring, configuration inspec
 
 Two endpoints are exposed: `/pagespeed_admin` is the per-vhost admin handler, and `/pagespeed_global_admin` is the process-wide handler. Both are read-write (cache purge) and warrant the same access restrictions in production.
 
-The console heads the optimizer worker's card on its Overview page "Optimizer", and its sidebar groups the worker's pages (Status and Logs) under "Optimizer". This page keeps those labels where it names the UI and says "worker" everywhere else; the two words mean the same process.
+The console heads the optimizer worker's card on its Overview page "Optimizer", and its sidebar groups the worker's Status page under "Optimizer"; Logs sits in the unlabelled group at the top of the sidebar. This page keeps those labels where it names the UI and says "worker" everywhere else; the two words mean the same process.
 
 <img
   src="/images/console-statistics.png"
@@ -33,17 +33,22 @@ Explore the [mod_pagespeed admin console](https://demo-httpd-1.1.modpagespeed.co
 
 ## Admin pages
 
-| Page           | URL                                | Description                                             |
-| -------------- | ---------------------------------- | ------------------------------------------------------- |
-| Overview       | `/pagespeed_admin/` (landing page) | Module and optimizer status, savings, and alerts        |
-| Statistics     | `/pagespeed_admin/statistics`      | Filter activity, cache hit rates, latency               |
-| Configuration  | `/pagespeed_admin/config`          | Active filters and directive values                     |
-| Histograms     | `/pagespeed_admin/histograms`      | Page load time, rewrite latency distributions           |
-| Caches         | `/pagespeed_admin/cache`           | Cache status, inspection, and purge                     |
-| Graphs         | `/pagespeed_admin/console`         | Historical graphs, under Statistics (needs StatisticsLogging) |
-| Logs           | `/pagespeed_admin/message_history` | Recent log messages, filterable by severity             |
-| Status         | (in the sidebar under "Optimizer") | Optimizer worker health, load and cache on one page     |
-| About, Support | (in the sidebar under "Help")      | Build/optimizer versions, documentation and legal links |
+| Page           | URL                                           | Description                                             |
+| -------------- | --------------------------------------------- | ------------------------------------------------------- |
+| Overview       | `/pagespeed_admin/` (landing page)            | Module and optimizer status, savings, and alerts        |
+| Savings        | `/pagespeed_admin/#/savings`                  | Bytes saved, per content type and per host              |
+| URLs           | `/pagespeed_global_admin/#/urls`              | Cached URLs (whole-server console only)                 |
+| Logs           | `/pagespeed_admin/#/logs`                     | Recent log messages, filterable by severity             |
+| Statistics     | `/pagespeed_admin/#/statistics`               | Filter activity, cache hit rates, latency               |
+| Graphs         | `/pagespeed_admin/#/graphs`                   | Historical graphs, under Statistics (needs StatisticsLogging) |
+| Histograms     | `/pagespeed_admin/#/histograms`               | Page load time, rewrite latency distributions           |
+| Caches         | `/pagespeed_admin/#/caches`                   | Cache status, inspection, and purge                     |
+| Configuration  | `/pagespeed_admin/#/configuration`            | Active filters and directive values                     |
+| Rule packs     | `/pagespeed_admin/#/rule-packs`               | Rule packs in use                                       |
+| Status         | `/pagespeed_admin/#/optimizer` (sidebar, "Optimizer") | Optimizer worker health, load and cache on one page |
+| About, Support | (in the sidebar under "Help")                 | Build/optimizer versions, documentation and legal links |
+
+Use the `#/` form in a browser. The plain paths under `/pagespeed_admin/` (`statistics`, `config`, `histograms`, `cache`, `message_history`) answer with the JSON that the pages read, not with a page.
 
 The console opens on the Overview page by default; the other pages are reached from the sidebar or with a [keyboard shortcut](#keyboard-shortcuts).
 
@@ -144,7 +149,7 @@ The Debian/Ubuntu and RHEL-family packages already ship both blocks with `Requir
 
 <div data-platform="iis" data-platform-label="IIS">
 
-Add admin path directives to your `pagespeed.config`:
+The admin paths are on by default. To set them explicitly, or to change them, add the directives to your `pagespeed.config`:
 
 ```text
 pagespeed AdminPath /pagespeed_admin
@@ -220,10 +225,10 @@ These directives match the host name of the request, not the address of the clie
 
 The console opens on the Overview page. It answers three questions at a glance: is the module working, is the optimizer worker healthy, and what have they saved — plus a ranked list of anything that needs attention.
 
-A one-line health summary sits at the top: "All systems healthy", or "N issue(s) need attention" in warning or error color depending on the worst alert currently active. Below it are two cards:
+A one-line health summary sits at the top: "No findings", or a count such as "2 findings · 1 needs action" in a color that follows the worst finding currently active. Below it are two cards:
 
 - **Module**: bytes saved by optimization (and the percentage of the original size), how much was served from the optimizer's cache (of the in-place requests it handled), and resource fetch failures (linked to the [Logs page](#message-history) filtered to warnings and worse). Before any traffic has been optimized, the card says so instead of showing zeros.
-- **Optimizer** (the optimizer worker): its state (Running, Not configured, Unreachable, Outdated, or Checking; see [Optimizer status page](#optimizer-daemon-panels) for what each one means), version, uptime, and bytes saved on responses it served (with the percentage of the original size). A note appears when all of its worker threads are busy, when its version is older than this console supports, or when its version does not report the statistics needed for savings and alerts.
+- **Optimizer** (the optimizer worker): its state (Running, Not configured, Not answering, Outdated, or Checking; see [Optimizer status page](#optimizer-daemon-panels) for what each one means), version, uptime, and bytes saved on responses it served (with the percentage of the original size). A note appears when all of its worker threads are busy, when its version is older than this console supports, or when its version does not report the statistics needed for savings and alerts.
 
 Both cards link to their detail page (All statistics, Optimizer status).
 
@@ -233,18 +238,23 @@ The optimizer's savings figures (on Overview, Savings and Optimizer status) are 
 
 The Overview raises alerts above the cards, ranked with errors before warnings:
 
-| Alert                             | Severity | Fires when                                                                                                                  |
-| --------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Optimizer health check failing    | Error    | One of the worker's health checks reports failure                                                                           |
-| Optimizer write failures          | Error    | The optimizer's count of failed cache writes increases (usually disk pressure or a permissions problem on its cache volume) |
-| Optimizer unreachable             | Warning  | The worker is configured but not answering                                                                                  |
-| Optimizer version                 | Warning  | The optimizer is too old for this console, or too old to report the statistics it reads                                     |
-| Optimizer errors                  | Warning  | The optimizer's error count increases                                                                                       |
-| Origin sends compressed responses | Warning  | The optimizer received a response it cannot optimize because the origin (or a proxy in front of it) compressed it           |
-| Module fetch failures             | Warning  | The module's resource-fetch-failure count increases; links to Logs                                                          |
-| Browser analysis stopped          | Warning  | Browser-based analysis is enabled but the browser is not running (falls back to heuristic analysis)                         |
-| Optimizer threads busy            | Warning  | Every optimizer worker thread is busy; new work waits                                                                       |
-| Optimizer connections             | Warning  | Optimizer connections are above 90% of the configured maximum; change notifications from the web server may be dropped      |
+| Alert                                    | Severity | Fires when                                                                                                                  |
+| ---------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Optimizer health check                   | Error    | One of the worker's health checks reports failure                                                                           |
+| Optimizer write failures                 | Error    | The optimizer's count of failed cache writes increases (usually disk pressure or a permissions problem on its cache volume) |
+| Optimizer cache not in use               | Error    | The optimizer answers, but the web server is not using its cache: none of the last CSS, JavaScript and image requests was served from it, or the module logged that the module and optimizer packages use different cache layouts |
+| Optimizer not answering                  | Warning  | The worker is configured but not answering                                                                                  |
+| Optimizer version                        | Warning  | The optimizer is too old for this console, or too old to report the statistics it reads                                     |
+| Admin console reachable from the network | Warning  | An admin page was requested from an address other than the server itself                                                    |
+| Optimizer errors                         | Warning  | The optimizer's error count increases                                                                                       |
+| Origin sends compressed responses        | Warning  | The optimizer received a response it cannot optimize because the origin (or a proxy in front of it) compressed it           |
+| Resources not usable for optimization    | Warning  | The module's resource-fetch-failure count increases (a failed fetch, or an answer that could not be cached); links to Logs  |
+| Browser analysis stopped                 | Warning  | Browser-based analysis is enabled but the browser is not running (falls back to heuristic analysis)                         |
+| Optimizer threads busy                   | Warning  | Every optimizer worker thread is busy; new work waits                                                                       |
+| Optimizer connections                    | Warning  | Connections to the optimizer's management API are above 90% of its limit                                                    |
+| Image work dropped under load            | Warning  | The server was too busy to optimize images; they are served as they are                                                     |
+
+Info-level findings follow the warnings: "This console is public by configuration", "Optimizer recently started", "Optimizer did not answer earlier", "Development build", and "Warnings in the log".
 
 An alert based on a counter (write failures, errors, fetch failures) fires only on an _increase_ between two refreshes, never on the first sample and never when a counter drops because the optimizer restarted; it then stays visible for about a minute after the last increase so a single event does not flash on and off. An alert based on a state (worker unreachable, threads busy, connections saturated) stays visible for as long as the condition holds. Dismissing an alert hides it until its condition clears and then reoccurs — it does not stay dismissed forever. No optimizer configured raises nothing.
 
@@ -306,10 +316,9 @@ ModPagespeedUsePerVHostStatistics on
 
 ```text
 pagespeed Statistics on
-pagespeed UsePerVHostStatistics on
 ```
 
-Per-vhost statistics are enabled by default on IIS. Each website gets its own set of counters, accessible at `/pagespeed_admin/statistics` on that site; site-wide aggregates remain at `/pagespeed_global_admin/statistics`.
+`UsePerVHostStatistics` is not supported on IIS and has no effect; the module logs a message and ignores it. Site-wide statistics are at `/pagespeed_global_admin/#/statistics`.
 
 </div>
 
@@ -317,7 +326,7 @@ Per-vhost statistics are enabled by default on IIS. Each website gets its own se
 
 ## Cache telemetry
 
-The caches page (`/pagespeed_admin/cache`) reports cache observability counters for each Cyclone Cache (to size the cache from them, see [Size the cache](/docs/cache-configuration/#size-the-cache)):
+The caches page (`/pagespeed_admin/#/caches`) reports cache observability counters for each Cyclone Cache (to size the cache from them, see [Size the cache](/docs/cache-configuration/#size-the-cache)):
 
 - **Scope** — hit, read and eviction counts are for the server process that answered, since it started; entries, size and write buffer wraps are for the whole cache file. The statistics page shows totals for all processes.
 - **Current entries / Current size bytes** — how full the cache is.
@@ -341,11 +350,11 @@ The retired `Daemon Status`, `Daemon Cache` and `Daemon Back-pressure` routes re
 
 The worker is an optional companion, so a section with nothing to show renders an honest empty state rather than an error, naming why:
 
-- **not configured on this server** — no `DaemonSocketPath`/`DaemonApiSocketPath` is set here; the module optimizes on its own.
+- **not configured on this server** — this server has no optimizer API connection: its `DaemonApiSocketPath` is empty, or the port (IIS) has none. On nginx and Apache `DaemonApiSocketPath` defaults to `/run/pagespeed-optimizer/api.sock`, so the state appears there only when you clear it; the module optimizes on its own.
 - **unreachable** — the worker is configured but the module can't reach it right now; the module keeps serving pages without it.
 - **this optimizer version does not provide this panel** — an older optimizer build that predates the endpoint this console reads. Update the optimizer package.
 
-None of these states raise the [connection banner](#refresh-and-connectivity) or flip the top bar to "reconnecting" — only the module's own web server being unreachable does that. The Overview page's optimizer card summarizes the same states as Not configured, Unreachable, Outdated, or Checking (transient — the next refresh tries again).
+None of these states raise the [connection banner](#refresh-and-connectivity) or flip the top bar to "reconnecting" — only the module's own web server being unreachable does that. The Overview page's optimizer card summarizes the same states as Not configured, Not answering, Outdated, or Checking (transient — the next refresh tries again).
 
 ## Graphs {#console}
 
@@ -426,15 +435,15 @@ ModPagespeedMessageBufferSize 100000
 pagespeed MessageBufferSize 100000
 ```
 
-Messages are collected globally from all IIS worker processes and accessible at `/pagespeed_global_admin/message_history`.
+Messages are collected globally from all IIS worker processes and shown on the Logs page (`/pagespeed_global_admin/#/logs`).
 
 </div>
 
-Default is 0 (disabled).
+The default is 0 (disabled) on nginx and Apache (the Apache package sets 100000), and 131072 on IIS and Envoy.
 
 ### Filtering by severity
 
-The Logs page has a severity filter (Fatal, Error, Warning, Info) with a live count of each, and shows the most recent messages first. A link of the form `#/logs?level=warning` opens Logs already filtered to that severity and anything more severe (`#/logs?level=error` shows fatal and error only, and so on); an unrecognized or missing level shows everything. The Overview page's fetch-failures figure and its "Module fetch failures" alert both open Logs this way, preset to warnings and worse. The filter is a starting point, not a lock: change or clear it from the page once it's open (a "Show all" link is always there when a level is preset).
+The Logs page has a severity filter (Fatal, Error, Warning, Info, Debug) with a live count of each, and shows the most recent messages first. A link of the form `#/logs?level=warning` opens Logs already filtered to that severity and anything more severe (`#/logs?level=error` shows fatal and error only, and so on); an unrecognized or missing level shows everything. The Overview page's fetch-failures figure and its "Resources not usable for optimization" alert both open Logs this way, preset to warnings and worse. The filter is a starting point, not a lock: change or clear it from the page once it's open (a "Show all" link is always there when a level is preset).
 
 ## Views turned off on this console {#views-turned-off}
 
@@ -459,13 +468,14 @@ Press `?` (or the **?** button in the top bar) to open the shortcut list. None o
 | Key          | Action                                                                                          |
 | ------------ | ----------------------------------------------------------------------------------------------- |
 | `?`          | Show the keyboard shortcuts dialog                                                              |
-| `r`          | Refresh the current page's data now (Configuration, About, and Support have nothing to refresh) |
+| `r`          | Refresh the current page's data now (About and Support have nothing to refresh) |
 | `/`          | Jump to the page's search box                                                                   |
 | `g` then `o` | Go to Overview                                                                                  |
 | `g` then `v` | Go to Savings                                                                                   |
-| `g` then `u` | Go to URLs                                                                                      |
+| `g` then `u` | Go to URLs (whole-server console only)                                                          |
 | `g` then `s` | Go to Statistics                                                                                |
 | `g` then `c` | Go to Configuration                                                                             |
+| `g` then `p` | Go to Rule packs                                                                                |
 | `g` then `h` | Go to Histograms                                                                                |
 | `g` then `a` | Go to Caches                                                                                    |
 | `g` then `m` | Go to Logs, showing the module's messages                                                       |
@@ -480,7 +490,7 @@ Press `?` (or the **?** button in the top bar) to open the shortcut list. None o
 
 The console is built to work with a keyboard or a screen reader, not just a mouse:
 
-- **Navigation:** the sidebar is grouped into Module, Optimizer, and Help; each item is a real link that marks the current page, and a "Skip to content" control leads the tab order. Moving to a new page puts focus on its heading and names the page in the browser tab title. Every interactive control shows a visible focus ring, headings don't skip levels, and an error that leaves a page empty is announced to assistive technology. If the initial configuration read fails when the console first opens, it's retried automatically once the connection to the server is next seen restored.
+- **Navigation:** the sidebar has an unlabelled top group (Overview, Savings, URLs, Logs), then Module, Optimizer, and Help; each item is a real link that marks the current page, and a "Skip to content" control leads the tab order. Moving to a new page puts focus on its heading and names the page in the browser tab title. Every interactive control shows a visible focus ring, headings don't skip levels, and an error that leaves a page empty is announced to assistive technology. If the initial configuration read fails when the console first opens, it's retried automatically once the connection to the server is next seen restored.
 - **Tables:** sortable column headers (on Statistics and the live snapshot table) are real buttons that announce the current sort order; a histogram can be chosen from the keyboard as well as the mouse.
 - **Tabs:** the Caches page's views (write-through pairs, shared-memory block size, disk-cache tiers, L1/L2 roles) are proper tabs that work with the arrow keys; on a server where cache purging is off, the purge views are hidden and the page explains how to turn purging on instead.
 - **Color schemes:** both the light and the dark theme meet the WCAG AA contrast ratio for secondary text (timestamps, hints, empty states, table headers), warning and success text, and links — including the Overview page's "All statistics" and "Optimizer status" links and an alert's "Details" link, which previously used the browser's default link color and were too faint against the dark background. Every console page passes an automated accessibility check in both color schemes.
