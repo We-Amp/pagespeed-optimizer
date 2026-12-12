@@ -17,7 +17,7 @@ const TOOLS = [
   { tool: 'llms-txt', h1: 'llms.txt checker: find the llms.txt of any site', lens: 'llms.txt' },
   {
     tool: 'json-ld',
-    h1: 'JSON-LD checker: the structured data an AI crawler finds on your page',
+    h1: 'JSON-LD checker for AI crawlers: is your structured data in the HTML?',
     lens: 'Structured data',
   },
   {
@@ -102,4 +102,14 @@ test('the checker links to every tool page', async ({ page }) => {
     .locator('[data-airead-tools] a')
     .evaluateAll((as) => as.map((a) => a.getAttribute('href')));
   expect(hrefs).toEqual(TOOLS.map((t) => `/ai-readability/${t.tool}/`));
+});
+
+test('the checker FAQ points the robots.txt and llms.txt questions to their tool pages', async ({
+  page,
+}) => {
+  await page.goto('/ai-readability/');
+  const hrefs = await page
+    .locator('[data-faq-more] a')
+    .evaluateAll((as) => as.map((a) => a.getAttribute('href')));
+  expect(hrefs).toEqual(['/ai-readability/robots-txt/', '/ai-readability/llms-txt/']);
 });

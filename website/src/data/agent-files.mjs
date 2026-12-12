@@ -266,13 +266,13 @@ export const SURFACES = [
         path: '/ai-readability/llms-txt/',
         title: 'llms.txt checker',
         description:
-          'Checks whether a site answers at /llms.txt and whether a page returns Markdown for Accept: text/markdown. It does not validate the file. Free, no signup.',
+          'Checks whether a site answers at /llms.txt with a success status and whether a page returns Markdown for Accept: text/markdown. It does not read or validate the file. Free, no signup.',
       },
       {
         path: '/ai-readability/json-ld/',
         title: 'JSON-LD checker for AI crawlers',
         description:
-          'Lists the JSON-LD types, Open Graph tags, canonical link, author and dates on a page, read after JavaScript runs, and how the grade scores them. Free, no signup.',
+          'Shows which JSON-LD types on a page are in the HTML a crawler gets without JavaScript, which appear only after scripts run, and which blocks do not parse. Free, no signup.',
       },
       {
         path: '/ai-readability/markdown-negotiation/',

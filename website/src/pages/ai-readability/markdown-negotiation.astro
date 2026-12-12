@@ -30,7 +30,7 @@ const faq = [
   },
   {
     q: 'How do I test it myself?',
-    a: 'Run curl -sI -H "Accept: text/markdown" followed by your page address, and look at the Content-Type and Vary lines of the answer.',
+    a: 'Run curl -s -o /dev/null -D - -H "Accept: text/markdown" followed by your page address. It sends a GET, as an agent does, and prints only the response headers; look at the Content-Type and Vary lines.',
   },
   {
     q: 'Can mod_pagespeed serve Markdown to AI agents?',
@@ -87,15 +87,18 @@ const featureList = [
     Markdown version with <code>rel="alternate"</code> and <code>type="text/markdown"</code>.
   </p>
   <p>The same request by hand:</p>
-  <pre><code>curl -sI -H "Accept: text/markdown" https://example.com/</code></pre>
+  <pre><code>curl -s -o /dev/null -D - -H "Accept: text/markdown" https://example.com/</code></pre>
+  <p>
+    It sends a GET, as an agent does, and prints only the headers. Some servers answer a HEAD
+    request, such as <code>curl -I</code>, differently.
+  </p>
 
   <h2>One URL, two answers</h2>
   <p>
     Content negotiation keeps one address for each page: a browser asks for HTML and gets HTML, an
     agent asks for Markdown and gets Markdown. The answer has to carry <code>Vary: Accept</code>, or
-    a shared cache can serve one client the other's version. A Markdown version is usually much
-    smaller than the HTML and holds the text without markup, scripts and navigation, which is what
-    an agent reads.
+    a shared cache can serve one client the other's version. A Markdown version drops the markup,
+    scripts and navigation and keeps the text an agent reads, so it is smaller than the HTML.
   </p>
 
   <h2>Serve Markdown from your own server</h2>
@@ -105,8 +108,8 @@ const featureList = [
     default; the module alone never renders Markdown. Read
     <a href="/blog/serve-markdown-to-ai-agents/">serving Markdown to AI agents</a> for what it does
     and what it costs, and <a href="/docs/agent-optimize/">Serve Markdown to AI agents</a> in the
-    docs for the configuration. This site serves its docs and blog posts as Markdown at a{' '}
-    <code>.md</code> address.
+    docs for the configuration. This site's own pages answer <code>Accept: text/markdown</code>
+    with Markdown, and its docs and blog posts also have a separate <code>.md</code> address.
   </p>
   <p>
     Markdown helps only if the text is there to convert. Run the

@@ -41,7 +41,15 @@ const webApp = {
 // One array feeds both the visible FAQ below and the FAQPage JSON-LD, so the
 // structured data and the on-page text cannot drift. Order: the questions
 // people ask most come first.
-const faqEntries = [
+// `more` is a visible pointer to the focused tool page for that question. It is
+// not part of the JSON-LD answer: the checker answers the question for the
+// whole page, the tool page owns the narrower query.
+interface FaqItem {
+  q: string;
+  a: string;
+  more?: { href: string; label: string; after: string };
+}
+const faqEntries: FaqItem[] = [
   {
     q: 'Can AI crawlers read JavaScript-rendered content?',
     a: 'Most do not, as far as published measurements show. A 2024 study of crawler traffic found that the crawlers of OpenAI, Anthropic and Perplexity fetch the HTML and do not run JavaScript, so content that appears only after your scripts run is invisible to them. Google is different: Gemini draws on pages that Googlebot fetches, and Googlebot does run JavaScript.',
@@ -69,10 +77,21 @@ const faqEntries = [
   {
     q: 'How do I see whether AI crawlers are blocked on my site?',
     a: 'Your robots.txt file can allow or block each crawler by name. The scan reads it and lists the AI crawlers it blocks by name, such as GPTBot or ClaudeBot. Some crawlers collect pages to train models and others fetch a page when a person asks an assistant a question. They use different names, and some of the second kind state that they may not follow robots.txt.',
+    more: {
+      href: '/ai-readability/robots-txt/',
+      label: 'AI crawler checker',
+      after:
+        'shows only this part: each training and answer crawler, and whether its rules let it fetch the home page.',
+    },
   },
   {
     q: 'Does llms.txt make my site AI-readable?',
     a: 'No. llms.txt is an optional hint file. It does not fix content that is invisible because it needs JavaScript to render: readability still depends on the content being in the HTML the crawler fetches. The scan reports when a site has one.',
+    more: {
+      href: '/ai-readability/llms-txt/',
+      label: 'llms.txt checker',
+      after: 'looks only at /llms.txt and says what that check does not cover.',
+    },
   },
   {
     q: 'Does it work for Wix, Squarespace or Shopify sites?',
@@ -337,6 +356,17 @@ const jsonLd = [webApp, faqPage];
               />
             </summary>
             <p class="px-5 pb-5 text-sm text-text-annotation leading-relaxed">{item.a}</p>
+            {item.more && (
+              <p class="-mt-3 px-5 pb-5 text-sm text-text-annotation leading-relaxed" data-faq-more>
+                The{' '}
+                <a
+                  href={item.more.href}
+                  class="text-interactive underline underline-offset-2"
+                  set:text={item.more.label}
+                />{' '}
+                {item.more.after}
+              </p>
+            )}
           </details>
         ))}
       </div>

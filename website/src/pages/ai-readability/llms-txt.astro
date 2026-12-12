@@ -4,8 +4,10 @@
 //
 // Tool page: /llms.txt. It owns the "llms.txt checker" query; "how to create
 // an llms.txt" belongs to /blog/serve-markdown-to-ai-crawlers-llms-txt/. The
-// scan only asks whether /llms.txt answers with a 2xx status; it does not
-// read the file. The page says so and claims nothing more.
+// scan only asks whether /llms.txt answers with a 2xx status and a non-empty
+// body (an empty answer counts as absent); it does not read the file. The page
+// says so and claims nothing more. "llms.txt validator" is not this page's
+// query: the check does not validate.
 import ToolPage from '../../components/scan/ToolPage.astro';
 
 const title = 'llms.txt checker: see whether your site serves llms.txt';
@@ -15,7 +17,7 @@ const description =
 const faq = [
   {
     q: 'What does the llms.txt checker test?',
-    a: 'It requests /llms.txt from the site of the page you enter and reports whether the address answers with a success status. The same scan also asks the page itself for Markdown and reads its Link header for a Markdown alternate.',
+    a: 'It requests /llms.txt from the site of the page you enter and reports whether the address answers with a success status and a body that is not empty; an empty answer counts as no llms.txt. The same scan also asks the page itself for Markdown and reads its Link header for a Markdown alternate.',
   },
   {
     q: 'Does it validate my llms.txt?',
@@ -55,9 +57,10 @@ const featureList = [
   featureList={featureList}
   faq={faq}
   sample={{
-    summary: 'This site answers at /llms.txt.',
+    summary:
+      'This site answers at /llms.txt with a success status. What the file says is not checked.',
     rows: [
-      ['/llms.txt', 'answers'],
+      ['/llms.txt', 'answered with a success status; content not checked'],
       ['Markdown on request (Accept: text/markdown)', 'returned something else'],
       ['Markdown alternate in the Link header', 'none'],
     ],
@@ -66,8 +69,9 @@ const featureList = [
   <h2>What the check looks at</h2>
   <p>
     The scan requests <code>/llms.txt</code> at the root of the site you enter. An answer with a
-    success status counts as present; any other answer, or none, counts as absent. The file's
-    content is not read, so the check does not validate it.
+    success status and a body counts as present; an empty answer, any other status, or none counts
+    as absent. The result is shown as neutral, not as a pass: the file's content is not read, so the
+    check does not validate it.
   </p>
   <p>
     Because an llms.txt usually points agents to Markdown, the scan also asks the page you entered
@@ -79,9 +83,7 @@ const featureList = [
 
   <h2>What llms.txt is, and what it is not</h2>
   <p>
-    <a href="https://llmstxt.org/" target="_blank" rel="noopener noreferrer">
-      llms.txt<span class="sr-only"> (opens in new tab)</span>
-    </a>{' '}
+    <a href="https://llmstxt.org/" rel="noopener" set:text="llms.txt" />
     is a proposed convention for a Markdown file at the root of a site: a title, a short summary and
     lists of links to the pages that matter most. It is optional. It sets no rules for crawlers;
     that is the job of robots.txt, which the{' '}
