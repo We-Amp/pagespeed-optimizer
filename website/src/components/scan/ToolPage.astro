@@ -8,6 +8,7 @@
 // the page's own explainer (the default slot), the FAQ and the links to the
 // other checks. The page passes its copy; the FAQ array feeds both the
 // visible list and the FAQPage structured data, so the two cannot drift.
+import SectionHeading from '../SectionHeading.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import SectionHeader from '../instrument/SectionHeader.astro';
 import Icon from '../Icon.astro';
@@ -107,7 +108,9 @@ const jsonLd = toolJsonLd(tool, description, featureList, faq);
     </div>
 
     <div class="mt-14">
-      <h2 class="text-xl font-semibold text-text-body">Frequently asked questions</h2>
+      <SectionHeading id="faq" class="text-xl font-semibold text-text-body">
+        Frequently asked questions
+      </SectionHeading>
       <div class="mt-6 space-y-3">
         {faq.map((item) => (
           <details class="group rounded-2xl border border-border bg-bg-elevated">
@@ -125,7 +128,9 @@ const jsonLd = toolJsonLd(tool, description, featureList, faq);
     </div>
 
     <div class="mt-14">
-      <h2 class="text-xl font-semibold text-text-body">Other focused checks</h2>
+      <SectionHeading id="other-focused-checks" class="text-xl font-semibold text-text-body">
+        Other focused checks
+      </SectionHeading>
       <ul class="mt-4 list-disc space-y-2 pl-5 text-sm text-text-muted">
         {others.map((t) => (
           <li>

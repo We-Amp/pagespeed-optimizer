@@ -8,6 +8,7 @@
 // body (an empty answer counts as absent); it does not read the file. The page
 // says so and claims nothing more. "llms.txt validator" is not this page's
 // query: the check does not validate.
+import SectionHeading from '../../components/SectionHeading.astro';
 import ToolPage from '../../components/scan/ToolPage.astro';
 
 const title = 'llms.txt checker: see whether your site serves llms.txt';
@@ -66,7 +67,7 @@ const featureList = [
     ],
   }}
 >
-  <h2>What the check looks at</h2>
+  <SectionHeading>What the check looks at</SectionHeading>
   <p>
     The scan requests <code>/llms.txt</code> at the root of the site you enter. An answer with a
     success status and a body counts as present; an empty answer, any other status, or none counts
@@ -81,7 +82,7 @@ const featureList = [
     two findings in full.
   </p>
 
-  <h2>What llms.txt is, and what it is not</h2>
+  <SectionHeading>What llms.txt is, and what it is not</SectionHeading>
   <p>
     <a href="https://llmstxt.org/" rel="noopener" set:text="llms.txt" />
     is a proposed convention for a Markdown file at the root of a site: a title, a short summary and
@@ -96,7 +97,7 @@ const featureList = [
     readability grade, an llms.txt adds one point of 100.
   </p>
 
-  <h2>Generate one from your sitemap</h2>
+  <SectionHeading>Generate one from your sitemap</SectionHeading>
   <p>
     <a href="/blog/serve-markdown-to-ai-crawlers-llms-txt/">
       Serving Markdown to AI crawlers, and synthesizing /llms.txt
