@@ -1140,9 +1140,9 @@ with log aggregation.
 #### --api-socket {#--api-socket}
 
 - **Syntax:** `--api-socket [PATH]`
-- **Default:** `/run/pagespeed-optimizer/api.sock`
+- **Default:** `off`
 
-Serve the management API over a unix socket, mode 0660 (default path: /run/pagespeed-optimizer/api.sock)
+Serve the management API over a unix socket, mode 0660 (default: off; a bare --api-socket uses /run/pagespeed-optimizer/api.sock)
 
 The recommended local transport: filesystem permission (group `pagespeed`) is
 the credential, the worker binds no TCP port, and no bearer token is asked for
@@ -1592,9 +1592,9 @@ Experimental; behavior may change between releases. See
 #### --agent-optimize-paths {#--agent-optimize-paths}
 
 - **Syntax:** `--agent-optimize-paths LIST`
-- **Default:** —
+- **Default:** `all`
 
-Comma-separated path prefixes to enable
+Comma-separated path prefixes; only sitemap URLs under them are listed in /llms.txt (default: all). Does not limit which pages get the markdown variant
 
 #### --agent-optimize-llms-txt {#--agent-optimize-llms-txt}
 
@@ -1605,10 +1605,10 @@ Publish a synthesized /llms.txt site index (requires --agent-optimize)
 
 #### --agent-optimize-sitemap-url {#--agent-optimize-sitemap-url}
 
-- **Syntax:** `--agent-optimize-sitemap-url URL`
-- **Default:** —
+- **Syntax:** `--agent-optimize-sitemap-url PATH`
+- **Default:** `/sitemap.xml`
 
-Sitemap to build /llms.txt from
+Sitemap to build /llms.txt from, an own-origin path (default: /sitemap.xml)
 
 #### --[no-]agent-optimize-respect-ai-directives {#--no-agent-optimize-respect-ai-directives}
 
@@ -1676,9 +1676,9 @@ keyid=name pairs (comma-separated) promoting a verified signature to a named bot
 #### --web-bot-auth-public-counter {#--web-bot-auth-public-counter}
 
 - **Syntax:** `--web-bot-auth-public-counter MODE`
-- **Default:** —
+- **Default:** `off`
 
-opt-in verified-crawl counter (experimental): off (default) | private | public. Enabling a non-off mode publishes a discoverable marker at /.well-known/webbotauth-counter. The exact doc is gated by the PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN env bearer token.
+opt-in verified-crawl counter (experimental): off | private | public (default: off). Enabling a non-off mode publishes a discoverable marker at /.well-known/webbotauth-counter. The exact doc is gated by a bearer token that nginx reads from PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN (set it for nginx, not for the worker).
 
 ### RSL-CAP enforcement (experimental, off by default) {#flags-rsl-cap-enforcement-experimental-off-by-default}
 

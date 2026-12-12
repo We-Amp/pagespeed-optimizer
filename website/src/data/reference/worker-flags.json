@@ -528,8 +528,8 @@
     {
       "name": "--api-socket",
       "arg": "[PATH]",
-      "default": "/run/pagespeed-optimizer/api.sock",
-      "description": "Serve the management API over a unix socket, mode 0660 (default path: /run/pagespeed-optimizer/api.sock)",
+      "default": "off",
+      "description": "Serve the management API over a unix socket, mode 0660 (default: off; a bare --api-socket uses /run/pagespeed-optimizer/api.sock)",
       "section": "Options",
       "platform": null
     },
@@ -848,8 +848,8 @@
     {
       "name": "--agent-optimize-paths",
       "arg": "LIST",
-      "default": null,
-      "description": "Comma-separated path prefixes to enable",
+      "default": "all",
+      "description": "Comma-separated path prefixes; only sitemap URLs under them are listed in /llms.txt (default: all). Does not limit which pages get the markdown variant",
       "section": "Agent Optimize (EXPERIMENTAL — off by default)",
       "platform": null
     },
@@ -863,9 +863,9 @@
     },
     {
       "name": "--agent-optimize-sitemap-url",
-      "arg": "URL",
-      "default": null,
-      "description": "Sitemap to build /llms.txt from",
+      "arg": "PATH",
+      "default": "/sitemap.xml",
+      "description": "Sitemap to build /llms.txt from, an own-origin path (default: /sitemap.xml)",
       "section": "Agent Optimize (EXPERIMENTAL — off by default)",
       "platform": null
     },
@@ -936,8 +936,8 @@
     {
       "name": "--web-bot-auth-public-counter",
       "arg": "MODE",
-      "default": null,
-      "description": "opt-in verified-crawl counter (experimental): off (default) | private | public. Enabling a non-off mode publishes a discoverable marker at /.well-known/webbotauth-counter. The exact doc is gated by the PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN env bearer token.",
+      "default": "off",
+      "description": "opt-in verified-crawl counter (experimental): off | private | public (default: off). Enabling a non-off mode publishes a discoverable marker at /.well-known/webbotauth-counter. The exact doc is gated by a bearer token that nginx reads from PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN (set it for nginx, not for the worker).",
       "section": "Web Bot Auth (observe-only — off by default)",
       "platform": null
     },
