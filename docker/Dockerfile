@@ -180,8 +180,10 @@ ENV NGINX_PATH=/nginx-src/nginx
 # Set up workspace
 WORKDIR /workspace
 
-# Pre-warm Bazel by extracting it (optional, speeds up first build)
-RUN bazel version || true
+# Bazel is deliberately not pre-extracted here: `bazel version` unpacks the
+# Bazel server (its bundled netty and commons-lang3 jars) into /root/.cache,
+# where the dependency scan reports advisories for libraries internal to
+# Bazel, not shipped in any product. The first build extracts it instead.
 
 # Default command
 CMD ["bazel", "test", "//..."]
