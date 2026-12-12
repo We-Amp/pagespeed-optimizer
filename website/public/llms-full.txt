@@ -486,12 +486,9 @@ pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;
 Restart nginx again
 (`sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx`),
 then
-[verify](https://modpagespeed.com/docs/getting-started/#verify-it-works). Install the worker and the module as two separate
-commands, worker first, as above: the module package adds the nginx user to the
-worker's `pagespeed` group only if that group already exists. If the module
-went in first or in the same command, run
-`sudo usermod -a -G pagespeed www-data` (`nginx` on Enterprise Linux) and
-restart nginx. The
+[verify](https://modpagespeed.com/docs/getting-started/#verify-it-works). The worker package adds the nginx user to its
+`pagespeed` group, so the install order does not matter. If nginx runs as
+another user, run `sudo usermod -a -G pagespeed <user>` and restart nginx. The
 [nginx install steps](https://modpagespeed.com/docs/installation-module/#native-nginx-module) are the
 full path: the shared settings for every server block, the admin console (nginx
 serves none until you set its path) and its access restriction, and the check
@@ -915,7 +912,10 @@ paired, the module records each eligible CSS, JavaScript and image response
 into the worker's cache, the worker builds the optimized variants off the
 request path, and the module serves the variant that fits each client. The
 module's own filters also work without the worker: leave out step 2 and the
-`DaemonSocketPath` and `DaemonVolumePath` lines in step 5 to run it alone.
+`DaemonSocketPath` and `DaemonVolumePath` lines in step 5 to run it alone. The
+module package only recommends the worker, so also skip the recommended
+package (`sudo apt-get install --no-install-recommends nginx-module-pagespeed`
+or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
 
 1. **Add the repository.**
 
@@ -934,13 +934,11 @@ module's own filters also work without the worker: leave out step 2 and the
    `pagespeed-optimizer.service`. These steps are for a host that runs
    systemd; in a container, use the [Docker images](https://modpagespeed.com/docs/installation-docker/).
 
-   Install the worker on its own, before the module, never both in one
-   command: the module package adds the nginx user to the `pagespeed` group
-   only if that group already exists when its install script runs, and in a
-   single transaction dnf runs the module's script first. On a host where the
-   module went in first or alongside, add the user yourself and restart nginx:
-   `sudo usermod -a -G pagespeed www-data` on Debian and Ubuntu,
-   `sudo usermod -a -G pagespeed nginx` on Enterprise Linux.
+   The worker package adds the nginx user (`www-data`, `nginx` or `apache`,
+   whichever exists) to the `pagespeed` group, so the install order does not
+   matter. Restart nginx so the new group membership applies. If nginx runs as
+   another user, add that user yourself:
+   `sudo usermod -a -G pagespeed <user>`.
 
 3. **Install the module.**
 
@@ -973,7 +971,7 @@ module's own filters also work without the worker: leave out step 2 and the
 5. **Turn it on for your site.** Create the restriction for the admin pages,
    `/etc/nginx/snippets/pagespeed_admin_restrict.conf` (localhost only; add,
    for example, `allow 10.0.0.0/8;` before `deny all;` for your operations
-   network). Enterprise Linux has no `snippets` directory, so create it first:
+   network). Create the directory if it is missing:
 
    ```bash
    sudo mkdir -p /etc/nginx/snippets
@@ -1224,8 +1222,8 @@ optimization works exactly as before.
   shared configuration are open to members of the `pagespeed` group only. When
   `nginx-module-pagespeed` is installed or upgraded and that group exists, the
   package adds the nginx user to it (`www-data` on Debian and Ubuntu, `nginx`
-  on the RHEL family). If you installed the module before the optimizer or in
-  the same command, or nginx runs as another user, add the user yourself, for
+  on the RHEL family), and the optimizer package does the same when it is
+  installed. If nginx runs as another user, add that user yourself, for
   example `sudo usermod -a -G pagespeed www-data`, then restart nginx; the
   restart also applies the new group membership.
 - **Find the two paths.** The packaged optimizer's defaults are
@@ -1590,7 +1588,7 @@ runs as user `pagespeed` (UID 918) and creates its cache volume and sockets mode
 `0660`, its shared config `0640`, all owned by `pagespeed:pagespeed`; the shared
 directory is `2750` (setgid, group read and traverse). Nginx's worker processes
 are members of group 918, so they can map the volume read-write and connect to
-the sockets. Nothing on the volume is world-readable or world-writable.
+the sockets. The volume directory is `2750`, so nothing on it is reachable from outside the group.
 
 The directory is deliberately **not** group-writable: the serving module only
 ever opens files the optimizer authored — it never creates the cache volume —
@@ -2174,14 +2172,15 @@ If you used mod_ruid2 to run PHP as each account's user, PHP-FPM (WHM → _Multi
 sudo dnf install --enablerepo=ea4 ea-apache24-mod_pagespeed
 ```
 
-### 4. Turn it on in WHM
+### 4. Keep it in your EA4 profile
 
-The RPM drops the module file but does not flip it on. Apache loads `mod_pagespeed` only after you tick the box in WHM and rebuild:
+Installing the RPM adds the `LoadModule` fragment (`490_mod_pagespeed.conf`) and reloads EA4 Apache, so the module is active once the install finishes. Set `EA4_AUTO_RELOAD=0` before the install to skip the reload. To keep the module in your EA4 profile:
 
 1. WHM → _Software_ → _EasyApache 4_ → _Customize_ on the current profile.
 2. Open the _Apache Modules_ step. `ea-apache24-mod_pagespeed` appears alongside the other EA4 modules.
-3. Tick the checkbox, then _Review_ → _Provision_. EasyApache 4 rebuilds Apache.
-4. When the provision finishes the module is loaded and the filter runs on every vhost served by `ea-apache24-httpd`.
+3. Tick the checkbox, then _Review_ → _Provision_.
+
+The filter runs on every vhost served by `ea-apache24-httpd`. If you provision a profile that does not include the package, check afterwards that the module is still loaded (see below).
 
 The package installs its configuration to `/etc/apache2/conf.d/pagespeed.conf` (marked `%config(noreplace)`, so your edits survive a reinstall or upgrade). Tune it the same way you would on any RHEL Apache host — see [Getting started](https://modpagespeed.com/docs/getting-started/) for the directive reference.
 
@@ -2192,6 +2191,8 @@ The global admin console lives at:
 ```text
 https://<your-domain>/pagespeed_global_admin
 ```
+
+The admin pages answer only requests from the server itself (`Require local` in `/etc/apache2/conf.d/pagespeed.conf`). Request them from the host, for example through an SSH tunnel, or change the `Require` line to allow your address. Other clients get a 403.
 
 Open `/pagespeed_global_admin` on any vhost — the admin route is global to the server, not scoped to one vhost (`/pagespeed_admin/` is the per-vhost statistics endpoint). The module installs and fully optimizes out of the box: mod_pagespeed is licensed under the Apache License 2.0, free in development and in production. See [Downloads & Licensing](https://modpagespeed.com/download/).
 
@@ -2239,7 +2240,7 @@ Remove the module before the upgrade window and reinstall after:
    sudo dnf install --enablerepo=ea4 ea-apache24-mod_pagespeed
    ```
 
-   Re-tick the box in WHM → _EasyApache 4_ → _Customize_ if the post-elevate provision dropped it. The existing config is picked up unchanged. The post-install script also writes a one-line reminder to `/etc/motd` so it surfaces at the next SSH session before the upgrade window.
+   Re-tick the box in WHM → _EasyApache 4_ → _Customize_ if the post-elevate provision dropped it. The existing config is picked up unchanged.
 
 ## Current limits
 
@@ -2279,7 +2280,7 @@ If it does not appear, re-check the _Apache Modules_ step in WHM Customize and r
 
 ### What is the leading `2:`?
 
-It is the RPM **epoch**, not part of the version: `rpm -q` shows `2:2.8.1-...`, which reads as epoch 2, version 2.8.1. The epoch is a packaging ordering hint that sits above the version number; it ensures `dnf`/WHM consistently selects and upgrades to our signed build by epoch first, independent of the version string. WHM and `dnf` may surface the `2:` prefix in a few places.
+It is the RPM **epoch**, not part of the version: `rpm -q` shows `2:<version>-1.elN.cpanel` (for example `2:2.12.0-1.el9.cpanel`), which reads as epoch 2, then the version. The epoch is a packaging ordering hint that sits above the version number; it ensures `dnf`/WHM consistently selects and upgrades to our signed build by epoch first, independent of the version string. WHM and `dnf` may surface the `2:` prefix in a few places.
 
 ---
 
@@ -17760,6 +17761,8 @@ back.
 
 ### Environment file
 
+The compose file and the example environment file are in the `deploy/`
+directory of the [pagespeed-optimizer repository](https://github.com/We-Amp/pagespeed-optimizer).
 Copy the example environment file and adjust for your setup:
 
 ```bash
@@ -18058,6 +18061,11 @@ gh attestation verify oci://ghcr.io/we-amp/pagespeed-combined:latest \
 The same commands work for `pagespeed-worker` and `pagespeed-nginx` with a
 pinned tag.
 
+With cosign 3.1 or newer, add `--new-bundle-format=false` to the `cosign verify`
+command: the image signatures use the older signature format, which these
+versions do not look for by default. Earlier versions (2.4.x and 3.0.x) verify
+without it.
+
 ## systemd service
 
 On bare metal or a VM without Docker, the deb and rpm packages are the
@@ -18220,8 +18228,8 @@ permissions:
 ```bash
 ls -la /var/cache/pagespeed-optimizer/v3/
 # Expected:
-# drwxrws---  pagespeed pagespeed  .
-# -rw-rw----  pagespeed pagespeed  cache-1-....dat
+# drwxrws--T  pagespeed pagespeed  .
+# -rw-rw----  pagespeed pagespeed  cache-<n>-<hash>
 # -rw-r-----  pagespeed pagespeed  pagespeed-shared.conf
 # -rw-rw----  pagespeed pagespeed  .pagespeed-serve-stats
 

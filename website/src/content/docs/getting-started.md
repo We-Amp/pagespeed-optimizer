@@ -6,7 +6,7 @@ description: 'Pick an integration and get mod_pagespeed serving optimized pages:
 order: 1
 group: 'Start here'
 menu: true
-lastUpdated: 2026-11-29
+lastUpdated: 2026-12-12
 faq:
   - q: 'Which mod_pagespeed integration should I pick?'
     a: 'The native module when you run Apache or nginx on Debian, Ubuntu or Enterprise Linux; the Docker reverse proxy when you are container-native or your origin is something else; the IIS module on Windows Server; the NuGet middleware inside an ASP.NET Core app. All four run the same optimization pipeline.'
@@ -98,12 +98,9 @@ pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;
 Restart nginx again
 (`sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx`),
 then
-[verify](#verify-it-works). Install the worker and the module as two separate
-commands, worker first, as above: the module package adds the nginx user to the
-worker's `pagespeed` group only if that group already exists. If the module
-went in first or in the same command, run
-`sudo usermod -a -G pagespeed www-data` (`nginx` on Enterprise Linux) and
-restart nginx. The
+[verify](#verify-it-works). The worker package adds the nginx user to its
+`pagespeed` group, so the install order does not matter. If nginx runs as
+another user, run `sudo usermod -a -G pagespeed <user>` and restart nginx. The
 [nginx install steps](/docs/installation-module/#native-nginx-module) are the
 full path: the shared settings for every server block, the admin console (nginx
 serves none until you set its path) and its access restriction, and the check

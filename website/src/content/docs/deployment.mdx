@@ -4,7 +4,7 @@ description: 'Run mod_pagespeed in production: Docker Compose, Kubernetes with o
 order: 50
 group: 'Operate'
 menu: true
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-12
 ---
 
 import ImageTag from '../../components/release/ImageTag.astro';
@@ -50,6 +50,8 @@ back.
 
 ### Environment file
 
+The compose file and the example environment file are in the `deploy/`
+directory of the [pagespeed-optimizer repository](https://github.com/We-Amp/pagespeed-optimizer).
 Copy the example environment file and adjust for your setup:
 
 ```bash
@@ -356,6 +358,11 @@ gh attestation verify oci://ghcr.io/we-amp/pagespeed-combined:latest \
 The same commands work for `pagespeed-worker` and `pagespeed-nginx` with a
 pinned tag.
 
+With cosign 3.1 or newer, add `--new-bundle-format=false` to the `cosign verify`
+command: the image signatures use the older signature format, which these
+versions do not look for by default. Earlier versions (2.4.x and 3.0.x) verify
+without it.
+
 ## systemd service
 
 On bare metal or a VM without Docker, the deb and rpm packages are the
@@ -520,8 +527,8 @@ permissions:
 ```bash
 ls -la /var/cache/pagespeed-optimizer/v3/
 # Expected:
-# drwxrws---  pagespeed pagespeed  .
-# -rw-rw----  pagespeed pagespeed  cache-1-....dat
+# drwxrws--T  pagespeed pagespeed  .
+# -rw-rw----  pagespeed pagespeed  cache-<n>-<hash>
 # -rw-r-----  pagespeed pagespeed  pagespeed-shared.conf
 # -rw-rw----  pagespeed pagespeed  .pagespeed-serve-stats
 

@@ -82,7 +82,7 @@
 #   PAGESPEED_ASYNC_CSS_MIN_DEFERRED_BYTES - Always defer sheets below this size
 #                                       regardless of coverage (default: 15000)
 #   PAGESPEED_PROACTIVE_IMAGE_VARIANTS - Generate all image formats eagerly (default: false)
-#   PAGESPEED_SVG_MODE                - SVG optimization mode: off|auto (omit for default)
+#   PAGESPEED_SVG_MODE                - SVG optimization mode: detect|preview|auto (default: detect)
 
 set -euo pipefail
 
