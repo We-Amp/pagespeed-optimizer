@@ -1,0 +1,200 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// The shell of a tool page under /ai-readability/<tool>/: the heading, the
+// scan box (the same scan the checker runs, with this tool's findings shown
+// first), the bookmarklet, a static example for visitors without JavaScript,
+// the page's own explainer (the default slot), the FAQ and the links to the
+// other checks. The page passes its copy; the FAQ array feeds both the
+// visible list and the FAQPage structured data, so the two cannot drift.
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import SectionHeader from '../instrument/SectionHeader.astro';
+import Icon from '../Icon.astro';
+import ScanBox from './ScanBox.astro';
+import ResultsView from './ResultsView.astro';
+import NoscriptLead from './NoscriptLead.astro';
+import Bookmarklet from './Bookmarklet.astro';
+import { ogCardPath } from '../../data/og-image';
+import {
+  AI_READABILITY_TOOLS,
+  toolEntry,
+  toolJsonLd,
+  type FaqEntry,
+} from '../../data/ai-readability-tools';
+import { LIMITS, type Tool } from '../../lib/scan/lens';
+
+interface Props {
+  tool: Tool;
+  title: string;
+  description: string;
+  h1: string;
+  /** The line under the heading. */
+  lead: string;
+  featureList: string[];
+  faq: FaqEntry[];
+  /** The static example shown without JavaScript. */
+  sample: { summary: string; rows: [label: string, value: string][] };
+}
+
+const { tool, title, description, h1, lead, featureList, faq, sample } = Astro.props;
+const entry = toolEntry(tool);
+const others = AI_READABILITY_TOOLS.filter((t) => t.tool !== tool);
+const jsonLd = toolJsonLd(tool, description, featureList, faq);
+---
+
+<BaseLayout
+  breadcrumb
+  title={title}
+  description={description}
+  jsonLd={jsonLd}
+  breadcrumbLeafName={entry.name}
+  ogImage={ogCardPath(`pages/ai-readability-${tool}`)}
+>
+  <section class="reading-column pt-16 sm:pt-20" aria-labelledby="tool-title">
+    <SectionHeader
+      id="tool-title"
+      eyebrow="AI readability checker · a free tool"
+      title={h1}
+      as="h1"
+      titleClass="h1-page"
+    >
+      {lead}
+    </SectionHeader>
+
+    <div data-scan-needs-js data-pagefind-ignore>
+      <ScanBox surface="airead" tool={tool} />
+      <Bookmarklet path={entry.path} label={entry.bookmark} />
+    </div>
+
+    <p class="mt-10 text-sm text-text-muted leading-relaxed" data-tool-limits>
+      The check runs the full scan of the
+      <a href="/ai-readability/" class="text-interactive underline underline-offset-2">
+        AI readability checker
+      </a>
+      and shows this part of it first. {LIMITS[tool]} It does not measure whether AI answers mention
+      or cite your site.
+    </p>
+  </section>
+
+  <NoscriptLead topic="agents" />
+
+  <div data-scan-needs-js data-pagefind-ignore class="[&_.scan-results]:mt-20">
+    <ResultsView tool={tool} />
+  </div>
+
+  <section class="reading-column pb-16 sm:pb-20">
+    <noscript>
+      <div class="mt-6 rounded-2xl border border-border bg-bg-elevated p-6" data-tool-sample>
+        <p class="text-sm font-semibold text-text-body">Example result</p>
+        <p class="mt-1 text-sm text-text-annotation leading-relaxed">
+          An illustrative sample of what this check shows for a page, not a live measurement:
+        </p>
+        <p class="mt-4 text-sm font-medium text-text-body">{sample.summary}</p>
+        <dl class="mt-3 space-y-2 text-sm">
+          {sample.rows.map(([label, value]) => (
+            <div class="flex justify-between gap-4">
+              <dt class="text-text-muted">{label}</dt>
+              <dd class="font-medium text-text-body">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </noscript>
+
+    <div class="tool-explainer">
+      <slot />
+    </div>
+
+    <div class="mt-14">
+      <h2 class="text-xl font-semibold text-text-body">Frequently asked questions</h2>
+      <div class="mt-6 space-y-3">
+        {faq.map((item) => (
+          <details class="group rounded-2xl border border-border bg-bg-elevated">
+            <summary class="flex cursor-pointer items-center justify-between gap-4 px-5 py-4 text-sm font-semibold text-text-body">
+              {item.q}
+              <Icon
+                name="chevron-down"
+                class="h-5 w-5 shrink-0 text-text-annotation group-open:rotate-180"
+              />
+            </summary>
+            <p class="px-5 pb-5 text-sm text-text-annotation leading-relaxed">{item.a}</p>
+          </details>
+        ))}
+      </div>
+    </div>
+
+    <div class="mt-14">
+      <h2 class="text-xl font-semibold text-text-body">Other focused checks</h2>
+      <ul class="mt-4 list-disc space-y-2 pl-5 text-sm text-text-muted">
+        {others.map((t) => (
+          <li>
+            <a href={t.path} class="text-interactive underline underline-offset-2">
+              {t.name}
+            </a>
+            : {t.blurb}
+          </li>
+        ))}
+        <li>
+          <a href="/ai-readability/" class="text-interactive underline underline-offset-2">
+            AI readability checker
+          </a>
+          : the whole scan, with how much of a page an AI crawler can read without running
+          JavaScript.
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <style>
+    details > summary {
+      list-style: none;
+    }
+    details > summary::-webkit-details-marker {
+      display: none;
+    }
+    .tool-explainer :global(h2) {
+      margin-top: 3.5rem;
+      font-size: 1.25rem;
+      line-height: 1.75rem;
+      font-weight: 600;
+      color: var(--color-text-body);
+    }
+    .tool-explainer :global(p),
+    .tool-explainer :global(ul),
+    .tool-explainer :global(pre),
+    .tool-explainer :global(table) {
+      margin-top: 0.75rem;
+      font-size: 0.875rem;
+      line-height: 1.5rem;
+      color: var(--color-text-muted);
+    }
+    .tool-explainer :global(ul) {
+      list-style: disc;
+      padding-left: 1.25rem;
+    }
+    .tool-explainer :global(a) {
+      color: var(--color-interactive);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .tool-explainer :global(pre) {
+      overflow-x: auto;
+      padding: 0.75rem;
+      border: 1px solid var(--color-border);
+      border-radius: 0.5rem;
+      background: var(--color-bg-secondary);
+      color: var(--color-text-body);
+    }
+    .tool-explainer :global(th),
+    .tool-explainer :global(td) {
+      padding: 0.375rem 0.75rem 0.375rem 0;
+      text-align: left;
+      vertical-align: top;
+    }
+    .tool-explainer :global(th) {
+      color: var(--color-text-body);
+      font-weight: 600;
+    }
+  </style>
+</BaseLayout>

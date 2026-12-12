@@ -1,0 +1,116 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// Tool page: Markdown by content negotiation. It owns the "test Accept:
+// text/markdown / Markdown for agents checker" queries; "serve Markdown to AI
+// agents" belongs to /blog/serve-markdown-to-ai-agents/ and the configuration
+// to /docs/agent-optimize/. The scan sends one GET for the page with
+// Accept: text/markdown and reads only the response headers: the status, the
+// Content-Type (text/markdown or text/x-markdown with a 2xx counts), Vary,
+// x-markdown-tokens, and the Link header of the normal response.
+import ToolPage from '../../components/scan/ToolPage.astro';
+
+const title = 'Markdown for AI agents checker: test Accept: text/markdown';
+const description =
+  'Free test: ask a page for Markdown with Accept: text/markdown and see the status, Content-Type and Vary headers it answers with. No signup.';
+
+const faq = [
+  {
+    q: 'What does Accept: text/markdown mean?',
+    a: 'It is a request header in which a client says it prefers Markdown. A server that supports it answers the same URL with a Markdown version of the page and Content-Type: text/markdown; a server that does not sends its normal HTML.',
+  },
+  {
+    q: 'How does the check decide that a page returned Markdown?',
+    a: 'It sends one request for the page with Accept: text/markdown. A success status with a Content-Type of text/markdown or text/x-markdown counts as Markdown. Only the response headers are read, not the Markdown itself.',
+  },
+  {
+    q: 'Why does Vary: Accept matter?',
+    a: 'When one URL answers with HTML or Markdown depending on the Accept header, Vary: Accept tells shared caches to store the two answers apart. Without it, a cache can hand the Markdown to a browser or the HTML to an agent.',
+  },
+  {
+    q: 'How do I test it myself?',
+    a: 'Run curl -sI -H "Accept: text/markdown" followed by your page address, and look at the Content-Type and Vary lines of the answer.',
+  },
+  {
+    q: 'Can mod_pagespeed serve Markdown to AI agents?',
+    a: 'The mod_pagespeed optimizer worker can serve a rendered Markdown version of each page at the same URL, on your own server, with Vary: Accept. It is experimental and off by default. The module alone never produces Markdown.',
+  },
+];
+
+const featureList = [
+  'One request with Accept: text/markdown, headers only',
+  'Status and Content-Type of the answer',
+  'Vary: Accept and an x-markdown-tokens header',
+  'A Markdown alternate in the Link header of the normal response',
+];
+---
+
+<ToolPage
+  tool="markdown-negotiation"
+  title={title}
+  description={description}
+  h1="Markdown for AI agents checker: test Accept: text/markdown"
+  lead="Enter a page address. The check asks the page for Markdown, as an AI agent can, and shows what the server answers."
+  featureList={featureList}
+  faq={faq}
+  sample={{
+    summary: 'This page returns Markdown when asked for it, and says so in Vary: Accept.',
+    rows: [
+      ['Markdown on request (Accept: text/markdown)', 'returned Markdown'],
+      ['Markdown alternate in the Link header', 'none'],
+      ['Status of the answer', '200'],
+      ['Content-Type of the answer', 'text/markdown'],
+      ['Vary: Accept', 'yes'],
+    ],
+  }}
+>
+  <h2>What the check sends and reads</h2>
+  <p>
+    The scan requests the page you enter once more, with <code>Accept: text/markdown</code>, and
+    reads only the response headers:
+  </p>
+  <ul>
+    <li>
+      the status and the <code>Content-Type</code>: a success status with
+      <code>text/markdown</code> or <code>text/x-markdown</code> counts as Markdown;
+    </li>
+    <li>
+      <code>Vary</code>, and whether it names <code>Accept</code>;
+    </li>
+    <li>
+      an <code>x-markdown-tokens</code> header, when the server sends one.
+    </li>
+  </ul>
+  <p>
+    From the normal request for the page it reads the <code>Link</code> header, which can point to a
+    Markdown version with <code>rel="alternate"</code> and <code>type="text/markdown"</code>.
+  </p>
+  <p>The same request by hand:</p>
+  <pre><code>curl -sI -H "Accept: text/markdown" https://example.com/</code></pre>
+
+  <h2>One URL, two answers</h2>
+  <p>
+    Content negotiation keeps one address for each page: a browser asks for HTML and gets HTML, an
+    agent asks for Markdown and gets Markdown. The answer has to carry <code>Vary: Accept</code>, or
+    a shared cache can serve one client the other's version. A Markdown version is usually much
+    smaller than the HTML and holds the text without markup, scripts and navigation, which is what
+    an agent reads.
+  </p>
+
+  <h2>Serve Markdown from your own server</h2>
+  <p>
+    The mod_pagespeed optimizer worker can render each page and serve its Markdown version at the
+    same URL, with <code>Vary: Accept</code>, on your own server. It is experimental and off by
+    default; the module alone never renders Markdown. Read
+    <a href="/blog/serve-markdown-to-ai-agents/">serving Markdown to AI agents</a> for what it does
+    and what it costs, and <a href="/docs/agent-optimize/">Serve Markdown to AI agents</a> in the
+    docs for the configuration. This site serves its docs and blog posts as Markdown at a{' '}
+    <code>.md</code> address.
+  </p>
+  <p>
+    Markdown helps only if the text is there to convert. Run the
+    <a href="/ai-readability/">AI readability checker</a> to see how much of a page an AI crawler
+    can read without running JavaScript.
+  </p>
+</ToolPage>

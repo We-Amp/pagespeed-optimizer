@@ -1,0 +1,108 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// Tool page: /llms.txt. It owns the "llms.txt checker" query; "how to create
+// an llms.txt" belongs to /blog/serve-markdown-to-ai-crawlers-llms-txt/. The
+// scan only asks whether /llms.txt answers with a 2xx status; it does not
+// read the file. The page says so and claims nothing more.
+import ToolPage from '../../components/scan/ToolPage.astro';
+
+const title = 'llms.txt checker: see whether your site serves llms.txt';
+const description =
+  'Free llms.txt checker: see whether your site answers at /llms.txt, and whether a page returns Markdown when an AI agent asks for it. No signup.';
+
+const faq = [
+  {
+    q: 'What does the llms.txt checker test?',
+    a: 'It requests /llms.txt from the site of the page you enter and reports whether the address answers with a success status. The same scan also asks the page itself for Markdown and reads its Link header for a Markdown alternate.',
+  },
+  {
+    q: 'Does it validate my llms.txt?',
+    a: 'No. The check does not read what the file says, so it cannot tell you whether the links in it work or whether it follows the proposed format. A site that answers every address with a page, even a missing one, shows as having an llms.txt.',
+  },
+  {
+    q: 'What is llms.txt?',
+    a: 'A proposed convention: a Markdown file at /llms.txt that gives language models a short description of a site and links to its most useful pages. It is optional and not a standard, and it does not replace robots.txt, which sets the rules for crawlers.',
+  },
+  {
+    q: 'Does an llms.txt make my pages readable to AI crawlers?',
+    a: 'No. It is an index of pages, not their content. A page whose text appears only after JavaScript runs stays nearly empty for a crawler that does not run scripts, with or without an llms.txt. The AI readability checker measures that gap.',
+  },
+  {
+    q: 'Do AI crawlers read llms.txt?',
+    a: 'The check cannot tell. Your access log shows which clients request /llms.txt on your site.',
+  },
+  {
+    q: 'How do I create an llms.txt?',
+    a: 'Write it by hand as a short Markdown file, or generate it from your sitemap. The mod_pagespeed optimizer worker can publish one built from your sitemap; it is experimental and off by default.',
+  },
+];
+
+const featureList = [
+  'Whether /llms.txt answers with a success status',
+  'Whether the page returns Markdown for Accept: text/markdown',
+  'Whether the Link header advertises a Markdown alternate',
+];
+---
+
+<ToolPage
+  tool="llms-txt"
+  title={title}
+  description={description}
+  h1="llms.txt checker: find the llms.txt of any site"
+  lead="Enter a page address. The check requests /llms.txt from that site and asks the page itself for Markdown."
+  featureList={featureList}
+  faq={faq}
+  sample={{
+    summary: 'This site answers at /llms.txt.',
+    rows: [
+      ['/llms.txt', 'answers'],
+      ['Markdown on request (Accept: text/markdown)', 'returned something else'],
+      ['Markdown alternate in the Link header', 'none'],
+    ],
+  }}
+>
+  <h2>What the check looks at</h2>
+  <p>
+    The scan requests <code>/llms.txt</code> at the root of the site you enter. An answer with a
+    success status counts as present; any other answer, or none, counts as absent. The file's
+    content is not read, so the check does not validate it.
+  </p>
+  <p>
+    Because an llms.txt usually points agents to Markdown, the scan also asks the page you entered
+    for Markdown (<code>Accept: text/markdown</code>) and reads its <code>Link</code> response
+    header for a Markdown alternate. The
+    <a href="/ai-readability/markdown-negotiation/">Markdown for AI agents checker</a> shows those
+    two findings in full.
+  </p>
+
+  <h2>What llms.txt is, and what it is not</h2>
+  <p>
+    <a href="https://llmstxt.org/" target="_blank" rel="noopener noreferrer">
+      llms.txt<span class="sr-only"> (opens in new tab)</span>
+    </a>{' '}
+    is a proposed convention for a Markdown file at the root of a site: a title, a short summary and
+    lists of links to the pages that matter most. It is optional. It sets no rules for crawlers;
+    that is the job of robots.txt, which the{' '}
+    <a href="/ai-readability/robots-txt/">AI crawler checker</a>
+    reads.
+  </p>
+  <p>
+    It also does not make a page readable. A crawler that follows a link from llms.txt to a page
+    whose text appears only after JavaScript runs still gets a nearly empty page. In the AI
+    readability grade, an llms.txt adds one point of 100.
+  </p>
+
+  <h2>Generate one from your sitemap</h2>
+  <p>
+    <a href="/blog/serve-markdown-to-ai-crawlers-llms-txt/">
+      Serving Markdown to AI crawlers, and synthesizing /llms.txt
+    </a>{' '}
+    explains how the mod_pagespeed optimizer worker builds an llms.txt from your own sitemap and
+    honors AI opt-out signals while it does. The setup is in
+    <a href="/docs/agent-optimize/#serve-an-llmstxt-site-index">Serve an /llms.txt site index</a>.
+    The feature is experimental and off by default. This site's own
+    <a href="/llms.txt">llms.txt</a> describes mod_pagespeed itself.
+  </p>
+</ToolPage>

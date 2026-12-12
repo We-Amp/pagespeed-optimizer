@@ -12,12 +12,15 @@
 import { AUDIT_PRICE_EUR, FREE_TO_RUN_LINE, formatEur } from '../../data/product-facts.mjs';
 import Button from '../Button.astro';
 import SectionHeading from '../SectionHeading.astro';
+import { HEADINGS, type Tool } from '../../lib/scan/lens';
 
 interface Props {
   idPrefix?: string;
+  /** On a tool page: the check whose findings are shown first, above the tiles. */
+  tool?: Tool;
 }
 
-const { idPrefix = 'scan' } = Astro.props;
+const { idPrefix = 'scan', tool } = Astro.props;
 
 // The guide for owners of a site on a hosted builder is linked from a hosted
 // result only when that page is part of this build. The scan controller adds
@@ -90,6 +93,25 @@ const pillars = [
       </span>
     </p>
   </div>
+
+  {
+    tool && (
+      <div
+        class="mt-4 rounded-2xl border border-interactive bg-bg-elevated p-5 sm:p-6"
+        role="region"
+        aria-labelledby={`${idPrefix}-lens-heading`}
+        data-scan-lens={tool}
+        data-state="checking"
+      >
+        <h3 id={`${idPrefix}-lens-heading`} class="text-base font-semibold text-text-body">
+          {HEADINGS[tool]}
+        </h3>
+        <div class="mt-2" data-scan-lens-body>
+          <span class="scan-skeleton" aria-hidden="true" />
+        </div>
+      </div>
+    )
+  }
 
   <div class="scan-tiles mt-4" data-scan-tiles>
     {pillars.map((p) => (
