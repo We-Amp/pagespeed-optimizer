@@ -180,6 +180,15 @@ TEST(CssMinifyTest, PreservedCommentBeforeCustomPropertyName) {
   ExpectMinify("a{/*! c */--x:{a:0.5}}", "a{/*! c */--x:{a:0.5}}");
   // An ordinary property after a preserved comment still minifies.
   ExpectMinify("a{/*! c */margin:0.5em}", "a{/*! c */margin:.5em}");
+  // The value's brace group is not read as a block: its empty
+  // declaration and its trailing ';' stay.
+  ExpectMinify("a{/*! c */--x:{a;;b}}", "a{/*! c */--x:{a;;b}}");
+  ExpectMinify("a{/*! c */b:{L;}}", "a{/*! c */b:{L;}}");
+  // A top-level rule after a preserved comment is still a rule.
+  ExpectMinify("/*! l */a:hover{color:red;}", "/*! l */a:hover{color:red}");
+  // A comment inside the name ends it, as it ends the identifier token:
+  // "y" is the name, so the value is ordinary CSS.
+  ExpectMinify("a{/*! c */--x/*! d */y:0.5}", "a{/*! c */--x/*! d */y:.5}");
 }
 
 TEST(CssMinifyTest, PreservedCommentMarkerInsideStringOrUrlIsNotAComment) {

@@ -120,9 +120,12 @@ bool CommentIsPreserved(std::string_view input, size_t begin, size_t end) {
 
 // Sentinel for this input: the first candidate byte it does not
 // contain, or '\0' when preservation must be disabled.
+// The candidate sentinel bytes, in the order they are tried.
+inline constexpr char kFirstCommentSentinel = '\x01';
+inline constexpr char kLastCommentSentinel = '\x07';
+
 char ChooseCommentSentinel(std::string_view input) {
-  for (const char c :
-       {'\x01', '\x02', '\x03', '\x04', '\x05', '\x06', '\x07'}) {
+  for (char c = kFirstCommentSentinel; c <= kLastCommentSentinel; ++c) {
     if (input.find(c) == std::string_view::npos) return c;
   }
   return '\0';
@@ -180,8 +183,8 @@ bool IsEscapeContentAt(std::string_view text, size_t pos) {
   return slashes % 2 == 1;
 }
 
-// True for a byte Phase 1 may use as a preserved-comment sentinel (the
-// ChooseCommentSentinel candidates; keep the two in step).  A preserved
+// True for a byte Phase 1 may use as a preserved-comment sentinel (a
+// ChooseCommentSentinel candidate).  A preserved
 // comment separates tokens the way whitespace does, so the
 // property-name scans step over its sentinel at the edges of a name:
 // "a{/*! c */--x:0.5}" declares the custom property "--x", and its
@@ -189,7 +192,9 @@ bool IsEscapeContentAt(std::string_view text, size_t pos) {
 // Phase 4 rewrote the value to ".5" (#1142).  Control bytes never
 // occur in valid CSS, so a literal one treated the same way changes
 // only how garbage is minified.
-bool IsCommentSentinelCandidate(char c) { return c >= '\x01' && c <= '\x07'; }
+bool IsCommentSentinelCandidate(char c) {
+  return c >= kFirstCommentSentinel && c <= kLastCommentSentinel;
+}
 
 // True if a ':' about to be emitted sits in a declaration's property
 // position and the property name starts with "--" (a CSS custom
