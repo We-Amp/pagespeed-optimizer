@@ -110,12 +110,20 @@ class ComplianceClient:
         headers: dict[str, str] | None = None,
         expect_smaller_than: int = 0,
     ) -> requests.Response:
-        """Poll until X-PageSpeed: HIT is returned."""
+        """Poll until X-PageSpeed: HIT is returned.
+
+        Each request carries its own timeout, and at least two attempts are
+        made however long the first one took: the budget is only checked
+        between attempts, so one slow response must not use it all up and
+        return the first MISS with no retry.
+        """
         deadline = time.time() + timeout
         last_response = None
-        while time.time() < deadline:
+        attempts = 0
+        while attempts < 2 or time.time() < deadline:
+            attempts += 1
             try:
-                resp = self.get(path, headers=headers)
+                resp = self.get(path, headers=headers, timeout=10)
                 last_response = resp
                 if resp.headers.get("X-PageSpeed") == "HIT":
                     if expect_smaller_than > 0:
@@ -244,6 +252,16 @@ def compliance_services():
         # runs — tests that depend on optimization would otherwise time
         # out with unhelpful errors.
         wait_worker_socket(docker_exec, timeout=30)
+        # The first cacheable response of a session pays the cold-start cost
+        # of the store path (worker connection, first cache write). Take it
+        # here, with an explicit readiness check, so that no test inherits
+        # it: authorization tests sort first and used to absorb it.
+        warm = ComplianceClient(NGINX_URL)
+        warm_resp = warm.poll_for_hit("/small.html", timeout=60)
+        assert warm_resp.headers.get("X-PageSpeed") == "HIT", (
+            "cache store path not ready after 60s: /small.html never became "
+            f"a HIT (last X-PageSpeed: {warm_resp.headers.get('X-PageSpeed', '<absent>')})"
+        )
         yield {
             "nginx_url": NGINX_URL,
             "aggressive_url": AGGRESSIVE_URL,
