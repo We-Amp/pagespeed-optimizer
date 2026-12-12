@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
 import { ORGANIZATION_PUBLISHER } from '../../data/organization';
 import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
@@ -261,9 +262,9 @@ const code = 'rounded bg-bg-elevated px-1 py-0.5 text-xs';
     </nav>
 
     <section class="mt-12">
-      <h2 id="why-slow" class="h2-section text-text-body">
+      <SectionHeading id="why-slow" class="h2-section text-text-body">
         Why WordPress is slow, and why it&rsquo;s unpredictable
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         WordPress builds every page on request. PHP boots WordPress, loads every autoloaded option,
         runs each active plugin&rsquo;s hooks and queries the database, and only then sends HTML.
@@ -283,9 +284,9 @@ const code = 'rounded bg-bg-elevated px-1 py-0.5 text-xs';
     <hr class="rule-ticked my-14" />
 
     <section>
-      <h2 id="what-to-install" class="h2-section text-text-body">
+      <SectionHeading id="what-to-install" class="h2-section text-text-body">
         What to install
-      </h2>
+      </SectionHeading>
       <ul class="mt-4 list-disc space-y-3 pl-5 text-text-body">
         <li>
           <strong class="font-semibold">Page caching and optimization:</strong> the optimizer
@@ -324,9 +325,9 @@ const code = 'rounded bg-bg-elevated px-1 py-0.5 text-xs';
     <hr class="rule-ticked my-14" />
 
     <section>
-      <h2 id="measure" class="h2-section text-text-body">
+      <SectionHeading id="measure" class="h2-section text-text-body">
         Measure first
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         Lab tools such as Lighthouse and{' '}
         <a href="/pagespeed-insights/" class={link}>
@@ -385,9 +386,9 @@ const code = 'rounded bg-bg-elevated px-1 py-0.5 text-xs';
     <hr class="rule-ticked my-14" />
 
     <section>
-      <h2 id="ttfb" class="h2-section text-text-body">
+      <SectionHeading id="ttfb" class="h2-section text-text-body">
         Reduce server response time (TTFB) on WordPress
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         To reduce server response time on a WordPress site, serve anonymous pages from a full-page
         cache so PHP does not run, purge that cache on publish, then make the requests the cache
@@ -590,9 +591,9 @@ const code = 'rounded bg-bg-elevated px-1 py-0.5 text-xs';
     <hr class="rule-ticked my-14" />
 
     <section>
-      <h2 id="images" class="h2-section text-text-body">
+      <SectionHeading id="images" class="h2-section text-text-body">
         Images
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         Images are usually the heaviest bytes on a WordPress page and often the LCP element.
         WordPress generates sizes on upload and adds <code class={code}>srcset</code>, but it keeps
@@ -639,9 +640,9 @@ const code = 'rounded bg-bg-elevated px-1 py-0.5 text-xs';
     <hr class="rule-ticked my-14" />
 
     <section>
-      <h2 id="css" class="h2-section text-text-body">
+      <SectionHeading id="css" class="h2-section text-text-body">
         CSS and render-blocking
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         Themes and plugins each enqueue their own stylesheets, and the browser paints nothing until
         it has downloaded all of them. mod_pagespeed has two filters for this.
@@ -664,9 +665,9 @@ const code = 'rounded bg-bg-elevated px-1 py-0.5 text-xs';
     <hr class="rule-ticked my-14" />
 
     <section>
-      <h2 id="javascript" class="h2-section text-text-body">
+      <SectionHeading id="javascript" class="h2-section text-text-body">
         Plugin JavaScript and INP
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         INP measures how long the page takes to respond to a click or tap. On WordPress the cost is
         usually plugin script: jQuery and its migrate shim, analytics, sliders, chat widgets and
@@ -693,9 +694,9 @@ const code = 'rounded bg-bg-elevated px-1 py-0.5 text-xs';
     <hr class="rule-ticked my-14" />
 
     <section>
-      <h2 id="articles" class="h2-section text-text-body">
+      <SectionHeading id="articles" class="h2-section text-text-body">
         Reduce article page load times
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         To reduce article page load times, make sure anonymous readers get a cache hit, and that
         publishing and comments purge the page instead of shortening its lifetime. Then look at what
@@ -709,9 +710,9 @@ const code = 'rounded bg-bg-elevated px-1 py-0.5 text-xs';
     <hr class="rule-ticked my-14" />
 
     <section>
-      <h2 id="conversions" class="h2-section text-text-body">
+      <SectionHeading id="conversions" class="h2-section text-text-body">
         Improve conversions on a slow WordPress site: measure first
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         Speed affects conversions through the visitors who leave before a page is usable. How much
         it matters on your site has to be measured. Record field LCP, TTFB and the conversion rate,
@@ -729,9 +730,9 @@ const code = 'rounded bg-bg-elevated px-1 py-0.5 text-xs';
     <hr class="rule-ticked my-14" />
 
     <section>
-      <h2 id="what-it-fixes" class="h2-section text-text-body">
+      <SectionHeading id="what-it-fixes" class="h2-section text-text-body">
         What mod_pagespeed does and doesn&rsquo;t fix
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         mod_pagespeed works at the web server, below WordPress. That covers the bytes a page sends
         and, with the worker proxy, the page cache in front of PHP. It does not change what PHP does
@@ -787,9 +788,9 @@ const code = 'rounded bg-bg-elevated px-1 py-0.5 text-xs';
     <hr class="rule-ticked my-14" />
 
     <section>
-      <h2 id="common-questions" class="h2-section text-text-body">
+      <SectionHeading id="common-questions" class="h2-section text-text-body">
         Common questions
-      </h2>
+      </SectionHeading>
       <dl class="mt-8 space-y-6">
         {faqEntries.map((entry) => (
           <div class="border-b border-border pb-6">
@@ -802,7 +803,9 @@ const code = 'rounded bg-bg-elevated px-1 py-0.5 text-xs';
 
     <section class="mt-16">
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-8">
-        <h2 class="h2-section text-text-body">Start with a measurement</h2>
+        <SectionHeading id="start-with-a-measurement" class="h2-section text-text-body">
+          Start with a measurement
+        </SectionHeading>
         <p class="mt-3 text-text-body">
           Run a page through the analyzer to see what is slowing it down. For server-side page
           caching, run mod_pagespeed&rsquo;s nginx Docker image as a reverse proxy in front of

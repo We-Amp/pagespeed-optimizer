@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../components/SectionHeading.astro';
 import { articleDateFields, articleLayoutProps, routeDates } from '../lib/page-dates';
 import { ORGANIZATION_PUBLISHER } from '../data/organization';
 import { ogCardPath, ogCardUrl } from '../data/og-image';
@@ -209,7 +210,9 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
   <article class="reading-column pb-16">
     <!-- Lab vs field framing -->
     <section>
-      <h2 class="h2-section text-text-body">Lab score versus field data</h2>
+      <SectionHeading id="lab-score-versus-field-data" class="h2-section text-text-body">
+        Lab score versus field data
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         A PageSpeed Insights report has two halves, and it matters which one you optimize toward.
         The lab half runs a single synthetic Lighthouse test on a throttled machine: it produces the
@@ -234,7 +237,12 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
 
     <!-- The audit map: coverage-badged table -->
     <section>
-      <h2 class="h2-section text-text-body">The audit map: what the server layer fixes</h2>
+      <SectionHeading
+        id="the-audit-map-what-the-server-layer-fixes"
+        class="h2-section text-text-body"
+      >
+        The audit map: what the server layer fixes
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         Each row is a Lighthouse audit and whether mod_pagespeed addresses it. Of the audits below,
         {autoFixCount} are auto-fixes: mod_pagespeed handles them with no change to your markup. The
@@ -368,7 +376,9 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
 
     <!-- The five keyword-target audits, each with a config snippet -->
     <section>
-      <h2 class="h2-section text-text-body">The auto-fix audits, configured</h2>
+      <SectionHeading id="the-auto-fix-audits-configured" class="h2-section text-text-body">
+        The auto-fix audits, configured
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         For the audits mod_pagespeed fixes outright, here is the configuration that turns each on
         and a link to the rewritten output. The module exposes each optimization as a named filter
@@ -451,7 +461,9 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
 
     <!-- What it does NOT fix — the honesty section -->
     <section>
-      <h2 class="h2-section text-text-body">What stays in your code</h2>
+      <SectionHeading id="what-stays-in-your-code" class="h2-section text-text-body">
+        What stays in your code
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         A server-layer optimizer rewrites bytes and markup as they pass through. It does not rewrite
         your application logic, so the audits below are out of scope. No server-layer module can fix
@@ -486,7 +498,9 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
     <!-- CTA -->
     <section>
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-8">
-        <h2 class="h2-section text-text-body">Score your own page first</h2>
+        <SectionHeading id="score-your-own-page-first" class="h2-section text-text-body">
+          Score your own page first
+        </SectionHeading>
         <p class="mt-3 text-text-body">
           Run a URL through our analyzer &mdash; it scores the page via Google's PageSpeed Insights
           API and badges each audit auto-fix, assistive, or client-side. Then install mod_pagespeed
@@ -506,7 +520,9 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
 
     <!-- FAQ — visible Q&A mirrors the FAQPage JSON-LD verbatim -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">PageSpeed Insights: common questions</h2>
+      <SectionHeading id="pagespeed-insights-common-questions" class="h2-section text-text-body">
+        PageSpeed Insights: common questions
+      </SectionHeading>
       <dl class="mt-8 space-y-6">
         {faqEntries.map((entry) => (
           <div class="border-b border-border pb-6">

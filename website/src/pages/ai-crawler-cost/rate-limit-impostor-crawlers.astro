@@ -4,6 +4,7 @@
 //
 // Recipe linked from the AI crawler cost meter at /ai-crawler-cost/. Static copy
 // only: nothing on this page runs or sends anything.
+import SectionHeading from '../../components/SectionHeading.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { ogCardPath } from '../../data/og-image';
 import CodeBlock from '../../components/CodeBlock.astro';
@@ -134,7 +135,9 @@ const code4 = [
       </a>
       .
     </p>
-    <h2 class="mt-12 h2-article text-text-body">1. Build the address list</h2>
+    <SectionHeading id="build-the-list" class="mt-12 h2-article text-text-body">
+      1. Build the address list
+    </SectionHeading>
     <p class="mt-4 text-prose">
       Each operator publishes a JSON file of prefixes. Build the list for every operator in the map
       below, or delete that operator's lines from the map: an operator that is in the map but
@@ -224,7 +227,9 @@ const code4 = [
     </p>
     <p class="mt-4 text-prose">The file looks like this:</p>
     <CodeBlock lang="nginx" code={code1} class="mt-4" />
-    <h2 class="mt-12 h2-article text-text-body">2. Classify and limit</h2>
+    <SectionHeading id="classify-and-limit" class="mt-12 h2-article text-text-body">
+      2. Classify and limit
+    </SectionHeading>
     <p class="mt-4 text-prose">
       In the <code class="text-text-body">http</code> block:
     </p>
@@ -254,9 +259,9 @@ const code4 = [
         module first, or every request looks like an impostor.
       </li>
     </ul>
-    <h2 class="mt-12 h2-article text-text-body">
+    <SectionHeading id="signed-requests" class="mt-12 h2-article text-text-body">
       3. With signed requests: use the verifier's verdict
-    </h2>
+    </SectionHeading>
     <p class="mt-4 text-prose">
       Some agents sign their requests (Web Bot Auth, RFC 9421) instead of, or as well as, using
       published addresses. If you run the mod_pagespeed nginx module with its experimental,
@@ -321,7 +326,9 @@ const code4 = [
       they come. Add <code class="text-text-body">"signed-agent" 1;</code> only if you also trust
       every key in the directories you allowed.
     </p>
-    <h2 class="mt-12 h2-article text-text-body">What this does not do</h2>
+    <SectionHeading id="not-covered" class="mt-12 h2-article text-text-body">
+      What this does not do
+    </SectionHeading>
     <p class="mt-4 text-prose">
       It does not block crawlers you have not listed, and it does not stop a scraper that sends a
       browser user agent. It limits one cheap lie: claiming to be a known crawler. To see how much

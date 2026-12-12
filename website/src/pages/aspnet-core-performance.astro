@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../components/SectionHeading.astro';
 import { ogCardPath, ogCardUrl } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
@@ -178,7 +179,9 @@ app.Run();`;
   <article class="reading-column pb-16">
     <!-- The gap -->
     <section>
-      <h2 class="h2-section text-text-body">The category .NET never had</h2>
+      <SectionHeading id="the-category-net-never-had" class="h2-section text-text-body">
+        The category .NET never had
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         Response compression shrinks text bytes on the wire. A CDN moves bytes closer to the user.
         Both are real wins, and both leave the page contents unchanged: the JPEG is still a JPEG,
@@ -204,7 +207,12 @@ app.Run();`;
 
     <!-- Two ways to run it on the Microsoft stack -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">Two ways to run it on the Microsoft stack</h2>
+      <SectionHeading
+        id="two-ways-to-run-it-on-the-microsoft-stack"
+        class="h2-section text-text-body"
+      >
+        Two ways to run it on the Microsoft stack
+      </SectionHeading>
       <div class="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
         <div class="rounded-card border border-border bg-bg-elevated p-6">
           <p class="text-xs font-semibold uppercase tracking-wide text-interactive">
@@ -265,7 +273,9 @@ app.Run();`;
 
     <!-- The concrete artifact: a real middleware wire-up -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">Wiring it into Program.cs</h2>
+      <SectionHeading id="wiring-it-into-programcs" class="h2-section text-text-body">
+        Wiring it into Program.cs
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         Add the package, then register the middleware early in the pipeline so it wraps the
         responses your endpoints produce.
@@ -292,9 +302,12 @@ app.Run();`;
 
     <!-- Honesty: what it fixes, scoped from psi-mps-mapping -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">
+      <SectionHeading
+        id="what-server-side-optimization-fixes-and-what-it-does-not"
+        class="h2-section text-text-body"
+      >
         What server-side optimization fixes &mdash; and what it does not
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         A server-layer optimizer attacks the load-time costs that sit below your application code:
         byte weight, render-blocking resources, image delivery, and caching. It does not touch your
@@ -372,7 +385,12 @@ app.Run();`;
 
     <!-- FAQ — visible Q&A mirrors the FAQPage JSON-LD -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">ASP.NET Core performance: common questions</h2>
+      <SectionHeading
+        id="aspnet-core-performance-common-questions"
+        class="h2-section text-text-body"
+      >
+        ASP.NET Core performance: common questions
+      </SectionHeading>
       <dl class="mt-8 space-y-6">
         {faqEntries.map((entry) => (
           <div class="border-b border-border pb-6">
@@ -386,7 +404,9 @@ app.Run();`;
     <!-- CTA -->
     <section class="mt-16">
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-8">
-        <h2 class="h2-section text-text-body">Add it to your .NET app</h2>
+        <SectionHeading id="add-it-to-your-net-app" class="h2-section text-text-body">
+          Add it to your .NET app
+        </SectionHeading>
         <p class="mt-3 text-text-body">
           One{' '}
           <code class="rounded bg-bg-elevated px-1 py-0.5 text-sm">

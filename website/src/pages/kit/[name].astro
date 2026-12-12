@@ -9,6 +9,7 @@
 // src/data/product-facts.mjs; the one literal ("0 third parties") restates
 // existing feature-card copy.
 
+import SectionHeading from '../../components/SectionHeading.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import SectionHeader from '../../components/instrument/SectionHeader.astro';
 import Readout from '../../components/instrument/Readout.astro';
@@ -70,9 +71,9 @@ const helperRows: Array<[string, string]> = [
     <div class="rule-ticked-scale" aria-hidden="true" role="presentation"></div>
 
     <section aria-labelledby="kit-section-header" class="space-y-10">
-      <h2 id="kit-section-header" class="text-xl font-semibold">
+      <SectionHeading id="kit-section-header" class="text-xl font-semibold">
         SectionHeader
-      </h2>
+      </SectionHeading>
       <SectionHeader
         id="kit-sh-index"
         index="01"
@@ -96,9 +97,9 @@ const helperRows: Array<[string, string]> = [
     <div class="rule-ticked-scale" aria-hidden="true" role="presentation"></div>
 
     <section aria-labelledby="kit-readouts" class="space-y-6">
-      <h2 id="kit-readouts" class="text-xl font-semibold">
+      <SectionHeading id="kit-readouts" class="text-xl font-semibold">
         Readout and ReadoutPanel
-      </h2>
+      </SectionHeading>
       <ReadoutPanel
         id="kit-rp"
         title="Readout · demo store"
@@ -139,9 +140,9 @@ const helperRows: Array<[string, string]> = [
     <div class="rule-ticked-scale" aria-hidden="true" role="presentation"></div>
 
     <section aria-labelledby="kit-chips" class="space-y-6">
-      <h2 id="kit-chips" class="text-xl font-semibold">
+      <SectionHeading id="kit-chips" class="text-xl font-semibold">
         Chip and HitMissBadge
-      </h2>
+      </SectionHeading>
       <div class="panel space-y-4">
         <p class="flex flex-wrap items-center gap-2">
           <Chip tone="success" label="HIT" />
@@ -171,9 +172,9 @@ const helperRows: Array<[string, string]> = [
     <div class="rule-ticked-scale" aria-hidden="true" role="presentation"></div>
 
     <section aria-labelledby="kit-bytedelta" class="space-y-6">
-      <h2 id="kit-bytedelta" class="text-xl font-semibold">
+      <SectionHeading id="kit-bytedelta" class="text-xl font-semibold">
         ByteDelta
-      </h2>
+      </SectionHeading>
       <ByteDelta
         rows={[
           { label: 'JPEG', bytes: images.totalJpeg },
@@ -196,9 +197,9 @@ const helperRows: Array<[string, string]> = [
     <div class="rule-ticked-scale" aria-hidden="true" role="presentation"></div>
 
     <section aria-labelledby="kit-termpanel" class="space-y-6">
-      <h2 id="kit-termpanel" class="text-xl font-semibold">
+      <SectionHeading id="kit-termpanel" class="text-xl font-semibold">
         TermPanel
-      </h2>
+      </SectionHeading>
       <TermPanel
         command={`measure --site ${shop.id}`}
         label="Demo store resource bytes, before and after"
@@ -223,9 +224,9 @@ const helperRows: Array<[string, string]> = [
     <div class="rule-ticked-scale" aria-hidden="true" role="presentation"></div>
 
     <section aria-labelledby="kit-helpers" class="space-y-6">
-      <h2 id="kit-helpers" class="text-xl font-semibold">
+      <SectionHeading id="kit-helpers" class="text-xl font-semibold">
         Helpers
-      </h2>
+      </SectionHeading>
       <dl class="panel grid gap-2 font-mono text-sm">
         {helperRows.map(([call, out]) => (
           <div class="grid grid-cols-1 gap-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-4">

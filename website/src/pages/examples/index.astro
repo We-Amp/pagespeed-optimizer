@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import { EXAMPLES, CATEGORY_ORDER, CATEGORY_BLURB, DEMO_ORIGIN } from '../../data/examples';
@@ -118,9 +119,11 @@ const itemListJsonLd = {
 
       {/* Category sections */}
       {byCategory.map((g) => (
-        <section class="mt-14" id={g.cat.toLowerCase()}>
+        <section class="mt-14">
           <div class="border-b border-border pb-3">
-            <h2 class="h2-section text-text-body">{g.cat}</h2>
+            <SectionHeading id={g.cat.toLowerCase()} class="h2-section text-text-body">
+              {g.cat}
+            </SectionHeading>
             <p class="mt-1 text-sm text-text-annotation">{g.blurb}</p>
           </div>
           <ul class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

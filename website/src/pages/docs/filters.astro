@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { ogCardPath } from '../../data/og-image';
 import DocsSidebar from '../../components/docs/DocsSidebar.astro';
@@ -208,9 +209,9 @@ const tone = (f: Filter) =>
           .
         </p>
 
-        <h2 class="mt-10 text-xl font-semibold text-text-body" id="how-to-enable">
+        <SectionHeading class="mt-10 text-xl font-semibold text-text-body" id="how-to-enable">
           How to enable a filter
-        </h2>
+        </SectionHeading>
         <p class="mt-2 text-sm text-text-muted">
           <code class="text-sm bg-bg-elevated px-1.5 py-0.5 rounded font-mono">RewriteLevel</code>{' '}
           picks the baseline set: <strong>CoreFilters</strong> (the default) enables the{' '}
@@ -248,9 +249,9 @@ pagespeed EnableFilters rewrite_images,lazyload_images     # IIS (pagespeed.conf
           .
         </p>
 
-        <h2 class="mt-10 text-xl font-semibold text-text-body" id="all-filters">
+        <SectionHeading class="mt-10 text-xl font-semibold text-text-body" id="all-filters">
           The full list of PageSpeed filters
-        </h2>
+        </SectionHeading>
         <p class="mt-1 text-sm text-text-muted">
           Alphabetical. <em>Core</em> and <em>OFB</em>: enabled by RewriteLevel CoreFilters /
           OptimizeForBandwidth (<em>Part</em>: a compound name whose members are only partly in the
@@ -344,9 +345,9 @@ pagespeed EnableFilters rewrite_images,lazyload_images     # IIS (pagespeed.conf
         </p>
 
         <div class="mt-12 border-t border-border pt-8">
-          <h2 class="text-xl font-semibold text-text-body" id="by-category">
+          <SectionHeading class="text-xl font-semibold text-text-body" id="by-category">
             Filters by category
-          </h2>
+          </SectionHeading>
           <p class="mt-1 text-sm text-text-muted">
             The group pages hold the entry for every filter: what it changes, when to use it, the
             directive to enable it, its risks and the live example.
@@ -374,9 +375,9 @@ pagespeed EnableFilters rewrite_images,lazyload_images     # IIS (pagespeed.conf
         </div>
 
         <div class="mt-12 border-t border-border pt-8">
-          <h2 class="text-xl font-semibold text-text-body" id="faq">
+          <SectionHeading class="text-xl font-semibold text-text-body" id="faq">
             Frequently asked questions
-          </h2>
+          </SectionHeading>
           <dl class="mt-4 space-y-5">
             {faq.map((item) => (
               <div>
@@ -388,7 +389,9 @@ pagespeed EnableFilters rewrite_images,lazyload_images     # IIS (pagespeed.conf
         </div>
 
         <div class="mt-12 border-t border-border pt-8">
-          <h2 class="eyebrow tracking-widest text-text-body mb-6">See also</h2>
+          <SectionHeading id="see-also" class="eyebrow tracking-widest text-text-body mb-6">
+            See also
+          </SectionHeading>
           <div class="space-y-3">
             <a
               href="/docs/filter-selection/"

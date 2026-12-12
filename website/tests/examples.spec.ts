@@ -17,7 +17,8 @@ test.describe('Examples gallery index', () => {
     // (outside <main>), so a bare `h1` locator is not strict-mode safe in dev.
     await expect(page.locator('main h1')).toHaveText(/^\s*Examples\s*$/);
     for (const id of ['images', 'css', 'javascript', 'html', 'caching', 'resources']) {
-      await expect(page.locator(`section#${id}`)).toBeVisible();
+      // Each category heading carries the section's id and links to it.
+      await expect(page.locator(`section h2#${id}`)).toBeVisible();
     }
   });
 

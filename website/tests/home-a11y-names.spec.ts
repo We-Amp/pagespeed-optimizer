@@ -76,7 +76,8 @@ test.describe('home further-reading cards', () => {
       .locator(`${GRID} .card-stretch h3`)
       .evaluateAll((els) => els.map((el) => (el.textContent ?? '').replace(/\s+/g, ' ').trim()));
     expect(titles).toHaveLength(4);
-    const links = (await axQuery(page, GRID, 'link')).map((l) => squash(l.name));
+    // The cards' links; the section heading's own text links to the heading.
+    const links = (await axQuery(page, `${GRID} .grid`, 'link')).map((l) => squash(l.name));
     expect(links).toEqual(titles);
     const headings = (await axQuery(page, GRID, 'heading', undefined)).map((h) => squash(h.name));
     expect(headings).toEqual(expect.arrayContaining(titles));

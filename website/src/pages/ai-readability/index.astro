@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { ogCardPath } from '../../data/og-image';
 import Icon from '../../components/Icon.astro';
@@ -234,7 +235,12 @@ const jsonLd = [webApp, faqPage];
          top-1,000 study on /blog/can-ai-read-your-website/ (numbers as published
          there). -->
     <div class="mt-14">
-      <h2 class="text-xl font-semibold text-text-body">Can AI crawlers execute JavaScript?</h2>
+      <SectionHeading
+        id="can-ai-crawlers-execute-javascript"
+        class="text-xl font-semibold text-text-body"
+      >
+        Can AI crawlers execute JavaScript?
+      </SectionHeading>
       <!-- prettier-ignore -->
       <p class="mt-2 text-sm text-text-annotation leading-relaxed">
         Most do not, as far as published measurements show.
@@ -256,7 +262,12 @@ const jsonLd = [webApp, faqPage];
     <!-- Per-bot rendering matrix: the measured behavior of three AI crawlers and
          the documented behavior of Googlebot. -->
     <div class="mt-14">
-      <h2 class="text-xl font-semibold text-text-body">Which AI crawlers render JavaScript?</h2>
+      <SectionHeading
+        id="which-ai-crawlers-render-javascript"
+        class="text-xl font-semibold text-text-body"
+      >
+        Which AI crawlers render JavaScript?
+      </SectionHeading>
       <p class="mt-2 text-sm text-text-annotation leading-relaxed">
         The table lists what is known for four crawlers. For the first three it rests on the 2024
         study of crawler traffic, because their operators do not document whether they run
@@ -309,7 +320,9 @@ const jsonLd = [webApp, faqPage];
          FAQPage JSON-LD (single source of truth). Native <details>/<summary>
          accordion; the disclosure marker is hidden via the scoped <style> below. -->
     <div class="mt-14">
-      <h2 class="text-xl font-semibold text-text-body">Frequently asked questions</h2>
+      <SectionHeading id="frequently-asked-questions" class="text-xl font-semibold text-text-body">
+        Frequently asked questions
+      </SectionHeading>
       <div class="mt-6 space-y-3">
         {faqEntries.map((item) => (
           <details class="group rounded-2xl border border-border bg-bg-elevated">

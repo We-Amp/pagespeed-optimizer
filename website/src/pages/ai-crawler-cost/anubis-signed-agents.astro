@@ -4,6 +4,7 @@
 //
 // Recipe linked from the AI crawler cost meter at /ai-crawler-cost/. Static copy
 // only: nothing on this page runs or sends anything.
+import SectionHeading from '../../components/SectionHeading.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { ogCardPath } from '../../data/og-image';
 import CodeBlock from '../../components/CodeBlock.astro';
@@ -74,7 +75,9 @@ const code2 = [
       <code class="text-text-body">human</code>, <code class="text-text-body">unknown</code> or{' '}
       <code class="text-text-body">signed-agent</code>.
     </p>
-    <h2 class="mt-12 h2-article text-text-body">1. Pass the verdict to Anubis</h2>
+    <SectionHeading id="pass-the-verdict" class="mt-12 h2-article text-text-body">
+      1. Pass the verdict to Anubis
+    </SectionHeading>
     <CodeBlock lang="nginx" code={code0} class="mt-4" />
     <p class="mt-4 text-prose">
       Because <code class="text-text-body">proxy_set_header</code> names{' '}
@@ -86,7 +89,9 @@ const code2 = [
       <code class="text-text-body">proxy_set_header</code> of its own does not inherit them, and
       would pass a client's <code class="text-text-body">X-Verified-Bot</code> through.
     </p>
-    <h2 class="mt-12 h2-article text-text-body">2. Make sure only nginx can reach Anubis</h2>
+    <SectionHeading id="restrict-anubis" class="mt-12 h2-article text-text-body">
+      2. Make sure only nginx can reach Anubis
+    </SectionHeading>
     <p class="mt-4 text-prose">
       Anubis trusts the header, so nothing but nginx may talk to it. Bind it to the loopback address
       or a Unix socket:
@@ -95,7 +100,9 @@ const code2 = [
     <p class="mt-4 text-prose">
       If Anubis is reachable from outside, anyone can send the header and skip the challenge.
     </p>
-    <h2 class="mt-12 h2-article text-text-body">3. Allow verified signatures first</h2>
+    <SectionHeading id="allow-verified-first" class="mt-12 h2-article text-text-body">
+      3. Allow verified signatures first
+    </SectionHeading>
     <p class="mt-4 text-prose">
       Rules are checked from the top and the first match decides. Put the allow rule above the
       default configuration (set <code class="text-text-body">POLICY_FNAME</code> to this file):
@@ -106,14 +113,18 @@ const code2 = [
       allowed in nginx, use{' '}
       <code class="text-text-body">^(signed-agent|.+, ed25519-verified)$</code> instead.
     </p>
-    <h2 class="mt-12 h2-article text-text-body">What already passes without this</h2>
+    <SectionHeading id="already-passes" class="mt-12 h2-article text-text-body">
+      What already passes without this
+    </SectionHeading>
     <p class="mt-4 text-prose">
       The default configuration lets several search crawlers through when they come from their
       published addresses (<code class="text-text-body">(data)/crawlers/_allow-good.yaml</code>,
       which covers Googlebot, Bingbot, Applebot, DuckDuckBot and others). This recipe adds agents
       that prove who they are with a signature, from any address.
     </p>
-    <h2 class="mt-12 h2-article text-text-body">Check it</h2>
+    <SectionHeading id="check-it" class="mt-12 h2-article text-text-body">
+      Check it
+    </SectionHeading>
     <p class="mt-4 text-prose">
       Send a signed request through nginx and an unsigned one with the same user agent. The signed
       one reaches your site; the unsigned one gets Anubis's deny or challenge page. The module ships

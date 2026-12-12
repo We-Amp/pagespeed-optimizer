@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
 import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
@@ -115,7 +116,7 @@ const jsonLd = [
       </p>
       <p>This page explains both forward paths.</p>
 
-      <h2>What IISpeed was</h2>
+      <SectionHeading id="what-iispeed-was">What IISpeed was</SectionHeading>
       <p>
         IISpeed wrapped the mod_pagespeed optimization libraries in an IIS module (
         <code>IISpeedModule.dll</code>) that registered against the IIS request pipeline.
@@ -128,7 +129,7 @@ const jsonLd = [
         compatible across those releases.
       </p>
 
-      <h2>Why it's end of life</h2>
+      <SectionHeading id="why-its-end-of-life">Why it's end of life</SectionHeading>
       <ul>
         <li>
           IISpeed targets the .NET 4 and IIS 7-era platform, which modern Windows has moved past.
@@ -147,7 +148,9 @@ const jsonLd = [
         </li>
       </ul>
 
-      <h2>Path 1 &mdash; mod_pagespeed for IIS</h2>
+      <SectionHeading id="path-1-mod-pagespeed-for-iis">
+        Path 1 &mdash; mod_pagespeed for IIS
+      </SectionHeading>
       <p>
         If you have an IIS deployment and want a drop-in replacement, mod_pagespeed for IIS is a
         native IIS port with the same module surface IISpeed offered. Same <code>web.config</code>
@@ -177,7 +180,9 @@ const jsonLd = [
         <a href="/download/#iis">Download the MSI</a>
       </p>
 
-      <h2>Path 2 &mdash; WeAmp.PageSpeed.AspNetCore NuGet package for ASP.NET Core</h2>
+      <SectionHeading id="path-2-weamppagespeedaspnetcore-nuget-package-for-aspnet-core">
+        Path 2 &mdash; WeAmp.PageSpeed.AspNetCore NuGet package for ASP.NET Core
+      </SectionHeading>
       <p>
         If your stack is ASP.NET Core, IIS is no longer the natural integration point. The
         <code>WeAmp.PageSpeed.AspNetCore</code> NuGet package is ASP.NET Core middleware: it runs
@@ -206,7 +211,7 @@ app.Run();`}</code></pre>
         <a href="/go/nuget/?pkg=aspnetcore&from=alternatives-iispeed-inline">NuGet package</a>
       </p>
 
-      <h2>Which path fits</h2>
+      <SectionHeading id="which-path-fits">Which path fits</SectionHeading>
       <table>
         <thead>
           <tr>
@@ -248,7 +253,7 @@ app.Run();`}</code></pre>
         </tbody>
       </table>
 
-      <h2>License transfer</h2>
+      <SectionHeading id="license-transfer">License transfer</SectionHeading>
       <p>
         If you hold an IISpeed license, request the transfer through the
         <a href="/contact/?topic=iispeed-transfer">license-transfer form</a>, with your order number
@@ -263,15 +268,15 @@ app.Run();`}</code></pre>
         .
       </p>
 
-      <h2>Frequently asked questions</h2>
+      <SectionHeading id="frequently-asked-questions">Frequently asked questions</SectionHeading>
       {faq.map((entry) => (
         <>
-          <h3>{entry.q}</h3>
+          <SectionHeading level={3}>{entry.q}</SectionHeading>
           <p>{entry.a}</p>
         </>
       ))}
 
-      <h2>Install and run</h2>
+      <SectionHeading id="install-and-run">Install and run</SectionHeading>
       <p>
         Install either path and it optimizes right away. mod_pagespeed is {LICENSE_CLAUSE} &mdash;
         free in development and in production.
@@ -294,7 +299,7 @@ app.Run();`}</code></pre>
         </li>
       </ul>
 
-      <h2>Related</h2>
+      <SectionHeading id="related">Related</SectionHeading>
       <ul>
         <li>
           <a href="/alternatives/mod-pagespeed/">mod_pagespeed alternative</a>

@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { ogCardPath } from '../../data/og-image';
 import Icon from '../../components/Icon.astro';
@@ -191,8 +192,13 @@ const docsJsonLd = {
 
         <div class="mt-12 space-y-16">
           {sections.map((section) => (
-            <div id={docsGroupId(section.label)} class="border-t border-border pt-8">
-              <h2 class="eyebrow tracking-widest text-text-body mb-6">{section.label}</h2>
+            <div class="border-t border-border pt-8">
+              <SectionHeading
+                id={docsGroupId(section.label)}
+                class="eyebrow tracking-widest text-text-body mb-6"
+              >
+                {section.label}
+              </SectionHeading>
               <div class="space-y-3">
                 {section.cards.map((card) => (
                   <a
@@ -208,7 +214,9 @@ const docsJsonLd = {
           ))}
 
           <div class="border-t border-border pt-8">
-            <h2 class="eyebrow tracking-widest text-text-body mb-6">Concepts</h2>
+            <SectionHeading id="concepts" class="eyebrow tracking-widest text-text-body mb-6">
+              Concepts
+            </SectionHeading>
             <div class="space-y-3">
               <a
                 href="/how-it-works/"

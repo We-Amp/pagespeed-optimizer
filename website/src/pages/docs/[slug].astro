@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
 import { ogCardPath } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import DocsSidebar from '../../components/docs/DocsSidebar.astro';
@@ -384,7 +385,9 @@ const heading = doc.data.h1 ?? doc.data.title;
 
         {faqItems.length > 0 && (
           <section id="faq" class="mt-16">
-            <h2 class="h2-article text-text-body">Frequently asked questions</h2>
+            <SectionHeading id="frequently-asked-questions" class="h2-article text-text-body">
+              Frequently asked questions
+            </SectionHeading>
             <div class="mt-6 space-y-3">
               {faqItems.map((item) => (
                 <details class="group rounded-lg border border-border bg-bg-elevated">

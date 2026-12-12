@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
 import { FOUNDER, ORGANIZATION_PUBLISHER } from '../../data/organization';
 import { OG_DEFAULT_IMAGE, ogCardPath } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
@@ -318,9 +319,12 @@ const jsonLdProp = [jsonLd, howToJsonLd, faqJsonLd].filter(
       )}
       {related.length > 0 && !hasOwnRelated && (
         <section class="mt-12 border-t border-border pt-8">
-          <h2 class="text-sm font-semibold uppercase tracking-wider text-text-annotation">
+          <SectionHeading
+            id="read-next"
+            class="text-sm font-semibold uppercase tracking-wider text-text-annotation"
+          >
             Read next
-          </h2>
+          </SectionHeading>
           <ul class="mt-4 space-y-4">
             {related.map((r) => (
               <li>

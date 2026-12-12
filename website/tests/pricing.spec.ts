@@ -199,7 +199,7 @@ test.describe('Pricing page', () => {
       'data-umami-event-offer',
       'audit',
     );
-    await expect(page.locator('#hosting-strip a')).toHaveAttribute(
+    await expect(page.locator('#hosting-strip a:not(.heading-link)')).toHaveAttribute(
       'data-umami-event-offer',
       'hosting',
     );

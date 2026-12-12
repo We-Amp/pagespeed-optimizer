@@ -9,6 +9,7 @@
 // form's payload; `company` is the honeypot, hidden off-screen the same way
 // the site's quick-message form hides it.
 
+import SectionHeading from '../SectionHeading.astro';
 import Button from '../Button.astro';
 
 interface Props {
@@ -24,9 +25,9 @@ const field =
 <noscript>
   <section class="reading-column pb-12" aria-labelledby="noscript-lead-title" data-pagefind-ignore>
     <div class="max-w-xl rounded-lg border border-border bg-bg-elevated p-6">
-      <h2 id="noscript-lead-title" class="text-lg font-semibold text-text-body">
+      <SectionHeading id="noscript-lead-title" class="text-lg font-semibold text-text-body">
         The scan needs JavaScript
-      </h2>
+      </SectionHeading>
       <p class="mt-2 text-sm text-text-muted">
         Turn on JavaScript to run a scan. Or send us your email address and a question below. We
         usually reply within one business day (CET).

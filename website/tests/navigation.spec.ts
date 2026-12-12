@@ -500,8 +500,9 @@ test.describe('Navigation', () => {
     await page.goto('/psol/');
     const related = page.locator('main nav[data-related]');
     await expect(related.getByRole('heading', { name: 'Related' })).toBeVisible();
+    // The links of the list; the heading's own text links to the heading.
     const hrefs = await related
-      .locator('a')
+      .locator('li a')
       .evaluateAll((els) => els.map((el) => el.getAttribute('href')));
     expect(hrefs).toEqual([
       '/how-it-works/',
@@ -509,8 +510,11 @@ test.describe('Navigation', () => {
       '/docs/upgrade/',
       '/pagespeed-optimization/',
     ]);
-    await expect(related.locator('a').first()).toHaveAttribute('data-umami-event', 'nav-related');
-    await expect(related.locator('a').first()).toHaveAttribute(
+    await expect(related.locator('li a').first()).toHaveAttribute(
+      'data-umami-event',
+      'nav-related',
+    );
+    await expect(related.locator('li a').first()).toHaveAttribute(
       'data-umami-event-position',
       'how_it_works',
     );

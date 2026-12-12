@@ -7,6 +7,7 @@
 // breadcrumb, footer) on the reading column. Its styles are scoped to .cb and
 // its colours come from the site's tokens; the chart script is unchanged
 // apart from the removed theme toggle (the site is dark only).
+import SectionHeading from '../components/SectionHeading.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 
 const title = 'Cyclone Cache data explorer';
@@ -31,7 +32,7 @@ const description =
     </header>
 
     <section>
-      <h2>Head-to-head</h2>
+      <SectionHeading id="head-to-head">Head-to-head</SectionHeading>
       <div class="tablewrap">
         <table id="datatable">
           <thead>
@@ -54,7 +55,7 @@ const description =
     </section>
 
     <section>
-      <h2>Concurrency scaling</h2>
+      <SectionHeading id="concurrency-scaling">Concurrency scaling</SectionHeading>
       <div class="controls">
         <div class="seg" id="cx-machine">
           <button data-v="tr" aria-pressed="true">
@@ -82,7 +83,9 @@ const description =
     </section>
 
     <section>
-      <h2>Realistic mixed workload, under pressure</h2>
+      <SectionHeading id="realistic-mixed-workload-under-pressure">
+        Realistic mixed workload, under pressure
+      </SectionHeading>
       <div class="controls">
         <div class="seg" id="rx-machine">
           <button data-v="tr" aria-pressed="true">
@@ -98,7 +101,9 @@ const description =
     </section>
 
     <section>
-      <h2>Latency distribution (CDF), before and after</h2>
+      <SectionHeading id="latency-distribution-cdf-before-and-after">
+        Latency distribution (CDF), before and after
+      </SectionHeading>
       <div class="controls">
         <div class="seg" id="yx-regime">
           <button data-v="rb" aria-pressed="true">
@@ -131,7 +136,7 @@ const description =
     </section>
 
     <section>
-      <h2>Advantage vs. disk speed</h2>
+      <SectionHeading id="advantage-vs-disk-speed">Advantage vs. disk speed</SectionHeading>
       <p>
         Every headline result as a Cyclone/file-cache ratio, both machines side by side. The slower
         disk (solid teal bars, the workstation) widens the gap in every pair.
@@ -141,7 +146,7 @@ const description =
     </section>
 
     <section>
-      <h2>Eviction janitor, 100k files</h2>
+      <SectionHeading id="eviction-janitor-100k-files">Eviction janitor, 100k files</SectionHeading>
       <div class="controls">
         <div class="seg" id="sx-machine">
           <button data-v="tr" aria-pressed="true">
@@ -157,17 +162,21 @@ const description =
     </section>
 
     <section>
-      <h2>Staying inside the cap</h2>
+      <SectionHeading id="staying-inside-the-cap">Staying inside the cap</SectionHeading>
       <div class="chart" id="ox-chart"></div>
     </section>
 
     <section>
-      <h2>Size-to-RAM (memory pressure)</h2>
+      <SectionHeading id="size-to-ram-memory-pressure">
+        Size-to-RAM (memory pressure)
+      </SectionHeading>
       <div class="stats" id="gx-stats"></div>
     </section>
 
     <section>
-      <h2>Read-path rework, before and after</h2>
+      <SectionHeading id="read-path-rework-before-and-after">
+        Read-path rework, before and after
+      </SectionHeading>
       <p class="note">
         A later, controlled re-measure of only the read path (2026-07-14): concurrent reads made
         lock-free, one per-write sync dropped. Same 64-core workstation, the in-process RAM tier
@@ -182,7 +191,7 @@ const description =
     </section>
 
     <section>
-      <h2>The machines</h2>
+      <SectionHeading id="the-machines">The machines</SectionHeading>
       <div class="specs" id="specs"></div>
       <p class="sig">We-Amp B.V. · Cyclone Cache</p>
     </section>

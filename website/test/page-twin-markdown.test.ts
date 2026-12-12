@@ -88,6 +88,19 @@ describe('pageTwinMarkdown', () => {
     expect(md).toContain('![A chart](https://modpagespeed.com/img/a.png)');
   });
 
+  it('keeps a linked section heading as plain heading text', () => {
+    const md = pageTwinMarkdown(
+      page(`<h1>T</h1><h2 id="install"><a class="heading-link" href="#install">Install
+        <code>mod_pagespeed</code></a></h2><p>Body.</p>
+        <h3 id="other"><a href="#elsewhere">A link to elsewhere</a></h3>`),
+      '/pricing/',
+    );
+    expect(md).toContain('## Install `mod_pagespeed`\n');
+    expect(md).not.toContain('#install)');
+    // Only a link to the heading itself is unwrapped.
+    expect(md).toContain('### [A link to elsewhere](https://modpagespeed.com/pricing/#elsewhere)');
+  });
+
   it('keeps table values, the wide layout only, and screen-reader text', () => {
     const md = pageTwinMarkdown(
       page(`<h1>T</h1><div class="hidden sm:block"><table>

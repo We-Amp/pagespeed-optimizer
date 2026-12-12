@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../components/SectionHeading.astro';
 import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
@@ -229,11 +230,13 @@ const jsonLd = [softwareApplication, faqPage];
   </div>
 
   <!-- Image Optimization -->
-  <section id="image-optimization" class="section">
+  <section class="section">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
       <div class="lg:grid lg:grid-cols-2 lg:gap-12 lg:items-start">
         <div>
-          <h2 class="h2-section text-text-body">Image optimization</h2>
+          <SectionHeading id="image-optimization" class="h2-section text-text-body">
+            Image optimization
+          </SectionHeading>
           <p class="mt-4 text-text-muted">
             Automatically transcode images to the best format each client supports. No manual srcset
             management, no build pipelines, no CDN configuration. If you're weighing the trade-offs,
@@ -440,11 +443,13 @@ const jsonLd = [softwareApplication, faqPage];
   </div>
 
   <!-- CSS Optimization -->
-  <section id="css-optimization" class="section">
+  <section class="section">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
       <div class="lg:grid lg:grid-cols-2 lg:gap-12 lg:items-start">
         <div>
-          <h2 class="h2-section text-text-body">CSS optimization</h2>
+          <SectionHeading id="css-optimization" class="h2-section text-text-body">
+            CSS optimization
+          </SectionHeading>
           <p class="mt-4 text-text-muted">
             Reduce render-blocking CSS to the minimum required for first paint. Heuristic critical
             CSS extraction runs standalone — no headless browser required. Optional browser analysis
@@ -544,7 +549,9 @@ const jsonLd = [softwareApplication, faqPage];
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
       <div class="lg:grid lg:grid-cols-2 lg:gap-12 lg:items-start">
         <div>
-          <h2 class="h2-section text-text-body">JavaScript optimization</h2>
+          <SectionHeading id="javascript-optimization" class="h2-section text-text-body">
+            JavaScript optimization
+          </SectionHeading>
           <p class="mt-4 text-text-muted">
             Reduce JavaScript payload with automatic minification. Conservative transforms that
             remove dead weight without changing behavior.
@@ -622,11 +629,13 @@ const jsonLd = [softwareApplication, faqPage];
   </div>
 
   <!-- HTML Optimization -->
-  <section id="html-optimization" class="section">
+  <section class="section">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
       <div class="lg:grid lg:grid-cols-2 lg:gap-12 lg:items-start">
         <div>
-          <h2 class="h2-section text-text-body">HTML optimization</h2>
+          <SectionHeading id="html-optimization" class="h2-section text-text-body">
+            HTML optimization
+          </SectionHeading>
           <p class="mt-4 text-text-muted">
             The worker rewrites HTML to inject critical CSS and generate preload hints, with no
             change to your application. The nginx in the Docker image also sends those hints as 103
@@ -805,7 +814,9 @@ const jsonLd = [softwareApplication, faqPage];
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
       <div class="lg:grid lg:grid-cols-2 lg:gap-12 lg:items-start">
         <div>
-          <h2 class="h2-section text-text-body">Variant-aware caching</h2>
+          <SectionHeading id="variant-aware-caching" class="h2-section text-text-body">
+            Variant-aware caching
+          </SectionHeading>
           <p class="mt-4 text-text-muted">
             Every URL maps to a set of cache alternates, each identified by its 32-bit capability
             bitmask. Different clients get different optimized variants without cache pollution.
@@ -890,7 +901,9 @@ const jsonLd = [softwareApplication, faqPage];
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
       <div class="lg:grid lg:grid-cols-2 lg:gap-12 lg:items-start">
         <div>
-          <h2 class="h2-section text-text-body">Zero-copy serving</h2>
+          <SectionHeading id="zero-copy-serving" class="h2-section text-text-body">
+            Zero-copy serving
+          </SectionHeading>
           <p class="mt-4 text-text-muted">
             The Cyclone Cache maps optimized resources directly into server output buffers using
             mmap. The response body is served directly from a memory-mapped cache file with no data
@@ -971,9 +984,12 @@ const jsonLd = [softwareApplication, faqPage];
       <div class="lg:grid lg:grid-cols-2 lg:gap-12 lg:items-start">
         <div>
           <p class="badge-neutral">Experimental &middot; off by default</p>
-          <h2 class="mt-3 h2-section text-text-body">
+          <SectionHeading
+            id="serve-clean-fully-rendered-content-to-ai-crawlers-that-never-run-your-javascript"
+            class="mt-3 h2-section text-text-body"
+          >
             Serve clean, fully-rendered content to AI crawlers that never run your JavaScript
-          </h2>
+          </SectionHeading>
           <p class="mt-4 text-text-muted">
             LLM and AI crawlers fetch your page and read the raw HTML. If your content arrives after
             JavaScript runs, they see an empty shell. The experimental{' '}
@@ -1080,7 +1096,9 @@ const jsonLd = [softwareApplication, faqPage];
   <section class="section">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
       <div>
-        <h2 class="h2-section text-text-body">Architecture overview</h2>
+        <SectionHeading id="architecture-overview" class="h2-section text-text-body">
+          Architecture overview
+        </SectionHeading>
         <p class="mt-4 text-text-muted max-w-2xl">
           The module and the optimizer worker share one cache. The module runs inside your web
           server and serves variants from the cache. The optimizer worker runs in its own process
@@ -1179,7 +1197,9 @@ const jsonLd = [softwareApplication, faqPage];
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
       <div class="lg:grid lg:grid-cols-2 lg:gap-12 lg:items-start">
         <div>
-          <h2 class="h2-section text-text-body">Monitoring &amp; operations</h2>
+          <SectionHeading id="monitoring-operations" class="h2-section text-text-body">
+            Monitoring &amp; operations
+          </SectionHeading>
           <p class="mt-4 text-text-muted">
             Health checks, Prometheus metrics, cache purge and a Helm chart. Wire it into the
             observability stack you already run.
@@ -1307,7 +1327,9 @@ const jsonLd = [softwareApplication, faqPage];
   <section id="aspnet" class="section">
     <span id="aspnet-core" class="block -mt-8 pt-8" aria-hidden="true"></span>
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <h2 class="h2-section text-text-body">ASP.NET Core middleware</h2>
+      <SectionHeading id="aspnet-core-middleware" class="h2-section text-text-body">
+        ASP.NET Core middleware
+      </SectionHeading>
       <p class="mt-4 text-text-muted max-w-3xl">
         The same optimization pipeline runs inside ASP.NET Core: the{' '}
         <code class="rounded bg-bg-elevated px-1 py-0.5 text-sm">
@@ -1357,7 +1379,9 @@ const jsonLd = [softwareApplication, faqPage];
 
   <!-- What it does not replace -->
   <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 section">
-    <h2 class="h2-section text-text-body">What it does not replace</h2>
+    <SectionHeading id="what-it-does-not-replace" class="h2-section text-text-body">
+      What it does not replace
+    </SectionHeading>
     <div class="panel mt-6">
       <p class="text-text-body">mod_pagespeed is an origin-side optimizer. It does not replace:</p>
       <ul class="mt-4 space-y-2 text-body text-text-muted list-disc pl-6">
@@ -1408,7 +1432,9 @@ const jsonLd = [softwareApplication, faqPage];
        visible on the page. -->
   <section class="section">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <h2 class="h2-section text-text-body">Frequently asked questions</h2>
+      <SectionHeading id="frequently-asked-questions" class="h2-section text-text-body">
+        Frequently asked questions
+      </SectionHeading>
       <div class="mt-8 max-w-[47.5rem] space-y-3">
         {faqPage.mainEntity.map((item) => (
           <details class="group rounded-lg border border-border bg-bg-elevated">
@@ -1434,7 +1460,9 @@ const jsonLd = [softwareApplication, faqPage];
   <!-- CTA -->
   <section class="bg-interactive py-24">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <h2 class="h2-section text-on-accent">Try it on your own infrastructure</h2>
+      <SectionHeading id="try-it-on-your-own-infrastructure" class="h2-section text-on-accent">
+        Try it on your own infrastructure
+      </SectionHeading>
       <p class="mt-4 text-on-accent/90">
         Every optimization, on every install. The software is free. We sell support.
       </p>

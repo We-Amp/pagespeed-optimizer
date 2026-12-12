@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
 import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
@@ -119,7 +120,7 @@ const jsonLd = [
         have no AVIF.
       </p>
 
-      <h2>A short history</h2>
+      <SectionHeading id="a-short-history">A short history</SectionHeading>
       <table>
         <thead>
           <tr>
@@ -191,7 +192,9 @@ const jsonLd = [
         package repositories.
       </p>
 
-      <h2>Why people are looking for an alternative</h2>
+      <SectionHeading id="why-people-are-looking-for-an-alternative">
+        Why people are looking for an alternative
+      </SectionHeading>
       <p>
         mod_pagespeed was excellent engineering for its era. The archived 1.13.35.2 binaries still
         run, but they no longer keep pace with a modern stack:
@@ -218,7 +221,9 @@ const jsonLd = [
         </li>
       </ul>
 
-      <h2>The current mod_pagespeed &mdash; the native module and the optimizer worker</h2>
+      <SectionHeading id="the-current-mod-pagespeed-the-native-module-and-the-optimizer-worker">
+        The current mod_pagespeed &mdash; the native module and the optimizer worker
+      </SectionHeading>
       <p>
         The current mod_pagespeed is one product with two moving parts. The native module loads
         in-process, handles the request and optimizes on background threads; the
@@ -246,7 +251,9 @@ const jsonLd = [
         </a>
       </p>
 
-      <h2>The native module for Apache and nginx</h2>
+      <SectionHeading id="the-native-module-for-apache-and-nginx">
+        The native module for Apache and nginx
+      </SectionHeading>
       <p>
         On Apache and nginx the module loads into your server as a native in-process module: no
         sidecar, no reverse-proxy hop, no container. It carries the same directive surface, the same
@@ -286,7 +293,9 @@ ModPagespeedFileCachePath /var/cache/mod_pagespeed`}
         </a>
       </p>
 
-      <h2>Apache, nginx, Docker, Kubernetes &mdash; which integration fits</h2>
+      <SectionHeading id="apache-nginx-docker-kubernetes-which-integration-fits">
+        Apache, nginx, Docker, Kubernetes &mdash; which integration fits
+      </SectionHeading>
       <p>
         One product, four ways in. What you are choosing is how it meets your stack, not which
         version to bet on:
@@ -338,7 +347,7 @@ ModPagespeedFileCachePath /var/cache/mod_pagespeed`}
         bundled nginx optimizer on loopback behind your Kestrel app.
       </p>
 
-      <h2>Migration</h2>
+      <SectionHeading id="migration">Migration</SectionHeading>
       <p>
         The current mod_pagespeed directive surface is the same as 1.13.35.2 &mdash; most installs
         are a package swap, and the module reports a version mismatch with its worker loudly instead
@@ -349,15 +358,15 @@ ModPagespeedFileCachePath /var/cache/mod_pagespeed`}
         for how it lines up against other tools.
       </p>
 
-      <h2>Frequently asked questions</h2>
+      <SectionHeading id="frequently-asked-questions">Frequently asked questions</SectionHeading>
       {faq.map((entry) => (
         <>
-          <h3>{entry.q}</h3>
+          <SectionHeading level={3}>{entry.q}</SectionHeading>
           <p>{entry.a}</p>
         </>
       ))}
 
-      <h2>Install and run</h2>
+      <SectionHeading id="install-and-run">Install and run</SectionHeading>
       <ul>
         <li>
           <strong>Native module (Apache, nginx)</strong> &mdash;
@@ -379,7 +388,7 @@ ModPagespeedFileCachePath /var/cache/mod_pagespeed`}
         </li>
       </ul>
 
-      <h2>Related</h2>
+      <SectionHeading id="related">Related</SectionHeading>
       <ul>
         <li>
           <a href="/mod-pagespeed-still-maintained/">

@@ -99,8 +99,8 @@ test.describe('Reference-table names stay whole on phones', () => {
 });
 
 // Docs pages must not scroll horizontally on narrow screens. Long
-// unbreakable tokens (filter names, flags, URLs) and the permalink anchor
-// appended to article headings used to push these pages past the viewport;
+// unbreakable tokens (filter names, flags, URLs) and the "#" hint drawn
+// after article headings used to push these pages past the viewport;
 // the global prose styles now wrap inside the word. The pages below are the
 // ones that regressed, checked at the narrow end of the phone range.
 const narrowDocPages = [
@@ -196,12 +196,6 @@ test.describe('Docs pages fit narrow viewports', () => {
       await page.setViewportSize({ width, height: 844 });
       for (const path of narrowDocPages) {
         await page.goto(path);
-        // On article pages the client script appends permalink anchors to
-        // headings; they are part of the layout that must fit, so wait for
-        // them before measuring.
-        if ((await page.locator('article').count()) > 0) {
-          await expect(page.locator('article .heading-anchor').first()).toBeAttached();
-        }
         // Compare with the width we set, not innerWidth: mobile emulation
         // widens innerWidth to fit overflowing content, so it can never fail.
         const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -213,7 +207,6 @@ test.describe('Docs pages fit narrow viewports', () => {
   test('/docs/http-api/ has no horizontal scroll at 360px', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 844 });
     await page.goto('/docs/http-api/');
-    await expect(page.locator('article .heading-anchor').first()).toBeAttached();
     const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(scrollWidth).toBeLessThanOrEqual(360);
   });

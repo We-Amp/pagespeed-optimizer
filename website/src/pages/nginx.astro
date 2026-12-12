@@ -3,6 +3,7 @@
 // installs into, how to turn it on, and where to go next. Every version and
 // distribution comes from product-facts.mjs or the release manifest; the
 // install steps link into the module guide rather than repeat it.
+import SectionHeading from '../components/SectionHeading.astro';
 import { ogCardPath, ogCardUrl } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
@@ -108,7 +109,7 @@ const jsonLd = [
 
   <article class="reading-column pb-16">
     <div class="prose prose-stone max-w-none prose-headings:font-semibold prose-a:text-interactive dark:prose-invert">
-      <h2 id="install">Install</h2>
+      <SectionHeading id="install">Install</SectionHeading>
       <p>
         Add the signed repository, then install the optimizer worker and the module, in that order.
         The package loads the module itself, so you add no <code>load_module</code> line.
@@ -133,7 +134,7 @@ sudo dnf install ${PKG_NGINX_MODULE}`}
         every step, including the admin console restriction.
       </p>
 
-      <h2 id="supported-nginx">Which nginx it supports</h2>
+      <SectionHeading id="supported-nginx">Which nginx it supports</SectionHeading>
       <p>
         Each <code>{PKG_NGINX_MODULE}</code> package is built for the stock nginx of one
         distribution release. nginx refuses to load a module built for another version, and{' '}
@@ -157,7 +158,7 @@ sudo dnf install ${PKG_NGINX_MODULE}`}
         build.
       </p>
 
-      <h2 id="configure">Turn it on for a site</h2>
+      <SectionHeading id="configure">Turn it on for a site</SectionHeading>
       <p>
         Put the shared settings in the <code>http</code> block, for example in{' '}
         <code>/etc/nginx/conf.d/pagespeed.conf</code>, and turn the module on per{' '}
@@ -198,7 +199,7 @@ server {
         filters are listed in the <a href="/docs/filters/">filter reference</a>.
       </p>
 
-      <h2 id="what-it-does">What it does on nginx</h2>
+      <SectionHeading id="what-it-does">What it does on nginx</SectionHeading>
       <ul>
         <li>
           Rewrites HTML as nginx serves it: critical CSS, lazy-loaded images, image dimensions,
@@ -219,7 +220,7 @@ server {
         </li>
       </ul>
 
-      <h2 id="migrate">Coming from ngx_pagespeed or the archived module</h2>
+      <SectionHeading id="migrate">Coming from ngx_pagespeed or the archived module</SectionHeading>
       <p>
         The open-source ngx_pagespeed repository was marked read-only in 2025, and its sources no
         longer build cleanly against current nginx. Moving to the maintained module is a package
@@ -249,7 +250,7 @@ server {
         </li>
       </ul>
 
-      <h2 id="docker">Containers: the nginx reverse proxy</h2>
+      <SectionHeading id="docker">Containers: the nginx reverse proxy</SectionHeading>
       <p>
         If you run containers, or your origin is not nginx, the same product also ships as a Docker
         reverse proxy with nginx {SIDECAR_NGINX_VERSION} bundled, and as a Helm chart for
@@ -257,10 +258,10 @@ server {
         <a href="/docs/installation-docker/">Docker / nginx reverse proxy guide</a>.
       </p>
 
-      <h2 id="faq">Frequently asked questions</h2>
+      <SectionHeading id="faq">Frequently asked questions</SectionHeading>
       {faq.map((entry) => (
         <>
-          <h3>{entry.q}</h3>
+          <SectionHeading level={3}>{entry.q}</SectionHeading>
           <p>{entry.a}</p>
         </>
       ))}

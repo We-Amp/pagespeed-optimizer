@@ -9,6 +9,7 @@
 // interest form, so interest is recorded per direction (the structured field
 // on the form) rather than per page. No prices beyond "free", no dates, and
 // no default-on claim for an agent feature until a release makes it true. The social card is rendered at build time by scripts/generate-title-cards.mjs (PAGE_CARDS).
+import SectionHeading from '../../components/SectionHeading.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { ogCardPath } from '../../data/og-image';
 import PageHero from '../../components/PageHero.astro';
@@ -203,9 +204,9 @@ const jsonLd = {
       </a>
     </p>
 
-    <h2 id="for-agents" class="mt-14 text-2xl font-semibold text-text-body">
+    <SectionHeading id="for-agents" class="mt-14 text-2xl font-semibold text-text-body">
       For agents
-    </h2>
+    </SectionHeading>
     <p class="mt-2 max-w-[47.5rem] text-prose">
       These ship in every build. They are experimental and off by default: turn each one on with its
       own setting, in staging first.
@@ -213,9 +214,13 @@ const jsonLd = {
     <div class="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
       {agentFeatures.map((feature) => (
         <article class="card flex flex-col" aria-labelledby={`agent-${feature.id}`}>
-          <h3 id={`agent-${feature.id}`} class="text-lg font-semibold text-text-body">
+          <SectionHeading
+            level={3}
+            id={`agent-${feature.id}`}
+            class="text-lg font-semibold text-text-body"
+          >
             {feature.title}
-          </h3>
+          </SectionHeading>
           <p class="mt-1 font-mono text-xs text-interactive">{feature.status}</p>
           <p class="mt-2 text-sm text-text-muted">{feature.body}</p>
           <p class="mt-3 text-sm">
@@ -227,9 +232,9 @@ const jsonLd = {
       ))}
     </div>
 
-    <h2 id="packs" class="mt-16 text-2xl font-semibold text-text-body">
+    <SectionHeading id="packs" class="mt-16 text-2xl font-semibold text-text-body">
       Transform packs
-    </h2>
+    </SectionHeading>
     <p class="readout-plate mt-4 max-w-2xl px-4 py-3 text-sm text-text-muted">
       <span class="font-mono text-xs text-interactive">Status</span>
       <br />
@@ -249,9 +254,9 @@ const jsonLd = {
       ))}
     </div>
 
-    <h2 id="proposed" class="mt-16 text-2xl font-semibold text-text-body">
+    <SectionHeading id="proposed" class="mt-16 text-2xl font-semibold text-text-body">
       Proposed packs
-    </h2>
+    </SectionHeading>
     <p class="mt-2 max-w-[47.5rem] text-prose">
       Not built yet. Tell us if you need one; we build the ones people ask for.
     </p>
@@ -264,9 +269,13 @@ const jsonLd = {
         <div class="h-10 w-10 rounded-lg bg-interactive/10 flex items-center justify-center">
           <Icon name="message-square" class="h-5 w-5 text-interactive" />
         </div>
-        <h3 id="pack-request-a-pack" class="mt-4 text-lg font-semibold text-text-body">
+        <SectionHeading
+          level={3}
+          id="pack-request-a-pack"
+          class="mt-4 text-lg font-semibold text-text-body"
+        >
           Request a pack
-        </h3>
+        </SectionHeading>
         <p class="mt-2 text-sm text-text-muted">
           Something else the pipeline should do for your site? Describe the job.
         </p>

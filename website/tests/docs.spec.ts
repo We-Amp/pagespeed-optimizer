@@ -280,7 +280,8 @@ test.describe('Docs mechanics', () => {
     // sidebar lists it. Counted in the hub's own column: the docs sidebar
     // links it as well.
     await expect(page.locator('#doc-content a[href="/docs/filters/"]')).toHaveCount(2); // popular + card
-    await expect(page.locator('#filters a[href="/docs/filters/"]')).toHaveCount(1);
+    // The Filters group: its heading carries the #filters id.
+    await expect(page.locator('div:has(> #filters) a[href="/docs/filters/"]')).toHaveCount(1);
     const popular = page.locator('nav[aria-label="Popular pages"] a');
     await expect(popular).toHaveCount(5);
     await expect(popular.first()).toHaveAttribute('href', '/docs/getting-started/');

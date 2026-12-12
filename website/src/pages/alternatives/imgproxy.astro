@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
 import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
@@ -99,7 +100,9 @@ const jsonLd = [
   <article class="reading-column pb-16">
     <!-- TL;DR -->
     <section>
-      <h2 class="h2-section text-text-body">TL;DR</h2>
+      <SectionHeading id="tldr" class="h2-section text-text-body">
+        TL;DR
+      </SectionHeading>
       <p class="mt-4 text-prose">
         imgproxy is a focused, self-hosted image processing server. mod_pagespeed is a self-hosted
         optimization pipeline that includes image work plus critical CSS, JS/CSS minification, and
@@ -114,9 +117,9 @@ const jsonLd = [
 
     <!-- At a glance -->
     <section class="mt-12">
-      <h2 id="at-a-glance" class="h2-section text-text-body">
+      <SectionHeading id="at-a-glance" class="h2-section text-text-body">
         At a glance
-      </h2>
+      </SectionHeading>
       <div class="mt-4">
         <CompareTable competitor="imgproxy" rows={rows} labelledBy="at-a-glance" />
       </div>
@@ -124,7 +127,9 @@ const jsonLd = [
 
     <!-- When to choose imgproxy -->
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">When to choose imgproxy</h2>
+      <SectionHeading id="when-to-choose-imgproxy" class="h2-section text-text-body">
+        When to choose imgproxy
+      </SectionHeading>
       <ul class="mt-4 space-y-2 list-disc pl-6 text-text-body">
         <li>You only need image processing &mdash; resizing, format conversion, smart cropping.</li>
         <li>
@@ -142,7 +147,9 @@ const jsonLd = [
 
     <!-- When to choose mod_pagespeed -->
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">When to choose mod_pagespeed</h2>
+      <SectionHeading id="when-to-choose-mod-pagespeed" class="h2-section text-text-body">
+        When to choose mod_pagespeed
+      </SectionHeading>
       <ul class="mt-4 space-y-2 list-disc pl-6 text-text-body">
         <li>
           You want one process that handles images, CSS, JS, and HTML &mdash; the way mod_pagespeed
@@ -166,7 +173,9 @@ const jsonLd = [
 
     <!-- How they overlap -->
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">How they overlap</h2>
+      <SectionHeading id="how-they-overlap" class="h2-section text-text-body">
+        How they overlap
+      </SectionHeading>
       <p class="mt-4 text-prose">
         Both tools convert source images to modern formats and produce resized variants; on the
         mod_pagespeed side that is WebP and AVIF. Both run on your servers with no third-party data
@@ -182,9 +191,12 @@ const jsonLd = [
 
     <!-- Migrating -->
     <section class="mt-12">
-      <h2 id="migrating-from-imgproxy-to-modpagespeed" class="h2-section text-text-body">
+      <SectionHeading
+        id="migrating-from-imgproxy-to-modpagespeed"
+        class="h2-section text-text-body"
+      >
         Migrating from imgproxy to mod_pagespeed
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-prose">
         Migration is reasonable if imgproxy was a partial solution and you ended up writing scripts
         to minify CSS, generate critical CSS, or rewrite HTML around it. mod_pagespeed collapses
@@ -222,7 +234,9 @@ const jsonLd = [
 
     <!-- Code & config -->
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">Code &amp; config side-by-side</h2>
+      <SectionHeading id="code-config-side-by-side" class="h2-section text-text-body">
+        Code &amp; config side-by-side
+      </SectionHeading>
       <p id="config-1" class="mt-4 text-text-body">
         <strong>WebP conversion in imgproxy</strong> (URL-based):
       </p>
@@ -264,7 +278,9 @@ pagespeed FileCachePath /var/cache/pagespeed;`}
 
     <section class="mt-12">
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-7">
-        <h2 class="h2-section text-text-body">Outgrowing an image-only layer</h2>
+        <SectionHeading id="outgrowing-an-image-only-layer" class="h2-section text-text-body">
+          Outgrowing an image-only layer
+        </SectionHeading>
         <p class="mt-3 text-prose">
           If you ended up scripting CSS minification and critical CSS around imgproxy, one pipeline
           handles images plus CSS, JS, and HTML. On our own pages the full pipeline measures

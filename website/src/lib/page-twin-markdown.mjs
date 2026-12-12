@@ -138,6 +138,15 @@ function prune(node, base) {
   );
   for (const c of node.children) {
     if (c.type !== 'element') continue;
+    // A section heading's text is a link to the heading itself
+    // (<h2 id="x"><a href="#x">…</a></h2>). The twin keeps the heading as
+    // plain text: `## Install`, not `## [Install](…#install)`.
+    if (/^h[1-6]$/.test(c.tagName) && c.properties?.id) {
+      const self = `#${c.properties.id}`;
+      c.children = c.children.flatMap((k) =>
+        isLink(k) && k.properties?.href === self ? k.children : [k],
+      );
+    }
     const p = c.properties ?? {};
     if (typeof p.href === 'string') p.href = absolute(p.href, base);
     if (typeof p.src === 'string') p.src = absolute(p.src, base);
@@ -156,8 +165,8 @@ function prune(node, base) {
     }
     prune(c, base);
   }
-  // A link left with no text (the "#" anchor next to each heading, once its
-  // icon is gone) has nothing to read.
+  // A link left with no text (an icon-only link, once its icon is gone) has
+  // nothing to read.
   node.children = node.children.filter(
     (c) => !(isLink(c) && !textOf(c).trim() && !find(c, (n) => n.tagName === 'img')),
   );

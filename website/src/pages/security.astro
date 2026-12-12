@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../components/SectionHeading.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
 
@@ -18,7 +19,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     <div class="mt-12 space-y-10">
       <!-- Reporting vulnerabilities -->
       <div>
-        <h2 class="h2-section text-text-body">Reporting vulnerabilities</h2>
+        <SectionHeading id="reporting-vulnerabilities" class="h2-section text-text-body">
+          Reporting vulnerabilities
+        </SectionHeading>
         <p class="mt-4 text-prose">
           If you've found a security vulnerability, please email
           <a
@@ -56,9 +59,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
       <!-- End-of-life notices -->
       <div>
-        <h2 id="end-of-life-notices" class="h2-section text-text-body">
+        <SectionHeading id="end-of-life-notices" class="h2-section text-text-body">
           If we emailed you about an end-of-life release
-        </h2>
+        </SectionHeading>
         <p class="mt-4 text-prose">
           We write, once, to an organization whose public website answers with an
           <code>X-Mod-Pagespeed</code> or <code>X-Page-Speed</code> response header identifying a
@@ -140,7 +143,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
       <!-- What to include -->
       <div>
-        <h2 class="h2-section text-text-body">What to include</h2>
+        <SectionHeading id="what-to-include" class="h2-section text-text-body">
+          What to include
+        </SectionHeading>
         <ul class="mt-4 space-y-3 text-prose">
           <li class="flex items-start gap-3">
             <span class="mt-1 flex-shrink-0 text-text-annotation font-bold">&bull;</span>
@@ -165,7 +170,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
       <!-- Our commitment -->
       <div>
-        <h2 class="h2-section text-text-body">Our commitment</h2>
+        <SectionHeading id="our-commitment" class="h2-section text-text-body">
+          Our commitment
+        </SectionHeading>
         <p class="mt-4 text-prose">
           We acknowledge reports and follow a coordinated disclosure process: we work on a fix with
           the reporter, and after the fix is released the reporter may publish details. Critical
@@ -181,7 +188,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
       <!-- Supported versions -->
       <div>
-        <h2 class="h2-section text-text-body">Supported versions</h2>
+        <SectionHeading id="supported-versions" class="h2-section text-text-body">
+          Supported versions
+        </SectionHeading>
         <p class="mt-4 text-prose">
           Security fixes are made in the latest release. Upgrading to it is the supported path from
           any earlier release. Security fixes reach every user at the same time, through the same
@@ -204,7 +213,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
       <!-- Safe harbor -->
       <div>
-        <h2 class="h2-section text-text-body">Safe harbor</h2>
+        <SectionHeading id="safe-harbor" class="h2-section text-text-body">
+          Safe harbor
+        </SectionHeading>
         <p class="mt-4 text-prose">
           We will not pursue legal action against security researchers who act in good faith. Good
           faith means: you report the vulnerability to us before disclosing publicly, you don't
@@ -216,7 +227,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
       <!-- Scope -->
       <div>
-        <h2 class="h2-section text-text-body">Scope</h2>
+        <SectionHeading id="scope" class="h2-section text-text-body">
+          Scope
+        </SectionHeading>
         <p class="mt-4 text-prose">
           This security policy covers the mod_pagespeed software (the module, the optimizer worker,
           and the cache layer) on Apache, nginx and IIS, and the
@@ -234,7 +247,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
       <!-- Security updates -->
       <div>
-        <h2 class="h2-section text-text-body">Security updates</h2>
+        <SectionHeading id="security-updates" class="h2-section text-text-body">
+          Security updates
+        </SectionHeading>
         <p class="mt-4 text-prose">
           Every security fix is listed on the
           <a
@@ -272,7 +287,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
       <!-- Evidence -->
       <div>
-        <h2 class="h2-section text-text-body">Evidence</h2>
+        <SectionHeading id="evidence" class="h2-section text-text-body">
+          Evidence
+        </SectionHeading>
         <div class="mt-4 space-y-6">
           <div>
             <h3 class="font-semibold text-text-body">Security disclosure</h3>
@@ -385,7 +402,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
       <!-- Architecture note -->
       <div class="panel">
-        <h2 class="text-xl font-bold text-text-body">Architecture note</h2>
+        <SectionHeading id="architecture-note" class="text-xl font-bold text-text-body">
+          Architecture note
+        </SectionHeading>
         <p class="mt-4 text-prose">
           Both parts process untrusted content by design &mdash; they rewrite HTML, minify CSS and
           JavaScript, and transcode images from origins you configure. We take this attack surface
@@ -400,7 +419,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
       <!-- Threat model -->
       <div>
-        <h2 class="h2-section text-text-body">Threat model</h2>
+        <SectionHeading id="threat-model" class="h2-section text-text-body">
+          Threat model
+        </SectionHeading>
         <p class="mt-4 text-prose">
           mod_pagespeed processes untrusted images, CSS, JS, and HTML from origin servers. The
           module talks to the worker over a local Unix socket. The worker opens no outbound
@@ -424,7 +445,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
       <!-- Supply chain -->
       <div>
-        <h2 class="h2-section text-text-body">Supply chain</h2>
+        <SectionHeading id="supply-chain" class="h2-section text-text-body">
+          Supply chain
+        </SectionHeading>
         <p class="mt-4 text-prose">
           All dependencies are pinned with SHA-256 checksums in the build configuration.
         </p>

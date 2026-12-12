@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../components/SectionHeading.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { ogCardPath } from '../data/og-image';
 import PageHero from '../components/PageHero.astro';
@@ -174,7 +175,9 @@ const faqJsonLd = {
   <article class="long-form mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pb-16 [&>section>:not(.grid,.overflow-x-auto)]:max-w-[47.5rem]">
     <!-- What each metric measures -->
     <section>
-      <h2 class="h2-section text-text-body">What the three metrics measure</h2>
+      <SectionHeading id="what-the-three-metrics-measure" class="h2-section text-text-body">
+        What the three metrics measure
+      </SectionHeading>
       <p class="mt-4 text-prose">
         Each metric has a field measurement, taken from real Chrome users over the trailing 28 days
         in the CrUX dataset, and a lab approximation from Lighthouse or PageSpeed Insights. The two
@@ -264,7 +267,12 @@ const faqJsonLd = {
 
     <!-- Optimization techniques: direct answer + per-metric bullets -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">Core Web Vitals optimization techniques</h2>
+      <SectionHeading
+        id="core-web-vitals-optimization-techniques"
+        class="h2-section text-text-body"
+      >
+        Core Web Vitals optimization techniques
+      </SectionHeading>
       <p class="mt-4 text-prose">
         Core Web Vitals are Google&rsquo;s three field metrics for loading, visual stability and
         responsiveness. A page passes when 75% of real visits have an LCP of 2.5 seconds or less, a
@@ -341,7 +349,9 @@ const faqJsonLd = {
 
     <!-- Fix matrix: 3 metrics × 5 platforms -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">Per-platform fix guides</h2>
+      <SectionHeading id="per-platform-fix-guides" class="h2-section text-text-body">
+        Per-platform fix guides
+      </SectionHeading>
       <p class="mt-4 text-prose">
         The same metric fails for different reasons on different stacks. Pick your platform and your
         metric to read the diagnosis and the concrete fix. On WordPress, start with{' '}
@@ -407,7 +417,9 @@ const faqJsonLd = {
 
     <!-- How mod_pagespeed helps (honest) -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">How mod_pagespeed helps</h2>
+      <SectionHeading id="how-mod-pagespeed-helps" class="h2-section text-text-body">
+        How mod_pagespeed helps
+      </SectionHeading>
       <p class="mt-4 text-prose">
         mod_pagespeed optimizes responses at the server layer, below the CMS, so a single
         configuration applies to every URL the origin serves. That maps directly onto LCP and CLS.
@@ -492,7 +504,9 @@ const faqJsonLd = {
 
     <!-- FAQ — visible Q&A mirrors the FAQPage JSON-LD -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">Core Web Vitals: common questions</h2>
+      <SectionHeading id="core-web-vitals-common-questions" class="h2-section text-text-body">
+        Core Web Vitals: common questions
+      </SectionHeading>
       <dl class="mt-8 space-y-6">
         {faqEntries.map((entry) => (
           <div class="border-b border-border pb-6">
@@ -506,7 +520,9 @@ const faqJsonLd = {
     <!-- CTA -->
     <section class="mt-16">
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-8">
-        <h2 class="h2-section text-text-body">Measure your own pages</h2>
+        <SectionHeading id="measure-your-own-pages" class="h2-section text-text-body">
+          Measure your own pages
+        </SectionHeading>
         <p class="mt-3 text-prose">
           Start with a measurement, not a guess. Run a page through the analyzer to see what is
           driving its Core Web Vitals, then read the matching per-platform guide. When you are ready

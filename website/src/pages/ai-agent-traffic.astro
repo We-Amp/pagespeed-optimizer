@@ -12,6 +12,7 @@
 //
 // TechArticle first, then FAQPage; the FAQ entries are the single source for
 // the visible <dl> and the JSON-LD.
+import SectionHeading from '../components/SectionHeading.astro';
 import { articleDateFields, articleLayoutProps, routeDates } from '../lib/page-dates';
 import { ORGANIZATION_PUBLISHER, ORGANIZATION_REF } from '../data/organization';
 import { ogCardPath, ogCardUrl } from '../data/og-image';
@@ -201,7 +202,9 @@ const curlExample =
 
     <section class="mt-10">
       <div class="rounded-card border border-interactive/40 bg-interactive/10 p-6 md:p-8">
-        <h2 class="h2-section text-text-body">Start by measuring</h2>
+        <SectionHeading id="start-by-measuring" class="h2-section text-text-body">
+          Start by measuring
+        </SectionHeading>
         <p class="mt-3 text-text-body">
           Before you change anything, find out what AI crawlers cost you today. The crawler cost
           meter reads your own access log in the browser: requests and bytes per crawler, and how
@@ -229,9 +232,9 @@ const curlExample =
     <hr class="rule-ticked my-14" />
 
     <section aria-labelledby="our-numbers">
-      <h2 id="our-numbers" class="h2-section text-text-body">
+      <SectionHeading id="our-numbers" class="h2-section text-text-body">
         What AI crawlers did on our own sites
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         We ran the cost meter on the access log of our {own.sites} sites for {own.window.days} days,
         {fmtDay(own.window.from)} to {fmtDay(own.window.to)}. Aggregates only: no addresses or URLs
@@ -303,9 +306,9 @@ const curlExample =
     </section>
 
     <section aria-labelledby="daily" class="mt-12" data-daily>
-      <h2 id="daily" class="h2-section text-text-body">
+      <SectionHeading id="daily" class="h2-section text-text-body">
         The last 7 and 30 days
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         Every night the same meter reads the previous day of the same {own.sites} sites and adds
         that day here. Only the totals and the count per crawler name are kept.
@@ -422,9 +425,9 @@ const curlExample =
     <hr class="rule-ticked my-14" />
 
     <section aria-labelledby="readers">
-      <h2 id="readers" class="h2-section text-text-body">
+      <SectionHeading id="readers" class="h2-section text-text-body">
         Three kinds of machine reader
-      </h2>
+      </SectionHeading>
       <div class="mt-6 grid grid-cols-1 gap-6">
         {readers.map((reader) => (
           <div class="card">
@@ -444,9 +447,9 @@ const curlExample =
     <hr class="rule-ticked my-14" />
 
     <section aria-labelledby="empty">
-      <h2 id="empty" class="h2-section text-text-body">
+      <SectionHeading id="empty" class="h2-section text-text-body">
         Why many pages look empty to them
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         A page that builds its content with JavaScript looks almost empty to a client that does not
         run scripts. In our May 2026 scan, 403 of the top 1,000 sites rendered almost nothing
@@ -463,9 +466,9 @@ const curlExample =
     <hr class="rule-ticked my-14" />
 
     <section aria-labelledby="what-it-does">
-      <h2 id="what-it-does" class="h2-section text-text-body">
+      <SectionHeading id="what-it-does" class="h2-section text-text-body">
         What mod_pagespeed does on your own server
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         mod_pagespeed sits inside your web server and sees every request. It can tell what kind of
         reader is asking and change what goes back, the same way it already serves a smaller image
@@ -527,9 +530,9 @@ const curlExample =
     <hr class="rule-ticked my-14" />
 
     <section aria-labelledby="this-site">
-      <h2 id="this-site" class="h2-section text-text-body">
+      <SectionHeading id="this-site" class="h2-section text-text-body">
         What this site does with its own traffic
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         modpagespeed.com runs mod_pagespeed, so you can check the agent side here:
       </p>
@@ -565,9 +568,9 @@ const curlExample =
     <hr class="rule-ticked my-14" />
 
     <section aria-labelledby="tradeoffs">
-      <h2 id="tradeoffs" class="h2-section text-text-body">
+      <SectionHeading id="tradeoffs" class="h2-section text-text-body">
         Trade-offs and limits
-      </h2>
+      </SectionHeading>
       <ul class="mt-4 list-disc pl-6 text-text-muted space-y-2">
         <li>Everything here is experimental: settings and counters may change between releases.</li>
         <li>
@@ -592,9 +595,9 @@ const curlExample =
     <hr class="rule-ticked my-14" />
 
     <section aria-labelledby="reading">
-      <h2 id="reading" class="h2-section text-text-body">
+      <SectionHeading id="reading" class="h2-section text-text-body">
         Further reading
-      </h2>
+      </SectionHeading>
       <ul class="mt-4 list-disc pl-6 text-text-muted space-y-2">
         {reading.map((post) => (
           <li>
@@ -609,9 +612,9 @@ const curlExample =
     <hr class="rule-ticked my-14" />
 
     <section aria-labelledby="next">
-      <h2 id="next" class="h2-section text-text-body">
+      <SectionHeading id="next" class="h2-section text-text-body">
         Try it in staging
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         Read{' '}
         <a
@@ -643,9 +646,9 @@ const curlExample =
     <hr class="rule-ticked my-14" />
 
     <section aria-labelledby="faq">
-      <h2 id="faq" class="h2-section text-text-body">
+      <SectionHeading id="faq" class="h2-section text-text-body">
         Questions
-      </h2>
+      </SectionHeading>
       <dl class="mt-6 space-y-6">
         {faqEntries.map((entry) => (
           <div>

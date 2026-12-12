@@ -3,6 +3,7 @@
 // to configure it, and where to go next. Distributions come from
 // product-facts.mjs and the Apache version from the release manifest; the
 // install steps link into the module guide rather than repeat it.
+import SectionHeading from '../components/SectionHeading.astro';
 import { ogCardPath, ogCardUrl } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
@@ -111,7 +112,7 @@ const jsonLd = [
 
   <article class="reading-column pb-16">
     <div class="prose prose-stone max-w-none prose-headings:font-semibold prose-a:text-interactive dark:prose-invert">
-      <h2 id="install">Install</h2>
+      <SectionHeading id="install">Install</SectionHeading>
       <p>
         Add the signed repository, install <code>{PKG_APACHE_MODULE}</code>, and restart Apache:
       </p>
@@ -134,7 +135,7 @@ sudo systemctl restart httpd`}
         the details, including how error pages and internal redirects behave.
       </p>
 
-      <h2 id="supported-platforms">Where it installs</h2>
+      <SectionHeading id="supported-platforms">Where it installs</SectionHeading>
       <p>The repository ships the Apache module for these distribution releases:</p>
       <ul>
         {APACHE_PLATFORM_ROWS.map((row) => (
@@ -148,7 +149,7 @@ sudo systemctl restart httpd`}
         signing key.
       </p>
 
-      <h2 id="configure">Configure it</h2>
+      <SectionHeading id="configure">Configure it</SectionHeading>
       <p>
         The package drops a default <code>pagespeed.conf</code>: in{' '}
         <code>/etc/apache2/mods-available/</code> on Debian and Ubuntu, in{' '}
@@ -171,7 +172,7 @@ sudo systemctl restart httpd`}
         <a href="/docs/filters/">filter reference</a>.
       </p>
 
-      <h2 id="check">Check that it works</h2>
+      <SectionHeading id="check">Check that it works</SectionHeading>
       <p>
         A response the module handled carries <code>X-Mod-Pagespeed: on</code>. The admin console at{' '}
         <code>/pagespeed_admin/</code> is on after install and limited to localhost; it shows
@@ -180,7 +181,7 @@ sudo systemctl restart httpd`}
         console.
       </p>
 
-      <h2 id="what-it-does">What it does on Apache</h2>
+      <SectionHeading id="what-it-does">What it does on Apache</SectionHeading>
       <ul>
         <li>
           Rewrites HTML as Apache serves it: critical CSS, lazy-loaded images, image dimensions,
@@ -197,7 +198,9 @@ sudo systemctl restart httpd`}
         </li>
       </ul>
 
-      <h2 id="migrate">Coming from mod-pagespeed-stable or mod_pagespeed 1.15</h2>
+      <SectionHeading id="migrate">
+        Coming from mod-pagespeed-stable or mod_pagespeed 1.15
+      </SectionHeading>
       <p>
         The archived Google packages (<code>mod-pagespeed-stable</code> and{' '}
         <code>mod-pagespeed-beta</code>) stopped receiving updates, and their repository signing key
@@ -222,10 +225,10 @@ sudo systemctl restart httpd`}
         </li>
       </ul>
 
-      <h2 id="faq">Frequently asked questions</h2>
+      <SectionHeading id="faq">Frequently asked questions</SectionHeading>
       {faq.map((entry) => (
         <>
-          <h3>{entry.q}</h3>
+          <SectionHeading level={3}>{entry.q}</SectionHeading>
           <p>{entry.a}</p>
         </>
       ))}

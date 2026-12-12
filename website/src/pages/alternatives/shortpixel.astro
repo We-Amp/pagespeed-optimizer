@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
 import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
@@ -125,7 +126,9 @@ const jsonLd = [
 
   <article class="reading-column pb-16">
     <section>
-      <h2 class="h2-section text-text-body">TL;DR</h2>
+      <SectionHeading id="tldr" class="h2-section text-text-body">
+        TL;DR
+      </SectionHeading>
       <p class="mt-4 text-prose">
         ShortPixel is an image-optimization product. It ships as WordPress plugins &mdash; the Image
         Optimizer (compress, WebP/AVIF conversion) and Adaptive Images (on-the-fly resizing,
@@ -141,16 +144,18 @@ const jsonLd = [
     </section>
 
     <section class="mt-12">
-      <h2 id="at-a-glance" class="h2-section text-text-body">
+      <SectionHeading id="at-a-glance" class="h2-section text-text-body">
         At a glance
-      </h2>
+      </SectionHeading>
       <div class="mt-4">
         <CompareTable competitor="ShortPixel" rows={rows} labelledBy="at-a-glance" />
       </div>
     </section>
 
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">When to choose ShortPixel</h2>
+      <SectionHeading id="when-to-choose-shortpixel" class="h2-section text-text-body">
+        When to choose ShortPixel
+      </SectionHeading>
       <ul class="mt-4 space-y-2 list-disc pl-6 text-text-body">
         <li>
           Your pages are image-heavy and image weight is the main thing standing between you and
@@ -176,7 +181,9 @@ const jsonLd = [
     </section>
 
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">When to choose mod_pagespeed</h2>
+      <SectionHeading id="when-to-choose-mod-pagespeed" class="h2-section text-text-body">
+        When to choose mod_pagespeed
+      </SectionHeading>
       <ul class="mt-4 space-y-2 list-disc pl-6 text-text-body">
         <li>
           You want the whole page optimized, not just images &mdash; critical CSS extraction,
@@ -208,7 +215,9 @@ const jsonLd = [
     </section>
 
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">How they overlap</h2>
+      <SectionHeading id="how-they-overlap" class="h2-section text-text-body">
+        How they overlap
+      </SectionHeading>
       <p class="mt-4 text-prose">
         Both products convert images to WebP and{' '}
         <a
@@ -237,9 +246,12 @@ const jsonLd = [
     </section>
 
     <section class="mt-12">
-      <h2 id="migrating-from-shortpixel-to-modpagespeed" class="h2-section text-text-body">
+      <SectionHeading
+        id="migrating-from-shortpixel-to-modpagespeed"
+        class="h2-section text-text-body"
+      >
         Migrating from ShortPixel to mod_pagespeed
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-prose">
         Migration is reasonable if your stack diversified beyond WordPress, if you want optimization
         that covers the whole page rather than mainly images, or if you want image generation and
@@ -282,7 +294,9 @@ const jsonLd = [
     </section>
 
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">Code &amp; config side-by-side</h2>
+      <SectionHeading id="code-config-side-by-side" class="h2-section text-text-body">
+        Code &amp; config side-by-side
+      </SectionHeading>
       <p class="mt-4 text-prose">
         <strong>Enabling image optimization in ShortPixel</strong>: install the plugin and connect a
         ShortPixel API key in <code>wp-admin &rarr; Settings &rarr; ShortPixel</code>, then choose
@@ -321,7 +335,9 @@ pagespeed FileCachePath /var/cache/pagespeed;`}
 
     <section class="mt-12">
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-7">
-        <h2 class="h2-section text-text-body">Switching from ShortPixel</h2>
+        <SectionHeading id="switching-from-shortpixel" class="h2-section text-text-body">
+          Switching from ShortPixel
+        </SectionHeading>
         <p class="mt-3 text-prose">
           Server-layer optimization that covers the whole page &mdash; not just images &mdash; and
           keeps every byte at your origin. On our own pages it measures

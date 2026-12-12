@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../components/SectionHeading.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import {
@@ -39,7 +40,9 @@ const product = `${PRODUCT_NAME}`;
     <div class="space-y-12">
       <!-- The license -->
       <div>
-        <h2 class="h2-section text-text-body">The license</h2>
+        <SectionHeading id="the-license" class="h2-section text-text-body">
+          The license
+        </SectionHeading>
         <p class="mt-4 text-prose">
           The web-server module and the optimizer worker are licensed under the {SP.license};
           bundled third-party components are listed in{' '}
@@ -59,7 +62,9 @@ const product = `${PRODUCT_NAME}`;
 
       <!-- What We-Amp sells -->
       <div>
-        <h2 class="h2-section text-text-body">What We-Amp sells</h2>
+        <SectionHeading id="what-we-amp-sells" class="h2-section text-text-body">
+          What We-Amp sells
+        </SectionHeading>
         <p class="mt-4 text-prose">
           Support. The software and its signed packages are the same for everyone and free;{' '}
           <a href="/support/" class="text-interactive hover:text-interactive-hover underline">
@@ -85,7 +90,9 @@ const product = `${PRODUCT_NAME}`;
 
       <!-- Predecessor lines -->
       <div>
-        <h2 class="h2-section text-text-body">Predecessor lines</h2>
+        <SectionHeading id="predecessor-lines" class="h2-section text-text-body">
+          Predecessor lines
+        </SectionHeading>
         <p class="mt-4 text-prose">
           The predecessor lines carry the {SP.license} as well. Running ModPageSpeed {V2_LINE}? See
           the{' '}
@@ -110,7 +117,9 @@ const product = `${PRODUCT_NAME}`;
 
       <!-- Continuity -->
       <div>
-        <h2 class="h2-section text-text-body">Continuity</h2>
+        <SectionHeading id="continuity" class="h2-section text-text-body">
+          Continuity
+        </SectionHeading>
         <div class="mt-4 rounded-lg border border-interactive/45 bg-interactive-wash p-4">
           <p class="text-text-body">
             The {SP.license} is a perpetual grant that does not depend on We-Amp B.V.&rsquo;s
