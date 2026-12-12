@@ -275,7 +275,8 @@ curl http://localhost:9880/v1/stats
   },
   "learned_quality": {
     "predictions": 1100,
-    "fallbacks": 15
+    "fallbacks": 15,
+    "savedata_held": 3
   },
   "html_assembly": {
     "complete": 110,
@@ -384,6 +385,7 @@ Key fields:
 | `image_budget_rescued.webp` / `.avif` | Of those, the ones a smaller encode at the same quality floor recovered; refused minus rescued is what was dropped |
 | `learned_quality.predictions`    | ML model quality predictions made                             |
 | `learned_quality.fallbacks`      | Times ML prediction was overridden by binary search           |
+| `learned_quality.savedata_held`  | Save-Data quality predictions lowered so the Save-Data image stays smaller than the same image without Save-Data |
 | `svg.bytes_saved`                | Cumulative bytes saved by SVG vectorization                   |
 | `policy.computed`                | Optimization policies computed from browser profiles          |
 | `policy.async_css_enabled`       | Times async CSS was enabled by policy                         |

@@ -478,6 +478,7 @@ TEST_F(ApiHandlersIntegrationTest, StatsEndpoint) {
   stats_.image_savedata_refused.store(7);
   stats_.image_budget_rescued_webp.store(2);
   stats_.image_budget_rescued_avif.store(1);
+  stats_.learned_quality_savedata_held.store(9);
 
   std::string resp =
       SendRequest("GET /v1/stats HTTP/1.1\r\nHost: localhost\r\n\r\n");
@@ -502,6 +503,7 @@ TEST_F(ApiHandlersIntegrationTest, StatsEndpoint) {
   EXPECT_EQ(j["image_savedata_refused"], 7);
   EXPECT_EQ(j["image_budget_rescued"]["webp"], 2);
   EXPECT_EQ(j["image_budget_rescued"]["avif"], 1);
+  EXPECT_EQ(j["learned_quality"]["savedata_held"], 9);
 
   // SVG auto-vectorization stats
   EXPECT_TRUE(j.contains("svg"));
@@ -631,6 +633,7 @@ TEST_F(ApiHandlersIntegrationTest,
 TEST_F(ApiHandlersIntegrationTest, MetricsEndpoint) {
   stats_.notifications_received.store(42);
   stats_.image_savedata_refused.store(7);
+  stats_.learned_quality_savedata_held.store(9);
   stats_.webp_generated.store(10);
 
   std::string resp =
@@ -650,6 +653,8 @@ TEST_F(ApiHandlersIntegrationTest, MetricsEndpoint) {
   EXPECT_NE(resp.find("pagespeed_image_size_refused_webp_total"),
             std::string::npos);
   EXPECT_NE(resp.find("pagespeed_image_savedata_refused_total 7"),
+            std::string::npos);
+  EXPECT_NE(resp.find("pagespeed_learned_quality_savedata_held_total 9"),
             std::string::npos);
   EXPECT_NE(resp.find("pagespeed_image_budget_rescued_avif_total"),
             std::string::npos);

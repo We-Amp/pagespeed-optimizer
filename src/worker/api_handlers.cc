@@ -361,8 +361,10 @@ json BuildStatsJson(ApiContext& ctx) {
   j["dedup"] = {{"writes_skipped", s.dedup_writes_skipped.load()},
                 {"content_hash_hits", s.content_hash_hits.load()},
                 {"content_hash_stale", s.content_hash_stale.load()}};
-  j["learned_quality"] = {{"predictions", s.learned_quality_predictions.load()},
-                          {"fallbacks", s.learned_quality_fallbacks.load()}};
+  j["learned_quality"] = {
+      {"predictions", s.learned_quality_predictions.load()},
+      {"fallbacks", s.learned_quality_fallbacks.load()},
+      {"savedata_held", s.learned_quality_savedata_held.load()}};
   j["quality_baselining"] = {{"capped_jpeg", s.quality_capped_jpeg.load()},
                              {"skip_reencode", s.quality_skip_reencode.load()}};
   j["svg"] = {
@@ -839,6 +841,10 @@ std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in) {
   counter("pagespeed_learned_quality_fallbacks_total",
           "ML quality prediction fallbacks to heuristic.",
           s.learned_quality_fallbacks.load());
+  counter("pagespeed_learned_quality_savedata_held_total",
+          "Save-Data quality predictions lowered to stay below the quality "
+          "predicted for the same image without Save-Data.",
+          s.learned_quality_savedata_held.load());
 
   // Quality baselining
   counter("pagespeed_quality_capped_jpeg_total",
