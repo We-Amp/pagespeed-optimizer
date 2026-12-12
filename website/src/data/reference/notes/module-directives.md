@@ -205,3 +205,8 @@ proxy or tunnel; prefer the `*Domains` allowlists.
 The longest a WebP conversion of one image may take, in milliseconds. An image
 whose conversion takes longer is served in its own format. A negative value
 turns the timeout off. See also [Changed defaults](/docs/upgrade/#changed-defaults).
+
+## BeaconUrl
+
+The default above is the Apache and IIS value. nginx defaults to
+`/ngx_pagespeed_beacon` and Envoy to `/envoy_pagespeed_beacon`.

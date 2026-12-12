@@ -32,7 +32,7 @@ This shape has a small configuration surface: two required nginx directives
 (`pagespeed on;` and `pagespeed_cache_path`), a shared configuration file the
 worker writes, and the worker's command-line flags. The reference below is
 generated from the product's source, so it lists exactly what the shipped
-binaries accept: the 16 directives of the thin module from its command table,
+binaries accept: the 18 directives of the thin module from its command table,
 and every flag of the worker from its own `--help` text, each as a fixed
 Syntax / Default block (the directives also list their context). Everything
 past the two required directives is optional tuning.

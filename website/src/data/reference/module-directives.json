@@ -11788,7 +11788,7 @@
         ]
       },
       "since": null,
-      "description": "Spreads optimized resource URLs for a domain across the listed shard domains.",
+      "description": "Spreads optimized resource URLs for a domain across the listed shard domains. Deprecated: still honoured, but logs a warning, because sharding hurts performance with HTTP/2 and HTTP/3. Remove it.",
       "descriptionSource": "docs",
       "scope": "directory",
       "scopeNginx": "directory",

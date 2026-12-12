@@ -22,7 +22,7 @@ faq:
 This page is the reference for the **native module**: the in-process
 `mod_pagespeed` for Apache and nginx (and the IIS module, which reads the same
 directives). If you run the `pagespeed-nginx` image, the Helm chart or the
-optimizer worker beside a thin nginx, the 16 `pagespeed_*` directives and the
+optimizer worker beside a thin nginx, the 17 `pagespeed_*` directives and the
 worker's command-line flags are on
 [Worker and reverse-proxy configuration](/docs/worker-configuration/).
 :::
@@ -178,7 +178,7 @@ states:
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `on`        | Full optimization. The module rewrites HTML and serves optimized resources.                                                                                                                               |
 | `standby`   | Serves previously optimized `.pagespeed.` resources and responds to query-parameter requests, but does not optimize new traffic. Use this to drain optimized resources before fully disabling the module. |
-| `unplugged` | Fully disabled. The module does not intercept any requests. This state can only be set at the top level or within a virtual host block, not in directory-level configuration.                             |
+| `unplugged` | Fully disabled. The module does not intercept any requests. On nginx it also works in a `location` block. On Apache it takes full effect only in the server config or a virtual host; in a `<Directory>` block it is accepted but acts like `off`. |
 
 <!-- platform: nginx -->
 
@@ -221,6 +221,12 @@ On Envoy, set standby in a virtual host's options:
 custom_options:
   EnableRewriting: "standby"
 ```
+
+Envoy also reads one switch of its own in a virtual host's `custom_options`:
+`EnableHtmlRewriting` (default `true`). Set it to `false` to turn HTML rewriting
+off for that virtual host. The health check answers at `/pagespeed/health`.
+The keys `HealthPath`, `HtmlRewriteDeadlineMs` and `MaxHtmlBufferBytes` are
+accepted in `custom_options` but have no effect there.
 
 ### Off and the request's PageSpeed=on {#off-and-request-on}
 
@@ -456,8 +462,9 @@ pagespeed on
 pagespeed EnableFilters collapse_whitespace
 ```
 
-Alternatively, use match rules in the server-level config to scope directives
-by hostname:
+Match rules in the server-level config can also scope directives by hostname.
+They apply only to sites that also have their own `pagespeed.config` (at
+minimum `pagespeed on`); a site without its own file is not optimized:
 
 ```text
 hostname:^site-a\.example\.com$
@@ -1256,7 +1263,7 @@ URL of site from which to pull remote configuration files
 - **Default:** —
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
-Spreads optimized resource URLs for a domain across the listed shard domains.
+Spreads optimized resource URLs for a domain across the listed shard domains. Deprecated: still honoured, but logs a warning, because sharding hurts performance with HTTP/2 and HTTP/3. Remove it.
 
 #### StaticAssetCDN {#staticassetcdn}
 
@@ -3059,6 +3066,9 @@ How often (in seconds) to reinstrument pages with beacons. This is used for both
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 URL for beacon callback injected by add_instrumentation.
+
+The default above is the Apache and IIS value. nginx defaults to
+`/ngx_pagespeed_beacon` and Envoy to `/envoy_pagespeed_beacon`.
 
 #### EnableExtendedInstrumentation {#enableextendedinstrumentation}
 
