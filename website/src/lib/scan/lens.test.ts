@@ -33,7 +33,7 @@ describe('tool lens', () => {
       },
     });
     expect(m.rows.map((r) => [r.label, r.value])).toEqual([
-      ['Training crawlers blocked', '2 of 3'],
+      ['AI training crawlers blocked', '2 of 3'],
       ['Search and user-triggered crawlers blocked', '0 of 2'],
       ['Rule for every other crawler (*)', 'does not block it'],
       ['Sitemap lines', '1'],

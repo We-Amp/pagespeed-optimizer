@@ -11,6 +11,7 @@ export const readFixture = (name: string) =>
 export type Fixture =
   | 'full'
   | 'hosted'
+  | 'ungraded'
   | 'unknown'
   | 'clean'
   | 'blocked'
@@ -60,9 +61,9 @@ export async function mockScan(
 }
 
 /** Load the page and start a scan; `settle` waits until all three tiles have a result. */
-export async function startScan(page: Page, settle = true) {
+export async function startScan(page: Page, settle = true, path = '/analyze/') {
   await stubUmami(page);
-  await page.goto('/ai-readability/?ui=v2');
+  await page.goto(`${path}?ui=v2`);
   await page.waitForLoadState('networkidle');
   await page.fill('#scan-url', 'studio.example.org');
   await page.click('#scan-submit');

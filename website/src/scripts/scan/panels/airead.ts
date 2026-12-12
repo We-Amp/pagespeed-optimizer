@@ -146,7 +146,50 @@ export function renderAireadPanel(panel: HTMLElement, ctx: PanelContext) {
   tokens.append(details);
   panel.append(tokens);
 
-  if (m.accessibility) {
+  // The pages that answer one question list accessibility as a row that is
+  // not graded; /analyze/ keeps its list inside the panel.
+  const oneQuestion =
+    panel.closest<HTMLElement>('[data-scan-results]')?.dataset.surface === 'airead';
+  if (m.accessibility && oneQuestion) {
+    const group = el('div', 'mt-6');
+    group.setAttribute('data-scan-ungraded', '');
+    group.append(el('h3', 'text-sm font-semibold text-text-body', 'Also checked, not graded'));
+    const row = el('details', 'mt-2');
+    row.setAttribute('data-scan-a11y', '');
+    const rowSummary = el(
+      'summary',
+      'flex min-h-11 cursor-pointer flex-wrap items-center gap-2 text-sm font-medium text-text-body',
+    );
+    rowSummary.append(
+      el('span', 'badge-neutral', 'Not graded'),
+      `Accessibility: ${plural(m.accessibility.total, 'issue')} found by automated checks`,
+    );
+    row.append(rowSummary);
+    if (m.accessibility.rules.length) {
+      const list = el('ul', 'mt-2 list-disc space-y-1 pl-5 text-sm text-text-muted');
+      for (const rule of m.accessibility.rules) {
+        list.append(
+          el(
+            'li',
+            '',
+            rule.nodes > 0 ? `${rule.help} (${plural(rule.nodes, 'element')})` : rule.help,
+          ),
+        );
+      }
+      const more = m.accessibility.total - m.accessibility.rules.length;
+      if (more > 0) list.append(el('li', '', `and ${more} more`));
+      row.append(list);
+    }
+    row.append(
+      el(
+        'p',
+        'mt-2 text-sm text-text-muted',
+        'These are automated checks, not an accessibility audit. They do not change the grade.',
+      ),
+    );
+    group.append(row);
+    panel.append(group);
+  } else if (m.accessibility) {
     const a11y = el('div', 'mt-6');
     a11y.setAttribute('data-scan-a11y', '');
     a11y.append(
@@ -181,12 +224,16 @@ export function renderAireadPanel(panel: HTMLElement, ctx: PanelContext) {
     panel.append(a11y);
   }
 
-  if (m.alsoFound.length) {
+  // The accessibility sentence is the ungraded row above on the one-question pages.
+  const alsoFound = oneQuestion
+    ? m.alsoFound.filter((f) => f.wedge !== 'compliancefix')
+    : m.alsoFound;
+  if (alsoFound.length) {
     const found = el('div', 'mt-6');
     found.setAttribute('data-scan-also-found', '');
     found.append(el('h3', 'text-sm font-semibold text-text-body', 'Also found'));
     const list = el('ul', 'mt-2 list-disc space-y-2 pl-5 text-sm text-text-muted');
-    for (const f of m.alsoFound) {
+    for (const f of alsoFound) {
       const li = el('li', '', f.text);
       li.dataset.wedge = f.wedge;
       if (f.link) {

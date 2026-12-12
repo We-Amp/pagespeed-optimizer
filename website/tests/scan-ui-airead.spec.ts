@@ -72,7 +72,8 @@ async function runScan(page: Page) {
 const panel = (page: Page) => page.locator('[data-scan-panel="airead"]');
 
 async function openAiread(page: Page) {
-  await page.click('[data-scan-tile="airead"]');
+  const tile = page.locator('[data-scan-tile="airead"]');
+  if ((await tile.getAttribute('aria-expanded')) !== 'true') await tile.click();
   await expect(panel(page)).toBeVisible();
 }
 
@@ -213,18 +214,20 @@ test.describe('AI readability panel', () => {
     await runScan(page);
     await openAiread(page);
     const found = panel(page).locator('[data-scan-also-found] li');
-    await expect(found).toHaveCount(4);
+    await expect(found).toHaveCount(3);
     await expect(found.nth(0)).toContainText(
       'The scan saw no sign that your server checks agent signatures or license tokens.',
     );
     await expect(found.nth(1)).toContainText('signed-agent requests differently');
+    // Accessibility is an ungraded row of its own here, not an "Also found" line.
+    const ungraded = panel(page).locator('[data-scan-ungraded]');
+    await expect(ungraded).toContainText('Also checked, not graded');
+    await expect(ungraded).toContainText('Not graded');
+    await expect(ungraded).toContainText('Accessibility: 7 issues found by automated checks');
     await expect(found.nth(2)).toContainText(
-      'like the kind of issue a rule on the server could correct, which is not offered yet',
-    );
-    await expect(found.nth(3)).toContainText(
       'This page did not return Markdown when asked for it (Accept: text/markdown).',
     );
-    const more = found.nth(3).getByRole('link', { name: 'How it works' });
+    const more = found.nth(2).getByRole('link', { name: 'How it works' });
     await expect(more).toHaveAttribute('href', '/docs/agent-optimize/');
   });
 

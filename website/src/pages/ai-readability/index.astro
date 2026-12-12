@@ -81,7 +81,7 @@ const faqEntries: FaqItem[] = [
       href: '/ai-readability/robots-txt/',
       label: 'robots.txt checker for AI crawlers',
       after:
-        'shows only this part: each training and answer crawler, and whether its rules let it fetch the home page.',
+        'shows only this part: each AI training crawler and each search and user-triggered crawler, and whether its rules let it fetch the home page.',
     },
   },
   {
@@ -188,7 +188,7 @@ const jsonLd = [webApp, faqPage];
   <!-- The results sit outside the narrow reading column so they get the
        full tool width; everything below stays in it. -->
   <div data-scan-needs-js data-pagefind-ignore class="[&_.scan-results]:mt-20">
-    <ResultsView />
+    <ResultsView surface="airead" />
   </div>
 
   <section class="reading-column pb-16 sm:pb-20">

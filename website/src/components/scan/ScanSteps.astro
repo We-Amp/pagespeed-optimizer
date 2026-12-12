@@ -1,0 +1,30 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// The "Your next steps" block of the results view. Every step is written by
+// the scan controller at run time.
+interface Props {
+  idPrefix?: string;
+}
+const { idPrefix = 'scan' } = Astro.props;
+---
+
+<div class="scan-steps" data-scan-steps data-state="pending">
+  <h3 id={`${idPrefix}-steps-heading`} class="text-base font-semibold text-text-body">
+    Your next steps
+  </h3>
+  <p class="mt-2 text-sm text-text-body" data-scan-readable hidden>
+    <span data-scan-readable-text></span>
+    <span data-scan-readable-guide-slot></span>
+  </p>
+  <ol
+    class="scan-steps-list mt-2 text-sm text-text-body"
+    aria-labelledby={`${idPrefix}-steps-heading`}
+    data-scan-steps-list
+    hidden
+  ></ol>
+  <p class="mt-2 text-sm text-text-muted" data-scan-steps-none>
+    <span class="scan-skeleton" aria-hidden="true"></span>
+  </p>
+</div>

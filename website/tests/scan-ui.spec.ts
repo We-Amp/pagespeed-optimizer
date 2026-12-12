@@ -194,7 +194,7 @@ test.describe('shell tile states', () => {
     page,
   }) => {
     await mockBackends(page, { scanStatus: 503 });
-    await warm(page, '/ai-readability/');
+    await warm(page, '/analyze/');
     await page.fill('#scan-url', 'https://example.com');
     await page.click('#scan-submit');
     for (const p of ['airead', 'risk']) {
@@ -434,7 +434,7 @@ test.describe('layout', () => {
   // Three steps are the tallest list: it must fit the room kept for it between
   // 640 and 1023 px as well, where the sentences wrap more.
   for (const fixture of ['full', 'sample-static'] as const) {
-    test(`/ai-readability/: three steps shift the layout by at most 0.02 at 768 px (${fixture})`, async ({
+    test(`/analyze/: three steps shift the layout by at most 0.02 at 768 px (${fixture})`, async ({
       page,
     }) => {
       await page.addInitScript(() => {
@@ -452,8 +452,8 @@ test.describe('layout', () => {
       // not about.
       await page.setViewportSize({ width: 768, height: 800 });
       await mockScan(page, fixture, { scanDelay: 1500, psiDelay: 1500 });
-      await warm(page, '/ai-readability/?ui=v2');
-      await page.goto('/ai-readability/?ui=v2');
+      await warm(page, '/analyze/?ui=v2');
+      await page.goto('/analyze/?ui=v2');
       await page.fill('#scan-url', 'https://example.com');
       await page.click('#scan-submit');
       const block = page.locator('[data-scan-steps]');
@@ -471,7 +471,7 @@ test.describe('layout', () => {
 
   // A hosted result shows its notice only once the scan says so, which moves
   // the page once; it has its own ceiling.
-  test('/ai-readability/: a hosted result shifts the layout by at most 0.1', async ({ page }) => {
+  test('/analyze/: a hosted result shifts the layout by at most 0.1', async ({ page }) => {
     await page.addInitScript(() => {
       const w = window as unknown as { __cls: number };
       w.__cls = 0;
@@ -483,8 +483,8 @@ test.describe('layout', () => {
       }).observe({ type: 'layout-shift', buffered: true });
     });
     await mockScan(page, 'hosted', { scanDelay: 1500, psiDelay: 1500 });
-    await warm(page, '/ai-readability/?ui=v2');
-    await page.goto('/ai-readability/?ui=v2');
+    await warm(page, '/analyze/?ui=v2');
+    await page.goto('/analyze/?ui=v2');
     await page.fill('#scan-url', 'https://studio.example.org');
     await page.click('#scan-submit');
     await expect(page.locator('[data-scan-tile="speed"] [data-scan-status]')).toHaveText('Poor', {
