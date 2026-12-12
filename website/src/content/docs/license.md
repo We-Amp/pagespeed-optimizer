@@ -1,7 +1,7 @@
 ---
 title: 'License'
 description: 'mod_pagespeed is licensed under the Apache License 2.0. We sell support; the software and its signed packages are the same for everyone.'
-order: 71
+order: 70.5
 group: 'Reference'
 lastUpdated: 2026-11-14
 ---

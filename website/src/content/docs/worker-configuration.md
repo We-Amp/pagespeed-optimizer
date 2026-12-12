@@ -59,7 +59,7 @@ package rows from the signed repository's distribution matrix.
 | Native module package, Ubuntu 24.04 noble                                           | nginx 1.24.0 (the distribution's stock nginx; exact-version pin) | Native module         |
 | Native module package, Ubuntu 26.04 resolute                                        | nginx 1.28.3 (the distribution's stock nginx; exact-version pin) | Native module         |
 | Native module package, AlmaLinux 9 (yum)                                            | nginx 1.20.1 (stock nginx; exact-version pin)                    | Native module         |
-| NuGet sidecar `WeAmp.PageSpeed.Sidecar`                                             | nginx 1.30.7, bundled in the package                             | Thin module + worker  |
+| NuGet sidecar `WeAmp.PageSpeed.Sidecar`                                             | nginx 1.30.9, bundled in the package                             | Thin module + worker  |
 
 <!-- generated:end nginx-compat -->
 
@@ -79,7 +79,7 @@ URL normalization, the cache mode when no directive sets it) from the
 
 <!-- generated:begin thin-module-directives -->
 
-[`pagespeed`](#pagespeed), [`pagespeed_cache_path`](#pagespeed_cache_path), [`pagespeed_disallow`](#pagespeed_disallow), [`pagespeed_hot_threshold`](#pagespeed_hot_threshold), [`pagespeed_max_age`](#pagespeed_max_age), [`pagespeed_immutable_max_age`](#pagespeed_immutable_max_age), [`pagespeed_synthesize_swr`](#pagespeed_synthesize_swr), [`pagespeed_conditional_revalidation`](#pagespeed_conditional_revalidation), [`pagespeed_stale_if_error_max_age`](#pagespeed_stale_if_error_max_age), [`pagespeed_html_max_age`](#pagespeed_html_max_age), [`pagespeed_css_max_age`](#pagespeed_css_max_age), [`pagespeed_image_max_age`](#pagespeed_image_max_age), [`pagespeed_force_refresh_html`](#pagespeed_force_refresh_html), [`pagespeed_force_refresh`](#pagespeed_force_refresh), [`pagespeed_trust_x_forwarded_proto`](#pagespeed_trust_x_forwarded_proto), [`pagespeed_cache_mode`](#pagespeed_cache_mode), [`pagespeed_agent_content_signal`](#pagespeed_agent_content_signal)
+[`pagespeed`](#pagespeed), [`pagespeed_cache_path`](#pagespeed_cache_path), [`pagespeed_disallow`](#pagespeed_disallow), [`pagespeed_hot_threshold`](#pagespeed_hot_threshold), [`pagespeed_max_age`](#pagespeed_max_age), [`pagespeed_immutable_max_age`](#pagespeed_immutable_max_age), [`pagespeed_synthesize_swr`](#pagespeed_synthesize_swr), [`pagespeed_conditional_revalidation`](#pagespeed_conditional_revalidation), [`pagespeed_stale_if_error_max_age`](#pagespeed_stale_if_error_max_age), [`pagespeed_html_max_age`](#pagespeed_html_max_age), [`pagespeed_css_max_age`](#pagespeed_css_max_age), [`pagespeed_image_max_age`](#pagespeed_image_max_age), [`pagespeed_force_refresh_html`](#pagespeed_force_refresh_html), [`pagespeed_force_refresh`](#pagespeed_force_refresh), [`pagespeed_trust_x_forwarded_proto`](#pagespeed_trust_x_forwarded_proto), [`pagespeed_cache_mode`](#pagespeed_cache_mode), [`pagespeed_agent_content_signal`](#pagespeed_agent_content_signal), [`pagespeed_vouch_hosts`](#pagespeed_vouch_hosts)
 
 #### pagespeed {#pagespeed}
 
@@ -326,13 +326,11 @@ The value must be printable ASCII on one line, up to 512 bytes; nginx refuses
 to start with any other value. See
 [Serve Markdown to AI agents](/docs/agent-optimize/).
 
-:::next-release{after="2.11.0"}
 #### pagespeed_vouch_hosts {#pagespeed_vouch_hosts}
 
 - **Syntax:** `pagespeed_vouch_hosts value;`
 - **Default:** —
 - **Context:** server
-:::
 
 <!-- generated:end thin-module-directives -->
 
@@ -403,12 +401,7 @@ for changes.
 | `disable_html`         | Whether HTML optimization is disabled (`true`/`false`)                                                                                      | `--disable-html` |
 | `html_mode` | `off`, `markdown-static`, `markdown-rendered` or `full` (absent = `full`). Wins over `disable_html`, which is still written (`true` exactly when the mode is `off`) for older readers | `--html-mode MODE` |
 | `cache_dir_generation` | Cache-directory generation N (skew = loud handshake failure; nginx turns its cache off, see [the check](#cache-directory-generation-check)) | (compiled in)    |
-
-:::next-release{after="2.11.0"}
-| Key | Description | Worker flag |
-| --- | --- | --- |
 | `derives_module_markdown` | `true` when the worker derives the Markdown copy of pages a web-server module stores (`--agent-optimize` on and `html_mode` not `off`), otherwise `false`. The module gates its HTML cache on it; absent means a worker that predates it, and the module then asks for a `markdown-*` mode as before | `--agent-optimize`, `--html-mode MODE` |
-:::
 
 The file is written atomically at mode 0640 `pagespeed:pagespeed`: readable
 by the worker and its group-`pagespeed` peers, not by the world.
@@ -635,9 +628,7 @@ an older console, which carries only `disable_html`, therefore sets `off` or
 
 For pages a web-server module stores itself, both `markdown-*` modes derive the
 Markdown copy from the stored page alone, with `--agent-optimize` on: no browser
-runs and no request leaves the worker. `off` and `full` refuse those pages.
-
-:::next-release{after="2.11.0"}
+runs and no request leaves the worker. From 2.12.0,
 `full` derives those copies too. With `--agent-optimize` on, a page a web-server
 module stores gets its Markdown copy in every mode but `off`, and nothing else
 runs for it: no optimized HTML variant, no browser, no request. `--html-mode`
@@ -645,7 +636,7 @@ then governs only the pages the nginx front stores, so a worker that serves both
 can stay in `full`. The worker publishes this in its shared config
 (`derives_module_markdown`), and a module that reads it no longer asks for a
 Markdown mode.
-:::
+
 When upgrading, restart the optimizer before reloading the web server: an older
 optimizer refuses the module's notifications for stored pages.
 

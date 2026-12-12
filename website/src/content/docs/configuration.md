@@ -485,9 +485,9 @@ values corrected when upgrading.
 
 <!-- generated:begin module-directives -->
 
-Generated from the mod_pagespeed source at tag [`v2.11.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.11.0): 348 directives.
+Generated from the mod_pagespeed source at tag [`v2.12.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.12.0): 349 directives.
 
-Areas: [Enabling and filter selection](#area-enabling-and-filter-selection) (13) · [Request handling and policy](#area-request-handling-and-policy) (34) · [In-place resource optimization](#area-in-place-resource-optimization) (15) · [Domains and URLs](#area-domains-and-urls) (26) · [Optimizer worker](#area-optimizer-worker) (12) · [Rule packs](#area-rule-packs) (4) · [Bot authentication and licensing](#area-bot-authentication-and-licensing) (19) · [Statistics, console and logging](#area-statistics-console-and-logging) (33) · [Images](#area-images) (46) · [CSS](#area-css) (10) · [JavaScript](#area-javascript) (9) · [Caching](#area-caching) (49) · [Fetching and origins](#area-fetching-and-origins) (20) · [HTML rewriting and page hints](#area-html-rewriting-and-page-hints) (11) · [Threads and limits](#area-threads-and-limits) (4) · [Experiments and analytics](#area-experiments-and-analytics) (6) · [Other](#area-other) (2) · [Deprecated and ignored](#area-deprecated-and-ignored) (35).
+Areas: [Enabling and filter selection](#area-enabling-and-filter-selection) (13) · [Request handling and policy](#area-request-handling-and-policy) (34) · [In-place resource optimization](#area-in-place-resource-optimization) (15) · [Domains and URLs](#area-domains-and-urls) (26) · [Optimizer worker](#area-optimizer-worker) (13) · [Rule packs](#area-rule-packs) (4) · [Bot authentication and licensing](#area-bot-authentication-and-licensing) (19) · [Statistics, console and logging](#area-statistics-console-and-logging) (33) · [Images](#area-images) (46) · [CSS](#area-css) (10) · [JavaScript](#area-javascript) (9) · [Caching](#area-caching) (49) · [Fetching and origins](#area-fetching-and-origins) (20) · [HTML rewriting and page hints](#area-html-rewriting-and-page-hints) (11) · [Threads and limits](#area-threads-and-limits) (4) · [Experiments and analytics](#area-experiments-and-analytics) (6) · [Other](#area-other) (2) · [Deprecated and ignored](#area-deprecated-and-ignored) (35).
 
 ### Enabling and filter selection {#area-enabling-and-filter-selection}
 
@@ -1287,7 +1287,7 @@ Declares an extra element attribute that holds a URL, with the resource category
 
 ### Optimizer worker {#area-optimizer-worker}
 
-[`DaemonApiSocketPath`](#daemonapisocketpath), [`DaemonHtmlCache`](#daemonhtmlcache), [`DaemonHtmlCacheCredentialed`](#daemonhtmlcachecredentialed), [`DaemonHtmlCacheIgnoreCookie`](#daemonhtmlcacheignorecookie), [`DaemonHtmlCacheIgnoreCookies`](#daemonhtmlcacheignorecookies), [`DaemonHtmlCacheMaxAge`](#daemonhtmlcachemaxage), [`DaemonHtmlCacheServeScope`](#daemonhtmlcacheservescope), [`DaemonHtmlMaxBytes`](#daemonhtmlmaxbytes), [`DaemonServeHonorRequestFreshness`](#daemonservehonorrequestfreshness), [`DaemonServeStoredEncodings`](#daemonservestoredencodings), [`DaemonSocketPath`](#daemonsocketpath), [`DaemonVolumePath`](#daemonvolumepath)
+[`DaemonApiSocketPath`](#daemonapisocketpath), [`DaemonHtmlCache`](#daemonhtmlcache), [`DaemonHtmlCacheAgentDefaultMaxAge`](#daemonhtmlcacheagentdefaultmaxage), [`DaemonHtmlCacheCredentialed`](#daemonhtmlcachecredentialed), [`DaemonHtmlCacheIgnoreCookie`](#daemonhtmlcacheignorecookie), [`DaemonHtmlCacheIgnoreCookies`](#daemonhtmlcacheignorecookies), [`DaemonHtmlCacheMaxAge`](#daemonhtmlcachemaxage), [`DaemonHtmlCacheServeScope`](#daemonhtmlcacheservescope), [`DaemonHtmlMaxBytes`](#daemonhtmlmaxbytes), [`DaemonServeHonorRequestFreshness`](#daemonservehonorrequestfreshness), [`DaemonServeStoredEncodings`](#daemonservestoredencodings), [`DaemonSocketPath`](#daemonsocketpath), [`DaemonVolumePath`](#daemonvolumepath)
 
 #### DaemonApiSocketPath {#daemonapisocketpath}
 
@@ -1306,6 +1306,14 @@ On nginx: Set the unix socket path of the optimizer worker's management API, bac
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 The HTML cache (experimental): off (default); report-only, the safe first step, which counts and logs whether each HTML response could be stored and changes nothing else, and does nothing at all unless the optimizer library publishes the HTML store policy (C API 1.12); serve-variants, which stores HTML pages to serve their Markdown copies; or serve-cached-html, which also answers HTML requests from the stored page on Apache and nginx (on IIS it serves the Markdown copies as serve-variants does). Both serving modes need an optimizer library with C API 1.15 and run as report-only with an older one. Envoy has no HTML cache: no mode stores, serves or changes a response there; the serving modes only count daemon_html_unavailable.
+
+#### DaemonHtmlCacheAgentDefaultMaxAge {#daemonhtmlcacheagentdefaultmaxage}
+
+- **Syntax:** `ModPagespeedDaemonHtmlCacheAgentDefaultMaxAge number` (Apache) · `pagespeed DaemonHtmlCacheAgentDefaultMaxAge number;` (nginx) · `pagespeed DaemonHtmlCacheAgentDefaultMaxAge number` (IIS)
+- **Default:** `0`
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
+
+The lifetime, in seconds, 0 to 86400 (default 0, off), that DaemonHtmlCache (experimental) stores a page with when neither the origin nor the server configuration sent any caching header (no Cache-Control or targeted Cache-Control such as CDN-Cache-Control, Edge-Control, Expires, Pragma, Surrogate-Control or X-Accel-Expires; an ETag or Last-Modified alone counts as none), for a request without credentials or a blocking cookie. Such a page is answered only to agents under DaemonHtmlCacheServeScope agents, never under all, and never past DaemonHtmlCacheMaxAge. Every other refusal still applies. Safe only when such pages are the same for every anonymous visitor. Needs optimizer C API 1.15.
 
 #### DaemonHtmlCacheCredentialed {#daemonhtmlcachecredentialed}
 
@@ -1472,7 +1480,7 @@ See [RSL-CAP enforcement](/docs/rsl-cap/).
 - **Context:** nginx: http, server
 - **Platform:** nginx only
 
-Optional issuer pin: when set, an otherwise-authorized token whose iss != this value is rejected (401). Use when a directory host may serve multiple issuers. Default empty.
+Optional issuer pin: when set, an otherwise-authorized token whose iss != this value is rejected (401). Use when a directory host may serve multiple issuers. With both RslCapKeyDirectoryFile and RslCapKeyDirectoryUrl configured, write issuer@file or issuer@&lt;RslCapDirectoryHost&gt; to name the source the issuer's keys come from; a pin that names none then accepts no token. Default empty.
 
 #### RslCapKeyDirectoryAllowlist {#rslcapkeydirectoryallowlist}
 
@@ -1558,7 +1566,7 @@ signed agent is recognized even when it presents a browser user agent. Requires
 - **Context:** nginx: http, server
 - **Platform:** nginx only
 
-The signer directory's host identity: the warm-fetch cache key, paired with WebBotAuthKeyDirectoryUrl. Ignored by the local-file static provider. Never request-derived. Default empty.
+The signer directory's host identity: the warm-fetch cache key, paired with WebBotAuthKeyDirectoryUrl, and the name of that key source in WebBotAuthVerifiedBots (keyid@host=name). Ignored by the local-file static provider. Never request-derived. Default empty.
 
 #### WebBotAuthKeyDirectoryAllowlist {#webbotauthkeydirectoryallowlist}
 
@@ -1576,7 +1584,7 @@ SSRF allowlist: comma-separated https origins (scheme://host[:port]) the warm-fe
 - **Context:** nginx: http, server
 - **Platform:** nginx only
 
-Path to a local JWKS file (the signer's published key directory, copied locally by the operator) used to verify signatures. A1 v1: no network fetch. Default empty.
+Path to a local JWKS file (the signer's published key directory, copied locally by the operator) used to verify signatures. No network fetch. A key id that names a key in this file is verified with that key, also when WebBotAuthKeyDirectoryUrl is configured. Default empty.
 
 #### WebBotAuthKeyDirectoryRefreshSec {#webbotauthkeydirectoryrefreshsec}
 
@@ -1621,7 +1629,7 @@ Count verified/signed-agent requests in the opt-in web_bot_auth_verified_signed_
 - **Context:** nginx: http, server
 - **Platform:** nginx only
 
-Verified-bot registry: comma-separated keyid=name pairs.
+Verified-bot registry: comma-separated keyid=name pairs. With both WebBotAuthKeyDirectoryFile and WebBotAuthKeyDirectoryUrl configured, a name is applied only when keyid is the key's JWK thumbprint or the entry names its key source: keyid@file=name or keyid@&lt;WebBotAuthDirectoryHost&gt;=name.
 
 ### Statistics, console and logging {#area-statistics-console-and-logging}
 
@@ -1862,7 +1870,7 @@ How often to log statistics, in milliseconds.
 #### StatisticsLoggingMaxFileSizeKb {#statisticsloggingmaxfilesizekb}
 
 - **Syntax:** `ModPagespeedStatisticsLoggingMaxFileSizeKb number` (Apache) · `pagespeed StatisticsLoggingMaxFileSizeKb number;` (nginx) · `pagespeed StatisticsLoggingMaxFileSizeKb number` (IIS)
-- **Default:** `1024`
+- **Default:** `2048`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Max size for statistics logging file.

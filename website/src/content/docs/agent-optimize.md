@@ -149,14 +149,13 @@ serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns 
    `DaemonHtmlCache report-only` stops serving again, and `off` (the default)
    turns the HTML cache off entirely.
 
-:::next-release{after="2.11.0"}
-With the next optimizer and module releases, step 2 needs only `--agent-optimize`:
+From 2.12.0, with the module and the optimizer both on 2.12.0 or later, step 2
+needs only `--agent-optimize`:
 the worker derives the Markdown copies of pages the module stores in `full` too,
 and the module reads that from the worker instead of asking for a Markdown mode.
 `--html-mode` then governs only the optimizer's own nginx front, so a worker that
 also serves that front can keep optimizing its HTML in `full`. `off` still turns
 the copies off.
-:::
 
 Only pages that your origin gives an explicit lifetime (`max-age`, `s-maxage`
 or `Expires`), and that a shared cache may keep, are stored. A `no-cache` page,
@@ -196,10 +195,8 @@ It needs everything the Markdown copies need:
 - On nginx, nginx 1.13.10 or later. With an older nginx nothing is stored or
   served.
 
-:::next-release{after="2.11.0"}
-With the next optimizer and module releases, any `--html-mode` but `off` will do
+From 2.12.0 (module and optimizer), any `--html-mode` but `off` will do
 for the worker, `full` included, as long as `--agent-optimize` is on.
-:::
 
 Start with `report-only` as in the steps above, then set the mode:
 

@@ -1,8 +1,8 @@
 {
   "source": {
     "repo": "https://github.com/We-Amp/mod_pagespeed",
-    "tag": "v2.11.0",
-    "commit": "07e807a3e8f663dd230df10dccc78cf1bca0d463"
+    "tag": "v2.12.0",
+    "commit": "189bca82c51ec8f4dd319bb14855ed082214146a"
   },
   "generator": "website/scripts/generate-references.mjs",
   "filters": [

@@ -84,7 +84,7 @@ services:
 
   # Factory Worker — optimizes cached content
   worker:
-    image: ghcr.io/we-amp/pagespeed-worker:2.11.0
+    image: ghcr.io/we-amp/pagespeed-worker:2.12.0
     pid: 'service:pidns'
     environment:
       # The image's entrypoint prepares this directory, then starts the
@@ -98,7 +98,7 @@ services:
 
   # Nginx with PageSpeed module
   nginx:
-    image: ghcr.io/we-amp/pagespeed-nginx:2.11.0
+    image: ghcr.io/we-amp/pagespeed-nginx:2.12.0
     pid: 'service:pidns'
     ports:
       - '8080:8080'

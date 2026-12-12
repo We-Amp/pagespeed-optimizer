@@ -115,8 +115,7 @@ module and the worker have to agree:
 - A `LogDir` is needed for the decision log (below).
 - nginx must be 1.13.10 or later.
 
-:::next-release{after="2.11.0"}
-With the next optimizer and module releases the worker no longer needs a Markdown
+From 2.12.0 (module and optimizer) the worker no longer needs a Markdown
 mode: with `--agent-optimize` on it derives the copies of pages the module stores
 in every `--html-mode` but `off`, `full` included, and publishes that in its
 shared config (`derives_module_markdown`). The module reads it instead of the
@@ -126,7 +125,6 @@ unavailable the module's log line then says that the worker does not derive the
 copies (its `html_mode` is `off`) rather than that the mode is not a Markdown
 mode. A new module next to an older worker, or an older optimizer library, still
 asks for a Markdown mode.
-:::
 
 ## Turn it on
 

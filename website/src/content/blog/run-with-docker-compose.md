@@ -41,7 +41,7 @@ services:
     restart: unless-stopped
 
   worker:
-    image: ghcr.io/we-amp/pagespeed-worker:${PAGESPEED_VERSION:-2.11.0}
+    image: ghcr.io/we-amp/pagespeed-worker:${PAGESPEED_VERSION:-2.12.0}
     pid: 'service:pidns'
     depends_on:
       pidns:
@@ -60,7 +60,7 @@ services:
       start_period: 5s
 
   nginx:
-    image: ghcr.io/we-amp/pagespeed-nginx:${PAGESPEED_VERSION:-2.11.0}
+    image: ghcr.io/we-amp/pagespeed-nginx:${PAGESPEED_VERSION:-2.12.0}
     pid: 'service:pidns'
     ports:
       - '${NGINX_PORT:-80}:80'
@@ -121,7 +121,7 @@ BACKEND_PORT=8081
 CACHE_SIZE=1073741824
 
 # Image tag (pin in production)
-PAGESPEED_VERSION=2.11.0
+PAGESPEED_VERSION=2.12.0
 ```
 
 ## Start it
@@ -241,7 +241,7 @@ One non-obvious config item worth flagging:
 
 Before pointing real traffic at this:
 
-- Pin the image tag (`ghcr.io/we-amp/pagespeed-worker:2.11.0`; the images publish no `latest` tag).
+- Pin the image tag (`ghcr.io/we-amp/pagespeed-worker:2.12.0`; the images publish no `latest` tag).
 - Size `CACHE_SIZE` for the originals and variants you expect; see
   [Estimating cache size](/docs/deployment/#estimating-cache-size).
 - Add a logging driver. `json-file` with rotation is the compose-file
