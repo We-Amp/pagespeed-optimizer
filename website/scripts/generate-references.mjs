@@ -1046,7 +1046,10 @@ export function buildFilters(moduleSrc, warnings) {
   };
   const aliasesRaw = parseFilterAliases(rewriteOptionsCc);
   // Filters the module itself lists as deprecated no-ops (kDeprecatedFilterNotes).
-  const deprecatedNotes = new Set(parseDeprecatedFilterNotes(rewriteOptionsCc));
+  const deprecatedList = parseDeprecatedFilterNotes(rewriteOptionsCc);
+  if (deprecatedList.length === 0)
+    warnings.push('kDeprecatedFilterNotes not found in rewrite_options.cc');
+  const deprecatedNotes = new Set(deprecatedList);
   const overlay = loadOverlay('filters-overlay.json', 'filters');
   const examples = parseExamples(read(resolve(WEBSITE_ROOT, 'src/data/examples.ts')));
 

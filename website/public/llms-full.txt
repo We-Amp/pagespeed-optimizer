@@ -15873,7 +15873,7 @@ Canonical URL: https://modpagespeed.com/docs/css-filters/
 
 ## Overview
 
-mod_pagespeed includes filters for CSS minification, combining, inlining, import flattening, and critical CSS extraction. Several CSS filters are CoreFilters and run by default. The remaining filters can be enabled only by name; OptimizeForBandwidth mode adds no CSS filter beyond `rewrite_css`.
+mod_pagespeed includes filters for CSS minification, combining, inlining, import flattening, and critical CSS extraction. Several CSS filters are CoreFilters and run by default. The remaining filters are enabled by name, or all at once with `RewriteLevel AllFilters`; OptimizeForBandwidth adds no CSS filter beyond `rewrite_css`.
 
 On pages mod_pagespeed recognizes as hydrated, some of these filters do not run. See [Hydrated pages](https://modpagespeed.com/docs/hydrated-pages/).
 
