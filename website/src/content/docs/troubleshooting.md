@@ -678,7 +678,7 @@ rather than the Docker / nginx reverse-proxy worker.
 
 **Fix:**
 
-- Shorten `KeepAliveTimeout`. A child held by an idle connection is then released after about the timeout plus 2 seconds. A value of 1 or 2 seconds is enough for browsers, which open their connections for a page in a short burst:
+- Shorten `KeepAliveTimeout`. A child held by an idle connection is then released after about the timeout plus 2 seconds. A value of 1 or 2 seconds is a common choice for `prefork`:
 
   ```apache
   KeepAliveTimeout 2
@@ -689,7 +689,9 @@ rather than the Docker / nginx reverse-proxy worker.
 
 `MaxKeepAliveRequests` does not help here: it limits how many requests a connection carries, not how long an idle connection holds a child. Turning `KeepAlive` off avoids the problem but makes every visitor open a new connection for each request, so prefer a short `KeepAliveTimeout`.
 
-Restart Apache, or reload it gracefully, to apply the change. This is tracked as [mod_pagespeed#1125](https://github.com/We-Amp/mod_pagespeed/issues/1125).
+Restart Apache, or reload it gracefully, to apply the change.
+
+Newer releases of the module also close their own idle fetch connections after about a second under `prefork`, so a child is no longer held for the whole `KeepAliveTimeout`. The settings above still help: visitors' idle connections hold children the same way. This is tracked as [mod_pagespeed#1125](https://github.com/We-Amp/mod_pagespeed/issues/1125).
 
 ### Stylesheets and scripts respond slowly while images are being optimized {#slow-ce-while-optimizing-images}
 
