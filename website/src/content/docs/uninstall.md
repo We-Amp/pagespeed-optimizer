@@ -154,16 +154,36 @@ sudo dnf downgrade mod-pagespeed-2.11.0-1 pagespeed-optimizer-2.11.0-1
 sudo systemctl restart pagespeed-optimizer && sudo systemctl restart apache2   # or nginx
 ```
 
-Replace `2.11.0` with the release you are rolling back to. On nginx, the
-module package is `nginx-module-pagespeed` (`2.11.0-r1~<codename>` on Debian
-and Ubuntu, `2.11.0-1.el9` on AlmaLinux, RHEL and Rocky). Pin it in place of
-`mod-pagespeed`, together with the worker version it recommends
-(`apt-cache show nginx-module-pagespeed=<version> | grep Recommends`; on dnf,
-`dnf repoquery --requires nginx-module-pagespeed-<version>`), for example
-`sudo apt-get install nginx-module-pagespeed=2.11.0-r1~noble pagespeed-optimizer=2.11.0`.
-The `nginx-module-pagespeed-nginxorg` package for nginx.org's nginx is pinned
-the same way; copy its exact version string from `apt-cache madison
-nginx-module-pagespeed-nginxorg`.
+Replace `2.11.0` with the release you are rolling back to. Add
+`--allow-downgrades` to `apt-get install` if you pass `-y` or run it from a
+script. On nginx, the module package is `nginx-module-pagespeed`
+(`2.11.0-r1~<codename>` on Debian and Ubuntu, `2.11.0-1.el9` on AlmaLinux,
+RHEL and Rocky). Pin it in place of `mod-pagespeed`, together with the worker
+version it recommends. The nginx packages only recommend the worker, they do
+not require it, so read the `Recommends` line, not `Depends`:
+
+```bash
+apt-cache show nginx-module-pagespeed=2.11.0-r1~noble | grep ^Recommends
+sudo apt-get install nginx-module-pagespeed=2.11.0-r1~noble pagespeed-optimizer=2.11.0
+
+dnf repoquery --recommends nginx-module-pagespeed-2.11.0-1.el9 | grep pagespeed-optimizer
+sudo dnf downgrade nginx-module-pagespeed-2.11.0-1.el9 pagespeed-optimizer-2.11.0-1
+```
+
+Releases 2.8.2 and earlier of the nginx packages have no `Recommends` line;
+use the worker version that matches the module release.
+
+The `nginx-module-pagespeed-nginxorg` package, for nginx.org's nginx, is built
+against one exact nginx release (2.11.0 needs nginx 1.30.8). Rolling it back
+therefore also pins nginx to the version in its `Depends`. Copy the module's
+version string from `apt-cache madison nginx-module-pagespeed-nginxorg`, then
+read what it needs:
+
+```bash
+apt-cache show nginx-module-pagespeed-nginxorg=<module version> | grep -E '^(Depends|Recommends)'
+sudo apt-get install nginx-module-pagespeed-nginxorg=<module version> \
+  nginx=<nginx version from Depends, e.g. 1.30.8-1~noble> pagespeed-optimizer=2.11.0
+```
 
 Otherwise install the `.deb` or `.rpm` files you kept from the previous
 release (`dpkg -i`, or `dnf install ./<file>.rpm`). After a release that
