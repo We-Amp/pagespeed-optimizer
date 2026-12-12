@@ -173,8 +173,7 @@ TEST(CssMinifyTest, PreservedCommentBeforeCustomPropertyName) {
   // not hide the name: the value stays verbatim, decimals included
   // (#1142: "/*!?*/--x:0." became "/*!?*/--x:.").
   ExpectMinify("a{/*! c */--x:0.5}", "a{/*! c */--x:0.5}");
-  ExpectMinify("a{color:red;/*! c */--x:0.5}",
-               "a{color:red;/*! c */--x:0.5}");
+  ExpectMinify("a{color:red;/*! c */--x:0.5}", "a{color:red;/*! c */--x:0.5}");
   ExpectMinify("a{--x/*! c */:0.5}", "a{--x/*! c */:0.5}");
   ExpectMinify("/*!?*/--x:0.", "/*!?*/--x:0.");
   // A brace group in the value stays a value group, not a nested block.
