@@ -52,6 +52,9 @@ TEST(CssTokenStreamTest, ValidInputsStayEquivalent) {
       "padding-bottom:1px;padding-left:1px}");
   ExpectMinifiedEquivalent("a{width:calc(100% - 10px);content:'a; b'}");
   ExpectMinifiedEquivalent("a { b : c ; }");
+  // A preserved comment before a custom property's name (#1142).
+  ExpectMinifiedEquivalent("/*!?*/--x:0.");
+  ExpectMinifiedEquivalent("a{/*! c */--x:0.5}");
 }
 
 // --- Escape-glue whitespace diffs (printable) -----------------------------

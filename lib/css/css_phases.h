@@ -180,6 +180,17 @@ bool IsEscapeContentAt(std::string_view text, size_t pos) {
   return slashes % 2 == 1;
 }
 
+// True for a byte Phase 1 may use as a preserved-comment sentinel (the
+// ChooseCommentSentinel candidates; keep the two in step).  A preserved
+// comment separates tokens the way whitespace does, so the
+// property-name scans step over its sentinel at the edges of a name:
+// "a{/*! c */--x:0.5}" declares the custom property "--x", and its
+// value stays verbatim.  Without this the sentinel hid the name, and
+// Phase 4 rewrote the value to ".5" (#1142).  Control bytes never
+// occur in valid CSS, so a literal one treated the same way changes
+// only how garbage is minified.
+bool IsCommentSentinelCandidate(char c) { return c >= '\x01' && c <= '\x07'; }
+
 // True if a ':' about to be emitted sits in a declaration's property
 // position and the property name starts with "--" (a CSS custom
 // property).  Custom-property values are opaque token streams whose
@@ -207,9 +218,16 @@ bool IsEscapeContentAt(std::string_view text, size_t pos) {
 // non-custom and the value got ordinary-CSS processing (Phase 4's
 // decimal rule rewrote `a{--\ \>:0.}` to `a{--\ \>:.}` — valid-CSS
 // served-value corruption, found by the token-oracle nightly).
+//
+// Preserved comments (#1142): a sentinel before or after the name is
+// skipped like a space ("{/*!c*/--x:", "--x/*!c*/:"), and one inside
+// the name ends it, as the comment ends the identifier token.
 bool AtCustomPropertyColon(const std::string& r) {
   size_t e = r.size();
-  while (e > 0 && r[e - 1] == ' ' && !IsEscapeContentAt(r, e - 1)) --e;
+  while (e > 0 && (r[e - 1] == ' ' || IsCommentSentinelCandidate(r[e - 1])) &&
+         !IsEscapeContentAt(r, e - 1)) {
+    --e;
+  }
   size_t s = e;
   while (s > 0) {
     char c = r[s - 1];
@@ -244,13 +262,17 @@ bool AtCustomPropertyColon(const std::string& r) {
     if (!IsEscapeContentAt(r, s - 1) &&
         (c == '{' || c == '}' || c == ';' || c == ':' || c == ',' || c == '(' ||
          c == ')' || c == '\'' || c == '"' || c == '+' || c == '>' ||
-         c == '~' || c == '!' || c == '*' || c == '/')) {
+         c == '~' || c == '!' || c == '*' || c == '/' ||
+         IsCommentSentinelCandidate(c))) {
       break;
     }
     --s;
   }
   if (e - s < 2 || r[s] != '-' || r[s + 1] != '-') return false;
-  while (s > 0 && r[s - 1] == ' ' && !IsEscapeContentAt(r, s - 1)) --s;
+  while (s > 0 && (r[s - 1] == ' ' || IsCommentSentinelCandidate(r[s - 1])) &&
+         !IsEscapeContentAt(r, s - 1)) {
+    --s;
+  }
   return s == 0 || r[s - 1] == '{' || r[s - 1] == ';' || r[s - 1] == '}';
 }
 

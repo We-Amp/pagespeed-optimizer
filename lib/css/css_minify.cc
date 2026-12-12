@@ -94,8 +94,13 @@ bool IsValueGroupBrace(const std::string& emitted, size_t seg_begin,
                        size_t seg_colon, bool top_level) {
   if (seg_colon == std::string::npos) return false;
   size_t name_begin = seg_begin;
-  while (name_begin < seg_colon && IsCssWhitespace(emitted[name_begin]))
+  // A preserved comment's sentinel before the name separates like
+  // whitespace (#1142, see IsCommentSentinelCandidate).
+  while (name_begin < seg_colon &&
+         (IsCssWhitespace(emitted[name_begin]) ||
+          IsCommentSentinelCandidate(emitted[name_begin]))) {
     ++name_begin;
+  }
   // An empty pre-colon run is a pseudo-class/element selector prelude
   // (":hover", "::before") — unambiguous CSS Nesting, never a value
   // group (review on PR-E).
@@ -108,7 +113,7 @@ bool IsValueGroupBrace(const std::string& emitted, size_t seg_begin,
   for (size_t k = name_begin; k < seg_colon; ++k) {
     char sc = emitted[k];
     if (!IsNameChar(sc) && sc != '\\' && !IsCssWhitespace(sc) &&
-        !IsEscapeContentAt(emitted, k)) {
+        !IsCommentSentinelCandidate(sc) && !IsEscapeContentAt(emitted, k)) {
       return false;
     }
   }

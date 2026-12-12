@@ -168,6 +168,21 @@ TEST(CssMinifyTest, PreservedCommentInCustomPropertyValue) {
   ExpectMinify(":root{--x:/*! keep */ v}", ":root{--x:/*! keep */ v}");
 }
 
+TEST(CssMinifyTest, PreservedCommentBeforeCustomPropertyName) {
+  // A preserved comment before or after a custom property's name does
+  // not hide the name: the value stays verbatim, decimals included
+  // (#1142: "/*!?*/--x:0." became "/*!?*/--x:.").
+  ExpectMinify("a{/*! c */--x:0.5}", "a{/*! c */--x:0.5}");
+  ExpectMinify("a{color:red;/*! c */--x:0.5}",
+               "a{color:red;/*! c */--x:0.5}");
+  ExpectMinify("a{--x/*! c */:0.5}", "a{--x/*! c */:0.5}");
+  ExpectMinify("/*!?*/--x:0.", "/*!?*/--x:0.");
+  // A brace group in the value stays a value group, not a nested block.
+  ExpectMinify("a{/*! c */--x:{a:0.5}}", "a{/*! c */--x:{a:0.5}}");
+  // An ordinary property after a preserved comment still minifies.
+  ExpectMinify("a{/*! c */margin:0.5em}", "a{/*! c */margin:.5em}");
+}
+
 TEST(CssMinifyTest, PreservedCommentMarkerInsideStringOrUrlIsNotAComment) {
   // A "/*!" inside a string or url() is content, not a comment: it is
   // neither parsed as a preserved comment nor altered.
