@@ -374,7 +374,7 @@ describe('crawlerRulesLine', () => {
           answer: { allowed: [], blocked: ['OAI-SearchBot', 'PerplexityBot'] },
         }),
       ),
-    ).toBe('robots.txt blocks every crawler that has no rule of its own.');
+    ).toBe('For the home page (/), robots.txt blocks every crawler that has no rule of its own.');
     expect(
       crawlerRulesLine(
         rules({
@@ -384,7 +384,7 @@ describe('crawlerRulesLine', () => {
         }),
       ),
     ).toBe(
-      'robots.txt blocks every crawler that has no rule of its own; 2 AI crawlers have their own rule and may fetch the home page (/).',
+      'For the home page (/), robots.txt blocks every crawler that has no rule of its own; 2 AI crawlers we check have their own rule that lets them in.',
     );
     expect(
       crawlerRulesLine(
@@ -395,7 +395,7 @@ describe('crawlerRulesLine', () => {
         }),
       ),
     ).toBe(
-      'robots.txt blocks every crawler that has no rule of its own; 1 AI crawler has its own rule and may fetch the home page (/).',
+      'For the home page (/), robots.txt blocks every crawler that has no rule of its own; 1 AI crawler we check has its own rule that lets it in.',
     );
     expect(crawlersBlocked(rules({ wildcardBlocksAll: true }))).toBe(true);
   });
@@ -425,7 +425,7 @@ describe('crawlerRulesLine', () => {
       }),
     );
     expect(line).toBe(
-      'For the home page (/), robots.txt blocks 1 of the 1 AI training crawler we check (A) and 8 of the 9 search and user-triggered crawlers (B, C, D, E, F, G and 2 more).',
+      'For the home page (/), robots.txt blocks the 1 AI training crawler we check (A) and 8 of the 9 search and user-triggered crawlers (B, C, D, E, F, G and 2 more).',
     );
   });
 
@@ -746,6 +746,45 @@ describe('the newer report shape', () => {
       score: null,
       pct: null,
       verdict: 'Not measured in this check.',
+    });
+  });
+});
+
+describe('the robots.txt line reads the same as the scanner’s sentence', () => {
+  const rules = (cr: Record<string, unknown>) => ({
+    access: { crawlerRules: { parsed: true, truncated: false, wildcardBlocksAll: false, ...cr } },
+  });
+  it('says all N when a whole group is blocked', () => {
+    expect(
+      crawlerRulesLine(
+        rules({
+          training: { allowed: [], blocked: ['GPTBot', 'ClaudeBot', 'CCBot'] },
+          answer: { allowed: ['OAI-SearchBot', 'PerplexityBot'], blocked: [] },
+        }),
+      ),
+    ).toBe(
+      'For the home page (/), robots.txt blocks all 3 AI training crawlers we check (GPTBot, ClaudeBot, CCBot) and 0 of the 2 search and user-triggered crawlers.',
+    );
+  });
+  it('says the 1 for a group of one, and leaves out a group the reading does not list', () => {
+    expect(
+      crawlerRulesLine(
+        rules({
+          training: { allowed: [], blocked: [] },
+          answer: { allowed: [], blocked: ['PerplexityBot'] },
+        }),
+      ),
+    ).toBe(
+      'For the home page (/), robots.txt blocks the 1 search and user-triggered crawler (PerplexityBot).',
+    );
+  });
+  it('treats measured: false as not measured, whatever the score says', () => {
+    const r = fixture('full');
+    r.categories['Structured data'] = { ...r.categories['Structured data'], measured: false };
+    expect(formatAiread(r).categories[2]).toMatchObject({
+      state: 'not-measured',
+      score: null,
+      pct: null,
     });
   });
 });

@@ -20,6 +20,8 @@ import { plural } from './plural';
 interface Category {
   /** Null when the scan did not measure the category (see NOT_MEASURED_FLAG). */
   score: number | null;
+  /** False when the scan did not measure the category (newer reports). */
+  measured?: boolean;
   max: number;
   flag?: string;
   verdict?: string;
@@ -51,7 +53,7 @@ interface Report {
 // The report fields the newer scanner adds, read in one place so a rename in
 // the scanner is a change here only:
 //   report.render = { status: 'ok' | 'blocked' | 'failed', reliable, blockedBy, reason }
-//   a category the scan did not measure: { score: null, flag: 'not-measured' }
+//   a category the scan did not measure: { score: null, measured: false, flag: 'not-measured' }
 //   report.access.crawlerRules.summary: one display sentence for the robots.txt reading
 /** The flag on a category the scan left out of the score. */
 export const NOT_MEASURED_FLAG = 'not-measured';
@@ -97,7 +99,12 @@ export const UNGRADED_LINE =
 
 /** Whether a category has a score the panel can show. */
 const measured = (c: Category): c is Category & { score: number } =>
-  typeof c.score === 'number' && Number.isFinite(c.score) && typeof c.max === 'number' && c.max > 0;
+  c.measured !== false &&
+  c.flag !== NOT_MEASURED_FLAG &&
+  typeof c.score === 'number' &&
+  Number.isFinite(c.score) &&
+  typeof c.max === 'number' &&
+  c.max > 0;
 
 /** How a category row reads at a glance: never colour alone, always a word. */
 export type RowState = 'pass' | 'attention' | 'fail' | 'not-measured';
@@ -229,7 +236,7 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 export function contentShare(r: Report): number | null {
   const c = r.categories?.[CONTENT];
   // Not measured: no share is stated, whatever else the result holds.
-  if (c && (c.score === null || c.flag === NOT_MEASURED_FLAG)) return null;
+  if (c && !measured(c)) return null;
   const d = c?.detail ?? {};
   const m = r.metrics ?? {};
   const fid = num(d.fidelity);
@@ -575,13 +582,13 @@ export function crawlerRulesLine(r: Report): string {
   if (cr.wildcardBlocksAll === true) {
     // A crawler allowed here has a rule of its own that lets it in.
     return (
-      'robots.txt blocks every crawler that has no rule of its own' +
+      'For the home page (/), robots.txt blocks every crawler that has no rule of its own' +
       (allowed > 0
         ? '; ' +
           (allowed === 1
-            ? '1 AI crawler has its own rule and may'
-            : allowed + ' AI crawlers have their own rule and may') +
-          ' fetch the home page (/).'
+            ? '1 AI crawler we check has its own rule that lets it in'
+            : allowed + ' AI crawlers we check have their own rule that lets them in') +
+          '.'
         : '.') +
       tail
     );
@@ -594,16 +601,28 @@ export function crawlerRulesLine(r: Report): string {
       tail
     );
   }
-  // The scanner's own words for the two groups, so older and newer results read alike.
-  const named = (list: string[]) => {
-    if (list.length === 0) return '';
+  // The scanner's own sentence for the two groups, so older and newer results read alike:
+  // "2 of the 8 …", "all 8 …" when every one is blocked, "the 1 …" for a group of one, and a
+  // group the reading does not list is left out.
+  const group = (list: string[], total: number, noun: (n: number) => string) => {
+    if (total === 0) return null;
     const more = list.length - MAX_NAMED_CRAWLERS;
-    return ` (${list.slice(0, MAX_NAMED_CRAWLERS).join(', ')}${more > 0 ? ` and ${more} more` : ''})`;
+    const names = list.length
+      ? ` (${list.slice(0, MAX_NAMED_CRAWLERS).join(', ')}${more > 0 ? ` and ${more} more` : ''})`
+      : '';
+    const count =
+      list.length === total
+        ? total === 1
+          ? 'the 1'
+          : `all ${total}`
+        : `${list.length} of the ${total}`;
+    return `${count} ${noun(total)}${names}`;
   };
-  return (
-    `For the home page (/), robots.txt blocks ${trainingBlocked.length} of the ${training} ${TRAINING_GROUP}${training === 1 ? '' : 's'} we check${named(trainingBlocked)} and ${answerBlocked.length} of the ${answer} ${SEARCH_GROUP}${answer === 1 ? '' : 's'}${named(answerBlocked)}.` +
-    tail
-  );
+  const parts = [
+    group(trainingBlocked, training, (n) => `${TRAINING_GROUP}${n === 1 ? '' : 's'} we check`),
+    group(answerBlocked, answer, (n) => `${SEARCH_GROUP}${n === 1 ? '' : 's'}`),
+  ].filter((x): x is string => x !== null);
+  return `For the home page (/), robots.txt blocks ${parts.join(' and ')}.` + tail;
 }
 
 /**
