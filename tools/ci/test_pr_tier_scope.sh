@@ -601,23 +601,32 @@ git -C "${DREPO}" config commit.gpgsign false
 echo a > "${DREPO}/README"; git -C "${DREPO}" add -A; git -C "${DREPO}" commit -q -m root
 echo b > "${DREPO}/docs/x.md"; git -C "${DREPO}" add -A; git -C "${DREPO}" commit -q -m child
 DBASE="$(git -C "${DREPO}" rev-parse HEAD^)"
-run_diff_step() { # event
+run_diff_step() { # event [fleet]
   : > "${WORK}/diff-out"
-  (cd "${DREPO}" && GITHUB_EVENT_NAME="$1" BASE="${DBASE}" RUNNER_TEMP="${WORK}" \
+  (cd "${DREPO}" && GITHUB_EVENT_NAME="$1" BASE="${DBASE}" FLEET="${2-}" RUNNER_TEMP="${WORK}" \
     GITHUB_OUTPUT="${WORK}/diff-out" bash "${DSTEP}" >/dev/null 2>&1) || return 1
 }
 diff_out_is() { # expected "css js etag tnginx dotnet website"
   got="$(grep -E '^(css|js|etag|tnginx|dotnet|website)=' "${WORK}/diff-out" | cut -d= -f2 | tr '\n' ' ')"
   [ "${got}" = "$1 " ]
 }
-CUR=diff-step-push-all-lanes-true
-if run_diff_step push && diff_out_is "true true true true true false"; then pass "${CUR}"; else fail "${CUR}: $(tr '\n' ' ' < "${WORK}/diff-out")"; fi
-CUR=diff-step-pull-request-unchanged
-if run_diff_step pull_request && diff_out_is "false false false false false false"; then pass "${CUR}"; else fail "${CUR}: $(tr '\n' ' ' < "${WORK}/diff-out")"; fi
-CUR=diff-step-merge-group-unchanged
-if run_diff_step merge_group && diff_out_is "false false false false false false"; then pass "${CUR}"; else fail "${CUR}: $(tr '\n' ' ' < "${WORK}/diff-out")"; fi
-CUR=diff-step-dispatch-unchanged
-if run_diff_step workflow_dispatch && diff_out_is "false false true true true false"; then pass "${CUR}"; else fail "${CUR}: $(tr '\n' ' ' < "${WORK}/diff-out")"; fi
+diff_case() { # name expected event [fleet]
+  CUR="$1"
+  if run_diff_step "$3" "${4-}" && diff_out_is "$2"; then pass "${CUR}"; else fail "${CUR}: $(tr '\n' ' ' < "${WORK}/diff-out")"; fi
+}
+# docs-only change (HEAD)
+diff_case diff-step-push-fleet-all-lanes-true "true true true true true false" push true
+diff_case diff-step-push-no-fleet-css-js-off "false false true true true false" push false
+diff_case diff-step-push-fleet-unset-css-js-off "false false true true true false" push
+diff_case diff-step-pull-request-docs-unchanged "false false false false false false" pull_request true
+diff_case diff-step-merge-group-docs-unchanged "false false false false false false" merge_group true
+diff_case diff-step-dispatch-unchanged "false false true true true false" workflow_dispatch true
+# a serving change on top: the path filters still fire on pull_request and merge_group
+mkdir -p "${DREPO}/lib/css"; echo c > "${DREPO}/lib/css/a.cc"
+git -C "${DREPO}" add -A; git -C "${DREPO}" commit -q -m serving
+diff_case diff-step-pull-request-serving-filters-fire "true false false false true false" pull_request true
+diff_case diff-step-merge-group-serving-filters-fire "true false false false true false" merge_group true
+diff_case diff-step-push-serving-fleet-all-lanes-true "true true true true true false" push true
 
 if [ "${FAILS}" -ne 0 ]; then
   echo "${FAILS} case(s) failed"

@@ -682,6 +682,7 @@ jobs:
         id: diff
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          FLEET: ${{ steps.scope.outputs.fleet }}
         run: |
           css=false
           js=false
@@ -727,16 +728,20 @@ jobs:
               website=true
             fi
           elif [ "${GITHUB_EVENT_NAME}" = "push" ]; then
-            # A push to the default branch is the backstop for every lane: the
-            # pull request and the merge queue may have skipped a lane by path,
-            # so every path-filtered lane runs here. The fleet scope above
-            # still decides whether the fleet runs at all. The website gate
-            # keeps its own push trigger (website.yml) and stays off here.
-            css=true
-            js=true
+            # A push to the default branch is the backstop for every lane the
+            # pull request or the merge queue may have skipped by path, so
+            # every path-filtered lane is on whenever the fleet runs. With
+            # CI_SCOPE=push a push the queue already proved skips the fleet
+            # (fleet=false), and then no lane starts: the lanes fire only on
+            # unproved pushes and pipeline changes. The CSS and JS smokes
+            # need no Linux build, so they follow the fleet scope here. The
+            # website gate keeps its own push trigger (website.yml) and stays
+            # off.
             etag=true
             tnginx=true
             dotnet=true
+            css="${FLEET:-false}"
+            js="${FLEET:-false}"
           elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
             # A dispatch runs the whole PR tier, so the ETag subset, the
             # Test::Nginx suite and the .NET tests run too (the CSS and JS
