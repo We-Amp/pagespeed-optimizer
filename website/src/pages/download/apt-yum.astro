@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
 import { articleDateFields, articleLayoutProps, routeDates } from '../../lib/page-dates';
 import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
@@ -151,7 +152,9 @@ sudo dnf install nginx-module-pagespeed`,
       </p>
     </div>
 
-    <h2 class="h2-section mt-14 text-text-body">Supported today</h2>
+    <SectionHeading id="supported-today" class="h2-section mt-14 text-text-body">
+      Supported today
+    </SectionHeading>
     <p class="mt-4 text-sm font-semibold text-text-body">
       nginx (<code class="font-mono">nginx-module-pagespeed</code>)
     </p>
@@ -201,7 +204,9 @@ sudo dnf install nginx-module-pagespeed`,
       .
     </p>
 
-    <h2 class="h2-section mt-14 text-text-body">How it works</h2>
+    <SectionHeading id="how-it-works" class="h2-section mt-14 text-text-body">
+      How it works
+    </SectionHeading>
     <p class="mt-4 text-text-body">
       The install script detects the distribution, fetches the repository signing key (fingerprint{' '}
       <code class="font-mono wrap-anywhere">{formatFingerprint(REPOSITORY_KEY.fingerprint)}</code>),
@@ -217,7 +222,9 @@ sudo dnf install nginx-module-pagespeed`,
       <code class="font-mono">dnf upgrade</code> picks up new releases automatically.
     </p>
 
-    <h2 class="h2-section mt-14 text-text-body">License</h2>
+    <SectionHeading id="license" class="h2-section mt-14 text-text-body">
+      License
+    </SectionHeading>
     <p class="mt-4 text-text-body">
       The package is the same mod_pagespeed build as the direct download links. Install it and it
       optimizes right away, including{' '}

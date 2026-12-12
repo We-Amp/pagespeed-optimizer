@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../components/SectionHeading.astro';
 import { articleDateFields, articleLayoutProps, routeDates } from '../lib/page-dates';
 import { ORGANIZATION_PUBLISHER } from '../data/organization';
 import { ogCardPath, ogCardUrl } from '../data/og-image';
@@ -200,7 +201,9 @@ const toneClasses: Record<'neutral' | 'caution' | 'live', string> = {
     <!-- The short answer, stated plainly up top for AI Overviews / featured snippets -->
     <section class="mt-10">
       <div class="rounded-card border border-interactive/40 bg-interactive/10 p-6 md:p-8">
-        <h2 class="h2-section text-text-body">The short answer</h2>
+        <SectionHeading id="the-short-answer" class="h2-section text-text-body">
+          The short answer
+        </SectionHeading>
         <p class="mt-3 text-text-body">
           mod_pagespeed is maintained. We-Amp B.V. helped maintain the open-source project and
           prepared its last releases throughout the Google era and the Apache incubation, as an
@@ -233,9 +236,9 @@ const toneClasses: Record<'neutral' | 'caution' | 'live', string> = {
 
     <!-- What "dead" actually refers to -->
     <section>
-      <h2 class="h2-section text-text-body">
+      <SectionHeading id="what-dead-refers-to-and-what-it-doesnt" class="h2-section text-text-body">
         What &ldquo;dead&rdquo; refers to, and what it doesn&rsquo;t
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         When people call mod_pagespeed dead or deprecated, they are describing the upstream
         repositories. Google moved the project to an Apache Software Foundation incubator, which
@@ -261,7 +264,9 @@ const toneClasses: Record<'neutral' | 'caution' | 'live', string> = {
 
     <!-- The timeline: dormant -> active -->
     <section>
-      <h2 class="h2-section text-text-body">The maintenance timeline</h2>
+      <SectionHeading id="the-maintenance-timeline" class="h2-section text-text-body">
+        The maintenance timeline
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         The clearest way to read the status is the commit and release history: the project stopped,
         then started again. Below the timeline are the commit counts per calendar year and the
@@ -293,7 +298,12 @@ const toneClasses: Record<'neutral' | 'caution' | 'live', string> = {
 
     <!-- The security argument: a dormant fork ships 2020-era decoders -->
     <section>
-      <h2 class="h2-section text-text-body">Why maintenance matters here specifically</h2>
+      <SectionHeading
+        id="why-maintenance-matters-here-specifically"
+        class="h2-section text-text-body"
+      >
+        Why maintenance matters here specifically
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         A web-optimization module decodes attacker-controlled image bytes while it rewrites them, so
         the image codecs are an exposed surface. A build frozen at the August 2020 incubator release
@@ -363,7 +373,9 @@ const toneClasses: Record<'neutral' | 'caution' | 'live', string> = {
 
     <!-- One product, what to run -->
     <section>
-      <h2 class="h2-section text-text-body">What there is to run today</h2>
+      <SectionHeading id="what-there-is-to-run-today" class="h2-section text-text-body">
+        What there is to run today
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         The maintained line is the current mod_pagespeed — one product, converging the two lines
         We-Amp shipped through 2026.
@@ -430,7 +442,9 @@ const toneClasses: Record<'neutral' | 'caution' | 'live', string> = {
 
     <!-- Concrete install snippet: the genuine artifact (anti-doorway) -->
     <section>
-      <h2 class="h2-section text-text-body">Installing the maintained build</h2>
+      <SectionHeading id="installing-the-maintained-build" class="h2-section text-text-body">
+        Installing the maintained build
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         The maintained packages are signed and live at{' '}
         <a
@@ -485,7 +499,9 @@ server {
     <!-- CTA -->
     <section class="mt-14">
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-8">
-        <h2 class="h2-section text-text-body">Move off the archived build</h2>
+        <SectionHeading id="move-off-the-archived-build" class="h2-section text-text-body">
+          Move off the archived build
+        </SectionHeading>
         <p class="mt-3 text-text-body">
           If you are running a frozen 2020-era build, the maintained mod_pagespeed is a drop-in
           replacement: the directives are unchanged, and the dependency CVEs are cleared. It is{' '}
@@ -516,7 +532,12 @@ server {
 
     <!-- FAQ — visible Q&A mirrors the FAQPage JSON-LD verbatim -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">mod_pagespeed maintenance: common questions</h2>
+      <SectionHeading
+        id="mod-pagespeed-maintenance-common-questions"
+        class="h2-section text-text-body"
+      >
+        mod_pagespeed maintenance: common questions
+      </SectionHeading>
       <dl class="mt-8 space-y-6">
         {faqEntries.map((entry) => (
           <div class="border-b border-border pb-6">

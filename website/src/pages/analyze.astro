@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../components/SectionHeading.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import SectionHeader from '../components/instrument/SectionHeader.astro';
 import Chip from '../components/instrument/Chip.astro';
@@ -148,9 +149,12 @@ const jsonLd = [
   <!-- ============================================================ -->
   <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
     <div class="border-t border-border py-16">
-      <h2 class="h2-section text-text-body">
+      <SectionHeading
+        id="from-pagespeed-report-to-nginx-config-in-three-steps"
+        class="h2-section text-text-body"
+      >
         From PageSpeed report to nginx config in three steps
-      </h2>
+      </SectionHeading>
       <p class="lede mt-3 max-w-2xl">No account, no upload. Test a page, get the fixes.</p>
 
       <ol class="mt-10 grid gap-6 sm:grid-cols-3">
@@ -199,7 +203,9 @@ const jsonLd = [
   <!-- ============================================================ -->
   <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
     <div class="border-t border-border py-16">
-      <h2 class="h2-section text-text-body">What mod_pagespeed fixes automatically</h2>
+      <SectionHeading id="what-mod-pagespeed-fixes-automatically" class="h2-section text-text-body">
+        What mod_pagespeed fixes automatically
+      </SectionHeading>
       <p class="lede mt-3 max-w-2xl">
         These are the PageSpeed Insights findings mod_pagespeed addresses on every request, with no
         code changes on the origin. Most filters below have been production-tested in the upstream
@@ -319,7 +325,9 @@ const jsonLd = [
   <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
     <div class="border-t border-border py-16">
       <div class="max-w-[47.5rem]">
-        <h2 class="h2-section text-text-body">PageSpeed test FAQ</h2>
+        <SectionHeading id="pagespeed-test-faq" class="h2-section text-text-body">
+          PageSpeed test FAQ
+        </SectionHeading>
         <p class="lede mt-3 max-w-2xl">
           Questions that come up the first time you open a Lighthouse report.
         </p>

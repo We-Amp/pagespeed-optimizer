@@ -5,6 +5,7 @@
 // One transform-pack card on /platform/: icon, title, body, optional links and
 // the pack's own interest form (its direction goes in the form's structured
 // field).
+import SectionHeading from './SectionHeading.astro';
 import Icon from './Icon.astro';
 import PlatformInterestForm from './PlatformInterestForm.astro';
 import type { ComponentProps } from 'astro/types';
@@ -33,9 +34,13 @@ const { pack } = Astro.props;
   <div class="h-10 w-10 rounded-lg bg-interactive/10 flex items-center justify-center">
     <Icon name={pack.icon} class="h-5 w-5 text-interactive" />
   </div>
-  <h3 id={`pack-${pack.wedge}`} class="mt-4 text-lg font-semibold text-text-body">
+  <SectionHeading
+    level={3}
+    id={`pack-${pack.wedge}`}
+    class="mt-4 text-lg font-semibold text-text-body"
+  >
     {pack.title}
-  </h3>
+  </SectionHeading>
   <p class="mt-2 text-sm text-text-muted">{pack.body}</p>
   {pack.more && (
     <p class="mt-2 text-sm">

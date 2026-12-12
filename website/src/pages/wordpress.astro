@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../components/SectionHeading.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import { offerJsonLd } from '../data/offer-jsonld';
@@ -138,7 +139,9 @@ const jsonLd = [
   <article class="reading-column pb-16">
     <!-- What it does -->
     <section>
-      <h2 class="h2-section text-text-body">What the plugin does</h2>
+      <SectionHeading id="what-the-plugin-does" class="h2-section text-text-body">
+        What the plugin does
+      </SectionHeading>
       <p class="mt-4 text-text-body">The plugin stores no pages itself. It does three things:</p>
       <div class="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
         <div class="rounded-card border border-border bg-bg-elevated p-6">
@@ -184,9 +187,12 @@ const jsonLd = [
 
     <!-- Honesty: 1.1 vs 2.0 -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">
+      <SectionHeading
+        id="how-it-works-with-the-optimizer-worker-and-the-native-module"
+        class="h2-section text-text-body"
+      >
         How it works with the optimizer worker and the native module
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         The plugin detects what your server runs and behaves accordingly. How full-page caching
         lands depends on whether you run the worker setup or the native module. Installing the
@@ -239,8 +245,10 @@ const jsonLd = [
     </section>
 
     <!-- Install -->
-    <section id="install" class="mt-16">
-      <h2 class="h2-section text-text-body">Install</h2>
+    <section class="mt-16">
+      <SectionHeading id="install" class="h2-section text-text-body">
+        Install
+      </SectionHeading>
       <ol class="mt-6 space-y-4 text-text-body">
         <li class="flex gap-3">
           <span class="font-mono text-sm text-interactive">1.</span>
@@ -289,9 +297,12 @@ const jsonLd = [
 
     <!-- FAQ -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">
+      <SectionHeading
+        id="wordpress-caching-with-mod-pagespeed-common-questions"
+        class="h2-section text-text-body"
+      >
         WordPress caching with mod_pagespeed: common questions
-      </h2>
+      </SectionHeading>
       <dl class="mt-8 space-y-6">
         {faqEntries.map((entry) => (
           <div class="border-b border-border pb-6">
@@ -305,7 +316,9 @@ const jsonLd = [
     <!-- CTA -->
     <section class="mt-16">
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-8">
-        <h2 class="h2-section text-text-body">Add it to your WordPress site</h2>
+        <SectionHeading id="add-it-to-your-wordpress-site" class="h2-section text-text-body">
+          Add it to your WordPress site
+        </SectionHeading>
         <p class="mt-3 text-text-body">
           Install mod_pagespeed on the server, activate the plugin, and run the wizard. Anonymous
           pages start carrying cache headers and the cache stays fresh as you publish.

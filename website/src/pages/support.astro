@@ -15,6 +15,7 @@
 // (there is no private or subscriber repository), and nothing here claims a
 // provenance on packages.
 
+import SectionHeading from '../components/SectionHeading.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import SupportTiers from '../components/SupportTiers.astro';
 import PageHero from '../components/PageHero.astro';
@@ -159,7 +160,9 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
 
   {/* What a subscription buys */}
   <section id="what-you-get" class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 section">
-    <h2 class="h2-section text-text-body">What a subscription buys</h2>
+    <SectionHeading id="what-a-subscription-buys" class="h2-section text-text-body">
+      What a subscription buys
+    </SectionHeading>
     <dl class="mt-8 readout-plate divide-y divide-border">
       {buys.map((row) => (
         <div class="grid grid-cols-1 gap-1 px-5 py-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
@@ -186,7 +189,9 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
 
   {/* Tiers */}
   <section id="tiers" class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 section">
-    <h2 class="h2-section text-text-body">Three tiers</h2>
+    <SectionHeading id="three-tiers" class="h2-section text-text-body">
+      Three tiers
+    </SectionHeading>
     <p class="mt-4 text-prose max-w-[47.5rem]">
       Tiers differ in how many people can open tickets, in response targets and in what each adds.
       The software, and everything signed and attested, is the same in all three.
@@ -204,7 +209,9 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
   <section id="hardened-builds" class="border-t border-border bg-bg-secondary section">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
       <p class="eyebrow">For your security team</p>
-      <h2 class="mt-3 h2-section text-text-body">Signed packages and images</h2>
+      <SectionHeading id="signed-packages-and-images" class="mt-3 h2-section text-text-body">
+        Signed packages and images
+      </SectionHeading>
       <p class="mt-4 text-prose max-w-[47.5rem]">
         Every install of {PRODUCT} runs the same software from the same source, whatever the support
         tier. Here is what is signed today, for everyone.
@@ -352,7 +359,9 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
   <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 section">
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <div id="hosting-partners" class="card flex flex-col">
-        <h2 class="text-xl font-semibold text-text-body">Hosting partner program</h2>
+        <h2 data-heading-card class="text-xl font-semibold text-text-body">
+          Hosting partner program
+        </h2>
         <p class="mt-3 flex-1 text-body text-text-muted">
           For providers running {PRODUCT} across a multi-tenant fleet: Priority-level support for
           your second- and third-line team, plus cPanel/EA4 and distribution-channel upkeep. One
@@ -373,7 +382,9 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
         </Button>
       </div>
       <div id="consulting" class="card flex flex-col">
-        <h2 class="text-xl font-semibold text-text-body">Consulting and integration</h2>
+        <h2 data-heading-card class="text-xl font-semibold text-text-body">
+          Consulting and integration
+        </h2>
         <p class="mt-3 flex-1 text-body text-text-muted">
           When the question is your site rather than the software, We-Amp's consulting practice
           takes over: a fixed-price performance and configuration audit delivered as a written
@@ -406,7 +417,9 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
   <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pb-16">
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <div id="existing-customers" class="rounded-lg border border-border bg-bg-secondary p-6">
-        <h2 class="text-xl font-semibold text-text-body">Already a customer?</h2>
+        <h2 data-heading-card class="text-xl font-semibold text-text-body">
+          Already a customer?
+        </h2>
         <p class="mt-3 text-body text-text-muted">
           IISpeed and mod_pagespeed 1.x license holders move to {PRODUCT} at no cost, and paid terms
           are honored to expiry. To transfer a license or renew into a support subscription, use the{' '}
@@ -425,7 +438,9 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
         </p>
       </div>
       <div id="reach-us" class="rounded-lg border border-border bg-bg-secondary p-6">
-        <h2 class="text-xl font-semibold text-text-body">How to reach us</h2>
+        <h2 data-heading-card class="text-xl font-semibold text-text-body">
+          How to reach us
+        </h2>
         <p class="mt-3 text-body text-text-muted">
           The{' '}
           <a href="/contact/" class="text-interactive hover:text-interactive-hover underline">
@@ -459,7 +474,9 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
   {/* FAQ */}
   <section id="faq" class="border-t border-border section">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <h2 class="h2-section text-text-body">Support questions</h2>
+      <SectionHeading id="support-questions" class="h2-section text-text-body">
+        Support questions
+      </SectionHeading>
       <div class="mt-8 max-w-[47.5rem] space-y-3">
         {faqSupport.map((entry) => (
           <details class="group rounded-lg border border-border bg-bg-elevated">

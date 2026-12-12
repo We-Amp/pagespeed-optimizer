@@ -6,6 +6,7 @@
 // fixes, who it is for, how it works, and one interest form
 // (edge-seo) with an optional "sites you manage" count. The pack is free and
 // available now, as /packs/ says.
+import SectionHeading from '../../components/SectionHeading.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { ogCardPath } from '../../data/og-image';
 import PageHero from '../../components/PageHero.astro';
@@ -56,7 +57,9 @@ const jsonLd = {
 
   <section class="reading-column pb-16">
     <div>
-      <h2 class="text-lg font-semibold text-text-body">What it fixes</h2>
+      <SectionHeading id="what-it-fixes" class="text-lg font-semibold text-text-body">
+        What it fixes
+      </SectionHeading>
       <ul class="mt-3 space-y-2 text-prose">
         {fixes.map((f) => (
           <li class="flex gap-2">
@@ -70,7 +73,9 @@ const jsonLd = {
     </div>
 
     <div class="mt-10">
-      <h2 class="text-lg font-semibold text-text-body">Who it is for</h2>
+      <SectionHeading id="who-it-is-for" class="text-lg font-semibold text-text-body">
+        Who it is for
+      </SectionHeading>
       <p class="mt-2 text-prose">
         Agencies and in-house SEO teams whose sites are not behind a CDN with edge workers, and
         whose CMS releases take weeks. The fix is a rule you deploy on the server; once enforced, it
@@ -79,7 +84,9 @@ const jsonLd = {
     </div>
 
     <div class="mt-10">
-      <h2 class="text-lg font-semibold text-text-body">How it works</h2>
+      <SectionHeading id="how-it-works" class="text-lg font-semibold text-text-body">
+        How it works
+      </SectionHeading>
       <p class="mt-2 text-prose">
         The interceptor parses HTML responses as a stream on your server. A pack adds rules to that
         pass (the edge-SEO pack today; the others are planned): match a URL pattern or an element,
@@ -104,7 +111,12 @@ const jsonLd = {
     </p>
 
     <div class="mt-10 rounded-lg border border-border bg-bg-elevated p-6 sm:p-8">
-      <h2 class="text-lg font-semibold text-text-body">Get the pack, or ask about it</h2>
+      <SectionHeading
+        id="get-the-pack-or-ask-about-it"
+        class="text-lg font-semibold text-text-body"
+      >
+        Get the pack, or ask about it
+      </SectionHeading>
       <p class="mt-4">
         <Button variant="primary" href="/packs/#download" data-umami-event="cta_edge_seo_get_pack">
           Get the free pack

@@ -252,10 +252,10 @@ export default defineConfig({
     // leaves every page without that region untouched.
     // rehypeNextReleaseHeadings records the ids of headings inside a
     // `:::next-release` marker, which the docs page leaves out of "On this page".
-    // rehypeHeadingAnchors renders the "#" permalink into docs and
-    // how-it-works headings at build time; it needs the heading ids, so
-    // rehypeHeadingIds runs first (Astro runs it again at the end, which keeps
-    // the ids already set).
+    // rehypeHeadingAnchors makes the text of every h2-h4 a link to its own
+    // heading at build time, on every Markdown page; it needs the heading ids,
+    // so rehypeHeadingIds runs first (Astro runs it again at the end, which
+    // keeps the ids already set).
     processor: unified({
       remarkPlugins: [
         remarkCustomHeadingId,

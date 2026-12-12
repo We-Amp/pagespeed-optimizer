@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../components/SectionHeading.astro';
 import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Icon from '../components/Icon.astro';
@@ -225,9 +226,9 @@ const jsonLd = await productWebPageJsonLd({
 
   <!-- One merged "pick your integration" section: native servers + Docker/Helm + ASP.NET Core -->
   <section id="integrations" class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-8 lg:pt-12">
-    <h2 class="h2-section text-text-body">
+    <SectionHeading id="platforms" class="h2-section text-text-body">
       Apache, nginx, Docker, Helm, IIS, ASP.NET Core &amp; WordPress
-    </h2>
+    </SectionHeading>
     <p class="mt-4 max-w-3xl text-text-muted">
       Apache and nginx get a native module from the signed apt/yum repository. Docker runs a
       container fronting nginx, with a Helm chart for Kubernetes. Windows/IIS gets a signed
@@ -464,8 +465,10 @@ const jsonLd = await productWebPageJsonLd({
   </section>
 
   <!-- Other integration paths: nginx walkthrough + IISpeed transfer CTA -->
-  <section id="versions" class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-16">
-    <h2 class="h2-section text-text-body">Versions</h2>
+  <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-16">
+    <SectionHeading id="versions" class="h2-section text-text-body">
+      Versions
+    </SectionHeading>
     <p class="mt-4 max-w-3xl text-text-muted">
       The version each artifact carries, per release. The current release is {CURRENT_RELEASE}.
     </p>
@@ -473,7 +476,9 @@ const jsonLd = await productWebPageJsonLd({
   </section>
 
   <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-16 pb-20">
-    <h2 class="text-base font-semibold text-text-body">Other integration paths</h2>
+    <SectionHeading id="other-integration-paths" class="text-base font-semibold text-text-body">
+      Other integration paths
+    </SectionHeading>
     <p class="mt-3 text-body text-text-muted">
       The{' '}
       <a
@@ -503,7 +508,9 @@ const jsonLd = await productWebPageJsonLd({
 
   <section class="border-t border-border section">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <h2 class="text-2xl font-bold text-text-body">How licensing and support work</h2>
+      <SectionHeading id="how-licensing-and-support-work" class="text-2xl font-bold text-text-body">
+        How licensing and support work
+      </SectionHeading>
       <dl class="mt-10 max-w-prose space-y-6 text-body text-text-muted">
         <div>
           <dt class="font-semibold text-text-body flex items-center gap-2">

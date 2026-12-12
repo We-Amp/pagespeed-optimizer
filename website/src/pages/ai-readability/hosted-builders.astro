@@ -11,6 +11,7 @@
 // developer page on the date in VENDOR_DOCS_CHECKED, and links to that page.
 // When a vendor page changes, re-read it, update the statement and the date.
 // Do not add a platform statement without a vendor source.
+import SectionHeading from '../../components/SectionHeading.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { ogCardPath } from '../../data/og-image';
 import SectionHeader from '../../components/instrument/SectionHeader.astro';
@@ -230,9 +231,9 @@ const body = 'mt-3 text-base text-text-muted leading-relaxed';
     </p>
 
     <section class="mt-12" aria-labelledby="hosted-check">
-      <h2 id="hosted-check" class={h2}>
+      <SectionHeading id="hosted-check" class={h2}>
         What the free check tells you
-      </h2>
+      </SectionHeading>
       <p class={body}>
         The
         <a href="/ai-readability/" class={link} set:text="AI readability checker" />
@@ -248,9 +249,9 @@ const body = 'mt-3 text-base text-text-muted leading-relaxed';
     </section>
 
     <section class="mt-12" aria-labelledby="hosted-cannot">
-      <h2 id="hosted-cannot" class={h2}>
+      <SectionHeading id="hosted-cannot" class={h2}>
         What you cannot change on a hosted builder
-      </h2>
+      </SectionHeading>
       <p class={body}>
         The builder runs the web server for you, so you cannot install software on it. The builder
         also sets the response headers, adds its own scripts and markup to every page, and decides
@@ -261,9 +262,9 @@ const body = 'mt-3 text-base text-text-muted leading-relaxed';
     </section>
 
     <section class="mt-12" aria-labelledby="hosted-can">
-      <h2 id="hosted-can" class={h2}>
+      <SectionHeading id="hosted-can" class={h2}>
         What you can change on any builder
-      </h2>
+      </SectionHeading>
       <ul class="mt-4 space-y-3 text-base text-text-muted leading-relaxed" data-hosted-checklist>
         {checklist.map((item) => (
           <li class="flex gap-3">
@@ -278,9 +279,9 @@ const body = 'mt-3 text-base text-text-muted leading-relaxed';
     </section>
 
     <section class="mt-12" aria-labelledby="hosted-platforms">
-      <h2 id="hosted-platforms" class={h2}>
+      <SectionHeading id="hosted-platforms" class={h2}>
         Where the settings are, per platform
-      </h2>
+      </SectionHeading>
       <p class={body}>
         Each statement below comes from the vendor’s own documentation, read on{' '}
         {VENDOR_DOCS_CHECKED}, and links to it. Builders change their menus, so follow the link when
@@ -292,9 +293,13 @@ const body = 'mt-3 text-base text-text-muted leading-relaxed';
           aria-labelledby={`hosted-${platform.id}`}
           data-hosted-platform={platform.id}
         >
-          <h3 id={`hosted-${platform.id}`} class="text-lg font-semibold text-text-body">
+          <SectionHeading
+            level={3}
+            id={`hosted-${platform.id}`}
+            class="text-lg font-semibold text-text-body"
+          >
             {platform.name}
-          </h3>
+          </SectionHeading>
           <dl class="mt-2">
             {platform.statements.map((statement) => (
               <div class="mt-4">
@@ -311,9 +316,9 @@ const body = 'mt-3 text-base text-text-muted leading-relaxed';
     </section>
 
     <section class="mt-12" aria-labelledby="hosted-crawlers">
-      <h2 id="hosted-crawlers" class={h2}>
+      <SectionHeading id="hosted-crawlers" class={h2}>
         Training crawlers and crawlers that fetch for an answer
-      </h2>
+      </SectionHeading>
       <p class={body}>
         Some crawlers collect pages to train models, and others fetch a page when a person asks an
         assistant a question. Operators publish different crawler names for the two purposes, so a
@@ -325,9 +330,9 @@ const body = 'mt-3 text-base text-text-muted leading-relaxed';
     </section>
 
     <section class="mt-12" aria-labelledby="hosted-own-server">
-      <h2 id="hosted-own-server" class={h2}>
+      <SectionHeading id="hosted-own-server" class={h2}>
         If you run your own server
-      </h2>
+      </SectionHeading>
       <p class={body}>
         For a site on your own Apache, nginx or IIS server, mod_pagespeed is on the
         <a href="/download/" class={link} set:text="download page" />.
@@ -335,9 +340,9 @@ const body = 'mt-3 text-base text-text-muted leading-relaxed';
     </section>
 
     <section class="mt-12" aria-labelledby="hosted-faq">
-      <h2 id="hosted-faq" class={h2}>
+      <SectionHeading id="hosted-faq" class={h2}>
         Frequently asked questions
-      </h2>
+      </SectionHeading>
       <div class="mt-6 space-y-3">
         {faqEntries.map((item) => (
           <details class="group rounded-card border border-border bg-bg-elevated">

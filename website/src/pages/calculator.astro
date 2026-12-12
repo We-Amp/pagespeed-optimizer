@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../components/SectionHeading.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import demoMetrics from '../data/demo-metrics.json';
@@ -103,7 +104,9 @@ const demoLoad = demoStore.loadTime;
 
     <!-- Results -->
     <div class="mt-12 rounded-card border border-border bg-bg-elevated p-8">
-      <h2 class="text-lg font-semibold text-text-body">Your estimated savings</h2>
+      <SectionHeading id="your-estimated-savings" class="text-lg font-semibold text-text-body">
+        Your estimated savings
+      </SectionHeading>
       {/* Headline output — annual savings + ROI dominates */}
       <div
         class="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-6"

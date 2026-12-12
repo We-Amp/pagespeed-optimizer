@@ -6,7 +6,10 @@
 // an optional two-digit index, heading, optional lede. The caller owns the
 // wrapping <section aria-labelledby={id}>; the eyebrow stays a <p> so heading
 // order is untouched. `titleClass` replaces the heading's size class, for a
-// page whose h1 should not carry the section-heading class.
+// page whose h1 should not carry the section-heading class. An h2 is a
+// SectionHeading, so its text links to the section like every other section
+// heading; an h1 is the page title and stays plain.
+import SectionHeading from '../SectionHeading.astro';
 
 interface Props {
   id: string;
@@ -23,7 +26,7 @@ const {
   index,
   eyebrow,
   title,
-  as: Tag = 'h2',
+  as: tag = 'h2',
   titleClass = 'h2-section',
   align = 'left',
 } = Astro.props;
@@ -42,9 +45,15 @@ const hasLead = lead.trim().length > 0;
     {index && <span class="eyebrow-index">{index}</span>}
     {eyebrow}
   </p>
-  <Tag id={id} class:list={[titleClass, 'text-text-body mt-3']}>
-    {title}
-  </Tag>
+  {tag === 'h1' ? (
+    <h1 id={id} class:list={[titleClass, 'text-text-body mt-3']}>
+      {title}
+    </h1>
+  ) : (
+    <SectionHeading id={id} class:list={[titleClass, 'text-text-body mt-3']}>
+      {title}
+    </SectionHeading>
+  )}
   {hasLead && (
     <div
       class:list={['lede mt-4 max-w-2xl', align === 'center' && 'mx-auto text-center']}

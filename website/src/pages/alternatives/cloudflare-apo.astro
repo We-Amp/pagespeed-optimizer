@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
 import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
@@ -120,7 +121,9 @@ const jsonLd = [
 
   <article class="reading-column pb-16">
     <section>
-      <h2 class="h2-section text-text-body">TL;DR</h2>
+      <SectionHeading id="tldr" class="h2-section text-text-body">
+        TL;DR
+      </SectionHeading>
       <p class="mt-4 text-prose">
         Cloudflare APO caches your WordPress HTML at Cloudflare's edge and serves it from there.
         mod_pagespeed runs on your origin server and optimizes the response itself &mdash; images,
@@ -131,16 +134,18 @@ const jsonLd = [
     </section>
 
     <section class="mt-12">
-      <h2 id="at-a-glance" class="h2-section text-text-body">
+      <SectionHeading id="at-a-glance" class="h2-section text-text-body">
         At a glance
-      </h2>
+      </SectionHeading>
       <div class="mt-4">
         <CompareTable competitor="Cloudflare APO" rows={rows} labelledBy="at-a-glance" />
       </div>
     </section>
 
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">When to choose Cloudflare APO</h2>
+      <SectionHeading id="when-to-choose-cloudflare-apo" class="h2-section text-text-body">
+        When to choose Cloudflare APO
+      </SectionHeading>
       <ul class="mt-4 space-y-2 list-disc pl-6 text-text-body">
         <li>
           You're already on Cloudflare and your site is WordPress. The setup is essentially "install
@@ -163,7 +168,9 @@ const jsonLd = [
     </section>
 
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">When to choose mod_pagespeed</h2>
+      <SectionHeading id="when-to-choose-mod-pagespeed" class="h2-section text-text-body">
+        When to choose mod_pagespeed
+      </SectionHeading>
       <ul class="mt-4 space-y-2 list-disc pl-6 text-text-body">
         <li>
           You're not on WordPress. APO is WordPress-only; mod_pagespeed works on any stack that runs
@@ -192,7 +199,9 @@ const jsonLd = [
     </section>
 
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">How they overlap</h2>
+      <SectionHeading id="how-they-overlap" class="h2-section text-text-body">
+        How they overlap
+      </SectionHeading>
       <p class="mt-4 text-prose">
         Both improve Core Web Vitals and ship fewer bytes. Each also composes with the other tools
         in its ecosystem &mdash; APO with Cloudflare Polish, mod_pagespeed with whatever CDN sits in
@@ -213,9 +222,12 @@ const jsonLd = [
     </section>
 
     <section class="mt-12">
-      <h2 id="migrating-from-cloudflare-apo-to-modpagespeed" class="h2-section text-text-body">
+      <SectionHeading
+        id="migrating-from-cloudflare-apo-to-modpagespeed"
+        class="h2-section text-text-body"
+      >
         Migrating from Cloudflare APO to mod_pagespeed
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-prose">
         Migration is reasonable if you've outgrown WordPress, moved off Cloudflare, or need
         optimization beyond what APO does &mdash; critical CSS, origin-side AVIF encoding, or a
@@ -239,7 +251,9 @@ const jsonLd = [
     </section>
 
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">Code &amp; config side-by-side</h2>
+      <SectionHeading id="code-config-side-by-side" class="h2-section text-text-body">
+        Code &amp; config side-by-side
+      </SectionHeading>
       <p class="mt-4 text-prose">
         <strong>Enabling APO</strong>: install the Cloudflare for WordPress plugin, then toggle APO
         in the Cloudflare dashboard. No server-side configuration.
@@ -275,7 +289,9 @@ pagespeed FileCachePath /var/cache/pagespeed;`}
 
     <section class="mt-12">
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-7">
-        <h2 class="h2-section text-text-body">Optimization the edge cache can't do</h2>
+        <SectionHeading id="optimization-the-edge-cache-cant-do" class="h2-section text-text-body">
+          Optimization the edge cache can't do
+        </SectionHeading>
         <p class="mt-3 text-prose">
           Critical CSS and variant-aware caching run below the CDN, on any stack, and SVG
           auto-vectorization comes with the Apache module or the reverse-proxy deployment &mdash;

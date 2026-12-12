@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../components/SectionHeading.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import { ORGANIZATION } from '../data/organization';
@@ -40,7 +41,9 @@ const jsonLd = {
 
   {/* Lineage */}
   <section class="reading-column section">
-    <h2 class="h2-section text-text-body">The lineage</h2>
+    <SectionHeading id="the-lineage" class="h2-section text-text-body">
+      The lineage
+    </SectionHeading>
     <div class="mt-6 space-y-5 text-prose">
       <p>
         mod_pagespeed was an open-source server-side optimization framework originally built and
@@ -73,7 +76,9 @@ const jsonLd = {
 
   {/* The company */}
   <section class="reading-column section">
-    <h2 class="h2-section text-text-body">The company</h2>
+    <SectionHeading id="the-company" class="h2-section text-text-body">
+      The company
+    </SectionHeading>
     <div class="mt-6 space-y-5 text-prose">
       <p>
         We-Amp B.V. is a Dutch private limited company, registered at the KvK under 57898138,
@@ -137,7 +142,9 @@ const jsonLd = {
 
   {/* Where AI fits */}
   <section class="reading-column section">
-    <h2 class="h2-section text-text-body">Where AI fits, and where it doesn't</h2>
+    <SectionHeading id="where-ai-fits-and-where-it-doesnt" class="h2-section text-text-body">
+      Where AI fits, and where it doesn't
+    </SectionHeading>
     <div class="mt-6 space-y-5 text-prose">
       <p>
         Inside the binary: small LightGBM models &mdash; one per format, JPEG, WebP, AVIF &mdash;
@@ -161,7 +168,9 @@ const jsonLd = {
 
   {/* Why this matters */}
   <section class="reading-column section">
-    <h2 class="h2-section text-text-body">Why self-hosted, in 2026</h2>
+    <SectionHeading id="why-self-hosted-in-2026" class="h2-section text-text-body">
+      Why self-hosted, in 2026
+    </SectionHeading>
     <div class="mt-6 space-y-5 text-prose">
       <p>
         The 2026 web is HTTP/2 and HTTP/3, container orchestration, nginx in front of nearly
@@ -188,7 +197,9 @@ const jsonLd = {
 
   {/* Get in touch */}
   <section class="reading-column section">
-    <h2 class="h2-section text-text-body">Get in touch</h2>
+    <SectionHeading id="get-in-touch" class="h2-section text-text-body">
+      Get in touch
+    </SectionHeading>
     <p class="mt-6 text-prose">
       Questions about the product, the company, or the lineage &mdash; email or use the form. The
       software is free; support is sold in three tiers, with prices on the pricing page.

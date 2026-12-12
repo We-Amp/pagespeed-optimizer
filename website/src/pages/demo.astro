@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../components/SectionHeading.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import CTAButton from '../components/CTAButton.astro';
 import PageHero from '../components/PageHero.astro';
@@ -186,7 +187,9 @@ const siteData = sites.map((site) => {
   <section class="py-16 bg-bg-secondary">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
       <div>
-        <h2 class="h2-section text-text-body">Optimization analysis</h2>
+        <SectionHeading id="optimization-analysis" class="h2-section text-text-body">
+          Optimization analysis
+        </SectionHeading>
         <p class="lede mt-4 max-w-2xl">
           Real measurements from the demo sites above, produced by the actual module + optimizer
           worker + cache stack. CSS/JS sizes are measured before and after minification, image sizes
@@ -367,7 +370,9 @@ const siteData = sites.map((site) => {
   {/* Methodology */}
   <section class="py-16">
     <div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
-      <h2 class="h2-section text-text-body">Methodology</h2>
+      <SectionHeading id="methodology" class="h2-section text-text-body">
+        Methodology
+      </SectionHeading>
       <p class="mt-3 text-text-muted">
         We separate what we directly measure from what we model. The byte sizes below are measured
         from the actual optimization pipeline running against the demo sites above — real pipeline
@@ -418,7 +423,9 @@ const siteData = sites.map((site) => {
   {/* Live consoles */}
   <section class="py-16">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <h2 class="h2-section text-text-body">See the live consoles</h2>
+      <SectionHeading id="see-the-live-consoles" class="h2-section text-text-body">
+        See the live consoles
+      </SectionHeading>
       <p class="mt-4 text-text-muted max-w-[47.5rem]">
         Both are the module's admin console, the same one you get with a mod_pagespeed install. They
         are real, publicly reachable instances running on our own infrastructure, so open them and
@@ -500,7 +507,9 @@ const siteData = sites.map((site) => {
   {/* Try it yourself */}
   <section class="py-16 bg-bg-secondary">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <h2 class="h2-section text-text-body">Verify on your own content</h2>
+      <SectionHeading id="verify-on-your-own-content" class="h2-section text-text-body">
+        Verify on your own content
+      </SectionHeading>
       <p class="mt-4 text-text-muted max-w-[47.5rem]">
         Run mod_pagespeed locally with Docker and measure the difference on your own site.
       </p>
@@ -530,7 +539,12 @@ curl -I http://localhost:8080/          # X-PageSpeed: HIT  (optimized)`}
   {/* CTA */}
   <section class="bg-interactive py-16">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <h2 class="h2-section text-on-accent">Free to run. See these results on your own site.</h2>
+      <SectionHeading
+        id="free-to-run-see-these-results-on-your-own-site"
+        class="h2-section text-on-accent"
+      >
+        Free to run. See these results on your own site.
+      </SectionHeading>
       <p class="mt-4 max-w-[47.5rem] text-on-accent/80">
         Apache-2.0 &mdash; free to install and run, in development and in production.
       </p>

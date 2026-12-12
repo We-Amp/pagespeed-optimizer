@@ -4,6 +4,7 @@
 //
 // Recipe linked from the AI crawler cost meter at /ai-crawler-cost/. Static copy
 // only: nothing on this page runs or sends anything.
+import SectionHeading from '../../components/SectionHeading.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { ogCardPath } from '../../data/og-image';
 import CodeBlock from '../../components/CodeBlock.astro';
@@ -161,7 +162,9 @@ const link = 'text-interactive hover:text-interactive-hover';
       </a>
       .
     </p>
-    <h2 class="mt-12 h2-article text-text-body">Apache refuses with 403; it does not rate-limit</h2>
+    <SectionHeading id="refuses-not-limits" class="mt-12 h2-article text-text-body">
+      Apache refuses with 403; it does not rate-limit
+    </SectionHeading>
     <p class="mt-4 text-prose">
       Stock Apache has no request-rate limit.{' '}
       <a href={`${docs}mod/mod_ratelimit.html`} class={link}>
@@ -172,7 +175,9 @@ const link = 'text-interactive hover:text-interactive-hover';
       starts in log-only mode: it logs the requests it would refuse and refuses nothing. Turn
       refusal on when the log looks right.
     </p>
-    <h2 class="mt-12 h2-article text-text-body">1. Build the file</h2>
+    <SectionHeading id="build-the-file" class="mt-12 h2-article text-text-body">
+      1. Build the file
+    </SectionHeading>
     <p class="mt-4 text-prose">
       Save this as <code class="text-text-body">/usr/local/sbin/update-crawler-allow.sh</code>, make
       it executable and run it as root; it needs <code class="text-text-body">curl</code> and{' '}
@@ -276,7 +281,9 @@ const link = 'text-interactive hover:text-interactive-hover';
         </tbody>
       </table>
     </div>
-    <h2 class="mt-12 h2-article text-text-body">2. Include it in the site</h2>
+    <SectionHeading id="include-it" class="mt-12 h2-article text-text-body">
+      2. Include it in the site
+    </SectionHeading>
     <p class="mt-4 text-prose">
       In each <code class="text-text-body">VirtualHost</code> you want to protect, after the site's
       own access rules and outside any{' '}
@@ -292,7 +299,9 @@ const link = 'text-interactive hover:text-interactive-hover';
       Then run <code class="text-text-body">apachectl configtest</code> and{' '}
       <code class="text-text-body">apachectl graceful</code>.
     </p>
-    <h2 class="mt-12 h2-article text-text-body">3. Read the log first</h2>
+    <SectionHeading id="read-the-log" class="mt-12 h2-article text-text-body">
+      3. Read the log first
+    </SectionHeading>
     <p class="mt-4 text-prose">
       In log mode,{' '}
       <a href={`${docs}mod/mod_setenvif.html#setenvifexpr`} class={link}>
@@ -316,7 +325,9 @@ const link = 'text-interactive hover:text-interactive-hover';
       new range still gets through. Every other line would be refused. If a line looks like a real
       crawler, check its address against the operator's list before you go on.
     </p>
-    <h2 class="mt-12 h2-article text-text-body">4. Turn refusal on</h2>
+    <SectionHeading id="turn-refusal-on" class="mt-12 h2-article text-text-body">
+      4. Turn refusal on
+    </SectionHeading>
     <p class="mt-4 text-prose">
       Run <code class="text-text-body">update-crawler-allow.sh refuse</code>. It rebuilds the file,
       tests it and reloads Apache. Each block now looks like this:
@@ -368,7 +379,9 @@ const link = 'text-interactive hover:text-interactive-hover';
       include <code class="text-text-body">/usr/sbin</code>, where{' '}
       <code class="text-text-body">apachectl</code> lives.
     </p>
-    <h2 class="mt-12 h2-article text-text-body">Things to know</h2>
+    <SectionHeading id="things-to-know" class="mt-12 h2-article text-text-body">
+      Things to know
+    </SectionHeading>
     <ul class="mt-4 list-disc space-y-2 pl-5 text-prose">
       <li>
         <strong class="text-text-body">The DNS lookups are not cached.</strong> A Google or Bing
@@ -409,7 +422,9 @@ const link = 'text-interactive hover:text-interactive-hover';
     <p class="mt-4 text-prose">
       Checked with Apache httpd 2.4.71. The lists were checked on 2026-11-22.
     </p>
-    <h2 class="mt-12 h2-article text-text-body">What this does not do</h2>
+    <SectionHeading id="not-covered" class="mt-12 h2-article text-text-body">
+      What this does not do
+    </SectionHeading>
     <p class="mt-4 text-prose">
       It does not limit request rates, it does not block crawlers you have not listed, and it does
       not stop a scraper that sends a browser user agent. It refuses one cheap lie: claiming to be a

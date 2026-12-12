@@ -18,7 +18,8 @@ export type RuleName =
   | 'term-drift-daemon'
   | 'product-naming'
   | 'retired-product-label'
-  | 'canonical';
+  | 'canonical'
+  | 'heading-link';
 export type Failure = { url: string; rule: string; level: RuleLevel; message: string };
 export type Page = { url: string; html: string };
 export type TokenKind = 'open' | 'close' | 'comment' | 'doctype';
@@ -45,14 +46,19 @@ export function h1Count(html: string): number;
 export function documentStructureProblems(html: string): string[];
 export function canonicalHrefs(html: string): string[];
 export function canonicalProblem(href: string): string | null;
-export function lintPage(html: string): { rule: RuleName; message: string; count?: number }[];
+export function lintPage(
+  html: string,
+): { rule: RuleName; message: string; count?: number; heading?: string }[];
+export function headingLinkProblems(html: string): { id: string; message: string }[];
 export function lintPages(
   pages: Page[],
   allowlist?: Record<string, Record<string, string>>,
   pending?: Record<string, number>,
+  headingAllow?: Record<string, Record<string, string>>,
 ): { failures: Failure[]; warnings: Failure[] };
 export function urlOf(distRoot: string, file: string): string;
 export function collectPages(distRoot: string): string[];
 export function loadAllowlist(file: string): Record<string, Record<string, string>>;
 export function loadPending(file: string): Record<string, number>;
+export function loadHeadingAllow(file: string): Record<string, Record<string, string>>;
 export function labelSurfaces(html: string): [string, string][];

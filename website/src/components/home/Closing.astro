@@ -13,6 +13,7 @@
 // decides the order of the inline style blocks in <head> (see the note in
 // src/pages/index.astro).
 
+import SectionHeading from '../SectionHeading.astro';
 import CTAButton from '../CTAButton.astro';
 import { LICENSE_CLAUSE_CAP } from '../../data/product-facts.mjs';
 import Button from '../Button.astro';
@@ -21,9 +22,9 @@ import Button from '../Button.astro';
   <section class="py-13 sm:py-18" aria-labelledby="s-cta">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
       <div class="card-featured">
-        <h2 id="s-cta" class="h2-section text-text-body">
+        <SectionHeading id="s-cta" class="h2-section text-text-body">
           Free to install and run. Start today.
-        </h2>
+        </SectionHeading>
         <p class="mt-4 max-w-[47.5rem] text-text-muted">
           {LICENSE_CLAUSE_CAP}, on your own servers. No per-request fees. No bandwidth metering.
         </p>

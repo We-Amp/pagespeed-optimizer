@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
 import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
@@ -134,7 +135,7 @@ const jsonLd = [
 
   <article class="reading-column pb-16">
     <div class="prose prose-stone max-w-none prose-headings:font-semibold prose-a:text-interactive dark:prose-invert">
-      <h2>Install it in two commands</h2>
+      <SectionHeading id="install-it-in-two-commands">Install it in two commands</SectionHeading>
       <CodeBlock
         lang="bash"
         code={`# Ubuntu / Debian
@@ -146,7 +147,9 @@ curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
 dnf install nginx-module-pagespeed`}
       />
 
-      <h2>mod_pagespeed, the maintained nginx module</h2>
+      <SectionHeading id="mod-pagespeed-the-maintained-nginx-module">
+        mod_pagespeed, the maintained nginx module
+      </SectionHeading>
       <p>
         The module loads into your nginx binary the way ngx_pagespeed did. The module file is{' '}
         <code>ngx_pagespeed_module.so</code>, the nginx port you came here for. Install the signed
@@ -202,7 +205,9 @@ pagespeed RewriteLevel CoreFilters;`}
         </a>
       </p>
 
-      <h2>Packages for your distribution's nginx</h2>
+      <SectionHeading id="packages-for-your-distributions-nginx">
+        Packages for your distribution's nginx
+      </SectionHeading>
       <p>
         The signed <code>nginx-module-pagespeed</code> packages cover {NGINX_APT_PROSE} on amd64 and
         arm64, AlmaLinux, RHEL and Rocky 9 on x86_64 and aarch64, and 10 on x86_64. Debian 11 is end
@@ -220,7 +225,7 @@ pagespeed RewriteLevel CoreFilters;`}
         is in the module guide.
       </p>
 
-      <h2>Who maintains it</h2>
+      <SectionHeading id="who-maintains-it">Who maintains it</SectionHeading>
       <p>
         We-Amp B.V., based in Castricum, Netherlands, maintained mod_pagespeed throughout the Google
         era and helped ship the open-source <code>1.13.35.2</code> release. We-Amp owns
@@ -244,7 +249,9 @@ pagespeed RewriteLevel CoreFilters;`}
         Its maintainers kept shipping it.
       </p>
 
-      <h2>Why a maintained continuation matters</h2>
+      <SectionHeading id="why-a-maintained-continuation-matters">
+        Why a maintained continuation matters
+      </SectionHeading>
       <p>
         Google donated mod_pagespeed and ngx_pagespeed to the Apache Software Foundation in 2017.
         The Apache Incubator podling retired in 2023, and the repository at{' '}
@@ -270,7 +277,9 @@ pagespeed RewriteLevel CoreFilters;`}
         closes: the same module, still maintained.
       </p>
 
-      <h2>If you want the container-native shape: the Docker reverse proxy</h2>
+      <SectionHeading id="if-you-want-the-container-native-shape-the-docker-reverse-proxy">
+        If you want the container-native shape: the Docker reverse proxy
+      </SectionHeading>
       <p>
         The same product has a second integration. Instead of loading into your nginx, it runs as a
         Docker reverse proxy in front of nginx (or any HTTP origin). The proxy checks the cache and
@@ -325,7 +334,9 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}
         </a>
       </p>
 
-      <h2>Which integration fits your nginx</h2>
+      <SectionHeading id="which-integration-fits-your-nginx">
+        Which integration fits your nginx
+      </SectionHeading>
       <p>
         mod_pagespeed is the nginx answer either way: both integrations share the optimization core
         (PSOL) and the Cyclone Cache, and both are {LICENSE_CLAUSE}: free in development and in
@@ -388,7 +399,7 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}
         </tbody>
       </table>
 
-      <h2>Migration</h2>
+      <SectionHeading id="migration">Migration</SectionHeading>
       <p>
         Coming from <code>ngx_pagespeed</code> 1.13.35.2, the native module is a package swap.
         Install the signed
@@ -406,15 +417,15 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}
         how the worker model works.
       </p>
 
-      <h2 id="faq">Frequently asked questions</h2>
+      <SectionHeading id="faq">Frequently asked questions</SectionHeading>
       {faq.map((entry) => (
         <>
-          <h3>{entry.q}</h3>
+          <SectionHeading level={3}>{entry.q}</SectionHeading>
           <p>{entry.a}</p>
         </>
       ))}
 
-      <h2>Install and run</h2>
+      <SectionHeading id="install-and-run">Install and run</SectionHeading>
       <ul>
         <li>
           <strong>Native nginx module</strong> &mdash; install the signed
@@ -441,7 +452,7 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}
         </li>
       </ul>
 
-      <h2>Related</h2>
+      <SectionHeading id="related">Related</SectionHeading>
       <ul>
         <li>
           <a href="/docs/migrate-from-ngx-pagespeed/">Migrate from ngx_pagespeed</a> &mdash; the

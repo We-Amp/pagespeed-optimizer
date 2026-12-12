@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
 import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
@@ -114,9 +115,9 @@ const jsonLd = [
         class="rounded-card border border-interactive/40 bg-interactive/10 p-6"
         aria-labelledby="fix-at-the-server"
       >
-        <h2 id="fix-at-the-server" class="text-lg font-semibold text-text-body">
+        <SectionHeading id="fix-at-the-server" class="text-lg font-semibold text-text-body">
           Fix it at the server
-        </h2>
+        </SectionHeading>
         <p class="mt-2 text-sm text-text-muted">
           These mod_pagespeed filters act on {pillar.abbr} in the web server itself. Each name links
           to what the filter changes and how to enable it.
@@ -147,7 +148,9 @@ const jsonLd = [
 
     <!-- What it measures -->
     <section class:list={[serverFilters.length > 0 && 'mt-14']}>
-      <h2 class="h2-section text-text-body">What {pillar.abbr} measures</h2>
+      <SectionHeading id="what-it-measures" class="h2-section text-text-body">
+        What {pillar.abbr} measures
+      </SectionHeading>
       <p class="mt-4 text-prose" set:html={pillar.measures} />
       <p class="mt-4 text-prose">
         A single lab run from{' '}
@@ -163,7 +166,9 @@ const jsonLd = [
 
     <!-- Common causes -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">Common causes</h2>
+      <SectionHeading id="common-causes" class="h2-section text-text-body">
+        Common causes
+      </SectionHeading>
       <div class="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
         {pillar.causes.map((cause) => (
           <div class="rounded-card border border-border bg-bg-elevated p-6">
@@ -176,7 +181,9 @@ const jsonLd = [
 
     <!-- How to fix -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">How to fix {pillar.abbr}</h2>
+      <SectionHeading id="how-to-fix" class="h2-section text-text-body">
+        How to fix {pillar.abbr}
+      </SectionHeading>
       <div class="mt-8 space-y-4">
         {pillar.fixes.map((fix) => (
           <div class="rounded-card border border-border bg-bg-elevated p-6">
@@ -196,7 +203,9 @@ const jsonLd = [
 
     <!-- Per-platform spokes -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">Fix {pillar.abbr} on your platform</h2>
+      <SectionHeading id="fix-on-your-platform" class="h2-section text-text-body">
+        Fix {pillar.abbr} on your platform
+      </SectionHeading>
       <p class="mt-4 text-prose">
         The same metric fails for different reasons on different stacks. Pick yours for the concrete
         diagnosis and fix.
@@ -221,7 +230,9 @@ const jsonLd = [
 
     <!-- FAQ — visible mirrors FAQPage JSON-LD -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">{pillar.abbr}: common questions</h2>
+      <SectionHeading id="common-questions" class="h2-section text-text-body">
+        {pillar.abbr}: common questions
+      </SectionHeading>
       <dl class="mt-8 space-y-6">
         {pillar.faq.map((entry) => (
           <div class="border-b border-border pb-6">
@@ -235,7 +246,9 @@ const jsonLd = [
     <!-- CTA -->
     <section class="mt-16">
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-8">
-        <h2 class="h2-section text-text-body">Measure, then fix</h2>
+        <SectionHeading id="measure-then-fix" class="h2-section text-text-body">
+          Measure, then fix
+        </SectionHeading>
         <p class="mt-3 text-prose">
           Start with a measurement. Run a page through the analyzer to see what is driving its{' '}
           {pillar.abbr}, then fix it at the server layer with mod_pagespeed &mdash; it optimizes

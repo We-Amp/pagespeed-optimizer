@@ -10,6 +10,7 @@
 // its two wedges, through the same interest form /platform/ uses. No prices,
 // no dates. The #pack-format section summarises the format and links to the
 // full reference at /docs/rule-packs/#pack-format.
+import SectionHeading from '../../components/SectionHeading.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import Icon from '../../components/Icon.astro';
@@ -74,9 +75,12 @@ const jsonLd = {
 
   <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pb-16">
     <div class="max-w-3xl">
-      <h2 class="text-lg font-semibold text-text-body">
+      <SectionHeading
+        id="three-switches-before-a-pack-changes-html"
+        class="text-lg font-semibold text-text-body"
+      >
         Three switches before a pack changes HTML
-      </h2>
+      </SectionHeading>
       <ul class="mt-3 space-y-2 text-sm text-text-muted">
         {levels.map((l) => (
           <li class="flex gap-2">
@@ -100,9 +104,9 @@ const jsonLd = {
           <Icon name="route" class="h-5 w-5 text-interactive" />
         </div>
         <p class="mt-4 font-mono text-xs text-interactive">Free</p>
-        <h2 id="pack-edge-seo" class="mt-1 text-lg font-semibold text-text-body">
+        <SectionHeading id="pack-edge-seo" class="mt-1 text-lg font-semibold text-text-body">
           Edge SEO
-        </h2>
+        </SectionHeading>
         <p class="mt-2 text-sm text-text-muted">
           Canonical, title, description, hreflang and JSON-LD hygiene at the origin. Rules match URL
           paths and set each element from a table or a template, so one rule fixes every page it
@@ -120,9 +124,9 @@ const jsonLd = {
           <Icon name="braces" class="h-5 w-5 text-interactive" />
         </div>
         <p class="mt-4 font-mono text-xs text-interactive">Your rules</p>
-        <h2 id="pack-write-your-own" class="mt-1 text-lg font-semibold text-text-body">
+        <SectionHeading id="pack-write-your-own" class="mt-1 text-lg font-semibold text-text-body">
           Write your own
-        </h2>
+        </SectionHeading>
         <p class="mt-2 text-sm text-text-muted">
           A pack is a plain JSON file. Write one for your own sites in the same format, and run it
           in report mode until the log shows what you expect.
@@ -135,18 +139,22 @@ const jsonLd = {
       </article>
     </div>
 
-    <h2 id="planned" class="mt-16 text-lg font-semibold text-text-body">
+    <SectionHeading id="planned" class="mt-16 text-lg font-semibold text-text-body">
       Planned: script control at the origin
-    </h2>
+    </SectionHeading>
     <div class="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
       <article class="card flex flex-col" aria-labelledby="pack-page-integrity">
         <div class="h-10 w-10 rounded-lg bg-interactive/10 flex items-center justify-center">
           <Icon name="badge-check" class="h-5 w-5 text-interactive" />
         </div>
         <p class="mt-4 font-mono text-xs text-interactive">Planned</p>
-        <h3 id="pack-page-integrity" class="mt-1 text-lg font-semibold text-text-body">
+        <SectionHeading
+          level={3}
+          id="pack-page-integrity"
+          class="mt-1 text-lg font-semibold text-text-body"
+        >
           Payment-page script integrity
-        </h3>
+        </SectionHeading>
         <p class="mt-2 text-sm text-text-muted">
           PCI DSS 4.0 (requirement 6.4.3) asks payment pages to keep an inventory of the scripts
           they load and to authorise each one; requirement 11.6.1 asks for detection of unauthorised
@@ -166,9 +174,13 @@ const jsonLd = {
           <Icon name="lock" class="h-5 w-5 text-interactive" />
         </div>
         <p class="mt-4 font-mono text-xs text-interactive">Planned</p>
-        <h3 id="pack-third-party-freeze" class="mt-1 text-lg font-semibold text-text-body">
+        <SectionHeading
+          level={3}
+          id="pack-third-party-freeze"
+          class="mt-1 text-lg font-semibold text-text-body"
+        >
           Third-party freeze
-        </h3>
+        </SectionHeading>
         <p class="mt-2 text-sm text-text-muted">
           A third-party script that loads without an integrity hash can change upstream without
           notice. We are building a way to serve each one at a version you approved until you accept
@@ -184,9 +196,9 @@ const jsonLd = {
     </div>
 
     <div class="mt-16 max-w-3xl">
-      <h2 id="download" class="text-lg font-semibold text-text-body">
+      <SectionHeading id="download" class="text-lg font-semibold text-text-body">
         Get the edge-SEO pack
-      </h2>
+      </SectionHeading>
       <p class="mt-2 text-text-muted">
         The edge-SEO pack is free. Download it from the
         <a href={PACKS_DIR} class="text-interactive hover:text-interactive-hover underline">
@@ -202,9 +214,9 @@ const jsonLd = {
         the network.
       </p>
 
-      <h2 id="pack-format" class="mt-10 text-lg font-semibold text-text-body">
+      <SectionHeading id="pack-format" class="mt-10 text-lg font-semibold text-text-body">
         The pack format
-      </h2>
+      </SectionHeading>
       <ul class="mt-3 space-y-2 text-sm text-text-muted">
         {formatPoints.map((p) => (
           <li class="flex gap-2">

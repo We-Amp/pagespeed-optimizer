@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
 import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
@@ -117,7 +118,9 @@ const jsonLd = [
 
   <article class="reading-column pb-16">
     <section>
-      <h2 class="h2-section text-text-body">TL;DR</h2>
+      <SectionHeading id="tldr" class="h2-section text-text-body">
+        TL;DR
+      </SectionHeading>
       <p class="mt-4 text-prose">
         imgix is a managed real-time image CDN. You point it at your image storage, rewrite image
         URLs to an imgix domain, and it fetches, transforms, and serves each image from its own edge
@@ -132,16 +135,18 @@ const jsonLd = [
     </section>
 
     <section class="mt-12">
-      <h2 id="at-a-glance" class="h2-section text-text-body">
+      <SectionHeading id="at-a-glance" class="h2-section text-text-body">
         At a glance
-      </h2>
+      </SectionHeading>
       <div class="mt-4">
         <CompareTable competitor="imgix" rows={rows} labelledBy="at-a-glance" />
       </div>
     </section>
 
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">When to choose imgix</h2>
+      <SectionHeading id="when-to-choose-imgix" class="h2-section text-text-body">
+        When to choose imgix
+      </SectionHeading>
       <ul class="mt-4 space-y-2 list-disc pl-6 text-text-body">
         <li>
           You want a hosted image-rendering API and don&rsquo;t want to run or scale an image
@@ -168,7 +173,9 @@ const jsonLd = [
     </section>
 
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">When to choose mod_pagespeed</h2>
+      <SectionHeading id="when-to-choose-mod-pagespeed" class="h2-section text-text-body">
+        When to choose mod_pagespeed
+      </SectionHeading>
       <ul class="mt-4 space-y-2 list-disc pl-6 text-text-body">
         <li>
           You want one optimization layer for the whole page, not just images. imgix does not touch
@@ -202,7 +209,9 @@ const jsonLd = [
     </section>
 
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">How they overlap</h2>
+      <SectionHeading id="how-they-overlap" class="h2-section text-text-body">
+        How they overlap
+      </SectionHeading>
       <p class="mt-4 text-prose">
         The overlap is image optimization. Both convert images to WebP and AVIF, resize and crop
         them, and choose a modern format based on what the browser supports. For a page whose only
@@ -232,9 +241,9 @@ const jsonLd = [
     </section>
 
     <section class="mt-12">
-      <h2 id="migrating-from-imgix-to-modpagespeed" class="h2-section text-text-body">
+      <SectionHeading id="migrating-from-imgix-to-modpagespeed" class="h2-section text-text-body">
         Migrating from imgix to mod_pagespeed
-      </h2>
+      </SectionHeading>
       <p class="mt-4 text-prose">
         Migration is reasonable if your performance work has grown beyond images into CSS/JS/HTML,
         if you want{' '}
@@ -284,7 +293,9 @@ const jsonLd = [
     </section>
 
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">Code &amp; config side-by-side</h2>
+      <SectionHeading id="code-config-side-by-side" class="h2-section text-text-body">
+        Code &amp; config side-by-side
+      </SectionHeading>
       <p class="mt-4 text-prose">
         <strong>Auto-formatting an image in imgix</strong>: rewrite the image URL to your imgix
         Source domain and add the transform parameters &mdash; for example
@@ -331,7 +342,9 @@ pagespeed FileCachePath /var/cache/pagespeed;`}
 
     <section class="mt-12">
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-7">
-        <h2 class="h2-section text-text-body">Switching from imgix</h2>
+        <SectionHeading id="switching-from-imgix" class="h2-section text-text-body">
+          Switching from imgix
+        </SectionHeading>
         <p class="mt-3 text-prose">
           One self-hosted pipeline for images, CSS, JS, and HTML &mdash; with nothing egressing to a
           third-party edge. On our own pages it measures

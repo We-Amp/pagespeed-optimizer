@@ -11,6 +11,7 @@
 // and the buying FAQ. Tier rows, prices, the checkout links and the
 // pricing lines come from product-facts.mjs.
 
+import SectionHeading from '../components/SectionHeading.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import SupportTiers from '../components/SupportTiers.astro';
@@ -119,7 +120,9 @@ const auditPoints = [
   </PageHero>
 
   <section id="tiers" class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pb-8">
-    <h2 class="sr-only">Support tiers</h2>
+    <h2 id="support-tiers-heading" class="sr-only">
+      Support tiers
+    </h2>
     <SupportTiers surface="pricing" />
     <p class="mt-6 max-w-3xl text-text-muted" data-pricing-what>
       Beyond support, we sell expertise: the agent-readiness audit below, and consulting and
@@ -150,9 +153,12 @@ const auditPoints = [
   {/* Agent-readiness audit */}
   <section id="audit" class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 section">
     <div class="card">
-      <h2 class="h2-section text-text-body">
+      <SectionHeading
+        id="want-someone-to-look-at-your-site-rather-than-the-software"
+        class="h2-section text-text-body"
+      >
         Want someone to look at your site rather than the software?
-      </h2>
+      </SectionHeading>
       <p class="mt-3 text-text-muted max-w-3xl">
         The agent-readiness audit checks one site the way AI crawlers and agents read it, and the
         way browsers load it. You get a written report and a call to walk through it.
@@ -219,7 +225,9 @@ const auditPoints = [
       class="readout-plate flex flex-col gap-4 px-5 py-5 md:flex-row md:items-center md:justify-between"
     >
       <div>
-        <h2 class="font-semibold text-text-body">For hosting providers</h2>
+        <SectionHeading id="for-hosting-providers" class="font-semibold text-text-body">
+          For hosting providers
+        </SectionHeading>
         <p class="mt-1 text-body text-text-muted max-w-3xl">
           The hosting partner program covers multi-tenant fleets: {PARTNER_PROGRAM_SCOPE}{' '}
           {PARTNER_TERMS_LINE}
@@ -244,7 +252,9 @@ const auditPoints = [
   {/* FAQ */}
   <section id="faq" class="border-t border-border section">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <h2 class="h2-section text-text-body">Pricing questions</h2>
+      <SectionHeading id="pricing-questions" class="h2-section text-text-body">
+        Pricing questions
+      </SectionHeading>
       <div class="mt-8 max-w-[47.5rem] space-y-3">
         {faqPricing.map((entry) => (
           <details class="group rounded-lg border border-border bg-bg-elevated">
@@ -265,7 +275,9 @@ const auditPoints = [
   {/* Closing CTA */}
   <section id="start" class="border-t border-border bg-bg-secondary section">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <h2 class="h2-section text-text-body">Pick a tier, or ask a question first</h2>
+      <SectionHeading id="pick-a-tier-or-ask-a-question-first" class="h2-section text-text-body">
+        Pick a tier, or ask a question first
+      </SectionHeading>
       <div class="mt-8 flex flex-wrap gap-3" data-closing-cta>
         {SUPPORT_TIERS.map((tier) => (
           <Button

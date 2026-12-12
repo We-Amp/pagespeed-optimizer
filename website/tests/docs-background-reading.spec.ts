@@ -15,7 +15,8 @@ test('renders the background reading block on a page with entries', async ({ pag
   const block = page.locator('[data-docs-background-reading]');
   await expect(block).toHaveCount(1);
   await expect(block.getByRole('heading', { name: 'Background reading' })).toBeVisible();
-  const links = block.getByRole('link');
+  // The block's links to posts; the heading's own text links to the heading.
+  const links = block.locator('li').getByRole('link');
   await expect(links).toHaveCount(entries.length);
   for (const [i, entry] of entries.entries()) {
     await expect(links.nth(i)).toHaveAttribute('href', `/blog/${entry.post}/`);

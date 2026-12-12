@@ -1,0 +1,39 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// SectionHeading: an h2, h3 or h4 with an id whose text is a link to itself,
+// for template pages. Markdown pages get the identical markup from
+// src/lib/rehype-heading-anchors.mjs, and global.css styles both
+// (`.heading-link`): the link looks like the heading, and the "#" hint is
+// generated content, so it is never part of the heading's text or name.
+// `npm run check:content` fails the build when a section heading in <main>
+// lacks this link.
+//
+//   <SectionHeading id="install" class="h2-section">Install</SectionHeading>
+//   -> <h2 id="install" class="h2-section"><a class="heading-link" href="#install">Install</a></h2>
+//
+// Do not put a link inside the slot: the heading text is already one.
+import type { HTMLAttributes } from 'astro/types';
+import { headingSlug } from '../lib/heading-slug.mjs';
+
+interface Props extends HTMLAttributes<'h2'> {
+  /** Defaults to a slug of the heading text; give one when the text can change. */
+  id?: string;
+  level?: 2 | 3 | 4;
+}
+
+const { id: givenId, level = 2, ...attrs } = Astro.props;
+const Tag = `h${level}` as 'h2' | 'h3' | 'h4';
+// Trimmed, so a heading written over several lines has no stray space at the
+// edges of its link: the heading (and any region it labels) is named by its
+// text exactly.
+const text = (await Astro.slots.render('default')).trim();
+const id = givenId || headingSlug(text);
+if (!id) throw new Error('SectionHeading: no id and no text to make one from');
+---
+
+<!-- No whitespace between the heading, the link and the text: the link holds all of the
+     heading's text, as on the Markdown pages. -->
+<!-- prettier-ignore -->
+<Tag id={id} {...attrs}><a class="heading-link" href={`#${id}`}><Fragment set:html={text} /></a></Tag>

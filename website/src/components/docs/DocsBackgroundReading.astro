@@ -7,6 +7,7 @@
 // to read it and the post date. Renders nothing for a page without entries.
 // Sits in the docs content column (it is rendered inside the article).
 
+import SectionHeading from '../SectionHeading.astro';
 import { getEntry } from 'astro:content';
 import { docsBlogLinksFor } from '../../data/docs-blog-links.mjs';
 
@@ -30,9 +31,9 @@ const items = await Promise.all(
 
 {items.length > 0 && (
   <section aria-labelledby="background-reading" class="mt-12" data-docs-background-reading>
-    <h2 id="background-reading" class="eyebrow">
+    <SectionHeading id="background-reading" class="eyebrow">
       Background reading
-    </h2>
+    </SectionHeading>
     <ul class="mt-4 space-y-5">
       {items.map((item) => (
         <li>

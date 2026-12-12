@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
 import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import ConfigReviewPitch from '../../components/ConfigReviewPitch.astro';
@@ -157,7 +158,9 @@ const jsonLd = [
 
   <article class="reading-column pb-16">
     <div class="prose prose-stone max-w-none prose-headings:font-semibold prose-a:text-interactive dark:prose-invert">
-      <h2>Where it runs and how to install it</h2>
+      <SectionHeading id="where-it-runs-and-how-to-install-it">
+        Where it runs and how to install it
+      </SectionHeading>
       <p>
         The module runs in-process in Apache, nginx and IIS. Apache and nginx install it from signed
         apt and yum packages, IIS from a signed MSI, and an ASP.NET Core app adds the
@@ -176,7 +179,9 @@ const jsonLd = [
         and purges when you publish.
       </p>
 
-      <h2>Two different things called PageSpeed</h2>
+      <SectionHeading id="two-different-things-called-pagespeed">
+        Two different things called PageSpeed
+      </SectionHeading>
       <table tabindex="0" aria-labelledby="google-pagespeed-module-title">
         <thead>
           <tr>
@@ -212,7 +217,7 @@ const jsonLd = [
         tells you whether you need one.
       </p>
 
-      <h2>Is it still available?</h2>
+      <SectionHeading id="is-it-still-available">Is it still available?</SectionHeading>
       <p>
         Only as an archive. The original code is read-only on GitHub at
         <a
@@ -232,7 +237,7 @@ const jsonLd = [
         <a href="/docs/migrate-from-google-mod-pagespeed/">migrating from the archived module</a>.
       </p>
 
-      <h2>The deprecated module</h2>
+      <SectionHeading id="the-deprecated-module">The deprecated module</SectionHeading>
       <p>
         Google released <code>mod_pagespeed</code> in 2010 as an Apache module. The
         <code>ngx_pagespeed</code> nginx port followed in 2013. The original landing page lived at
@@ -259,7 +264,9 @@ const jsonLd = [
         <a href="/mod-pagespeed-still-maintained/">is mod_pagespeed still maintained?</a>.
       </p>
 
-      <h2>The maintained continuation: the current mod_pagespeed</h2>
+      <SectionHeading id="the-maintained-continuation-the-current-mod-pagespeed">
+        The maintained continuation: the current mod_pagespeed
+      </SectionHeading>
       <p>
         We-Amp B.V. &mdash; the team that helped build ngx_pagespeed, maintained mod_pagespeed, and
         drove the project's Apache incubation &mdash; develops it. The optimization libraries that
@@ -268,7 +275,9 @@ const jsonLd = [
         changed is how it is packaged and how it runs, not whose code it is.
       </p>
 
-      <h2>The native module and the optimizer worker</h2>
+      <SectionHeading id="the-native-module-and-the-optimizer-worker">
+        The native module and the optimizer worker
+      </SectionHeading>
       <p>
         mod_pagespeed loads into your server as a native in-process module on Apache and nginx. It
         keeps the <code>pagespeed</code> directive surface, the classic filter set &mdash;
@@ -299,7 +308,9 @@ const jsonLd = [
 ModPagespeed on`}
       />
 
-      <h2>Apache, nginx, Docker, Kubernetes &mdash; which integration fits</h2>
+      <SectionHeading id="apache-nginx-docker-kubernetes-which-integration-fits">
+        Apache, nginx, Docker, Kubernetes &mdash; which integration fits
+      </SectionHeading>
       <p>
         One product, four ways in. The decision in front of you is about your stack, not about which
         version to bet on:
@@ -355,7 +366,9 @@ ModPagespeed on`}
 dotnet add package WeAmp.PageSpeed.AspNetCore`}
       />
 
-      <h2>PageSpeed Insights is a different product</h2>
+      <SectionHeading id="pagespeed-insights-is-a-different-product">
+        PageSpeed Insights is a different product
+      </SectionHeading>
       <p>
         <a href="https://pagespeed.web.dev/" rel="noopener noreferrer">
           pagespeed.web.dev
@@ -369,7 +382,9 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}
         "does my page pass Core Web Vitals." Use it to identify problems.
       </p>
 
-      <h2>PSI tells you the problem, the module fixes it</h2>
+      <SectionHeading id="psi-tells-you-the-problem-the-module-fixes-it">
+        PSI tells you the problem, the module fixes it
+      </SectionHeading>
       <p>PSI and mod_pagespeed are complementary, not competing:</p>
       <table>
         <thead>
@@ -409,7 +424,7 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}
         work the module can't touch (third-party scripts, server response time, JS execution).
       </p>
 
-      <h2>Which one fits</h2>
+      <SectionHeading id="which-one-fits">Which one fits</SectionHeading>
       <table>
         <thead>
           <tr>
@@ -439,7 +454,9 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}
         </tbody>
       </table>
 
-      <h2>A maintained, drop-in alternative to the Google PageSpeed module</h2>
+      <SectionHeading id="a-maintained-drop-in-alternative-to-the-google-pagespeed-module">
+        A maintained, drop-in alternative to the Google PageSpeed module
+      </SectionHeading>
       <p>
         If you arrived here because the module you were running is no longer maintained &mdash; the
         archived <code>mod_pagespeed</code> or <code>ngx_pagespeed</code> binaries won't build
@@ -475,15 +492,15 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}
         optimization software that fixes what those reports flag.
       </p>
 
-      <h2>Frequently asked questions</h2>
+      <SectionHeading id="frequently-asked-questions">Frequently asked questions</SectionHeading>
       {faq.map((entry) => (
         <>
-          <h3>{entry.q}</h3>
+          <SectionHeading level={3}>{entry.q}</SectionHeading>
           {entry.html ? <p set:html={entry.html} /> : <p>{entry.a}</p>}
         </>
       ))}
 
-      <h2>Get mod_pagespeed</h2>
+      <SectionHeading id="get-mod-pagespeed">Get mod_pagespeed</SectionHeading>
       <p>
         Install and run it &mdash; mod_pagespeed is {LICENSE_CLAUSE}, free in development and in
         production.
@@ -509,7 +526,7 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}
         </li>
       </ul>
 
-      <h2>Related</h2>
+      <SectionHeading id="related">Related</SectionHeading>
       <ul>
         <li>
           <a href="/mod-pagespeed-still-maintained/">

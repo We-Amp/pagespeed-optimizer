@@ -3,6 +3,7 @@
 // installed and configured, and where to go next. Requirements come from the
 // release manifest; the install steps link into the IIS guide rather than
 // repeat it.
+import SectionHeading from '../components/SectionHeading.astro';
 import { ogCardPath, ogCardUrl } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
@@ -97,7 +98,7 @@ const jsonLd = [
 
   <article class="reading-column pb-16">
     <div class="prose prose-stone max-w-none prose-headings:font-semibold prose-a:text-interactive dark:prose-invert">
-      <h2 id="requirements">Requirements</h2>
+      <SectionHeading id="requirements">Requirements</SectionHeading>
       <ul>
         <li>
           {iisOs}, with IIS {iisVersions}
@@ -109,7 +110,7 @@ const jsonLd = [
         </li>
       </ul>
 
-      <h2 id="install">Install</h2>
+      <SectionHeading id="install">Install</SectionHeading>
       <ol>
         <li>
           Download the MSI from the <a href="/download/#direct-downloads">Download page</a>. Its
@@ -130,7 +131,7 @@ const jsonLd = [
         IIS Express for local development.
       </p>
 
-      <h2 id="configure">Turn it on for a site</h2>
+      <SectionHeading id="configure">Turn it on for a site</SectionHeading>
       <p>
         The module reads <code>pagespeed.config</code>. A site is optimized when its own physical
         root holds one; the server-level file at{' '}
@@ -150,7 +151,7 @@ pagespeed FileCachePath %ProgramData%\\We-Amp\\PageSpeed\\Cache`}
         <a href="/docs/configuration/">configuration reference</a> lists every directive.
       </p>
 
-      <h2 id="check">Check that it works</h2>
+      <SectionHeading id="check">Check that it works</SectionHeading>
       <p>
         A response the module handled carries <code>X-Page-Speed: on</code>. From PowerShell on the
         server:
@@ -164,7 +165,7 @@ pagespeed FileCachePath %ProgramData%\\We-Amp\\PageSpeed\\Cache`}
         messages. <a href="/docs/is-it-working/">Is it working?</a> has the other checks.
       </p>
 
-      <h2 id="optimizer">The optimizer service</h2>
+      <SectionHeading id="optimizer">The optimizer service</SectionHeading>
       <p>
         The installer also installs the optimizer worker as the Windows service{' '}
         <code>WeAmpPageSpeedOptimizer</code>, disabled. Start it and add two directives to the
@@ -174,7 +175,7 @@ pagespeed FileCachePath %ProgramData%\\We-Amp\\PageSpeed\\Cache`}
         <a href="/docs/install-iis/#the-optimizer-service">the optimizer service</a>.
       </p>
 
-      <h2 id="migrate">Coming from IISpeed</h2>
+      <SectionHeading id="migrate">Coming from IISpeed</SectionHeading>
       <p>
         IISpeed is end of life and gets no further fixes, including security fixes; its IIS
         integration continues in this module, and the license transfer is free. Uninstall IISpeed,
@@ -191,7 +192,7 @@ pagespeed FileCachePath %ProgramData%\\We-Amp\\PageSpeed\\Cache`}
         </li>
       </ul>
 
-      <h2 id="aspnet-core">ASP.NET Core applications</h2>
+      <SectionHeading id="aspnet-core">ASP.NET Core applications</SectionHeading>
       <p>
         For an ASP.NET Core application, the <code>{PKG_ASPNETCORE}</code> NuGet middleware
         optimizes inside the application instead, on Windows, Linux or macOS. See the{' '}
@@ -199,10 +200,10 @@ pagespeed FileCachePath %ProgramData%\\We-Amp\\PageSpeed\\Cache`}
         <a href="/aspnet-core-performance/">ASP.NET Core performance</a>.
       </p>
 
-      <h2 id="faq">Frequently asked questions</h2>
+      <SectionHeading id="faq">Frequently asked questions</SectionHeading>
       {faq.map((entry) => (
         <>
-          <h3>{entry.q}</h3>
+          <SectionHeading level={3}>{entry.q}</SectionHeading>
           <p>{entry.a}</p>
         </>
       ))}
