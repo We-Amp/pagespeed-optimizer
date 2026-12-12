@@ -440,7 +440,7 @@ Boolean `--no-…` flags switch off a transform that is on by default; the
 
 <!-- generated:begin worker-flags -->
 
-Sections: [General options](#flags-general-options) (89) · [Windows service](#flags-windows-service) (2) · [Cache key normalization](#flags-cache-key-normalization) (4) · [SVG auto-vectorization](#flags-svg-auto-vectorization) (11) · [Agent optimize (experimental, off by default)](#flags-agent-optimize-experimental-off-by-default) (9) · [Web Bot Auth (observe-only, off by default)](#flags-web-bot-auth-observe-only-off-by-default) (4) · [RSL-CAP enforcement (experimental, off by default)](#flags-rsl-cap-enforcement-experimental-off-by-default) (5).
+Sections: [General options](#flags-general-options) (89) · [Windows service](#flags-windows-service) (2) · [Cache key normalization](#flags-cache-key-normalization) (4) · [SVG auto-vectorization](#flags-svg-auto-vectorization) (11) · [Agent optimize (experimental, off by default)](#flags-agent-optimize-experimental-off-by-default) (13) · [Web Bot Auth (observe-only, off by default)](#flags-web-bot-auth-observe-only-off-by-default) (4) · [RSL-CAP enforcement (experimental, off by default)](#flags-rsl-cap-enforcement-experimental-off-by-default) (5).
 
 ### General options {#flags-general-options}
 
@@ -1577,7 +1577,7 @@ Min cluster area (default: 4)
 
 ### Agent optimize (experimental, off by default) {#flags-agent-optimize-experimental-off-by-default}
 
-[`--agent-optimize`](#--agent-optimize), [`--agent-optimize-paths`](#--agent-optimize-paths), [`--agent-optimize-llms-txt`](#--agent-optimize-llms-txt), [`--agent-optimize-sitemap-url`](#--agent-optimize-sitemap-url), [`--[no-]agent-optimize-respect-ai-directives`](#--no-agent-optimize-respect-ai-directives), [`--agent-optimize-llms-summary-fetch-cap`](#--agent-optimize-llms-summary-fetch-cap), [`--agent-optimize-cache-ttl`](#--agent-optimize-cache-ttl), [`--agent-render-allow-hosts`](#--agent-render-allow-hosts), [`--agent-render-private-origins`](#--agent-render-private-origins)
+[`--agent-optimize`](#--agent-optimize), [`--agent-optimize-paths`](#--agent-optimize-paths), [`--agent-optimize-llms-txt`](#--agent-optimize-llms-txt), [`--agent-optimize-sitemap-url`](#--agent-optimize-sitemap-url), [`--[no-]agent-optimize-respect-ai-directives`](#--no-agent-optimize-respect-ai-directives), [`--agent-optimize-llms-summary-fetch-cap`](#--agent-optimize-llms-summary-fetch-cap), [`--agent-optimize-cache-ttl`](#--agent-optimize-cache-ttl), [`--agent-render-allow-hosts`](#--agent-render-allow-hosts), [`--agent-render-private-origins`](#--agent-render-private-origins), [`--markdown-warm-on-store`](#--markdown-warm-on-store), [`--markdown-warm-min-interval`](#--markdown-warm-min-interval), [`--markdown-warm-max-per-second`](#--markdown-warm-max-per-second), [`--markdown-warm-queue-limit`](#--markdown-warm-queue-limit)
 
 #### --agent-optimize {#--agent-optimize}
 
@@ -1644,6 +1644,70 @@ Third-party hosts the agent render may fetch: comma-separated, exact host names 
 - **Default:** `none`
 
 Own origins the agent render may fetch at a loopback or private address: comma-separated scheme://host[:port] or host[:port], no wildcards; repeatable (default: none)
+
+#### --markdown-warm-on-store {#--markdown-warm-on-store}
+
+- **Syntax:** `--markdown-warm-on-store MODE`
+- **Default:** `auto`
+
+Derive the Markdown copy of a stored page in the background: on, auto (only sites with a Markdown request in the last 7 days) or off (default: auto)
+
+Applies to pages a web-server module stores, with `--agent-optimize` on and
+`--html-mode` not `off`. A page with no Markdown copy gets one built in the
+background after it is stored (`on`), only on sites that sent a Markdown
+request in the last 7 days (`auto`; the list is kept in memory, so after a
+restart a site is warmed again from its next Markdown request), or not at all
+(`off`). Only pages stored from an anonymous request by a current module are
+warmed. A page whose copy belongs to older content is rebuilt in the
+background in every mode. Only the plain copy is built; the gzip and brotli
+copies are still made when an agent first asks. An agent's own request is
+never held back by any of this: it derives the copy at once, as before. The
+same setting is `markdown_warm_on_store` in `pagespeed.json` and
+`PATCH /v1/config`.
+
+The work runs on its own thread at the lowest scheduling priority where the
+host allows it. Under a container CPU quota, and under the packaged systemd
+unit (whose system-call filter does not allow a priority change), that
+priority protects nothing, and the bounds are the rate
+(`--markdown-warm-max-per-second`) and the duty cycle: after an extraction
+that took t, the next waits at least 3t, so the work uses at most a quarter of
+one core. `agent_markdown.warm.priority_lowered` in `/v1/stats` is 1 when the
+priority was lowered.
+
+#### --markdown-warm-min-interval {#--markdown-warm-min-interval}
+
+- **Syntax:** `--markdown-warm-min-interval SEC`
+- **Default:** `300`
+
+Least time between two background derives of one page (default: 300)
+
+The least time between two background builds of one page's copy. A page that
+changes again sooner has its interval doubled (up to a day) and gets one build
+at the end of it, of whatever is stored then; a page that stays unchanged for
+twice its interval is back to this value. The time of the last change is kept
+on the cache volume, so a restart does not reset it. Same key in
+`pagespeed.json`: `markdown_warm_min_interval_s` (1-86400).
+
+#### --markdown-warm-max-per-second {#--markdown-warm-max-per-second}
+
+- **Syntax:** `--markdown-warm-max-per-second N`
+- **Default:** `4`
+
+Background derives per second (default: 4)
+
+Background builds per second for the whole worker, with a burst of two
+seconds' worth. Same key in `pagespeed.json` (1-100).
+
+#### --markdown-warm-queue-limit {#--markdown-warm-queue-limit}
+
+- **Syntax:** `--markdown-warm-queue-limit N`
+- **Default:** `256`
+
+Background derives waiting at most (default: 256)
+
+Pages waiting for a background build at most. A page that finds the queue full
+is not queued; its copy is built on its next change or when an agent first
+asks. Same key in `pagespeed.json` (1-65536).
 
 ### Web Bot Auth (observe-only, off by default) {#flags-web-bot-auth-observe-only-off-by-default}
 

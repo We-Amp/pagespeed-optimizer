@@ -548,6 +548,50 @@ Reserved for a later release; accepted but not yet applied.
 Experimental; behavior may change between releases. See
 [Agent optimize](/docs/agent-optimize/).
 
+## --markdown-warm-on-store
+
+Applies to pages a web-server module stores, with `--agent-optimize` on and
+`--html-mode` not `off`. A page with no Markdown copy gets one built in the
+background after it is stored (`on`), only on sites that sent a Markdown
+request in the last 7 days (`auto`; the list is kept in memory, so after a
+restart a site is warmed again from its next Markdown request), or not at all
+(`off`). Only pages stored from an anonymous request by a current module are
+warmed. A page whose copy belongs to older content is rebuilt in the
+background in every mode. Only the plain copy is built; the gzip and brotli
+copies are still made when an agent first asks. An agent's own request is
+never held back by any of this: it derives the copy at once, as before. The
+same setting is `markdown_warm_on_store` in `pagespeed.json` and
+`PATCH /v1/config`.
+
+The work runs on its own thread at the lowest scheduling priority where the
+host allows it. Under a container CPU quota, and under the packaged systemd
+unit (whose system-call filter does not allow a priority change), that
+priority protects nothing, and the bounds are the rate
+(`--markdown-warm-max-per-second`) and the duty cycle: after an extraction
+that took t, the next waits at least 3t, so the work uses at most a quarter of
+one core. `agent_markdown.warm.priority_lowered` in `/v1/stats` is 1 when the
+priority was lowered.
+
+## --markdown-warm-min-interval
+
+The least time between two background builds of one page's copy. A page that
+changes again sooner has its interval doubled (up to a day) and gets one build
+at the end of it, of whatever is stored then; a page that stays unchanged for
+twice its interval is back to this value. The time of the last change is kept
+on the cache volume, so a restart does not reset it. Same key in
+`pagespeed.json`: `markdown_warm_min_interval_s` (1-86400).
+
+## --markdown-warm-max-per-second
+
+Background builds per second for the whole worker, with a burst of two
+seconds' worth. Same key in `pagespeed.json` (1-100).
+
+## --markdown-warm-queue-limit
+
+Pages waiting for a background build at most. A page that finds the queue full
+is not queued; its copy is built on its next change or when an agent first
+asks. Same key in `pagespeed.json` (1-65536).
+
 ## --web-bot-auth
 
 Observe-only: labels and counts signed agent requests and never changes request

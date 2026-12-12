@@ -910,6 +910,38 @@
       "platform": null
     },
     {
+      "name": "--markdown-warm-on-store",
+      "arg": "MODE",
+      "default": "auto",
+      "description": "Derive the Markdown copy of a stored page in the background: on, auto (only sites with a Markdown request in the last 7 days) or off (default: auto)",
+      "section": "Agent Optimize (EXPERIMENTAL — off by default)",
+      "platform": null
+    },
+    {
+      "name": "--markdown-warm-min-interval",
+      "arg": "SEC",
+      "default": "300",
+      "description": "Least time between two background derives of one page (default: 300)",
+      "section": "Agent Optimize (EXPERIMENTAL — off by default)",
+      "platform": null
+    },
+    {
+      "name": "--markdown-warm-max-per-second",
+      "arg": "N",
+      "default": "4",
+      "description": "Background derives per second (default: 4)",
+      "section": "Agent Optimize (EXPERIMENTAL — off by default)",
+      "platform": null
+    },
+    {
+      "name": "--markdown-warm-queue-limit",
+      "arg": "N",
+      "default": "256",
+      "description": "Background derives waiting at most (default: 256)",
+      "section": "Agent Optimize (EXPERIMENTAL — off by default)",
+      "platform": null
+    },
+    {
       "name": "--web-bot-auth",
       "arg": null,
       "default": null,
