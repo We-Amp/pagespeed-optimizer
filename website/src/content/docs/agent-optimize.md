@@ -60,6 +60,10 @@ The agent response is content-negotiated, with these guarantees:
 - The page **body and Content-Type for browsers are unchanged** — standard
   content negotiation on `Accept`, not cloaking.
 
+To check that a page answers `Accept: text/markdown` with Markdown and
+`Vary: Accept`, use the
+[Markdown for AI agents checker](/ai-readability/markdown-negotiation/).
+
 In the nginx module, while agent optimization is on,
 the HTML responses of your pages name `Accept` in their `Vary` too (for example
 `Vary: Accept-Encoding, User-Agent, Accept`), whether or not a Markdown copy
@@ -264,7 +268,9 @@ HTML. The value must be printable ASCII on one line, up to 512 bytes; nginx
 refuses to start with any other value. The module does not read a
 `content-signal` header from your origin's response: the directive is the only
 source. To state the same policy to crawlers that read `robots.txt`, add a
-`Content-Signal:` line there as well.
+`Content-Signal:` line there as well. The
+[robots.txt checker for AI crawlers](/ai-readability/robots-txt/) shows the `Content-Signal:`
+lines it finds in a site's `robots.txt`.
 
 ## Serve an `/llms.txt` site index
 
@@ -297,6 +303,9 @@ unrelated.
 
 Like the rendered-Markdown copy, `/llms.txt` needs the optimizer worker and its
 headless-Chrome substrate; the module alone does not produce it.
+
+To check that a site answers at `/llms.txt`, use the
+[llms.txt checker](/ai-readability/llms-txt/).
 
 ## Nothing leaves your server
 

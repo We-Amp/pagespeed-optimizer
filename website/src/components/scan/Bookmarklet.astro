@@ -1,0 +1,57 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// The bookmarklet: one javascript: link a visitor drags to the bookmarks bar.
+// Clicked on any page, it opens the checker (or the tool page it was taken
+// from) for that page's address, with ?src=bm so the scan controller can count
+// runs that start this way. The link runs on the visited page and reads only
+// its origin and path: no query string and no fragment, which can carry tokens.
+//
+// Clicked on this site, the link would check this site's own page. The small
+// script below turns that click into a hint about dragging it instead.
+
+interface Props {
+  /** The checker path the bookmarklet opens: /ai-readability/ or a tool page. */
+  path?: string;
+  /** The link text, which becomes the bookmark's name. */
+  label?: string;
+}
+
+const { path = '/ai-readability/', label = 'Check AI readability' } = Astro.props;
+const target = new URL(`${path}?src=bm&url=`, Astro.site ?? 'https://modpagespeed.com').href;
+// window.open from a bookmark is a user gesture; when a browser blocks it all
+// the same, the current tab goes to the checker instead.
+const code = `javascript:(function(){var u='${target}'+encodeURIComponent(location.origin+location.pathname);if(!window.open(u))location.href=u;})();`;
+---
+
+<p class="mt-6 text-sm text-text-muted leading-relaxed" data-airead-bookmarklet>
+  Check any page you are on: drag
+  <a
+    href={code}
+    class="mx-1 inline-flex min-h-11 items-center rounded-md border border-border px-3 font-medium text-text-body no-underline hover:border-text-annotation"
+    data-bookmarklet
+    draggable="true"
+    set:text={label}
+  />
+  to your bookmarks bar, then click the bookmark on the page you want to check. It opens this check
+  with that page's address filled in and starts it. It sends only the page's address, without its
+  query string, so you can use it anywhere; add a query by hand if you need one.
+  <span
+    class="block mt-1 text-text-annotation"
+    role="status"
+    aria-live="polite"
+    data-bookmarklet-hint
+  ></span>
+</p>
+
+<script is:inline>
+  document.querySelectorAll('[data-bookmarklet]').forEach(function (link) {
+    link.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      var hint = link.parentElement && link.parentElement.querySelector('[data-bookmarklet-hint]');
+      if (hint)
+        hint.textContent = 'Drag the button to your bookmarks bar instead of clicking it here.';
+    });
+  });
+</script>

@@ -1,0 +1,189 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// Tool page: structured data. It owns the "JSON-LD checker for AI" and
+// "structured data AI test" queries (and their no-JavaScript variant). The
+// scan's SEO-defects reading compares the HTML as served, read without running
+// any script, with the page after one browser load: JSON-LD blocks, their
+// @type values and blocks that do not parse on each side, and the types that
+// appear only after JavaScript. The other rows (Open Graph tags, canonical
+// link, meta description, author, dates) come from the page after JavaScript.
+// It does not validate against schema.org, compare the data with the visible
+// text or follow sameAs links; the page says so. The point values below are
+// the grade's Structured data and Citation readiness rules.
+import SectionHeading from '../../components/SectionHeading.astro';
+import ToolPage from '../../components/scan/ToolPage.astro';
+
+const title = 'JSON-LD checker for AI: is your structured data in the HTML?';
+const description =
+  'Free JSON-LD checker: which schema.org types are in the HTML a crawler gets without JavaScript, which appear only after scripts, and which do not parse.';
+
+const faq = [
+  {
+    q: 'What does the JSON-LD checker read?',
+    a: 'Every JSON-LD block on the page and the @type values in it, including those inside an @graph, twice: in the HTML as your server sends it, without running any script, and in the page after a browser has run its scripts. It also reads the Open Graph tags, the canonical link, the meta description, an author and the publication and modification dates.',
+  },
+  {
+    q: 'Why does it matter whether JSON-LD is in the HTML?',
+    a: 'Most AI crawlers fetch the HTML and do not run JavaScript. Structured data that a script adds after the page loads is not there for them. The check shows which types are in the HTML and which appear only after JavaScript.',
+  },
+  {
+    q: 'Does it validate my structured data?',
+    a: 'Only so far as parsing goes: it counts JSON-LD blocks that are not valid JSON. It does not check the data against schema.org rules. Use a schema validator to check the data itself.',
+  },
+  {
+    q: 'Does it check sameAs links or whether my FAQ markup matches the page?',
+    a: 'No. It does not follow sameAs links and does not compare structured data with the visible text.',
+  },
+  {
+    q: 'Will structured data get my page cited in AI answers?',
+    a: 'Nothing on the page can promise that; the assistant decides what it cites. Structured data states facts such as the type of page, its author and its date plainly, so a machine does not have to guess them.',
+  },
+];
+
+const featureList = [
+  'JSON-LD blocks and their @type values, including @graph',
+  'Which types are in the HTML without JavaScript and which appear only after scripts run',
+  'JSON-LD blocks that do not parse',
+  'Open Graph tags, canonical link and meta description on the rendered page',
+  'Author and publication and modification dates on the rendered page',
+  'The Structured data and Citation readiness scores of the AI readability grade',
+];
+---
+
+<ToolPage
+  tool="json-ld"
+  title={title}
+  description={description}
+  h1="JSON-LD checker for AI: is your structured data in the HTML?"
+  lead="Enter a page address. The check shows which JSON-LD types are in the HTML a crawler gets without JavaScript, which appear only after scripts run, and which blocks do not parse."
+  featureList={featureList}
+  faq={faq}
+  sample={{
+    summary: 'The HTML carries JSON-LD, but 1 type appears only after JavaScript runs.',
+    rows: [
+      ['JSON-LD in the HTML (no JavaScript)', 'Organization, WebSite'],
+      ['JSON-LD only after JavaScript', 'Product'],
+      ['JSON-LD blocks that do not parse', '0'],
+      ['Open Graph tags', 'found'],
+      ['Canonical link', 'found'],
+      ['Meta description', 'found'],
+      ['Author', 'none'],
+      ['Publication date', 'found'],
+      ['Structured data (grade)', '20/20'],
+    ],
+  }}
+>
+  <SectionHeading>What the check reads</SectionHeading>
+  <p>
+    The scan reads the page twice: the HTML as your server sends it, without running any script, and
+    the page after a headless browser has loaded it and run its scripts. Most AI crawlers get only
+    the first. On both it reads every
+    <code>&lt;script type="application/ld+json"&gt;</code> block, with the <code>@type</code> values
+    at its top level and inside an <code>@graph</code>, and counts the blocks that are not valid
+    JSON. A type that is in the browser's page but not in the HTML is listed as appearing only after
+    JavaScript.
+  </p>
+  <p>From the page after its scripts have run it also reads:</p>
+  <ul>
+    <li>
+      an <code>author</code>, <code>datePublished</code> or <code>dateModified</code> in the
+      JSON-LD;
+    </li>
+    <li>
+      the <code>og:</code> meta tags, <code>&lt;link rel="canonical"&gt;</code>, the meta
+      description, a meta author or <code>rel="author"</code> link, and the article publication and
+      modification time tags.
+    </li>
+  </ul>
+
+  <SectionHeading>How the grade scores it</SectionHeading>
+  <p>
+    Two of the five parts of the AI readability grade come from these findings. The grade reads the
+    page after JavaScript, so JSON-LD that a script adds still scores; the rows above show whether a
+    crawler that does not run scripts gets it.
+  </p>
+  <div class="overflow-x-auto">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Structured data, up to 20 points</th>
+          <th scope="col">Points</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Any JSON-LD on the page</td>
+          <td>8</td>
+        </tr>
+        <tr>
+          <td>
+            A type whose name contains Article, Product, FAQPage, BreadcrumbList, Organization,
+            Recipe or Event (NewsArticle counts)
+          </td>
+          <td>4</td>
+        </tr>
+        <tr>
+          <td>Open Graph tags</td>
+          <td>4</td>
+        </tr>
+        <tr>
+          <td>Canonical link</td>
+          <td>2</td>
+        </tr>
+        <tr>
+          <td>Meta description</td>
+          <td>2</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="overflow-x-auto">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Citation readiness, up to 10 points</th>
+          <th scope="col">Points</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Canonical link</td>
+          <td>3</td>
+        </tr>
+        <tr>
+          <td>Title</td>
+          <td>2</td>
+        </tr>
+        <tr>
+          <td>Author</td>
+          <td>2</td>
+        </tr>
+        <tr>
+          <td>Publication or modification date</td>
+          <td>3</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    The scores say whether these signals are present. They do not measure whether the data is
+    correct or whether an assistant uses it.
+  </p>
+
+  <SectionHeading>Add what is missing</SectionHeading>
+  <p>
+    Most content systems can set the title, description and canonical link per page. When you cannot
+    change the templates, mod_pagespeed's
+    <a href="/docs/rule-packs/">rule packs</a> can add a missing canonical link, title, meta
+    description or JSON-LD block from a JSON file on your server, as the page is served. A pack
+    starts in report mode and changes nothing until you switch it to enforce.
+  </p>
+  <p>
+    Structured data only helps a crawler that can read the page. To see how much of the page's text
+    is in the HTML without JavaScript, run the
+    <a href="/ai-readability/">AI readability checker</a>, and read
+    <a href="/blog/can-ai-read-your-website/">what we found across the top 1,000 sites</a>.
+  </p>
+</ToolPage>

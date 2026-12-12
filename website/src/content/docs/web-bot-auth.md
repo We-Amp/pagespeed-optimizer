@@ -254,3 +254,6 @@ blocks. If you need to gate a surface on a signed capability token, see the
 experimental [RSL-CAP token validation](/docs/rsl-cap/) layer, which validates
 `Authorization: License` tokens and returns `401`/`402`/pass. It uses a separate,
 isolated key trust domain from this verifier.
+
+To see which AI crawlers a site's `robots.txt` blocks by name, use the
+[robots.txt checker for AI crawlers](/ai-readability/robots-txt/).

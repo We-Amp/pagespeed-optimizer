@@ -37,7 +37,10 @@ import {
   type StepPillar,
 } from '../../lib/scan/next-steps';
 import { proxyErrorText, scanErrorCopy } from '../../lib/scan/scan-errors';
+import { csrGapValue, resultAnnouncement } from '../../lib/scan/result-words';
 import { renderSpeedPanel } from './panels/speed';
+import { renderLens, renderLensError, renderLensPending } from './panels/lens';
+import { isTool } from '../../lib/scan/lens';
 
 type Pillar = 'speed' | 'airead' | 'risk';
 type Strategy = 'mobile' | 'desktop';
@@ -243,6 +246,19 @@ const perfScore = (r: PsiBody): number | null => {
   return typeof s === 'number' ? Math.round(s * 100) : null;
 };
 
+/**
+ * A page that shows a result is not a page of this site: keep it out of
+ * search indexes. The results view adds the same tag on load when the address
+ * names a URL; this covers a scan started from the form.
+ */
+export function markNoindex(doc: Document = document) {
+  if (doc.querySelector('meta[name="robots"]')) return;
+  const meta = doc.createElement('meta');
+  meta.name = 'robots';
+  meta.content = 'noindex,follow';
+  doc.head.append(meta);
+}
+
 function track(name: string, data?: Record<string, unknown>) {
   try {
     (window as unknown as { umami?: { track: (n: string, d?: unknown) => void } }).umami?.track(
@@ -259,6 +275,12 @@ export function init() {
   const form = document.querySelector<HTMLFormElement>('form[data-scan-box]');
   if (!root || !form) return;
   const surface = form.dataset.scanSurface === 'airead' ? 'airead' : 'analyze';
+  // The tool page the form sits on; the checker itself and /analyze/ have none.
+  const tool = /^[a-z0-9-]{1,40}$/.test(form.dataset.scanTool ?? '')
+    ? form.dataset.scanTool!
+    : surface === 'airead'
+      ? 'checker'
+      : 'analyze';
   const input = form.querySelector<HTMLInputElement>('input[name="url"]')!;
   const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
   const submitLabel = form.querySelector<HTMLElement>('[data-scan-submit-label]')!;
@@ -279,6 +301,8 @@ export function init() {
   const readableText = root.querySelector<HTMLElement>('[data-scan-readable-text]');
   const readableGuide = root.querySelector<HTMLElement>('[data-scan-readable-guide-slot]');
   const fitGuide = root.querySelector<HTMLElement>('[data-scan-fit-guide-row]');
+  const lensEl = root.querySelector<HTMLElement>('[data-scan-lens]');
+  const lensTool = isTool(lensEl?.dataset.scanLens) ? lensEl!.dataset.scanLens : null;
   const tiles = new Map<Pillar, HTMLButtonElement>();
   const panels = new Map<Pillar, HTMLElement>();
   for (const p of PILLARS) {
@@ -292,6 +316,7 @@ export function init() {
     risk: CHECKING,
   };
   let runId = 0;
+  let trackedRun = 0;
   let running = false;
   let announcedFirst = false;
   let elapsedTimer = 0;
@@ -655,22 +680,38 @@ export function init() {
     state.lastScan = { report, error, reason: report ? '' : reason, permalink };
     const fit = fitFor(report);
     paintFit(fit);
-    if (report) {
+    // One ai-scan per run: a "Try again" on a tile re-runs the scan under the
+    // same run id and is not counted again once a result was counted.
+    if (report && trackedRun !== id) {
+      trackedRun = id;
       const platform = report.platform as { id?: unknown; originControl?: unknown } | undefined;
-      const id = platform?.id;
+      const platformId = platform?.id;
       const control = platform?.originControl;
       track('ai-scan', {
+        // One page per run; a domain scan would say 'domain'.
+        mode: 'page',
+        // Which page the run started on (the checker, a tool page or /analyze/).
+        source_path: location.pathname,
+        // The install route the result points to (the next-steps link).
+        route: installRouteFor(report).id,
+        tool,
         domain: hostOf(url),
         grade: report.grade,
         score: report.score,
-        csr_gap:
-          (report.categories as Record<string, { flag?: string }> | undefined)?.['Content fidelity']
-            ?.flag === 'csr-gap',
+        // true, false, or 'not-measured' when the render was not reliable.
+        csr_gap: csrGapValue(report),
         // Only a short id and the known words leave the page.
-        platform: typeof id === 'string' && /^[a-z0-9-]{1,40}$/.test(id) ? id : 'unknown',
+        platform:
+          typeof platformId === 'string' && /^[a-z0-9-]{1,40}$/.test(platformId)
+            ? platformId
+            : 'unknown',
         origin_control:
           typeof control === 'string' && ORIGIN_CONTROL.includes(control) ? control : 'unknown',
       });
+    }
+    if (lensEl && isTool(lensTool)) {
+      if (report) renderLens(lensEl, lensTool, report);
+      else renderLensError(lensEl, reason || 'The scanner returned no result.');
     }
     const ai = report ? aireadStatus(report) : NOT_MEASURED;
     const risk = report ? riskStatus(report) : NOT_MEASURED;
@@ -680,9 +721,7 @@ export function init() {
     // While Speed is still on its way the sentence waits for it.
     heldNote = fit.spoken;
     const text =
-      ai.state === 'none'
-        ? `AI readability not measured. ${reason}`
-        : `AI readability ready: grade ${report!.grade}, ${report!.score} of 100.`;
+      ai.state === 'none' ? `AI readability not measured. ${reason}` : resultAnnouncement(report!);
     arrival(statuses.speed.state === 'checking' ? text : withNote(text));
   }
 
@@ -733,6 +772,7 @@ export function init() {
 
   function start(url: string) {
     const id = ++runId;
+    markNoindex();
     announcedFirst = false;
     setBusy(true);
     hostEl.textContent = hostOf(url);
@@ -757,6 +797,7 @@ export function init() {
       paintTile(p, CHECKING);
       panels.get(p)!.replaceChildren();
     }
+    if (lensEl) renderLensPending(lensEl);
     setOpen(null);
     track('psi-analyze-submit');
     const done = Promise.allSettled([runSpeed(id, url), runScan(id, url)]);
@@ -773,7 +814,10 @@ export function init() {
     rerun(pillar) {
       if (!state.url) return;
       const redo: Pillar[] = pillar === 'speed' ? ['speed'] : ['airead', 'risk'];
-      if (pillar !== 'speed') paintFit(null);
+      if (pillar !== 'speed') {
+        paintFit(null);
+        if (lensEl) renderLensPending(lensEl);
+      }
       for (const p of redo) {
         paintTile(p, CHECKING);
         panels.get(p)!.replaceChildren();
@@ -783,6 +827,18 @@ export function init() {
   };
 
   initLeadForm(state);
+
+  // "Check another site" under the result: back to an empty field.
+  root.querySelector<HTMLButtonElement>('[data-scan-again]')?.addEventListener('click', () => {
+    if (running) return;
+    input.value = '';
+    showError(null);
+    form.scrollIntoView({
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      block: 'center',
+    });
+    input.focus({ preventScroll: true });
+  });
 
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
@@ -812,6 +868,21 @@ export function init() {
     const preset = presetParams.get('url') ?? '';
     input.value = preset;
     const result = normalizeUrl(preset);
+    // ?src=bm: the run was started from the bookmarklet. It is counted once
+    // and taken out of the address, so a copied link does not count again.
+    if (presetParams.get('src') === 'bm') {
+      if (result.ok) track('airead-bookmarklet', { tool });
+      try {
+        presetParams.delete('src');
+        history.replaceState(
+          null,
+          '',
+          `${location.pathname}?${presetParams.toString()}${location.hash}`,
+        );
+      } catch {
+        /* a blocked history API must not stop the run */
+      }
+    }
     if (result.ok) start(result.url);
     else showError(result.reason);
   }

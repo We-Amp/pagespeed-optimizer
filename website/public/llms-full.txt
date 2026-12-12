@@ -216,6 +216,10 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Platform: agents and packs](https://modpagespeed.com/platform/): What mod_pagespeed runs in the HTML stream: the agent features with their status, the free edge-SEO pack, and the proposed packs.
 - [AI crawler cost meter](https://modpagespeed.com/ai-crawler-cost/): Drop an access log and see requests, bytes and an estimated cost per AI crawler, and the visits AI assistants send back. Runs in your browser; nothing from the log is uploaded.
 - [AI readability on Wix, Squarespace and Shopify](https://modpagespeed.com/ai-readability/hosted-builders/): What the owner of a site on a hosted builder can and cannot change so that AI crawlers can read its pages, with links to each vendor’s documentation. mod_pagespeed cannot be installed on a hosted builder.
+- [robots.txt checker for AI crawlers](https://modpagespeed.com/ai-readability/robots-txt/): Reads the robots.txt of a site and lists, for each of 21 training, search and user-triggered AI crawlers, whether it may fetch the home page. Free, no signup.
+- [llms.txt checker](https://modpagespeed.com/ai-readability/llms-txt/): Checks whether a site answers at /llms.txt with a success status and whether a page returns Markdown for Accept: text/markdown. It does not read or validate the file. Free, no signup.
+- [JSON-LD checker for AI](https://modpagespeed.com/ai-readability/json-ld/): Shows which JSON-LD types on a page are in the HTML a crawler gets without JavaScript, which appear only after scripts run, and which blocks do not parse. Free, no signup.
+- [Markdown for AI agents checker](https://modpagespeed.com/ai-readability/markdown-negotiation/): Asks a page for Markdown with Accept: text/markdown and shows the status, Content-Type, Vary and Link headers of the answer. Free, no signup.
 - [The free AI readability checker](https://modpagespeed.com/ai-readability/): Paste a URL and see what an AI agent reads on your page: the readable content with and without JavaScript, markup bloat, and how well the page is described for machines. No signup.
 
 ## Compare
@@ -17278,6 +17282,8 @@ A rule pack is a JSON file of rules for the head of your HTML pages. The `rule_p
 
 The filter does nothing without a pack file, and a pack starts in report mode: it records what it would change and changes nothing.
 
+To see which JSON-LD types and metadata tags a page carries before and after a pack, use the [JSON-LD checker for AI](https://modpagespeed.com/ai-readability/json-ld/).
+
 ## What a pack does and does not do
 
 - It handles five kinds of head element: `canonical`, `title`, `description`, `hreflang` and `jsonld`, and, when a rule asks for it, the `Link` response header for the canonical. It does not edit anything else in the page.
@@ -21220,6 +21226,10 @@ The agent response is content-negotiated, with these guarantees:
 - The page **body and Content-Type for browsers are unchanged** — standard
   content negotiation on `Accept`, not cloaking.
 
+To check that a page answers `Accept: text/markdown` with Markdown and
+`Vary: Accept`, use the
+[Markdown for AI agents checker](https://modpagespeed.com/ai-readability/markdown-negotiation/).
+
 In the nginx module, while agent optimization is on,
 the HTML responses of your pages name `Accept` in their `Vary` too (for example
 `Vary: Accept-Encoding, User-Agent, Accept`), whether or not a Markdown copy
@@ -21424,7 +21434,9 @@ HTML. The value must be printable ASCII on one line, up to 512 bytes; nginx
 refuses to start with any other value. The module does not read a
 `content-signal` header from your origin's response: the directive is the only
 source. To state the same policy to crawlers that read `robots.txt`, add a
-`Content-Signal:` line there as well.
+`Content-Signal:` line there as well. The
+[robots.txt checker for AI crawlers](https://modpagespeed.com/ai-readability/robots-txt/) shows the `Content-Signal:`
+lines it finds in a site's `robots.txt`.
 
 ## Serve an `/llms.txt` site index
 
@@ -21457,6 +21469,9 @@ entirely gets no `/llms.txt` at all.
 
 Like the rendered-Markdown copy, `/llms.txt` needs the optimizer worker and its
 headless-Chrome substrate; the module alone does not produce it.
+
+To check that a site answers at `/llms.txt`, use the
+[llms.txt checker](https://modpagespeed.com/ai-readability/llms-txt/).
 
 ## Nothing leaves your server
 
@@ -22278,6 +22293,9 @@ blocks. If you need to gate a surface on a signed capability token, see the
 experimental [RSL-CAP token validation](https://modpagespeed.com/docs/rsl-cap/) layer, which validates
 `Authorization: License` tokens and returns `401`/`402`/pass. It uses a separate,
 isolated key trust domain from this verifier.
+
+To see which AI crawlers a site's `robots.txt` blocks by name, use the
+[robots.txt checker for AI crawlers](https://modpagespeed.com/ai-readability/robots-txt/).
 
 ## Frequently asked questions
 

@@ -92,6 +92,30 @@ export const PAGE_CARDS = [
     eyebrow: 'AI readability · a guide',
     title: 'AI readability on Wix, Squarespace and Shopify: what you can change',
   },
+  {
+    name: 'pages/ai-readability-robots-txt',
+    path: '/ai-readability/robots-txt/',
+    eyebrow: 'AI readability checker · a free tool',
+    title: 'robots.txt checker for AI crawlers: which ones may fetch your home page',
+  },
+  {
+    name: 'pages/ai-readability-llms-txt',
+    path: '/ai-readability/llms-txt/',
+    eyebrow: 'AI readability checker · a free tool',
+    title: 'llms.txt checker: find the llms.txt of any site',
+  },
+  {
+    name: 'pages/ai-readability-json-ld',
+    path: '/ai-readability/json-ld/',
+    eyebrow: 'AI readability checker · a free tool',
+    title: 'JSON-LD checker for AI: is your structured data in the HTML?',
+  },
+  {
+    name: 'pages/ai-readability-markdown-negotiation',
+    path: '/ai-readability/markdown-negotiation/',
+    eyebrow: 'AI readability checker · a free tool',
+    title: 'Markdown for AI agents checker: test Accept: text/markdown',
+  },
   // Docs and guide hubs.
   { name: 'pages/docs', path: '/docs/', eyebrow: 'docs', title: 'Documentation' },
   {
