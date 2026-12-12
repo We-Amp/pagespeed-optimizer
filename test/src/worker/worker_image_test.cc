@@ -961,9 +961,9 @@ TEST_F(WorkerTest, ImageProactiveWithContentClassCounting) {
 // worker hands the transcoder a target width of 0 and the variant keeps the
 // image's own size.  The command line passing 0 through to the live config
 // is pinned by WorkerClientDisconnectTest.ViewportWidthZeroReachesLiveConfig
-// (it runs the real binary).  The control test below shows that the same
-// request with a nonzero width does resize, so this one would notice a
-// resize.
+// (it runs the real binary).  The source is wider than every default
+// width, and the control test below shows that the same mobile request at
+// the default width does resize, so this one would notice a resize.
 TEST_F(WorkerTest, ImageViewportWidthZeroKeepsOriginalSize) {
   WorkerConfig config;
   config.socket_path = socket_path_;
@@ -971,6 +971,7 @@ TEST_F(WorkerTest, ImageViewportWidthZeroKeepsOriginalSize) {
   config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
   config.proactive_image_variants = false;
   config.quality_verify = false;
+  config.avif_speed = 10;  // fastest; the AVIF sibling is not checked
   config.mobile_width = 0;
   config.tablet_width = 0;
   config.desktop_width = 0;
@@ -980,12 +981,16 @@ TEST_F(WorkerTest, ImageViewportWidthZeroKeepsOriginalSize) {
   ASSERT_TRUE(worker.Initialize());
 
   const std::string url = "http://example.com/width-zero.jpg";
-  const std::string jpeg = ReadTestFile("jpeg/quality100.jpg");
+  const std::string jpeg = ReadTestFile("jpeg/plasma_1200x800_q95.jpg");
   ASSERT_FALSE(jpeg.empty()) << "Test JPEG not found";
   const ImageDimensions source = ReadImageDimensions(
       {reinterpret_cast<const uint8_t*>(jpeg.data()), jpeg.size()});
   ASSERT_TRUE(source.valid);
-  ASSERT_GT(source.width, 160);  // a 160 width would resize it
+  ASSERT_EQ(source.width, 1200);
+  ASSERT_EQ(source.height, 800);
+  const WorkerConfig defaults;
+  ASSERT_GT(source.width, static_cast<int>(defaults.mobile_width));
+  ASSERT_GT(source.width, static_cast<int>(defaults.tablet_width));
 
   AlternateMetadata meta;
   meta.content_type = ContentType::kImage;
@@ -1026,8 +1031,8 @@ TEST_F(WorkerTest, ImageViewportWidthZeroKeepsOriginalSize) {
   }
 }
 
-// Control for the test above: the same mobile request with a width of 160
-// comes out 160 pixels wide.
+// Control for the test above: the same mobile request at the default
+// mobile width (480) comes out 480 pixels wide.
 TEST_F(WorkerTest, ImageViewportWidthNonzeroResizes) {
   WorkerConfig config;
   config.socket_path = socket_path_;
@@ -1035,14 +1040,15 @@ TEST_F(WorkerTest, ImageViewportWidthNonzeroResizes) {
   config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
   config.proactive_image_variants = false;
   config.quality_verify = false;
-  config.mobile_width = 160;
+  config.avif_speed = 10;  // fastest; the AVIF sibling is not checked
+  ASSERT_EQ(config.mobile_width, 480u);  // the default
 
   NullMessageHandler handler;
   Worker worker(config, &handler);
   ASSERT_TRUE(worker.Initialize());
 
-  const std::string url = "http://example.com/width-160.jpg";
-  const std::string jpeg = ReadTestFile("jpeg/quality100.jpg");
+  const std::string url = "http://example.com/width-default.jpg";
+  const std::string jpeg = ReadTestFile("jpeg/plasma_1200x800_q95.jpg");
   ASSERT_FALSE(jpeg.empty()) << "Test JPEG not found";
 
   AlternateMetadata meta;
@@ -1072,7 +1078,8 @@ TEST_F(WorkerTest, ImageViewportWidthNonzeroResizes) {
   const ImageDimensions out = ReadImageDimensions(
       {reinterpret_cast<const uint8_t*>(variant.data()), variant.size()});
   ASSERT_TRUE(out.valid);
-  EXPECT_EQ(out.width, 160);
+  EXPECT_EQ(out.width, 480);
+  EXPECT_EQ(out.height, 320);
 }
 
 // The verify verdict must ROUTE to the declines counter (#1381):
