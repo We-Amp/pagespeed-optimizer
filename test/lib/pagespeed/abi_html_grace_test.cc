@@ -28,7 +28,7 @@
 
 namespace {
 
-const std::string kSite(PS_SITE_ID_CHARS, 'g');
+const std::string kSite(PS_SITE_ID_CHARS, 'a');
 constexpr char kHost[] = "example.com";
 constexpr char kScheme[] = "https";
 constexpr char kPage[] = "<html><body><h1>Grace</h1></body></html>";
