@@ -6,17 +6,14 @@ group: 'Release notes by line'
 lastUpdated: 2026-10-22
 ---
 
-import ReleaseNotesDeepLink from '../../components/ReleaseNotesDeepLink.astro';
-
-<ReleaseNotesDeepLink />
-
 The 1.15 line is the module, the part that runs inside Apache, nginx or IIS, after the renumber of 2026-06-01: the module moved from [1.1.0+r24](/docs/release-notes-1-1/) to 1.15.0 so that version comparisons against the open-source 1.14.x line sort correctly in apt, dnf and control panels. It continued as 1.15.0+r2 through 1.15.0+r22, in parallel with the [2.0 optimizer worker](/docs/release-notes-2-0/), and was followed by 1.16.0, the package version of [mod_pagespeed 2.1.0](/docs/release-notes-2-1/). Where the module shipped several package revisions within a few days they are grouped into one entry, listed under the lowest revision in the group. Where a release fixes a security problem its entry leads with that, and [Security updates](/docs/release-notes/#security-updates) lists every fix with the release that carried it. Entries are collapsed, newest first; open a release to read it in place.
 
 ## Releases
 
 <span id="v1150r22--2026-08-08" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-15-0-r22" class="rn-entry">
-<summary><span class="rn-ver">1.15.0+r22</span> <span class="rn-date">2026-08-08</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">In-place optimization now serves one cacheable variant per image, dropping per-client Vary headers.</span></summary>
+<div id="v1-15-0-r22" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.15.0+r22</span> <span class="rn-date">2026-08-08</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">In-place optimization now serves one cacheable variant per image, dropping per-client Vary headers.</span></p>
 
 #### Highlights
 
@@ -131,11 +128,12 @@ The 1.15 line is the module, the part that runs inside Apache, nginx or IIS, aft
   the fix only repairs the misread shapes. If any of your JavaScript hit
   this, an update is recommended.
 
-</details>
+</div>
 
 <span id="v1150r21--2026-08-01" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-15-0-r21" class="rn-entry">
-<summary><span class="rn-ver">1.15.0+r21</span> <span class="rn-date">2026-08-01</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Apache optimization thread counts now size correctly from the machine; plus minifier and parser fixes.</span></summary>
+<div id="v1-15-0-r21" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.15.0+r21</span> <span class="rn-date">2026-08-01</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Apache optimization thread counts now size correctly from the machine; plus minifier and parser fixes.</span></p>
 
 #### Highlights
 
@@ -477,11 +475,12 @@ The 1.15 line is the module, the part that runs inside Apache, nginx or IIS, aft
   with `var()` operands, calc-operand custom properties, and unicode-range
   lexing shapes.
 
-</details>
+</div>
 
 <span id="v1150r20--2026-07-24" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-15-0-r20" class="rn-entry">
-<summary><span class="rn-ver">1.15.0+r20</span> <span class="rn-date">2026-07-24</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Security update: output-escaping, input-validation and rewrite-correctness fixes. Update recommended.</span></summary>
+<div id="v1-15-0-r20" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.15.0+r20</span> <span class="rn-date">2026-07-24</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Security update: output-escaping, input-validation and rewrite-correctness fixes. Update recommended.</span></p>
 
 #### Overview
 
@@ -978,11 +977,12 @@ fidelity). All are now fixed.
   them is forbidden. Previously, forbidding those filters stopped new
   rewrites but could not stop already-rewritten URLs from being served.
 
-</details>
+</div>
 
 <span id="v1150r19--2026-07-17" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-15-0-r19" class="rn-entry">
-<summary><span class="rn-ver">1.15.0+r19</span> <span class="rn-date">2026-07-17</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Cache upgrade-safety release, plus zero-copy serving corrections.</span></summary>
+<div id="v1-15-0-r19" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.15.0+r19</span> <span class="rn-date">2026-07-17</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Cache upgrade-safety release, plus zero-copy serving corrections.</span></p>
 
 Cache upgrade-safety release, plus zero-copy serving corrections.
 **Update recommended.**
@@ -1095,11 +1095,12 @@ Cache upgrade-safety release, plus zero-copy serving corrections.
   [HTTPS configuration](/docs/https-configuration/)). Enabling it requires
   a `resolver` directive in the nginx configuration.
 
-</details>
+</div>
 
 <span id="v1150r18--2026-07-11" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-15-0-r18" class="rn-entry">
-<summary><span class="rn-ver">1.15.0+r18</span> <span class="rn-date">2026-07-11</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Security update: performance, caching and correctness fixes, with input-validation hardening.</span></summary>
+<div id="v1-15-0-r18" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.15.0+r18</span> <span class="rn-date">2026-07-11</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Security update: performance, caching and correctness fixes, with input-validation hardening.</span></p>
 
 Performance, caching, and correctness release, with security hardening across
 input validation and output escaping. **Update recommended.**
@@ -1202,11 +1203,12 @@ invalid configurations may now fail to load, which is intentional:
   alarms are now driven from the event loop; the experimental native fetcher
   (`UseNativeFetcher`) gains native TLS support.
 
-</details>
+</div>
 
 <span id="v1150r17--2026-07-05" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-15-0-r17" class="rn-entry">
-<summary><span class="rn-ver">1.15.0+r17</span> <span class="rn-date">2026-07-05</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Security update: bundled nginx CVE fixes and an nginx memory-safety fix; cache now persists across restarts.</span></summary>
+<div id="v1-15-0-r17" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.15.0+r17</span> <span class="rn-date">2026-07-05</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Security update: bundled nginx CVE fixes and an nginx memory-safety fix; cache now persists across restarts.</span></p>
 
 Caching, reliability, and security maintenance. **Update recommended.**
 
@@ -1224,22 +1226,24 @@ Caching, reliability, and security maintenance. **Update recommended.**
 - **Experimental.** The opt-in AI-crawl counter for Web Bot Auth reaches
   parity with the optimizer worker, including verification of real-world signers.
 
-</details>
+</div>
 
 <span id="v1150r16--2026-06-30" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-15-0-r16" class="rn-entry">
-<summary><span class="rn-ver">1.15.0+r16</span> <span class="rn-date">2026-06-30</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Security update: bundled third-party dependency hardening; fixed an Apache exit crash.</span></summary>
+<div id="v1-15-0-r16" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.15.0+r16</span> <span class="rn-date">2026-06-30</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Security update: bundled third-party dependency hardening; fixed an Apache exit crash.</span></p>
 
 - **Reliability.** Fixed a crash-on-exit condition on Apache (a shutdown-order
   problem between worker threads and static destruction).
 - **Dependencies.** Defense-in-depth security updates to bundled third-party
   code.
 
-</details>
+</div>
 
 <span id="v1150r15--2026-06-24" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-15-0-r15" class="rn-entry">
-<summary><span class="rn-ver">1.15.0+r15</span> <span class="rn-date">2026-06-24</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Security-hardening release.</span></summary>
+<div id="v1-15-0-r15" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.15.0+r15</span> <span class="rn-date">2026-06-24</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Security-hardening release.</span></p>
 
 Security-hardening release. **Update recommended.**
 
@@ -1254,11 +1258,12 @@ Security-hardening release. **Update recommended.**
 - Bundled native dependencies are continuously monitored for published
   vulnerabilities.
 
-</details>
+</div>
 
 <span id="v1150r11--r14--2026-06-2122" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-15-0-r11-r14" class="rn-entry">
-<summary><span class="rn-ver">1.15.0+r11–r14</span> <span class="rn-date">2026-06-21 – 2026-06-22</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Feature, security, and packaging roll-up (r12–r14 contain no additional product changes).</span></summary>
+<div id="v1-15-0-r11-r14" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.15.0+r11–r14</span> <span class="rn-date">2026-06-21 – 2026-06-22</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Feature, security, and packaging roll-up (r12–r14 contain no additional product changes).</span></p>
 
 Feature, security, and packaging roll-up (r12–r14 contain no additional
 product changes).
@@ -1280,29 +1285,32 @@ product changes).
 - **Packaging.** New RHEL / AlmaLinux / Rocky 10 channel (x86_64), and an
   aarch64 nginx-module RPM for EL9.
 
-</details>
+</div>
 
 <span id="v1150r10--2026-06-11" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-15-0-r10" class="rn-entry">
-<summary><span class="rn-ver">1.15.0+r10</span> <span class="rn-date">2026-06-11</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Admin console maintenance release; optimization is unchanged.</span></summary>
+<div id="v1-15-0-r10" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.15.0+r10</span> <span class="rn-date">2026-06-11</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Admin console maintenance release; optimization is unchanged.</span></p>
 
 - **Admin console.** Console maintenance; optimization unchanged.
 
-</details>
+</div>
 
 <span id="v1150r9--2026-06-10" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-15-0-r9" class="rn-entry">
-<summary><span class="rn-ver">1.15.0+r9</span> <span class="rn-date">2026-06-10</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Security update: IIS memory-safety defect and resource leak fixed on module unload.</span></summary>
+<div id="v1-15-0-r9" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.15.0+r9</span> <span class="rn-date">2026-06-10</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Security update: IIS memory-safety defect and resource leak fixed on module unload.</span></p>
 
 - **IIS reliability.** Fixed a memory-safety defect and a resource leak on
   module unload (app-pool recycle). **Update recommended for IIS
   deployments.**
 
-</details>
+</div>
 
 <span id="v1150r7-r8--2026-06-0809" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-15-0-r7-r8" class="rn-entry">
-<summary><span class="rn-ver">1.15.0+r7–r8</span> <span class="rn-date">2026-06-08 – 2026-06-09</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">nginx packaging quality.</span></summary>
+<div id="v1-15-0-r7-r8" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.15.0+r7–r8</span> <span class="rn-date">2026-06-08 – 2026-06-09</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">nginx packaging quality.</span></p>
 
 nginx packaging quality. Ubuntu modules are rebuilt against Ubuntu's own
 patched nginx source — fixing load failures after Ubuntu's security update
@@ -1310,11 +1318,12 @@ for CVE-2026-49975 changed the nginx ABI — and the module now carries a
 runtime ABI guard that reports a mismatched nginx binary instead of failing
 unpredictably. EL9 gains an nginx-module RPM built against the distro nginx.
 
-</details>
+</div>
 
 <span id="v1150r3--r6--2026-06-0408" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-15-0-r3-r6" class="rn-entry">
-<summary><span class="rn-ver">1.15.0+r3–r6</span> <span class="rn-date">2026-06-04 – 2026-06-08</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Packaging expansion (r5–r6 contain no additional product changes).</span></summary>
+<div id="v1-15-0-r3-r6" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.15.0+r3–r6</span> <span class="rn-date">2026-06-04 – 2026-06-08</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Packaging expansion (r5–r6 contain no additional product changes).</span></p>
 
 Packaging expansion (r5–r6 contain no additional product changes).
 
@@ -1327,21 +1336,23 @@ Packaging expansion (r5–r6 contain no additional product changes).
   are leaner (unused components are no longer compiled in).
 - Install and configuration guides were corrected and expanded.
 
-</details>
+</div>
 
 <span id="v1150r2--2026-06-01" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-15-0-r2" class="rn-entry">
-<summary><span class="rn-ver">1.15.0+r2</span> <span class="rn-date">2026-06-01</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">cPanel/EasyApache 4 packaging fix: ea-apache24-mod_pagespeed now reliably wins package precedence.</span></summary>
+<div id="v1-15-0-r2" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.15.0+r2</span> <span class="rn-date">2026-06-01</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">cPanel/EasyApache 4 packaging fix: ea-apache24-mod_pagespeed now reliably wins package precedence.</span></p>
 
 - **cPanel / EasyApache 4.** Package versioning fix so the We-Amp
   `ea-apache24-mod_pagespeed` reliably takes precedence over same-named
   packages from other sources.
 
-</details>
+</div>
 
 <span id="v1150--2026-06-01" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-15-0" class="rn-entry">
-<summary><span class="rn-ver">1.15.0</span> <span class="rn-date">2026-06-01</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">The renumber release.</span></summary>
+<div id="v1-15-0" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.15.0</span> <span class="rn-date">2026-06-01</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">The renumber release.</span></p>
 
 The renumber release. The product version becomes **1.15.0** —
 continuing directly from the final open-source **1.14.36.1** — so that
@@ -1350,4 +1361,4 @@ line. Package names,
 repositories, and configuration are unchanged; the `X-Mod-Pagespeed` response
 header reports `1.15.0.0`.
 
-</details>
+</div>

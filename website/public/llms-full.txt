@@ -25706,7 +25706,7 @@ mod_pagespeed 2.11 was released as 2.11.0 on 2026-12-05: the module and the opti
 
 ## Releases
 
-### **2.11.0** (2026-12-05, module + optimizer worker) — Security update, released together with the optimizer worker: security fixes in the module and the optimizer worker, much lower disk write load on recent Linux kernels, request options that enable core filters only unless you allow more, an experimental HTML cache that can answer AI agents, and delivered savings in the admin console. Update recommended.
+**2.11.0** (2026-12-05, module + optimizer worker) — Security update, released together with the optimizer worker: security fixes in the module and the optimizer worker, much lower disk write load on recent Linux kernels, request options that enable core filters only unless you allow more, an experimental HTML cache that can answer AI agents, and delivered savings in the admin console. Update recommended.
 
 **Release date:** 2026-12-05
 
@@ -26043,7 +26043,7 @@ mod_pagespeed 2.10 was released as 2.10.0 on 2026-11-23: the module and the opti
 
 ## Releases
 
-### **2.10.0** (2026-11-23, module + optimizer worker) — Security update, released together with the optimizer worker: four security fixes in the module and the optimizer worker, pagespeed lint checks an Apache configuration without starting Apache, the Markdown copy for AI agents follows the Accept header's q-values, and assets are inlined, combined or sized only when your server marks them as shareable.
+**2.10.0** (2026-11-23, module + optimizer worker) — Security update, released together with the optimizer worker: four security fixes in the module and the optimizer worker, pagespeed lint checks an Apache configuration without starting Apache, the Markdown copy for AI agents follows the Accept header's q-values, and assets are inlined, combined or sized only when your server marks them as shareable.
 
 **Release date:** 2026-11-23
 
@@ -26175,7 +26175,7 @@ mod_pagespeed 2.9 was released as 2.9.0 on 2026-11-17 and 2.9.2 on 2026-11-19: t
 
 ## Releases
 
-### **2.9.2** (2026-11-19, module + optimizer worker) — Security update, released together with the optimizer worker: the nginx we bundle in the container images and the ASP.NET Core sidecar native pair is updated to 1.30.7. Update recommended.
+**2.9.2** (2026-11-19, module + optimizer worker) — Security update, released together with the optimizer worker: the nginx we bundle in the container images and the ASP.NET Core sidecar native pair is updated to 1.30.7. Update recommended.
 
 **Release date:** 2026-11-19
 
@@ -26218,7 +26218,7 @@ the Helm chart (chart 0.3.17) ship with the pagespeed-optimizer 2.9.2 release an
   workbench fix of `pagespeed-optimizer` 2.9.1:** for nginx sites, the URL Inspector
   shows a URL's optimized variants again.
 
-### **2.9.0** (2026-11-17, module + optimizer worker) — Security update, released together with the optimizer worker: several classes of security fix in the module, the optimizer worker and the ASP.NET Core package, pagespeed-doctor, and combined resources that no longer answer 404 while an input is briefly unavailable. Update recommended.
+**2.9.0** (2026-11-17, module + optimizer worker) — Security update, released together with the optimizer worker: several classes of security fix in the module, the optimizer worker and the ASP.NET Core package, pagespeed-doctor, and combined resources that no longer answer 404 while an input is briefly unavailable. Update recommended.
 
 **Release date:** 2026-11-17
 
@@ -26510,7 +26510,7 @@ mod_pagespeed 2.8 was released as 2.8.0 on 2026-11-05 and 2.8.1 on 2026-11-09: t
 
 ## Releases
 
-### **2.8.2** (2026-11-13, module) — Module-only update: new module packages for Apache, nginx and IIS and a new signed IIS installer, on the [module's GitHub release](https://github.com/We-Amp/mod_pagespeed/releases/tag/module-v2.8.2) ([release notes](https://modpagespeed.com/docs/release-notes-2-8/#v2-8-2)). The optimizer worker, the container images, the NuGet packages and the Helm chart stay at 2.8.1; install the 2.8.2 module packages with pagespeed-optimizer 2.8.1.
+**2.8.2** (2026-11-13, module) — Module-only update: new module packages for Apache, nginx and IIS and a new signed IIS installer, on the [module's GitHub release](https://github.com/We-Amp/mod_pagespeed/releases/tag/module-v2.8.2) ([release notes](https://modpagespeed.com/docs/release-notes-2-8/#v2-8-2)). The optimizer worker, the container images, the NuGet packages and the Helm chart stay at 2.8.1; install the 2.8.2 module packages with pagespeed-optimizer 2.8.1.
 
 **Release date:** 2026-11-13
 
@@ -26645,7 +26645,7 @@ _Admin console_
 
 The same notes are on the [module's GitHub release](https://github.com/We-Amp/mod_pagespeed/releases/tag/module-v2.8.2).
 
-### **2.8.1** (2026-11-09, module + optimizer worker) — Maintenance release, released together with the optimizer worker: inlined critical CSS again for pages built with Tailwind CSS v4 and pages with stylesheets over 64 KiB, cache flushes that reach every server process, an ASP.NET Core sidecar that starts on Debian 13 and Ubuntu 26.04, and several IIS fixes.
+**2.8.1** (2026-11-09, module + optimizer worker) — Maintenance release, released together with the optimizer worker: inlined critical CSS again for pages built with Tailwind CSS v4 and pages with stylesheets over 64 KiB, cache flushes that reach every server process, an ASP.NET Core sidecar that starts on Debian 13 and Ubuntu 26.04, and several IIS fixes.
 
 **Release date:** 2026-11-09
 
@@ -26741,7 +26741,7 @@ _ASP.NET Core package_
   package still reject Tailwind CSS v4 stylesheets, as in 2.8.0. The critical CSS fix
   above does not change them.
 
-### **2.8.0** (2026-11-05, module + optimizer worker) — Security update, released together with the optimizer worker: six classes of security fix, and new nginx module packages for Ubuntu 26.04 and for nginx.org's stable nginx. Update recommended.
+**2.8.0** (2026-11-05, module + optimizer worker) — Security update, released together with the optimizer worker: six classes of security fix, and new nginx module packages for Ubuntu 26.04 and for nginx.org's stable nginx. Update recommended.
 
 **Release date:** 2026-11-05
 
@@ -27317,7 +27317,7 @@ mod_pagespeed 2.7 was released as 2.7.0 on 2026-11-01: the module and the optimi
 
 ## Releases
 
-### **2.7.0** (2026-11-01, module + optimizer worker) — Security update, released together with the optimizer worker: fixes in the rewriter, the optimization cache, the nginx port, the IIS module, the admin console, response caching, zero-copy serving on nginx and the ASP.NET Core package, including issues found by Anthropic's OSS Scanner. Response headers no longer include the product version by default. Update recommended.
+**2.7.0** (2026-11-01, module + optimizer worker) — Security update, released together with the optimizer worker: fixes in the rewriter, the optimization cache, the nginx port, the IIS module, the admin console, response caching, zero-copy serving on nginx and the ASP.NET Core package, including issues found by Anthropic's OSS Scanner. Response headers no longer include the product version by default. Update recommended.
 
 **Release date:** 2026-11-01
 
@@ -27835,7 +27835,7 @@ mod_pagespeed 2.6 was released as 2.6.0 on 2026-10-28: the module and the optimi
 
 ## Releases
 
-### **2.6.0** (2026-10-28, module + optimizer worker) — Security update for the nginx and Apache modules, released together with the optimizer worker: two fixes in the nginx module and two in the Apache module, and an optimizer service that starts after the web server is picked up without a restart. Update recommended.
+**2.6.0** (2026-10-28, module + optimizer worker) — Security update for the nginx and Apache modules, released together with the optimizer worker: two fixes in the nginx module and two in the Apache module, and an optimizer service that starts after the web server is picked up without a restart. Update recommended.
 
 **Release date:** 2026-10-28
 
@@ -28497,7 +28497,7 @@ mod_pagespeed 2.5 was released as 2.5.0 on 2026-10-19 and 2.5.2 on 2026-10-22: t
 
 ## Releases
 
-### **2.5.2** (2026-10-22, module + optimizer worker) — Security update for the module and the optimizer worker, released together: the bundled nginx and libpng are updated, and images chosen by the optimizer worker carry the full Vary list. Update recommended.
+**2.5.2** (2026-10-22, module + optimizer worker) — Security update for the module and the optimizer worker, released together: the bundled nginx and libpng are updated, and images chosen by the optimizer worker carry the full Vary list. Update recommended.
 
 **mod_pagespeed 2.5.2 is a security update for the module and the optimizer worker, released together and installed as a matching pair. Update recommended.** The packages `mod-pagespeed` (Apache), `nginx-module-pagespeed`, the IIS installer and the cPanel package are all 2.5.2, with `pagespeed-optimizer` 2.5.2; the container images, the NuGet packages and the Helm chart's application version (chart 0.3.11) are 2.5.2 as well. No ASP.NET Core sidecar package (`WeAmp.PageSpeed.Sidecar`, `WeAmp.PageSpeed.Sidecar.NativeAssets.Linux`) is published with this release; 1.17.0 remains the latest. There is no module release 2.5.1; the module moves from 2.5.0 to 2.5.2 to pair with pagespeed-optimizer 2.5.2. The optimizer worker 2.5.1 was superseded the same day by 2.5.2, which carries all of its changes; they are listed below.
 
@@ -28533,7 +28533,7 @@ Changed (nginx admin pages): the new snippet is not included anywhere on its own
 
 Purge the cache once after upgrading the module and `pagespeed-optimizer` together: in the console use purge everything, or send `POST /v1/cache/purge` with `{"scope": "all"}` to the management API. Image variants stored by 2.5.0 are otherwise served until they are refreshed, and the optimizer rebuilds them as images are requested again. The cache format is the one 2.5.0 introduced, so nothing else is cleared and no other configuration changes. Behind a shared cache or CDN, also purge the images it holds once, since copies cached before the upgrade still carry `Vary: Accept` alone.
 
-### **2.5.0** (2026-10-19, module + optimizer worker) — Security update for the module and the optimizer worker, released together, and one version number from this release on. Update recommended.
+**2.5.0** (2026-10-19, module + optimizer worker) — Security update for the module and the optimizer worker, released together, and one version number from this release on. Update recommended.
 
 **mod_pagespeed 2.5.0 is a security update for the module and the optimizer worker, released together and installed as a matching pair. Update recommended.** It fixes several classes of security defects: crafted images, scripts, stylesheets or cache contents could make a worker process exit, consume unbounded memory or read memory out of bounds; certain GIF images could expose process memory in optimized output; damaged or stale disk-cache contents could be served; the nginx module could cache a truncated origin response as complete; some origin responses could be cached longer than the origin allowed, including private ones; a server log could contain information that lets someone with log access construct valid signed resource URLs; and the IIS module could abort or crash on certain requests, configuration values or large responses. Memory-safety defects under concurrent load, in Windows shared memory and in the ASP.NET Core sidecar are fixed as well. Affected: the module in releases up to and including 1.19.0 (product 2.4.0); the crafted-image and JavaScript-parsing items also affect the optimizer worker and the `WeAmp.PageSpeed.NativeAssets.*` packages up to and including 2.4.0, and each changelog entry says which products it covers.
 
@@ -28571,7 +28571,7 @@ mod_pagespeed 2.4.0 was released on 2026-10-14 as the module and the optimizer w
 
 ## Releases
 
-### **2.4.0** (2026-10-14, module + optimizer worker) — Several rule packs per server, plus a security and reliability update for the module and the optimizer worker, released together. Update recommended.
+**2.4.0** (2026-10-14, module + optimizer worker) — Several rule packs per server, plus a security and reliability update for the module and the optimizer worker, released together. Update recommended.
 
 **mod_pagespeed 2.4.0 (packages 1.19.0) lets a server run several rule packs and is a security and reliability update for the module and the optimizer worker, released together and installed as a matching pair.** In the signed apt and yum repositories both parts carry the package version 1.19.0; 2.4.0 is the version of the container images and the NuGet packages and the application version of the Helm chart (chart 0.3.8). In the nginx module in the container images and Helm chart, cache hits now carry the origin's security and CORS headers, including `Content-Security-Policy`. That module also stops stale serves of responses the origin marked `must-revalidate`, `proxy-revalidate` or `s-maxage`, and serves the full stored response, not a bare `304`, to a client that sent no conditional request after the origin confirms a stale copy. The ASP.NET Core middleware now builds its ETag from the origin's content. If you use rule packs, run the nginx module from the container images or Helm chart, or use the ASP.NET Core middleware, read "Before you upgrade".
 **Update recommended.**
@@ -28670,7 +28670,7 @@ mod_pagespeed 2.3.0 was released on 2026-10-12 as the module and the optimizer w
 
 ## Releases
 
-### **2.3.0** (2026-10-12, module + optimizer worker) — Rule packs, plus a security and reliability update for the module and the optimizer worker, released together. Update recommended.
+**2.3.0** (2026-10-12, module + optimizer worker) — Rule packs, plus a security and reliability update for the module and the optimizer worker, released together. Update recommended.
 
 **mod_pagespeed 2.3.0 adds rule packs and is a security and reliability update for the module and the optimizer worker, released together and installed as a matching pair.** In the signed apt and yum repositories both parts carry the package version 1.18.0; 2.3.0 is the version of the container images and the NuGet packages and the application version of the Helm chart (chart 0.3.7). Rule packs let the module add or correct the canonical link, title, meta description, hreflang cluster and JSON-LD of your pages from a JSON file, in report mode first. The release stops some animated images from tying up a server worker, updates Envoy for the Envoy filter, and fixes stale copies of changed CSS, JavaScript and image files in the optimizer worker. On Apache, nginx and IIS the optimizer worker no longer serves HTML; see "Before you upgrade".
 **Update recommended.**
@@ -28764,7 +28764,7 @@ mod_pagespeed 2.2.0 was released on 2026-10-06 as the module and the optimizer w
 
 ## Releases
 
-### **2.2.0** (2026-10-06, module + optimizer worker) — Security and reliability update for the module and the optimizer worker, released together. Update recommended.
+**2.2.0** (2026-10-06, module + optimizer worker) — Security and reliability update for the module and the optimizer worker, released together. Update recommended.
 
 **mod_pagespeed 2.2.0 is a security and reliability update for the module and the optimizer worker, released together and installed as a matching pair.** In the signed apt and yum repositories both parts carry the package version 1.17.0; 2.2.0 is the version of the container images and the NuGet packages and the application version of the Helm chart (chart 0.3.6). It fixes eleven security issues across the nginx and Apache modules, the admin console, the optimizer worker and the Windows NuGet packages, and it updates the bundled curl; see Security below. It stops a server process that dies or starts at the wrong moment from hanging others or itself, and it stops optimized copies from being lost from a shared cache. The nginx module can now use the optimizer worker, and `prioritize_critical_css` loads stylesheets so that content is not shown without its styles. Container images and the Helm chart are published with this release.
 **Update recommended.**
@@ -29016,7 +29016,7 @@ mod_pagespeed 2.1.0 was the first release of the module and the optimizer worker
 
 ## Releases
 
-### **2.1.0** (2026-09-17, module + optimizer worker) — Security update: the module and the optimizer worker as one product, with hardened defaults, an image-decoding fix and a web console dependency update. Update recommended.
+**2.1.0** (2026-09-17, module + optimizer worker) — Security update: the module and the optimizer worker as one product, with hardened defaults, an image-decoding fix and a web console dependency update. Update recommended.
 
 **mod_pagespeed 2.1.0 is the module and the optimizer worker, released
 together and installed as a matching pair** — the first general-availability
@@ -29672,7 +29672,7 @@ The 2.0 line is the optimizer worker: the separate process, introduced by the 2.
 
 ## Releases
 
-### **2.0.42** (2026-08-10, optimizer worker) — Security: web console dependency update (GHSA-29g2-3rmr-qm68). Update recommended.
+**2.0.42** (2026-08-10, optimizer worker) — Security: web console dependency update (GHSA-29g2-3rmr-qm68). Update recommended.
 
 Security: the web console's SvelteKit dependency is updated to 2.70.2 (from
 2.69.1), fixing a medium-severity vulnerability, GHSA-29g2-3rmr-qm68. Impact:
@@ -29683,7 +29683,7 @@ no configuration change is needed. Update recommended.
 This release shipped as the ASP.NET Core middleware packages on NuGet, which
 embed the web console.
 
-### **2.0.41** (2026-08-08, optimizer worker) — Security: base-image update, plus above-the-fold CSS accuracy and stylesheet-deferral correctness fixes.
+**2.0.41** (2026-08-08, optimizer worker) — Security: base-image update, plus above-the-fold CSS accuracy and stylesheet-deferral correctness fixes.
 
 Security: the published worker and nginx images are rebuilt on an updated base
 image, picking up the current distribution security updates. This clears several
@@ -29798,7 +29798,7 @@ a hex escape's consumed whitespace terminator and escape content in front of a
 `-`, so such selectors survive minification unchanged while genuine numbers
 still minify.
 
-### **2.0.40** (2026-08-01, optimizer worker) — Cache-staleness, EXIF orientation and a batch of CSS/JS minifier correctness fixes.
+**2.0.40** (2026-08-01, optimizer worker) — Cache-staleness, EXIF orientation and a batch of CSS/JS minifier correctness fixes.
 
 Fixed: two JavaScript minifier edge cases, matching the same fixes
 in mod_pagespeed 1.15. A line break
@@ -30103,7 +30103,7 @@ Behavior is unchanged wherever a construct is genuinely ambiguous: the
 minifier still declines and serves the original rather than risk altering the
 script.
 
-### **2.0.39** (2026-07-23, optimizer worker) — Security: nginx and SQLite updates, cache-sharing rules, image-decode crash. Update recommended.
+**2.0.39** (2026-07-23, optimizer worker) — Security: nginx and SQLite updates, cache-sharing rules, image-decode crash. Update recommended.
 
 Fixed: several automatically applied loading and priority hints could work
 against the page instead of for it; hints are now emitted only when the
@@ -30333,7 +30333,7 @@ stylesheet loaded. Comma-separated policy lists and multiple policy tags are
 combined restrictively. Policies delivered only via response header are not
 yet consulted.
 
-### **2.0.38** (2026-07-17, optimizer worker) — Cache performance and upgrade safety: a lock-free read path, and one cold start on upgrade.
+**2.0.38** (2026-07-17, optimizer worker) — Cache performance and upgrade safety: a lock-free read path, and one cold start on upgrade.
 
 Changed (plan for this before you upgrade): the cache file is now
 fingerprinted by the bundled cache library's on-disk format version rather
@@ -30360,7 +30360,7 @@ silently dropped and now land by evicting an existing entry, and a
 cross-process guard prevents one worker process from resetting a cache file
 another process still has mapped. Update recommended.
 
-### **2.0.37** (2026-07-11, optimizer worker) — Security: runtime-image rebuild and admin-console hardening, plus cache fixes. Update recommended.
+**2.0.37** (2026-07-11, optimizer worker) — Security: runtime-image rebuild and admin-console hardening, plus cache fixes. Update recommended.
 
 Security: the bundled worker and nginx runtime images are rebuilt against the
 latest distribution security updates, picking up upstream OS-level CVE fixes;
@@ -30396,7 +30396,7 @@ episode and stay dismissed instead of flapping; and the URL inspector
 sequences detail loads, so switching quickly between variants cannot display
 stale content.
 
-### **2.0.36** (2026-07-05, optimizer worker) — Experimental verified-crawler controls, an async-CSS fix and unified metrics output.
+**2.0.36** (2026-07-05, optimizer worker) — Experimental verified-crawler controls, an async-CSS fix and unified metrics output.
 
 Documentation: the Web Bot Auth verifier introduced in 2.0.34 is designated
 experimental. It stays off by default and observe-only; its configuration
@@ -30444,7 +30444,7 @@ and then 60 seconds instead of waiting out the full 15-minute refresh
 interval. Signed requests classify as `unknown` until keys are warmed, so that
 window is considerably shorter.
 
-### **2.0.35** (2026-07-03, optimizer worker) — The Web Bot Auth verdict counters now appear in the metrics output.
+**2.0.35** (2026-07-03, optimizer worker) — The Web Bot Auth verdict counters now appear in the metrics output.
 
 Fixed: the Web Bot Auth verdict counters (`result="verified"`,
 `result="invalid"` and `result="other"`) were counted correctly but were not
@@ -30452,7 +30452,7 @@ included in the `GET /v1/metrics` Prometheus output; they now appear there as
 documented. There is no other change: if you do not use Web Bot Auth or
 `/v1/metrics`, this release changes nothing.
 
-### **2.0.34** (2026-07-03, optimizer worker) — Web Bot Auth crawler verification: observe-only and off by default.
+**2.0.34** (2026-07-03, optimizer worker) — Web Bot Auth crawler verification: observe-only and off by default.
 
 Added: Web Bot Auth crawler verification — observe-only and off by default, so
 this release changes nothing unless you enable it.
@@ -30481,7 +30481,7 @@ Enable it with the container environment variables `PAGESPEED_WEB_BOT_AUTH`,
 URLs) and `PAGESPEED_WEB_BOT_AUTH_VERIFIED_BOTS` (`keyid=name,…`), or with the
 matching worker command-line flags. Changing these settings requires a worker restart.
 
-### **2.0.33** (2026-07-01, optimizer worker) — Security maintenance release: the runtime image is rebuilt. Update recommended.
+**2.0.33** (2026-07-01, optimizer worker) — Security maintenance release: the runtime image is rebuilt. Update recommended.
 
 Security maintenance release. The bundled runtime image is rebuilt against the
 latest distribution security updates, picking up upstream OS-level CVE fixes.
@@ -30489,7 +30489,7 @@ Impact: dependency update. Affected: 2.0.x container images before 2.0.33.
 There are no API, wire or configuration changes to the optimizer. Update
 recommended.
 
-### **2.0.32** (2026-06-24, optimizer worker) — Security: hardened native-library build and image-codec updates. Update recommended.
+**2.0.32** (2026-06-24, optimizer worker) — Security: hardened native-library build and image-codec updates. Update recommended.
 
 Security: the shipped native library is built with full RELRO, immediate
 binding, stack-smashing protection and FORTIFY_SOURCE, and the build fails if
@@ -30501,7 +30501,7 @@ pick up upstream CVE fixes. Impact: dependency update. Affected: optimizer
 worker before 2.0.32. There are no API, wire or configuration changes. Update
 recommended.
 
-### **2.0.30** (2026-06-21, optimizer worker) — Security: a content-integrity fix in agent markdown; Content Credentials survive optimization.
+**2.0.30** (2026-06-21, optimizer worker) — Security: a content-integrity fix in agent markdown; Content Credentials survive optimization.
 
 Security: the markdown extractor used for agent feeds now escapes structural
 characters in extracted content, closing a path that could forge markdown
@@ -30548,7 +30548,7 @@ Fixed: SVG serve counts are recorded at serve time, so
 `pagespeed_svg_served_total` and the `svg.served` field of `/v1/stats` report
 real numbers.
 
-### **2.0.29** (2026-06-18, optimizer worker) — The console URL list and the cache-URL API no longer time out.
+**2.0.29** (2026-06-18, optimizer worker) — The console URL list and the cache-URL API no longer time out.
 
 Changed: release builds report a build identifier in `--version` and in
 `/v1/health`.
@@ -30561,7 +30561,7 @@ took tens of seconds — and that blocked `/v1/health` while it ran, because
 both share one thread — is now a pure in-memory read. The JSON response is
 unchanged.
 
-### **2.0.28** (2026-06-16, optimizer worker) — A cold-cache flash-of-unstyled-content fix, and one lockstep image tag in the Helm chart.
+**2.0.28** (2026-06-16, optimizer worker) — A cold-cache flash-of-unstyled-content fix, and one lockstep image tag in the Helm chart.
 
 Changed (plan for this before you upgrade): the Helm chart collapses the
 separate `worker.image.tag` and `nginx.image.tag` values into a single
@@ -30596,7 +30596,7 @@ place while inlining a copy, so the browser loaded the sheet twice and the
 coverage extractor double-counted it. The render-blocking `<link>` is now
 removed, and the async `<noscript>` fallback is skipped by the scanner.
 
-### **2.0.27** (2026-06-15, optimizer worker) — A full-page cache-churn fix, a three-band critical-CSS budget, and modern JS minification.
+**2.0.27** (2026-06-15, optimizer worker) — A full-page cache-churn fix, a three-band critical-CSS budget, and modern JS minification.
 
 Changed: critical-CSS inlining is now budgeted by a single three-band coverage
 policy. Below 10% first-paint coverage the external sheet stays
@@ -30632,7 +30632,7 @@ chaining, so files using them minify instead of falling back to the original
 with a logged parse error. The fallback remains in place for genuinely
 unparseable input.
 
-### **2.0.26** (2026-06-15, optimizer worker) — CSP-safe async CSS loading, and honest bandwidth-savings reporting in the console.
+**2.0.26** (2026-06-15, optimizer worker) — CSP-safe async CSS loading, and honest bandwidth-savings reporting in the console.
 
 Added: render-blocking `<link rel="stylesheet">` tags are now genuinely
 deferred. Each is switched to `media="print"` so it downloads without blocking
@@ -30656,7 +30656,7 @@ bytes to the served HTML, net serve savings can dip below zero; the dashboard
 now clamps the headline to zero, matching the Savings page, and discloses the
 regression honestly instead of showing a contradictory negative figure.
 
-### **2.0.25** (2026-06-14, optimizer worker) — The agent markdown variant no longer fails to render on larger pages.
+**2.0.25** (2026-06-14, optimizer worker) — The agent markdown variant no longer fails to render on larger pages.
 
 Fixed: the `agent_optimize` markdown variant could fail to render on larger
 pages. The asynchronous browser-analysis pass re-read the page HTML from cache
@@ -30667,7 +30667,7 @@ it already holds into the analysis queue and renders from there, keeping the
 cache re-read as a fallback. This also aligns the render source with the
 content hash the markdown variant is bound to.
 
-### **2.0.24** (2026-06-14, optimizer worker) — A degraded analysis pass can no longer overwrite a good optimization profile.
+**2.0.24** (2026-06-14, optimizer worker) — A degraded analysis pass can no longer overwrite a good optimization profile.
 
 Fixed: a degraded browser-analysis pass could overwrite a previously good
 cached optimization profile. When the pass over-reported
@@ -30679,7 +30679,7 @@ near-total coverage ratio and the prior good profile is kept instead of being
 replaced, while the markdown variant is still rendered; a degraded first-seen
 profile is re-analyzed under the existing retry budget.
 
-### **2.0.23** (2026-06-12, optimizer worker) — Cached pages are no longer served past expiry, plus four optimizer correctness fixes.
+**2.0.23** (2026-06-12, optimizer worker) — Cached pages are no longer served past expiry, plus four optimizer correctness fixes.
 
 Changed: full-page cache entries are no longer served past their TTL expiry.
 The serve path now enforces expiry and revalidates, with `stale-if-error`
@@ -30695,18 +30695,18 @@ subresources carrying an `integrity=` (SRI) pin are left untouched; and
 device-pixel-ratio detection covers modern phones through `Sec-CH-DPR`, with
 correct `Vary` on image variants.
 
-### **2.0.22** (2026-06-11, optimizer worker) — Security: container images rebuilt against current distribution security updates. Update recommended.
+**2.0.22** (2026-06-11, optimizer worker) — Security: container images rebuilt against current distribution security updates. Update recommended.
 
 Security: the shipped worker, nginx and combined images are rebuilt against
 current distribution security updates, and the nginx image is re-based onto
 the shared runtime base. Impact: dependency update. Affected: 2.0.x container
 images before 2.0.22. Update recommended.
 
-### **2.0.21** (2026-06-05, optimizer worker) — Packaging release.
+**2.0.21** (2026-06-05, optimizer worker) — Packaging release.
 
 Packaging release. No change to the middleware or the optimizer worker.
 
-### **2.0.20** (2026-06-01, optimizer worker) — The live console dashboard no longer shows zeros for stats the Metrics page reports.
+**2.0.20** (2026-06-01, optimizer worker) — The live console dashboard no longer shows zeros for stats the Metrics page reports.
 
 Fixed: the admin console's dashboard is fed by the `/v1/ws/stats` WebSocket
 stream, whose snapshot had drifted from the `GET /v1/stats` REST contract — it
@@ -30716,15 +30716,15 @@ dashboard therefore showed zero for those fields while the Metrics page was
 correct. Both endpoints now share a single serializer, so they can no longer
 drift.
 
-### **2.0.18** (2026-05-31, optimizer worker) — Maintenance release.
+**2.0.18** (2026-05-31, optimizer worker) — Maintenance release.
 
 Maintenance release.
 
-### **2.0.15** (2026-05-23, optimizer worker) — Bandwidth-savings statistics now populate for the ASP.NET Core middleware, matching nginx.
+**2.0.15** (2026-05-23, optimizer worker) — Bandwidth-savings statistics now populate for the ASP.NET Core middleware, matching nginx.
 
 Bandwidth-savings statistics now populate for the ASP.NET Core middleware, at parity with the nginx integration.
 
-### **2.0.4** (2026-05-18, optimizer worker) — The web console is now served by the ASP.NET Core package on the app's own port.
+**2.0.4** (2026-05-18, optimizer worker) — The web console is now served by the ASP.NET Core package on the app's own port.
 
 Added: the ASP.NET Core package now serves the web console on the
 application's own port, so `/console/` works straight after `dotnet add
@@ -30733,24 +30733,24 @@ into `wwwroot/`. The mount path is configurable with `Console.MountPath`.
 Otherwise a packaging and metadata release: no change to the optimization
 engine.
 
-### **2.0.3** (2026-05-17, optimizer worker) — Hotfix: the linux-x64 native binary loads again on all supported distributions.
+**2.0.3** (2026-05-17, optimizer worker) — Hotfix: the linux-x64 native binary loads again on all supported distributions.
 
 Hotfix release. 2.0.2's linux-x64 native binary failed to load on RHEL 9,
 Debian 12 and Ubuntu 22.04; 2.0.3 restores it. The linux-arm64, osx-arm64 and
 win-x64 binaries were unaffected. 2.0.2 is unlisted on nuget.org.
 
-### **2.0.2** (2026-05-17, optimizer worker) — Packaging correctness: the native binaries are now self-contained.
+**2.0.2** (2026-05-17, optimizer worker) — Packaging correctness: the native binaries are now self-contained.
 
 Packaging-correctness release: the native binaries are now self-contained, so
 `dotnet add package` followed by `dotnet run` works end to end, with no
 `dotnet publish` step and no `LD_LIBRARY_PATH`.
 
-### **2.0.1** (2026-05-17, optimizer worker) — Packaging and metadata fixes on top of 2.0.0.
+**2.0.1** (2026-05-17, optimizer worker) — Packaging and metadata fixes on top of 2.0.0.
 
 Packaging and metadata fixes on top of 2.0.0. No change to how content is
 optimized or served.
 
-### **2.0.0** (2026-05-17, optimizer worker) — First general release of the optimizer worker, on NuGet and as container images.
+**2.0.0** (2026-05-17, optimizer worker) — First general release of the optimizer worker, on NuGet and as container images.
 
 2.0.0 is the first general release of the optimizer worker — the
 out-of-process optimization engine introduced by the 2.0 re-architecture.
@@ -30761,7 +30761,7 @@ native binaries for the `linux-x64`, `linux-arm64`, `osx-arm64` and `win-x64` ru
 identifiers; and, as before, as container images with a Helm chart, for new deployments
 and for Kubernetes.
 
-### **2.0.0-beta.1** (optimizer worker) — The 2.0 re-architecture: an asynchronous optimizer worker behind a variant-aware cache.
+**2.0.0-beta.1** (optimizer worker) — The 2.0 re-architecture: an asynchronous optimizer worker behind a variant-aware cache.
 
 2.0.0-beta.1 is where the 2.0 re-architecture first appeared.
 
@@ -30802,7 +30802,7 @@ The 1.15 line is the module, the part that runs inside Apache, nginx or IIS, aft
 
 ## Releases
 
-### **1.15.0+r22** (2026-08-08, module) — In-place optimization now serves one cacheable variant per image, dropping per-client Vary headers.
+**1.15.0+r22** (2026-08-08, module) — In-place optimization now serves one cacheable variant per image, dropping per-client Vary headers.
 
 #### Highlights
 
@@ -30917,7 +30917,7 @@ The 1.15 line is the module, the part that runs inside Apache, nginx or IIS, aft
   the fix only repairs the misread shapes. If any of your JavaScript hit
   this, an update is recommended.
 
-### **1.15.0+r21** (2026-08-01, module) — Apache optimization thread counts now size correctly from the machine; plus minifier and parser fixes.
+**1.15.0+r21** (2026-08-01, module) — Apache optimization thread counts now size correctly from the machine; plus minifier and parser fixes.
 
 #### Highlights
 
@@ -31259,7 +31259,7 @@ The 1.15 line is the module, the part that runs inside Apache, nginx or IIS, aft
   with `var()` operands, calc-operand custom properties, and unicode-range
   lexing shapes.
 
-### **1.15.0+r20** (2026-07-24, module) — Security update: output-escaping, input-validation and rewrite-correctness fixes. Update recommended.
+**1.15.0+r20** (2026-07-24, module) — Security update: output-escaping, input-validation and rewrite-correctness fixes. Update recommended.
 
 #### Overview
 
@@ -31756,7 +31756,7 @@ fidelity). All are now fixed.
   them is forbidden. Previously, forbidding those filters stopped new
   rewrites but could not stop already-rewritten URLs from being served.
 
-### **1.15.0+r19** (2026-07-17, module) — Cache upgrade-safety release, plus zero-copy serving corrections.
+**1.15.0+r19** (2026-07-17, module) — Cache upgrade-safety release, plus zero-copy serving corrections.
 
 Cache upgrade-safety release, plus zero-copy serving corrections.
 **Update recommended.**
@@ -31869,7 +31869,7 @@ Cache upgrade-safety release, plus zero-copy serving corrections.
   [HTTPS configuration](https://modpagespeed.com/docs/https-configuration/)). Enabling it requires
   a `resolver` directive in the nginx configuration.
 
-### **1.15.0+r18** (2026-07-11, module) — Security update: performance, caching and correctness fixes, with input-validation hardening.
+**1.15.0+r18** (2026-07-11, module) — Security update: performance, caching and correctness fixes, with input-validation hardening.
 
 Performance, caching, and correctness release, with security hardening across
 input validation and output escaping. **Update recommended.**
@@ -31972,7 +31972,7 @@ invalid configurations may now fail to load, which is intentional:
   alarms are now driven from the event loop; the experimental native fetcher
   (`UseNativeFetcher`) gains native TLS support.
 
-### **1.15.0+r17** (2026-07-05, module) — Security update: bundled nginx CVE fixes and an nginx memory-safety fix; cache now persists across restarts.
+**1.15.0+r17** (2026-07-05, module) — Security update: bundled nginx CVE fixes and an nginx memory-safety fix; cache now persists across restarts.
 
 Caching, reliability, and security maintenance. **Update recommended.**
 
@@ -31990,14 +31990,14 @@ Caching, reliability, and security maintenance. **Update recommended.**
 - **Experimental.** The opt-in AI-crawl counter for Web Bot Auth reaches
   parity with the optimizer worker, including verification of real-world signers.
 
-### **1.15.0+r16** (2026-06-30, module) — Security update: bundled third-party dependency hardening; fixed an Apache exit crash.
+**1.15.0+r16** (2026-06-30, module) — Security update: bundled third-party dependency hardening; fixed an Apache exit crash.
 
 - **Reliability.** Fixed a crash-on-exit condition on Apache (a shutdown-order
   problem between worker threads and static destruction).
 - **Dependencies.** Defense-in-depth security updates to bundled third-party
   code.
 
-### **1.15.0+r15** (2026-06-24, module) — Security-hardening release.
+**1.15.0+r15** (2026-06-24, module) — Security-hardening release.
 
 Security-hardening release. **Update recommended.**
 
@@ -32012,7 +32012,7 @@ Security-hardening release. **Update recommended.**
 - Bundled native dependencies are continuously monitored for published
   vulnerabilities.
 
-### **1.15.0+r11–r14** (2026-06-21 – 2026-06-22, module) — Feature, security, and packaging roll-up (r12–r14 contain no additional product changes).
+**1.15.0+r11–r14** (2026-06-21 – 2026-06-22, module) — Feature, security, and packaging roll-up (r12–r14 contain no additional product changes).
 
 Feature, security, and packaging roll-up (r12–r14 contain no additional
 product changes).
@@ -32034,17 +32034,17 @@ product changes).
 - **Packaging.** New RHEL / AlmaLinux / Rocky 10 channel (x86_64), and an
   aarch64 nginx-module RPM for EL9.
 
-### **1.15.0+r10** (2026-06-11, module) — Admin console maintenance release; optimization is unchanged.
+**1.15.0+r10** (2026-06-11, module) — Admin console maintenance release; optimization is unchanged.
 
 - **Admin console.** Console maintenance; optimization unchanged.
 
-### **1.15.0+r9** (2026-06-10, module) — Security update: IIS memory-safety defect and resource leak fixed on module unload.
+**1.15.0+r9** (2026-06-10, module) — Security update: IIS memory-safety defect and resource leak fixed on module unload.
 
 - **IIS reliability.** Fixed a memory-safety defect and a resource leak on
   module unload (app-pool recycle). **Update recommended for IIS
   deployments.**
 
-### **1.15.0+r7–r8** (2026-06-08 – 2026-06-09, module) — nginx packaging quality.
+**1.15.0+r7–r8** (2026-06-08 – 2026-06-09, module) — nginx packaging quality.
 
 nginx packaging quality. Ubuntu modules are rebuilt against Ubuntu's own
 patched nginx source — fixing load failures after Ubuntu's security update
@@ -32052,7 +32052,7 @@ for CVE-2026-49975 changed the nginx ABI — and the module now carries a
 runtime ABI guard that reports a mismatched nginx binary instead of failing
 unpredictably. EL9 gains an nginx-module RPM built against the distro nginx.
 
-### **1.15.0+r3–r6** (2026-06-04 – 2026-06-08, module) — Packaging expansion (r5–r6 contain no additional product changes).
+**1.15.0+r3–r6** (2026-06-04 – 2026-06-08, module) — Packaging expansion (r5–r6 contain no additional product changes).
 
 Packaging expansion (r5–r6 contain no additional product changes).
 
@@ -32065,13 +32065,13 @@ Packaging expansion (r5–r6 contain no additional product changes).
   are leaner (unused components are no longer compiled in).
 - Install and configuration guides were corrected and expanded.
 
-### **1.15.0+r2** (2026-06-01, module) — cPanel/EasyApache 4 packaging fix: ea-apache24-mod_pagespeed now reliably wins package precedence.
+**1.15.0+r2** (2026-06-01, module) — cPanel/EasyApache 4 packaging fix: ea-apache24-mod_pagespeed now reliably wins package precedence.
 
 - **cPanel / EasyApache 4.** Package versioning fix so the We-Amp
   `ea-apache24-mod_pagespeed` reliably takes precedence over same-named
   packages from other sources.
 
-### **1.15.0** (2026-06-01, module) — The renumber release.
+**1.15.0** (2026-06-01, module) — The renumber release.
 
 The renumber release. The product version becomes **1.15.0** —
 continuing directly from the final open-source **1.14.36.1** — so that
@@ -32092,11 +32092,11 @@ The 1.1 line is the first run of the maintained module: 1.1.0-beta.1, the 1.1.0 
 
 ## Releases
 
-### **1.1.0+r23–r24** (2026-05-31 – 2026-06-01, module) — Admin console copy and notices updated.
+**1.1.0+r23–r24** (2026-05-31 – 2026-06-01, module) — Admin console copy and notices updated.
 
 - **Admin console.** Console copy and notices updated.
 
-### **1.1.0+r22** (2026-05-29, module) — Security and reliability hardening release, the result of a dedicated audit pass.
+**1.1.0+r22** (2026-05-29, module) — Security and reliability hardening release, the result of a dedicated audit pass.
 
 Security and reliability hardening release, the result of a dedicated audit
 pass. **Update recommended.**
@@ -32114,7 +32114,7 @@ pass. **Update recommended.**
   reduced per-command overhead (both defects date to the open-source line,
   2017).
 
-### **1.1.0+r18–r21** (2026-05-25 – 2026-05-27, module) — Security update: 13 admin-console dependency advisories cleared (4 high, 9 medium).
+**1.1.0+r18–r21** (2026-05-25 – 2026-05-27, module) — Security update: 13 admin-console dependency advisories cleared (4 high, 9 medium).
 
 - **Reliability.** Cache-library update: Apache graceful restarts no longer
   leak scoreboard slots, and `nginx -s reload` no longer hangs — both were
@@ -32127,7 +32127,7 @@ pass. **Update recommended.**
   now degrades gracefully if the module file is absent instead of breaking
   Apache startup.
 
-### **1.1.0+r9–r17** (2026-05-21 – 2026-05-22, module) — IIS quality wave (r12–r17 contain no product changes).
+**1.1.0+r9–r17** (2026-05-21 – 2026-05-22, module) — IIS quality wave (r12–r17 contain no product changes).
 
 IIS quality wave (r12–r17 contain no product changes). **Update recommended
 for IIS deployments.**
@@ -32143,7 +32143,7 @@ for IIS deployments.**
 - Upgrading from IISpeed: an existing `iiswebspeed.config` is picked up
   automatically when no `pagespeed.config` is present.
 
-### **1.1.0+r1–r8** (2026-05-19 – 2026-05-21, module) — Packaging and distribution (most of these revisions contain no product changes).
+**1.1.0+r1–r8** (2026-05-19 – 2026-05-21, module) — Packaging and distribution (most of these revisions contain no product changes).
 
 Packaging and distribution (most of these revisions contain no product
 changes).
@@ -32152,7 +32152,7 @@ changes).
 - The `+rN` package-revision scheme is established (mapping to the RPM
   `Release` field and the deb revision).
 
-### **1.1.0** (2026-05-15, module) — Security update: general availability, clearing a six-year CVE backlog including CVE-2023-4863.
+**1.1.0** (2026-05-15, module) — Security update: general availability, clearing a six-year CVE backlog including CVE-2023-4863.
 
 The first We-Amp release of the maintained line, continuing directly from
 the final open-source release, **1.14.36.1** (August 2020). Everything below is
@@ -32250,7 +32250,7 @@ regressions in this line. See
   options (update channels, distributed rewriting) are accepted as no-ops
   with a warning rather than breaking startup.
 
-### **1.1.0-beta.1** (2026-02-25, module) — First public beta of the maintained module line, on Apache, nginx and IIS.
+**1.1.0-beta.1** (2026-02-25, module) — First public beta of the maintained module line, on Apache, nginx and IIS.
 
 1.1.0-beta.1 is the first public beta of the maintained module line.
 

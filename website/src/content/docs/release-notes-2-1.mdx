@@ -6,10 +6,6 @@ group: 'Release notes by line'
 lastUpdated: 2026-10-19
 ---
 
-import ReleaseNotesDeepLink from '../../components/ReleaseNotesDeepLink.astro';
-
-<ReleaseNotesDeepLink />
-
 mod_pagespeed 2.1.0 was the first release of the module and the optimizer worker as one product. It carries package version 1.16.0 in the apt and yum repositories and 2.1.0 on the NuGet package; no container images or Helm chart were published for it, so those deployments go from the 2.0.41 images and chart 0.3.4 to [2.2.0](/docs/release-notes-2-2/). The [release notes index](/docs/release-notes/) lists every release of every line, and [Security updates](/docs/release-notes/#security-updates) lists every security fix we have published with the release that carried it. The entry below is collapsed; open it to read it in place.
 
 ## Releases
@@ -17,8 +13,9 @@ mod_pagespeed 2.1.0 was the first release of the module and the optimizer worker
 <span id="v1-16-0" class="rn-alias" aria-hidden="true"></span>
 <span id="hardened-by-default" class="rn-alias" aria-hidden="true"></span>
 <span id="210-" class="rn-alias" aria-hidden="true"></span>
-<details id="v2-1-0" class="rn-entry">
-<summary><span class="rn-ver">2.1.0</span> <span class="rn-date">2026-09-17</span> <span class="rn-badge rn-badge-pair">module + optimizer worker</span> <span class="rn-lede">Security update: the module and the optimizer worker as one product, with hardened defaults, an image-decoding fix and a web console dependency update. Update recommended.</span></summary>
+<div id="v2-1-0" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">2.1.0</span> <span class="rn-date">2026-09-17</span> <span class="rn-badge rn-badge-pair">module + optimizer worker</span> <span class="rn-lede">Security update: the module and the optimizer worker as one product, with hardened defaults, an image-decoding fix and a web console dependency update. Update recommended.</span></p>
 
 **mod_pagespeed 2.1.0 is the module and the optimizer worker, released
 together and installed as a matching pair** — the first general-availability
@@ -662,4 +659,4 @@ since the default rises to 878 bytes and a ceiling below the largest blob the
 format can produce refuses the write whole, which in production looks like a
 cache that never warms.
 
-</details>
+</div>

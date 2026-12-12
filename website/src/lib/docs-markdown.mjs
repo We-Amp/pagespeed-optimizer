@@ -269,10 +269,6 @@ function componentText(name, attrs, m) {
     case 'VersionMap':
       // The version map renders the same rows as a Markdown table.
       return versionMapMarkdown();
-    case 'ReleaseNotesDeepLink':
-      // A progressive enhancement (opens a collapsed entry a deep link points
-      // at); it renders nothing a reader sees, so nothing is lost here.
-      return '';
     default:
       throw new Error(
         `unknown MDX component <${name} /> — teach src/lib/docs-markdown.mjs its text form`,
