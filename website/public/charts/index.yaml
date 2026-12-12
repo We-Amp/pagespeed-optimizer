@@ -2,6 +2,28 @@ apiVersion: v1
 entries:
   pagespeed:
   - apiVersion: v2
+    appVersion: 2.12.0
+    created: "2026-12-12T01:04:36.502631+01:00"
+    description: mod_pagespeed - Nginx image/CSS/JS/HTML optimization
+    digest: f64df88fca0f2d6fcb9bb624c9337222d68abe9d14c4bb81c4aa55c99f6af96a
+    home: https://modpagespeed.com
+    keywords:
+    - pagespeed
+    - nginx
+    - optimization
+    - webp
+    - avif
+    - cache
+    maintainers:
+    - name: we-amp
+    name: pagespeed
+    sources:
+    - https://github.com/We-Amp/pagespeed-optimizer
+    type: application
+    urls:
+    - https://modpagespeed.com/charts/pagespeed-0.3.20.tgz
+    version: 0.3.20
+  - apiVersion: v2
     appVersion: 2.11.0
     created: "2026-12-05T23:06:15.873629+01:00"
     description: mod_pagespeed - Nginx image/CSS/JS/HTML optimization
@@ -287,4 +309,4 @@ entries:
     urls:
     - https://modpagespeed.com/charts/pagespeed-0.3.6.tgz
     version: 0.3.6
-generated: "2026-12-05T23:06:15.872698+01:00"
+generated: "2026-12-12T01:04:36.502288+01:00"
