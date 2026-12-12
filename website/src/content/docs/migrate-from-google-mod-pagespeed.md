@@ -3,7 +3,7 @@ title: 'Migrate from the archived Google module'
 description: 'Move from the archived mod_pagespeed or ngx_pagespeed binaries to the current mod_pagespeed: package swap, what maps to what, cache, rollback.'
 order: 15
 group: 'Upgrade and migrate'
-lastUpdated: 2026-11-19
+lastUpdated: 2026-12-12
 datePublished: 2026-10-08
 faq:
   - q: 'Is the current mod_pagespeed a drop-in replacement for the archived module?'
@@ -33,6 +33,13 @@ N: Updating from such a repository can't be done securely, and is therefore disa
 
 ```text
 W: The repository 'http://dl.google.com/linux/mod-pagespeed/deb stable Release' is not signed.
+```
+
+On Debian 13, the same condition reads:
+
+```text
+W: OpenPGP signature verification failed: http://dl.google.com/linux/mod-pagespeed/deb stable Release: Sub-process /usr/bin/sqv returned an error code (1), error message is: Missing key 78BD65473CB3BD13, which is needed to verify signature.
+E: The repository 'http://dl.google.com/linux/mod-pagespeed/deb stable Release' is not signed.
 ```
 
 ```text
@@ -106,7 +113,7 @@ whole. If a step stops, fix what it reports and run the remaining steps.
 - **Step 1, the archived apt source.** The archived package added its own
   source, `/etc/apt/sources.list.d/mod-pagespeed.list`. Its signing key no
   longer verifies, so while it is enabled every `apt-get update` fails with
-  `NO_PUBKEY 78BD65473CB3BD13` and "is not signed", and the install script in
+  `NO_PUBKEY 78BD65473CB3BD13` (`Missing key 78BD65473CB3BD13` on Debian 13) and "is not signed", and the install script in
   step 2 stops there. The archived package's daily cron job puts the source
   back while `/etc/default/mod-pagespeed` asks it to; an empty file turns that
   off. Newer versions of the install script do both for you.

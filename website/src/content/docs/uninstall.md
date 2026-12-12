@@ -3,11 +3,11 @@ title: 'Uninstall and rollback'
 description: 'Remove mod_pagespeed per shape (apt, dnf, cPanel, Docker, Helm, IIS, NuGet), what each leaves behind, cache cleanup, and rolling back a release.'
 order: 56
 group: 'Operate'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-12
 datePublished: 2026-10-08
 faq:
   - q: 'Does removing the packages delete the cache?'
-    a: 'Not on `remove`. On Debian and Ubuntu, `apt-get purge` also deletes the worker cache at its default location, `/var/cache/pagespeed-optimizer`; a relocated cache directory and the module cache under `FileCachePath` are yours to delete, on every distribution.'
+    a: 'On Debian and Ubuntu, not on `remove`; `apt-get purge` deletes the worker cache at its default location, `/var/cache/pagespeed-optimizer`. On the Red Hat family, `dnf remove` deletes it, because rpm has no separate purge step. A relocated cache directory and the module cache under `FileCachePath` are yours to delete, on every distribution.'
   - q: 'Can I roll back to the previous release?'
     a: 'Yes. Roll the module and the `pagespeed-optimizer` worker back together, optimizer first. After a release that changed the cache format the previous release files are still on disk, so the rollback starts with a warm cache.'
 ---
@@ -48,11 +48,11 @@ manager counts it as unused once the module is gone. `dnf remove` without
 `apt-get remove` or `purge` on its own leaves the web server installed.
 :::
 
-What stays after `remove`:
+What stays after `remove` on Debian and Ubuntu (`purge` deletes the
+configuration and the default cache):
 
 - The module configuration: `pagespeed.conf` and `pagespeed_daemon.conf` under
-  `/etc/apache2/` (Debian and Ubuntu) or `/etc/httpd/conf.d/` (Red Hat family),
-  and your own nginx `pagespeed` directives.
+  `/etc/apache2/`, and your own nginx `pagespeed` directives.
 - The worker's host overrides, `/etc/default/pagespeed-optimizer`, and
   `/etc/pagespeed-optimizer/daemon.env`.
 - The worker cache at `/var/cache/pagespeed-optimizer`. `purge` removes only
@@ -65,9 +65,17 @@ What stays after `remove`:
   `/etc/pki/rpm-gpg/RPM-GPG-KEY-modpagespeed`. Delete them to stop the
   repository from being offered.
 
+On the Red Hat family, `dnf remove` also deletes the worker cache at
+`/var/cache/pagespeed-optimizer` and `/etc/pagespeed-optimizer` (the generated
+tokens), and the configuration files you did not edit
+(`/etc/httpd/conf.d/pagespeed.conf`, `pagespeed_daemon.conf` and
+`/etc/default/pagespeed-optimizer`). A file you edited stays, renamed with a
+`.rpmsave` suffix. The repository files stay, as above.
+
 On cPanel / EasyApache 4: `sudo dnf remove ea-apache24-mod_pagespeed`. The
 package's uninstall script reloads EA4 Apache, so the module is gone at once;
-`/etc/apache2/conf.d/pagespeed.conf` stays on disk. See
+`/etc/apache2/conf.d/pagespeed.conf` is a `%config(noreplace)` file in the
+package, so rpm keeps it as `pagespeed.conf.rpmsave` only if you edited it. See
 [cPanel / EasyApache 4](/docs/cpanel/#uninstall).
 
 ## Docker
