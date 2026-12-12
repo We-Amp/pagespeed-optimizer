@@ -112,9 +112,7 @@ test.describe('Navigation', () => {
     await page.goto('/pricing/');
     await page.locator('#mobile-menu-btn').click();
     await expect(page.locator('#mobile-menu details[open]')).toHaveCount(1);
-    await expect(
-      page.locator('#mobile-menu details[open] a[href="/pricing/"]'),
-    ).toBeVisible();
+    await expect(page.locator('#mobile-menu details[open] a[href="/pricing/"]')).toBeVisible();
   });
 
   test('Product dropdown holds Rule packs and Platform', async ({ page }) => {
@@ -348,14 +346,26 @@ test.describe('Navigation', () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
-    await expect(page.locator('header nav a[data-umami-event-position="header_pricing"]')).toHaveCount(0);
-    await expect(page.locator('header nav > a[href="/pricing/"]')).toHaveCount(0);
+    await expect(
+      page.locator('header nav a[data-umami-event-position="header_pricing"]'),
+    ).toHaveCount(0);
+    // No Pricing link anywhere in the header outside the Support dropdown and the phone menu.
+    await expect(
+      page.locator('header a[href="/pricing/"]:not(.nav-dropdown-panel *):not(#mobile-menu *)'),
+    ).toHaveCount(0);
+    await page.locator('header nav button.nav-dropdown-btn:has-text("Support")').click();
+    await expect(page.locator('.nav-dropdown-panel:visible a[href="/pricing/"]')).toHaveAttribute(
+      'data-umami-event-position',
+      'nav_support_pricing',
+    );
     await expect(page.locator('header a[href*="github.com/sponsors"]')).toHaveCount(0);
     await expect(page.locator('footer a[href="https://github.com/sponsors/We-Amp"]')).toBeVisible();
     await expect(page.locator('main a[href="https://github.com/sponsors/We-Amp"]')).toBeVisible();
   });
 
-  test('the phone menu has no top-level Pricing row; Pricing is under Support', async ({ page }) => {
+  test('the phone menu has no top-level Pricing row; Pricing is under Support', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto('/');
     await page.locator('#mobile-menu-btn').click();
