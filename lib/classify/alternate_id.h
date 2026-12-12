@@ -128,15 +128,25 @@ enum class SentinelId : uint8_t {
   // except kAgentMarkdown.  Written only through
   // PageSpeedCache::WriteAgentCodedAlternate.
   kAgentMarkdownGzip = 0xEC,
-  kRouteIndex = 0x0D,  // The route index (lib/cache/route_index.h): under
-                       // the plain key of a URL, the keys its rewritten
-                       // requests are stored under (each the URL plus the
-                       // rewritten target), so a purge, inspection or
-                       // reprocess of the URL reaches them.  Written by the
-                       // nginx front end through the in-tree
-                       // PageSpeedCache::WriteSentinel before it stores an
-                       // entry under such a key; read by the worker's purge.
-                       // Never served: PageSpeedSelector skips it.
+  kRouteIndex = 0x0D,     // The route index (lib/cache/route_index.h): under
+                          // the plain key of a URL, the keys its rewritten
+                          // requests are stored under (each the URL plus the
+                          // rewritten target), so a purge, inspection or
+                          // reprocess of the URL reaches them.  Written by the
+                          // nginx front end through the in-tree
+                          // PageSpeedCache::WriteSentinel before it stores an
+                          // entry under such a key; read by the worker's purge.
+                          // Never served: PageSpeedSelector skips it.
+  kMarkdownChurn = 0x1D,  // When a stored page's content last changed and how
+                          // often it has changed lately, for the worker's
+                          // proactive Markdown derivation: it keeps that
+                          // derivation to a floor interval per page even
+                          // after a restart.  Worker-written and worker-read
+                          // only (src/worker/markdown_warm.h holds the
+                          // payload), through the in-tree
+                          // PageSpeedCache::WriteSentinel, right after the
+                          // content-hash record.  Never served:
+                          // PageSpeedSelector skips it.  Not part of the C API.
 };
 
 // Payload shape of an entry class, i.e. how a reader of that class knows what
@@ -184,7 +194,8 @@ inline constexpr uint8_t kNegativeVerdictFormatVersion = 1;  // kNegativeVerdict
 inline constexpr uint8_t kDeclineTombstoneFormatVersion = 2;
 inline constexpr uint8_t kAgentMarkdownWithheldFormatVersion =
     1;  // kAgentMarkdownWithheld
-inline constexpr uint8_t kRouteIndexFormatVersion = 1;  // kRouteIndex
+inline constexpr uint8_t kRouteIndexFormatVersion = 1;     // kRouteIndex
+inline constexpr uint8_t kMarkdownChurnFormatVersion = 1;  // kMarkdownChurn
 
 // WHO may write an entry class through the generic sentinel write surface —
 // a different question from whether the class exists.
@@ -280,6 +291,8 @@ inline constexpr SentinelRegistryEntry kSentinelRegistry[] = {
      "agent_markdown_gzip", SentinelPayload::kMetadataPrefix,
      SentinelWriter::kDedicated},
     {static_cast<AlternateId>(SentinelId::kRouteIndex), "route_index",
+     SentinelPayload::kVersionedPayload, SentinelWriter::kDedicated},
+    {static_cast<AlternateId>(SentinelId::kMarkdownChurn), "markdown_churn",
      SentinelPayload::kVersionedPayload, SentinelWriter::kDedicated},
 };
 
@@ -379,7 +392,7 @@ static_assert([] {
   }
   return true;
 }());
-static_assert(kSentinelRegistrySize == 16,
+static_assert(kSentinelRegistrySize == 17,
               "a SentinelId enumerator was added or removed without updating "
               "kSentinelRegistry");
 
@@ -477,6 +490,12 @@ static_assert(!IsEmbedderWritableSentinel(
 static_assert(!IsEmbedderWritableSentinel(
     static_cast<AlternateId>(SentinelId::kRouteIndex)));
 static_assert(IsSentinel(static_cast<AlternateId>(SentinelId::kRouteIndex)));
+// The churn record has one writer, the worker's module-HTML pass: nothing may
+// write it through the embedder surface, and it is never selectable.
+static_assert(!IsEmbedderWritableSentinel(
+    static_cast<AlternateId>(SentinelId::kMarkdownChurn)));
+static_assert(IsSentinel(static_cast<AlternateId>(SentinelId::kMarkdownChurn)),
+              "the churn record must never be selectable");
 static_assert(
     IsSentinel(static_cast<AlternateId>(SentinelId::kAgentMarkdownBrotli)) &&
         IsSentinel(static_cast<AlternateId>(SentinelId::kAgentMarkdownGzip)),

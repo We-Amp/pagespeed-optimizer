@@ -48,6 +48,7 @@ TEST(AlternateIdTest, EverySentinelIdIsRegisteredExactlyOnce) {
       SentinelId::kAgentMarkdownBrotli,
       SentinelId::kAgentMarkdownGzip,
       SentinelId::kRouteIndex,
+      SentinelId::kMarkdownChurn,
   };
   for (SentinelId id : ids) {
     auto byte = static_cast<AlternateId>(id);
@@ -135,6 +136,18 @@ TEST(AlternateIdTest, TheRouteIndexHasADedicatedWriter) {
   const auto* entry = FindSentinel(byte);
   ASSERT_NE(entry, nullptr);
   EXPECT_EQ(entry->name, "route_index");
+  EXPECT_EQ(entry->writer, SentinelWriter::kDedicated);
+  EXPECT_EQ(entry->payload, SentinelPayload::kVersionedPayload);
+  EXPECT_FALSE(IsEmbedderWritableSentinel(byte));
+}
+
+TEST(AlternateIdTest, TheMarkdownChurnRecordHasADedicatedWriter) {
+  const AlternateId byte = static_cast<AlternateId>(SentinelId::kMarkdownChurn);
+  EXPECT_EQ(byte, 0x1D);
+  EXPECT_TRUE(IsSentinel(byte));
+  const auto* entry = FindSentinel(byte);
+  ASSERT_NE(entry, nullptr);
+  EXPECT_EQ(entry->name, "markdown_churn");
   EXPECT_EQ(entry->writer, SentinelWriter::kDedicated);
   EXPECT_EQ(entry->payload, SentinelPayload::kVersionedPayload);
   EXPECT_FALSE(IsEmbedderWritableSentinel(byte));

@@ -30,6 +30,7 @@
 #include "src/worker/cpu_budget.h"
 #include "src/worker/html_mode.h"
 #include "src/worker/http_server.h"
+#include "src/worker/markdown_warm.h"
 #include "src/worker/shared_config.h"
 #include "src/worker/syscall_selftest.h"
 #include "src/worker/unsafe_force_async_css.h"
@@ -328,6 +329,22 @@ void PrintUsage(const char* program) {
          "                             host[:port], no wildcards; "
          "repeatable\n"
          "                             (default: none)\n"
+      << "  --markdown-warm-on-store MODE  Derive the Markdown copy of a "
+         "stored page\n"
+         "                             in the background: on, auto (only "
+         "sites with\n"
+         "                             a Markdown request in the last 7 "
+         "days) or\n"
+         "                             off (default: auto)\n"
+      << "  --markdown-warm-min-interval SEC  Least time between two "
+         "background\n"
+         "                             derives of one page (default: 300)\n"
+      << "  --markdown-warm-max-per-second N  Background derives per "
+         "second\n"
+         "                             (default: 4)\n"
+      << "  --markdown-warm-queue-limit N  Background derives waiting at "
+         "most\n"
+         "                             (default: 256)\n"
       << "\n"
       << "Web Bot Auth (observe-only — off by default):\n"
       << "  --web-bot-auth             Classify RFC 9421-signed agent "
@@ -509,6 +526,64 @@ OptionMatch ParseApiOption(std::string_view arg, int* i, int argc, char* argv[],
     return OptionMatch::kConsumed;
   }
   return OptionMatch::kNotMine;
+}
+
+// The proactive Markdown derivation options, matched outside main()'s
+// option chain for the same reason as ParseApiOption.
+OptionMatch ParseMarkdownWarmOption(std::string_view arg, int* i, int argc,
+                                    char* argv[],
+                                    pagespeed::WorkerConfig& config) {
+  if (arg != "--markdown-warm-on-store" &&
+      arg != "--markdown-warm-min-interval" &&
+      arg != "--markdown-warm-max-per-second" &&
+      arg != "--markdown-warm-queue-limit") {
+    return OptionMatch::kNotMine;
+  }
+  if (*i + 1 >= argc) {
+    std::cerr << "Error: " << arg << " needs a value\n";
+    return OptionMatch::kError;
+  }
+  const std::string value = argv[++(*i)];
+  if (arg == "--markdown-warm-on-store") {
+    auto mode = pagespeed::ParseMarkdownWarmMode(value);
+    if (!mode.has_value()) {
+      std::cerr << "Error: --markdown-warm-on-store takes on, auto or off\n";
+      return OptionMatch::kError;
+    }
+    config.markdown_warm_on_store = *mode;
+    return OptionMatch::kConsumed;
+  }
+  // The numeric ones: a plain decimal number inside the key's range.
+  uint64_t n = 0;
+  const bool digits =
+      !value.empty() && value.size() <= 9 &&
+      value.find_first_not_of("0123456789") == std::string::npos;
+  if (digits) n = std::stoull(value);
+  const auto in_range = [&](uint64_t lo, uint64_t hi) {
+    if (digits && n >= lo && n <= hi) return true;
+    std::cerr << "Error: " << arg << " must be " << lo << "-" << hi << "\n";
+    return false;
+  };
+  if (arg == "--markdown-warm-min-interval") {
+    if (!in_range(pagespeed::kMinMarkdownWarmMinIntervalS,
+                  pagespeed::kMaxMarkdownWarmMinIntervalS)) {
+      return OptionMatch::kError;
+    }
+    config.markdown_warm_min_interval_s = static_cast<uint32_t>(n);
+  } else if (arg == "--markdown-warm-max-per-second") {
+    if (!in_range(pagespeed::kMinMarkdownWarmMaxPerSecond,
+                  pagespeed::kMaxMarkdownWarmMaxPerSecond)) {
+      return OptionMatch::kError;
+    }
+    config.markdown_warm_max_per_second = static_cast<uint32_t>(n);
+  } else {
+    if (!in_range(pagespeed::kMinMarkdownWarmQueueLimit,
+                  pagespeed::kMaxMarkdownWarmQueueLimit)) {
+      return OptionMatch::kError;
+    }
+    config.markdown_warm_queue_limit = static_cast<size_t>(n);
+  }
+  return OptionMatch::kConsumed;
 }
 
 // PAGESPEED_BROWSER_SANDBOX as the env fallback for --browser-sandbox.
@@ -722,6 +797,10 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
       const OptionMatch api_match = ParseApiOption(arg, &i, argc, argv, config);
       if (api_match == OptionMatch::kError) return 1;
       if (api_match == OptionMatch::kConsumed) continue;
+      const OptionMatch warm_match =
+          ParseMarkdownWarmOption(arg, &i, argc, argv, config);
+      if (warm_match == OptionMatch::kError) return 1;
+      if (warm_match == OptionMatch::kConsumed) continue;
       if (arg == "--socket" && i + 1 < argc) {
         config.socket_path = argv[++i];
       } else if (arg == "--cache-path" && i + 1 < argc) {

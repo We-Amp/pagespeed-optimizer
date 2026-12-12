@@ -13,11 +13,13 @@
 #include <fstream>
 #include <optional>
 #include <string>
+#include <type_traits>
 
 #include "lib/base/atomic_file_writer.h"
 #include "nlohmann/json.hpp"
 #include "src/worker/html_mode.h"
 #include "src/worker/json_dump.h"
+#include "src/worker/markdown_warm.h"
 #include "src/worker/worker.h"
 
 namespace pagespeed {
@@ -107,6 +109,11 @@ json ConfigToJsonPersistable(const WorkerConfig& c) {
   // Derived, for a reader (an older worker loading this file, an older
   // console) that predates html_mode.  On load html_mode wins.
   j["disable_html"] = HtmlModeDisablesHtml(c.html_mode);
+  j["markdown_warm_on_store"] =
+      std::string(MarkdownWarmModeName(c.markdown_warm_on_store));
+  j["markdown_warm_min_interval_s"] = c.markdown_warm_min_interval_s;
+  j["markdown_warm_max_per_second"] = c.markdown_warm_max_per_second;
+  j["markdown_warm_queue_limit"] = c.markdown_warm_queue_limit;
   j["disable_css"] = c.disable_css;
   j["disable_js"] = c.disable_js;
   j["disable_image"] = c.disable_image;
@@ -163,6 +170,52 @@ const char* const kRetiredLicensingKeyReason =
     "removed in 2.1; the setting is ignored and can be deleted from your "
     "configuration";
 
+// The proactive Markdown derivation keys.  Matched ahead of the main chain
+// in ApplyConfigJson (MSVC caps the number of nested else-if blocks).
+// Returns true when `key` is one of them; the result is then in applied or
+// rejected.
+static bool ApplyMarkdownWarmKey(const std::string& key, const json& value,
+                                 WorkerConfig* config, json& applied,
+                                 json& rejected) {
+  if (key == "markdown_warm_on_store") {
+    std::optional<MarkdownWarmMode> mode;
+    if (value.is_string())
+      mode = ParseMarkdownWarmMode(value.get<std::string>());
+    if (!mode.has_value()) {
+      rejected[key] = "Must be one of: on, auto, off";
+      return true;
+    }
+    config->markdown_warm_on_store = *mode;
+    applied[key] = std::string(MarkdownWarmModeName(*mode));
+    return true;
+  }
+  const auto bounded = [&](uint64_t lo, uint64_t hi, auto* field) -> bool {
+    if (!value.is_number_unsigned() || value.get<uint64_t>() < lo ||
+        value.get<uint64_t>() > hi) {
+      rejected[key] =
+          "Must be " + std::to_string(lo) + "-" + std::to_string(hi);
+      return true;
+    }
+    *field = static_cast<std::remove_pointer_t<decltype(field)>>(
+        value.get<uint64_t>());
+    applied[key] = value.get<uint64_t>();
+    return true;
+  };
+  if (key == "markdown_warm_min_interval_s") {
+    return bounded(kMinMarkdownWarmMinIntervalS, kMaxMarkdownWarmMinIntervalS,
+                   &config->markdown_warm_min_interval_s);
+  }
+  if (key == "markdown_warm_max_per_second") {
+    return bounded(kMinMarkdownWarmMaxPerSecond, kMaxMarkdownWarmMaxPerSecond,
+                   &config->markdown_warm_max_per_second);
+  }
+  if (key == "markdown_warm_queue_limit") {
+    return bounded(kMinMarkdownWarmQueueLimit, kMaxMarkdownWarmQueueLimit,
+                   &config->markdown_warm_queue_limit);
+  }
+  return false;
+}
+
 const char* const kQualityCapMarginDeprecatedWarning =
     "quality_cap_margin is deprecated and ignored: it no longer changes the "
     "quality cap; use no_quality_cap to turn the cap off";
@@ -207,6 +260,9 @@ ConfigApplyResult ApplyConfigJson(const json& body, WorkerConfig* config) {
     // clean the setting up, and move on.
     if (IsRetiredLicensingKey(key)) {
       rejected[key] = kRetiredLicensingKeyReason;
+      continue;
+    }
+    if (ApplyMarkdownWarmKey(key, value, config, applied, rejected)) {
       continue;
     }
 

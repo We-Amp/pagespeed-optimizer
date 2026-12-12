@@ -512,6 +512,18 @@ cc_library(
     ],
 )
 
+# Proactive Markdown derivation ("warming"): the setting, the churn record,
+# the floor and backoff rule, the rate limiter, the trailing heap and the auto
+# mode's site table.  No worker, cache or clock dependency, so it is
+# unit-tested on its own.
+cc_library(
+    name = "markdown_warm",
+    srcs = ["markdown_warm.cc"],
+    hdrs = ["markdown_warm.h"],
+    visibility = ["//visibility:public"],
+    deps = ["//lib/classify:alternate_id"],
+)
+
 # Config file persistence (hot-reloadable settings JSON)
 cc_library(
     name = "config_file",
@@ -521,6 +533,7 @@ cc_library(
     deps = [
         ":html_mode",
         ":json_dump",
+        ":markdown_warm",
         ":worker_types",
         "//lib/base:atomic_file_writer",
         "@nlohmann_json//:json",
@@ -641,8 +654,10 @@ cc_library(
         ":config_persister",
         ":html_mode",
         ":image_transcoder",
+        ":markdown_warm",
         ":serve_stats",
         ":webbotauth_warmer",
+        "//lib/cache:html_withheld_marker",
         "//lib/cache:pagespeed_cache",
         "//lib/classify:url_normalizer",
         "//src/proto:worker_ipc",
@@ -671,6 +686,7 @@ cc_library(
         ":config_persister",
         ":http_server",
         ":json_dump",
+        ":markdown_warm",
         ":shared_config",
         ":webbotauth_warmer",
         ":worker_types",
@@ -760,6 +776,7 @@ cc_library(
         ":known_sites",
         ":layer_order_sources",
         ":llms_txt_builder",
+        ":markdown_warm",
         ":optimization_policy",
         ":pipe_dacl",
         ":posix_compat",
@@ -850,6 +867,7 @@ cc_binary(
         ":cpu_budget",
         ":html_mode",
         ":http_server",
+        ":markdown_warm",
         ":shared_config",
         ":syscall_selftest",
         ":unsafe_force_async_css",

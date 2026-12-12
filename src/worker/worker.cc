@@ -6,8 +6,18 @@
 #include "src/worker/worker.h"
 
 #ifndef _WIN32
+#include <pthread.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#endif
+#if defined(__linux__)
+#include <sched.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
+#if defined(__APPLE__)
+#include <pthread/qos.h>
 #endif
 
 #include <algorithm>
@@ -1388,7 +1398,9 @@ int Worker::api_port() const {
 }
 
 Worker::~Worker() {
-  // The compress thread reads and writes the cache: it stops first.
+  // The warm and compress threads read and write the cache: they stop
+  // first.
+  StopMarkdownWarm();
   StopMarkdownCompress();
   Shutdown();
 
@@ -5284,6 +5296,8 @@ void Worker::HandleModuleHtmlNotification(const CacheNotification& notification,
       static_cast<AlternateId>(SentinelId::kContentHash);
   constexpr auto kOriginalId =
       static_cast<AlternateId>(SentinelId::kOriginalContent);
+  constexpr auto kChurnId =
+      static_cast<AlternateId>(SentinelId::kMarkdownChurn);
 
   // This path never holds the page off with a cooldown: a lockout left by
   // anything else must not hold off the next frame either.
@@ -5303,6 +5317,12 @@ void Worker::HandleModuleHtmlNotification(const CacheNotification& notification,
   if (!ModuleHtmlFrameAccepted(notification, cfg)) {
     refuse("not a stored page this worker derives a copy for");
     return;
+  }
+  // The auto mode warms only sites agents read: a Markdown request for any
+  // page of the site arms it.
+  if (notification.agent_request) {
+    std::lock_guard<std::mutex> lock(warm_sites_mutex_);
+    warm_sites_.Mark(site, MarkdownWarmNow());
   }
   if (cfg.html_mode == HtmlMode::kMarkdownRendered &&
       !module_rendered_mode_logged_.exchange(true, std::memory_order_relaxed)) {
@@ -5349,6 +5369,7 @@ void Worker::HandleModuleHtmlNotification(const CacheNotification& notification,
     return;
   }
   const std::array<std::byte, 32> stamp = stored->metadata.origin_html_hash;
+  const uint8_t stored_flags = stored->metadata.flags;
   const size_t stored_bytes = stored->content().size();
 
   // A refusal already recorded for this content needs no second derivation.
@@ -5393,36 +5414,8 @@ void Worker::HandleModuleHtmlNotification(const CacheNotification& notification,
   // answers "withheld" and asks for no copy again until the content, the
   // deriver or (for a size refusal) the size cap changes.
   const auto withhold = [&](HtmlWithheldReason reason) {
-    if (purged() || !still_bound()) return;
-    HtmlWithheldMarker marker;
-    marker.reason = reason;
-    marker.deriver_version = kHtmlMarkdownDeriverVersion;
-    std::memcpy(marker.parent_hash.data(), stamp.data(), stamp.size());
-    if (reason == HtmlWithheldReason::kTooLarge) {
-      marker.size_cap = cfg.max_html_size;
-    }
-    const std::string payload = EncodeHtmlWithheldMarker(marker);
-    auto wh = cache_->WriteSentinel(url, host, scheme,
-                                    SentinelId::kAgentMarkdownWithheld,
-                                    payload.size(), site);
-    const bool written =
-        wh.has_value() &&
-        wh->write_sync(std::as_bytes(std::span(payload.data(), payload.size())))
-            .has_value() &&
-        wh->close_sync().has_value();
-    cache_->EvictAlternateFromRamCache(url, host, scheme, kWithheldId, site);
-    const std::string_view name = HtmlWithheldReasonName(reason);
-    if (!written) {
-      stats_.errors.fetch_add(1, std::memory_order_relaxed);
-      LogWarning("Withheld marker write failed for %s (%.*s)", url.c_str(),
-                 static_cast<int>(name.size()), name.data());
-      return;
-    }
-    stats_.module_markdown_withheld.fetch_add(1, std::memory_order_relaxed);
-    LogInfo("Markdown copy of %s withheld: %.*s", url.c_str(),
-            static_cast<int>(name.size()), name.data());
-    // A withheld page keeps no compressed copy of an earlier plain copy.
-    RemoveMarkdownCodedCopies(url, host, scheme, site);
+    WithholdModuleMarkdown(url, host, scheme, site, stamp, reason,
+                           cfg.max_html_size, purged, still_bound);
   };
 
   if (stored_bytes > cfg.max_html_size) {
@@ -5470,12 +5463,39 @@ void Worker::HandleModuleHtmlNotification(const CacheNotification& notification,
   cache_->EvictAlternateFromRamCache(url, host, scheme, kContentHashId, site);
   cache_->EvictAlternateFromRamCache(url, host, scheme, kMarkdownId, site);
   bool content_changed = true;
+  bool had_content_hash = false;
+  std::array<std::byte, 32> previous_hash{};
   if (auto recorded =
           cache_->ReadAlternate(url, host, scheme, kContentHashId, site);
       recorded.has_value()) {
     const auto c = recorded->content();
+    had_content_hash = true;
+    if (c.size() == previous_hash.size()) {
+      std::memcpy(previous_hash.data(), c.data(), c.size());
+    }
     content_changed =
         c.size() != h.size() || std::memcmp(c.data(), h.data(), h.size()) != 0;
+  }
+  // When the content last changed, for the floor on proactive derives.  Read
+  // before the purge below, which removes it with the derived copies.
+  cache_->EvictAlternateFromRamCache(url, host, scheme, kChurnId, site);
+  std::optional<MarkdownChurnRecord> churn;
+  if (auto rec = cache_->ReadAlternate(url, host, scheme, kChurnId, site);
+      rec.has_value()) {
+    churn = DecodeMarkdownChurn(rec->content());
+  }
+  const int64_t now_s = MarkdownWarmNow();
+  const int64_t base_floor_s = cfg.markdown_warm_min_interval_s;
+  std::optional<MarkdownChurnDecision> change;
+  if (content_changed) {
+    MarkdownChurnInput in;
+    in.had_content_hash = had_content_hash;
+    in.previous_hash = previous_hash;
+    in.previous = churn;
+    in.new_hash = h;
+    in.now_s = now_s;
+    in.base_floor_s = base_floor_s;
+    change = DecideMarkdownChurn(in);
   }
   bool copy_present = false;
   bool copy_bound = false;
@@ -5524,23 +5544,105 @@ void Worker::HandleModuleHtmlNotification(const CacheNotification& notification,
                  url.c_str());
       return;
     }
+    // Then the churn record for the new content.  A failed write is not
+    // fatal: the next change finds no record and is held to the floor.
+    const std::string churn_payload = EncodeMarkdownChurn(change->record);
+    auto cw =
+        cache_->WriteSentinel(url, host, scheme, SentinelId::kMarkdownChurn,
+                              churn_payload.size(), site);
+    const bool churn_written =
+        cw.has_value() &&
+        cw->write_sync(std::as_bytes(std::span(churn_payload.data(),
+                                               churn_payload.size())))
+            .has_value() &&
+        cw->close_sync().has_value();
+    cache_->EvictAlternateFromRamCache(url, host, scheme, kChurnId, site);
+    if (!churn_written) {
+      stats_.errors.fetch_add(1, std::memory_order_relaxed);
+      LogWarning("Churn record write failed for %s", url.c_str());
+    }
   }
 
-  // Demand: an agent asked for the copy and none is bound to this content,
-  // or a copy that was in use belongs to earlier content.
+  // Demand: an agent asked for the copy and none is bound to this content.
+  // Only demand extracts here, on the pool, and it bypasses every gate of
+  // the warm path (mode, site, floor, backoff, rate).
   const bool demanded = notification.agent_request && !copy_bound;
-  const bool stale_copy = copy_present && !copy_bound;
-  if (!demanded && !stale_copy) {
-    // A bound copy an agent asked for: its compressed copies may be missing
-    // (derived before they existed, or evicted on their own).
-    if (notification.agent_request && copy_bound &&
-        !AllZeroHash(bound_copy_hash) &&
-        MarkdownCodedCopiesWanted(url, host, scheme, site, h, bound_copy_hash,
-                                  cfg)) {
-      DemandMarkdownCompress(url, host, scheme, site);
+  if (!demanded) {
+    if (copy_bound) {
+      // A bound copy an agent asked for: its compressed copies may be
+      // missing (derived before they existed, or evicted on their own).
+      if (notification.agent_request && !AllZeroHash(bound_copy_hash) &&
+          MarkdownCodedCopiesWanted(url, host, scheme, site, h, bound_copy_hash,
+                                    cfg)) {
+        DemandMarkdownCompress(url, host, scheme, site);
+      }
+      LogInfo("Module HTML for %s recorded; its Markdown copy is current",
+              url.c_str());
+      return;
     }
-    LogInfo("Module HTML for %s recorded; no Markdown copy requested",
-            url.c_str());
+    // No copy bound to this content and no agent waiting: the warm thread
+    // derives it in the background.  A copy for earlier content (stale) is
+    // proof that agents read the page, so it is rebuilt in every mode; a
+    // page with no copy (absent) is warmed only as the mode allows, and only
+    // when a current front end recorded it anonymously.
+    const bool absent = !copy_present;
+    if (absent) {
+      if (cfg.markdown_warm_on_store == MarkdownWarmMode::kOff) {
+        LogInfo("Module HTML for %s recorded; no Markdown copy requested",
+                url.c_str());
+        return;
+      }
+      if ((stored_flags & AlternateMetadata::kFlagHtmlStoreV2) == 0) {
+        stats_.markdown_warm_skipped_legacy.fetch_add(
+            1, std::memory_order_relaxed);
+        return;
+      }
+      if ((stored_flags & AlternateMetadata::kFlagAnonymousRecorded) == 0) {
+        stats_.markdown_warm_skipped_not_anonymous.fetch_add(
+            1, std::memory_order_relaxed);
+        return;
+      }
+      if (cfg.markdown_warm_on_store == MarkdownWarmMode::kAuto) {
+        std::lock_guard<std::mutex> lock(warm_sites_mutex_);
+        if (!warm_sites_.Seen(site, now_s)) {
+          stats_.markdown_warm_skipped_no_demand.fetch_add(
+              1, std::memory_order_relaxed);
+          return;
+        }
+      }
+    }
+    MarkdownWarmTask task;
+    task.url = url;
+    task.host = host;
+    task.scheme = scheme;
+    task.site = site;
+    task.key = ComposeInternalKey(url, host, scheme, site);
+    task.page_url = ModulePageUrl(notification);
+    task.needs_warm_gate = absent;
+    bool derive_now = false;
+    int64_t not_before_s = 0;
+    bool backoff = false;
+    if (change.has_value()) {
+      derive_now = change->derive_now;
+      not_before_s = change->not_before_s;
+      backoff = change->backoff;
+    } else {
+      const MarkdownFloorCheck floor =
+          CheckMarkdownFloor(churn, h, now_s, base_floor_s);
+      derive_now = floor.derive_now;
+      not_before_s = floor.not_before_s;
+      backoff = floor.backoff;
+    }
+    if (derive_now) {
+      task.expected_hash = h;
+      task.gen = gen;
+      EnqueueMarkdownWarm(std::move(task));
+      return;
+    }
+    (backoff ? stats_.markdown_warm_backoff_skipped
+             : stats_.markdown_warm_floor_skipped)
+        .fetch_add(1, std::memory_order_relaxed);
+    ScheduleMarkdownTrailing(std::move(task), not_before_s);
     return;
   }
 
@@ -5566,15 +5668,87 @@ void Worker::HandleModuleHtmlNotification(const CacheNotification& notification,
     return;
   }
 
+  std::array<std::byte, 32> plain_hash{};
+  if (!CommitModuleMarkdownCopy(url, host, scheme, site, h, markdown, purged,
+                                still_bound, marker_present, &plain_hash)) {
+    return;
+  }
+  stats_.module_markdown_derived.fetch_add(1, std::memory_order_relaxed);
+  LogInfo("Wrote %zu bytes of Markdown for %s from the stored page",
+          markdown.size(), url.c_str());
+
+  // Then the compressed copies, once, from the same bytes.
+  const auto coded_still_bound = [this, &url, &host, &scheme, &site, &h,
+                                  &plain_hash, &still_bound] {
+    return still_bound() &&
+           PlainMarkdownCopyStillBound(cache_.get(), url, host, scheme, site, h,
+                                       plain_hash);
+  };
+  WriteMarkdownCodedCopies(url, host, scheme, site, h, markdown, plain_hash,
+                           cfg, purged, coded_still_bound,
+                           /*only_missing=*/false);
+}
+
+void Worker::WithholdModuleMarkdown(const std::string& url,
+                                    const std::string& host,
+                                    const std::string& scheme,
+                                    const std::string& site,
+                                    const std::array<std::byte, 32>& stamp,
+                                    HtmlWithheldReason reason, size_t size_cap,
+                                    const std::function<bool()>& purged,
+                                    const std::function<bool()>& still_bound) {
+  constexpr auto kWithheldId =
+      static_cast<AlternateId>(SentinelId::kAgentMarkdownWithheld);
+  if (purged() || !still_bound()) return;
+  HtmlWithheldMarker marker;
+  marker.reason = reason;
+  marker.deriver_version = kHtmlMarkdownDeriverVersion;
+  std::memcpy(marker.parent_hash.data(), stamp.data(), stamp.size());
+  if (reason == HtmlWithheldReason::kTooLarge) marker.size_cap = size_cap;
+  const std::string payload = EncodeHtmlWithheldMarker(marker);
+  auto wh = cache_->WriteSentinel(url, host, scheme,
+                                  SentinelId::kAgentMarkdownWithheld,
+                                  payload.size(), site);
+  const bool written =
+      wh.has_value() &&
+      wh->write_sync(std::as_bytes(std::span(payload.data(), payload.size())))
+          .has_value() &&
+      wh->close_sync().has_value();
+  cache_->EvictAlternateFromRamCache(url, host, scheme, kWithheldId, site);
+  const std::string_view name = HtmlWithheldReasonName(reason);
+  if (!written) {
+    stats_.errors.fetch_add(1, std::memory_order_relaxed);
+    LogWarning("Withheld marker write failed for %s (%.*s)", url.c_str(),
+               static_cast<int>(name.size()), name.data());
+    return;
+  }
+  stats_.module_markdown_withheld.fetch_add(1, std::memory_order_relaxed);
+  LogInfo("Markdown copy of %s withheld: %.*s", url.c_str(),
+          static_cast<int>(name.size()), name.data());
+  // A withheld page keeps no compressed copy of an earlier plain copy.
+  RemoveMarkdownCodedCopies(url, host, scheme, site);
+}
+
+bool Worker::CommitModuleMarkdownCopy(
+    const std::string& url, const std::string& host, const std::string& scheme,
+    const std::string& site, const std::array<std::byte, 32>& stamp,
+    const std::string& markdown, const std::function<bool()>& purged,
+    const std::function<bool()>& still_bound, bool marker_present,
+    std::array<std::byte, 32>* plain_hash) {
+  constexpr auto kMarkdownId =
+      static_cast<AlternateId>(SentinelId::kAgentMarkdown);
+  constexpr auto kWithheldId =
+      static_cast<AlternateId>(SentinelId::kAgentMarkdownWithheld);
+  const std::array<std::byte, 32>& h = stamp;
   if (purged()) {
     stats_.alternate_writes_fenced.fetch_add(1, std::memory_order_relaxed);
     LogInfo("Markdown copy of %s not written: purged meanwhile", url.c_str());
-    return;
+    return false;
   }
   if (!still_bound()) {
     LogInfo("Markdown copy of %s not written: the page was stored again",
             url.c_str());
-    return;
+    return false;
   }
   AlternateMetadata copy_meta;
   copy_meta.full_mask = static_cast<uint32_t>(SentinelId::kAgentMarkdown);
@@ -5602,7 +5776,7 @@ void Worker::HandleModuleHtmlNotification(const CacheNotification& notification,
   if (!written) {
     stats_.alternate_write_failures.fetch_add(1, std::memory_order_relaxed);
     LogWarning("Markdown copy write failed for %s", url.c_str());
-    return;
+    return false;
   }
   if (purged()) {
     // A purge landed between the check and the commit: take the copy back,
@@ -5614,7 +5788,7 @@ void Worker::HandleModuleHtmlNotification(const CacheNotification& notification,
     }
     RemoveMarkdownCodedCopies(url, host, scheme, site);
     stats_.alternate_writes_fenced.fetch_add(1, std::memory_order_relaxed);
-    return;
+    return false;
   }
   if (marker_present) {
     // A marker this pass did not obey (an older deriver, or a size cap since
@@ -5628,21 +5802,459 @@ void Worker::HandleModuleHtmlNotification(const CacheNotification& notification,
           url.c_str());
     }
   }
-  stats_.module_markdown_derived.fetch_add(1, std::memory_order_relaxed);
-  LogInfo("Wrote %zu bytes of Markdown for %s from the stored page",
-          markdown.size(), url.c_str());
+  *plain_hash = copy_meta.render_source_hash;
+  return true;
+}
 
-  // Then the compressed copies, once, from the same bytes.
-  const std::array<std::byte, 32> plain_hash = copy_meta.render_source_hash;
-  const auto coded_still_bound = [this, &url, &host, &scheme, &site, &h,
-                                  &plain_hash, &still_bound] {
-    return still_bound() &&
-           PlainMarkdownCopyStillBound(cache_.get(), url, host, scheme, site, h,
-                                       plain_hash);
+// ---------------------------------------------------------------------------
+// Proactive derivation (warming): the warm thread and the extraction thread.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// Lowers the calling thread to the host's idle or background class, for the
+// extraction thread only.  On Linux the scheduler calls belong to a syscall
+// group a service manager's filter may deny by killing the process, so they
+// are made only when no filter is attached; otherwise the rate and the duty
+// cycle are the bound.  Returns whether the priority was lowered.
+bool LowerThisThreadToIdle() {
+#if defined(_WIN32)
+  // Also lowers the thread's I/O priority; this thread does no I/O.
+  return SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN) !=
+         0;
+#elif defined(__APPLE__)
+  return pthread_set_qos_class_self_np(QOS_CLASS_BACKGROUND, 0) == 0;
+#elif defined(__linux__)
+  if (DetectSyscallFilter() != SyscallFilterState::kNone) return false;
+  sched_param param{};
+  param.sched_priority = 0;
+  if (pthread_setschedparam(pthread_self(), SCHED_IDLE, &param) == 0) {
+    return true;
+  }
+  return setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)),
+                     19) == 0;
+#else
+  return false;
+#endif
+}
+
+}  // namespace
+
+int64_t Worker::MarkdownWarmNow() const {
+  if (test_hook_markdown_warm_now_) return test_hook_markdown_warm_now_();
+  return static_cast<int64_t>(std::time(nullptr));
+}
+
+bool Worker::StartMarkdownWarmThreadLocked() {
+  if (warm_thread_.joinable()) return true;
+  try {
+    warm_thread_ = std::thread([this] { MarkdownWarmLoop(); });
+  } catch (const std::system_error& e) {
+    stats_.errors.fetch_add(1, std::memory_order_relaxed);
+    LogWarning("Markdown warm thread did not start: %s", e.what());
+    return false;
+  }
+  return true;
+}
+
+bool Worker::EnqueueMarkdownWarm(MarkdownWarmTask task) {
+  const auto cfg = live_config_.load();
+  std::lock_guard<std::mutex> lock(warm_mutex_);
+  if (warm_stop_) return false;
+  if (warm_keys_.contains(task.key)) return false;
+  if (warm_queue_.size() >= cfg->markdown_warm_queue_limit) {
+    // Never retried: the next change, a deferred derive or an agent's first
+    // request heals it.
+    stats_.markdown_warm_dropped_queue_full.fetch_add(
+        1, std::memory_order_relaxed);
+    return false;
+  }
+  if (!StartMarkdownWarmThreadLocked()) return false;
+  warm_keys_.insert(task.key);
+  warm_queue_.push_back(std::move(task));
+  stats_.markdown_warm_queued.fetch_add(1, std::memory_order_relaxed);
+  stats_.markdown_warm_queue_depth.store(warm_queue_.size(),
+                                         std::memory_order_relaxed);
+  warm_cv_.notify_all();
+  return true;
+}
+
+void Worker::ScheduleMarkdownTrailing(MarkdownWarmTask task,
+                                      int64_t not_before_s) {
+  // Derives whatever is stored then: no expected hash, and the fence is
+  // captured when it enters the queue.
+  task.expected_hash.reset();
+  task.gen = {};
+  std::lock_guard<std::mutex> lock(warm_mutex_);
+  if (warm_stop_) return;
+  if (!StartMarkdownWarmThreadLocked()) return;
+  const std::string key = task.key;
+  switch (warm_trailing_.Add(key, not_before_s, std::move(task))) {
+    case MarkdownTrailingHeap<MarkdownWarmTask>::Insert::kAdded:
+      stats_.markdown_warm_trailing_scheduled.fetch_add(
+          1, std::memory_order_relaxed);
+      warm_cv_.notify_all();
+      break;
+    case MarkdownTrailingHeap<MarkdownWarmTask>::Insert::kKept:
+      break;
+    case MarkdownTrailingHeap<MarkdownWarmTask>::Insert::kFull:
+      stats_.markdown_warm_trailing_dropped.fetch_add(
+          1, std::memory_order_relaxed);
+      break;
+  }
+}
+
+void Worker::MarkdownWarmLoop() {
+  std::unique_lock<std::mutex> lock(warm_mutex_);
+  while (!warm_stop_) {
+    // Deferred derives that are due enter the queue now, each with the purge
+    // fence as of this moment.
+    const int64_t now_s = MarkdownWarmNow();
+    const auto cfg = live_config_.load();
+    while (auto due = warm_trailing_.PopDue(now_s)) {
+      if (warm_keys_.contains(due->key)) continue;  // one is queued already
+      if (warm_queue_.size() >= cfg->markdown_warm_queue_limit) {
+        stats_.markdown_warm_trailing_dropped.fetch_add(
+            1, std::memory_order_relaxed);
+        continue;
+      }
+      due->gen = CapturePurgeGen(due->url, due->host, due->scheme, due->site);
+      warm_keys_.insert(due->key);
+      warm_queue_.push_back(std::move(*due));
+      stats_.markdown_warm_queued.fetch_add(1, std::memory_order_relaxed);
+    }
+    stats_.markdown_warm_queue_depth.store(warm_queue_.size(),
+                                           std::memory_order_relaxed);
+    if (warm_queue_.empty()) {
+      // Sleep until the next deferred derive is due, at most a second (the
+      // wall clock may move under a sleeping steady clock).
+      warm_cv_.notify_all();
+      warm_cv_.wait_for(lock, std::chrono::seconds(1));
+      continue;
+    }
+    // The rate and the duty cycle, before anything is read.
+    warm_limiter_.SetRate(cfg->markdown_warm_max_per_second);
+    const auto wait =
+        warm_limiter_.WaitBefore(MarkdownWarmRateLimiter::Clock::now());
+    if (wait > MarkdownWarmRateLimiter::Clock::duration::zero()) {
+      stats_.markdown_warm_rate_waits.fetch_add(1, std::memory_order_relaxed);
+      warm_cv_.wait_for(lock, wait, [this] { return warm_stop_; });
+      continue;
+    }
+    MarkdownWarmTask task = std::move(warm_queue_.front());
+    warm_queue_.pop_front();
+    stats_.markdown_warm_queue_depth.store(warm_queue_.size(),
+                                           std::memory_order_relaxed);
+    warm_running_ = true;
+    lock.unlock();
+    try {
+      RunMarkdownWarmTask(task);
+    } catch (const std::exception& e) {
+      stats_.errors.fetch_add(1, std::memory_order_relaxed);
+      LogWarning("Markdown warm for %s failed: %s", task.url.c_str(), e.what());
+    } catch (...) {
+      stats_.errors.fetch_add(1, std::memory_order_relaxed);
+      LogWarning("Markdown warm for %s failed", task.url.c_str());
+    }
+    lock.lock();
+    warm_running_ = false;
+    warm_keys_.erase(task.key);
+    warm_cv_.notify_all();
+  }
+  warm_queue_.clear();
+  warm_keys_.clear();
+  warm_trailing_.Clear();
+  stats_.markdown_warm_queue_depth.store(0, std::memory_order_relaxed);
+  warm_cv_.notify_all();
+}
+
+void Worker::RunMarkdownWarmTask(MarkdownWarmTask& task) {
+  if (test_hook_markdown_warm_dequeue_) test_hook_markdown_warm_dequeue_();
+  if (!cache_) return;
+  const auto cfg = live_config_.load();
+  const std::string& url = task.url;
+  const std::string& host = task.host;
+  const std::string& scheme = task.scheme;
+  const std::string& site = task.site;
+  constexpr auto kOriginalId =
+      static_cast<AlternateId>(SentinelId::kOriginalContent);
+  constexpr auto kMarkdownId =
+      static_cast<AlternateId>(SentinelId::kAgentMarkdown);
+  constexpr auto kWithheldId =
+      static_cast<AlternateId>(SentinelId::kAgentMarkdownWithheld);
+  const auto drop = [this, &url](const char* why) {
+    stats_.markdown_warm_dequeue_mismatch.fetch_add(1,
+                                                    std::memory_order_relaxed);
+    LogInfo("Markdown copy of %s not derived in the background: %s",
+            url.c_str(), why);
   };
-  WriteMarkdownCodedCopies(url, host, scheme, site, h, markdown, plain_hash,
-                           cfg, purged, coded_still_bound,
-                           /*only_missing=*/false);
+
+  // Everything the item was queued on is read again: the setting, the
+  // stored page and its entry checks, the withheld marker, the content
+  // hash, and whether a copy is bound now.
+  if (!WorkerDerivesModuleMarkdown(cfg->html_mode,
+                                   cfg->browser_analysis.agent_optimize)) {
+    drop("this worker no longer derives copies");
+    return;
+  }
+  if (task.needs_warm_gate &&
+      cfg->markdown_warm_on_store == MarkdownWarmMode::kOff) {
+    drop("warming was turned off");
+    return;
+  }
+  cache_->EvictAlternateFromRamCache(url, host, scheme, kOriginalId, site);
+  auto stored = cache_->ReadOriginalAlternate(url, host, scheme, site);
+  if (!stored.has_value()) {
+    drop("no stored page");
+    return;
+  }
+  if (const char* why = ModuleStoredEntryRefusal(stored->metadata)) {
+    drop(why);
+    return;
+  }
+  if (task.needs_warm_gate &&
+      ((stored->metadata.flags & AlternateMetadata::kFlagHtmlStoreV2) == 0 ||
+       (stored->metadata.flags & AlternateMetadata::kFlagAnonymousRecorded) ==
+           0)) {
+    drop("the stored page is no longer an anonymous recording");
+    return;
+  }
+  const std::array<std::byte, 32> stamp = stored->metadata.origin_html_hash;
+  if (task.expected_hash.has_value() && *task.expected_hash != stamp) {
+    drop("the page was stored again with other content");
+    return;
+  }
+  if (stored->content().size() > cfg->max_html_size) {
+    drop("the stored page is larger than the HTML size cap");
+    return;
+  }
+  cache_->EvictAlternateFromRamCache(url, host, scheme, kWithheldId, site);
+  bool marker_present = false;
+  if (auto marker = cache_->ReadAlternate(url, host, scheme, kWithheldId, site);
+      marker.has_value()) {
+    marker_present = true;
+    const auto payload = marker->content();
+    if (HtmlWithheldMarkerBlocksDerivation(
+            std::span<const uint8_t>(
+                reinterpret_cast<const uint8_t*>(payload.data()),
+                payload.size()),
+            AsBytes(stamp), cfg->max_html_size)) {
+      stats_.markdown_warm_skipped_withheld.fetch_add(
+          1, std::memory_order_relaxed);
+      return;
+    }
+  }
+  const auto borrowed = stored->content();
+  std::string html(reinterpret_cast<const char*>(borrowed.data()),
+                   borrowed.size());
+  if (!BorrowCopyUntorn(*stored, cfg->read_lease_duration_ms > 0)) {
+    stats_.read_borrow_wrap_discards.fetch_add(1, std::memory_order_relaxed);
+    drop("the stored page changed while it was copied");
+    return;
+  }
+  stored.reset();
+  if (IsGzipCompressed(html)) {
+    drop("the stored page is compressed");
+    return;
+  }
+  const std::array<std::byte, 32> h =
+      cyclone::crypto::SHA256::hash(std::span<const std::byte>(
+          reinterpret_cast<const std::byte*>(html.data()), html.size()));
+  if (h != stamp) {
+    drop("the stored page does not match its content hash");
+    return;
+  }
+  cache_->EvictAlternateFromRamCache(url, host, scheme, kMarkdownId, site);
+  if (auto copy = cache_->ReadAlternate(url, host, scheme, kMarkdownId, site);
+      copy.has_value() && copy->metadata.origin_html_hash == h) {
+    drop("a copy for this content is already there");
+    return;
+  }
+  const PurgeDispatchGen gen = task.gen;
+  const auto purged = [this, &url, &host, &scheme, &site, &gen] {
+    return WasPurgedSinceDispatch(url, host, gen, scheme, site);
+  };
+  const auto still_bound = [this, &url, &host, &scheme, &site, &stamp, &task] {
+    cache_->EvictAlternateFromRamCache(url, host, scheme, kOriginalId, site);
+    auto now = cache_->ReadOriginalAlternate(url, host, scheme, site);
+    if (!now.has_value() ||
+        ModuleStoredEntryRefusal(now->metadata) != nullptr ||
+        now->metadata.origin_html_hash != stamp) {
+      return false;
+    }
+    return !task.needs_warm_gate ||
+           ((now->metadata.flags & AlternateMetadata::kFlagHtmlStoreV2) != 0 &&
+            (now->metadata.flags & AlternateMetadata::kFlagAnonymousRecorded) !=
+                0);
+  };
+  if (purged()) {
+    drop("purged meanwhile");
+    return;
+  }
+
+  // Extraction, on the idle thread, under the rate and the duty cycle.
+  const auto start = MarkdownWarmRateLimiter::Clock::now();
+  warm_limiter_.OnStart(start);
+  WarmExtractResult extracted =
+      ExtractOnIdleThread(std::move(html), task.page_url);
+  const auto end = MarkdownWarmRateLimiter::Clock::now();
+  warm_limiter_.OnFinish(end, end - start);
+  stats_.markdown_warm_derive_ms_total.fetch_add(
+      static_cast<uint64_t>(
+          std::chrono::duration_cast<std::chrono::milliseconds>(end - start)
+              .count()),
+      std::memory_order_relaxed);
+  switch (extracted.status) {
+    case WarmExtract::kOk:
+      break;
+    case WarmExtract::kBelowFloor:
+      stats_.agent_markdown_below_floor.fetch_add(1, std::memory_order_relaxed);
+      stats_.markdown_warm_extract_failed.fetch_add(1,
+                                                    std::memory_order_relaxed);
+      WithholdModuleMarkdown(url, host, scheme, site, stamp,
+                             HtmlWithheldReason::kBelowFloor,
+                             cfg->max_html_size, purged, still_bound);
+      return;
+    case WarmExtract::kFailed:
+      stats_.markdown_warm_extract_failed.fetch_add(1,
+                                                    std::memory_order_relaxed);
+      LogWarning("Markdown extraction failed for %s: %s", url.c_str(),
+                 extracted.error.c_str());
+      WithholdModuleMarkdown(url, host, scheme, site, stamp,
+                             HtmlWithheldReason::kExtractFailed,
+                             cfg->max_html_size, purged, still_bound);
+      return;
+    case WarmExtract::kNoMemory:
+      stats_.errors.fetch_add(1, std::memory_order_relaxed);
+      stats_.markdown_warm_extract_failed.fetch_add(1,
+                                                    std::memory_order_relaxed);
+      LogWarning("Markdown extraction for %s ran out of memory", url.c_str());
+      return;
+    case WarmExtract::kStopped:
+      return;
+  }
+  if (purged() || !still_bound()) {
+    drop("the page changed or was purged during extraction");
+    return;
+  }
+  // The plain copy only: its gzip and brotli copies stay demand-driven (an
+  // agent that asks for one gets the plain copy and a compress task).
+  std::array<std::byte, 32> plain_hash{};
+  if (!CommitModuleMarkdownCopy(url, host, scheme, site, h, extracted.markdown,
+                                purged, still_bound, marker_present,
+                                &plain_hash)) {
+    return;
+  }
+  stats_.markdown_warm_derived.fetch_add(1, std::memory_order_relaxed);
+  LogInfo("Wrote %zu bytes of Markdown for %s in the background",
+          extracted.markdown.size(), url.c_str());
+}
+
+Worker::WarmExtractResult Worker::ExtractOnIdleThread(std::string html,
+                                                      std::string page_url) {
+  std::unique_lock<std::mutex> lock(extract_mutex_);
+  if (extract_stop_) return {};
+  if (!extract_thread_.joinable()) {
+    try {
+      extract_thread_ = std::thread([this] { MarkdownExtractLoop(); });
+    } catch (const std::system_error& e) {
+      stats_.errors.fetch_add(1, std::memory_order_relaxed);
+      LogWarning("Markdown extraction thread did not start: %s", e.what());
+      return {};
+    }
+  }
+  extract_slot_ = ExtractSlot{};
+  extract_slot_.has_job = true;
+  extract_slot_.html = std::move(html);
+  extract_slot_.page_url = std::move(page_url);
+  extract_cv_.notify_all();
+  extract_cv_.wait(lock,
+                   [this] { return extract_slot_.done || extract_stop_; });
+  if (!extract_slot_.done) return {};
+  WarmExtractResult result = std::move(extract_slot_.result);
+  extract_slot_ = ExtractSlot{};
+  return result;
+}
+
+void Worker::MarkdownExtractLoop() {
+  // Permanently at idle priority: lowered once, never raised again.
+  const bool lowered = LowerThisThreadToIdle();
+  stats_.markdown_warm_priority_lowered.store(lowered ? 1 : 0,
+                                              std::memory_order_relaxed);
+  if (!lowered) {
+    LogInfo(
+        "Markdown extraction thread runs at normal priority on this host; "
+        "the background rate and duty cycle bound it");
+  }
+  std::unique_lock<std::mutex> lock(extract_mutex_);
+  while (true) {
+    extract_cv_.wait(lock, [this] {
+      return extract_stop_ || (extract_slot_.has_job && !extract_slot_.done);
+    });
+    if (extract_stop_) break;
+    std::string html = std::move(extract_slot_.html);
+    std::string page_url = std::move(extract_slot_.page_url);
+    lock.unlock();
+    // From here to the relock: owned memory and pure functions only.  No
+    // worker lock, no cache handle, no file, no log line.
+    if (test_hook_markdown_warm_extract_) test_hook_markdown_warm_extract_();
+    WarmExtractResult result;
+    try {
+      result.markdown = net_instaweb::ExtractAgentMarkdown(html, page_url);
+      result.status = MarkdownBelowFidelityFloor(result.markdown)
+                          ? WarmExtract::kBelowFloor
+                          : WarmExtract::kOk;
+    } catch (const std::bad_alloc&) {
+      result.status = WarmExtract::kNoMemory;
+    } catch (const std::exception& e) {
+      result.status = WarmExtract::kFailed;
+      result.error = e.what();
+    } catch (...) {
+      result.status = WarmExtract::kFailed;
+    }
+    html.clear();
+    html.shrink_to_fit();
+    lock.lock();
+    extract_slot_.result = std::move(result);
+    extract_slot_.done = true;
+    extract_cv_.notify_all();
+  }
+}
+
+bool Worker::WaitForMarkdownWarmIdle(std::chrono::milliseconds timeout) {
+  std::unique_lock<std::mutex> lock(warm_mutex_);
+  return warm_cv_.wait_for(
+      lock, timeout, [this] { return warm_queue_.empty() && !warm_running_; });
+}
+
+void Worker::KickMarkdownWarm() {
+  std::lock_guard<std::mutex> lock(warm_mutex_);
+  warm_cv_.notify_all();
+}
+
+size_t Worker::MarkdownTrailingCountForTesting() {
+  std::lock_guard<std::mutex> lock(warm_mutex_);
+  return warm_trailing_.size();
+}
+
+void Worker::ForgetMarkdownWarmSitesForTesting() {
+  std::lock_guard<std::mutex> lock(warm_sites_mutex_);
+  warm_sites_.Clear();
+}
+
+void Worker::StopMarkdownWarm() {
+  {
+    std::lock_guard<std::mutex> lock(warm_mutex_);
+    warm_stop_ = true;
+  }
+  warm_cv_.notify_all();
+  {
+    std::lock_guard<std::mutex> lock(extract_mutex_);
+    extract_stop_ = true;
+  }
+  extract_cv_.notify_all();
+  if (warm_thread_.joinable()) warm_thread_.join();
+  if (extract_thread_.joinable()) extract_thread_.join();
 }
 
 namespace {

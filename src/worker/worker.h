@@ -31,6 +31,7 @@
 
 #include "lib/base/message_handler.h"
 #include "lib/cache/cache.h"
+#include "lib/cache/html_withheld_marker.h"
 #include "lib/classify/alternate_metadata.h"
 #include "lib/classify/capability_mask.h"
 #include "lib/classify/url_normalizer.h"
@@ -40,6 +41,7 @@
 #include "src/worker/config_persister.h"
 #include "src/worker/html_mode.h"
 #include "src/worker/image_transcoder.h"
+#include "src/worker/markdown_warm.h"
 #include "src/worker/serve_stats.h"
 #include "src/worker/subresource_gate.h"
 #include "src/worker/webbotauth_warmer.h"
@@ -484,6 +486,44 @@ struct WorkerStats {
   std::atomic<uint64_t> agent_markdown_compress_tasks_deduplicated{0};
   std::atomic<uint64_t> agent_markdown_compress_tasks_dropped{0};
   std::atomic<uint64_t> agent_markdown_compress_tasks_done{0};
+  // Proactive derivation ("warming") of the Markdown copy of a stored page,
+  // on the warm thread.  All aggregate: no URL, host or site is kept here.
+  //   queued              items put on the warm queue
+  //   derived             copies written by the warm thread
+  //   dropped_queue_full  items dropped because the queue was full
+  //   dequeue_mismatch    items dropped at dequeue: the stored page, its
+  //                       hash or its entry checks changed, a copy was
+  //                       bound meanwhile, or a purge fenced the write
+  //   skipped_*           pages with no copy that were not queued: not
+  //                       recorded anonymously, recorded by an older front
+  //                       end, withheld, or (auto) on a site with no recent
+  //                       Markdown request
+  //   floor_skipped       changes inside the base floor, deferred
+  //   backoff_skipped     changes inside a floor stretched by the backoff
+  //   trailing_scheduled  deferred derives scheduled
+  //   trailing_dropped    deferred derives lost to a full set or queue
+  //   rate_waits          times the thread waited for the rate or duty cycle
+  //   extract_failed      extractions that failed or fell below the floor
+  //   derive_ms_total     wall time spent extracting
+  //   queue_depth         items queued now (a gauge)
+  //   priority_lowered    1 when the extraction thread runs at idle priority
+  std::atomic<uint64_t> markdown_warm_queued{0};
+  std::atomic<uint64_t> markdown_warm_derived{0};
+  std::atomic<uint64_t> markdown_warm_dropped_queue_full{0};
+  std::atomic<uint64_t> markdown_warm_dequeue_mismatch{0};
+  std::atomic<uint64_t> markdown_warm_skipped_not_anonymous{0};
+  std::atomic<uint64_t> markdown_warm_skipped_legacy{0};
+  std::atomic<uint64_t> markdown_warm_skipped_withheld{0};
+  std::atomic<uint64_t> markdown_warm_skipped_no_demand{0};
+  std::atomic<uint64_t> markdown_warm_floor_skipped{0};
+  std::atomic<uint64_t> markdown_warm_backoff_skipped{0};
+  std::atomic<uint64_t> markdown_warm_trailing_scheduled{0};
+  std::atomic<uint64_t> markdown_warm_trailing_dropped{0};
+  std::atomic<uint64_t> markdown_warm_rate_waits{0};
+  std::atomic<uint64_t> markdown_warm_extract_failed{0};
+  std::atomic<uint64_t> markdown_warm_derive_ms_total{0};
+  std::atomic<uint64_t> markdown_warm_queue_depth{0};
+  std::atomic<uint64_t> markdown_warm_priority_lowered{0};
 };
 
 // Purge fence baseline captured when a notification is dispatched
@@ -540,6 +580,15 @@ struct WorkerConfig {
   // every input surface still accepts (true = off, false = full) and every
   // writer still emits, derived, for readers that predate html_mode.
   HtmlMode html_mode = kDefaultHtmlMode;
+
+  // Proactive Markdown derivation for pages the module's HTML store wrote
+  // (src/worker/markdown_warm.h): whether a page with no copy gets one
+  // derived in the background (on, auto, off), the base floor between two
+  // proactive derives of one page, the global rate, and the queue bound.
+  MarkdownWarmMode markdown_warm_on_store = kDefaultMarkdownWarmMode;
+  uint32_t markdown_warm_min_interval_s = kDefaultMarkdownWarmMinIntervalS;
+  uint32_t markdown_warm_max_per_second = kDefaultMarkdownWarmMaxPerSecond;
+  size_t markdown_warm_queue_limit = kDefaultMarkdownWarmQueueLimit;
 
   // Content-type toggles
   bool disable_css = false;
@@ -917,6 +966,26 @@ class Worker {
   bool WaitForMarkdownCompressIdle(std::chrono::milliseconds timeout);
   // The compress queue's bound.  Settable before Run, for tests.
   size_t markdown_compress_queue_limit_ = 256;
+
+  // Blocks until the warm queue is empty and no warm item is running, or
+  // `timeout` passes.  Deferred (trailing) derives that are not due yet do
+  // not count.  For tests.
+  bool WaitForMarkdownWarmIdle(std::chrono::milliseconds timeout);
+  // Wakes the warm thread so it looks at the deferred derives again (after
+  // a test moved test_hook_markdown_warm_now_ forward).
+  void KickMarkdownWarm();
+  // Deferred derives held now.  For tests.
+  size_t MarkdownTrailingCountForTesting();
+  // Forgets the auto mode's sites, as a restart does.  For tests.
+  void ForgetMarkdownWarmSitesForTesting();
+  // TEST-ONLY seams for the warm path.  `now` replaces the wall clock (Unix
+  // seconds) for the floor, the backoff, the deferred derives and the auto
+  // mode; `extract` runs on the extraction thread before each extraction;
+  // `dequeue` runs on the warm thread when an item is taken, before its
+  // rereads.  Set before Run; never set in production.
+  std::function<int64_t()> test_hook_markdown_warm_now_;
+  std::function<void()> test_hook_markdown_warm_extract_;
+  std::function<void()> test_hook_markdown_warm_dequeue_;
 
   // TEST-ONLY seam.  When set, invoked on the worker-pool thread before each
   // image variant write; returning true makes that write fail as a cache
@@ -1412,6 +1481,33 @@ class Worker {
                                     const PurgeDispatchGen& purge_gen,
                                     const WorkerConfig& cfg);
 
+  // The two writes HandleModuleHtmlNotification and the warm thread share.
+  // Both go through the same fence: `purged` (a purge since the item's
+  // baseline) and `still_bound` (the stored page still carries `stamp` and
+  // passes every entry check).
+  //
+  // A permanent refusal for `stamp`: the withheld marker, so the serve side
+  // answers "withheld" and asks for no copy again for this content.
+  void WithholdModuleMarkdown(const std::string& url, const std::string& host,
+                              const std::string& scheme,
+                              const std::string& site,
+                              const std::array<std::byte, 32>& stamp,
+                              HtmlWithheldReason reason, size_t size_cap,
+                              const std::function<bool()>& purged,
+                              const std::function<bool()>& still_bound);
+  // The plain Markdown copy for `stamp`.  Returns true when it was written
+  // and kept, with its own content hash in `*plain_hash`.  A withheld marker
+  // that was present (`marker_present`) is removed after the write.
+  bool CommitModuleMarkdownCopy(const std::string& url, const std::string& host,
+                                const std::string& scheme,
+                                const std::string& site,
+                                const std::array<std::byte, 32>& stamp,
+                                const std::string& markdown,
+                                const std::function<bool()>& purged,
+                                const std::function<bool()>& still_bound,
+                                bool marker_present,
+                                std::array<std::byte, 32>* plain_hash);
+
   // A compress demand from the module (PS_NOTIFY_FLAG_MARKDOWN_COMPRESS): the
   // front end served the plain Markdown copy because a coded copy was
   // missing or not bound.  Queues the compress task when an enabled coding
@@ -1472,6 +1568,57 @@ class Worker {
   void RunMarkdownCompressTask(const MarkdownCompressTask& task);
   void MarkdownCompressLoop();
   void StopMarkdownCompress();
+
+  // Proactive derivation (warming).  An item names a page whose Markdown
+  // copy the warm thread derives, after rereading everything it depends on.
+  struct MarkdownWarmTask {
+    std::string url;
+    std::string host;
+    std::string scheme;
+    std::string site;
+    std::string key;       // ComposeInternalKey of the four above
+    std::string page_url;  // what the extractor resolves links against
+    // The content hash the item was queued for.  A deferred (trailing) item
+    // carries none: it derives whatever is stored when it runs, and takes
+    // the hash from the entry it rereads.
+    std::optional<std::array<std::byte, 32>> expected_hash;
+    // The purge fence: captured at frame dispatch (or after the frame's own
+    // purge) for a direct item, when it enters the queue for a deferred one.
+    PurgeDispatchGen gen;
+    // The page had no copy (the "absent" rows): it must also be a V2
+    // anonymous recording, and the mode must still allow it.  A page whose
+    // copy belonged to older content needs neither.
+    bool needs_warm_gate = false;
+  };
+  // Queue one item.  At most one item per key is queued or running.
+  // Returns false when it was not queued (duplicate, full or stopping).
+  bool EnqueueMarkdownWarm(MarkdownWarmTask task);
+  // Defer one item to `not_before_s`.  A key already deferred keeps its
+  // time.
+  void ScheduleMarkdownTrailing(MarkdownWarmTask task, int64_t not_before_s);
+  void MarkdownWarmLoop();
+  void RunMarkdownWarmTask(MarkdownWarmTask& task);
+  void StopMarkdownWarm();
+  bool StartMarkdownWarmThreadLocked();
+  int64_t MarkdownWarmNow() const;
+  // What an extraction on the extraction thread came to.
+  enum class WarmExtract : uint8_t {
+    kOk,
+    kBelowFloor,  // the body fell below the fidelity floor
+    kFailed,      // the extractor threw: a permanent refusal for this content
+    kNoMemory,    // memory pressure: nothing is recorded, a later item tries
+    kStopped,     // the worker is stopping, or the thread did not start
+  };
+  struct WarmExtractResult {
+    WarmExtract status = WarmExtract::kStopped;
+    std::string markdown;
+    std::string error;
+  };
+  // Runs the extractor and the fidelity floor on the extraction thread, which
+  // runs at idle priority (where the host allows it) and takes no worker
+  // lock, cache handle or file.  Called only by the warm thread, which waits.
+  WarmExtractResult ExtractOnIdleThread(std::string html, std::string page_url);
+  void MarkdownExtractLoop();
 
   // Handle a warmup request (sentinel mask 0xFFFFFFFE): generate
   // full format variant matrix for images, ensure minified versions
@@ -1565,6 +1712,39 @@ class Worker {
   bool compress_running_ = false;
   bool compress_stop_ = false;
   std::thread compress_thread_;
+
+  // The warm queue (EnqueueMarkdownWarm) and the deferred derives, both
+  // under warm_mutex_.  One thread, started with the first item, joined
+  // when the worker stops.  `warm_keys_` holds every key queued or running.
+  std::mutex warm_mutex_;
+  std::condition_variable warm_cv_;
+  std::deque<MarkdownWarmTask> warm_queue_;
+  std::unordered_set<std::string> warm_keys_;
+  MarkdownTrailingHeap<MarkdownWarmTask> warm_trailing_;
+  bool warm_running_ = false;
+  bool warm_stop_ = false;
+  std::thread warm_thread_;
+  // The global rate and duty cycle.  Used only by the warm thread.
+  MarkdownWarmRateLimiter warm_limiter_{kDefaultMarkdownWarmMaxPerSecond};
+  // The auto mode's sites, under their own lock (taken on the pool).
+  std::mutex warm_sites_mutex_;
+  MarkdownWarmSiteTable warm_sites_;
+  // The extraction thread and its single-slot channel, private to the warm
+  // thread and the extraction thread.  The extraction thread holds
+  // extract_mutex_ only to take a job and to hand back its result, never
+  // while it extracts.
+  struct ExtractSlot {
+    bool has_job = false;
+    bool done = false;
+    std::string html;
+    std::string page_url;
+    WarmExtractResult result;
+  };
+  std::mutex extract_mutex_;
+  std::condition_variable extract_cv_;
+  ExtractSlot extract_slot_;
+  bool extract_stop_ = false;
+  std::thread extract_thread_;
 
   // Health check socket
   std::unique_ptr<uv_pipe_s> health_server_;
