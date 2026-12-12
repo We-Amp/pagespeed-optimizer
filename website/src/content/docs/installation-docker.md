@@ -218,7 +218,7 @@ runs as user `pagespeed` (UID 918) and creates its cache volume and sockets mode
 `0660`, its shared config `0640`, all owned by `pagespeed:pagespeed`; the shared
 directory is `2750` (setgid, group read and traverse). Nginx's worker processes
 are members of group 918, so they can map the volume read-write and connect to
-the sockets. The volume directory is `2750`, so nothing on it is reachable from outside the group.
+the sockets. Nothing on the volume is reachable from outside the group.
 
 The directory is deliberately **not** group-writable: the serving module only
 ever opens files the optimizer authored — it never creates the cache volume —

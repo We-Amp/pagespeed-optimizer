@@ -53,7 +53,7 @@ sudo dnf install --enablerepo=ea4 ea-apache24-mod_pagespeed
 
 ### 4. Keep it in your EA4 profile
 
-Installing the RPM adds the `LoadModule` fragment (`490_mod_pagespeed.conf`) and reloads EA4 Apache, so the module is active once the install finishes. Set `EA4_AUTO_RELOAD=0` before the install to skip the reload. To keep the module in your EA4 profile:
+Installing the RPM adds the `LoadModule` fragment (`490_mod_pagespeed.conf`) and reloads EA4 Apache, so the module is active once the install finishes. To skip the reload, install with `sudo EA4_AUTO_RELOAD=0 dnf install --enablerepo=ea4 ea-apache24-mod_pagespeed` (plain `sudo` drops the variable). To keep the module in your EA4 profile:
 
 1. WHM → _Software_ → _EasyApache 4_ → _Customize_ on the current profile.
 2. Open the _Apache Modules_ step. `ea-apache24-mod_pagespeed` appears alongside the other EA4 modules.
