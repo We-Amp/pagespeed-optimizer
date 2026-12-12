@@ -20247,8 +20247,9 @@ dnf repoquery --recommends nginx-module-pagespeed-2.11.0-1.el9 | grep pagespeed-
 sudo dnf downgrade nginx-module-pagespeed-2.11.0-1.el9 pagespeed-optimizer-2.11.0-1
 ```
 
-Releases 2.8.2 and earlier of the nginx packages have no `Recommends` line;
-use the worker version that matches the module release.
+Releases 2.8.2 and earlier of the nginx packages have no `Recommends` line.
+Module 2.8.2 pairs with worker 2.8.1, because there is no worker 2.8.2; earlier
+releases use the same version number as the module.
 
 The `nginx-module-pagespeed-nginxorg` package, for nginx.org's nginx, is built
 against one exact nginx release (2.11.0 needs nginx 1.30.8). Rolling it back
