@@ -9,7 +9,9 @@ type: application
 # baked-in nginx.conf.template + env, and never read the mount), and default
 # podSecurityContext.fsGroup to 918 so the shared volume arrives group-owned
 # by the worker's gid before any container starts.
-version: 0.3.20
+# 0.3.21: default cache.sizeLimit to 1536Mi (1.5x the 1 GiB worker.cacheSize)
+# so the cache fits its emptyDir volume.
+version: 0.3.21
 appVersion: "2.12.0"
 keywords:
   - pagespeed
