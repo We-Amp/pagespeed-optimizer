@@ -8,7 +8,7 @@ faq:
   - q: 'Does it handle payment or billing?'
     a: 'No. The enforcement layer emits HTTP status codes only: it maps a capability-token verdict to allow, 401, or 402. It never settles, meters, escrows, or handles money, and never modifies a response beyond the status code.'
   - q: 'Is it on by default?'
-    a: 'No. Enforcement ships off by default. When disabled the request path is zero-cost — the handler does one flag check and passes the request through untouched, with no token parsing and no allocation. Setting PAGESPEED_RSL_CAP_ENFORCEMENT=true is enough to turn enforcement on, so set the key directory, license and scope first or at the same time. Without a reachable key directory every request is answered 401, and without a required license and scope every valid token is answered 402.'
+    a: 'No. Enforcement ships off by default. When disabled the request path is zero-cost — the handler does one flag check and passes the request through untouched, with no token parsing and no allocation. Setting PAGESPEED_RSL_CAP_ENFORCEMENT=true is enough to turn enforcement on, and with enforcement on every request that does not carry a valid `Authorization: License` token is answered 401, ordinary visitors and browsers included. Without a reachable key directory a request with a token is answered 401 too, and without a required license and scope a valid token is answered 402.'
   - q: 'What is the difference from the Web Bot Auth verifier?'
     a: 'The Web Bot Auth verifier is observe-only — it labels and counts RFC 9421 request signatures and never blocks. RSL-CAP is an operator-gated access-control layer for a distinct token type (Authorization: License capability tokens): it validates the token and returns 401/402/pass. The two use separate, isolated key trust domains.'
   - q: 'Where do the issuer keys come from?'
@@ -75,15 +75,17 @@ setting for them yet: its `worker.extraArgs` value does not reach the worker
 with Helm you have to add the variables to the worker Deployment yourself. RSL-CAP enforcement is available in
 releases after 2.0.35.
 
-:::caution[The enforcement flag alone blocks every request]
-`PAGESPEED_RSL_CAP_ENFORCEMENT=true` turns enforcement on by itself. If you set
-it without a key directory, every request to a `pagespeed on` server is
-answered `401`, including requests from ordinary visitors and browsers. Set the
-key directories, license and scope first, or in the same change, and check
-the site after the restart. Until the first key fetch finishes (a few seconds
-after start) the same applies, and so it does whenever the directory cannot be
-fetched and the stored keys have expired. To turn enforcement off again, remove
-the variable and restart the worker.
+:::caution[Enforcement answers 401 to requests without a token]
+`PAGESPEED_RSL_CAP_ENFORCEMENT=true` turns enforcement on by itself, and with
+enforcement on every request that does not carry a valid
+`Authorization: License` token is answered `401`. That includes ordinary
+visitors and browsers, and it holds whatever else you configure: a key
+directory, license and scope decide which tokens are accepted, not whether
+requests without a token are refused. If the key directory is missing or has not
+been fetched yet (a few seconds after start), requests that do carry a token
+get `401` as well. Turn enforcement on only for a site where every client is
+meant to present a token, and check the site after the restart. To turn it off
+again, remove the variable and restart the worker.
 :::
 
 ```yaml

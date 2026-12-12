@@ -232,8 +232,8 @@ The counters are on the statistics page, per virtual host with `UsePerVHostStati
 
 | Group           | Counters                                                                                                                                                                          |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Load            | `rule_pack_loads`, `rule_pack_load_errors`                                                                                                                                        |
-| Signatures      | `rule_pack_loads_signed`, `rule_pack_refused_unsigned`, `rule_pack_refused_signature_unreadable`, `rule_pack_refused_publisher_mismatch`, `rule_pack_refused_unknown_key`, `rule_pack_refused_bad_signature`, `rule_pack_refused_duplicate_id` |
+| Load            | `rule_pack_loads`, `rule_pack_load_errors`, `rule_pack_refused_duplicate_id`                                                                                                                                        |
+| Signatures      | `rule_pack_loads_signed`, `rule_pack_refused_unsigned`, `rule_pack_refused_signature_unreadable`, `rule_pack_refused_publisher_mismatch`, `rule_pack_refused_unknown_key`, `rule_pack_refused_bad_signature` |
 | Pages           | `rule_pack_pages_evaluated`, `rule_pack_pages_modified`, `rule_pack_pages_would_modify`                                                                                           |
 | Pages skipped   | `rule_pack_pages_skipped_host_not_listed`, `rule_pack_pages_skipped_no_head`, `rule_pack_pages_skipped_malformed_head`, `rule_pack_pages_skipped_not_rewritable`, `rule_pack_pages_skipped_size_limit` |
 | Decisions       | `rule_pack_decisions_applied`, `rule_pack_decisions_would_apply`, `rule_pack_decisions_claimed`                                                                                                                  |

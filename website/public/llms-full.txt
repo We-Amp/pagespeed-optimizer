@@ -17495,8 +17495,8 @@ The counters are on the statistics page, per virtual host with `UsePerVHostStati
 
 | Group           | Counters                                                                                                                                                                          |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Load            | `rule_pack_loads`, `rule_pack_load_errors`                                                                                                                                        |
-| Signatures      | `rule_pack_loads_signed`, `rule_pack_refused_unsigned`, `rule_pack_refused_signature_unreadable`, `rule_pack_refused_publisher_mismatch`, `rule_pack_refused_unknown_key`, `rule_pack_refused_bad_signature`, `rule_pack_refused_duplicate_id` |
+| Load            | `rule_pack_loads`, `rule_pack_load_errors`, `rule_pack_refused_duplicate_id`                                                                                                                                        |
+| Signatures      | `rule_pack_loads_signed`, `rule_pack_refused_unsigned`, `rule_pack_refused_signature_unreadable`, `rule_pack_refused_publisher_mismatch`, `rule_pack_refused_unknown_key`, `rule_pack_refused_bad_signature` |
 | Pages           | `rule_pack_pages_evaluated`, `rule_pack_pages_modified`, `rule_pack_pages_would_modify`                                                                                           |
 | Pages skipped   | `rule_pack_pages_skipped_host_not_listed`, `rule_pack_pages_skipped_no_head`, `rule_pack_pages_skipped_malformed_head`, `rule_pack_pages_skipped_not_rewritable`, `rule_pack_pages_skipped_size_limit` |
 | Decisions       | `rule_pack_decisions_applied`, `rule_pack_decisions_would_apply`, `rule_pack_decisions_claimed`                                                                                                                  |
@@ -21263,7 +21263,7 @@ by default too. Its first step is `report-only`: it only counts and logs what it
 would store, stores and serves nothing, and stays quiet without an optimizer
 library that publishes the HTML store policy (C API minor version 12 or later).
 
-A page whose Markdown copy would be under 200 bytes gets none, and agents
+A page whose Markdown copy would have fewer than 200 non-whitespace bytes gets none, and agents
 receive the HTML.
 
 While the flag is off, an agent request **transparently receives the normal
@@ -21288,7 +21288,7 @@ block vouches for a host when:
   }
   ```
 
-A regular-expression name and a trailing-wildcard name (`www.example.*`) never
+The host alias table also vouches for the hosts it lists. A regular-expression name and a trailing-wildcard name (`www.example.*`) never
 vouch. Neither do the catch-all name `_` and an empty `server_name`. The
 `nginx.conf.template` in the Docker images uses `server_name _;`, so on the
 stock image you must set `server_name` to your site or add
@@ -21598,7 +21598,7 @@ by the kind of response:
   gives a single `s-maxage` greater than 0. A stored page is served to a request
   with a cookie only under the same mark. Otherwise the request goes to your
   origin. A request that carries a session cookie from the built-in list
-  (WordPress, WooCommerce, PHP, ASP.NET, Django, Laravel and Express sessions),
+  (WordPress, WooCommerce, PHP, Java such as `JSESSIONID`, ASP.NET, Django, Laravel and Express sessions),
   a malformed `Cookie` line or a `Cookie2` header never gets or records a
   stored page, even one marked `public`.
 - A static asset (css, js, images) fetched for such a request is stored only when
@@ -22466,16 +22466,18 @@ setting for them yet: its `worker.extraArgs` value does not reach the worker
 with Helm you have to add the variables to the worker Deployment yourself. RSL-CAP enforcement is available in
 releases after 2.0.35.
 
-> **The enforcement flag alone blocks every request**
+> **Enforcement answers 401 to requests without a token**
 >
-> `PAGESPEED_RSL_CAP_ENFORCEMENT=true` turns enforcement on by itself. If you set
-> it without a key directory, every request to a `pagespeed on` server is
-> answered `401`, including requests from ordinary visitors and browsers. Set the
-> key directories, license and scope first, or in the same change, and check
-> the site after the restart. Until the first key fetch finishes (a few seconds
-> after start) the same applies, and so it does whenever the directory cannot be
-> fetched and the stored keys have expired. To turn enforcement off again, remove
-> the variable and restart the worker.
+> `PAGESPEED_RSL_CAP_ENFORCEMENT=true` turns enforcement on by itself, and with
+> enforcement on every request that does not carry a valid
+> `Authorization: License` token is answered `401`. That includes ordinary
+> visitors and browsers, and it holds whatever else you configure: a key
+> directory, license and scope decide which tokens are accepted, not whether
+> requests without a token are refused. If the key directory is missing or has not
+> been fetched yet (a few seconds after start), requests that do carry a token
+> get `401` as well. Turn enforcement on only for a site where every client is
+> meant to present a token, and check the site after the restart. To turn it off
+> again, remove the variable and restart the worker.
 
 ```yaml
 services:
@@ -22553,7 +22555,7 @@ No. The enforcement layer emits HTTP status codes only: it maps a capability-tok
 
 ### Is it on by default?
 
-No. Enforcement ships off by default. When disabled the request path is zero-cost — the handler does one flag check and passes the request through untouched, with no token parsing and no allocation. Setting PAGESPEED_RSL_CAP_ENFORCEMENT=true is enough to turn enforcement on, so set the key directory, license and scope first or at the same time. Without a reachable key directory every request is answered 401, and without a required license and scope every valid token is answered 402.
+No. Enforcement ships off by default. When disabled the request path is zero-cost — the handler does one flag check and passes the request through untouched, with no token parsing and no allocation. Setting PAGESPEED_RSL_CAP_ENFORCEMENT=true is enough to turn enforcement on, and with enforcement on every request that does not carry a valid `Authorization: License` token is answered 401, ordinary visitors and browsers included. Without a reachable key directory a request with a token is answered 401 too, and without a required license and scope a valid token is answered 402.
 
 ### What is the difference from the Web Bot Auth verifier?
 

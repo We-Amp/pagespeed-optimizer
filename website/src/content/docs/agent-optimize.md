@@ -101,7 +101,7 @@ by default too. Its first step is `report-only`: it only counts and logs what it
 would store, stores and serves nothing, and stays quiet without an optimizer
 library that publishes the HTML store policy (C API minor version 12 or later).
 
-A page whose Markdown copy would be under 200 bytes gets none, and agents
+A page whose Markdown copy would have fewer than 200 non-whitespace bytes gets none, and agents
 receive the HTML.
 
 While the flag is off, an agent request **transparently receives the normal
@@ -126,7 +126,7 @@ block vouches for a host when:
   }
   ```
 
-A regular-expression name and a trailing-wildcard name (`www.example.*`) never
+The host alias table also vouches for the hosts it lists. A regular-expression name and a trailing-wildcard name (`www.example.*`) never
 vouch. Neither do the catch-all name `_` and an empty `server_name`. The
 `nginx.conf.template` in the Docker images uses `server_name _;`, so on the
 stock image you must set `server_name` to your site or add
@@ -436,7 +436,7 @@ by the kind of response:
   gives a single `s-maxage` greater than 0. A stored page is served to a request
   with a cookie only under the same mark. Otherwise the request goes to your
   origin. A request that carries a session cookie from the built-in list
-  (WordPress, WooCommerce, PHP, ASP.NET, Django, Laravel and Express sessions),
+  (WordPress, WooCommerce, PHP, Java such as `JSESSIONID`, ASP.NET, Django, Laravel and Express sessions),
   a malformed `Cookie` line or a `Cookie2` header never gets or records a
   stored page, even one marked `public`.
 - A static asset (css, js, images) fetched for such a request is stored only when
