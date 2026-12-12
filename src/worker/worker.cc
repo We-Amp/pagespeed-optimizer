@@ -6003,8 +6003,11 @@ void Worker::RunMarkdownWarmTask(MarkdownWarmTask& task) {
     return;
   }
   cache_->EvictAlternateFromRamCache(url, host, scheme, kOriginalId, site);
-  auto stored = cache_->ReadOriginalAlternate(url, host, scheme, site);
-  if (!stored.has_value()) {
+  std::optional<ReadResult> stored;
+  if (auto read = cache_->ReadOriginalAlternate(url, host, scheme, site);
+      read.has_value()) {
+    stored = std::move(*read);
+  } else {
     drop("no stored page");
     return;
   }
