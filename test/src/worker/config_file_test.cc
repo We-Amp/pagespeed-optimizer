@@ -901,12 +901,18 @@ TEST_F(ConfigFileTest, FullRoundTrip) {
   original.async_css_min_coverage = 0.30f;
   original.async_css_min_deferred_bytes = 25000;
 
+  // Background Markdown derivation (defaults: auto, 300, 4, 256)
+  original.markdown_warm_on_store = MarkdownWarmMode::kOff;
+  original.markdown_warm_min_interval_s = 900;
+  original.markdown_warm_max_per_second = 2;
+  original.markdown_warm_queue_limit = 64;
+
   // Serialize -> write -> read -> apply
   auto persistable = ConfigToJsonPersistable(original);
 
   // Guard: if a new field is added to ConfigToJsonPersistable without updating
   // this test, this assertion will fail.
-  EXPECT_EQ(persistable.size(), 60u);
+  EXPECT_EQ(persistable.size(), 64u);
 
   std::string path = (tmp_dir_ / "pagespeed.json").string();
   ASSERT_TRUE(WriteConfigFile(path, persistable));
@@ -967,6 +973,10 @@ TEST_F(ConfigFileTest, FullRoundTrip) {
 
   // Content-type toggles
   EXPECT_EQ(restored.html_mode, HtmlMode::kOff);
+  EXPECT_EQ(restored.markdown_warm_on_store, MarkdownWarmMode::kOff);
+  EXPECT_EQ(restored.markdown_warm_min_interval_s, 900u);
+  EXPECT_EQ(restored.markdown_warm_max_per_second, 2u);
+  EXPECT_EQ(restored.markdown_warm_queue_limit, 64u);
   EXPECT_EQ(restored.disable_css, true);
   EXPECT_EQ(restored.disable_js, true);
   EXPECT_EQ(restored.disable_image, true);
@@ -1121,6 +1131,40 @@ TEST_F(ConfigFileTest, ApplyMaxUrlLengthAcceptsBoundaries) {
 }
 
 // --- Security limits: max_html_size ---
+
+// The background Markdown derivation keys: the mode by name, the numbers
+// inside their ranges; anything else is rejected and changes nothing.
+TEST_F(ConfigFileTest, ApplyMarkdownWarmKeys) {
+  WorkerConfig config;
+  EXPECT_EQ(config.markdown_warm_on_store, kDefaultMarkdownWarmMode);
+  json body = {{"markdown_warm_on_store", "on"},
+               {"markdown_warm_min_interval_s", 60u},
+               {"markdown_warm_max_per_second", 10u},
+               {"markdown_warm_queue_limit", 1024u}};
+  auto result = ApplyConfigJson(body, &config);
+  EXPECT_TRUE(result.rejected.empty()) << result.rejected.dump();
+  EXPECT_EQ(config.markdown_warm_on_store, MarkdownWarmMode::kOn);
+  EXPECT_EQ(config.markdown_warm_min_interval_s, 60u);
+  EXPECT_EQ(config.markdown_warm_max_per_second, 10u);
+  EXPECT_EQ(config.markdown_warm_queue_limit, 1024u);
+  EXPECT_EQ(result.applied["markdown_warm_on_store"], "on");
+
+  const WorkerConfig before = config;
+  body = {{"markdown_warm_on_store", "yes"},
+          {"markdown_warm_min_interval_s", 0u},
+          {"markdown_warm_max_per_second", 101u},
+          {"markdown_warm_queue_limit", -1},
+          {"markdown_warm_on_store_typo", "on"}};
+  result = ApplyConfigJson(body, &config);
+  EXPECT_EQ(result.rejected.size(), 5u) << result.rejected.dump();
+  EXPECT_TRUE(result.applied.empty());
+  EXPECT_EQ(config.markdown_warm_on_store, before.markdown_warm_on_store);
+  EXPECT_EQ(config.markdown_warm_min_interval_s,
+            before.markdown_warm_min_interval_s);
+  EXPECT_EQ(config.markdown_warm_max_per_second,
+            before.markdown_warm_max_per_second);
+  EXPECT_EQ(config.markdown_warm_queue_limit, before.markdown_warm_queue_limit);
+}
 
 TEST_F(ConfigFileTest, ApplyMaxHtmlSizeRejectsTooSmall) {
   WorkerConfig config;

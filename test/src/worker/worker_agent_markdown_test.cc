@@ -32,6 +32,11 @@
 #include <thread>
 #include <vector>
 
+#if defined(__linux__)
+#include <sched.h>
+#include <sys/resource.h>
+#endif
+
 #include "gtest/gtest.h"
 #include "lib/base/message_handler.h"
 #include "lib/cache/cache.h"
@@ -49,6 +54,7 @@
 #include "src/worker/browser_analysis_manager.h"
 #include "src/worker/browser_analysis_manager_internal.h"
 #include "src/worker/html_scanner.h"
+#include "src/worker/markdown_warm.h"
 #include "src/worker/subresource_gate.h"
 #include "src/worker/text_compressor.h"
 #include "src/worker/worker.h"
@@ -1562,7 +1568,11 @@ TEST_F(ModuleHtmlTest, ACopyForOlderContentIsRebuiltNotServed) {
     ASSERT_TRUE(wh->close_sync().has_value());
   }
   ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/false)));
+  // Rebuilt by the background thread, not on the pool.
+  ASSERT_TRUE(worker_->WaitForMarkdownWarmIdle(kWorkerStallBudget));
   ExpectCopyOf(changed);
+  EXPECT_EQ(stats().markdown_warm_derived.load(), 1u);
+  EXPECT_EQ(stats().module_markdown_derived.load(), 0u);
 }
 
 // A purge (or a refresh) that leaves the same bytes behind is processed
@@ -2391,6 +2401,623 @@ TEST_F(WorkerTest, BelowFloorRenderIsNotRepeatedInFullMode) {
                                                            kWorkerStallBudget));
   EXPECT_FALSE(worker.TestBrowserManager()->TestDequeue().has_value())
       << "a render of content known to fall below the floor was queued";
+}
+
+// =============================================================================
+// Background derivation of the Markdown copy (warming): the decision table,
+// the floor and its durable record, the deferred derive, the dequeue
+// re-checks, the idle extraction thread, the auto mode and shutdown.
+// =============================================================================
+
+class MarkdownWarmTest : public ModuleHtmlTest {
+ protected:
+  static constexpr uint8_t kV2Anon = AlternateMetadata::kFlagHeadersClassified |
+                                     AlternateMetadata::kFlagHtmlStoreV2 |
+                                     AlternateMetadata::kFlagAnonymousRecorded;
+  static constexpr uint8_t kV2Only = AlternateMetadata::kFlagHeadersClassified |
+                                     AlternateMetadata::kFlagHtmlStoreV2;
+  static constexpr uint8_t kLegacy = AlternateMetadata::kFlagHeadersClassified;
+
+  WorkerConfig WarmConfig(MarkdownWarmMode mode) {
+    WorkerConfig config = Config();
+    config.markdown_warm_on_store = mode;
+    // Ample: the tests below derive a handful of pages per second.
+    config.markdown_warm_max_per_second = 100;
+    return config;
+  }
+
+  // Starts with the fake clock and any extra hooks.
+  void StartWarm(const WorkerConfig& config,
+                 const std::function<void(Worker&)>& more = nullptr) {
+    ASSERT_NO_FATAL_FAILURE(Start(config, [this, more](Worker& worker) {
+      worker.test_hook_markdown_warm_now_ = [this] { return now_.load(); };
+      if (more) more(worker);
+    }));
+  }
+
+  static std::string Body(int version) {
+    std::string body = kModuleRichPage;
+    body.replace(body.find("first item"), 10,
+                 "item v" + std::to_string(version) + "    ");
+    return body;
+  }
+
+  void StoreAt(const std::string& path, std::string_view body, uint8_t flags) {
+    AlternateMetadata meta;
+    meta.full_mask = static_cast<uint32_t>(SentinelId::kOriginalContent);
+    meta.content_type = ContentType::kHtml;
+    meta.origin_content_type = "text/html; charset=utf-8";
+    meta.flags = flags;
+    meta.origin_cc_flags =
+        static_cast<uint16_t>(AlternateMetadata::kCCOriginHeaderPresent |
+                              AlternateMetadata::kCCOriginPublic);
+    meta.origin_max_age = 3600;
+    meta.cache_inserted_at = static_cast<uint32_t>(std::time(nullptr));
+    meta.origin_html_hash = Sha256Of(body);
+    auto wh = cache()->WriteOriginalAlternate(path, kHost, "https", body.size(),
+                                              meta, site_);
+    ASSERT_TRUE(wh.has_value());
+    ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(body))).has_value());
+    ASSERT_TRUE(wh->close_sync().has_value());
+  }
+
+  [[nodiscard]] CacheNotification FrameAt(const std::string& path,
+                                          bool agent_request) const {
+    CacheNotification n = Frame(agent_request);
+    n.url = std::string("http://example.com") + path;
+    return n;
+  }
+
+  std::optional<Entry> ReadAt(const std::string& path, SentinelId id) {
+    const auto alt = static_cast<AlternateId>(id);
+    cache()->EvictAlternateFromRamCache(path, kHost, "https", alt, site_);
+    auto r = cache()->ReadAlternate(path, kHost, "https", alt, site_);
+    if (!r.has_value()) return std::nullopt;
+    auto c = r->content();
+    return Entry{std::string(reinterpret_cast<const char*>(c.data()), c.size()),
+                 r->metadata};
+  }
+
+  void WriteSentinelAt(const std::string& path, SentinelId id,
+                       const std::string& payload) {
+    auto wh =
+        cache()->WriteSentinel(path, kHost, "https", id, payload.size(), site_);
+    ASSERT_TRUE(wh.has_value());
+    ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(payload))).has_value());
+    ASSERT_TRUE(wh->close_sync().has_value());
+  }
+
+  void WriteContentHashAt(const std::string& path, std::string_view body) {
+    const auto h = Sha256Of(body);
+    WriteSentinelAt(
+        path, SentinelId::kContentHash,
+        std::string(reinterpret_cast<const char*>(h.data()), h.size()));
+  }
+
+  void WriteChurnAt(const std::string& path, std::string_view body,
+                    int64_t last_change, uint8_t streak = 0) {
+    MarkdownChurnRecord r;
+    r.content_hash = Sha256Of(body);
+    r.last_change_s = last_change;
+    r.streak = streak;
+    WriteSentinelAt(path, SentinelId::kMarkdownChurn, EncodeMarkdownChurn(r));
+  }
+
+  // A Markdown copy bound to `body` (as a demand derive would leave it).
+  void WriteCopyAt(const std::string& path, std::string_view body) {
+    AlternateMetadata meta;
+    meta.full_mask = static_cast<uint32_t>(SentinelId::kAgentMarkdown);
+    meta.content_type = ContentType::kOther;
+    meta.origin_content_type = "text/markdown";
+    meta.flags = AlternateMetadata::kFlagWorkerProcessed;
+    meta.origin_html_hash = Sha256Of(body);
+    const std::string copy = "# a copy\n\nStored by the module, earlier.\n";
+    meta.render_source_hash = Sha256Of(copy);
+    auto wh = cache()->WriteAgentAlternate(path, kHost, "https", copy.size(),
+                                           meta, site_);
+    ASSERT_TRUE(wh.has_value());
+    ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(copy))).has_value());
+    ASSERT_TRUE(wh->close_sync().has_value());
+  }
+
+  std::optional<MarkdownChurnRecord> ChurnAt(const std::string& path) {
+    auto e = ReadAt(path, SentinelId::kMarkdownChurn);
+    if (!e.has_value()) return std::nullopt;
+    return DecodeMarkdownChurn(std::as_bytes(std::span(e->content)));
+  }
+
+  bool CopyBoundTo(const std::string& path, std::string_view body) {
+    auto copy = ReadAt(path, SentinelId::kAgentMarkdown);
+    return copy.has_value() &&
+           copy->metadata.origin_html_hash == Sha256Of(body);
+  }
+
+  void Idle() {
+    ASSERT_TRUE(worker_->WaitForMarkdownWarmIdle(kWorkerStallBudget))
+        << "the warm queue never drained";
+  }
+
+  // Moves the fake clock and lets the warm thread look again.
+  void Advance(int64_t seconds) {
+    now_ += seconds;
+    worker_->KickMarkdownWarm();
+  }
+
+  // Waits until the warm thread wrote `n` copies in total.
+  void WaitDerived(uint64_t n) {
+    for (int i = 0; i < 4000 && stats().markdown_warm_derived.load() < n; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      if (i % 50 == 0) worker_->KickMarkdownWarm();
+    }
+    ASSERT_NO_FATAL_FAILURE(Idle());
+    ASSERT_EQ(stats().markdown_warm_derived.load(), n);
+  }
+
+  std::atomic<int64_t> now_{1'700'000'000};
+};
+
+// The copy left for older content is rebuilt in the background, not on the
+// pool.
+TEST_F(MarkdownWarmTest, AStaleCopyIsRebuiltInTheBackground) {
+  ASSERT_NO_FATAL_FAILURE(StartWarm(WarmConfig(MarkdownWarmMode::kOff)));
+  const std::string path = "/stale.html";
+  ASSERT_NO_FATAL_FAILURE(WriteCopyAt(path, Body(1)));
+  ASSERT_NO_FATAL_FAILURE(StoreAt(path, Body(2), kLegacy));
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt(path, /*agent_request=*/false)));
+  ASSERT_NO_FATAL_FAILURE(WaitDerived(1));
+  EXPECT_TRUE(CopyBoundTo(path, Body(2)));
+  EXPECT_EQ(stats().module_markdown_derived.load(), 0u)
+      << "derived on the pool";
+}
+
+// T1: the decision table.  For every agent request x copy state x recording
+// x floor x mode: what happens to the frame.  One worker per mode; one page
+// per row.
+TEST_F(MarkdownWarmTest, DecisionTable) {
+  enum class Copy { kAbsent, kBound, kStale };
+  enum class Out {
+    kPool,
+    kRecorded,
+    kQueued,
+    kDeferred,
+    kSkipLegacy,
+    kSkipNotAnon,
+    kSkipNoDemand
+  };
+  struct ModeCase {
+    const char* name;
+    MarkdownWarmMode mode;
+    bool site_seen;
+  };
+  const ModeCase modes[] = {
+      {"on", MarkdownWarmMode::kOn, false},
+      {"auto, site seen", MarkdownWarmMode::kAuto, true},
+      {"auto, site not seen", MarkdownWarmMode::kAuto, false},
+      {"off", MarkdownWarmMode::kOff, false},
+  };
+  for (const ModeCase& m : modes) {
+    SCOPED_TRACE(m.name);
+    TearDown();
+    SetUp();
+    sent_ = 0;
+    ASSERT_NO_FATAL_FAILURE(StartWarm(WarmConfig(m.mode)));
+    if (m.site_seen) {
+      // A Markdown request for any page of the site arms it (this one is
+      // not stored, so the frame is refused after arming).
+      ASSERT_NO_FATAL_FAILURE(Send(FrameAt("/elsewhere.html", true)));
+    }
+    int row = 0;
+    // Rows without an agent request first: an agent request arms the site.
+    for (bool agent : {false, true}) {
+      for (Copy copy : {Copy::kAbsent, Copy::kBound, Copy::kStale}) {
+        for (uint8_t flags : {kV2Anon, kV2Only, kLegacy}) {
+          for (bool floor_admits : {true, false}) {
+            const std::string path = "/row-" + std::to_string(++row) + ".html";
+            SCOPED_TRACE(path);
+            SCOPED_TRACE(::testing::Message()
+                         << "agent=" << agent << " copy=" << int(copy)
+                         << " flags=" << int(flags)
+                         << " floor_admits=" << floor_admits);
+            // History: the page changed from Body(1) to Body(2), its last
+            // change 1000 s ago (admits) or 10 s ago (inside the floor).
+            const int64_t last = now_ - (floor_admits ? 1000 : 10);
+            const std::string old_body = Body(1);
+            const std::string body = Body(2);
+            if (copy == Copy::kBound) {
+              // Unchanged content with its copy: the record says Body(2).
+              ASSERT_NO_FATAL_FAILURE(WriteContentHashAt(path, body));
+              ASSERT_NO_FATAL_FAILURE(WriteChurnAt(path, body, last));
+              ASSERT_NO_FATAL_FAILURE(WriteCopyAt(path, body));
+            } else {
+              ASSERT_NO_FATAL_FAILURE(WriteContentHashAt(path, old_body));
+              ASSERT_NO_FATAL_FAILURE(WriteChurnAt(path, old_body, last));
+              if (copy == Copy::kStale) {
+                ASSERT_NO_FATAL_FAILURE(WriteCopyAt(path, old_body));
+              }
+            }
+            ASSERT_NO_FATAL_FAILURE(StoreAt(path, body, flags));
+
+            Out want;
+            if (agent && copy != Copy::kBound) {
+              want = Out::kPool;
+            } else if (copy == Copy::kBound) {
+              want = Out::kRecorded;
+            } else if (copy == Copy::kAbsent &&
+                       m.mode == MarkdownWarmMode::kOff) {
+              want = Out::kRecorded;
+            } else if (copy == Copy::kAbsent && flags == kLegacy) {
+              want = Out::kSkipLegacy;
+            } else if (copy == Copy::kAbsent && flags == kV2Only) {
+              want = Out::kSkipNotAnon;
+            } else if (copy == Copy::kAbsent &&
+                       m.mode == MarkdownWarmMode::kAuto && !m.site_seen) {
+              want = Out::kSkipNoDemand;
+            } else {
+              want = floor_admits ? Out::kQueued : Out::kDeferred;
+            }
+
+            const uint64_t pool0 = stats().module_markdown_derived.load();
+            const uint64_t queued0 = stats().markdown_warm_queued.load();
+            const uint64_t deferred0 =
+                stats().markdown_warm_trailing_scheduled.load();
+            const uint64_t legacy0 =
+                stats().markdown_warm_skipped_legacy.load();
+            const uint64_t anon0 =
+                stats().markdown_warm_skipped_not_anonymous.load();
+            const uint64_t demand0 =
+                stats().markdown_warm_skipped_no_demand.load();
+            const uint64_t derived0 = stats().markdown_warm_derived.load();
+            ASSERT_NO_FATAL_FAILURE(Send(FrameAt(path, agent)));
+            ASSERT_NO_FATAL_FAILURE(Idle());
+            EXPECT_EQ(stats().module_markdown_derived.load() - pool0,
+                      want == Out::kPool ? 1u : 0u);
+            EXPECT_EQ(stats().markdown_warm_queued.load() - queued0,
+                      want == Out::kQueued ? 1u : 0u);
+            EXPECT_EQ(stats().markdown_warm_derived.load() - derived0,
+                      want == Out::kQueued ? 1u : 0u);
+            EXPECT_EQ(
+                stats().markdown_warm_trailing_scheduled.load() - deferred0,
+                want == Out::kDeferred ? 1u : 0u);
+            EXPECT_EQ(stats().markdown_warm_skipped_legacy.load() - legacy0,
+                      want == Out::kSkipLegacy ? 1u : 0u);
+            EXPECT_EQ(
+                stats().markdown_warm_skipped_not_anonymous.load() - anon0,
+                want == Out::kSkipNotAnon ? 1u : 0u);
+            EXPECT_EQ(stats().markdown_warm_skipped_no_demand.load() - demand0,
+                      want == Out::kSkipNoDemand ? 1u : 0u);
+            const bool want_copy = want == Out::kPool || want == Out::kQueued ||
+                                   copy == Copy::kBound;
+            EXPECT_EQ(CopyBoundTo(path, body), want_copy);
+          }
+        }
+      }
+    }
+  }
+}
+
+// T2 + T4c + T4d: a page with a copy, changed twice inside the floor ("fix a
+// typo 20 s after publishing", then again): no extraction on the pool, the
+// deferred derive is not pushed out by the third change, and the page ends
+// with a copy of the LAST version at the deferred time, exactly once.
+TEST_F(MarkdownWarmTest, ChangesInsideTheFloorEndInOneDeferredDerive) {
+  ASSERT_NO_FATAL_FAILURE(StartWarm(WarmConfig(MarkdownWarmMode::kOn)));
+  const std::string path = "/typo.html";
+  const int64_t t0 = now_;
+  ASSERT_NO_FATAL_FAILURE(StoreAt(path, Body(1), kV2Anon));
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt(path, /*agent_request=*/true)));
+  EXPECT_EQ(stats().module_markdown_derived.load(), 1u);
+  auto rec = ChurnAt(path);
+  ASSERT_TRUE(rec.has_value()) << "the first store wrote no churn record";
+  EXPECT_EQ(rec->last_change_s, t0);
+  EXPECT_EQ(rec->streak, 0);
+
+  Advance(20);
+  ASSERT_NO_FATAL_FAILURE(StoreAt(path, Body(2), kV2Anon));
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt(path, false)));
+  rec = ChurnAt(path);
+  ASSERT_TRUE(rec.has_value());
+  EXPECT_EQ(rec->streak, 1);
+  EXPECT_EQ(rec->flags & kMarkdownChurnTrailingPending,
+            kMarkdownChurnTrailingPending);
+  EXPECT_EQ(stats().markdown_warm_floor_skipped.load(), 1u);
+  EXPECT_FALSE(ReadAt(path, SentinelId::kAgentMarkdown).has_value())
+      << "the copy of the first version was not purged";
+
+  Advance(20);
+  ASSERT_NO_FATAL_FAILURE(StoreAt(path, Body(3), kV2Anon));
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt(path, false)));
+  EXPECT_EQ(stats().markdown_warm_backoff_skipped.load(), 1u);
+  EXPECT_EQ(worker_->MarkdownTrailingCountForTesting(), 1u);
+  EXPECT_EQ(stats().markdown_warm_trailing_scheduled.load(), 1u)
+      << "the third change replaced the pending derive";
+
+  // Not before the first floor after the publish.
+  Advance(200);  // t0 + 240
+  ASSERT_NO_FATAL_FAILURE(Idle());
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  EXPECT_EQ(stats().markdown_warm_derived.load(), 0u) << "derived early";
+  Advance(60);  // t0 + 300
+  ASSERT_NO_FATAL_FAILURE(WaitDerived(1));
+  EXPECT_TRUE(CopyBoundTo(path, Body(3)));
+  EXPECT_EQ(stats().module_markdown_derived.load(), 1u)
+      << "an extraction ran on the pool";
+  EXPECT_EQ(worker_->MarkdownTrailingCountForTesting(), 0u);
+}
+
+// T4: the floor lives on the volume.  The real writer stamps the record, a
+// restart (which loses everything in memory) still holds the next change to
+// the floor, and a page with a content-hash record but no churn record (one
+// stored before the upgrade) or an unstamped one is held too: never derived
+// at once.
+TEST_F(MarkdownWarmTest, TheFloorSurvivesARestartAndFailsClosed) {
+  const std::string path = "/durable.html";
+  ASSERT_NO_FATAL_FAILURE(StartWarm(WarmConfig(MarkdownWarmMode::kOn)));
+  ASSERT_NO_FATAL_FAILURE(StoreAt(path, Body(1), kV2Anon));
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt(path, false)));
+  ASSERT_NO_FATAL_FAILURE(WaitDerived(1));
+  ASSERT_TRUE(ChurnAt(path).has_value());
+
+  // Restart on the same volume.
+  stopper_.reset();
+  worker_.reset();
+  sent_ = 0;
+  ASSERT_NO_FATAL_FAILURE(StartWarm(WarmConfig(MarkdownWarmMode::kOn)));
+  Advance(30);
+  ASSERT_NO_FATAL_FAILURE(StoreAt(path, Body(2), kV2Anon));
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt(path, false)));
+  ASSERT_NO_FATAL_FAILURE(Idle());
+  EXPECT_EQ(stats().markdown_warm_queued.load(), 0u)
+      << "a change 30 s after the last was derived at once after a restart";
+  EXPECT_EQ(stats().markdown_warm_floor_skipped.load(), 1u);
+
+  // No churn record at all, and one with a time of zero.
+  for (bool zero_record : {false, true}) {
+    SCOPED_TRACE(zero_record ? "unstamped record" : "no record");
+    const std::string p = zero_record ? "/unstamped.html" : "/pre-upgrade.html";
+    ASSERT_NO_FATAL_FAILURE(WriteContentHashAt(p, Body(1)));
+    if (zero_record) ASSERT_NO_FATAL_FAILURE(WriteChurnAt(p, Body(1), 0));
+    ASSERT_NO_FATAL_FAILURE(StoreAt(p, Body(2), kV2Anon));
+    const uint64_t queued0 = stats().markdown_warm_queued.load();
+    ASSERT_NO_FATAL_FAILURE(Send(FrameAt(p, false)));
+    ASSERT_NO_FATAL_FAILURE(Idle());
+    EXPECT_EQ(stats().markdown_warm_queued.load(), queued0);
+    EXPECT_FALSE(ReadAt(p, SentinelId::kAgentMarkdown).has_value());
+    auto rec = ChurnAt(p);
+    ASSERT_TRUE(rec.has_value()) << "the change was not stamped";
+    EXPECT_EQ(rec->last_change_s, now_.load());
+  }
+}
+
+// T3: everything the item was queued on is read again at dequeue.  The page
+// re-recorded with a cookie (same bytes), stored again with other bytes,
+// purged, or given its copy by a demand derive meanwhile: no write.
+TEST_F(MarkdownWarmTest, DequeueRechecksEverything) {
+  enum class Race { kCookied, kNewBytes, kPurged, kDemandWon, kDuringExtract };
+  const std::pair<Race, const char*> races[] = {
+      {Race::kCookied, "re-recorded with a cookie"},
+      {Race::kNewBytes, "stored again with other bytes"},
+      {Race::kPurged, "purged"},
+      {Race::kDemandWon, "a demand derive won"},
+      {Race::kDuringExtract, "stored again during the extraction"},
+  };
+  for (const auto& [race, name] : races) {
+    SCOPED_TRACE(name);
+    TearDown();
+    SetUp();
+    sent_ = 0;
+    const std::string path = "/race.html";
+    std::function<void()> act = [this, race, path] {
+      switch (race) {
+        case Race::kCookied:
+          StoreAt(path, Body(1), kV2Only);
+          break;
+        case Race::kNewBytes:
+        case Race::kDuringExtract:
+          StoreAt(path, Body(2), kV2Anon);
+          break;
+        case Race::kPurged:
+          worker_->PurgeUrlForTesting(path, kHost, "https", site_);
+          break;
+        case Race::kDemandWon:
+          WriteCopyAt(path, Body(1));
+          break;
+      }
+    };
+    auto fired = std::make_shared<std::atomic<bool>>(false);
+    ASSERT_NO_FATAL_FAILURE(StartWarm(
+        WarmConfig(MarkdownWarmMode::kOn), [act, fired, race](Worker& worker) {
+          auto once = [act, fired] {
+            if (!fired->exchange(true)) act();
+          };
+          if (race == Race::kDuringExtract) {
+            worker.test_hook_markdown_warm_extract_ = once;
+          } else {
+            worker.test_hook_markdown_warm_dequeue_ = once;
+          }
+        }));
+    ASSERT_NO_FATAL_FAILURE(StoreAt(path, Body(1), kV2Anon));
+    ASSERT_NO_FATAL_FAILURE(Send(FrameAt(path, false)));
+    ASSERT_NO_FATAL_FAILURE(Idle());
+    EXPECT_TRUE(fired->load());
+    EXPECT_EQ(stats().markdown_warm_queued.load(), 1u);
+    EXPECT_EQ(stats().markdown_warm_derived.load(), 0u);
+    EXPECT_EQ(stats().markdown_warm_dequeue_mismatch.load(), 1u);
+    if (race == Race::kDemandWon) {
+      auto copy = ReadAt(path, SentinelId::kAgentMarkdown);
+      ASSERT_TRUE(copy.has_value());
+      EXPECT_NE(copy->content.find("earlier"), std::string::npos)
+          << "the demand copy was overwritten";
+    } else {
+      EXPECT_FALSE(ReadAt(path, SentinelId::kAgentMarkdown).has_value());
+    }
+  }
+}
+
+// T5b: extraction runs on its own thread, not the warm thread, and holds
+// nothing the foreground needs: while it is parked, a demand derive for
+// another page runs on the pool and writes through the cache.  Where the host
+// allows it the thread is at idle priority.
+TEST_F(MarkdownWarmTest, ExtractionRunsOnTheIdleThreadHoldingNoLock) {
+  auto parked = std::make_shared<std::atomic<bool>>(false);
+  auto release = std::make_shared<std::atomic<bool>>(false);
+  auto extract_tid = std::make_shared<std::thread::id>();
+  auto dequeue_tid = std::make_shared<std::thread::id>();
+  auto idle_policy = std::make_shared<std::atomic<int>>(-1);
+  ASSERT_NO_FATAL_FAILURE(
+      StartWarm(WarmConfig(MarkdownWarmMode::kOn), [=](Worker& worker) {
+        worker.test_hook_markdown_warm_dequeue_ = [=] {
+          *dequeue_tid = std::this_thread::get_id();
+        };
+        worker.test_hook_markdown_warm_extract_ = [=] {
+          *extract_tid = std::this_thread::get_id();
+#if defined(__linux__)
+          idle_policy->store(sched_getscheduler(0) == SCHED_IDLE ||
+                                     getpriority(PRIO_PROCESS, 0) == 19
+                                 ? 1
+                                 : 0);
+#endif
+          parked->store(true);
+          for (int i = 0; i < 4000 && !release->load(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+          }
+        };
+      }));
+  ASSERT_NO_FATAL_FAILURE(StoreAt("/bg.html", Body(1), kV2Anon));
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt("/bg.html", false)));
+  for (int i = 0; i < 4000 && !parked->load(); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  ASSERT_TRUE(parked->load()) << "the extraction never started";
+
+  // The foreground, while the extraction is parked.
+  ASSERT_NO_FATAL_FAILURE(StoreAt("/fg.html", Body(2), kV2Anon));
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt("/fg.html", true)));
+  EXPECT_TRUE(CopyBoundTo("/fg.html", Body(2)));
+  EXPECT_EQ(stats().module_markdown_derived.load(), 1u);
+  EXPECT_FALSE(CopyBoundTo("/bg.html", Body(1)));
+
+  release->store(true);
+  ASSERT_NO_FATAL_FAILURE(WaitDerived(1));
+  EXPECT_TRUE(CopyBoundTo("/bg.html", Body(1)));
+  EXPECT_NE(*extract_tid, std::thread::id());
+  EXPECT_NE(*extract_tid, *dequeue_tid)
+      << "extraction ran on the warm (I/O) thread";
+  EXPECT_NE(*extract_tid, std::this_thread::get_id());
+  if (stats().markdown_warm_priority_lowered.load() == 1) {
+#if defined(__linux__)
+    EXPECT_EQ(idle_policy->load(), 1);
+#endif
+  }
+}
+
+// T6: the background derive writes the plain copy only; an agent that then
+// asks gets it, and its request demands the compressed copies as today.
+TEST_F(MarkdownWarmTest, WarmingWritesThePlainCopyOnly) {
+  ASSERT_NO_FATAL_FAILURE(StartWarm(WarmConfig(MarkdownWarmMode::kOn)));
+  const std::string path = "/plain.html";
+  ASSERT_NO_FATAL_FAILURE(StoreAt(path, Body(1), kV2Anon));
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt(path, false)));
+  ASSERT_NO_FATAL_FAILURE(WaitDerived(1));
+  EXPECT_TRUE(CopyBoundTo(path, Body(1)));
+  EXPECT_FALSE(ReadAt(path, SentinelId::kAgentMarkdownBrotli).has_value());
+  EXPECT_FALSE(ReadAt(path, SentinelId::kAgentMarkdownGzip).has_value());
+  EXPECT_EQ(stats().agent_markdown_compress_tasks_queued.load(), 0u);
+
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt(path, /*agent_request=*/true)));
+  EXPECT_EQ(stats().module_markdown_derived.load(), 0u) << "derived again";
+  EXPECT_EQ(stats().agent_markdown_compress_tasks_queued.load(), 1u);
+  ASSERT_TRUE(worker_->WaitForMarkdownCompressIdle(kWorkerStallBudget));
+  EXPECT_TRUE(ReadAt(path, SentinelId::kAgentMarkdownBrotli).has_value() ||
+              ReadAt(path, SentinelId::kAgentMarkdownGzip).has_value());
+}
+
+// T7: auto mode.  A Markdown request arms the site for a week; it ages out,
+// and a restart forgets it.
+TEST_F(MarkdownWarmTest, AutoModeFollowsMarkdownRequests) {
+  ASSERT_NO_FATAL_FAILURE(StartWarm(WarmConfig(MarkdownWarmMode::kAuto)));
+  int page = 0;
+  const auto store_and_send = [&]() {
+    const std::string path = "/auto-" + std::to_string(++page) + ".html";
+    StoreAt(path, Body(1), kV2Anon);
+    Send(FrameAt(path, false));
+    ASSERT_NO_FATAL_FAILURE(Idle());
+  };
+  ASSERT_NO_FATAL_FAILURE(store_and_send());
+  EXPECT_EQ(stats().markdown_warm_skipped_no_demand.load(), 1u);
+
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt("/not-stored.html", true)));
+  ASSERT_NO_FATAL_FAILURE(store_and_send());
+  EXPECT_EQ(stats().markdown_warm_queued.load(), 1u);
+
+  Advance(kMarkdownWarmAutoWindowS + 1);
+  ASSERT_NO_FATAL_FAILURE(store_and_send());
+  EXPECT_EQ(stats().markdown_warm_skipped_no_demand.load(), 2u);
+
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt("/not-stored.html", true)));
+  worker_->ForgetMarkdownWarmSitesForTesting();  // a restart
+  ASSERT_NO_FATAL_FAILURE(store_and_send());
+  EXPECT_EQ(stats().markdown_warm_skipped_no_demand.load(), 3u);
+}
+
+// A full queue drops the item and counts it; it is never retried.
+TEST_F(MarkdownWarmTest, AFullQueueDrops) {
+  auto entered = std::make_shared<std::atomic<bool>>(false);
+  auto release = std::make_shared<std::atomic<bool>>(false);
+  WorkerConfig config = WarmConfig(MarkdownWarmMode::kOn);
+  config.markdown_warm_queue_limit = 1;
+  ASSERT_NO_FATAL_FAILURE(StartWarm(config, [=](Worker& worker) {
+    worker.test_hook_markdown_warm_dequeue_ = [=] {
+      entered->store(true);
+      for (int i = 0; i < 4000 && !release->load(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      }
+    };
+  }));
+  for (const char* p : {"/q1.html", "/q2.html", "/q3.html"}) {
+    ASSERT_NO_FATAL_FAILURE(StoreAt(p, Body(1), kV2Anon));
+    ASSERT_NO_FATAL_FAILURE(Send(FrameAt(p, false)));
+    if (std::string_view(p) == "/q1.html") {
+      for (int i = 0; i < 4000 && !entered->load(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      }
+      ASSERT_TRUE(entered->load());
+    }
+  }
+  EXPECT_EQ(stats().markdown_warm_queued.load(), 2u);
+  EXPECT_EQ(stats().markdown_warm_dropped_queue_full.load(), 1u);
+  EXPECT_EQ(stats().markdown_warm_queue_depth.load(), 1u);
+  release->store(true);
+  ASSERT_NO_FATAL_FAILURE(WaitDerived(2));
+  EXPECT_FALSE(ReadAt("/q3.html", SentinelId::kAgentMarkdown).has_value());
+}
+
+// T5: stopping with items queued and one running ends promptly and cleanly.
+TEST_F(MarkdownWarmTest, ShutdownWithItemsQueued) {
+  auto entered = std::make_shared<std::atomic<bool>>(false);
+  ASSERT_NO_FATAL_FAILURE(
+      StartWarm(WarmConfig(MarkdownWarmMode::kOn), [=](Worker& worker) {
+        worker.test_hook_markdown_warm_extract_ = [=] {
+          entered->store(true);
+          std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        };
+      }));
+  for (int i = 0; i < 6; ++i) {
+    const std::string p = "/s" + std::to_string(i) + ".html";
+    ASSERT_NO_FATAL_FAILURE(StoreAt(p, Body(1), kV2Anon));
+    ASSERT_NO_FATAL_FAILURE(Send(FrameAt(p, false)));
+  }
+  for (int i = 0; i < 4000 && !entered->load(); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  // A deferred derive is pending too.
+  ASSERT_NO_FATAL_FAILURE(WriteContentHashAt("/later.html", Body(1)));
+  ASSERT_NO_FATAL_FAILURE(StoreAt("/later.html", Body(2), kV2Anon));
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt("/later.html", false)));
+  EXPECT_EQ(worker_->MarkdownTrailingCountForTesting(), 1u);
+  const auto t = std::chrono::steady_clock::now();
+  stopper_.reset();
+  worker_.reset();
+  EXPECT_LT(std::chrono::steady_clock::now() - t, std::chrono::seconds(30));
 }
 
 }  // namespace

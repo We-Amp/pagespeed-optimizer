@@ -475,6 +475,14 @@ gtest_test(
 )
 
 gtest_test(
+    name = "markdown_warm_test",
+    deps = [
+        "//lib/classify:alternate_id",
+        "//src/worker:markdown_warm",
+    ],
+)
+
+gtest_test(
     name = "known_sites_file_test",
     deps = [
         "//src/worker:known_sites",
@@ -552,6 +560,7 @@ gtest_test(
         "//src/worker:subresource_gate",
         "//src/worker:text_compressor",
         "//src/worker:url_registry",
+        "//src/worker:markdown_warm",
         "//src/worker:worker_lib",
         "@com_google_absl//absl/strings",
         "@libavif",
@@ -572,6 +581,18 @@ gtest_test(
 
 # Throughput of URL resolution in the scanner, run by hand to compare two
 # builds (see the file header). Not a test; `manual` keeps it out of `//...`.
+# The cost of deriving a Markdown copy (extraction time, copy bytes) over a
+# corpus of pages; see the file header.  Not a test.
+cc_binary(
+    name = "markdown_extract_bench",
+    srcs = ["markdown_extract_bench.cc"],
+    tags = ["manual"],
+    deps = [
+        "//lib/cache:html_withheld_marker",
+        "//lib/html:markdown_extractor_filter",
+    ],
+)
+
 cc_binary(
     name = "url_resolution_bench",
     srcs = ["url_resolution_bench.cc"],

@@ -1,0 +1,1 @@
+Changed: after a page changes, one Markdown request may get the HTML page while its Markdown copy is rebuilt. A page whose Markdown copy belongs to older content is now rebuilt in the background rather than at once, in every `markdown_warm_on_store` mode; a change that follows another within the per-page interval is rebuilt at the end of that interval.
