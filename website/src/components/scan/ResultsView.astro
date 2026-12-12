@@ -11,6 +11,7 @@
 // of the search index.
 import { AUDIT_PRICE_EUR, FREE_TO_RUN_LINE, formatEur } from '../../data/product-facts.mjs';
 import Button from '../Button.astro';
+import SectionHeading from '../SectionHeading.astro';
 
 interface Props {
   idPrefix?: string;
@@ -263,9 +264,13 @@ const pillars = [
     class="mt-10 rounded-2xl border border-border p-5 sm:p-6 text-sm text-text-muted"
     data-scan-attribution
   >
-    <h3 id={`${idPrefix}-attribution-heading`} class="text-base font-semibold text-text-body">
+    <SectionHeading
+      level={3}
+      id={`${idPrefix}-attribution-heading`}
+      class="text-base font-semibold text-text-body"
+    >
       From the mod_pagespeed project
-    </h3>
+    </SectionHeading>
     <p class="mt-2 leading-relaxed">
       This free check is part of <a href="/" class="font-medium text-interactive underline"
         >mod_pagespeed</a
