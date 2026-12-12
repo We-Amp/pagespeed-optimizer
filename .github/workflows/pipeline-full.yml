@@ -989,6 +989,15 @@ jobs:
             python:3.12-slim \
             bash -c "export PATH=/tmp/.local/bin:\$PATH && pip install -q -r requirements.txt && pytest -v --tb=short --junitxml=results.xml"
 
+      # The tests run with COMPLIANCE_NO_LIFECYCLE=1, so the fixture never
+      # prints the stack's logs; keep them for a failed run.
+      - name: Service logs on failure
+        if: failure()
+        run: |
+          docker compose -f tools/http-compliance/docker-compose.yml \
+            -f tools/http-compliance/docker-compose.prebuilt.yml \
+            logs --no-color --timestamps nginx worker origin 2>&1 | tail -n 3000
+
       - name: Teardown
         if: always()
         run: |
