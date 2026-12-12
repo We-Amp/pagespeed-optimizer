@@ -23,9 +23,8 @@
         MSYS2's, then Git for Windows' bash, and set BAZEL_SH to it. Git for
         Windows' bash has no gperf, so the gperf genrules fail;
       * git on PATH;
-      * CI_SLOT_CPUS, when set, is a positive integer (the pull request
-        tier's build and unit-test steps fail on it otherwise; with
-        -SlotAdvisory, for jobs that do not read it, only a warning);
+      * CI_SLOT_CPUS, when set, is a positive integer (the build steps of
+        both tiers fail on it otherwise);
       * Visual Studio with vcvars64.bat (vswhere, then the usual
         installation directories, like the build step).
     Warnings only (a contract without a job line that enforces it, or not yet
@@ -41,21 +40,56 @@
     printed. On a hosted runner it does nothing.
     Local, no network, well under five seconds on a healthy runner.
 
+    Mode: RUNNER_CONFORMANCE (the workflows pass the repository variable of
+    that name), matched case-insensitively after trimming:
+      enforce  (also unset or empty) as above;
+      warn     a check that would fail prints
+               ::warning title=Runner nonconformant (not enforced)::INFRA: ...
+               and the same summary line; the script always exits 0, an
+               unexpected error or a bad argument included;
+      off      one line, exit 0, before any check.
+    Any other value means enforce, with one warning naming the accepted
+    values.
+
 .PARAMETER Class
     build: jobs that build or test with Bazel (fleet-windows).
 
-.PARAMETER SlotAdvisory
-    The job does not read CI_SLOT_CPUS (the full tier): an invalid value is
-    a warning, not a failure.
+.PARAMETER ToolchainAdvisory
+    For the full tier's Windows build: it installs bazelisk through npm when
+    no launcher is on PATH and hands Bazel MSYS2's bash from its fixed path,
+    so a missing launcher and that bash without gperf.exe are warnings
+    there. Its CI_SLOT_CPUS check stays a failure: that build step fails on
+    an invalid value too.
 #>
 param(
-    [Parameter(Mandatory = $true)]
-    [ValidateSet('build')]
     [string]$Class,
-    [switch]$SlotAdvisory
+    [switch]$ToolchainAdvisory,
+    [Parameter(ValueFromRemainingArguments = $true)]
+    [string[]]$Rest
 )
 
 $ErrorActionPreference = 'Continue'
+
+# Mode first, so warn can cover everything after it.
+$mode = "$env:RUNNER_CONFORMANCE".Trim().ToLowerInvariant()
+$modeUnknown = $false
+if ($mode -eq '' -or $mode -eq 'enforce') { $mode = 'enforce' }
+elseif ($mode -ne 'warn' -and $mode -ne 'off') { $mode = 'enforce'; $modeUnknown = $true }
+if ($mode -eq 'off') {
+    Write-Host 'runner conformance: off (RUNNER_CONFORMANCE), nothing checked'
+    exit 0
+}
+# Exit with $Code, except in warn mode, which never fails the step.
+function Finish([int]$Code) { if ($mode -eq 'warn') { exit 0 } else { exit $Code } }
+trap {
+    Write-Host "::warning title=Runner conformance::runner conformance: the script stopped on an unexpected error"
+    Finish 1
+}
+
+if ((@('build') -notcontains $Class) -or $Rest) {
+    Write-Host "usage: Check-RunnerConformance.ps1 -Class build"
+    Finish 2
+}
 
 if ($env:RUNNER_ENVIRONMENT -eq 'github-hosted') {
     Write-Host 'runner conformance: hosted runner, nothing to check'
@@ -75,7 +109,8 @@ function Add-Summary([string]$Line) {
 
 function Fail([string]$What) {
     $script:failures++
-    Write-Host "::error title=Runner nonconformant::INFRA: runner nonconformant: $What (runner $runner, class $Class). Not a failure of the change; see docs/ci/runner-environment.md."
+    $title = if ($mode -eq 'warn') { '::warning title=Runner nonconformant (not enforced)::' } else { '::error title=Runner nonconformant::' }
+    Write-Host "${title}INFRA: runner nonconformant: $What (runner $runner, class $Class). Not a failure of the change; see docs/ci/runner-environment.md."
     Add-Summary "- INFRA: runner nonconformant: $What (runner ``$runner``, class ``$Class``)"
 }
 
@@ -86,6 +121,8 @@ function Warn([string]$What) {
 }
 
 function Test-PosInt([string]$Value) { return ($Value -match '^[1-9][0-9]{0,5}$') }
+
+if ($modeUnknown) { Warn 'RUNNER_CONFORMANCE has an unknown value; accepted: enforce, warn, off. Enforcing' }
 
 # Resolve PATH the way the jobs do.
 $toolDirs = @()
@@ -104,28 +141,37 @@ if ($toolDirs.Count -gt 0) { $env:PATH = (($toolDirs -join ';') + ';' + $env:PAT
 # Bazel launcher.
 $script:checks++
 $bazel = @('bazelisk', 'bazel') | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
-if (-not $bazel) { Fail 'neither bazelisk nor bazel is on PATH (CI_WIN_TOOLS_DIR)' }
+if (-not $bazel) {
+    if ($ToolchainAdvisory) { Warn 'neither bazelisk nor bazel is on PATH (the job installs bazelisk through npm)' }
+    else { Fail 'neither bazelisk nor bazel is on PATH (CI_WIN_TOOLS_DIR)' }
+}
 
 # Bazel's bash and gperf, in the jobs' pick order.
 $msysBash = Join-Path $env:SystemDrive 'msys64\usr\bin\bash.exe'
 $gitBash = Join-Path $env:ProgramFiles 'Git\bin\bash.exe'
 $order = @()
-foreach ($d in $toolDirs) { $order += (Join-Path $d 'bash.exe') }
-$order += $msysBash
-$order += $gitBash
+if ($ToolchainAdvisory) {
+    # The full-tier build hands Bazel MSYS2's bash from its fixed path.
+    $order += $msysBash
+} else {
+    foreach ($d in $toolDirs) { $order += (Join-Path $d 'bash.exe') }
+    $order += $msysBash
+    $order += $gitBash
+}
+function BashReport([string]$What) { if ($ToolchainAdvisory) { Warn $What } else { Fail $What } }
 $script:checks++
 $bash = $order | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
 if (-not $bash) {
-    Fail 'no bash.exe for Bazel (CI_WIN_TOOLS_DIR or MSYS2 usr\bin)'
+    BashReport 'no bash.exe for Bazel (CI_WIN_TOOLS_DIR or MSYS2 usr\bin)'
 } else {
     $src = if ($bash -eq $msysBash) { 'the MSYS2 default' } elseif ($bash -eq $gitBash) { 'the Git for Windows fallback' } else { 'a bash.exe in CI_WIN_TOOLS_DIR' }
     $hint = if ($bash -match '\\Git\\') { " It looks like Git for Windows' bash." } else { '' }
     $gperf = Join-Path (Split-Path -Parent $bash) 'gperf.exe'
     if (-not (Test-Path -LiteralPath $gperf -PathType Leaf)) {
-        Fail "Bazel's bash (from $src) is not MSYS2's: no gperf.exe beside it, so the gperf genrules fail. List MSYS2's usr\bin in CI_WIN_TOOLS_DIR ahead of any other directory with a bash.exe.$hint"
+        BashReport "Bazel's bash (from $src) is not MSYS2's: no gperf.exe beside it, so the gperf genrules fail. List MSYS2's usr\bin in CI_WIN_TOOLS_DIR ahead of any other directory with a bash.exe.$hint"
     } else {
         $null = & $gperf --version 2>$null
-        if ($LASTEXITCODE -ne 0) { Fail "gperf beside Bazel's bash (from $src) does not run (exit $LASTEXITCODE)" }
+        if ($LASTEXITCODE -ne 0) { BashReport "gperf beside Bazel's bash (from $src) does not run (exit $LASTEXITCODE)" }
     }
 }
 
@@ -143,7 +189,7 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 # Slot budget.
 $script:checks++
 if ($env:CI_SLOT_CPUS -and -not (Test-PosInt $env:CI_SLOT_CPUS)) {
-    if ($SlotAdvisory) { Warn 'CI_SLOT_CPUS is set but is not a positive integer' } else { Fail 'CI_SLOT_CPUS is set but is not a positive integer' }
+    Fail 'CI_SLOT_CPUS is set but is not a positive integer'
 }
 
 # Free space.
@@ -185,6 +231,10 @@ if (-not $vsOk) {
 if (-not $vsOk) { Fail 'no Visual Studio 2022 with vcvars64.bat found (vswhere)' }
 
 if ($script:failures -gt 0) {
+    if ($mode -eq 'warn') {
+        Write-Host "runner conformance: $($script:failures) of $($script:checks) checks would fail (not enforced), $($script:warnings) warnings, on runner $runner (class $Class)"
+        exit 0
+    }
     Write-Host "runner conformance: $($script:failures) of $($script:checks) checks failed, $($script:warnings) warnings, on runner $runner (class $Class)"
     exit 1
 }

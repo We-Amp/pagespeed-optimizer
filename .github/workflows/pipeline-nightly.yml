@@ -378,6 +378,8 @@ jobs:
       # or environment drifted from docs/ci/runner-environment.md.
       - name: Runner conformance
         if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
         shell: bash
         run: bash tools/ci/check-runner-conformance.sh --class heavy --bazel
 
@@ -572,6 +574,8 @@ jobs:
       # or environment drifted from docs/ci/runner-environment.md.
       - name: Runner conformance
         if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
         shell: bash
         run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
@@ -1444,6 +1448,8 @@ jobs:
       # or environment drifted from docs/ci/runner-environment.md.
       - name: Runner conformance
         if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
         shell: bash
         run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
@@ -1564,6 +1570,8 @@ jobs:
       # or environment drifted from docs/ci/runner-environment.md.
       - name: Runner conformance
         if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
         shell: bash
         run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
@@ -1670,6 +1678,8 @@ jobs:
       # or environment drifted from docs/ci/runner-environment.md.
       - name: Runner conformance
         if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
         shell: bash
         run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
@@ -1766,6 +1776,8 @@ jobs:
       # or environment drifted from docs/ci/runner-environment.md.
       - name: Runner conformance
         if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
         shell: bash
         run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
@@ -1925,6 +1937,8 @@ jobs:
       # or environment drifted from docs/ci/runner-environment.md.
       - name: Runner conformance
         if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
         shell: bash
         run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
@@ -2020,6 +2034,8 @@ jobs:
       # or environment drifted from docs/ci/runner-environment.md.
       - name: Runner conformance
         if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
         shell: bash
         run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
@@ -2122,6 +2138,8 @@ jobs:
       # or environment drifted from docs/ci/runner-environment.md.
       - name: Runner conformance
         if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
         shell: bash
         run: bash tools/ci/check-runner-conformance.sh --class light --docker
 
@@ -2191,6 +2209,8 @@ jobs:
       # or environment drifted from docs/ci/runner-environment.md.
       - name: Runner conformance
         if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
         shell: bash
         run: bash tools/ci/check-runner-conformance.sh --class light --docker
 
@@ -2487,6 +2507,8 @@ jobs:
       # or environment drifted from docs/ci/runner-environment.md.
       - name: Runner conformance
         if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
         shell: bash
         run: bash tools/ci/check-runner-conformance.sh --class heavy
 
@@ -2853,6 +2875,8 @@ jobs:
       # or environment drifted from docs/ci/runner-environment.md.
       - name: Runner conformance
         if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
         shell: bash
         run: bash tools/ci/check-runner-conformance.sh --class heavy
 
@@ -2972,6 +2996,8 @@ jobs:
       # or environment drifted from docs/ci/runner-environment.md.
       - name: Runner conformance
         if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
         shell: bash
         run: bash tools/ci/check-runner-conformance.sh --class heavy
 
