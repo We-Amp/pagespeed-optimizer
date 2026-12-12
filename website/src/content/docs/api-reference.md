@@ -326,7 +326,7 @@ pagespeed_proactive_variants_total 1580
 # HELP pagespeed_errors_total Total processing errors.
 # TYPE pagespeed_errors_total counter
 pagespeed_errors_total 7
-# HELP pagespeed_processing_seconds_total Cumulative processing time in seconds.
+# HELP pagespeed_processing_seconds_total Processing time by type.
 # TYPE pagespeed_processing_seconds_total counter
 pagespeed_processing_seconds_total{type="html"} 0.45
 pagespeed_processing_seconds_total{type="css"} 0.18

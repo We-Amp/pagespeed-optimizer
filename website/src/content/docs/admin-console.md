@@ -212,7 +212,7 @@ To deny non-loopback clients unless a `*Domains` allowlist is configured, also s
 
 <div data-platform="iis" data-platform-label="IIS">
 
-On IIS the admin pages are served to local requests only by default (`InfoUrlsLocalOnly on`). An `Allow` entry in a `*Domains` directive adds access: requests for a matching host name are served in addition to local requests. It never restricts access. This example serves the admin pages for requests to `admin.example.com`, as well as locally:
+On IIS the admin pages are served to local requests only by default (`InfoUrlsLocalOnly on`). An `Allow` entry in a `*Domains` directive adds access: requests for a matching host name are served in addition to local requests. With the default, it never restricts access. This example serves the admin pages for requests to `admin.example.com`, as well as locally:
 
 ```text
 pagespeed AdminDomains Allow admin.example.com
@@ -323,7 +323,7 @@ ModPagespeedUsePerVHostStatistics on
 pagespeed Statistics on
 ```
 
-`UsePerVHostStatistics` is not supported on IIS and has no effect; the module logs a message and ignores it. Site-wide statistics are at `/pagespeed_global_admin/#/statistics`.
+On IIS every site always has its own statistics; `UsePerVHostStatistics` has no effect there (the module logs a warning and ignores it). Whole-server statistics are at `/pagespeed_global_admin/#/statistics`.
 
 </div>
 
