@@ -5,7 +5,7 @@ date: 2026-06-22
 author: 'Otto van der Schaaf'
 tags: ['ai-agents', 'security', 'nginx']
 draft: false
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-12
 tool: crawler-cost
 ---
 
@@ -45,7 +45,7 @@ Three directives wire up the local-file path. A fourth adds aggregate telemetry,
 
 - `WebBotAuth`: default **off**. Set `pagespeed WebBotAuth on;` to enable observe-only classification. Nothing happens without this.
 - `WebBotAuthKeyDirectoryFile`: default **empty**. Path to a local JWKS file holding the signer's published public keys.
-- `WebBotAuthVerifiedBots`: default **empty**. Comma-separated `keyid=name` pairs that map each key id to a human-readable bot name. This is how a verified signature becomes `examplebot` instead of an opaque key id.
+- `WebBotAuthVerifiedBots`: default **empty**. Comma-separated `keyid=name` pairs that map each key id to a human-readable bot name. This is how a verified signature becomes `examplebot` instead of an opaque key id. Map the `keyid` the signer sends; for signers that send their key's JWK thumbprint, as the Web Bot Auth drafts specify, use the thumbprint (2.12.0 and later). With both a key file and a fetched directory configured, an entry keyed by `kid` must name its source, `keyid@file=name` or `keyid@<WebBotAuthDirectoryHost>=name`. The [docs page](/docs/web-bot-auth/#naming-verified-bots) shows how to list the thumbprints.
 - `WebBotAuthTelemetry`: default **off**. Counts verified and signed-agent requests in a statistic when you want the aggregate rather than per-request labels.
 - `WebBotAuthBotDetection`: default **off**. Requires `WebBotAuth`. When on, a request with a signature that verifies counts as an automated client for mod_pagespeed's own bot detection even if it sends a browser user-agent: no measurement beacons, no lazyload for that request. It still never blocks.
 - `WebBotAuthPublicCounter`: default **off**. `private` or `public` turns on the opt-in verified-crawl counter at `/.well-known/webbotauth-counter`; the bearer token comes from the `PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN` environment variable. See [the counter section](/docs/web-bot-auth/#opt-in-verified-crawl-counter).

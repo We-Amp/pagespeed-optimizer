@@ -22100,8 +22100,8 @@ services:
       - PAGESPEED_WEB_BOT_AUTH=true
       # Comma-separated HTTPS JWKS key-directory URLs (no spaces).
       - PAGESPEED_WEB_BOT_AUTH_KEY_DIRECTORIES=https://example-bot.com/.well-known/http-message-signatures-directory
-      # Optional: promote key ids to readable bot names ("keyid=name,...").
-      - PAGESPEED_WEB_BOT_AUTH_VERIFIED_BOTS=NFcWBUXB-example-key-id=examplebot
+      # Optional: name verified bots ("keyid=name,..."), keyed by each key's JWK thumbprint.
+      - PAGESPEED_WEB_BOT_AUTH_VERIFIED_BOTS=kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k=examplebot
 ```
 
 The matching worker command-line flags are `--web-bot-auth`,
@@ -22125,9 +22125,54 @@ The matching worker command-line flags are `--web-bot-auth`,
   thumbprint takes precedence over a `kid`, and a `keyid` in thumbprint form
   only ever matches the key it is the thumbprint of. A `keyid` that matches
   neither stays `unknown`. The verified-bots map accepts either form,
-  so a key without a `kid` is mapped by its thumbprint. Releases up to and
-  including 2.11.0 match `kid` only. The nginx module's `WebBotAuthVerifiedBots`
-  and key-directory directives work the same way.
+  so a key without a `kid` is mapped by its thumbprint. Thumbprint matching
+  is in 2.12.0 and later; earlier releases match `kid` only. The nginx
+  module's `WebBotAuthVerifiedBots` and key-directory directives work the
+  same way.
+
+## Naming verified bots
+
+**Key each verified-bots entry by the `keyid` the signer sends, and prefer
+signers' JWK thumbprints.** An entry applies to signatures whose `keyid`
+equals it. The Web Bot Auth drafts specify the thumbprint as the `keyid`, a
+thumbprint names exactly one key, and a thumbprint entry needs no qualifier
+when you configure more than one key source. For a signer that sends a `kid`
+label as its `keyid` instead, map that `kid` (qualified with its source when
+you have more than one, see below). To list the thumbprints of the Ed25519
+keys in a directory:
+
+```sh
+curl -fsS https://example-bot.com/.well-known/http-message-signatures-directory |
+  jq -r '.keys[] | select(.kty == "OKP" and .crv == "Ed25519") | .x' |
+  while read -r x; do
+    printf '{"crv":"Ed25519","kty":"OKP","x":"%s"}' "${x%%=*}" |
+      openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '='
+    echo
+  done
+```
+
+Each output line is a key id you can map, for example
+`PAGESPEED_WEB_BOT_AUTH_VERIFIED_BOTS=<thumbprint>=examplebot`.
+
+**More than one key source.** In 2.12.0 and later, when more than one key
+source is configured, an entry that names a key by its `kid` alone is not
+applied: a valid signature from that key is labelled `signed-agent`, and a
+warning is logged when the configuration is loaded. Use the thumbprint, or
+qualify the entry with the source the key comes from:
+
+- **Worker**, with more than one `PAGESPEED_WEB_BOT_AUTH_KEY_DIRECTORIES`
+  URL: `keyid@host=name`, where `host` is the host of the key directory URL
+  that publishes the key. Two directory URLs on the same host cannot be told
+  apart by host, so for those use the thumbprint.
+- **mod_pagespeed nginx module**, with both `WebBotAuthKeyDirectoryFile` and
+  `WebBotAuthKeyDirectoryUrl`: `keyid@file=name` for a key from the local
+  file, or `keyid@<WebBotAuthDirectoryHost>=name` for a key from the fetched
+  directory.
+
+With a single key source, `keyid=name` entries work as before. The
+pagespeed-optimizer nginx module follows the worker's configuration; upgrade
+it and the worker together: a 2.12.0 module next to an older worker applies
+only thumbprint entries, and logs a warning saying so.
 
 ## Reading the results
 
@@ -22363,6 +22408,18 @@ The matching worker command-line flags are `--rsl-cap-enforcement`,
   token is denied with `402`. Set both to the values your issuer grants.
 - **Issuer pin** is optional. When set, an otherwise-authorized token whose
   issuer does not match is rejected as an unknown issuer (`401`).
+- **Issuer pin with more than one key source** (2.12.0 and later): name the
+  source the issuer's keys come from. On the worker, with more than one
+  `PAGESPEED_RSL_CAP_KEY_DIRECTORIES` URL, write the pin as `issuer@host`,
+  where `host` is the host of that issuer's key directory URL. In the nginx
+  module, with both `RslCapKeyDirectoryFile` and `RslCapKeyDirectoryUrl`,
+  write `issuer@file` or `issuer@<RslCapDirectoryHost>`. A pin without a
+  source, or with a host that serves more than one of your issuer key
+  directories, accepts no token (every token is rejected as an unknown issuer, `401`),
+  and a warning is logged when the configuration is loaded. With a single key
+  source the pin works as before. Upgrade the pagespeed-optimizer nginx module
+  and the worker together: a 2.12.0 module next to an older worker accepts no
+  token while an issuer pin is set, and logs a warning saying so.
 
 ## Reading the results
 
