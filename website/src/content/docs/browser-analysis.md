@@ -401,6 +401,9 @@ Browser analysis stats appear in the management socket `STATS` and
 | `browser.css_inlining_stylesheets_cached` | Stylesheets found in cache             |
 | `browser.css_inlining_bytes_inlined`      | Total CSS bytes injected               |
 
+`browser.scripts_analyzed` and `browser.scripts_deferrable` appear only in the
+`BROWSER-STATUS` command, not in `STATS`.
+
 ### Management socket
 
 The `BROWSER-STATUS` command on the management socket returns detailed JSON
@@ -417,11 +420,13 @@ Every failure falls back to the heuristic path:
 | Failure                     | Behavior                                     |
 | --------------------------- | -------------------------------------------- |
 | Chrome binary not found     | Heuristic only, no retry                     |
-| Chrome fails to start       | Retry after 2 seconds                        |
+| Chrome fails to start       | Retry after 2 seconds, doubling up to 5 minutes while Chrome keeps exiting within 60 seconds of starting |
 | Chrome crashes mid-analysis | Cancel current item, restart Chrome after 2s |
 | Analysis timeout            | Skip item, process next in queue             |
 | Cache read failure          | Skip item                                    |
 | Queue full                  | Lowest-priority item evicted if the new one outranks it, else the new one dropped |
+
+The current restart delay is `browser.chrome_restart_delay_ms` in `GET /v1/health`.
 
 The worker logs all browser analysis errors at the `warning` level. Monitor
 them in the debug console (/logs) or via the management socket.

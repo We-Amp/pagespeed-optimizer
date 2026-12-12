@@ -139,8 +139,8 @@ Click a URL to open the inspector detail view:
   "Simulate Selection" to see which alternate the cache selector would serve.
   The scoring breakdown shows exactly how viewport (+2000), format match (+1000),
   encoding (+60), density (+40), and Save-Data (+20) contribute.
-- **Actions** -- Purge (delete all variants), Reprocess (purge + re-queue),
-  Add to Group
+- **Actions** -- Purge (delete all variants), Reprocess (clear the cooldown and
+  re-queue; nothing is deleted), Add to Group
 - **URL Groups** -- organize URLs into named groups for batch monitoring
 - **Clear Cache** -- reset the entire cache volume (with confirmation)
 
