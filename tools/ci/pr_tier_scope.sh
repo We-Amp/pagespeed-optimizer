@@ -129,7 +129,7 @@ pr_status() {
 # Instead the pull requests of the union of BEFORE_SHA..SHA and the last
 # GROUP_WINDOW first-parent commits ending at SHA must all be trusted. The
 # window is as large as the most commits queue_fork_guard.sh accepts in one
-# group (100), so it provably holds every commit of the group that proved SHA;
+# group (30; the two bounds must stay equal), so it provably holds every commit of the group that proved SHA;
 # a smaller window could miss a fork entry stacked far ahead of SHA: same-repo and not authored by dependabot[bot], each commit mapped
 # by the last "(#N)" of its subject. A queue check suite alone is not proof for
 # a fork or Dependabot group, which ran on hosted runners. Anything unknown
@@ -137,7 +137,7 @@ pr_status() {
 # empty or unreadable range; a merge commit; more than 10 commits in
 # BEFORE_SHA..SHA; a subject without a number; a failed lookup) is error, which
 # runs the full tier.
-GROUP_WINDOW=100
+GROUP_WINDOW=30
 pr_trusted() {
   local push_shas window shas sha subject n nums="" count=0 st result=true
   case "${BEFORE_SHA:-}" in
