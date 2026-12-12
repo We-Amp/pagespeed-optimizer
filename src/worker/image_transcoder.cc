@@ -2071,9 +2071,11 @@ MultiTranscodeResult ImageTranscoder::TranscodeMultiResized(
         const int ceiling =
             savedata_ceiling(fmt, normal_quality, savedata_quality);
         if (q > ceiling) {
-          // Never lifted above the prediction itself by the floor.
-          q = std::max(std::min(q, min_quality), ceiling);
-          ++result.savedata_quality_held;
+          // Never lifted above the prediction itself by the floor; counted
+          // only when the hold changes the prediction.
+          const int held = std::max(std::min(q, min_quality), ceiling);
+          if (held != q) ++result.savedata_quality_held;
+          q = held;
         }
         *quality = q;
         used_learned = true;

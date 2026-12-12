@@ -1845,7 +1845,8 @@ TEST(ImageTranscoderSaveDataTest, HeldSaveDataJpegQualityFlooredAt30) {
   auto unheld = run(85);
   ASSERT_TRUE(unheld.used_learned_quality);
   EXPECT_EQ(unheld.savedata_quality_held, 0);
-  ASSERT_GE(unheld.final_jpeg_quality, 30)
+  // Above 30, so the hold changes the prediction and is counted.
+  ASSERT_GT(unheld.final_jpeg_quality, 30)
       << "fixture no longer exercises the floor";
   auto held = run(1);
   EXPECT_GE(held.savedata_quality_held, 1);
