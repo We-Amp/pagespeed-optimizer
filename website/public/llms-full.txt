@@ -11052,10 +11052,10 @@ The worker also reads these environment variables.
 
 | Variable | Effect |
 | -------- | ------ |
-| `PAGESPEED_API_TOKEN` | The management API token. Surrounding whitespace is trimmed. A token shorter than 16 characters is treated as unset and the worker prints an error, so a TCP API then refuses to start unless `--api-no-auth` is set. |
+| `PAGESPEED_API_TOKEN` | The management API token. Surrounding whitespace is trimmed. A token shorter than 16 characters is treated as unset and the worker prints an error, so a TCP API bound to a loopback address then refuses to start unless `--api-no-auth` is set. A non-loopback bind with no token refuses to start even with `--api-no-auth`. |
 | `PAGESPEED_API_SOCKET` | `0`, `false`, `off` or `no` keeps the API socket off. `1`, `true` or `default` uses the packaged path. Any other value is taken as the socket path. |
 | `PAGESPEED_API_ALLOW_REMOTE`, `PAGESPEED_API_NO_AUTH`, `PAGESPEED_API_READ_OPEN` | Same as `--api-allow-remote`, `--api-no-auth` and `--api-read-open`. Only the exact value `true` enables them. |
-| `PAGESPEED_SECURITY_HEADERS` | The exact value `false` turns the security response headers off. |
+| `PAGESPEED_SECURITY_HEADERS` | The exact value `false` acts like `--no-security-headers`: it omits the security headers on web console responses. |
 
 ## Headless browser sandbox
 
@@ -11598,7 +11598,7 @@ s.close()
 
 The status word is `DEGRADED`, and ` cache=unavailable` is appended, when the cache is degraded.
 
-Example: `OK 5/128 notifs=1542 variants=986 proactive=724 errors=3 cache_entries=2048`
+Example: `OK 5/128 notifs=1542 variants=986 proactive=724 errors=3 cache_entries=2048 inflight=0`
 
 ## See also
 
