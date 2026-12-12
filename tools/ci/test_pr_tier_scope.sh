@@ -574,6 +574,51 @@ run_scope CI_SCOPE=push DEFAULT_BRANCH=main DOCS_LANE=on
 check "${CUR}" false "proof=true"
 if lane_err_has 'burst guard'; then fail "${CUR}: burst guard fired"; else pass "${CUR}: no burst guard"; fi
 
+# The path-filter diff step of pipeline-pr.yml, run for real: its script is cut
+# out of the workflow and run in a temporary repository whose one child commit
+# changes only docs/x.md, a path no lane filter matches. A push turns every
+# lane filter on; a pull request and a merge group keep the path filters.
+WF="${HERE}/../../.github/workflows/pipeline-pr.yml"
+DSTEP="${WORK}/diff-step.sh"
+awk '
+  /^        id: diff$/ { f = 1; next }
+  f && /^        run: \|$/ { r = 1; next }
+  r && /^          / { sub(/^          /, ""); print; next }
+  r && /^$/ { print; next }
+  r { exit }
+' "${WF}" > "${DSTEP}"
+if [ -s "${DSTEP}" ] && grep -q 'path filters:' "${DSTEP}"; then
+  pass "diff-step-extracted"
+else
+  fail "diff-step-extracted: could not cut the diff step out of ${WF}"
+fi
+DREPO="${WORK}/diff-repo"
+rm -rf "${DREPO}"; mkdir -p "${DREPO}/docs"
+git -C "${DREPO}" init -q
+git -C "${DREPO}" config user.email t@example.com
+git -C "${DREPO}" config user.name t
+git -C "${DREPO}" config commit.gpgsign false
+echo a > "${DREPO}/README"; git -C "${DREPO}" add -A; git -C "${DREPO}" commit -q -m root
+echo b > "${DREPO}/docs/x.md"; git -C "${DREPO}" add -A; git -C "${DREPO}" commit -q -m child
+DBASE="$(git -C "${DREPO}" rev-parse HEAD^)"
+run_diff_step() { # event
+  : > "${WORK}/diff-out"
+  (cd "${DREPO}" && GITHUB_EVENT_NAME="$1" BASE="${DBASE}" RUNNER_TEMP="${WORK}" \
+    GITHUB_OUTPUT="${WORK}/diff-out" bash "${DSTEP}" >/dev/null 2>&1) || return 1
+}
+diff_out_is() { # expected "css js etag tnginx dotnet website"
+  got="$(grep -E '^(css|js|etag|tnginx|dotnet|website)=' "${WORK}/diff-out" | cut -d= -f2 | tr '\n' ' ')"
+  [ "${got}" = "$1 " ]
+}
+CUR=diff-step-push-all-lanes-true
+if run_diff_step push && diff_out_is "true true true true true false"; then pass "${CUR}"; else fail "${CUR}: $(tr '\n' ' ' < "${WORK}/diff-out")"; fi
+CUR=diff-step-pull-request-unchanged
+if run_diff_step pull_request && diff_out_is "false false false false false false"; then pass "${CUR}"; else fail "${CUR}: $(tr '\n' ' ' < "${WORK}/diff-out")"; fi
+CUR=diff-step-merge-group-unchanged
+if run_diff_step merge_group && diff_out_is "false false false false false false"; then pass "${CUR}"; else fail "${CUR}: $(tr '\n' ' ' < "${WORK}/diff-out")"; fi
+CUR=diff-step-dispatch-unchanged
+if run_diff_step workflow_dispatch && diff_out_is "false false true true true false"; then pass "${CUR}"; else fail "${CUR}: $(tr '\n' ' ' < "${WORK}/diff-out")"; fi
+
 if [ "${FAILS}" -ne 0 ]; then
   echo "${FAILS} case(s) failed"
   exit 1

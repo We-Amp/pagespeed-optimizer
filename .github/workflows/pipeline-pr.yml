@@ -726,6 +726,17 @@ jobs:
             if grep -qE '^(website/|shared/product-facts\.mjs$|\.github/workflows/website\.yml$|src/worker/main\.cc$|src/nginx/ngx_pagespeed_module\.cc$|src/browser/chrome_process\.cc$|samples/aspnetcore/src/WeAmp\.PageSpeed\.AspNetCore/Options/|docker/nginx-version\.txt$)' "${changed}"; then
               website=true
             fi
+          elif [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            # A push to the default branch is the backstop for every lane: the
+            # pull request and the merge queue may have skipped a lane by path,
+            # so every path-filtered lane runs here. The fleet scope above
+            # still decides whether the fleet runs at all. The website gate
+            # keeps its own push trigger (website.yml) and stays off here.
+            css=true
+            js=true
+            etag=true
+            tnginx=true
+            dotnet=true
           elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
             # A dispatch runs the whole PR tier, so the ETag subset, the
             # Test::Nginx suite and the .NET tests run too (the CSS and JS
