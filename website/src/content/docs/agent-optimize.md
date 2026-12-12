@@ -278,6 +278,22 @@ Drupal or Laravel pretty URLs that a `RewriteRule` or `try_files` sends to
 `index.php`, are stored and served under the URL the visitor asked for, with
 one internal redirect only.
 
+:::next-release{after="2.12.0"}
+With an optimizer library that publishes C API minor version 18, a stored page
+past its lifetime can still be answered for a while, inside a grace window,
+while one request per page every 30 seconds in each server process goes to
+the origin to refresh it. Set the window with `DaemonHtmlCacheGrace` (seconds,
+0 to 86400). The default is 3600 under `DaemonHtmlCacheServeScope agents` and
+0 under `all`, and pages stored through `DaemonHtmlCacheAgentDefaultMaxAge`
+get none unless you set a value. `DaemonHtmlCacheMaxAge` stays a hard ceiling:
+no page is answered once its age reaches it, grace or not. Pages whose origin
+says `must-revalidate`, `proxy-revalidate` or `no-cache`, and requests that
+send `max-age` or `min-fresh`, never get a stale answer. A stale answer keeps
+the stored headers and sends the page's true `Age`.
+`DaemonHtmlCacheGrace 0` keeps the behaviour above. See
+[the grace window](/docs/html-cache/#the-grace-window).
+:::
+
 By default only anonymous requests are stored and answered. A request with
 credentials, a TLS client certificate, or a cookie outside the built-in list of
 analytics cookies goes to the origin. `DaemonHtmlCacheCredentialed
