@@ -130,15 +130,18 @@ pr_status() {
 # queue group's check suite, and the group is every commit between the default
 # branch and the group head. A stacked group's base is the previous entry's
 # queue commit, so the group cannot be read from the suite's branch name.
-# Instead the pull requests of the union of BEFORE_SHA..SHA and the last 10
-# first-parent commits ending at SHA (a group has been seen up to 5 commits deep) must all
-# be trusted: same-repo and not authored by dependabot[bot], each commit mapped
+# Instead the pull requests of the union of BEFORE_SHA..SHA and the last
+# GROUP_WINDOW first-parent commits ending at SHA must all be trusted. The
+# window is as large as the most commits queue_fork_guard.sh accepts in one
+# group (30; the two bounds must stay equal), so it provably holds every commit of the group that proved SHA;
+# a smaller window could miss a fork entry stacked far ahead of SHA: same-repo and not authored by dependabot[bot], each commit mapped
 # by the last "(#N)" of its subject. A queue check suite alone is not proof for
 # a fork or Dependabot group, which ran on hosted runners. Anything unknown
 # (BEFORE_SHA missing, all-zero, unreachable or not an ancestor of SHA; an
 # empty or unreadable range; a merge commit; more than 10 commits in
 # BEFORE_SHA..SHA; a subject without a number; a failed lookup) is error, which
 # runs the full tier.
+GROUP_WINDOW=30
 pr_trusted() {
   local push_shas window shas sha subject n nums="" count=0 st result=true
   case "${BEFORE_SHA:-}" in
@@ -150,7 +153,7 @@ pr_trusted() {
   git merge-base --is-ancestor "${BEFORE_SHA}" "${SHA:-HEAD}" 2>/dev/null || { echo error; return; }
   push_shas="$(git rev-list "${BEFORE_SHA}..${SHA:-HEAD}" 2>/dev/null)" || { echo error; return; }
   [ -n "${push_shas}" ] || { echo error; return; }
-  window="$(git rev-list --first-parent -n 10 "${SHA:-HEAD}" 2>/dev/null)" || { echo error; return; }
+  window="$(git rev-list --first-parent -n "${GROUP_WINDOW}" "${SHA:-HEAD}" 2>/dev/null)" || { echo error; return; }
   [ -n "${window}" ] || { echo error; return; }
   for sha in ${push_shas}; do
     count=$((count + 1))
