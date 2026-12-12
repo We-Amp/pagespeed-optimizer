@@ -44,8 +44,8 @@ Add a `PageSpeed` section to your appsettings.json:
 ## Options
 
 The middleware binds to a `PageSpeedOptions` instance with four nested sections:
-`Cache`, `Html`, `Worker`, and `Console`. All options support hot reload via
-`IOptionsMonitor<PageSpeedOptions>`.
+`Cache`, `Html`, `Worker`, and `Console`. Most options support hot reload via
+`IOptionsMonitor<PageSpeedOptions>`; `Cache.*` and `Worker.*` take effect at the next application start.
 
 ### Top-level (`PageSpeed`)
 
@@ -60,6 +60,7 @@ The middleware binds to a `PageSpeedOptions` instance with four nested sections:
 | `MaxAssetCacheBytes`     | int      | `10485760` (10 MB)                                    | Max asset (image/CSS/JS) size to cache. Larger assets pass through without caching or worker notification.                                                                                                   |
 | `ExcludePaths`           | string[] | `["/api/", "/signalr/", "/_blazor/", "/_framework/"]` | URL path prefixes the middleware skips entirely. Override to add your own prefixes.                                                                                                                          |
 | `EnableAgentOptimize`    | bool     | `false`                                               | Serve the page's Markdown copy to a request that asks for it (`Accept: text/markdown`), when the worker runs with `--agent-optimize`. See [Agent responses](#agent-responses). |
+| `RecordResponses`        | bool     | `true`                                                | On a cache miss whose response would be stored, the middleware requests the same URL once more as an anonymous request to record it. Set to `false` for an app whose GET handlers have side effects. |
 | `AgentContentSignal`     | string   | none                                                  | Value of the `content-signal` header sent with the Markdown copy, for example `search=yes, ai-input=yes, ai-train=no`. Unset: no header. Printable ASCII on one line, at most 512 characters; any other value fails validation at startup. |
 
 #### Agent responses
@@ -333,7 +334,7 @@ There are two reasons to set `SocketPath` explicitly:
 - **`null` or an empty string** disables worker coordination entirely. The
   middleware still optimizes inline, critical-CSS inlining included, but no
   out-of-process variants (image transcoding) are built, and the Dashboard
-  stays at zero. The worker logs a startup warning so this state is never
+  stays at zero. The application logs a startup warning so this state is never
   silent. Only set this if you specifically want inline-only behavior.
 
 To run the worker as a fully separate process, pair a concrete `SocketPath`
@@ -360,8 +361,8 @@ required.
 
 This includes toggling the master switch, flipping any `Html.Enable*` toggle,
 adjusting cache TTLs, and switching cache modes. Cache contents are preserved
-across configuration changes. Worker-process options (`AutoStart`, `SocketPath`,
-`ApiPort`) apply at the next worker (re)start. The first time the master switch
+across configuration changes. `Cache.*` and the worker options (`AutoStart`, `SocketPath`,
+`ApiPort`) are read once and apply at the next application start; the worker is not restarted while the application runs. The first time the master switch
 is on, at startup or through a reload, PageSpeed opens the cache volume and
 launches the worker; switching it off later leaves both in place, so switching
 it on again needs no restart either.
@@ -439,7 +440,7 @@ defined by `Cache.VolumePath`. By default the volume lives at
 }
 ```
 
-The parent directory must exist and be writable by the application process. The
+The parent directory is created if it is missing, so the application process needs permission to create it, or it must already exist and be writable. The
 volume file is created on first run and grown to `VolumeSizeBytes`. Reusing the
 same file across restarts preserves the cache; pointing at a fresh path starts
 cold.

@@ -2406,10 +2406,8 @@ To turn it on:
 The application pools reach the pipe and the cache with the permissions the
 installer sets; no extra access rules are needed. Start the service before the
 application pools: the module attaches to the optimizer when a pool starts, so
-if the service was stopped then, or you start or restart it later, run
-`iisreset` again for the module to use it (the module does not reattach on its
-own yet; tracked in
-[mod_pagespeed#104](https://github.com/We-Amp/mod_pagespeed/issues/104)). To turn the optimizer off, remove the
+if the service was stopped then, the module checks again every 30 seconds and
+attaches once the service answers, so no `iisreset` is needed. To turn the optimizer off, remove the
 two lines and run `iisreset`; the module goes back to optimizing on its own.
 
 ### IIS Express
@@ -2418,7 +2416,9 @@ For local development with IIS Express, add the module to
 `applicationhost.config` in `%userprofile%\Documents\IISExpress\config\`:
 
 1. Copy the module DLL to a known location
-2. Add the module registration under `<globalModules>` and `<modules>`
+2. Register the module twice under `<globalModules>` and `<modules>`: as
+   `PageSpeedModule`, and as `PageSpeedFinalView` placed first in `<modules>`,
+   as the installer does
 3. Restart IIS Express
 
 ## Verify it works
@@ -2933,9 +2933,9 @@ default (the defaults below are the Inverse defaults):
 | `Sidecar.AllowPublicAdmin`          | `false`                      | Inverse only. When `true`, exposes the `/pagespeed_*` admin endpoints from the public front door; requires `AdminAuth.Enabled`. Default `false` returns 404 for them from the public endpoint.                                                                                                 |
 | `Sidecar.UseLaunchShim`             | `true`                       | On by default: launches the bundled nginx through the native PR_SET_PDEATHSIG shim so a hard SIGKILL/OOM/container-hard-stop can't orphan nginx (and leave it holding its loopback port). Degrades gracefully on packages built without the shim binary; set `false` to force a direct launch. |
 | `Domains.AuthorizedDomains`         | `["localhost", "127.0.0.1"]` | Hosts authorized for **cross-origin** rewriting (e.g. a CDN). A request's own same-origin resources are always authorized without listing the host here, so this is **not** required for normal optimization; it is the strict allowlist only when `Sidecar.RestrictToAuthorizedHosts = true`. |
-| `Cache.FileCachePath`               | system temp dir              | On-disk cache location for optimized resources.                                                                                                                                                                                                                                                |
+| `Cache.FileCachePath`               | `cache` in a new per-process temp dir | On-disk cache location for optimized resources. With the default (`ps-sidecar-<pid>-<guid>/cache` under the system temp dir) the cache does not survive a restart; set this (or `Sidecar.ConfigDirectory`) to keep it.                                                                                                                                                                                                                                                |
 | `Cache.FileCacheSizeKb`             | `10240000` (10 GB)           | File-cache size cap, in KB.                                                                                                                                                                                                                                                                    |
-| `AdminAuth.Enabled`                 | `true`                       | Gates the `/pagespeed_*` admin endpoints behind a bearer token. Required to be `true` if `Sidecar.AllowPublicAdmin = true`.                                                                                                                                                                    |
+| `AdminAuth.Enabled`                 | `true`                       | Gates the `/pagespeed_*` admin endpoints behind a bearer token. Must be `true` in Inverse mode (the default); `false` fails startup validation. Also required if `Sidecar.AllowPublicAdmin = true`.                                                                                                                                                                    |
 
 Source `AdminAuth.Token` from a secret store or environment variable — do not put it in
 `appsettings.json`.
@@ -4028,7 +4028,8 @@ Canonical URL: https://modpagespeed.com/docs/migrate-from-iispeed/
 IISpeed is end of life and gets no further fixes, including security fixes. Its successor is the native IIS module that
 mod_pagespeed ships, from the same code lineage, and the license transfer is free. The move is an uninstall,
 an install and a check: your configuration files and your cache directory stay
-in place and keep working. The IIS package ships as a signed installer on the
+in place, and the installer adds `pagespeed.config` files that you need to
+reconcile with them (step 3). The IIS package ships as a signed installer on the
 mod_pagespeed GitHub release. [The IIS module page](https://modpagespeed.com/iis/) has the requirements
 and the first-run check.
 
@@ -4036,11 +4037,12 @@ and the first-run check.
 
 1. **Save your configuration.** Copy the `iiswebspeed.config` files (the
    server-level one under `%ProgramData%\We-Amp\IISWebSpeed\` and any
-   per-site file in a site's physical root) somewhere safe. You will not need
-   to edit them, but you want the copy if you roll back.
+   per-site file in a site's physical root) somewhere safe. You want the copy to
+   move your settings across in step 3, and if you roll back.
 2. **Keep the IISpeed installer** you installed from. It is your rollback.
-3. **Leave the cache.** The module reads the cache directory IISpeed used;
-   there is nothing to drain.
+3. **Leave the cache.** The module reads the cache directory IISpeed used, as
+   long as you carry the IISpeed `FileCachePath` setting over too (step 3 of
+   the steps below); there is nothing to drain.
 
 ## Steps
 
@@ -4064,11 +4066,18 @@ and the first-run check.
    registers the module as a native HTTP module and creates the default cache
    directory at `%ProgramData%\We-Amp\PageSpeed\Cache`.
    [Install on IIS](https://modpagespeed.com/docs/install-iis/) has the requirements.
-3. **Check that the configuration is read.** The module looks for
-   `pagespeed.config` first and `iiswebspeed.config` second, in the site root
-   and then at the server level, so your files are picked up as they are. The
-   `iispeed` directive prefix is accepted alongside `pagespeed` and
-   `ModPagespeed`. A cache path inherited from IISpeed under the `IISWebSpeed`
+3. **Check that the configuration is read.** In each place it looks, the module
+   prefers `pagespeed.config` over `iiswebspeed.config`, and the installer
+   adds `pagespeed.config` files: one at
+   `%ProgramData%\We-Amp\PageSpeed\` (the server level) and one in the
+   IIS default web root, normally `C:\inetpub\wwwroot`. At the server level the
+   module uses the first of the `PageSpeed\` and `IISWebSpeed\` directories that
+   has a config file, so once the new file exists your `IISWebSpeed\` file is
+   not read. In the default web root, the new `pagespeed.config` takes
+   precedence over an `iiswebspeed.config` there. Sites whose root is another
+   directory keep their own `iiswebspeed.config`. Move your IISpeed
+   settings, `FileCachePath` included, into the new files. Directives with the `iispeed` prefix are
+   accepted alongside `pagespeed` and `ModPagespeed`. A cache path inherited from IISpeed under the `IISWebSpeed`
    tree keeps working, and each site's cache subdirectory is created on first
    request. [IIS configuration](https://modpagespeed.com/docs/iis-configuration/) has the lookup
    order.
@@ -4081,9 +4090,10 @@ and the first-run check.
    Then open `/pagespeed_global_admin` on the server itself: the Configuration
    page lists the active filters, so you can confirm your directives loaded.
    [Is it working?](https://modpagespeed.com/docs/is-it-working/) has the other checks.
-5. **Rename when convenient.** `pagespeed.config` takes priority when both
-   files exist in a directory; rename `iiswebspeed.config` to
-   `pagespeed.config` at your own pace. No content changes are needed.
+5. **Rename the rest when convenient.** `pagespeed.config` takes priority when
+   both files exist in a directory. For a site whose own `iiswebspeed.config`
+   is still in use, rename it to `pagespeed.config` at your own pace; no
+   content changes are needed.
 
 ## Common stumbles
 
@@ -4116,7 +4126,7 @@ Request the license transfer through the form at https://modpagespeed.com/contac
 
 ### Do I have to rewrite my IISpeed configuration?
 
-No. The module reads your `iiswebspeed.config` files where no `pagespeed.config` exists, accepts the `iispeed` directive prefix, and reads the server-level file under `%ProgramData%\We-Amp\IISWebSpeed\`. Rename the files to `pagespeed.config` when convenient; the content stays the same.
+No, the directives stay the same: the module accepts the `iispeed` directive prefix and reads `iiswebspeed.config` files where no `pagespeed.config` exists. The installer does add `pagespeed.config` files, and those take precedence over your IISpeed files. Move your IISpeed settings into the new files; step 3 has the details.
 
 ---
 
@@ -13685,7 +13695,7 @@ and serves optimized resources.
 
 `pagespeed.config` is a flat text file with one directive per line. Lines starting with `#` are comments.
 
-Since v1.15.0+r18, config parsing is more robust and more diagnosable: a malformed line no longer prevents module startup, unknown options are reported instead of silently ignored, and option scoping is enforced.
+A malformed line does not prevent module startup, unknown options are reported instead of silently ignored, and option scoping is enforced.
 
 ```text
 # Enable optimization
@@ -13706,10 +13716,10 @@ Three directive prefixes are accepted:
 | Prefix         | Example                         |
 | -------------- | ------------------------------- |
 | `pagespeed`    | `pagespeed EnableFilters ...`   |
-| `ModPagespeed` | `ModPagespeedEnableFilters ...` |
+| `ModPagespeed` | `ModPagespeed EnableFilters ...` |
 | `iispeed`      | `iispeed EnableFilters ...`     |
 
-The `pagespeed` prefix is recommended. `ModPagespeed` and `iispeed` are accepted for compatibility with Apache configurations and legacy IISpeed installations.
+The `pagespeed` prefix is recommended. `ModPagespeed` and `iispeed` are accepted for compatibility with Apache configurations and legacy IISpeed installations. The prefix is a separate word followed by a space. An Apache line such as `ModPagespeedEnableFilters ...` is not accepted unchanged: the module logs a warning and ignores it. Add a space after `ModPagespeed`, or use `pagespeed`.
 
 ## Config file locations
 
@@ -13721,7 +13731,7 @@ The module searches for configuration files in two locations:
 %ProgramData%\We-Amp\PageSpeed\pagespeed.config
 ```
 
-The server-level file is `%ProgramData%\We-Amp\PageSpeed\pagespeed.config`. Installs upgraded from IISpeed also read `%ProgramData%\We-Amp\IISWebSpeed\pagespeed.config`. Settings here are the defaults for every website that has its own `pagespeed.config`; this file alone turns no website on.
+The server-level file is `%ProgramData%\We-Amp\PageSpeed\pagespeed.config`. If no file exists there, the module looks in `%ProgramData%\We-Amp\IISWebSpeed\` instead. The first directory with a config file is used and the two are not merged. The installer creates the file under `PageSpeed\`, so after an install the `IISWebSpeed` directory is not read. Settings here are the defaults for every website that has its own `pagespeed.config`; this file alone turns no website on.
 
 ### Site-level config
 
@@ -13740,7 +13750,7 @@ Place a `pagespeed.config` file in the website's physical root directory (e.g., 
 
 ### Migration note
 
-If you are migrating from IISpeed, the module accepts both `pagespeed.config` (preferred) and `iiswebspeed.config` (the filename used by IISpeed installs). When both files exist in the same directory, `pagespeed.config` takes priority. Rename your `iiswebspeed.config` to `pagespeed.config` when convenient — no content changes are needed.
+If you are migrating from IISpeed, the module accepts both `pagespeed.config` (preferred) and `iiswebspeed.config` (the filename used by IISpeed installs). When both files exist in the same directory, `pagespeed.config` takes priority. The directives need no changes, but the installer adds its own `pagespeed.config` files (at the server level and in the IIS default web root), and these take precedence over your IISpeed files. Move your IISpeed settings into the new files. [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/) has the steps.
 
 ## Cache directory
 
@@ -13756,7 +13766,7 @@ To validate the cache path, make a request to any page on your server and check 
 
 ### Automatic cache-directory creation
 
-From **v1.1.0+r11** onward, the module creates each website's cache subdirectory on first request and grants the worker identity write access — no manual `mkdir` or permission step. This works whether `FileCachePath` is under the `%ProgramData%\We-Amp\PageSpeed\` tree or the `%ProgramData%\We-Amp\IISWebSpeed\` tree used by installs upgraded from IISpeed, so a cache path inherited from an IISpeed install keeps working after an upgrade with no configuration change.
+The module creates each website's cache subdirectory on first request and grants the worker identity write access — no manual `mkdir` or permission step. This applies to paths strictly underneath `C:\ProgramData\We-Amp\PageSpeed\cache\` or `C:\ProgramData\We-Amp\IISWebSpeed\cache\` (the second is the tree used by installs upgraded from IISpeed). For any other path, create the directory and grant the worker identity access yourself.
 
 To require that the cache directory already exist instead, turn auto-creation off:
 
@@ -13766,7 +13776,7 @@ pagespeed AutoCreateCachePath off
 
 ### "FileCachePath does not exist"
 
-A site that serves a local-only diagnostic page reporting that the configured `FileCachePath` does not exist is running a build from before automatic cache-directory creation (earlier than v1.1.0+r11). Upgrade to the current release and the directory is created for you. To fix it in place on an older build, create the directory and grant the worker identity — the app pool identity, or `IIS_IUSRS` — Modify access, then recycle the app pool.
+A site that serves a local-only diagnostic page reporting that the configured `FileCachePath` does not exist is running a build from before automatic cache-directory creation, or has a `FileCachePath` outside the paths listed above. On an older build, upgrade to the current release. Otherwise create the directory and grant the worker identity — the app pool identity, or `IIS_IUSRS` — Modify access, then recycle the app pool.
 
 ## Environment variable expansion
 
@@ -13855,18 +13865,18 @@ pagespeed RewriteLevel PassThrough
 pagespeed EnableFilters rewrite_images
 ```
 
-The `clear` directive discards all previously accumulated options for this request, starting fresh with only the directives that follow.
+The `clear` directive discards the options set by earlier matching blocks in the same file; the directives that follow apply instead. The site's base settings (lines outside any match rule, in the server-level and site files) still apply. `clear` also stops evaluation: later match blocks in that file are ignored for the request, and when `clear` is used in the server-level file, so are all match blocks of the site's file.
 
 ## Custom fetch headers
 
 Add custom headers to resource fetch requests using the `header_` prefix:
 
 ```text
-pagespeed header_X-PageSpeed-Fetch true
-pagespeed header_Authorization "Bearer token123"
+header_X-PageSpeed-Fetch true
+header_Authorization Bearer token123
 ```
 
-The `header_` prefix is stripped; the remaining text becomes the header name.
+These lines do not take the `pagespeed` prefix. The `header_` prefix is stripped; the rest of the first word is the header name and the rest of the line, as written, is the value. Do not quote the value: the quotes would be sent as part of it.
 
 ## Complete examples
 
@@ -13939,6 +13949,8 @@ The module checks the modification timestamp of `pagespeed.config` periodically 
 ## IIS tuning
 
 IIS has its own performance controls that sit alongside mod_pagespeed. Configure them through IIS Manager or `web.config` — not through the [`pagespeed.config` file](https://modpagespeed.com/docs/iis-configuration/) that controls mod_pagespeed itself. This guide covers the settings worth changing when mod_pagespeed is active: request filtering for combined resources, gzip compression, CDN integration, Application Request Routing, and TCP slow start.
+
+One setting that does belong in `pagespeed.config` is the size of the optimization thread pools. `NumRewriteThreads` and `NumExpensiveRewriteThreads` set the thread count for each pool, per site in each worker process. A positive value in a site's `pagespeed.config` wins over the server-level file. A site's `auto` or `0` does not override it: the site then uses the server-level count, and the built-in size applies only when neither file sets a positive count. See [Configuration](https://modpagespeed.com/docs/configuration/) for what the two pools do.
 
 ### Request filtering for combined resources
 
@@ -14093,8 +14105,8 @@ Add a `PageSpeed` section to your appsettings.json:
 ## Options
 
 The middleware binds to a `PageSpeedOptions` instance with four nested sections:
-`Cache`, `Html`, `Worker`, and `Console`. All options support hot reload via
-`IOptionsMonitor<PageSpeedOptions>`.
+`Cache`, `Html`, `Worker`, and `Console`. Most options support hot reload via
+`IOptionsMonitor<PageSpeedOptions>`; `Cache.*` and `Worker.*` take effect at the next application start.
 
 ### Top-level (`PageSpeed`)
 
@@ -14109,6 +14121,7 @@ The middleware binds to a `PageSpeedOptions` instance with four nested sections:
 | `MaxAssetCacheBytes`     | int      | `10485760` (10 MB)                                    | Max asset (image/CSS/JS) size to cache. Larger assets pass through without caching or worker notification.                                                                                                   |
 | `ExcludePaths`           | string[] | `["/api/", "/signalr/", "/_blazor/", "/_framework/"]` | URL path prefixes the middleware skips entirely. Override to add your own prefixes.                                                                                                                          |
 | `EnableAgentOptimize`    | bool     | `false`                                               | Serve the page's Markdown copy to a request that asks for it (`Accept: text/markdown`), when the worker runs with `--agent-optimize`. See [Agent responses](https://modpagespeed.com/docs/aspnet-configuration/#agent-responses). |
+| `RecordResponses`        | bool     | `true`                                                | On a cache miss whose response would be stored, the middleware requests the same URL once more as an anonymous request to record it. Set to `false` for an app whose GET handlers have side effects. |
 | `AgentContentSignal`     | string   | none                                                  | Value of the `content-signal` header sent with the Markdown copy, for example `search=yes, ai-input=yes, ai-train=no`. Unset: no header. Printable ASCII on one line, at most 512 characters; any other value fails validation at startup. |
 
 #### Agent responses
@@ -14382,7 +14395,7 @@ There are two reasons to set `SocketPath` explicitly:
 - **`null` or an empty string** disables worker coordination entirely. The
   middleware still optimizes inline, critical-CSS inlining included, but no
   out-of-process variants (image transcoding) are built, and the Dashboard
-  stays at zero. The worker logs a startup warning so this state is never
+  stays at zero. The application logs a startup warning so this state is never
   silent. Only set this if you specifically want inline-only behavior.
 
 To run the worker as a fully separate process, pair a concrete `SocketPath`
@@ -14409,8 +14422,8 @@ required.
 
 This includes toggling the master switch, flipping any `Html.Enable*` toggle,
 adjusting cache TTLs, and switching cache modes. Cache contents are preserved
-across configuration changes. Worker-process options (`AutoStart`, `SocketPath`,
-`ApiPort`) apply at the next worker (re)start. The first time the master switch
+across configuration changes. `Cache.*` and the worker options (`AutoStart`, `SocketPath`,
+`ApiPort`) are read once and apply at the next application start; the worker is not restarted while the application runs. The first time the master switch
 is on, at startup or through a reload, PageSpeed opens the cache volume and
 launches the worker; switching it off later leaves both in place, so switching
 it on again needs no restart either.
@@ -14488,7 +14501,7 @@ defined by `Cache.VolumePath`. By default the volume lives at
 }
 ```
 
-The parent directory must exist and be writable by the application process. The
+The parent directory is created if it is missing, so the application process needs permission to create it, or it must already exist and be writable. The
 volume file is created on first run and grown to `VolumeSizeBytes`. Reusing the
 same file across restarts preserves the cache; pointing at a fresh path starts
 cold.
