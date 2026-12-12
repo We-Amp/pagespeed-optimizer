@@ -11,7 +11,7 @@
       "file": "src/content/docs/html-cache.md",
       "kind": "module",
       "name": "DaemonHtmlCacheGrace",
-      "reason": "Unreleased directive, described inside a next-release marker; the generated directive reference gains it at the next release. Delete this entry in that release's site update."
+      "reason": "Directive introduced after the last release; documented in a next-release block."
     }
   ]
 }

@@ -285,13 +285,18 @@ while one request per page every 30 seconds in each server process goes to
 the origin to refresh it. Set the window with `DaemonHtmlCacheGrace` (seconds,
 0 to 86400). The default is 3600 under `DaemonHtmlCacheServeScope agents` and
 0 under `all`, and pages stored through `DaemonHtmlCacheAgentDefaultMaxAge`
-get none unless you set a value. `DaemonHtmlCacheMaxAge` stays a hard ceiling:
-no page is answered once its age reaches it, grace or not. Pages whose origin
+get none unless you set a value. `DaemonHtmlCacheMaxAge` is a hard ceiling for
+grace: no page is answered past its lifetime once its age reaches it. Pages whose origin
 says `must-revalidate`, `proxy-revalidate` or `no-cache`, and requests that
-send `max-age` or `min-fresh`, never get a stale answer. A stale answer keeps
-the stored headers and sends the page's true `Age`.
-`DaemonHtmlCacheGrace 0` keeps the behaviour above. See
+send `max-age` or `min-fresh`, never get a stale answer. A stale HTML answer
+keeps the stored headers and sends the page's true `Age`; a stale Markdown
+answer has the fixed Markdown header set. See
 [the grace window](/docs/html-cache/#the-grace-window).
+
+**Upgrading.** With an optimizer library that publishes C API minor version 18,
+agents get stored pages past their lifetime, up to `DaemonHtmlCacheMaxAge`, and
+a stale page is removed when its origin answers with a redirect or a `4xx`
+other than `429`. Turn this off with `DaemonHtmlCacheGrace 0`.
 :::
 
 By default only anonymous requests are stored and answered. A request with
