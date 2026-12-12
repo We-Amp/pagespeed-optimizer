@@ -159,6 +159,14 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [API reference: IPC, sockets, and C API](https://modpagespeed.com/docs/api-reference/): mod_pagespeed internal interfaces: the module-to-worker IPC wire format, the health and management sockets, the capability mask and the ps_ C API.
 - [Call the worker HTTP API](https://modpagespeed.com/docs/http-api/): Optimizer worker HTTP API for mod_pagespeed: health, stats, Prometheus metrics, cache management, live config and WebSocket streaming, all via curl.
 - [Release notes](https://modpagespeed.com/docs/release-notes/): mod_pagespeed release notes: the current release, the notes of every line, every release in one list, security updates and what changed since upstream.
+- [PageSpeed filters reference](https://modpagespeed.com/docs/filters/): The image, CSS, JavaScript, HTML, and caching filters, what each one does, and which run by default.
+
+## Release notes by line
+
+- [Release notes: 2.12](https://modpagespeed.com/docs/release-notes-2-12/): mod_pagespeed 2.12 release notes: 2.12.0 has security fixes, a WHATWG-conformant URL parser and domain mappings applied all or nothing.
+
+## Reference
+
 - [License](https://modpagespeed.com/docs/license/): mod_pagespeed is licensed under the Apache License 2.0. We sell support; the software and its signed packages are the same for everyone.
 - [PageSpeed filters reference](https://modpagespeed.com/docs/filters/): The image, CSS, JavaScript, HTML, and caching filters, what each one does, and which run by default.
 
@@ -391,12 +399,12 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 
 ## Distribution
 
-- Signed apt and yum repository at https://packages.modpagespeed.com/ (GPG key https://packages.modpagespeed.com/pubkey.gpg; one-time setup `curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh`): `mod-pagespeed` (the Apache module), `nginx-module-pagespeed` (the nginx module, prebuilt and pinned to each distribution's stock nginx: Debian 12 bookworm (nginx 1.22.1), Debian 13 trixie (nginx 1.26.3), Ubuntu 22.04 jammy (nginx 1.18.0), Ubuntu 24.04 noble (nginx 1.24.0), Ubuntu 26.04 resolute (nginx 1.28.3), amd64 + arm64; AlmaLinux 9 via yum against stock nginx 1.20.1) and `pagespeed-optimizer` (the optimizer worker). Current release: mod_pagespeed 2.11.0 (2026-12-05). See [the apt/yum repository](https://modpagespeed.com/download/apt-yum/) and [Install the module on Apache and nginx](https://modpagespeed.com/docs/installation-module/).
-- Container images on GHCR: `ghcr.io/we-amp/pagespeed-nginx:2.11.0` (nginx with the module) and `ghcr.io/we-amp/pagespeed-worker:2.11.0` (the optimizer worker), on ubuntu:24.04. See [Install with Docker](https://modpagespeed.com/docs/installation-docker/).
-- Helm chart `pagespeed` from the repository `https://modpagespeed.com/charts` (`helm repo add weamp https://modpagespeed.com/charts`; index at https://modpagespeed.com/charts/index.yaml; application version 2.11.0; Kubernetes 1.28+, 1.29+, 1.30+; Helm 3.12+). See [Deploy with Helm](https://modpagespeed.com/docs/helm-deployment/).
-- IIS: the signed Windows installer, 2.11.0, on the module's GitHub release: https://github.com/We-Amp/mod_pagespeed/releases/download/module-v2.11.0/pagespeed-iis-2.11.0-win-x64.msi (Windows Server 2016 or later; IIS 10; x64). See [Install on IIS](https://modpagespeed.com/docs/install-iis/).
-- NuGet `WeAmp.PageSpeed.AspNetCore` 2.11.0, the ASP.NET Core middleware (net8.0, net10.0; linux-x64, linux-arm64, osx-arm64, win-x64): `dotnet add package WeAmp.PageSpeed.AspNetCore`. See [Install ASP.NET Core middleware](https://modpagespeed.com/docs/aspnet-getting-started/).
-- NuGet `WeAmp.PageSpeed.Sidecar` with `WeAmp.PageSpeed.Sidecar.NativeAssets.Linux`, 2.11.0, the module as an ASP.NET Core sidecar (linux-x64, linux-arm64; bundles nginx 1.30.7): `dotnet add package WeAmp.PageSpeed.Sidecar`.
+- Signed apt and yum repository at https://packages.modpagespeed.com/ (GPG key https://packages.modpagespeed.com/pubkey.gpg; one-time setup `curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh`): `mod-pagespeed` (the Apache module), `nginx-module-pagespeed` (the nginx module, prebuilt and pinned to each distribution's stock nginx: Debian 12 bookworm (nginx 1.22.1), Debian 13 trixie (nginx 1.26.3), Ubuntu 22.04 jammy (nginx 1.18.0), Ubuntu 24.04 noble (nginx 1.24.0), Ubuntu 26.04 resolute (nginx 1.28.3), amd64 + arm64; AlmaLinux 9 via yum against stock nginx 1.20.1) and `pagespeed-optimizer` (the optimizer worker). Current release: mod_pagespeed 2.12.0 (2026-12-11). See [the apt/yum repository](https://modpagespeed.com/download/apt-yum/) and [Install the module on Apache and nginx](https://modpagespeed.com/docs/installation-module/).
+- Container images on GHCR: `ghcr.io/we-amp/pagespeed-nginx:2.12.0` (nginx with the module) and `ghcr.io/we-amp/pagespeed-worker:2.12.0` (the optimizer worker), on ubuntu:24.04. See [Install with Docker](https://modpagespeed.com/docs/installation-docker/).
+- Helm chart `pagespeed` from the repository `https://modpagespeed.com/charts` (`helm repo add weamp https://modpagespeed.com/charts`; index at https://modpagespeed.com/charts/index.yaml; application version 2.12.0; Kubernetes 1.28+, 1.29+, 1.30+; Helm 3.12+). See [Deploy with Helm](https://modpagespeed.com/docs/helm-deployment/).
+- IIS: the signed Windows installer, 2.12.0, on the module's GitHub release: https://github.com/We-Amp/mod_pagespeed/releases/download/module-v2.12.0/pagespeed-iis-2.12.0-win-x64.msi (Windows Server 2016 or later; IIS 10; x64). See [Install on IIS](https://modpagespeed.com/docs/install-iis/).
+- NuGet `WeAmp.PageSpeed.AspNetCore` 2.12.0, the ASP.NET Core middleware (net8.0, net10.0; linux-x64, linux-arm64, osx-arm64, win-x64): `dotnet add package WeAmp.PageSpeed.AspNetCore`. See [Install ASP.NET Core middleware](https://modpagespeed.com/docs/aspnet-getting-started/).
+- NuGet `WeAmp.PageSpeed.Sidecar` with `WeAmp.PageSpeed.Sidecar.NativeAssets.Linux`, 2.12.0, the module as an ASP.NET Core sidecar (linux-x64, linux-arm64; bundles nginx 1.30.9): `dotnet add package WeAmp.PageSpeed.Sidecar`.
 - Worker packages (deb, rpm and Windows zip, with a checksum list) of every release: the [release listing](https://github.com/We-Amp/pagespeed-optimizer/releases/latest). The module packages install from the signed repositories above; see [Download](https://modpagespeed.com/download/).
 
 ---
@@ -1075,8 +1083,8 @@ that come from compiling the old module from source.
 The `nginx-module-pagespeed-nginxorg` package is the same native module, built
 for nginx.org's stable nginx on Debian 13 and Ubuntu 24.04 and on Enterprise
 Linux 9, amd64 (x86_64) only. Each build is pinned to one nginx version, which
-the package version names (`<version>+ngx1.30.7~trixie`; on Enterprise Linux
-the package requires `nginx = 2:1.30.7`), so it must match the nginx you run,
+the package version names (`<version>+ngx1.30.9~trixie`; on Enterprise Linux
+the package requires `nginx = 2:1.30.9`), so it must match the nginx you run,
 and it cannot be installed alongside `nginx-module-pagespeed`. There is no
 build for nginx.org's mainline, and none for Enterprise Linux 10.
 
@@ -1124,7 +1132,7 @@ rather than moving nginx when no package exists for that version yet.
 format, so neither works with this package.
 
 ```dockerfile
-FROM nginx:1.30.7
+FROM nginx:1.30.9
 RUN apt-get update && apt-get install -y curl ca-certificates gnupg \
  && curl -fsSL https://packages.modpagespeed.com/install.sh | sh \
  && apt-get update \
@@ -1191,8 +1199,8 @@ proxy brings its own nginx inside the image.
 | Native module on Ubuntu 26.04 resolute                                         | 1.28.3                          | the distribution's stock nginx (amd64 + arm64)     |
 | Native module on AlmaLinux / RHEL / Rocky 9                                    | 1.20.1                          | the distribution's stock nginx (x86_64 + aarch64)  |
 | Native module on AlmaLinux / RHEL / Rocky 10                                   | the distribution's stock nginx  | the distribution's stock nginx (x86_64)            |
-| Native module for nginx.org's stable nginx (`nginx-module-pagespeed-nginxorg`) on Debian 13, Ubuntu 24.04 and AlmaLinux / RHEL / Rocky 9 | 1.30.7 (nginx.org's stable; one nginx version per build) | nginx.org's repository (amd64 / x86_64) or the nginx Docker image (amd64) |
-| Docker / nginx reverse proxy (`pagespeed-nginx` and `pagespeed-combined` images) | 1.30.7                        | bundled in the image                               |
+| Native module for nginx.org's stable nginx (`nginx-module-pagespeed-nginxorg`) on Debian 13, Ubuntu 24.04 and AlmaLinux / RHEL / Rocky 9 | 1.30.9 (nginx.org's stable; one nginx version per build) | nginx.org's repository (amd64 / x86_64) or the nginx Docker image (amd64) |
+| Docker / nginx reverse proxy (`pagespeed-nginx` and `pagespeed-combined` images) | 1.30.9                        | bundled in the image                               |
 
 nginx refuses to load a module built for a different version, and
 `--with-compat` does not relax that check, so the native module follows your
@@ -1455,7 +1463,7 @@ services:
 
   # Factory Worker — optimizes cached content
   worker:
-    image: ghcr.io/we-amp/pagespeed-worker:2.11.0
+    image: ghcr.io/we-amp/pagespeed-worker:2.12.0
     pid: 'service:pidns'
     environment:
       # The image's entrypoint prepares this directory, then starts the
@@ -1469,7 +1477,7 @@ services:
 
   # Nginx with PageSpeed module
   nginx:
-    image: ghcr.io/we-amp/pagespeed-nginx:2.11.0
+    image: ghcr.io/we-amp/pagespeed-nginx:2.12.0
     pid: 'service:pidns'
     ports:
       - '8080:8080'
@@ -1950,7 +1958,7 @@ helm install pagespeed weamp/pagespeed -f my-values.yaml
 | Value                     | Default                           | Description                     |
 | ------------------------- | --------------------------------- | ------------------------------- |
 | `worker.image.repository` | `ghcr.io/we-amp/pagespeed-worker` | Worker container image          |
-| `image.tag`               | `2.11.0` (unset in the chart: tracks its `appVersion`) | One tag for both images; `worker.image.tag` and `nginx.image.tag` are rejected |
+| `image.tag`               | `2.12.0` (unset in the chart: tracks its `appVersion`) | One tag for both images; `worker.image.tag` and `nginx.image.tag` are rejected |
 | `worker.cacheSize`        | `1073741824` (1 GB)               | Cyclone Cache size in bytes     |
 | `worker.extraArgs`        | `[]`                              | Additional CLI flags for worker |
 
@@ -2067,7 +2075,7 @@ Or update just the image tag. The chart takes one `image.tag` for both images
 and `nginx.image.tag` keys are rejected:
 
 ```bash
-helm upgrade pagespeed weamp/pagespeed --reuse-values --set image.tag=2.11.0
+helm upgrade pagespeed weamp/pagespeed --reuse-values --set image.tag=2.12.0
 ```
 
 The emptyDir cache is lost on pod restart. After an upgrade, the cache rebuilds
@@ -3117,7 +3125,7 @@ Canonical URL: https://modpagespeed.com/docs/upgrade/
 | IISpeed | [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/) |
 | ModPageSpeed 2.0 | [Migrate from ModPageSpeed 2.0](https://modpagespeed.com/docs/migrating-to-2-1/) |
 
-The current release is v2.11.0. Upgrading is a
+The current release is v2.12.0. Upgrading is a
 package, image or chart update on whichever shape you run, with one rule across
 all of them: the module and the optimizer worker move together, and the
 optimizer starts first. Read the current release's notes before you start; the
@@ -3182,7 +3190,7 @@ same tag. Set it in `deploy/.env` and recreate the stack:
 
 ```bash
 # deploy/.env
-PAGESPEED_VERSION=2.11.0
+PAGESPEED_VERSION=2.12.0
 
 docker compose -f deploy/docker-compose.yml pull
 docker compose -f deploy/docker-compose.yml up -d
@@ -3208,7 +3216,7 @@ Or move only the image tag. The chart takes one `image.tag` for both images
 and an nginx on different builds break the async-CSS loader:
 
 ```bash
-helm upgrade pagespeed weamp/pagespeed --reuse-values --set image.tag=2.11.0
+helm upgrade pagespeed weamp/pagespeed --reuse-values --set image.tag=2.12.0
 ```
 
 The `emptyDir` cache is lost on pod restart and rebuilds as requests arrive.
@@ -3988,7 +3996,7 @@ it as unverified and test on a staging domain first. We would like to hear how i
 [nginx module](https://modpagespeed.com/docs/installation-module/#native-nginx-module) loads into the
 nginx that your distribution ships. For nginx.org's stable nginx there is a
 separate package, `nginx-module-pagespeed-nginxorg`, built for one nginx
-version at a time (currently 1.30.7), for amd64 on Debian 13, Ubuntu 24.04 and
+version at a time (currently 1.30.9), for amd64 on Debian 13, Ubuntu 24.04 and
 Enterprise Linux 9. It cannot be installed together with the distribution
 package. The module does not load into a different nginx build, and we have
 not documented or tested it for the `sw-nginx` package. We make no claim that
@@ -5183,9 +5191,9 @@ values corrected when upgrading.
 
 <!-- generated:begin module-directives -->
 
-Generated from the mod_pagespeed source at tag [`v2.11.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.11.0): 348 directives.
+Generated from the mod_pagespeed source at tag [`v2.12.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.12.0): 349 directives.
 
-Areas: [Enabling and filter selection](https://modpagespeed.com/docs/configuration/#area-enabling-and-filter-selection) (13) · [Request handling and policy](https://modpagespeed.com/docs/configuration/#area-request-handling-and-policy) (34) · [In-place resource optimization](https://modpagespeed.com/docs/configuration/#area-in-place-resource-optimization) (15) · [Domains and URLs](https://modpagespeed.com/docs/configuration/#area-domains-and-urls) (26) · [Optimizer worker](https://modpagespeed.com/docs/configuration/#area-optimizer-worker) (12) · [Rule packs](https://modpagespeed.com/docs/configuration/#area-rule-packs) (4) · [Bot authentication and licensing](https://modpagespeed.com/docs/configuration/#area-bot-authentication-and-licensing) (19) · [Statistics, console and logging](https://modpagespeed.com/docs/configuration/#area-statistics-console-and-logging) (33) · [Images](https://modpagespeed.com/docs/configuration/#area-images) (46) · [CSS](https://modpagespeed.com/docs/configuration/#area-css) (10) · [JavaScript](https://modpagespeed.com/docs/configuration/#area-javascript) (9) · [Caching](https://modpagespeed.com/docs/configuration/#area-caching) (49) · [Fetching and origins](https://modpagespeed.com/docs/configuration/#area-fetching-and-origins) (20) · [HTML rewriting and page hints](https://modpagespeed.com/docs/configuration/#area-html-rewriting-and-page-hints) (11) · [Threads and limits](https://modpagespeed.com/docs/configuration/#area-threads-and-limits) (4) · [Experiments and analytics](https://modpagespeed.com/docs/configuration/#area-experiments-and-analytics) (6) · [Other](https://modpagespeed.com/docs/configuration/#area-other) (2) · [Deprecated and ignored](https://modpagespeed.com/docs/configuration/#area-deprecated-and-ignored) (35).
+Areas: [Enabling and filter selection](https://modpagespeed.com/docs/configuration/#area-enabling-and-filter-selection) (13) · [Request handling and policy](https://modpagespeed.com/docs/configuration/#area-request-handling-and-policy) (34) · [In-place resource optimization](https://modpagespeed.com/docs/configuration/#area-in-place-resource-optimization) (15) · [Domains and URLs](https://modpagespeed.com/docs/configuration/#area-domains-and-urls) (26) · [Optimizer worker](https://modpagespeed.com/docs/configuration/#area-optimizer-worker) (13) · [Rule packs](https://modpagespeed.com/docs/configuration/#area-rule-packs) (4) · [Bot authentication and licensing](https://modpagespeed.com/docs/configuration/#area-bot-authentication-and-licensing) (19) · [Statistics, console and logging](https://modpagespeed.com/docs/configuration/#area-statistics-console-and-logging) (33) · [Images](https://modpagespeed.com/docs/configuration/#area-images) (46) · [CSS](https://modpagespeed.com/docs/configuration/#area-css) (10) · [JavaScript](https://modpagespeed.com/docs/configuration/#area-javascript) (9) · [Caching](https://modpagespeed.com/docs/configuration/#area-caching) (49) · [Fetching and origins](https://modpagespeed.com/docs/configuration/#area-fetching-and-origins) (20) · [HTML rewriting and page hints](https://modpagespeed.com/docs/configuration/#area-html-rewriting-and-page-hints) (11) · [Threads and limits](https://modpagespeed.com/docs/configuration/#area-threads-and-limits) (4) · [Experiments and analytics](https://modpagespeed.com/docs/configuration/#area-experiments-and-analytics) (6) · [Other](https://modpagespeed.com/docs/configuration/#area-other) (2) · [Deprecated and ignored](https://modpagespeed.com/docs/configuration/#area-deprecated-and-ignored) (35).
 
 ### Enabling and filter selection
 
@@ -5983,7 +5991,7 @@ Declares an extra element attribute that holds a URL, with the resource category
 
 ### Optimizer worker
 
-[`DaemonApiSocketPath`](https://modpagespeed.com/docs/configuration/#daemonapisocketpath), [`DaemonHtmlCache`](https://modpagespeed.com/docs/configuration/#daemonhtmlcache), [`DaemonHtmlCacheCredentialed`](https://modpagespeed.com/docs/configuration/#daemonhtmlcachecredentialed), [`DaemonHtmlCacheIgnoreCookie`](https://modpagespeed.com/docs/configuration/#daemonhtmlcacheignorecookie), [`DaemonHtmlCacheIgnoreCookies`](https://modpagespeed.com/docs/configuration/#daemonhtmlcacheignorecookies), [`DaemonHtmlCacheMaxAge`](https://modpagespeed.com/docs/configuration/#daemonhtmlcachemaxage), [`DaemonHtmlCacheServeScope`](https://modpagespeed.com/docs/configuration/#daemonhtmlcacheservescope), [`DaemonHtmlMaxBytes`](https://modpagespeed.com/docs/configuration/#daemonhtmlmaxbytes), [`DaemonServeHonorRequestFreshness`](https://modpagespeed.com/docs/configuration/#daemonservehonorrequestfreshness), [`DaemonServeStoredEncodings`](https://modpagespeed.com/docs/configuration/#daemonservestoredencodings), [`DaemonSocketPath`](https://modpagespeed.com/docs/configuration/#daemonsocketpath), [`DaemonVolumePath`](https://modpagespeed.com/docs/configuration/#daemonvolumepath)
+[`DaemonApiSocketPath`](https://modpagespeed.com/docs/configuration/#daemonapisocketpath), [`DaemonHtmlCache`](https://modpagespeed.com/docs/configuration/#daemonhtmlcache), [`DaemonHtmlCacheAgentDefaultMaxAge`](https://modpagespeed.com/docs/configuration/#daemonhtmlcacheagentdefaultmaxage), [`DaemonHtmlCacheCredentialed`](https://modpagespeed.com/docs/configuration/#daemonhtmlcachecredentialed), [`DaemonHtmlCacheIgnoreCookie`](https://modpagespeed.com/docs/configuration/#daemonhtmlcacheignorecookie), [`DaemonHtmlCacheIgnoreCookies`](https://modpagespeed.com/docs/configuration/#daemonhtmlcacheignorecookies), [`DaemonHtmlCacheMaxAge`](https://modpagespeed.com/docs/configuration/#daemonhtmlcachemaxage), [`DaemonHtmlCacheServeScope`](https://modpagespeed.com/docs/configuration/#daemonhtmlcacheservescope), [`DaemonHtmlMaxBytes`](https://modpagespeed.com/docs/configuration/#daemonhtmlmaxbytes), [`DaemonServeHonorRequestFreshness`](https://modpagespeed.com/docs/configuration/#daemonservehonorrequestfreshness), [`DaemonServeStoredEncodings`](https://modpagespeed.com/docs/configuration/#daemonservestoredencodings), [`DaemonSocketPath`](https://modpagespeed.com/docs/configuration/#daemonsocketpath), [`DaemonVolumePath`](https://modpagespeed.com/docs/configuration/#daemonvolumepath)
 
 #### DaemonApiSocketPath
 
@@ -6002,6 +6010,14 @@ On nginx: Set the unix socket path of the optimizer worker's management API, bac
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 The HTML cache (experimental): off (default); report-only, the safe first step, which counts and logs whether each HTML response could be stored and changes nothing else, and does nothing at all unless the optimizer library publishes the HTML store policy (C API 1.12); serve-variants, which stores HTML pages to serve their Markdown copies; or serve-cached-html, which also answers HTML requests from the stored page on Apache and nginx (on IIS it serves the Markdown copies as serve-variants does). Both serving modes need an optimizer library with C API 1.15 and run as report-only with an older one. Envoy has no HTML cache: no mode stores, serves or changes a response there; the serving modes only count daemon_html_unavailable.
+
+#### DaemonHtmlCacheAgentDefaultMaxAge
+
+- **Syntax:** `ModPagespeedDaemonHtmlCacheAgentDefaultMaxAge number` (Apache) · `pagespeed DaemonHtmlCacheAgentDefaultMaxAge number;` (nginx) · `pagespeed DaemonHtmlCacheAgentDefaultMaxAge number` (IIS)
+- **Default:** `0`
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
+
+The lifetime, in seconds, 0 to 86400 (default 0, off), that DaemonHtmlCache (experimental) stores a page with when neither the origin nor the server configuration sent any caching header (no Cache-Control or targeted Cache-Control such as CDN-Cache-Control, Edge-Control, Expires, Pragma, Surrogate-Control or X-Accel-Expires; an ETag or Last-Modified alone counts as none), for a request without credentials or a blocking cookie. Such a page is answered only to agents under DaemonHtmlCacheServeScope agents, never under all, and never past DaemonHtmlCacheMaxAge. Every other refusal still applies. Safe only when such pages are the same for every anonymous visitor. Needs optimizer C API 1.15.
 
 #### DaemonHtmlCacheCredentialed
 
@@ -6168,7 +6184,7 @@ See [RSL-CAP enforcement](https://modpagespeed.com/docs/rsl-cap/).
 - **Context:** nginx: http, server
 - **Platform:** nginx only
 
-Optional issuer pin: when set, an otherwise-authorized token whose iss != this value is rejected (401). Use when a directory host may serve multiple issuers. Default empty.
+Optional issuer pin: when set, an otherwise-authorized token whose iss != this value is rejected (401). Use when a directory host may serve multiple issuers. With both RslCapKeyDirectoryFile and RslCapKeyDirectoryUrl configured, write issuer@file or issuer@<RslCapDirectoryHost> to name the source the issuer's keys come from; a pin that names none then accepts no token. Default empty.
 
 #### RslCapKeyDirectoryAllowlist
 
@@ -6254,7 +6270,7 @@ signed agent is recognized even when it presents a browser user agent. Requires
 - **Context:** nginx: http, server
 - **Platform:** nginx only
 
-The signer directory's host identity: the warm-fetch cache key, paired with WebBotAuthKeyDirectoryUrl. Ignored by the local-file static provider. Never request-derived. Default empty.
+The signer directory's host identity: the warm-fetch cache key, paired with WebBotAuthKeyDirectoryUrl, and the name of that key source in WebBotAuthVerifiedBots (keyid@host=name). Ignored by the local-file static provider. Never request-derived. Default empty.
 
 #### WebBotAuthKeyDirectoryAllowlist
 
@@ -6272,7 +6288,7 @@ SSRF allowlist: comma-separated https origins (scheme://host[:port]) the warm-fe
 - **Context:** nginx: http, server
 - **Platform:** nginx only
 
-Path to a local JWKS file (the signer's published key directory, copied locally by the operator) used to verify signatures. A1 v1: no network fetch. Default empty.
+Path to a local JWKS file (the signer's published key directory, copied locally by the operator) used to verify signatures. No network fetch. A key id that names a key in this file is verified with that key, also when WebBotAuthKeyDirectoryUrl is configured. Default empty.
 
 #### WebBotAuthKeyDirectoryRefreshSec
 
@@ -6317,7 +6333,7 @@ Count verified/signed-agent requests in the opt-in web_bot_auth_verified_signed_
 - **Context:** nginx: http, server
 - **Platform:** nginx only
 
-Verified-bot registry: comma-separated keyid=name pairs.
+Verified-bot registry: comma-separated keyid=name pairs. With both WebBotAuthKeyDirectoryFile and WebBotAuthKeyDirectoryUrl configured, a name is applied only when keyid is the key's JWK thumbprint or the entry names its key source: keyid@file=name or keyid@<WebBotAuthDirectoryHost>=name.
 
 ### Statistics, console and logging
 
@@ -6558,7 +6574,7 @@ How often to log statistics, in milliseconds.
 #### StatisticsLoggingMaxFileSizeKb
 
 - **Syntax:** `ModPagespeedStatisticsLoggingMaxFileSizeKb number` (Apache) · `pagespeed StatisticsLoggingMaxFileSizeKb number;` (nginx) · `pagespeed StatisticsLoggingMaxFileSizeKb number` (IIS)
-- **Default:** `1024`
+- **Default:** `2048`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Max size for statistics logging file.
@@ -8816,7 +8832,7 @@ package rows from the signed repository's distribution matrix.
 | Native module package, Ubuntu 24.04 noble                                           | nginx 1.24.0 (the distribution's stock nginx; exact-version pin) | Native module         |
 | Native module package, Ubuntu 26.04 resolute                                        | nginx 1.28.3 (the distribution's stock nginx; exact-version pin) | Native module         |
 | Native module package, AlmaLinux 9 (yum)                                            | nginx 1.20.1 (stock nginx; exact-version pin)                    | Native module         |
-| NuGet sidecar `WeAmp.PageSpeed.Sidecar`                                             | nginx 1.30.7, bundled in the package                             | Thin module + worker  |
+| NuGet sidecar `WeAmp.PageSpeed.Sidecar`                                             | nginx 1.30.9, bundled in the package                             | Thin module + worker  |
 
 <!-- generated:end nginx-compat -->
 
@@ -8836,7 +8852,7 @@ URL normalization, the cache mode when no directive sets it) from the
 
 <!-- generated:begin thin-module-directives -->
 
-[`pagespeed`](https://modpagespeed.com/docs/worker-configuration/#pagespeed), [`pagespeed_cache_path`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_cache_path), [`pagespeed_disallow`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_disallow), [`pagespeed_hot_threshold`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_hot_threshold), [`pagespeed_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_max_age), [`pagespeed_immutable_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_immutable_max_age), [`pagespeed_synthesize_swr`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_synthesize_swr), [`pagespeed_conditional_revalidation`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_conditional_revalidation), [`pagespeed_stale_if_error_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_stale_if_error_max_age), [`pagespeed_html_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_html_max_age), [`pagespeed_css_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_css_max_age), [`pagespeed_image_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_image_max_age), [`pagespeed_force_refresh_html`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_force_refresh_html), [`pagespeed_force_refresh`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_force_refresh), [`pagespeed_trust_x_forwarded_proto`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_trust_x_forwarded_proto), [`pagespeed_cache_mode`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_cache_mode), [`pagespeed_agent_content_signal`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_agent_content_signal)
+[`pagespeed`](https://modpagespeed.com/docs/worker-configuration/#pagespeed), [`pagespeed_cache_path`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_cache_path), [`pagespeed_disallow`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_disallow), [`pagespeed_hot_threshold`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_hot_threshold), [`pagespeed_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_max_age), [`pagespeed_immutable_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_immutable_max_age), [`pagespeed_synthesize_swr`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_synthesize_swr), [`pagespeed_conditional_revalidation`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_conditional_revalidation), [`pagespeed_stale_if_error_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_stale_if_error_max_age), [`pagespeed_html_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_html_max_age), [`pagespeed_css_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_css_max_age), [`pagespeed_image_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_image_max_age), [`pagespeed_force_refresh_html`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_force_refresh_html), [`pagespeed_force_refresh`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_force_refresh), [`pagespeed_trust_x_forwarded_proto`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_trust_x_forwarded_proto), [`pagespeed_cache_mode`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_cache_mode), [`pagespeed_agent_content_signal`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_agent_content_signal), [`pagespeed_vouch_hosts`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_vouch_hosts)
 
 #### pagespeed
 
@@ -9083,13 +9099,11 @@ The value must be printable ASCII on one line, up to 512 bytes; nginx refuses
 to start with any other value. See
 [Serve Markdown to AI agents](https://modpagespeed.com/docs/agent-optimize/).
 
-> **From the next release**
->
-> #### pagespeed_vouch_hosts
->
-> - **Syntax:** `pagespeed_vouch_hosts value;`
-> - **Default:** —
-> - **Context:** server
+#### pagespeed_vouch_hosts
+
+- **Syntax:** `pagespeed_vouch_hosts value;`
+- **Default:** —
+- **Context:** server
 
 <!-- generated:end thin-module-directives -->
 
@@ -9160,12 +9174,7 @@ for changes.
 | `disable_html`         | Whether HTML optimization is disabled (`true`/`false`)                                                                                      | `--disable-html` |
 | `html_mode` | `off`, `markdown-static`, `markdown-rendered` or `full` (absent = `full`). Wins over `disable_html`, which is still written (`true` exactly when the mode is `off`) for older readers | `--html-mode MODE` |
 | `cache_dir_generation` | Cache-directory generation N (skew = loud handshake failure; nginx turns its cache off, see [the check](https://modpagespeed.com/docs/worker-configuration/#cache-directory-generation-check)) | (compiled in)    |
-
-> **From the next release**
->
-> | Key | Description | Worker flag |
-> | --- | --- | --- |
-> | `derives_module_markdown` | `true` when the worker derives the Markdown copy of pages a web-server module stores (`--agent-optimize` on and `html_mode` not `off`), otherwise `false`. The module gates its HTML cache on it; absent means a worker that predates it, and the module then asks for a `markdown-*` mode as before | `--agent-optimize`, `--html-mode MODE` |
+| `derives_module_markdown` | `true` when the worker derives the Markdown copy of pages a web-server module stores (`--agent-optimize` on and `html_mode` not `off`), otherwise `false`. The module gates its HTML cache on it; absent means a worker that predates it, and the module then asks for a `markdown-*` mode as before | `--agent-optimize`, `--html-mode MODE` |
 
 The file is written atomically at mode 0640 `pagespeed:pagespeed`: readable
 by the worker and its group-`pagespeed` peers, not by the world.
@@ -9392,17 +9401,14 @@ an older console, which carries only `disable_html`, therefore sets `off` or
 
 For pages a web-server module stores itself, both `markdown-*` modes derive the
 Markdown copy from the stored page alone, with `--agent-optimize` on: no browser
-runs and no request leaves the worker. `off` and `full` refuse those pages.
-
-> **From the next release**
->
-> `full` derives those copies too. With `--agent-optimize` on, a page a web-server
-> module stores gets its Markdown copy in every mode but `off`, and nothing else
-> runs for it: no optimized HTML variant, no browser, no request. `--html-mode`
-> then governs only the pages the nginx front stores, so a worker that serves both
-> can stay in `full`. The worker publishes this in its shared config
-> (`derives_module_markdown`), and a module that reads it no longer asks for a
-> Markdown mode.
+runs and no request leaves the worker. From 2.12.0,
+`full` derives those copies too. With `--agent-optimize` on, a page a web-server
+module stores gets its Markdown copy in every mode but `off`, and nothing else
+runs for it: no optimized HTML variant, no browser, no request. `--html-mode`
+then governs only the pages the nginx front stores, so a worker that serves both
+can stay in `full`. The worker publishes this in its shared config
+(`derives_module_markdown`), and a module that reads it no longer asks for a
+Markdown mode.
 
 When upgrading, restart the optimizer before reloading the web server: an older
 optimizer refuses the module's notifications for stored pages.
@@ -17772,7 +17778,7 @@ Edit `deploy/.env`:
 ```bash
 # Image version tag (the worker and nginx images publish version tags only;
 # there is no latest tag for them)
-PAGESPEED_VERSION=2.11.0
+PAGESPEED_VERSION=2.12.0
 
 # Your origin server, as nginx inside its container reaches it:
 # host.docker.internal is the Docker host, or use a hostname or IP
@@ -17804,7 +17810,7 @@ services:
     restart: unless-stopped
 
   worker:
-    image: ghcr.io/we-amp/pagespeed-worker:${PAGESPEED_VERSION:-2.11.0}
+    image: ghcr.io/we-amp/pagespeed-worker:${PAGESPEED_VERSION:-2.12.0}
     pid: 'service:pidns'
     depends_on:
       pidns:
@@ -17829,7 +17835,7 @@ services:
         max-file: '3'
 
   nginx:
-    image: ghcr.io/we-amp/pagespeed-nginx:${PAGESPEED_VERSION:-2.11.0}
+    image: ghcr.io/we-amp/pagespeed-nginx:${PAGESPEED_VERSION:-2.12.0}
     pid: 'service:pidns'
     ports:
       - '${NGINX_PORT:-80}:80'
@@ -17883,7 +17889,7 @@ pulls, so retag them to those names, set `PAGESPEED_VERSION` to the same
 version in `deploy/.env`, and start the stack as above:
 
 ```bash
-V=2.11.0
+V=2.12.0
 docker/build-release.sh "$V"
 docker tag "modpagespeed/worker:$V" "ghcr.io/we-amp/pagespeed-worker:$V"
 docker tag "modpagespeed/nginx:$V" "ghcr.io/we-amp/pagespeed-nginx:$V"
@@ -17983,7 +17989,7 @@ spec:
     fsGroup: 918 # the volume arrives group-owned by group pagespeed
   containers:
     - name: worker
-      image: ghcr.io/we-amp/pagespeed-worker:2.11.0
+      image: ghcr.io/we-amp/pagespeed-worker:2.12.0
       env:
         - name: CACHE_SIZE
           value: '536870912' # 512 MB; keep it inside the emptyDir sizeLimit
@@ -18000,7 +18006,7 @@ spec:
         timeoutSeconds: 5
 
     - name: nginx
-      image: ghcr.io/we-amp/pagespeed-nginx:2.11.0
+      image: ghcr.io/we-amp/pagespeed-nginx:2.12.0
       env:
         # Your origin; the image renders its nginx config from these two
         - name: BACKEND_HOST
@@ -18389,7 +18395,7 @@ This page is for teams shipping the mod_pagespeed ASP.NET Core middleware
 are still evaluating the middleware locally, start with
 [Install ASP.NET Core middleware](https://modpagespeed.com/docs/aspnet-getting-started/) instead.
 
-The current NuGet release is v2.11.0. The middleware runs
+The current NuGet release is v2.12.0. The middleware runs
 in-process in your request pipeline and, by default, launches the `factory_worker`
 binary from the same package as a child process to do the expensive work — image
 transcoding and critical-CSS extraction — out of process. If you need an in-process
@@ -21310,14 +21316,13 @@ serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns 
    `DaemonHtmlCache report-only` stops serving again, and `off` (the default)
    turns the HTML cache off entirely.
 
-> **From the next release**
->
-> With the next optimizer and module releases, step 2 needs only `--agent-optimize`:
-> the worker derives the Markdown copies of pages the module stores in `full` too,
-> and the module reads that from the worker instead of asking for a Markdown mode.
-> `--html-mode` then governs only the optimizer's own nginx front, so a worker that
-> also serves that front can keep optimizing its HTML in `full`. `off` still turns
-> the copies off.
+From 2.12.0, with the module and the optimizer both on 2.12.0 or later, step 2
+needs only `--agent-optimize`:
+the worker derives the Markdown copies of pages the module stores in `full` too,
+and the module reads that from the worker instead of asking for a Markdown mode.
+`--html-mode` then governs only the optimizer's own nginx front, so a worker that
+also serves that front can keep optimizing its HTML in `full`. `off` still turns
+the copies off.
 
 Only pages that your origin gives an explicit lifetime (`max-age`, `s-maxage`
 or `Expires`), and that a shared cache may keep, are stored. A `no-cache` page,
@@ -21357,10 +21362,8 @@ It needs everything the Markdown copies need:
 - On nginx, nginx 1.13.10 or later. With an older nginx nothing is stored or
   served.
 
-> **From the next release**
->
-> With the next optimizer and module releases, any `--html-mode` but `off` will do
-> for the worker, `full` included, as long as `--agent-optimize` is on.
+From 2.12.0 (module and optimizer), any `--html-mode` but `off` will do
+for the worker, `full` included, as long as `--agent-optimize` is on.
 
 Start with `report-only` as in the steps above, then set the mode:
 
@@ -21728,18 +21731,16 @@ module and the worker have to agree:
 - A `LogDir` is needed for the decision log (below).
 - nginx must be 1.13.10 or later.
 
-> **From the next release**
->
-> With the next optimizer and module releases the worker no longer needs a Markdown
-> mode: with `--agent-optimize` on it derives the copies of pages the module stores
-> in every `--html-mode` but `off`, `full` included, and publishes that in its
-> shared config (`derives_module_markdown`). The module reads it instead of the
-> worker's `html_mode`, which then governs only the optimizer's own nginx front, so
-> a worker that also serves that front keeps optimizing its HTML. When serving is
-> unavailable the module's log line then says that the worker does not derive the
-> copies (its `html_mode` is `off`) rather than that the mode is not a Markdown
-> mode. A new module next to an older worker, or an older optimizer library, still
-> asks for a Markdown mode.
+From 2.12.0 (module and optimizer) the worker no longer needs a Markdown
+mode: with `--agent-optimize` on it derives the copies of pages the module stores
+in every `--html-mode` but `off`, `full` included, and publishes that in its
+shared config (`derives_module_markdown`). The module reads it instead of the
+worker's `html_mode`, which then governs only the optimizer's own nginx front, so
+a worker that also serves that front keeps optimizing its HTML. When serving is
+unavailable the module's log line then says that the worker does not derive the
+copies (its `html_mode` is `off`) rather than that the mode is not a Markdown
+mode. A new module next to an older worker, or an older optimizer library, still
+asks for a Markdown mode.
 
 ## Turn it on
 
@@ -22101,7 +22102,7 @@ alike). Changing them requires a worker restart.
 ```yaml
 services:
   worker:
-    image: ghcr.io/we-amp/pagespeed-worker:2.11.0
+    image: ghcr.io/we-amp/pagespeed-worker:2.12.0
     environment:
       - PAGESPEED_WEB_BOT_AUTH=true
       # Comma-separated HTTPS JWKS key-directory URLs (no spaces).
@@ -22339,7 +22340,7 @@ releases after 2.0.35.
 ```yaml
 services:
   worker:
-    image: ghcr.io/we-amp/pagespeed-worker:2.11.0
+    image: ghcr.io/we-amp/pagespeed-worker:2.12.0
     environment:
       - PAGESPEED_RSL_CAP_ENFORCEMENT=true
       # Comma-separated HTTPS JWKS key-directory URLs for the token issuers (no spaces).
@@ -24950,32 +24951,33 @@ mod_pagespeed release notes: the current release, the notes of every line, every
 
 Canonical URL: https://modpagespeed.com/docs/release-notes/
 
-mod_pagespeed is released as two parts: the module, which runs inside Apache or nginx and applies the classic rewriting filters in the request itself, and the optimizer worker, a separate process introduced by the 2.0 re-architecture that does the heavy optimization work off the request path. Since 2.1.0 the two are released together, and since 2.5.0 one version number covers both: the native packages, the container images and the Helm chart's application version of the current release all carry 2.11.0, and so do its NuGet packages. This page lists the current release, the release notes of each line, and every release in one list, newest first, followed by the [security updates](https://modpagespeed.com/docs/release-notes/#security-updates) we have published and [what has changed since the last upstream release](https://modpagespeed.com/docs/release-notes/#115-history). We recommend running the latest release: it always carries the most recent performance and security work.
+mod_pagespeed is released as two parts: the module, which runs inside Apache or nginx and applies the classic rewriting filters in the request itself, and the optimizer worker, a separate process introduced by the 2.0 re-architecture that does the heavy optimization work off the request path. Since 2.1.0 the two are released together, and since 2.5.0 one version number covers both: the native packages, the container images and the Helm chart's application version of the current release all carry 2.12.0, and so do its NuGet packages. This page lists the current release, the release notes of each line, and every release in one list, newest first, followed by the [security updates](https://modpagespeed.com/docs/release-notes/#security-updates) we have published and [what has changed since the last upstream release](https://modpagespeed.com/docs/release-notes/#115-history). We recommend running the latest release: it always carries the most recent performance and security work.
 
 ## The current release
 
-**mod_pagespeed 2.11.0** (2026-12-05, module + optimizer worker)
+**mod_pagespeed 2.12.0** (2026-12-11, module + optimizer worker)
 
-**mod_pagespeed 2.11.0 is a security update, released together with the optimizer
+**mod_pagespeed 2.12.0 is a security update, released together with the optimizer
 worker and installed as a matching pair.** The packages in the signed apt and yum
 repositories, the container images and the application version of the Helm chart
-(chart 0.3.19) all carry the version 2.11.0; the NuGet packages with these fixes
-are 2.11.0 too, published on 2026-12-06. It cuts the disk write load on recent Linux
-kernels, adds an experimental HTML cache (off by default) that can answer AI agents
-from a stored page or its Markdown copy, shows delivered savings in the admin
-console, and reads more pages as browsers do. Request options from a URL, a request
-header or a cookie now enable core filters only, unless you allow more, and the
-upgrade needs a full stop and start of the web server and the optimizer (see Action
-required when upgrading). **Update recommended.**
+(chart 0.3.20) all carry the version 2.12.0; the NuGet packages are 2.12.0 too,
+published on 2026-12-12. It updates the bundled nginx to 1.30.9. URLs are parsed by
+a WHATWG-conformant parser by default, so the optimization and HTTP caches start
+empty after the upgrade, and domain mappings are applied all or nothing (see Action
+required when upgrading). The experimental HTML cache (off by default) gains a
+lifetime for AI agents on pages that send no caching header and no longer needs a
+Markdown mode on the optimizer worker, and the admin console statistics are
+clearer. **Update recommended.**
 
-[Read the full 2.11.0 release notes](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0): the security
+[Read the full 2.12.0 release notes](https://modpagespeed.com/docs/release-notes-2-12/#v2-12-0): the security
 fixes, what to do when upgrading, what is new and what is fixed.
 
 ## Release notes by line
 
 Each line has its own page with the full entry for every release, collapsed and newest first.
 
-- [mod_pagespeed 2.11](https://modpagespeed.com/docs/release-notes-2-11/): 2.11.0, 2026-12-05. The current release: the module and the optimizer worker together, with security fixes, lower disk write load and an experimental HTML cache.
+- [mod_pagespeed 2.12](https://modpagespeed.com/docs/release-notes-2-12/): 2.12.0, 2026-12-11. The current release: the module and the optimizer worker together, with security fixes, a WHATWG-conformant URL parser and domain mappings applied all or nothing.
+- [mod_pagespeed 2.11](https://modpagespeed.com/docs/release-notes-2-11/): 2.11.0, 2026-12-05. The module and the optimizer worker together, with security fixes, lower disk write load and an experimental HTML cache.
 - [mod_pagespeed 2.10](https://modpagespeed.com/docs/release-notes-2-10/): 2.10.0, 2026-11-23. The module and the optimizer worker together, with security fixes and `pagespeed lint` for Apache configurations.
 - [mod_pagespeed 2.9](https://modpagespeed.com/docs/release-notes-2-9/): 2.9.2, 2026-11-19, and 2.9.0, 2026-11-17. The module and the optimizer worker together, with security fixes.
 - [mod_pagespeed 2.8](https://modpagespeed.com/docs/release-notes-2-8/): 2.8.2, 2026-11-13, 2.8.1, 2026-11-09, and 2.8.0, 2026-11-05. The module and the optimizer worker together; 2.8.1 fixes critical CSS for Tailwind CSS v4 and large stylesheets, cache flushes and several IIS issues.
@@ -24996,6 +24998,7 @@ Which version each artifact of a release carries: the apt and yum packages, the 
 
 | Release | Date | apt/yum packages (module + optimizer worker) | Container images | Helm chart (app version) | NuGet WeAmp.PageSpeed.AspNetCore | IIS installer |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2.12.0 | 2026-12-11 | 2.12.0 | 2.12.0 | 0.3.20 (2.12.0) | 2.12.0 | pagespeed-iis-2.12.0-win-x64.msi |
 | 2.11.0 | 2026-12-05 | 2.11.0 | 2.11.0 | 0.3.19 (2.11.0) | 2.11.0 | pagespeed-iis-2.11.0-win-x64.msi |
 | 2.10.0 | 2026-11-23 | 2.10.0 | 2.10.0 | 0.3.18 (2.10.0) | 2.10.0 | pagespeed-iis-2.10.0-win-x64.msi |
 | 2.9.2 | 2026-11-19 | 2.9.2 | 2.9.2 | 0.3.17 (2.9.2) | 2.9.2 | pagespeed-iis-2.9.2-win-x64.msi |
@@ -25011,7 +25014,7 @@ Which version each artifact of a release carries: the apt and yum packages, the 
 | 2.2.0 | 2026-10-06 | 1.17.0 (module), 2.2.0 (optimizer worker) | 2.2.0 | 0.3.6 (2.2.0) | 2.2.0 | not on a public release |
 | 2.1.0 | 2026-09-17 | 1.16.0 (module), 2.1.0 (optimizer worker) | none | none | 2.1.0 | not on a public release |
 
-From 2.5.0 on, one number names the release on every artifact; only the Helm chart keeps its own chart version and carries the release as its application version. A module-only update moves the module packages and the IIS installer ahead of the release; the optimizer worker package, the images, the chart and the NuGet packages stay on it. The ASP.NET Core Sidecar (WeAmp.PageSpeed.Sidecar) carries the release version from 2.6.0 on; the current package is 2.11.0.
+From 2.5.0 on, one number names the release on every artifact; only the Helm chart keeps its own chart version and carries the release as its application version. A module-only update moves the module packages and the IIS installer ahead of the release; the optimizer worker package, the images, the chart and the NuGet packages stay on it. The ASP.NET Core Sidecar (WeAmp.PageSpeed.Sidecar) carries the release version from 2.6.0 on; the current package is 2.12.0.
 
 ## All releases
 
@@ -25019,7 +25022,9 @@ Every release, grouped into four periods and newest first inside each. Each line
 
 ### One product since 2.1.0 (September to December 2026)
 
-mod_pagespeed 2.1.0, 2.2.0, 2.3.0, 2.4.0, 2.5.0, 2.5.2, 2.6.0, 2.7.0, 2.8.0, 2.8.1, 2.9.0, 2.9.2, 2.10.0 and 2.11.0 are the module and the optimizer worker released together; there is no module release 2.5.1 or 2.9.1. The [version map](https://modpagespeed.com/docs/release-notes/#version-map) lists the version each artifact carries. See [the current release](https://modpagespeed.com/docs/release-notes/#current-release) above and the [2.11](https://modpagespeed.com/docs/release-notes-2-11/), [2.10](https://modpagespeed.com/docs/release-notes-2-10/), [2.9](https://modpagespeed.com/docs/release-notes-2-9/), [2.8](https://modpagespeed.com/docs/release-notes-2-8/), [2.7](https://modpagespeed.com/docs/release-notes-2-7/), [2.6](https://modpagespeed.com/docs/release-notes-2-6/), [2.5](https://modpagespeed.com/docs/release-notes-2-5/), [2.4](https://modpagespeed.com/docs/release-notes-2-4/), [2.3](https://modpagespeed.com/docs/release-notes-2-3/), [2.2](https://modpagespeed.com/docs/release-notes-2-2/) and [2.1](https://modpagespeed.com/docs/release-notes-2-1/) pages for the full entries.
+mod_pagespeed 2.1.0, 2.2.0, 2.3.0, 2.4.0, 2.5.0, 2.5.2, 2.6.0, 2.7.0, 2.8.0, 2.8.1, 2.9.0, 2.9.2, 2.10.0, 2.11.0 and 2.12.0 are the module and the optimizer worker released together; there is no module release 2.5.1 or 2.9.1. The [version map](https://modpagespeed.com/docs/release-notes/#version-map) lists the version each artifact carries. See [the current release](https://modpagespeed.com/docs/release-notes/#current-release) above and the [2.12](https://modpagespeed.com/docs/release-notes-2-12/), [2.11](https://modpagespeed.com/docs/release-notes-2-11/), [2.10](https://modpagespeed.com/docs/release-notes-2-10/), [2.9](https://modpagespeed.com/docs/release-notes-2-9/), [2.8](https://modpagespeed.com/docs/release-notes-2-8/), [2.7](https://modpagespeed.com/docs/release-notes-2-7/), [2.6](https://modpagespeed.com/docs/release-notes-2-6/), [2.5](https://modpagespeed.com/docs/release-notes-2-5/), [2.4](https://modpagespeed.com/docs/release-notes-2-4/), [2.3](https://modpagespeed.com/docs/release-notes-2-3/), [2.2](https://modpagespeed.com/docs/release-notes-2-2/) and [2.1](https://modpagespeed.com/docs/release-notes-2-1/) pages for the full entries.
+
+**[2.12.0](https://modpagespeed.com/docs/release-notes-2-12/#v2-12-0)** (2026-12-11, module + optimizer worker) — Security update, released together with the optimizer worker: security fixes in the module and the optimizer worker and the bundled nginx updated to 1.30.9, URLs parsed by a WHATWG-conformant parser (the caches start empty after the upgrade), domain mappings applied all or nothing, a lifetime for AI agents in the experimental HTML cache, and clearer admin console statistics. Update recommended.
 
 **[2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0)** (2026-12-05, module + optimizer worker) — Security update, released together with the optimizer worker: security fixes in the module and the optimizer worker, much lower disk write load on recent Linux kernels, request options that enable core filters only unless you allow more, an experimental HTML cache that can answer AI agents, and delivered savings in the admin console. Update recommended.
 
@@ -25170,139 +25175,147 @@ the release entry says so.
 
 | # | Advisory | Impact | Affected | Fixed in | Update |
 | --- | --- | --- | --- | --- | --- |
-| 1 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | cross-site scripting in HTML parsing and rewriting | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
-| 2 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | a response meant for one visitor is no longer served to others, shared cache | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
-| 3 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | access-control issues | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
-| 4 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | request-option handling, options from a URL, a request header or a cookie enable core filters only, unless the operator allows more | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
-| 5 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | a request can no longer crash a server process or use excessive memory or CPU time | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
-| 6 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | URL handling, a resource is no longer stored, served or authorized under the wrong URL or host | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
-| 7 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | information disclosure, PNG optimization | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
-| 8 | [GHSA-x3x8-m2hv-mpr6](https://github.com/We-Amp/pagespeed-optimizer/security/advisories/GHSA-x3x8-m2hv-mpr6) | cross-site scripting in HTML rewriting, optimizer worker | optimizer releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
-| 9 | [GHSA-x3x8-m2hv-mpr6](https://github.com/We-Amp/pagespeed-optimizer/security/advisories/GHSA-x3x8-m2hv-mpr6) | information disclosure, PNG optimization, optimizer worker | optimizer releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
-| 10 | [GHSA-x3x8-m2hv-mpr6](https://github.com/We-Amp/pagespeed-optimizer/security/advisories/GHSA-x3x8-m2hv-mpr6) | a response meant for one request or visitor is no longer served to another, shared cache, nginx module | optimizer releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
-| 11 | [GHSA-x3x8-m2hv-mpr6](https://github.com/We-Amp/pagespeed-optimizer/security/advisories/GHSA-x3x8-m2hv-mpr6) | access control, nginx module | optimizer releases from 2.8.0 up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
-| 12 | none | content not meant to be shared no longer reaches optimized pages served to other visitors | optimizer releases up to and including 2.9.2 | [mod_pagespeed 2.10.0](https://modpagespeed.com/docs/release-notes-2-10/#v2-10-0) | Recommended |
-| 13 | none | content not meant to be shared no longer reaches the stored Markdown copy and `/llms.txt`, agent optimization (off by default) | optimizer releases up to and including 2.9.2 that include agent optimization | [mod_pagespeed 2.10.0](https://modpagespeed.com/docs/release-notes-2-10/#v2-10-0) | Recommended |
-| 14 | none | an analysed page can no longer reach network destinations it should not, browser analysis (off by default) | optimizer releases up to and including 2.9.2 that include browser analysis | [mod_pagespeed 2.10.0](https://modpagespeed.com/docs/release-notes-2-10/#v2-10-0) | Recommended |
-| 15 | [GHSA-fxwp-fq7f-6qw4](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-fxwp-fq7f-6qw4) | cross-site scripting in HTML rewriting | all releases up to and including 2.9.2 | [mod_pagespeed 2.10.0](https://modpagespeed.com/docs/release-notes-2-10/#v2-10-0) | Recommended |
-| 16 | CVE-2026-125283, CVE-2026-123007, CVE-2026-123633, CVE-2026-121810, CVE-2026-123634, CVE-2026-113425, CVE-2026-120967, CVE-2026-123640, CVE-2026-118899 | dependency update, bundled nginx (1.30.7) | the container images and the ASP.NET Core sidecar native pair up to and including 2.9.0 (bundled nginx before 1.30.7); the per-distribution `nginx-module-pagespeed` packages use the distribution's own nginx | [mod_pagespeed 2.9.2](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-2) | Recommended |
-| 17 | [GHSA-r7cw-qqxf-xrf7](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-r7cw-qqxf-xrf7) | cross-site scripting in rewritten HTML, scripts and stylesheets | all releases up to and including 2.8.2 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
-| 18 | none | a response meant for one visitor is no longer served to others, shared cache | all releases up to and including 2.8.2 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
-| 19 | none | cached and restricted content stays with its site and is not served to other clients, multi-site setups | all releases up to and including 2.8.2 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
-| 20 | none | memory safety while optimizing page content | all releases up to and including 2.8.2 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
-| 21 | none | response framing, proxies and caches in front of the server | all releases up to and including 2.8.2 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
-| 22 | none | local privilege escalation in cache file handling, when the server is started as root | all releases up to and including 2.8.2 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
-| 23 | none | disclosure of visitor credentials to mapped hosts (MapProxyDomain) and of the option-override token to clients | all releases up to and including 2.8.2 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
-| 24 | none | memory, CPU and connections one page or request can use are bounded, resource and beacon handling | all releases up to and including 2.8.2 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
-| 25 | none | a response meant for one visitor is no longer served to others, shared cache | optimizer releases up to and including 2.8.1 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
-| 26 | none | cached and restricted content stays with its site and is not served to other clients, multi-site setups and the ASP.NET Core package | optimizer releases up to and including 2.8.1 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
-| 27 | none | cross-site scripting in rewritten HTML pages | optimizer releases up to and including 2.8.1 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
-| 28 | none | restricted content no longer reaches other clients | all releases up to and including 2.7.0 | [mod_pagespeed 2.8.0](https://modpagespeed.com/docs/release-notes-2-8/#v2-8-0) | Recommended |
-| 29 | none | cached content stays with its site and URL | all releases up to and including 2.7.0 | [mod_pagespeed 2.8.0](https://modpagespeed.com/docs/release-notes-2-8/#v2-8-0) | Recommended |
-| 30 | none | optimizer requests stay on the site's own hosts | the nginx module and the ASP.NET Core package in releases up to and including 2.7.0, only where agent optimization is on | [mod_pagespeed 2.8.0](https://modpagespeed.com/docs/release-notes-2-8/#v2-8-0) | Recommended |
-| 31 | none | optimized pages keep the page's structure | all releases up to and including 2.7.0 | [mod_pagespeed 2.8.0](https://modpagespeed.com/docs/release-notes-2-8/#v2-8-0) | Recommended |
-| 32 | none | requests can no longer exceed the server's configured limits | all releases up to and including 2.7.0 | [mod_pagespeed 2.8.0](https://modpagespeed.com/docs/release-notes-2-8/#v2-8-0) | Recommended |
-| 33 | none | server workers are protected from crafted content | all releases up to and including 2.7.0 | [mod_pagespeed 2.8.0](https://modpagespeed.com/docs/release-notes-2-8/#v2-8-0) | Recommended |
-| 34 | none | access to admin pages, IIS module | the IIS module in releases up to and including 2.6.0 | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
-| 35 | none | access to admin pages behind a local reverse proxy, IIS module | the IIS module in releases up to and including 2.6.0 | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
-| 36 | none | cache actions and configuration output, admin console | all releases up to and including 2.6.0, on consoles reachable beyond localhost | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
-| 37 | none | resource exhaustion, admin console | all releases up to and including 2.6.0 | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
-| 38 | none | cache integrity, response caching | all releases up to and including 2.6.0 | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
-| 39 | none | resource exhaustion, nginx module | the nginx module in releases from 1.15.0 up to and including 2.6.0, only where `CycloneZeroCopyServe` is on | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
-| 40 | none | missing headers on cached responses, ASP.NET Core package | all package releases up to and including 2.6.0 | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
-| 41 | none | availability, optimized resource URLs | releases up to and including 2.6.0 | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
-| 42 | none | memory safety, nginx module | the nginx module in releases up to and including 2.6.0 | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
-| 43 | none | integrity of the optimization cache | releases up to and including 2.6.0 | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
-| 44 | none | integrity of in-place optimization, nginx module | the nginx module in releases up to and including 2.6.0 | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
-| 45 | none | cache disclosure, authenticated responses | releases up to and including 2.6.0, nginx and Apache sites behind a shared cache | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
-| 46 | none | availability of cached stylesheets and scripts, in-place optimization | releases up to and including 2.6.0, where the origin compresses with brotli or zstd | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
-| 47 | none | availability, nginx module | the nginx module in releases from 2.5.0 up to and including 2.6.0 | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
-| 48 | none | content integrity, inline scripts | releases from 2.5.0 up to and including 2.6.0, on sites with pages in more than one character set | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
-| 49 | none | denial of service, admin endpoints, nginx module | the nginx module in releases from 1.15.0 up to and including 2.5.2 | [mod_pagespeed 2.6.0](https://modpagespeed.com/docs/release-notes-2-6/#v2-6-0) | Recommended |
-| 50 | none | request handling, nginx module | the nginx module in releases from 1.5.27 up to and including 2.5.2 | [mod_pagespeed 2.6.0](https://modpagespeed.com/docs/release-notes-2-6/#v2-6-0) | Recommended |
-| 51 | none | exposure of origin data to browsers in some proxy configurations, Apache module | the Apache module in releases from 1.4.26 up to and including 2.5.2 | [mod_pagespeed 2.6.0](https://modpagespeed.com/docs/release-notes-2-6/#v2-6-0) | Recommended |
-| 52 | none | memory safety in some configurations, Apache module | the Apache module in releases from 1.3.25 up to and including 2.5.2 | [mod_pagespeed 2.6.0](https://modpagespeed.com/docs/release-notes-2-6/#v2-6-0) | Recommended |
-| 53 | CVE-2026-15176, CVE-2026-93479 | dependency update, bundled nginx (1.30.6) | the container images up to and including 2.5.0 (bundled nginx before 1.30.6); the per-distribution `nginx-module-pagespeed` packages use the distribution's own nginx | [mod_pagespeed 2.5.2](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-2) | Recommended |
-| 54 | CVE-2026-33636, CVE-2026-33416, CVE-2026-34757 | dependency update, bundled libpng (1.6.58) | the optimizer worker (`pagespeed-optimizer`) up to and including 2.5.1 | [mod_pagespeed 2.5.2](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-2) | Recommended |
-| 55 | none | denial of service and memory exposure, image optimization | the module in releases up to and including 1.19.0 with image optimization enabled, and the optimizer worker up to and including 2.4.0 for crafted images | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
-| 56 | none | resource exhaustion, crafted scripts, stylesheets and fetched resources | the module in releases up to and including 1.19.0, and the optimizer worker up to and including 2.4.0 for JavaScript parsing | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
-| 57 | none | memory safety under concurrent load, cache refresh, fetcher and cache shutdown | the module in releases up to and including 1.19.0 | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
-| 58 | none | out-of-bounds reads, crafted cache contents | the module in releases up to and including 1.19.0 | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
-| 59 | none | integrity, disk cache contents and damaged cache files | the module in releases up to and including 1.19.0, the optimizer worker and the `WeAmp.PageSpeed.NativeAssets.*` packages up to and including 2.4.0 | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
-| 60 | none | truncated responses cached as complete, nginx module | the module in releases up to and including 1.19.0 | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
-| 61 | none | cache lifetime longer than the origin allowed, including private responses | the module in releases up to and including 1.19.0 | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
-| 62 | none | signed resource URLs constructible from the server log | the module in releases up to and including 1.19.0 with URL signing enabled | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
-| 63 | none | weak secrets, measurement proxy password and beacon nonces | the module in releases up to and including 1.19.0 | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
-| 64 | none | memory corruption, image spriting | the module in releases up to and including 1.19.0 | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
-| 65 | none | denial of service, statistics admin page | the module in releases up to and including 1.19.0 | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
-| 66 | none | crashes and truncated responses, IIS module and Windows shared memory | the IIS module in releases up to and including 1.19.0 | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
-| 67 | none | local exposure and unauthenticated endpoint, ASP.NET Core sidecar | `WeAmp.PageSpeed.Sidecar` up to and including 1.17.0; the fixes are in this source release and an updated package follows, on the product version (2.5.x) | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
-| 68 | — | missing security headers — cached responses, nginx module | the nginx module in the container images and Helm chart, in releases up to and including 2.3.0 | [mod_pagespeed 2.4.0](https://modpagespeed.com/docs/release-notes-2-4/#v2-4-0) | Recommended; cached responses regain the headers as they expire, or purge the cache after upgrading to restore them at once |
-| 69 | — | resource exhaustion — image optimization | releases up to and including 1.17.0 with image conversion enabled | [mod_pagespeed 2.3.0](https://modpagespeed.com/docs/release-notes-2-3/#v2-3-0) | Recommended; animations above the new frame limit (default 200) are no longer converted |
-| 70 | — | dependency update — Envoy filter (Envoy 1.37.6, advisories of 2026-08-26) | the Envoy filter in releases up to and including 1.17.0, built against Envoy 1.37.5 or older | [mod_pagespeed 2.3.0](https://modpagespeed.com/docs/release-notes-2-3/#v2-3-0) | Recommended |
-| 71 | CVE-2026-90439 | dependency update — bundled nginx (1.30.5, in the sidecar's build recipe) | the NuGet sidecar package; not affected, because its bundled nginx is not built with HTTP/3. The published 1.17.0 package bundles nginx 1.30.4; the next sidecar package (2.5.x) carries a current nginx | [mod_pagespeed 2.3.0](https://modpagespeed.com/docs/release-notes-2-3/#v2-3-0) | Not required (keeps vulnerability scans clean) |
-| 72 | — | denial of service — nginx module | the nginx module, all releases up to and including 1.16.0 | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended |
-| 73 | — | denial of service — Apache module | the Apache module, all releases up to and including 1.16.0 | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended |
-| 74 | — | denial of service — HTML rewriter | releases 1.15.0+r20 through 1.16.0 | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended |
-| 75 | — | access-restriction bypass — nginx admin, statistics, console and message pages | the nginx module, all releases up to and including 1.16.0, where access to these pages is restricted in the nginx configuration | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended; then replace the access rules for these pages with the updated example in every `server` block |
-| 76 | — | information disclosure — per-host admin console | module 1.16.0 with the optimizer worker in use | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended |
-| 77 | — | cache integrity — nginx in-place optimization | the nginx module, all releases up to and including 1.16.0, with in-place optimization enabled (the default) | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended |
-| 78 | — | information disclosure — nginx in-place optimization | the nginx module, all releases up to and including 1.16.0, with in-place optimization enabled (the default) | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended; flush the PageSpeed cache once after updating |
-| 79 | — | request forgery — admin console | all releases up to and including 1.16.0, where the admin console is reachable beyond loopback | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended; scripted purges and some monitoring probes need a change |
-| 80 | — | denial of service — optimizer management API | optimizer worker 2.0.0 through 2.1.0 and optimizer packages through 1.16.0, with the management API enabled | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended |
-| 81 | — | information disclosure — optimizer management API with `--api-read-open` | optimizer worker 2.0.0 through 2.1.0 and optimizer packages through 1.16.0, started with `--api-read-open` | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended; read-only clients that relied on it beyond the documented read endpoints need the API token |
-| 82 | — | local privilege escalation — Windows | `WeAmp.PageSpeed.AspNetCore` and `WeAmp.PageSpeed.NativeAssets.Windows` 2.0.0 through 2.1.0, and the Windows optimizer worker built from them | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended |
-| 83 | CVE-2026-19931, CVE-2026-18924, CVE-2026-82209, CVE-2026-80229, CVE-2026-80230, CVE-2026-80231, CVE-2026-80255, CVE-2026-82208, CVE-2026-13608 | dependency update — bundled HTTPS fetch library (curl 8.22.0) | module releases 1.1.0-beta.2 through 1.16.0 | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended |
-| 84 | CVE-2026-32327, CVE-2026-34191, CVE-2025-49506, CVE-2026-34501, CVE-2026-34502 | dependency update — bundled apr-util | apr-util 1.6.3 and earlier in the bundle; the affected components are not built into or called by any mod_pagespeed release | [module 1.16.0](https://modpagespeed.com/docs/release-notes-2-1/#v1-16-0) | Recommended (no earlier release believed exposed) |
-| 85 | GHSA-29g2-3rmr-qm68 | dependency update — web console | ASP.NET Core packages before 2.0.42; container and Helm deployments before 2.2.0 | [optimizer worker 2.0.42](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-42) · [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended |
-| 86 | — | denial of service — image decoding | optimizer worker before 2.1.0 | [mod_pagespeed 2.1.0](https://modpagespeed.com/docs/release-notes-2-1/#v2-1-0) | Recommended |
-| 87 | — | hardening — privilege separation for the optimizer worker | — | [mod_pagespeed 2.1.0](https://modpagespeed.com/docs/release-notes-2-1/#v2-1-0) | Recommended (new default in 2.1.0) |
-| 88 | — | hardening — management API authentication | — | [mod_pagespeed 2.1.0](https://modpagespeed.com/docs/release-notes-2-1/#v2-1-0) | Recommended (new default in 2.1.0) |
-| 89 | — | hardening — browser-analysis sandbox | — | [mod_pagespeed 2.1.0](https://modpagespeed.com/docs/release-notes-2-1/#v2-1-0) | Recommended (new default in 2.1.0) |
-| 90 | — | hardening — system-call allow-list enforcement | — | [mod_pagespeed 2.1.0](https://modpagespeed.com/docs/release-notes-2-1/#v2-1-0) | Recommended (new default in 2.1.0) |
-| 91 | — | hardening — container and Helm defaults | — | [mod_pagespeed 2.1.0](https://modpagespeed.com/docs/release-notes-2-1/#v2-1-0) | Recommended (new default in 2.1.0) |
-| 92 | — | dependency update — base image | worker and nginx images before 2.0.41 | [optimizer worker 2.0.41](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-41) | Recommended |
-| 93 | — | cache disclosure — authenticated responses | optimizer worker before 2.0.40 | [optimizer worker 2.0.40](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-40) | Recommended |
-| 94 | — | cache disclosure — responses the origin later marks non-shareable | optimizer worker before 2.0.40 | [optimizer worker 2.0.40](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-40) | Recommended |
-| 95 | CVE-2026-42533 | memory safety — bundled nginx | the sidecar package, the container images and the worker and nginx images, before module 1.15.0+r20 / worker 2.0.39 (bundled nginx before 1.30.4) | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) · [optimizer worker 2.0.39](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-39) | Recommended |
-| 96 | — | cross-site scripting — CSS inlining | all releases up to and including 1.15.0+r19; long-standing defects inherited from the open-source line | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
-| 97 | — | cross-site scripting — local-storage cache inlining | all releases up to and including 1.15.0+r19; long-standing defects inherited from the open-source line | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
-| 98 | — | cross-site scripting — inline-image deduplication | all releases up to and including 1.15.0+r19; long-standing defects inherited from the open-source line | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
-| 99 | — | cross-site scripting — inline image preview | all releases up to and including 1.15.0+r19; long-standing defects inherited from the open-source line | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
-| 100 | — | denial of service — image resolution limit | all releases up to and including 1.15.0+r19; long-standing defects inherited from the open-source line | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
-| 101 | — | denial of service — image spriting | all releases up to and including 1.15.0+r19; long-standing defects inherited from the open-source line | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
-| 102 | — | denial of service — JavaScript minifier | all 1.15 releases up to and including r19 | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
-| 103 | — | denial of service — HTML parser | all 1.15 releases up to and including r19 | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
-| 104 | — | content integrity — CSS dependency parsing | all releases up to and including 1.15.0+r19; long-standing defects inherited from the open-source line | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
-| 105 | — | content integrity — HTML character references | all releases up to and including 1.15.0+r19; long-standing defects inherited from the open-source line | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
-| 106 | — | thread safety — HTML parsing (startup race) | all releases up to and including 1.15.0+r19; long-standing defects inherited from the open-source line | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
-| 107 | CVE-2026-50812, CVE-2026-50813 | memory safety — bundled SQLite | worker and nginx images before 2.0.39 | [optimizer worker 2.0.39](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-39) | Recommended |
-| 108 | — | denial of service — image dimension reading | optimizer worker before 2.0.39 | [optimizer worker 2.0.39](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-39) | Recommended |
-| 109 | — | dependency update — runtime images | 2.0.x container images before 2.0.37 | [optimizer worker 2.0.37](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-37) | Recommended |
-| 110 | — | hardening — admin console | — | [optimizer worker 2.0.37](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-37) | Recommended |
-| 111 | — | dependency update — bundled HTTPS fetch library | all releases up to and including 1.15.0+r17 | [module 1.15.0+r18](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r18) | Recommended |
-| 112 | — | hardening — input validation and output escaping | all releases up to and including 1.15.0+r17; the underlying gaps date back to 1.14.36.1 and earlier | [module 1.15.0+r18](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r18) | Recommended |
-| 113 | CVE-2026-42055, CVE-2026-48142 | dependency update — bundled nginx | the ASP.NET Core sidecar, all 1.15 releases up to and including r16 (bundled nginx before 1.30.3) | [module 1.15.0+r17](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r17) | Recommended |
-| 114 | — | memory safety — nginx request handling | all releases up to and including 1.15.0+r16; a defect inherited from the open-source line | [module 1.15.0+r17](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r17) | Recommended |
-| 115 | — | dependency update — runtime image | 2.0.x container images before 2.0.33 | [optimizer worker 2.0.33](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-33) | Recommended |
-| 116 | — | hardening — bundled third-party code (defense in depth) | — | [module 1.15.0+r16](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r16) | Recommended |
-| 117 | — | dependency update — bundled image codecs | optimizer worker before 2.0.32 | [optimizer worker 2.0.32](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-32) | Recommended |
-| 118 | — | hardening — binary hardening of the shipped native library | — | [optimizer worker 2.0.32](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-32) | Recommended |
-| 119 | — | hardening — binary hardening and reduced attack surface | — | [module 1.15.0+r15](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r15) | Recommended |
-| 120 | — | hardening — parser bounds and IIS sub-resource TLS | all releases up to and including 1.15.0+r10 | [module 1.15.0+r11–r14](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r11-r14) | Recommended; particularly for IIS deployments |
-| 121 | — | dependency update — admin console | all 1.15 releases up to and including r10 | [module 1.15.0+r11–r14](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r11-r14) | Recommended |
-| 122 | — | content integrity — agent-optimized markdown output | optimizer worker before 2.0.30 | [optimizer worker 2.0.30](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-30) | Recommended |
-| 123 | — | dependency update — container images | 2.0.x container images before 2.0.22 | [optimizer worker 2.0.22](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-22) | Recommended |
-| 124 | — | memory safety — IIS module unload | IIS deployments, all releases up to and including 1.15.0+r8 | [module 1.15.0+r9](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r9) | Recommended for IIS deployments |
-| 125 | — | availability — prebuilt nginx module | prebuilt Ubuntu nginx module packages, 1.15.0+r3–r6 | [module 1.15.0+r7–r8](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r7-r8) | Recommended |
-| 126 | — | denial of service — nginx request handling | all 1.1.0 releases up to and including r21; a defect inherited from the open-source line | [module 1.1.0+r22](https://modpagespeed.com/docs/release-notes-1-1/#v1-1-0-r22) | Recommended |
-| 127 | — | hardening — admin-surface access control and sidecar defaults | — | [module 1.1.0+r22](https://modpagespeed.com/docs/release-notes-1-1/#v1-1-0-r22) | Recommended |
-| 128 | — | dependency update — admin console (13 published advisories) | all 1.1.0 releases up to and including r17 | [module 1.1.0+r18–r21](https://modpagespeed.com/docs/release-notes-1-1/#v1-1-0-r18-r21) | Recommended |
-| 129 | CVE-2023-4863 | memory safety — bundled libwebp | the open-source line, 1.14.36.1 and earlier | [module 1.1.0](https://modpagespeed.com/docs/release-notes-1-1/#v1-1-0) | Recommended |
-| 130 | — | memory safety — image processing | the open-source line, 1.14.36.1 and earlier | [module 1.1.0](https://modpagespeed.com/docs/release-notes-1-1/#v1-1-0) | Recommended |
-| 131 | — | denial of service — untrusted input handling | the open-source line, 1.14.36.1 and earlier | [module 1.1.0](https://modpagespeed.com/docs/release-notes-1-1/#v1-1-0) | Recommended |
-| 132 | — | dependency update — bundled image codecs and HTTPS fetch library | the open-source line, 1.14.36.1 and earlier | [module 1.1.0](https://modpagespeed.com/docs/release-notes-1-1/#v1-1-0) | Recommended |
-| 133 | — | hardening — admin surface | the open-source line, 1.14.36.1 and earlier | [module 1.1.0](https://modpagespeed.com/docs/release-notes-1-1/#v1-1-0) | Recommended |
+| 1 | none | Web Bot Auth verified-bot labelling and RSL-CAP issuer pinning are stricter when more than one key source is configured | all releases up to and including 2.11.0 | [mod_pagespeed 2.12.0](https://modpagespeed.com/docs/release-notes-2-12/#v2-12-0) | Recommended |
+| 2 | none | shared caches no longer serve incorrect optimized resources | all releases up to and including 2.11.0 | [mod_pagespeed 2.12.0](https://modpagespeed.com/docs/release-notes-2-12/#v2-12-0) | Recommended |
+| 3 | CVE-2026-63379, CVE-2026-63381, CVE-2026-63382, CVE-2026-63383, CVE-2026-63384, CVE-2026-63385, CVE-2026-63387, CVE-2026-63388 | dependency update, bundled libevent (2.1.13) and hiredis (1.3.1) | all releases up to and including 2.11.0 | [mod_pagespeed 2.12.0](https://modpagespeed.com/docs/release-notes-2-12/#v2-12-0) | Recommended |
+| 4 | CVE-2026-132779, CVE-2026-137663, CVE-2026-141128, CVE-2026-141132, CVE-2026-141133, CVE-2026-141135, CVE-2026-141138 | dependency update, bundled nginx (1.30.9) | the native nginx + optimizer packages, the `nginx-module-pagespeed-nginxorg` packages and the portable `ngx_pagespeed` module tarballs up to and including 2.11.0; the per-distribution `nginx-module-pagespeed` packages use the distribution's own nginx | [mod_pagespeed 2.12.0](https://modpagespeed.com/docs/release-notes-2-12/#v2-12-0) | Recommended |
+| 5 | none | Web Bot Auth verified-bot labelling and RSL-CAP issuer pinning are stricter when more than one key source is configured, optimizer worker and nginx module | optimizer releases up to and including 2.11.0 | [mod_pagespeed 2.12.0](https://modpagespeed.com/docs/release-notes-2-12/#v2-12-0) | Recommended |
+| 6 | none | host-handling issues, nginx module and worker | optimizer releases up to and including 2.11.0 | [mod_pagespeed 2.12.0](https://modpagespeed.com/docs/release-notes-2-12/#v2-12-0) | Recommended |
+| 7 | CVE-2026-132779, CVE-2026-137663, CVE-2026-141128, CVE-2026-141132, CVE-2026-141133, CVE-2026-141135, CVE-2026-141138 | dependency update, bundled nginx (1.30.9), container images | the container images (`pagespeed-nginx` and the combined image) up to and including 2.11.0 | [mod_pagespeed 2.12.0](https://modpagespeed.com/docs/release-notes-2-12/#v2-12-0) | Recommended |
+| 8 | CVE-2026-111497 | dependency update, bundled Brotli (1.2.1) | optimizer releases up to and including 2.11.0 | [mod_pagespeed 2.12.0](https://modpagespeed.com/docs/release-notes-2-12/#v2-12-0) | Recommended |
+| 9 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | cross-site scripting in HTML parsing and rewriting | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
+| 10 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | a response meant for one visitor is no longer served to others, shared cache | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
+| 11 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | access-control issues | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
+| 12 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | request-option handling, options from a URL, a request header or a cookie enable core filters only, unless the operator allows more | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
+| 13 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | a request can no longer crash a server process or use excessive memory or CPU time | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
+| 14 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | URL handling, a resource is no longer stored, served or authorized under the wrong URL or host | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
+| 15 | [GHSA-f385-4j35-95f8](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-f385-4j35-95f8) | information disclosure, PNG optimization | all releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
+| 16 | [GHSA-x3x8-m2hv-mpr6](https://github.com/We-Amp/pagespeed-optimizer/security/advisories/GHSA-x3x8-m2hv-mpr6) | cross-site scripting in HTML rewriting, optimizer worker | optimizer releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
+| 17 | [GHSA-x3x8-m2hv-mpr6](https://github.com/We-Amp/pagespeed-optimizer/security/advisories/GHSA-x3x8-m2hv-mpr6) | information disclosure, PNG optimization, optimizer worker | optimizer releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
+| 18 | [GHSA-x3x8-m2hv-mpr6](https://github.com/We-Amp/pagespeed-optimizer/security/advisories/GHSA-x3x8-m2hv-mpr6) | a response meant for one request or visitor is no longer served to another, shared cache, nginx module | optimizer releases up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
+| 19 | [GHSA-x3x8-m2hv-mpr6](https://github.com/We-Amp/pagespeed-optimizer/security/advisories/GHSA-x3x8-m2hv-mpr6) | access control, nginx module | optimizer releases from 2.8.0 up to and including 2.10.0 | [mod_pagespeed 2.11.0](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) | Recommended |
+| 20 | none | content not meant to be shared no longer reaches optimized pages served to other visitors | optimizer releases up to and including 2.9.2 | [mod_pagespeed 2.10.0](https://modpagespeed.com/docs/release-notes-2-10/#v2-10-0) | Recommended |
+| 21 | none | content not meant to be shared no longer reaches the stored Markdown copy and `/llms.txt`, agent optimization (off by default) | optimizer releases up to and including 2.9.2 that include agent optimization | [mod_pagespeed 2.10.0](https://modpagespeed.com/docs/release-notes-2-10/#v2-10-0) | Recommended |
+| 22 | none | an analysed page can no longer reach network destinations it should not, browser analysis (off by default) | optimizer releases up to and including 2.9.2 that include browser analysis | [mod_pagespeed 2.10.0](https://modpagespeed.com/docs/release-notes-2-10/#v2-10-0) | Recommended |
+| 23 | [GHSA-fxwp-fq7f-6qw4](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-fxwp-fq7f-6qw4) | cross-site scripting in HTML rewriting | all releases up to and including 2.9.2 | [mod_pagespeed 2.10.0](https://modpagespeed.com/docs/release-notes-2-10/#v2-10-0) | Recommended |
+| 24 | CVE-2026-125283, CVE-2026-123007, CVE-2026-123633, CVE-2026-121810, CVE-2026-123634, CVE-2026-113425, CVE-2026-120967, CVE-2026-123640, CVE-2026-118899 | dependency update, bundled nginx (1.30.7) | the container images and the ASP.NET Core sidecar native pair up to and including 2.9.0 (bundled nginx before 1.30.7); the per-distribution `nginx-module-pagespeed` packages use the distribution's own nginx | [mod_pagespeed 2.9.2](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-2) | Recommended |
+| 25 | [GHSA-r7cw-qqxf-xrf7](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-r7cw-qqxf-xrf7) | cross-site scripting in rewritten HTML, scripts and stylesheets | all releases up to and including 2.8.2 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
+| 26 | none | a response meant for one visitor is no longer served to others, shared cache | all releases up to and including 2.8.2 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
+| 27 | none | cached and restricted content stays with its site and is not served to other clients, multi-site setups | all releases up to and including 2.8.2 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
+| 28 | none | memory safety while optimizing page content | all releases up to and including 2.8.2 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
+| 29 | none | response framing, proxies and caches in front of the server | all releases up to and including 2.8.2 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
+| 30 | none | local privilege escalation in cache file handling, when the server is started as root | all releases up to and including 2.8.2 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
+| 31 | none | disclosure of visitor credentials to mapped hosts (MapProxyDomain) and of the option-override token to clients | all releases up to and including 2.8.2 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
+| 32 | none | memory, CPU and connections one page or request can use are bounded, resource and beacon handling | all releases up to and including 2.8.2 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
+| 33 | none | a response meant for one visitor is no longer served to others, shared cache | optimizer releases up to and including 2.8.1 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
+| 34 | none | cached and restricted content stays with its site and is not served to other clients, multi-site setups and the ASP.NET Core package | optimizer releases up to and including 2.8.1 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
+| 35 | none | cross-site scripting in rewritten HTML pages | optimizer releases up to and including 2.8.1 | [mod_pagespeed 2.9.0](https://modpagespeed.com/docs/release-notes-2-9/#v2-9-0) | Recommended |
+| 36 | none | restricted content no longer reaches other clients | all releases up to and including 2.7.0 | [mod_pagespeed 2.8.0](https://modpagespeed.com/docs/release-notes-2-8/#v2-8-0) | Recommended |
+| 37 | none | cached content stays with its site and URL | all releases up to and including 2.7.0 | [mod_pagespeed 2.8.0](https://modpagespeed.com/docs/release-notes-2-8/#v2-8-0) | Recommended |
+| 38 | none | optimizer requests stay on the site's own hosts | the nginx module and the ASP.NET Core package in releases up to and including 2.7.0, only where agent optimization is on | [mod_pagespeed 2.8.0](https://modpagespeed.com/docs/release-notes-2-8/#v2-8-0) | Recommended |
+| 39 | none | optimized pages keep the page's structure | all releases up to and including 2.7.0 | [mod_pagespeed 2.8.0](https://modpagespeed.com/docs/release-notes-2-8/#v2-8-0) | Recommended |
+| 40 | none | requests can no longer exceed the server's configured limits | all releases up to and including 2.7.0 | [mod_pagespeed 2.8.0](https://modpagespeed.com/docs/release-notes-2-8/#v2-8-0) | Recommended |
+| 41 | none | server workers are protected from crafted content | all releases up to and including 2.7.0 | [mod_pagespeed 2.8.0](https://modpagespeed.com/docs/release-notes-2-8/#v2-8-0) | Recommended |
+| 42 | none | access to admin pages, IIS module | the IIS module in releases up to and including 2.6.0 | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
+| 43 | none | access to admin pages behind a local reverse proxy, IIS module | the IIS module in releases up to and including 2.6.0 | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
+| 44 | none | cache actions and configuration output, admin console | all releases up to and including 2.6.0, on consoles reachable beyond localhost | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
+| 45 | none | resource exhaustion, admin console | all releases up to and including 2.6.0 | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
+| 46 | none | cache integrity, response caching | all releases up to and including 2.6.0 | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
+| 47 | none | resource exhaustion, nginx module | the nginx module in releases from 1.15.0 up to and including 2.6.0, only where `CycloneZeroCopyServe` is on | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
+| 48 | none | missing headers on cached responses, ASP.NET Core package | all package releases up to and including 2.6.0 | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
+| 49 | none | availability, optimized resource URLs | releases up to and including 2.6.0 | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
+| 50 | none | memory safety, nginx module | the nginx module in releases up to and including 2.6.0 | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
+| 51 | none | integrity of the optimization cache | releases up to and including 2.6.0 | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
+| 52 | none | integrity of in-place optimization, nginx module | the nginx module in releases up to and including 2.6.0 | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
+| 53 | none | cache disclosure, authenticated responses | releases up to and including 2.6.0, nginx and Apache sites behind a shared cache | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
+| 54 | none | availability of cached stylesheets and scripts, in-place optimization | releases up to and including 2.6.0, where the origin compresses with brotli or zstd | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
+| 55 | none | availability, nginx module | the nginx module in releases from 2.5.0 up to and including 2.6.0 | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
+| 56 | none | content integrity, inline scripts | releases from 2.5.0 up to and including 2.6.0, on sites with pages in more than one character set | [mod_pagespeed 2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0) | Recommended |
+| 57 | none | denial of service, admin endpoints, nginx module | the nginx module in releases from 1.15.0 up to and including 2.5.2 | [mod_pagespeed 2.6.0](https://modpagespeed.com/docs/release-notes-2-6/#v2-6-0) | Recommended |
+| 58 | none | request handling, nginx module | the nginx module in releases from 1.5.27 up to and including 2.5.2 | [mod_pagespeed 2.6.0](https://modpagespeed.com/docs/release-notes-2-6/#v2-6-0) | Recommended |
+| 59 | none | exposure of origin data to browsers in some proxy configurations, Apache module | the Apache module in releases from 1.4.26 up to and including 2.5.2 | [mod_pagespeed 2.6.0](https://modpagespeed.com/docs/release-notes-2-6/#v2-6-0) | Recommended |
+| 60 | none | memory safety in some configurations, Apache module | the Apache module in releases from 1.3.25 up to and including 2.5.2 | [mod_pagespeed 2.6.0](https://modpagespeed.com/docs/release-notes-2-6/#v2-6-0) | Recommended |
+| 61 | CVE-2026-15176, CVE-2026-93479 | dependency update, bundled nginx (1.30.6) | the container images up to and including 2.5.0 (bundled nginx before 1.30.6); the per-distribution `nginx-module-pagespeed` packages use the distribution's own nginx | [mod_pagespeed 2.5.2](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-2) | Recommended |
+| 62 | CVE-2026-33636, CVE-2026-33416, CVE-2026-34757 | dependency update, bundled libpng (1.6.58) | the optimizer worker (`pagespeed-optimizer`) up to and including 2.5.1 | [mod_pagespeed 2.5.2](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-2) | Recommended |
+| 63 | none | denial of service and memory exposure, image optimization | the module in releases up to and including 1.19.0 with image optimization enabled, and the optimizer worker up to and including 2.4.0 for crafted images | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
+| 64 | none | resource exhaustion, crafted scripts, stylesheets and fetched resources | the module in releases up to and including 1.19.0, and the optimizer worker up to and including 2.4.0 for JavaScript parsing | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
+| 65 | none | memory safety under concurrent load, cache refresh, fetcher and cache shutdown | the module in releases up to and including 1.19.0 | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
+| 66 | none | out-of-bounds reads, crafted cache contents | the module in releases up to and including 1.19.0 | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
+| 67 | none | integrity, disk cache contents and damaged cache files | the module in releases up to and including 1.19.0, the optimizer worker and the `WeAmp.PageSpeed.NativeAssets.*` packages up to and including 2.4.0 | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
+| 68 | none | truncated responses cached as complete, nginx module | the module in releases up to and including 1.19.0 | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
+| 69 | none | cache lifetime longer than the origin allowed, including private responses | the module in releases up to and including 1.19.0 | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
+| 70 | none | signed resource URLs constructible from the server log | the module in releases up to and including 1.19.0 with URL signing enabled | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
+| 71 | none | weak secrets, measurement proxy password and beacon nonces | the module in releases up to and including 1.19.0 | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
+| 72 | none | memory corruption, image spriting | the module in releases up to and including 1.19.0 | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
+| 73 | none | denial of service, statistics admin page | the module in releases up to and including 1.19.0 | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
+| 74 | none | crashes and truncated responses, IIS module and Windows shared memory | the IIS module in releases up to and including 1.19.0 | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
+| 75 | none | local exposure and unauthenticated endpoint, ASP.NET Core sidecar | `WeAmp.PageSpeed.Sidecar` up to and including 1.17.0; the fixes are in this source release and an updated package follows, on the product version (2.5.x) | [mod_pagespeed 2.5.0](https://modpagespeed.com/docs/release-notes-2-5/#v2-5-0) | Recommended |
+| 76 | — | missing security headers — cached responses, nginx module | the nginx module in the container images and Helm chart, in releases up to and including 2.3.0 | [mod_pagespeed 2.4.0](https://modpagespeed.com/docs/release-notes-2-4/#v2-4-0) | Recommended; cached responses regain the headers as they expire, or purge the cache after upgrading to restore them at once |
+| 77 | — | resource exhaustion — image optimization | releases up to and including 1.17.0 with image conversion enabled | [mod_pagespeed 2.3.0](https://modpagespeed.com/docs/release-notes-2-3/#v2-3-0) | Recommended; animations above the new frame limit (default 200) are no longer converted |
+| 78 | — | dependency update — Envoy filter (Envoy 1.37.6, advisories of 2026-08-26) | the Envoy filter in releases up to and including 1.17.0, built against Envoy 1.37.5 or older | [mod_pagespeed 2.3.0](https://modpagespeed.com/docs/release-notes-2-3/#v2-3-0) | Recommended |
+| 79 | CVE-2026-90439 | dependency update — bundled nginx (1.30.5, in the sidecar's build recipe) | the NuGet sidecar package; not affected, because its bundled nginx is not built with HTTP/3. The published 1.17.0 package bundles nginx 1.30.4; the next sidecar package (2.5.x) carries a current nginx | [mod_pagespeed 2.3.0](https://modpagespeed.com/docs/release-notes-2-3/#v2-3-0) | Not required (keeps vulnerability scans clean) |
+| 80 | — | denial of service — nginx module | the nginx module, all releases up to and including 1.16.0 | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended |
+| 81 | — | denial of service — Apache module | the Apache module, all releases up to and including 1.16.0 | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended |
+| 82 | — | denial of service — HTML rewriter | releases 1.15.0+r20 through 1.16.0 | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended |
+| 83 | — | access-restriction bypass — nginx admin, statistics, console and message pages | the nginx module, all releases up to and including 1.16.0, where access to these pages is restricted in the nginx configuration | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended; then replace the access rules for these pages with the updated example in every `server` block |
+| 84 | — | information disclosure — per-host admin console | module 1.16.0 with the optimizer worker in use | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended |
+| 85 | — | cache integrity — nginx in-place optimization | the nginx module, all releases up to and including 1.16.0, with in-place optimization enabled (the default) | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended |
+| 86 | — | information disclosure — nginx in-place optimization | the nginx module, all releases up to and including 1.16.0, with in-place optimization enabled (the default) | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended; flush the PageSpeed cache once after updating |
+| 87 | — | request forgery — admin console | all releases up to and including 1.16.0, where the admin console is reachable beyond loopback | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended; scripted purges and some monitoring probes need a change |
+| 88 | — | denial of service — optimizer management API | optimizer worker 2.0.0 through 2.1.0 and optimizer packages through 1.16.0, with the management API enabled | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended |
+| 89 | — | information disclosure — optimizer management API with `--api-read-open` | optimizer worker 2.0.0 through 2.1.0 and optimizer packages through 1.16.0, started with `--api-read-open` | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended; read-only clients that relied on it beyond the documented read endpoints need the API token |
+| 90 | — | local privilege escalation — Windows | `WeAmp.PageSpeed.AspNetCore` and `WeAmp.PageSpeed.NativeAssets.Windows` 2.0.0 through 2.1.0, and the Windows optimizer worker built from them | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended |
+| 91 | CVE-2026-19931, CVE-2026-18924, CVE-2026-82209, CVE-2026-80229, CVE-2026-80230, CVE-2026-80231, CVE-2026-80255, CVE-2026-82208, CVE-2026-13608 | dependency update — bundled HTTPS fetch library (curl 8.22.0) | module releases 1.1.0-beta.2 through 1.16.0 | [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended |
+| 92 | CVE-2026-32327, CVE-2026-34191, CVE-2025-49506, CVE-2026-34501, CVE-2026-34502 | dependency update — bundled apr-util | apr-util 1.6.3 and earlier in the bundle; the affected components are not built into or called by any mod_pagespeed release | [module 1.16.0](https://modpagespeed.com/docs/release-notes-2-1/#v1-16-0) | Recommended (no earlier release believed exposed) |
+| 93 | GHSA-29g2-3rmr-qm68 | dependency update — web console | ASP.NET Core packages before 2.0.42; container and Helm deployments before 2.2.0 | [optimizer worker 2.0.42](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-42) · [mod_pagespeed 2.2.0](https://modpagespeed.com/docs/release-notes-2-2/#v2-2-0) | Recommended |
+| 94 | — | denial of service — image decoding | optimizer worker before 2.1.0 | [mod_pagespeed 2.1.0](https://modpagespeed.com/docs/release-notes-2-1/#v2-1-0) | Recommended |
+| 95 | — | hardening — privilege separation for the optimizer worker | — | [mod_pagespeed 2.1.0](https://modpagespeed.com/docs/release-notes-2-1/#v2-1-0) | Recommended (new default in 2.1.0) |
+| 96 | — | hardening — management API authentication | — | [mod_pagespeed 2.1.0](https://modpagespeed.com/docs/release-notes-2-1/#v2-1-0) | Recommended (new default in 2.1.0) |
+| 97 | — | hardening — browser-analysis sandbox | — | [mod_pagespeed 2.1.0](https://modpagespeed.com/docs/release-notes-2-1/#v2-1-0) | Recommended (new default in 2.1.0) |
+| 98 | — | hardening — system-call allow-list enforcement | — | [mod_pagespeed 2.1.0](https://modpagespeed.com/docs/release-notes-2-1/#v2-1-0) | Recommended (new default in 2.1.0) |
+| 99 | — | hardening — container and Helm defaults | — | [mod_pagespeed 2.1.0](https://modpagespeed.com/docs/release-notes-2-1/#v2-1-0) | Recommended (new default in 2.1.0) |
+| 100 | — | dependency update — base image | worker and nginx images before 2.0.41 | [optimizer worker 2.0.41](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-41) | Recommended |
+| 101 | — | cache disclosure — authenticated responses | optimizer worker before 2.0.40 | [optimizer worker 2.0.40](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-40) | Recommended |
+| 102 | — | cache disclosure — responses the origin later marks non-shareable | optimizer worker before 2.0.40 | [optimizer worker 2.0.40](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-40) | Recommended |
+| 103 | CVE-2026-42533 | memory safety — bundled nginx | the sidecar package, the container images and the worker and nginx images, before module 1.15.0+r20 / worker 2.0.39 (bundled nginx before 1.30.4) | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) · [optimizer worker 2.0.39](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-39) | Recommended |
+| 104 | — | cross-site scripting — CSS inlining | all releases up to and including 1.15.0+r19; long-standing defects inherited from the open-source line | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
+| 105 | — | cross-site scripting — local-storage cache inlining | all releases up to and including 1.15.0+r19; long-standing defects inherited from the open-source line | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
+| 106 | — | cross-site scripting — inline-image deduplication | all releases up to and including 1.15.0+r19; long-standing defects inherited from the open-source line | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
+| 107 | — | cross-site scripting — inline image preview | all releases up to and including 1.15.0+r19; long-standing defects inherited from the open-source line | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
+| 108 | — | denial of service — image resolution limit | all releases up to and including 1.15.0+r19; long-standing defects inherited from the open-source line | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
+| 109 | — | denial of service — image spriting | all releases up to and including 1.15.0+r19; long-standing defects inherited from the open-source line | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
+| 110 | — | denial of service — JavaScript minifier | all 1.15 releases up to and including r19 | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
+| 111 | — | denial of service — HTML parser | all 1.15 releases up to and including r19 | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
+| 112 | — | content integrity — CSS dependency parsing | all releases up to and including 1.15.0+r19; long-standing defects inherited from the open-source line | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
+| 113 | — | content integrity — HTML character references | all releases up to and including 1.15.0+r19; long-standing defects inherited from the open-source line | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
+| 114 | — | thread safety — HTML parsing (startup race) | all releases up to and including 1.15.0+r19; long-standing defects inherited from the open-source line | [module 1.15.0+r20](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r20) | Recommended |
+| 115 | CVE-2026-50812, CVE-2026-50813 | memory safety — bundled SQLite | worker and nginx images before 2.0.39 | [optimizer worker 2.0.39](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-39) | Recommended |
+| 116 | — | denial of service — image dimension reading | optimizer worker before 2.0.39 | [optimizer worker 2.0.39](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-39) | Recommended |
+| 117 | — | dependency update — runtime images | 2.0.x container images before 2.0.37 | [optimizer worker 2.0.37](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-37) | Recommended |
+| 118 | — | hardening — admin console | — | [optimizer worker 2.0.37](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-37) | Recommended |
+| 119 | — | dependency update — bundled HTTPS fetch library | all releases up to and including 1.15.0+r17 | [module 1.15.0+r18](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r18) | Recommended |
+| 120 | — | hardening — input validation and output escaping | all releases up to and including 1.15.0+r17; the underlying gaps date back to 1.14.36.1 and earlier | [module 1.15.0+r18](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r18) | Recommended |
+| 121 | CVE-2026-42055, CVE-2026-48142 | dependency update — bundled nginx | the ASP.NET Core sidecar, all 1.15 releases up to and including r16 (bundled nginx before 1.30.3) | [module 1.15.0+r17](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r17) | Recommended |
+| 122 | — | memory safety — nginx request handling | all releases up to and including 1.15.0+r16; a defect inherited from the open-source line | [module 1.15.0+r17](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r17) | Recommended |
+| 123 | — | dependency update — runtime image | 2.0.x container images before 2.0.33 | [optimizer worker 2.0.33](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-33) | Recommended |
+| 124 | — | hardening — bundled third-party code (defense in depth) | — | [module 1.15.0+r16](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r16) | Recommended |
+| 125 | — | dependency update — bundled image codecs | optimizer worker before 2.0.32 | [optimizer worker 2.0.32](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-32) | Recommended |
+| 126 | — | hardening — binary hardening of the shipped native library | — | [optimizer worker 2.0.32](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-32) | Recommended |
+| 127 | — | hardening — binary hardening and reduced attack surface | — | [module 1.15.0+r15](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r15) | Recommended |
+| 128 | — | hardening — parser bounds and IIS sub-resource TLS | all releases up to and including 1.15.0+r10 | [module 1.15.0+r11–r14](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r11-r14) | Recommended; particularly for IIS deployments |
+| 129 | — | dependency update — admin console | all 1.15 releases up to and including r10 | [module 1.15.0+r11–r14](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r11-r14) | Recommended |
+| 130 | — | content integrity — agent-optimized markdown output | optimizer worker before 2.0.30 | [optimizer worker 2.0.30](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-30) | Recommended |
+| 131 | — | dependency update — container images | 2.0.x container images before 2.0.22 | [optimizer worker 2.0.22](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-22) | Recommended |
+| 132 | — | memory safety — IIS module unload | IIS deployments, all releases up to and including 1.15.0+r8 | [module 1.15.0+r9](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r9) | Recommended for IIS deployments |
+| 133 | — | availability — prebuilt nginx module | prebuilt Ubuntu nginx module packages, 1.15.0+r3–r6 | [module 1.15.0+r7–r8](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r7-r8) | Recommended |
+| 134 | — | denial of service — nginx request handling | all 1.1.0 releases up to and including r21; a defect inherited from the open-source line | [module 1.1.0+r22](https://modpagespeed.com/docs/release-notes-1-1/#v1-1-0-r22) | Recommended |
+| 135 | — | hardening — admin-surface access control and sidecar defaults | — | [module 1.1.0+r22](https://modpagespeed.com/docs/release-notes-1-1/#v1-1-0-r22) | Recommended |
+| 136 | — | dependency update — admin console (13 published advisories) | all 1.1.0 releases up to and including r17 | [module 1.1.0+r18–r21](https://modpagespeed.com/docs/release-notes-1-1/#v1-1-0-r18-r21) | Recommended |
+| 137 | CVE-2023-4863 | memory safety — bundled libwebp | the open-source line, 1.14.36.1 and earlier | [module 1.1.0](https://modpagespeed.com/docs/release-notes-1-1/#v1-1-0) | Recommended |
+| 138 | — | memory safety — image processing | the open-source line, 1.14.36.1 and earlier | [module 1.1.0](https://modpagespeed.com/docs/release-notes-1-1/#v1-1-0) | Recommended |
+| 139 | — | denial of service — untrusted input handling | the open-source line, 1.14.36.1 and earlier | [module 1.1.0](https://modpagespeed.com/docs/release-notes-1-1/#v1-1-0) | Recommended |
+| 140 | — | dependency update — bundled image codecs and HTTPS fetch library | the open-source line, 1.14.36.1 and earlier | [module 1.1.0](https://modpagespeed.com/docs/release-notes-1-1/#v1-1-0) | Recommended |
+| 141 | — | hardening — admin surface | the open-source line, 1.14.36.1 and earlier | [module 1.1.0](https://modpagespeed.com/docs/release-notes-1-1/#v1-1-0) | Recommended |
 
 Known issue without a fix release: ASP.NET Core console exposure; see the
 [2.4 release notes](https://modpagespeed.com/docs/release-notes-2-4/#v2-4-0) and
@@ -25450,6 +25463,160 @@ notes.
 
 ---
 
+# Release notes: 2.12
+
+mod_pagespeed 2.12 release notes: 2.12.0 has security fixes, a WHATWG-conformant URL parser and domain mappings applied all or nothing.
+
+Canonical URL: https://modpagespeed.com/docs/release-notes-2-12/
+
+mod_pagespeed 2.12.0 is the current release: the module and the optimizer worker, released together on 2026-12-11 and installed as a matching pair. The packages in the signed apt and yum repositories, the container images and the Helm chart's application version carry the product version; the NuGet packages are 2.12.0 as well, published on 2026-12-12. The [release notes index](https://modpagespeed.com/docs/release-notes/) lists every release of every line, and [Security updates](https://modpagespeed.com/docs/release-notes/#security-updates) lists every security fix we have published with the release that carried it.
+
+**mod_pagespeed 2.12.0** (2026-12-11, module + optimizer worker)
+
+**Release date:** 2026-12-11
+
+**Status:** Stable
+
+**Packages:** the same packages, platforms and channels as 2.11.0. The module packages
+for Apache, nginx and IIS, the cPanel package and `pagespeed-optimizer` are 2.12.0, and
+the module is paired with `pagespeed-optimizer` 2.12.0. The container images and the
+application version of the Helm chart (chart version as published with pagespeed-optimizer 2.12.0) ship with the pagespeed-optimizer
+2.12.0 release and are 2.12.0 as well. The prebuilt nginx module archives are built for
+nginx 1.30.9.
+
+## Highlights
+
+- **Security: this release fixes security issues in mod_pagespeed and
+  pagespeed-optimizer, and updates the bundled nginx to 1.30.9.** See Security below.
+  Update recommended.
+- **URLs are parsed by a WHATWG-conformant parser by default.** The optimization and HTTP
+  caches start empty after the upgrade. See Action required when upgrading.
+- **Domain mappings are applied all or nothing.** A refused `MapProxyDomain` no longer
+  leaves part of itself behind. See Action required when upgrading.
+- **HTML cache (experimental, off by default):** a lifetime for AI agents on pages that
+  send no caching header, and no Markdown mode needed on the optimizer worker.
+- **Clearer admin console statistics:** savings lead with optimization, per-host consoles
+  label whole-server counters, histograms report percentiles within their range.
+
+## Security
+
+- **mod_pagespeed: Web Bot Auth verified-bot labelling and RSL-CAP issuer pinning are
+  stricter when more than one key source is configured.** Affected: 2.11.0 and earlier.
+  **Update recommended** for sites that act on the verified-bot label (for example
+  rate-limit exemptions or allow rules) or that enforce RSL-CAP.
+- **mod_pagespeed: fixed issues that could cause shared caches to serve incorrect optimized
+  resources.** Affected: 2.11.0 and earlier. **Update recommended**; sites behind a CDN or
+  other shared cache should purge cached optimized resources after upgrading.
+- **mod_pagespeed: the nginx we bundle is updated to 1.30.9**, which fixes seven security
+  issues in nginx (CVE-2026-132779, CVE-2026-137663, CVE-2026-141128, CVE-2026-141132,
+  CVE-2026-141133, CVE-2026-141135, CVE-2026-141138). This covers the native nginx +
+  optimizer packages and the `nginx-module-pagespeed-nginxorg` packages; the portable
+  `ngx_pagespeed` module tarballs are built against nginx 1.30.9. The per-distribution
+  `nginx-module-pagespeed` packages use the distribution's own nginx; apply your
+  distribution's nginx security updates. **Update recommended.**
+- **mod_pagespeed: the bundled libevent is updated to 2.1.13 and the bundled hiredis to
+  1.3.1.** Both are upstream security releases. libevent 2.1.13 fixes CVE-2026-63379,
+  CVE-2026-63381, CVE-2026-63382, CVE-2026-63383, CVE-2026-63384, CVE-2026-63385,
+  CVE-2026-63387 and CVE-2026-63388; hiredis 1.3.1 includes upstream security fixes.
+  Affected: 2.11.0 and earlier. **Update recommended.**
+- **pagespeed-optimizer: Web Bot Auth verified-bot labelling and RSL-CAP issuer pinning are
+  stricter when more than one key source is configured.** Affected: 2.11.0 and earlier.
+  **Update recommended** for sites that act on the verified-bot label (for example
+  rate-limit exemptions or allow rules) or that enforce RSL-CAP.
+- **pagespeed-optimizer: fixed host-handling issues in the nginx module and the worker.**
+  Affected: 2.11.0 and earlier. **Update recommended.**
+- **pagespeed-optimizer: the nginx bundled in the container images (`pagespeed-nginx` and
+  the combined image) is updated to 1.30.9**, which fixes seven security issues in nginx
+  (CVE-2026-132779, CVE-2026-137663, CVE-2026-141128, CVE-2026-141132, CVE-2026-141133,
+  CVE-2026-141135, CVE-2026-141138). **Update recommended.**
+
+## Action required when upgrading
+
+- **The optimization cache and the HTTP cache start empty.** The new URL parser spells some
+  URLs differently, so entries written by earlier versions are no longer read. Every
+  resource is fetched and optimized again once, the first time it is needed; expect more
+  origin fetches and optimization work for a while. Nothing needs to be done.
+- **Check the log for domain configuration warnings.** A `Domain` entry written in Unicode
+  that cannot be converted to punycode is now ignored with a warning; an `Allow` or
+  `Disallow` pattern with a Unicode host and no punycode form matches only the Unicode
+  spelling (write it as `scheme://host` to match both). A few rare URL spellings, such as
+  `%2E` or `|` inside a path segment, are handled differently.
+- **`MapProxyDomain` with a rewrite domain is applied all or nothing.** Within one
+  configuration scope (server-wide, one virtual host or server block, or one `.htaccess`),
+  `MapProxyDomain` now refuses a mapping whose origin already has a proxy path, or already
+  has a rewrite domain from `MapRewriteDomain`, and logs "conflicting proxies"; the refused
+  proxy path is not mapped at all, so requests to it are no longer proxied. A proxy path in
+  a virtual host for an origin whose proxy path is configured server-wide is not affected. A
+  domain entry with no host (`Domain http://`) is refused. Check the server log for "Cannot
+  map" and "conflicting" messages after upgrading. To serve one origin under two paths, keep
+  one `MapProxyDomain` and send the second path to the first with the web server's own
+  rewrite or alias, or give each proxy path its own origin path where you control the
+  origin.
+- **Web Bot Auth with both a local key file and a fetched directory: qualify
+  `WebBotAuthVerifiedBots` entries.** Write each entry as `keyid@file=name` or
+  `keyid@<WebBotAuthDirectoryHost>=name`, or use the key's JWK thumbprint as the key id.
+  Any other entry is labelled `signed-agent`, not a verified bot, and a warning is logged
+  when the configuration is loaded.
+- **RSL-CAP with both `RslCapKeyDirectoryFile` and `RslCapKeyDirectoryUrl`: qualify
+  `RslCapIssuer`.** Write it as `issuer@file` or `issuer@<RslCapDirectoryHost>`. An
+  unqualified pin accepts no token (`401`), and a warning is logged when the configuration
+  is loaded.
+- **Install the module and `pagespeed-optimizer` 2.12.0 together.**
+- **pagespeed-optimizer nginx module:** server blocks whose names are regular expressions or
+  trailing wildcards need their host names listed with `pagespeed_vouch_hosts` to keep
+  agent optimization and stylesheet inlining and flattening for those hosts; nginx logs a
+  warning at startup for a block whose names are all of that kind.
+- **`DaemonHtmlCacheAgentDefaultMaxAge` covers more pages.** A site that already sets it
+  now also stores pages that send only an `ETag` or `Last-Modified` and no caching header
+  (Express `res.send`, IIS static `.html`). To see which pages this adds first, run the new
+  version in `report-only`, or with the setting at 0, and read
+  `daemon_html_would_store_validators_only`.
+- **The HTML cache can start storing and serving once both this module and
+  `pagespeed-optimizer` 2.12.0 are installed**, for a site set to `serve-variants` or
+  `serve-cached-html` that stayed in `report-only` only because the worker ran with
+  `--agent-optimize` in `--html-mode full`. If you relied on that, set `DaemonHtmlCache
+  report-only` explicitly before upgrading.
+- **JavaScript savings statistics may need a new baseline.** Inline scripts now count in
+  `javascript_inline_total_bytes_saved` / `javascript_inline_total_original_bytes`, so
+  `javascript_total_bytes_saved` and `javascript_total_original_bytes` read lower on sites
+  with inline scripts.
+
+## Added
+
+- **HTML cache: an agents-only lifetime for pages without caching headers.** New
+  `DaemonHtmlCacheAgentDefaultMaxAge` (seconds, default 0, off) and the split counters
+  `daemon_html_refused_no_lifetime_absent` and `daemon_html_refused_no_lifetime_no_cache`.
+- **The HTML cache logs a failed purge-epoch read or write**, naming the site, the volume,
+  the operation and the optimizer library's error.
+
+## Changed
+
+- URLs are parsed with a WHATWG URL Standard parser by default, and internationalized
+  domain names are handled in their punycode form.
+- The HTML cache reads the optimizer worker's statement that it derives Markdown for pages
+  the module stores (C API 1.17), instead of requiring a Markdown `html_mode`.
+- `DaemonHtmlCacheAgentDefaultMaxAge` also stores pages that send only validators.
+- Latency and size histograms use two-significant-digit buckets.
+- Inline scripts count in their own JavaScript savings statistics.
+- `StatisticsLoggingMaxFileSizeKb` defaults to 2048 (was 1024).
+- Admin console: savings lead with "Saved by optimization"; tables and labels fit common
+  widths; a console marked public (`PublicAdminAccess`) introduces itself.
+
+## Fixed
+
+- Domain mappings: a refused mapping leaves nothing behind, and wildcarded sources keep the
+  whole path.
+- Optimized `.avif` and `.webp` image URLs made under the animated conversion filters are
+  rebuilt as they were made, instead of falling back to the original GIF.
+- Histogram medians and percentiles stay within the recorded minimum and maximum.
+- The statistics log keeps its recent history when it reaches its size limit.
+- Web Bot Auth keys published without a `kid` verify, matched by their RFC 7638 JWK
+  thumbprint; `WebBotAuthVerifiedBots` accepts thumbprints as key ids.
+- Admin console: the "Saved at rewrite time" chart no longer shows a false burst, and
+  per-host consoles label whole-server counters.
+
+---
+
 # License
 
 mod_pagespeed is licensed under the Apache License 2.0. We sell support; the software and its signed packages are the same for everyone.
@@ -25485,9 +25652,11 @@ mod_pagespeed 2.11 release notes: 2.11.0 has security fixes, much lower disk wri
 
 Canonical URL: https://modpagespeed.com/docs/release-notes-2-11/
 
-mod_pagespeed 2.11.0 is the current release: the module and the optimizer worker, released together on 2026-12-05 and installed as a matching pair. The packages in the signed apt and yum repositories, the container images and the Helm chart's application version carry the product version; the NuGet packages with these fixes are 2.11.0 as well, published on 2026-12-06. The [release notes index](https://modpagespeed.com/docs/release-notes/) lists every release of every line, and [Security updates](https://modpagespeed.com/docs/release-notes/#security-updates) lists every security fix we have published with the release that carried it.
+mod_pagespeed 2.11 was released as 2.11.0 on 2026-12-05: the module and the optimizer worker, released together and installed as a matching pair. The packages in the signed apt and yum repositories, the container images and the Helm chart's application version carry the product version; the NuGet packages with these fixes are 2.11.0 as well, published on 2026-12-06. The [release notes index](https://modpagespeed.com/docs/release-notes/) lists every release of every line, and [Security updates](https://modpagespeed.com/docs/release-notes/#security-updates) lists every security fix we have published with the release that carried it.
 
-**mod_pagespeed 2.11.0** (2026-12-05, module + optimizer worker)
+## Releases
+
+### **2.11.0** (2026-12-05, module + optimizer worker) — Security update, released together with the optimizer worker: security fixes in the module and the optimizer worker, much lower disk write load on recent Linux kernels, request options that enable core filters only unless you allow more, an experimental HTML cache that can answer AI agents, and delivered savings in the admin console. Update recommended.
 
 **Release date:** 2026-12-05
 
@@ -28348,7 +28517,7 @@ mod_pagespeed 2.4.0 release notes: the module and the optimizer worker as one re
 
 Canonical URL: https://modpagespeed.com/docs/release-notes-2-4/
 
-mod_pagespeed 2.4.0 was released on 2026-10-14 as the module and the optimizer worker together, installed as a matching pair. In the signed apt and yum repositories both parts carry the package version 1.19.0; 2.4.0 is the version of the container images and the NuGet packages and the application version of the Helm chart (chart 0.3.8). The current release is 2.11.0. The [release notes index](https://modpagespeed.com/docs/release-notes/) lists every release of every line, and [Security updates](https://modpagespeed.com/docs/release-notes/#security-updates) lists every security fix we have published with the release that carried it. The entry below is collapsed; open it to read it in place.
+mod_pagespeed 2.4.0 was released on 2026-10-14 as the module and the optimizer worker together, installed as a matching pair. In the signed apt and yum repositories both parts carry the package version 1.19.0; 2.4.0 is the version of the container images and the NuGet packages and the application version of the Helm chart (chart 0.3.8). The current release is 2.12.0. The [release notes index](https://modpagespeed.com/docs/release-notes/) lists every release of every line, and [Security updates](https://modpagespeed.com/docs/release-notes/#security-updates) lists every security fix we have published with the release that carried it. The entry below is collapsed; open it to read it in place.
 
 ## Releases
 
@@ -28447,7 +28616,7 @@ mod_pagespeed 2.3.0 release notes: the module and the optimizer worker as one re
 
 Canonical URL: https://modpagespeed.com/docs/release-notes-2-3/
 
-mod_pagespeed 2.3.0 was released on 2026-10-12 as the module and the optimizer worker together, installed as a matching pair. In the signed apt and yum repositories both parts carry the package version 1.18.0; 2.3.0 is the version of the container images and the NuGet packages and the application version of the Helm chart (chart 0.3.7). The current release is 2.11.0. The [release notes index](https://modpagespeed.com/docs/release-notes/) lists every release of every line, and [Security updates](https://modpagespeed.com/docs/release-notes/#security-updates) lists every security fix we have published with the release that carried it. The entry below is collapsed; open it to read it in place.
+mod_pagespeed 2.3.0 was released on 2026-10-12 as the module and the optimizer worker together, installed as a matching pair. In the signed apt and yum repositories both parts carry the package version 1.18.0; 2.3.0 is the version of the container images and the NuGet packages and the application version of the Helm chart (chart 0.3.7). The current release is 2.12.0. The [release notes index](https://modpagespeed.com/docs/release-notes/) lists every release of every line, and [Security updates](https://modpagespeed.com/docs/release-notes/#security-updates) lists every security fix we have published with the release that carried it. The entry below is collapsed; open it to read it in place.
 
 ## Releases
 
@@ -28541,7 +28710,7 @@ mod_pagespeed 2.2.0 release notes: the module and the optimizer worker as one re
 
 Canonical URL: https://modpagespeed.com/docs/release-notes-2-2/
 
-mod_pagespeed 2.2.0 was released on 2026-10-06 as the module and the optimizer worker together, installed as a matching pair. In the signed apt and yum repositories both parts carry the package version 1.17.0; 2.2.0 is the version of the container images and the NuGet packages and the application version of the Helm chart (chart 0.3.6). The current release is 2.11.0. The [release notes index](https://modpagespeed.com/docs/release-notes/) lists every release of every line, and [Security updates](https://modpagespeed.com/docs/release-notes/#security-updates) lists every security fix we have published with the release that carried it. The entry below is collapsed; open it to read it in place.
+mod_pagespeed 2.2.0 was released on 2026-10-06 as the module and the optimizer worker together, installed as a matching pair. In the signed apt and yum repositories both parts carry the package version 1.17.0; 2.2.0 is the version of the container images and the NuGet packages and the application version of the Helm chart (chart 0.3.6). The current release is 2.12.0. The [release notes index](https://modpagespeed.com/docs/release-notes/) lists every release of every line, and [Security updates](https://modpagespeed.com/docs/release-notes/#security-updates) lists every security fix we have published with the release that carried it. The entry below is collapsed; open it to read it in place.
 
 ## Releases
 

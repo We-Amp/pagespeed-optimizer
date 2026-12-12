@@ -1,8 +1,8 @@
 {
   "source": {
     "repo": "https://github.com/We-Amp/mod_pagespeed",
-    "tag": "v2.11.0",
-    "commit": "07e807a3e8f663dd230df10dccc78cf1bca0d463"
+    "tag": "v2.12.0",
+    "commit": "189bca82c51ec8f4dd319bb14855ed082214146a"
   },
   "generator": "website/scripts/generate-references.mjs",
   "areas": [
@@ -2345,6 +2345,45 @@
       "scope": "server",
       "valueType": "enum",
       "id": "dhc",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
+    },
+    {
+      "name": "DaemonHtmlCacheAgentDefaultMaxAge",
+      "kind": "option",
+      "area": "Optimizer worker",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedDaemonHtmlCacheAgentDefaultMaxAge number",
+        "nginx": "pagespeed DaemonHtmlCacheAgentDefaultMaxAge number;",
+        "iis": "pagespeed DaemonHtmlCacheAgentDefaultMaxAge number"
+      },
+      "default": "0",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
+        "nginx": [
+          "http",
+          "server"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
+      },
+      "since": null,
+      "description": "The lifetime, in seconds, 0 to 86400 (default 0, off), that DaemonHtmlCache (experimental) stores a page with when neither the origin nor the server configuration sent any caching header (no Cache-Control or targeted Cache-Control such as CDN-Cache-Control, Edge-Control, Expires, Pragma, Surrogate-Control or X-Accel-Expires; an ETag or Last-Modified alone counts as none), for a request without credentials or a blocking cookie. Such a page is answered only to agents under DaemonHtmlCacheServeScope agents, never under all, and never past DaemonHtmlCacheMaxAge. Every other refusal still applies. Safe only when such pages are the same for every anonymous visitor. Needs optimizer C API 1.15.",
+      "descriptionSource": "source",
+      "scope": "server",
+      "valueType": "int",
+      "id": "dhcadma",
       "origin": "rewrite_options",
       "deprecated": false,
       "safeToPrint": true
@@ -11103,7 +11142,7 @@
         "query": false
       },
       "since": null,
-      "description": "Optional issuer pin: when set, an otherwise-authorized token whose iss != this value is rejected (401). Use when a directory host may serve multiple issuers. Default empty.",
+      "description": "Optional issuer pin: when set, an otherwise-authorized token whose iss != this value is rejected (401). Use when a directory host may serve multiple issuers. With both RslCapKeyDirectoryFile and RslCapKeyDirectoryUrl configured, write issuer@file or issuer@<RslCapDirectoryHost> to name the source the issuer's keys come from; a pin that names none then accepts no token. Default empty.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "string",
@@ -12407,7 +12446,7 @@
         "nginx": "pagespeed StatisticsLoggingMaxFileSizeKb number;",
         "iis": "pagespeed StatisticsLoggingMaxFileSizeKb number"
       },
-      "default": "1024",
+      "default": "2048",
       "context": {
         "apache": [
           "server config",
@@ -13200,7 +13239,7 @@
         "query": false
       },
       "since": null,
-      "description": "The signer directory's host identity: the warm-fetch cache key, paired with WebBotAuthKeyDirectoryUrl. Ignored by the local-file static provider. Never request-derived. Default empty.",
+      "description": "The signer directory's host identity: the warm-fetch cache key, paired with WebBotAuthKeyDirectoryUrl, and the name of that key source in WebBotAuthVerifiedBots (keyid@host=name). Ignored by the local-file static provider. Never request-derived. Default empty.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "string",
@@ -13260,7 +13299,7 @@
         "query": false
       },
       "since": null,
-      "description": "Path to a local JWKS file (the signer's published key directory, copied locally by the operator) used to verify signatures. A1 v1: no network fetch. Default empty.",
+      "description": "Path to a local JWKS file (the signer's published key directory, copied locally by the operator) used to verify signatures. No network fetch. A key id that names a key in this file is verified with that key, also when WebBotAuthKeyDirectoryUrl is configured. Default empty.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "string",
@@ -13410,7 +13449,7 @@
         "query": false
       },
       "since": null,
-      "description": "Verified-bot registry: comma-separated keyid=name pairs.",
+      "description": "Verified-bot registry: comma-separated keyid=name pairs. With both WebBotAuthKeyDirectoryFile and WebBotAuthKeyDirectoryUrl configured, a name is applied only when keyid is the key's JWK thumbprint or the entry names its key source: keyid@file=name or keyid@<WebBotAuthDirectoryHost>=name.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "string",
