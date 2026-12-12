@@ -212,25 +212,34 @@ each other's entries.
 ## Agent traffic {#agent-traffic}
 
 Apache, nginx, IIS and Envoy count how much of a site's page traffic comes
-from AI and crawler agents. The count is on by default (`AgentClassCounters
+from AI agents. The count is on by default (`AgentClassCounters
 on`), needs no optimizer, and does not depend on the HTML cache
 (`DaemonHtmlCache`, an explicit `off` included).
 
 - **What is counted.** Each client request counts once, for a `200` HTML page
-  response or for a Markdown answer from the HTML cache, never for a `HEAD`,
-  and only where PageSpeed is on for the request. Images, stylesheets,
-  scripts, errors and redirects are not counted.
+  response or a `200` Markdown answer from the HTML cache, never for a `HEAD`,
+  and only where PageSpeed is on for the request. A `304` answer, HTML or
+  Markdown, is not counted, and neither are images, stylesheets, scripts,
+  errors and redirects.
 - **The classes.** `daemon_html_agent_class_c1` counts a signed agent (nginx
   with [Web Bot Auth](/docs/web-bot-auth/) only), `daemon_html_agent_class_c3`
-  a `User-Agent` that names a known AI or crawler agent, and
-  `daemon_html_agent_class_c4` everything else. They are on the Statistics
+  a `User-Agent` that names one of the built-in AI agent tokens, and
+  `daemon_html_agent_class_c4` everything else, search engine crawlers such
+  as Googlebot included. They are on the Statistics
   page, and the console's Overview page shows the counts and shares in its
   **Agent traffic** card.
 - **What it costs.** About 0.55 microseconds per HTML page on an idle server,
-  mostly the scan of the `User-Agent`, plus one or two shared-memory counter
-  increments. Under heavy concurrency the shared counters can raise that to
-  about 4 microseconds per page in a synthetic worst case. Nothing is copied
-  and nothing is logged; other responses pay nothing.
+  the shared-memory counter increments included; nearly all of it is the scan
+  of the `User-Agent`. Under heavy concurrency the shared counters can raise
+  that to about 4 microseconds per page in a synthetic worst case. Nothing
+  is copied and nothing is logged; other responses pay nothing.
+- **On IIS** the counts are per worker process, like every IIS statistic,
+  and start again from zero when the application pool recycles. IIS counts
+  only `GET` and `POST` requests.
+- **After upgrading** from a release where `DaemonHtmlCache` was on, these
+  counters counted every request the module handled. They now count HTML
+  pages and Markdown answers only, so their totals drop and the shares move
+  toward page traffic.
 - **Turning it off.** `ModPagespeedAgentClassCounters off` on Apache,
   `pagespeed AgentClassCounters off;` on nginx,
   `pagespeed AgentClassCounters off` in the IIS configuration file, and
