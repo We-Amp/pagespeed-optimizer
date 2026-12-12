@@ -257,6 +257,30 @@ export const SURFACES = [
           'What the owner of a site on a hosted builder can and cannot change so that AI crawlers can read its pages, with links to each vendor’s documentation. mod_pagespeed cannot be installed on a hosted builder.',
       },
       {
+        path: '/ai-readability/robots-txt/',
+        title: 'AI crawler checker',
+        description:
+          'Reads the robots.txt of a site and lists, for each of 21 training, search and user-triggered AI crawlers, whether it may fetch the home page. Free, no signup.',
+      },
+      {
+        path: '/ai-readability/llms-txt/',
+        title: 'llms.txt checker',
+        description:
+          'Checks whether a site answers at /llms.txt and whether a page returns Markdown for Accept: text/markdown. It does not validate the file. Free, no signup.',
+      },
+      {
+        path: '/ai-readability/json-ld/',
+        title: 'JSON-LD checker for AI crawlers',
+        description:
+          'Lists the JSON-LD types, Open Graph tags, canonical link, author and dates on a page, read after JavaScript runs, and how the grade scores them. Free, no signup.',
+      },
+      {
+        path: '/ai-readability/markdown-negotiation/',
+        title: 'Markdown for AI agents checker',
+        description:
+          'Asks a page for Markdown with Accept: text/markdown and shows the status, Content-Type, Vary and Link headers of the answer. Free, no signup.',
+      },
+      {
         path: '/ai-readability/',
         title: 'The free AI readability checker',
         description:

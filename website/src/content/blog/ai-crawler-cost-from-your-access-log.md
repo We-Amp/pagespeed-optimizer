@@ -43,4 +43,6 @@ I want to know whether AI crawlers are a real cost for self-hosted sites or most
 
 If you would rather serve crawlers a smaller copy than refuse them, see [serving Markdown to agents](/blog/serve-markdown-to-ai-agents/).
 
+To see which AI crawlers your robots.txt blocks from your home page, use the [AI crawler checker](/ai-readability/robots-txt/).
+
 [Open the AI crawler cost meter](/ai-crawler-cost/)

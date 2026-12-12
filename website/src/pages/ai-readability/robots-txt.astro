@@ -1,0 +1,193 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// Tool page: the AI crawler rules in robots.txt. It owns the "AI crawler
+// checker / robots.txt AI crawler test / is GPTBot blocked" queries. Every
+// statement about what the check does follows the scanner's reading of
+// robots.txt (RFC 9309 groups, product tokens, the * fallback, longest match,
+// the site root only) and its crawler list, version aic-1 of 2026-11-21: keep
+// the two tables below in step with that list when it changes.
+import ToolPage from '../../components/scan/ToolPage.astro';
+
+const title = 'AI crawler checker: test robots.txt for GPTBot and others';
+const description =
+  'Free check of the AI crawler rules in your robots.txt: which of 21 training, search and user-triggered AI crawlers may fetch your home page. No signup.';
+
+const training = [
+  ['GPTBot', 'OpenAI'],
+  ['ClaudeBot', 'Anthropic'],
+  ['Google-Extended', 'Google (a control token; no crawler of its own)'],
+  ['Applebot-Extended', 'Apple (a control token for model training)'],
+  ['CCBot', 'Common Crawl'],
+  ['meta-externalagent', 'Meta'],
+  ['Amazonbot', 'Amazon'],
+  ['MistralAI-Training', 'Mistral AI'],
+];
+const answer = [
+  ['OAI-SearchBot', 'OpenAI', 'search'],
+  ['ChatGPT-User', 'OpenAI', 'user-triggered'],
+  ['Claude-SearchBot', 'Anthropic', 'search'],
+  ['Claude-User', 'Anthropic', 'user-triggered'],
+  ['PerplexityBot', 'Perplexity', 'search'],
+  ['Perplexity-User', 'Perplexity', 'user-triggered'],
+  ['meta-webindexer', 'Meta', 'search'],
+  ['meta-externalfetcher', 'Meta', 'user-triggered'],
+  ['Amzn-SearchBot', 'Amazon', 'search'],
+  ['Amzn-User', 'Amazon', 'user-triggered'],
+  ['DuckAssistBot', 'DuckDuckGo', 'search'],
+  ['MistralAI-Index', 'Mistral AI', 'search'],
+  ['MistralAI-User', 'Mistral AI', 'user-triggered'],
+];
+
+const faq = [
+  {
+    q: 'Is GPTBot blocked on my site?',
+    a: 'Enter your address above: the check reads your robots.txt and says whether GPTBot may fetch your home page. You can also read the file yourself. A group that starts with User-agent: GPTBot and holds Disallow: / blocks it. Without a group of its own, GPTBot follows the group for User-agent: *.',
+  },
+  {
+    q: 'Does blocking GPTBot keep my pages out of ChatGPT?',
+    a: 'Not by itself. OpenAI documents separate names: GPTBot collects pages that may be used for training, OAI-SearchBot finds pages for ChatGPT search, and ChatGPT-User fetches a page when a person asks for it. Each one follows its own rules in robots.txt, so the check lists them separately.',
+  },
+  {
+    q: 'What is the difference between training crawlers and the other AI crawlers?',
+    a: 'Training crawlers collect pages for model training, or are the token a vendor reads as an opt-out from it. Search crawlers build the index an AI answer draws from, and user-triggered fetchers load one page because a person asked an assistant about it. Blocking one kind does not block the others.',
+  },
+  {
+    q: 'Do AI crawlers have to follow robots.txt?',
+    a: 'robots.txt asks crawlers to stay away; it does not stop a request. Several vendors state that their user-triggered fetchers may not follow it. To see who actually fetches your pages, read your access log.',
+  },
+  {
+    q: 'Why does the check only read the rules for the home page?',
+    a: 'It evaluates the path / so the answer is one clear line per crawler. A crawler that may fetch the home page can still be blocked from other paths, and the check does not read those rules.',
+  },
+  {
+    q: 'Why are Googlebot and Bingbot not in the list?',
+    a: 'They are general search crawlers. Blocking them is a decision about search, not about AI. Google reads the separate Google-Extended token for its AI models, and that token is in the list.',
+  },
+];
+
+const featureList = [
+  'robots.txt read as RFC 9309 describes: groups, product tokens, the * group as fallback, longest match',
+  'Allowed or blocked for the home page, per AI crawler',
+  'Training crawlers listed apart from search and user-triggered crawlers',
+  'Content-Signal lines in robots.txt',
+  'Sitemap lines counted',
+];
+---
+
+<ToolPage
+  tool="robots-txt"
+  title={title}
+  description={description}
+  h1="AI crawler checker: what your robots.txt lets AI crawlers fetch"
+  lead="Enter a page address. The check reads the site's robots.txt and lists, for each of 21 AI crawlers, whether it may fetch the home page."
+  featureList={featureList}
+  faq={faq}
+  sample={{
+    summary:
+      'robots.txt blocks 2 of 8 AI crawlers we check for training data and 0 of 13 that fetch pages to answer questions from the home page (/): GPTBot, CCBot.',
+    rows: [
+      ['Training crawlers blocked', '2 of 8'],
+      ['Search and user-triggered crawlers blocked', '0 of 13'],
+      ['Rule for every other crawler (*)', 'does not block it'],
+      ['Content-Signal', 'none'],
+    ],
+  }}
+>
+  <h2>How the check reads robots.txt</h2>
+  <p>
+    The scan fetches <code>/robots.txt</code> from the site of the page you enter and reads it the
+    way RFC 9309 describes. One or more <code>User-agent</code> lines start a group, and the
+    <code>Allow</code> and <code>Disallow</code> lines below them are its rules. A crawler is
+    matched by its product token, so <code>GPTBot/1.0</code> counts as GPTBot. A crawler without a
+    group of its own follows the <code>*</code> group. For the path <code>/</code> the longest
+    matching rule wins, and <code>Allow</code> wins a tie.
+  </p>
+  <p>
+    The result says, for each crawler below, whether it may fetch the home page. It also counts the
+    <code>Sitemap</code> lines and reads any <code>Content-Signal</code> lines, which state whether
+    content may be used for search, as AI input or for training. A file over 500 KiB is read up to
+    that size, and the result says when part of it was not read.
+  </p>
+
+  <h2>The crawlers it checks</h2>
+  <p>
+    Each name was taken from the vendor's own documentation. Training crawlers collect pages for
+    model training:
+  </p>
+  <div class="overflow-x-auto">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Name in robots.txt</th>
+          <th scope="col">Operated by</th>
+        </tr>
+      </thead>
+      <tbody>
+        {training.map(([name, by]) => (
+          <tr>
+            <td>
+              <code>{name}</code>
+            </td>
+            <td>{by}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Search crawlers build the index an AI answer draws from; user-triggered fetchers load one page
+    because a person asked an assistant about it:
+  </p>
+  <div class="overflow-x-auto">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Name in robots.txt</th>
+          <th scope="col">Operated by</th>
+          <th scope="col">Kind</th>
+        </tr>
+      </thead>
+      <tbody>
+        {answer.map(([name, by, kind]) => (
+          <tr>
+            <td>
+              <code>{name}</code>
+            </td>
+            <td>{by}</td>
+            <td>{kind}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Block or allow one crawler</h2>
+  <p>
+    A group of its own for a crawler overrides the <code>*</code> group. This blocks GPTBot from the
+    whole site and leaves every other crawler to the rules that follow:
+  </p>
+  <pre><code>User-agent: GPTBot
+Disallow: /</code></pre>
+  <p>
+    Blocking a training crawler does not block the same vendor's search crawler or user-triggered
+    fetcher; each has its own name. Run the check again after you change the file.
+  </p>
+
+  <h2>Beyond robots.txt</h2>
+  <p>
+    robots.txt is a request to crawlers, not access control, and a crawler's name in a request
+    header proves nothing on its own. Read
+    <a href="/ai-agent-traffic/">AI crawler and agent traffic at your origin</a> for what each kind
+    of crawler costs a server,{' '}
+    <a href="/blog/which-ai-crawlers-sign-their-requests/">which AI crawlers sign their requests</a>
+    , and how mod_pagespeed can <a href="/docs/web-bot-auth/">verify signed AI crawlers</a>. The
+    <a href="/ai-crawler-cost/">AI crawler cost meter</a> reads your access log and shows what each
+    AI crawler actually requested. To state a content-use policy, see
+    <a href="/docs/agent-optimize/#state-a-content-use-policy-content-signal">
+      Content-Signal in the agent optimization docs
+    </a>
+    .
+  </p>
+</ToolPage>

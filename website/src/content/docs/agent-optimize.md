@@ -317,7 +317,9 @@ refuses to start with any other value. The module does not read a
 `content-signal` header from your origin's response: the directive is the only
 source. The mod_pagespeed modules do not have this directive, and nginx refuses
 it there as an unknown directive. To state the same policy to crawlers that read `robots.txt`, add a
-`Content-Signal:` line there as well.
+`Content-Signal:` line there as well. The
+[AI crawler checker](/ai-readability/robots-txt/) shows the `Content-Signal:`
+lines it finds in a site's `robots.txt`.
 
 ## Serve an `/llms.txt` site index
 
@@ -354,6 +356,11 @@ unrelated.
 
 Like the rendered-Markdown copy, `/llms.txt` needs the optimizer worker and its
 headless-Chrome substrate; the module alone does not produce it.
+
+To check that a site answers at `/llms.txt`, use the
+[llms.txt checker](/ai-readability/llms-txt/); to check that a page answers
+`Accept: text/markdown` with Markdown and `Vary: Accept`, use the
+[Markdown for AI agents checker](/ai-readability/markdown-negotiation/).
 
 ## Nothing leaves your server
 
