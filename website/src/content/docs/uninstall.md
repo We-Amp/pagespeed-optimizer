@@ -129,17 +129,41 @@ Roll the module and the `pagespeed-optimizer` worker back together: they are a
 matched pair, and a module and a worker on different cache formats do not
 share a cache. Start the optimizer first, then the web server.
 
-**Packages.** If the repository still offers the previous version, pin it:
+**Packages.** If the repository still offers the previous version, pin both
+packages. The module and the worker have different version strings: the module
+carries a release suffix (`2.11.0-r1` on Debian and Ubuntu, `2.11.0-1` on
+AlmaLinux, RHEL and Rocky), the worker does not (`2.11.0`). Each module package
+requires one exact worker version, and the package manager does not pick an
+older worker for you, so naming only the module fails or leaves the newer
+worker in place. The worker version is not always the module version without
+its suffix, so read it from the module's dependency instead of guessing:
 
 ```bash
-# Debian / Ubuntu: list the versions on offer, then pin both
-apt-cache policy mod-pagespeed pagespeed-optimizer
-sudo apt-get install mod-pagespeed=<version> pagespeed-optimizer=<version>
+# Debian / Ubuntu: list the module versions, then read the worker it requires
+apt-cache policy mod-pagespeed
+apt-cache show mod-pagespeed=2.11.0-r1 | grep ^Depends
+#   Depends: ..., pagespeed-optimizer (= 2.11.0)
+sudo apt-get install mod-pagespeed=2.11.0-r1 pagespeed-optimizer=2.11.0
+
 # AlmaLinux / RHEL / Rocky
-dnf --showduplicates list mod-pagespeed pagespeed-optimizer
-sudo dnf downgrade mod-pagespeed-<version> pagespeed-optimizer-<version>
+dnf --showduplicates list mod-pagespeed
+dnf repoquery --requires mod-pagespeed-2.11.0-1 | grep pagespeed-optimizer
+#   pagespeed-optimizer = 2.11.0
+sudo dnf downgrade mod-pagespeed-2.11.0-1 pagespeed-optimizer-2.11.0-1
+
 sudo systemctl restart pagespeed-optimizer && sudo systemctl restart apache2   # or nginx
 ```
+
+Replace `2.11.0` with the release you are rolling back to. On nginx, the
+module package is `nginx-module-pagespeed` (`2.11.0-r1~<codename>` on Debian
+and Ubuntu, `2.11.0-1.el9` on AlmaLinux, RHEL and Rocky). Pin it in place of
+`mod-pagespeed`, together with the worker version it recommends
+(`apt-cache show nginx-module-pagespeed=<version> | grep Recommends`; on dnf,
+`dnf repoquery --requires nginx-module-pagespeed-<version>`), for example
+`sudo apt-get install nginx-module-pagespeed=2.11.0-r1~noble pagespeed-optimizer=2.11.0`.
+The `nginx-module-pagespeed-nginxorg` package for nginx.org's nginx is pinned
+the same way; copy its exact version string from `apt-cache madison
+nginx-module-pagespeed-nginxorg`.
 
 Otherwise install the `.deb` or `.rpm` files you kept from the previous
 release (`dpkg -i`, or `dnf install ./<file>.rpm`). After a release that
