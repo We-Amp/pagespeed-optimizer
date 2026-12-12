@@ -1773,7 +1773,11 @@ TEST(ImageTranscoderSaveDataTest, LowQualityJpegSourceSaveDataTierIsSmaller) {
 // a higher JPEG quality than the normal target at full size, so the Save-Data
 // JPEG came out larger than the normal one (45953 vs 41737 bytes).  The
 // worker refuses such a variant and a Save-Data client got the normal bytes
-// (#482).  The Save-Data prediction is now held under the normal tier's.
+// (#482).  The Save-Data prediction is now held under the normal tier's, but
+// a held JPEG quality is floored at 30 (it ships unverified), and here the
+// normal JPEG is already below 30: the Save-Data JPEG stays at quality 30 and
+// is not smaller (44972 bytes), so the worker's gate refuses it on purpose.
+// WebP and AVIF, which have no such floor, are smaller.
 TEST(ImageTranscoderSaveDataTest, LearnedSaveDataQualityHeldBelowNormalTier) {
   pagespeed::NullMessageHandler handler;
   pagespeed::ImageTranscoder transcoder(pagespeed::ImageTranscoderConfig{},
@@ -1800,16 +1804,52 @@ TEST(ImageTranscoderSaveDataTest, LearnedSaveDataQualityHeldBelowNormalTier) {
   ASSERT_TRUE(saved.used_learned_quality);
   EXPECT_GE(saved.savedata_quality_held, 1);
   EXPECT_EQ(normal.savedata_quality_held, 0);
+  ASSERT_TRUE(normal.optimized_original.success);
+  ASSERT_TRUE(saved.optimized_original.success);
+  EXPECT_EQ(saved.final_jpeg_quality, 30);
+  EXPECT_GE(saved.optimized_original.output_data.size(),
+            normal.optimized_original.output_data.size());
   const std::pair<const TranscodeResult*, const TranscodeResult*> pairs[] = {
-      {&normal.optimized_original, &saved.optimized_original},
-      {&normal.webp, &saved.webp},
-      {&normal.avif, &saved.avif}};
+      {&normal.webp, &saved.webp}, {&normal.avif, &saved.avif}};
   for (const auto& [n, sd] : pairs) {
     ASSERT_TRUE(n->success) << n->error_message;
     ASSERT_TRUE(sd->success) << sd->error_message;
     EXPECT_LT(sd->output_data.size(), n->output_data.size())
         << n->output_mime_type;
   }
+}
+
+// A held Save-Data JPEG quality is floored at 30, the source cap's floor: the
+// full-size Save-Data JPEG ships without a quality check.  A Save-Data JPEG
+// quality of 1 against the normal 85 drives the hold's ceiling to 0, so only
+// the floor keeps the quality up.  The floor never lifts a quality above the
+// unheld prediction.
+TEST(ImageTranscoderSaveDataTest, HeldSaveDataJpegQualityFlooredAt30) {
+  pagespeed::NullMessageHandler handler;
+  const std::string jpeg = ReadTestFile("jpeg/q80_512x512.jpg");
+  ASSERT_FALSE(jpeg.empty());
+  const int source_quality =
+      ImageTranscoder::DetectSourceJpegQuality(jpeg, &handler);
+  const std::vector<CapabilityMask::ImageFormat> formats = {
+      CapabilityMask::ImageFormat::kOriginal};
+  auto run = [&](int savedata_jpeg_quality) {
+    pagespeed::ImageTranscoderConfig config;
+    config.savedata_jpeg_quality = savedata_jpeg_quality;
+    pagespeed::ImageTranscoder transcoder(config, &handler);
+    return transcoder.TranscodeMultiResized(
+        jpeg, formats, CapabilityMask::Viewport::kDesktop,
+        CapabilityMask::PixelDensity::k1x, CapabilityMask::SaveData::kOn,
+        {.source_quality = source_quality});
+  };
+  // Save-Data quality equal to the normal one: no hold, the raw prediction.
+  auto unheld = run(85);
+  ASSERT_TRUE(unheld.used_learned_quality);
+  EXPECT_EQ(unheld.savedata_quality_held, 0);
+  ASSERT_GE(unheld.final_jpeg_quality, 30)
+      << "fixture no longer exercises the floor";
+  auto held = run(1);
+  EXPECT_GE(held.savedata_quality_held, 1);
+  EXPECT_EQ(held.final_jpeg_quality, 30);
 }
 
 // The one pair that is identical on purpose: with learned quality off, the

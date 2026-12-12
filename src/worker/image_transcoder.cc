@@ -2047,7 +2047,9 @@ MultiTranscodeResult ImageTranscoder::TranscodeMultiResized(
       // so a Save-Data client got the normal bytes (#482).  A Save-Data
       // prediction is therefore held at the normal tier's prediction scaled
       // by the configured Save-Data-to-normal quality ratio.  No hold when
-      // the operator configured no reduction for the format.
+      // the operator configured no reduction for the format.  A held JPEG
+      // quality is floored at kMinQualityCap: the full-size Save-Data JPEG
+      // ships without a SSIMULACRA2 check (WebP and AVIF are verified).
       auto savedata_ceiling = [&](PredictorFormat fmt, int normal_quality,
                                   int savedata_quality) {
         if (!use_save_data || normal_quality <= 0 ||
@@ -2069,7 +2071,8 @@ MultiTranscodeResult ImageTranscoder::TranscodeMultiResized(
         const int ceiling =
             savedata_ceiling(fmt, normal_quality, savedata_quality);
         if (q > ceiling) {
-          q = std::max(min_quality, ceiling);
+          // Never lifted above the prediction itself by the floor.
+          q = std::max(std::min(q, min_quality), ceiling);
           ++result.savedata_quality_held;
         }
         *quality = q;
@@ -2077,7 +2080,8 @@ MultiTranscodeResult ImageTranscoder::TranscodeMultiResized(
       };
       if (local_config.learned_quality_jpeg) {
         predict(PredictorFormat::kJpeg, &local_config.jpeg_quality,
-                normal_tier.jpeg_quality, normal_tier.savedata_jpeg_quality, 1);
+                normal_tier.jpeg_quality, normal_tier.savedata_jpeg_quality,
+                kMinQualityCap);
       }
       if (local_config.learned_quality_webp) {
         predict(PredictorFormat::kWebP, &local_config.webp_quality,
