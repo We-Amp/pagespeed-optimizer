@@ -469,9 +469,9 @@ pagespeed PurgeMethod PURGE
 curl -X PURGE http://example.com/style.css
 ```
 
-A URL ending in `*` purges the whole cache. The module does not check who sends
-a request with that method. Allow it only
-from trusted addresses, in the web server or the firewall in front of it.
+A URL ending in `*` purges the whole cache. On Apache and nginx the module does
+not check who sends a request with that method, so allow it only
+from trusted addresses, in the web server or the firewall in front of it. On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
 
 ### Several servers
 
