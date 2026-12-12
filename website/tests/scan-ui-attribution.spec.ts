@@ -19,7 +19,10 @@ test.describe('scan result: attribution, bookmarklet, noindex', () => {
     const block = page.locator('[data-scan-attribution]');
     await expect(block).toBeVisible();
     await expect(block.getByRole('heading')).toHaveText('From the mod_pagespeed project');
-    await expect(block.getByRole('link', { name: 'mod_pagespeed' })).toHaveAttribute('href', '/');
+    await expect(block.getByRole('link', { name: 'mod_pagespeed', exact: true })).toHaveAttribute(
+      'href',
+      '/',
+    );
     await expect(block.getByRole('link', { name: 'the source code on GitHub' })).toHaveAttribute(
       'href',
       'https://github.com/We-Amp/mod_pagespeed',
