@@ -22,17 +22,22 @@
         it and runs. The jobs pick a bash.exe in CI_WIN_TOOLS_DIR, then
         MSYS2's, then Git for Windows' bash, and set BAZEL_SH to it. Git for
         Windows' bash has no gperf, so the gperf genrules fail;
-      * git on PATH with core.longpaths true (the vendored tree needs long
-        paths);
-      * CI_SLOT_CPUS, when set, is a positive integer;
-      * free space on the workspace drive and on the Bazel output root drive
-        (CI_WIN_BAZEL_OUTPUT_ROOT) at least CI_MIN_FREE_GB (default 10) GiB;
-      * Visual Studio with vcvars64.bat.
+      * git on PATH;
+      * CI_SLOT_CPUS, when set, is a positive integer (the build step fails
+        on it otherwise);
+      * Visual Studio with vcvars64.bat (vswhere, then the usual
+        installation directories, like the build step).
+    Warnings only (a contract without a job line that enforces it, or not yet
+    proven under the runner service account):
+      * git core.longpaths is not true (docs/ci/runner-environment.md);
+      * free space on the workspace drive or the Bazel output root drive
+        (CI_WIN_BAZEL_OUTPUT_ROOT) below CI_MIN_FREE_GB (default 10) GiB.
 
-    Every failure prints one line
+    A failure prints
       ::error title=Runner nonconformant::INFRA: runner nonconformant: <what> ...
-    and one line in the job summary; exit 1 after all checks ran. No variable
-    value or tool location is printed. On a hosted runner it does nothing.
+    a warning prints ::warning; both add a job summary line. Exit 1 after all
+    checks ran when any check failed. No variable value or tool location is
+    printed. On a hosted runner it does nothing.
     Local, no network, well under five seconds on a healthy runner.
 
 .PARAMETER Class
@@ -53,16 +58,25 @@ if ($env:RUNNER_ENVIRONMENT -eq 'github-hosted') {
 
 $runner = if ($env:RUNNER_NAME) { $env:RUNNER_NAME } else { 'unknown' }
 $script:failures = 0
+$script:warnings = 0
 $script:checks = 0
+
+function Add-Summary([string]$Line) {
+    if ($env:GITHUB_STEP_SUMMARY) {
+        try { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Value $Line } catch { }
+    }
+}
 
 function Fail([string]$What) {
     $script:failures++
     Write-Host "::error title=Runner nonconformant::INFRA: runner nonconformant: $What (runner $runner, class $Class). Not a failure of the change; see docs/ci/runner-environment.md."
-    if ($env:GITHUB_STEP_SUMMARY) {
-        try {
-            Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Value "- INFRA: runner nonconformant: $What (runner ``$runner``, class ``$Class``)"
-        } catch { }
-    }
+    Add-Summary "- INFRA: runner nonconformant: $What (runner ``$runner``, class ``$Class``)"
+}
+
+function Warn([string]$What) {
+    $script:warnings++
+    Write-Host "::warning title=Runner conformance::runner conformance: $What (runner $runner, class $Class). See docs/ci/runner-environment.md."
+    Add-Summary "- WARN: runner conformance: $What (runner ``$runner``, class ``$Class``)"
 }
 
 function Test-PosInt([string]$Value) { return ($Value -match '^[1-9][0-9]{0,5}$') }
@@ -114,8 +128,10 @@ $script:checks++
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
     Fail 'git is not on PATH'
 } else {
-    $lp = "$(& git config --get core.longpaths 2>$null)".Trim()
-    if ($lp -ne 'true') { Fail 'git core.longpaths is not true in the configuration the runner service uses' }
+    # --type=bool reads yes/on/1 as true. Unproven under the service
+    # account, so a warning for now.
+    $lp = "$(& git config --type=bool --get core.longpaths 2>$null)".Trim()
+    if ($lp -ne 'true') { Warn 'git core.longpaths is not true for this account (docs/ci/runner-environment.md); deep vendored paths may fail to check out' }
 }
 
 # Slot budget.
@@ -135,9 +151,9 @@ foreach ($dl in ($drives | Select-Object -Unique)) {
     $script:checks++
     try {
         $free = [math]::Floor((New-Object System.IO.DriveInfo($dl)).AvailableFreeSpace / 1GB)
-        if ($free -lt $floor) { Fail "only $free GiB free on drive ${dl}: (workspace or Bazel output root), below the floor of $floor GiB" }
+        if ($free -lt $floor) { Warn "only $free GiB free on drive ${dl}: (workspace or Bazel output root), below the floor of $floor GiB" }
     } catch {
-        Fail "cannot read the free space of drive ${dl}: (workspace or Bazel output root)"
+        Warn "cannot read the free space of drive ${dl}: (workspace or Bazel output root)"
     }
 }
 
@@ -161,8 +177,8 @@ if (-not $vsOk) {
 if (-not $vsOk) { Fail 'no Visual Studio 2022 with vcvars64.bat found (vswhere)' }
 
 if ($script:failures -gt 0) {
-    Write-Host "runner conformance: $($script:failures) of $($script:checks) checks failed on runner $runner (class $Class)"
+    Write-Host "runner conformance: $($script:failures) of $($script:checks) checks failed, $($script:warnings) warnings, on runner $runner (class $Class)"
     exit 1
 }
-Write-Host "runner conformance ok: $($script:checks) checks, class $Class"
+Write-Host "runner conformance ok: $($script:checks) checks, $($script:warnings) warnings, class $Class"
 exit 0

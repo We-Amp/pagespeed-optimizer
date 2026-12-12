@@ -136,10 +136,14 @@ runner (or take it out of its class) and run the failed jobs again. The checks
 are local, read no network and take well under five seconds; no variable
 value or tool location is printed.
 
-| Class | Script | Checks |
-|---|---|---|
-| `fleet-heavy`, `fleet-light` | `tools/ci/check-runner-conformance.sh --class heavy\|light [--docker] [--bazel]` | `bash`, `git`, `tar`; `zstd` when `CI_VENDOR_DIR` or a hub target is set; `ssh` and `rsync` when a hub target is set; `CI_SLOT_CPUS` and `CI_SLOT_MEM_GB` positive integers when set; free space on the workspace file system; with `--docker` the container daemon answers; with `--bazel` one of `bazel`, `bazelisk`, `npm` |
-| `fleet-windows` (build and unit-test jobs) | `tools/ci/Check-RunnerConformance.ps1 -Class build` | `bazelisk` or `bazel` on `PATH` after `CI_WIN_TOOLS_DIR`; Bazel's bash is MSYS2's (see below); `git` with `core.longpaths` true; `CI_SLOT_CPUS` when set; free space on the workspace drive and the `CI_WIN_BAZEL_OUTPUT_ROOT` drive; Visual Studio 2022 with `vcvars64.bat` |
+A check fails only where a step of the same job (or a script it runs)
+would fail on the same condition anyway; everything else is a warning
+(`::warning` annotation and a `WARN:` summary line, the job goes on).
+
+| Class | Script | Fails on | Warns on |
+|---|---|---|---|
+| `fleet-heavy`, `fleet-light` | `tools/ci/check-runner-conformance.sh --class heavy\|light [--docker] [--bazel]` | `bash`, `git`, `tar` missing; `zstd` missing when `CI_VENDOR_DIR` or a hub target is set; `ssh` or `rsync` missing when a hub target is set; `CI_SLOT_CPUS` or `CI_SLOT_MEM_GB` set but not a positive integer; with `--docker` no answer from the container daemon within 10 s (as `tools/ci/docker-preflight.sh`); with `--bazel` none of `bazel`, `bazelisk`, `npm` | free space on the workspace file system below the floor |
+| `fleet-windows` (build and unit-test jobs) | `tools/ci/Check-RunnerConformance.ps1 -Class build` | no `bazelisk` or `bazel` after `CI_WIN_TOOLS_DIR`; Bazel's bash is not MSYS2's (see below); no `git`; `CI_SLOT_CPUS` set but invalid; no Visual Studio 2022 with `vcvars64.bat` | `git` `core.longpaths` not true for the account; free space on the workspace or `CI_WIN_BAZEL_OUTPUT_ROOT` drive below the floor |
 
 Bazel's bash on Windows: the build jobs take the first `bash.exe` in
 `CI_WIN_TOOLS_DIR`, then MSYS2's, then Git for Windows' bash, and hand it to
@@ -150,7 +154,7 @@ the gate requires `gperf.exe` next to that bash. A runner whose
 
 | Variable | Meaning | Without it |
 |---|---|---|
-| `CI_MIN_FREE_GB` | free-space floor in GiB for the gate (positive integer) | 10 |
+| `CI_MIN_FREE_GB` | free-space floor in GiB below which the gate warns (positive integer) | 10 |
 
 The self-test of the Linux script is `tools/ci/test_check_runner_conformance.sh`
 (hosted, in `pipeline-pr.yml`). To check a runner by hand, run the script for
