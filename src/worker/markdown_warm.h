@@ -89,17 +89,14 @@ inline constexpr uint32_t kMarkdownWarmBurstSeconds = 2;
 //   [32 B the content hash this record describes]
 //   [8 B  the time of the last content change, Unix seconds, big-endian]
 //   [1 B  streak]
-//   [1 B  flags; bit 0: a trailing derive was scheduled]
 // ---------------------------------------------------------------------------
 
-inline constexpr size_t kMarkdownChurnPayloadSize = 1 + 32 + 8 + 1 + 1;
-inline constexpr uint8_t kMarkdownChurnTrailingPending = 0x01;
+inline constexpr size_t kMarkdownChurnPayloadSize = 1 + 32 + 8 + 1;
 
 struct MarkdownChurnRecord {
   std::array<std::byte, 32> content_hash{};
   int64_t last_change_s = 0;
   uint8_t streak = 0;
-  uint8_t flags = 0;
 };
 
 std::string EncodeMarkdownChurn(const MarkdownChurnRecord& record);

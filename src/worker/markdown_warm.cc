@@ -40,7 +40,6 @@ std::string EncodeMarkdownChurn(const MarkdownChurnRecord& record) {
     out[at++] = static_cast<char>((t >> (8 * i)) & 0xFF);
   }
   out[at++] = static_cast<char>(record.streak);
-  out[at++] = static_cast<char>(record.flags);
   return out;
 }
 
@@ -60,8 +59,7 @@ std::optional<MarkdownChurnRecord> DecodeMarkdownChurn(
   }
   r.last_change_s = static_cast<int64_t>(t);
   r.streak =
-      std::min(static_cast<uint8_t>(payload[at++]), kMarkdownWarmMaxStreak);
-  r.flags = static_cast<uint8_t>(payload[at++]);
+      std::min(static_cast<uint8_t>(payload[at]), kMarkdownWarmMaxStreak);
   return r;
 }
 
@@ -93,7 +91,6 @@ MarkdownChurnDecision DecideMarkdownChurn(const MarkdownChurnInput& in) {
   if (!usable) {
     d.derive_now = false;
     d.record.streak = 0;
-    d.record.flags = kMarkdownChurnTrailingPending;
     d.not_before_s = in.now_s + MarkdownWarmFloorS(0, in.base_floor_s);
     return d;
   }
@@ -107,7 +104,6 @@ MarkdownChurnDecision DecideMarkdownChurn(const MarkdownChurnInput& in) {
     d.backoff = prev.streak > 0;
     d.record.streak =
         std::min<uint8_t>(prev.streak + 1, kMarkdownWarmMaxStreak);
-    d.record.flags = kMarkdownChurnTrailingPending;
     // The floor is honoured from the previous change: a quick correction
     // after a publish gets its copy one floor after the publish, not one
     // (doubled) floor after the correction.

@@ -55,7 +55,6 @@ TEST(MarkdownChurnRecordTest, RoundTripsAndHasTheDocumentedLayout) {
   r.content_hash = Hash(7);
   r.last_change_s = 0x0102030405060708LL;
   r.streak = 5;
-  r.flags = kMarkdownChurnTrailingPending;
   const std::string payload = EncodeMarkdownChurn(r);
   ASSERT_EQ(payload.size(), kMarkdownChurnPayloadSize);
   EXPECT_EQ(static_cast<uint8_t>(payload[0]), kMarkdownChurnFormatVersion);
@@ -68,7 +67,6 @@ TEST(MarkdownChurnRecordTest, RoundTripsAndHasTheDocumentedLayout) {
   EXPECT_EQ(back->content_hash, r.content_hash);
   EXPECT_EQ(back->last_change_s, r.last_change_s);
   EXPECT_EQ(back->streak, r.streak);
-  EXPECT_EQ(back->flags, r.flags);
 }
 
 TEST(MarkdownChurnRecordTest, AnythingElseReadsAsNoRecord) {
@@ -92,13 +90,11 @@ TEST(MarkdownChurnRecordTest, PropertyRoundTrip) {
     for (auto& b : r.content_hash) b = static_cast<std::byte>(rng());
     r.last_change_s = static_cast<int64_t>(rng() >> 1);
     r.streak = static_cast<uint8_t>(rng() % (kMarkdownWarmMaxStreak + 1));
-    r.flags = static_cast<uint8_t>(rng());
     auto back = DecodeMarkdownChurn(Bytes(EncodeMarkdownChurn(r)));
     ASSERT_TRUE(back.has_value());
     EXPECT_EQ(back->content_hash, r.content_hash);
     EXPECT_EQ(back->last_change_s, r.last_change_s);
     EXPECT_EQ(back->streak, r.streak);
-    EXPECT_EQ(back->flags, r.flags);
   }
   MarkdownChurnRecord big;
   big.streak = 200;
@@ -159,7 +155,6 @@ TEST(DecideMarkdownChurnTest, AFirstStoreDerivesNow) {
   EXPECT_EQ(d.record.streak, 0);
   EXPECT_EQ(d.record.last_change_s, kT0);
   EXPECT_EQ(d.record.content_hash, Hash(2));
-  EXPECT_EQ(d.record.flags, 0);
 }
 
 // Fail-closed: a page with a content-hash record whose history cannot be
@@ -183,7 +178,6 @@ TEST(DecideMarkdownChurnTest, UnusableHistoryIsInsideTheFloor) {
     EXPECT_EQ(d.not_before_s, kT0 + 300);
     EXPECT_EQ(d.record.streak, 0);
     EXPECT_EQ(d.record.last_change_s, kT0) << "the record is stamped now";
-    EXPECT_EQ(d.record.flags, kMarkdownChurnTrailingPending);
   }
 }
 
