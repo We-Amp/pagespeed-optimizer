@@ -1165,7 +1165,7 @@ EOF
   check "detail lists crash-droppart (deleted ']' re-partitions the rules)" \
     "1" "$(grep -c 'crash-droppart' "$tmp/detail.md")"
   check "detail lists crash-dropstr (string-interior edit in a dropped rule)" \
-    "1" "$(grep -c 'crash-dropstr\`' "$tmp/detail.md")"
+    "1" "$(grep -c 'crash-dropstr[^a-z]' "$tmp/detail.md")"
   check "detail lists crash-dropat (dropped rule nested in an at-rule)" \
     "1" "$(grep -c 'crash-dropat' "$tmp/detail.md")"
   check "detail lists crash-dropcontent (content change in a dropped rule)" \
