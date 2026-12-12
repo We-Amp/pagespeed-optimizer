@@ -786,3 +786,24 @@ export function localInitializer(src, varName) {
     new RegExp(`\\b${varName}\\.assign\\(\\s*(k[A-Z]\\w*)`).exec(clean);
   return m ? m[1] : null;
 }
+
+/**
+ * The directive names IisRewriteOptions::ParseAndSetOptions handles by name
+ * (`IsDirective(directive, "X")` or `StringCaseEqual(directive, "X")`) before
+ * it hands a line to the shared option parser. Commented-out branches do not
+ * count. Returns [] when the definition is not found.
+ */
+export function parseIisHandledDirectives(iisCc) {
+  const clean = stripComments(iisCc);
+  const start = clean.indexOf('IisRewriteOptions::ParseAndSetOptions(');
+  if (start === -1) return [];
+  const end = clean.indexOf('\n}', start);
+  const body = clean.slice(start, end === -1 ? undefined : end);
+  const names = [];
+  for (const m of body.matchAll(
+    /\b(?:IsDirective|StringCaseEqual)\(\s*directive\s*,\s*"([^"]+)"\s*\)/g,
+  )) {
+    if (!names.includes(m[1])) names.push(m[1]);
+  }
+  return names;
+}

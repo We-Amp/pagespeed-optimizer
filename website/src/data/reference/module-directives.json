@@ -4459,8 +4459,7 @@
         ],
         "query": false,
         "iis": [
-          "pagespeed.config",
-          "match rules"
+          "pagespeed.config, outside match rules"
         ]
       },
       "since": null,
@@ -8780,11 +8779,13 @@
       "area": "Statistics, console and logging",
       "platforms": [
         "apache",
+        "iis",
         "nginx"
       ],
       "syntax": {
         "apache": "ModPagespeedMessageBufferSize bytes",
-        "nginx": "pagespeed MessageBufferSize bytes;"
+        "nginx": "pagespeed MessageBufferSize bytes;",
+        "iis": "pagespeed MessageBufferSize bytes"
       },
       "default": null,
       "context": {
@@ -8794,7 +8795,10 @@
         "nginx": [
           "http"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "Size in bytes of the in-memory message history shown on the messages page; 0 disables it.",
@@ -9078,7 +9082,7 @@
         ]
       },
       "since": null,
-      "description": "The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). unplugged can only be set at the top level or in a virtual host. nginx needs an explicit pagespeed on; in the server block.",
+      "description": "The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). On nginx, pagespeed off; (or unplugged) also works in a location block. On Apache, unplugged takes full effect only in the server config or a virtual host; in a directory it is accepted but acts like off. nginx needs an explicit pagespeed on; in the server block.",
       "descriptionSource": "generator",
       "scope": "directory",
       "valueType": "enum",
@@ -9284,11 +9288,13 @@
       "area": "Threads and limits",
       "platforms": [
         "apache",
+        "iis",
         "nginx"
       ],
       "syntax": {
         "apache": "ModPagespeedNumExpensiveRewriteThreads auto|number",
-        "nginx": "pagespeed NumExpensiveRewriteThreads auto|number;"
+        "nginx": "pagespeed NumExpensiveRewriteThreads auto|number;",
+        "iis": "pagespeed NumExpensiveRewriteThreads auto|number"
       },
       "default": null,
       "context": {
@@ -9298,7 +9304,10 @@
         "nginx": [
           "http"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "Threads per process for heavy optimization work such as image transcoding. auto (or 0) sizes the pool from the CPUs the process may use; a positive integer sets it exactly.",
@@ -9317,11 +9326,13 @@
       "area": "Threads and limits",
       "platforms": [
         "apache",
+        "iis",
         "nginx"
       ],
       "syntax": {
         "apache": "ModPagespeedNumRewriteThreads auto|number",
-        "nginx": "pagespeed NumRewriteThreads auto|number;"
+        "nginx": "pagespeed NumRewriteThreads auto|number;",
+        "iis": "pagespeed NumRewriteThreads auto|number"
       },
       "default": null,
       "context": {
@@ -9331,7 +9342,10 @@
         "nginx": [
           "http"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "Threads per process for short, latency-sensitive optimization work. auto (or 0) sizes the pool from the CPUs the process may use; a positive integer sets it exactly.",

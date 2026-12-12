@@ -580,7 +580,7 @@ parameter. See [Filter selection](/docs/filter-selection/#forbidfilters).
 - **Default:** —
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
-The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). unplugged can only be set at the top level or in a virtual host. nginx needs an explicit pagespeed on; in the server block.
+The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). On nginx, pagespeed off; (or unplugged) also works in a location block. On Apache, unplugged takes full effect only in the server config or a virtual host; in a directory it is accepted but acts like off. nginx needs an explicit pagespeed on; in the server block.
 
 #### RewriteDeadlinePerFlushMs {#rewritedeadlineperflushms}
 
@@ -1781,9 +1781,9 @@ _The module source carries no help text for this option._
 
 #### MessageBufferSize {#messagebuffersize}
 
-- **Syntax:** `ModPagespeedMessageBufferSize bytes` (Apache) · `pagespeed MessageBufferSize bytes;` (nginx)
+- **Syntax:** `ModPagespeedMessageBufferSize bytes` (Apache) · `pagespeed MessageBufferSize bytes;` (nginx) · `pagespeed MessageBufferSize bytes` (IIS)
 - **Default:** —
-- **Context:** Apache: server config · nginx: http
+- **Context:** Apache: server config · nginx: http · IIS: pagespeed.config, outside match rules
 
 Size in bytes of the in-memory message history shown on the messages page; 0 disables it.
 
@@ -2908,7 +2908,7 @@ Experimental measurement proxy mode (Apache only).
 
 - **Syntax:** `ModPagespeedFetcherTimeOutMs number` (Apache) · `pagespeed FetcherTimeOutMs number;` (nginx) · `pagespeed FetcherTimeOutMs number` (IIS)
 - **Default:** `5000`
-- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, match rules
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Set internal fetcher timeout in milliseconds
 
@@ -3029,6 +3029,9 @@ Use nginx's own event-driven fetcher for the resource fetches the module makes, 
 Settable in the `http` block only. The native fetcher handles HTTP and HTTPS
 fetches.
 
+IIS accepts `pagespeed UseNativeFetcher on|off` in `pagespeed.config`, but it
+has no effect there: IIS always fetches with its WinHTTP fetcher.
+
 ### HTML rewriting and page hints {#area-html-rewriting-and-page-hints}
 
 [`AmpLinkPattern`](#amplinkpattern), [`BeaconReinstrumentTimeSec`](#beaconreinstrumenttimesec), [`BeaconUrl`](#beaconurl), [`EnableExtendedInstrumentation`](#enableextendedinstrumentation), [`FlushBufferLimitBytes`](#flushbufferlimitbytes), [`FlushHtml`](#flushhtml), [`FollowFlushes`](#followflushes), [`IdleFlushTimeMs`](#idleflushtimems), [`LowercaseHtmlNames`](#lowercasehtmlnames), [`MaxHtmlParseBytes`](#maxhtmlparsebytes), [`RetainComment`](#retaincomment)
@@ -3137,9 +3140,9 @@ Most bytes of debug comments written into one document (0 = unbounded).
 
 #### NumExpensiveRewriteThreads {#numexpensiverewritethreads}
 
-- **Syntax:** `ModPagespeedNumExpensiveRewriteThreads auto|number` (Apache) · `pagespeed NumExpensiveRewriteThreads auto|number;` (nginx)
+- **Syntax:** `ModPagespeedNumExpensiveRewriteThreads auto|number` (Apache) · `pagespeed NumExpensiveRewriteThreads auto|number;` (nginx) · `pagespeed NumExpensiveRewriteThreads auto|number` (IIS)
 - **Default:** —
-- **Context:** Apache: server config · nginx: http
+- **Context:** Apache: server config · nginx: http · IIS: pagespeed.config, outside match rules
 
 Threads per process for heavy optimization work such as image transcoding. auto (or 0) sizes the pool from the CPUs the process may use; a positive integer sets it exactly.
 
@@ -3147,9 +3150,9 @@ Global, like `NumRewriteThreads`. See [Optimization threads](#optimization-threa
 
 #### NumRewriteThreads {#numrewritethreads}
 
-- **Syntax:** `ModPagespeedNumRewriteThreads auto|number` (Apache) · `pagespeed NumRewriteThreads auto|number;` (nginx)
+- **Syntax:** `ModPagespeedNumRewriteThreads auto|number` (Apache) · `pagespeed NumRewriteThreads auto|number;` (nginx) · `pagespeed NumRewriteThreads auto|number` (IIS)
 - **Default:** —
-- **Context:** Apache: server config · nginx: http
+- **Context:** Apache: server config · nginx: http · IIS: pagespeed.config, outside match rules
 
 Threads per process for short, latency-sensitive optimization work. auto (or 0) sizes the pool from the CPUs the process may use; a positive integer sets it exactly.
 

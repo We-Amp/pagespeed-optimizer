@@ -157,6 +157,9 @@ configuration.
 Settable in the `http` block only. The native fetcher handles HTTP and HTTPS
 fetches.
 
+IIS accepts `pagespeed UseNativeFetcher on|off` in `pagespeed.config`, but it
+has no effect there: IIS always fetches with its WinHTTP fetcher.
+
 ## WebBotAuthBotDetection
 
 Opt-in: a cryptographically verified Web Bot Auth signature (RFC 9421)
