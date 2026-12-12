@@ -23,8 +23,9 @@
         MSYS2's, then Git for Windows' bash, and set BAZEL_SH to it. Git for
         Windows' bash has no gperf, so the gperf genrules fail;
       * git on PATH;
-      * CI_SLOT_CPUS, when set, is a positive integer (the build step fails
-        on it otherwise);
+      * CI_SLOT_CPUS, when set, is a positive integer (the pull request
+        tier's build and unit-test steps fail on it otherwise; with
+        -SlotAdvisory, for jobs that do not read it, only a warning);
       * Visual Studio with vcvars64.bat (vswhere, then the usual
         installation directories, like the build step).
     Warnings only (a contract without a job line that enforces it, or not yet
@@ -42,11 +43,16 @@
 
 .PARAMETER Class
     build: jobs that build or test with Bazel (fleet-windows).
+
+.PARAMETER SlotAdvisory
+    The job does not read CI_SLOT_CPUS (the full tier): an invalid value is
+    a warning, not a failure.
 #>
 param(
     [Parameter(Mandatory = $true)]
     [ValidateSet('build')]
-    [string]$Class
+    [string]$Class,
+    [switch]$SlotAdvisory
 )
 
 $ErrorActionPreference = 'Continue'
@@ -136,7 +142,9 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 
 # Slot budget.
 $script:checks++
-if ($env:CI_SLOT_CPUS -and -not (Test-PosInt $env:CI_SLOT_CPUS)) { Fail 'CI_SLOT_CPUS is set but is not a positive integer' }
+if ($env:CI_SLOT_CPUS -and -not (Test-PosInt $env:CI_SLOT_CPUS)) {
+    if ($SlotAdvisory) { Warn 'CI_SLOT_CPUS is set but is not a positive integer' } else { Fail 'CI_SLOT_CPUS is set but is not a positive integer' }
+}
 
 # Free space.
 $floor = 10
