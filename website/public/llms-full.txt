@@ -21858,6 +21858,16 @@ other than the listed analytics cookies (`DaemonHtmlCacheIgnoreCookies`,
 A location where PageSpeed is off never serves Markdown, and Markdown is served
 with in-place optimization off.
 
+The Markdown copy lives only in the cache, so a request that asks to bypass or
+revalidate the cache gets the HTML page from your server: `Cache-Control:
+no-cache` or `max-age=0`, or `Pragma: no-cache` without `Cache-Control`.
+Browsers send these for `fetch()` with `cache: 'no-cache'`, `'reload'` or
+`'no-store'`, on every request while the developer tools' "Disable cache"
+option is on, and on a forced reload. A plain same-origin `fetch()` with
+`Accept: text/markdown` gets the Markdown copy; a cross-origin one carries
+`Origin` and gets HTML. The first Markdown request for a page, and the first
+after the stored page expires, also gets HTML.
+
 ### The Markdown response
 
 The response carries exactly: `Content-Type: text/markdown; charset=utf-8`,
