@@ -406,6 +406,9 @@ jobs:
       - name: Merge-queue fork guard - self-test
         run: bash tools/ci/test_queue_fork_guard.sh
 
+      - name: Merge-queue full tier on request check - self-test
+        run: bash tools/ci/test_full_request_check.sh
+
       - name: PR tier fleet scope - self-test
         run: bash tools/ci/test_pr_tier_scope.sh
       - name: Docs lane classifier - self-test
@@ -743,6 +746,42 @@ jobs:
             echo "website=${website}"
           } >> "$GITHUB_OUTPUT"
           echo "path filters: css=${css} js=${js} etag=${etag} tnginx=${tnginx} dotnet=${dotnet} website=${website}"
+
+  # GATE: merge groups only. A pull request that carries the label
+  # ci:full-once may merge only with a green `Full tier result` on its
+  # current head (docs/ci/pipelines.md, "Full tier on request"). The check
+  # is read from the default branch, never from the queued tree, and fails
+  # closed; a failure here fails `pr` and with it `CI gate`, so the entry
+  # leaves the queue, whoever queued it. Read permissions only.
+  # Kill switch: the repository variable FULL_REQUEST_GATE set to `off`
+  # skips the job (unset or any other value runs it); a skipped job leaves
+  # `pr` successful, so `CI gate` stays green and present.
+  full-request:
+    name: Full tier requested and green
+    if: github.event_name == 'merge_group' && vars.FULL_REQUEST_GATE != 'off'
+    # pinned to 24.04: ubuntu-latest is 26.04 since 2026-11-07; migrate via https://github.com/We-Amp/pagespeed-optimizer/issues/687
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: read
+    steps:
+      # fetch-depth: 0 so the group's commits can be listed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Every pull request labelled ci:full-once has a green full tier on its head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "+refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"
+          git show "origin/${DEFAULT_BRANCH}:tools/ci/full_request_check.sh" > "${RUNNER_TEMP}/full_request_check.sh"
+          bash "${RUNNER_TEMP}/full_request_check.sh"
 
   # The website gate (website.yml) for a pull request or merge group that
   # changes the site or the sources it is generated from: build, unit tests,
