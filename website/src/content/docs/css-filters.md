@@ -9,7 +9,7 @@ lastUpdated: 2026-10-22
 
 ## Overview
 
-mod_pagespeed includes filters for CSS minification, combining, inlining, import flattening, and critical CSS extraction. Several CSS filters are CoreFilters and run by default. The remaining filters can be enabled individually or through OptimizeForBandwidth mode.
+mod_pagespeed includes filters for CSS minification, combining, inlining, import flattening, and critical CSS extraction. Several CSS filters are CoreFilters and run by default. The remaining filters can be enabled only by name; OptimizeForBandwidth mode adds no CSS filter beyond `rewrite_css`.
 
 On pages mod_pagespeed recognizes as hydrated, some of these filters do not run. See [Hydrated pages](/docs/hydrated-pages/).
 
@@ -42,7 +42,7 @@ See [IIS configuration](/docs/iis-configuration/) for the full file format refer
 | [`move_css_above_scripts`](#move_css_above_scripts)              | No   | No  | Moves CSS `<link>` above `<script>` elements          | Generally safe |
 | [`move_css_to_head`](#move_css_to_head)                          | No   | No  | Moves CSS `<link>` elements into `<head>`             | Generally safe |
 | [`extend_cache_css`](#extend_cache_css)                          | Yes  | No  | Content-hashed stylesheet URLs with a one-year cache  | Generally safe |
-| [`compute_critical_css`](#compute_critical_css)                  | No   | No  | Background critical-CSS computation (experimental)    | Experimental   |
+| [`compute_critical_css`](#compute_critical_css)                  | No   | No  | Legacy hook for an external critical-CSS system       | Experimental   |
 
 ## Filter details
 
@@ -218,7 +218,7 @@ CSS is render-blocking, so for a tiny stylesheet the removed round trip is worth
 
 #### How it decides
 
-Only stylesheets whose contents are no larger than `CssInlineMaxBytes` (default 2048 bytes) qualify, and only files on domains the module is authorized to fetch. A stylesheet whose `media` attribute cannot affect the screen, such as `print`, stays external: inlining it would make every page pay for rules no screen visitor needs. A file that contains the text `</style>` stays external too, since it would end the inline block early. Nothing is inlined when the page's Content-Security-Policy forbids inline styles.
+Only stylesheets whose contents are no larger than `CssInlineMaxBytes` (default 2048 bytes) qualify, and only files on domains the module is authorized to fetch. A stylesheet whose `media` attribute cannot affect the screen, such as `print`, stays external: inlining it would make every page pay for rules no screen visitor needs. A file that contains a `<` stays external too, since a stray `</style>` would end the inline block early. In an HTML page with a known charset, `<` inside a CSS comment or string is escaped and the file is still inlined, and so is a `<` before whitespace, `=`, a digit or `.`; in XHTML or unknown-charset pages any `<` keeps the file external. Nothing is inlined when the page's Content-Security-Policy forbids inline styles.
 
 #### Risks
 
@@ -478,7 +478,7 @@ pagespeed EnableFilters extend_cache_css;
 
 [Full guide →](/docs/filters/compute_critical_css/)
 
-Not a core filter; experimental. Computes a page's critical CSS on the server in the background, instead of from the browser reports that [`prioritize_critical_css`](#prioritize_critical_css) uses. It is the module's older, beacon-free path and is not tuned for production: use `prioritize_critical_css` unless you are specifically testing this one. Enabling it adds server-side CSS analysis for every page it sees. There is no example in the gallery.
+Not a core filter; a legacy hook for an external critical-CSS system, not for production. It computes no critical CSS itself. Enabling it injects the critical-CSS beacon script at the end of the body, adds a `data-pagespeed-href` attribute to inlined styles, and turns on `inline_import_to_link` and `flatten_css_imports`. Use [`prioritize_critical_css`](#prioritize_critical_css) instead. There is no example in the gallery.
 
 Enable:
 

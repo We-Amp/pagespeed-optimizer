@@ -61,6 +61,7 @@ import {
   parseFilterNames,
   parseFilterVector,
   parseFilterSet,
+  parseDeprecatedFilterNotes,
   parseFilterAliases,
   stripComments,
   literalString,
@@ -1044,6 +1045,8 @@ export function buildFilters(moduleSrc, warnings) {
     dangerous: new Set(parseFilterSet(rewriteOptionsCc, 'kDangerousFilterSet')),
   };
   const aliasesRaw = parseFilterAliases(rewriteOptionsCc);
+  // Filters the module itself lists as deprecated no-ops (kDeprecatedFilterNotes).
+  const deprecatedNotes = new Set(parseDeprecatedFilterNotes(rewriteOptionsCc));
   const overlay = loadOverlay('filters-overlay.json', 'filters');
   const examples = parseExamples(read(resolve(WEBSITE_ROOT, 'src/data/examples.ts')));
 
@@ -1075,7 +1078,8 @@ export function buildFilters(moduleSrc, warnings) {
     const o = overlay[n.name] ?? {};
     if (!o.category) warnings.push(`filters-overlay.json has no category for ${n.name}`);
     const dangerous = sets.dangerous.has(n.enumTok);
-    const deprecated = /Deprecated$/.test(n.enumTok) || v?.label === 'Deprecated.';
+    const deprecated =
+      /Deprecated$/.test(n.enumTok) || v?.label === 'Deprecated.' || deprecatedNotes.has(n.enumTok);
     return {
       name: n.name,
       enum: n.enumTok,
