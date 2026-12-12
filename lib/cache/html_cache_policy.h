@@ -198,10 +198,10 @@ namespace pagespeed {
 //      `max-age` below the age (§5.2.1.1) or a `min-fresh` the entry cannot
 //      meet (§5.2.1.3: the entry must stay fresh for at least that long, so
 //      age plus `min-fresh` may not exceed the lifetime) makes it not fresh
-//      for that request.  STALE ENTRIES ARE NEVER SERVED: `must-revalidate`,
-//      `proxy-revalidate`, `s-maxage`, `stale-while-revalidate` and
-//      `stale-if-error` are not consulted, and the request's `max-stale`
-//      (§5.2.1.2) is ignored.  A not-fresh entry is validated with the origin
+//      for that request.  A stale entry is served only inside the grace
+//      window (rule 8g below), and the request's `max-stale` (§5.2.1.2) is
+//      ignored.  A not-fresh entry outside that window is validated with the
+//      origin
 //      in `kServeCachedHtml` and falls through in every other mode.  An entry
 //      the origin just confirmed with a 304 (§4.3.4) counts as fresh in
 //      `kServeCachedHtml`;
@@ -213,7 +213,24 @@ namespace pagespeed {
 //      `needs_validation`, and kStale otherwise (a lifetime of 0 included).  On the HTML path the operator's cap
 //      (`html_max_lifetime_s`, 0 = none) then applies: an entry whose age has
 //      reached the cap falls through as `capped`.  The cap only ever shortens
-//      the origin's lifetime; the Markdown path never reads it.
+//      the origin's lifetime; a fresh Markdown copy never reads it.
+//   8g. The grace window (C API 1.18), an internal stale-while-revalidate.
+//      Only the "fresh" predicate of rule 8 widens; every refusal before it
+//      and every rule after it applies unchanged.  With L' the effective
+//      lifetime (min(lifetime, cap) on the HTML path, cap 0 = none;
+//      min(lifetime, render_ttl_s) on the Markdown path) and C the cap, an
+//      entry is servable in grace when
+//        L' <= age < L' + G  and  (C == 0 or age < C),
+//      and on the Markdown path also age < render_ttl_s.  The cap is a hard
+//      ceiling for grace on both paths.  G is HtmlGraceWindowSeconds: the
+//      operator's `grace_s`, no more than the origin's
+//      `stale-while-revalidate` when it sent one, and no more than
+//      kHtmlMaxGraceSeconds; it is 0 when the stored facts were not
+//      evaluated for staleness (`stale_evaluated`), the request carries
+//      `max-age` or `min-fresh` or a blocking cookie, the entry needs
+//      validation or says `must-revalidate` / `proxy-revalidate`, or it has
+//      `s-maxage` without `stale-while-revalidate`.  A served grace verdict
+//      carries the reason kStaleGrace, `stale` and `stale_s` (age - L').
 //   9. Markdown.  A request for the Markdown copy is served it only while the
 //      HTML parent is fresh, the copy exists, its recorded parent hash still
 //      matches the live content, and the copy is within its own lifetime
@@ -426,9 +443,12 @@ enum class HtmlServeReason : uint8_t {
   kPath,
   // Appended (C API 1.16).
   kNoAcceptableEncoding,
+  // Appended (C API 1.18).  kStaleIfError is reserved: not returned yet.
+  kStaleGrace,
+  kStaleIfError,
 };
 
-inline constexpr uint8_t kHtmlServeReasonCount = 28;
+inline constexpr uint8_t kHtmlServeReasonCount = 30;
 
 // Who the HTML path of kServeCachedHtml answers (rule 7b).
 enum class HtmlServeScope : uint8_t {
@@ -487,6 +507,8 @@ struct HtmlServeRequest {
   bool identity_ok = false;
   // Rule 9a: the request accepts no coding a copy exists in.
   bool no_acceptable_coding = false;
+  // Rule 8g: the operator's grace window, in seconds; 0 = none.
+  uint32_t grace_s = 0;
 };
 
 struct StoredHtmlFacts {
@@ -495,9 +517,6 @@ struct StoredHtmlFacts {
   uint32_t age_at_store = 0;  // the origin's Age at record time
   uint32_t lifetime_s = 0;
   bool needs_validation = false;
-  // The entry's Cache-Control bits are deliberately NOT an input: no serve
-  // rule consults must-revalidate, proxy-revalidate or s-maxage, because a
-  // stale entry is never served at all.
   bool explicit_shared = false;
   bool headers_not_reproducible = false;  // carries the not-reproducible bit
   bool sidecar_required = false;          // a header block must be replayed
@@ -521,7 +540,42 @@ struct StoredHtmlFacts {
   // to the plain copy it was compressed from.
   bool gzip_copy_bound = false;
   bool brotli_copy_bound = false;
+  // Rule 8g.  All default to the refusing value: an entry is only what it
+  // can prove.  `stale_evaluated` is set only by a filler that parsed the
+  // stored Cache-Control (ParseHtmlStaleDirectives); without it no grace
+  // applies.
+  bool stale_evaluated = false;
+  bool no_stale = false;  // must-revalidate or proxy-revalidate
+  bool s_maxage = false;  // the origin sent s-maxage
+  bool origin_swr_present = false;
+  uint32_t origin_swr_s = 0;  // 0 for a malformed or conflicting value
 };
+
+// The longest grace window, whatever the operator or the origin asks for.
+inline constexpr uint32_t kHtmlMaxGraceSeconds = 86400;
+
+// What the stored Cache-Control says about serving stale (rule 8g), parsed
+// from the response's Cache-Control lines as stored.  Directive names match
+// case-insensitively; a quoted argument may hold commas.  A
+// `stale-while-revalidate` or `stale-if-error` whose argument is not
+// delta-seconds, or that appears more than once with different values, is
+// present with the value 0 (fail closed).  Values saturate at INT32_MAX.
+struct HtmlStaleDirectives {
+  bool must_revalidate = false;
+  bool proxy_revalidate = false;
+  bool s_maxage = false;
+  bool swr_present = false;
+  uint32_t swr_s = 0;
+  bool sie_present = false;
+  uint32_t sie_s = 0;
+};
+HtmlStaleDirectives ParseHtmlStaleDirectives(
+    std::span<const std::string_view> cache_control_lines);
+
+// The grace window G that rule 8g applies to this request and entry, 0 when
+// any veto holds (see rule 8g).
+[[nodiscard]] uint32_t HtmlGraceWindowSeconds(const HtmlServeRequest& request,
+                                              const StoredHtmlFacts& stored);
 
 // Fold a request's Cache-Control value (every line joined with ", ") into
 // `request`: `no-cache` sets cache_control_no_cache, `no-transform` sets
@@ -543,6 +597,9 @@ struct HtmlServeVerdict {
   uint32_t age_s = 0;
   // With kServeMarkdown, the coding of the copy the caller sends.
   MarkdownCoding markdown_coding = MarkdownCoding::kIdentity;
+  // Rule 8g: the serve is in the grace window; `stale_s` is age - L'.
+  bool stale = false;
+  uint32_t stale_s = 0;
   [[nodiscard]] std::string reason_code() const;
 };
 
