@@ -20,7 +20,7 @@
 
 # ── Stage 1: Build native binaries ───────────────────────────────────────────
 
-FROM ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852 AS build-native
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS build-native
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -148,7 +148,7 @@ RUN pnpm -C packages/web-shell build
 
 # ── Stage 3b: Worker runtime ────────────────────────────────────────────────
 
-FROM ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852 AS worker-runtime
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS worker-runtime
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates \
