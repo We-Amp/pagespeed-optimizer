@@ -20110,6 +20110,34 @@ module's cache (for the file cache: empty its directory while the server is
 stopped). Servers of the old and the new version that share a cache do not read
 each other's entries.
 
+## Agent traffic
+
+Apache, nginx, IIS and Envoy count how much of a site's page traffic comes
+from AI and crawler agents. The count is on by default (`AgentClassCounters
+on`), needs no optimizer, and does not depend on the HTML cache
+(`DaemonHtmlCache`, an explicit `off` included).
+
+- **What is counted.** Each client request counts once, for a `200` HTML page
+  response or for a Markdown answer from the HTML cache, never for a `HEAD`,
+  and only where PageSpeed is on for the request. Images, stylesheets,
+  scripts, errors and redirects are not counted.
+- **The classes.** `daemon_html_agent_class_c1` counts a signed agent (nginx
+  with [Web Bot Auth](https://modpagespeed.com/docs/web-bot-auth/) only), `daemon_html_agent_class_c3`
+  a `User-Agent` that names a known AI or crawler agent, and
+  `daemon_html_agent_class_c4` everything else. They are on the Statistics
+  page, and the console's Overview page shows the counts and shares in its
+  **Agent traffic** card.
+- **What it costs.** About 0.55 microseconds per HTML page on an idle server,
+  mostly the scan of the `User-Agent`, plus one or two shared-memory counter
+  increments. Under heavy concurrency the shared counters can raise that to
+  about 4 microseconds per page in a synthetic worst case. Nothing is copied
+  and nothing is logged; other responses pay nothing.
+- **Turning it off.** `ModPagespeedAgentClassCounters off` on Apache,
+  `pagespeed AgentClassCounters off;` on nginx,
+  `pagespeed AgentClassCounters off` in the IIS configuration file, and
+  `AgentClassCounters: "off"` in a virtual host's `custom_options` in the
+  Envoy filter configuration.
+
 ## Worker health
 
 Two probes, both answered by the worker itself.
@@ -21945,15 +21973,16 @@ On IIS, in the configuration file: `pagespeed DaemonHtmlCache report-only`.
   `daemon_html_refused_<reason>`). It never stores or serves anything, never
   changes a response or its headers, and sends nothing to the optimizer
   worker. Without such a library it does nothing at all: no
-  per-request work, no counters, no log line.
+  per-request work, no HTML cache counters, no log line.
 - **What it costs** once turned on, on Apache, nginx and IIS with such a
   library:
   - For every request the module handles, images and stylesheets included:
-    the request's `User-Agent` is classified against the built-in list of AI
-    agent tokens and counted in `daemon_html_agent_class_*`; on nginx the main
-    request's URL is parsed and its host checked; on Apache the
-    handler, file, path info and query of the request are noted; on IIS
-    the URL the request executes is read.
+    on nginx the main request's URL is parsed and its host checked; on
+    Apache the handler, file, path info and query of the request are noted;
+    on IIS the URL the request executes is read; and the request's
+    `User-Agent` is classified against the built-in list of AI agent tokens.
+    The `daemon_html_agent_class_*` counters are separate from the HTML
+    cache: see [Agent traffic](https://modpagespeed.com/docs/monitoring/#agent-traffic).
   - For each HTML response the module rewrites: the request's facts and the
     response's header lines are copied (as the origin sent them and as the
     server sends them; on Apache also a baseline, and a small per-response

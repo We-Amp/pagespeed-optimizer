@@ -208,6 +208,34 @@ module's cache (for the file cache: empty its directory while the server is
 stopped). Servers of the old and the new version that share a cache do not read
 each other's entries.
 
+## Agent traffic {#agent-traffic}
+
+Apache, nginx, IIS and Envoy count how much of a site's page traffic comes
+from AI and crawler agents. The count is on by default (`AgentClassCounters
+on`), needs no optimizer, and does not depend on the HTML cache
+(`DaemonHtmlCache`, an explicit `off` included).
+
+- **What is counted.** Each client request counts once, for a `200` HTML page
+  response or for a Markdown answer from the HTML cache, never for a `HEAD`,
+  and only where PageSpeed is on for the request. Images, stylesheets,
+  scripts, errors and redirects are not counted.
+- **The classes.** `daemon_html_agent_class_c1` counts a signed agent (nginx
+  with [Web Bot Auth](/docs/web-bot-auth/) only), `daemon_html_agent_class_c3`
+  a `User-Agent` that names a known AI or crawler agent, and
+  `daemon_html_agent_class_c4` everything else. They are on the Statistics
+  page, and the console's Overview page shows the counts and shares in its
+  **Agent traffic** card.
+- **What it costs.** About 0.55 microseconds per HTML page on an idle server,
+  mostly the scan of the `User-Agent`, plus one or two shared-memory counter
+  increments. Under heavy concurrency the shared counters can raise that to
+  about 4 microseconds per page in a synthetic worst case. Nothing is copied
+  and nothing is logged; other responses pay nothing.
+- **Turning it off.** `ModPagespeedAgentClassCounters off` on Apache,
+  `pagespeed AgentClassCounters off;` on nginx,
+  `pagespeed AgentClassCounters off` in the IIS configuration file, and
+  `AgentClassCounters: "off"` in a virtual host's `custom_options` in the
+  Envoy filter configuration.
+
 ## Worker health
 
 Two probes, both answered by the worker itself.
