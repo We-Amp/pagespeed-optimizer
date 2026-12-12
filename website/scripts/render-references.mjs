@@ -352,6 +352,7 @@ const THIN_PLACEHOLDERS = {
   pagespeed_disallow: 'pattern',
   pagespeed_hot_threshold: 'count',
   pagespeed_agent_content_signal: 'value | off',
+  pagespeed_vouch_hosts: 'host [host ...]',
 };
 
 export function renderThinModuleDirectives() {

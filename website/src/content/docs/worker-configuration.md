@@ -328,7 +328,7 @@ to start with any other value. See
 
 #### pagespeed_vouch_hosts {#pagespeed_vouch_hosts}
 
-- **Syntax:** `pagespeed_vouch_hosts value;`
+- **Syntax:** `pagespeed_vouch_hosts host [host ...];`
 - **Default:** —
 - **Context:** server
 
