@@ -194,6 +194,8 @@ TEST(CssMinifyTest, PreservedCommentBeforeCustomPropertyName) {
   ExpectMinify(std::string_view("a{\x01--x:0.5}"), "a{\x01--x:.5}");
   ExpectMinify(std::string_view("/*! c */a{\x01--x:0.5}"),
                "/*! c */a{\x01--x:.5}");
+  ExpectMinify(std::string_view("a{\x01/*! c */--x:0.5}"),
+               "a{\x01/*! c */--x:.5}");
 }
 
 TEST(CssMinifyTest, PreservedCommentMarkerInsideStringOrUrlIsNotAComment) {
