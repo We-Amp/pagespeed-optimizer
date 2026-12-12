@@ -77,9 +77,10 @@ requests are dropped. Plan a maintenance window.
    Then open `/pagespeed_global_admin` on the server itself: the Configuration
    page lists the active filters, so you can confirm your directives loaded.
    [Is it working?](/docs/is-it-working/) has the other checks.
-5. **Rename when convenient.** `pagespeed.config` takes priority when both
-   files exist in a directory; rename `iiswebspeed.config` to
-   `pagespeed.config` at your own pace. No content changes are needed.
+5. **Rename the rest when convenient.** `pagespeed.config` takes priority when
+   both files exist in a directory. For a site whose own `iiswebspeed.config`
+   is still in use, rename it to `pagespeed.config` at your own pace; no
+   content changes are needed.
 
 ## Common stumbles
 

@@ -85,7 +85,7 @@ Place a `pagespeed.config` file in the website's physical root directory (e.g., 
 
 ### Migration note
 
-If you are migrating from IISpeed, the module accepts both `pagespeed.config` (preferred) and `iiswebspeed.config` (the filename used by IISpeed installs). When both files exist in the same directory, `pagespeed.config` takes priority. Rename your `iiswebspeed.config` to `pagespeed.config` when convenient — no content changes are needed.
+If you are migrating from IISpeed, the module accepts both `pagespeed.config` (preferred) and `iiswebspeed.config` (the filename used by IISpeed installs). When both files exist in the same directory, `pagespeed.config` takes priority. The directives need no changes, but the installer adds its own `pagespeed.config` files (at the server level and in the IIS default web root), and these take precedence over your IISpeed files. Move your IISpeed settings into them, or remove them. [Migrate from IISpeed](/docs/migrate-from-iispeed/) has the steps.
 
 ## Cache directory
 
