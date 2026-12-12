@@ -96,7 +96,7 @@ export const PAGE_CARDS = [
     name: 'pages/ai-readability-robots-txt',
     path: '/ai-readability/robots-txt/',
     eyebrow: 'AI readability checker · a free tool',
-    title: 'AI crawler checker: what your robots.txt lets AI crawlers fetch',
+    title: 'robots.txt checker for AI crawlers: which ones may fetch your home page',
   },
   {
     name: 'pages/ai-readability-llms-txt',
@@ -108,7 +108,7 @@ export const PAGE_CARDS = [
     name: 'pages/ai-readability-json-ld',
     path: '/ai-readability/json-ld/',
     eyebrow: 'AI readability checker · a free tool',
-    title: 'JSON-LD checker for AI crawlers: is your structured data in the HTML?',
+    title: 'JSON-LD checker for AI: is your structured data in the HTML?',
   },
   {
     name: 'pages/ai-readability-markdown-negotiation',

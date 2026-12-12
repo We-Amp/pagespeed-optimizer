@@ -10,7 +10,7 @@
 // the two tables below in step with that list when it changes.
 import ToolPage from '../../components/scan/ToolPage.astro';
 
-const title = 'AI crawler checker: test robots.txt for GPTBot and others';
+const title = 'robots.txt checker for AI crawlers: test GPTBot and others';
 const description =
   'Free check of the AI crawler rules in your robots.txt: which of 21 training, search and user-triggered AI crawlers may fetch your home page. No signup.';
 
@@ -43,7 +43,7 @@ const answer = [
 const faq = [
   {
     q: 'Is GPTBot blocked on my site?',
-    a: 'Enter your address above: the check reads your robots.txt and says whether GPTBot may fetch your home page. You can also read the file yourself. A group that starts with User-agent: GPTBot and holds Disallow: / blocks it. Without a group of its own, GPTBot follows the group for User-agent: *.',
+    a: 'The check answers for the home page (/) only. Enter your address above: it reads your robots.txt and says whether GPTBot may fetch the home page; rules for other paths are not read. You can also read the file yourself. A group that starts with User-agent: GPTBot and holds Disallow: / blocks it. Without a group of its own, GPTBot follows the group for User-agent: *.',
   },
   {
     q: 'Does blocking GPTBot keep my pages out of ChatGPT?',
@@ -80,7 +80,7 @@ const featureList = [
   tool="robots-txt"
   title={title}
   description={description}
-  h1="AI crawler checker: what your robots.txt lets AI crawlers fetch"
+  h1="robots.txt checker for AI crawlers: which ones may fetch your home page"
   lead="Enter a page address. The check reads the site's robots.txt and lists, for each of 21 AI crawlers, whether it may fetch the home page."
   featureList={featureList}
   faq={faq}

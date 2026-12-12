@@ -166,9 +166,9 @@ what an agent reads from your raw HTML versus after JavaScript, and gives you a
 shareable result link. Free, no signup.
 
 For one part of the picture at a time, the
-[AI crawler checker](/ai-readability/robots-txt/) reads your robots.txt rules for
+[robots.txt checker for AI crawlers](/ai-readability/robots-txt/) reads your robots.txt rules for
 AI crawlers, the [llms.txt checker](/ai-readability/llms-txt/) looks for an
-`/llms.txt`, the [JSON-LD checker for AI crawlers](/ai-readability/json-ld/) lists
+`/llms.txt`, the [JSON-LD checker for AI](/ai-readability/json-ld/) lists
 your structured data, and the
 [Markdown for AI agents checker](/ai-readability/markdown-negotiation/) tests
 `Accept: text/markdown`.

@@ -11,13 +11,13 @@ import { stubUmami, trackedEvents } from './helpers/umami';
 const TOOLS = [
   {
     tool: 'robots-txt',
-    h1: 'AI crawler checker: what your robots.txt lets AI crawlers fetch',
+    h1: 'robots.txt checker for AI crawlers: which ones may fetch your home page',
     lens: 'AI crawlers in robots.txt',
   },
   { tool: 'llms-txt', h1: 'llms.txt checker: find the llms.txt of any site', lens: 'llms.txt' },
   {
     tool: 'json-ld',
-    h1: 'JSON-LD checker for AI crawlers: is your structured data in the HTML?',
+    h1: 'JSON-LD checker for AI: is your structured data in the HTML?',
     lens: 'Structured data',
   },
   {

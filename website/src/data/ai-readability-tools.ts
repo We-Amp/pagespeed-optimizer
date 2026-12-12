@@ -25,7 +25,7 @@ export const AI_READABILITY_TOOLS: readonly ToolEntry[] = [
   {
     tool: 'robots-txt',
     path: '/ai-readability/robots-txt/',
-    name: 'AI crawler checker',
+    name: 'robots.txt checker for AI crawlers',
     blurb: 'which AI crawlers the robots.txt of a site lets fetch its home page.',
     bookmark: 'Check robots.txt for AI crawlers',
   },
@@ -39,7 +39,7 @@ export const AI_READABILITY_TOOLS: readonly ToolEntry[] = [
   {
     tool: 'json-ld',
     path: '/ai-readability/json-ld/',
-    name: 'JSON-LD checker for AI crawlers',
+    name: 'JSON-LD checker for AI',
     blurb: 'which JSON-LD types are in the HTML and which appear only after JavaScript.',
     bookmark: 'Check JSON-LD',
   },
