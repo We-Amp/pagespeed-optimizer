@@ -1645,7 +1645,7 @@ https JWKS key-directory URL to warm-fetch periodically (repeatable)
 - **Syntax:** `--web-bot-auth-verified-bots LIST`
 - **Default:** —
 
-keyid=name pairs (comma-separated) promoting a verified signature to a named bot
+keyid=name pairs (comma-separated) promoting a verified signature to a named bot; keyid is the keyid the signer sends. With more than one key directory, an unqualified entry applies only to a JWK-thumbprint keyid; otherwise write keyid@host=name (host of the directory URL). For two directories on one host, use thumbprints
 
 #### --web-bot-auth-public-counter {#--web-bot-auth-public-counter}
 
@@ -1694,7 +1694,7 @@ Scope a token must grant (empty: every valid token is refused with 402)
 - **Syntax:** `--rsl-cap-issuer ISSUER`
 - **Default:** —
 
-Accept tokens from this issuer only; others are rejected as an unknown issuer (401). Empty: any issuer in the key directories
+Accept tokens from this issuer only; others are rejected as an unknown issuer (401). Empty: any issuer in the key directories. With more than one key directory, write ISSUER@host (host of that issuer's key directory URL); an unqualified pin, or a host that serves more than one of the directories, accepts no token
 
 <!-- generated:end worker-flags -->
 
