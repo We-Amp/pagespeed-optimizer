@@ -1283,6 +1283,10 @@ struct StaleValue {
     }
     present = true;
   }
+  void Poison() {
+    present = true;
+    poisoned = true;
+  }
   uint32_t Result() const { return poisoned ? 0 : value; }
 };
 
@@ -1326,6 +1330,14 @@ HtmlStaleDirectives ParseHtmlStaleDirectives(
       } else if (EqualsIgnoreCase(name, "stale-if-error")) {
         sie.Note(arg);
       }
+    }
+    // An unterminated quoted string may hide a stale-* directive inside it,
+    // one that would have bounded the window more tightly than the
+    // operator's grace.  Read the line as unparseable for both: present with
+    // the value 0 (fail closed).
+    if (quoted) {
+      swr.Poison();
+      sie.Poison();
     }
   }
   out.swr_present = swr.present;

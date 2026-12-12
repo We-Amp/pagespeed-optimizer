@@ -212,6 +212,34 @@ TEST(HtmlCacheGraceTest, VetoGMalformedOrConflictingSwrIsZero) {
   EXPECT_EQ(d.swr_s, 5u);
 }
 
+TEST(HtmlCacheGraceTest, VetoGUnterminatedQuoteHidesNoShorterWindow) {
+  // The unbalanced quote swallows the origin's stale-while-revalidate=30;
+  // the operator's hour must not apply in its place.
+  for (std::vector<std::string_view> lines :
+       {std::vector<std::string_view>{
+            "max-age=60, no-cache=\"x, stale-while-revalidate=30"},
+        std::vector<std::string_view>{"max-age=60, community=\"x",
+                                      "stale-while-revalidate=30"},
+        std::vector<std::string_view>{"max-age=60, a=\"b\\"}}) {
+    const HtmlStaleDirectives d = ParseHtmlStaleDirectives(lines);
+    EXPECT_TRUE(d.swr_present) << lines.front();
+    EXPECT_EQ(d.swr_s, 0u) << lines.front();
+    EXPECT_TRUE(d.sie_present) << lines.front();
+    EXPECT_EQ(d.sie_s, 0u) << lines.front();
+    StoredHtmlFacts f = Entry();
+    f.origin_swr_present = d.swr_present;
+    f.origin_swr_s = d.swr_s;
+    ExpectNotServed(Html(100), f, "stale");
+  }
+  // A balanced quote is not affected.
+  const std::vector<std::string_view> balanced = {
+      "max-age=60, community=\"x, y\", stale-while-revalidate=30"};
+  const HtmlStaleDirectives d = ParseHtmlStaleDirectives(balanced);
+  EXPECT_TRUE(d.swr_present);
+  EXPECT_EQ(d.swr_s, 30u);
+  EXPECT_FALSE(d.sie_present);
+}
+
 TEST(HtmlCacheGraceTest, VetoHNoGraceConfigured) {
   ExpectNotServed(Html(100, 0), Entry(), "stale");
 }

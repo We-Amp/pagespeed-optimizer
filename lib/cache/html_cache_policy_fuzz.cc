@@ -1407,6 +1407,9 @@ std::vector<std::string> BuildSeeds() {
   seeds.push_back(Blob({":grace: 3600", kType,
                         "Cache-Control: max-age=60, stale-while-revalidate=x",
                         "Cache-Control: stale-if-error=5, stale-if-error=6"}));
+  seeds.push_back(Blob({":grace: 3600", kType,
+                        "Cache-Control: max-age=60, community=\"x, "
+                        "stale-while-revalidate=30"}));
   seeds.push_back(Blob({":grace: 3600", ":req-cache-control: max-age=7200",
                         kType, "Cache-Control: max-age=60"}));
   seeds.push_back(
