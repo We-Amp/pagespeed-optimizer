@@ -108,14 +108,17 @@ The matching worker command-line flags are `--web-bot-auth`,
 
 ## Naming verified bots
 
-**Key each verified-bots entry by the key's JWK thumbprint.** A thumbprint
-names exactly one key: it works whether or not the publisher sets a `kid`,
-it does not change when a publisher relabels a key, and it stays unambiguous
-when you configure more than one key directory. To list the thumbprints of
-the Ed25519 keys in a directory:
+**Key each verified-bots entry by the `keyid` the signer sends, and prefer
+signers' JWK thumbprints.** An entry applies to signatures whose `keyid`
+equals it. The Web Bot Auth drafts specify the thumbprint as the `keyid`, a
+thumbprint names exactly one key, and a thumbprint entry needs no qualifier
+when you configure more than one key source. For a signer that sends a `kid`
+label as its `keyid` instead, map that `kid` (qualified with its source when
+you have more than one, see below). To list the thumbprints of the Ed25519
+keys in a directory:
 
 ```sh
-curl -s https://example-bot.com/.well-known/http-message-signatures-directory |
+curl -fsS https://example-bot.com/.well-known/http-message-signatures-directory |
   jq -r '.keys[] | select(.kty == "OKP" and .crv == "Ed25519") | .x' |
   while read -r x; do
     printf '{"crv":"Ed25519","kty":"OKP","x":"%s"}' "${x%%=*}" |
@@ -137,15 +140,15 @@ qualify the entry with the source the key comes from:
   URL: `keyid@host=name`, where `host` is the host of the key directory URL
   that publishes the key. Two directory URLs on the same host cannot be told
   apart by host, so for those use the thumbprint.
-- **nginx module**, with both `WebBotAuthKeyDirectoryFile` and
+- **mod_pagespeed nginx module**, with both `WebBotAuthKeyDirectoryFile` and
   `WebBotAuthKeyDirectoryUrl`: `keyid@file=name` for a key from the local
   file, or `keyid@<WebBotAuthDirectoryHost>=name` for a key from the fetched
   directory.
 
-With a single key source, `keyid=name` entries work as before. Upgrade the
-pagespeed-optimizer nginx module and the worker together: a 2.12.0 module
-next to an older worker applies only thumbprint entries, and logs a warning
-saying so.
+With a single key source, `keyid=name` entries work as before. The
+pagespeed-optimizer nginx module follows the worker's configuration; upgrade
+it and the worker together: a 2.12.0 module next to an older worker applies
+only thumbprint entries, and logs a warning saying so.
 
 ## Reading the results
 

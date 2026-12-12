@@ -110,9 +110,11 @@ The matching worker command-line flags are `--rsl-cap-enforcement`,
   module, with both `RslCapKeyDirectoryFile` and `RslCapKeyDirectoryUrl`,
   write `issuer@file` or `issuer@<RslCapDirectoryHost>`. A pin without a
   source, or with a host that serves more than one of your issuer key
-  directories, accepts no token (every request gets `401`), and a warning is
-  logged when the configuration is loaded. With a single key source the pin
-  works as before.
+  directories, accepts no token (every token is rejected as an unknown issuer, `401`),
+  and a warning is logged when the configuration is loaded. With a single key
+  source the pin works as before. Upgrade the pagespeed-optimizer nginx module
+  and the worker together: a 2.12.0 module next to an older worker accepts no
+  token while an issuer pin is set, and logs a warning saying so.
 
 ## Reading the results
 
