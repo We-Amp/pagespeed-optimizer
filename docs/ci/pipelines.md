@@ -15,7 +15,7 @@ put its own workflow code on a fleet runner: whatever it changes in
 
 | Kind | Triggers | Holds | Example |
 |---|---|---|---|
-| Caller | `pull_request`, `push`, `schedule`, `workflow_dispatch` | triggers, `concurrency`, `permissions`, jobs that only `uses:` a reusable workflow `@main` or `@ci-dev`, and at most an aggregate gate job on a hosted label | `ci.yml`, `nightly.yml`, `sweep-queued.yml`, `ci-dev.yml` |
+| Caller | `pull_request`, `push`, `schedule`, `workflow_dispatch` | triggers, `concurrency`, `permissions`, jobs that only `uses:` a reusable workflow `@main` or `@ci-dev`, and at most an aggregate gate job on a hosted label | `ci.yml`, `nightly.yml`, `sweep-queued.yml`, `ci-dev.yml`, `full-on-request.yml` |
 | Reusable | `workflow_call` only | every job, with its `runs-on` | `pipeline-pr.yml`, `pipeline-full.yml`, `pipeline-nightly.yml`, `pipeline-sweep.yml` |
 
 Rules that follow from the shape:
@@ -41,13 +41,16 @@ Rules that follow from the shape:
 | Tier | Workflow | Runs on | Holds |
 |---|---|---|---|
 | PR | `pipeline-pr.yml` | every pull request and push to `main` | the hosted checks (daemon build and unit-test slice, Apache RAT, license headers, SBOM drift, release-note gate and the chart, probe and entrypoint checks, the public-tree hygiene gate, the blocking and the report-only dependency scans, the ABI check, the JS/TS unit tests, the release packaging container), and the fleet legs: vendor, Linux build, Linux unit tests, lint (clang-format only on a push to `main`; clang-tidy scoped or skipped by the changed files on a pull request, whole tree on a dispatch), the JS and HTML kernel differentials, the release-config test compile, the Windows build and unit tests, the path-filtered CSS and JS fuzz smokes, the path-filtered ETag subset of the production-readiness rig (conditional and range request tests against the prebuilt images, from the Linux build bundle; the whole rig stays in the nightly), the path-filtered Test::Nginx suite (`t/`, from the Linux build bundle), and the path-filtered .NET tests (`WeAmp.PageSpeed.Tests` and `WeAmp.PageSpeed.AspNetCore.Tests`, from the Linux build bundle). Later changes add the Linux arm64 build and tests |
-| Full | `pipeline-full.yml`, called by `ci.yml` and `nightly.yml` (job `full` in both) | push to `main` (unless `FULL_TIER_TRIGGER` is `nightly`), `workflow_dispatch` with `full: true`, a pull request labelled `ci:full`, the scheduled nightly, or a nightly `workflow_dispatch` with `full_tier: true` | its own vendor and Linux x64 build; sanitizers (ASan, TSan); package smokes (Linux x64, Linux arm64, Windows, with a Windows build of the two shipped binaries to feed it); the daemon privilege rigs (three distros on the fleet, one on hosted arm64); HTTP compliance; the async CSS probe markup check; container cache sharing; the Linux arm64 build and unit tests; the whole-tree lint (`lint-full`, for `ci:full` pull requests, dispatches with `full: true` and the nightly, not on a push). See "When the full tier runs" |
+| Full | `pipeline-full.yml`, called by `ci.yml`, `full-on-request.yml` and `nightly.yml` (job `full` in all three) | push to `main` (unless `FULL_TIER_TRIGGER` is `nightly`), `workflow_dispatch` with `full: true`, a pull request labelled `ci:full`, the label `ci:full-once` being added to a pull request, the scheduled nightly, or a nightly `workflow_dispatch` with `full_tier: true` | its own vendor and Linux x64 build; sanitizers (ASan, TSan); package smokes (Linux x64, Linux arm64, Windows, with a Windows build of the two shipped binaries to feed it); the daemon privilege rigs (three distros on the fleet, one on hosted arm64); HTTP compliance; the async CSS probe markup check; container cache sharing; the Linux arm64 build and unit tests; the whole-tree lint (`lint-full`, for `ci:full` pull requests, dispatches with `full: true` and the nightly, not on a push). See "When the full tier runs" |
 | Nightly | `pipeline-nightly.yml`, called by `nightly.yml` (which also calls the full tier as `full`) | `nightly.yml`: daily at 04:17 UTC and on dispatch | the macOS build, unit tests and package smoke; the periodic vendor and optimized builds (x64 on the fleet, arm64 hosted); the stress, production, real-world and end-to-end lanes on both architectures; the Test::Nginx suite (`t/`, x64); the .NET tests (x64); the x64 privilege-rig soak; the rendered async CSS probe; CSS fuzzing (nightly, and a manual shadow lane); URL fuzzing on x64 (fleet) and arm64 (hosted), `url_fuzz_seconds` per architecture on 4 workers (default 600; a dispatch with 3600 is 4 CPU-hours on each), reported in one `url-fuzz-finding` issue that closes after three consecutive clean nights, with the evidence (units and logs) uploaded only encrypted with age to the maintainers' key in `tools/ci/fuzz-evidence-recipient.txt` and the corpus cached only after `tools/ci/scrub-fuzz-corpus.sh` has moved every input that fails (exit code or sanitizer report) into the encrypted evidence; the nightly image leg of the dependency scan; the URL corpus check (`url-corpus-check`: regenerates `test/data/url/url-corpus-v2.tsv` from fresh, SHA-256-verified downloads of the pinned sources with `tools/url-corpus/generate.py --check` and fails unless every byte matches) |
 | Sweep | `pipeline-sweep.yml` | `sweep-queued.yml`: hourly and on dispatch | cancels runs that wait for a runner nobody serves (see "The queued-run sweep") |
 
 The `ci:full` label is read when a pull request run starts (open, push,
-reopen). After adding the label, push or re-run the workflow to get the
-full tier.
+reopen). After adding the label, push, or close and reopen the pull
+request, to get the full tier; re-running a run does not help, because a
+re-run reuses the original event and its labels. For one full tier on the
+current head without a push, add `ci:full-once` instead (see "Full tier on
+request").
 
 The full tier's Linux build, ASan and TSan jobs take their Bazel flags from
 the `ci-build`, `ci-asan` and `ci-tsan` configs in `.bazelrc`. Those configs
@@ -58,10 +61,13 @@ line; docker flags stay in the workflow.
 
 ### When the full tier runs
 
-Two callers name it `full`, so its checks read `full / <job name>` in both:
+Three callers name it `full`, so its checks read `full / <job name>` in all
+of them:
 
 - `ci.yml`: a `workflow_dispatch` with `full: true` (every release
   candidate), a pull request labelled `ci:full`, and a push to `main`.
+- `full-on-request.yml`: the label `ci:full-once` being added to a pull
+  request (see "Full tier on request").
 - `nightly.yml`: every scheduled nightly, and a nightly `workflow_dispatch`
   with `full_tier: true` (boolean, default `false`) on `main`. That dispatch
   is the make-up path for a missed or late night; a dispatch on any other
@@ -91,6 +97,47 @@ is skipped on a push only when `full-scope` succeeded and printed `false`;
 a failed or undecided scope job, no usable base or an API failure runs it.
 `CI gate` accepts `full-scope` and `full` as skipped. Neither `Full tier
 scope` nor any `full / ` job is a required check.
+
+### Full tier on request
+
+Adding the label `ci:full-once` to a pull request runs the full tier once on
+the pull request's merge ref (`refs/pull/<N>/merge`, the head merged on the
+base as of the label event), from `full-on-request.yml`, and reports the check
+`Full tier result` on the pull request's head commit. The job summary of that
+check names the head, the merge commit and the base it was built on. The
+whole-tree lint (`lint-full`) runs too, as for `ci:full`.
+
+- **Only this label.** The workflow listens for `labeled` events alone. Any
+  other label gives a run whose jobs are all skipped: it waits for nothing,
+  cancels nothing and reports no `Full tier result`. The workflow never
+  reports `CI gate`.
+- **One at a time.** The concurrency group `full-on-request` sits on the
+  `full` job (not on the workflow), with `cancel-in-progress: false`: one
+  request runs, one waits, and a third request replaces the waiting one,
+  whose `Full tier result` is then red (`cancelled`).
+- **Not run** for a pull request from a fork (the `if:` skips it, and the
+  full tier's event guard refuses it) or one opened by Dependabot (tested on
+  the pull request's author: on a `labeled` event the actor is whoever added
+  the label). Their `Full tier result` is red. A pull request with merge
+  conflicts has no merge ref, so GitHub raises no event and the label does
+  nothing until the conflict is resolved.
+- **Run again**: remove the label and add it. A push does not run it again,
+  and the check stays on the old head.
+- **Merge queue.** While the label is on a pull request, the merge queue
+  requires a green `Full tier result` on its current head: the hosted job
+  `Full tier requested and green` of the PR tier (merge groups only) runs
+  `tools/ci/full_request_check.sh`, read from `main`, and fails the entry
+  otherwise, whoever queued it. It reads the label and the head from the
+  API, lists the check runs of that name from the GitHub Actions app on that
+  head across all check suites, and lets the newest one decide (a stale red
+  next to a newer green passes; a newer red, queued or running one fails).
+  No check, an API error after three tries or a response it cannot read
+  fails too. Queue a labelled pull request after its `Full tier result` is
+  green, or remove the label to drop the requirement.
+- **Boundary.** `full-on-request.yml` is a caller, like `ci.yml`; it reaches
+  the build runners only through `pipeline-full.yml@main`, which the runner
+  group admits (see "Runner group policy entries"). A pull request that edits
+  the caller in its merge ref can still only call that pipeline.
 
 ### Bisecting a red full-tier job
 
@@ -872,6 +919,14 @@ job and fails the build when the shape breaks:
   'fleet'` term; the plain switch form is rejected there), and a fleet-only
   job (plain route) carries a fleet-only guard ending in `&& needs.changes.outputs.route
   == 'fleet'`; every such job lists `changes` in its `needs`;
+- **(full-request)** a workflow that calls `pipeline-full.yml` has only the
+  triggers `push`, `pull_request`, `merge_group`, `workflow_dispatch` and
+  `schedule`, and only `full-on-request.yml` listens for `labeled`. That file
+  has `pull_request` with `types: [labeled]` as its only trigger, no
+  workflow-level concurrency, a `full` job with the group `full-on-request`
+  and `cancel-in-progress: false` whose `if:` tests the added label's name,
+  the head repository and the pull request's author (not `github.actor`),
+  and no job named `CI gate` (see "Full tier on request");
 - **(e)** `.github/` and `tools/ci/` carry no LAN address literals, no
   `.home` names, no `:9090`, no `self-hosted` and none of the retired runner
   label words;
@@ -939,5 +994,5 @@ We-Amp/pagespeed-optimizer/.github/workflows/pipeline-pr.yml@refs/heads/ci-dev
 
 `pipeline-release-smoke.yml` runs on hosted runners only and needs no
 entry. Callers (`ci.yml`, `nightly.yml`, `ci-dev.yml`, `release.yml`,
-`release-smoke.yml`) never get one. Add an entry in the same change that
+`release-smoke.yml`, `full-on-request.yml`) never get one. Add an entry in the same change that
 gives a reusable workflow its first fleet job.
