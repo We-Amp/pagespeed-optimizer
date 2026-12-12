@@ -251,9 +251,12 @@ TEST_F(AbiHtmlGraceTest, EvaluatedIsAbsentWithoutABlock) {
   StoreBlock("max-age=60");
   for (Filler filler :
        {Filler::kPlain, Filler::kExNullBlock, Filler::kCodedNullBlock}) {
-    const ps_html_stored_facts_t f = Facts(filler);
+    ps_html_stored_facts_t f = Facts(filler);
     EXPECT_EQ(f.stale_flags, 0u);
     EXPECT_EQ(f.origin_swr_s, 0u);
+    // Without the block the stamp is not read either; match it so the
+    // verdict is about freshness, not about the record.
+    f.entry_policy_stamp = kStamp;
     const ps_html_serve_verdict_t v = Classify(Request(false), f);
     EXPECT_EQ(v.action, PS_HTML_SERVE_ACTION_FALL_THROUGH);
     EXPECT_EQ(Reason(v), "stale");
