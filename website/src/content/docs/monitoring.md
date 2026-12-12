@@ -291,7 +291,10 @@ when `DaemonApiSocketPath` is set, so a console that shows the worker as
 The worker also keeps its last 2,000 log entries in memory, readable as
 `GET /v1/logs` and streamed at `/v1/ws/logs`; over TCP both require the API
 token even in read-open mode, because log lines carry the URLs and hosts of
-every site the worker serves. Set `--log-level debug` (packages:
+every site the worker serves. The module's whole-server admin path
+(`GlobalAdminPath`) shows the same log, cached-URL list and cached content
+without a worker token, so the access restriction on that path is what
+protects them. Set `--log-level debug` (packages:
 `LOG_LEVEL=debug` in `/etc/default/pagespeed-optimizer`) for a diagnosis, not
 for steady state. Log rotation is covered under
 [Run in production](/docs/deployment/#log-rotation).

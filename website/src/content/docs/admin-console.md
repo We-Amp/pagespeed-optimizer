@@ -104,7 +104,7 @@ http {
 }
 ```
 
-- **An admin path and every page below it are one unit for access control.** Give its `=` and `^~` blocks the same rule, and add no `location` blocks for single pages below an admin path. To expose statistics on their own, use `StatisticsPath`.
+- **An admin path and every page below it are one unit for access control.** Give its `=` and `^~` blocks the same rule, and add no `location` blocks for single pages below an admin path. `StatisticsPath` is a separate, smaller page, but it also answers `?config` (the configuration), `?cache`, `?histograms` and `?graphs`, so restrict it the same way as the admin path.
 - **Set handler paths without a trailing slash.** A path set as `/x/` serves `/x/` and the pages below it, not `/x`, and takes one `location ^~ /x/` block.
 - **Spell each path exactly as in its directive.** Matching is case-sensitive on both sides: nginx never case-folds a path, and the module selects its handlers by exact comparison too.
 - **Block order does not matter for these paths.** `=` and `^~` blocks are chosen ahead of any regular-expression location, such as the one for `.pagespeed.` resources.
@@ -178,16 +178,19 @@ Event Viewer captures module startup/shutdown messages, configuration errors, an
 
 ## Access control
 
-Restrict admin page access by domain using domain-level ACLs:
+The `*Domains` directives check the host name of the request (the `Host` header, which the client chooses). They are not authentication and do not look at the client's address. Restrict who can reach the admin pages with the web server's own rules or the network, as described under [Setup](#setup) and [URL-path ACLs are brittle](#url-path-acls-are-brittle).
 
 <!-- platform: nginx -->
 
 <div data-platform="nginx" data-platform-label="nginx">
 
+On nginx the default is `Allow *`. Once any `Allow` is specified, requests for other host names are denied:
+
 ```nginx
-pagespeed AdminDomains Allow localhost;
-pagespeed AdminDomains Allow 10.0.0.*;
+pagespeed AdminDomains Allow admin.example.com;
 ```
+
+To deny non-loopback clients unless a `*Domains` allowlist is configured, also set `pagespeed StrictAdminAccess on;` (off by default; see [StrictAdminAccess](/docs/configuration/#strictadminaccess)).
 
 </div>
 
@@ -195,10 +198,13 @@ pagespeed AdminDomains Allow 10.0.0.*;
 
 <div data-platform="apache" data-platform-label="Apache">
 
+On Apache the default is `Allow *`. Once any `Allow` is specified, requests for other host names are denied:
+
 ```apache
-ModPagespeedAdminDomains Allow localhost
-ModPagespeedAdminDomains Allow 10.0.0.*
+ModPagespeedAdminDomains Allow admin.example.com
 ```
+
+To deny non-loopback clients unless a `*Domains` allowlist is configured, also set `ModPagespeedStrictAdminAccess on` (off by default; see [StrictAdminAccess](/docs/configuration/#strictadminaccess)).
 
 </div>
 
@@ -206,20 +212,19 @@ ModPagespeedAdminDomains Allow 10.0.0.*
 
 <div data-platform="iis" data-platform-label="IIS">
 
+On IIS the admin pages are served to local requests only by default (`InfoUrlsLocalOnly on`). An `Allow` entry in a `*Domains` directive adds access: requests for a matching host name are served in addition to local requests. It never restricts access. This example serves the admin pages for requests to `admin.example.com`, as well as locally:
+
 ```text
-pagespeed AdminDomains Allow localhost
-pagespeed AdminDomains Allow 10.0.0.*
+pagespeed AdminDomains Allow admin.example.com
 ```
 
-On IIS, the `InfoUrlsLocalOnly` directive adds a local-only rule. When set to `on` (the default), the admin pages are served to local requests, and to requests whose host name (the `Host` header) is on a configured `AdminDomains` allowlist. With `off`, they are served to every request unless an allowlist is set; the host name must then match it.
+Keep `InfoUrlsLocalOnly on`, give such a host name only to people who may see the pages, and restrict by network address with the IIS IP restrictions or a firewall. With `InfoUrlsLocalOnly off`, the pages are served to every request unless an allowlist is set; the host name must then match it.
 
 </div>
 
-Available ACL directives: `StatisticsDomains`, `GlobalStatisticsDomains`, `MessagesDomains`, `ConsoleDomains`, `AdminDomains`, `GlobalAdminDomains`.
+Available ACL directives: `StatisticsDomains`, `GlobalStatisticsDomains`, `MessagesDomains`, `ConsoleDomains`, `AdminDomains`, `GlobalAdminDomains`. Wildcards are supported in host-name patterns.
 
-Default is `Allow *`. Once any `Allow` is specified, all other domains are implicitly denied. Wildcards are supported.
-
-These directives match the host name of the request, not the address of the client. On nginx, restrict who can reach the admin pages with the `location` blocks shown under [Setup](#setup), in every `server` block that serves them; the domain lists are an additional check.
+The whole-server admin path (`GlobalAdminPath`) also serves the optimizer's cached-URL list, cached content and log to whoever can open it, with no worker token, so its access restriction is what protects them.
 
 ## Overview page
 
