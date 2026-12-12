@@ -162,3 +162,17 @@ describe('buildReportMarkdown', () => {
     expect(md).toContain('- Scripts on the page: Attention');
   });
 });
+
+describe('buildReportMarkdown for a result without a grade', () => {
+  it('says there is no grade and prints no null', () => {
+    const md = buildReportMarkdown({
+      url: 'https://shop.example.com/',
+      when: '2026-12-12T00:00:00.000Z',
+      mobile: null,
+      desktop: null,
+      report: fixture('ungraded'),
+    });
+    expect(md).toContain('AI readability: no grade (we could not render this page reliably)');
+    expect(md).not.toMatch(/null|NaN/);
+  });
+});

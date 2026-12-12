@@ -14,7 +14,11 @@ import {
   crawlerRulesLine,
   crawlersBlocked,
   formatAiread,
+  NOT_MEASURED_TEXT,
+  UNGRADED_LINE,
   isRenderUnreliable,
+  isUngraded,
+  renderReason,
   verdictLine,
 } from './airead';
 
@@ -370,7 +374,7 @@ describe('crawlerRulesLine', () => {
           answer: { allowed: [], blocked: ['OAI-SearchBot', 'PerplexityBot'] },
         }),
       ),
-    ).toBe('robots.txt blocks every crawler that has no rule of its own.');
+    ).toBe('For the home page (/), robots.txt blocks every crawler that has no rule of its own.');
     expect(
       crawlerRulesLine(
         rules({
@@ -380,7 +384,7 @@ describe('crawlerRulesLine', () => {
         }),
       ),
     ).toBe(
-      'robots.txt blocks every crawler that has no rule of its own; 2 AI crawlers have their own rule and may fetch the home page (/).',
+      'For the home page (/), robots.txt blocks every crawler that has no rule of its own; 2 AI crawlers we check have their own rule that lets them in.',
     );
     expect(
       crawlerRulesLine(
@@ -391,7 +395,7 @@ describe('crawlerRulesLine', () => {
         }),
       ),
     ).toBe(
-      'robots.txt blocks every crawler that has no rule of its own; 1 AI crawler has its own rule and may fetch the home page (/).',
+      'For the home page (/), robots.txt blocks every crawler that has no rule of its own; 1 AI crawler we check has its own rule that lets it in.',
     );
     expect(crawlersBlocked(rules({ wildcardBlocksAll: true }))).toBe(true);
   });
@@ -408,20 +412,20 @@ describe('crawlerRulesLine', () => {
 
   it('counts and names the blocked crawlers', () => {
     expect(crawlerRulesLine(fixture('unknown'))).toBe(
-      'robots.txt blocks 2 of 8 AI crawlers we check for training data and 1 of 13 that fetch pages to answer questions from the home page (/): GPTBot, ClaudeBot, OAI-SearchBot.',
+      'For the home page (/), robots.txt blocks 2 of the 8 AI training crawlers we check (GPTBot, ClaudeBot) and 1 of the 13 search and user-triggered crawlers (OAI-SearchBot).',
     );
     expect(crawlersBlocked(fixture('unknown'))).toBe(true);
   });
 
-  it('names at most six crawlers, then counts the rest', () => {
+  it('names at most six crawlers per group, then counts the rest', () => {
     const line = crawlerRulesLine(
       rules({
-        training: { allowed: [], blocked: ['A', 'B', 'C', 'D'] },
-        answer: { allowed: ['X'], blocked: ['E', 'F', 'G', 'H'] },
+        training: { allowed: [], blocked: ['A'] },
+        answer: { allowed: ['X'], blocked: ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'] },
       }),
     );
     expect(line).toBe(
-      'robots.txt blocks 4 of 4 AI crawlers we check for training data and 4 of 5 that fetch pages to answer questions from the home page (/): A, B, C, D, E, F and 2 more.',
+      'For the home page (/), robots.txt blocks the 1 AI training crawler we check (A) and 8 of the 9 search and user-triggered crawlers (B, C, D, E, F, G and 2 more).',
     );
   });
 
@@ -584,22 +588,22 @@ describe('the verdict line', () => {
       'About 65% of this page’s text is in the raw HTML. The rest appears only after JavaScript runs.',
     );
   });
-  it('names robots.txt when the text is there but answer crawlers are kept out', () => {
+  it('names robots.txt when the text is there but search and user-triggered crawlers are kept out', () => {
     const r = withShare(1);
     r.access.crawlerRules.answer.blocked = ['OAI-SearchBot'];
     r.access.crawlerRules.answer.allowed = r.access.crawlerRules.answer.allowed.filter(
       (n: string) => n !== 'OAI-SearchBot',
     );
     expect(verdictLine(r)).toMatch(
-      /^The text is in the raw HTML, but robots.txt keeps 1 of \d+ answer crawlers out of the home page, among them OAI-SearchBot\.$/,
+      /^The text is in the raw HTML, but robots.txt keeps 1 of the \d+ search and user-triggered crawlers out of the home page, among them OAI-SearchBot\.$/,
     );
     expect(formatAiread(r).word).toBe('Readable, blocked');
   });
-  it('separates training crawlers from answer crawlers', () => {
+  it('separates AI training crawlers from search and user-triggered crawlers', () => {
     const r = withShare(1);
     r.access.crawlerRules.training.blocked = ['GPTBot', 'CCBot'];
     expect(verdictLine(r)).toMatch(
-      /^The text is in the raw HTML\. For the home page, robots.txt blocks 2 training crawlers and lets all \d+ answer crawlers in\.$/,
+      /^The text is in the raw HTML\. For the home page, robots.txt blocks 2 AI training crawlers and lets all \d+ search and user-triggered crawlers in\.$/,
     );
     expect(formatAiread(r).word).toBe('Readable');
   });
@@ -640,12 +644,12 @@ describe('a render the scan doubts', () => {
 });
 
 describe('edge cases in the wording', () => {
-  it('leaves out the answer-crawler clause when the reading has none', () => {
+  it('leaves out the search-crawler clause when the reading has none', () => {
     const r = fixture('sample-static');
     r.access.crawlerRules.training.blocked = ['GPTBot', 'CCBot'];
     r.access.crawlerRules.answer = { allowed: [], blocked: [] };
     expect(verdictLine(r)).toBe(
-      'The text is in the raw HTML. For the home page, robots.txt blocks 2 training crawlers.',
+      'The text is in the raw HTML. For the home page, robots.txt blocks 2 AI training crawlers.',
     );
   });
   it('treats a title the result does not report as unknown', () => {
@@ -659,5 +663,128 @@ describe('edge cases in the wording', () => {
     const emptyRow = formatAiread(empty).categories.at(-1)!;
     expect(emptyRow.verdict).toContain('No title.');
     expect(emptyRow.state).toBe('attention');
+  });
+});
+
+// The newer report shape: report.render, a category left unmeasured, and a
+// ready-made robots.txt sentence. Older and cached results keep the old one.
+describe('the newer report shape', () => {
+  const SUMMARY =
+    'For the home page (/), robots.txt blocks 2 of the 8 AI training crawlers we check (GPTBot, ClaudeBot) and 1 of the 13 search and user-triggered crawlers (OAI-SearchBot).';
+
+  it('prefers the ready-made robots.txt sentence and keeps the builder for older results', () => {
+    expect(crawlerRulesLine(fixture('summary'))).toBe(SUMMARY);
+    expect(crawlerRulesLine(fixture('unknown'))).toBe(
+      'For the home page (/), robots.txt blocks 2 of the 8 AI training crawlers we check (GPTBot, ClaudeBot) and 1 of the 13 search and user-triggered crawlers (OAI-SearchBot).',
+    );
+    const blank = fixture('summary');
+    blank.access.crawlerRules.summary = '  ';
+    expect(crawlerRulesLine(blank)).toBe(crawlerRulesLine(fixture('unknown')));
+    const row = formatAiread(fixture('summary')).categories.find(
+      (c) => c.name === 'Crawler access',
+    )!;
+    expect(row).toMatchObject({ verdict: SUMMARY, fromRules: true });
+  });
+
+  it('reads the render from report.render when present, else from the lenses', () => {
+    expect(isRenderUnreliable(fixture('ungraded'))).toBe(true);
+    expect(isRenderUnreliable(fixture('summary'))).toBe(false);
+    // render.reliable wins over a lens that reports a block.
+    const ok = { ...fixture('summary'), seoDefects: { status: 'blocked', verdict: 'unknown' } };
+    expect(isRenderUnreliable(ok)).toBe(false);
+    // Without report.render the older fields still decide.
+    expect(isRenderUnreliable(fixture('blocked'))).toBe(true);
+  });
+
+  it('gives the render reason as short plain text', () => {
+    expect(renderReason(fixture('ungraded'))).toBe('HTTP 403; title "Access Denied"');
+    expect(renderReason(fixture('summary'))).toBe('');
+    expect(renderReason(fixture('blocked'))).toBe('');
+    const long = fixture('ungraded');
+    long.render.reason = 'x'.repeat(500);
+    expect(renderReason(long).length).toBeLessThanOrEqual(120);
+    const none = fixture('ungraded');
+    none.render.reason = null;
+    expect(renderReason(none)).toBe('');
+  });
+
+  it('shows an ungraded result with no letter, no score and no null or NaN text', () => {
+    const r = fixture('ungraded');
+    expect(isUngraded(r)).toBe(true);
+    expect(isUngraded(fixture('summary'))).toBe(false);
+    expect(isUngraded(fixture('full'))).toBe(false);
+    const m = formatAiread(r);
+    expect(m.grade).toBeNull();
+    expect(m.score).toBeNull();
+    expect(m.word).toBe('Unclear');
+    expect(m.scoreLine).toBe(UNGRADED_LINE);
+    expect(m.renderReason).toBe('HTTP 403; title "Access Denied"');
+    expect(m.verdict).toBe(
+      'We could not render this page reliably, so how much of its text needs JavaScript was not measured. Check that the page is public and does not block automated visitors, then check it again.',
+    );
+    const text = m.categories[0];
+    expect(text).toMatchObject({
+      name: 'Content fidelity',
+      state: 'not-measured',
+      score: null,
+      pct: null,
+      flag: '',
+      verdict: NOT_MEASURED_TEXT,
+    });
+    // The other rows are still there and measured.
+    expect(m.categories.slice(1).every((c) => typeof c.score === 'number')).toBe(true);
+    const all = JSON.stringify(m);
+    expect(all).not.toMatch(/null\/|NaN|undefined|grade null/);
+  });
+
+  it('handles a null score on any category', () => {
+    const r = fixture('full');
+    r.categories['Token efficiency'].score = null;
+    const row = formatAiread(r).categories[1];
+    expect(row).toMatchObject({
+      state: 'not-measured',
+      score: null,
+      pct: null,
+      verdict: 'Not measured in this check.',
+    });
+  });
+});
+
+describe('the robots.txt line reads the same as the scanner’s sentence', () => {
+  const rules = (cr: Record<string, unknown>) => ({
+    access: { crawlerRules: { parsed: true, truncated: false, wildcardBlocksAll: false, ...cr } },
+  });
+  it('says all N when a whole group is blocked', () => {
+    expect(
+      crawlerRulesLine(
+        rules({
+          training: { allowed: [], blocked: ['GPTBot', 'ClaudeBot', 'CCBot'] },
+          answer: { allowed: ['OAI-SearchBot', 'PerplexityBot'], blocked: [] },
+        }),
+      ),
+    ).toBe(
+      'For the home page (/), robots.txt blocks all 3 AI training crawlers we check (GPTBot, ClaudeBot, CCBot) and 0 of the 2 search and user-triggered crawlers.',
+    );
+  });
+  it('says the 1 for a group of one, and leaves out a group the reading does not list', () => {
+    expect(
+      crawlerRulesLine(
+        rules({
+          training: { allowed: [], blocked: [] },
+          answer: { allowed: [], blocked: ['PerplexityBot'] },
+        }),
+      ),
+    ).toBe(
+      'For the home page (/), robots.txt blocks the 1 search and user-triggered crawler (PerplexityBot).',
+    );
+  });
+  it('treats measured: false as not measured, whatever the score says', () => {
+    const r = fixture('full');
+    r.categories['Structured data'] = { ...r.categories['Structured data'], measured: false };
+    expect(formatAiread(r).categories[2]).toMatchObject({
+      state: 'not-measured',
+      score: null,
+      pct: null,
+    });
   });
 });

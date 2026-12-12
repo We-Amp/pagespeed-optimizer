@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CHECKING,
   NOT_MEASURED,
+  NO_GRADE,
   READABLE_HEADLINE,
   UNRELIABLE_LINE,
   aireadStatus,
@@ -234,5 +235,33 @@ describe('aireadStatus grades and gaps', () => {
     expect(aireadStatus({ score: 50 })).toEqual(NOT_MEASURED);
     expect(aireadStatus({ grade: 'A' })).toEqual(NOT_MEASURED);
     expect(aireadStatus({})).toEqual(NOT_MEASURED);
+  });
+});
+
+describe('the newer report shape', () => {
+  it('marks an ungraded result Unclear with no grade and no score', () => {
+    const t = aireadStatus(fixture('ungraded'));
+    expect(t).toMatchObject({ state: 'needs-work', word: 'Unclear', value: NO_GRADE });
+    expect(t.value).not.toMatch(/null|NaN|Grade/);
+  });
+  it('puts the render reason in the headline, with the plain line as the default', () => {
+    const poor = speedStatus(20, 20);
+    expect(healthLine([poor, aireadStatus(fixture('ungraded')), NOT_MEASURED], 2)).toBe(
+      'We could not render this page reliably: HTTP 403; title "Access Denied".',
+    );
+    const noReason = fixture('ungraded');
+    noReason.render.reason = '';
+    expect(healthLine([poor, aireadStatus(noReason), NOT_MEASURED], 2)).toBe(UNRELIABLE_LINE);
+    // A reason that only says the render failed is not repeated.
+    const failed = fixture('ungraded');
+    failed.render.reason = 'the render failed (render timeout)';
+    expect(healthLine([poor, aireadStatus(failed), NOT_MEASURED], 2)).toBe(UNRELIABLE_LINE);
+    // An older result has no reason to give.
+    expect(healthLine([poor, aireadStatus(fixture('blocked')), NOT_MEASURED], 2)).toBe(
+      UNRELIABLE_LINE,
+    );
+  });
+  it('grades a newer result with a reliable render as before', () => {
+    expect(aireadStatus(fixture('summary'))).toMatchObject({ value: 'Grade C · 64/100' });
   });
 });
