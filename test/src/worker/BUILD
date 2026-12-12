@@ -594,6 +594,24 @@ cc_binary(
 )
 
 cc_binary(
+    name = "markdown_warm_eviction_bench",
+    srcs = ["markdown_warm_eviction_bench.cc"],
+    tags = ["manual"],
+    deps = [
+        "//lib/base:message_handler",
+        "//lib/cache:pagespeed_cache",
+        "//lib/classify:alternate_id",
+        "//lib/classify:alternate_metadata",
+        "//lib/classify:capability_mask",
+        "//lib/classify:content_type",
+        "//src/proto:worker_ipc",
+        "//src/worker:markdown_warm",
+        "//src/worker:worker_lib",
+        "//test/test_util:pipe_client",
+    ],
+)
+
+cc_binary(
     name = "url_resolution_bench",
     srcs = ["url_resolution_bench.cc"],
     tags = ["manual"],
