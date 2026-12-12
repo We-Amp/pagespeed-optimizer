@@ -266,7 +266,10 @@ export function verdictLine(r: Report): string {
       if (!cc || cc.legacyBlocked) return 'The text of this page is in the raw HTML.';
       const total = cc.trainingTotal + cc.answerTotal;
       if (cc.trainingBlocked.length > 0) {
-        return `The text is in the raw HTML. For the home page, robots.txt blocks ${plural(cc.trainingBlocked.length, 'training crawler')} and lets all ${cc.answerTotal} answer crawlers in.`;
+        const blocks = `The text is in the raw HTML. For the home page, robots.txt blocks ${plural(cc.trainingBlocked.length, 'training crawler')}`;
+        return cc.answerTotal > 0
+          ? `${blocks} and lets all ${cc.answerTotal} answer crawlers in.`
+          : `${blocks}.`;
       }
       return `The text of this page is in the raw HTML, and robots.txt lets all ${total} AI crawlers we check fetch the home page.`;
     }
@@ -350,7 +353,8 @@ function sourceMissing(r: Report): string[] {
   const s = r.signals;
   if (!s || typeof s !== 'object') return [];
   const missing: string[] = [];
-  if (!s.title) missing.push('title');
+  // A key the result does not carry is unknown, not missing.
+  if ('title' in s && !s.title) missing.push('title');
   if (s.canonical === false) missing.push('canonical link');
   if (isArticle(r)) {
     if (s.author === false) missing.push('author name');

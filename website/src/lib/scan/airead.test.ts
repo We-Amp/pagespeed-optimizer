@@ -638,3 +638,26 @@ describe('a render the scan doubts', () => {
     expect(m.categories[0].verdict).toContain('so this comparison may be wrong');
   });
 });
+
+describe('edge cases in the wording', () => {
+  it('leaves out the answer-crawler clause when the reading has none', () => {
+    const r = fixture('sample-static');
+    r.access.crawlerRules.training.blocked = ['GPTBot', 'CCBot'];
+    r.access.crawlerRules.answer = { allowed: [], blocked: [] };
+    expect(verdictLine(r)).toBe(
+      'The text is in the raw HTML. For the home page, robots.txt blocks 2 training crawlers.',
+    );
+  });
+  it('treats a title the result does not report as unknown', () => {
+    const r = fixture('full');
+    delete r.signals.title;
+    const row = formatAiread(r).categories.at(-1)!;
+    expect(row.verdict).not.toContain('No title.');
+    expect(row.state).toBe('pass');
+    // A title the result reports as empty is still missing.
+    const empty = { ...fixture('full'), signals: { ...fixture('full').signals, title: '' } };
+    const emptyRow = formatAiread(empty).categories.at(-1)!;
+    expect(emptyRow.verdict).toContain('No title.');
+    expect(emptyRow.state).toBe('attention');
+  });
+});
