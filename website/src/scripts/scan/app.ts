@@ -37,6 +37,7 @@ import {
   type StepPillar,
 } from '../../lib/scan/next-steps';
 import { proxyErrorText, scanErrorCopy } from '../../lib/scan/scan-errors';
+import { csrGapValue, resultAnnouncement } from '../../lib/scan/result-words';
 import { renderSpeedPanel } from './panels/speed';
 
 type Pillar = 'speed' | 'airead' | 'risk';
@@ -693,9 +694,8 @@ export function init() {
         domain: hostOf(url),
         grade: report.grade,
         score: report.score,
-        csr_gap:
-          (report.categories as Record<string, { flag?: string }> | undefined)?.['Content fidelity']
-            ?.flag === 'csr-gap',
+        // true, false, or 'not-measured' when the render was not reliable.
+        csr_gap: csrGapValue(report),
         // Only a short id and the known words leave the page.
         platform:
           typeof platformId === 'string' && /^[a-z0-9-]{1,40}$/.test(platformId)
@@ -713,9 +713,7 @@ export function init() {
     // While Speed is still on its way the sentence waits for it.
     heldNote = fit.spoken;
     const text =
-      ai.state === 'none'
-        ? `AI readability not measured. ${reason}`
-        : `AI readability ready: grade ${report!.grade}, ${report!.score} of 100.`;
+      ai.state === 'none' ? `AI readability not measured. ${reason}` : resultAnnouncement(report!);
     arrival(statuses.speed.state === 'checking' ? text : withNote(text));
   }
 
