@@ -410,6 +410,8 @@ jobs:
         run: bash tools/ci/test_pr_tier_scope.sh
       - name: Docs lane classifier - self-test
         run: bash tools/ci/test_docs_only.sh
+      - name: Serving-path classifier (shadow) - self-test
+        run: bash tools/ci/test_serving_path.sh
 
       - name: Lint scope expander - self-test
         run: bash tools/ci/test_lint_scope_expand.sh
