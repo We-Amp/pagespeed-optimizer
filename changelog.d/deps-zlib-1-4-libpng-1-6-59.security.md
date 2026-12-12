@@ -1,0 +1,1 @@
+Security: the bundled zlib library is updated to 1.4 and the bundled libpng to 1.6.59. zlib 1.4 includes the upstream fixes for CVE-2026-85091 and CVE-2026-4738 and several other memory-safety fixes; libpng 1.6.59 includes the upstream fix for CVE-2026-46675 and a double-free fix. Affected: 2.12.0 and earlier. Update recommended.
