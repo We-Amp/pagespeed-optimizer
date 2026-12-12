@@ -1798,6 +1798,8 @@ TEST(ImageTranscoderSaveDataTest, LearnedSaveDataQualityHeldBelowNormalTier) {
       {.source_quality = source_quality});
   ASSERT_TRUE(normal.used_learned_quality);
   ASSERT_TRUE(saved.used_learned_quality);
+  EXPECT_GE(saved.savedata_quality_held, 1);
+  EXPECT_EQ(normal.savedata_quality_held, 0);
   const std::pair<const TranscodeResult*, const TranscodeResult*> pairs[] = {
       {&normal.optimized_original, &saved.optimized_original},
       {&normal.webp, &saved.webp},
