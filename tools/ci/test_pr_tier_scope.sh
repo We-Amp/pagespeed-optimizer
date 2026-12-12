@@ -399,6 +399,17 @@ CUR=push-window-five-deep-trusted-skips
 run_scope CI_SCOPE=push BEFORE_SHA="${WIN_PARENT}"
 check "${CUR}" false "reason=queue proof"
 
+make_repo
+add_commit src/a.cc "fork change (#551)"
+for k in 21 22 23 24 25 26 27 28 29 30 31 32; do add_commit "src/w${k}.cc" "w${k} (#${k})"; done
+DEEP_PARENT="$(git -C "${REPO}" rev-parse HEAD~1)"
+CUR=push-window-fork-twelve-below-tip-runs
+run_scope CI_SCOPE=push BEFORE_SHA="${DEEP_PARENT}" "FAKE_PULL_551=true${TAB}someone${TAB}someone/example"
+check "${CUR}" true "proof=false"
+CUR=push-window-thirteen-deep-trusted-skips
+run_scope CI_SCOPE=push BEFORE_SHA="${DEEP_PARENT}"
+check "${CUR}" false "reason=queue proof"
+
 # --- The docs lane (DOCS_LANE) -------------------------------------------------
 # lane_repo <op>...: a root commit with src/a.cc and docs/a.md, then the ops
 # (`add:<path>`, `mv:<from>:<to>`, `commit:<subject>` to cut a commit), then a
