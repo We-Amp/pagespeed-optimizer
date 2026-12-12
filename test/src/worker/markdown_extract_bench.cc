@@ -45,7 +45,8 @@ std::string Synthetic(size_t bytes) {
       "<h1>A long article</h1>";
   int i = 0;
   while (html.size() < bytes) {
-    html += "<h2>Section " + std::to_string(++i) +
+    ++i;
+    html += "<h2>Section " + std::to_string(i) +
             "</h2><p>Lorem ipsum dolor sit amet, <a href=\"/p/" +
             std::to_string(i) +
             "\">consectetur</a> adipiscing elit, sed do eiusmod tempor "
