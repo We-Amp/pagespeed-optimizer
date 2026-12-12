@@ -178,7 +178,21 @@ describe('nextSteps over the fixtures', () => {
       ],
     ]);
     expect(r.unreadable).toBe(true);
+    expect(r.unreliable).toBe(true);
     expect(r.readable).toBe(false);
+  });
+
+  it('a render the scan doubts: no render-gap step and nothing called readable', () => {
+    // The full report with a risk lens that saw a block page instead of the real one.
+    const doubted = { ...fixture('full'), seoDefects: { status: 'blocked', verdict: 'unknown' } };
+    const r = nextSteps(doubted, null);
+    expect(r.unreliable).toBe(true);
+    expect(r.steps.map((s) => s.id)).not.toContain('content');
+    const clean = { ...fixture('clean'), renderError: 'navigation timeout' };
+    expect(nextSteps(clean, null)).toMatchObject({ unreliable: true, readable: false });
+    // The same reports without the doubt keep their steps.
+    expect(nextSteps(fixture('full'), null).steps.map((s) => s.id)).toContain('content');
+    expect(nextSteps(fixture('clean'), null)).toMatchObject({ unreliable: false });
   });
 
   it('site on a hosted builder (sample): readable, with one accessibility step', () => {
@@ -211,6 +225,7 @@ describe('nextSteps over the fixtures', () => {
       steps: [],
       total: 0,
       unreadable: false,
+      unreliable: false,
       readable: true,
       readableLine: READABLE_LINE,
     });

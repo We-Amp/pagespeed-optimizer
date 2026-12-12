@@ -81,32 +81,47 @@ test.describe('AI readability panel', () => {
     // What the full fixture report grades to.
     const want = {
       grade: 'C',
-      score: '64/100',
+      score: 'Score 64 of 100',
       cats: [
         {
-          name: 'Content fidelity',
+          key: 'Content fidelity',
+          name: 'Text in the raw HTML',
+          state: 'Fail',
           score: '12/30',
-          flag: 'invisible without JS',
-          verdict: 'Only ~38% of your content exists without JavaScript',
+          flag: 'mostly missing without JavaScript',
+          verdict: 'The raw HTML holds about 38% as much text as the rendered page.',
         },
-        { name: 'Token efficiency', score: '8/20', flag: '', verdict: 'Bloated: the page is ~98×' },
         {
-          name: 'Structured data',
+          key: 'Token efficiency',
+          name: 'Markup around the text',
+          state: 'Attention',
+          score: '8/20',
+          flag: '',
+          verdict: 'About 98 tokens of HTML per token of text',
+        },
+        {
+          key: 'Structured data',
+          name: 'Metadata for machines',
+          state: 'Pass',
           score: '20/20',
           flag: '',
-          verdict: 'Strong machine-readable metadata',
+          verdict: 'Found JSON-LD (Organization, WebSite, Product)',
         },
         {
+          key: 'Crawler access',
           name: 'Crawler access',
+          state: 'Pass',
           score: '18/20',
           flag: '',
-          verdict: 'AI crawlers are allowed to fetch the page.',
+          verdict: 'robots.txt blocks none of the AI crawlers we check.',
         },
         {
-          name: 'Citation readiness',
+          key: 'Citation readiness',
+          name: 'Source details',
+          state: 'Pass',
           score: '6/10',
           flag: '',
-          verdict: 'Thin attribution metadata',
+          verdict: 'Has a title, a canonical link and a date.',
         },
       ],
     };
@@ -118,6 +133,11 @@ test.describe('AI readability panel', () => {
     await expect(page.locator('[role="img"][aria-label^="Grade"]')).toHaveText(want.grade);
     await expect(panel(page)).toContainText(want.score);
     for (let i = 0; i < 5; i++) {
+      // The scanner's name stays the key; the visitor sees the site's name and the row's state.
+      await expect(cats.nth(i)).toHaveAttribute('data-scan-cat', want.cats[i].key);
+      await expect(cats.nth(i).locator('[data-scan-cat-state]')).toHaveText(
+        new RegExp(`${want.cats[i].state}$`),
+      );
       const text = await cats.nth(i).innerText();
       expect(text).toContain(want.cats[i].name);
       expect(text).toContain(want.cats[i].score);
@@ -126,13 +146,19 @@ test.describe('AI readability panel', () => {
     }
   });
 
-  test('shows the content-gap flag, the word and the token line', async ({ page }) => {
+  test('shows the content-gap flag, the verdict line and the token line', async ({ page }) => {
     await mock(page);
     await runScan(page);
     await openAiread(page);
-    await expect(panel(page)).toContainText('Grade C — mixed');
-    await expect(panel(page)).toContainText('64/100');
-    await expect(panel(page).getByText('invisible without JS')).toHaveCount(1);
+    await expect(panel(page).locator('[data-scan-airead-verdict]')).toHaveText(
+      'A crawler that skips JavaScript gets about 38% of this page’s text.',
+    );
+    await expect(panel(page).locator('[data-scan-airead-score]')).toHaveText(
+      'Score 64 of 100 · grade C. The score also counts metadata and page size.',
+    );
+    await expect(panel(page)).not.toContainText('THIS is the big one');
+    await expect(panel(page)).not.toContainText('choke');
+    await expect(panel(page).getByText('mostly missing without JavaScript')).toHaveCount(1);
     await expect(panel(page)).toContainText(
       'Readable text in raw HTML: ~190 tokens · after JavaScript: ~540 tokens',
     );
@@ -332,7 +358,7 @@ test.describe('scanner failures', () => {
     fail = false;
     await panel(page).getByRole('button', { name: 'Try again' }).click();
     await expect(page.locator('[data-scan-tile="airead"] [data-scan-status]')).toHaveText(
-      'Needs work',
+      'Mostly hidden',
     );
     expect(calls.scan).toBe(2);
     expect(calls.psi).toBe(psiBefore);

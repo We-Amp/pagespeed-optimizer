@@ -14,6 +14,8 @@ import {
   crawlerRulesLine,
   crawlersBlocked,
   formatAiread,
+  isRenderUnreliable,
+  verdictLine,
 } from './airead';
 
 const fixture = (name: string) =>
@@ -30,121 +32,143 @@ const GRADING = {
   full: {
     grade: 'C',
     score: 64,
-    word: 'mixed',
+    word: 'Mostly hidden',
+    verdict: 'A crawler that skips JavaScript gets about 38% of this page’s text.',
+    scoreLine: 'Score 64 of 100 · grade C. The score also counts metadata and page size.',
     categories: [
       {
         name: 'Content fidelity',
+        label: 'Text in the raw HTML',
+        state: 'fail',
         score: 12,
         max: 30,
         pct: 40,
-        flag: 'invisible without JS',
+        flag: 'mostly missing without JavaScript',
+        verdict:
+          'The raw HTML holds about 38% as much text as the rendered page. A crawler that skips JavaScript misses most of it.',
         note: '',
         fromRules: false,
-        verdict:
-          "Only ~38% of your content exists without JavaScript — AI tools that don't render (and free CDN markdown features) see an almost-empty page. THIS is the big one.",
       },
       {
         name: 'Token efficiency',
+        label: 'Markup around the text',
+        state: 'attention',
         score: 8,
         max: 20,
         pct: 40,
         flag: '',
+        verdict:
+          'About 98 tokens of HTML per token of text (52,300 in all). Crawlers strip markup, so this costs fetch size, not answers; very large pages can be cut off.',
         note: '',
         fromRules: false,
-        verdict:
-          'Bloated: the page is ~98× more HTML than actual content (52,300 tokens raw vs ~534 clean). Agents pay for — and choke on — the difference.',
       },
       {
         name: 'Structured data',
+        label: 'Metadata for machines',
+        state: 'pass',
         score: 20,
         max: 20,
         pct: 100,
         flag: '',
+        verdict:
+          'Found JSON-LD (Organization, WebSite, Product), Open Graph tags, a canonical link and a meta description. Read after JavaScript ran; not validated.',
         note: '',
         fromRules: false,
-        verdict:
-          'Strong machine-readable metadata (JSON-LD (Organization, WebSite, Product), Open Graph, canonical, meta description).',
       },
       {
         name: 'Crawler access',
+        label: 'Crawler access',
+        state: 'pass',
         score: 18,
         max: 20,
         pct: 90,
         flag: '',
+        verdict: 'robots.txt blocks none of the AI crawlers we check.',
         note: '',
         fromRules: false,
-        verdict: 'AI crawlers are allowed to fetch the page. robots.txt allows AI crawlers.',
       },
       {
         name: 'Citation readiness',
+        label: 'Source details',
+        state: 'pass',
         score: 6,
         max: 10,
         pct: 60,
         flag: '',
+        verdict: 'Has a title, a canonical link and a date.',
         note: '',
         fromRules: false,
-        verdict:
-          'Thin attribution metadata (canonical URL, title, date) — an LLM citing you may get the source/author/date wrong.',
       },
     ],
   },
   clean: {
     grade: 'A',
     score: 100,
-    word: 'strong',
+    word: 'Readable',
+    verdict: 'The text of this page is in the raw HTML.',
+    scoreLine: 'Score 100 of 100 · grade A. The score also counts metadata and page size.',
     categories: [
       {
         name: 'Content fidelity',
+        label: 'Text in the raw HTML',
+        state: 'pass',
         score: 30,
         max: 30,
         pct: 100,
         flag: '',
+        verdict:
+          'All of this page’s text is in the HTML the server sends. A crawler does not need to run JavaScript to read it.',
         note: '',
         fromRules: false,
-        verdict:
-          'Content is fully present in the server HTML — readable by every AI tool, no rendering required.',
       },
       {
         name: 'Token efficiency',
+        label: 'Markup around the text',
+        state: 'pass',
         score: 20,
         max: 20,
         pct: 100,
         flag: '',
+        verdict: 'About 14 tokens of HTML per token of text. Little for a fetcher to strip.',
         note: '',
         fromRules: false,
-        verdict: 'Lean: ~14× HTML-to-content ratio — cheap for an agent to ingest.',
       },
       {
         name: 'Structured data',
+        label: 'Metadata for machines',
+        state: 'pass',
         score: 20,
         max: 20,
         pct: 100,
         flag: '',
+        verdict:
+          'Found JSON-LD (Organization, WebSite, Article), Open Graph tags, a canonical link and a meta description. Read after JavaScript ran; not validated.',
         note: '',
         fromRules: false,
-        verdict:
-          'Strong machine-readable metadata (JSON-LD (Organization, WebSite, Article), Open Graph, canonical, meta description).',
       },
       {
         name: 'Crawler access',
+        label: 'Crawler access',
+        state: 'pass',
         score: 20,
         max: 20,
         pct: 100,
         flag: '',
+        verdict: 'robots.txt blocks none of the AI crawlers we check.',
         note: '',
         fromRules: false,
-        verdict:
-          'AI crawlers are allowed to fetch the page. robots.txt allows AI crawlers; llms.txt present.',
       },
       {
         name: 'Citation readiness',
+        label: 'Source details',
+        state: 'pass',
         score: 10,
         max: 10,
         pct: 100,
         flag: '',
+        verdict: 'Has a title, a canonical link, an author and a date.',
         note: '',
         fromRules: false,
-        verdict: 'Attributable: canonical URL, title, author, date.',
       },
     ],
   },
@@ -154,11 +178,19 @@ describe.each(['full', 'clean'] as const)('grading (%s report)', (name) => {
   const m = formatAiread(fixture(name));
   const want = GRADING[name];
 
-  it('grade, score and word', () => {
-    expect({ grade: m.grade, score: m.score, word: m.word }).toEqual({
+  it('grade, score, word and verdict line', () => {
+    expect({
+      grade: m.grade,
+      score: m.score,
+      word: m.word,
+      verdict: m.verdict,
+      scoreLine: m.scoreLine,
+    }).toEqual({
       grade: want.grade,
       score: want.score,
       word: want.word,
+      verdict: want.verdict,
+      scoreLine: want.scoreLine,
     });
   });
 
@@ -170,7 +202,7 @@ describe.each(['full', 'clean'] as const)('grading (%s report)', (name) => {
 describe('formatAiread extras', () => {
   it('flags the content gap on the full report only', () => {
     expect(formatAiread(fixture('full')).categories.map((c) => c.flag)).toContain(
-      'invisible without JS',
+      'mostly missing without JavaScript',
     );
     expect(formatAiread(fixture('clean')).categories.every((c) => c.flag === '')).toBe(true);
   });
@@ -466,5 +498,143 @@ describe('accessibilityFindings', () => {
     expect(
       accessibilityFindings({ accessibility: { available: true, detail: { total: 0 } } }),
     ).toBeNull();
+  });
+});
+
+describe('site wording in place of the scanner verdicts', () => {
+  const RETIRED = [/THIS is the big one/i, /choke/i, /—/, /every AI tool/i, /agents must guess/i];
+  it.each(['full', 'clean', 'blocked', 'hosted', 'unknown', 'sample-static', 'sample-builder'])(
+    'the %s report shows none of the retired phrases',
+    (name) => {
+      const m = formatAiread(fixture(name));
+      for (const text of [m.verdict, m.scoreLine, ...m.categories.map((c) => c.verdict)]) {
+        for (const re of RETIRED) expect(text).not.toMatch(re);
+      }
+    },
+  );
+  it('keeps the scanner names as keys and shows the site names', () => {
+    const rows = formatAiread(fixture('full')).categories;
+    expect(rows.map((c) => c.name)).toEqual([
+      'Content fidelity',
+      'Token efficiency',
+      'Structured data',
+      'Crawler access',
+      'Citation readiness',
+    ]);
+    expect(rows.map((c) => c.label)).toEqual([
+      'Text in the raw HTML',
+      'Markup around the text',
+      'Metadata for machines',
+      'Crawler access',
+      'Source details',
+    ]);
+  });
+  it('marks each row pass, attention or fail', () => {
+    expect(formatAiread(fixture('full')).categories.map((c) => c.state)).toEqual([
+      'fail',
+      'attention',
+      'pass',
+      'pass',
+      'pass',
+    ]);
+    expect(formatAiread(fixture('clean')).categories.every((c) => c.state === 'pass')).toBe(true);
+  });
+  it('asks for an author and a date on an article only', () => {
+    const home = fixture('full');
+    expect(formatAiread(home).categories.at(-1)!.verdict).not.toMatch(/author/);
+    const article = {
+      ...home,
+      signals: { ...home.signals, jsonLdTypes: ['Article'], published: false, modified: false },
+    };
+    const row = formatAiread(article).categories.at(-1)!;
+    expect(row.verdict).toContain('No author name and date. On an article, add both.');
+    expect(row.state).toBe('attention');
+  });
+  it('words a nearly full markup bar as lean', () => {
+    const r = fixture('full');
+    r.categories['Token efficiency'] = { ...r.categories['Token efficiency'], score: 19, max: 20 };
+    r.categories['Token efficiency'].detail = {
+      bloatX: 19,
+      rawHtmlTokens: 15000,
+      cleanTokens: 790,
+    };
+    expect(formatAiread(r).categories[1].verdict).toBe(
+      'About 19 tokens of HTML per token of text. Little for a fetcher to strip.',
+    );
+  });
+});
+
+describe('the verdict line', () => {
+  const withShare = (fidelity: number, extra: Record<string, unknown> = {}) => {
+    const r = fixture('sample-static');
+    r.categories['Content fidelity'] = {
+      ...r.categories['Content fidelity'],
+      flag: undefined,
+      detail: { fidelity },
+    };
+    return { ...r, ...extra };
+  };
+  it('says how much a crawler gets when most of the text needs JavaScript', () => {
+    expect(verdictLine(fixture('full'))).toBe(
+      'A crawler that skips JavaScript gets about 38% of this page’s text.',
+    );
+  });
+  it('says what is in the raw HTML when part of it is', () => {
+    expect(verdictLine(withShare(0.65))).toBe(
+      'About 65% of this page’s text is in the raw HTML. The rest appears only after JavaScript runs.',
+    );
+  });
+  it('names robots.txt when the text is there but answer crawlers are kept out', () => {
+    const r = withShare(1);
+    r.access.crawlerRules.answer.blocked = ['OAI-SearchBot'];
+    r.access.crawlerRules.answer.allowed = r.access.crawlerRules.answer.allowed.filter(
+      (n: string) => n !== 'OAI-SearchBot',
+    );
+    expect(verdictLine(r)).toMatch(
+      /^The text is in the raw HTML, but robots.txt keeps 1 of \d+ answer crawlers out of the home page, among them OAI-SearchBot\.$/,
+    );
+    expect(formatAiread(r).word).toBe('Readable, blocked');
+  });
+  it('separates training crawlers from answer crawlers', () => {
+    const r = withShare(1);
+    r.access.crawlerRules.training.blocked = ['GPTBot', 'CCBot'];
+    expect(verdictLine(r)).toMatch(
+      /^The text is in the raw HTML\. For the home page, robots.txt blocks 2 training crawlers and lets all \d+ answer crawlers in\.$/,
+    );
+    expect(formatAiread(r).word).toBe('Readable');
+  });
+  it('says the page is readable when nothing blocks it', () => {
+    expect(verdictLine(fixture('sample-static'))).toBe(
+      'The text of this page is in the raw HTML, and robots.txt lets all 21 AI crawlers we check fetch the home page.',
+    );
+  });
+  it('says almost nothing was read on a thin page', () => {
+    const r = fixture('blocked');
+    for (const k of ['preConsentLeak', 'scriptInventory', 'seoDefects']) r[k].status = 'ok';
+    expect(isRenderUnreliable(r)).toBe(false);
+    expect(verdictLine(r)).toBe(
+      'We could read almost nothing on this page, even after running JavaScript. It may block automated visitors or need a login.',
+    );
+  });
+});
+
+describe('a render the scan doubts', () => {
+  it('is read from a blocked risk lens or a render error', () => {
+    expect(isRenderUnreliable(fixture('blocked'))).toBe(true);
+    expect(isRenderUnreliable({ ...fixture('clean'), renderError: 'timeout' })).toBe(true);
+    expect(isRenderUnreliable(fixture('clean'))).toBe(false);
+    expect(isRenderUnreliable(fixture('full'))).toBe(false);
+    expect(isRenderUnreliable(null)).toBe(false);
+  });
+  it('drops the JavaScript flag and says the comparison may be wrong', () => {
+    const r = { ...fixture('full'), seoDefects: { status: 'blocked', verdict: 'unknown' } };
+    const m = formatAiread(r);
+    expect(m.verdict).toBe(
+      'We could not render this page reliably. The rows below may describe a block page, not the real one.',
+    );
+    expect(m.word).toBe('Unclear');
+    expect(m.categories[0].flag).toBe('');
+    expect(m.categories[0].state).toBe('attention');
+    expect(m.categories[0].verdict).toContain('so this comparison may be wrong');
   });
 });

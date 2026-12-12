@@ -6,7 +6,7 @@
 // comes from. Built only from what the report and the speed scores already
 // hold. Pure: no DOM, no network.
 
-import { accessibilityFindings } from './airead';
+import { accessibilityFindings, isRenderUnreliable } from './airead';
 import { platformName, serverOffersApply } from './fit';
 import { plural } from './plural';
 import { lensMeasured, speedStatus } from './status';
@@ -43,6 +43,8 @@ export interface NextSteps {
   total: number;
   /** True when the scan could read next to nothing of the page. */
   unreadable: boolean;
+  /** True when the scan doubts its own render (a block page or a failed render). */
+  unreliable: boolean;
   /** True when the report supports the statement that AI crawlers can read the page. */
   readable: boolean;
   /** That statement, worded for the page that was scanned; empty when it does not apply. */
@@ -370,9 +372,13 @@ export function nextSteps(report: Report, speed?: SpeedScores | null): NextSteps
   };
   let unreadable = false;
   let readable = false;
+  let unreliable = false;
   if (report && typeof report === 'object') {
     const fidelity = report.categories?.['Content fidelity'];
     unreadable = fidelity?.flag === 'thin';
+    // A render the scan doubts says nothing about what JavaScript adds, so no
+    // step is drawn from the comparison and nothing is called readable.
+    unreliable = isRenderUnreliable(report);
     const share = ratio(fidelity);
     if (unreadable) {
       // The scan read next to nothing, so the other rows describe an empty or
@@ -384,7 +390,7 @@ export function nextSteps(report: Report, speed?: SpeedScores | null): NextSteps
         pillar: 'airead',
         target: cat('Content fidelity'),
       });
-    } else if (fidelity?.flag === 'csr-gap' || (share !== null && share < WEAK)) {
+    } else if (!unreliable && (fidelity?.flag === 'csr-gap' || (share !== null && share < WEAK))) {
       add({
         id: 'content',
         text: hosted
@@ -396,7 +402,7 @@ export function nextSteps(report: Report, speed?: SpeedScores | null): NextSteps
       });
     }
     add(robotsStep(report, site));
-    readable = all.length === 0 && readableBy(report);
+    readable = !unreliable && all.length === 0 && readableBy(report);
     if (!unreadable) {
       add(seoStep(report, site));
       add(headStep(report, site));
@@ -425,6 +431,7 @@ export function nextSteps(report: Report, speed?: SpeedScores | null): NextSteps
     steps: kept.slice(0, MAX_STEPS),
     total: kept.length,
     unreadable,
+    unreliable,
     readable,
     readableLine,
   };

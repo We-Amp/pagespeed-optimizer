@@ -4,7 +4,7 @@
 // The AI readability drill-down panel. Every string reaches the DOM through
 // textContent; the only dynamic style is the bar width, a number.
 
-import { formatAiread, TOKEN_CAPTION } from '../../../lib/scan/airead';
+import { formatAiread, ROW_STATE, TOKEN_CAPTION } from '../../../lib/scan/airead';
 import { plural } from '../../../lib/scan/plural';
 import type { PanelContext, ScanReport } from '../app';
 
@@ -51,10 +51,12 @@ export function renderAireadPanel(panel: HTMLElement, ctx: PanelContext) {
   badge.setAttribute('role', 'img');
   badge.setAttribute('aria-label', `Grade ${m.grade}, ${m.score} out of 100`);
   const headText = el('div', 'min-w-0');
-  headText.append(
-    el('div', 'text-xl font-semibold text-text-body', `${m.score}/100`),
-    el('div', 'text-sm text-text-muted', `Grade ${m.grade} — ${m.word}`),
-  );
+  // The verdict line answers the page's question; the score supports it.
+  const verdictLine = el('p', 'text-base font-semibold text-text-body', m.verdict || m.word);
+  verdictLine.setAttribute('data-scan-airead-verdict', '');
+  const scoreLine = el('p', 'mt-1 text-sm text-text-muted', m.scoreLine);
+  scoreLine.setAttribute('data-scan-airead-score', '');
+  headText.append(verdictLine, scoreLine);
   head.append(badge, headText);
   panel.append(head);
 
@@ -62,8 +64,17 @@ export function renderAireadPanel(panel: HTMLElement, ctx: PanelContext) {
   for (const c of m.categories) {
     const row = el('div', 'scan-airead-cat');
     row.dataset.scanCat = c.name;
+    row.dataset.scanCatState = c.state;
     const top = el('div', 'flex justify-between gap-3 text-sm font-medium text-text-body');
-    const name = el('span', 'min-w-0', c.name);
+    const name = el('span', 'min-w-0');
+    // State as an icon and a word, never colour alone.
+    const look = ROW_STATE[c.state];
+    const state = el('span', `${look.badge} mr-2`);
+    state.setAttribute('data-scan-cat-state', '');
+    const icon = el('span', '', look.icon);
+    icon.setAttribute('aria-hidden', 'true');
+    state.append(icon, ' ', look.word);
+    name.append(state, c.label);
     if (c.flag) name.append(' ', el('span', 'badge-accent ml-2', c.flag));
     top.append(name, el('span', 'shrink-0', `${c.score}/${c.max}`));
     const bar = el('div', 'mt-1 h-2 overflow-hidden rounded bg-bg-secondary');
@@ -110,7 +121,7 @@ export function renderAireadPanel(panel: HTMLElement, ctx: PanelContext) {
     pre.setAttribute('data-scan-crawler-text', '');
     details.append(pre);
   } else {
-    details.append(el('p', 'text-sm text-text-muted', '— almost nothing —'));
+    details.append(el('p', 'text-sm text-text-muted', 'The raw HTML holds no readable text.'));
   }
   tokens.append(details);
   panel.append(tokens);
