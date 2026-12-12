@@ -3,7 +3,7 @@ title: 'Validate RSL license capability tokens'
 description: 'Validate Authorization: License capability tokens at your origin and return 401/402/pass — experimental operator access control, off by default.'
 order: 62
 group: 'Agents'
-lastUpdated: 2026-10-18
+lastUpdated: 2026-12-12
 faq:
   - q: 'Does it handle payment or billing?'
     a: 'No. The enforcement layer emits HTTP status codes only: it maps a capability-token verdict to allow, 401, or 402. It never settles, meters, escrows, or handles money, and never modifies a response beyond the status code.'
@@ -103,6 +103,16 @@ The matching worker command-line flags are `--rsl-cap-enforcement`,
   token is denied with `402`. Set both to the values your issuer grants.
 - **Issuer pin** is optional. When set, an otherwise-authorized token whose
   issuer does not match is rejected as an unknown issuer (`401`).
+- **Issuer pin with more than one key source** (2.12.0 and later): name the
+  source the issuer's keys come from. On the worker, with more than one
+  `PAGESPEED_RSL_CAP_KEY_DIRECTORIES` URL, write the pin as `issuer@host`,
+  where `host` is the host of that issuer's key directory URL. In the nginx
+  module, with both `RslCapKeyDirectoryFile` and `RslCapKeyDirectoryUrl`,
+  write `issuer@file` or `issuer@<RslCapDirectoryHost>`. A pin without a
+  source, or with a host that serves more than one of your issuer key
+  directories, accepts no token (every request gets `401`), and a warning is
+  logged when the configuration is loaded. With a single key source the pin
+  works as before.
 
 ## Reading the results
 

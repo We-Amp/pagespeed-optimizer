@@ -5,7 +5,7 @@ date: 2026-06-22
 author: 'Otto van der Schaaf'
 tags: ['ai-agents', 'security', 'nginx']
 draft: false
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-12
 tool: crawler-cost
 ---
 
@@ -45,7 +45,7 @@ Three directives wire up the local-file path. A fourth adds aggregate telemetry,
 
 - `WebBotAuth`: default **off**. Set `pagespeed WebBotAuth on;` to enable observe-only classification. Nothing happens without this.
 - `WebBotAuthKeyDirectoryFile`: default **empty**. Path to a local JWKS file holding the signer's published public keys.
-- `WebBotAuthVerifiedBots`: default **empty**. Comma-separated `keyid=name` pairs that map each key id to a human-readable bot name. This is how a verified signature becomes `examplebot` instead of an opaque key id.
+- `WebBotAuthVerifiedBots`: default **empty**. Comma-separated `keyid=name` pairs that map each key id to a human-readable bot name. This is how a verified signature becomes `examplebot` instead of an opaque key id. Use each key's JWK thumbprint as the key id (2.12.0 and later); with both a key file and a fetched directory configured, an entry keyed by `kid` must name its source, `keyid@file=name` or `keyid@<WebBotAuthDirectoryHost>=name`. The [docs page](/docs/web-bot-auth/#naming-verified-bots) shows how to list the thumbprints.
 - `WebBotAuthTelemetry`: default **off**. Counts verified and signed-agent requests in a statistic when you want the aggregate rather than per-request labels.
 - `WebBotAuthBotDetection`: default **off**. Requires `WebBotAuth`. When on, a request with a signature that verifies counts as an automated client for mod_pagespeed's own bot detection even if it sends a browser user-agent: no measurement beacons, no lazyload for that request. It still never blocks.
 - `WebBotAuthPublicCounter`: default **off**. `private` or `public` turns on the opt-in verified-crawl counter at `/.well-known/webbotauth-counter`; the bearer token comes from the `PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN` environment variable. See [the counter section](/docs/web-bot-auth/#opt-in-verified-crawl-counter).
@@ -67,12 +67,12 @@ The design intent: pull key material out of band, off the request path, and fetc
 
 You do not have to trust the description. Wire it up and watch the verdict change.
 
-Turn the verifier on, point it at a key directory file, and name the keys (replace `k1` and `examplebot` with your signer's real key id and name):
+Turn the verifier on, point it at a key directory file, and name the keys (replace the thumbprint and `examplebot` with your signer's key thumbprint and name):
 
 ```nginx
 pagespeed WebBotAuth on;
 pagespeed WebBotAuthKeyDirectoryFile /etc/nginx/web-bot-auth/jwks.json;
-pagespeed WebBotAuthVerifiedBots "k1=examplebot";
+pagespeed WebBotAuthVerifiedBots "kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k=examplebot";
 ```
 
 Then expose the verdict so you can read it from a client:

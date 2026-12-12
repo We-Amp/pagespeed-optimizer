@@ -3,7 +3,7 @@ title: 'Verify AI crawlers with Web Bot Auth'
 description: 'Check RFC 9421 signatures from AI crawlers at your origin and label each request with a verified bot identity — observe-only, off by default.'
 order: 61
 group: 'Agents'
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-12
 faq:
   - q: 'Does it ever block a request?'
     a: 'No. The verifier is observe-only: it labels signature-bearing requests with an x-verified-bot response header and counts verdicts in /v1/metrics. It never changes how a request is served — no blocking, no cache variation, no redirect.'
@@ -76,8 +76,8 @@ services:
       - PAGESPEED_WEB_BOT_AUTH=true
       # Comma-separated HTTPS JWKS key-directory URLs (no spaces).
       - PAGESPEED_WEB_BOT_AUTH_KEY_DIRECTORIES=https://example-bot.com/.well-known/http-message-signatures-directory
-      # Optional: promote key ids to readable bot names ("keyid=name,...").
-      - PAGESPEED_WEB_BOT_AUTH_VERIFIED_BOTS=NFcWBUXB-example-key-id=examplebot
+      # Optional: name verified bots ("keyid=name,..."), keyed by each key's JWK thumbprint.
+      - PAGESPEED_WEB_BOT_AUTH_VERIFIED_BOTS=kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k=examplebot
 ```
 
 The matching worker command-line flags are `--web-bot-auth`,
@@ -101,9 +101,51 @@ The matching worker command-line flags are `--web-bot-auth`,
   thumbprint takes precedence over a `kid`, and a `keyid` in thumbprint form
   only ever matches the key it is the thumbprint of. A `keyid` that matches
   neither stays `unknown`. The verified-bots map accepts either form,
-  so a key without a `kid` is mapped by its thumbprint. Releases up to and
-  including 2.11.0 match `kid` only. The nginx module's `WebBotAuthVerifiedBots`
-  and key-directory directives work the same way.
+  so a key without a `kid` is mapped by its thumbprint. Thumbprint matching
+  is in 2.12.0 and later; earlier releases match `kid` only. The nginx
+  module's `WebBotAuthVerifiedBots` and key-directory directives work the
+  same way.
+
+## Naming verified bots
+
+**Key each verified-bots entry by the key's JWK thumbprint.** A thumbprint
+names exactly one key: it works whether or not the publisher sets a `kid`,
+it does not change when a publisher relabels a key, and it stays unambiguous
+when you configure more than one key directory. To list the thumbprints of
+the Ed25519 keys in a directory:
+
+```sh
+curl -s https://example-bot.com/.well-known/http-message-signatures-directory |
+  jq -r '.keys[] | select(.kty == "OKP" and .crv == "Ed25519") | .x' |
+  while read -r x; do
+    printf '{"crv":"Ed25519","kty":"OKP","x":"%s"}' "${x%%=*}" |
+      openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '='
+    echo
+  done
+```
+
+Each output line is a key id you can map, for example
+`PAGESPEED_WEB_BOT_AUTH_VERIFIED_BOTS=<thumbprint>=examplebot`.
+
+**More than one key source.** In 2.12.0 and later, when more than one key
+source is configured, an entry that names a key by its `kid` alone is not
+applied: a valid signature from that key is labelled `signed-agent`, and a
+warning is logged when the configuration is loaded. Use the thumbprint, or
+qualify the entry with the source the key comes from:
+
+- **Worker**, with more than one `PAGESPEED_WEB_BOT_AUTH_KEY_DIRECTORIES`
+  URL: `keyid@host=name`, where `host` is the host of the key directory URL
+  that publishes the key. Two directory URLs on the same host cannot be told
+  apart by host, so for those use the thumbprint.
+- **nginx module**, with both `WebBotAuthKeyDirectoryFile` and
+  `WebBotAuthKeyDirectoryUrl`: `keyid@file=name` for a key from the local
+  file, or `keyid@<WebBotAuthDirectoryHost>=name` for a key from the fetched
+  directory.
+
+With a single key source, `keyid=name` entries work as before. Upgrade the
+pagespeed-optimizer nginx module and the worker together: a 2.12.0 module
+next to an older worker applies only thumbprint entries, and logs a warning
+saying so.
 
 ## Reading the results
 
