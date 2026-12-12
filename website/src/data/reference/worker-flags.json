@@ -929,7 +929,7 @@
       "name": "--web-bot-auth-verified-bots",
       "arg": "LIST",
       "default": null,
-      "description": "keyid=name pairs (comma-separated) promoting a verified signature to a named bot",
+      "description": "keyid=name pairs (comma-separated) promoting a verified signature to a named bot; keyid is the keyid the signer sends. With more than one key directory, map the JWK thumbprint or write keyid@host=name (host of the directory URL)",
       "section": "Web Bot Auth (observe-only — off by default)",
       "platform": null
     },
@@ -977,7 +977,7 @@
       "name": "--rsl-cap-issuer",
       "arg": "ISSUER",
       "default": null,
-      "description": "Accept tokens from this issuer only; others are rejected as an unknown issuer (401). Empty: any issuer in the key directories",
+      "description": "Accept tokens from this issuer only; others are rejected as an unknown issuer (401). Empty: any issuer in the key directories. With more than one key directory, write ISSUER@host (host of that issuer's key directory URL)",
       "section": "RSL-CAP Enforcement (EXPERIMENTAL — off by default)",
       "platform": null
     },
