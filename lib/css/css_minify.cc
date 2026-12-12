@@ -285,7 +285,9 @@ std::string Phase3(std::string_view input, char sentinel) {
           // '{' is quadratic on long values (review).
           if (seg_group < 0) {
             seg_group =
-                IsValueGroupBrace(r, seg_begin, seg_colon, bd == 0, sentinel) ? 1 : 0;
+                IsValueGroupBrace(r, seg_begin, seg_colon, bd == 0, sentinel)
+                    ? 1
+                    : 0;
           }
           if (seg_group == 1) {
             ++value_bd;
