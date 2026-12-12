@@ -16,7 +16,7 @@ faq:
   - q: 'Does the module verify Web Bot Auth signatures too?'
     a: 'Yes. The module ships the same verifier core for nginx, configured with pagespeed directives and exposing the verdict as the $x_verified_bot nginx variable. The optimizer worker configures it via environment variables and emits the verdict as a response header.'
   - q: 'What does the nginx WebBotAuthBotDetection directive do?'
-    a: "A Web Bot Auth signature can inform whether a request is treated as an automated client, behind the opt-in WebBotAuthBotDetection directive (server configuration, default off). With it on, a request carrying a cryptographically valid Web Bot Auth signature (RFC 9421) is treated as an automated client whatever identifier it presents — so an agent that identifies honestly is classified correctly even when it sends a browser's user-agent string, which no identifier list can detect. Only a signature that verifies counts; an absent or failed signature changes nothing. Requires WebBotAuth, the existing directive that turns signature verification on. Off by default, so Web Bot Auth stays observe-only for every existing deployment: with the new directive off, a verification result still only labels the request — it populates the $x_verified_bot nginx variable, which you can log or pass to your own configuration, and the opt-in verified-request statistics."
+    a: "A Web Bot Auth signature can inform whether a request is treated as an automated client, behind the opt-in WebBotAuthBotDetection directive (server configuration, default off). With it on, a request carrying a cryptographically valid Web Bot Auth signature (RFC 9421) is treated as an automated client whatever identifier it presents — so an agent that identifies honestly is classified correctly even when it sends a browser's user-agent string, which no identifier list can detect. Only a signature that verifies counts; an absent or failed signature changes nothing. Requires WebBotAuth, the existing directive that turns signature verification on. Off by default, so Web Bot Auth stays observe-only for every existing deployment: with the new directive off, a verification result still only labels the request, except that with DaemonHtmlCache serve-cached-html a valid signature also counts the request as an agent for DaemonHtmlCacheServeScope agents — it populates the $x_verified_bot nginx variable, which you can log or pass to your own configuration, and the opt-in verified-request statistics."
   - q: 'What does "invalid" include?'
     a: 'Everything that carried signature material but fail-closed: tampered or expired Web Bot Auth signatures, signatures referencing keys you have not configured, and unparseable signature headers from other ecosystems (for example bare draft-cavage Signature headers used by some webhook and fediverse deliveries). Parseable RFC 9421 material that is simply not Web Bot Auth is counted separately as "other" and treated as unsigned.'
 ---
@@ -65,8 +65,11 @@ as unsigned.
 
 ## Enabling it
 
-Three environment variables on the worker container (Docker and Helm deploys
-alike). Changing them requires a worker restart.
+Three environment variables on the worker container, set in Docker Compose or
+with `docker run -e`. Changing them requires a worker restart. The Helm chart
+has no setting for them yet: its `worker.extraArgs` value does not reach the
+worker ([issue 1200](https://github.com/We-Amp/pagespeed-optimizer/issues/1200)),
+so with Helm you have to add the variables to the worker Deployment yourself.
 
 ```yaml
 services:
@@ -150,6 +153,10 @@ pagespeed-optimizer nginx module follows the worker's configuration; upgrade
 it and the worker together: a 2.12.0 module next to an older worker applies
 only thumbprint entries, and logs a warning saying so.
 
+## How long a signature is accepted {#signature-freshness}
+
+A signature is accepted while it is fresh: until the `expires` time the signer set (plus up to five minutes of clock difference), if it has one, otherwise for up to one hour after its `created` time; a `created` time up to five minutes in the future is also accepted. The module does not keep track of individual signed requests, so a signature is accepted again for as long as it is fresh. A signature must cover the host (`@authority`); unless it also covers the method and path, it is accepted for any request to that host. A verified label tells you which agent signed the request; it does not authorize the request. Use it to recognise agents, not as access control.
+
 ## Reading the results
 
 Spot-check the header from your logs or by inspecting responses to a signed
@@ -196,14 +203,31 @@ services:
       - PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN=<a long random secret>
 ```
 
-The matching worker flag is `--web-bot-auth-public-counter <off|private|public>`.
+The mode is set by the worker flag `--web-bot-auth-public-counter
+<off|private|public>`. In the 2.12.0 and earlier Docker images the
+`PAGESPEED_WEB_BOT_AUTH_PUBLIC_COUNTER` variable has no effect and the mode
+stays `off`
+([issue 1198](https://github.com/We-Amp/pagespeed-optimizer/issues/1198)).
+
+nginx starts its worker processes with an empty environment, so the token
+variable only reaches the module if your `nginx.conf` names it in the main
+context:
+
+```nginx
+env PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN;
+```
+
+If you use your own `nginx.conf`, add that line. The `nginx.conf.template`
+shipped in the Docker images does not have it yet
+([issue 1199](https://github.com/We-Amp/pagespeed-optimizer/issues/1199)), so
+without it the token is never loaded.
 
 Behavior by mode:
 
 | Mode            | No / invalid token                 | Valid bearer token |
 | --------------- | ---------------------------------- | ------------------ |
-| `off` (default) | endpoint returns `404` (invisible) | `404`              |
-| `private`       | `404` (existence hidden)           | **exact** document |
+| `off` (default) | request passed to your origin      | origin's answer    |
+| `private`       | request passed to your origin      | **exact** document |
 | `public`        | **coarse** document (bucketed)     | **exact** document |
 
 - The **exact** document reports the counting-start date, an instance
