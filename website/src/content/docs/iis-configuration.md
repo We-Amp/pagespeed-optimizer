@@ -85,7 +85,7 @@ Place a `pagespeed.config` file in the website's physical root directory (e.g., 
 
 ### Migration note
 
-If you are migrating from IISpeed, the module accepts both `pagespeed.config` (preferred) and `iiswebspeed.config` (the filename used by IISpeed installs). When both files exist in the same directory, `pagespeed.config` takes priority. The directives need no changes, but the installer adds its own `pagespeed.config` files (at the server level and in the IIS default web root), and these take precedence over your IISpeed files. Move your IISpeed settings into them, or remove them. [Migrate from IISpeed](/docs/migrate-from-iispeed/) has the steps.
+If you are migrating from IISpeed, the module accepts both `pagespeed.config` (preferred) and `iiswebspeed.config` (the filename used by IISpeed installs). When both files exist in the same directory, `pagespeed.config` takes priority. The directives need no changes, but the installer adds its own `pagespeed.config` files (at the server level and in the IIS default web root), and these take precedence over your IISpeed files. Move your IISpeed settings into the new files. [Migrate from IISpeed](/docs/migrate-from-iispeed/) has the steps.
 
 ## Cache directory
 
@@ -285,7 +285,7 @@ The module checks the modification timestamp of `pagespeed.config` periodically 
 
 IIS has its own performance controls that sit alongside mod_pagespeed. Configure them through IIS Manager or `web.config` — not through the [`pagespeed.config` file](/docs/iis-configuration/) that controls mod_pagespeed itself. This guide covers the settings worth changing when mod_pagespeed is active: request filtering for combined resources, gzip compression, CDN integration, Application Request Routing, and TCP slow start.
 
-One setting that does belong in `pagespeed.config` is the size of the optimization thread pools. `NumRewriteThreads` and `NumExpensiveRewriteThreads` set the thread count for each pool, per site in each worker process. A positive value in a site's `pagespeed.config` wins over the server-level file; `auto` or `0` keeps the built-in size. See [Configuration](/docs/configuration/) for what the two pools do.
+One setting that does belong in `pagespeed.config` is the size of the optimization thread pools. `NumRewriteThreads` and `NumExpensiveRewriteThreads` set the thread count for each pool, per site in each worker process. A positive value in a site's `pagespeed.config` wins over the server-level file. A site's `auto` or `0` does not override it: the site then uses the server-level count, and the built-in size applies only when neither file sets a positive count. See [Configuration](/docs/configuration/) for what the two pools do.
 
 ### Request filtering for combined resources
 
