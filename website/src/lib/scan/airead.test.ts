@@ -412,20 +412,20 @@ describe('crawlerRulesLine', () => {
 
   it('counts and names the blocked crawlers', () => {
     expect(crawlerRulesLine(fixture('unknown'))).toBe(
-      'robots.txt blocks 2 of 8 AI crawlers we check for training data and 1 of 13 that fetch pages to answer questions from the home page (/): GPTBot, ClaudeBot, OAI-SearchBot.',
+      'For the home page (/), robots.txt blocks 2 of the 8 AI training crawlers we check (GPTBot, ClaudeBot) and 1 of the 13 search and user-triggered crawlers (OAI-SearchBot).',
     );
     expect(crawlersBlocked(fixture('unknown'))).toBe(true);
   });
 
-  it('names at most six crawlers, then counts the rest', () => {
+  it('names at most six crawlers per group, then counts the rest', () => {
     const line = crawlerRulesLine(
       rules({
-        training: { allowed: [], blocked: ['A', 'B', 'C', 'D'] },
-        answer: { allowed: ['X'], blocked: ['E', 'F', 'G', 'H'] },
+        training: { allowed: [], blocked: ['A'] },
+        answer: { allowed: ['X'], blocked: ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'] },
       }),
     );
     expect(line).toBe(
-      'robots.txt blocks 4 of 4 AI crawlers we check for training data and 4 of 5 that fetch pages to answer questions from the home page (/): A, B, C, D, E, F and 2 more.',
+      'For the home page (/), robots.txt blocks 1 of the 1 AI training crawler we check (A) and 8 of the 9 search and user-triggered crawlers (B, C, D, E, F, G and 2 more).',
     );
   });
 
@@ -588,22 +588,22 @@ describe('the verdict line', () => {
       'About 65% of this page’s text is in the raw HTML. The rest appears only after JavaScript runs.',
     );
   });
-  it('names robots.txt when the text is there but answer crawlers are kept out', () => {
+  it('names robots.txt when the text is there but search and user-triggered crawlers are kept out', () => {
     const r = withShare(1);
     r.access.crawlerRules.answer.blocked = ['OAI-SearchBot'];
     r.access.crawlerRules.answer.allowed = r.access.crawlerRules.answer.allowed.filter(
       (n: string) => n !== 'OAI-SearchBot',
     );
     expect(verdictLine(r)).toMatch(
-      /^The text is in the raw HTML, but robots.txt keeps 1 of \d+ answer crawlers out of the home page, among them OAI-SearchBot\.$/,
+      /^The text is in the raw HTML, but robots.txt keeps 1 of the \d+ search and user-triggered crawlers out of the home page, among them OAI-SearchBot\.$/,
     );
     expect(formatAiread(r).word).toBe('Readable, blocked');
   });
-  it('separates training crawlers from answer crawlers', () => {
+  it('separates AI training crawlers from search and user-triggered crawlers', () => {
     const r = withShare(1);
     r.access.crawlerRules.training.blocked = ['GPTBot', 'CCBot'];
     expect(verdictLine(r)).toMatch(
-      /^The text is in the raw HTML\. For the home page, robots.txt blocks 2 training crawlers and lets all \d+ answer crawlers in\.$/,
+      /^The text is in the raw HTML\. For the home page, robots.txt blocks 2 AI training crawlers and lets all \d+ search and user-triggered crawlers in\.$/,
     );
     expect(formatAiread(r).word).toBe('Readable');
   });
@@ -644,12 +644,12 @@ describe('a render the scan doubts', () => {
 });
 
 describe('edge cases in the wording', () => {
-  it('leaves out the answer-crawler clause when the reading has none', () => {
+  it('leaves out the search-crawler clause when the reading has none', () => {
     const r = fixture('sample-static');
     r.access.crawlerRules.training.blocked = ['GPTBot', 'CCBot'];
     r.access.crawlerRules.answer = { allowed: [], blocked: [] };
     expect(verdictLine(r)).toBe(
-      'The text is in the raw HTML. For the home page, robots.txt blocks 2 training crawlers.',
+      'The text is in the raw HTML. For the home page, robots.txt blocks 2 AI training crawlers.',
     );
   });
   it('treats a title the result does not report as unknown', () => {
@@ -675,7 +675,7 @@ describe('the newer report shape', () => {
   it('prefers the ready-made robots.txt sentence and keeps the builder for older results', () => {
     expect(crawlerRulesLine(fixture('summary'))).toBe(SUMMARY);
     expect(crawlerRulesLine(fixture('unknown'))).toBe(
-      'robots.txt blocks 2 of 8 AI crawlers we check for training data and 1 of 13 that fetch pages to answer questions from the home page (/): GPTBot, ClaudeBot, OAI-SearchBot.',
+      'For the home page (/), robots.txt blocks 2 of the 8 AI training crawlers we check (GPTBot, ClaudeBot) and 1 of the 13 search and user-triggered crawlers (OAI-SearchBot).',
     );
     const blank = fixture('summary');
     blank.access.crawlerRules.summary = '  ';

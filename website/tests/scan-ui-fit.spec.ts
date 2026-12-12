@@ -361,7 +361,7 @@ test.describe('scan result without a hosted platform', () => {
       if (report === 'unknown') {
         // robots.txt blocks some crawlers: every line on the page agrees.
         await expect(access.locator('[data-scan-crawler-rules]')).toHaveText(
-          'robots.txt blocks 2 of 8 AI crawlers we check for training data and 1 of 13 that fetch pages to answer questions from the home page (/): GPTBot, ClaudeBot, OAI-SearchBot.',
+          'For the home page (/), robots.txt blocks 2 of the 8 AI training crawlers we check (GPTBot, ClaudeBot) and 1 of the 13 search and user-triggered crawlers (OAI-SearchBot).',
         );
         await expect(access).not.toContainText('robots.txt allows AI crawlers');
         await expect(first).toHaveText(

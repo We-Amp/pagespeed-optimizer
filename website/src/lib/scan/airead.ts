@@ -328,16 +328,16 @@ export function verdictLine(r: Report): string {
       if (cc.legacyBlocked) {
         return `The text is in the raw HTML, but robots.txt blocks ${cc.legacyBlocked.length} of the AI crawlers we check from the home page.`;
       }
-      return `The text is in the raw HTML, but robots.txt keeps ${cc.answerBlocked.length} of ${cc.answerTotal} answer crawlers out of the home page, among them ${cc.answerBlocked[0]}.`;
+      return `The text is in the raw HTML, but robots.txt keeps ${cc.answerBlocked.length} of the ${cc.answerTotal} ${SEARCH_GROUP}${cc.answerTotal === 1 ? '' : 's'} out of the home page, among them ${cc.answerBlocked[0]}.`;
     }
     case 'readable': {
       const cc = crawlerCounts(r);
       if (!cc || cc.legacyBlocked) return 'The text of this page is in the raw HTML.';
       const total = cc.trainingTotal + cc.answerTotal;
       if (cc.trainingBlocked.length > 0) {
-        const blocks = `The text is in the raw HTML. For the home page, robots.txt blocks ${plural(cc.trainingBlocked.length, 'training crawler')}`;
+        const blocks = `The text is in the raw HTML. For the home page, robots.txt blocks ${plural(cc.trainingBlocked.length, TRAINING_GROUP)}`;
         return cc.answerTotal > 0
-          ? `${blocks} and lets all ${cc.answerTotal} answer crawlers in.`
+          ? `${blocks} and lets all ${cc.answerTotal} ${SEARCH_GROUP}${cc.answerTotal === 1 ? '' : 's'} in.`
           : `${blocks}.`;
       }
       return `The text of this page is in the raw HTML, and robots.txt lets all ${total} AI crawlers we check fetch the home page.`;
@@ -535,6 +535,10 @@ export const TOKEN_CAPTION =
 export const CSR_GAP_FLAG = 'mostly missing without JavaScript';
 export const THIN_FLAG = 'almost no text found';
 
+/** The two crawler groups, in the scanner's words (singular). */
+const TRAINING_GROUP = 'AI training crawler';
+const SEARCH_GROUP = 'search and user-triggered crawler';
+
 /** The category the robots.txt reading belongs to. */
 export const CRAWLER_CATEGORY = 'Crawler access';
 const MAX_NAMED_CRAWLERS = 6;
@@ -590,10 +594,14 @@ export function crawlerRulesLine(r: Report): string {
       tail
     );
   }
-  const shown = blocked.slice(0, MAX_NAMED_CRAWLERS).join(', ');
-  const more = blocked.length - MAX_NAMED_CRAWLERS;
+  // The scanner's own words for the two groups, so older and newer results read alike.
+  const named = (list: string[]) => {
+    if (list.length === 0) return '';
+    const more = list.length - MAX_NAMED_CRAWLERS;
+    return ` (${list.slice(0, MAX_NAMED_CRAWLERS).join(', ')}${more > 0 ? ` and ${more} more` : ''})`;
+  };
   return (
-    `robots.txt blocks ${trainingBlocked.length} of ${training} AI crawlers we check for training data and ${answerBlocked.length} of ${answer} that fetch pages to answer questions from the home page (/): ${shown}${more > 0 ? ` and ${more} more` : ''}.` +
+    `For the home page (/), robots.txt blocks ${trainingBlocked.length} of the ${training} ${TRAINING_GROUP}${training === 1 ? '' : 's'} we check${named(trainingBlocked)} and ${answerBlocked.length} of the ${answer} ${SEARCH_GROUP}${answer === 1 ? '' : 's'}${named(answerBlocked)}.` +
     tail
   );
 }
