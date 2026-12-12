@@ -535,24 +535,37 @@ PYEOF
 # preludes that a browser reads as an at-keyword (non-ASCII digit after
 # '-', '-\<LF>' and '-\<CR><LF>', and a plain ASCII '@x ;').
 #
-# The predicate trusts the oracle's stderr line, not the artifact bytes:
-# the harness prints input and output with %.*s, so the line holds the
-# exact bytes up to the first NUL.  That is safe here because a NUL byte
-# is garbage: garbage_bytes counts it, and the nonprint test earlier in
-# the '||' chain buckets such an artifact before this predicate runs.
+# The input side is anchored on the ARTIFACT bytes, not parsed out of the
+# message: an input that itself holds "] -> [" or a newline could
+# otherwise forge the pair.  The harness prints
+# "token-stream violation: [IN] -> [OUT]\n" with %.*s (an ASan ABRT
+# report may follow), so the predicate requires the exact prefix built
+# from the artifact to occur once, and takes OUT up to the single "]\n"
+# after it.  %.*s stops at NUL, so a NUL-bearing artifact can never match
+# its truncated message (rc 1); such an artifact is garbage anyway and is
+# bucketed by the nonprint test earlier in the '||' chain.
 is_dropped_rule_edit() {
   python3 - "$1" "$2" <<'PYEOF'
-import re, sys
+import sys
 
-msg = open(sys.argv[2], "rb").read().decode("utf-8", "replace")
-# One line only: the oracle prints "token-stream violation: [IN] -> [OUT]"
-# followed by a newline.  An input or output holding a newline, or a line
-# with more than one "] -> [", cannot be split unambiguously.
-m = re.search(r"^token-stream violation: \[([^\n]*)\] -> \[([^\n]*)\]$",
-              msg, re.M)
-if not m or m.group(0).count("] -> [") != 1:
+try:
+    a = open(sys.argv[1], "rb").read().decode("utf-8")
+    msg = open(sys.argv[2], "rb").read().decode("utf-8")
+except UnicodeDecodeError:
     sys.exit(1)
-a, b = m.group(1), m.group(2)
+prefix = "token-stream violation: [" + a + "] -> ["
+at = msg.find(prefix)
+if at < 0 or at != msg.rfind(prefix):
+    sys.exit(1)  # Message does not hold this artifact once, verbatim.
+rest = msg[at + len(prefix):]
+if rest.count("]\n") == 1:
+    b = rest[:rest.index("]\n")]
+elif "]\n" not in rest and rest.rstrip("\n").endswith("]"):
+    b = rest.rstrip("\n")[:-1]
+else:
+    sys.exit(1)  # No terminator, or an ambiguous one.
+if msg.count("] -> [") != a.count("] -> [") + b.count("] -> [") + 1:
+    sys.exit(1)  # Belt and braces: a second oracle pair in the message.
 if a == b:
     sys.exit(1)
 
@@ -1052,6 +1065,17 @@ self_test() {
   printf '@-\\\n ;a b{color:red}'                > "$tmp/artifacts/crash-atbslf"
   printf '@-\\\r\n ;a b{color:red}'             > "$tmp/artifacts/crash-atbscrlf"
   printf '@x ; a b{c:d}'                          > "$tmp/artifacts/crash-atascii"
+  # The input side is anchored on the artifact bytes.  Positive: a
+  # multi-line dropped-rule edit (';' and LF deleted inside the block of
+  # a '[...]'-with-';' prelude) buckets known_token.  Counter-fixtures
+  # (stay needs-triage): an input whose first line holds "] -> [" (with
+  # the one-line parse it forged the pair a="x;", b="x"; now OUT has two
+  # "]<LF>" candidates and is ambiguous); a message whose input is not
+  # the artifact; and an output holding "]<LF>" (ambiguous terminator).
+  printf '[;}x]{;\nc}'                           > "$tmp/artifacts/crash-dropmultiline"
+  printf 'x;] -> [x]\na b{color:red}'            > "$tmp/artifacts/crash-forgepair"
+  printf '[;}y]{;;z}'                             > "$tmp/artifacts/crash-artmismatch"
+  printf '[;}x]\n{;;y}'                          > "$tmp/artifacts/crash-ambigterm"
 
   cat > "$tmp/replay-mock" <<'EOF'
 #!/bin/bash
@@ -1142,6 +1166,14 @@ case "$(basename "$1")" in
     printf 'token-stream violation: [@-\\\r\n ;a b{color:red}] -> [@-\\\r\n ;ab{color:red}]\n' >&2; exit 134 ;;
   crash-atascii)
     echo "token-stream violation: [@x ; a b{c:d}] -> [@x ;ab{c:d}]" >&2; exit 134 ;;
+  crash-dropmultiline)
+    printf 'token-stream violation: [[;}x]{;\nc}] -> [[;}x]{c}]\n' >&2; exit 134 ;;
+  crash-forgepair)
+    printf 'token-stream violation: [x;] -> [x]\na b{color:red}] -> [x;] -> [x]\nab{color:red}]\n' >&2; exit 134 ;;
+  crash-artmismatch)
+    echo "token-stream violation: [[;}x]{;;y}] -> [[;}x]{y}]" >&2; exit 134 ;;
+  crash-ambigterm)
+    printf 'token-stream violation: [[;}x]\n{;;y}] -> [[;}x]\n{y}]\n' >&2; exit 134 ;;
   crash-dropforgive)
     echo "token-stream violation: [:is(a,[;]){;;b}] -> [:is(a,[;]){b}]" >&2; exit 134 ;;
 esac
@@ -1174,10 +1206,10 @@ EOF
   # End-to-end buckets through the mock replay.
   summary="$(classify_dir "$tmp/replay-mock" "$tmp/artifacts" "$tmp/findings.md" "$tmp/detail.md")"
   echo "$summary"
-  check "needs-triage count (terminated + utf8 + sanitizer + abrtonly + abrtheap + realcatch + wscorrupt + wsescape + strsemi + semireal + seminested + semifar + semimid + semistr + semiurl + semicontent + semiesc + dropstrsel + dropvalid + droplive + droppart + dropstr + dropat + dropcontent + dropforgive + atdigit1 + atdigit2 + atdigit3 + atbslf + atbscrlf + atascii)" \
-    "31" "$(printf '%s' "$summary" | sed -E 's/.*triage: ([0-9]+).*/\1/')"
-  check "known_token count (unterminated url + escapeglue + custom semi-drop x8 + dropped-rule edit x2)" \
-    "12" "$(printf '%s' "$summary" | sed -E 's/.*, ([0-9]+) known-token-overcatch.*/\1/')"
+  check "needs-triage count (terminated + utf8 + sanitizer + abrtonly + abrtheap + realcatch + wscorrupt + wsescape + strsemi + semireal + seminested + semifar + semimid + semistr + semiurl + semicontent + semiesc + dropstrsel + dropvalid + droplive + droppart + dropstr + dropat + dropcontent + dropforgive + atdigit1 + atdigit2 + atdigit3 + atbslf + atbscrlf + atascii + forgepair + artmismatch + ambigterm)" \
+    "34" "$(printf '%s' "$summary" | sed -E 's/.*triage: ([0-9]+).*/\1/')"
+  check "known_token count (unterminated url + escapeglue + custom semi-drop x8 + dropped-rule edit x3)" \
+    "13" "$(printf '%s' "$summary" | sed -E 's/.*, ([0-9]+) known-token-overcatch.*/\1/')"
   check "detail lists crash-terminated" "1" "$(grep -c 'crash-terminated' "$tmp/detail.md")"
   check "detail lists crash-utf8" "1" "$(grep -c 'crash-utf8' "$tmp/detail.md")"
   check "detail lists crash-sanitizer" "1" "$(grep -c 'crash-sanitizer' "$tmp/detail.md")"
@@ -1263,11 +1295,19 @@ EOF
     "1" "$(grep -c 'crash-atbscrlf' "$tmp/detail.md")"
   check "detail lists crash-atascii (ASCII at-keyword ends at ';')" \
     "1" "$(grep -c 'crash-atascii' "$tmp/detail.md")"
+  check "detail OMITS crash-dropmultiline (multi-line dropped-rule edit)" \
+    "0" "$(grep -c 'crash-dropmultiline' "$tmp/detail.md")"
+  check "detail lists crash-forgepair (input holding '] -> [' cannot forge the pair)" \
+    "1" "$(grep -c 'crash-forgepair' "$tmp/detail.md")"
+  check "detail lists crash-artmismatch (message input is not the artifact)" \
+    "1" "$(grep -c 'crash-artmismatch' "$tmp/detail.md")"
+  check "detail lists crash-ambigterm (output holding ']<LF>' is ambiguous)" \
+    "1" "$(grep -c 'crash-ambigterm' "$tmp/detail.md")"
 
   # The public findings text names no unit and holds no unit bytes: kind
   # and count only.
   check "findings text names no unit" "0" "$(grep -c 'crash-' "$tmp/findings.md")"
-  check "findings text has the triage count" "1" "$(grep -c '^### 31 unit(s) need triage' "$tmp/findings.md")"
+  check "findings text has the triage count" "1" "$(grep -c '^### 34 unit(s) need triage' "$tmp/findings.md")"
 
   # Pre-existing findings content must SURVIVE classify_dir (#1176
   # re-review): the workflow seeds entries (replay-floor red, fuzzer
