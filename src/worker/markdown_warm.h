@@ -81,6 +81,17 @@ inline constexpr size_t kMarkdownTrailingCapacity = 8192;
 inline constexpr int kMarkdownWarmDutyFactor = 3;
 // The token bucket holds this many seconds' worth of tokens.
 inline constexpr uint32_t kMarkdownWarmBurstSeconds = 2;
+// The byte budget: background derives write at most this share of the
+// volume (in percent) in any 24 hours.
+inline constexpr uint64_t kMarkdownWarmBudgetPercent = 2;
+inline constexpr int64_t kMarkdownWarmBudgetWindowS = 86400;
+// Pages larger than this are not derived in the background (an agent's own
+// request still derives them).  Extraction cost per byte grows on larger
+// pages; see the measurements in the change that set it.
+inline constexpr size_t kMarkdownWarmMaxHtmlBytes = 512 * 1024;
+// What one copy costs on the volume beyond its payload: the document header,
+// the key and the metadata prefix, rounded up.  Charged with every write.
+inline constexpr uint64_t kMarkdownWarmWriteOverheadBytes = 512;
 
 // ---------------------------------------------------------------------------
 // The churn record (SentinelId::kMarkdownChurn, payload format 1).
@@ -202,6 +213,51 @@ class MarkdownWarmRateLimiter {
   double tokens_;
   std::optional<Clock::time_point> last_refill_;
   Clock::time_point duty_until_{};
+};
+
+// ---------------------------------------------------------------------------
+// The byte budget.
+// ---------------------------------------------------------------------------
+
+// Volume bytes written by background derives over a rolling window, kept in
+// fixed slots (each kMarkdownWarmBudgetWindowS / kSlots seconds).  A new
+// budget, after a start or a restart, counts its whole window as already
+// spent, so a restart never buys a second allowance: background writes
+// resume one window after the start.  Not thread-safe: the warm thread owns
+// it.
+class MarkdownWarmByteBudget {
+ public:
+  static constexpr int kSlots = 288;
+
+  explicit MarkdownWarmByteBudget(uint64_t budget_bytes,
+                                  int64_t window_s = kMarkdownWarmBudgetWindowS)
+      : budget_(budget_bytes), window_s_(window_s) {}
+
+  // Starts the window at `now_s` (spent in full).  The first call to
+  // Remaining or Charge does this on its own.
+  void Start(int64_t now_s);
+  // Starts the window at `now_s` with nothing spent (tests only).
+  void StartEmpty(int64_t now_s);
+
+  // Bytes that may still be written now.
+  uint64_t Remaining(int64_t now_s);
+  // Records `bytes` written at `now_s`.
+  void Charge(int64_t now_s, uint64_t bytes);
+
+  uint64_t budget() const { return budget_; }
+
+ private:
+  int64_t SlotSeconds() const;
+  void Advance(int64_t now_s);
+
+  uint64_t budget_;
+  int64_t window_s_;
+  bool started_ = false;
+  // Bytes per slot; slot i covers [slot_start_s + i * SlotSeconds(), ...)
+  // relative to the ring head.
+  std::array<uint64_t, kSlots> slots_{};
+  int64_t head_slot_ = 0;  // absolute slot number of the newest slot
+  uint64_t sum_ = 0;
 };
 
 // ---------------------------------------------------------------------------

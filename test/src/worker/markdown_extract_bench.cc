@@ -96,9 +96,15 @@ int main(int argc, char** argv) {
       pages.push_back({a, ss.str()});
     }
   }
+  pages.push_back({"synthetic-256KiB", Synthetic(256 << 10)});
+  pages.push_back({"synthetic-512KiB", Synthetic(512 << 10)});
   pages.push_back({"synthetic-1MiB", Synthetic(1 << 20)});
   pages.push_back({"synthetic-4MiB", Synthetic(4 << 20)});
 
+  // Per MiB over pages at most this size (the background size cap and
+  // around it), every repetition.
+  const std::vector<size_t> caps = {256 << 10, 512 << 10, 1 << 20};
+  std::vector<std::vector<double>> per_mib_cpu_capped(caps.size());
   Samples small;              // pages <= 200 KiB, every repetition (ms)
   Samples per_mib;            // every page and repetition (ms per MiB)
   std::vector<double> ratio;  // copy bytes / HTML bytes, per real page
@@ -124,6 +130,11 @@ int main(int argc, char** argv) {
     for (size_t r = 0; r < s.wall.size(); ++r) {
       per_mib.wall.push_back(s.wall[r] / mib);
       per_mib.cpu.push_back(s.cpu[r] / mib);
+      for (size_t c = 0; c < caps.size(); ++c) {
+        if (page.html.size() <= caps[c]) {
+          per_mib_cpu_capped[c].push_back(s.cpu[r] / mib);
+        }
+      }
       if (page.html.size() <= 200 * 1024) {
         small.wall.push_back(s.wall[r]);
         small.cpu.push_back(s.cpu[r]);
@@ -148,6 +159,11 @@ int main(int argc, char** argv) {
       "per MiB: cpu p50 %.1f ms p95 %.1f ms; wall p50 %.1f ms p95 %.1f ms\n",
       Percentile(per_mib.cpu, 0.5), Percentile(per_mib.cpu, 0.95),
       Percentile(per_mib.wall, 0.5), Percentile(per_mib.wall, 0.95));
+  for (size_t c = 0; c < caps.size(); ++c) {
+    std::printf("per MiB, pages <= %zu KiB: cpu p50 %.1f ms p95 %.1f ms\n",
+                caps[c] >> 10, Percentile(per_mib_cpu_capped[c], 0.5),
+                Percentile(per_mib_cpu_capped[c], 0.95));
+  }
   if (real_pages > 0) {
     std::printf(
         "copy bytes per page: mean %.0f B; copy/HTML ratio p50 %.3f p95 "

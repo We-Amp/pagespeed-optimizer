@@ -26,6 +26,8 @@
 // otherwise the stores alone evict every image variant in both runs and the
 // difference reads as zero.
 
+#include <unistd.h>
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -43,8 +45,6 @@
 #include <string>
 #include <thread>
 #include <vector>
-
-#include <unistd.h>
 
 #include "lib/base/message_handler.h"
 #include "lib/cache/cache.h"
@@ -72,6 +72,7 @@ std::array<std::byte, 32> Sha256Of(std::string_view s) {
 struct ImageKey {
   std::string url;
   AlternateId id;
+  size_t bytes = 0;
 };
 
 AlternateId VariantId(CapabilityMask::ImageFormat format) {
@@ -83,8 +84,8 @@ AlternateId VariantId(CapabilityMask::ImageFormat format) {
 bool WriteBytes(PageSpeedCache* cache, const std::string& url, AlternateId id,
                 const AlternateMetadata& meta, const std::string& body,
                 const std::string& site) {
-  auto wh = cache->WriteAlternate(url, kHost, kScheme, id, body.size(), meta,
-                                  site);
+  auto wh =
+      cache->WriteAlternate(url, kHost, kScheme, id, body.size(), meta, site);
   if (!wh.has_value()) return false;
   if (!wh->write_sync(std::as_bytes(std::span(body))).has_value()) {
     return false;
@@ -92,20 +93,24 @@ bool WriteBytes(PageSpeedCache* cache, const std::string& url, AlternateId id,
   return wh->close_sync().has_value();
 }
 
-size_t CountResident(PageSpeedCache* cache, const std::vector<ImageKey>& keys,
-                     const std::string& site) {
-  size_t n = 0;
-  for (const ImageKey& k : keys) {
+// Which of `keys` are readable now.
+std::vector<bool> Resident(PageSpeedCache* cache,
+                           const std::vector<ImageKey>& keys,
+                           const std::string& site) {
+  std::vector<bool> out(keys.size());
+  for (size_t i = 0; i < keys.size(); ++i) {
+    const ImageKey& k = keys[i];
     cache->EvictAlternateFromRamCache(k.url, kHost, kScheme, k.id, site);
-    if (cache->ReadAlternate(k.url, kHost, kScheme, k.id, site).has_value()) {
-      ++n;
-    }
+    out[i] =
+        cache->ReadAlternate(k.url, kHost, kScheme, k.id, site).has_value();
   }
-  return n;
+  return out;
 }
 
 int Main(int argc, char** argv) {
   std::string mode_name = "off";
+  uint64_t seed = 1052;
+  bool fast = false;
   int pages = 2000;
   uint64_t volume_mib = 256;
   std::vector<std::string> corpus;
@@ -115,6 +120,10 @@ int Main(int argc, char** argv) {
       mode_name = argv[++i];
     } else if (a == "--pages" && i + 1 < argc) {
       pages = std::atoi(argv[++i]);
+    } else if (a == "--seed" && i + 1 < argc) {
+      seed = std::strtoull(argv[++i], nullptr, 10);
+    } else if (a == "--fast") {
+      fast = true;
     } else if (a == "--volume-mib" && i + 1 < argc) {
       volume_mib = std::strtoull(argv[++i], nullptr, 10);
     } else {
@@ -144,8 +153,10 @@ int Main(int argc, char** argv) {
   config.browser_analysis.chrome_binary = "/nonexistent/chrome";
   config.browser_analysis.agent_optimize = true;
   config.markdown_warm_on_store = *mode;
-  // Bytes, not time, decide eviction: let the warm thread keep up.
-  config.markdown_warm_max_per_second = 100;
+  // The rate and the duty cycle stay as shipped (--fast lifts the rate for
+  // a quick run); the queue holds every page, so what limits the writes is
+  // the byte budget.
+  if (fast) config.markdown_warm_max_per_second = 100;
   config.markdown_warm_queue_limit = 65536;
 
   NullMessageHandler handler;
@@ -154,13 +165,18 @@ int Main(int argc, char** argv) {
     std::fprintf(stderr, "worker did not initialize\n");
     return 1;
   }
+  // An injected clock.  The worker starts with its budget window spent; the
+  // clock moves past that window before the pages are stored, and every
+  // store lands inside the next window.
+  std::atomic<int64_t> now_s{1'700'000'000};
+  worker.test_hook_markdown_warm_now_ = [&now_s] { return now_s.load(); };
   std::thread run([&worker] { worker.Run(); });
   std::this_thread::sleep_for(std::chrono::milliseconds(100));
   PageSpeedCache* cache = worker.cache();
   const std::string site(kSiteIdChars, 'c');
 
   // 1. Fill with image variants until the volume has wrapped twice over.
-  std::mt19937_64 rng(1052);
+  std::mt19937_64 rng(seed);
   std::uniform_int_distribution<int> size_dist(20 * 1024, 120 * 1024);
   const AlternateId kWebP = VariantId(CapabilityMask::ImageFormat::kWebP);
   const AlternateId kAvif = VariantId(CapabilityMask::ImageFormat::kAvif);
@@ -174,8 +190,7 @@ int Main(int argc, char** argv) {
       AlternateMetadata meta;
       meta.full_mask = static_cast<uint32_t>(id);
       meta.content_type = ContentType::kImage;
-      meta.origin_content_type =
-          id == kWebP ? "image/webp" : "image/avif";
+      meta.origin_content_type = id == kWebP ? "image/webp" : "image/avif";
       meta.flags = AlternateMetadata::kFlagWorkerProcessed;
       meta.cache_inserted_at = static_cast<uint32_t>(std::time(nullptr));
       const size_t n = static_cast<size_t>(size_dist(rng));
@@ -184,11 +199,15 @@ int Main(int argc, char** argv) {
         std::fprintf(stderr, "image write failed at %d\n", i);
         return 1;
       }
-      images.push_back({url, id});
+      images.push_back({url, id, n});
       image_bytes += n;
     }
   }
-  const size_t before = CountResident(cache, images, site);
+  const std::vector<bool> before_set = Resident(cache, images, site);
+  const size_t before = static_cast<size_t>(
+      std::count(before_set.begin(), before_set.end(), true));
+  now_s += kMarkdownWarmBudgetWindowS + 600;
+  const cyclone::CacheStats stats_before = cache->Stats();
 
   // 2. Store the pages and send a store frame for each.
   uint64_t html_bytes = 0;
@@ -267,7 +286,30 @@ int Main(int argc, char** argv) {
       quiet_since = std::chrono::steady_clock::now();
     }
   }
-  const size_t after = CountResident(cache, images, site);
+  const cyclone::CacheStats stats_after = cache->Stats();
+  const std::vector<bool> after_set = Resident(cache, images, site);
+  size_t after = 0;
+  uint64_t lost_bytes = 0;
+  for (size_t i = 0; i < images.size(); ++i) {
+    if (after_set[i]) ++after;
+    if (before_set[i] && !after_set[i]) lost_bytes += images[i].bytes;
+  }
+  // The copies' payload, read back (the newest writes, so still resident).
+  uint64_t copy_bytes = 0;
+  size_t copies = 0;
+  for (int p = 0; p < pages; ++p) {
+    const std::string path = "/page/" + std::to_string(p) + ".html";
+    const auto id = static_cast<AlternateId>(SentinelId::kAgentMarkdown);
+    cache->EvictAlternateFromRamCache(path, kHost, kScheme, id, site);
+    if (auto r = cache->ReadAlternate(path, kHost, kScheme, id, site);
+        r.has_value()) {
+      copy_bytes += r->content().size();
+      ++copies;
+    }
+  }
+  const auto delta = [&](uint64_t cyclone::CacheStats::* f) {
+    return static_cast<unsigned long long>(stats_after.*f - stats_before.*f);
+  };
 
   std::printf(
       "mode=%s volume_mib=%llu pages=%d html_bytes=%llu image_variants=%zu "
@@ -283,8 +325,30 @@ int Main(int argc, char** argv) {
           s.notifications_rejected_module_render.load()),
       static_cast<unsigned long long>(s.markdown_warm_queued.load()),
       static_cast<unsigned long long>(s.markdown_warm_derived.load()),
-      static_cast<unsigned long long>(s.markdown_warm_dropped_queue_full.load()),
+      static_cast<unsigned long long>(
+          s.markdown_warm_dropped_queue_full.load()),
       static_cast<unsigned long long>(s.module_markdown_derived.load()));
+  std::printf(
+      "copies=%zu copy_payload_bytes=%llu carried=%llu carry_bytes=%llu "
+      "carry_dropped=%llu wraps=%llu frontier_advances=%llu evictions=%llu "
+      "wrap_refusals=%llu\n",
+      copies, static_cast<unsigned long long>(copy_bytes),
+      delta(&cyclone::CacheStats::alternates_carried_forward),
+      delta(&cyclone::CacheStats::alternate_carry_bytes),
+      delta(&cyclone::CacheStats::alternates_carry_dropped),
+      delta(&cyclone::CacheStats::write_buffer_wraps),
+      delta(&cyclone::CacheStats::frontier_advances),
+      delta(&cyclone::CacheStats::evictions),
+      delta(&cyclone::CacheStats::alternate_wrap_refusals));
+  std::printf(
+      "warm_bytes_charged=%llu dropped_budget=%llu skipped_too_large=%llu "
+      "budget=%llu lost_variant_bytes=%llu\n",
+      static_cast<unsigned long long>(s.markdown_warm_bytes_written.load()),
+      static_cast<unsigned long long>(s.markdown_warm_dropped_budget.load()),
+      static_cast<unsigned long long>(s.markdown_warm_skipped_too_large.load()),
+      static_cast<unsigned long long>(config.cache_size_bytes *
+                                      kMarkdownWarmBudgetPercent / 100),
+      static_cast<unsigned long long>(lost_bytes));
   std::printf(
       "resident_before=%zu resident_after=%zu lost=%zu lost_pct_of_resident="
       "%.2f\n",

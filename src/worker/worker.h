@@ -506,6 +506,9 @@ struct WorkerStats {
   //   extract_failed      extractions that failed or fell below the floor
   //   derive_ms_total     wall time spent extracting
   //   queue_depth         items queued now (a gauge)
+  //   dropped_budget      dropped: the day's byte budget was spent
+  //   skipped_too_large   not derived: the page is over the size cap
+  //   bytes_written       volume bytes charged to the budget, in total
   std::atomic<uint64_t> markdown_warm_queued{0};
   std::atomic<uint64_t> markdown_warm_derived{0};
   std::atomic<uint64_t> markdown_warm_dropped_queue_full{0};
@@ -522,6 +525,9 @@ struct WorkerStats {
   std::atomic<uint64_t> markdown_warm_extract_failed{0};
   std::atomic<uint64_t> markdown_warm_derive_ms_total{0};
   std::atomic<uint64_t> markdown_warm_queue_depth{0};
+  std::atomic<uint64_t> markdown_warm_dropped_budget{0};
+  std::atomic<uint64_t> markdown_warm_skipped_too_large{0};
+  std::atomic<uint64_t> markdown_warm_bytes_written{0};
 };
 
 // Purge fence baseline captured when a notification is dispatched
@@ -978,6 +984,9 @@ class Worker {
   void ForgetMarkdownWarmSitesForTesting();
   // Sites the auto mode has armed now.
   size_t MarkdownWarmSiteCountForTesting();
+  // A budget window with nothing spent, at the current (test) clock.  A
+  // started worker's window otherwise counts as spent for its first day.
+  void StartMarkdownWarmBudgetEmptyForTesting();
   // TEST-ONLY seams for the warm path.  `now` replaces the wall clock (Unix
   // seconds) for the floor, the backoff, the deferred derives and the auto
   // mode; `extract` runs on the extraction thread before each extraction;
@@ -1726,6 +1735,12 @@ class Worker {
   std::thread warm_thread_;
   // The global rate and duty cycle.  Used only by the warm thread.
   MarkdownWarmRateLimiter warm_limiter_{kDefaultMarkdownWarmMaxPerSecond};
+  // The byte budget (kMarkdownWarmBudgetPercent of the volume per day), set
+  // from the volume size at construction.  Its window starts spent.
+  std::mutex warm_budget_mutex_;
+  MarkdownWarmByteBudget warm_budget_{0};
+  uint64_t WarmBudgetRemaining();
+  void ChargeWarmBudget(uint64_t bytes);
   // The auto mode's sites, under their own lock (taken on the pool).
   std::mutex warm_sites_mutex_;
   MarkdownWarmSiteTable warm_sites_;

@@ -207,4 +207,48 @@ bool MarkdownWarmSiteTable::Seen(const std::string& site, int64_t now_s) const {
   return now_s - it->second <= window_s_;
 }
 
+int64_t MarkdownWarmByteBudget::SlotSeconds() const {
+  return std::max<int64_t>(1, window_s_ / kSlots);
+}
+
+void MarkdownWarmByteBudget::Start(int64_t now_s) {
+  slots_.fill(0);
+  head_slot_ = now_s / SlotSeconds();
+  // The whole window counts as spent, in the newest slot: it ages out one
+  // window from now.
+  slots_[static_cast<size_t>(head_slot_ % kSlots)] = budget_;
+  sum_ = budget_;
+  started_ = true;
+}
+
+void MarkdownWarmByteBudget::StartEmpty(int64_t now_s) {
+  Start(now_s);
+  slots_.fill(0);
+  sum_ = 0;
+}
+
+void MarkdownWarmByteBudget::Advance(int64_t now_s) {
+  if (!started_) Start(now_s);
+  const int64_t slot = now_s / SlotSeconds();
+  if (slot <= head_slot_) return;  // the clock stood still or stepped back
+  const int64_t steps = std::min<int64_t>(slot - head_slot_, kSlots);
+  for (int64_t i = 1; i <= steps; ++i) {
+    uint64_t& old = slots_[static_cast<size_t>((head_slot_ + i) % kSlots)];
+    sum_ -= old;
+    old = 0;
+  }
+  head_slot_ = slot;
+}
+
+uint64_t MarkdownWarmByteBudget::Remaining(int64_t now_s) {
+  Advance(now_s);
+  return sum_ >= budget_ ? 0 : budget_ - sum_;
+}
+
+void MarkdownWarmByteBudget::Charge(int64_t now_s, uint64_t bytes) {
+  Advance(now_s);
+  slots_[static_cast<size_t>(head_slot_ % kSlots)] += bytes;
+  sum_ += bytes;
+}
+
 }  // namespace pagespeed

@@ -569,7 +569,11 @@ same setting is `markdown_warm_on_store` in `pagespeed.json` and
 The work runs on its own thread at normal priority, bounded by the rate
 (`--markdown-warm-max-per-second`) and the duty cycle: after an extraction
 that took t, the next waits at least 3t, so the work uses at most a quarter of
-one core.
+one core. It also writes at most 2% of the cache volume's size in any 24
+hours; past that, pages are left to demand and counted in
+`agent_markdown.warm.dropped_budget`. The day after a start or restart counts
+as already spent, so a restart never adds to it. Pages larger than 512 KiB
+are not derived in the background (`skipped_too_large`).
 
 ## --markdown-warm-min-interval
 

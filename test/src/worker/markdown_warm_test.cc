@@ -12,6 +12,8 @@
 #include <random>
 #include <span>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "lib/classify/alternate_id.h"
 
@@ -462,6 +464,64 @@ TEST(MarkdownWarmSiteTableTest, ARestartForgetsEverySite) {
   t.Mark("s", kT0);
   t.Clear();
   EXPECT_FALSE(t.Seen("s", kT0));
+}
+
+// ---------------------------------------------------------------------------
+// The byte budget.
+// ---------------------------------------------------------------------------
+
+TEST(MarkdownWarmByteBudgetTest, ANewBudgetCountsItsWindowAsSpent) {
+  MarkdownWarmByteBudget b(1000, 86400);
+  EXPECT_EQ(b.Remaining(1'000'000), 0u);
+  EXPECT_EQ(b.Remaining(1'000'000 + 86400 / 2), 0u);
+  EXPECT_EQ(b.Remaining(1'000'000 + 86400 + 300), 1000u);
+}
+
+TEST(MarkdownWarmByteBudgetTest, ChargesAgeOutAfterTheWindow) {
+  MarkdownWarmByteBudget b(1000, 86400);
+  b.StartEmpty(0);
+  b.Charge(0, 600);
+  EXPECT_EQ(b.Remaining(10), 400u);
+  b.Charge(43200, 400);
+  EXPECT_EQ(b.Remaining(43200), 0u);
+  // The first charge ages out a window after its slot; the second not yet.
+  EXPECT_EQ(b.Remaining(86400 + 300), 600u);
+  EXPECT_EQ(b.Remaining(43200 + 86400 + 300), 1000u);
+}
+
+TEST(MarkdownWarmByteBudgetTest, AClockStepBackChangesNothing) {
+  MarkdownWarmByteBudget b(1000, 86400);
+  b.StartEmpty(100000);
+  b.Charge(100000, 700);
+  EXPECT_EQ(b.Remaining(50), 300u);
+  EXPECT_EQ(b.Remaining(100000), 300u);
+}
+
+// Property: over random charges that respect Remaining, no window of the
+// budget's length ever holds more than the budget.
+TEST(MarkdownWarmByteBudgetTest, PropertyNoWindowExceedsTheBudget) {
+  std::mt19937_64 rng(1052);
+  for (int round = 0; round < 50; ++round) {
+    MarkdownWarmByteBudget b(10000, 86400);
+    int64_t now = 0;
+    b.StartEmpty(now);
+    std::vector<std::pair<int64_t, uint64_t>> charges;
+    for (int i = 0; i < 400; ++i) {
+      now += static_cast<int64_t>(rng() % 2000);
+      const uint64_t want = 1 + rng() % 3000;
+      if (want <= b.Remaining(now)) {
+        b.Charge(now, want);
+        charges.emplace_back(now, want);
+      }
+    }
+    for (const auto& [t, unused] : charges) {
+      uint64_t in_window = 0;
+      for (const auto& [u, bytes] : charges) {
+        if (u >= t && u < t + 86400 - 300) in_window += bytes;
+      }
+      EXPECT_LE(in_window, 10000u);
+    }
+  }
 }
 
 }  // namespace

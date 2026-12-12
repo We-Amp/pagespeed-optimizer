@@ -1193,6 +1193,11 @@ class ModuleHtmlTest : public WorkerTest {
     worker_ = std::make_unique<Worker>(config, &handler_);
     ASSERT_TRUE(worker_->Initialize());
     if (before_run) before_run(*worker_);
+    // A started worker's byte budget counts its first day as spent; the
+    // tests start with it empty unless they test that rule.
+    if (budget_empty_at_start_) {
+      worker_->StartMarkdownWarmBudgetEmptyForTesting();
+    }
     thread_ = std::thread([this]() { worker_->Run(); });
     stopper_ = std::make_unique<WorkerStopper>(*worker_, thread_);
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -1200,6 +1205,8 @@ class ModuleHtmlTest : public WorkerTest {
 
   PageSpeedCache* cache() { return worker_->cache(); }
   const WorkerStats& stats() { return worker_->stats(); }
+
+  bool budget_empty_at_start_ = true;
 
   // What the module's HTML store writes: the page at the durable-original id,
   // in its site, classified, stamped with its content hash.
@@ -3037,6 +3044,86 @@ TEST_F(MarkdownWarmTest, OffStopsWarmingForArmedSites) {
   EXPECT_EQ(stats().markdown_warm_queued.load(), 0u);
   EXPECT_FALSE(ReadAt("/p.html", SentinelId::kAgentMarkdown).has_value());
   EXPECT_EQ(ParseMarkdownWarmMode("off"), MarkdownWarmMode::kOff);
+}
+
+// The byte budget: background writes stop once the day's share of the
+// volume is spent, and resume as the window moves on.
+TEST_F(MarkdownWarmTest, TheByteBudgetCapsBackgroundWrites) {
+  ASSERT_NO_FATAL_FAILURE(StartWarm(WarmConfig(MarkdownWarmMode::kOn)));
+  // The fixture's volume is 10 MiB: 2 % is about 210 KB a day.  A page made
+  // of many copies of the rich page yields a copy of some 20 KB.
+  std::string big = kModuleRichPage;
+  const size_t at = big.find("</body>");
+  std::string chunk;
+  for (int i = 0; i < 60; ++i) {
+    chunk += "<h2>Part " + std::to_string(i) +
+             "</h2><p>Plain prose that the Markdown copy keeps, written out "
+             "at length so the copy is large enough to count.</p>";
+  }
+  big.insert(at, chunk);
+  int derived = 0;
+  // Until the budget runs out (about 210 KB on the fixture's 10 MiB
+  // volume), with a bound so a broken budget fails rather than spins.
+  for (int i = 0; i < 400 && stats().markdown_warm_dropped_budget.load() == 0;
+       ++i) {
+    const std::string p = "/budget-" + std::to_string(i) + ".html";
+    std::string body = big;
+    body.insert(body.find("</body>"), "<p>" + std::to_string(i) + "</p>");
+    ASSERT_NO_FATAL_FAILURE(StoreAt(p, body, kV2Anon));
+    ASSERT_NO_FATAL_FAILURE(Send(FrameAt(p, false)));
+    ASSERT_NO_FATAL_FAILURE(Idle());
+    derived = static_cast<int>(stats().markdown_warm_derived.load());
+  }
+  const uint64_t budget =
+      Config().cache_size_bytes * kMarkdownWarmBudgetPercent / 100;
+  EXPECT_GT(derived, 1);
+  EXPECT_EQ(stats().markdown_warm_dropped_budget.load(), 1u);
+  EXPECT_LE(stats().markdown_warm_bytes_written.load(), budget);
+  // A day later (plus one slot) the window has moved on.
+  Advance(kMarkdownWarmBudgetWindowS + 600);
+  const std::string p = "/budget-next.html";
+  ASSERT_NO_FATAL_FAILURE(StoreAt(p, big, kV2Anon));
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt(p, false)));
+  ASSERT_NO_FATAL_FAILURE(WaitDerived(static_cast<uint64_t>(derived) + 1));
+}
+
+// After a start or restart the window counts as already spent: nothing is
+// written in the background until a full window has passed.
+TEST_F(MarkdownWarmTest, ARestartFindsTheBudgetSpent) {
+  budget_empty_at_start_ = false;
+  ASSERT_NO_FATAL_FAILURE(StartWarm(WarmConfig(MarkdownWarmMode::kOn)));
+  ASSERT_NO_FATAL_FAILURE(StoreAt("/r1.html", Body(1), kV2Anon));
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt("/r1.html", false)));
+  ASSERT_NO_FATAL_FAILURE(Idle());
+  EXPECT_EQ(stats().markdown_warm_derived.load(), 0u);
+  EXPECT_EQ(stats().markdown_warm_dropped_budget.load(), 1u);
+  // An agent's own request is not held by the budget.
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt("/r1.html", true)));
+  EXPECT_TRUE(CopyBoundTo("/r1.html", Body(1)));
+  Advance(kMarkdownWarmBudgetWindowS / 2);
+  ASSERT_NO_FATAL_FAILURE(StoreAt("/r2.html", Body(1), kV2Anon));
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt("/r2.html", false)));
+  ASSERT_NO_FATAL_FAILURE(Idle());
+  EXPECT_EQ(stats().markdown_warm_derived.load(), 0u);
+  Advance(kMarkdownWarmBudgetWindowS / 2 + 600);
+  ASSERT_NO_FATAL_FAILURE(StoreAt("/r3.html", Body(1), kV2Anon));
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt("/r3.html", false)));
+  ASSERT_NO_FATAL_FAILURE(WaitDerived(1));
+}
+
+// Pages over the size cap are left to demand.
+TEST_F(MarkdownWarmTest, PagesOverTheSizeCapAreNotWarmed) {
+  WorkerConfig config = WarmConfig(MarkdownWarmMode::kOn);
+  config.cache_size_bytes = 64ull * 1024 * 1024;
+  ASSERT_NO_FATAL_FAILURE(StartWarm(config));
+  std::string big = kModuleRichPage;
+  big.insert(big.find("</body>"),
+             "<p>" + std::string(kMarkdownWarmMaxHtmlBytes, 'x') + "</p>");
+  ASSERT_NO_FATAL_FAILURE(StoreAt("/big.html", big, kV2Anon));
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt("/big.html", false)));
+  ASSERT_NO_FATAL_FAILURE(Idle());
+  EXPECT_EQ(stats().markdown_warm_skipped_too_large.load(), 1u);
+  EXPECT_EQ(stats().markdown_warm_derived.load(), 0u);
 }
 
 // T7: auto mode.  A Markdown request arms the site for a week; it ages out,

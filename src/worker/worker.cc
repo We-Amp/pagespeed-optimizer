@@ -1381,7 +1381,10 @@ Worker::Worker(const WorkerConfig& config, MessageHandler* handler)
       start_time_(std::chrono::steady_clock::now()),
       started_at_ms_(std::chrono::duration_cast<std::chrono::milliseconds>(
                          std::chrono::system_clock::now().time_since_epoch())
-                         .count()) {}
+                         .count()) {
+  warm_budget_ = MarkdownWarmByteBudget(config.cache_size_bytes *
+                                        kMarkdownWarmBudgetPercent / 100);
+}
 
 int Worker::api_port() const {
   return http_server_ ? http_server_->bound_port() : 0;
@@ -5994,6 +5997,19 @@ void Worker::RunMarkdownWarmTask(MarkdownWarmTask& task) {
     drop("the stored page is larger than the HTML size cap");
     return;
   }
+  // Larger pages are left to demand: an agent's own request derives them.
+  if (stored->content().size() > kMarkdownWarmMaxHtmlBytes) {
+    stats_.markdown_warm_skipped_too_large.fetch_add(1,
+                                                     std::memory_order_relaxed);
+    return;
+  }
+  const uint64_t stored_bytes = stored->content().size();
+
+  // Nothing left of the byte budget: dropped, not deferred.
+  if (WarmBudgetRemaining() < kMarkdownWarmWriteOverheadBytes) {
+    stats_.markdown_warm_dropped_budget.fetch_add(1, std::memory_order_relaxed);
+    return;
+  }
   cache_->EvictAlternateFromRamCache(url, host, scheme, kWithheldId, site);
   bool marker_present = false;
   if (auto marker = cache_->ReadAlternate(url, host, scheme, kWithheldId, site);
@@ -6077,6 +6093,7 @@ void Worker::RunMarkdownWarmTask(MarkdownWarmTask& task) {
       stats_.agent_markdown_below_floor.fetch_add(1, std::memory_order_relaxed);
       stats_.markdown_warm_extract_failed.fetch_add(1,
                                                     std::memory_order_relaxed);
+      ChargeWarmBudget(kMarkdownWarmWriteOverheadBytes);
       WithholdModuleMarkdown(url, host, scheme, site, stamp,
                              HtmlWithheldReason::kBelowFloor,
                              cfg->max_html_size, purged, still_bound);
@@ -6086,6 +6103,7 @@ void Worker::RunMarkdownWarmTask(MarkdownWarmTask& task) {
                                                     std::memory_order_relaxed);
       LogWarning("Markdown extraction failed for %s: %s", url.c_str(),
                  extracted.error.c_str());
+      ChargeWarmBudget(kMarkdownWarmWriteOverheadBytes);
       WithholdModuleMarkdown(url, host, scheme, site, stamp,
                              HtmlWithheldReason::kExtractFailed,
                              cfg->max_html_size, purged, still_bound);
@@ -6103,14 +6121,36 @@ void Worker::RunMarkdownWarmTask(MarkdownWarmTask& task) {
     drop("the page changed or was purged during extraction");
     return;
   }
+  // The write must fit what is left of the byte budget.  What it costs on
+  // the volume is the copy and its overhead, plus, when the page's entries
+  // have fallen behind the volume's retention frontier since they were
+  // stored, the volume rewriting them beside the new copy (the stored page
+  // first) so they stay readable.  That rewrite is allowed for up front at
+  // the size of the stored page and charged as measured afterwards.
+  const uint64_t copy_cost =
+      extracted.markdown.size() + kMarkdownWarmWriteOverheadBytes;
+  const uint64_t allowance =
+      copy_cost + stored_bytes + 2 * kMarkdownWarmWriteOverheadBytes;
+  if (allowance > WarmBudgetRemaining()) {
+    stats_.markdown_warm_dropped_budget.fetch_add(1, std::memory_order_relaxed);
+    return;
+  }
   // The plain copy only: its gzip and brotli copies stay demand-driven (an
   // agent that asks for one gets the plain copy and a compress task).
   std::array<std::byte, 32> plain_hash{};
-  if (!CommitModuleMarkdownCopy(url, host, scheme, site, h, extracted.markdown,
-                                purged, still_bound, marker_present,
-                                &plain_hash)) {
-    return;
-  }
+  // The volume's own count of rewritten bytes, around this write.  Another
+  // writer's rewrite in the same moment is charged here too: an over-count,
+  // never an under-count.
+  const uint64_t carried_before = cache_->Stats().alternate_carry_bytes;
+  const bool committed = CommitModuleMarkdownCopy(
+      url, host, scheme, site, h, extracted.markdown, purged, still_bound,
+      marker_present, &plain_hash);
+  const uint64_t carried =
+      cache_->Stats().alternate_carry_bytes - carried_before;
+  const uint64_t cost = (committed ? copy_cost : 0) + carried;
+  ChargeWarmBudget(cost);
+  stats_.markdown_warm_bytes_written.fetch_add(cost, std::memory_order_relaxed);
+  if (!committed) return;
   stats_.markdown_warm_derived.fetch_add(1, std::memory_order_relaxed);
   LogInfo("Wrote %zu bytes of Markdown for %s in the background",
           extracted.markdown.size(), url.c_str());
@@ -6196,6 +6236,21 @@ void Worker::KickMarkdownWarm() {
 size_t Worker::MarkdownTrailingCountForTesting() {
   std::lock_guard<std::mutex> lock(warm_mutex_);
   return warm_trailing_.size();
+}
+
+uint64_t Worker::WarmBudgetRemaining() {
+  std::lock_guard<std::mutex> lock(warm_budget_mutex_);
+  return warm_budget_.Remaining(MarkdownWarmNow());
+}
+
+void Worker::ChargeWarmBudget(uint64_t bytes) {
+  std::lock_guard<std::mutex> lock(warm_budget_mutex_);
+  warm_budget_.Charge(MarkdownWarmNow(), bytes);
+}
+
+void Worker::StartMarkdownWarmBudgetEmptyForTesting() {
+  std::lock_guard<std::mutex> lock(warm_budget_mutex_);
+  warm_budget_.StartEmpty(MarkdownWarmNow());
 }
 
 size_t Worker::MarkdownWarmSiteCountForTesting() {
