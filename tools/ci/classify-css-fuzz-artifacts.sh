@@ -36,6 +36,13 @@
 #     regions — Phase 3's trailing-';' trim reaching into a malformed
 #     custom value, invalid-input by construction; run 30913256122's
 #     crash-dc9b2139, #1238 triage)
+#     OR the dropped-rule edit shape (input/output split into the same
+#     top-level rules, and every changed rule is a qualified rule whose
+#     prelude can never be a valid selector on BOTH sides — empty, no
+#     '{}' block before EOF, or a ';'/'{}' block outside strings and
+#     '(' blocks — changed only by deleted ';'/whitespace; the browser
+#     drops the rule, so the edit is unobservable; see
+#     is_dropped_rule_edit)
 #       -> KNOWN token-oracle over-catch (safety net: the disclosed
 #          shapes — NormalizeUrl's escape-unaware ')' strip, collapse
 #          reorder/dedup, and the v2 escape-glue tokenization
@@ -465,6 +472,323 @@ sys.exit(0 if ok else 1)
 PYEOF
 }
 
+# is_dropped_rule_edit ARTIFACT STDERR_FILE — rc 0 iff every input->output
+# difference in the token-stream violation lies inside a top-level
+# qualified rule that the CSS parser drops on BOTH sides, so the edit can
+# never reach a browser.  Per CSS Syntax 3, a top-level qualified rule's
+# prelude is consumed as component values up to the first top-level '{';
+# '[' and '(' open simple blocks that run to their matching closer (or
+# EOF) and swallow '{' '}' ';'.  A rule is "dropped" here iff its prelude
+# is empty, or it reaches EOF without a '{}' block (parse error: no
+# rule), or its prelude holds a ';' token or a '{}' block whose enclosing
+# blocks are ONLY '[' blocks (top level included).  None of those can
+# ever be a valid selector: the attribute-selector grammar inside '[...]'
+# has no ';' or '{}' block, and a top-level ';' is never selector syntax.
+# A ';' or '{' inside a string or url() token is NOT counted
+# ('[a="{;"]' is a valid attribute selector), and neither is one with a
+# '(' among its enclosing blocks: ':is()' / ':where()' take a forgiving
+# selector list that silently discards the bad item, so
+# ':is(a,[;])' is a valid selector.  Invalid-input over-catch by
+# construction: the oracle compares token streams, the browser never sees
+# the rule.  Nightly-shape units:
+#   "[;}--a:b:b]{;;]}{;c}" -> "[;}--a:b:b]{]}{c}" (the '[...]' prelude
+#     holds ';'; then a rule with an EMPTY prelude)
+#   "2[/r{;b;}o;--y:t){;m0}" -> "2[/r{;b;}o;--y:t){m0}" (the '[' never
+#     closes: everything to EOF is prelude, no rule block at all)
+#
+# Rules (fail closed on any parse doubt):
+#   - Input and output split into the SAME number of top-level rules with
+#     identical text between them: the edit moves no rule boundary, glues
+#     no dropped rule onto a live one, and exposes no new content.
+#   - Every differing rule pair is a qualified rule dropped on BOTH sides
+#     (each side parsed on its own); at least one differing pair exists.
+#     Any differing at-rule or live rule -> rc 1, including plain
+#     minification of a live rule (that stays needs-triage, the safe
+#     direction).
+#   - Inside a dropped rule the output may differ from the input ONLY by
+#     deleted ';' and whitespace characters — all the nightly-shape units
+#     show.  A dropped rule is inert whatever it holds, but the narrower
+#     sanction keeps a content-changing bug riding this shape filing.
+#   - HARD REJECTION, as in is_custom_semi_drop: a deletion inside a quoted
+#     string, a url() interior, a comment, or escape content -> rc 1.
+#   - CDO/CDC ('<!--' '-->') anywhere -> rc 1 (top-level CDO/CDC handling
+#     is not modelled).
+# Honest boundary: whole-stylesheet semantics, like the oracle itself — a
+# rule that reaches EOF without a block is dropped in THIS stylesheet; a
+# consumer that concatenates stylesheets textually changes that.  Counter-
+# fixtures: a string-held '{;' prelude, a valid '[x]' prelude, a live
+# rule edited after a dropped one, a deleted ']' that re-partitions, a
+# string-interior edit and a content change inside a dropped rule, the
+# same edit nested in an at-rule, and a ';' inside ':is([...])'.
+is_dropped_rule_edit() {
+  python3 - "$1" "$2" <<'PYEOF'
+import re, sys
+
+msg = open(sys.argv[2], "rb").read().decode("utf-8", "replace")
+if msg.count("] -> [") != 1:
+    sys.exit(1)  # Ambiguous split of the oracle message.
+m = re.search(r"token-stream violation: \[(.*)\] -> \[(.*)\]", msg, re.S)
+if not m:
+    sys.exit(1)
+a, b = m.group(1), m.group(2)
+if a == b:
+    sys.exit(1)
+
+WS = " \t\n\r\f"
+CLOSER = {"(": ")", "[": "]", "{": "}"}
+
+
+class Doubt(Exception):
+    pass
+
+
+def is_name(c):
+    return c.isalnum() or c in "-_" or ord(c) >= 0x80
+
+
+def tokenize(s):
+    """CSS Syntax 3 tokenizer, reduced to what the rule splitter needs.
+
+    Returns (tokens, masked): tokens are (kind, ch, start, end) with kind
+    in ws / comment / string / url / open / close / semi / at / other;
+    masked[k] is True where a deletion is never sanctioned (string, url()
+    and comment interiors, escape content)."""
+    n = len(s)
+    masked = [False] * (n + 1)
+    toks = []
+
+    def valid_esc(i):
+        return i < n and s[i] == "\\" and (i + 1 >= n or s[i + 1] not in "\n\r\f")
+
+    def escape(i):  # s[i] == '\\' and valid_esc(i); returns (end, char)
+        j = i + 1
+        if j >= n:
+            return j, "�"
+        if s[j] in "0123456789abcdefABCDEF":
+            k = j
+            while k < n and k - j < 6 and s[k] in "0123456789abcdefABCDEF":
+                k += 1
+            cp = int(s[j:k], 16)
+            if k < n and s[k] in WS:
+                k += 2 if s[k:k + 2] == "\r\n" else 1
+            ch = chr(cp) if 0 < cp <= 0x10FFFF and not 0xD800 <= cp <= 0xDFFF else "�"
+            return k, ch
+        return j + 1, s[j]
+
+    def name_run(i):  # returns (end, decoded name)
+        out = []
+        while i < n:
+            if valid_esc(i):
+                e, ch = escape(i)
+                for q in range(i, e):
+                    masked[q] = True
+                out.append(ch)
+                i = e
+            elif is_name(s[i]):
+                out.append(s[i])
+                i += 1
+            else:
+                break
+        return i, "".join(out)
+
+    def starts_ident(i):
+        if i >= n:
+            return False
+        c = s[i]
+        if c == "-":
+            return i + 1 < n and (is_name(s[i + 1]) and not s[i + 1].isdigit()
+                                  or s[i + 1] == "-" or valid_esc(i + 1))
+        return (c.isalpha() or c == "_" or ord(c) >= 0x80) or valid_esc(i)
+
+    i = 0
+    while i < n:
+        c = s[i]
+        if c in WS:
+            e = i
+            while e < n and s[e] in WS:
+                e += 1
+            toks.append(("ws", c, i, e))
+            i = e
+        elif s.startswith("/*", i):
+            e = s.find("*/", i + 2)
+            e = n if e < 0 else e + 2
+            for q in range(i, e):
+                masked[q] = True
+            toks.append(("comment", c, i, e))
+            i = e
+        elif c in "'\"":
+            j = i + 1
+            while j < n:
+                if s[j] == c:
+                    j += 1
+                    break
+                if s[j] in "\n\r\f":
+                    break  # Bad string: ends before the newline.
+                if s[j] == "\\":
+                    if s[j + 1:j + 3] == "\r\n":
+                        j += 3
+                    else:
+                        j += 2
+                    continue
+                j += 1
+            j = min(j, n)
+            for q in range(i, j):
+                masked[q] = True
+            toks.append(("string", c, i, j))
+            i = j
+        elif c == "@" and starts_ident(i + 1):
+            e, _ = name_run(i + 1)
+            toks.append(("at", c, i, e))
+            i = e
+        elif c == "#" and (i + 1 < n and is_name(s[i + 1]) or valid_esc(i + 1)):
+            e, _ = name_run(i + 1)
+            toks.append(("other", c, i, e))
+            i = e
+        elif is_name(c) or valid_esc(i):
+            e, name = name_run(i)
+            if e < n and s[e] == "(":
+                if name.lower() == "url" and starts_ident(i):
+                    j = e + 1
+                    while j < n and s[j] in WS:
+                        j += 1
+                    if j >= n or s[j] not in "'\"":
+                        # url-token: to ')' or EOF; a bad url consumes its
+                        # remnants to ')' as well.
+                        while j < n and s[j] != ")":
+                            j += 2 if valid_esc(j) else 1
+                        j = min(j + 1, n)
+                        for q in range(i, j):
+                            masked[q] = True
+                        toks.append(("url", c, i, j))
+                        i = j
+                        continue
+                toks.append(("open", "(", i, e + 1))  # Function token.
+                i = e + 1
+            else:
+                toks.append(("other", c, i, e))
+                i = e
+        elif c in "([{":
+            toks.append(("open", c, i, i + 1))
+            i += 1
+        elif c in ")]}":
+            toks.append(("close", c, i, i + 1))
+            i += 1
+        elif c == ";":
+            toks.append(("semi", c, i, i + 1))
+            i += 1
+        else:
+            if c == "\\" and i + 1 < n:
+                masked[i + 1] = True  # Delim '\' before a newline.
+            toks.append(("other", c, i, i + 1))
+            i += 1
+    return toks, masked
+
+
+def step(stack, t):
+    kind, ch = t[0], t[1]
+    if kind == "open":
+        stack.append(ch)
+    elif kind == "close" and stack and CLOSER[stack[-1]] == ch:
+        stack.pop()
+    # Any other closer is a preserved token, not a block end.
+
+
+def split(s):
+    """Top-level rule list per CSS Syntax 3 'consume a stylesheet'.
+
+    Returns (rules, gaps): rules are (kind, dropped, start, end); gaps
+    are the inter-rule texts (whitespace and comments)."""
+    if "<!--" in s or "-->" in s:
+        raise Doubt()
+    toks, masked = tokenize(s)
+    rules, gaps = [], []
+    p, gap_start = 0, 0
+    while p < len(toks):
+        t = toks[p]
+        if t[0] in ("ws", "comment"):
+            p += 1
+            continue
+        gaps.append(s[gap_start:t[2]])
+        start = t[2]
+        stack = []
+        if t[0] == "at":
+            p += 1
+            while p < len(toks):
+                t = toks[p]
+                p += 1
+                if not stack and t[0] == "semi":
+                    break
+                opens_block = not stack and t[0] == "open" and t[1] == "{"
+                step(stack, t)
+                if opens_block:
+                    while p < len(toks) and stack:  # The at-rule block.
+                        step(stack, toks[p])
+                        p += 1
+                    break
+            kind, dropped = "at", False
+        else:
+            dropped = has_content = has_block = False
+            while p < len(toks):
+                t = toks[p]
+                if not stack and t[0] == "open" and t[1] == "{":
+                    has_block = True
+                    stack.append("{")
+                    p += 1
+                    while p < len(toks) and stack:  # The rule block.
+                        step(stack, toks[p])
+                        p += 1
+                    break
+                only_attr = all(o == "[" for o in stack)
+                if only_attr and (t[0] == "semi" or (t[0] == "open" and t[1] == "{")):
+                    dropped = True
+                if t[0] not in ("ws", "comment"):
+                    has_content = True
+                step(stack, t)
+                p += 1
+            if not has_block or not has_content:
+                dropped = True
+            kind = "qualified"
+        end = toks[p - 1][3]
+        rules.append((kind, dropped, start, end))
+        gap_start = end
+    gaps.append(s[gap_start:])
+    return rules, gaps, masked
+
+
+try:
+    ra, ga, ma = split(a)
+    rb, gb, _ = split(b)
+except (Doubt, ValueError, IndexError):
+    sys.exit(1)
+if len(ra) != len(rb) or ga != gb:
+    sys.exit(1)  # Partition moved, or text between rules changed.
+
+edited = 0
+for (ka, da, sa, ea), (kb, db, sb, eb) in zip(ra, rb):
+    ta, tb = a[sa:ea], b[sb:eb]
+    if ta == tb:
+        continue
+    if ka != "qualified" or kb != "qualified" or not da or not db:
+        sys.exit(1)  # A live rule or an at-rule changed.
+    # Deletion-only alignment: the output rule is the input rule minus
+    # unmasked ';' and whitespace characters.
+    i = j = 0
+    while i < len(ta):
+        if j < len(tb) and ta[i] == tb[j]:
+            i += 1
+            j += 1
+            continue
+        if ta[i] in ";" + WS and not ma[sa + i]:
+            i += 1
+            continue
+        sys.exit(1)
+    if j != len(tb):
+        sys.exit(1)
+    edited += 1
+sys.exit(0 if edited else 1)
+PYEOF
+}
+
 # --- classification loop -------------------------------------------------
 known_rejoin=0
 known_token=0
@@ -524,7 +848,8 @@ classify_dir() {  # $1=replay bin $2=artifact dir $3=findings md out $4=detail m
       token-stream)
         if [[ "$nonprint" -gt 0 ]] || is_unterminated_url "$artifact" ||
            is_ws_only_diff "$artifact" "$stderr_file" ||
-           is_custom_semi_drop "$artifact" "$stderr_file"; then
+           is_custom_semi_drop "$artifact" "$stderr_file" ||
+           is_dropped_rule_edit "$artifact" "$stderr_file"; then
           known_token=$((known_token + 1))
         else
           oracle_desc="token-stream oracle on NON-garbage input — possible valid-CSS served-bytes corruption (new; the disclosed collapse reorder/dedup over-catches are the only known false-positive shapes)"
@@ -640,6 +965,28 @@ self_test() {
   printf 'a{background:url(a; b.png);--z:[;}}'    > "$tmp/artifacts/crash-semiurl"
   printf 'a{--z:[;}};b:cx}'                       > "$tmp/artifacts/crash-semicontent"
   printf 'a{b:\\{;c};--z:[;}}'                    > "$tmp/artifacts/crash-semiesc"
+  # Dropped-rule edit (is_dropped_rule_edit): the two nightly-shape units
+  # — a '[...]' prelude holding ';' plus an empty-prelude rule, and an
+  # unclosed '[' that runs to EOF — bucket known_token.
+  printf '[;}--a:b:b]{;;]}{;c}'                   > "$tmp/artifacts/crash-droprule1"
+  printf '2[/r{;b;}o;--y:t){;m0}'                 > "$tmp/artifacts/crash-droprule2"
+  # Counter-fixtures (stay needs-triage): a string-held '{;' is a VALID
+  # attribute selector; a valid '[x]' prelude (the leading ';'-after-'{'
+  # trim is is_custom_semi_drop's class 3, but the second ';' is neither
+  # after '{' nor before '}' and there is no custom anchor, so no class
+  # sanctions it); a live rule edited after a dropped one; a deleted ']'
+  # that lets the '[' swallow the next rule (rule count changes); a
+  # string-interior edit inside a dropped rule; the same edit nested in
+  # an at-rule; a content change inside a dropped rule; and a ';' inside
+  # ':is([...])', whose forgiving list keeps the selector valid.
+  printf '[a="{;"]{b:c;;d}'                       > "$tmp/artifacts/crash-dropstrsel"
+  printf '[x]{;;b}'                               > "$tmp/artifacts/crash-dropvalid"
+  printf '[;}x]{;;y}a{b:c}'                       > "$tmp/artifacts/crash-droplive"
+  printf '[;}x]{;y}a{b:c}'                        > "$tmp/artifacts/crash-droppart"
+  printf "[;}x]{content:'; z'}"                   > "$tmp/artifacts/crash-dropstr"
+  printf '@media x{[;}y]{;;z}}'                   > "$tmp/artifacts/crash-dropat"
+  printf '[;}x]{;;y}'                             > "$tmp/artifacts/crash-dropcontent"
+  printf ':is(a,[;]){;;b}'                        > "$tmp/artifacts/crash-dropforgive"
 
   cat > "$tmp/replay-mock" <<'EOF'
 #!/bin/bash
@@ -700,6 +1047,26 @@ case "$(basename "$1")" in
     echo "token-stream violation: [a{--z:[;}};b:cx}] -> [a{--z:[}};b:cy}]" >&2; exit 134 ;;
   crash-semiesc)
     printf 'token-stream violation: [a{b:\\{;c};--z:[;}}] -> [a{b:\\{c};--z:[}}]\n' >&2; exit 134 ;;
+  crash-droprule1)
+    echo "token-stream violation: [[;}--a:b:b]{;;]}{;c}] -> [[;}--a:b:b]{]}{c}]" >&2; exit 134 ;;
+  crash-droprule2)
+    echo "token-stream violation: [2[/r{;b;}o;--y:t){;m0}] -> [2[/r{;b;}o;--y:t){m0}]" >&2; exit 134 ;;
+  crash-dropstrsel)
+    echo "token-stream violation: [[a=\"{;\"]{b:c;;d}] -> [[a=\"{;\"]{b:c;d}]" >&2; exit 134 ;;
+  crash-dropvalid)
+    echo "token-stream violation: [[x]{;;b}] -> [[x]{b}]" >&2; exit 134 ;;
+  crash-droplive)
+    echo "token-stream violation: [[;}x]{;;y}a{b:c}] -> [[;}x]{y}a{b:d}]" >&2; exit 134 ;;
+  crash-droppart)
+    echo "token-stream violation: [[;}x]{;y}a{b:c}] -> [[;}x{y}a{b:c}]" >&2; exit 134 ;;
+  crash-dropstr)
+    echo "token-stream violation: [[;}x]{content:'; z'}] -> [[;}x]{content:';z'}]" >&2; exit 134 ;;
+  crash-dropat)
+    echo "token-stream violation: [@media x{[;}y]{;;z}}] -> [@media x{[;}y]{z}}]" >&2; exit 134 ;;
+  crash-dropcontent)
+    echo "token-stream violation: [[;}x]{;;y}] -> [[;}x]{z}]" >&2; exit 134 ;;
+  crash-dropforgive)
+    echo "token-stream violation: [:is(a,[;]){;;b}] -> [:is(a,[;]){b}]" >&2; exit 134 ;;
 esac
 exit 0
 EOF
@@ -730,10 +1097,10 @@ EOF
   # End-to-end buckets through the mock replay.
   summary="$(classify_dir "$tmp/replay-mock" "$tmp/artifacts" "$tmp/findings.md" "$tmp/detail.md")"
   echo "$summary"
-  check "needs-triage count (terminated + utf8 + sanitizer + abrtonly + abrtheap + realcatch + wscorrupt + wsescape + strsemi + semireal + seminested + semifar + semimid + semistr + semiurl + semicontent + semiesc)" \
-    "17" "$(printf '%s' "$summary" | sed -E 's/.*triage: ([0-9]+).*/\1/')"
-  check "known_token count (unterminated url + escapeglue + custom semi-drop x8)" \
-    "10" "$(printf '%s' "$summary" | sed -E 's/.*, ([0-9]+) known-token-overcatch.*/\1/')"
+  check "needs-triage count (terminated + utf8 + sanitizer + abrtonly + abrtheap + realcatch + wscorrupt + wsescape + strsemi + semireal + seminested + semifar + semimid + semistr + semiurl + semicontent + semiesc + dropstrsel + dropvalid + droplive + droppart + dropstr + dropat + dropcontent + dropforgive)" \
+    "25" "$(printf '%s' "$summary" | sed -E 's/.*triage: ([0-9]+).*/\1/')"
+  check "known_token count (unterminated url + escapeglue + custom semi-drop x8 + dropped-rule edit x2)" \
+    "12" "$(printf '%s' "$summary" | sed -E 's/.*, ([0-9]+) known-token-overcatch.*/\1/')"
   check "detail lists crash-terminated" "1" "$(grep -c 'crash-terminated' "$tmp/detail.md")"
   check "detail lists crash-utf8" "1" "$(grep -c 'crash-utf8' "$tmp/detail.md")"
   check "detail lists crash-sanitizer" "1" "$(grep -c 'crash-sanitizer' "$tmp/detail.md")"
@@ -785,11 +1152,31 @@ EOF
     "1" "$(grep -c 'crash-semicontent' "$tmp/detail.md")"
   check "detail lists crash-semiesc (';' after ESCAPED '{' stays triage)" \
     "1" "$(grep -c 'crash-semiesc' "$tmp/detail.md")"
+  check "detail OMITS crash-droprule1 ('[...]' prelude with ';' + empty prelude)" \
+    "0" "$(grep -c 'crash-droprule1' "$tmp/detail.md")"
+  check "detail OMITS crash-droprule2 (unclosed '[' prelude to EOF)" \
+    "0" "$(grep -c 'crash-droprule2' "$tmp/detail.md")"
+  check "detail lists crash-dropstrsel (string-held '{;' is a valid selector)" \
+    "1" "$(grep -c 'crash-dropstrsel' "$tmp/detail.md")"
+  check "detail lists crash-dropvalid (valid '[x]' prelude, live rule edited)" \
+    "1" "$(grep -c 'crash-dropvalid' "$tmp/detail.md")"
+  check "detail lists crash-droplive (live rule edited after a dropped one)" \
+    "1" "$(grep -c 'crash-droplive' "$tmp/detail.md")"
+  check "detail lists crash-droppart (deleted ']' re-partitions the rules)" \
+    "1" "$(grep -c 'crash-droppart' "$tmp/detail.md")"
+  check "detail lists crash-dropstr (string-interior edit in a dropped rule)" \
+    "1" "$(grep -c 'crash-dropstr\`' "$tmp/detail.md")"
+  check "detail lists crash-dropat (dropped rule nested in an at-rule)" \
+    "1" "$(grep -c 'crash-dropat' "$tmp/detail.md")"
+  check "detail lists crash-dropcontent (content change in a dropped rule)" \
+    "1" "$(grep -c 'crash-dropcontent' "$tmp/detail.md")"
+  check "detail lists crash-dropforgive (';' inside ':is()' stays live)" \
+    "1" "$(grep -c 'crash-dropforgive' "$tmp/detail.md")"
 
   # The public findings text names no unit and holds no unit bytes: kind
   # and count only.
   check "findings text names no unit" "0" "$(grep -c 'crash-' "$tmp/findings.md")"
-  check "findings text has the triage count" "1" "$(grep -c '^### 17 unit(s) need triage' "$tmp/findings.md")"
+  check "findings text has the triage count" "1" "$(grep -c '^### 25 unit(s) need triage' "$tmp/findings.md")"
 
   # Pre-existing findings content must SURVIVE classify_dir (#1176
   # re-review): the workflow seeds entries (replay-floor red, fuzzer
