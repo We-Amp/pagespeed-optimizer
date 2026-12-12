@@ -12,6 +12,7 @@
 // It does not validate against schema.org, compare the data with the visible
 // text or follow sameAs links; the page says so. The point values below are
 // the grade's Structured data and Citation readiness rules.
+import SectionHeading from '../../components/SectionHeading.astro';
 import ToolPage from '../../components/scan/ToolPage.astro';
 
 const title = 'JSON-LD checker for AI: is your structured data in the HTML?';
@@ -74,7 +75,7 @@ const featureList = [
     ],
   }}
 >
-  <h2>What the check reads</h2>
+  <SectionHeading>What the check reads</SectionHeading>
   <p>
     The scan reads the page twice: the HTML as your server sends it, without running any script, and
     the page after a headless browser has loaded it and run its scripts. Most AI crawlers get only
@@ -97,7 +98,7 @@ const featureList = [
     </li>
   </ul>
 
-  <h2>How the grade scores it</h2>
+  <SectionHeading>How the grade scores it</SectionHeading>
   <p>
     Two of the five parts of the AI readability grade come from these findings. The grade reads the
     page after JavaScript, so JSON-LD that a script adds still scores; the rows above show whether a
@@ -171,7 +172,7 @@ const featureList = [
     correct or whether an assistant uses it.
   </p>
 
-  <h2>Add what is missing</h2>
+  <SectionHeading>Add what is missing</SectionHeading>
   <p>
     Most content systems can set the title, description and canonical link per page. When you cannot
     change the templates, mod_pagespeed's

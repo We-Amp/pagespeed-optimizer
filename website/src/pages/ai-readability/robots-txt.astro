@@ -8,6 +8,7 @@
 // robots.txt (RFC 9309 groups, product tokens, the * fallback, longest match,
 // the site root only) and its crawler list, version aic-1 of 2026-11-21: keep
 // the two tables below in step with that list when it changes.
+import SectionHeading from '../../components/SectionHeading.astro';
 import ToolPage from '../../components/scan/ToolPage.astro';
 
 const title = 'robots.txt checker for AI crawlers: test GPTBot and others';
@@ -95,7 +96,7 @@ const featureList = [
     ],
   }}
 >
-  <h2>How the check reads robots.txt</h2>
+  <SectionHeading>How the check reads robots.txt</SectionHeading>
   <p>
     The scan fetches <code>/robots.txt</code> from the site of the page you enter and reads it the
     way RFC 9309 describes. One or more <code>User-agent</code> lines start a group, and the
@@ -111,7 +112,7 @@ const featureList = [
     that size, and the result says when part of it was not read.
   </p>
 
-  <h2>The crawlers it checks</h2>
+  <SectionHeading>The crawlers it checks</SectionHeading>
   <p>
     Each name was taken from the vendor's own documentation. Training crawlers collect pages for
     model training:
@@ -163,7 +164,7 @@ const featureList = [
     </table>
   </div>
 
-  <h2>Block or allow one crawler</h2>
+  <SectionHeading>Block or allow one crawler</SectionHeading>
   <p>
     A group of its own for a crawler overrides the <code>*</code> group. This blocks GPTBot from the
     whole site and leaves every other crawler to the rules that follow:
@@ -175,7 +176,7 @@ Disallow: /</code></pre>
     fetcher; each has its own name. Run the check again after you change the file.
   </p>
 
-  <h2>Beyond robots.txt</h2>
+  <SectionHeading>Beyond robots.txt</SectionHeading>
   <p>
     robots.txt is a request to crawlers, not access control, and a crawler's name in a request
     header proves nothing on its own. Read

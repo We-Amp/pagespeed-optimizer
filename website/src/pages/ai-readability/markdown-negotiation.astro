@@ -9,6 +9,7 @@
 // Accept: text/markdown and reads only the response headers: the status, the
 // Content-Type (text/markdown or text/x-markdown with a 2xx counts), Vary,
 // x-markdown-tokens, and the Link header of the normal response.
+import SectionHeading from '../../components/SectionHeading.astro';
 import ToolPage from '../../components/scan/ToolPage.astro';
 
 const title = 'Markdown for AI agents checker: test Accept: text/markdown';
@@ -65,7 +66,7 @@ const featureList = [
     ],
   }}
 >
-  <h2>What the check sends and reads</h2>
+  <SectionHeading>What the check sends and reads</SectionHeading>
   <p>
     The scan requests the page you enter once more, with <code>Accept: text/markdown</code>, and
     reads only the response headers:
@@ -93,7 +94,7 @@ const featureList = [
     request, such as <code>curl -I</code>, differently.
   </p>
 
-  <h2>One URL, two answers</h2>
+  <SectionHeading>One URL, two answers</SectionHeading>
   <p>
     Content negotiation keeps one address for each page: a browser asks for HTML and gets HTML, an
     agent asks for Markdown and gets Markdown. The answer has to carry <code>Vary: Accept</code>, or
@@ -101,7 +102,7 @@ const featureList = [
     scripts and navigation and keeps the text an agent reads, so it is smaller than the HTML.
   </p>
 
-  <h2>Serve Markdown from your own server</h2>
+  <SectionHeading>Serve Markdown from your own server</SectionHeading>
   <p>
     The mod_pagespeed optimizer worker can render each page and serve its Markdown version at the
     same URL, with <code>Vary: Accept</code>, on your own server. It is experimental and off by
