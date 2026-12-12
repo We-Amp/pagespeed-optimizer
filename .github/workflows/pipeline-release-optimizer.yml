@@ -699,7 +699,7 @@ jobs:
           $stage = "stage\$name"
           foreach ($d in @('stage', 'dist')) { if (Test-Path $d) { Remove-Item -Recurse -Force $d } }
           New-Item -ItemType Directory -Force -Path $stage, dist | Out-Null
-          Copy-Item out\factory_worker.exe, out\pagespeed.dll, LICENSE, NOTICE $stage
+          Copy-Item out\factory_worker.exe, out\pagespeed.dll, LICENSE, NOTICE, THIRD-PARTY-NOTICES $stage
           Compress-Archive -Path "$stage\*" -DestinationPath "dist\$name.zip"
           Get-ChildItem dist | Format-Table Name, Length
 
@@ -938,8 +938,8 @@ jobs:
           mapfile -t ACTUAL < <(find . -maxdepth 1 -type f -printf '%f\n' | sort)
           [ "${#ACTUAL[@]}" -eq 8 ] || { echo "::error::asset count ${#ACTUAL[@]} != 8: ${ACTUAL[*]}"; exit 1; }
           # The Windows zip: exactly the worker, its client library and the
-          # two licence files.
-          unzip -Z1 "pagespeed-optimizer-${UPSTREAM}-win-x64.zip" | sort | tr '\n' ' ' | grep -qx 'LICENSE NOTICE factory_worker.exe pagespeed.dll ' \
+          # three licence files.
+          unzip -Z1 "pagespeed-optimizer-${UPSTREAM}-win-x64.zip" | LC_ALL=C sort | tr '\n' ' ' | grep -qx 'LICENSE NOTICE THIRD-PARTY-NOTICES factory_worker.exe pagespeed.dll ' \
             || { echo "::error::unexpected Windows zip contents: $(unzip -Z1 "pagespeed-optimizer-${UPSTREAM}-win-x64.zip" | tr '\n' ' ')"; exit 1; }
           for f in "${EXPECTED[@]}"; do
             [ -f "$f" ] || { echo "::error::missing asset '$f'"; exit 1; }

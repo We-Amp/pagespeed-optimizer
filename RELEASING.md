@@ -151,7 +151,7 @@ that the `provenance` job records. Exactly these, no more and no fewer:
 | `pagespeed-optimizer-<version>-1.aarch64.rpm` | the same, arm64 |
 | `pagespeed-optimizer_<version>_amd64.deb` | the same, deb hosts |
 | `pagespeed-optimizer_<version>_arm64.deb` | the same, arm64 |
-| `pagespeed-optimizer-<version>-win-x64.zip` | worker + client library for Windows x64 (`factory_worker.exe`, `pagespeed.dll`, `LICENSE`, `NOTICE`) |
+| `pagespeed-optimizer-<version>-win-x64.zip` | worker + client library for Windows x64 (`factory_worker.exe`, `pagespeed.dll`, `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES`) |
 | `pagespeed-optimizer-<version>.spdx.json` | software bill of materials (SPDX 2.3) |
 | `pagespeed-optimizer-<version>.vex.json` | known vulnerabilities in bundled components that do not affect these packages, with the reason (OpenVEX) |
 | `SHA256SUMS` | checksums for the other seven files |
