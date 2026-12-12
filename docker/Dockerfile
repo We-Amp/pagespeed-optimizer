@@ -182,8 +182,8 @@ WORKDIR /workspace
 
 # Bazel is deliberately not pre-extracted here: `bazel version` unpacks the
 # Bazel server (its bundled netty and commons-lang3 jars) into /root/.cache,
-# where the image scan reports advisories for libraries the build never
-# loads. The first build extracts it instead.
+# where the dependency scan reports advisories for libraries internal to
+# Bazel, not shipped in any product. The first build extracts it instead.
 
 # Default command
 CMD ["bazel", "test", "//..."]
