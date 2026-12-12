@@ -492,7 +492,7 @@ through the queue.
 
 The classifier refuses (exit `1`, the job fails, `CI gate` goes red) when it
 cannot decide: a pull request has lost its head repository, the fork flag is
-unreadable, the range is empty or holds more than 10 commits, the default branch is not an ancestor of the head, a commit subject has no `(#N)`, the `head_ref`
+unreadable, the range is empty or holds more than 100 commits (the queue maximum), the default branch is not an ancestor of the head, a commit subject has no `(#N)`, the `head_ref`
 cannot be parsed, a pull request is not open (one in a merge group is, unless it merged earlier in the same queue run as the commit the group attributes to it), or a lookup still fails after the last try. It also refuses
 a fork pull request (not a Dependabot one) whose squash commit changes a path
 under `.github/` or `tools/ci/`: such a change is re-landed by a maintainer
