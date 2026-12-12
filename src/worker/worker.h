@@ -506,7 +506,6 @@ struct WorkerStats {
   //   extract_failed      extractions that failed or fell below the floor
   //   derive_ms_total     wall time spent extracting
   //   queue_depth         items queued now (a gauge)
-  //   priority_lowered    1 when the extraction thread runs at idle priority
   std::atomic<uint64_t> markdown_warm_queued{0};
   std::atomic<uint64_t> markdown_warm_derived{0};
   std::atomic<uint64_t> markdown_warm_dropped_queue_full{0};
@@ -523,7 +522,6 @@ struct WorkerStats {
   std::atomic<uint64_t> markdown_warm_extract_failed{0};
   std::atomic<uint64_t> markdown_warm_derive_ms_total{0};
   std::atomic<uint64_t> markdown_warm_queue_depth{0};
-  std::atomic<uint64_t> markdown_warm_priority_lowered{0};
 };
 
 // Purge fence baseline captured when a notification is dispatched
@@ -978,6 +976,8 @@ class Worker {
   size_t MarkdownTrailingCountForTesting();
   // Forgets the auto mode's sites, as a restart does.  For tests.
   void ForgetMarkdownWarmSitesForTesting();
+  // Sites the auto mode has armed now.
+  size_t MarkdownWarmSiteCountForTesting();
   // TEST-ONLY seams for the warm path.  `now` replaces the wall clock (Unix
   // seconds) for the floor, the backoff, the deferred derives and the auto
   // mode; `extract` runs on the extraction thread before each extraction;
@@ -1615,9 +1615,9 @@ class Worker {
     std::string error;
   };
   // Runs the extractor and the fidelity floor on the extraction thread, which
-  // runs at idle priority (where the host allows it) and takes no worker
-  // lock, cache handle or file.  Called only by the warm thread, which waits.
-  WarmExtractResult ExtractOnIdleThread(std::string html, std::string page_url);
+  // takes no worker lock, cache handle or file.  Called only by the warm thread, which waits.
+  WarmExtractResult ExtractOnExtractionThread(std::string html,
+                                              std::string page_url);
   void MarkdownExtractLoop();
 
   // Handle a warmup request (sentinel mask 0xFFFFFFFE): generate

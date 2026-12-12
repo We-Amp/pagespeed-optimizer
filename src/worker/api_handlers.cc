@@ -358,8 +358,7 @@ json BuildStatsJson(ApiContext& ctx) {
         {"rate_waits", s.markdown_warm_rate_waits.load()},
         {"extract_failed", s.markdown_warm_extract_failed.load()},
         {"queue_depth", s.markdown_warm_queue_depth.load()},
-        {"derive_ms_total", s.markdown_warm_derive_ms_total.load()},
-        {"priority_lowered", s.markdown_warm_priority_lowered.load()}}}};
+        {"derive_ms_total", s.markdown_warm_derive_ms_total.load()}}}};
   j["selector_invocations"] = s.selector_invocations.load();
   j["source_reads_from_durable_original"] =
       s.source_reads_from_durable_original.load();

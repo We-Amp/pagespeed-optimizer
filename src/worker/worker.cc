@@ -6,18 +6,8 @@
 #include "src/worker/worker.h"
 
 #ifndef _WIN32
-#include <pthread.h>
 #include <sys/stat.h>
 #include <sys/types.h>
-#endif
-#if defined(__linux__)
-#include <sched.h>
-#include <sys/resource.h>
-#include <sys/syscall.h>
-#include <unistd.h>
-#endif
-#if defined(__APPLE__)
-#include <pthread/qos.h>
 #endif
 
 #include <algorithm>
@@ -5318,12 +5308,6 @@ void Worker::HandleModuleHtmlNotification(const CacheNotification& notification,
     refuse("not a stored page this worker derives a copy for");
     return;
   }
-  // The auto mode warms only sites agents read: a Markdown request for any
-  // page of the site arms it.
-  if (notification.agent_request) {
-    std::lock_guard<std::mutex> lock(warm_sites_mutex_);
-    warm_sites_.Mark(site, MarkdownWarmNow());
-  }
   if (cfg.html_mode == HtmlMode::kMarkdownRendered &&
       !module_rendered_mode_logged_.exchange(true, std::memory_order_relaxed)) {
     LogInfo(
@@ -5367,6 +5351,15 @@ void Worker::HandleModuleHtmlNotification(const CacheNotification& notification,
   if (const char* why = ModuleStoredEntryRefusal(stored->metadata)) {
     refuse(why);
     return;
+  }
+  // The auto mode warms only sites agents read.  A Markdown request arms the
+  // site only here: for a host the module vouched for, on a site this worker
+  // derives copies for, and for a page the module actually stored.  Any
+  // other request (an unvouched or unknown host, a page never stored) arms
+  // nothing and leaves no state behind.
+  if (notification.agent_request) {
+    std::lock_guard<std::mutex> lock(warm_sites_mutex_);
+    warm_sites_.Mark(site, MarkdownWarmNow());
   }
   const std::array<std::byte, 32> stamp = stored->metadata.origin_html_hash;
   const uint8_t stored_flags = stored->metadata.flags;
@@ -5810,36 +5803,6 @@ bool Worker::CommitModuleMarkdownCopy(
 // Proactive derivation (warming): the warm thread and the extraction thread.
 // ---------------------------------------------------------------------------
 
-namespace {
-
-// Lowers the calling thread to the host's idle or background class, for the
-// extraction thread only.  On Linux the scheduler calls belong to a syscall
-// group a service manager's filter may deny by killing the process, so they
-// are made only when no filter is attached; otherwise the rate and the duty
-// cycle are the bound.  Returns whether the priority was lowered.
-bool LowerThisThreadToIdle() {
-#if defined(_WIN32)
-  // Also lowers the thread's I/O priority; this thread does no I/O.
-  return SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN) !=
-         0;
-#elif defined(__APPLE__)
-  return pthread_set_qos_class_self_np(QOS_CLASS_BACKGROUND, 0) == 0;
-#elif defined(__linux__)
-  if (DetectSyscallFilter() != SyscallFilterState::kNone) return false;
-  sched_param param{};
-  param.sched_priority = 0;
-  if (pthread_setschedparam(pthread_self(), SCHED_IDLE, &param) == 0) {
-    return true;
-  }
-  return setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)),
-                     19) == 0;
-#else
-  return false;
-#endif
-}
-
-}  // namespace
-
 int64_t Worker::MarkdownWarmNow() const {
   if (test_hook_markdown_warm_now_) return test_hook_markdown_warm_now_();
   return static_cast<int64_t>(std::time(nullptr));
@@ -6095,11 +6058,11 @@ void Worker::RunMarkdownWarmTask(MarkdownWarmTask& task) {
     return;
   }
 
-  // Extraction, on the idle thread, under the rate and the duty cycle.
+  // Extraction, on the extraction thread, under the rate and the duty cycle.
   const auto start = MarkdownWarmRateLimiter::Clock::now();
   warm_limiter_.OnStart(start);
   WarmExtractResult extracted =
-      ExtractOnIdleThread(std::move(html), task.page_url);
+      ExtractOnExtractionThread(std::move(html), task.page_url);
   const auto end = MarkdownWarmRateLimiter::Clock::now();
   warm_limiter_.OnFinish(end, end - start);
   stats_.markdown_warm_derive_ms_total.fetch_add(
@@ -6153,8 +6116,8 @@ void Worker::RunMarkdownWarmTask(MarkdownWarmTask& task) {
           extracted.markdown.size(), url.c_str());
 }
 
-Worker::WarmExtractResult Worker::ExtractOnIdleThread(std::string html,
-                                                      std::string page_url) {
+Worker::WarmExtractResult Worker::ExtractOnExtractionThread(
+    std::string html, std::string page_url) {
   std::unique_lock<std::mutex> lock(extract_mutex_);
   if (extract_stop_) return {};
   if (!extract_thread_.joinable()) {
@@ -6180,15 +6143,10 @@ Worker::WarmExtractResult Worker::ExtractOnIdleThread(std::string html,
 }
 
 void Worker::MarkdownExtractLoop() {
-  // Permanently at idle priority: lowered once, never raised again.
-  const bool lowered = LowerThisThreadToIdle();
-  stats_.markdown_warm_priority_lowered.store(lowered ? 1 : 0,
-                                              std::memory_order_relaxed);
-  if (!lowered) {
-    LogInfo(
-        "Markdown extraction thread runs at normal priority on this host; "
-        "the background rate and duty cycle bound it");
-  }
+  // Runs at the process's normal priority: it never changes its own
+  // scheduling class or nice value (a service manager's syscall filter may
+  // kill the process for that).  The background rate and duty cycle bound
+  // it instead.
   std::unique_lock<std::mutex> lock(extract_mutex_);
   while (true) {
     extract_cv_.wait(lock, [this] {
@@ -6238,6 +6196,11 @@ void Worker::KickMarkdownWarm() {
 size_t Worker::MarkdownTrailingCountForTesting() {
   std::lock_guard<std::mutex> lock(warm_mutex_);
   return warm_trailing_.size();
+}
+
+size_t Worker::MarkdownWarmSiteCountForTesting() {
+  std::lock_guard<std::mutex> lock(warm_sites_mutex_);
+  return warm_sites_.size();
 }
 
 void Worker::ForgetMarkdownWarmSitesForTesting() {

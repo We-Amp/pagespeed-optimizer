@@ -10454,24 +10454,23 @@ Derive the Markdown copy of a stored page in the background: on, auto (only site
 Applies to pages a web-server module stores, with `--agent-optimize` on and
 `--html-mode` not `off`. A page with no Markdown copy gets one built in the
 background after it is stored (`on`), only on sites that sent a Markdown
-request in the last 7 days (`auto`; the list is kept in memory, so after a
-restart a site is warmed again from its next Markdown request), or not at all
-(`off`). Only pages stored from an anonymous request by a current module are
-warmed. A page whose copy belongs to older content is rebuilt in the
-background in every mode. Only the plain copy is built; the gzip and brotli
+request in the last 7 days (`auto`), or not at all (`off`). In `auto`, only a
+Markdown request for a page the module stored, for a host it vouched for,
+arms its site; the list holds at most 4096 sites, each for 7 days, in memory
+only (after a restart a site is warmed again from its next Markdown request).
+However many sites are armed, the rate, duty cycle and queue limit below are
+shared by all of them. Only pages stored from an anonymous request by a
+current module are warmed. A page whose copy belongs to older content is
+rebuilt in the background in every mode. Only the plain copy is built; the gzip and brotli
 copies are still made when an agent first asks. An agent's own request is
 never held back by any of this: it derives the copy at once, as before. The
 same setting is `markdown_warm_on_store` in `pagespeed.json` and
 `PATCH /v1/config`.
 
-The work runs on its own thread at the lowest scheduling priority where the
-host allows it. Under a container CPU quota, and under the packaged systemd
-unit (whose system-call filter does not allow a priority change), that
-priority protects nothing, and the bounds are the rate
+The work runs on its own thread at normal priority, bounded by the rate
 (`--markdown-warm-max-per-second`) and the duty cycle: after an extraction
 that took t, the next waits at least 3t, so the work uses at most a quarter of
-one core. `agent_markdown.warm.priority_lowered` in `/v1/stats` is 1 when the
-priority was lowered.
+one core.
 
 #### --markdown-warm-min-interval
 

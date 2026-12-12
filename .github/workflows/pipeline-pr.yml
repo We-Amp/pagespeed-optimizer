@@ -417,6 +417,13 @@ jobs:
       - name: License headers (Apache-2.0 / SPDX) -- all tracked source files
         run: tools/check-license-headers.sh --all
 
+      # The packaged unit's syscall filter kills the worker on any scheduling
+      # priority or resource-limit call; none may appear in src/ or lib/.
+      - name: No priority or resource-limit syscalls -- self-test and scan
+        run: |
+          bash tools/check-no-priority-syscalls.sh --self-test
+          bash tools/check-no-priority-syscalls.sh
+
       - name: SBOM drift -- generate-sbom.py --verify
         run: python3 tools/generate-sbom.py --verify
 
