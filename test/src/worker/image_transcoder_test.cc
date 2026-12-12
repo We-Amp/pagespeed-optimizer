@@ -1818,7 +1818,8 @@ TEST(ImageTranscoderSaveDataTest, LearnedSaveDataQualityHeldBelowNormalTier) {
 // normal one.  Nothing smaller is produced at that quality; the worker's
 // Save-Data gate refuses the copy and counts it, and a Save-Data client gets
 // the normal variant.  WebP and AVIF have no cap and still get smaller.
-TEST(ImageTranscoderSaveDataTest, CappedJpegSourceGivesIdenticalTiersOnPurpose) {
+TEST(ImageTranscoderSaveDataTest,
+     CappedJpegSourceGivesIdenticalTiersOnPurpose) {
   pagespeed::NullMessageHandler handler;
   pagespeed::ImageTranscoderConfig config;
   config.learned_quality = false;

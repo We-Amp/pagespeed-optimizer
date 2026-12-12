@@ -2077,18 +2077,15 @@ MultiTranscodeResult ImageTranscoder::TranscodeMultiResized(
       };
       if (local_config.learned_quality_jpeg) {
         predict(PredictorFormat::kJpeg, &local_config.jpeg_quality,
-                normal_tier.jpeg_quality, normal_tier.savedata_jpeg_quality,
-                1);
+                normal_tier.jpeg_quality, normal_tier.savedata_jpeg_quality, 1);
       }
       if (local_config.learned_quality_webp) {
         predict(PredictorFormat::kWebP, &local_config.webp_quality,
-                normal_tier.webp_quality, normal_tier.savedata_webp_quality,
-                0);
+                normal_tier.webp_quality, normal_tier.savedata_webp_quality, 0);
       }
       if (local_config.learned_quality_avif) {
         predict(PredictorFormat::kAvif, &local_config.avif_quality,
-                normal_tier.avif_quality, normal_tier.savedata_avif_quality,
-                0);
+                normal_tier.avif_quality, normal_tier.savedata_avif_quality, 0);
       }
       result.used_learned_quality = used_learned;
     }
