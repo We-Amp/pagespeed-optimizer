@@ -257,7 +257,7 @@ export function verdictLine(r: Report): string {
         return 'The text is in the raw HTML, but robots.txt blocks every crawler that has no rule of its own from the home page.';
       }
       if (cc.legacyBlocked) {
-        return `The text is in the raw HTML, but robots.txt blocks ${cc.legacyBlocked.length} of the AI crawlers we check.`;
+        return `The text is in the raw HTML, but robots.txt blocks ${cc.legacyBlocked.length} of the AI crawlers we check from the home page.`;
       }
       return `The text is in the raw HTML, but robots.txt keeps ${cc.answerBlocked.length} of ${cc.answerTotal} answer crawlers out of the home page, among them ${cc.answerBlocked[0]}.`;
     }
@@ -315,7 +315,7 @@ function tokenSentence(r: Report, c: Category): string {
   const per = `About ${fmt(x)} ${x >= 1.5 ? 'tokens' : 'token'} of HTML per token of text`;
   // The words follow the score, so a nearly full bar never reads as a failure.
   if (c.max > 0 && c.score / c.max >= IN_HTML) return `${per}. Little for a fetcher to strip.`;
-  return `${per}${raw !== null ? ` (${fmt(raw)} in all)` : ''}. Crawlers strip markup, so this costs fetch size, not answers; very large pages can be cut off.`;
+  return `${per}${raw !== null ? ` (${fmt(raw)} HTML tokens in all)` : ''}. Crawlers strip markup, so this costs fetch size, not answers; very large pages can be cut off.`;
 }
 
 function structuredSentence(r: Report): string {
@@ -435,9 +435,10 @@ function rowSentence(name: string, c: Category, r: Report): string {
       if (cc?.legacyBlocked && cc.legacyBlocked.length > 0) {
         const shown = cc.legacyBlocked.slice(0, MAX_NAMED_CRAWLERS).join(', ');
         const more = cc.legacyBlocked.length - MAX_NAMED_CRAWLERS;
-        return `robots.txt blocks ${plural(cc.legacyBlocked.length, 'AI crawler')} we check: ${shown}${more > 0 ? ` and ${more} more` : ''}.`;
+        return `robots.txt blocks ${plural(cc.legacyBlocked.length, 'AI crawler')} we check from the home page: ${shown}${more > 0 ? ` and ${more} more` : ''}.`;
       }
-      if (cc?.legacyBlocked) return 'robots.txt blocks none of the AI crawlers we check.';
+      if (cc?.legacyBlocked)
+        return 'robots.txt blocks none of the AI crawlers we check from the home page.';
       return c.verdict ?? '';
     }
     default:

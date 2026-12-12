@@ -178,7 +178,7 @@ describe('healthLine', () => {
       `${READABLE_HEADLINE} Nothing else needs attention.`,
     );
     expect(healthLine([poor, readable, good], 0)).toBe(
-      `${READABLE_HEADLINE} The other panels have what they flagged.`,
+      `${READABLE_HEADLINE} See the other panels for what they flagged.`,
     );
     expect(healthLine([poor, readable, good], 1)).toBe(
       `${READABLE_HEADLINE} 1 thing to improve: the step below.`,

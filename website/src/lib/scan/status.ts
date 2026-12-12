@@ -155,7 +155,7 @@ export function healthLine(
   if (good) {
     return n === 0
       ? `${READABLE_HEADLINE} Nothing else needs attention.`
-      : `${READABLE_HEADLINE} The other panels have what they flagged.`;
+      : `${READABLE_HEADLINE} See the other panels for what they flagged.`;
   }
   if (n === 0) {
     return measured.length === 1

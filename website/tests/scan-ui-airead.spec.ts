@@ -113,7 +113,7 @@ test.describe('AI readability panel', () => {
           state: 'Pass',
           score: '18/20',
           flag: '',
-          verdict: 'robots.txt blocks none of the AI crawlers we check.',
+          verdict: 'robots.txt blocks none of the AI crawlers we check from the home page.',
         },
         {
           key: 'Citation readiness',
