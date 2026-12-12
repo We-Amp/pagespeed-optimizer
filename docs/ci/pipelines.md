@@ -96,7 +96,9 @@ and a full-tier change in a replaced run must still be seen. The full tier
 is skipped on a push only when `full-scope` succeeded and printed `false`;
 a failed or undecided scope job, no usable base or an API failure runs it.
 `CI gate` accepts `full-scope` and `full` as skipped. Neither `Full tier
-scope` nor any `full / ` job is a required check.
+scope` nor any `full / ` job is a required check. Neither is `Full tier result` (from `full-on-request.yml`): the merge
+group's `pr / Full tier requested and green` reads it for a pull request
+labelled `ci:full-once`, and `CI gate` needs `pr`.
 
 ### Full tier on request
 
@@ -815,6 +817,11 @@ to the callee on `ci-dev`, point that `uses:` line at `@ci-dev` on the
 clang-format)`, `pr / JS Kernel Differential (vendored goldens)`,
 `pr / HTML Parse Differential (vendored goldens)`, `pr / Release-config test
 compile`, `pr / Windows Build`, `pr / Windows Unit Tests`), and `CI gate`.
+
+`pr / Full tier requested and green` runs on merge groups only and fails
+when a pull request of the group carries `ci:full-once` without a green
+`Full tier result` on its current head (see "Full tier on request"); it
+fails `pr`, and with it `CI gate`.
 
 Not listed individually: `pr / Dependency Scan (report-only)` (it never
 fails the build), the two fuzz smokes (`pr / CSS fuzz smoke (deterministic
