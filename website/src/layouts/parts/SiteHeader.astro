@@ -10,7 +10,7 @@ import SiteLogo from '../../components/SiteLogo.astro';
 import Icon from '../../components/Icon.astro';
 import { PRODUCT_DISPLAY_NAME } from '../../data/product-facts.mjs';
 import { getCollection } from 'astro:content';
-import { docsHome, headerPricing, navLinks, umamiAttrs } from '../../data/nav';
+import { docsHome, navLinks, umamiAttrs } from '../../data/nav';
 import { docsMenuGroups, docsNavGroups, docsNavLocation } from '../../lib/docs-nav';
 import Button from '../../components/Button.astro';
 
@@ -44,12 +44,9 @@ const docsMenu = docsMenuGroups(docs).map((g) => ({
   subtitle: g.items.map((i) => i.label).join(', '),
   current: g.label === currentDocsGroup,
 }));
-// The phone menu lists Pricing as its own row, under the primary button.
-const isPricing = (href: string) => href === headerPricing.href;
-// One "you are here" mark per page: a group button is marked for its own
-// pages, but not for Pricing, which the header shows as its own pill.
+// A group button is marked when the current page is one of its own pages.
 const inGroup = (children: { href: string }[]) =>
-  children.some((c) => !isPricing(c.href) && currentPath.startsWith(c.href));
+  children.some((c) => currentPath.startsWith(c.href));
 // "Download & run" is the page on /download/ itself and the location on the
 // pages under it.
 const downloadCurrent =
@@ -226,20 +223,6 @@ const downloadCurrent =
               </kbd>
             </button>
             <a
-              href={headerPricing.href}
-              data-umami-event={headerPricing.umamiEvent}
-              {...umamiAttrs(headerPricing.umamiProps)}
-              aria-current={currentPath.startsWith(headerPricing.href) ? 'page' : undefined}
-              class:list={[
-                'inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 text-sm font-medium transition-colors',
-                currentPath.startsWith(headerPricing.href)
-                  ? 'border-interactive text-interactive'
-                  : 'border-border text-text-muted hover:text-text-body hover:border-text-annotation',
-              ]}
-            >
-              {headerPricing.label}
-            </a>
-            <a
               href="https://github.com/We-Amp/mod_pagespeed"
               aria-label="Source on GitHub"
               title="Source on GitHub"
@@ -326,20 +309,6 @@ const downloadCurrent =
             class="mb-3 w-full">
             Download &amp; run
           </Button>
-          <a
-            href={headerPricing.href}
-            data-umami-event={headerPricing.umamiEvent}
-            {...umamiAttrs(headerPricing.umamiProps, '_mobile')}
-            aria-current={currentPath.startsWith(headerPricing.href) ? 'page' : undefined}
-            class:list={[
-              'flex items-center gap-2 py-3 text-sm font-medium',
-              currentPath.startsWith(headerPricing.href)
-                ? 'text-interactive'
-                : 'text-text-muted hover:text-text-body',
-            ]}
-          >
-            {headerPricing.label}
-          </a>
           {/* Every group is the same accordion, closed unless it holds the
               current page. */}
           {navLinks.map((link) =>
@@ -392,9 +361,7 @@ const downloadCurrent =
             ) : link.children ? (
               <details
                 class="group mobile-group"
-                open={link.children
-                  .filter((c) => !isPricing(c.href))
-                  .some((c) => currentPath.startsWith(c.href))}
+                open={link.children.some((c) => currentPath.startsWith(c.href))}
               >
                 <summary class="flex min-h-12 cursor-pointer items-center justify-between py-2">
                   <span class="eyebrow">{link.label}</span>
@@ -404,7 +371,6 @@ const downloadCurrent =
                   />
                 </summary>
                 {link.children
-                  .filter((child) => !isPricing(child.href))
                   .map((child) => (
                     <a
                       href={child.href}

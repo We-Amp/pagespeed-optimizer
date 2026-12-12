@@ -37,16 +37,6 @@ const commercial = (offer: string, position: string): UmamiProps => ({
   surface: 'nav',
   position,
 });
-// The header's own Pricing link, next to the search button on desktop
-// widths, and the second row of the phone menu (position suffix _mobile).
-// The Support menu lists the same page on desktop; the phone menu skips that
-// item so Pricing is listed once there.
-export const headerPricing = {
-  href: '/pricing/',
-  label: 'Pricing',
-  umamiEvent: 'cta_commercial',
-  umamiProps: commercial('pricing', 'header_pricing'),
-};
 export const navLinks: Array<{
   href?: string;
   label: string;

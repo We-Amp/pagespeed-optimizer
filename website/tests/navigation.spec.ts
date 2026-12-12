@@ -107,11 +107,12 @@ test.describe('Navigation', () => {
     );
   });
 
-  test('phone menu keeps Support closed on the pricing page', async ({ page }) => {
+  test('phone menu opens Support on the pricing page', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto('/pricing/');
     await page.locator('#mobile-menu-btn').click();
-    await expect(page.locator('#mobile-menu details[open]')).toHaveCount(0);
+    await expect(page.locator('#mobile-menu details[open]')).toHaveCount(1);
+    await expect(page.locator('#mobile-menu details[open] a[href="/pricing/"]')).toBeVisible();
   });
 
   test('Product dropdown holds Rule packs and Platform', async ({ page }) => {
@@ -194,10 +195,10 @@ test.describe('Navigation', () => {
       ['DOCS', 'TOOLS', 'SUPPORT', 'PRODUCT'],
     );
     await expect(menu.locator('details[open]')).toHaveCount(0);
-    // Download, then Pricing, first; GitHub last.
+    // Download first; GitHub last; no top-level Pricing row.
     const rows = menu.locator(':scope > a');
     await expect(rows.nth(0)).toHaveAttribute('href', '/download/');
-    await expect(rows.nth(1)).toHaveAttribute('href', '/pricing/');
+    await expect(menu.locator(':scope > a[href="/pricing/"]')).toHaveCount(0);
     await expect(rows.last()).toHaveAttribute('href', 'https://github.com/We-Amp/mod_pagespeed');
     // The closed menu fits a phone screen without scrolling.
     const box = await menu.boundingBox();
@@ -340,62 +341,43 @@ test.describe('Navigation', () => {
     await expect(page).toHaveURL('/support/');
   });
 
-  test('header has a Pricing link next to search; Sponsor stays in the footer and on the home page', async ({
+  test('header has no Pricing link; Pricing stays in the Support menu; Sponsor stays in the footer and on the home page', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
-    const nav = page.locator('header nav');
-    const pricing = nav.locator('a[data-umami-event-position="header_pricing"]');
-    await expect(pricing).toBeVisible();
-    await expect(pricing).toHaveText('Pricing');
-    await expect(pricing).toHaveAttribute('href', '/pricing/');
-    await expect(pricing).toHaveAttribute('data-umami-event', 'cta_commercial');
-    await expect(pricing).toHaveAttribute('data-umami-event-offer', 'pricing');
-    await expect(pricing).toHaveAttribute('data-umami-event-surface', 'nav');
-    await expect(pricing).not.toHaveAttribute('aria-current', 'page');
+    await expect(
+      page.locator('header nav a[data-umami-event-position="header_pricing"]'),
+    ).toHaveCount(0);
+    // No Pricing link anywhere in the header outside the Support dropdown and the phone menu.
+    await expect(
+      page.locator('header a[href="/pricing/"]:not(.nav-dropdown-panel *):not(#mobile-menu *)'),
+    ).toHaveCount(0);
+    await page.locator('header nav button.nav-dropdown-btn:has-text("Support")').click();
+    await expect(page.locator('.nav-dropdown-panel:visible a[href="/pricing/"]')).toHaveAttribute(
+      'data-umami-event-position',
+      'nav_support_pricing',
+    );
     await expect(page.locator('header a[href*="github.com/sponsors"]')).toHaveCount(0);
     await expect(page.locator('footer a[href="https://github.com/sponsors/We-Amp"]')).toBeVisible();
     await expect(page.locator('main a[href="https://github.com/sponsors/We-Amp"]')).toBeVisible();
-
-    await pricing.click();
-    await expect(page).toHaveURL('/pricing/');
-    await expect(
-      page.locator('header nav a[data-umami-event-position="header_pricing"]'),
-    ).toHaveAttribute('aria-current', 'page');
   });
 
-  test('header Pricing link shows from 1024 px; the phone menu lists Pricing once, near the top', async ({
+  test('the phone menu has no top-level Pricing row; Pricing is under Support', async ({
     page,
   }) => {
-    const pricing = page.locator('header nav a[data-umami-event-position="header_pricing"]');
-
-    // From the desktop header's breakpoint the link is shown, on one line,
-    // and the header row does not overflow.
-    for (const width of [1024, 1280]) {
-      await page.setViewportSize({ width, height: 800 });
-      await page.goto('/');
-      await expect(pricing).toBeVisible();
-      expect((await pricing.boundingBox())!.height).toBeLessThan(40);
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(overflow).toBeLessThanOrEqual(0);
-    }
-
-    // On a phone the header link is hidden and the open menu carries exactly
-    // one Pricing link, visible without opening a group.
     await page.setViewportSize({ width: 375, height: 667 });
-    await expect(pricing).toBeHidden();
+    await page.goto('/');
     await page.locator('#mobile-menu-btn').click();
     const mobileMenu = page.locator('#mobile-menu');
     await expect(mobileMenu).toBeVisible();
-    await expect(mobileMenu.locator('a[href="/pricing/"]')).toHaveCount(1);
-    await expect(mobileMenu.locator('a[href="/pricing/"]')).toBeVisible();
     await expect(
       mobileMenu.locator('a[data-umami-event-position="header_pricing_mobile"]'),
-    ).toBeVisible();
-    await expect(page.locator('header a[href="/pricing/"]:visible')).toHaveCount(1);
+    ).toHaveCount(0);
+    await expect(mobileMenu.locator('a[href="/pricing/"]')).toHaveCount(1);
+    await expect(mobileMenu.locator('a[href="/pricing/"]')).toBeHidden();
+    await mobileMenu.locator('summary', { hasText: 'Support' }).click();
+    await expect(mobileMenu.locator('a[href="/pricing/"]')).toBeVisible();
   });
 
   test('header has no separate Message entry; the floating launcher stays', async ({ page }) => {
@@ -648,12 +630,7 @@ test.describe('Navigation', () => {
 
     // Same groups as the desktop nav; the Support group keeps its commercial
     // events (position tagged for mobile).
-    // Pricing is listed once, as its own row; the menu has no Sponsor entry.
-    const pricing = mobileMenu.locator('a[href="/pricing/"]');
-    await expect(pricing).toHaveCount(1);
-    await expect(pricing).toBeVisible();
-    await expect(pricing).toHaveAttribute('data-umami-event', 'cta_commercial');
-    await expect(pricing).toHaveAttribute('data-umami-event-position', 'header_pricing_mobile');
+    // The menu has no top-level Pricing row and no Sponsor entry.
     await expect(mobileMenu.locator('a[href*="github.com/sponsors"]')).toHaveCount(0);
     await expect(mobileMenu.locator('a').last()).toHaveAttribute(
       'href',
