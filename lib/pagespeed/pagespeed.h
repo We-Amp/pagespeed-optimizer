@@ -114,6 +114,8 @@ extern "C" {
  * have no effect in this release. A caller sends grace_s only to a library
  * whose ps_version_minor() is 18 or more. A front end or library built before
  * 1.18 serves fresh pages only, as before.
+ * 1.19 adds, in ps_html_decision_format, the rule key and the reasons
+ * rule_off and rule_noncanonical.
  *
  * A published constant is ABI surface too (see ABI.md), so a minor that adds
  * only one still moves the number: it is what a consumer compiles against to
@@ -127,7 +129,7 @@ extern "C" {
  * checked-in record of the current surface and is what the gate compares
  * against. */
 #define PS_API_VERSION_MAJOR 1
-#define PS_API_VERSION_MINOR 18
+#define PS_API_VERSION_MINOR 19
 #define PS_API_VERSION_PATCH 0
 
 PS_EXPORT int ps_version_major(void);
@@ -1561,6 +1563,13 @@ PS_EXPORT int ps_html_store_classify(
  * the other serve reasons, and a serve-side line's reason may also carry
  * grace_refresh, removed_stale, swap_refused and error_page, which a front
  * end's own engine decides.
+ *
+ * PS_API 1.19 appends one key, after origin_status, admitted on every line:
+ * rule (`<index>:<id8>`, which per-path rule matched: the index a canonical
+ * decimal from 0 to 63, the id exactly 8 lowercase hex digits; never the
+ * rule's text). reason may also carry rule_off and rule_noncanonical, which
+ * a front end's own engine decides, on a serve-side, store-side or
+ * report-only line.
  *
  * The line (no trailing newline) is written to `buf` NUL-terminated, and
  * `*out_len` receives its length. Returns 0 on success; -1 for a malformed

@@ -94,7 +94,11 @@
 //     classifier's (LegacyClassifyHtmlForServe117, kept as an oracle) for
 //     every input; every stale serve is inside L' + G, below the cap, below
 //     86400 s past L', on an entry and a request no veto covers, and the
-//     same input with the entry's age at 0 serves too, with the same action.
+//     same input with the entry's age at 0 serves too, with the same action;
+//   * (1.19) the formatter takes a `rule` value exactly when an independent
+//     reading of `<index>:<id8>` does (index 0 to 63 without a leading zero,
+//     8 lowercase hex digits), so a header line named `rule` never puts other
+//     text on the line.
 
 #include "lib/cache/html_cache_policy_fuzz.h"
 
@@ -1130,12 +1134,49 @@ std::string CacheControlNames(uint16_t flags) {
   return out;
 }
 
+// The `rule` grammar (C API 1.19) read a second way, by shape: one or two
+// decimal digits (no leading zero, at most 63), a colon, then exactly eight
+// lowercase hex digits.
+bool RuleRefByShape(std::string_view v) {
+  const auto hex = [](char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+  };
+  const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+  if (v.size() == 10) {
+    if (!digit(v[0]) || v[1] != ':') return false;
+  } else if (v.size() == 11) {
+    if (!digit(v[0]) || !digit(v[1]) || v[2] != ':') return false;
+    if (v[0] == '0' || (v[0] - '0') * 10 + (v[1] - '0') > 63) return false;
+  } else {
+    return false;
+  }
+  return std::all_of(v.end() - 8, v.end(), hex);
+}
+
+void CheckRuleValue(std::string_view value) {
+  if (HtmlCacheDecisionValueFits("rule", value) != RuleRefByShape(value)) {
+    Violation("the rule grammar disagrees with its shape");
+  }
+  const std::vector<HtmlCacheDecisionField> fields = {
+      {"mode", "report-only"}, {"reason", "rule_off"}, {"rule", value}};
+  const std::optional<std::string> line = FormatHtmlCacheDecisionLine(fields);
+  if (line.has_value() != RuleRefByShape(value)) {
+    Violation("a rule line formatted outside the rule grammar");
+  }
+  if (line.has_value() && !HtmlCacheDecisionCApiAdmits(fields)) {
+    Violation("the C API gate refused a report-only rule line");
+  }
+}
+
 void FormatOne(const ParsedBlob& parsed, const HtmlStoreVerdict& v) {
   // The header lines as key/value pairs: mostly unknown keys, and values
   // outside every grammar, which must be refused cleanly.
   std::vector<HtmlCacheDecisionField> raw;
   raw.reserve(parsed.headers.size());
-  for (const auto& [name, value] : parsed.headers) raw.push_back({name, value});
+  for (const auto& [name, value] : parsed.headers) {
+    raw.push_back({name, value});
+    if (name == "rule") CheckRuleValue(value);
+  }
   CheckLine(FormatHtmlCacheDecisionLine(raw));
   (void)HtmlCacheDecisionDedupKey(raw);
 
@@ -1415,6 +1456,11 @@ std::vector<std::string> BuildSeeds() {
   seeds.push_back(
       Blob({":grace: 90000", ":cookie-line: sid=1", ":explicit-public: 1",
             kType, "Cache-Control: public, max-age=60"}));
+  // C API 1.19: the rule key, in and out of its grammar.
+  seeds.push_back(Blob({kType, kAge, "rule: 63:0a1b2c3d"}));
+  seeds.push_back(Blob({kType, kAge, "rule: 64:0a1b2c3d"}));
+  seeds.push_back(Blob({kType, kAge, "rule: 01:0A1B2C3D"}));
+  seeds.push_back(Blob({kType, kAge, "rule: /cart*"}));
   return seeds;
 }
 
