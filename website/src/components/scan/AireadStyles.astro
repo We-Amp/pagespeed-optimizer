@@ -29,13 +29,20 @@
       min-height: 7rem;
     }
   }
-  /* The elapsed counter sits on its own line on a phone. The headline's final
-     sentence fills the line, so an inline counter wrapped under it when the
-     result landed and moved with every change of the sentence. The summary
-     line already holds two lines there. */
+  /* The elapsed counter shares the summary line with the headline and stays
+     until every source has answered. On a phone it sits in the last of three
+     lines kept for the summary (a two-line headline and the counter), out of
+     the text flow, so neither the headline changing nor the counter wrapping
+     or clearing moves anything. */
   @media (max-width: 639px) {
+    .scan-results[data-surface='airead'] p:has(> [data-scan-health]) {
+      position: relative;
+      min-height: 3.75rem;
+    }
     .scan-results[data-surface='airead'] [data-scan-elapsed] {
-      display: block;
+      position: absolute;
+      bottom: 0;
+      left: 0;
     }
   }
   .scan-secondary-label {

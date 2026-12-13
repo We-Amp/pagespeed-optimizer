@@ -556,4 +556,50 @@ test.describe('layout', () => {
       expect(cls).toBeLessThanOrEqual(0.02);
     });
   }
+
+  // The summary line keeps its height from the start of a scan to the last
+  // answer, also when PageSpeed is slower than the scan (the common order) and
+  // the elapsed counter shares the line with the final headline.
+  for (const width of [320, 390]) {
+    for (const fixture of ['full', 'hosted', 'blocked', 'unknown', 'ungraded', 'error'] as const) {
+      test(`/ai-readability/: the summary line keeps its height with a slow PageSpeed at ${width} px (${fixture})`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 844 });
+        if (fixture === 'error') {
+          await mockBackends(page, { psiStatus: 429, scanAbort: true, delayMs: 1000 });
+          await page.route('**/psi/v5/runPagespeed**', async (route) => {
+            await new Promise((done) => setTimeout(done, 4000));
+            await route.fulfill({
+              status: 429,
+              contentType: 'application/json',
+              body: JSON.stringify({ error: { message: 'PSI rate limit' } }),
+            });
+          });
+        } else {
+          await mockScan(page, fixture, { scanDelay: 1000, psiDelay: 4000 });
+        }
+        await warm(page, '/ai-readability/');
+        await page.goto('/ai-readability/');
+        await page.fill('#scan-url', 'https://example.com');
+        await page.click('#scan-submit');
+        const summary = page.locator('p:has(> [data-scan-health])');
+        await expect(summary).toBeVisible();
+        const heights = new Set<number>();
+        const sample = async () => heights.add(Math.round((await summary.boundingBox())!.height));
+        await sample();
+        // The scan answers at 1 s, PageSpeed at 4 s: sample the whole way.
+        const speed = page.locator('[data-scan-tile="speed"] [data-scan-status]');
+        for (let i = 0; i < 100; i += 1) {
+          await sample();
+          if ((await speed.textContent()) !== 'Checking…') break;
+          await page.waitForTimeout(100);
+        }
+        await sample();
+        await expect(speed).not.toHaveText('Checking…');
+        await sample();
+        expect([...heights]).toHaveLength(1);
+      });
+    }
+  }
 });
