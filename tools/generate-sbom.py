@@ -25,7 +25,7 @@ import sys
 import tempfile
 import urllib.error
 import urllib.request
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -896,7 +896,7 @@ def generate_sbom(doc_name=DEFAULT_NAME, version=None):
     passes its own name and version (--name, --version) so the shipped
     document names the release.
     """
-    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     # Root package version: the caller's, else VERSION.txt at repo root.
     version_file = Path(__file__).parent.parent / "VERSION.txt"
