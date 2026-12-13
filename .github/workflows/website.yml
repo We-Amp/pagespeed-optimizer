@@ -307,12 +307,24 @@ jobs:
   # live site or a third-party service: external targets are asserted as
   # hrefs or intercepted with page.route(), so the job runs on a hosted
   # runner with no secrets and no specs are excluded.
-  website-playwright:
+  #
+  # The suite is split over three parallel jobs with Playwright's --shard
+  # (the config runs one worker per job, so a single job took 32-45 min).
+  # Each shard is a separate job named "... shard i/3"; the
+  # `website-playwright` job below keeps the original check name and fails
+  # unless every shard succeeded, so whatever consumes this workflow's result
+  # sees one job as before. To change the shard count, edit the matrix and
+  # SHARDS (and the name) together.
+  website-playwright-shard:
     permissions:
       contents: read
-    name: Website browser suite (Playwright, ubuntu)
+    name: Website browser suite (Playwright, ubuntu, shard ${{ matrix.shard }}/3)
     # Not in the merge queue: it ran on the same change in the pull request.
     if: github.event_name != 'merge_group' && !(github.event_name == 'pull_request' && !inputs.called && vars.WEBSITE_GATE != 'off')
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     # pinned to 24.04: ubuntu-latest is 26.04 since 2026-11-07; migrate via https://github.com/We-Amp/pagespeed-optimizer/issues/687
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ github.event_name == 'schedule' && 90 || 45 }}
@@ -352,7 +364,9 @@ jobs:
           # Pull requests measure the 375px column of the geometry oracle; the
           # nightly run ("all") sweeps every width.
           GEOMETRY_WIDTHS: ${{ github.event_name == 'schedule' && 'all' || '375' }}
-        run: npx playwright test
+          MATRIX_SHARD: ${{ matrix.shard }}
+          SHARDS: "3"
+        run: npx playwright test --shard="${MATRIX_SHARD}/${SHARDS}"
 
       # Traces, screenshots and the HTML report of a failed run, for
       # forensics. Paths are workspace-relative (upload-artifact ignores
@@ -361,12 +375,29 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: website-playwright-forensics
+          name: website-playwright-forensics-shard-${{ matrix.shard }}
           path: |
             website/test-results/**
             website/playwright-report/**
           retention-days: 7
           if-no-files-found: ignore
+
+  # Stable check name for the sharded suite above: needs every shard and fails
+  # unless all of them succeeded (a failed or cancelled shard fails it).
+  website-playwright:
+    permissions: {}
+    name: Website browser suite (Playwright, ubuntu)
+    needs: website-playwright-shard
+    if: ${{ always() && github.event_name != 'merge_group' && !(github.event_name == 'pull_request' && !inputs.called && vars.WEBSITE_GATE != 'off') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every shard to succeed
+        env:
+          RESULT: ${{ needs.website-playwright-shard.result }}
+        run: |
+          echo "shards: ${RESULT}"
+          [ "${RESULT}" = "success" ]
 
   # Lighthouse budgets over the BUILT site, so the gate measures what ships:
   # the key landing and docs pages, served by `astro preview` (the node
