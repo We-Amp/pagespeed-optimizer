@@ -293,7 +293,7 @@ the origin to refresh it. Set the window with `DaemonHtmlCacheGrace` (seconds,
 capped by `DaemonHtmlCacheMaxAge`, and pages stored through
 `DaemonHtmlCacheAgentDefaultMaxAge` get none unless you set a value; `auto` is
 not a value you can write. Other modes, such as `serve-variants`, get no grace
-window. `DaemonHtmlCacheMaxAge` is a hard ceiling for grace: no page is
+window, except Markdown copies on IIS. `DaemonHtmlCacheMaxAge` is a hard ceiling for grace: no page is
 answered past its lifetime once its age reaches it. Pages whose origin
 says `must-revalidate`, `proxy-revalidate` or `no-cache`, and requests that
 send `max-age` or `min-fresh`, never get a stale answer. A stale HTML answer
@@ -306,9 +306,10 @@ whose validator matches a Markdown copy answered under grace gets a `304`. See
 `DaemonHtmlCache serve-cached-html` with `DaemonHtmlCacheServeScope agents`
 answers agents a stored page past a shorter origin lifetime, up to
 `DaemonHtmlCacheMaxAge`. A stored page past its lifetime is also removed when
-its origin now answers with something the cache would not store, or with a
-redirect or a `4xx` other than `429`. Removal on these answers applies only
-while `DaemonHtmlCacheGrace` is not 0. Other modes are unchanged. Turn this off
+its origin now answers with a `200` the cache refuses for another reason,
+such as no lifetime, or with a redirect or a `4xx` other than `404`, `410` and
+`429`. Removal on these answers applies only
+while the grace window is not 0. Other modes are unchanged. Turn this off
 with `DaemonHtmlCacheGrace 0`.
 :::
 
