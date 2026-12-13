@@ -101,18 +101,19 @@ extern "C" {
  * derives the Markdown copy of pages a front end stores, published by the
  * worker itself (from 1.17 it does so in html_mode full as well as in a
  * Markdown mode) instead of inferred from ps_read_shared_config_html_mode.
- * 1.18 adds the grace window (an internal stale-while-revalidate) and
- * stale-if-error fields that are reserved, with no effect in this release:
- * the grace_s and stale_if_error_s fields of
+ * 1.18 adds the grace window (an internal stale-while-revalidate): the
+ * grace_s and stale_if_error_s fields of
  * ps_html_serve_request_t and PS_HTML_SERVE_REQUEST_ORIGIN_ERROR; the
  * origin_swr_s, origin_sie_s and stale_flags fields of ps_html_stored_facts_t
  * with the PS_HTML_STALE_* bits, which the two block-taking facts fillers
  * set; the serve_flags and stale_s fields of ps_html_serve_verdict_t with the
  * PS_HTML_SERVE_FLAG_* bits; the serve reasons stale_grace and
  * stale_if_error; and, in ps_html_decision_format, the reasons grace_refresh,
- * removed_stale, swap_refused and error_page and the key origin_status. A
- * caller sends grace_s only to a library whose ps_version_minor() is 18 or
- * more; below that it serves fresh entries only, as before.
+ * removed_stale, swap_refused and error_page and the key origin_status. The
+ * 1.18 structures also carry stale-if-error fields, which are reserved and
+ * have no effect in this release. A caller sends grace_s only to a library
+ * whose ps_version_minor() is 18 or more. A front end or library built before
+ * 1.18 serves fresh pages only, as before.
  *
  * A published constant is ABI surface too (see ABI.md), so a minor that adds
  * only one still moves the number: it is what a consumer compiles against to

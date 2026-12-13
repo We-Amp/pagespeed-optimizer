@@ -505,8 +505,7 @@ validation or says `must-revalidate` or `proxy-revalidate`, and for one with
 `s-maxage` but no `stale-while-revalidate`. A malformed or conflicting
 `stale-while-revalidate` reads as zero.
 
-Grace is fail-closed in both directions. Zero is the refusing value of every
-new field: grace needs `PS_HTML_STALE_EVALUATED` in the facts, and the
+Zero is the refusing value of every new field: grace needs `PS_HTML_STALE_EVALUATED` in the facts, and the
 library sets it only when it parses a format-3 header block
 (`ps_html_stored_facts_from_reads_ex` and `_coded`), so the plain filler and
 a NULL or older block never get a stale verdict. The library reads `grace_s`
@@ -514,13 +513,15 @@ only from a 1.18-size request whose verdict struct reaches `serve_flags`, so
 an older caller, or a new request paired with an old verdict, is answered
 fresh-only. A caller sends `grace_s` only to a library whose
 `ps_version_minor()` is 18 or more; an older library reads the 1.15 prefix of
-the request and serves fresh entries only, which is the behaviour before
-grace. `stale_if_error_s`, `PS_HTML_SERVE_REQUEST_ORIGIN_ERROR`,
-`PS_HTML_SERVE_FLAG_SIE_ELIGIBLE` and the reason `stale_if_error` are part of
-the 1.18 layout and are reserved, with no effect in this release: the library
-reads the first two as zero and never returns the last two. Grace and its window are serve-time
-values and do not enter the policy stamp, so turning grace on or retuning it
-does not re-record any page.
+the request and serves fresh entries only. A front end or library built
+before 1.18 serves fresh pages only, as before.
+
+The 1.18 structures also carry stale-if-error fields, which are reserved and
+have no effect in this release: the library reads `stale_if_error_s` and
+`PS_HTML_SERVE_REQUEST_ORIGIN_ERROR` as zero and never returns
+`PS_HTML_SERVE_FLAG_SIE_ELIGIBLE` or the reason `stale_if_error`. Grace and
+its window are serve-time values and do not enter the policy stamp, so
+turning grace on or retuning it does not re-record any page.
 
 **Language floor.** The anonymous union makes the header need C11 (or any
 C++) from 1.16; a C99 compiler needs anonymous-union support as an extension.
