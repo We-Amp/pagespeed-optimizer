@@ -472,10 +472,14 @@ rendering, and a stopped browser is started again. If it is the worker
 itself, systemd restarts the unit. The unit's status does not show browser
 kills; each kill of the browser process is counted in
 `pagespeed_browser_chrome_sigkills_total` on `GET /v1/metrics` (and
-`chrome_sigkills` in the browser status). In Docker the container likewise
-keeps running as long as the worker does. On Kubernetes 1.28 or later with cgroup v2, the kubelet
-by default stops every process in the container when one runs out of memory,
-so a browser kill restarts the worker container.
+`chrome_sigkills` in the browser status). The kernel more often picks a page
+renderer than the browser process, and a renderer kill is not counted: it only
+fails the capture in progress. The counter therefore understates memory
+pressure. In Docker the container likewise keeps running as long as the worker
+does. On Kubernetes 1.28 or later with cgroup v2, the kubelet by default stops
+every process in the container when one runs out of memory, so a browser kill
+restarts the worker container, unless the kubelet's `singleProcessOOMKill`
+setting (Kubernetes 1.32 or later) is enabled.
 
 A worker outside the packages, a binary you built yourself, should mirror
 `deploy/pagespeed-optimizer.service` and the tmpfiles.d drop-in from the

@@ -367,18 +367,37 @@ check "systemd resolves MemoryMax to a byte count" "1" \
 check "systemd's MemoryMax is 0.75 x ${MEM_BASE} within 0.5% (got ${MEM_SHOWN})" "1" \
   "$(within_half_percent "$MEM_SHOWN" "$MEM_EXPECTED")"
 check "systemd applies OOMPolicy=continue" "continue" "$(show OOMPolicy)"
+# Whether systemd itself has the memory controller: on v1 the memory
+# hierarchy is mounted; on v2 it is listed in the controllers of systemd's
+# root cgroup.  Where it has, the limit MUST reach the service -- an absent
+# file there is a failure, not an unavailable detector.
+memory_controller_at_root() { # -> 1 or 0
+  local cg
+  if [[ -n "$(awk -F: '$2 ~ /(^|,)memory(,|$)/ {print $3}' /proc/1/cgroup)" ]]; then
+    echo 1; return 0
+  fi
+  cg="$(awk -F: '$1 == "0" {print $3}' /proc/1/cgroup)"
+  cg="${cg%/init.scope}"
+  if grep -qw memory "/sys/fs/cgroup${cg%/}/cgroup.controllers" 2>/dev/null; then
+    echo 1
+  else
+    echo 0
+  fi
+}
 MEM_FILE="$(service_limit_file "$(show MainPID)")"
 MEM_APPLIED="$(cat "$MEM_FILE" 2>/dev/null || true)"
+MEM_AT_ROOT="$(memory_controller_at_root)"
 if [[ -z "$MEM_FILE" || -z "$MEM_APPLIED" ]]; then
   MEM_STATUS=SKIP
   MEM_NOTE="effective limit unavailable: no memory controller for the service's cgroup (${MEM_FILE:-no cgroup path}) -- the container does not delegate it"
+  check "no memory controller at systemd's root either (where there is one, it must reach the service)" "0" "$MEM_AT_ROOT"
 else
   check "the service's cgroup holds the limit (${MEM_FILE})" "1" \
     "$(within_half_percent "$MEM_APPLIED" "$MEM_EXPECTED")"
   MEM_STATUS=PASS
   MEM_NOTE="effective limit ${MEM_APPLIED} bytes in ${MEM_FILE}"
 fi
-LEG_NOTE="MemTotal ${MEM_TOTAL}, container limit ${MEM_ROOT_LIMIT:-none}, expected ${MEM_EXPECTED}, systemd ${MEM_SHOWN}; ${MEM_NOTE}; OOMPolicy=$(show OOMPolicy)"
+LEG_NOTE="MemTotal ${MEM_TOTAL}, container limit ${MEM_ROOT_LIMIT:-none}, expected ${MEM_EXPECTED}, systemd ${MEM_SHOWN}; ${MEM_NOTE}; memory controller at systemd's root: ${MEM_AT_ROOT}; OOMPolicy=$(show OOMPolicy)"
 if [[ "$fails" -gt "$LEG_FAILS" ]]; then
   leg_end
 else
