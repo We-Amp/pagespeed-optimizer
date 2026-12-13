@@ -2377,16 +2377,110 @@ TEST_F(WorkerTest, CombinedCssRewritesSheetRelativeUrlsForTheDocument) {
   EXPECT_TRUE(raw.external_css_missing);
   EXPECT_EQ("", raw.css);
 
-  // The base is not known (a <base> after a <table>): the sheet is the same
-  // under every base, but its relative url()s are not; it is missing. A sheet
-  // whose references every base reads alike is still gathered.
-  const std::string late_base = "<table></table><base href=\"/x/y/\">";
-  BrowserAnalysisManager::CombinedCss unknown_base =
-      gather(page("<link rel=\"stylesheet\" href=\"/css/site.css\">"
-                  "<link rel=\"stylesheet\" href=\"/css/forms.css\">",
-                  late_base));
-  EXPECT_TRUE(unknown_base.external_css_missing);
-  EXPECT_EQ(forms.css, unknown_base.css);
+  // The base is not known (a <base> after a <table>). On the page's own host
+  // every base reads the rewritten sheet alike: it is gathered.
+  BrowserAnalysisManager::CombinedCss same_host_base =
+      gather(page("<link rel=\"stylesheet\" href=\"/css/site.css\">",
+                  "<table></table><base href=\"/x/y/\">"));
+  EXPECT_FALSE(same_host_base.external_css_missing);
+  EXPECT_EQ(nested.css, same_host_base.css);
+  // A base that may be another host's: the sheet is read from the page's
+  // host under every base, so its references are written as absolute URLs
+  // there, which every base reads alike.
+  BrowserAnalysisManager::CombinedCss cross_host_base = gather(page(
+      "<link rel=\"stylesheet\" href=\"https://example.com/css/site.css\">"
+      "<link rel=\"stylesheet\" href=\"https://example.com/css/forms.css\">",
+      "<table></table><base href=\"https://cdn.example.com/x/\">"));
+  EXPECT_FALSE(cross_host_base.external_css_missing);
+  for (std::string_view rule :
+       {"body{background:url(\"https://example.com/img/bg.png\")}",
+        "src:url(\"https://example.com/css/fonts/x.woff2\")",
+        ".hero{background:url(\"https://example.com/css/parts/hero.png\")}",
+        ".r{background:url(\"https://example.com/root/r.png\")}",
+        ".d{background:url(data:image/gif;base64,R0lGOD==)}"}) {
+    EXPECT_NE(std::string::npos, cross_host_base.css.find(rule))
+        << cross_host_base.css;
+  }
+}
+
+// The combined sheet does not depend on the page's directory: pages of one
+// template in different directories read one sheet as the same bytes, so one
+// validation binds them all.
+TEST_F(WorkerTest, CombinedCssIsTheSameForPagesInEveryDirectory) {
+  WorkerConfig config = BrowserProfileConfig();
+  config.ram_cache_size = 0;  // single-process test; see the sibling tests.
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+  ASSERT_NE(worker.TestBrowserManager(), nullptr);
+  const auto& builder = worker.TestBrowserManager()->TestCombinedCssBuilder();
+  ASSERT_TRUE(builder);
+
+  const std::string hostname = "example.com";
+  CacheOriginal(worker.cache(), "https://example.com/css/site.css",
+                ".a{background:url(img/a.png)}"
+                "@font-face{font-family:X;src:url(../fonts/x.woff2)}"
+                ".r{background:url(/r.png)}",
+                hostname);
+  const std::string html =
+      "<html><head><link rel=\"stylesheet\" href=\"/css/site.css\">"
+      "</head><body><div class=\"a\">x</div></body></html>";
+  const auto gather = [&](const std::string& page_url) {
+    HtmlScanner scanner;
+    HtmlScanResult scan = scanner.Scan(page_url, html);
+    EXPECT_TRUE(scan.success) << page_url;
+    return builder(scan, page_url, hostname, "https", /*site=*/"",
+                   /*host_vouched=*/false, /*from_module=*/false);
+  };
+
+  const BrowserAnalysisManager::CombinedCss pricing = gather("/pricing");
+  EXPECT_FALSE(pricing.external_css_missing);
+  EXPECT_EQ(
+      ".a{background:url(\"/css/img/a.png\")}"
+      "@font-face{font-family:X;src:url(\"/fonts/x.woff2\")}"
+      ".r{background:url(/r.png)}",
+      pricing.css);
+  for (const std::string page_url :
+       {"/products/sub/x", "/products/widget", "/css/page.html"}) {
+    const BrowserAnalysisManager::CombinedCss other = gather(page_url);
+    EXPECT_FALSE(other.external_css_missing) << page_url;
+    EXPECT_EQ(pricing.css, other.css) << page_url;
+    EXPECT_EQ(CombinedCssValidationHash(pricing.css),
+              CombinedCssValidationHash(other.css))
+        << page_url;
+  }
+}
+
+// A sheet on another host: its relative and root-relative references name
+// that host's resources, written as absolute URLs.
+TEST_F(WorkerTest, CombinedCssWritesCrossOriginSheetUrlsAbsolute) {
+  WorkerConfig config = BrowserProfileConfig();
+  config.ram_cache_size = 0;  // single-process test; see the sibling tests.
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+  ASSERT_NE(worker.TestBrowserManager(), nullptr);
+  const auto& builder = worker.TestBrowserManager()->TestCombinedCssBuilder();
+  ASSERT_TRUE(builder);
+
+  CacheOriginal(worker.cache(), "https://cdn.example.com/css/site.css",
+                ".a{background:url(img/a.png)}.r{background:url(/r.png)}"
+                ".p{background:url(https://example.com/p.png)}",
+                "cdn.example.com");
+  const std::string html =
+      "<html><head><link rel=\"stylesheet\" "
+      "href=\"https://cdn.example.com/css/site.css\"></head><body></body>"
+      "</html>";
+  HtmlScanner scanner;
+  HtmlScanResult scan = scanner.Scan("/a/b/page.html", html);
+  ASSERT_TRUE(scan.success);
+  const BrowserAnalysisManager::CombinedCss combined =
+      builder(scan, "/a/b/page.html", "example.com", "https", /*site=*/"",
+              /*host_vouched=*/false, /*from_module=*/false);
+  EXPECT_FALSE(combined.external_css_missing);
+  EXPECT_EQ(
+      ".a{background:url(\"https://cdn.example.com/css/img/a.png\")}"
+      ".r{background:url(\"https://cdn.example.com/r.png\")}"
+      ".p{background:url(https://example.com/p.png)}",
+      combined.css);
 }
 
 // A stylesheet href that names the page's own URL (spaces only, query- or

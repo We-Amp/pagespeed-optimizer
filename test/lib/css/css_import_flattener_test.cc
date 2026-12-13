@@ -256,6 +256,73 @@ TEST(ResolveUrlsTest, ParentDirectoryTraversal) {
   EXPECT_NE(result.find("images/bg.png"), std::string::npos);
 }
 
+// ========== ResolveUrlsForDocument Tests ==========
+
+// Every reference without a scheme is written resolved, root-relative on the
+// document's host, whatever the document's directory (its own included).
+TEST(ResolveUrlsForDocumentTest, ResolvedFormDoesNotDependOnTheDirectory) {
+  const std::string css =
+      ".a{background:url(img/a.png)}"
+      "@import \"x.css\";"
+      ".f{src:url(../fonts/x.woff2)}"
+      ".r{background:url(/r.png)}"
+      ".d{background:url(data:image/gif;base64,R0==)}"
+      ".h{filter:url(#f)}"
+      ".x{background:url(https://cdn.example.com/x.png)}";
+  const std::string expected =
+      ".a{background:url(\"/css/img/a.png\")}"
+      "@import \"/css/x.css\";"
+      ".f{src:url(\"/fonts/x.woff2\")}"
+      ".r{background:url(/r.png)}"
+      ".d{background:url(data:image/gif;base64,R0==)}"
+      ".h{filter:url(#f)}"
+      ".x{background:url(https://cdn.example.com/x.png)}";
+  for (const char* document :
+       {"/pricing", "/products/sub/x", "/css/page.html", "/"}) {
+    bool unrebasable = false;
+    EXPECT_EQ(expected, ResolveUrlsForDocument(css, "/css/site.css", document,
+                                               "https", &unrebasable))
+        << document;
+    EXPECT_FALSE(unrebasable) << document;
+  }
+  // The same with absolute URLs on one host.
+  EXPECT_EQ(expected,
+            ResolveUrlsForDocument(css, "https://example.com/css/site.css",
+                                   "https://example.com/products/sub/x"));
+}
+
+// A sheet on another host: relative and root-relative references become
+// absolute URLs on that host.
+TEST(ResolveUrlsForDocumentTest, CrossOriginSheetIsWrittenAbsolute) {
+  EXPECT_EQ(
+      ".a{background:url(\"https://cdn.example.com/css/img/a.png\")}"
+      ".r{background:url(\"https://cdn.example.com/r.png\")}",
+      ResolveUrlsForDocument(
+          ".a{background:url(img/a.png)}.r{background:url(/r.png)}",
+          "https://cdn.example.com/css/site.css", "/a/b/page.html", "https"));
+  EXPECT_EQ(".r{background:url(\"https://cdn.example.com/r.png\")}",
+            ResolveUrlsForDocument(".r{background:url(/r.png)}",
+                                   "https://cdn.example.com/css/site.css",
+                                   "https://example.com/a/b/page.html"));
+}
+
+// A sheet path (the page's own host) read in a document whose base names a
+// host: the page's host is not known here, so it cannot be written.
+TEST(ResolveUrlsForDocumentTest, PathSheetUnderAHostBaseIsUnrebasable) {
+  bool unrebasable = false;
+  ResolveUrlsForDocument(".a{background:url(img/a.png)}", "/css/site.css",
+                         "https://cdn.example.com/x/", "https", &unrebasable);
+  EXPECT_TRUE(unrebasable);
+}
+
+// A namespace URL is a name, not a resource: left as written.
+TEST(ResolveUrlsForDocumentTest, NamespaceUrlIsLeftAsWritten) {
+  EXPECT_EQ("@namespace svg url(svg);.a{background:url(\"/css/a.png\")}",
+            ResolveUrlsForDocument(
+                "@namespace svg url(svg);.a{background:url(a.png)}",
+                "/css/site.css", "/p/page.html", "https"));
+}
+
 // ========== FlattenImports Tests ==========
 
 TEST(FlattenImportsTest, NoImports) {
