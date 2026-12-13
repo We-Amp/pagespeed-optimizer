@@ -233,6 +233,19 @@ A NuGet release (`v<version>`) carries `multiple.intoto.jsonl` for its
 packages, SBOM, VEX file and `SHA256SUMS` too; verify it the same way with
 `--source-tag v<version>`.
 
+First release after per-file signing bundles: check that the release has the
+expected bundle count (eight `.sigstore.json` assets: one for `SHA256SUMS`
+and one for each of the seven files it lists), and run `cosign verify-blob`
+with the pinned workflow identity on one asset of each kind (an rpm, a deb,
+the Windows zip, the SBOM and the VEX file) before announcing:
+
+```bash
+cosign verify-blob <file> --bundle <file>.sigstore.json \
+  --certificate-identity 'https://github.com/We-Amp/pagespeed-optimizer/.github/workflows/pipeline-release-optimizer.yml@refs/heads/main' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-ref refs/tags/optimizer-v<version>
+```
+
 Replace `<version>` with the release version. The Sigstore bundles are in the
 current bundle format: use cosign v2.4 or newer. The PGP check and the
 checksums need nothing beyond `gpg` and `sha256sum`.
