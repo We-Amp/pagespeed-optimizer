@@ -9,7 +9,7 @@ built at a different time, by a different toolchain, against a different copy of
 versions its changes across that gap: a change that is obviously fine when you
 can see both sides at once is not fine when one side was compiled a year ago.
 
-These rules apply to every release.
+These rules apply now; no pre-1.0 exemption remains.
 
 ## What is part of the ABI
 
@@ -36,7 +36,7 @@ These rules apply to every release.
 | Append a field to a struct that carries `struct_size` | MINOR |
 | Anything invisible from outside | PATCH |
 
-A version counter is the one exception to the constant rule: `PS_HTML_COOKIE_LIST_VERSION` exists to change, and raising it is not a MAJOR change, because `ps_html_policy_stamp` accepts any value a caller passes, compares it with nothing, and mixes the library's own copy into every stamp, so a caller compiled with an older value keeps working and its pages are recorded again once. Lowering it or reusing a value is an incompatible change.
+A version counter is the one exception to the constant rule: `PS_HTML_COOKIE_LIST_VERSION` exists to change, and raising it is not a MAJOR change, because `ps_html_policy_stamp` accepts any value a caller passes, compares it with nothing, and mixes the library's own copy into every stamp: the caller's value has no effect, and the caller's pages are recorded again once. Lowering it or reusing a value is an incompatible change.
 
 On Linux the export list is a versioned symbol map: symbols first exported at
 1.2 live in the `PAGESPEED_1.2` node, which inherits `PAGESPEED_1.0`. New
@@ -78,10 +78,10 @@ ps_write_params_init_auto(&params);       /* not ps_write_params_init */
 ps_freshness_config_init_auto(&config);
 ```
 
-Removing `ps_write_params_init` would be a MAJOR change under the table above.
-It clears only the prefix that existed when it was the only option, so callers
-built against that prefix are not written past, and it silently ignores every
-field added since — see its header comment.
+`ps_write_params_init` is kept; removing it would be a MAJOR change under the
+table above. It clears only the prefix that existed when it was the only option,
+so callers built against that prefix are not written past, and it silently
+ignores every field added since — see its header comment.
 
 **Resolution (PS_API 1.9).** The three legacy initializers now follow the rule.
 `ps_cache_config_init`, `ps_html_config_init` and `ps_critical_css_config_init`
@@ -137,13 +137,13 @@ narrowing what it accepts is not a signature change but IS a behaviour change a
 caller can observe, so it is treated as part of the documented interface.
 
 **Replacement is scoped to a single writer per URL, and the scope is stated so
-that it is only ever widened.** A read always returns the most recent block;
-with one writer per URL a re-store replaces; with concurrent writers superseded
-blocks can accumulate, bounded by the storage layer's chain ceiling. This is
-what ships, and it is written that way deliberately: behaviour documented as
-unconditional and narrowed later is exactly what this document forbids, whereas
-the reverse — the next storage-layer advance making replacement unconditional —
-is a strengthening, a compatible change under these rules.
+that, under these rules, it is only ever widened.** A read always returns the
+most recent block; with one writer per URL a re-store replaces; with concurrent
+writers superseded blocks can accumulate, bounded by the storage layer's chain
+ceiling. This is what ships, and it is written that way deliberately: behaviour
+documented as unconditional and narrowed later is exactly what this document
+forbids, whereas the reverse — the next storage-layer advance making replacement
+unconditional — is a strengthening, a compatible change under these rules.
 
 **The payload's format-version range is part of the ABI, not an internal
 detail.** Embedders read this class with `ps_cache_read_alternate` +
@@ -390,7 +390,8 @@ reads `.` that way; the ignore lists still compare names as sent, so `_pk_id.*`
 matches as before. A request that carries such a cookie is blocking where it was
 ignorable-only. The API minor did not move, so a front end cannot tell a 1.16
 library with this change from one without it: these names are not ignored in any
-library release that carries `PS_HTML_COOKIE_LIST_VERSION` 2.
+library release that carries `PS_HTML_COOKIE_LIST_VERSION` 2 or later.
+
 
 **The refusal set of `ps_html_ignore_cookie_guard` is fixed at what the 1.16
 library refused.** It refuses exactly what the 1.16 library refused before this
