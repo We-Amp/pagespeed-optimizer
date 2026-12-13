@@ -101,6 +101,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Lossless WebP (convert_to_webp_lossless)](https://modpagespeed.com/docs/filters/convert_to_webp_lossless/): Converts PNG/GIF graphics (not photos) to lossless WebP.
 - [Deduplicate inlined images (dedup_inlined_images)](https://modpagespeed.com/docs/filters/dedup_inlined_images/): Replaces repeated inlined images with JS reference.
 - [Defer JavaScript (defer_javascript)](https://modpagespeed.com/docs/filters/defer_javascript/): Defers JS execution until after page load.
+- [Preload subresources (hint_preload_subresources)](https://modpagespeed.com/docs/filters/hint_preload_subresources/): Adds Link: rel=preload headers.
 - [In-place browser optimization (in_place_optimize_for_browser)](https://modpagespeed.com/docs/filters/in_place_optimize_for_browser/): Retired no-op.
 - [Inline CSS (inline_css)](https://modpagespeed.com/docs/filters/inline_css/): Inlines small external CSS into HTML.
 - [Inline Google Fonts CSS (inline_google_font_css)](https://modpagespeed.com/docs/filters/inline_google_font_css/): Inlines Google Fonts CSS.
@@ -11040,8 +11041,9 @@ Injects `<link rel="preload" as="image" fetchpriority="high">` in
 `<head>` for the predicted LCP image and writes the URL to the Early
 Hints cache sentinel, so nginx can emit `103 Early Hints` or `Link`
 response headers on subsequent requests. Toggleable via
-[`--no-lcp-preload`](https://modpagespeed.com/docs/worker-configuration/#--no-lcp-preload). (module equivalent:
-`hint_preload_subresources`.)
+[`--no-lcp-preload`](https://modpagespeed.com/docs/worker-configuration/#--no-lcp-preload). (The nearest module filter is
+`prioritize_critical_images`, which raises the image's fetch priority but
+does not preload it.)
 
 ### Preconnect injection
 
@@ -17423,6 +17425,8 @@ pagespeed EnableFilters insert_dns_prefetch;
 Adds `Link: rel=preload` HTTP headers for CSS and JavaScript files discovered on previous visits to the same page. The resource list comes from server-side dependency tracking kept in the property cache, not from a beacon, so it becomes effective after the first page view. It covers CSS, JavaScript and fonts, with at most 4 font preloads.
 
 Since v1.15.0+r21, `<script type="module">` subresources are hinted with `rel=modulepreload` in the `Link` response header instead of `rel=preload`; modules carrying `integrity` or `crossorigin="use-credentials"` are left unhinted.
+
+By default the module also removes `<link rel="preload">` hints that your own pages carry for scripts, stylesheets and images it can rewrite, because a hint for the original URL would make the browser fetch the original file in addition to the optimized one. A hand-written preload for the LCP image therefore disappears from the served HTML. For a similar effect, enable [`prioritize_critical_images`](https://modpagespeed.com/docs/filters/prioritize_critical_images/), which marks up to two of the images visitors' browsers reported in the first view `fetchpriority="high"`; unlike a preload, that does not make the browser find the image earlier. Or keep your hints with [`PreserveSubresourceHints`](https://modpagespeed.com/docs/configuration/#preservesubresourcehints) `on` (the browser may then fetch both the original and the optimized file). Preload hints for fonts and other types are left alone.
 
 ### insert_speculation_rules
 
@@ -33267,7 +33271,7 @@ A PageSpeed filter is one named optimization that mod_pagespeed, the in-process 
 | [`explicit_close_tags`](https://modpagespeed.com/docs/html-filters/#explicit_close_tags) | - | - | Dangerous | Deprecated no-op: accepted for compatibility, does nothing |
 | [`fix_reflows`](https://modpagespeed.com/docs/html-filters/#fix_reflows) | - | - | Dangerous | Experimental reflow fix for deferred JavaScript |
 | [`flush_subresources`](https://modpagespeed.com/docs/html-filters/#flush_subresources) | - | - | Dangerous | Deprecated no-op: accepted for compatibility, does nothing |
-| [`hint_preload_subresources`](https://modpagespeed.com/docs/html-filters/#hint_preload_subresources) | - | - | Generally safe | Adds Link: rel=preload headers |
+| [`hint_preload_subresources`](https://modpagespeed.com/docs/filters/hint_preload_subresources/) | - | - | Generally safe | Adds Link: rel=preload headers |
 | [`insert_amp_link`](https://modpagespeed.com/docs/html-filters/#insert_amp_link) | - | - | - | Adds a `<link rel=amphtml>` from AmpLinkPattern |
 | [`insert_dns_prefetch`](https://modpagespeed.com/docs/filters/insert_dns_prefetch/) | - | - | Generally safe | Adds preconnect hints for the first two third-party domains, dns-prefetch for the rest |
 | [`insert_ga`](https://modpagespeed.com/docs/html-filters/#insert_ga) | - | - | Deprecated | Deprecated no-op: it targeted Universal Analytics, which is discontinued |
@@ -34773,6 +34777,91 @@ Add `ModPagespeedEnableFilters defer_javascript` on Apache or `pagespeed EnableF
 - [`rewrite_javascript_external`](https://modpagespeed.com/docs/filters/rewrite_javascript_external/): Minify external JavaScript
 
 This page is drawn from the [defer_javascript entry on JavaScript filters](https://modpagespeed.com/docs/javascript-filters/#defer_javascript). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
+
+---
+
+# Preload subresources (hint_preload_subresources)
+
+Adds Link: rel=preload headers. The hint_preload_subresources filter: what it does, its risks and the Apache, nginx and IIS directives.
+
+Canonical URL: https://modpagespeed.com/docs/filters/hint_preload_subresources/
+
+- Category: HTML
+- CoreFilters: No
+- OptimizeForBandwidth: No
+- Risk: Generally safe
+
+Adds `Link: rel=preload` HTTP headers for CSS and JavaScript files discovered on previous visits to the same page. The resource list comes from server-side dependency tracking kept in the property cache, not from a beacon, so it becomes effective after the first page view. It covers CSS, JavaScript and fonts, with at most 4 font preloads.
+
+## How it works
+
+Since v1.15.0+r21, `<script type="module">` subresources are hinted with `rel=modulepreload` in the `Link` response header instead of `rel=preload`; modules carrying `integrity` or `crossorigin="use-credentials"` are left unhinted.
+
+By default the module also removes `<link rel="preload">` hints that your own pages carry for scripts, stylesheets and images it can rewrite, because a hint for the original URL would make the browser fetch the original file in addition to the optimized one. A hand-written preload for the LCP image therefore disappears from the served HTML. For a similar effect, enable [`prioritize_critical_images`](https://modpagespeed.com/docs/filters/prioritize_critical_images/), which marks up to two of the images visitors' browsers reported in the first view `fetchpriority="high"`; unlike a preload, that does not make the browser find the image earlier. Or keep your hints with [`PreserveSubresourceHints`](https://modpagespeed.com/docs/configuration/#preservesubresourcehints) `on` (the browser may then fetch both the original and the optimized file). Preload hints for fonts and other types are left alone.
+
+## When to use it
+
+- Not in CoreFilters: it runs only when you enable it by name.
+- Risk rating on these docs: **Generally safe**.
+
+## Risks
+
+The [HTML filters](https://modpagespeed.com/docs/html-filters/#hint_preload_subresources) page lists no specific risks for this filter. If a page misbehaves with it, `DisableFilters hint_preload_subresources` turns it off for the scope you set it in.
+
+## Configuration
+
+Enable it in the module configuration, at server, virtual-host or location scope:
+
+**Apache**
+
+```apache
+ModPagespeedEnableFilters hint_preload_subresources
+```
+
+**nginx**
+
+```nginx
+pagespeed EnableFilters hint_preload_subresources;
+```
+
+**IIS (pagespeed.config)**
+
+```text
+pagespeed EnableFilters hint_preload_subresources
+```
+
+Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
+
+## Live example
+
+See the before and after, with the source diff: [hint_preload_subresources example](https://modpagespeed.com/examples/hint_preload_subresources/).
+
+## Frequently asked questions
+
+**What does the hint_preload_subresources filter do?**
+
+Adds `Link: rel=preload` HTTP headers for CSS and JavaScript files discovered on previous visits to the same page. The resource list comes from server-side dependency tracking kept in the property cache, not from a beacon, so it becomes effective after the first page view. It covers CSS, JavaScript and fonts, with at most 4 font preloads.
+
+**Is hint_preload_subresources enabled by default?**
+
+No. `hint_preload_subresources` is not in CoreFilters, the default RewriteLevel; it runs only when you enable it by name with `EnableFilters`.
+
+**How do I enable hint_preload_subresources on Apache and nginx?**
+
+Add `ModPagespeedEnableFilters hint_preload_subresources` on Apache or `pagespeed EnableFilters hint_preload_subresources;` on nginx. On IIS, add `pagespeed EnableFilters hint_preload_subresources` to pagespeed.config.
+
+## Related filters
+
+- [`add_base_tag`](https://modpagespeed.com/docs/html-filters/#add_base_tag): Add base tag
+- [`add_head`](https://modpagespeed.com/docs/html-filters/#add_head): Add head
+- [`add_ids`](https://modpagespeed.com/docs/html-filters/#add_ids): Add IDs
+- [`add_instrumentation`](https://modpagespeed.com/docs/html-filters/#add_instrumentation): Add instrumentation
+- [`collapse_whitespace`](https://modpagespeed.com/docs/filters/collapse_whitespace/): Collapse whitespace
+- [`combine_heads`](https://modpagespeed.com/docs/filters/combine_heads/): Combine heads
+- [`compute_statistics`](https://modpagespeed.com/docs/html-filters/#compute_statistics): Compute HTML statistics
+- [`convert_meta_tags`](https://modpagespeed.com/docs/html-filters/#convert_meta_tags): Convert meta tags
+
+This page is drawn from the [hint_preload_subresources entry on HTML filters](https://modpagespeed.com/docs/html-filters/#hint_preload_subresources). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
 
 ---
 
