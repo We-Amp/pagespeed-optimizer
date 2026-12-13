@@ -353,6 +353,11 @@ jobs:
       - name: Entrypoint management-API posture - check
         run: bash tools/ci/check-entrypoint-api-posture.sh
 
+      # The worker and quick-start (combined) entrypoints must honor the same
+      # PAGESPEED_* variables; both source docker/lib-worker-env.sh.
+      - name: Entrypoint environment parity
+        run: bash tools/ci/check-entrypoint-env-parity.sh
+
       # Self-test for tools/ci/extract-vendor-tarball.sh, the single hardened
       # path every consumer job uses to fetch, verify and extract the vendor
       # tarball. Hermetic: it shims ssh and rsync, so the hub is a local
