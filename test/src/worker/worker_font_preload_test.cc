@@ -5,7 +5,13 @@
 // analysis's candidates from a seeded profile, checked against the page being
 // served, emitted into the stored variant.
 
-// Keep the fixture header first, as the other worker_test files do.
+// clang-format off
+// Keep the fixture header first: it preserves the old worker_test.cc include
+// order (worker.h before any Windows header), which Windows builds have proven.
+// See lib/base/message_handler.h for the FormatMessage macro interaction.
+#include "test/src/worker/worker_test_fixture.h"
+// clang-format on
+
 #include <chrono>
 #include <cstdint>
 #include <string>
@@ -21,7 +27,6 @@
 #include "src/worker/browser_analysis_manager.h"
 #include "src/worker/html_scanner.h"
 #include "src/worker/worker.h"
-#include "test/src/worker/worker_test_fixture.h"
 
 namespace pagespeed {
 namespace {
