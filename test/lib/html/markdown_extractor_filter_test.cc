@@ -1219,6 +1219,28 @@ std::string RandomPage(std::mt19937* rng, bool with_invalid) {
 
 }  // namespace
 
+// A single token past the parser's 10 MB limit stops the parse there.  The
+// copy would end at that token and silently lack the rest of the page, so
+// there is no copy.  (The limit only matters when max_html_size is raised
+// above it.)
+TEST_F(MarkdownExtractorFilterTest, PageWithTokenPastTheSizeLimitHasNoCopy) {
+  const std::string huge(10u * 1024 * 1024 + 1, 'x');
+  const std::string html = "<h1>Title</h1><p>Before the script.</p><script>" +
+                           huge + "</script><p>After the script.</p>";
+  EXPECT_EQ(Md(html), "");
+}
+
+// Control: the same page with a large script under the limit still gets its
+// whole copy, including the text after the script.
+TEST_F(MarkdownExtractorFilterTest, PageWithLargeTokenUnderTheLimitKeepsCopy) {
+  const std::string big(1024 * 1024, 'x');
+  const std::string html = "<h1>Title</h1><p>Before the script.</p><script>" +
+                           big + "</script><p>After the script.</p>";
+  const std::string md = Md(html);
+  EXPECT_NE(md.find("Before the script."), std::string::npos);
+  EXPECT_NE(md.find("After the script."), std::string::npos);
+}
+
 // Property: for any valid UTF-8 page the copy is valid UTF-8 and introduces no
 // replacement character; for any page at all the copy is valid UTF-8.
 TEST_F(MarkdownExtractorFilterTest, OutputIsAlwaysWellFormedUtf8) {

@@ -1442,6 +1442,9 @@ std::string RunExtractorOnce(std::string_view html,
     pos += n;
   }
   parser.FinishParse();
+  // A token past the parser's size cap stops the parse there, so the copy
+  // would end at that token and drop the rest of the page: no copy at all.
+  if (parser.size_limit_exceeded()) return std::string();
   // dropped_content_root signals a fail-open re-extract is needed; encode it by
   // returning empty so the caller re-runs (only meaningful on the strip pass).
   if (strip_soft_chrome && filter.dropped_content_root()) return std::string();
