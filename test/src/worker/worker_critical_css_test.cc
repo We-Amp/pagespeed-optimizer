@@ -17,17 +17,20 @@
 #include "test/src/worker/worker_test_fixture.h"
 // clang-format on
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <unordered_set>
 #include <vector>
 
 #include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
+#include "lib/base/url_util.h"
 #include "lib/cache/cache.h"
 #include "lib/classify/alternate_id.h"
 #include "lib/classify/alternate_metadata.h"
@@ -1567,6 +1570,97 @@ TEST_F(WorkerTest, HtmlNotificationResolvesRelativeStylesheetHref) {
 
   worker.Shutdown();
   worker_thread.join();
+}
+
+// The url() references of a CSS block, as written (quotes removed).
+std::vector<std::string> CssUrlReferences(std::string_view css) {
+  std::vector<std::string> urls;
+  size_t pos = 0;
+  while ((pos = css.find("url(", pos)) != std::string_view::npos) {
+    pos += 4;
+    const size_t close = css.find(')', pos);
+    if (close == std::string_view::npos) break;
+    std::string_view url = css.substr(pos, close - pos);
+    if (url.size() >= 2 && (url.front() == '"' || url.front() == '\'') &&
+        url.back() == url.front()) {
+      url = url.substr(1, url.size() - 2);
+    }
+    urls.emplace_back(url);
+    pos = close + 1;
+  }
+  return urls;
+}
+
+// A stylesheet in another directory than the page: the relative url()s of
+// the sheet (a background, an @font-face src) and of a sheet it imports
+// keep naming the same resources from the page's inlined critical block.
+TEST_F(WorkerTest, CriticalCssKeepsSheetRelativeUrlsResolvingAsInTheSheet) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  config.unsafe_force_async_css = true;
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string hostname = "example.com";
+  const std::string page_url = "http://example.com/a/b/page.html";
+  const std::string cache_url = "/a/b/page.html";
+  const std::string html =
+      "<html><head>"
+      "<link rel=\"stylesheet\" href=\"/css/site.css\">"
+      "</head><body><div class=\"hero\">Hello</div></body></html>";
+  CacheOriginal(worker.cache(), cache_url, html, hostname);
+  CacheOriginal(worker.cache(), "http://example.com/css/site.css",
+                "@import \"parts/base.css\";"
+                "body{background:url(../img/bg.png)}"
+                "@font-face{font-family:X;src:url(fonts/x.woff2)}"
+                ".hero{font-family:X}.footer{display:none}",
+                hostname);
+  CacheOriginal(worker.cache(), "http://example.com/css/parts/base.css",
+                ".hero{background-image:url(hero.png)}", hostname);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.url = page_url;
+  notification.hostname = hostname;
+  notification.scheme = "https";
+  notification.content_type = ContentType::kHtml;
+  notification.capability_mask = 0;
+  SendNotification(notification);
+
+  CapabilityMask mask = CapabilityMask::Decode(0);
+  std::string variant;
+  for (int i = 0; i < 40 * kSanitizerBudgetScale; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    variant = ReadVariant(worker.cache(), cache_url, mask, hostname);
+    if (!variant.empty()) break;
+  }
+  const size_t open = variant.find("data-pagespeed-critical");
+  ASSERT_NE(open, std::string::npos) << variant;
+  const size_t text = variant.find('>', open);
+  const size_t end = variant.find("</style>", text);
+  ASSERT_NE(end, std::string::npos) << variant;
+  const std::string block = variant.substr(text + 1, end - text - 1);
+
+  std::vector<std::string> resolved;
+  for (const std::string& url : CssUrlReferences(block)) {
+    std::optional<std::string> as_fetched = ResolveUrl(page_url, url);
+    ASSERT_TRUE(as_fetched.has_value()) << url << " in " << block;
+    resolved.push_back(*as_fetched);
+  }
+  const auto has = [&resolved](std::string_view url) {
+    return std::find(resolved.begin(), resolved.end(), url) != resolved.end();
+  };
+  EXPECT_TRUE(has("http://example.com/img/bg.png")) << block;
+  EXPECT_TRUE(has("http://example.com/css/fonts/x.woff2")) << block;
+  EXPECT_TRUE(has("http://example.com/css/parts/hero.png")) << block;
+  for (const std::string& url : resolved) {
+    EXPECT_FALSE(url.starts_with("http://example.com/a/")) << block;
+  }
 }
 
 TEST_F(WorkerTest, RevalidationDoesNotDuplicateCriticalCss) {

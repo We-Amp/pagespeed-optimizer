@@ -522,6 +522,7 @@ gtest_test(
     shard_count = 16,
     deps = [
         "//lib/base:message_handler",
+        "//lib/base:url_util",
         "//lib/cache:freshness",
         "//lib/cache:html_withheld_marker",
         "//lib/cache:markdown_coding",
