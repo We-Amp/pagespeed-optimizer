@@ -9800,9 +9800,9 @@ See [CSS import flattening](https://modpagespeed.com/docs/worker-configuration/#
 Mobile viewport resize width (default: 480, 0=disable)
 
 Images wider than the target are downscaled, preserving aspect ratio; images
-already smaller are not resized. In the config file (`pagespeed.json`,
-`PATCH /v1/config`), `0` disables resizing for the viewport. The command-line
-flag currently accepts only 160-10000. See
+already smaller are not resized. `0` disables resizing for the
+viewport; any other value must be 160-10000. This holds on the command line, in
+the config file (`pagespeed.json`) and for `PATCH /v1/config`. See
 [Viewport resize widths](https://modpagespeed.com/docs/worker-configuration/#viewport-resize-widths).
 
 #### --tablet-width
@@ -9812,8 +9812,9 @@ flag currently accepts only 160-10000. See
 
 Tablet viewport resize width (default: 768, 0=disable)
 
-In the config file, `0` disables resizing for the viewport; the command-line
-flag currently accepts only 160-10000. See [Viewport resize widths](https://modpagespeed.com/docs/worker-configuration/#viewport-resize-widths).
+`0` disables resizing for the viewport; any other value must be 160-10000, on
+the command line and in the config file. See
+[Viewport resize widths](https://modpagespeed.com/docs/worker-configuration/#viewport-resize-widths).
 
 #### --desktop-width
 
@@ -9822,9 +9823,8 @@ flag currently accepts only 160-10000. See [Viewport resize widths](https://modp
 
 Desktop viewport resize width (default: 0=no resize)
 
-The default `0` means desktop images are not resized. Only the config file
-accepts `0` explicitly; the command-line flag currently accepts only 160-10000.
-See
+The default `0` means desktop images are not resized. `0` is accepted on the
+command line and in the config file; any other value must be 160-10000. See
 [Viewport resize widths](https://modpagespeed.com/docs/worker-configuration/#viewport-resize-widths).
 
 #### --jpeg-quality
@@ -10573,10 +10573,9 @@ are skipped, so the actual number of new writes is typically much smaller.
 [`--mobile-width`](https://modpagespeed.com/docs/worker-configuration/#--mobile-width), [`--tablet-width`](https://modpagespeed.com/docs/worker-configuration/#--tablet-width) and
 [`--desktop-width`](https://modpagespeed.com/docs/worker-configuration/#--desktop-width) set the target width for viewport-based
 image resizing. Images wider than the target are downscaled (preserving aspect
-ratio). Images already smaller than the target are not resized. In the config
-file (`pagespeed.json` or `PATCH /v1/config`) each key also accepts `0`, which
-turns resizing off for that viewport class. The command-line flags currently
-accept only 160-10000.
+ratio). Images already smaller than the target are not resized. Each flag, and
+each key in the config file (`pagespeed.json` or `PATCH /v1/config`), accepts `0`,
+which turns resizing off for that viewport class, or a value from 160 to 10000.
 
 ```bash
 factory_worker --mobile-width 480 --tablet-width 768
