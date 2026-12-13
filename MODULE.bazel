@@ -648,7 +648,7 @@ http_archive(
         "sed -i.bak 's/float\\* row_a = row\\[kAlpha\\];/float* row_a = kAlpha >= 0 ? row[kAlpha] : nullptr;/' lib/jpegli/color_transform.cc",
         # The pinned revision includes a header path that does not exist in
         # its own tree (lib/jxl/base/common.h moved to lib/base/common.h).
-        "sed -i.bak 's#lib/jxl/base/common.h#lib/base/common.h#' lib/jpegli/color_quantize.cc",
+        "grep -qx '#include \"lib/jxl/base/common.h\"' lib/jpegli/color_quantize.cc && sed -i.bak 's|^#include \"lib/jxl/base/common\\.h\"$|#include \"lib/base/common.h\"|' lib/jpegli/color_quantize.cc",
     ],
     sha256 = "c90ac6a8e3aa561852a7f78a40888f3277468e5d6e90b0835932efc3c48ccdb8",
     strip_prefix = "jpegli-fed5c1d92adf71aa8a757d4f50843323c81252fb",
