@@ -30118,8 +30118,9 @@ and aggressive-mode `stale-if-error` is suppressed when the origin requires
 it; for a private cache only `no-cache` and `must-revalidate` trigger
 revalidation, per RFC 9111.
 
-Note for embedders: the C API gains a documented stability contract,
-with a published structure's layout pinned at compile time. Size-aware
+Note for embedders: compatibility of the C API is described per change, with
+no standing promise. This release pins a published structure's layout at
+compile time. Size-aware
 initializers are added for the cache, HTML and critical-CSS configuration
 structures, and the three original initializers now write only their earlier
 prefix, so a caller compiled against older headers must use the sized forms;
