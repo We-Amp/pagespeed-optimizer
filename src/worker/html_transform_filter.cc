@@ -775,7 +775,9 @@ void HtmlTransformFilter::InjectFontPreload(
           : font_preload_origin_;
   std::vector<std::string> csps = header_csps_;
   csps.insert(csps.end(), meta_csps_.begin(), meta_csps_.end());
-  const bool csp_allows = FontPreloadAllowedByCsps(csps, origin);
+  // Headers not read: a header CSP may forbid the font.
+  const bool csp_allows =
+      header_csps_known_ && FontPreloadAllowedByCsps(csps, origin);
   size_t budget = font_preload_author_count_ >= kMaxFontPreloadsPerPage
                       ? 0
                       : kMaxFontPreloadsPerPage - font_preload_author_count_;
@@ -1386,8 +1388,9 @@ void HtmlTransformFilter::CollectMetaCsp(net_instaweb::HtmlElement* element) {
 // static
 std::vector<std::string> HtmlTransformFilter::ReadHeaderCsps(
     PageSpeedCache* cache, std::string_view url, std::string_view hostname,
-    std::string_view scheme, std::string_view site) {
+    std::string_view scheme, std::string_view site, bool* known) {
   std::vector<std::string> out;
+  if (known != nullptr) *known = false;
   if (cache == nullptr) return out;
   auto read = cache->ReadHeadersSidecar(url, hostname, scheme, site);
   if (!read.has_value()) return out;
@@ -1397,6 +1400,7 @@ std::vector<std::string> HtmlTransformFilter::ReadHeaderCsps(
   auto block =
       ParseHeadersSidecarBlock(PageSpeedCache::HeadersSidecarPayload(*read));
   if (!block.has_value()) return out;
+  if (known != nullptr) *known = true;
   for (const HeaderField& field : block->fields) {
     // Enforcing policy only; Report-Only is not an exact match and is not
     // in the sidecar allowlist anyway.

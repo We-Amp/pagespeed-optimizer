@@ -174,6 +174,15 @@ class PageAnalyzer {
     settle_after_load_ms_ = ms;
   }
 
+  // Whether renders started from now on measure font preload candidates
+  // (font_candidate_walk.h) and record the fonts they request. Off by default:
+  // with the font preload option off the walk does not run and nothing is
+  // recorded (PageAnalysisResult::font_candidates and font_requests stay
+  // empty).
+  void set_collect_font_candidates(bool collect) {
+    collect_font_candidates_ = collect;
+  }
+
  private:
   struct Session;
   // Step 1 onwards: create the target (in the session's browser context,
@@ -181,6 +190,7 @@ class PageAnalyzer {
   static void StartTarget(const std::shared_ptr<Session>& session);
   CdpClient* client_;
   uint64_t settle_after_load_ms_;
+  bool collect_font_candidates_ = false;
 };
 
 }  // namespace pagespeed

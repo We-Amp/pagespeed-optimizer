@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "lib/cache/headers_sidecar.h"
 #include "lib/classify/capability_mask.h"
 #include "src/browser/optimization_profile.h"
 #include "src/browser/template_detector.h"
@@ -30,13 +31,17 @@ constexpr const char* kHost = "example.com";
 constexpr const char* kCssUrl = "http://example.com/site.css";
 constexpr const char* kCss =
     "@font-face{font-family:Body;src:url(/f/body.woff2) format(\"woff2\")}"
+    "@font-face{font-family:Old;src:url(/f/old.woff) format(\"woff\")}"
+    "@font-face{font-family:Tt;src:url(/f/tt.ttf) format(\"truetype\")}"
     "body{font-family:Body,sans-serif}h1{margin:0}";
 constexpr const char* kFontUrl = "https://example.com/f/body.woff2";
 
 std::string PageHtml() {
+  // The image gives the pass a change of its own (fetchpriority), so a
+  // variant is written whether or not a font preload is.
   return "<html><head><meta charset=\"utf-8\"><title>T</title>"
          "<link rel=\"stylesheet\" href=\"/site.css\"></head>"
-         "<body><h1>Hello fonts</h1></body></html>";
+         "<body><h1>Hello fonts</h1><img src=\"/hero.png\"></body></html>";
 }
 
 class WorkerFontPreloadTest : public WorkerTest {
@@ -45,7 +50,8 @@ class WorkerFontPreloadTest : public WorkerTest {
   // notification, and returns the stored variant ("" when the pass changed
   // nothing). `ran`: the HTML pass finished.
   std::string Run(bool enabled, const std::vector<std::string>& candidates,
-                  bool* ran, uint64_t* injected, uint64_t* dropped) {
+                  bool* ran, uint64_t* injected, uint64_t* dropped,
+                  bool write_headers = true) {
     WorkerConfig config = BrowserProfileConfig();
     config.enable_font_preload = enabled;
     Worker worker(config, nullptr);
@@ -55,6 +61,13 @@ class WorkerFontPreloadTest : public WorkerTest {
     const std::string html = PageHtml();
     CacheOriginal(worker.cache(), kPageUrl, html, kHost);
     CacheOriginal(worker.cache(), kCssUrl, kCss, kHost);
+    if (write_headers) {
+      // The page's response headers, as the front end records them: no CSP.
+      const HeaderField headers[] = {{"X-Content-Type-Options", "nosniff"}};
+      EXPECT_TRUE(worker.cache()
+                      ->WriteHeadersSidecar(kPageUrl, kHost, "https", headers)
+                      .has_value());
+    }
 
     HtmlScanner scanner;
     const HtmlScanResult scan = scanner.Scan(kPageUrl, html, "https", kHost);
@@ -138,16 +151,51 @@ TEST_F(WorkerFontPreloadTest, StaleCandidateIsDropped) {
   EXPECT_EQ(dropped, 1u);
 }
 
-TEST_F(WorkerFontPreloadTest, OffByDefaultAndWhenOff) {
+// Off (the default), the variant is byte-identical to the one written for
+// the same page with no candidates at all.
+TEST_F(WorkerFontPreloadTest, OffIsByteIdenticalToAbsent) {
   EXPECT_FALSE(WorkerConfig().enable_font_preload);
   bool ran = false;
   uint64_t injected = 0;
   uint64_t dropped = 0;
-  const std::string variant = Run(false, {kFontUrl}, &ran, &injected, &dropped);
+  const std::string absent = Run(false, {}, &ran, &injected, &dropped);
+  ASSERT_TRUE(ran);
+  ASSERT_FALSE(absent.empty());
+  const std::string off = Run(false, {kFontUrl}, &ran, &injected, &dropped);
+  ASSERT_TRUE(ran);
+  EXPECT_EQ(off, absent);
+  EXPECT_EQ(off.find("as=\"font\""), std::string::npos) << off;
+  EXPECT_EQ(injected, 0u);
+  EXPECT_EQ(dropped, 0u);
+}
+
+// Only woff2 is preloaded: candidates naming the page's woff and TrueType
+// faces are not emitted.
+TEST_F(WorkerFontPreloadTest, NonWoff2CandidatesAreNotEmitted) {
+  bool ran = false;
+  uint64_t injected = 0;
+  uint64_t dropped = 0;
+  const std::string variant = Run(
+      true, {"https://example.com/f/old.woff", "https://example.com/f/tt.ttf"},
+      &ran, &injected, &dropped);
   ASSERT_TRUE(ran);
   EXPECT_EQ(variant.find("as=\"font\""), std::string::npos) << variant;
   EXPECT_EQ(injected, 0u);
-  EXPECT_EQ(dropped, 0u);
+  EXPECT_EQ(dropped, 2u);
+}
+
+// The page's response headers were not recorded: a header CSP may forbid
+// the font, so it is not preloaded.
+TEST_F(WorkerFontPreloadTest, UnknownResponseHeadersDropTheCandidate) {
+  bool ran = false;
+  uint64_t injected = 0;
+  uint64_t dropped = 0;
+  const std::string variant = Run(true, {kFontUrl}, &ran, &injected, &dropped,
+                                  /*write_headers=*/false);
+  ASSERT_TRUE(ran);
+  EXPECT_EQ(variant.find("as=\"font\""), std::string::npos) << variant;
+  EXPECT_EQ(injected, 0u);
+  EXPECT_EQ(dropped, 1u);
 }
 
 }  // namespace

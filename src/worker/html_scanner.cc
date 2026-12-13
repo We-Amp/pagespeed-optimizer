@@ -714,6 +714,10 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
  public:
   explicit ElementCollectorFilter(HtmlScanResult* result) : result_(result) {}
 
+  void set_collect_font_preload_inputs(bool collect) {
+    collect_font_preload_inputs_ = collect;
+  }
+
   [[nodiscard]] const char* Name() const override { return "ElementCollector"; }
 
   void set_page_url(std::string_view url, std::string_view scheme,
@@ -887,7 +891,8 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     }
 
     // The author's font preloads (HtmlScanResult::font_preload_hrefs).
-    if (keyword == net_instaweb::HtmlName::kLink) {
+    if (collect_font_preload_inputs_ &&
+        keyword == net_instaweb::HtmlName::kLink) {
       const char* rel = element->AttributeValue(net_instaweb::HtmlName::kRel);
       if (rel != nullptr && RelHasToken(rel, "preload") &&
           AttrValueEquals(element->AttributeValue(net_instaweb::HtmlName::kAs),
@@ -1595,7 +1600,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
 
   void Characters(net_instaweb::HtmlCharactersNode* characters) override {
     // The code points of the text the page renders (body_code_points).
-    if (RendersAsBodyText(characters)) {
+    if (collect_font_preload_inputs_ && RendersAsBodyText(characters)) {
       const std::string_view text = characters->contents();
       if (body_text_bytes_ + text.size() <= HtmlScanResult::kMaxBodyTextBytes) {
         body_text_bytes_ += text.size();
@@ -1675,6 +1680,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     return true;
   }
   size_t body_text_bytes_ = 0;
+  bool collect_font_preload_inputs_ = false;
 
   // The cap on the combined inline CSS.
   static constexpr size_t kMaxInlineCssBytes = size_t{2} * 1024 * 1024;
@@ -2953,6 +2959,8 @@ HtmlScanResult HtmlScanner::Scan(std::string_view url, std::string_view html,
   // Create element collector filter
   auto collector = std::make_unique<ElementCollectorFilter>(&result);
   collector->set_page_url(url, page_scheme, page_host);
+  collector->set_collect_font_preload_inputs(collect_font_preload_inputs_);
+  result.font_preload_inputs_collected = collect_font_preload_inputs_;
   parser->AddFilter(collector.get());
 
   // Note: We do NOT add HtmlWriterFilter - scanner doesn't produce output HTML
@@ -2975,7 +2983,9 @@ HtmlScanResult HtmlScanner::Scan(std::string_view url, std::string_view html,
   result.passed_through =
       parser->passing_through() || parser->hidden_end_tag_seen();
   // Text past that point was not read.
-  if (result.passed_through) result.body_code_points.MarkUncertain();
+  if (result.passed_through && result.font_preload_inputs_collected) {
+    result.body_code_points.MarkUncertain();
+  }
   if (result.passed_through && !UnscannedTagSweep(html).Run(&result)) {
     result.success = false;
     result.error_message =

@@ -143,12 +143,20 @@ class HtmlTransformFilter : public net_instaweb::EmptyHtmlFilter {
   // Reads the URL's headers sidecar (sentinel 0x6C) and returns every
   // Content-Security-Policy field value in stored order. Empty when `cache`
   // is null, no sidecar exists for the URL (every entry recorded before the
-  // sidecar), or the stored block does not parse.
+  // sidecar), or the stored block does not parse. `known`, when given, is
+  // set to whether the response's headers were read: false in each of those
+  // cases, where an empty result does not mean "no header CSP".
   static std::vector<std::string> ReadHeaderCsps(PageSpeedCache* cache,
                                                  std::string_view url,
                                                  std::string_view hostname,
                                                  std::string_view scheme,
-                                                 std::string_view site = {});
+                                                 std::string_view site = {},
+                                                 bool* known = nullptr);
+
+  // Whether the header CSPs given to set_header_csps are the response's
+  // (ReadHeaderCsps' `known`). Not known: a font preload is not inserted,
+  // since a header CSP may forbid the font. Known by default.
+  void set_header_csps_known(bool known) { header_csps_known_ = known; }
 
   // Whether the document is known to be text/html: the response's media type
   // is `text/html` (parameters aside), or the embedding API documents its
@@ -389,6 +397,7 @@ class HtmlTransformFilter : public net_instaweb::EmptyHtmlFilter {
   // Enforcing CSPs from the origin's response headers (headers sidecar); see
   // set_header_csps(). Evaluated together with meta_csps_.
   std::vector<std::string> header_csps_;
+  bool header_csps_known_ = true;
 };
 
 }  // namespace pagespeed

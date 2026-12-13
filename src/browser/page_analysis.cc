@@ -237,12 +237,16 @@ static constexpr std::string_view kCollectImagesScript = R"JS(
 })();
 )JS";
 
-// The collector with the font walk spliced in.
-static const std::string& CollectorScript() {
-  static const std::string script = absl::StrReplaceAll(
+// The collector with the font walk spliced in, or, when font candidates are
+// not collected, a stand-in that returns nothing and costs nothing.
+static const std::string& CollectorScript(bool with_font_walk) {
+  static const std::string with_walk = absl::StrReplaceAll(
       kCollectImagesScript,
       {{"__PS_FONT_CANDIDATE_WALK__", kFontCandidateWalkScript}});
-  return script;
+  static const std::string without_walk = absl::StrReplaceAll(
+      kCollectImagesScript,
+      {{"__PS_FONT_CANDIDATE_WALK__", "function() { return null; }"}});
+  return with_font_walk ? with_walk : without_walk;
 }
 
 namespace {
@@ -348,6 +352,9 @@ struct PageAnalyzer::Session : public std::enable_shared_from_this<Session> {
   bool completed = false;
   // A refused Fetch.failRequest was reported already (FailPausedRequest).
   bool fetch_error_reported = false;
+  // Measure font preload candidates and record the requested fonts
+  // (PageAnalyzer::set_collect_font_candidates).
+  bool collect_font_candidates = false;
   // Fetch.requestPaused URLs of resourceType "Font" (font_requests).
   std::vector<std::string> font_requests;
 
@@ -619,8 +626,8 @@ struct PageAnalyzer::Session : public std::enable_shared_from_this<Session> {
     // The fonts the render asked for: the upper bound on what a font
     // preload candidate may name (PageAnalysisResult::font_requests).
     auto type = params.find("resourceType");
-    if (type != params.end() && type->is_string() && *type == "Font" &&
-        !url.empty() &&
+    if (collect_font_candidates && type != params.end() && type->is_string() &&
+        *type == "Font" && !url.empty() &&
         font_requests.size() < PageAnalysisResult::kMaxFontRequests &&
         std::find(font_requests.begin(), font_requests.end(), url) ==
             font_requests.end()) {
@@ -731,7 +738,7 @@ struct PageAnalyzer::Session : public std::enable_shared_from_this<Session> {
     CdpCommand eval_cmd;
     eval_cmd.method = "Runtime.evaluate";
     eval_cmd.params = {
-        {"expression", CollectorScript()},
+        {"expression", CollectorScript(collect_font_candidates)},
         {"returnByValue", true},
     };
     eval_cmd.session_id = session_id;
@@ -850,8 +857,10 @@ struct PageAnalyzer::Session : public std::enable_shared_from_this<Session> {
           analysis.elements_truncated = true;
         }
 
-        analysis.font_candidates = FontCandidatesFrom(data);
-        analysis.font_requests = self->font_requests;
+        if (self->collect_font_candidates) {
+          analysis.font_candidates = FontCandidatesFrom(data);
+          analysis.font_requests = self->font_requests;
+        }
       } catch (const json::exception& e) {
         self->FinishError(
             absl::StrCat("Unexpected eval result shape: ", e.what()));
@@ -881,6 +890,7 @@ void PageAnalyzer::Analyze(std::string_view html_content,
   session->viewport_height = viewport_height;
   session->timeout_ms = timeout_ms;
   session->settle_after_load_ms = settle_after_load_ms_;
+  session->collect_font_candidates = collect_font_candidates_;
   session->agent = std::move(agent);
 
   // Start overall session timeout.

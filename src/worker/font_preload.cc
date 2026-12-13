@@ -130,7 +130,9 @@ FontPreloadPage FontPreloadPageFor(const HtmlScanResult& scan,
                                    std::string_view combined_css,
                                    bool combined_css_missing) {
   FontPreloadPage page;
-  if (page_host.empty()) return page;
+  // Without the scan's font preload inputs nothing can be checked: an empty
+  // origin drops every candidate.
+  if (page_host.empty() || !scan.font_preload_inputs_collected) return page;
   page.origin = absl::StrCat(page_scheme.empty() ? "https" : page_scheme, "://",
                              absl::AsciiStrToLower(page_host));
   page.body_code_points = &scan.body_code_points;

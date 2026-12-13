@@ -614,6 +614,7 @@ TEST_F(PageAnalysisTest, FontCandidatesAreParsedAndBounded) {
   eval["fonts"] = {{"candidates", candidates}};
 
   PageAnalyzer analyzer(client_.get());
+  analyzer.set_collect_font_candidates(true);
   AnalyzeWithEval(analyzer, eval);
 
   ASSERT_TRUE(analysis_done_);
@@ -634,6 +635,7 @@ TEST_F(PageAnalysisTest, ABrokenFontPayloadLeavesTheRestOfTheResult) {
   json eval = MakeEvalResult();
   eval["fonts"] = {{"candidates", "not-a-list"}};
   PageAnalyzer analyzer(client_.get());
+  analyzer.set_collect_font_candidates(true);
   AnalyzeWithEval(analyzer, eval);
   ASSERT_TRUE(analysis_done_);
   ASSERT_TRUE(analysis_result_.ok()) << analysis_result_.status().message();
@@ -644,6 +646,7 @@ TEST_F(PageAnalysisTest, ABrokenFontPayloadLeavesTheRestOfTheResult) {
 // The collector Chrome evaluates carries the walk itself, not the placeholder.
 TEST_F(PageAnalysisTest, CollectorRunsTheFontCandidateWalk) {
   PageAnalyzer analyzer(client_.get());
+  analyzer.set_collect_font_candidates(true);
   AnalyzeWithEval(analyzer, EmptyEvalResult());
   ASSERT_TRUE(analysis_done_);
   std::string expression;
@@ -662,6 +665,7 @@ TEST_F(PageAnalysisTest, CollectorRunsTheFontCandidateWalk) {
 // events of resourceType "Font", deduped, and nothing else.
 TEST_F(PageAnalysisTest, RecordsTheFontsTheRenderRequested) {
   PageAnalyzer analyzer(client_.get());
+  analyzer.set_collect_font_candidates(true);
   auto resources = std::make_shared<const PageAnalyzer::ResourceMap>();
   analyzer.Analyze("<html><body><p>Hi</p></body></html>", resources, 1440, 900,
                    [this](absl::StatusOr<PageAnalysisResult> result) {
@@ -699,6 +703,31 @@ TEST_F(PageAnalysisTest, RecordsTheFontsTheRenderRequested) {
   EXPECT_EQ(analysis_result_->font_requests,
             (std::vector<std::string>{"https://a.test/f/one.woff2",
                                       "https://a.test/f/two.woff2"}));
+}
+
+// With font preload off (the default) the collector carries no walk, and no
+// font candidates or requests are recorded, whatever the page returns.
+TEST_F(PageAnalysisTest, FontCandidatesAreNotCollectedByDefault) {
+  json eval = EmptyEvalResult();
+  eval["fonts"] = {
+      {"candidates", json::array({{{"url", "https://a.test/f/1.woff2"}}})}};
+  PageAnalyzer analyzer(client_.get());
+  AnalyzeWithEval(analyzer, eval);
+  ASSERT_TRUE(analysis_done_);
+  ASSERT_TRUE(analysis_result_.ok()) << analysis_result_.status().message();
+  EXPECT_TRUE(analysis_result_->font_candidates.empty());
+  EXPECT_TRUE(analysis_result_->font_requests.empty());
+  std::string expression;
+  for (const auto& cmd : received_commands_) {
+    if (cmd.value("method", "") == "Runtime.evaluate") {
+      expression = cmd["params"].value("expression", "");
+    }
+  }
+  ASSERT_FALSE(expression.empty());
+  EXPECT_EQ(expression.find("__PS_FONT_CANDIDATE_WALK__"), std::string::npos);
+  EXPECT_EQ(expression.find("data-pagespeed-inlined"), std::string::npos);
+  EXPECT_NE(expression.find("result.fonts = (function() { return null; })()"),
+            std::string::npos);
 }
 
 TEST_F(PageAnalysisTest, CreateTargetFailure) {

@@ -20,6 +20,7 @@ constexpr std::string_view kOrigin = "https://example.com";
 HtmlScanResult ScanPage(std::string_view html) {
   net_instaweb::HtmlKeywords::Init();
   HtmlScanner scanner;
+  scanner.set_collect_font_preload_inputs(true);
   return scanner.Scan("/page", html, "https", "example.com");
 }
 
@@ -74,6 +75,17 @@ TEST(FontPreloadPageTest, ReadsTheCurrentStylesheet) {
   EXPECT_EQ(page.css_font_urls,
             (std::vector<std::string>{"https://example.com/f/a.woff2",
                                       "https://example.com/f/b.woff2"}));
+}
+
+TEST(FontPreloadPageTest, AScanWithoutTheInputsChecksNothing) {
+  net_instaweb::HtmlKeywords::Init();
+  HtmlScanner scanner;  // inputs not collected
+  const HtmlScanResult scan =
+      scanner.Scan("/page", kPageHtml, "https", "example.com");
+  const FontPreloadSelection s = SelectFontPreloadCandidates(
+      {{"https://example.com/f/a.woff2", ""}}, PageFor(scan, kSiteCss));
+  EXPECT_TRUE(s.urls.empty());
+  EXPECT_EQ(s.dropped.size(), 1u);
 }
 
 TEST(FontPreloadPageTest, IncompleteStylesheetDropsEverything) {

@@ -6844,6 +6844,9 @@ void Worker::HandleNotification(const CacheNotification& notification,
 
       // Scan HTML to collect elements, stylesheet links, inline CSS.
       HtmlScanner scanner;
+      // The font preload checks' inputs cost a pass over the page's text:
+      // only when the option is on.
+      scanner.set_collect_font_preload_inputs(cfg->enable_font_preload);
       // The page's URL is the one the client asked for (the rewritten-target
       // parameter is part of the cache key only).
       HtmlScanResult scan_result =
@@ -6881,6 +6884,9 @@ void Worker::HandleNotification(const CacheNotification& notification,
       uint64_t template_hash = 0;
       std::optional<OptimizationProfile> browser_profile;
       if (browser_manager_) {
+        // The live option decides whether the next analysis measures font
+        // preload candidates (off: the walk does not run).
+        browser_manager_->set_collect_font_candidates(cfg->enable_font_preload);
         template_hash = TemplateDetector::HashStructure(scan_result);
         browser_profile =
             browser_manager_->LookupProfile(template_hash, notification.site);
@@ -7603,9 +7609,11 @@ void Worker::HandleNotification(const CacheNotification& notification,
           MayRequestHostFetches(notification) && notification.host_vouched);
       // The origin's header CSP (headers sidecar) gates inline injections
       // like a <meta> CSP does. No sidecar (older entries) -> no change.
+      bool header_csps_known = false;
       transform_filter.set_header_csps(HtmlTransformFilter::ReadHeaderCsps(
           cache_.get(), notification.url, notification.hostname,
-          notification.scheme, notification.site));
+          notification.scheme, notification.site, &header_csps_known));
+      transform_filter.set_header_csps_known(header_csps_known);
       transform_parser.AddFilter(&transform_filter);
 
       std::string output_html;

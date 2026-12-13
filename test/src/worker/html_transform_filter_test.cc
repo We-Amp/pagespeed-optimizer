@@ -4801,10 +4801,13 @@ TEST(HtmlTransformFilterTest, HeaderCspIsReadFromTheSidecarAndGatesInjection) {
   ASSERT_TRUE(cache_helper.valid()) << "Cache creation failed";
   const std::string_view url = "https://example.com/page.html";
 
-  // No sidecar for this URL (an entry recorded before the sidecar): no CSP.
-  EXPECT_TRUE(HtmlTransformFilter::ReadHeaderCsps(cache_helper.cache(), url,
-                                                  "example.com", "https")
+  // No sidecar for this URL (an entry recorded before the sidecar): no CSP,
+  // and the headers are not known.
+  bool known = true;
+  EXPECT_TRUE(HtmlTransformFilter::ReadHeaderCsps(
+                  cache_helper.cache(), url, "example.com", "https", {}, &known)
                   .empty());
+  EXPECT_FALSE(known);
   // No cache at all: same.
   EXPECT_TRUE(
       HtmlTransformFilter::ReadHeaderCsps(nullptr, url, "example.com", "https")
@@ -4821,7 +4824,8 @@ TEST(HtmlTransformFilterTest, HeaderCspIsReadFromTheSidecarAndGatesInjection) {
   ASSERT_TRUE(write.has_value());
 
   std::vector<std::string> csps = HtmlTransformFilter::ReadHeaderCsps(
-      cache_helper.cache(), url, "example.com", "https");
+      cache_helper.cache(), url, "example.com", "https", {}, &known);
+  EXPECT_TRUE(known);
   ASSERT_EQ(csps.size(), 2u);
   EXPECT_EQ(csps[0], "style-src 'self'");
   EXPECT_EQ(csps[1], "script-src 'self'");
@@ -6168,7 +6172,7 @@ FontPreloadRun RunFontPreload(std::string_view html,
                               size_t author_preloads = 0,
                               std::vector<std::string> header_csps = {},
                               SubresourceGate* gate = AdmitAllGate(),
-                              bool enabled = true) {
+                              bool enabled = true, bool headers_known = true) {
   net_instaweb::HtmlKeywords::Init();
   net_instaweb::NullMessageHandler message_handler;
   net_instaweb::HtmlParse parser(&message_handler);
@@ -6184,6 +6188,7 @@ FontPreloadRun RunFontPreload(std::string_view html,
   transform.set_subresource_gate(gate, /*host_fetch_allowed=*/true);
   transform.set_document_is_text_html(true);
   transform.set_header_csps(std::move(header_csps));
+  transform.set_header_csps_known(headers_known);
   transform.set_font_preload_page({}, author_preloads);
   parser.AddFilter(&transform);
   FontPreloadRun run;
@@ -6287,6 +6292,18 @@ TEST(HtmlTransformFilterTest, FontPreloadRespectsTheCsp) {
   EXPECT_EQ(self.injected, 2u);
 }
 
+// The response's headers could not be read (no sidecar, or one that does
+// not parse): a header CSP may forbid the font, so nothing is inserted.
+TEST(HtmlTransformFilterTest, FontPreloadDroppedWhenHeaderCspsAreUnknown) {
+  const FontPreloadRun run = RunFontPreload(kFontPage, kFontUrls, 0, {},
+                                            AdmitAllGate(), /*enabled=*/true,
+                                            /*headers_known=*/false);
+  EXPECT_EQ(run.injected, 0u);
+  EXPECT_EQ(run.html, kFontPage);
+  ASSERT_EQ(run.drops.size(), kFontUrls.size());
+  for (const auto& d : run.drops) EXPECT_EQ(d.reason, FontPreloadDrop::kCsp);
+}
+
 TEST(HtmlTransformFilterTest, FontPreloadNeedsTheGate) {
   const FontPreloadRun run =
       RunFontPreload(kFontPage, kFontUrls, 0, {}, RefuseAllGate());
@@ -6302,6 +6319,17 @@ TEST(HtmlTransformFilterTest, FontPreloadRerunIsByteIdentical) {
   ASSERT_EQ(first.injected, 2u);
   const FontPreloadRun second = RunFontPreload(first.html, kFontUrls);
   EXPECT_EQ(second.html, first.html);
+}
+
+// Off, the output is byte-identical to a run without any font candidates.
+TEST(HtmlTransformFilterTest, FontPreloadOffIsByteIdenticalToAbsent) {
+  const FontPreloadRun absent =
+      RunFontPreload(kFontPage, {}, 0, {}, AdmitAllGate(), /*enabled=*/false);
+  const FontPreloadRun off = RunFontPreload(kFontPage, kFontUrls, 0, {},
+                                            AdmitAllGate(), /*enabled=*/false);
+  EXPECT_EQ(off.html, absent.html);
+  EXPECT_EQ(off.injected, 0u);
+  EXPECT_TRUE(off.drops.empty());
 }
 
 // Turned off, a stored variant's preloads are removed, not kept.

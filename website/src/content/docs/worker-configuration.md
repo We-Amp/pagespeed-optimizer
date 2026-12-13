@@ -1937,13 +1937,15 @@ with `async`, `defer`, or `type="module"` are left unchanged. The worker uses
 path-boundary suffix matching to map analysis results to script URLs across
 pages.
 
-### Font preload {#font-preload}
+### Font preload (experimental) {#font-preload}
 
-Font preload is off by default and has no flag. Turn it on with
-`"enable_font_preload": true` in `pagespeed.json` or through
+Font preload is experimental and off by default, and has no flag. Turn it on
+with `"enable_font_preload": true` in `pagespeed.json` or through
 `PATCH /v1/config`. The setting takes effect without a restart. It needs
 browser analysis
-([`--enable-browser-analysis`](#--enable-browser-analysis)).
+([`--enable-browser-analysis`](#--enable-browser-analysis)). While it is off,
+browser analysis does not measure fonts, so a page analyzed then gets font
+preloads only after its next analysis.
 
 For each viewport (mobile, tablet, desktop), browser analysis records the web
 fonts that visible text above the fold is set in, as the browser requested
@@ -1957,7 +1959,8 @@ hold:
   and those stylesheets were all available to the worker.
 - The page has text in the font's `unicode-range`.
 - The page's Content-Security-Policy allows it (`font-src`, else
-  `default-src`).
+  `default-src`), and the page's response headers were recorded, so a CSP
+  header cannot be missed.
 - The page does not preload it already.
 
 Preloads the page already has for fonts count toward the limit of two. A page
@@ -1966,7 +1969,10 @@ with two or more of its own adds none.
 Browser analysis reads fonts from the stylesheets the worker gathers for the
 page. Fonts that only stylesheets loaded by scripts declare, `@font-face`
 rules in a page's own `<style>` elements, and text in pseudo-elements are not
-measured.
+measured. Text is matched as written, without `text-transform`: where a
+`unicode-range` subset is needed only for transformed text, the preload can
+name a font the browser does not use. Such a preload only costs a download;
+it does not change how the page renders.
 
 ## Transforms
 

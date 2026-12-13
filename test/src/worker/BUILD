@@ -535,6 +535,7 @@ gtest_test(
     deps = [
         "//lib/base:message_handler",
         "//lib/cache:freshness",
+        "//lib/cache:headers_sidecar",
         "//lib/cache:html_withheld_marker",
         "//lib/cache:markdown_coding",
         "//lib/cache:pagespeed_cache",

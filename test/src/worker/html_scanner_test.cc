@@ -5131,6 +5131,7 @@ TEST(CodePointSetTest, UnreadableTextMakesItUncertain) {
 
 TEST(HtmlScannerTest, BodyCodePointsLeaveOutTextThatIsNotRendered) {
   HtmlScanner scanner;
+  scanner.set_collect_font_preload_inputs(true);
   HtmlScanResult result = scanner.Scan(
       "http://example.com/",
       "<html><head><title>\xE4\xB8\xAD</title><style>p{}</style></head>"
@@ -5152,6 +5153,7 @@ TEST(HtmlScannerTest, BodyCodePointsLeaveOutTextThatIsNotRendered) {
 
 TEST(HtmlScannerTest, AuthorFontPreloadsAreCollected) {
   HtmlScanner scanner;
+  scanner.set_collect_font_preload_inputs(true);
   HtmlScanResult result = scanner.Scan(
       "http://example.com/",
       "<html><head>"
@@ -5171,6 +5173,22 @@ TEST(HtmlScannerTest, AuthorFontPreloadsAreCollected) {
   EXPECT_EQ(result.font_preload_count, 2u);
 }
 
+// Off by default: a scan that does not feed the font preload checks pays
+// nothing for them.
+TEST(HtmlScannerTest, FontPreloadInputsAreNotCollectedByDefault) {
+  HtmlScanner scanner;
+  HtmlScanResult result = scanner.Scan(
+      "http://example.com/",
+      "<html><head><link rel=preload as=font href=/f.woff2 crossorigin>"
+      "</head><body><p>Hello</p></body></html>");
+  ASSERT_TRUE(result.success);
+  EXPECT_FALSE(result.font_preload_inputs_collected);
+  EXPECT_TRUE(result.body_code_points.empty());
+  EXPECT_FALSE(result.body_code_points.uncertain());
+  EXPECT_TRUE(result.font_preload_hrefs.empty());
+  EXPECT_EQ(result.font_preload_count, 0u);
+}
+
 TEST(HtmlScannerTest, AuthorFontPreloadsAreCappedButCounted) {
   std::string html = "<html><head>";
   for (size_t i = 0; i < HtmlScanResult::kMaxFontPreloadHrefs + 3; ++i) {
@@ -5178,6 +5196,7 @@ TEST(HtmlScannerTest, AuthorFontPreloadsAreCappedButCounted) {
   }
   absl::StrAppend(&html, "</head><body></body></html>");
   HtmlScanner scanner;
+  scanner.set_collect_font_preload_inputs(true);
   HtmlScanResult result = scanner.Scan("http://example.com/", html);
   ASSERT_TRUE(result.success);
   EXPECT_EQ(result.font_preload_hrefs.size(),

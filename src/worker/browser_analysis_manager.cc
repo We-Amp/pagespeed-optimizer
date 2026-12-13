@@ -1640,6 +1640,7 @@ void BrowserAnalysisManager::RunPageAnalysisForViewport() {
   // offline render — turning agent_optimize on must never change the perf
   // treatment (LCP/lazy-load/image-sizing) served to ordinary browsers, and the
   // viewport-independent markdown is rendered once, not 3x.
+  page_analyzer_->set_collect_font_candidates(collect_font_candidates());
   page_analyzer_->Analyze(
       current_analysis_->html_content, resources, width, height,
       [this](absl::StatusOr<PageAnalysisResult> result) {
@@ -1964,6 +1965,8 @@ void BrowserAnalysisManager::RunAgentRender() {
     OnAnalysisComplete();
     return;
   }
+  // The agent render's result feeds no profile's font candidates.
+  page_analyzer_->set_collect_font_candidates(false);
   page_analyzer_->Analyze(
       current_analysis_->agent_html, resources, 1440, 900,
       [this](absl::StatusOr<PageAnalysisResult> result) {

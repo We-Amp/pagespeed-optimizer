@@ -408,6 +408,10 @@ struct HtmlScanResult {
   // kMaxBodyTextBytes of text, and when the parse passed through.
   static constexpr size_t kMaxBodyTextBytes = size_t{4} * 1024 * 1024;
   CodePointSet body_code_points;
+  // Whether this scan collected body_code_points, font_preload_hrefs and
+  // font_preload_count (HtmlScanner::set_collect_font_preload_inputs).
+  // Without them there is nothing to check a font preload against.
+  bool font_preload_inputs_collected = false;
 
   // The author's font preloads: the href (as the browser reads it,
   // PercentEncodedUrlAttribute, unresolved) of each <link> whose rel tokens
@@ -657,6 +661,17 @@ class HtmlScanner {
   HtmlScanResult Scan(std::string_view url, std::string_view html,
                       std::string_view page_scheme = {},
                       std::string_view page_host = {});
+
+  // Whether Scan collects the inputs of the font preload checks
+  // (HtmlScanResult::body_code_points, font_preload_hrefs and
+  // font_preload_count). Off by default: only the worker's serve-path scan
+  // sets it, and only with enable_font_preload on.
+  void set_collect_font_preload_inputs(bool collect) {
+    collect_font_preload_inputs_ = collect;
+  }
+
+ private:
+  bool collect_font_preload_inputs_ = false;
 };
 
 }  // namespace pagespeed

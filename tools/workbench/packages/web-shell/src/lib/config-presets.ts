@@ -252,7 +252,7 @@ export const HTML_FEATURE_TOGGLES: ToggleFieldMeta[] = [
   { key: 'disable_lcp_preload', label: 'LCP Preload', description: 'Inject <link rel=preload> for LCP image', invertDisplay: true },
   { key: 'disable_preconnect_injection', label: 'Preconnect Injection', description: 'Inject <link rel=preconnect> for third-party origins', invertDisplay: true },
   { key: 'enable_speculation_rules', label: 'Speculation Rules', description: 'Inject speculation rules for prefetching' },
-  { key: 'enable_font_preload', label: 'Font Preload', description: 'Preload up to two web fonts used by visible text above the fold' },
+  { key: 'enable_font_preload', label: 'Font Preload (experimental)', description: 'Preload up to two web fonts used by visible text above the fold' },
   { key: 'disable_async_css', label: 'Async CSS Loading', description: 'Load CSS asynchronously to prevent render blocking', invertDisplay: true },
 ];
 
