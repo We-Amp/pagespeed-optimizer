@@ -141,9 +141,11 @@ releases for the same tag cannot race, and a release build always runs out.
 ### The release asset contract
 
 The lane builds and validates eight files (the manifest job checks them as a
-set), and a real run publishes eleven: the eight, the two signatures that
-the `sign-checksums` job makes over `SHA256SUMS`, and the SLSA provenance
-that the `provenance` job records. Exactly these, no more and no fewer:
+set), and a real run publishes eighteen: the eight, the two signatures that
+the `sign-checksums` job makes over `SHA256SUMS`, one Sigstore bundle that
+the same job makes for each of the seven files `SHA256SUMS` lists, and the
+SLSA provenance that the `provenance` job records. Exactly these, no more and
+no fewer:
 
 | Asset | Contents |
 |---|---|
@@ -157,6 +159,7 @@ that the `provenance` job records. Exactly these, no more and no fewer:
 | `SHA256SUMS` | checksums for the other seven files |
 | `SHA256SUMS.asc` | PGP signature over `SHA256SUMS` (release signing key, `RELEASE-SIGNING-KEY.asc`) |
 | `SHA256SUMS.sigstore.json` | Sigstore signature over `SHA256SUMS` (keyless cosign bundle) |
+| `<file>.sigstore.json` | Sigstore signature over that one file (keyless cosign bundle), for each of the seven files `SHA256SUMS` lists |
 | `multiple.intoto.jsonl` | SLSA build provenance of the seven files and `SHA256SUMS` (the SLSA project's generic generator, keyless) |
 
 The serving-module packages download these assets by name and verify them
@@ -172,7 +175,8 @@ set is exactly the eight files, all present and non-empty, that
 VEX file are well-formed, and that the package-internal versions are the
 derived tilde form. The release job re-verifies SHA256SUMS across the job
 boundary before publishing anything. The release job also refuses to publish
-without a non-empty `SHA256SUMS.asc` and `SHA256SUMS.sigstore.json`, and
+without a non-empty `SHA256SUMS.asc` and `SHA256SUMS.sigstore.json`, without
+a non-empty `<file>.sigstore.json` for each file `SHA256SUMS` lists, and
 without an SLSA provenance whose subjects are exactly the set, each with its
 digest (`tools/ci/check_slsa_provenance.py`). A release tag must be on a
 commit whose `release.yml` grants `actions: read` to the lanes (the
@@ -202,6 +206,13 @@ cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-github-workflow-ref refs/tags/optimizer-v<version>
 
+# Sigstore signature on one downloaded file, without SHA256SUMS (needs cosign);
+# <file> is a package, the SBOM or the VEX file
+cosign verify-blob <file> --bundle <file>.sigstore.json \
+  --certificate-identity 'https://github.com/We-Amp/pagespeed-optimizer/.github/workflows/pipeline-release-optimizer.yml@refs/heads/main' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-ref refs/tags/optimizer-v<version>
+
 # Build provenance and SBOM attestations of one package (needs the GitHub CLI)
 gh attestation verify <package file> --repo We-Amp/pagespeed-optimizer \
   --cert-identity 'https://github.com/We-Amp/pagespeed-optimizer/.github/workflows/pipeline-release-optimizer.yml@refs/heads/main' \
@@ -222,7 +233,7 @@ A NuGet release (`v<version>`) carries `multiple.intoto.jsonl` for its
 packages, SBOM, VEX file and `SHA256SUMS` too; verify it the same way with
 `--source-tag v<version>`.
 
-Replace `<version>` with the release version. The Sigstore bundle is in the
+Replace `<version>` with the release version. The Sigstore bundles are in the
 current bundle format: use cosign v2.4 or newer. The PGP check and the
 checksums need nothing beyond `gpg` and `sha256sum`.
 
