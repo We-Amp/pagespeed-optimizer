@@ -19,7 +19,9 @@ describe('resultAnnouncement', () => {
 
   it('never says "null" for an ungraded report', () => {
     const text = resultAnnouncement(ungraded);
-    expect(text).toBe('AI readability result ready: no grade, the page could not be rendered reliably.');
+    expect(text).toBe(
+      'AI readability result ready: no grade, the page could not be rendered reliably.',
+    );
     expect(text).not.toMatch(/null|undefined|of 100/);
   });
 
