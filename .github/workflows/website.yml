@@ -343,14 +343,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install Chromium (with system dependencies)
+      - name: Install browsers (with system dependencies)
         env:
           UBUNTU_MIRROR: ${{ vars.UBUNTU_MIRROR }}
         run: |
           # setup only configures apt retries and the mirror; --with-deps
           # runs its own apt-get update.
           bash ../tools/ci/apt-robust.sh setup
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium firefox webkit
 
       # CI=true switches the config to CI mode (one worker, one retry,
       # forbidOnly, always a fresh dev server). PRICING_ALLOW_STALE is set

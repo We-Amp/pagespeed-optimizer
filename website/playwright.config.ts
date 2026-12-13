@@ -69,6 +69,20 @@ export default defineConfig({
       use: { ...devices['Pixel 5'] },
       testMatch: /responsive\.spec\.ts/,
     },
+    // The header dropdowns and the mobile menu rely on keyboard and focus
+    // behavior that differs between engines (Space on a disclosure button,
+    // focus return on Escape), so the navigation spec also runs on Firefox
+    // and WebKit.
+    {
+      name: 'firefox',
+      use: { ...devices['Desktop Firefox'] },
+      testMatch: /navigation\.spec\.ts/,
+    },
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'] },
+      testMatch: /navigation\.spec\.ts/,
+    },
     ...(process.env.VISUAL === '1'
       ? [
           {
