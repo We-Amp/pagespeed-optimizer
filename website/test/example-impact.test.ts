@@ -77,7 +77,7 @@ describe('a saving that came with a cost', () => {
         measured.before.resourcesMeasured === measured.before.resourceCount &&
         measured.after.resourcesMeasured === measured.after.resourceCount;
       if (savings.totalBytesPct < 0 && allMeasured) expect(text, ex.slug).toMatch(/% larger\.$/);
-      if (savings.requests < 0 && !/@import/.test(measured.before.html)) {
+      if (savings.requests < 0) {
         expect(text, ex.slug).toMatch(/ HTTP requests instead of /);
       }
     }
@@ -305,9 +305,10 @@ describe('an example whose filter did not act', () => {
       expect(impact.status, slug).toBe('settled');
       expect(impact.notApplied, slug).toBeNull();
       expect(impact.indexable, slug).toBe(true);
-      // Every capture is made as a browser now, so none had to fall back to one.
-      expect(impact.browserOnly, slug).toBe(false);
-      expect(browserOnlyNote(impact), slug).toBeNull();
+      // Every capture is made as a browser, so the note follows the filter's
+      // mechanism, not the capture's user-agent history.
+      expect(impact.browserOnly, slug).toBe(true);
+      expect(browserOnlyNote(impact), slug).toMatch(/only for browsers it recognizes/);
       expect(
         impact.diff!.some((l) => l.t === '+'),
         slug,
@@ -330,8 +331,8 @@ describe('an example whose filter did not act', () => {
       'the HTML document grows from 565 B to 677 B',
     );
     expect(growthClause(exampleImpact('combine_css')!)).toBeNull();
-    // The original's @import stylesheet is not counted, so neither its
-    // request rise (1 to 4) nor its total-weight rise (+1102%) is claimed.
+    // The capture counts the @import stylesheet on both sides, and the page
+    // makes the same number of requests, so no request rise is claimed.
     expect(growthClause(exampleImpact('inline_import_to_link')!)).toBe(
       'the HTML document grows from 406 B to 427 B',
     );
@@ -501,10 +502,12 @@ describe('the rendering follows the status in the data', () => {
     expect(demonstrates('rewrite_css_extend_cache', 'rewrite_css')).toBe(true);
   });
 
-  it('states no total-weight rise beside a saving when the original uses @import', () => {
+  it('still states the total-weight rise when the original uses @import', () => {
+    // The capture counts stylesheets loaded through @import, so the figures
+    // are comparable and the rise is not left out.
     expect(tradeOffClauses(exampleImpact('combine_javascript')!)).toHaveLength(1);
     entries.combine_javascript.before.html += '<style>@import url(a.css);</style>';
-    expect(tradeOffClauses(exampleImpact('combine_javascript')!)).toEqual([]);
+    expect(tradeOffClauses(exampleImpact('combine_javascript')!)).toHaveLength(1);
   });
 
   it('treats an unsettled status as still in progress', () => {

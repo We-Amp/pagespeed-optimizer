@@ -22,7 +22,7 @@ the [Terms of Service](/terms/) govern a subscription.
 
 ## Next steps
 
-- [Configuration Reference](/docs/configuration/) -- All worker flags and nginx
-  directives
+- [Worker configuration](/docs/worker-configuration/) -- All worker flags
+- [Configuration reference](/docs/configuration/) -- Apache and nginx directives
 - [Deployment Guide](/docs/deployment/) -- Production setup for Docker, systemd,
   and Kubernetes
