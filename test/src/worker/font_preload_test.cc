@@ -32,6 +32,7 @@ FontPreloadPage PageFor(const HtmlScanResult& scan, std::string_view css,
 
 std::vector<FontPreloadDrop> Reasons(const FontPreloadSelection& s) {
   std::vector<FontPreloadDrop> out;
+  out.reserve(s.dropped.size());
   for (const auto& d : s.dropped) out.push_back(d.reason);
   return out;
 }
