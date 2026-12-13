@@ -20,6 +20,12 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
+#if defined(__linux__)
+#include <fcntl.h>
+#endif
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
 
 namespace pagespeed::image_compression::test_stubs {
 
@@ -213,6 +219,31 @@ uint64_t PeakResidentBytes() {
 #endif
 }
 
+#if defined(__linux__) || defined(__APPLE__)
+namespace {
+
+// In a freshly forked child: returns heap the parent freed but still holds
+// to the system, so that the call cannot reuse it unseen, and restarts the
+// peak resident size from what the child now holds.  Best effort: where
+// either is unavailable the growth reported can only be lower.
+void ForgetInheritedPeak() {
+#if defined(__GLIBC__)
+  malloc_trim(0);
+#endif
+#if defined(__linux__)
+  const int fd = open("/proc/self/clear_refs", O_WRONLY | O_CLOEXEC);
+  if (fd >= 0) {
+    // "5" resets the peak resident size to the current one.
+    const ssize_t ignored = write(fd, "5", 1);
+    (void)ignored;
+    close(fd);
+  }
+#endif
+}
+
+}  // namespace
+#endif
+
 CallCost MeasureInChild(const std::function<void()>& fn) {
   CallCost cost;
 #if defined(__linux__) || defined(__APPLE__)
@@ -221,6 +252,7 @@ CallCost MeasureInChild(const std::function<void()>& fn) {
     const pid_t pid = fork();
     if (pid == 0) {
       close(fds[0]);
+      ForgetInheritedPeak();
       const uint64_t peak_before = PeakResidentBytes();
       const auto start = std::chrono::steady_clock::now();
       fn();

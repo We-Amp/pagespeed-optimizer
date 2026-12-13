@@ -832,6 +832,16 @@ class ImageTranscoder {
   // statistics; it refuses nothing.
   static uint64_t EstimateDeclaredDecodeBytes(std::string_view data);
 
+  // Estimated peak memory, in bytes, of one transcode job on `data`, from
+  // its header alone: three times EstimateDeclaredDecodeBytes for the
+  // decode, resize and encoders, plus, when `quality_verify` is on and the
+  // image is not animated, the quality check's working memory
+  // (kVerifyBytesPerPixel for each pixel up to kVerifyTilePixels, beyond
+  // which the check works in tiles).  Input whose dimensions cannot be read
+  // counts a full decode budget and a full tile.
+  static uint64_t EstimateJobPeakBytes(std::string_view data,
+                                       bool quality_verify);
+
   // Jobs whose estimate is at least this many bytes count as heavy in the
   // statistics: about a 2.8 megapixel RGB image.
   static constexpr uint64_t kHeavyDecodeBytes = uint64_t{8} * 1024 * 1024;
@@ -851,6 +861,17 @@ class ImageTranscoder {
       image_compression::kMaxDecodedImageBytes;
 
  private:
+  // What the header of an image declares: its pixel count, and whether it
+  // is an animation.  |valid| is false when the dimensions cannot be read.
+  struct DeclaredShape {
+    bool valid = false;
+    uint64_t pixels = 0;
+    bool animated = false;
+  };
+  static DeclaredShape ReadDeclaredShape(std::string_view data);
+  // EstimateDeclaredDecodeBytes for a shape already read.
+  static uint64_t DeclaredDecodeBytes(const DeclaredShape& shape);
+
   // Decode AVIF to raw pixels via libavif. The scanline-reader framework
   // has no AVIF reader (AVIF is an output-only format in the encode
   // arms), so the SSIMULACRA2 verify floor decodes through this instead

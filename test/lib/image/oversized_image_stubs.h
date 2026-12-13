@@ -45,6 +45,29 @@ struct CallCost {
   bool memory_measured = false;
 };
 
+// True in a build whose sanitizer inflates resident memory (shadow memory,
+// allocation quarantine), where a tight bound on peak growth says nothing
+// about the code under test.
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+inline constexpr bool kResidentMemoryInflated = true;
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer) || \
+    __has_feature(memory_sanitizer) || __has_feature(hwaddress_sanitizer)
+inline constexpr bool kResidentMemoryInflated = true;
+#else
+inline constexpr bool kResidentMemoryInflated = false;
+#endif
+#else
+inline constexpr bool kResidentMemoryInflated = false;
+#endif
+
+// True where MeasureInChild measures memory (it forks a child).
+#if defined(__linux__) || defined(__APPLE__)
+inline constexpr bool kMemoryMeasurable = true;
+#else
+inline constexpr bool kMemoryMeasurable = false;
+#endif
+
 // A generous wall-time bound for a refusal that reads only a header, loose
 // enough for sanitizer and emulated builds.
 inline constexpr double kHeaderRefusalSeconds = 5.0;

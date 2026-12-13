@@ -1847,12 +1847,14 @@ DecodedImage ImageTranscoder::ResizeForViewport(
   return result;
 }
 
-uint64_t ImageTranscoder::EstimateDeclaredDecodeBytes(std::string_view data) {
+ImageTranscoder::DeclaredShape ImageTranscoder::ReadDeclaredShape(
+    std::string_view data) {
+  DeclaredShape shape;
   const auto image_type = ComputeImageType(data);
   if (image_type == net_instaweb::IMAGE_AVIF) {
     avifDecoder* decoder = avifDecoderCreate();
     if (decoder == nullptr) {
-      return kMaxDecodedPixels;
+      return shape;
     }
     decoder->imageSizeLimit = static_cast<uint32_t>(kMaxDecodedPixels / 3);
     decoder->imageDimensionLimit = image_compression::kScanlineMaxDimension;
@@ -1861,17 +1863,15 @@ uint64_t ImageTranscoder::EstimateDeclaredDecodeBytes(std::string_view data) {
     if (result == AVIF_RESULT_OK) {
       result = avifDecoderParse(decoder);
     }
-    uint64_t bytes = kMaxDecodedPixels;
     if (result == AVIF_RESULT_OK && decoder->image != nullptr &&
         decoder->image->width > 0 && decoder->image->height > 0) {
-      bytes = static_cast<uint64_t>(decoder->image->width) *
-              decoder->image->height * 4;
-      if (decoder->imageCount > 1) {
-        bytes *= 3;
-      }
+      shape.valid = true;
+      shape.pixels =
+          static_cast<uint64_t>(decoder->image->width) * decoder->image->height;
+      shape.animated = decoder->imageCount > 1;
     }
     avifDecoderDestroy(decoder);
-    return bytes;
+    return shape;
   }
   switch (image_type) {
     case net_instaweb::IMAGE_JPEG:
@@ -1882,18 +1882,44 @@ uint64_t ImageTranscoder::EstimateDeclaredDecodeBytes(std::string_view data) {
     case net_instaweb::IMAGE_WEBP_ANIMATED:
       break;
     default:
-      return kMaxDecodedPixels;
+      return shape;
   }
   const ImageDimensions dims = ReadImageDimensions(std::span<const uint8_t>(
       reinterpret_cast<const uint8_t*>(data.data()), data.size()));
   if (!dims.valid) {
+    return shape;
+  }
+  shape.valid = true;
+  shape.pixels =
+      static_cast<uint64_t>(dims.width) * static_cast<uint64_t>(dims.height);
+  shape.animated =
+      image_type == net_instaweb::IMAGE_WEBP_ANIMATED ||
+      (image_type == net_instaweb::IMAGE_GIF && IsAnimatedGif(data));
+  return shape;
+}
+
+uint64_t ImageTranscoder::DeclaredDecodeBytes(const DeclaredShape& shape) {
+  if (!shape.valid) {
     return kMaxDecodedPixels;
   }
-  uint64_t bytes = static_cast<uint64_t>(dims.width) *
-                   static_cast<uint64_t>(dims.height) * 4;
-  if (image_type == net_instaweb::IMAGE_WEBP_ANIMATED ||
-      (image_type == net_instaweb::IMAGE_GIF && IsAnimatedGif(data))) {
+  uint64_t bytes = shape.pixels * 4;
+  if (shape.animated) {
     bytes *= 3;
+  }
+  return bytes;
+}
+
+uint64_t ImageTranscoder::EstimateDeclaredDecodeBytes(std::string_view data) {
+  return DeclaredDecodeBytes(ReadDeclaredShape(data));
+}
+
+uint64_t ImageTranscoder::EstimateJobPeakBytes(std::string_view data,
+                                               bool quality_verify) {
+  const DeclaredShape shape = ReadDeclaredShape(data);
+  uint64_t bytes = 3 * DeclaredDecodeBytes(shape);
+  if (quality_verify && !shape.animated) {
+    const uint64_t pixels = shape.valid ? shape.pixels : kVerifyTilePixels;
+    bytes += kVerifyBytesPerPixel * std::min(pixels, kVerifyTilePixels);
   }
   return bytes;
 }
