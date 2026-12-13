@@ -30118,23 +30118,22 @@ and aggressive-mode `stale-if-error` is suppressed when the origin requires
 it; for a private cache only `no-cache` and `must-revalidate` trigger
 revalidation, per RFC 9111.
 
-Note for embedders: the C API gains documented versioning rules, and a
-published structure's layout is now pinned at compile time. Size-aware
-initializers are added for the cache, HTML and critical-CSS configuration
-structures, and the three original initializers now write only their earlier
-prefix, so a caller compiled against older headers must use the sized forms;
-four entry points that were documented and built but never exported are
-exported now. New this release and API-only, with nothing in the engine
-writing or serving them yet: a storage class for the bytes the origin sent, a
-storage class for a response's request-independent headers, and accessors that
-record and read back an origin's caching state and answer the freshness,
-`Cache-Control` and `Vary` questions directly. Every addition is additive, so
-existing callers and binaries are unaffected. Two things to check: a private,
-origin-scoped integration must set the cache scope explicitly, because the
-default is shared; and anyone who pinned `max_metadata_size` should raise it,
-since the default rises to 878 bytes and a ceiling below the largest blob the
-format can produce refuses the write whole, which in production looks like a
-cache that never warms.
+Note for embedders: in this release, the layout of each published structure is
+checked by compile-time assertions. Size-aware initializers are added for the
+cache, HTML and critical-CSS configuration structures, and the three original
+initializers now write only their earlier prefix, so a caller compiled against
+older headers must use the sized forms; four entry points that were documented
+and built but never exported are exported now. New this release and API-only,
+with nothing in the engine writing or serving them yet: a storage class for the
+bytes the origin sent, a storage class for a response's request-independent
+headers, and accessors that record and read back an origin's caching state and
+answer the freshness, `Cache-Control` and `Vary` questions directly. Every
+addition is additive, so existing callers and binaries are unaffected. Two
+things to check: a private, origin-scoped integration must set the cache scope
+explicitly, because the default is shared; and anyone who pinned
+`max_metadata_size` should raise it, since the default rises to 878 bytes and a
+ceiling below the largest blob the format can produce refuses the write whole,
+which in production looks like a cache that never warms.
 
 ---
 
