@@ -6,6 +6,7 @@
 #ifndef PAGESPEED_SRC_BROWSER_OPTIMIZATION_PROFILE_H_
 #define PAGESPEED_SRC_BROWSER_OPTIMIZATION_PROFILE_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -30,6 +31,15 @@ struct PreloadHint {
   std::string url;
   std::string as;    // "image", "style", "script", "font"
   std::string type;  // MIME type (optional)
+};
+
+// A web font visible text above the fold is set in, measured by the analysis
+// render (font_candidate_walk.h): an absolute woff2 URL the render requested,
+// and the face's unicode-range ("" covers every code point). Only a candidate:
+// the serve path re-checks it against the current page before preloading it.
+struct FontPreloadCandidate {
+  std::string url;
+  std::string unicode_range;
 };
 
 // Per-viewport optimization data from browser analysis.
@@ -75,6 +85,12 @@ struct ViewportProfile {
   // critical block is deliberate — per-page class variation changes the
   // critical block on nearly every page and would suppress everything.
   std::string validated_combined_css_hash;
+
+  // Font preload candidates for this viewport, best first, at most
+  // kMaxFontPreloadCandidates. The serve path preloads at most two per page;
+  // the rest are there to stand in for one it drops.
+  static constexpr size_t kMaxFontPreloadCandidates = 4;
+  std::vector<FontPreloadCandidate> font_preload_candidates;
 };
 
 // Content hash used to bind a validation record to the stylesheet it was made

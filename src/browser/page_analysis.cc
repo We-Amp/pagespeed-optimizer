@@ -35,6 +35,7 @@
 
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
+#include "absl/strings/str_replace.h"
 #include "lib/html/markdown_extractor_filter.h"
 #include "nlohmann/json.hpp"
 #include "src/browser/agent_fetcher.h"
@@ -42,6 +43,7 @@
 #include "src/browser/cdp_types.h"
 #include "src/browser/cdp_utils.h"
 #include "src/browser/device_emulation.h"
+#include "src/browser/font_candidate_walk.h"
 #include "src/browser/render_support.h"
 #include "uv.h"
 
@@ -225,11 +227,23 @@ static constexpr std::string_view kCollectImagesScript = R"JS(
   }
   result.elements_truncated = all.length > cap;
 
+  // Font preload candidates (src/browser/font_candidate_walk.h). Its own
+  // try: a page that breaks the walk must not cost the rest of the result.
+  try { result.fonts = (__PS_FONT_CANDIDATE_WALK__)(); } catch (e) {}
+
   // Use captured stringify to prevent page script tampering.
   var stringify = window.__PS_stringify || JSON.stringify;
   return stringify(result);
 })();
 )JS";
+
+// The collector with the font walk spliced in.
+static const std::string& CollectorScript() {
+  static const std::string script = absl::StrReplaceAll(
+      kCollectImagesScript,
+      {{"__PS_FONT_CANDIDATE_WALK__", kFontCandidateWalkScript}});
+  return script;
+}
 
 namespace {
 
@@ -263,6 +277,31 @@ bool JsonBoolOr(const json& obj, const char* key, bool fallback) {
   auto it = obj.find(key);
   if (it == obj.end() || !it->is_boolean()) return fallback;
   return it->get<bool>();
+}
+
+// The walk's candidates, bounded. Same trust as the descriptors above: the
+// page chose these bytes, so a wrong shape or an oversized field drops the
+// entry rather than the render.
+std::vector<FontCandidate> FontCandidatesFrom(const json& data) {
+  std::vector<FontCandidate> out;
+  auto fonts = data.find("fonts");
+  if (fonts == data.end() || !fonts->is_object()) return out;
+  auto list = fonts->find("candidates");
+  if (list == fonts->end() || !list->is_array()) return out;
+  for (const auto& c : *list) {
+    if (out.size() >= PageAnalysisResult::kMaxFontCandidates) break;
+    if (!c.is_object()) continue;
+    FontCandidate fc;
+    fc.url = JsonStringOr(c, "url");
+    fc.unicode_range = JsonStringOr(c, "unicode_range");
+    if (fc.url.empty() ||
+        fc.url.size() > PageAnalysisResult::kMaxFontUrlBytes ||
+        fc.unicode_range.size() > PageAnalysisResult::kMaxUnicodeRangeBytes) {
+      continue;
+    }
+    out.push_back(std::move(fc));
+  }
+  return out;
 }
 
 }  // namespace
@@ -309,6 +348,8 @@ struct PageAnalyzer::Session : public std::enable_shared_from_this<Session> {
   bool completed = false;
   // A refused Fetch.failRequest was reported already (FailPausedRequest).
   bool fetch_error_reported = false;
+  // Fetch.requestPaused URLs of resourceType "Font" (font_requests).
+  std::vector<std::string> font_requests;
 
   // Overall session timeout timer.
   uv_timer_t* timeout_timer = nullptr;
@@ -575,6 +616,17 @@ struct PageAnalyzer::Session : public std::enable_shared_from_this<Session> {
       return;
     }
 
+    // The fonts the render asked for: the upper bound on what a font
+    // preload candidate may name (PageAnalysisResult::font_requests).
+    auto type = params.find("resourceType");
+    if (type != params.end() && type->is_string() && *type == "Font" &&
+        !url.empty() &&
+        font_requests.size() < PageAnalysisResult::kMaxFontRequests &&
+        std::find(font_requests.begin(), font_requests.end(), url) ==
+            font_requests.end()) {
+      font_requests.push_back(url);
+    }
+
     // Cache hit (legacy path) — serve the worker-supplied bytes.
     auto it = cached_resources->find(url);
     if (it != cached_resources->end()) {
@@ -679,7 +731,7 @@ struct PageAnalyzer::Session : public std::enable_shared_from_this<Session> {
     CdpCommand eval_cmd;
     eval_cmd.method = "Runtime.evaluate";
     eval_cmd.params = {
-        {"expression", std::string(kCollectImagesScript)},
+        {"expression", CollectorScript()},
         {"returnByValue", true},
     };
     eval_cmd.session_id = session_id;
@@ -797,6 +849,9 @@ struct PageAnalyzer::Session : public std::enable_shared_from_this<Session> {
         if (JsonBoolOr(data, "elements_truncated", false)) {
           analysis.elements_truncated = true;
         }
+
+        analysis.font_candidates = FontCandidatesFrom(data);
+        analysis.font_requests = self->font_requests;
       } catch (const json::exception& e) {
         self->FinishError(
             absl::StrCat("Unexpected eval result shape: ", e.what()));

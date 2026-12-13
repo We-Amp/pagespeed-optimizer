@@ -71,6 +71,14 @@ struct ClsSource {
   float shift_value = 0.0f;
 };
 
+// A web font the walk found visible text above the fold set in
+// (font_candidate_walk.h): the face's absolute woff2 URL and its unicode-range
+// as the browser reports it ("U+0-FF, U+131"; empty means every code point).
+struct FontCandidate {
+  std::string url;
+  std::string unicode_range;
+};
+
 // Complete page analysis result.
 struct PageAnalysisResult {
   LcpInfo lcp;
@@ -102,6 +110,21 @@ struct PageAnalysisResult {
   // be able to tell a short page from a clipped one, because a clipped list
   // under-describes the fold.
   bool elements_truncated = false;
+
+  // Font preload candidates, ranked (font_candidate_walk.h). Page-controlled:
+  // bounded here, and each one is checked against `font_requests` and again at
+  // serve time before anything is emitted.
+  static constexpr size_t kMaxFontCandidates = 4;
+  static constexpr size_t kMaxFontUrlBytes = 2048;
+  static constexpr size_t kMaxUnicodeRangeBytes = 1024;
+  std::vector<FontCandidate> font_candidates;
+
+  // The URLs Chrome requested as fonts during this render (Fetch.requestPaused
+  // with resourceType "Font"), deduped, in request order, at most
+  // kMaxFontRequests. Every one of them was failed or served from the cache;
+  // a candidate missing from this list was not used by the render.
+  static constexpr size_t kMaxFontRequests = 64;
+  std::vector<std::string> font_requests;
 };
 
 // Analyzes a page in headless Chrome to detect LCP, fold position,

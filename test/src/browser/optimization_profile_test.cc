@@ -463,6 +463,57 @@ TEST(OptimizationProfileTest, ValidationFieldsDoNotBumpTheVersion) {
   EXPECT_NE(json.find("\"version\":1"), std::string::npos) << json;
 }
 
+TEST(OptimizationProfileTest, FontPreloadCandidatesRoundTripPerViewport) {
+  OptimizationProfile profile;
+  profile.mobile.font_preload_candidates = {
+      {"https://a.test/f/latin.woff2", "U+0-FF, U+131"},
+      {"https://a.test/f/head.woff2", ""},
+  };
+  profile.desktop.font_preload_candidates = {
+      {"https://a.test/f/head.woff2", ""}};
+
+  auto result = OptimizationProfile::FromJson(profile.ToJson());
+  ASSERT_TRUE(result.ok()) << result.status().message();
+  ASSERT_EQ(result->mobile.font_preload_candidates.size(), 2u);
+  EXPECT_EQ(result->mobile.font_preload_candidates[0].url,
+            "https://a.test/f/latin.woff2");
+  EXPECT_EQ(result->mobile.font_preload_candidates[0].unicode_range,
+            "U+0-FF, U+131");
+  EXPECT_EQ(result->mobile.font_preload_candidates[1].url,
+            "https://a.test/f/head.woff2");
+  EXPECT_TRUE(result->mobile.font_preload_candidates[1].unicode_range.empty());
+  EXPECT_TRUE(result->tablet.font_preload_candidates.empty());
+  ASSERT_EQ(result->desktop.font_preload_candidates.size(), 1u);
+  // Version 1 still: an older worker reading this ignores the new key.
+  EXPECT_NE(profile.ToJson().find("\"version\":1"), std::string::npos);
+}
+
+TEST(OptimizationProfileTest, FontPreloadCandidatesAbsentReadAsNone) {
+  auto result = OptimizationProfile::FromJson(
+      R"({"version": 1, "mobile": {"critical_css": "a{}"}})");
+  ASSERT_TRUE(result.ok()) << result.status().message();
+  EXPECT_TRUE(result->mobile.font_preload_candidates.empty());
+}
+
+TEST(OptimizationProfileTest, FontPreloadCandidatesMalformedAreSkipped) {
+  auto result = OptimizationProfile::FromJson(R"({"version": 1, "mobile": {
+      "font_preload_candidates": [
+        "x", 7, null, {"url": ""}, {"url": 3}, {"unicode_range": "U+0-FF"},
+        {"url": "https://a.test/1.woff2", "unicode_range": 9},
+        {"url": "https://a.test/2.woff2"},
+        {"url": "https://a.test/3.woff2"},
+        {"url": "https://a.test/4.woff2"},
+        {"url": "https://a.test/5.woff2"}]},
+      "tablet": {"font_preload_candidates": "nope"}})");
+  ASSERT_TRUE(result.ok()) << result.status().message();
+  const auto& fonts = result->mobile.font_preload_candidates;
+  ASSERT_EQ(fonts.size(), ViewportProfile::kMaxFontPreloadCandidates);
+  EXPECT_EQ(fonts[0].url, "https://a.test/1.woff2");
+  EXPECT_TRUE(fonts[0].unicode_range.empty());
+  EXPECT_EQ(fonts[3].url, "https://a.test/4.woff2");
+  EXPECT_TRUE(result->tablet.font_preload_candidates.empty());
+}
+
 TEST(OptimizationProfileTest, CombinedCssHashIsStableAndContentSensitive) {
   const std::string css_a = ".hero{color:red}";
   const std::string css_b = ".hero{color:blue}";

@@ -85,6 +85,13 @@ json ViewportProfileToJson(const ViewportProfile& vp) {
   j["validated_critical_css_hash"] = vp.validated_critical_css_hash;
   j["validated_combined_css_hash"] = vp.validated_combined_css_hash;
 
+  json fonts = json::array();
+  for (const auto& font : vp.font_preload_candidates) {
+    fonts.push_back(
+        json{{"url", font.url}, {"unicode_range", font.unicode_range}});
+  }
+  j["font_preload_candidates"] = std::move(fonts);
+
   return j;
 }
 
@@ -127,6 +134,31 @@ ViewportProfile ViewportProfileFromJson(const json& j) {
   vp.validation_diff_ratio = j.value("validation_diff_ratio", -1.0f);
   vp.validated_critical_css_hash = j.value("validated_critical_css_hash", "");
   vp.validated_combined_css_hash = j.value("validated_combined_css_hash", "");
+
+  // Absent in a profile written before font preload: no candidates. Entries
+  // of the wrong shape are skipped, and the list is held to its bound.
+  auto fonts = j.find("font_preload_candidates");
+  if (fonts != j.end() && fonts->is_array()) {
+    for (const auto& f : *fonts) {
+      if (vp.font_preload_candidates.size() >=
+          ViewportProfile::kMaxFontPreloadCandidates) {
+        break;
+      }
+      if (!f.is_object()) continue;
+      auto url = f.find("url");
+      if (url == f.end() || !url->is_string() ||
+          url->get_ref<const std::string&>().empty()) {
+        continue;
+      }
+      FontPreloadCandidate font;
+      font.url = url->get<std::string>();
+      auto range = f.find("unicode_range");
+      if (range != f.end() && range->is_string()) {
+        font.unicode_range = range->get<std::string>();
+      }
+      vp.font_preload_candidates.push_back(std::move(font));
+    }
+  }
 
   return vp;
 }

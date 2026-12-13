@@ -1045,6 +1045,22 @@ jobs:
             node:22 \
             bash -c "node --test tools/async-css-loader/*.test.mjs"
 
+      # Font preload walk (src/browser/font_candidate_walk.h) in real
+      # Chromium, under the analysis render's conditions: network offline,
+      # every font request failed, the document written into a blank tab. The
+      # script is extracted from the header, so this runs what the worker
+      # runs. Same image and pin as the async-CSS rendered probe.
+      - name: Font preload walk tests (Chromium)
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm \
+            -v "$PWD":/repo:ro -w /tmp \
+            -e FONT_WALK_HEADER=/repo/src/browser/font_candidate_walk.h \
+            mcr.microsoft.com/playwright:v1.58.2-noble \
+            bash -c "npm install --no-save --no-audit --no-fund --silent playwright@1.58.2 >/dev/null \
+                     && cp /repo/tools/font-preload-walk/walk.test.mjs /tmp/ \
+                     && node --test /tmp/walk.test.mjs"
+
   release-packaging-container:
     permissions:
       contents: read
