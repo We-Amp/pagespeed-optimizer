@@ -1307,7 +1307,13 @@ typedef struct ps_header_block_s ps_header_block_t;
  *
  * PS_OK with `*out` set when a block this build can parse is stored, paired
  * or not. PS_ERR_NOT_FOUND when there is none — including a block in a format
- * this build does not know, which a reader must treat as absent. That case is
+ * this build does not know, which a reader must treat as absent, and a block
+ * holding a line the store never writes: a name that is not an RFC 9110
+ * token, a value containing CR, LF or NUL, a name the serving stack builds
+ * itself (Content-Type, Content-Length, ETag, Last-Modified, Date, Server,
+ * Connection, Keep-Alive, Transfer-Encoding, Age, Accept-Ranges, Set-Cookie,
+ * Set-Cookie2, Content-Encoding, Content-Range), or Cache-Control or Expires
+ * outside a format-3 block (PS_SIDECAR_WRITE_POLICY_BLOCK). That case is
  * "sidecar missing"; a block that is present but belongs to a different
  * original is "sidecar unpaired", which ps_header_block_pairing answers.
  * Other errors are cache failures. `*out` is NULL on every non-PS_OK return. */
@@ -1320,8 +1326,9 @@ PS_EXPORT PS_NODISCARD ps_error_t ps_headers_sidecar_read(
 PS_EXPORT size_t ps_header_block_count(const ps_header_block_t* block);
 
 /* Header line `index` (0 <= index < count), as stored: name and value
- * verbatim, each NUL-terminated (a stored value never contains NUL, CR or
- * LF), with their lengths. The pointers stay valid until the block is freed.
+ * verbatim, each NUL-terminated, with their lengths. A block from
+ * ps_headers_sidecar_read has passed its read-side checks: every name is a
+ * token and no value contains NUL, CR or LF. The pointers stay valid until the block is freed.
  * Any out-pointer may be NULL. PS_ERR_INVALID_ARG for a NULL block or an
  * index out of range; nothing is written then. */
 PS_EXPORT PS_NODISCARD ps_error_t ps_header_block_get(

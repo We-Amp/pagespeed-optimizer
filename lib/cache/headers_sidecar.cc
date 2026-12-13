@@ -265,6 +265,34 @@ std::span<const std::string_view> HeadersStampedPerResponse() {
   return kStampedPerResponse;
 }
 
+bool HeadersSidecarBlockReplayable(const HeadersSidecarBlock& block) {
+  // Lines a serving stack emits from its own state or never takes from a
+  // stored block, beyond the two sets above.
+  constexpr std::string_view kNeverReplayed[] = {
+      "set-cookie",
+      "set-cookie2",
+      "content-encoding",
+      "content-range",
+  };
+  // Format 3 carries the origin's freshness lines verbatim.
+  const bool policy_format = block.policy_stamp.has_value();
+  for (const HeaderField& field : block.fields) {
+    if (!IsFieldName(field.name) || !IsStorableFieldValue(field.value)) {
+      return false;
+    }
+    if (policy_format && (AsciiEqualsIgnoreCase(field.name, "cache-control") ||
+                          AsciiEqualsIgnoreCase(field.name, "expires"))) {
+      continue;
+    }
+    if (Contains(kReproducedByEntryMetadata, field.name) ||
+        Contains(kStampedPerResponse, field.name) ||
+        Contains(kNeverReplayed, field.name)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 SidecarClassification ClassifyForHeadersSidecar(
     std::span<const HeaderField> headers) {
   SidecarClassification result;
