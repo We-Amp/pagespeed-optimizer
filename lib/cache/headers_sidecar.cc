@@ -274,6 +274,10 @@ bool HeadersSidecarBlockReplayable(const HeadersSidecarBlock& block) {
       "content-encoding",
       "content-range",
   };
+  // Deliberately not the writer's carry allowlist: that list can grow between
+  // releases, and a shared cache read by an older build must not refuse a
+  // newer build's blocks.
+  //
   // Format 3 carries the origin's freshness lines verbatim.
   const bool policy_format = block.policy_stamp.has_value();
   for (const HeaderField& field : block.fields) {

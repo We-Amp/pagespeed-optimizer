@@ -1328,8 +1328,8 @@ PS_EXPORT size_t ps_header_block_count(const ps_header_block_t* block);
 /* Header line `index` (0 <= index < count), as stored: name and value
  * verbatim, each NUL-terminated, with their lengths. A block from
  * ps_headers_sidecar_read has passed its read-side checks: every name is a
- * token and no value contains NUL, CR or LF. The pointers stay valid until the block is freed.
- * Any out-pointer may be NULL. PS_ERR_INVALID_ARG for a NULL block or an
+ * token and no value contains NUL, CR or LF. The pointers stay valid until
+ * the block is freed. Any out-pointer may be NULL. PS_ERR_INVALID_ARG for a NULL block or an
  * index out of range; nothing is written then. */
 PS_EXPORT PS_NODISCARD ps_error_t ps_header_block_get(
     const ps_header_block_t* block, size_t index, const char** out_name,
