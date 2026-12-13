@@ -6362,8 +6362,18 @@ void Worker::HandleNotification(const CacheNotification& notification,
       // URL that re-enters this path on every request.  Checked BEFORE the
       // ListAlternates traversal, so a rate-limited notification costs the
       // same O(1) as the skip it stands in for.
+      //
+      // The window is CLAIMED here, under the lock, before any cache I/O:
+      // checking here and setting it only after the traversal let two
+      // notifications for one URL both pass the check and both heal.  A
+      // notification that then finds nothing to heal gives the claim back
+      // (below), so only an actual heal starts a window.  A heal that runs
+      // and fails keeps its claim: the URL is retried in the next window
+      // rather than on every notification, which keeps the bound.
+      const auto heal_claimed_at = std::chrono::steady_clock::now();
+      std::optional<std::chrono::steady_clock::time_point> heal_window_before;
       {
-        auto now = std::chrono::steady_clock::now();
+        const auto now = heal_claimed_at;
         std::lock_guard<std::mutex> lock(dedup_heal_mutex_);
         auto it = dedup_heal_last_.find(dedup_key);
         if (it != dedup_heal_last_.end() &&
@@ -6375,7 +6385,34 @@ void Worker::HandleNotification(const CacheNotification& notification,
               1, std::memory_order_relaxed);
           return;
         }
+        if (it == dedup_heal_last_.end() &&
+            dedup_heal_last_.size() >= kMaxDedupHealEntries) {
+          // Overflow: sweep only EXPIRED windows, never live ones.  The
+          // origin-refresh limiter learned this the hard way — a wholesale
+          // clear() degraded it to a no-op under exactly the churn it was
+          // added to bound.
+          std::erase_if(dedup_heal_last_, [now](const auto& kv) {
+            return now - kv.second >=
+                   std::chrono::seconds(kDedupHealMinIntervalSecs);
+          });
+          if (dedup_heal_last_.size() >= kMaxDedupHealEntries) {
+            // Every tracked URL is in-window.  Defer rather than heal
+            // untracked: an untracked heal is an unbounded one.
+            stats_.notifications_dedup_heal_rate_limited.fetch_add(
+                1, std::memory_order_relaxed);
+            stats_.notifications_skipped_dedup.fetch_add(
+                1, std::memory_order_relaxed);
+            return;
+          }
+        }
+        if (it != dedup_heal_last_.end()) {
+          heal_window_before = it->second;
+          it->second = now;
+        } else {
+          dedup_heal_last_.emplace(dedup_key, now);
+        }
       }
+      if (heal_claim_hook_for_test_) heal_claim_hook_for_test_();
       bool variant_family_present = true;  // no cache: keep today's skip
       // MISSING COPY.  A family can be present and still lack the one copy
       // this entry stands for: the optimized copy of a stylesheet or script
@@ -6432,6 +6469,19 @@ void Worker::HandleNotification(const CacheNotification& notification,
         }
       }
       if (variant_family_present && !expected_copy_missing) {
+        // Nothing to heal: give the claimed window back, unless it has
+        // been replaced since (then it is no longer this claim).
+        {
+          std::lock_guard<std::mutex> lock(dedup_heal_mutex_);
+          auto it = dedup_heal_last_.find(dedup_key);
+          if (it != dedup_heal_last_.end() && it->second == heal_claimed_at) {
+            if (heal_window_before.has_value()) {
+              it->second = *heal_window_before;
+            } else {
+              dedup_heal_last_.erase(it);
+            }
+          }
+        }
         LogInfo(
             "Variant already processed for %s (mask=0x%08x), "
             "skipping",
@@ -6439,30 +6489,6 @@ void Worker::HandleNotification(const CacheNotification& notification,
         stats_.notifications_skipped_dedup.fetch_add(1,
                                                      std::memory_order_relaxed);
         return;
-      }
-      {
-        auto now = std::chrono::steady_clock::now();
-        std::lock_guard<std::mutex> lock(dedup_heal_mutex_);
-        if (dedup_heal_last_.size() >= kMaxDedupHealEntries) {
-          // Overflow: sweep only EXPIRED windows, never live ones.  The
-          // origin-refresh limiter learned this the hard way — a wholesale
-          // clear() degraded it to a no-op under exactly the churn it was
-          // added to bound.
-          std::erase_if(dedup_heal_last_, [now](const auto& kv) {
-            return now - kv.second >=
-                   std::chrono::seconds(kDedupHealMinIntervalSecs);
-          });
-          if (dedup_heal_last_.size() >= kMaxDedupHealEntries) {
-            // Every tracked URL is in-window.  Defer rather than heal
-            // untracked: an untracked heal is an unbounded one.
-            stats_.notifications_dedup_heal_rate_limited.fetch_add(
-                1, std::memory_order_relaxed);
-            stats_.notifications_skipped_dedup.fetch_add(
-                1, std::memory_order_relaxed);
-            return;
-          }
-        }
-        dedup_heal_last_[dedup_key] = now;
       }
       {
         std::lock_guard<std::mutex> lock(processed_set_mutex_);

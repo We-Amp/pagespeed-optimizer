@@ -897,6 +897,18 @@ class Worker {
     return PurgeUrlAndBumpGeneration(url, host, scheme, site);
   }
 
+  // TEST-ONLY seam.  When set, runs right after a notification has claimed
+  // its URL's heal window and before the cache reads that decide whether to
+  // heal.  Never set in production.
+  std::function<void()> heal_claim_hook_for_test_;
+
+  // TEST-ONLY: handle one notification on the calling thread.  It bypasses
+  // the event loop's in-flight guard, so a test can run two notifications
+  // for one URL at the same time.
+  void HandleNotificationForTesting(const CacheNotification& notification) {
+    HandleNotification(notification);
+  }
+
   // What a demand for the compressed copies of one key's Markdown copy did.
   enum class MarkdownCompressDemand : uint8_t {
     kQueued,        // a task was queued

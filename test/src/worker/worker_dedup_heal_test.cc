@@ -1477,5 +1477,91 @@ TEST_F(WorkerRawRerecordTest, AScriptRecordedAgainIsOptimizedAgain) {
                                 &WorkerStats::js_processed);
 }
 
+TEST_F(WorkerTest, TwoConcurrentNotificationsHealAUrlOnce) {
+  // The per-URL heal window is claimed before the cache reads that decide
+  // the heal, so two notifications for one URL that arrive together heal it
+  // once: the second finds the window taken and is deferred.
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string url = "http://example.com/heal-once.css";
+  const std::string css =
+      "/* a stylesheet with room to minify */\n"
+      "body   {   color :  green ;   margin : 0px ;  }\n";
+  AlternateMetadata recorded;
+  recorded.content_type = ContentType::kCss;
+  recorded.origin_content_type = "text/css";
+  recorded.cache_inserted_at = static_cast<uint32_t>(
+      std::chrono::duration_cast<std::chrono::seconds>(
+          std::chrono::system_clock::now().time_since_epoch())
+          .count());
+  recorded.origin_max_age = 300;
+  recorded.origin_cc_flags = AlternateMetadata::kCCOriginHeaderPresent |
+                             AlternateMetadata::kCCOriginPublic;
+  CacheOriginalWithMeta(worker.cache(), url, css, recorded);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.content_type = ContentType::kCss;
+  notification.capability_mask = CapabilityMask().Encode();
+  SendNotification(notification);
+  for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    if (worker.stats().css_processed.load() >= 1) break;
+  }
+  ASSERT_EQ(1u, worker.stats().css_processed.load());
+  WaitForWorkerIdle(worker);
+
+  // The front end records the origin's bytes over the optimized copy.
+  CacheOriginalWithMeta(worker.cache(), url, css, recorded);
+
+  // Hold the first notification just after its claim until the second has
+  // either reached the same point (both claimed: the race) or returned.
+  std::atomic<int> claimed{0};
+  std::atomic<bool> second_done{false};
+  worker.heal_claim_hook_for_test_ = [&]() {
+    claimed.fetch_add(1);
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (claimed.load() < 2 && !second_done.load() &&
+           std::chrono::steady_clock::now() < deadline) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+  };
+
+  CacheNotification direct = notification;
+  direct.url = StripSchemeAuthority(url);
+  std::thread first([&]() { worker.HandleNotificationForTesting(direct); });
+  for (int i = 0; i < 1000 && claimed.load() < 1; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  ASSERT_EQ(1, claimed.load()) << "the first notification never claimed";
+  std::thread second([&]() {
+    worker.HandleNotificationForTesting(direct);
+    second_done.store(true);
+  });
+  second.join();
+  first.join();
+  worker.heal_claim_hook_for_test_ = nullptr;
+  WaitForWorkerIdle(worker);
+
+  EXPECT_EQ(1, claimed.load()) << "both notifications claimed the window";
+  EXPECT_EQ(1u, worker.stats().notifications_missing_copy_healed.load());
+  EXPECT_GE(worker.stats().notifications_dedup_heal_rate_limited.load(), 1u);
+  EXPECT_EQ(2u, worker.stats().css_processed.load())
+      << "the URL must be optimized again exactly once";
+}
+
 }  // namespace
 }  // namespace pagespeed
