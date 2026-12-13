@@ -605,7 +605,7 @@ Cache purge and flush operations apply only to the server that receives the requ
 
 The cache holds the resources mod_pagespeed fetched as well as the optimized variants it built from them, so it needs space for both. How much depends on the site and the filters, so size it from measurements: start from the default and watch the [cache telemetry](/docs/admin-console/#cache-telemetry) on the admin console's Caches page. When **Current size bytes** stays at the configured size while **Evictions** keep climbing, raise `FileCacheSizeKb`.
 
-The default cache size is 1 GB. Cache files are sparse on Linux and macOS, so there the larger default raises the ceiling rather than reserving the space up front: disk use grows only as content is cached, and Cyclone evicts at the target. On Windows (IIS) the cache file is not created sparse, so plan for its full configured size on disk. Where disk is tight, set a lower `FileCacheSizeKb`.
+The default cache size is 1 GB. Cache files are sparse on Linux and macOS, so there the default raises the ceiling rather than reserving the space up front: disk use grows only as content is cached, and Cyclone evicts at the target. On Windows (IIS) the cache file is not created sparse, so plan for its full configured size on disk. Where disk is tight, set a lower `FileCacheSizeKb`.
 
 This is the native module's own cache file; the reverse-proxy worker's Cyclone
 volume is sized separately — see [Sizing the Cache](/docs/worker-configuration/#sizing-the-cache)
