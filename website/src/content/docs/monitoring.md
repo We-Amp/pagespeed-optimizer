@@ -228,14 +228,15 @@ on`), needs no optimizer, and does not depend on the HTML cache
   as Googlebot included. They are on the Statistics
   page, and the console's Overview page shows the counts and shares in its
   **Agent traffic** card.
-- **What it costs.** About 0.55 microseconds per HTML page uncontended,
-  mostly resolving the agent class from the `User-Agent`, plus one or two
-  shared-memory counter increments. Under heavy concurrency the shared
-  counters can raise that to about 4 microseconds per page in a synthetic
-  worst case (8 threads doing nothing but counting). Nothing is copied and
-  nothing is logged; responses that are not counted are not classified.
-- **On IIS** the counts are per worker process, like every IIS statistic,
-  and start again from zero when the application pool recycles. IIS counts
+- **What it costs.** Measured cost: about 0.55 microseconds per HTML page
+  uncontended, mostly resolving the agent class from the `User-Agent`, plus
+  one or two shared-memory counter increments per page. Under heavy
+  concurrency the shared counters can raise that to about 4 microseconds per
+  page in a synthetic worst case (8 threads doing nothing but counting).
+  Counting copies no response and writes no log. Responses that are not
+  counted are not classified.
+- **On IIS** the counts are per worker process and start again from zero
+  when the application pool recycles. IIS counts
   only `GET` and `POST` requests.
 - **After upgrading** from a release where `DaemonHtmlCache` was on, these
   counters counted every request the module handled. They now count HTML
