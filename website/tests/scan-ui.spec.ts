@@ -560,12 +560,24 @@ test.describe('layout', () => {
   // The summary line keeps its height from the start of a scan to the last
   // answer, also when PageSpeed is slower than the scan (the common order) and
   // the elapsed counter shares the line with the final headline.
-  for (const width of [320, 390]) {
+  for (const [width, rootPx] of [
+    [320, 16],
+    [390, 16],
+    [320, 32],
+  ] as const) {
     for (const fixture of ['full', 'hosted', 'blocked', 'unknown', 'ungraded', 'error'] as const) {
-      test(`/ai-readability/: the summary line keeps its height with a slow PageSpeed at ${width} px (${fixture})`, async ({
+      test(`/ai-readability/: the summary line keeps its height and the counter stays off the headline with a slow PageSpeed at ${width} px, ${rootPx} px root (${fixture})`, async ({
         page,
       }) => {
         await page.setViewportSize({ width, height: 844 });
+        // 32 px root: the layout of a 200% text zoom.
+        if (rootPx !== 16) {
+          await page.addInitScript((px) => {
+            document.addEventListener('DOMContentLoaded', () => {
+              document.documentElement.style.fontSize = `${px}px`;
+            });
+          }, rootPx);
+        }
         if (fixture === 'error') {
           await mockBackends(page, { psiStatus: 429, scanAbort: true, delayMs: 1000 });
           await page.route('**/psi/v5/runPagespeed**', async (route) => {
@@ -586,7 +598,32 @@ test.describe('layout', () => {
         const summary = page.locator('p:has(> [data-scan-health])');
         await expect(summary).toBeVisible();
         const heights = new Set<number>();
-        const sample = async () => heights.add(Math.round((await summary.boundingBox())!.height));
+        const sample = async () => {
+          const seen = await summary.evaluate((p) => {
+            const lines = [...p.querySelector('[data-scan-health]')!.getClientRects()];
+            const c = p.querySelector('[data-scan-elapsed]')!.getBoundingClientRect();
+            const hit =
+              c.width > 0 &&
+              lines.some(
+                (r) =>
+                  r.width > 0 &&
+                  r.left < c.right &&
+                  r.right > c.left &&
+                  r.top < c.bottom &&
+                  r.bottom > c.top,
+              );
+            const settled =
+              p
+                .closest('[data-scan-results]')!
+                .querySelector<HTMLElement>('[data-scan-tile="airead"]')!.dataset.state !==
+              'checking';
+            return { height: Math.round(p.getBoundingClientRect().height), hit, settled };
+          });
+          expect(seen.hit, 'the counter overlaps the headline').toBe(false);
+          // A headline longer than the room kept grows the line once, when it
+          // lands; after that nothing (the counter clearing included) moves it.
+          if (seen.settled) heights.add(seen.height);
+        };
         await sample();
         // The scan answers at 1 s, PageSpeed at 4 s: sample the whole way.
         const speed = page.locator('[data-scan-tile="speed"] [data-scan-status]');
