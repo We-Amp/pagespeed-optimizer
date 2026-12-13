@@ -5408,11 +5408,11 @@
   "b1f19fab4aebe607805620d25a5e42566ce46a0e": [],
   "b556c0629d0fd250b5feefbc91b84c6f5e3dae48": [],
   "bc19ca2393f79bfe0a4a9518f77e4ad33ce1ab7a": [],
-  "bd2a0d9ed676183212e3d998800fa1429ea4921c": [],
   "bf2d52b98a420c59d991ced59fef8b4243b7dc13": [],
   "cd952f49f95bb27154ae77dbb103032d95f6e580": [],
   "d23308a2a7442be8e559b1b471862fd7588d6a57": [],
-  "db24a98aed38a16de78cc05ca15cdd8dc2a0d92d": []
+  "db24a98aed38a16de78cc05ca15cdd8dc2a0d92d": [],
+  "ff8102c16de696d140118d460a05139d11e4bc9a": []
  },
  "osv_pins": {
   "abseil-cpp": {
@@ -5434,9 +5434,9 @@
    "repo": "https://github.com/google/brotli"
   },
   "cyclone": {
-   "commit": "bd2a0d9ed676183212e3d998800fa1429ea4921c",
-   "pin": "bd2a0d9ed676183212e3d998800fa1429ea4921c",
-   "ref": "bd2a0d9ed676183212e3d998800fa1429ea4921c",
+   "commit": "ff8102c16de696d140118d460a05139d11e4bc9a",
+   "pin": "ff8102c16de696d140118d460a05139d11e4bc9a",
+   "ref": "ff8102c16de696d140118d460a05139d11e4bc9a",
    "repo": "https://github.com/We-Amp/cyclone-cache"
   },
   "ed25519": {
