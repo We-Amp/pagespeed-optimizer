@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdarg>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -2979,6 +2980,46 @@ TEST_F(BrowserProcessLifetimeTest, ShutdownWithBrowserRunningLeavesNoHandle) {
   auto mgr = Make(WriteStub("#!/bin/sh\nexec sleep 30\n"));
   ASSERT_TRUE(mgr->Initialize());
   ASSERT_TRUE(mgr->chrome_running());
+  ShutdownAndExpectClean(std::move(mgr));
+}
+
+// With no browser installed the retries go on indefinitely: each failed
+// launch is a warning up to the one that makes browser analysis unavailable,
+// and routine after that.
+TEST_F(BrowserProcessLifetimeTest, RepeatedLaunchFailuresDropToInfo) {
+  class Recorder : public MessageHandler {
+   public:
+    std::vector<std::pair<MessageType, std::string>> launch_failures;
+    void Message(MessageType type, const char* format, ...) override {
+      va_list args;
+      va_start(args, format);
+      MessageV(type, format, args);
+      va_end(args);
+    }
+
+   protected:
+    void MessageV(MessageType type, const char* format, va_list args) override {
+      std::string text = FormatMessage(format, args);
+      if (text.starts_with("Chrome failed to start")) {
+        launch_failures.emplace_back(type, std::move(text));
+      }
+    }
+  } recorder;
+  BrowserAnalysisConfig config;
+  config.enabled = true;
+  config.chrome_binary = "/nonexistent/chrome";
+  config.browser_queue_size = 10;
+  auto mgr = std::make_unique<BrowserAnalysisManager>(&loop_, config, nullptr,
+                                                      &recorder);
+  ASSERT_TRUE(mgr->Initialize());
+
+  // Attempts at 0, 2, 6 and 14 s (the back-off doubles from 2 s).
+  RunUntil([&] { return recorder.launch_failures.size() >= 4; }, 30000);
+  ASSERT_EQ(4u, recorder.launch_failures.size());
+  for (size_t i = 0; i < 3; ++i) {
+    EXPECT_EQ(MessageType::kWarning, recorder.launch_failures[i].first) << i;
+  }
+  EXPECT_EQ(MessageType::kInfo, recorder.launch_failures[3].first);
   ShutdownAndExpectClean(std::move(mgr));
 }
 

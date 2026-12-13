@@ -780,8 +780,19 @@ void BrowserAnalysisManager::StartChrome() {
   auto status = chrome_->Start();
   if (!status.ok()) {
     if (handler_ != nullptr) {
-      handler_->Warning("Chrome failed to start: %s",
-                        std::string(status.message()).c_str());
+      // A warning per attempt up to the one that reaches
+      // kEarlyExitWarnThreshold, which also logs the one-time UNAVAILABLE
+      // warning; the later retries (one per back-off step, indefinitely when
+      // no browser is installed) are routine.
+      const bool routine =
+          stats_.chrome_consecutive_failures.load(std::memory_order_relaxed) >=
+          kEarlyExitWarnThreshold;
+      const std::string reason(status.message());
+      if (routine) {
+        handler_->Info("Chrome failed to start: %s", reason.c_str());
+      } else {
+        handler_->Warning("Chrome failed to start: %s", reason.c_str());
+      }
     }
     RetireChrome();
     ScheduleChromeRestart(/*early_failure=*/true,
