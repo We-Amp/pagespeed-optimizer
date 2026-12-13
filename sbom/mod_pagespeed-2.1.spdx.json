@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "mod_pagespeed-2.1",
-  "documentNamespace": "https://spdx.org/spdxdocs/mod_pagespeed-2.1-2026-12-13T11:52:04Z",
+  "documentNamespace": "https://spdx.org/spdxdocs/mod_pagespeed-2.1-2026-12-13T12:03:21Z",
   "creationInfo": {
-    "created": "2026-12-13T11:52:04Z",
+    "created": "2026-12-13T12:03:21Z",
     "creators": [
       "Tool: generate-sbom.py-1.0",
       "Organization: We-Amp B.V."
@@ -271,6 +271,11 @@
       "copyrightText": "Copyright Eric S. Raymond",
       "externalRefs": [
         {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/giflib@5.2.2"
+        },
+        {
           "referenceCategory": "SECURITY",
           "referenceType": "cpe23Type",
           "referenceLocator": "cpe:2.3:a:giflib_project:giflib:5.2.2:*:*:*:*:*:*:*"
@@ -294,6 +299,11 @@
       "licenseDeclared": "Zlib",
       "copyrightText": "Copyright Cosmin Truta",
       "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/optipng@0.7.8"
+        },
         {
           "referenceCategory": "SECURITY",
           "referenceType": "cpe23Type",
@@ -376,6 +386,11 @@
       "licenseDeclared": "BSD-2-Clause",
       "copyrightText": "Copyright Alliance for Open Media",
       "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/libaom@3.13.3"
+        },
         {
           "referenceCategory": "SECURITY",
           "referenceType": "cpe23Type",
@@ -540,7 +555,13 @@
       "licenseConcluded": "BSD-3-Clause",
       "licenseDeclared": "BSD-3-Clause",
       "copyrightText": "Copyright The Chromium Authors",
-      "externalRefs": []
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/libyuv@d23308a2a7442be8e559b1b471862fd7588d6a57"
+        }
+      ]
     },
     {
       "SPDXID": "SPDXRef-Package-skcms",
@@ -552,7 +573,13 @@
       "licenseConcluded": "BSD-3-Clause",
       "licenseDeclared": "BSD-3-Clause",
       "copyrightText": "Copyright Google LLC",
-      "externalRefs": []
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/skcms@bf2d52b98a420c59d991ced59fef8b4243b7dc13"
+        }
+      ]
     },
     {
       "SPDXID": "SPDXRef-Package-cyclone",

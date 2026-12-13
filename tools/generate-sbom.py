@@ -908,7 +908,9 @@ def generate_sbom(doc_name=DEFAULT_NAME, version=None):
             dep["copyright"],
             dep["copyright"],
             dep.get("download", "NOASSERTION"),
-            purl=dep.get("purl", ""),
+            # A dep not hosted on GitHub still gets a purl (pkg:generic), so a
+            # VEX statement has a package identifier to name.
+            purl=dep.get("purl") or f"pkg:generic/{dep['name']}@{dep['version']}",
             sha256=dep.get("sha256", ""),
             cpes=cpe23(dep["name"], dep["version"]),
             source_info=(

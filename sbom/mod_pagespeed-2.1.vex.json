@@ -3,8 +3,8 @@
   "@id": "https://we-amp.com/vex/mod_pagespeed-2.1",
   "author": "We-Amp B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-12T10:00:00Z",
-  "version": 4,
+  "timestamp": "2026-12-13T10:00:00Z",
+  "version": 5,
   "statements": [
     {
       "vulnerability": {
@@ -20,6 +20,62 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "Expires: 2027-02-03. Surface: website/package-lock.json only; path website -> astro@7.4.11 (dependencies) -> http-cache-semantics 4.3.0; no other consumer in the lockfile. Re-evaluated 2026-12-03: the advisory range is <= 4.2.0 with first_patched_version null, but 4.3.0 only fixes the separate Vary advisory (CVE-2026-93750); its CachePolicy.satisfiesWithoutRevalidation() still serves a stale shared entry when the request carries Cache-Control: max-stale, and the upstream fix (kornelski/http-cache-semantics PR #58) was closed unmerged, so this statement treats 4.3.0 as carrying the vulnerable code. The vulnerable path is CachePolicy.satisfiesWithoutRevalidation() honouring a client-supplied Cache-Control: max-stale on a shared-cache entry whose maxAge() was zeroed for Set-Cookie / proxy-revalidate, which lets one client read another client's cached response. In astro the module is imported by exactly one file, dist/assets/build/remote.js, which only calls policy.storable() and policy.timeToLive() on a Request astro constructs itself (new Request(src), no client headers) while fetching REMOTE images for astro:assets during the static build; nothing in astro/dist/runtime, astro/dist/core/app or @astrojs/node references it, so it is never loaded by the Node adapter process that serves the prerendered site. The site itself never reaches even that build-time code: website/src has no astro:assets import (no <Image>/<Picture>/getImage()) and astro.config.mjs declares no image.domains / image.remotePatterns, so no remote image is ever fetched. Re-evaluate on expiry, when astro bumps or drops the dependency, or when a release with a max-stale fix is published (then bump via an npm override instead of extending this statement)."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-26740"
+      },
+      "timestamp": "2026-12-13T10:00:00Z",
+      "products": [
+        {
+          "@id": "pkg:generic/giflib@5.2.2"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Expires: 2027-06-13. Encoder-only: the defect is in the GIF encoder (egif_lib.c). No shipped binary links the encoder; no target depends on @giflib//:egiflib, and GIFs are only decoded. Re-evaluate on expiry or when giflib is bumped."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-23868"
+      },
+      "timestamp": "2026-12-13T10:00:00Z",
+      "products": [
+        {
+          "@id": "pkg:generic/giflib@5.2.2"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Expires: 2027-06-13. The affected function, GifMakeSavedImage, has no callers in product code, and the giflib 5.2.2 decoder library does not call it either (only the giflib command-line tools do). GIFs are decoded through the streaming DGif* API. Re-evaluate on expiry or when giflib is bumped."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2024-45993"
+      },
+      "timestamp": "2026-12-13T10:00:00Z",
+      "products": [
+        {
+          "@id": "pkg:generic/giflib@5.2.2"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Expires: 2027-06-13. The defect is in the gif2rgb command-line utility, which the build does not compile (third_party/giflib.BUILD builds the library sources only). Re-evaluate on expiry or when giflib is bumped."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2019-1010258"
+      },
+      "timestamp": "2026-12-13T10:00:00Z",
+      "products": [
+        {
+          "@id": "pkg:github/memononen/nanosvg@5cefd9847949af6df13f65027fd43af5a7513633"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Fixed upstream in ccdb199 (2021), an ancestor of the pinned commit 5cefd98. The NVD record has no version range, so it matches every nanosvg commit."
     }
   ]
 }
