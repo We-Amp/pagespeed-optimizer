@@ -361,6 +361,8 @@ jobs:
         env:
           CI: "true"
           PRICING_ALLOW_STALE: "1"
+          # The navigation spec also runs on Firefox and WebKit (installed above).
+          PW_ALL_ENGINES: "1"
           # Pull requests measure the 375px column of the geometry oracle; the
           # nightly run ("all") sweeps every width.
           GEOMETRY_WIDTHS: ${{ github.event_name == 'schedule' && 'all' || '375' }}

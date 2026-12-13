@@ -73,16 +73,22 @@ export default defineConfig({
     // behavior that differs between engines (Space on a disclosure button,
     // focus return on Escape), so the navigation spec also runs on Firefox
     // and WebKit.
-    {
-      name: 'firefox',
-      use: { ...devices['Desktop Firefox'] },
-      testMatch: /navigation\.spec\.ts/,
-    },
-    {
-      name: 'webkit',
-      use: { ...devices['Desktop Safari'] },
-      testMatch: /navigation\.spec\.ts/,
-    },
+    // Opt-in (PW_ALL_ENGINES=1): the website workflow sets it and installs
+    // the browsers; a run that has only Chromium installed is unaffected.
+    ...(process.env.PW_ALL_ENGINES === '1'
+      ? [
+          {
+            name: 'firefox',
+            use: { ...devices['Desktop Firefox'] },
+            testMatch: /navigation\.spec\.ts/,
+          },
+          {
+            name: 'webkit',
+            use: { ...devices['Desktop Safari'] },
+            testMatch: /navigation\.spec\.ts/,
+          },
+        ]
+      : []),
     ...(process.env.VISUAL === '1'
       ? [
           {
