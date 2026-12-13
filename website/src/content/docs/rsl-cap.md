@@ -69,11 +69,12 @@ pagespeed_rslcap_requests_total{verdict="denied_402"}
 ## Enabling it
 
 Environment variables on the worker container, set in Docker Compose or with
-`docker run -e`. Changing them requires a worker restart. The Helm chart has no
-setting for them yet: its `worker.extraArgs` value does not reach the worker
+`docker run -e`. Changing them requires a worker restart. With Helm, set the
+flags in `worker.extraArgs` from 2.13.0 (in 2.12.0 and earlier that value did
+not reach the worker
 ([issue 1200](https://github.com/We-Amp/pagespeed-optimizer/issues/1200)), so
-with Helm you have to add the variables to the worker Deployment yourself. RSL-CAP enforcement is available in
-releases after 2.0.35.
+the variables had to be added to the worker Deployment). RSL-CAP enforcement is
+available in releases after 2.0.35.
 
 :::caution[Enforcement answers 401 to requests without a token]
 `PAGESPEED_RSL_CAP_ENFORCEMENT=true` turns enforcement on by itself, and with
