@@ -254,6 +254,7 @@ test.describe('AI crawler cost meter', () => {
       'signed-agents',
       'pay-per-crawl',
       'readability',
+      'robots-txt',
       'consulting',
     ]) {
       await expect(page.locator(`a[data-umami-event="crawler-cost-next-${t}"]`)).toHaveCount(1);

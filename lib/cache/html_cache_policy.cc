@@ -527,7 +527,9 @@ std::string_view HtmlServeReasonName(HtmlServeReason reason) {
        "policy_mismatch",
        "request_header",
        "path",
-       "no_acceptable_encoding"};
+       "no_acceptable_encoding",
+       "stale_grace",
+       "stale_if_error"};
   const auto index = static_cast<size_t>(reason);
   return index < kNames.size() ? kNames[index] : "unknown";
 }
@@ -1082,7 +1084,7 @@ HtmlServeVerdict ClassifyHtmlForServe(const HtmlServeRequest& request,
     if (!admitted) return done(kFall, HtmlServeReason::kScope);
   }
 
-  // 8. Freshness.  Stale entries are never served.
+  // 8. Freshness.  A stale entry is served only in its grace window (8g).
   const bool must_validate = stored.needs_validation || stored.lifetime_s == 0;
   const int64_t lifetime = static_cast<int64_t>(stored.lifetime_s);
   bool fresh = !must_validate && age < lifetime;
@@ -1100,7 +1102,26 @@ HtmlServeVerdict ClassifyHtmlForServe(const HtmlServeRequest& request,
   // the flag is not consulted there.
   const bool validates = cached_html && !request.fresh_only;
   const bool validated = validates && stored.validated_this_request;
+  // 8g. The grace window: only the "fresh" predicate widens.  L' is the
+  // effective lifetime of this path; the cap is a hard ceiling on both.
+  bool in_grace = false;
+  int64_t effective_lifetime = lifetime;
   if (!fresh && !validated) {
+    const int64_t grace = HtmlGraceWindowSeconds(request, stored);
+    const int64_t cap = request.html_max_lifetime_s;
+    if (grace > 0) {
+      if (html_path) {
+        if (cap != 0) effective_lifetime = std::min(lifetime, cap);
+      } else if (markdown_path) {
+        effective_lifetime = std::min<int64_t>(lifetime, stored.render_ttl_s);
+      }
+      in_grace =
+          (html_path || markdown_path) && age >= effective_lifetime &&
+          age - effective_lifetime < grace && (cap == 0 || age < cap) &&
+          (!markdown_path || age < static_cast<int64_t>(stored.render_ttl_s));
+    }
+  }
+  if (!fresh && !validated && !in_grace) {
     const HtmlServeAction action =
         validates ? HtmlServeAction::kValidate : kFall;
     if (markdown_path) return done(action, HtmlServeReason::kParentStale);
@@ -1121,6 +1142,14 @@ HtmlServeVerdict ClassifyHtmlForServe(const HtmlServeRequest& request,
     return done(kFall, HtmlServeReason::kCapped);
   }
 
+  // A serve: fresh, or in the grace window with how far past L' it is.
+  auto served = [&](HtmlServeAction action) {
+    if (!in_grace) return done(action, HtmlServeReason::kFresh);
+    v.stale = true;
+    v.stale_s = SaturateU32(age - effective_lifetime);
+    return done(action, HtmlServeReason::kStaleGrace);
+  };
+
   // 9. Markdown.  The copy is served only while age < min(lifetime,
   // render_ttl_s).  An entry the origin confirmed this request drops the
   // parent-lifetime term (the parent was just confirmed) and keeps the
@@ -1133,9 +1162,12 @@ HtmlServeVerdict ClassifyHtmlForServe(const HtmlServeRequest& request,
     if (!stored.variant_present) return done(kFall, HtmlServeReason::kAbsent);
     if (!stored.binding_live)
       return done(kFall, HtmlServeReason::kBindingStale);
+    // In grace the window above already bounded the age by the render
+    // lifetime and the cap.
     const int64_t bound =
-        validated ? static_cast<int64_t>(stored.render_ttl_s)
-                  : std::min<int64_t>(lifetime, stored.render_ttl_s);
+        (validated || in_grace)
+            ? static_cast<int64_t>(stored.render_ttl_s)
+            : std::min<int64_t>(lifetime, stored.render_ttl_s);
     if (age >= bound) return done(kFall, HtmlServeReason::kParentStale);
     // 9a. The coding.  The requested coding when its copy is bound to this
     // page and to the plain copy; else the plain copy when the request
@@ -1159,7 +1191,7 @@ HtmlServeVerdict ClassifyHtmlForServe(const HtmlServeRequest& request,
     } else {
       return done(kFall, HtmlServeReason::kNoAcceptableEncoding);
     }
-    return done(HtmlServeAction::kServeMarkdown, HtmlServeReason::kFresh);
+    return served(HtmlServeAction::kServeMarkdown);
   }
 
   // 10. HTML.  A stored no-transform does not refuse: the stored page goes
@@ -1170,7 +1202,7 @@ HtmlServeVerdict ClassifyHtmlForServe(const HtmlServeRequest& request,
       return done(kFall, HtmlServeReason::kNoTransform);
     }
     if (request.conditional) return done(kFall, HtmlServeReason::kConditional);
-    return done(HtmlServeAction::kServeHtml, HtmlServeReason::kFresh);
+    return served(HtmlServeAction::kServeHtml);
   }
   return done(kFall, HtmlServeReason::kMode);
 }
@@ -1229,6 +1261,110 @@ void ApplyHtmlRequestCacheControl(std::string_view cache_control,
     if (comma == std::string_view::npos) return;
     cache_control = cache_control.substr(comma + 1);
   }
+}
+
+namespace {
+
+// One directive of a stale-* pair.  The first well-formed value stands; a
+// value that is not delta-seconds, or a later one that differs, makes the
+// pair 0 for good (fail closed).
+struct StaleValue {
+  bool present = false;
+  bool poisoned = false;
+  uint32_t value = 0;
+  void Note(std::string_view arg) {
+    const int64_t seconds = ParseDeltaSeconds(arg);
+    if (seconds < 0) {
+      poisoned = true;
+    } else if (present && value != static_cast<uint32_t>(seconds)) {
+      poisoned = true;
+    } else {
+      value = static_cast<uint32_t>(seconds);
+    }
+    present = true;
+  }
+  void Poison() {
+    present = true;
+    poisoned = true;
+  }
+  uint32_t Result() const { return poisoned ? 0 : value; }
+};
+
+}  // namespace
+
+HtmlStaleDirectives ParseHtmlStaleDirectives(
+    std::span<const std::string_view> cache_control_lines) {
+  HtmlStaleDirectives out;
+  StaleValue swr;
+  StaleValue sie;
+  for (std::string_view line : cache_control_lines) {
+    // Split on commas outside a quoted string (RFC 9110 section 5.6.4), so
+    // a quoted argument never yields a directive of its own.
+    size_t start = 0;
+    bool quoted = false;
+    for (size_t i = 0; i <= line.size(); ++i) {
+      if (i < line.size()) {
+        const char c = line[i];
+        if (quoted && c == '\\' && i + 1 < line.size()) {
+          ++i;
+          continue;
+        }
+        if (c == '"') quoted = !quoted;
+        if (quoted || c != ',') continue;
+      }
+      const std::string_view item = TrimOws(line.substr(start, i - start));
+      start = i + 1;
+      const size_t eq = item.find('=');
+      const std::string_view name = TrimOws(item.substr(0, eq));
+      const std::string_view arg = eq == std::string_view::npos
+                                       ? std::string_view()
+                                       : item.substr(eq + 1);
+      if (EqualsIgnoreCase(name, "must-revalidate")) {
+        out.must_revalidate = true;
+      } else if (EqualsIgnoreCase(name, "proxy-revalidate")) {
+        out.proxy_revalidate = true;
+      } else if (EqualsIgnoreCase(name, "s-maxage")) {
+        out.s_maxage = true;
+      } else if (EqualsIgnoreCase(name, "stale-while-revalidate")) {
+        swr.Note(arg);
+      } else if (EqualsIgnoreCase(name, "stale-if-error")) {
+        sie.Note(arg);
+      }
+    }
+    // An unterminated quoted string may hide a stale-* directive inside it,
+    // one that would have bounded the window more tightly than the
+    // operator's grace.  Read the line as unparseable for both: present with
+    // the value 0 (fail closed).
+    if (quoted) {
+      swr.Poison();
+      sie.Poison();
+    }
+  }
+  out.swr_present = swr.present;
+  out.swr_s = swr.Result();
+  out.sie_present = sie.present;
+  out.sie_s = sie.Result();
+  return out;
+}
+
+uint32_t HtmlGraceWindowSeconds(const HtmlServeRequest& request,
+                                const StoredHtmlFacts& stored) {
+  // (h) no grace configured; (a) the facts were not evaluated.
+  if (request.grace_s == 0 || !stored.stale_evaluated) return 0;
+  // (b) the client asked for a fresher answer (RFC 9111 sections 5.2.1.1,
+  // 5.2.1.3); (c) a blocking cookie.
+  if (request.max_age >= 0 || request.min_fresh >= 0) return 0;
+  if (request.has_cookie) return 0;
+  // (d) the entry needs validation; (e) the origin forbids stale use.
+  if (stored.needs_validation || stored.lifetime_s == 0) return 0;
+  if (stored.no_stale) return 0;
+  // (f) s-maxage speaks to shared caches; only an explicit
+  // stale-while-revalidate beside it lets one serve stale.
+  if (stored.s_maxage && !stored.origin_swr_present) return 0;
+  uint32_t g = std::min(request.grace_s, kHtmlMaxGraceSeconds);
+  // (g) a malformed or conflicting value was recorded as 0.
+  if (stored.origin_swr_present) g = std::min(g, stored.origin_swr_s);
+  return g;
 }
 
 }  // namespace pagespeed

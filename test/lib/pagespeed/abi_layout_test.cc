@@ -239,7 +239,7 @@ static_assert(offsetof(ps_cache_control_t, cc_flags) == 16);
 // tag buffer of the verdict are fixed-size, so no pointer crosses the
 // boundary in either direction for them.
 // ---------------------------------------------------------------------------
-static_assert(sizeof(ps_html_serve_request_t) == 88);
+static_assert(sizeof(ps_html_serve_request_t) == 96);
 static_assert(offsetof(ps_html_serve_request_t, struct_size) == 0);
 static_assert(offsetof(ps_html_serve_request_t, mode) == 8);
 static_assert(offsetof(ps_html_serve_request_t, method) == 16);
@@ -257,8 +257,11 @@ static_assert(offsetof(ps_html_serve_request_t, reserved) == 76);
 static_assert(offsetof(ps_html_serve_request_t, policy_stamp) == 80);
 // --- 1.16 names the reserved word; it does not move and the size stays ---
 static_assert(offsetof(ps_html_serve_request_t, markdown_encoding) == 76);
+// --- appended at 1.18; nothing above may move ---
+static_assert(offsetof(ps_html_serve_request_t, grace_s) == 88);
+static_assert(offsetof(ps_html_serve_request_t, stale_if_error_s) == 92);
 
-static_assert(sizeof(ps_html_stored_facts_t) == 104);
+static_assert(sizeof(ps_html_stored_facts_t) == 120);
 static_assert(offsetof(ps_html_stored_facts_t, struct_size) == 0);
 static_assert(offsetof(ps_html_stored_facts_t, flags) == 8);
 static_assert(offsetof(ps_html_stored_facts_t, stored_at) == 12);
@@ -270,8 +273,13 @@ static_assert(offsetof(ps_html_stored_facts_t, binding_hash) == 32);
 static_assert(offsetof(ps_html_stored_facts_t, markdown_hash) == 64);
 // --- appended at 1.15; nothing above may move ---
 static_assert(offsetof(ps_html_stored_facts_t, entry_policy_stamp) == 96);
+// --- appended at 1.18; nothing above may move ---
+static_assert(offsetof(ps_html_stored_facts_t, origin_swr_s) == 104);
+static_assert(offsetof(ps_html_stored_facts_t, origin_sie_s) == 108);
+static_assert(offsetof(ps_html_stored_facts_t, stale_flags) == 112);
+static_assert(offsetof(ps_html_stored_facts_t, reserved_1_18) == 116);
 
-static_assert(sizeof(ps_html_serve_verdict_t) == 72);
+static_assert(sizeof(ps_html_serve_verdict_t) == 80);
 static_assert(offsetof(ps_html_serve_verdict_t, struct_size) == 0);
 static_assert(offsetof(ps_html_serve_verdict_t, action) == 8);
 static_assert(offsetof(ps_html_serve_verdict_t, reason) == 12);
@@ -283,7 +291,10 @@ static_assert(offsetof(ps_html_serve_verdict_t, etag) == 32);
 // --- appended at 1.16; nothing above may move ---
 static_assert(offsetof(ps_html_serve_verdict_t, markdown_encoding) == 64);
 static_assert(offsetof(ps_html_serve_verdict_t, reserved_1_16) == 68);
-// No implicit tail padding: the next append starts at 72.
+// --- appended at 1.18; nothing above may move ---
+static_assert(offsetof(ps_html_serve_verdict_t, serve_flags) == 72);
+static_assert(offsetof(ps_html_serve_verdict_t, stale_s) == 76);
+// No implicit tail padding: the next append starts at 80.
 
 // ---------------------------------------------------------------------------
 // HTML request policy structs (new at 1.15). Each carries struct_size; fields

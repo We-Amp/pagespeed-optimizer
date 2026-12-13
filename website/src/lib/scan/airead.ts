@@ -47,6 +47,8 @@ interface Report {
   signals?: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   renderError?: unknown;
   render?: unknown;
+  renderGap?: unknown;
+  warnings?: unknown;
   [lens: string]: unknown;
 }
 
@@ -171,6 +173,16 @@ export interface AireadModel {
     text: string;
     link?: { label: string; href: string };
   }[];
+  /** Ungraded warnings from the scan: shown under "Also checked, not graded", never part of the grade. */
+  warnings: UngradedWarning[];
+}
+
+export interface UngradedWarning {
+  id: 'csr-gap' | 'search-crawlers-blocked';
+  /** The short name of the finding. */
+  label: string;
+  /** One or two sentences. */
+  text: string;
 }
 
 /**
@@ -771,6 +783,104 @@ export function alsoFoundSentences(r: Report): AireadModel['alsoFound'] {
   return out;
 }
 
+/** The warning ids the site knows; any other id in `report.warnings` is ignored. */
+export const WARNING_LABEL = {
+  'csr-gap': 'Text added by JavaScript',
+  'search-crawlers-blocked': 'Search crawlers blocked',
+} as const;
+
+/** Under this share of the rendered text in the raw HTML the scanner raises `csr-gap`. */
+const CSR_GAP_WARNING_THRESHOLD = 0.4;
+const CRAWLER_TOKEN = /^[A-Za-z0-9._-]{1,40}$/;
+
+/** `renderGap.verdict` of the report, or an empty string when there is none. */
+function renderGapVerdict(r: Report): string {
+  const g = r.renderGap as { verdict?: unknown } | null | undefined;
+  return g && typeof g === 'object' && typeof g.verdict === 'string' ? g.verdict : '';
+}
+
+function csrGapWarning(r: Report, detail: Record<string, unknown>): UngradedWarning | null {
+  // A render the scan doubts says nothing about what JavaScript adds.
+  if (isRenderUnreliable(r)) return null;
+  // With the frozen v1 grade this warning never shows: the graded "Text in the
+  // raw HTML" row flags the same condition from the same inputs, and the row
+  // already says it, so it is not stated twice. The rendering is kept for a
+  // later rubric whose row does not carry the flag.
+  const row = r.categories?.[CONTENT];
+  if (row && measured(row) && row.flag === 'csr-gap') return null;
+  const verdict = renderGapVerdict(r);
+  // These verdicts say a crawler got the content: the page can be read without
+  // JavaScript. ('crawler-differs' is not one of them: a crawler fetch showed
+  // the gap there.)
+  if (verdict === 'no-gap' || verdict === 'served-to-crawler') return null;
+  const share = num(detail.share);
+  if (share === null || share < 0 || share >= CSR_GAP_WARNING_THRESHOLD) return null;
+  // The scanner's own rounding: down.
+  const pct = Math.floor(share * 100 + 1e-9);
+  const shown = pct < 1 ? 'less than 1%' : 'about ' + pct + '%';
+  // A gap a crawler fetch showed too (gap, crawler-differs) is stated as fact.
+  const confirmed = verdict === 'gap' || verdict === 'crawler-differs';
+  const text =
+    'The raw HTML holds ' +
+    shown +
+    ' of the rendered text, so AI crawlers that don’t run JavaScript ' +
+    (confirmed ? 'see' : 'may see') +
+    ' only part of the content.';
+  return { id: 'csr-gap', label: WARNING_LABEL['csr-gap'], text };
+}
+
+function searchCrawlersWarning(detail: Record<string, unknown>): UngradedWarning | null {
+  const names = Array.isArray(detail.blocked)
+    ? detail.blocked.filter((n): n is string => typeof n === 'string' && CRAWLER_TOKEN.test(n))
+    : [];
+  const unique = [...new Set(names)];
+  if (!unique.length) return null;
+  const total = num(detail.total);
+  const all = total !== null && total === unique.length;
+  const lead = all
+    ? 'robots.txt blocks all ' + unique.length + ' search-index crawlers we check for this page: '
+    : 'robots.txt blocks ' +
+      (unique.length === 1 ? '1 search-index crawler' : unique.length + ' search-index crawlers') +
+      ' for this page: ';
+  return {
+    id: 'search-crawlers-blocked',
+    label: WARNING_LABEL['search-crawlers-blocked'],
+    text:
+      lead +
+      unique.join(', ') +
+      '. The answer engines behind these crawlers may not show this page.',
+  };
+}
+
+/**
+ * The scan's ungraded warnings in the site's wording. They never touch the
+ * grade and read the same on a result that has none. A missing or malformed
+ * field gives an empty list; an unknown id is skipped.
+ */
+export function ungradedWarnings(r: Report | null | undefined): UngradedWarning[] {
+  if (!r || typeof r !== 'object' || !Array.isArray(r.warnings)) return [];
+  const out: UngradedWarning[] = [];
+  const seen = new Set<string>();
+  for (const w of r.warnings as unknown[]) {
+    if (!w || typeof w !== 'object') continue;
+    const { id, kind, detail } = w as { id?: unknown; kind?: unknown; detail?: unknown };
+    if (kind !== 'ungraded' || typeof id !== 'string' || seen.has(id)) continue;
+    if (!detail || typeof detail !== 'object') continue;
+    const d = detail as Record<string, unknown>;
+    const made =
+      id === 'csr-gap'
+        ? csrGapWarning(r, d)
+        : id === 'search-crawlers-blocked'
+          ? searchCrawlersWarning(d)
+          : null;
+    if (made) {
+      seen.add(id);
+      out.push(made);
+    }
+  }
+  return out;
+}
+
 function crawlerRow(
   name: string,
   verdict: string,
@@ -822,5 +932,6 @@ export function formatAiread(r: Report): AireadModel {
     rawMarkdown: d.staticMarkdown && d.staticMarkdown.trim() ? d.staticMarkdown : '',
     accessibility: accessibilityFindings(r),
     alsoFound: alsoFoundSentences(r),
+    warnings: ungradedWarnings(r),
   };
 }

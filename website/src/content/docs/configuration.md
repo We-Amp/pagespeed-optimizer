@@ -149,8 +149,11 @@ To see which filters your own pages would benefit from, run them through a
   spelling (`pagespeed Name …;`). IIS uses the nginx spelling without the
   semicolon. Placeholders: `on|off` is a boolean (`true`/`false` also work),
   `number` an integer, `value` a string, `wildcard` a URL pattern with `*`.
-- **Default** is the value compiled into the module; `(empty)` means unset, and
-  `—` that the directive has no value of its own.
+- **Default** is the value compiled into the module; `(empty)` means unset.
+  Where one server's default differs, it is listed after the shared one, as
+  `Apache:` or `IIS:`. `—` means there is no single default value: the
+  directive adds entries to a list, runs an action, stays unset until you set
+  it, or is a removed or renamed name.
 - **Context** lists where the directive may appear. On Apache: the server
   config, a `<VirtualHost>`, a `<Directory>`/`<Location>` block, `.htaccess`.
   On nginx: the `http`, `server` and `location` blocks. On IIS:
@@ -920,7 +923,7 @@ Support for clients with no script support, in filters that insert new javascrip
 #### TrackOriginalContentLength {#trackoriginalcontentlength}
 
 - **Syntax:** `ModPagespeedTrackOriginalContentLength on|off` (Apache) · `pagespeed TrackOriginalContentLength on|off;` (nginx)
-- **Default:** —
+- **Default:** `off`
 - **Context:** Apache: server config · nginx: http
 
 Add X-Original-Content-Length headers to rewritten resources
@@ -1276,7 +1279,7 @@ Configures serving of helper scripts from external URLs rather than from compile
 #### StaticAssetPrefix {#staticassetprefix}
 
 - **Syntax:** `ModPagespeedStaticAssetPrefix url_prefix` (Apache) · `pagespeed StaticAssetPrefix url_prefix;` (nginx)
-- **Default:** —
+- **Default:** `/pagespeed_static/`
 - **Context:** Apache: server config · nginx: http
 
 Where to serve static support files for pagespeed filters from.
@@ -1325,7 +1328,7 @@ The lifetime, in seconds, 0 to 86400 (default 0, off), that DaemonHtmlCache (exp
 #### DaemonHtmlCacheCredentialed {#daemonhtmlcachecredentialed}
 
 - **Syntax:** `ModPagespeedDaemonHtmlCacheCredentialed value` (Apache) · `pagespeed DaemonHtmlCacheCredentialed value;` (nginx) · `pagespeed DaemonHtmlCacheCredentialed value` (IIS)
-- **Default:** —
+- **Default:** `anonymous-only`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Whether DaemonHtmlCache (experimental) stores and serves a page for a request with a cookie: anonymous-only (default) or explicit-public. Needs optimizer C API 1.15.
@@ -1357,7 +1360,7 @@ The longest a page stored by DaemonHtmlCache serve-cached-html (experimental) is
 #### DaemonHtmlCacheServeScope {#daemonhtmlcacheservescope}
 
 - **Syntax:** `ModPagespeedDaemonHtmlCacheServeScope value` (Apache) · `pagespeed DaemonHtmlCacheServeScope value;` (nginx) · `pagespeed DaemonHtmlCacheServeScope value` (IIS)
-- **Default:** —
+- **Default:** `agents`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Which requests DaemonHtmlCache serve-cached-html (experimental) serves a stored page to: agents (default) or all. Applies to the stored-page answer, which Apache and nginx give.
@@ -1731,7 +1734,7 @@ for one site. See [Admin console access control](/docs/admin-console/#access-con
 #### InstallCrashHandler {#installcrashhandler}
 
 - **Syntax:** `ModPagespeedInstallCrashHandler on|off` (Apache) · `pagespeed InstallCrashHandler on|off;` (nginx)
-- **Default:** —
+- **Default:** `off`
 - **Context:** Apache: server config · nginx: http
 
 Try to dump backtrace on crashes. For developer use
@@ -1739,7 +1742,7 @@ Try to dump backtrace on crashes. For developer use
 #### ListOutstandingUrlsOnError {#listoutstandingurlsonerror}
 
 - **Syntax:** `ModPagespeedListOutstandingUrlsOnError on|off` (Apache) · `pagespeed ListOutstandingUrlsOnError on|off;` (nginx)
-- **Default:** —
+- **Default:** `off`
 - **Context:** Apache: server config · nginx: http
 
 Adds an error message into the log for every URL fetch in flight when the HTTP stack encounters a system error, e.g. Connection Refused
@@ -1789,7 +1792,7 @@ _The module source carries no help text for this option._
 #### MessageBufferSize {#messagebuffersize}
 
 - **Syntax:** `ModPagespeedMessageBufferSize bytes` (Apache) · `pagespeed MessageBufferSize bytes;` (nginx) · `pagespeed MessageBufferSize bytes` (IIS)
-- **Default:** —
+- **Default:** `0`; IIS: `131072`
 - **Context:** Apache: server config · nginx: http · IIS: pagespeed.config, outside match rules
 
 Size in bytes of the in-memory message history shown on the messages page; 0 disables it.
@@ -1913,7 +1916,7 @@ proxy or tunnel; prefer the `*Domains` allowlists.
 #### UsePerVHostStatistics {#usepervhoststatistics}
 
 - **Syntax:** `ModPagespeedUsePerVHostStatistics on|off` (Apache) · `pagespeed UsePerVHostStatistics on|off;` (nginx)
-- **Default:** —
+- **Default:** `on`; Apache: `off`
 - **Context:** Apache: server config · nginx: http
 
 If true, keep track of statistics per VHost and not just globally
@@ -2455,7 +2458,7 @@ Maximum size allowed for the combined JavaScript resource.
 #### ProcessScriptVariables {#processscriptvariables}
 
 - **Syntax:** `pagespeed ProcessScriptVariables on|off|all;` (nginx)
-- **Default:** —
+- **Default:** `off`
 - **Context:** nginx: http
 - **Platform:** nginx only
 
@@ -2661,7 +2664,7 @@ _The module source carries no help text for this option._
 #### ForceCaching {#forcecaching}
 
 - **Syntax:** `ModPagespeedForceCaching on|off` (Apache) · `pagespeed ForceCaching on|off;` (nginx)
-- **Default:** —
+- **Default:** `off`
 - **Context:** Apache: server config · nginx: http
 
 Ignore HTTP cache headers and TTLs
@@ -2946,7 +2949,7 @@ Request http content from origin servers using gzip
 #### NativeFetcherMaxKeepaliveRequests {#nativefetchermaxkeepaliverequests}
 
 - **Syntax:** `pagespeed NativeFetcherMaxKeepaliveRequests number;` (nginx)
-- **Default:** —
+- **Default:** `100`
 - **Context:** nginx: http
 - **Platform:** nginx only
 
@@ -3027,7 +3030,7 @@ If set, the fetcher used by the TestProxy mode will be a readonly slurp fetcher 
 #### UseNativeFetcher {#usenativefetcher}
 
 - **Syntax:** `pagespeed UseNativeFetcher on|off;` (nginx)
-- **Default:** —
+- **Default:** `off`
 - **Context:** nginx: http
 - **Platform:** nginx only
 
@@ -3151,7 +3154,7 @@ Most bytes of debug comments written into one document (0 = unbounded).
 #### NumExpensiveRewriteThreads {#numexpensiverewritethreads}
 
 - **Syntax:** `ModPagespeedNumExpensiveRewriteThreads auto|number` (Apache) · `pagespeed NumExpensiveRewriteThreads auto|number;` (nginx) · `pagespeed NumExpensiveRewriteThreads auto|number` (IIS)
-- **Default:** —
+- **Default:** `auto`
 - **Context:** Apache: server config · nginx: http · IIS: pagespeed.config, outside match rules
 
 Threads per process for heavy optimization work such as image transcoding. auto (or 0) sizes the pool from the CPUs the process may use; a positive integer sets it exactly.
@@ -3161,7 +3164,7 @@ Global, like `NumRewriteThreads`. See [Optimization threads](#optimization-threa
 #### NumRewriteThreads {#numrewritethreads}
 
 - **Syntax:** `ModPagespeedNumRewriteThreads auto|number` (Apache) · `pagespeed NumRewriteThreads auto|number;` (nginx) · `pagespeed NumRewriteThreads auto|number` (IIS)
-- **Default:** —
+- **Default:** `auto`
 - **Context:** Apache: server config · nginx: http · IIS: pagespeed.config, outside match rules
 
 Threads per process for short, latency-sensitive optimization work. auto (or 0) sizes the pool from the CPUs the process may use; a positive integer sets it exactly.

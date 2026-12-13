@@ -537,3 +537,16 @@ describe('emptyLine and showLabel', () => {
     expect(showLabel('speed')).toBe('Show in Speed');
   });
 });
+
+describe('nextSteps on the pages that answer one question', () => {
+  it('draws no accessibility and no speed step', () => {
+    const report = fixture('full');
+    const all = nextSteps(report, { mobile: 30, desktop: 40 }).steps.map((s) => s.id);
+    expect(all).toContain('accessibility');
+    const only = nextSteps(report, { mobile: 30, desktop: 40 }, { aireadOnly: true }).steps.map(
+      (s) => s.id,
+    );
+    expect(only).not.toContain('accessibility');
+    expect(only).not.toContain('speed');
+  });
+});

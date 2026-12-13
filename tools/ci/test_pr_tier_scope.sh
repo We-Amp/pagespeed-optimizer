@@ -399,6 +399,17 @@ CUR=push-window-five-deep-trusted-skips
 run_scope CI_SCOPE=push BEFORE_SHA="${WIN_PARENT}"
 check "${CUR}" false "reason=queue proof"
 
+make_repo
+add_commit src/a.cc "fork change (#551)"
+for k in 21 22 23 24 25 26 27 28 29 30 31 32; do add_commit "src/w${k}.cc" "w${k} (#${k})"; done
+DEEP_PARENT="$(git -C "${REPO}" rev-parse HEAD~1)"
+CUR=push-window-fork-twelve-below-tip-runs
+run_scope CI_SCOPE=push BEFORE_SHA="${DEEP_PARENT}" "FAKE_PULL_551=true${TAB}someone${TAB}someone/example"
+check "${CUR}" true "proof=false"
+CUR=push-window-thirteen-deep-trusted-skips
+run_scope CI_SCOPE=push BEFORE_SHA="${DEEP_PARENT}"
+check "${CUR}" false "reason=queue proof"
+
 # --- The docs lane (DOCS_LANE) -------------------------------------------------
 # lane_repo <op>...: a root commit with src/a.cc and docs/a.md, then the ops
 # (`add:<path>`, `mv:<from>:<to>`, `commit:<subject>` to cut a commit), then a
@@ -440,6 +451,10 @@ lane_repo() {
   BEFORE_VAL="${LANE_BASE}"
   blob="$(git -C "${REPO}" hash-object -w "${LANE_CLASSIFIER:-${HERE}/docs_only.sh}")"
   GIT_INDEX_FILE="${idx}" git -C "${REPO}" update-index --add --cacheinfo "100755,${blob},tools/ci/docs_only.sh"
+  if [ -z "${LANE_NO_SERVING_PATH:-}" ]; then
+    blob="$(git -C "${REPO}" hash-object -w "${LANE_SERVING_CLASSIFIER:-${HERE}/serving_path.sh}")"
+    GIT_INDEX_FILE="${idx}" git -C "${REPO}" update-index --add --cacheinfo "100755,${blob},tools/ci/serving_path.sh"
+  fi
   tree="$(GIT_INDEX_FILE="${idx}" git -C "${REPO}" write-tree)"
   main="$(git -C "${REPO}" commit-tree "${tree}" -m "default branch")"
   git -C "${REPO}" update-ref refs/remotes/origin/main "${main}"
@@ -488,6 +503,34 @@ git -C "${REPO}" update-ref -d refs/remotes/origin/main
 CUR=lane-pr-docs-on-classifier-missing-runs
 run_lane DOCS_LANE=on
 check "${CUR}" true "classifier unreadable on origin/main" "would_skip=false"
+
+# The serving-path shadow: one `serving path:` line on a pull request and a
+# merge group, never a change of the output (the checks above prove the
+# outputs; here the line and the unreadable case).
+lane_repo add:src/worker/x.cc
+CUR=serving-path-shadow-line-pr
+run_lane
+check "${CUR}" true "serving path: serving=true tnginx: would_run=true today_runs=false(differs) dotnet: would_run=true today_runs=true" "event=pull_request (shadow: nothing reads this)"
+CUR=serving-path-shadow-line-merge-group
+run_scope GITHUB_EVENT_NAME=merge_group CI_SCOPE=push DEFAULT_BRANCH=main BASE="${LANE_BASE}"
+check "${CUR}" true "serving path: serving=true" "event=merge_group"
+CUR=serving-path-shadow-docs-only
+lane_repo add:docs/b.md
+run_lane DOCS_LANE=on
+check "${CUR}" false "serving path: serving=false tnginx: would_run=false today_runs=false dotnet: would_run=false today_runs=false" "reason=docs only"
+CUR=serving-path-shadow-garbage-classifier
+printf '#!/bin/sh\nexit 7\n' > "${WORK}/bad-serving.sh"
+LANE_SERVING_CLASSIFIER="${WORK}/bad-serving.sh" lane_repo add:docs/b.md
+run_lane
+check "${CUR}" true "serving path: classifier gave no line"
+CUR=serving-path-shadow-classifier-missing
+LANE_NO_SERVING_PATH=1 lane_repo add:docs/b.md
+run_lane
+check "${CUR}" true "serving path: classifier unreadable on origin/main"
+CUR=serving-path-shadow-push-silent
+lane_repo add:docs/b.md
+run_scope GITHUB_EVENT_NAME=push CI_SCOPE=full DEFAULT_BRANCH=main
+if lane_err_has 'serving path:'; then fail "${CUR}: a push printed a serving path line"; else pass "${CUR}"; fi
 
 for c in "add:src/b.cc" "add:docs/b.md add:src/b.cc" "mv:src/a.cc:docs/a.cc" "add:tools/ci/docs_only.sh" "add:.github/workflows/ci.yml"; do
   # shellcheck disable=SC2086  # the ops are separate words
@@ -573,6 +616,60 @@ CUR=lane-push-code-tip-on-skips
 run_scope CI_SCOPE=push DEFAULT_BRANCH=main DOCS_LANE=on
 check "${CUR}" false "proof=true"
 if lane_err_has 'burst guard'; then fail "${CUR}: burst guard fired"; else pass "${CUR}: no burst guard"; fi
+
+# The path-filter diff step of pipeline-pr.yml, run for real: its script is cut
+# out of the workflow and run in a temporary repository whose one child commit
+# changes only docs/x.md, a path no lane filter matches. A push turns every
+# lane filter on; a pull request and a merge group keep the path filters.
+WF="${HERE}/../../.github/workflows/pipeline-pr.yml"
+DSTEP="${WORK}/diff-step.sh"
+awk '
+  /^        id: diff$/ { f = 1; next }
+  f && /^        run: \|$/ { r = 1; next }
+  r && /^          / { sub(/^          /, ""); print; next }
+  r && /^$/ { print; next }
+  r { exit }
+' "${WF}" > "${DSTEP}"
+if [ -s "${DSTEP}" ] && grep -q 'path filters:' "${DSTEP}"; then
+  pass "diff-step-extracted"
+else
+  fail "diff-step-extracted: could not cut the diff step out of ${WF}"
+fi
+DREPO="${WORK}/diff-repo"
+rm -rf "${DREPO}"; mkdir -p "${DREPO}/docs"
+git -C "${DREPO}" init -q
+git -C "${DREPO}" config user.email t@example.com
+git -C "${DREPO}" config user.name t
+git -C "${DREPO}" config commit.gpgsign false
+echo a > "${DREPO}/README"; git -C "${DREPO}" add -A; git -C "${DREPO}" commit -q -m root
+echo b > "${DREPO}/docs/x.md"; git -C "${DREPO}" add -A; git -C "${DREPO}" commit -q -m child
+DBASE="$(git -C "${DREPO}" rev-parse HEAD^)"
+run_diff_step() { # event [fleet]
+  : > "${WORK}/diff-out"
+  (cd "${DREPO}" && GITHUB_EVENT_NAME="$1" BASE="${DBASE}" FLEET="${2-}" RUNNER_TEMP="${WORK}" \
+    GITHUB_OUTPUT="${WORK}/diff-out" bash "${DSTEP}" >/dev/null 2>&1) || return 1
+}
+diff_out_is() { # expected "css js etag tnginx dotnet website"
+  got="$(grep -E '^(css|js|etag|tnginx|dotnet|website)=' "${WORK}/diff-out" | cut -d= -f2 | tr '\n' ' ')"
+  [ "${got}" = "$1 " ]
+}
+diff_case() { # name expected event [fleet]
+  CUR="$1"
+  if run_diff_step "$3" "${4-}" && diff_out_is "$2"; then pass "${CUR}"; else fail "${CUR}: $(tr '\n' ' ' < "${WORK}/diff-out")"; fi
+}
+# docs-only change (HEAD)
+diff_case diff-step-push-fleet-all-lanes-true "true true true true true false" push true
+diff_case diff-step-push-no-fleet-css-js-off "false false true true true false" push false
+diff_case diff-step-push-fleet-unset-css-js-off "false false true true true false" push
+diff_case diff-step-pull-request-docs-unchanged "false false false false false false" pull_request true
+diff_case diff-step-merge-group-docs-unchanged "false false false false false false" merge_group true
+diff_case diff-step-dispatch-unchanged "false false true true true false" workflow_dispatch true
+# a serving change on top: the path filters still fire on pull_request and merge_group
+mkdir -p "${DREPO}/lib/css"; echo c > "${DREPO}/lib/css/a.cc"
+git -C "${DREPO}" add -A; git -C "${DREPO}" commit -q -m serving
+diff_case diff-step-pull-request-serving-filters-fire "true false false false true false" pull_request true
+diff_case diff-step-merge-group-serving-filters-fire "true false false false true false" merge_group true
+diff_case diff-step-push-serving-fleet-all-lanes-true "true true true true true false" push true
 
 if [ "${FAILS}" -ne 0 ]; then
   echo "${FAILS} case(s) failed"

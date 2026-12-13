@@ -34,6 +34,10 @@
 # without that entry's fleet result. Extra env: DOCS_LANE, DEFAULT_BRANCH,
 # BASE (pull_request.base.sha or merge_group.base_sha).
 #
+# The serving-path shadow (docs/ci/pipelines.md, "Serving-path filter"): a
+# pull request or merge group also gets one `serving path:` line from
+# tools/ci/serving_path.sh, read from origin/DEFAULT_BRANCH too. It only logs.
+#
 # The push rule: a push whose commit the merge queue already proved (a
 # completed, successful check suite of GitHub Actions on a gh-readonly-queue/
 # branch for the same SHA, and the pull request of every commit of the queue
@@ -126,15 +130,18 @@ pr_status() {
 # queue group's check suite, and the group is every commit between the default
 # branch and the group head. A stacked group's base is the previous entry's
 # queue commit, so the group cannot be read from the suite's branch name.
-# Instead the pull requests of the union of BEFORE_SHA..SHA and the last 10
-# first-parent commits ending at SHA (a group has been seen up to 5 commits deep) must all
-# be trusted: same-repo and not authored by dependabot[bot], each commit mapped
+# Instead the pull requests of the union of BEFORE_SHA..SHA and the last
+# GROUP_WINDOW first-parent commits ending at SHA must all be trusted. The
+# window is as large as the most commits queue_fork_guard.sh accepts in one
+# group (30; the two bounds must stay equal), so it provably holds every commit of the group that proved SHA;
+# a smaller window could miss a fork entry stacked far ahead of SHA: same-repo and not authored by dependabot[bot], each commit mapped
 # by the last "(#N)" of its subject. A queue check suite alone is not proof for
 # a fork or Dependabot group, which ran on hosted runners. Anything unknown
 # (BEFORE_SHA missing, all-zero, unreachable or not an ancestor of SHA; an
 # empty or unreadable range; a merge commit; more than 10 commits in
 # BEFORE_SHA..SHA; a subject without a number; a failed lookup) is error, which
 # runs the full tier.
+GROUP_WINDOW=30
 pr_trusted() {
   local push_shas window shas sha subject n nums="" count=0 st result=true
   case "${BEFORE_SHA:-}" in
@@ -146,7 +153,7 @@ pr_trusted() {
   git merge-base --is-ancestor "${BEFORE_SHA}" "${SHA:-HEAD}" 2>/dev/null || { echo error; return; }
   push_shas="$(git rev-list "${BEFORE_SHA}..${SHA:-HEAD}" 2>/dev/null)" || { echo error; return; }
   [ -n "${push_shas}" ] || { echo error; return; }
-  window="$(git rev-list --first-parent -n 10 "${SHA:-HEAD}" 2>/dev/null)" || { echo error; return; }
+  window="$(git rev-list --first-parent -n "${GROUP_WINDOW}" "${SHA:-HEAD}" 2>/dev/null)" || { echo error; return; }
   [ -n "${window}" ] || { echo error; return; }
   for sha in ${push_shas}; do
     count=$((count + 1))
@@ -224,6 +231,35 @@ docs_only() {
   res="$(bash "${script}" "$1" "$2")" || res=""
   rm -f "${script}"
   if [ "${res}" = docs_only=true ]; then echo true; else echo false; fi
+}
+
+# serving_path_shadow <base>: logs one `serving path:` line, what the
+# fail-closed serving-path classifier (tools/ci/serving_path.sh) would decide
+# for the system-test lanes next to what today's path filter decides. SHADOW
+# ONLY: nothing reads the result and it never changes this script's output or
+# exit status. Read from origin/DEFAULT_BRANCH, like docs_only.sh.
+serving_path_shadow() {
+  local script res line
+  script="$(mktemp "${TMPDIR:-/tmp}/serving_path.XXXXXX")" || return 0
+  if [ -z "${DEFAULT_BRANCH:-}" ] ||
+    ! git show "origin/${DEFAULT_BRANCH}:tools/ci/serving_path.sh" > "${script}" 2>/dev/null; then
+    rm -f "${script}"
+    log "serving path: classifier unreadable on origin/${DEFAULT_BRANCH:-<unset>}"
+    return 0
+  fi
+  # The classifier's stderr is its `serving path:` line.
+  res="$(bash "${script}" "$1" HEAD 2>&1 >/dev/null)" || res=""
+  rm -f "${script}"
+  line="$(grep -m1 '^serving path: ' <<< "${res}")" || line=""
+  if [ -z "${line}" ]; then
+    log "serving path: classifier gave no line"
+    return 0
+  fi
+  log "${line} event=${event} (shadow: nothing reads this)"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    printf '%s\n' "${line} event=${event}" >> "${GITHUB_STEP_SUMMARY}" 2>/dev/null || true
+  fi
+  return 0
 }
 
 # queue_mode: prints the grouping strategy of the default branch's merge queue
@@ -304,6 +340,7 @@ if [ "${event}" = pull_request ] || [ "${event}" = merge_group ]; then
   fi
   docs_skip="${docs}"
   [ "${PR_FULL:-false}" != true ] || docs_skip=false
+  serving_path_shadow "${BASE:-}" || true
   log "docs lane: mode=${lane} would_skip=${docs_skip} docs_only=${docs} queue=${qm} pr_full=${PR_FULL:-false}"
   if [ "${docs_skip}" = true ]; then
     if [ "${lane}" = on ]; then

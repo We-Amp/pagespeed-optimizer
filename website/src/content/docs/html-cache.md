@@ -4,7 +4,7 @@ description: 'Operator guide to the experimental HTML cache: report-only first, 
 order: 60.5
 group: 'Agents'
 menu: true
-lastUpdated: 2026-12-05
+lastUpdated: 2026-12-12
 ---
 
 This page is the operator guide to the module's HTML cache in `serve-variants`
@@ -198,7 +198,11 @@ A page is stored only when all of these hold:
   an exact `ServerAlias`; nginx an exact `server_name`). Wildcard aliases and
   requests that reach the default host are not stored.
 - The origin gave it an explicit lifetime (`max-age`, `s-maxage` or
-  `Expires`). A page without one, and a `no-cache` page, is not stored.
+  `Expires`). A page without one, and a `no-cache` page, is refused as
+  `no_lifetime`, unless it has an `ETag` or `Last-Modified`: then it is stored
+  but never served, and it still counts in `daemon_html_would_store`.
+  `DaemonHtmlCacheAgentDefaultMaxAge` (default off) gives a page with no
+  caching headers a lifetime.
   On nginx, an `add_header Cache-Control` beside the origin's own line leaves
   the page with no lifetime (see [nginx](#nginx) below).
 - Its headers allow a shared cache to keep it: no `Set-Cookie`,
@@ -230,6 +234,17 @@ other than the listed analytics cookies (`DaemonHtmlCacheIgnoreCookies`,
 `DaemonHtmlCacheIgnoreCookie`) gets the HTML page. Access, authentication and authorization run before any Markdown answer.
 A location where PageSpeed is off never serves Markdown, and Markdown is served
 with in-place optimization off.
+
+The Markdown copy lives only in the cache, so a request that asks to bypass or
+revalidate the cache gets the HTML page from your server: `Cache-Control:
+no-cache` or `max-age=0`, or `Pragma: no-cache` without `Cache-Control`.
+Browsers send these for `fetch()` with `cache: 'no-cache'`, `'reload'` or
+`'no-store'`, on every request while the developer tools' "Disable cache"
+option is on, and on a forced reload. A plain same-origin `fetch()` with
+`Accept: text/markdown` gets the Markdown copy, unless it sends cookies other
+than the analytics cookies listed above; a cross-origin one carries `Origin`
+and gets HTML. The first Markdown request for a page, and the first
+after the stored page expires, also gets HTML.
 
 ### The Markdown response
 
@@ -342,6 +357,98 @@ Consequences to plan for:
 - A `proxy_hide_header` does not hide a `Set-Cookie`, `Cache-Control`, `Vary`
   or `Pragma` from the store decision.
 
+:::next-release{after="2.12.0"}
+## The grace window
+
+With an optimizer library that publishes C API minor version 18, under
+`DaemonHtmlCache serve-cached-html`, the module can answer a stored page past
+its lifetime for a while, inside a grace window, while a later request fetches
+it from the origin again. This is the cache's own `stale-while-revalidate`:
+nothing in the response says so.
+
+```nginx
+pagespeed DaemonHtmlCacheGrace 600;
+```
+
+On Apache the directive is `ModPagespeedDaemonHtmlCacheGrace 600`.
+
+- **Default.** When `DaemonHtmlCacheGrace` is not set, the window is 3600
+  seconds under `DaemonHtmlCacheServeScope agents` (the default scope), 0 under
+  `all`, and 0 for pages stored through `DaemonHtmlCacheAgentDefaultMaxAge`,
+  always capped by `DaemonHtmlCacheMaxAge`. `auto` is not a value you can
+  write; it only names this default. A value you set (0 to 86400) applies to
+  every page, and takes effect only under `serve-cached-html`: in any other
+  mode, such as `serve-variants`, no page is answered stale, except Markdown
+  copies on IIS (see "Servers" below). `DaemonHtmlCacheGrace 0` turns it off
+  and keeps the earlier behaviour: only fresh pages are answered.
+- **Ceiling.** `DaemonHtmlCacheMaxAge` is a hard ceiling for grace: no page,
+  nor its Markdown copy, is answered past its lifetime once its age reaches the
+  cap. Grace adds time only for pages whose lifetime is shorter than the cap,
+  or when there is no cap. A Markdown copy is also never answered stale past
+  its render lifetime. A fresh Markdown copy keeps its earlier bound, which the
+  cap does not shorten.
+- **The origin decides first.** There is no grace for a page whose origin sent
+  `must-revalidate`, `proxy-revalidate` or `no-cache`, for one with `s-maxage`
+  but no `stale-while-revalidate`, or past the origin's own
+  `stale-while-revalidate` when it sent one. Grace is never longer than the
+  origin's `stale-while-revalidate`; without one, a stale page is answered only
+  within your setting and the cap.
+- **The client decides too.** A request that sends `max-age` or `min-fresh` in
+  its `Cache-Control`, or a cookie the cache does not ignore, gets no stale
+  page.
+- **Refresh.** Of the requests that would get a page past its lifetime, one per
+  page every 30 seconds in each server process goes to the origin instead, and
+  its answer is stored again. That request gets the origin's answer, as it
+  would without grace. A `HEAD` request and a request that prefers Markdown
+  never refresh. A request a front controller answers after an internal
+  redirect counts once. There is no background fetch: a page never sees more
+  origin requests than it would without grace.
+- **Markdown.** Under `serve-cached-html` (on IIS, under `serve-variants` too)
+  a Markdown copy is answered inside the window as well, but a Markdown request
+  never refreshes the page: a page read only as Markdown is refreshed by its
+  HTML traffic, or when its window ends. A conditional request whose validator
+  matches a Markdown copy answered under grace gets a `304`, as it would for a
+  fresh copy.
+- **Headers.** A stale HTML page is sent with the same headers as a fresh
+  answer of that page, `Cache-Control` included; a `stale-*` directive appears
+  only if the origin sent it. A stale Markdown copy is sent with the same fixed
+  Markdown header set as a fresh one. `Age` is its true age, which a cache in
+  front that honours `Age` takes into account. No `Warning` is added. If a
+  shared cache in front of the server ignores `Age`, an agent's stale answer
+  under the agents scope may reach other visitors through it.
+- **Purges and unsafe methods** end the window at once, as they end a fresh
+  page. The unsafe-method fence lasts the cap plus the grace window, where
+  grace applies.
+- **Removal.** While the grace window is not 0, a page past its lifetime is
+  also removed when its origin now answers a plain `GET` with a `200` the
+  cache refuses for another reason, such as no lifetime, or with a `3xx` or
+  `4xx` other than `304`, `404`, `410` and `429`. A `5xx` leaves it. This
+  applies only while the grace window is not 0 and `DaemonHtmlCache` is
+  `serve-cached-html` (on IIS, `serve-variants` too). A `404`, a `410`, or a
+  `200` refused for `private`, `no-store`, `Set-Cookie` or `Vary` removes the
+  page in every mode, as before. A fresh page, and every page in another mode,
+  keeps the earlier rule.
+- **Servers.** Apache and nginx answer HTML and Markdown inside the window
+  under `serve-cached-html`; IIS answers Markdown only, under `serve-variants`
+  or `serve-cached-html`; Envoy has no HTML cache.
+- **Access log.** Apache sets the note `pagespeed-html-cache` (use
+  `%{pagespeed-html-cache}n` in a `LogFormat`) and nginx the variable
+  `$pagespeed_html_cache`: `fresh`, `grace` (answered past its lifetime) or
+  `refresh` (sent to the origin to refresh the page).
+- **Older libraries.** Below C API minor version 18 the setting has no effect:
+  only fresh pages are answered.
+
+**Upgrading.** With an optimizer library that publishes C API minor version 18,
+`DaemonHtmlCache serve-cached-html` with `DaemonHtmlCacheServeScope agents`
+answers agents a stored page past a shorter origin lifetime, up to
+`DaemonHtmlCacheMaxAge`. A stored page past its lifetime is also removed when
+its origin now answers with a `200` the cache refuses for another reason,
+such as no lifetime, or with a redirect or a `4xx` other than `404`, `410` and
+`429`. Removal on these answers applies only
+while the grace window is not 0. Other modes are unchanged. Turn this off
+with `DaemonHtmlCacheGrace 0`.
+:::
+
 ## Purging
 
 A URL purge (the purge method or `?purge=`) removes the stored page and its
@@ -406,6 +513,15 @@ Only the count at the store is part of `daemon_html_evaluated` and
 | `daemon_markdown_fallthrough_<reason>` | Requests that preferred Markdown and got HTML, by reason, for example `absent`, `stale`, `withheld`, `url_disagree`, `request_header`, `cookie_request`, `range` or `no_acceptable_encoding`. |
 | `daemon_html_sidecar_write_failed`, `daemon_html_epoch_write_failed`, `daemon_html_purge_remove_failed` | Write and purge failures: investigate when they grow. |
 | `daemon_markdown_served_without_preference`, `daemon_markdown_transport_conflict` | Should stay 0. |
+
+:::next-release{after="2.12.0"}
+| Counter | Meaning |
+|---|---|
+| `daemon_html_served_stale_grace_html`, `daemon_html_served_stale_grace_markdown` | Pages and Markdown copies answered past their lifetime, inside the grace window. Part of `daemon_html_served_html` and `daemon_markdown_served`. |
+| `daemon_html_grace_refresh` | Requests sent to the origin to refresh a page past its lifetime. |
+| `daemon_html_grace_vetoed_<cause>` | Lookups of a page past its lifetime that got no grace, by cause: `no_stale` (`must-revalidate` or `proxy-revalidate`; a `no-cache` page falls through as `needs_validation` on the HTML path instead), `s_maxage`, `client` (`max-age` or `min-fresh`), `cookie`, `agent_default`, `unparsed` (a page whose stored header block predates C API minor version 15; it gets grace once stored again). |
+| `daemon_html_removed_stale_refused`, `daemon_html_removed_stale_status` | Pages past their lifetime removed on an answer that removes them only while a grace window is on: a `200` the store refused for another reason, such as no lifetime (`daemon_html_removed_stale_refused`), or a `3xx` or `4xx` other than `304`, `404`, `410` and `429` (`daemon_html_removed_stale_status`). Removals on a `404`, a `410`, or a `200` refused for `private`, `no-store`, `Set-Cookie` or `Vary` happen in every mode and count only under `daemon_html_removed_on_refusal`. |
+:::
 
 ## IIS
 

@@ -551,6 +551,29 @@ TEST_F(CacheHandlersTest, PurgeEndpoint) {
   EXPECT_EQ(url_registry_->size(), 0u);
 }
 
+TEST_F(CacheHandlersTest, PurgeAllFailureKeepsUrlRegistry) {
+  url_registry_->Record("http://example.com/page1", "example.com", "https",
+                        "example.com");
+  ASSERT_EQ(url_registry_->size(), 1u);
+  const auto sites_before = url_registry_->KnownSites();
+  ASSERT_FALSE(sites_before.empty());
+
+  ctx_->reset_cache = []() -> std::string { return "volume reset failed"; };
+
+  std::string body = R"({"scope":"all","confirm":"purge-all"})";
+  std::string req =
+      "POST /v1/cache/purge HTTP/1.1\r\n"
+      "Host: localhost\r\n"
+      "Content-Type: application/json\r\n"
+      "Content-Length: " +
+      std::to_string(body.size()) + "\r\n\r\n" + body;
+
+  std::string resp = SendRequest(req);
+  EXPECT_NE(resp.find("500"), std::string::npos);
+  EXPECT_EQ(url_registry_->size(), 1u);
+  EXPECT_EQ(url_registry_->KnownSites(), sites_before);
+}
+
 TEST_F(CacheHandlersTest, PurgeAll) {
   AlternateMetadata meta;
   meta.full_mask = CapabilityMask().Encode();

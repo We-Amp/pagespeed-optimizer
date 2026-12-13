@@ -8,6 +8,12 @@
       "reason": "Placeholder in the syntax explanation (`ModPagespeedName value`, `pagespeed Name value;`), not a directive."
     },
     {
+      "file": "src/content/docs/html-cache.md",
+      "kind": "module",
+      "name": "DaemonHtmlCacheGrace",
+      "reason": "Directive introduced after the last release; documented in a next-release block."
+    },
+    {
       "file": "src/content/docs/monitoring.md",
       "kind": "module",
       "name": "AgentClassCounters",

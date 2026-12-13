@@ -209,3 +209,24 @@ export function healthLine(
   if (n === 1) return `1 of ${k} areas checked needs attention.`;
   return `${n} of ${k} areas checked need attention.`;
 }
+
+/**
+ * The line above the result on the pages that answer one question (the AI
+ * readability checker and its tool pages). It speaks about that result only;
+ * Speed and Risk & SEO are secondary rows there and never change it.
+ */
+export function aireadHeadline(
+  ai: TileStatus,
+  improve = 0,
+  opts: { shown?: number; unreadable?: boolean; fullResult?: boolean } = {},
+): string {
+  if (ai.state === 'checking') return 'Checking this page…';
+  if (ai.state === 'none') return 'We could not check this page for AI readability.';
+  if (improve === 0 && ai.gate === 'readable') return READABLE_HEADLINE;
+  // A tool page keeps its next steps in the full result, not above it.
+  if (opts.fullResult && improve > 0 && ai.gate !== 'unreliable' && !opts.unreadable) {
+    const count = improve === 1 ? '1 thing to improve.' : `${improve} things to improve.`;
+    return `${ai.gate === 'readable' ? `${READABLE_HEADLINE} ` : ''}${count} The full result is below.`;
+  }
+  return healthLine([ai], improve, opts);
+}

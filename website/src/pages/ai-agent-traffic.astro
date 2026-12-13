@@ -13,6 +13,7 @@
 // TechArticle first, then FAQPage; the FAQ entries are the single source for
 // the visible <dl> and the JSON-LD.
 import SectionHeading from '../components/SectionHeading.astro';
+import { AI_READABILITY_TOOLS } from '../data/ai-readability-tools';
 import { articleDateFields, articleLayoutProps, routeDates } from '../lib/page-dates';
 import { ORGANIZATION_PUBLISHER, ORGANIZATION_REF } from '../data/organization';
 import { ogCardPath, ogCardUrl } from '../data/og-image';
@@ -226,6 +227,18 @@ const curlExample =
             See what an AI crawler sees <span aria-hidden="true">&rarr;</span>
           </Button>
         </div>
+        <p class="mt-5 text-sm text-text-muted">
+          Focused checks for one part of a page:
+          {AI_READABILITY_TOOLS.map((t, i) => (
+            <>
+              {i > 0 && (i === AI_READABILITY_TOOLS.length - 1 ? ' and ' : ', ')}
+              <a href={t.path} class="text-interactive underline underline-offset-2">
+                {t.name}
+              </a>
+            </>
+          ))}
+          .
+        </p>
       </div>
     </section>
 

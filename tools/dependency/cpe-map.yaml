@@ -1,0 +1,168 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 We-Amp B.V.
+#
+# CPE + release_date annotations for every bundled C/C++ dependency: the
+# repositories MODULE.bazel declares that tools/sbom/check-cpe-coverage.py
+# counts as bundled (everything not in its NOT_BUNDLED list), plus Cyclone.
+# tools/dependency/validate-deps.py fails when this file and that list
+# disagree.
+#
+# Each key is the dependency name in MODULE.bazel. Versions are NOT duplicated
+# here: tools/generate-sbom.py's cpp_dep_pins() reads them from MODULE.bazel
+# at scan time, so version drift is structurally impossible.
+#
+# Fields (the same as mod_pagespeed's tools/dependency/cpe-map.yaml; see
+# tools/dependency/README.md):
+#   cpe           A `cpe:2.3:a:vendor:product` prefix without a version, or
+#                 "N/A" with a justification. The NVD query uses this one name;
+#                 it must be one of the names tools/generate-sbom.py's
+#                 CPE_PRODUCTS gives the dependency (the SBOM carries all of
+#                 them, so grype matches the others too).
+#   release_date  ISO date of the pinned version's upstream release (for a
+#                 commit pin, the commit's committer date). CVEs published
+#                 before it are filtered out. Never later than the real ship
+#                 date: a late date hides a CVE. When in doubt, err earlier.
+#   justification Required when cpe is "N/A".
+#   osv_git       The upstream git repository; the scan asks OSV.dev for the
+#                 records that list the pinned commit as affected. Must match
+#                 the repository tools/generate-sbom.py names, where it names one.
+#   osv_ref       The tag of the pin as a template ({version}, {version_us});
+#                 omitted when the pin is a full commit.
+#   osv_none      Instead of osv_git: why the pin cannot be queried by commit.
+#
+# Release dates were read from the upstream tags and releases on 2026-12-13:
+# the tag commit's committer date, or the GitHub release date when earlier.
+
+deps:
+  abseil-cpp:
+    osv_git: "https://github.com/abseil/abseil-cpp"
+    osv_ref: "{version}"
+    cpe: "cpe:2.3:a:abseil:common_libraries"
+    release_date: "2026-02-11"                  # 20260107.1 - tag commit 255c84d, 2026-02-11
+
+  re2:
+    osv_git: "https://github.com/google/re2"
+    osv_ref: "{version}"
+    cpe: "N/A"
+    justification: "no NVD CPE for Google re2 (re2c:re2c is an unrelated project)"
+    release_date: "2025-11-05"                  # 2025-11-05 - tag commit 927f5d5, 2025-11-05
+
+  highway:
+    osv_git: "https://github.com/google/highway"
+    osv_ref: "{version}"
+    cpe: "N/A"
+    justification: "no NVD CPE for Google highway"
+    release_date: "2025-08-14"                  # 1.3.0 - tag commit ac0d5d2, 2025-08-14
+
+  libjpeg_turbo:
+    osv_git: "https://github.com/libjpeg-turbo/libjpeg-turbo"
+    osv_ref: "{version}"
+    cpe: "cpe:2.3:a:libjpeg-turbo:libjpeg-turbo"
+    release_date: "2023-02-08"                  # 2.1.5.1 - tag commit 8ecba36, 2023-02-08
+
+  jpegli:
+    osv_git: "https://github.com/google/jpegli"
+    cpe: "N/A"
+    justification: "no NVD CPE for jpegli; pinned to a commit, not a release"
+    release_date: "2025-02-05"                  # bc19ca2 - author date 2025-02-05 (committed 2025-02-11; the earlier date)
+
+  libpng:
+    osv_git: "https://github.com/glennrp/libpng"
+    osv_ref: "v{version}"
+    cpe: "cpe:2.3:a:libpng:libpng"
+    release_date: "2026-09-28"                  # v1.6.59 - tag commit cd952f4, 2026-09-28
+
+  libwebp:
+    osv_git: "https://github.com/webmproject/libwebp"
+    osv_ref: "v{version}"
+    cpe: "cpe:2.3:a:webmproject:libwebp"
+    release_date: "2025-07-08"                  # v1.6.0 - tag commit 4fa2191, 2025-07-08
+
+  zlib:
+    osv_git: "https://github.com/madler/zlib"
+    osv_ref: "v{version}"
+    cpe: "cpe:2.3:a:zlib:zlib"
+    release_date: "2026-11-05"                  # v1.4 - tag commit 99623ef, 2026-11-05
+
+  brotli:
+    osv_git: "https://github.com/google/brotli"
+    osv_ref: "v{version}"
+    cpe: "cpe:2.3:a:google:brotli"
+    release_date: "2026-10-21"                  # v1.2.1 - tag commit db24a98, 2026-10-21
+
+  giflib:
+    osv_git: "https://git.code.sf.net/p/giflib/code"
+    osv_ref: "{version}"
+    cpe: "cpe:2.3:a:giflib_project:giflib"
+    release_date: "2024-02-19"                  # 5.2.2 - in-tarball source mtimes 2024-02-19 (SourceForge re-host dates are later; not the release)
+
+  optipng:
+    osv_none: "no public git repository with release tags (releases are SourceForge tarballs), so OSV.dev cannot be queried by commit; NVD only"
+    cpe: "cpe:2.3:a:optipng_project:optipng"   # NVD files most optipng records here; the SBOM also carries optipng:optipng
+    release_date: "2023-11-03"                  # 0.7.8 - doc/history.txt "Version 0.7.8 2023-nov-03"
+
+  libuv:
+    osv_git: "https://github.com/libuv/libuv"
+    osv_ref: "v{version}"
+    cpe: "cpe:2.3:a:libuv:libuv"
+    release_date: "2026-02-11"                  # v1.52.0 - tag commit b556c06, 2026-02-11
+
+  llhttp:
+    osv_git: "https://github.com/nodejs/llhttp"
+    osv_ref: "release/v{version}"
+    cpe: "cpe:2.3:a:llhttp:llhttp"
+    release_date: "2026-02-14"                  # release/v9.3.1 - tag commit 4fce8ca, 2026-02-14
+
+  libaom:
+    osv_git: "https://aomedia.googlesource.com/aom"
+    osv_ref: "v{version}"
+    cpe: "cpe:2.3:a:aomedia:aomedia"           # NVD files most libaom records here; the SBOM also carries aomedia:libaom
+    release_date: "2026-04-01"                  # v3.13.3 - tag commit 92d4c37, 2026-04-01
+
+  libavif:
+    osv_git: "https://github.com/AOMediaCodec/libavif"
+    osv_ref: "v{version}"
+    cpe: "cpe:2.3:a:aomedia:libavif"
+    release_date: "2025-05-08"                  # v1.3.0 - tag commit 1aadfad, author date 2025-05-08 (committed 2025-05-09)
+
+  ed25519:
+    osv_git: "https://github.com/orlp/ed25519"
+    cpe: "N/A"
+    justification: "no NVD CPE for orlp/ed25519; pinned to a commit, not a release"
+    release_date: "2022-10-02"                  # b1f19fa - committer date 2022-10-02
+
+  nlohmann_json:
+    osv_git: "https://github.com/nlohmann/json"
+    osv_ref: "v{version}"
+    cpe: "cpe:2.3:a:nlohmann:json"             # in the NVD dictionary, no vulnerability records yet
+    release_date: "2025-04-11"                  # v3.12.0 - tag commit 55f9368, 2025-04-11
+
+  ada:
+    osv_git: "https://github.com/ada-url/ada"
+    osv_ref: "v{version}"
+    cpe: "N/A"
+    justification: "ada-url/ada has no NVD CPE and no NVD CVEs; the SBOM carries ada-url:ada for a first record"
+    release_date: "2026-11-19"                  # v4.1.1 - tag commit 75f282d, 2026-11-19
+
+  nanosvg:
+    osv_git: "https://github.com/memononen/nanosvg"
+    cpe: "cpe:2.3:a:nanosvg_project:nanosvg"
+    release_date: "2025-11-21"                  # 5cefd98 - committer date 2025-11-21
+
+  libyuv:
+    osv_git: "https://chromium.googlesource.com/libyuv/libyuv"
+    cpe: "N/A"
+    justification: "no NVD CPE for libyuv; pinned to a commit, not a release"
+    release_date: "2026-06-09"                  # d23308a - committer date 2026-06-09
+
+  skcms:
+    osv_git: "https://skia.googlesource.com/skcms"
+    cpe: "N/A"
+    justification: "no NVD CPE for skcms; pinned to a commit, not a release"
+    release_date: "2025-11-26"                  # bf2d52b - author date 2025-11-26
+
+  cyclone:
+    osv_git: "https://github.com/We-Amp/cyclone-cache"
+    cpe: "N/A"
+    justification: "first-party library, scanned in its own repository"
+    release_date: "2026-12-04"                  # bd2a0d9 - committer date 2026-12-04

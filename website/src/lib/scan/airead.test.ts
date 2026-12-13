@@ -19,6 +19,7 @@ import {
   isRenderUnreliable,
   isUngraded,
   renderReason,
+  ungradedWarnings,
   verdictLine,
 } from './airead';
 
@@ -786,5 +787,155 @@ describe('the robots.txt line reads the same as the scanner’s sentence', () =>
       score: null,
       pct: null,
     });
+  });
+});
+
+describe('ungraded warnings', () => {
+  const csr = (share: number) => ({
+    id: 'csr-gap',
+    kind: 'ungraded',
+    reason: 'x',
+    detail: { staticTextLen: 1, renderedTextLen: 2, share, threshold: 0.4 },
+  });
+  const robots = (blocked: unknown, total: unknown = 7) => ({
+    id: 'search-crawlers-blocked',
+    kind: 'ungraded',
+    reason: 'x',
+    detail: { path: '/', blocked, blockedCount: 0, total },
+  });
+  // The report with the graded content row's flag removed, so the warning is
+  // not a repeat of it (see the duplicate tests below).
+  const unflagged = (r: any) => {
+    const c = { ...r.categories };
+    if (c['Content fidelity'])
+      c['Content fidelity'] = { ...c['Content fidelity'], flag: undefined };
+    return { ...r, categories: c };
+  };
+  const withW = (name: string, warnings: unknown, extra: Record<string, unknown> = {}) => ({
+    ...unflagged(fixture(name)),
+    warnings,
+    ...extra,
+  });
+
+  it('names the blocked search crawlers on a graded report', () => {
+    const [w] = ungradedWarnings(withW('full', [robots(['OAI-SearchBot', 'PerplexityBot'])]));
+    expect(w.id).toBe('search-crawlers-blocked');
+    expect(w.text).toBe(
+      'robots.txt blocks 2 search-index crawlers for this page: OAI-SearchBot, PerplexityBot. The answer engines behind these crawlers may not show this page.',
+    );
+  });
+
+  it('reads the same on an ungraded report and never mentions a grade', () => {
+    const r = withW('ungraded', [robots(['Claude-SearchBot'])]);
+    const [w] = ungradedWarnings(r);
+    expect(w.text).toBe(
+      'robots.txt blocks 1 search-index crawler for this page: Claude-SearchBot. The answer engines behind these crawlers may not show this page.',
+    );
+    expect(w.text.toLowerCase()).not.toMatch(/grade|score/);
+    expect(formatAiread(r).grade).toBeNull();
+    expect(formatAiread(r).warnings).toHaveLength(1);
+  });
+
+  it('says all when every crawler is blocked', () => {
+    const all = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+    expect(ungradedWarnings(withW('full', [robots(all)]))[0].text).toMatch(
+      /^robots\.txt blocks all 7 search-index crawlers we check/,
+    );
+  });
+
+  it('states the csr gap as fact only when the render gap confirms it', () => {
+    const r = withW('full', [csr(0.38)], { renderGap: { verdict: 'gap' } });
+    expect(ungradedWarnings(r)[0].text).toBe(
+      'The raw HTML holds about 38% of the rendered text, so AI crawlers that don’t run JavaScript see only part of the content.',
+    );
+  });
+
+  it.each([undefined, 'not-measured', 'crawler-blocked'])(
+    'hedges the csr gap when the render gap verdict is %s',
+    (verdict) => {
+      const r = withW('full', [csr(0.38)], verdict ? { renderGap: { verdict } } : {});
+      const text = ungradedWarnings(r)[0].text;
+      expect(text).toContain('may see only part of the content');
+      expect(text).not.toContain('JavaScript see only part');
+    },
+  );
+
+  it('states the csr gap as fact when a crawler fetch showed the gap (crawler-differs)', () => {
+    const r = withW('full', [csr(0.38)], { renderGap: { verdict: 'crawler-differs' } });
+    expect(ungradedWarnings(r)[0].text).toContain('JavaScript see only part of the content');
+  });
+
+  it('is not shown when the graded content row already flags the gap', () => {
+    const base = fixture('full');
+    expect(base.categories['Content fidelity'].flag).toBe('csr-gap');
+    const r = {
+      ...base,
+      warnings: [csr(0.38), robots(['OAI-SearchBot'])],
+      renderGap: { verdict: 'gap' },
+    };
+    expect(ungradedWarnings(r).map((w) => w.id)).toEqual(['search-crawlers-blocked']);
+  });
+
+  it('is shown when the graded row is absent or not flagged', () => {
+    const base = fixture('full');
+    const w = { warnings: [csr(0.38)], renderGap: { verdict: 'gap' } };
+    expect(ungradedWarnings({ ...unflagged(base), ...w })).toHaveLength(1);
+    const { categories, ...noRows } = base;
+    void categories;
+    expect(ungradedWarnings({ ...noRows, ...w })).toHaveLength(1);
+  });
+
+  it.each(['no-gap', 'served-to-crawler'])(
+    'drops the csr gap when the render gap verdict is %s',
+    (verdict) => {
+      expect(ungradedWarnings(withW('full', [csr(0.38)], { renderGap: { verdict } }))).toEqual([]);
+    },
+  );
+
+  it('drops the csr gap when the render is unreliable', () => {
+    expect(
+      ungradedWarnings(withW('ungraded', [csr(0.1)], { renderGap: { verdict: 'gap' } })),
+    ).toEqual([]);
+  });
+
+  it('rounds the share down, as the scanner does', () => {
+    const g = { renderGap: { verdict: 'gap' } };
+    expect(ungradedWarnings(withW('full', [csr(0.399)], g))[0].text).toContain('about 39%');
+    expect(ungradedWarnings(withW('full', [csr(0.389)], g))[0].text).toContain('about 38%');
+    expect(ungradedWarnings(withW('full', [csr(0.29)], g))[0].text).toContain('about 29%');
+    expect(ungradedWarnings(withW('full', [csr(0.009)], g))[0].text).toContain('less than 1%');
+    expect(ungradedWarnings(withW('full', [csr(0.4)], g))).toEqual([]);
+  });
+
+  it('gives an empty list for missing, empty or malformed warnings', () => {
+    for (const w of [undefined, null, [], 'x', {}, [null, 3, 'a'], [{ id: 'csr-gap' }]]) {
+      expect(ungradedWarnings(withW('full', w))).toEqual([]);
+    }
+    expect(ungradedWarnings(null)).toEqual([]);
+    expect(ungradedWarnings(withW('full', [robots([])]))).toEqual([]);
+    expect(ungradedWarnings(withW('full', [robots('OAI-SearchBot')]))).toEqual([]);
+  });
+
+  it('ignores unknown ids, other kinds and odd crawler names, and repeats', () => {
+    const r = withW('full', [
+      { id: 'something-new', kind: 'ungraded', detail: {} },
+      { ...robots(['OAI-SearchBot']), kind: 'graded' },
+      robots(['<b>x</b>', 'PerplexityBot']),
+      robots(['MistralAI-Index']),
+    ]);
+    const out = ungradedWarnings(r);
+    expect(out).toHaveLength(1);
+    expect(out[0].text).toContain(': PerplexityBot.');
+  });
+
+  it('does not change the grade, score or rows', () => {
+    const base = fixture('full');
+    const a = formatAiread(base);
+    const b = formatAiread({
+      ...base,
+      warnings: [robots(['OAI-SearchBot']), csr(0.1)],
+      renderGap: { verdict: 'gap' },
+    });
+    expect({ ...b, warnings: [] }).toEqual({ ...a, warnings: [] });
   });
 });
