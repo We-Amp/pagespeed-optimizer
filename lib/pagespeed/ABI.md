@@ -100,7 +100,7 @@ entry point has a concurrency or lifetime constraint that the caller has to
 honour, it is documented **on that entry point** in `pagespeed.h`, in the same
 place a reader is already looking, and it is treated as part of the ABI: it may
 not be weakened without the same care as a signature change, because a caller
-built against the promise is exactly as broken by removing it.
+built against that documented behaviour is exactly as broken by removing it.
 
 The first example is `ps_cache_write_original`, which carries two such
 constraints. The engine's purge fencing is
@@ -142,7 +142,7 @@ because it can only ever be widened.** A read always returns the most recent
 block; with one writer per URL a re-store replaces; with concurrent writers
 superseded blocks can accumulate, bounded by the storage layer's chain
 ceiling. This is the honest shape of what ships, and it is written that way
-deliberately: a promise published as unconditional and narrowed later is
+deliberately: behaviour documented as unconditional and narrowed later is
 exactly what this document forbids, whereas the reverse — the next
 storage-layer advance making replacement unconditional — is a strengthening
 and is always safe to ship.
@@ -215,7 +215,7 @@ later write, so it over-fences until the clock passes it, by design; lowering
 it would un-purge entries stored under the fast clock. A value more than 5
 seconds in the future is refused on write.
 
-Three guarantees a caller builds on:
+Three properties a caller builds on:
 
 - a lower value never replaces a higher one, across threads, processes and
   users of the cache group;
@@ -263,7 +263,8 @@ serves cached HTML.
 store, 4 would store without notify; 1 and 2 are reserved, so no value means
 "store"), the reason integers (the closed name set returned by
 `ps_html_store_reason_name`), the flag bits, and the mode values 0 and 1 are
-all part of the ABI: a caller compiled against them reads them forever. A new
+all part of the ABI, so they never change: a caller compiled against them
+reads the same values. A new
 reason is appended at the end of its set and is a MINOR change; a caller must
 treat a reason it does not know as "refused", which is how the library itself
 treats an out-of-range value it is handed (`NULL` from the name function).
@@ -287,8 +288,8 @@ consumer. Narrowing it later is observable and is treated as an incompatible cha
 **The decision line's grammar is part of the interface too.** `ps_html_decision_format`
 takes a closed key set and, per key, a closed value grammar (names, counts,
 RFC 9110 tokens for a header name or Vary token; the header documents the
-table) and refuses anything else with -2, so a caller can rely on the line
-never carrying a header value or a cookie whatever it was handed. Widening a
+table) and refuses anything else with -2, so the line never carries a header value or a
+cookie whatever it was handed. Widening a
 grammar (a new action or reason name) is a MINOR change; narrowing one is
 observable and is treated as an incompatible change.
 
@@ -444,8 +445,9 @@ does not parse, names another id or type, or holds another binding is treated
 as missing. An entry with that metadata and no bytes is the optimizer's record
 that the coding is not smaller than the plain copy.
 
-The ids were free sentinel slots, which `ps_cache_write_sentinel` promised to
-an embedder. Claiming them narrows that promise on both sides: the call now
+The ids were free sentinel slots, which `ps_cache_write_sentinel` documented as
+available to an embedder. Claiming them narrows that documented behaviour on
+both sides: the call now
 refuses both, and an exact-id read of either (`ps_cache_read_alternate`,
 `ps_cache_read_alternate_site`) returns not-found for an entry without entry
 metadata. Data an embedder stored there under an earlier library is therefore
