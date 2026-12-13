@@ -11,6 +11,7 @@ import {
   applyPreset,
   IMAGE_QUALITY_FIELDS,
   SAVEDATA_QUALITY_FIELDS,
+  LIMIT_FIELDS,
   SSIMULACRA2_FIELDS,
   IMAGE_FEATURE_TOGGLES,
   LEARNED_QUALITY_TOGGLES,
@@ -67,7 +68,7 @@ function makeConfig(
     enable_speculation_rules: false,
     disable_async_css: false,
     disable_css_import_flattening: false,
-    svg_preset: 'default',
+    svg_preset: 1,
     svg_fidelity_threshold: 70,
     svg_timeout_ms: 5000,
     svg_candidacy_threshold: 50,
@@ -395,6 +396,48 @@ describe('field metadata', () => {
 
   it('SVG_FIELDS has 8 fields', () => {
     expect(SVG_FIELDS).toHaveLength(8);
+  });
+
+  it('AVIF quality fields use the worker range, higher = better', () => {
+    for (const key of ['avif_quality', 'savedata_avif_quality']) {
+      const f = [...IMAGE_QUALITY_FIELDS, ...SAVEDATA_QUALITY_FIELDS].find(
+        (x) => x.key === key,
+      )!;
+      expect(f.min).toBe(0);
+      expect(f.max).toBe(100);
+      expect(f.tooltip).toContain('Higher');
+      expect(f.tooltip).not.toMatch(/Lower\s*=\s*better|Lower values/);
+    }
+  });
+
+  it('SVG select options are values the worker accepts', () => {
+    // Worker: svg_mode detect|preview|auto; svg_preset integer 0-2.
+    expect(SVG_MODE_FIELD.options.map((o) => o.value)).toEqual([
+      'detect',
+      'preview',
+      'auto',
+    ]);
+    expect(SVG_PRESET_FIELD.options.map((o) => o.value)).toEqual([0, 1, 2]);
+  });
+
+  it('limit fields do not offer values above what the worker accepts', () => {
+    const mb = 1024 * 1024;
+    const byKey = Object.fromEntries(LIMIT_FIELDS.map((f) => [f.key, f]));
+    for (const k of ['max_html_size', 'max_css_size', 'max_js_size']) {
+      expect(byKey[k].max).toBe(64 * mb);
+    }
+    expect(byKey['max_image_size'].max).toBe(256 * mb);
+  });
+
+  it('viewport fields can be set to 0 (off)', () => {
+    for (const f of VIEWPORT_FIELDS) {
+      expect(f.min).toBe(0);
+    }
+  });
+
+  it('brotli tooltip states the worker default', () => {
+    const f = COMPRESSION_FIELDS.find((x) => x.key === 'brotli_level')!;
+    expect(f.tooltip).toContain('Default: 6');
   });
 
   it('SVG_PRESET_FIELD has 3 options', () => {
