@@ -459,6 +459,7 @@ jobs:
         id: vex
         run: |
           set -euo pipefail
+          python3 tools/ci/validate-vex.py --self-test
           python3 tools/ci/validate-vex.py sbom/
           shopt -s nullglob
           vex_files=(sbom/*.vex.json)
