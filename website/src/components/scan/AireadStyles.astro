@@ -29,6 +29,15 @@
       min-height: 7rem;
     }
   }
+  /* The elapsed counter sits on its own line on a phone. The headline's final
+     sentence fills the line, so an inline counter wrapped under it when the
+     result landed and moved with every change of the sentence. The summary
+     line already holds two lines there. */
+  @media (max-width: 639px) {
+    .scan-results[data-surface='airead'] [data-scan-elapsed] {
+      display: block;
+    }
+  }
   .scan-secondary-label {
     margin-top: 0.75rem;
     font-size: 0.875rem;
