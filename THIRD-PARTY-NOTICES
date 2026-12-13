@@ -39,15 +39,15 @@ libjpeg-turbo 2.1.5.1
   Copyright (c) 1991-2020 Thomas G. Lane, Guido Vollbeding (Independent JPEG Group)
   https://github.com/libjpeg-turbo/libjpeg-turbo/blob/2.1.5.1/LICENSE.md
 
-jpegli bc19ca2
+jpegli fed5c1d
   License: BSD-3-Clause
   Copyright (c) the JPEG XL Project Authors
-  https://github.com/google/jpegli/blob/bc19ca2393f79bfe0a4a9518f77e4ad33ce1ab7a/LICENSE
+  https://github.com/google/jpegli/blob/fed5c1d92adf71aa8a757d4f50843323c81252fb/LICENSE
 
 SSIMULACRA2 (bundled with jpegli)
   License: BSD-3-Clause
   Copyright (c) the JPEG XL Project Authors
-  https://github.com/google/jpegli/blob/bc19ca2393f79bfe0a4a9518f77e4ad33ce1ab7a/LICENSE
+  https://github.com/google/jpegli/blob/fed5c1d92adf71aa8a757d4f50843323c81252fb/LICENSE
 
 libpng 1.6.59
   License: Libpng-2.0

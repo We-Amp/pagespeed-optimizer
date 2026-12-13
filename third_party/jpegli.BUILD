@@ -170,6 +170,7 @@ cc_library(
         "lib/extras/image.cc",
         "lib/extras/image_color_transform.cc",
         "lib/extras/memory_manager_internal.cc",
+        "lib/extras/packed_image.cc",
         "lib/extras/packed_image_convert.cc",
         "lib/extras/simd_util.cc",
         "lib/extras/xyb_transform.cc",

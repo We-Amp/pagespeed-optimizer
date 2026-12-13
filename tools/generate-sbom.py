@@ -659,7 +659,7 @@ def parse_module_bazel():
 
         # Extract version from strip_prefix by stripping the project name prefix.
         # Patterns: "libpng-1.6.40", "libjpeg-turbo-2.1.5.1",
-        #           "jpegli-bc19ca2...", "llhttp-release-v9.2.1"
+        #           "jpegli-fed5c1d...", "llhttp-release-v9.2.1"
         version = ""
         sp = re.search(r'strip_prefix\s*=\s*"([^"]+)"', block)
         if sp:
