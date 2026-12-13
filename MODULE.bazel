@@ -641,6 +641,13 @@ http_archive(
 http_archive(
     name = "jpegli",
     build_file = "//third_party:jpegli.BUILD",
+    # Backports of two upstream hardening changes that are newer than the
+    # pinned revision (they sit behind a large upstream rename): the encoder
+    # Huffman code table is zero-initialised, and the external-buffer row size
+    # in ConvertFromExternal is overflow-checked. patch(1) fails the fetch when
+    # a hunk no longer applies. Drop it at the first pin that contains both.
+    patch_args = ["-p1"],
+    patches = ["//third_party:jpegli-hardening.patch"],
     patch_cmds = [
         "rm -f lib/BUILD lib/BUILD.bazel tools/BUILD tools/BUILD.bazel",
         # Fix ASan stack-buffer-overflow: row[kAlpha] reads row[-1] when
