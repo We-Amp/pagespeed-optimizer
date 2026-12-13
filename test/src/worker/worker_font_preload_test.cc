@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+
+// Font preload (enable_font_preload) through the worker's HTML pass: the
+// analysis's candidates from a seeded profile, checked against the page being
+// served, emitted into the stored variant.
+
+// Keep the fixture header first, as the other worker_test files do.
+#include <chrono>
+#include <cstdint>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "lib/classify/capability_mask.h"
+#include "src/browser/optimization_profile.h"
+#include "src/browser/template_detector.h"
+#include "src/proto/worker_ipc.h"
+#include "src/worker/browser_analysis_manager.h"
+#include "src/worker/html_scanner.h"
+#include "src/worker/worker.h"
+#include "test/src/worker/worker_test_fixture.h"
+
+namespace pagespeed {
+namespace {
+
+constexpr const char* kPageUrl = "/fonts-page.html";
+constexpr const char* kHost = "example.com";
+constexpr const char* kCssUrl = "http://example.com/site.css";
+constexpr const char* kCss =
+    "@font-face{font-family:Body;src:url(/f/body.woff2) format(\"woff2\")}"
+    "body{font-family:Body,sans-serif}h1{margin:0}";
+constexpr const char* kFontUrl = "https://example.com/f/body.woff2";
+
+std::string PageHtml() {
+  return "<html><head><meta charset=\"utf-8\"><title>T</title>"
+         "<link rel=\"stylesheet\" href=\"/site.css\"></head>"
+         "<body><h1>Hello fonts</h1></body></html>";
+}
+
+class WorkerFontPreloadTest : public WorkerTest {
+ protected:
+  // Seeds a profile whose every viewport names `candidates`, runs one HTML
+  // notification, and returns the stored variant ("" when the pass changed
+  // nothing). `ran`: the HTML pass finished.
+  std::string Run(bool enabled, const std::vector<std::string>& candidates,
+                  bool* ran, uint64_t* injected, uint64_t* dropped) {
+    WorkerConfig config = BrowserProfileConfig();
+    config.enable_font_preload = enabled;
+    Worker worker(config, nullptr);
+    EXPECT_TRUE(worker.Initialize());
+    if (worker.TestBrowserManager() == nullptr) return "";
+
+    const std::string html = PageHtml();
+    CacheOriginal(worker.cache(), kPageUrl, html, kHost);
+    CacheOriginal(worker.cache(), kCssUrl, kCss, kHost);
+
+    HtmlScanner scanner;
+    const HtmlScanResult scan = scanner.Scan(kPageUrl, html, "https", kHost);
+    EXPECT_TRUE(scan.success);
+    OptimizationProfile profile;
+    profile.template_hash_hex = "seeded";
+    profile.analyzed_url = kPageUrl;
+    for (ViewportProfile* vp :
+         {&profile.mobile, &profile.tablet, &profile.desktop}) {
+      for (const std::string& url : candidates) {
+        vp->font_preload_candidates.push_back({url, ""});
+      }
+    }
+    profile.created_at = 0;
+    profile.expires_at = 0;
+    worker.TestBrowserManager()->TestStoreProfile(
+        TemplateDetector::HashStructure(scan), profile);
+
+    std::thread worker_thread([&worker]() { worker.Run(); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+    CacheNotification notification;
+    notification.url = kPageUrl;
+    notification.hostname = kHost;
+    notification.scheme = "https";
+    notification.content_type = ContentType::kHtml;
+    notification.capability_mask = 0;
+    SendNotification(notification);
+
+    const CapabilityMask mask = CapabilityMask::Decode(0);
+    std::string variant;
+    for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      variant = ReadVariant(worker.cache(), kPageUrl, mask, kHost);
+      // The HTML pass ran: it wrote a variant, or found nothing to change.
+      if (!variant.empty() || worker.stats().html_assembly_skipped.load() > 0) {
+        break;
+      }
+    }
+    *ran = !variant.empty() || worker.stats().html_assembly_skipped.load() > 0;
+    *injected = worker.stats().font_preload_injected.load();
+    *dropped = worker.stats().font_preload_dropped.load();
+    worker.Shutdown();
+    worker_thread.join();
+    return variant;
+  }
+};
+
+TEST_F(WorkerFontPreloadTest, PreloadsACandidateThePageStillUses) {
+  bool ran = false;
+  uint64_t injected = 0;
+  uint64_t dropped = 0;
+  const std::string variant = Run(true, {kFontUrl}, &ran, &injected, &dropped);
+  ASSERT_TRUE(ran);
+  ASSERT_FALSE(variant.empty());
+  const std::string link =
+      std::string(
+          "<link rel=\"preload\" as=\"font\" type=\"font/woff2\" "
+          "crossorigin=\"\" href=\"") +
+      kFontUrl + "\" data-pagespeed-hint=\"\">";
+  const size_t at = variant.find(link);
+  ASSERT_NE(at, std::string::npos) << variant;
+  // Before the stylesheet, after the head prelude.
+  EXPECT_LT(at, variant.find("href=\"/site.css\"")) << variant;
+  EXPECT_GT(at, variant.find("<meta charset")) << variant;
+  EXPECT_EQ(injected, 1u);
+  EXPECT_EQ(dropped, 0u);
+}
+
+// The profile is shared by every page of a template and outlives a CSS
+// deploy: a candidate the current stylesheet no longer names is dropped.
+TEST_F(WorkerFontPreloadTest, StaleCandidateIsDropped) {
+  bool ran = false;
+  uint64_t injected = 0;
+  uint64_t dropped = 0;
+  const std::string variant =
+      Run(true, {"https://example.com/f/old.woff2"}, &ran, &injected, &dropped);
+  ASSERT_TRUE(ran);
+  EXPECT_EQ(variant.find("as=\"font\""), std::string::npos) << variant;
+  EXPECT_EQ(injected, 0u);
+  EXPECT_EQ(dropped, 1u);
+}
+
+TEST_F(WorkerFontPreloadTest, OffByDefaultAndWhenOff) {
+  EXPECT_FALSE(WorkerConfig().enable_font_preload);
+  bool ran = false;
+  uint64_t injected = 0;
+  uint64_t dropped = 0;
+  const std::string variant = Run(false, {kFontUrl}, &ran, &injected, &dropped);
+  ASSERT_TRUE(ran);
+  EXPECT_EQ(variant.find("as=\"font\""), std::string::npos) << variant;
+  EXPECT_EQ(injected, 0u);
+  EXPECT_EQ(dropped, 0u);
+}
+
+}  // namespace
+}  // namespace pagespeed

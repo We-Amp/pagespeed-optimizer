@@ -796,6 +796,8 @@ based on measured page characteristics.
 | `policy.async_css_suppressed_unvalidated` | `pagespeed_async_css_suppressed_unvalidated_total` | Times async CSS deferral was suppressed because the page has no validation record bound to the stylesheet being served (not analyzed yet, or the stylesheet changed since) |
 | `policy.async_css_record_dropped_empty_derivation` | `pagespeed_async_css_record_dropped_empty_derivation_total` | Times a profile's validation record was dropped before the gate because the DOM-matched derivation produced no critical block for the page being served (issue #1216) |
 | `policy.script_deferral_enabled` | `pagespeed_policy_script_deferral_enabled_total` | Times script deferral was enabled by policy |
+| `font_preload.injected` | `pagespeed_font_preload_injected_total` | Font preload links inserted (`enable_font_preload`) |
+| `font_preload.dropped` | `pagespeed_font_preload_dropped_total` | Analysis font candidates dropped by the serve-side checks; each reason is logged |
 
 **Counter semantics (Issue E — these were dead/zero on prod before being wired
 at the real decision site, not at the unused `OptimizationPolicy::Compute`).**

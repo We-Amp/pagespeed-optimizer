@@ -28,6 +28,7 @@
 #include "lib/html/html_parse.h"
 #include "lib/html/html_writer_filter.h"
 #include "src/worker/cascade_layer_order.h"
+#include "src/worker/font_preload.h"
 #include "src/worker/html_scanner.h"
 #include "src/worker/subresource_gate.h"
 
@@ -1736,8 +1737,8 @@ TEST(HtmlTransformFilterTest, NoHintsInsertedAfterPlaintext) {
   const std::vector<std::string> spec_urls = {"https://example.com/page1"};
   const std::vector<std::string> font_urls = {"/fonts/inter.woff2"};
   auto transform = [&](std::string_view html) {
-    return TransformHtml(html, "http://example.com/", config, "", nullptr, "",
-                         lcp, origins, spec_urls, {}, font_urls);
+    return TransformHtml(html, "http://example.com/", config, "", nullptr,
+                         "example.com", lcp, origins, spec_urls, {}, font_urls);
   };
 
   for (std::string_view page : {
@@ -4476,7 +4477,7 @@ TEST(HtmlTransformFilterTest, InjectsFontPreloadBeforeHead) {
 
   std::string result = TransformHtml(
       "<html><head><title>Test</title></head><body></body></html>",
-      "http://example.com/", config, "", nullptr, "", {}, {}, {}, {},
+      "http://example.com/", config, "", nullptr, "example.com", {}, {}, {}, {},
       font_urls);
 
   EXPECT_NE(result.find("rel=\"preload\""), std::string::npos);
@@ -4505,7 +4506,7 @@ TEST(HtmlTransformFilterTest, InjectsMultipleFontPreloads) {
 
   std::string result = TransformHtml("<html><head></head><body></body></html>",
                                      "http://example.com/", config, "", nullptr,
-                                     "", {}, {}, {}, {}, font_urls);
+                                     "example.com", {}, {}, {}, {}, font_urls);
 
   EXPECT_EQ(CountOccurrences(result, "as=\"font\""), 2u);
   EXPECT_NE(result.find("inter-regular.woff2"), std::string::npos);
@@ -4526,7 +4527,7 @@ TEST(HtmlTransformFilterTest, RejectsDataUrlInFontPreload) {
 
   std::string result = TransformHtml("<html><head></head><body></body></html>",
                                      "http://example.com/", config, "", nullptr,
-                                     "", {}, {}, {}, {}, font_urls);
+                                     "example.com", {}, {}, {}, {}, font_urls);
 
   // data: URL should be rejected, only the valid font should appear
   EXPECT_EQ(CountOccurrences(result, "as=\"font\""), 1u);
@@ -4569,7 +4570,7 @@ TEST(HtmlTransformFilterTest, FontPreloadRevalidationCleanup) {
       "<link rel=\"preload\" as=\"font\" href=\"/fonts/old.woff2\" "
       "data-pagespeed-hint=\"\">"
       "</head><body></body></html>",
-      "http://example.com/", config, "", nullptr, "", {}, {}, {}, {},
+      "http://example.com/", config, "", nullptr, "example.com", {}, {}, {}, {},
       font_urls);
 
   // Old hint should be removed, new one injected
@@ -6142,6 +6143,174 @@ TEST(HtmlTransformFilterTest, CriticalCssInHeadKeptWhenASelectFollows) {
   ExpectInjectedAndDeferred(result, "body{color:red}");
   EXPECT_LT(result.find("data-pagespeed-critical"), result.find("</head>"))
       << result;
+}
+
+// --- Font preload from the analysis's candidates (enable_font_preload).
+
+struct FontPreloadRun {
+  std::string html;
+  size_t injected = 0;
+  std::vector<FontPreloadDropped> drops;
+};
+
+// A gate whose server refuses every URL.
+SubresourceGate* RefuseAllGate() {
+  static SubresourceGate gate(
+      [](const std::string&, const std::string&) -> std::optional<int> {
+        return 403;
+      },
+      [] { return std::int64_t{0}; });
+  return &gate;
+}
+
+FontPreloadRun RunFontPreload(std::string_view html,
+                              const std::vector<std::string>& font_urls,
+                              size_t author_preloads = 0,
+                              std::vector<std::string> header_csps = {},
+                              SubresourceGate* gate = AdmitAllGate(),
+                              bool enabled = true) {
+  net_instaweb::HtmlKeywords::Init();
+  net_instaweb::NullMessageHandler message_handler;
+  net_instaweb::HtmlParse parser(&message_handler);
+  HtmlTransformConfig config;
+  config.enable_critical_css = false;
+  config.enable_lazy_load = false;
+  config.enable_image_dimensions = false;
+  config.enable_lcp_preload = false;
+  config.enable_preconnect_injection = false;
+  config.enable_font_preload = enabled;
+  HtmlTransformFilter transform(&parser, config, "", nullptr, "example.com",
+                                "https", {}, {}, {}, {}, font_urls);
+  transform.set_subresource_gate(gate, /*host_fetch_allowed=*/true);
+  transform.set_document_is_text_html(true);
+  transform.set_header_csps(std::move(header_csps));
+  transform.set_font_preload_page({}, author_preloads);
+  parser.AddFilter(&transform);
+  FontPreloadRun run;
+  net_instaweb::StringWriter writer(&run.html);
+  net_instaweb::HtmlWriterFilter writer_filter(&parser);
+  writer_filter.set_writer(&writer);
+  parser.AddFilter(&writer_filter);
+  if (!parser.StartParse("https://example.com/page")) return run;
+  parser.ParseText(html);
+  parser.FinishParse();
+  run.injected = transform.font_preloads_injected();
+  run.drops = transform.font_preload_drops();
+  return run;
+}
+
+constexpr std::string_view kFontPage =
+    "<html><head><meta charset=\"utf-8\"><title>T</title>"
+    "<base href=\"https://example.com/\">"
+    "<link rel=\"stylesheet\" href=\"/site.css\"></head>"
+    "<body><h1>Hi</h1></body></html>";
+const std::vector<std::string> kFontUrls = {"https://example.com/f/a.woff2",
+                                            "https://example.com/f/b.woff2",
+                                            "https://example.com/f/c.woff2"};
+
+TEST(HtmlTransformFilterTest, FontPreloadGoesBeforeTheFirstStylesheet) {
+  const FontPreloadRun run = RunFontPreload(kFontPage, kFontUrls);
+  EXPECT_EQ(run.injected, 2u);
+  EXPECT_EQ(run.html,
+            "<html><head><meta charset=\"utf-8\"><title>T</title>"
+            "<base href=\"https://example.com/\">"
+            "<link rel=\"preload\" as=\"font\" type=\"font/woff2\" "
+            "crossorigin=\"\" href=\"https://example.com/f/a.woff2\" "
+            "data-pagespeed-hint=\"\">"
+            "<link rel=\"preload\" as=\"font\" type=\"font/woff2\" "
+            "crossorigin=\"\" href=\"https://example.com/f/b.woff2\" "
+            "data-pagespeed-hint=\"\">"
+            "<link rel=\"stylesheet\" href=\"/site.css\"></head>"
+            "<body><h1>Hi</h1></body></html>");
+  ASSERT_EQ(run.drops.size(), 1u);
+  EXPECT_EQ(run.drops[0].url, "https://example.com/f/c.woff2");
+  EXPECT_EQ(run.drops[0].reason, FontPreloadDrop::kCap);
+}
+
+TEST(HtmlTransformFilterTest, FontPreloadWithoutAStylesheetGoesBeforeHeadEnd) {
+  const FontPreloadRun run =
+      RunFontPreload("<html><head><title>T</title></head><body>x</body></html>",
+                     {"https://example.com/f/a.woff2"});
+  EXPECT_EQ(run.injected, 1u);
+  const size_t link = run.html.find("as=\"font\"");
+  ASSERT_NE(link, std::string::npos);
+  EXPECT_GT(link, run.html.find("</title>"));
+  EXPECT_LT(link, run.html.find("</head>"));
+}
+
+TEST(HtmlTransformFilterTest, FontPreloadCapCountsTheAuthorsOwn) {
+  const FontPreloadRun one = RunFontPreload(kFontPage, kFontUrls, 1);
+  EXPECT_EQ(one.injected, 1u);
+  EXPECT_NE(one.html.find("f/a.woff2"), std::string::npos);
+  EXPECT_EQ(one.html.find("f/b.woff2"), std::string::npos);
+
+  const FontPreloadRun two = RunFontPreload(kFontPage, kFontUrls, 2);
+  EXPECT_EQ(two.injected, 0u);
+  EXPECT_EQ(two.html.find("as=\"font\""), std::string::npos);
+  EXPECT_EQ(two.drops.size(), 3u);
+}
+
+TEST(HtmlTransformFilterTest, FontPreloadCapAppliesAfterTheOtherDrops) {
+  // The first candidate fails the gate; the next two fill the cap.
+  SubresourceGate gate(
+      [](const std::string&, const std::string& url) -> std::optional<int> {
+        return url.find("/f/a.woff2") != std::string::npos ? 404 : 200;
+      },
+      [] { return std::int64_t{0}; });
+  const FontPreloadRun run = RunFontPreload(kFontPage, kFontUrls, 0, {}, &gate);
+  EXPECT_EQ(run.injected, 2u);
+  EXPECT_EQ(run.html.find("f/a.woff2"), std::string::npos);
+  EXPECT_NE(run.html.find("f/b.woff2"), std::string::npos);
+  EXPECT_NE(run.html.find("f/c.woff2"), std::string::npos);
+  ASSERT_EQ(run.drops.size(), 1u);
+  EXPECT_EQ(run.drops[0].reason, FontPreloadDrop::kGate);
+}
+
+TEST(HtmlTransformFilterTest, FontPreloadRespectsTheCsp) {
+  // Header CSP.
+  const FontPreloadRun header =
+      RunFontPreload(kFontPage, kFontUrls, 0, {"font-src 'none'"});
+  EXPECT_EQ(header.injected, 0u);
+  ASSERT_EQ(header.drops.size(), 3u);
+  EXPECT_EQ(header.drops[0].reason, FontPreloadDrop::kCsp);
+  // <meta> CSP, through default-src.
+  const FontPreloadRun meta = RunFontPreload(
+      "<html><head><meta http-equiv=\"Content-Security-Policy\" "
+      "content=\"default-src https://cdn.example.net\">"
+      "<link rel=\"stylesheet\" href=\"/site.css\"></head><body>x</body>"
+      "</html>",
+      kFontUrls);
+  EXPECT_EQ(meta.injected, 0u);
+  // Allowed.
+  const FontPreloadRun self =
+      RunFontPreload(kFontPage, kFontUrls, 0, {"default-src 'self'"});
+  EXPECT_EQ(self.injected, 2u);
+}
+
+TEST(HtmlTransformFilterTest, FontPreloadNeedsTheGate) {
+  const FontPreloadRun run =
+      RunFontPreload(kFontPage, kFontUrls, 0, {}, RefuseAllGate());
+  EXPECT_EQ(run.injected, 0u);
+  EXPECT_EQ(run.html.find("as=\"font\""), std::string::npos);
+  const FontPreloadRun no_gate =
+      RunFontPreload(kFontPage, kFontUrls, 0, {}, nullptr);
+  EXPECT_EQ(no_gate.injected, 0u);
+}
+
+TEST(HtmlTransformFilterTest, FontPreloadRerunIsByteIdentical) {
+  const FontPreloadRun first = RunFontPreload(kFontPage, kFontUrls);
+  ASSERT_EQ(first.injected, 2u);
+  const FontPreloadRun second = RunFontPreload(first.html, kFontUrls);
+  EXPECT_EQ(second.html, first.html);
+}
+
+// Turned off, a stored variant's preloads are removed, not kept.
+TEST(HtmlTransformFilterTest, FontPreloadOffRemovesStoredPreloads) {
+  const FontPreloadRun on = RunFontPreload(kFontPage, kFontUrls);
+  ASSERT_EQ(on.injected, 2u);
+  const FontPreloadRun off =
+      RunFontPreload(on.html, {}, 0, {}, AdmitAllGate(), /*enabled=*/false);
+  EXPECT_EQ(off.html, kFontPage);
 }
 
 }  // namespace

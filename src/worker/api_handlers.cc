@@ -396,6 +396,8 @@ json BuildStatsJson(ApiContext& ctx) {
       {"async_css_record_dropped_empty_derivation",
        s.async_css_record_dropped_empty_derivation.load()},
       {"script_deferral_enabled", s.policy_script_deferral_enabled.load()}};
+  j["font_preload"] = {{"injected", s.font_preload_injected.load()},
+                       {"dropped", s.font_preload_dropped.load()}};
   j["thread_pool"] = {{"inflight", ctx.in_flight_work()},
                       {"size", ctx.num_threads}};
   j["connections"] = {{"active", ctx.http_active_connections()},
@@ -930,6 +932,13 @@ std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in) {
   counter("pagespeed_policy_script_deferral_enabled_total",
           "Times script deferral was enabled by policy.",
           s.policy_script_deferral_enabled.load());
+  counter("pagespeed_font_preload_injected_total",
+          "Font preload links inserted into HTML (enable_font_preload).",
+          s.font_preload_injected.load());
+  counter("pagespeed_font_preload_dropped_total",
+          "Font preload candidates from the browser analysis that the "
+          "serve-side checks dropped (reasons are logged).",
+          s.font_preload_dropped.load());
 
   // HTML critical CSS assembly outcomes.
   absl::StrAppend(&m,

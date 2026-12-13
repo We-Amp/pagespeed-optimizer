@@ -18,8 +18,6 @@ namespace pagespeed {
 
 namespace {
 
-constexpr size_t kMaxFontUrls = 10;
-
 // Skip whitespace at pos, return new pos.
 size_t SkipWs(std::string_view s, size_t pos) {
   while (pos < s.size() &&
@@ -140,13 +138,14 @@ std::string ParseFontSrcValue(std::string_view src_value) {
 
 }  // namespace
 
-std::vector<std::string> ExtractFontUrls(std::string_view css) {
+std::vector<std::string> ExtractFontUrls(std::string_view css,
+                                         size_t max_urls) {
   std::vector<std::string> urls;
   std::unordered_set<std::string> seen;
   if (css.empty()) return urls;
 
   size_t pos = 0;
-  while (pos < css.size() && urls.size() < kMaxFontUrls) {
+  while (pos < css.size() && urls.size() < max_urls) {
     // Find @font-face (case-insensitive) by searching for '@' first.
     size_t ff_pos = std::string_view::npos;
     for (size_t at = css.find('@', pos); at != std::string_view::npos;

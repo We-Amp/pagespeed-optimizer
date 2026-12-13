@@ -1937,6 +1937,37 @@ with `async`, `defer`, or `type="module"` are left unchanged. The worker uses
 path-boundary suffix matching to map analysis results to script URLs across
 pages.
 
+### Font preload {#font-preload}
+
+Font preload is off by default and has no flag. Turn it on with
+`"enable_font_preload": true` in `pagespeed.json` or through
+`PATCH /v1/config`. The setting takes effect without a restart. It needs
+browser analysis
+([`--enable-browser-analysis`](#--enable-browser-analysis)).
+
+For each viewport (mobile, tablet, desktop), browser analysis records the web
+fonts that visible text above the fold is set in, as the browser requested
+them while it rendered the page. The worker then adds at most two
+`<link rel="preload" as="font" type="font/woff2" crossorigin>` tags to the
+page, before its first stylesheet. A font is preloaded only when all of these
+hold:
+
+- It is a WOFF2 font on the page's own origin.
+- It is named in an `@font-face` rule of the page's current stylesheets,
+  and those stylesheets were all available to the worker.
+- The page has text in the font's `unicode-range`.
+- The page's Content-Security-Policy allows it (`font-src`, else
+  `default-src`).
+- The page does not preload it already.
+
+Preloads the page already has for fonts count toward the limit of two. A page
+with two or more of its own adds none.
+
+Browser analysis reads fonts from the stylesheets the worker gathers for the
+page. Fonts that only stylesheets loaded by scripts declare, `@font-face`
+rules in a page's own `<style>` elements, and text in pseudo-elements are not
+measured.
+
 ## Transforms
 
 Per-transform reference. Each entry names the optimizer worker's control

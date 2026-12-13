@@ -18,6 +18,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +30,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 // `playwright` installed, the way the async-CSS probe does.
 const HEADER = process.env.FONT_WALK_HEADER ||
   join(HERE, '..', '..', 'src', 'browser', 'font_candidate_walk.h');
+const REPO = join(dirname(HEADER), '..', '..');
 
 export function walkScript() {
   const src = readFileSync(HEADER, 'utf8');
@@ -311,5 +313,116 @@ describe('the walk', () => {
       body: '<h1>Heading</h1><p>Paragraph</p>',
     });
     for (const url of r.urls) assert.ok(r.fonts.includes(url), url);
+  });
+});
+
+// The preload the worker emits (HtmlTransformFilter::InjectFontPreload), in
+// the bytes the C++ test FontPreloadGoesBeforeTheFirstStylesheet pins, served
+// over HTTP to a normal tab: Chrome must fetch each preloaded font once, and
+// must not report the preload as unused or mismatched. The controls show the
+// checks see a preload that is wrong.
+describe('the emitted preload in Chrome', () => {
+  const FONT = readFileSync(join(REPO, 'tools', 'async-css-probe', 'fixtures',
+    'modpagespeed-com', 'fonts', 'plex-mono-400.woff2'));
+  // The async-CSS loader as the worker serves it (src/worker/async_css_loader.h).
+  const LOADER = (() => {
+    const text = readFileSync(join(REPO, 'src', 'worker', 'async_css_loader.h'), 'utf8');
+    const init = /kAsyncCssLoaderJs\s*=\s*([\s\S]*?")\s*;/.exec(text);
+    assert.ok(init, 'kAsyncCssLoaderJs not found');
+    return [...init[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]).join('');
+  })();
+  const preload = (href) =>
+    `<link rel="preload" as="font" type="font/woff2" crossorigin="" ` +
+    `href="${href}" data-pagespeed-hint="">`;
+  const CSS = '@font-face{font-family:Mono;src:url(/f/mono.woff2) format("woff2")}' +
+              'body{font-family:Mono,monospace}';
+
+  let server;
+  let origin;
+  let hits;
+  let pageHtml;
+  before(async () => {
+    server = createServer((req, res) => {
+      const path = new URL(req.url, 'http://x').pathname;
+      hits[path] = (hits[path] || 0) + 1;
+      const send = (type, body) => {
+        res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+        res.end(body);
+      };
+      if (path === '/page.html') return send('text/html; charset=utf-8', pageHtml);
+      if (path === '/site.css') return send('text/css', CSS);
+      if (path === '/loader.js') return send('text/javascript', LOADER);
+      if (path.startsWith('/f/')) return send('font/woff2', FONT);
+      res.writeHead(404);
+      res.end();
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    origin = `http://127.0.0.1:${server.address().port}`;
+  });
+  after(() => new Promise((resolve) => server?.close(resolve)));
+
+  // Load `head` + visible text, wait past Chrome's unused-preload check (3 s
+  // after load), and return the server's hits and Chrome's preload warnings.
+  async function load(head) {
+    hits = {};
+    pageHtml = `<!doctype html><html><head><meta charset="utf-8">` +
+      `<title>T</title>${head}</head><body><h1>Hello</h1></body></html>`;
+    const ctx = await browser.newContext();
+    try {
+      const page = await ctx.newPage();
+      const cdp = await ctx.newCDPSession(page);
+      const warnings = [];
+      cdp.on('Log.entryAdded', (e) => {
+        if (/preload/i.test(e.entry.text)) warnings.push(e.entry.text);
+      });
+      page.on('console', (m) => {
+        if (/preload/i.test(m.text())) warnings.push(m.text());
+      });
+      await cdp.send('Log.enable');
+      await page.goto(`${origin}/page.html`, { waitUntil: 'load' });
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(3500);
+      const status = await page.evaluate(() => {
+        const out = [];
+        document.fonts.forEach((f) => out.push(f.status));
+        return out;
+      });
+      return { hits: { ...hits }, warnings, status };
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  test('render-blocking stylesheet: fetched once, used', async () => {
+    const r = await load(preload(`${origin}/f/mono.woff2`) +
+                         '<link rel="stylesheet" href="/site.css">');
+    assert.equal(r.hits['/f/mono.woff2'], 1, JSON.stringify(r));
+    assert.deepEqual(r.warnings, []);
+    assert.deepEqual(r.status, ['loaded']);
+  });
+
+  test('deferred stylesheet (async CSS): fetched once, used', async () => {
+    const r = await load(preload(`${origin}/f/mono.woff2`) +
+      '<link rel="preload" as="style" href="/site.css" data-pagespeed-async="" ' +
+      'data-pagespeed-media="all">' +
+      '<script defer src="/loader.js" data-pagespeed-async-loader=""></script>');
+    assert.equal(r.hits['/site.css'], 1, JSON.stringify(r));
+    assert.equal(r.hits['/f/mono.woff2'], 1, JSON.stringify(r));
+    assert.deepEqual(r.warnings, []);
+    assert.deepEqual(r.status, ['loaded']);
+  });
+
+  test('control: a preload without crossorigin is fetched twice', async () => {
+    const r = await load(`<link rel="preload" as="font" type="font/woff2" ` +
+      `href="${origin}/f/mono.woff2">` + '<link rel="stylesheet" href="/site.css">');
+    assert.equal(r.hits['/f/mono.woff2'], 2, JSON.stringify(r));
+    assert.ok(r.warnings.length > 0, JSON.stringify(r));
+  });
+
+  test('control: a preload nothing uses is reported', async () => {
+    const r = await load(preload(`${origin}/f/unused.woff2`) +
+                         '<link rel="stylesheet" href="/site.css">');
+    assert.equal(r.hits['/f/unused.woff2'], 1, JSON.stringify(r));
+    assert.ok(r.warnings.some((w) => /not used/i.test(w)), JSON.stringify(r));
   });
 });
