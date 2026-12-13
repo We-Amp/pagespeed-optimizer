@@ -44,7 +44,7 @@ Rules that follow from the shape:
 | Full | `pipeline-full.yml`, called by `ci.yml` and `nightly.yml` (job `full` in both) | push to `main` (unless `FULL_TIER_TRIGGER` is `nightly`), `workflow_dispatch` with `full: true`, a pull request labelled `ci:full`, the scheduled nightly, or a nightly `workflow_dispatch` with `full_tier: true` | its own vendor and Linux x64 build; sanitizers (ASan, TSan); package smokes (Linux x64, Linux arm64, Windows, with a Windows build of the two shipped binaries to feed it); the daemon privilege rigs (three distros on the fleet, one on hosted arm64); HTTP compliance; the async CSS probe markup check; container cache sharing; the Linux arm64 build and unit tests; the whole-tree lint (`lint-full`, for `ci:full` pull requests, dispatches with `full: true` and the nightly, not on a push). See "When the full tier runs" |
 | Nightly | `pipeline-nightly.yml`, called by `nightly.yml` (which also calls the full tier as `full`) | `nightly.yml`: daily at 04:17 UTC and on dispatch | the macOS build, unit tests and package smoke; the periodic vendor and optimized builds (x64 on the fleet, arm64 hosted); the stress, production, real-world and end-to-end lanes on both architectures; the Test::Nginx suite (`t/`, x64); the .NET tests (x64); the x64 privilege-rig soak; the rendered async CSS probe; CSS fuzzing (nightly, and a manual shadow lane); URL fuzzing on x64 (fleet) and arm64 (hosted), `url_fuzz_seconds` per architecture on 4 workers (default 600; a dispatch with 3600 is 4 CPU-hours on each), reported in one `url-fuzz-finding` issue that closes after three consecutive clean nights, with the evidence (units and logs) uploaded only encrypted with age to the maintainers' key in `tools/ci/fuzz-evidence-recipient.txt` and the corpus cached only after `tools/ci/scrub-fuzz-corpus.sh` has moved every input that fails (exit code or sanitizer report) into the encrypted evidence; the nightly image leg of the dependency scan; the URL corpus check (`url-corpus-check`: regenerates `test/data/url/url-corpus-v2.tsv` from fresh, SHA-256-verified downloads of the pinned sources with `tools/url-corpus/generate.py --check` and fails unless every byte matches) |
 | Sweep | `pipeline-sweep.yml` | `sweep-queued.yml`: hourly and on dispatch | cancels runs that wait for a runner nobody serves (see "The queued-run sweep") |
-| Infra classify | `pipeline-infra-classify.yml` | `infra-classify.yml`: every `CI` run that completes with `failure` (`workflow_run`) | records failed jobs whose build runner was lost; one rerun of such a pull request run only while `INFRA_RERUN` is `on` (see "Infrastructure failure classification") |
+| Infra classify | `pipeline-infra-classify.yml` and `pipeline-infra-rerun.yml` | `infra-classify.yml`: every `CI` run that completes with `failure` (`workflow_run`) | records failed jobs whose build runner was lost; one rerun of such a pull request run only while `INFRA_RERUN` is `on` (see "Infrastructure failure classification") |
 
 The `ci:full` label is read when a pull request run starts (open, push,
 reopen). After adding the label, push or re-run the workflow to get the
@@ -480,7 +480,8 @@ goes red all the same.
 `infra-classify.yml` runs on `workflow_run` when a `CI` run completes with
 conclusion `failure`. GitHub starts a `workflow_run` workflow from the
 default branch only, so a pull request cannot change what runs. It calls
-`pipeline-infra-classify.yml@main`, which runs `tools/ci/infra_classify.py`
+`pipeline-infra-classify.yml@main` (and, in live mode,
+`pipeline-infra-rerun.yml@main`), which run `tools/ci/infra_classify.py`
 on a hosted runner. The script reads the run, the jobs of the completed
 attempt and their annotations through the API; it never checks out or runs
 the pull request's code. The same script, with the same rules, runs in
@@ -508,7 +509,10 @@ mod_pagespeed; each repository's job names are a profile in the script.
   `would-rerun`.
 - **Live mode.** With the repository variable `INFRA_RERUN` set to `on`, an
   eligible run also gets the `rerun` job, the only one that holds `actions:
-  write`. It classifies again and, if the run is still eligible, calls
+  write`. It is a separate reusable workflow, `pipeline-infra-rerun.yml`:
+  GitHub checks every job of a called workflow against the caller job's
+  permissions at startup, so the read-only `classify` call cannot share a
+  file with it. It classifies again and, if the run is still eligible, calls
   "re-run failed jobs" once. Then it lists the branch's runs again: a newer
   run that is now cancelled may have been cancelled by the rerun (the PR
   tier's concurrency group cancels in progress), which is recorded as a
@@ -1020,7 +1024,8 @@ We-Amp/pagespeed-optimizer/.github/workflows/pipeline-release-nuget.yml@refs/hea
 We-Amp/pagespeed-optimizer/.github/workflows/pipeline-pr.yml@refs/heads/ci-dev
 ```
 
-`pipeline-release-smoke.yml` and `pipeline-infra-classify.yml` run on hosted
+`pipeline-release-smoke.yml`, `pipeline-infra-classify.yml` and
+`pipeline-infra-rerun.yml` run on hosted
 runners only and need no entry. Callers (`ci.yml`, `nightly.yml`,
 `ci-dev.yml`, `release.yml`, `release-smoke.yml`, `infra-classify.yml`) never
 get one. Add an entry in the same change that
