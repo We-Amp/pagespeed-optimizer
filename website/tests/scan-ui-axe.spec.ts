@@ -25,7 +25,7 @@ async function findings(page: Page): Promise<string[]> {
 }
 
 for (const path of ['/analyze/', '/ai-readability/'] as const) {
-  for (const fixture of ['full', 'hosted'] as const) {
+  for (const fixture of ['full', 'hosted', 'warnings', 'ungraded-warnings'] as const) {
     for (const [label, width, height] of [
       ['390 px', 390, 844],
       ['768 px', 768, 1024],

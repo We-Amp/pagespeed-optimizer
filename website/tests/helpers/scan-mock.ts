@@ -12,6 +12,8 @@ export type Fixture =
   | 'full'
   | 'hosted'
   | 'ungraded'
+  | 'warnings'
+  | 'ungraded-warnings'
   | 'unknown'
   | 'clean'
   | 'blocked'
