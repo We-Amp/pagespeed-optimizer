@@ -23548,7 +23548,7 @@ types and C linkage, so it can be called from any language with a C FFI.
 
 ### Error handling
 
-Fallible functions return `ps_error_t`. Almost all are marked `PS_NODISCARD`; the exceptions are `ps_scan_element()` and `ps_scan_stylesheet()`, whose result you should check anyway:
+Fallible functions return `ps_error_t` and are marked `PS_NODISCARD`, so a compiler that supports it warns when a result is ignored:
 
 | Constant                     | Value | Description                       |
 | ---------------------------- | ----- | --------------------------------- |
@@ -24615,6 +24615,7 @@ Key fields:
 | `learned_quality.fallbacks`      | Times ML prediction was overridden by binary search           |
 | `learned_quality.savedata_held`  | Save-Data quality predictions lowered so the Save-Data image stays smaller than the same image without Save-Data |
 | `svg.bytes_saved`                | Cumulative bytes saved by SVG vectorization                   |
+| `browser`                        | Present only when browser analysis is on: `enabled`, `chrome_running`, `profiles_generated`, `profiles_used`, `analysis_errors`, `chrome_crashes`, `queue_depth`, the `css_inlining_*` counters, `reanalyses_scheduled`, `scripts_analyzed` and `scripts_deferrable`. Absent when browser analysis is off |
 | `policy.computed`                | Optimization policies computed from browser profiles          |
 | `policy.async_css_enabled`       | Times async CSS was enabled by policy                         |
 | `policy.script_deferral_enabled` | Times script deferral was enabled by policy                   |
@@ -24684,8 +24685,9 @@ pagespeed_cache_entries 3412
 
 Most counters and gauges from `/v1/stats` are exposed as Prometheus metrics,
 including SVG stats, learned quality and content analysis. Browser analysis
-counters (`pagespeed_browser_*`) are in `/v1/metrics` only; `/v1/stats` has no
-`browser` block, and `/v1/health` reports Chrome's state. These blocks are in `/v1/stats` only: `serve_classes`,
+counters (`pagespeed_browser_*`) are in `/v1/metrics`, and `/v1/stats` carries
+them in its `browser` block when browser analysis is on; `/v1/health` reports
+Chrome's state. These blocks are in `/v1/stats` only: `serve_classes`,
 `known_sites`, `subresource_refusals`, `agent_markdown`, the `by_encoding`
 split of `serve_savings`, and the `rejected_empty_site`, `rejected_hostname`,
 `rejected_module_render` and `legacy_ex_caller` notification counters.
