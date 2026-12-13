@@ -36,7 +36,7 @@ These rules apply now; no pre-1.0 exemption remains.
 | Append a field to a struct that carries `struct_size` | MINOR |
 | Anything invisible from outside | PATCH |
 
-A version counter is the one exception to the constant rule: `PS_HTML_COOKIE_LIST_VERSION` exists to change, and raising it is not a MAJOR change, because `ps_html_policy_stamp` accepts any value a caller passes, compares it with nothing, and mixes the library's own copy into every stamp: the caller's value has no effect, and the caller's pages are recorded again once. Lowering it or reusing a value is an incompatible change.
+A version counter is the one exception to the constant rule: `PS_HTML_COOKIE_LIST_VERSION` exists to change, and raising it is not a MAJOR change, because `ps_html_policy_stamp` accepts any value a caller passes, compares it with nothing, and mixes the library's own copy into every stamp: a call with an older value is not refused, and the caller's pages are recorded again once. Lowering it or reusing a value is an incompatible change.
 
 On Linux the export list is a versioned symbol map: symbols first exported at
 1.2 live in the `PAGESPEED_1.2` node, which inherits `PAGESPEED_1.0`. New
