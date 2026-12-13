@@ -873,8 +873,8 @@ const badgeBase =
         learn from earlier page views and do nothing until they have seen one. The preload filter
         works from the server&rsquo;s own record of a page&rsquo;s stylesheets, scripts and fonts,
         and once it is on it adds up to four font preloads per page by itself. The image filter
-        works from reports sent by visitors&rsquo; browsers and marks the images they showed in the
-        first view as high priority.
+        works from reports sent by visitors&rsquo; browsers and marks up to two of the images they
+        showed in the first view as high priority. It stays off for Save-Data requests.
       </p>
 
       <SectionHeading level={3} class="mt-10 text-xl font-semibold text-text-body">

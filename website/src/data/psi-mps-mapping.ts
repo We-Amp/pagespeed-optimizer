@@ -283,7 +283,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     filters: ['prioritize_critical_images'],
     confidence: 'medium',
     explanation:
-      'When the LCP image is discovered late, the browser starts fetching it late. prioritize_critical_images adds fetchpriority="high" to the images that rendered in the first view, so the browser requests them ahead of other images once it finds the tag. The 2.x worker also preloads the detected LCP image by default.',
+      'When the LCP image is discovered late, the browser starts fetching it late. prioritize_critical_images adds fetchpriority="high" to up to two of the images that rendered in the first view, so the browser requests them ahead of other images once it finds the tag. It stays off for Save-Data requests. The worker also preloads the detected LCP image by default (`--no-lcp-preload` turns it off).',
     caveats:
       "The filter works from reports sent by visitors' browsers, so it takes effect after a few page views. It does not make the image discoverable earlier: an image referenced only from CSS or injected by script still needs a preload or an <img> tag in the HTML.",
     availableIn: ['1.1', '2.0'],
