@@ -22,13 +22,16 @@
 //
 // Screenshot:
 //   1-6. Same as waterfall
-//   7. Wait for Page.lifecycleEvent("networkIdle") or loadEventFired
+//   7. Wait for the navigated document's Page.lifecycleEvent("networkIdle")
+//      (matched by the Page.navigate loaderId; the blank tab's replayed
+//      events are ignored)
 //   8. Page.captureScreenshot
 //   9. Return base64 PNG
 //   10. Target.closeTarget
 
 #include "src/worker/capture_handlers.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
@@ -394,6 +397,14 @@ struct CaptureState : public std::enable_shared_from_this<CaptureState> {
   double load_event_time = 0.0;
   bool got_load_event = false;
   bool is_waterfall = false;
+  // The document this capture navigated to. The tab starts at about:blank and
+  // enabling lifecycle events replays that blank document's events, so an
+  // idle or load event only counts once it belongs to the document the
+  // Page.navigate reply named (its loaderId). Idle events that arrive before
+  // the reply are remembered by loaderId and re-checked when it comes.
+  bool navigate_replied = false;
+  std::string nav_loader_id;
+  std::vector<std::string> early_idle_loader_ids;
   // When false, abort if any response arrives from a private/loopback peer IP
   // (network-layer SSRF defense). Copied from CaptureContext::allow_private_urls.
   bool allow_private_urls = false;
@@ -630,6 +641,15 @@ struct CaptureState : public std::enable_shared_from_this<CaptureState> {
     }
   }
 
+  // The navigation's own document went idle: finish the capture.
+  void OnPageIdle() {
+    if (is_waterfall) {
+      FinishWaterfall();
+    } else {
+      TakeScreenshot();
+    }
+  }
+
   // Take screenshot once the page is idle.
   void TakeScreenshot() {
     json clip = {{"x", 0},
@@ -760,8 +780,17 @@ void StartCdpSession(std::shared_ptr<CaptureState> state) {
                       self->FinishError("Page.navigate failed");
                       return;
                     }
-                    // Navigation started.
-                    // Events will drive completion.
+                    // Navigation started. Events drive completion, but only
+                    // those of this navigation's own document.
+                    self->navigate_replied = true;
+                    self->nav_loader_id = result->result.value("loaderId", "");
+                    if (!self->nav_loader_id.empty() &&
+                        std::find(self->early_idle_loader_ids.begin(),
+                                  self->early_idle_loader_ids.end(),
+                                  self->nav_loader_id) !=
+                            self->early_idle_loader_ids.end()) {
+                      self->OnPageIdle();
+                    }
                   });
                 });
               });
@@ -819,7 +848,9 @@ void StartCdpSession(std::shared_ptr<CaptureState> state) {
     }
 
     // Page load events.
-    if (event.method == "Page.loadEventFired") {
+    // Before the Page.navigate reply, a load event can only be the blank
+    // tab's replayed one.
+    if (event.method == "Page.loadEventFired" && self->navigate_replied) {
       self->got_load_event = true;
       self->load_event_time = event.params.value("timestamp", 0.0);
 
@@ -844,12 +875,17 @@ void StartCdpSession(std::shared_ptr<CaptureState> state) {
     if (event.method == "Page.lifecycleEvent") {
       std::string name = event.params.value("name", "");
       if (name == "networkIdle") {
-        if (self->is_waterfall) {
-          self->FinishWaterfall();
-        } else {
-          // Screenshot: capture once idle.
-          self->TakeScreenshot();
+        std::string loader_id = event.params.value("loaderId", "");
+        if (!self->navigate_replied) {
+          // The reply may still be on its way: remember it. If it is the
+          // blank tab's, the reply's loaderId never matches and it is dropped.
+          self->early_idle_loader_ids.push_back(std::move(loader_id));
+        } else if (!self->nav_loader_id.empty() &&
+                   loader_id == self->nav_loader_id) {
+          self->OnPageIdle();
         }
+        // Anything else belongs to another document: keep waiting (the
+        // worst case is the navigation timeout, never a blank capture).
       }
     }
   });

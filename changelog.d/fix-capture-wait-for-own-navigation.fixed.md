@@ -1,0 +1,1 @@
+Fixed: the screenshot and waterfall capture endpoints no longer act on the idle or load event of the browser tab's initial blank document. On a slowly loading page a screenshot could come back as a blank image; the capture now waits for the requested page's own load, or the navigation timeout.
