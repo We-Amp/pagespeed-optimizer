@@ -112,12 +112,15 @@ test.describe('the one lead form', () => {
     await expect(form(page).locator('fieldset legend')).toHaveText('Topics');
     expect(await chipIds(page)).toEqual(ALL);
     expect(await checkedIds(page)).toEqual([]);
-    // The nine chips whose check fired come first and say so; the marker is
-    // part of the checkbox's accessible name.
+    // The nine chips whose check fired come first. Seven of them show a
+    // finding in the result and say so (the marker is part of the checkbox's
+    // accessible name); the license-token and signed-agent topics are offers
+    // the result does not flag, so they carry no marker.
+    const unflagged = ['tollbooth', 'agentpass'];
     for (const id of ALL.slice(0, 9)) {
-      await expect(page.locator(`[data-scan-chip="${id}"]`)).toContainText(
-        '(flagged by your scan)',
-      );
+      const row = page.locator(`[data-scan-chip="${id}"]`);
+      if (unflagged.includes(id)) await expect(row).not.toContainText('flagged by your scan');
+      else await expect(row).toContainText('(flagged by your scan)');
     }
     for (const id of ALL.slice(9)) {
       await expect(page.locator(`[data-scan-chip="${id}"]`)).not.toContainText(
@@ -139,6 +142,24 @@ test.describe('the one lead form', () => {
     await expect(
       page.locator('#scan-results [aria-live], #scan-results [role="status"]'),
     ).toHaveCount(1);
+  });
+
+  test('says "flagged" only for a topic the result flags: a Grade A page with an unpinned third-party script and no verification', async ({
+    page,
+  }) => {
+    // The clean report, with the two gates that fire on a reading that is not
+    // a finding: crawlers are not verified, and one third-party script has no
+    // integrity hash while the Scripts row flags nothing.
+    const report = JSON.parse(fixture('clean'));
+    report.report.agentVerifiability.detail.verifiable = false;
+    report.report.scriptInventory.totals.thirdPartyWithIntegrity = 0;
+    await mock(page, { report });
+    await runScan(page);
+    await expect(page.locator('[data-scan-steps]')).toHaveAttribute('data-state', 'none');
+    await expect(page.locator('[data-scan-chip="tollbooth"]')).toBeVisible();
+    await expect(page.locator('[data-scan-chip="third-party-freeze"]')).toBeVisible();
+    await expect(form(page)).not.toContainText('flagged by your scan');
+    await expect(page.locator('[data-scan-chip-found]')).toHaveCount(0);
   });
 
   test('shows only the ungated chips on a clean report, none selected', async ({ page }) => {

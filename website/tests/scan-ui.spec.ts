@@ -640,3 +640,85 @@ test.describe('layout', () => {
     }
   }
 });
+
+test.describe('the result view once the scan has answered', () => {
+  // The wait hint describes the scan. On the checker pages it goes when the
+  // scan's result lands, while PageSpeed is still on its way; /analyze/ keeps
+  // it until the whole run is done, because there PageSpeed is the slow part.
+  for (const [path, hintAfterScan] of [
+    ['/ai-readability/', ''],
+    ['/analyze/', 'Usually takes 20 to 40 seconds.'],
+  ] as const) {
+    test(`${path}: the wait hint ${hintAfterScan ? 'stays while PageSpeed is still running' : 'goes when the scan result lands'}`, async ({
+      page,
+    }) => {
+      await mockScan(page, 'clean', { scanDelay: 500, psiDelay: 4000 });
+      await warm(page, path);
+      await page.goto(path);
+      await page.fill('#scan-url', 'https://example.com');
+      await page.click('#scan-submit');
+      const hint = page.locator('[data-scan-hint]');
+      await expect(hint).toHaveText('Usually takes 20 to 40 seconds.');
+      await expect(page.locator('[data-scan-tile="airead"]')).not.toHaveAttribute(
+        'data-state',
+        'checking',
+      );
+      // PageSpeed has not answered yet.
+      await expect(page.locator('[data-scan-tile="speed"] [data-scan-status]')).toHaveText(
+        'Checking…',
+      );
+      await expect(hint).toHaveText(hintAfterScan);
+      await expect(page.locator('[data-scan-tile="speed"] [data-scan-status]')).not.toHaveText(
+        'Checking…',
+        { timeout: 15000 },
+      );
+      await expect(hint).toHaveText('');
+    });
+  }
+
+  // "Nothing urgent" is one line under the heading: the card takes the height
+  // of what it says instead of the room kept for three steps.
+  for (const width of [390, 768, 1280]) {
+    test(`/ai-readability/: a result with nothing urgent has a compact next-steps card at ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await mockScan(page, 'clean', { scanDelay: 500 });
+      await warm(page, '/ai-readability/');
+      await page.goto('/ai-readability/');
+      await page.fill('#scan-url', 'https://example.com');
+      await page.click('#scan-submit');
+      const steps = page.locator('[data-scan-steps]');
+      await expect(steps).toHaveAttribute('data-state', 'none');
+      await expect(page.locator('[data-scan-steps-none]')).toHaveText(
+        'Nothing urgent on this page. Open a panel for the details.',
+      );
+      const { height, contentBottom } = await steps.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const last = [...el.children]
+          .filter((c) => (c as HTMLElement).offsetParent !== null)
+          .map((c) => c.getBoundingClientRect().bottom)
+          .reduce((a, b) => Math.max(a, b), 0);
+        return { height: box.height, contentBottom: box.bottom - last };
+      });
+      // The block ends one padding under its last line (1 rem), not a card's
+      // worth of empty room.
+      expect(contentBottom).toBeLessThanOrEqual(20);
+      expect(height).toBeLessThan(200);
+    });
+  }
+
+  test('/analyze/: the next-steps card keeps the room it holds for the steps', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await mockScan(page, 'clean', { speed: 'good', scanDelay: 300 });
+    await warm(page, '/analyze/');
+    await page.goto('/analyze/');
+    await page.fill('#scan-url', 'https://example.com');
+    await page.click('#scan-submit');
+    await expect(page.locator('[data-scan-steps]')).toHaveAttribute('data-state', 'none', {
+      timeout: 15000,
+    });
+    const h = (await page.locator('[data-scan-steps]').boundingBox())!.height;
+    expect(h).toBeGreaterThanOrEqual(13 * 16 - 1);
+  });
+});

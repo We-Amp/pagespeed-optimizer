@@ -328,8 +328,12 @@ for (const path of ['/analyze/', '/ai-readability/'] as const) {
       }) => {
         await mockScan(page, 'full');
         await startScan(page, true, path);
+        // An offer the result does not flag has no marker; a flagged finding has.
         await expect(page.locator('[data-scan-chip="tollbooth"]')).toHaveText(
-          'Requiring a license token from AI crawlers (experimental) (flagged by your scan)',
+          'Requiring a license token from AI crawlers (experimental)',
+        );
+        await expect(page.locator('[data-scan-chip="compliancefix"]')).toHaveText(
+          'Accessibility issues found (not offered yet) (flagged by your scan)',
         );
         await expect(page.locator('[data-scan-chip="agents"]')).toHaveText(
           'AI agents and crawlers',

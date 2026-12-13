@@ -46,6 +46,14 @@ export interface Chip {
   /** The wedge posted; empty for the ungated chips. */
   wedge: string;
   gated: boolean;
+  /**
+   * True when the result itself shows a finding for this topic, so the chip
+   * may say it was flagged. A gated chip whose gate fired on a clean reading
+   * (the page is readable and nothing verifies crawlers; a third-party script
+   * without an integrity hash on a page whose Scripts row flags nothing) is
+   * an offer, not a finding, and carries no marker.
+   */
+  found: boolean;
   selected: boolean;
 }
 
@@ -55,6 +63,8 @@ interface ChipDef {
   id: string;
   label: string;
   fires: (r: Report, platform: unknown) => boolean;
+  /** Whether the result shows a finding for the topic; see Chip.found. Defaults to true. */
+  found?: (r: Report) => boolean;
 }
 
 // Display order follows the panels: AI readability, Risk & SEO, then Speed.
@@ -63,11 +73,16 @@ const GATED: ChipDef[] = [
     id: 'tollbooth',
     label: 'Requiring a license token from AI crawlers (experimental)',
     fires: (r, p) => tollboothCtaApplies(r.agentVerifiability, p),
+    // "Readable, and nothing checks who is asking" is what the AI readability
+    // panel reports on a good page too; it is an offer, never a defect.
+    found: () => false,
   },
   {
     id: 'agentpass',
     label: 'Checking that a crawler is who it says it is (experimental)',
     fires: (r, p) => agentPassCtaApplies(r.signedAgentVerification, p),
+    // The server's own handling of signed requests is a reading, not a defect.
+    found: () => false,
   },
   {
     id: 'compliancefix',
@@ -88,6 +103,9 @@ const GATED: ChipDef[] = [
     id: 'third-party-freeze',
     label: 'Locking third-party scripts to an approved version (planned)',
     fires: (r, p) => thirdPartyFreezeCtaApplies(r.scriptInventory, p),
+    // The gate fires on any unpinned third-party script; the Scripts row of
+    // the Risk & SEO panel flags only when its verdict is attention.
+    found: (r) => (r.scriptInventory as { verdict?: unknown } | undefined)?.verdict === 'attention',
   },
   {
     id: 'edge-seo',
@@ -123,7 +141,7 @@ export function statusNoteApplies(chips: readonly Pick<Chip, 'label'>[]): boolea
   return chips.some((c) => /\((planned|not offered yet|experimental)\)$/.test(c.label));
 }
 
-/** Shown on a chip whose check fired on the scanned page; part of its accessible name. */
+/** Shown on a chip whose topic the result shows a finding for; part of its accessible name. */
 export const FOUND_MARKER = '(flagged by your scan)';
 
 /**
@@ -152,16 +170,24 @@ export function chipsFor(
           label: def.label,
           wedge: def.id,
           gated: true,
+          found: def.found ? def.found(report) : true,
           selected: false,
         });
       }
     }
   }
   if (speed && offers) {
-    chips.push({ ...CONSULTING, wedge: '', gated: false, selected: speed === 'poor' });
+    chips.push({
+      ...CONSULTING,
+      wedge: '',
+      gated: false,
+      found: false,
+      selected: speed === 'poor',
+    });
   }
-  chips.push({ ...AGENTS, wedge: '', gated: false, selected: false });
-  if (report && offers) chips.push({ ...AUDIT, wedge: '', gated: false, selected: false });
+  chips.push({ ...AGENTS, wedge: '', gated: false, found: false, selected: false });
+  if (report && offers)
+    chips.push({ ...AUDIT, wedge: '', gated: false, found: false, selected: false });
   return chips;
 }
 
