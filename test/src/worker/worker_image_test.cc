@@ -964,6 +964,10 @@ TEST_F(WorkerTest, ImageProactiveWithContentClassCounting) {
 // (it runs the real binary).  The source is wider than every default
 // width, and the control test below shows that the same mobile request at
 // the default width does resize, so this one would notice a resize.
+//
+// Both tests measure the original-format (JPEG) slot, which is always
+// written.  The WebP and AVIF slots are not: this smooth source re-encodes to
+// a JPEG that the size gate finds smaller than either, so they are refused.
 TEST_F(WorkerTest, ImageViewportWidthZeroKeepsOriginalSize) {
   WorkerConfig config;
   config.socket_path = socket_path_;
@@ -1018,9 +1022,13 @@ TEST_F(WorkerTest, ImageViewportWidthZeroKeepsOriginalSize) {
     ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(
         worker, ++sent, kWorkerStallBudget));
 
-    const std::string variant = ReadVariant(worker.cache(), url, mask);
+    const CapabilityMask jpeg_mask(CapabilityMask::ImageFormat::kOriginal,
+                                   viewport, CapabilityMask::PixelDensity::k1x,
+                                   CapabilityMask::SaveData::kOff,
+                                   CapabilityMask::TransferEncoding::kIdentity);
+    const std::string variant = ReadVariant(worker.cache(), url, jpeg_mask);
     ASSERT_FALSE(variant.empty())
-        << "no WebP variant for viewport " << static_cast<int>(viewport);
+        << "no JPEG variant for viewport " << static_cast<int>(viewport);
     const ImageDimensions out = ReadImageDimensions(
         {reinterpret_cast<const uint8_t*>(variant.data()), variant.size()});
     ASSERT_TRUE(out.valid);
@@ -1073,8 +1081,12 @@ TEST_F(WorkerTest, ImageViewportWidthNonzeroResizes) {
   ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 1,
                                                            kWorkerStallBudget));
 
-  const std::string variant = ReadVariant(worker.cache(), url, mask);
-  ASSERT_FALSE(variant.empty()) << "no mobile WebP variant";
+  const CapabilityMask jpeg_mask(
+      CapabilityMask::ImageFormat::kOriginal, CapabilityMask::Viewport::kMobile,
+      CapabilityMask::PixelDensity::k1x, CapabilityMask::SaveData::kOff,
+      CapabilityMask::TransferEncoding::kIdentity);
+  const std::string variant = ReadVariant(worker.cache(), url, jpeg_mask);
+  ASSERT_FALSE(variant.empty()) << "no mobile JPEG variant";
   const ImageDimensions out = ReadImageDimensions(
       {reinterpret_cast<const uint8_t*>(variant.data()), variant.size()});
   ASSERT_TRUE(out.valid);
