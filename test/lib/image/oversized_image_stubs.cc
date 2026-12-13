@@ -6,14 +6,19 @@
 #include <zlib.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #if defined(__linux__) || defined(__APPLE__)
 #include <sys/resource.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #endif
 
 namespace pagespeed::image_compression::test_stubs {
@@ -206,6 +211,55 @@ uint64_t PeakResidentBytes() {
 #else
   return 0;
 #endif
+}
+
+CallCost MeasureInChild(const std::function<void()>& fn) {
+  CallCost cost;
+#if defined(__linux__) || defined(__APPLE__)
+  int fds[2];
+  if (pipe(fds) == 0) {
+    const pid_t pid = fork();
+    if (pid == 0) {
+      close(fds[0]);
+      const uint64_t peak_before = PeakResidentBytes();
+      const auto start = std::chrono::steady_clock::now();
+      fn();
+      CallCost child;
+      child.seconds = std::chrono::duration<double>(
+                          std::chrono::steady_clock::now() - start)
+                          .count();
+      const uint64_t peak_after = PeakResidentBytes();
+      child.peak_resident_growth =
+          peak_after > peak_before ? peak_after - peak_before : 0;
+      child.memory_measured = true;
+      const ssize_t written = write(fds[1], &child, sizeof(child));
+      _exit(written == static_cast<ssize_t>(sizeof(child)) ? 0 : 1);
+    }
+    close(fds[1]);
+    if (pid > 0) {
+      CallCost child;
+      const ssize_t got = read(fds[0], &child, sizeof(child));
+      int status = 0;
+      waitpid(pid, &status, 0);
+      close(fds[0]);
+      if (got == static_cast<ssize_t>(sizeof(child)) && WIFEXITED(status) &&
+          WEXITSTATUS(status) == 0) {
+        return child;
+      }
+      cost.seconds = std::numeric_limits<double>::infinity();
+      cost.peak_resident_growth = std::numeric_limits<uint64_t>::max();
+      cost.memory_measured = true;
+      return cost;
+    }
+    close(fds[0]);
+  }
+#endif
+  const auto start = std::chrono::steady_clock::now();
+  fn();
+  cost.seconds =
+      std::chrono::duration<double>(std::chrono::steady_clock::now() - start)
+          .count();
+  return cost;
 }
 
 }  // namespace pagespeed::image_compression::test_stubs

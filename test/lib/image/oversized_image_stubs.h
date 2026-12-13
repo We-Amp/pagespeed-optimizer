@@ -9,8 +9,8 @@
 #ifndef PAGESPEED_TEST_LIB_IMAGE_OVERSIZED_IMAGE_STUBS_H_
 #define PAGESPEED_TEST_LIB_IMAGE_OVERSIZED_IMAGE_STUBS_H_
 
-#include <chrono>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <utility>
 
@@ -35,31 +35,35 @@ std::string MakeZeroFilledPng(uint32_t width, uint32_t height, int bit_depth,
 // platform does not report it.
 uint64_t PeakResidentBytes();
 
-// What a call cost: its wall time, and how far it raised the peak resident
-// memory of the process.  The peak never goes down, so the growth is a lower
-// bound on what the call itself held at once; a call that allocates in
-// proportion to a giant declared size still shows up in it.
+// What a call cost: its wall time, and how much its peak resident memory
+// rose while it ran.
 struct CallCost {
   double seconds = 0;
   uint64_t peak_resident_growth = 0;
+  // False where the platform cannot measure memory in a child process
+  // (peak_resident_growth is then 0 and says nothing).
+  bool memory_measured = false;
 };
 
 // A generous wall-time bound for a refusal that reads only a header, loose
 // enough for sanitizer and emulated builds.
 inline constexpr double kHeaderRefusalSeconds = 5.0;
 
+// Runs |fn| in a forked child and reports its cost.  The peak resident
+// size of a process only ever rises, so in a test binary that has already
+// run other tests it says nothing about one call; a fresh child starts its
+// peak at what it currently holds, so the growth it reports is the call's
+// own.  A child that crashes or is killed reports the maximum cost, so the
+// caller's bounds fail.  Where fork() is unavailable the call runs in this
+// process and only the time is measured.
+CallCost MeasureInChild(const std::function<void()>& fn);
+
+// Measures |fn| in a child (MeasureInChild), then runs it once more in this
+// process so the results it captures are visible to the caller.
 template <typename Fn>
 CallCost MeasureCall(Fn&& fn) {
-  const uint64_t peak_before = PeakResidentBytes();
-  const auto start = std::chrono::steady_clock::now();
+  const CallCost cost = MeasureInChild(fn);
   std::forward<Fn>(fn)();
-  CallCost cost;
-  cost.seconds =
-      std::chrono::duration<double>(std::chrono::steady_clock::now() - start)
-          .count();
-  const uint64_t peak_after = PeakResidentBytes();
-  cost.peak_resident_growth =
-      peak_after > peak_before ? peak_after - peak_before : 0;
   return cost;
 }
 

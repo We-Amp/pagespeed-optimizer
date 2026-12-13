@@ -96,6 +96,23 @@ struct JpegCompressionOptions : public ScanlineWriterConfig {
 bool OptimizeJpeg(const std::string& original, std::string* compressed,
                   MessageHandler* handler);
 
+// Plausibility limit for JPEGs above the decode budget: the most decoded
+// bytes (width x height x components) one byte of input may stand for.  Even
+// a flat image spends at least a bit on every 8x8 block of its scan data, so
+// a real JPEG cannot be arbitrarily small for its area; one that is carries
+// almost no image data, yet decoding it costs the full area.  The densest
+// legitimate encodings (flat colour, progressive, 4:2:0, at any quality)
+// stay more than ten times below this, so photographs and flat graphics are
+// never refused by it.
+inline constexpr uint64_t kMaxJpegDecodedBytesPerInputByte = 16384;
+
+// True unless a JPEG declaring these dimensions decodes to more than the
+// decode budget while its input is implausibly small for that area (see
+// kMaxJpegDecodedBytesPerInputByte).  The recompress refuses implausible
+// inputs before decoding them.
+bool JpegInputSizeIsPlausible(uint32_t width, uint32_t height, int components,
+                              size_t input_size);
+
 // Performs JPEG optimizations with the provided options.
 bool OptimizeJpegWithOptions(const std::string& original,
                              std::string* compressed,

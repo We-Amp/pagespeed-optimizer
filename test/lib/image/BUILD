@@ -39,6 +39,11 @@ cc_library(
 )
 
 gtest_test(
+    name = "oversized_image_stubs_test",
+    deps = [":oversized_image_stubs"],
+)
+
+gtest_test(
     name = "image_util_test",
     deps = [
         "//lib/image:image_util",

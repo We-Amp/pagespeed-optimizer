@@ -325,7 +325,10 @@ LimitNPROC=4096
 #     > /etc/systemd/system/pagespeed-optimizer.service.d/memory.conf
 #   systemctl daemon-reload && systemctl restart pagespeed-optimizer
 #
-# (MemoryMax=infinity removes the ceiling.)
+# (MemoryMax=infinity removes the ceiling.)  Repeated OOM restarts can
+# latch the unit failed through the start limit above; recover with
+# `systemctl reset-failed pagespeed-optimizer`.  On a host that shares its
+# memory with a database, set a lower MemoryMax= in the drop-in.
 MemoryMax=75%
 
 # Restart behavior.  A refusal-to-start (cache directory missing,

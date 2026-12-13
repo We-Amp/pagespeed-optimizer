@@ -10902,6 +10902,25 @@ TEST_F(ImageTranscoderTest, HugeJpegHeaderRefusedOnEveryPath) {
   }
 }
 
+// A header-only stub just inside the JPEG pixel cap, with the original
+// format requested: refused from the header as implausibly small for its
+// area, instead of being decoded and re-encoded in full.
+TEST_F(ImageTranscoderTest, AtCapJpegHeaderRefusedForOriginalFormat) {
+  CapabilityMask mask;
+  mask.set_image_format(CapabilityMask::ImageFormat::kOriginal);
+  for (const bool progressive : {false, true}) {
+    SCOPED_TRACE(progressive);
+    const std::string jpeg =
+        stubs::MakeHeaderOnlyJpeg(10240, 10240, progressive);
+    TranscodeResult result;
+    const stubs::CallCost cost =
+        stubs::MeasureCall([&] { result = transcoder_.Transcode(jpeg, mask); });
+    EXPECT_FALSE(result.success);
+    EXPECT_LT(cost.seconds, stubs::kHeaderRefusalSeconds);
+    EXPECT_LT(cost.peak_resident_growth, kBudget);
+  }
+}
+
 // An image the pixel decode refuses for size gets no WebP or AVIF through
 // the per-format fallback either: those paths would decode the same image
 // in full.  This one is within the JPEG recompress caps, so only the
