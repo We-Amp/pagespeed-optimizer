@@ -588,6 +588,60 @@ TEST_F(WorkerTest, HtmlTransformNoChanges) {
   worker_thread.join();
 }
 
+// With max_html_size raised past the parser's 10 MB token cap, a page with one
+// larger token (here an 11 MB inline script) stops the parse at that token.
+// The page is left unchanged: no variant is stored, so the original keeps
+// being served, never a copy cut off after the first 10 MB.
+TEST_F(WorkerTest, HtmlTokenOverParserCapStoresNoVariant) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(256) * 1024 * 1024;
+  config.max_html_size = static_cast<size_t>(16) * 1024 * 1024;
+  config.enable_speculation_rules = false;
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  // Five images up front: without the big script, lazy loading changes the
+  // page (see HtmlVariantWriteSuccessLogs).
+  std::string url = "http://example.com/big-token.html";
+  std::string html =
+      "<html><head></head><body>"
+      "<img src=\"p1.jpg\"><img src=\"p2.jpg\"><img src=\"p3.jpg\">"
+      "<img src=\"p4.jpg\"><img src=\"p5.jpg\">"
+      "<script>var s=\"";
+  html.append(static_cast<size_t>(11) * 1024 * 1024, 'x');
+  html += "\";</script><p>tail</p></body></html>";
+  CacheOriginal(worker.cache(), url, html);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.content_type = ContentType::kHtml;
+  notification.capability_mask = 0;
+  SendNotification(notification);
+
+  for (int i = 0; i < 100 * kSanitizerBudgetScale; ++i) {
+    if (worker.stats().html_assembly_skipped.load() >= 1u &&
+        worker.in_flight_work() == 0) {
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  }
+  EXPECT_GE(worker.stats().html_assembly_skipped.load(), 1u);
+  EXPECT_EQ(worker.stats().html_assembly_complete.load(), 0u);
+  EXPECT_EQ(worker.stats().errors.load(), 0u);
+  EXPECT_TRUE(
+      ReadVariant(worker.cache(), url, CapabilityMask::Decode(0)).empty())
+      << "a page cut off at the oversized token must not be stored";
+}
+
 TEST_F(WorkerTest, HtmlCacheNotInitializedSkips) {
   // When cache is not initialized, HTML notifications should be skipped.
   // Covers worker.cc ~1494-1499.
