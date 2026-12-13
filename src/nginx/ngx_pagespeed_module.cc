@@ -3867,6 +3867,7 @@ static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
 
   // Assemble buffered body into a contiguous string
   std::string body;
+  body.reserve(ctx->recorded_bytes);
   for (ngx_chain_t* cl = ctx->buffered_body; cl; cl = cl->next) {
     ngx_buf_t* b = cl->buf;
     if (b->in_file) {
