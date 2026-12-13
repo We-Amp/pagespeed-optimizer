@@ -28972,7 +28972,7 @@ mod_pagespeed 2.5 release notes: 2.5.2, a security update for the bundled nginx 
 
 Canonical URL: https://modpagespeed.com/docs/release-notes-2-5/
 
-mod_pagespeed 2.5 was released as 2.5.0 on 2026-10-19 and 2.5.2 on 2026-10-22: the module and the optimizer worker together, installed as a matching pair. From 2.5.0 on, the packages in the signed apt and yum repositories, the container images, the NuGet packages and the Helm chart's application version all carry the product version. The newest release is [2.6.0](https://modpagespeed.com/docs/release-notes-2-6/). The [release notes index](https://modpagespeed.com/docs/release-notes/) lists every release of every line, and [Security updates](https://modpagespeed.com/docs/release-notes/#security-updates) lists every security fix we have published with the release that carried it. Both entries are collapsed; open one to read it in place.
+mod_pagespeed 2.5 was released as 2.5.0 on 2026-10-19 and 2.5.2 on 2026-10-22: the module and the optimizer worker together, installed as a matching pair. From 2.5.0 on, the packages in the signed apt and yum repositories, the container images, the NuGet packages and the Helm chart's application version all carry the product version. The current release is 2.12.0. The [release notes index](https://modpagespeed.com/docs/release-notes/) lists every release of every line, and [Security updates](https://modpagespeed.com/docs/release-notes/#security-updates) lists every security fix we have published with the release that carried it. Both entries are collapsed; open one to read it in place.
 
 ## Releases
 
@@ -29010,7 +29010,7 @@ Also: a timed-out read from the optimizer worker is reported as a timeout rather
 
 Changed (nginx admin pages): the new snippet is not included anywhere on its own. Add `include /etc/nginx/snippets/pagespeed_admin_localhost.conf;` where you want the restriction, and remove the `include` lines before purging or removing the package.
 
-Purge the cache once after upgrading the module and `pagespeed-optimizer` together: in the console use purge everything, or send `POST /v1/cache/purge` with `{"scope": "all"}` to the management API. Image variants stored by 2.5.0 are otherwise served until they are refreshed, and the optimizer rebuilds them as images are requested again. The cache format is the one 2.5.0 introduced, so nothing else is cleared and no other configuration changes. Behind a shared cache or CDN, also purge the images it holds once, since copies cached before the upgrade still carry `Vary: Accept` alone.
+Purge the cache once after upgrading the module and `pagespeed-optimizer` together: in the console use purge everything, or send `POST /v1/cache/purge` with `{"scope": "all", "confirm": "purge-all"}` to the management API. Image variants stored by 2.5.0 are otherwise served until they are refreshed, and the optimizer rebuilds them as images are requested again. The cache format is the one 2.5.0 introduced, so nothing else is cleared and no other configuration changes. Behind a shared cache or CDN, also purge the images it holds once, since copies cached before the upgrade still carry `Vary: Accept` alone.
 
 ### **2.5.0** (2026-10-19, module + optimizer worker) — Security update for the module and the optimizer worker, released together, and one version number from this release on. Update recommended.
 
@@ -29036,7 +29036,7 @@ Changed (all servers): the optimizer worker's cache directory moves from `/var/c
 
 Changed (version pins): see "One version number" above. Nothing else in the configuration changes.
 
-Changed (ASP.NET Core sidecar, `WeAmp.PageSpeed.Sidecar`): the sidecar information endpoint requires authorization by default; an app without authentication passes `requireAuthorization: false` to `MapPageSpeedInfo`. With `UseForwardedHeaders()` before `UsePageSpeed()`, raw-origin requests are rejected with 421; call `UsePageSpeed()` first (the fixes are in this source release; an updated package follows separately, as `WeAmp.PageSpeed.Sidecar` 2.5.x on the product version).
+Changed (ASP.NET Core sidecar, `WeAmp.PageSpeed.Sidecar`): the sidecar information endpoint requires authorization by default; an app without authentication passes `requireAuthorization: false` to `MapPageSpeedInfo`. With `UseForwardedHeaders()` before `UsePageSpeed()`, raw-origin requests are rejected with 421; call `UsePageSpeed()` first (the fixes are in this source release; an updated package follows separately, as `WeAmp.PageSpeed.Sidecar` 2.6.0, on the product version).
 
 ---
 
@@ -29133,7 +29133,7 @@ Fixed: the ETag the ASP.NET Core middleware sends on a cache hit now includes th
 
 Fixed: a request that carries both `If-None-Match` and `If-Modified-Since` is now judged on `If-None-Match` alone, as RFC 9110 section 13.1.3 requires. Before, a client whose `If-None-Match` did not match could still get a `304` through `If-Modified-Since`.
 
-Known issue: the ASP.NET Core middleware still omits some of the origin's response headers on cache hits; a fix is tracked.
+Known issue: the ASP.NET Core middleware still omits some of the origin's response headers on cache hits; a fix is tracked. (Fixed in [2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0).)
 
 Known issue (security): the ASP.NET Core middleware serves its web console at `/console/` and proxies the worker API (`/v1/health`, `/v1/ws`, `/v1/cache`, `/v1/stats`, `/v1/capture` and `/v1/config`) from your site's root without authentication, so anyone who can reach the site can read the optimizer configuration, change it and purge the cache. Affected: `WeAmp.PageSpeed.AspNetCore` 2.0.13 and later, with no fix release yet; 2.0.4 through 2.0.12 served the console and a smaller set of proxied paths, also without authentication. Fix: set `PageSpeed:Console:Enabled` to `false` in production, or gate the console and those six paths with your own authentication. A configuration changed through the open console stays in force after either fix, because the worker saves it to `pagespeed.json` next to the cache volume, as do the variants built under it: stop the app, delete `pagespeed.json` and the cache volume files (`volume*` for the default `volume.dat`) in that directory, and start it again. Check from outside your network: `curl -s https://<your-domain>/v1/config` must not return the optimizer's configuration (JSON with keys such as `webp_quality`); a `200` from your own app's route is not a finding. See [Console](https://modpagespeed.com/docs/aspnet-configuration/#console-pagespeedconsole).
 
@@ -29160,7 +29160,7 @@ Security: resource exhaustion, image optimization. Some animated images could ti
 
 Security: dependency update, Envoy filter. The Envoy filter builds against Envoy 1.37.6, which fixes the Envoy security advisories published on 2026-08-26. Affected: the Envoy filter in releases up to and including 1.17.0, built against Envoy 1.37.5 or older, which lack these fixes. Update recommended.
 
-Security: the sidecar's build recipe moves the nginx bundled with the NuGet sidecar package to 1.30.5. It carries the upstream fix for CVE-2026-90439 in nginx's HTTP/3 module. The bundled nginx is not built with HTTP/3, so it was not affected; the update keeps vulnerability scans clean. Correction: no sidecar package was published with this release. The current `WeAmp.PageSpeed.Sidecar` 1.17.0 bundles nginx 1.30.4; the next sidecar package, which moves to the product version (2.5.x), carries a current nginx.
+Security: the sidecar's build recipe moves the nginx bundled with the NuGet sidecar package to 1.30.5. It carries the upstream fix for CVE-2026-90439 in nginx's HTTP/3 module. The bundled nginx is not built with HTTP/3, so it was not affected; the update keeps vulnerability scans clean. Correction: no sidecar package was published with this release. The sidecar package then current, `WeAmp.PageSpeed.Sidecar` 1.17.0, bundled nginx 1.30.4; the next sidecar package, 2.6.0 (on the product version), carries a current nginx.
 
 **Before you upgrade**
 
@@ -29395,7 +29395,7 @@ Fixed (IIS): the installer's permission grants on the cache and logs directories
 
 Fixed: option response headers such as `PageSpeed: off` no longer reach the client on Apache (when they switch optimization off for a response) and on nginx. They are a server-side control channel.
 
-Fixed: a resource fetch that times out, cannot connect or is answered with a 5xx is remembered for ten seconds, not five minutes. Before, one stalled origin fetch could turn into a five-minute 404 for that `.pagespeed.` resource. A 404 or 410 the origin actually sent is still remembered for `MetadataInputErrorsCacheTtlMs` (five minutes by default).
+Fixed: a resource fetch that times out, cannot connect or is answered with a 5xx is remembered for ten seconds, not five minutes. Before, one stalled origin fetch could turn into a five-minute 404 for that `.pagespeed.` resource. A 404 or 410 the origin actually sent is still remembered for five minutes.
 
 Fixed: remote configuration is applied only from a successful response. A `RemoteConfigurationUrl` answered with a status other than 200 (or a 304 revalidating the cached copy) is no longer applied, even when its body is a valid configuration. And once the cached configuration expires, a refetch that fails no longer drops it: the last good copy keeps applying for up to one day past its expiry, until a refetch succeeds. `ServeStaleIfFetchError off` turns the second behaviour off.
 
