@@ -11,8 +11,12 @@ cannot drift the copy away from mod_pagespeed's: change the file there, then
 re-sync it here (copy the file, update the commit and the hashes).
 
 --verify-source (network) also fetches each file from mod_pagespeed at the
-recorded commit and fails when its SHA-256 is not the recorded one, which
-proves the record names a real mod_pagespeed state.
+recorded commit and fails when its SHA-256 is not the recorded one, and asks
+the GitHub API whether the commit is on mod_pagespeed's default branch. That
+proves the record names a real, merged mod_pagespeed state: a pull request
+that edits a shared file and its recorded hash together fails here. The
+source repository is fixed in this file, not read from the record. Any
+network or API failure fails the check; it never skips.
 
 Usage:
     tools/dependency/check-engine-pin.py
@@ -32,7 +36,23 @@ import urllib.request
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PIN_REL = "tools/dependency/engine-pin.json"
+# The only repository the shared files may come from, and its default branch.
+SOURCE_REPO = "We-Amp/mod_pagespeed"
+SOURCE_BRANCH = "master"
 RAW_URL = "https://raw.githubusercontent.com/{repo}/{commit}/{path}"
+COMPARE_URL = "https://api.github.com/repos/{repo}/compare/{commit}...{branch}"
+
+
+def fetch(url):
+    """GET `url` -> bytes. Raises OSError on any failure. The GitHub token
+    (GITHUB_TOKEN, when set) is sent to api.github.com only."""
+    req = urllib.request.Request(url, headers={"User-Agent": "check-engine-pin"})
+    token = os.environ.get("GITHUB_TOKEN")
+    if token and url.startswith("https://api.github.com/"):
+        req.add_header("Authorization", f"Bearer {token}")
+        req.add_header("Accept", "application/vnd.github+json")
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return resp.read()
 
 
 def sha256_of(data):
@@ -47,8 +67,9 @@ def check(root):
     except (OSError, ValueError) as exc:
         return [f"{PIN_REL}: cannot read: {exc}"]
     errors = []
-    if not re.fullmatch(r"[\w.-]+/[\w.-]+", str(pin.get("source_repo", ""))):
-        errors.append(f"{PIN_REL}: source_repo must be owner/name")
+    if pin.get("source_repo") != SOURCE_REPO:
+        errors.append(f"{PIN_REL}: source_repo must be {SOURCE_REPO}, not "
+                      f"{pin.get('source_repo')!r}")
     if not re.fullmatch(r"[0-9a-f]{40}", str(pin.get("source_commit", ""))):
         errors.append(f"{PIN_REL}: source_commit must be a full commit hash")
     files = pin.get("files")
@@ -70,20 +91,34 @@ def check(root):
     return errors
 
 
-def verify_source(root):
+def verify_source(root, get=None):
+    """Errors from comparing the record with mod_pagespeed itself (network).
+    `get` replaces fetch() in the self-test."""
+    get = get or fetch
     with open(os.path.join(root, PIN_REL)) as f:
         pin = json.load(f)
+    commit = pin["source_commit"]
     errors = []
+    url = COMPARE_URL.format(repo=SOURCE_REPO, commit=commit, branch=SOURCE_BRANCH)
+    try:
+        status = json.loads(get(url)).get("status")
+    except (OSError, ValueError, AttributeError) as exc:
+        errors.append(f"cannot ask GitHub whether {commit} is on {SOURCE_REPO} "
+                      f"{SOURCE_BRANCH}: {exc}")
+    else:
+        if status not in ("behind", "identical"):
+            errors.append(f"{commit} is not on {SOURCE_REPO} {SOURCE_BRANCH} "
+                          f"(compare status {status!r}): re-sync from a merged "
+                          f"commit")
     for rel, want in sorted(pin["files"].items()):
-        url = RAW_URL.format(repo=pin["source_repo"], commit=pin["source_commit"], path=rel)
+        url = RAW_URL.format(repo=SOURCE_REPO, commit=commit, path=rel)
         try:
-            with urllib.request.urlopen(url, timeout=60) as resp:
-                got = sha256_of(resp.read())
+            got = sha256_of(get(url))
         except OSError as exc:
             errors.append(f"{rel}: cannot fetch {url}: {exc}")
             continue
         if got != want:
-            errors.append(f"{rel}: {pin['source_repo']} at {pin['source_commit']} "
+            errors.append(f"{rel}: {SOURCE_REPO} at {commit} "
                           f"has SHA-256 {got}, not the recorded {want}")
     return errors
 
@@ -132,12 +167,69 @@ def self_test(root):
     cases.append(("a wrong recorded hash",
                   edit_pin(lambda d: d["files"].update({first: "0" * 64}))))
 
+    cases.append(("another source_repo",
+                  edit_pin(lambda d: d.update(source_repo="someone/mod_pagespeed"))))
+
     for label, mutate in cases:
         t = tree()
         try:
             mutate(t)
             if not check(t):
                 failures.append(f"passed when it should fail: {label}")
+        finally:
+            shutil.rmtree(t)
+
+    # --verify-source against a fake GitHub serving this tree's files at the
+    # recorded commit, on the default branch.
+    source = {}
+    for rel in pin["files"]:
+        with open(os.path.join(root, rel), "rb") as f:
+            source[RAW_URL.format(repo=SOURCE_REPO, commit=pin["source_commit"],
+                                  path=rel)] = f.read()
+    compare = COMPARE_URL.format(repo=SOURCE_REPO, commit=pin["source_commit"],
+                                 branch=SOURCE_BRANCH)
+
+    def fake(status="behind", broken=()):
+        def get(url):
+            if url in broken:
+                raise OSError("unreachable")
+            if url == compare:
+                return json.dumps({"status": status}).encode()
+            if url in source:
+                return source[url]
+            raise OSError(f"404 {url}")
+        return get
+
+    t = tree()
+    try:
+        if verify_source(t, fake()):
+            failures.append("--verify-source fails on the unchanged tree")
+        if verify_source(t, fake("identical")):
+            failures.append("--verify-source fails on an identical commit")
+
+        def edit_both(t):
+            one_byte(t)
+            with open(os.path.join(t, first), "rb") as f:
+                new = sha256_of(f.read())
+            edit_pin(lambda d: d["files"].update({first: new}))(t)
+        edit_both(t)
+        if check(t):
+            failures.append("a file and its hash edited together fails the "
+                            "local check (the self-test expects it to pass)")
+        if not verify_source(t, fake()):
+            failures.append("--verify-source passed when it should fail: a "
+                            "file and its recorded hash edited together")
+    finally:
+        shutil.rmtree(t)
+    for label, get in (
+            ("a commit not on the default branch (diverged)", fake("diverged")),
+            ("a commit ahead of the default branch", fake("ahead")),
+            ("the compare API unreachable", fake(broken=(compare,))),
+            ("a source file unreachable", fake(broken=tuple(source)[:1]))):
+        t = tree()
+        try:
+            if not verify_source(t, get):
+                failures.append(f"--verify-source passed when it should fail: {label}")
         finally:
             shutil.rmtree(t)
     return failures
