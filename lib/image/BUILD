@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2024-2026 We-Amp B.V.
 
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 
 # Image utility library - type detection and format utilities
 cc_library(
@@ -160,6 +160,29 @@ cc_library(
         "@giflib//:dgiflib",
         "@giflib//:giflib_core",
         "@libpng",
+    ],
+)
+
+# Memory-safety harness for GIF decoding (gif_reader.cc on the bundled
+# giflib), which runs on untrusted image bytes. DEFAULT-OFF via the `manual`
+# tag: excluded from every `//...` wildcard. The GIF test images are its
+# seeds:
+#   bazel run -c opt --config=asan //lib/image:gif_decode_fuzz -- \
+#       test/lib/image/testdata/gif/*.gif test/lib/image/testdata/pngsuite/gif/*.gif
+# For coverage-guided mode, add -DGIF_DECODE_LIBFUZZER + -fsanitize=fuzzer
+# (see the file header).
+cc_binary(
+    name = "gif_decode_fuzz",
+    srcs = ["gif_decode_fuzz.cc"],
+    tags = ["manual"],
+    visibility = ["//:internal"],
+    deps = [
+        ":gif",
+        ":image_frame_interface",
+        ":image_util",
+        ":png",
+        ":scanline_status",
+        "//lib/base:message_handler",
     ],
 )
 
