@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// deprecated-filter-notes.test.ts — the deprecated-filter notes parsed from
+// the module source.
+
 import { describe, expect, it } from 'vitest';
 import { parseDeprecatedFilterNotes } from '../../scripts/lib/reference-parsers.mjs';
 
