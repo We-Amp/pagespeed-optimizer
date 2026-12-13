@@ -502,6 +502,26 @@ describe('the rendering follows the status in the data', () => {
     expect(demonstrates('rewrite_css_extend_cache', 'rewrite_css')).toBe(true);
   });
 
+  it('shows the browser note only when the capture settled as a browser', () => {
+    expect(browserOnlyNote(exampleImpact('defer_javascript')!)).toMatch(
+      /only for browsers it recognizes/,
+    );
+    entries.defer_javascript.statusEvidence.userAgent = 'default';
+    const impact = exampleImpact('defer_javascript')!;
+    expect(impact.browserOnly).toBe(false);
+    expect(browserOnlyNote(impact)).toBeNull();
+  });
+
+  it('shows no browser note for a filter that acts for every client', () => {
+    entries.combine_css.statusEvidence = {
+      ...entries.combine_css.statusEvidence,
+      userAgent: 'browser',
+    };
+    const impact = exampleImpact('combine_css')!;
+    expect(impact.browserOnly).toBe(false);
+    expect(browserOnlyNote(impact)).toBeNull();
+  });
+
   it('still states the total-weight rise when the original uses @import', () => {
     // The capture counts stylesheets loaded through @import, so the figures
     // are comparable and the rise is not left out.
