@@ -1993,8 +1993,9 @@ Injects `<link rel="preload" as="image" fetchpriority="high">` in
 `<head>` for the predicted LCP image and writes the URL to the Early
 Hints cache sentinel, so nginx can emit `103 Early Hints` or `Link`
 response headers on subsequent requests. Toggleable via
-[`--no-lcp-preload`](#--no-lcp-preload). (module equivalent:
-`hint_preload_subresources`.)
+[`--no-lcp-preload`](#--no-lcp-preload). (The nearest module filter is
+`prioritize_critical_images`, which raises the image's fetch priority but
+does not preload it.)
 
 ### Preconnect injection {#preconnect-injection}
 
