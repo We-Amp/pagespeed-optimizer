@@ -913,7 +913,7 @@
       "name": "--markdown-warm-on-store",
       "arg": "MODE",
       "default": "auto",
-      "description": "Derive the Markdown copy of a stored page in the background: on, auto (only sites with a Markdown request in the last 7 days) or off (default: auto)",
+      "description": "Derive the Markdown copy of a stored page in the background: on, auto (only sites with a Markdown request in the last 7 days) or off (default: auto). Writes at most 1% of the cache volume a day, one freeing step of the volume included; a volume where 1% is not more than that step warms nothing",
       "section": "Agent Optimize (EXPERIMENTAL — off by default)",
       "platform": null
     },

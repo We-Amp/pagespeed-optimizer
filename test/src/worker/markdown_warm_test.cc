@@ -499,10 +499,43 @@ TEST(MarkdownWarmByteBudgetTest, AClockStepBackChangesNothing) {
 
 // Property: over random charges that respect Remaining, no window of the
 // budget's length ever holds more than the budget.
+TEST(MarkdownWarmByteBudgetTest, TheReserveIsChargedOncePerWindow) {
+  MarkdownWarmByteBudget b(10000, 86400);
+  b.set_reserve(3000);
+  b.StartEmpty(0);
+  // Before any write, the reserve counts as spent already.
+  EXPECT_EQ(b.Remaining(0), 7000u);
+  b.Charge(0, 100);  // the reserve and the write; the write not rounded up
+  EXPECT_EQ(b.Remaining(0), 6900u);
+  b.Charge(3600, 100);  // no second reserve inside the window
+  EXPECT_EQ(b.Remaining(3600), 6800u);
+  EXPECT_EQ(b.reserves_charged(), 1u);
+  // The first charge (and its reserve) ages out; the second is still in.
+  // The next write charges the reserve again.
+  EXPECT_EQ(b.Remaining(86400 + 300), 10000u - 100 - 3000);
+  b.Charge(86400 + 300, 100);
+  EXPECT_EQ(b.reserves_charged(), 2u);
+  EXPECT_EQ(b.Remaining(86400 + 300), 10000u - 200 - 3000);
+}
+
+TEST(MarkdownWarmByteBudgetTest, ABudgetNoLargerThanTheReserveAllowsNothing) {
+  for (uint64_t reserve : {10000u, 20000u}) {
+    MarkdownWarmByteBudget b(10000, 86400);
+    b.set_reserve(reserve);
+    b.StartEmpty(0);
+    EXPECT_EQ(b.Remaining(0), 0u);
+    EXPECT_EQ(b.Remaining(10 * 86400), 0u);
+  }
+}
+
 TEST(MarkdownWarmByteBudgetTest, PropertyNoWindowExceedsTheBudget) {
   std::mt19937_64 rng(1052);
-  for (int round = 0; round < 50; ++round) {
+  for (int round = 0; round < 100; ++round) {
     MarkdownWarmByteBudget b(10000, 86400);
+    // Half the rounds hold a reserve: the writes of any window then stay
+    // within the budget less one reserve.
+    const uint64_t reserve = round % 2 == 0 ? 0 : 1 + rng() % 4000;
+    b.set_reserve(reserve);
     int64_t now = 0;
     b.StartEmpty(now);
     std::vector<std::pair<int64_t, uint64_t>> charges;
@@ -519,7 +552,7 @@ TEST(MarkdownWarmByteBudgetTest, PropertyNoWindowExceedsTheBudget) {
       for (const auto& [u, bytes] : charges) {
         if (u >= t && u < t + 86400 - 300) in_window += bytes;
       }
-      EXPECT_LE(in_window, 10000u);
+      EXPECT_LE(in_window, 10000u - reserve);
     }
   }
 }

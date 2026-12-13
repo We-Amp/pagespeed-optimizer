@@ -2630,6 +2630,10 @@ void Worker::Run() {
   {
     std::lock_guard<std::mutex> lock(warm_budget_mutex_);
     if (!warm_budget_.started()) warm_budget_.Start(MarkdownWarmNow());
+    // One freeing step of this volume, charged once per window.
+    if (!warm_budget_step_set_for_testing_) {
+      warm_budget_.set_reserve(cache_ ? cache_->FreeingStepBytes() : 0);
+    }
   }
   running_ = true;
   uv_run(loop_.get(), UV_RUN_DEFAULT);
@@ -6290,6 +6294,18 @@ void Worker::ChargeWarmBudget(uint64_t bytes) {
 void Worker::StartMarkdownWarmBudgetEmptyForTesting() {
   std::lock_guard<std::mutex> lock(warm_budget_mutex_);
   warm_budget_.StartEmpty(MarkdownWarmNow());
+}
+
+void Worker::SetMarkdownWarmFreeingStepForTesting(uint64_t bytes) {
+  std::lock_guard<std::mutex> lock(warm_budget_mutex_);
+  warm_budget_.set_reserve(bytes);
+  warm_budget_step_set_for_testing_ = true;
+}
+
+Worker::MarkdownWarmBudgetView Worker::MarkdownWarmBudgetForTesting() {
+  std::lock_guard<std::mutex> lock(warm_budget_mutex_);
+  return {warm_budget_.budget(), warm_budget_.reserve(),
+          warm_budget_.reserves_charged()};
 }
 
 size_t Worker::MarkdownWarmSiteCountForTesting() {

@@ -569,10 +569,17 @@ same setting is `markdown_warm_on_store` in `pagespeed.json` and
 The work runs on its own thread at normal priority, bounded by the rate
 (`--markdown-warm-max-per-second`) and the duty cycle: after an extraction
 that took t, the next waits at least 3t, so the work uses at most a quarter of
-one core. It also writes at most 2% of the cache volume's size in any 24
+one core. It also writes at most 1% of the cache volume's size in any 24
 hours; past that, pages are left to demand and counted in
-`agent_markdown.warm.dropped_budget`. The day after a start or restart counts
-as already spent, so a restart never adds to it. Pages larger than 512 KiB
+`agent_markdown.warm.dropped_budget`. That 1% includes one freeing step of
+the volume, charged once per 24 hours: the volume makes room a step at a
+time (1 MiB on stripes up to 64 MiB, a 64th of the stripe on larger ones),
+so a day's writes can cost up to one step more than their own bytes. On a
+256 MiB volume that leaves about 1.6 MB of copies a day. On a volume where
+1% is not more than one step (under about 100 MiB with 1 MiB steps),
+nothing is warmed and every page counts as a budget drop; agents still get
+their copy on demand. The day after a start or restart counts as already
+spent, so a restart never adds to it. Pages larger than 512 KiB
 are not derived in the background (`skipped_too_large`), and neither is a
 page the cache volume is about to reuse the space of (`skipped_retained`):
 writing a copy for it would make the volume copy the page's other entries

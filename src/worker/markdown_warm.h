@@ -82,8 +82,9 @@ inline constexpr int kMarkdownWarmDutyFactor = 3;
 // The token bucket holds this many seconds' worth of tokens.
 inline constexpr uint32_t kMarkdownWarmBurstSeconds = 2;
 // The byte budget: background derives write at most this share of the
-// volume (in percent) in any 24 hours.
-inline constexpr uint64_t kMarkdownWarmBudgetPercent = 2;
+// volume (in percent) in any 24 hours, counting one freeing step of the
+// volume per window (see MarkdownWarmByteBudget).
+inline constexpr uint64_t kMarkdownWarmBudgetPercent = 1;
 inline constexpr int64_t kMarkdownWarmBudgetWindowS = 86400;
 // Pages larger than this are not derived in the background (an agent's own
 // request still derives them).  Extraction cost per byte grows on larger
@@ -223,8 +224,14 @@ class MarkdownWarmRateLimiter {
 // fixed slots (each kMarkdownWarmBudgetWindowS / kSlots seconds).  A new
 // budget, after a start or a restart, counts its whole window as already
 // spent, so a restart never buys a second allowance: background writes
-// resume one window after the start.  Not thread-safe: the warm thread owns
-// it.
+// resume one window after the start.
+//
+// The volume frees space a step at a time, so the writes of one window can
+// cost up to one step more than their own bytes.  The first write of a
+// window is charged that step up front (the reserve), once: it stays in the
+// window until it ages out, and the next write after that charges it again.
+// Single writes are not rounded up.  A budget not larger than the reserve
+// never allows a write.  Not thread-safe: the caller locks it.
 class MarkdownWarmByteBudget {
  public:
   static constexpr int kSlots = 288;
@@ -244,14 +251,26 @@ class MarkdownWarmByteBudget {
   // Records `bytes` written at `now_s`.
   void Charge(int64_t now_s, uint64_t bytes);
 
+  // The step charged once per window (0 = none).
+  void set_reserve(uint64_t reserve_bytes) { reserve_ = reserve_bytes; }
+  uint64_t reserve() const { return reserve_; }
+  // How many times the reserve was charged.
+  uint64_t reserves_charged() const { return reserves_charged_; }
+
   uint64_t budget() const { return budget_; }
   bool started() const { return started_; }
 
  private:
   int64_t SlotSeconds() const;
   void Advance(int64_t now_s);
+  // Whether a reserve charged earlier is still inside the window.
+  bool ReserveLive() const;
 
   uint64_t budget_;
+  uint64_t reserve_ = 0;
+  uint64_t reserves_charged_ = 0;
+  // Absolute slot the reserve was last charged in, if ever.
+  std::optional<int64_t> reserve_slot_;
   int64_t window_s_;
   bool started_ = false;
   // Bytes per slot; slot i covers [slot_start_s + i * SlotSeconds(), ...)

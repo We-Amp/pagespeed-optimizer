@@ -1787,6 +1787,25 @@ uint64_t PageSpeedCache::VolumeCapacityBytes() const {
   return cache_->total_capacity();
 }
 
+uint64_t PageSpeedCache::FreeingStepBytes() const {
+  std::shared_lock lock(reset_mutex_);
+  if (!cache_) {
+    return 0;
+  }
+  const cyclone::CacheStats stats = cache_->stats();
+  if (stats.stripe_count == 0) {
+    return 0;
+  }
+  // Stripes of one volume are the same size but for a short last one; the
+  // rounded-up mean is at least the size the chunk is derived from.
+  const uint64_t stripe =
+      (stats.stripe_bytes + stats.stripe_count - 1) / stats.stripe_count;
+  if (!cyclone_config_.wrap_retention) {
+    return stripe;
+  }
+  return cyclone::retention_geometry(stripe).chunk_size;
+}
+
 std::expected<void, cyclone::CacheError> PageSpeedCache::ResetVolume(
     std::string* detail) {
   // Exclusive lock: blocks until all in-flight operations complete.

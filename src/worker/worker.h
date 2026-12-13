@@ -990,6 +990,14 @@ class Worker {
   // A budget window with nothing spent, at the current (test) clock.  A
   // started worker's window otherwise counts as spent for its first day.
   void StartMarkdownWarmBudgetEmptyForTesting();
+  // Replaces the freeing step read from the volume (call before Run).
+  void SetMarkdownWarmFreeingStepForTesting(uint64_t bytes);
+  struct MarkdownWarmBudgetView {
+    uint64_t budget = 0;
+    uint64_t reserve = 0;
+    uint64_t reserves_charged = 0;
+  };
+  MarkdownWarmBudgetView MarkdownWarmBudgetForTesting();
   // TEST-ONLY seams for the warm path.  `now` replaces the wall clock (Unix
   // seconds) for the floor, the backoff, the deferred derives and the auto
   // mode; `extract` runs on the extraction thread before each extraction;
@@ -1744,6 +1752,7 @@ class Worker {
   // from the volume size at construction.  Its window starts spent.
   std::mutex warm_budget_mutex_;
   MarkdownWarmByteBudget warm_budget_{0};
+  bool warm_budget_step_set_for_testing_ = false;
   uint64_t WarmBudgetRemaining();
   // Whether the page's entries are behind the volume's retention point, so
   // that a new entry would make the volume rewrite them forward.

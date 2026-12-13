@@ -1350,6 +1350,13 @@ class PageSpeedCache {
   // test-only target to do.
   uint64_t VolumeCapacityBytes() const;
 
+  // The most bytes the volume makes unreadable at once when it needs room:
+  // with wrap retention, one frontier chunk of a stripe; without it, a whole
+  // stripe.  Read from the open volume's geometry (an upper bound: the
+  // chunk is computed from the stripe's size, which includes its
+  // directory).  0 when no volume is open.
+  uint64_t FreeingStepBytes() const;
+
  private:
   PageSpeedCache() = default;
 

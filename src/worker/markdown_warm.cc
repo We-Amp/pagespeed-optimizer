@@ -240,14 +240,27 @@ void MarkdownWarmByteBudget::Advance(int64_t now_s) {
   head_slot_ = slot;
 }
 
+bool MarkdownWarmByteBudget::ReserveLive() const {
+  return reserve_slot_.has_value() && *reserve_slot_ > head_slot_ - kSlots;
+}
+
 uint64_t MarkdownWarmByteBudget::Remaining(int64_t now_s) {
   Advance(now_s);
-  return sum_ >= budget_ ? 0 : budget_ - sum_;
+  // The reserve the next write would charge counts as spent already.
+  const uint64_t used = sum_ + (ReserveLive() ? 0 : reserve_);
+  return used >= budget_ ? 0 : budget_ - used;
 }
 
 void MarkdownWarmByteBudget::Charge(int64_t now_s, uint64_t bytes) {
   Advance(now_s);
-  slots_[static_cast<size_t>(head_slot_ % kSlots)] += bytes;
+  uint64_t& slot = slots_[static_cast<size_t>(head_slot_ % kSlots)];
+  if (!ReserveLive() && reserve_ > 0) {
+    slot += reserve_;
+    sum_ += reserve_;
+    reserve_slot_ = head_slot_;
+    ++reserves_charged_;
+  }
+  slot += bytes;
   sum_ += bytes;
 }
 

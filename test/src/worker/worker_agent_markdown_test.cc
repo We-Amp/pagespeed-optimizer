@@ -1198,6 +1198,9 @@ class ModuleHtmlTest : public WorkerTest {
     if (budget_empty_at_start_) {
       worker_->StartMarkdownWarmBudgetEmptyForTesting();
     }
+    if (freeing_step_.has_value()) {
+      worker_->SetMarkdownWarmFreeingStepForTesting(*freeing_step_);
+    }
     thread_ = std::thread([this]() { worker_->Run(); });
     stopper_ = std::make_unique<WorkerStopper>(*worker_, thread_);
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -1207,6 +1210,10 @@ class ModuleHtmlTest : public WorkerTest {
   const WorkerStats& stats() { return worker_->stats(); }
 
   bool budget_empty_at_start_ = true;
+  // The volume's freeing step, charged once per budget window.  The
+  // fixture's volume is too small for any warming under its real step, so
+  // the tests use none unless they test it (nullopt reads the volume).
+  std::optional<uint64_t> freeing_step_ = 0;
 
   // What the module's HTML store writes: the page at the durable-original id,
   // in its site, classified, stamped with its content hash.
@@ -3049,9 +3056,11 @@ TEST_F(MarkdownWarmTest, OffStopsWarmingForArmedSites) {
 // The byte budget: background writes stop once the day's share of the
 // volume is spent, and resume as the window moves on.
 TEST_F(MarkdownWarmTest, TheByteBudgetCapsBackgroundWrites) {
+  freeing_step_ = 4096;
   ASSERT_NO_FATAL_FAILURE(StartWarm(WarmConfig(MarkdownWarmMode::kOn)));
-  // The fixture's volume is 10 MiB: 2 % is about 210 KB a day.  A page made
-  // of many copies of the rich page yields a copy of some 20 KB.
+  // The fixture's volume is 10 MiB: 1 % is about 105 KB a day, less the
+  // 4 KB reserve.  A page made of many copies of the rich page yields a
+  // copy of some 20 KB.
   std::string big = kModuleRichPage;
   const size_t at = big.find("</body>");
   std::string chunk;
@@ -3062,8 +3071,8 @@ TEST_F(MarkdownWarmTest, TheByteBudgetCapsBackgroundWrites) {
   }
   big.insert(at, chunk);
   int derived = 0;
-  // Until the budget runs out (about 210 KB on the fixture's 10 MiB
-  // volume), with a bound so a broken budget fails rather than spins.
+  // Until the budget runs out, with a bound so a broken budget fails rather
+  // than spins.
   for (int i = 0; i < 400 && stats().markdown_warm_dropped_budget.load() == 0;
        ++i) {
     const std::string p = "/budget-" + std::to_string(i) + ".html";
@@ -3078,7 +3087,9 @@ TEST_F(MarkdownWarmTest, TheByteBudgetCapsBackgroundWrites) {
       Config().cache_size_bytes * kMarkdownWarmBudgetPercent / 100;
   EXPECT_GT(derived, 1);
   EXPECT_EQ(stats().markdown_warm_dropped_budget.load(), 1u);
-  EXPECT_LE(stats().markdown_warm_bytes_written.load(), budget);
+  // The writes and the one reserve together stay within the budget.
+  EXPECT_LE(stats().markdown_warm_bytes_written.load() + 4096, budget);
+  EXPECT_EQ(worker_->MarkdownWarmBudgetForTesting().reserves_charged, 1u);
   // A day later (plus one slot) the window has moved on.
   Advance(kMarkdownWarmBudgetWindowS + 600);
   const std::string p = "/budget-next.html";
@@ -3134,6 +3145,27 @@ TEST_F(MarkdownWarmTest, APageBehindTheRetentionPointIsSkipped) {
   ASSERT_NO_FATAL_FAILURE(StoreAt("/new.html", Body(1), kV2Anon));
   ASSERT_NO_FATAL_FAILURE(Send(FrameAt("/new.html", false)));
   ASSERT_NO_FATAL_FAILURE(WaitDerived(1));
+}
+
+// The reserve is one freeing step read from the volume.  On a volume where
+// the day's share is not larger than that step (the fixture's 10 MiB: 1 % is
+// about 105 KB, a step at least 1 MiB), nothing is warmed and every page
+// counts as a budget drop.
+TEST_F(MarkdownWarmTest, ASmallVolumeWarmsNothing) {
+  freeing_step_.reset();  // read it from the volume
+  ASSERT_NO_FATAL_FAILURE(StartWarm(WarmConfig(MarkdownWarmMode::kOn)));
+  ASSERT_NO_FATAL_FAILURE(StoreAt("/small.html", Body(1), kV2Anon));
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt("/small.html", false)));
+  ASSERT_NO_FATAL_FAILURE(Idle());
+  const auto view = worker_->MarkdownWarmBudgetForTesting();
+  EXPECT_EQ(view.reserve, cache()->FreeingStepBytes());
+  EXPECT_GE(view.reserve, uint64_t{1} << 20);
+  EXPECT_LE(view.budget, view.reserve);
+  EXPECT_EQ(stats().markdown_warm_dropped_budget.load(), 1u);
+  EXPECT_EQ(stats().markdown_warm_derived.load(), 0u);
+  // An agent's own request still gets its copy.
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt("/small.html", true)));
+  EXPECT_TRUE(CopyBoundTo("/small.html", Body(1)));
 }
 
 // Pages over the size cap are left to demand.
