@@ -25,6 +25,7 @@
 #include "lib/image/read_image.h"
 #include "lib/image/scanline_interface.h"
 #include "lib/image/scanline_utils.h"
+#include "test/lib/image/oversized_image_stubs.h"
 
 // DO NOT INCLUDE LIBJPEG HEADERS HERE. Doing so causes build errors
 // on Windows. If you need to call out to libjpeg, please add helper
@@ -40,6 +41,7 @@ using pagespeed::image_compression::JpegLossyOptions;
 using pagespeed::image_compression::JpegReader;
 using pagespeed::image_compression::JpegScanlineReader;
 using pagespeed::image_compression::JpegUtils;
+using pagespeed::image_compression::kMaxDecodedImageBytes;
 using pagespeed::image_compression::kScanlineMaxDimension;
 using pagespeed::image_compression::OptimizeJpeg;
 using pagespeed::image_compression::OptimizeJpegWithOptions;
@@ -1403,6 +1405,50 @@ TEST_F(JpegOptimizerTest, OversizedDimensionsRejectedByLosslessPath) {
   std::string dest_data;
   EXPECT_FALSE(OptimizeJpeg(src_data, &dest_data, &message_handler_));
   EXPECT_TRUE(dest_data.empty());
+}
+
+// Both the lossy (default) and the lossless recompress hold buffers sized by
+// the dimensions in the header.  A header declaring a huge image, with no
+// scan data behind it, must be refused from the header alone: quickly, and
+// without memory in proportion to the declared size.  Baseline and
+// progressive headers both.
+TEST_F(JpegOptimizerTest, HugeDeclaredDimensionsRefusedFromHeader) {
+  namespace stubs = pagespeed::image_compression::test_stubs;
+  for (const bool progressive : {false, true}) {
+    const std::string src_data =
+        stubs::MakeHeaderOnlyJpeg(65500, 65500, progressive);
+    for (const bool lossy : {true, false}) {
+      SCOPED_TRACE(testing::Message()
+                   << "progressive=" << progressive << " lossy=" << lossy);
+      JpegCompressionOptions options;
+      options.lossy = lossy;
+      options.progressive = true;
+      std::string dest_data;
+      bool optimized = true;
+      const stubs::CallCost cost = stubs::MeasureCall([&] {
+        optimized = OptimizeJpegWithOptions(src_data, &dest_data, options,
+                                            &message_handler_);
+      });
+      EXPECT_FALSE(optimized);
+      EXPECT_LT(cost.seconds, stubs::kHeaderRefusalSeconds);
+      EXPECT_LT(cost.peak_resident_growth, kMaxDecodedImageBytes);
+    }
+  }
+}
+
+// Non-vacuity for the test above: the same stub at a small size is a JPEG
+// the codec accepts, so the refusal comes from the declared size alone.
+TEST_F(JpegOptimizerTest, SmallHeaderOnlyStubStillOptimizes) {
+  namespace stubs = pagespeed::image_compression::test_stubs;
+  for (const bool progressive : {false, true}) {
+    SCOPED_TRACE(testing::Message() << "progressive=" << progressive);
+    const std::string src_data = stubs::MakeHeaderOnlyJpeg(64, 48, progressive);
+    JpegCompressionOptions options;
+    options.lossy = true;
+    std::string dest_data;
+    EXPECT_TRUE(OptimizeJpegWithOptions(src_data, &dest_data, options,
+                                        &message_handler_));
+  }
 }
 
 }  // namespace

@@ -311,6 +311,22 @@ SystemCallLog=~@system-service mincore
 # Resource limits
 LimitNOFILE=65536
 LimitNPROC=4096
+# Memory ceiling for the daemon and everything it starts (the browser
+# included), as a share of the host's RAM.  A backstop only: the image
+# pipeline enforces its own per-image decode budget.  It keeps a runaway
+# from taking the rest of the host with it; past the ceiling the kernel
+# reclaims the cache's file pages first and OOM-kills only within this unit,
+# and Restart= below brings the daemon back.  No MemoryHigh=: throttling
+# below the ceiling would only slow ordinary cache reads.  To raise or lift
+# it, use a drop-in, which survives package upgrades:
+#
+#   mkdir -p /etc/systemd/system/pagespeed-optimizer.service.d
+#   printf '[Service]\nMemoryMax=90%%\n' \
+#     > /etc/systemd/system/pagespeed-optimizer.service.d/memory.conf
+#   systemctl daemon-reload && systemctl restart pagespeed-optimizer
+#
+# (MemoryMax=infinity removes the ceiling.)
+MemoryMax=75%
 
 # Restart behavior.  A refusal-to-start (cache directory missing,
 # unwritable, or holding foreign-owned content) is deliberate and LOUD:

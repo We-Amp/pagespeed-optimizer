@@ -45,6 +45,20 @@ using pagespeed::image_compression::YUV444;
 
 namespace {
 
+// Memory backstop for each libjpeg struct the optimizer uses, enforced by
+// the codec's memory manager.  Sized from the largest image the dimension
+// check admits (kScanlineMaxImagePixels): a whole-image coefficient buffer
+// of a 3-component image takes 6 bytes per pixel, and the encoder's token
+// and scan buffers need about as much again, so 16 bytes per pixel leaves
+// headroom.  It stays below 2 GiB so it fits the API's long on every
+// platform, including the 32-bit long of Windows.
+constexpr uint64_t kJpegCodecMemoryLimitBytes = kScanlineMaxImagePixels * 16;
+static_assert(kJpegCodecMemoryLimitBytes <= 0x7fffffffu,
+              "the libjpeg memory limit is a long");
+constexpr auto kJpegCodecMemoryLimit =
+    static_cast<decltype(jpeg_memory_mgr::max_memory_to_use)>(
+        kJpegCodecMemoryLimitBytes);
+
 // Wraps a libjpeg compress operation in a local jmp_buf guard when no outer
 // guard exists (client_data is null). When an outer guard is already installed,
 // the operation runs unguarded — errors longjmp directly to the outer caller.
@@ -487,21 +501,8 @@ bool JpegOptimizer::OptimizeLossless(jpeg_decompress_struct* jpeg_decompress,
     return false;
   }
 
-  // Unlike the scanline paths, which hold one row at a time,
-  // jpeg_read_coefficients buffers the DCT coefficients of the whole image,
-  // an allocation proportional to the dimensions declared in the header.
-  // Refuse anything beyond the decode caps before that allocation happens.
-  if (jpeg_decompress->image_width > kScanlineMaxDimension ||
-      jpeg_decompress->image_height > kScanlineMaxDimension ||
-      static_cast<uint64_t>(jpeg_decompress->image_width) *
-              jpeg_decompress->image_height >
-          kScanlineMaxImagePixels) {
-    PS_LOG_INFO(message_handler_,
-                "Image dimensions %ux%u exceed the supported maximum.",
-                jpeg_decompress->image_width, jpeg_decompress->image_height);
-    return false;
-  }
-
+  // The decode caps were checked against the header in
+  // DoCreateOptimizedJpeg, before this coefficient read.
   jvirt_barray_ptr* coefficients = jpeg_read_coefficients(jpeg_decompress);
   bool valid_jpeg = (coefficients != nullptr);
 
@@ -573,8 +574,31 @@ bool JpegOptimizer::DoCreateOptimizedJpeg(
     jpeg_save_markers(jpeg_decompress, kC2paMarker, kMaxSegmentSize);
   }
 
+  // Backstop for the codec's own allocations, on both structs: the
+  // dimension check below is the gate, this bounds anything it does not
+  // foresee.
+  jpeg_decompress->mem->max_memory_to_use = kJpegCodecMemoryLimit;
+  jpeg_compress_.mem->max_memory_to_use = kJpegCodecMemoryLimit;
+
   // Read jpeg data into the decompression struct.
   jpeg_read_header(jpeg_decompress, TRUE);
+
+  // Both branches below hold buffers proportional to the dimensions declared
+  // in the header, not to the bytes actually present: the lossless branch
+  // reads the coefficients of the whole image, and the lossy branch decodes
+  // and re-encodes the whole image, with whole-image coefficient buffers for
+  // progressive or Huffman-optimized output.  Refuse anything beyond the
+  // decode caps before either allocates.
+  if (jpeg_decompress->image_width > kScanlineMaxDimension ||
+      jpeg_decompress->image_height > kScanlineMaxDimension ||
+      static_cast<uint64_t>(jpeg_decompress->image_width) *
+              jpeg_decompress->image_height >
+          kScanlineMaxImagePixels) {
+    PS_LOG_INFO(message_handler_,
+                "Image dimensions %ux%u exceed the supported maximum.",
+                jpeg_decompress->image_width, jpeg_decompress->image_height);
+    return false;
+  }
 
   // EXIF orientation (issue #1005): production strips metadata, which would
   // drop a portrait image's Orientation tag while leaving its pixels stored
