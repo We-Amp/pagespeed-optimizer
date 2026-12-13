@@ -33,6 +33,7 @@ import struct
 import subprocess
 import threading
 import time
+import uuid
 
 import pytest
 
@@ -463,7 +464,11 @@ class TestHeadersSidecarReplay:
         """A stale-if-error serve carries the validators of the cached copy
         (the HIT's ETag) and none of the error page's ETag, Last-Modified or
         Expires."""
-        path = "/sidecar/flaky.css"
+        # A URL of its own: the case above leaves /sidecar/flaky.css cached
+        # and expired (max-age=1, no validator), and then every request
+        # re-records it, so waiting for its optimized HIT is a race.  The
+        # origin routes on the path, so the query only changes the cache key.
+        path = f"/sidecar/flaky.css?v={uuid.uuid4().hex}"
         miss = client.get(path, headers=IDENTITY)
         hit = wait_for_optimized_hit(client, path, miss)
         hit_etag = hit.headers.get("ETag")
