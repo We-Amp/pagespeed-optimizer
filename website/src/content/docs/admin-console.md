@@ -367,7 +367,7 @@ An optimized response that is larger than its original is counted as it is, so a
 
 Every statistics variable starts again from zero when the web server restarts or reloads. The **Delivered savings** card on the Savings page says since when it counts, and shows "warming up" for the first 15 minutes. To keep a history across restarts, set `StatisticsLogging on` and a writable `LogDir`; the card then also shows the same figures over the recorded history. The rewrite-time numbers are in their own card, **Saved at rewrite time**.
 
-Upgrading to the first release with the delivered counters (2.11.0) empties the module's cache once: entries from earlier versions are not used, so every resource is fetched and optimized again the first time it is needed. Nothing needs to be done. The optimizer's cache is not affected.
+Upgrading to 2.11.0 starts the caches cold once: entries stored by earlier versions are not used, in the module's cache and in the optimizer's cache, so every resource is fetched and optimized again the first time it is needed. Nothing needs to be done; update the optimizer and the web server module together.
 
 ## Cache telemetry
 
