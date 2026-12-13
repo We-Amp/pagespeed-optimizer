@@ -1,0 +1,1 @@
+Security: hardening: JPEG images with an excessive number of progressive scans (more than 256) are no longer optimized; they're served unchanged. Ordinary progressive JPEGs, which have far fewer scans, are not affected.

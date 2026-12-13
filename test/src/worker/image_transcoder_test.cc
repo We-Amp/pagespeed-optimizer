@@ -28,9 +28,11 @@
 #include "lib/image/exif_orientation.h"
 #include "lib/image/image_util.h"
 #include "lib/image/jpeg_optimizer.h"
+#include "lib/image/jpeg_reader.h"
 #include "lib/image/quality_verifier.h"
 #include "lib/image/read_image.h"
 #include "src/webp/encode.h"
+#include "test/lib/image/jpeg_scan_script.h"
 
 namespace {
 
@@ -2465,6 +2467,26 @@ TEST_F(ImageTranscoderTest, DecodeToPixelsGrayscaleJpeg) {
   EXPECT_FALSE(decoded.pixel_buffer.empty());
   EXPECT_EQ(decoded.bytes_per_pixel, 1);  // Grayscale
   EXPECT_FALSE(decoded.has_alpha);
+}
+
+// A JPEG with more than kMaxJpegScans scans is not decoded; one at the
+// limit is.
+TEST_F(ImageTranscoderTest, DecodeToPixelsRefusesJpegOverScanLimit) {
+  using pagespeed::image_compression::EncodeGrayJpegWithScans;
+  using pagespeed::image_compression::kMaxJpegScans;
+
+  const std::string at_limit = EncodeGrayJpegWithScans(kMaxJpegScans);
+  ASSERT_FALSE(at_limit.empty());
+  auto decoded = transcoder_.DecodeToPixels(at_limit);
+  EXPECT_EQ(decoded.width, 64u);
+  EXPECT_EQ(decoded.height, 64u);
+  EXPECT_EQ(decoded.pixel_buffer.size(), 64u * 64u);
+
+  const std::string over_limit = EncodeGrayJpegWithScans(kMaxJpegScans + 1);
+  ASSERT_FALSE(over_limit.empty());
+  auto refused = transcoder_.DecodeToPixels(over_limit);
+  EXPECT_EQ(refused.width, 0u);
+  EXPECT_TRUE(refused.pixel_buffer.empty());
 }
 
 TEST_F(ImageTranscoderTest, DecodeToPixelsSmallPng) {

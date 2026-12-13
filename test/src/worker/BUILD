@@ -227,6 +227,7 @@ gtest_test(
         "//lib/image:quality_verifier",
         "//lib/image:read_image",
         "//src/worker:image_transcoder",
+        "//test/lib/image:jpeg_scan_script",
         "@libavif",
         "@libwebp//:webp_encode",
     ],

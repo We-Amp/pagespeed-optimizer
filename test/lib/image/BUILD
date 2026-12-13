@@ -156,6 +156,31 @@ image_codec_test(
     ],
 )
 
+# Encodes progressive JPEGs with a chosen number of scans (scan-limit tests).
+cc_library(
+    name = "jpeg_scan_script",
+    testonly = True,
+    srcs = ["jpeg_scan_script.cc"],
+    hdrs = ["jpeg_scan_script.h"],
+    visibility = ["//test:__subpackages__"],
+    deps = [
+        "@jpegli",
+        "@libjpeg_turbo",
+    ],
+)
+
+gtest_test(
+    name = "jpeg_scan_limit_test",
+    tags = ["no_tsan"],
+    deps = [
+        ":jpeg_scan_script",
+        "//lib/base:message_handler",
+        "//lib/image:image_util",
+        "//lib/image:jpeg",
+        "//lib/image:read_image",
+    ],
+)
+
 image_codec_test(
     name = "jpeg_reader_test",
     data_globs = ["testdata/jpeg/*"],
