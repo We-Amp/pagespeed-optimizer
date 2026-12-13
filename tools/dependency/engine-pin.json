@@ -1,0 +1,8 @@
+{
+  "files": {
+    "tools/dependency/check_snapshot_refresh.py": "b85e6034214d505a817ab6367f3f5b5957b9e83d0d577db55f383dfc295f80b7",
+    "tools/dependency/cve_scan.py": "741eb4922d9334d329685d6ca05276ca9164600679f47afc526811cfeb4c504e"
+  },
+  "source_commit": "d13548068797b40ac297ec4cd7576133cebff100",
+  "source_repo": "We-Amp/mod_pagespeed"
+}

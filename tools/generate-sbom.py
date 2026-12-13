@@ -797,6 +797,27 @@ def get_cyclone_commit():
     return m.group(1) if m else "unknown"
 
 
+# The interface tools/dependency/cve_scan.py reads from this file. The scanner
+# is shared, byte for byte, with mod_pagespeed, whose generate-sbom.py provides
+# the same two names.
+#
+# CVE_SCAN_PRODUCT: the product name in the scan report and its HTTP User-Agent.
+CVE_SCAN_PRODUCT = "pagespeed-optimizer"
+
+
+def cpp_dep_pins():
+    """[(name, version)] for every bundled C/C++ dep (MODULE.bazel and
+    Cyclone): the dependencies the CVE scan covers, each at its pinned
+    version. A BCR patch release (re2 2025-11-05.bcr.1) builds the upstream
+    release, so the scan sees the upstream version (2025-11-05)."""
+    pins = [
+        (dep["name"], re.sub(r"\.bcr\.\w+$", "", dep["version"]))
+        for dep in parse_module_bazel()
+    ]
+    pins.append(("cyclone", get_cyclone_commit()))
+    return pins
+
+
 def sanitize_spdx_id(name):
     """Create a valid SPDX identifier from a package name.
 
