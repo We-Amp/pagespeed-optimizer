@@ -464,17 +464,20 @@ class TestHeadersSidecarReplay:
         """A stale-if-error serve carries the validators of the cached copy
         (the HIT's ETag) and none of the error page's ETag, Last-Modified or
         Expires."""
-        # A URL of its own: the case above leaves /sidecar/flaky.css cached
-        # and expired (max-age=1, no validator), and then every request
-        # re-records it, so waiting for its optimized HIT is a race.  The
-        # origin routes on the path, so the query only changes the cache key.
-        path = f"/sidecar/flaky.css?v={uuid.uuid4().hex}"
+        # A URL of its own, with a lifetime long enough for the optimized
+        # variant to be written while the entry is fresh.  Once a URL with
+        # no validator expires, every request re-records it and waiting for
+        # its optimized HIT is a race (see TestRevalidatedStatusLine); the
+        # case above leaves /sidecar/flaky.css itself in that state.  The
+        # origin routes on the path, so the query only changes the cache key
+        # and the lifetime.
+        path = f"/sidecar/flaky.css?max_age=5&v={uuid.uuid4().hex}"
         miss = client.get(path, headers=IDENTITY)
         hit = wait_for_optimized_hit(client, path, miss)
         hit_etag = hit.headers.get("ETag")
         try:
             serve_control(origin_client, fail="on", fail_status="503")
-            time.sleep(2.5)  # past max-age=1, ages are whole seconds
+            time.sleep(6.5)  # past max-age=5, ages are whole seconds
             stale = client.get(path, headers=IDENTITY)
             assert x_pagespeed(stale) == "STALE", stale.headers
             assert stale.status_code == 200

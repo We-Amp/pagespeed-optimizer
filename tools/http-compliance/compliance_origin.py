@@ -811,9 +811,10 @@ class ComplianceHandler(http.server.BaseHTTPRequestHandler):
         #   /sidecar/parity.css, /sidecar/page.html  long-lived, ETag
         #   /sidecar/heal.css    long-lived; the test removes its stored block
         #   /sidecar/slow.css    max-age=2, waits SIDECAR_SERVE["delay"]
-        #   /sidecar/flaky.css   max-age=1, an error (fail_status, default
-        #                        500) with its own policy headers and
-        #                        validators while SIDECAR_SERVE["fail"] is set
+        #   /sidecar/flaky.css   max-age=1 (or ?max_age=N), an error
+        #                        (fail_status, default 500) with its own
+        #                        policy headers and validators while
+        #                        SIDECAR_SERVE["fail"] is set
         #   /sidecar/reval.css   max-age=1 + ETag: revalidated with a 304
         #                        that carries the current Referrer-Policy
         # Controlled through
@@ -903,7 +904,12 @@ class ComplianceHandler(http.server.BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/html" if is_html else "text/css")
             self.send_header("Content-Length", str(len(content)))
-            if path in ("/sidecar/flaky.css", "/sidecar/reval.css"):
+            if path == "/sidecar/flaky.css":
+                query = self.path.split("?", 1)[1] if "?" in self.path else ""
+                params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
+                max_age = int(params.get("max_age", "1"))
+                self.send_header("Cache-Control", f"public, max-age={max_age}")
+            elif path == "/sidecar/reval.css":
                 self.send_header("Cache-Control", "public, max-age=1")
             elif path == "/sidecar/slow.css":
                 self.send_header("Cache-Control", "public, max-age=2")
