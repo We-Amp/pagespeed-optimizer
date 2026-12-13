@@ -14,6 +14,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "absl/strings/ascii.h"
@@ -25,6 +26,7 @@
 #include "src/browser/browser_sandbox.h"
 #include "src/product_version/build_commit.h"
 #include "src/product_version/version.h"
+#include "src/worker/agent_optimize_flags.h"
 #include "src/worker/cache_dir.h"
 #include "src/worker/config_file.h"
 #include "src/worker/cpu_budget.h"
@@ -1254,6 +1256,18 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
   // so no --log-level can hide it.
   if (config.unsafe_force_async_css) {
     std::cerr << pagespeed::kUnsafeForceAsyncCssWarning << "\n";
+  }
+
+  // An agent-optimize sub-flag does nothing without --agent-optimize (for
+  // example --agent-optimize-llms-txt alone serves no /llms.txt); say so.
+  if (!config.browser_analysis.agent_optimize) {
+    const std::vector<std::string_view> all_args(argv + 1, argv + argc);
+    const std::string_view subflag =
+        pagespeed::FindAgentOptimizeSubflagWithoutParent(all_args);
+    if (!subflag.empty()) {
+      std::cerr << "Warning: " << subflag
+                << " has no effect without --agent-optimize\n";
+    }
   }
 
   // Create message handler based on format
