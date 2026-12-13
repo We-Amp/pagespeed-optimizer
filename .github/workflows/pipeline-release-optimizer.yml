@@ -1099,8 +1099,8 @@ jobs:
           set -euo pipefail
           n=0
           while read -r _ f; do
-            [[ "$f" =~ ^[A-Za-z0-9._+~-]+$ ]] || { echo "::error::unexpected file name in SHA256SUMS: $f"; exit 1; }
-            cosign sign-blob --yes --bundle "signature/${f}.sigstore.json" "dist/${f}"
+            [[ "$f" =~ ^[A-Za-z0-9._+~][A-Za-z0-9._+~-]*$ ]] || { echo "::error::unexpected file name in SHA256SUMS: $f"; exit 1; }
+            cosign sign-blob --yes --bundle "signature/${f}.sigstore.json" "dist/${f}" < /dev/null
             n=$((n + 1))
           done < dist/SHA256SUMS
           [ "$n" -eq 7 ] || { echo "::error::signed $n files != 7"; exit 1; }
@@ -1123,7 +1123,7 @@ jobs:
             cosign verify-blob "dist/${f}" --bundle "signature/${f}.sigstore.json" \
               --certificate-identity "$IDENTITY" \
               --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-              --certificate-github-workflow-ref "refs/tags/${TAG}"
+              --certificate-github-workflow-ref "refs/tags/${TAG}" < /dev/null
           done < dist/SHA256SUMS
           gh attestation verify "dist/pagespeed-optimizer_${UPSTREAM}_amd64.deb" --repo We-Amp/pagespeed-optimizer \
             --cert-identity "$IDENTITY" --source-ref "refs/tags/${TAG}"
@@ -1282,6 +1282,9 @@ jobs:
                 --certificate-identity 'https://github.com/We-Amp/pagespeed-optimizer/.github/workflows/pipeline-release-optimizer.yml@refs/heads/main' \\
                 --certificate-oidc-issuer https://token.actions.githubusercontent.com \\
                 --certificate-github-workflow-ref refs/tags/optimizer-v<version>
+
+          The attestations of a package:
+
               gh attestation verify <package file> --repo We-Amp/pagespeed-optimizer \\
                 --cert-identity 'https://github.com/We-Amp/pagespeed-optimizer/.github/workflows/pipeline-release-optimizer.yml@refs/heads/main' \\
                 --source-ref refs/tags/optimizer-v<version>
