@@ -787,6 +787,8 @@ TEST(HtmlCacheDecisionTest, LongestAsciiLineFitsA4096ByteBuffer) {
   const std::string sidecar =
       "fall_through:" + std::string(kMaxHtmlStoreDetailBytes, 's');
   const std::string detail(kMaxHtmlStoreDetailBytes, 'd');
+  // A field holds a string_view: every value must outlive `f`.
+  const std::string before(20, 'f');
   Fields f = {{"ts_ms", n20},
               {"host", host},
               {"path", path},
@@ -802,7 +804,7 @@ TEST(HtmlCacheDecisionTest, LongestAsciiLineFitsA4096ByteBuffer) {
               {"sidecar", sidecar},
               {"request", "authorization,cookie,no_cache,accept_markdown"},
               {"personalisation", signal},
-              {"before", std::string(20, 'f')},
+              {"before", before},
               {"variant", "markdown"},
               {"binding", "stale"},
               {"age_s", n20},
