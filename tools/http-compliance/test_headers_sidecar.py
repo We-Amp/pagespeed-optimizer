@@ -647,8 +647,21 @@ class TestRevalidatedUnstorable:
             # The optimizer may replace a freshly recorded original with its
             # optimized copy between the two requests (at most once per URL
             # per retry window); that shows as a different validator.
-            if raw_header(header_lines, "ETag") == [hit.headers.get("ETag")]:
+            etag = raw_header(header_lines, "ETag")
+            assert etag, header_lines
+            assert hit.headers.get("ETag"), hit.headers
+            if etag == [hit.headers.get("ETag")]:
                 assert body == hit.content
+            else:
+                # A different validator is either copy of the same origin
+                # bytes: the recorded original, or the optimizer's smaller
+                # copy of it.
+                origin_body = origin_client.get(path).content
+                assert body == origin_body or len(body) < len(origin_body), (
+                    len(body),
+                    len(hit.content),
+                    len(origin_body),
+                )
             assert int(raw_header(header_lines, "Content-Length")[0]) == len(body)
             assert raw_header(header_lines, "Referrer-Policy") == ["same-origin"]
             # The entry was dropped and not written again: with the origin
