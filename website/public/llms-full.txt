@@ -101,7 +101,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Lossless WebP (convert_to_webp_lossless)](https://modpagespeed.com/docs/filters/convert_to_webp_lossless/): Converts PNG/GIF graphics (not photos) to lossless WebP.
 - [Deduplicate inlined images (dedup_inlined_images)](https://modpagespeed.com/docs/filters/dedup_inlined_images/): Replaces repeated inlined images with JS reference.
 - [Defer JavaScript (defer_javascript)](https://modpagespeed.com/docs/filters/defer_javascript/): Defers JS execution until after page load.
-- [In-place browser optimization (in_place_optimize_for_browser)](https://modpagespeed.com/docs/filters/in_place_optimize_for_browser/): Browser-specific in-place optimization.
+- [In-place browser optimization (in_place_optimize_for_browser)](https://modpagespeed.com/docs/filters/in_place_optimize_for_browser/): Retired no-op.
 - [Inline CSS (inline_css)](https://modpagespeed.com/docs/filters/inline_css/): Inlines small external CSS into HTML.
 - [Inline Google Fonts CSS (inline_google_font_css)](https://modpagespeed.com/docs/filters/inline_google_font_css/): Inlines Google Fonts CSS.
 - [Inline images (inline_images)](https://modpagespeed.com/docs/filters/inline_images/): Inlines small images as data: URIs.
@@ -14694,7 +14694,7 @@ pagespeed RewriteLevel PassThrough
 
 ### OptimizeForBandwidth
 
-Optimizes resources in place without altering HTML structure. Images are recompressed, CSS and JavaScript are minified, but no URLs are rewritten and no HTML is changed. This level is safe for environments where URL stability is critical.
+Optimizes resources in place without altering HTML structure. Images are recompressed, CSS and JavaScript are minified, but no URLs are rewritten and the page structure is left as authored. Inline `<script>` and `<style>` contents in the HTML are still minified. This level is safe for environments where URL stability is critical.
 
 <!-- platform: nginx -->
 
@@ -14858,7 +14858,7 @@ On pages mod_pagespeed recognizes as hydrated, some filters do not run. See
 
 ## Checking your filter configuration
 
-Open the admin page at `/pagespeed_admin/config` in your browser to see the full list of active filters and their current settings. This page reflects the running configuration after all directives are applied.
+Open the admin page at `/pagespeed_admin/config` in your browser to see the full list of active filters and their current settings. This page reflects the running configuration after all directives are applied. On nginx the admin page is off until you set `pagespeed AdminPath /pagespeed_admin;`, on Apache it answers only local clients by default, and on IIS it is served at `/pagespeed_admin` by default. See the [admin console](https://modpagespeed.com/docs/admin-console/) page for how to enable and restrict it.
 
 ## Tuning parameters
 
@@ -15211,7 +15211,6 @@ pagespeed EnableFilters convert_to_webp_lossless;
 
 ### Risks
 
-- `convert_png_to_jpeg` drops the alpha channel on opaque PNGs. mod_pagespeed checks for alpha before converting, but semi-transparent pixels at the boundary may cause subtle edge artifacts.
 - `convert_jpeg_to_webp` decides per request, so the rewritten HTML names a `.webp` image for some browsers and a JPEG for others. A CDN or proxy that caches the HTML must not serve one browser's copy to another; test with your CDN configuration.
 - `convert_to_webp_animated` can produce large files for complex animations. Verify output sizes.
 - `convert_to_webp_lossless` applies to PNGs and GIFs the image analysis classes as graphics. A large, smooth photograph can be classed as a graphic and then served as lossless WebP, which can be much larger than a lossy encoding. Serve photographs as JPEG, or keep the original URL (`ImagePreserveURLs on`, or `data-pagespeed-no-transform`) so the optimizer worker negotiates a lossy format.
@@ -15440,9 +15439,9 @@ pagespeed EnableFilters insert_image_dimensions;
 - **`dedup_inlined_images`** replaces repeated inline `data:` URIs on the same page with JavaScript references to the first occurrence, reducing HTML size.
 - **`resize_mobile_images`** serves smaller images to mobile devices based on the User-Agent header. Enabling it also enables `inline_preview_images`, which it depends on.
 
-`inline_preview_images` serves a low-quality preview first and the real image after. For each image the critical-images beacon has marked as above the fold, whose optimized size is between `MinImageSizeLowResolutionBytes` (default 3072 bytes) and `MaxImageSizeLowResolutionBytes` (default 1 MB), the optimizer encodes a tiny low-resolution version at quality 10, with profile, metadata and provenance stripped from the throwaway preview. The original `src` (and `srcset`, when present) is renamed to `data-pagespeed-high-res-src` (and `-srcset`). The preview is used only when it is small: it must fit `MaxLowResImageSizeBytes` (default: no cap) and be smaller than the full image under `MaxLowResToFullResImageSizePercentage` (default 100). On desktop the preview becomes the `src` and an `onload` handler on the image swaps in the full image; on mobile with aggressive rewriters on, the previews are injected as scripts after the last previewed image in the flush window, and a script at the end of the body swaps in the full images, on scroll when `LazyloadHighresImages` is enabled. The filter is beacon-driven: until the critical-images finder has data it does nothing, so a site's first views are unchanged. It stands down when the page's Content-Security-Policy forbids the inline scripts the swap relies on.
+`inline_preview_images` serves a low-quality preview first and the real image after. For each image the critical-images beacon has marked as above the fold, whose optimized size is between `MinImageSizeLowResolutionBytes` (default 3072 bytes) and `MaxImageSizeLowResolutionBytes` (default 1 MB), the optimizer encodes a tiny low-resolution version at quality 10, with profile, metadata and provenance stripped from the throwaway preview. The original `src` (and `srcset`, when present) is renamed to `data-pagespeed-high-res-src` (and `-srcset`). The preview is used only when it is small: it must fit `MaxLowResImageSizeBytes` (default: no cap) and be smaller than the full image under `MaxLowResToHighResImageSizePercentage` (default 100). On desktop the preview becomes the `src` and an `onload` handler on the image swaps in the full image; on mobile with aggressive rewriters on, the previews are injected as scripts after the last previewed image in the flush window, and a script at the end of the body swaps in the full images, on scroll when `EnableLazyLoadHighResImages` is enabled. The filter is beacon-driven: until the critical-images finder has data it does nothing, so a site's first views are unchanged. It stands down when the page's Content-Security-Policy forbids the inline scripts the swap relies on.
 
-`dedup_inlined_images` shrinks pages that repeat the same inlined image. When two or more references have become identical `data:` URIs, the first occurrence keeps its bytes and gets an `id`; every later occurrence of the same data URI loses its `src` and instead carries a one-line inline script that copies the first image's `src` back onto the element at run time. There is a floor below which dedup does not pay: a data URI must be longer than 185 bytes, roughly the size of the restoring snippet, or it is left as it is. The filter needs JavaScript, so it is disabled for user agents that cannot lazy-load images and for XMLHttpRequests, and it stands down inside `<noscript>` or when the page's Content-Security-Policy forbids inline scripts. The `num_dedup_inlined_images_candidates_found` and `num_dedup_inlined_images_candidates_replaced` statistics in the admin console show how much it found and how much it replaced.
+`dedup_inlined_images` shrinks pages that repeat the same inlined image. When two or more references have become identical `data:` URIs, the first occurrence keeps its bytes and gets an `id`; every later occurrence of the same data URI loses its `src` and instead carries a one-line inline script that copies the first image's `src` back onto the element at run time. There is a floor below which dedup does not pay: a data URI must be longer than 241 bytes, roughly the size of the restoring snippet, or it is left as it is. The filter needs JavaScript, so it is disabled for user agents that cannot lazy-load images and for XMLHttpRequests, and it stands down inside `<noscript>` or when the page's Content-Security-Policy forbids inline scripts. The `num_dedup_inlined_images_candidates_found` and `num_dedup_inlined_images_candidates_replaced` statistics in the admin console show how much it found and how much it replaced.
 
 ### Directives
 
@@ -15804,7 +15803,7 @@ pagespeed EnableFilters prioritize_critical_images;
 | `WebpRecompressionQuality`         | 80       | WebP quality level                                                          |
 | `WebpAnimatedRecompressionQuality` | 70       | Animated WebP quality level                                                 |
 | `ImageInlineMaxBytes`              | 3072     | Maximum image size in bytes to inline as a data: URI                        |
-| `ImageLimitOptimizedPercent`       | 100      | Only serve the optimized image if it is smaller by this percentage          |
+| `ImageLimitOptimizedPercent`       | 100      | Keep the optimized image only if it is below this percent of the original size (100 = any reduction) |
 | `ImageLimitResizeAreaPercent`      | 100      | Limit on resize area relative to original                                   |
 | `ImageResolutionLimitBytes`        | 33554432 | Maximum decoded image size in bytes (4 bytes per pixel); larger images are skipped |
 | `ImageMaxRewritesAtOnce`           | 8        | Server-wide limit on parallel image optimizations                           |
@@ -15895,7 +15894,7 @@ Canonical URL: https://modpagespeed.com/docs/css-filters/
 
 ## Overview
 
-mod_pagespeed includes filters for CSS minification, combining, inlining, import flattening, and critical CSS extraction. Several CSS filters are CoreFilters and run by default. The remaining filters can be enabled individually or through OptimizeForBandwidth mode.
+mod_pagespeed includes filters for CSS minification, combining, inlining, import flattening, and critical CSS extraction. Several CSS filters are CoreFilters and run by default. The remaining filters are enabled by name, or all at once with `RewriteLevel AllFilters`; OptimizeForBandwidth adds no CSS filter beyond `rewrite_css`.
 
 On pages mod_pagespeed recognizes as hydrated, some of these filters do not run. See [Hydrated pages](https://modpagespeed.com/docs/hydrated-pages/).
 
@@ -15928,7 +15927,7 @@ See [IIS configuration](https://modpagespeed.com/docs/iis-configuration/) for th
 | [`move_css_above_scripts`](https://modpagespeed.com/docs/css-filters/#move_css_above_scripts)              | No   | No  | Moves CSS `<link>` above `<script>` elements          | Generally safe |
 | [`move_css_to_head`](https://modpagespeed.com/docs/css-filters/#move_css_to_head)                          | No   | No  | Moves CSS `<link>` elements into `<head>`             | Generally safe |
 | [`extend_cache_css`](https://modpagespeed.com/docs/css-filters/#extend_cache_css)                          | Yes  | No  | Content-hashed stylesheet URLs with a one-year cache  | Generally safe |
-| [`compute_critical_css`](https://modpagespeed.com/docs/css-filters/#compute_critical_css)                  | No   | No  | Background critical-CSS computation (experimental)    | Experimental   |
+| [`compute_critical_css`](https://modpagespeed.com/docs/css-filters/#compute_critical_css)                  | No   | No  | Legacy hook for an external critical-CSS system       | Experimental   |
 
 ## Filter details
 
@@ -16102,7 +16101,7 @@ CSS is render-blocking, so for a tiny stylesheet the removed round trip is worth
 
 #### How it decides
 
-Only stylesheets whose contents are no larger than `CssInlineMaxBytes` (default 2048 bytes) qualify, and only files on domains the module is authorized to fetch. A stylesheet whose `media` attribute cannot affect the screen, such as `print`, stays external: inlining it would make every page pay for rules no screen visitor needs. A file that contains the text `</style>` stays external too, since it would end the inline block early. Nothing is inlined when the page's Content-Security-Policy forbids inline styles.
+Only stylesheets whose contents are no larger than `CssInlineMaxBytes` (default 2048 bytes) qualify, and only files on domains the module is authorized to fetch. A stylesheet whose `media` attribute cannot affect the screen, such as `print`, stays external: inlining it would make every page pay for rules no screen visitor needs. A file that contains a `<` stays external too, since a stray `</style>` would end the inline block early. In an HTML page with a known charset, `<` inside a CSS comment or string is escaped and the file is still inlined, and so is a `<` before whitespace, `=`, a digit or `.`; in XHTML or unknown-charset pages any `<` keeps the file external. Nothing is inlined when the page's Content-Security-Policy forbids inline styles.
 
 #### Risks
 
@@ -16362,7 +16361,7 @@ pagespeed EnableFilters extend_cache_css;
 
 [Full guide →](https://modpagespeed.com/docs/filters/compute_critical_css/)
 
-Not a core filter; experimental. Computes a page's critical CSS on the server in the background, instead of from the browser reports that [`prioritize_critical_css`](https://modpagespeed.com/docs/css-filters/#prioritize_critical_css) uses. It is the module's older, beacon-free path and is not tuned for production: use `prioritize_critical_css` unless you are specifically testing this one. Enabling it adds server-side CSS analysis for every page it sees. There is no example in the gallery.
+Not a core filter; a legacy hook for an external critical-CSS system, not for production. It computes no critical CSS itself. Enabling it injects the critical-CSS beacon script at the end of the body, adds a `data-pagespeed-href` attribute to inlined styles, and turns on `inline_import_to_link` and `flatten_css_imports`. Use [`prioritize_critical_css`](https://modpagespeed.com/docs/css-filters/#prioritize_critical_css) instead. There is no example in the gallery.
 
 Enable:
 
@@ -16424,7 +16423,7 @@ Canonical URL: https://modpagespeed.com/docs/javascript-filters/
 
 ## Overview
 
-mod_pagespeed includes filters for JavaScript minification, combining, inlining, and deferring execution. Three JS filters are CoreFilters: `rewrite_javascript`, `combine_javascript`, and `inline_javascript`.
+mod_pagespeed includes filters for JavaScript minification, combining, inlining, and deferring execution. Four JS filters are CoreFilters: `rewrite_javascript`, `combine_javascript`, `inline_javascript`, and `extend_cache_scripts`.
 
 On pages mod_pagespeed recognizes as hydrated, some of these filters do not run. See [Hydrated pages](https://modpagespeed.com/docs/hydrated-pages/).
 
@@ -16481,7 +16480,7 @@ function cartTotal(cart) {
 function cartTotal(cart){var total=0;for(var i=0;i<cart.items.length;i++){total=total+cart.items[i].price;}return total;}
 ```
 
-`rewrite_javascript` is the compound CoreFilter for JavaScript minification: enabling it switches on the external and the inline sub-filter together, so every script on the page is minified wherever it lives. It is also part of OptimizeForBandwidth, the level that minifies resources in place without changing their URLs. To minify only one scope, enable `rewrite_javascript` and disable the other sub-filter by name. Under CoreFilters the compound is on already. A script delivered with an `integrity` attribute is left untouched by the whole family, because subresource integrity pins the file's bytes. Since v1.15.0+r21 the tokenizer-based minifier is the only one behind `rewrite_javascript`, and files that use template literals (backtick strings) minify normally; IE conditional-compilation comments (`/*@ ... @*/`) and a leading `#!` line are the only comments it keeps. Live demo: [rewrite_javascript](https://modpagespeed.com/examples/rewrite_javascript/).
+`rewrite_javascript` is the compound CoreFilter for JavaScript minification: enabling it switches on the external and the inline sub-filter together, so every script on the page is minified wherever it lives. It is also part of OptimizeForBandwidth, the level that minifies resources in place without changing their URLs. To minify only one scope, enable `rewrite_javascript` and disable the other sub-filter by name. Under CoreFilters the compound is on already. A script delivered with an `integrity` attribute is left untouched by the whole family, because subresource integrity pins the file's bytes. Since v1.15.0+r21 the tokenizer-based minifier is the only one behind `rewrite_javascript`, and files that use template literals (backtick strings) minify normally; it keeps only IE conditional-compilation comments (`/*@ ... @*/`), `/*! ... */` comments, block comments that contain `@license` or `@preserve`, and a leading `#!` line. Live demo: [rewrite_javascript](https://modpagespeed.com/examples/rewrite_javascript/).
 
 `rewrite_javascript_external` handles the external half. Each `<script src>` file on a domain the module is authorized to fetch is minified and served from a rewritten `.pagespeed.jm.` URL with a long cache lifetime, so repeat visitors download the minified file once and keep it; the original file on disk is never modified. In OptimizeForBandwidth mode the minified bytes replace the original response in place and the URL stays as authored. Minification saves the most on hand-formatted source; a file a bundler already minified gains nothing and only costs rewrite time. `rewrite_javascript_external` runs as part of the compound and can also be enabled on its own.
 
@@ -16629,7 +16628,7 @@ pagespeed EnableFilters defer_javascript;
 - Order-dependent scripts may execute in unexpected order.
 - Inserts a `<noscript>` redirect by default. Disable with `SupportNoScriptEnabled false`.
 - Since v1.15.0+r18, with `HonorCsp` (default on) the filter stands down entirely on pages whose `Content-Security-Policy` forbids inline scripts — deferral relies on injected inline JavaScript, which such a policy would block.
-- Since v1.15.0+r21, `defer_javascript` — along with `disable_javascript`, `defer_iframe`, `fix_reflow`, and the shared `support_noscript` fallback — switches off for clients identified as automated, including clients that send no `User-Agent`; those clients receive the page's normal authored script markup. Search-engine crawlers are included deliberately. An automated client presenting a browser's exact user-agent string is indistinguishable from that browser and still receives the deferred form.
+- Since v1.15.0+r21, `defer_javascript` — along with `disable_javascript`, `fix_reflows`, and the shared `support_noscript` fallback — switches off for clients identified as automated, including clients that send no `User-Agent`; those clients receive the page's normal authored script markup. Search-engine crawlers are included deliberately. An automated client presenting a browser's exact user-agent string is indistinguishable from that browser and still receives the deferred form.
 
 ## outline_javascript
 
@@ -16683,7 +16682,7 @@ pagespeed JsOutlineMinBytes 3000;
 
 [Full guide →](https://modpagespeed.com/docs/filters/include_js_source_maps/)
 
-Not a core filter. Preserves JavaScript source maps through minification by adding a `//# sourceMappingURL=` comment pointing to the original source map. Enable this if you need to debug minified JavaScript in production.
+Not a core filter. Preserves JavaScript source maps through minification by adding a `//# sourceMappingURL=` comment pointing to a source map the module generates for the minified file (mapping back to the original source) and serves from a `.pagespeed.sm.` URL. Enable this if you need to debug minified JavaScript in production.
 
 **Apache:**
 
@@ -16753,7 +16752,7 @@ After a change, request the page once to let the module rebuild its copy, then r
 
 ## Dangerous and deprecated filters
 
-The module keeps these names so that an existing configuration still loads. The filters in the dangerous set are never switched on by `RewriteLevel AllFilters` and exist for measurement and testing, not for production traffic; the deprecated ones do nothing.
+The module keeps these names so that an existing configuration still loads. The filters in the dangerous set are never switched on by `RewriteLevel AllFilters` and exist for measurement and testing, not for production traffic; the deprecated ones do nothing, except `make_show_ads_async`, which still works but targets an obsolete integration.
 
 ### canonicalize_javascript_libraries
 
@@ -16800,7 +16799,7 @@ pagespeed EnableFilters strip_scripts;
 
 [Full guide →](https://modpagespeed.com/docs/filters/make_show_ads_async/)
 
-Rewrites synchronous `showads.js` ad snippets to the asynchronous `adsbygoogle.js` form so the ads stop blocking rendering. It targets a deprecated AdSense integration; convert the snippets in your templates instead.
+Rewrites synchronous `showads.js` ad snippets to the asynchronous `adsbygoogle.js` form so the ads stop blocking rendering. It targets the obsolete AdSense `show_ads.js` snippet; convert the snippets in your templates instead.
 
 ```nginx
 pagespeed EnableFilters make_show_ads_async;
@@ -16871,14 +16870,14 @@ On pages mod_pagespeed recognizes as hydrated, some of these filters do not run.
 | [`hint_preload_subresources`](https://modpagespeed.com/docs/html-filters/#hint_preload_subresources) | No   | Adds preload headers                 | Generally safe     |
 | [`add_instrumentation`](https://modpagespeed.com/docs/html-filters/#add_instrumentation)             | No   | Injects page load timing JS          | Test first         |
 | [`add_base_tag`](https://modpagespeed.com/docs/html-filters/#add_base_tag)                           | No   | Adds a `<base href>` for the page    | Test first         |
-| [`add_ids`](https://modpagespeed.com/docs/html-filters/#add_ids)                                     | No   | Adds ids to elements without one     | Test first         |
+| [`add_ids`](https://modpagespeed.com/docs/html-filters/#add_ids)                                     | No   | Adds ids to div-like and classed elements | Test first         |
 | [`insert_amp_link`](https://modpagespeed.com/docs/html-filters/#insert_amp_link)                     | No   | Adds a `<link rel=amphtml>`          | Generally safe     |
 | [`debug`](https://modpagespeed.com/docs/html-filters/#debug)                                         | No   | Explains rewriting in comments       | Not for production |
 | [`decode_rewritten_urls`](https://modpagespeed.com/docs/html-filters/#decode_rewritten_urls)         | No   | Restores original resource URLs      | Test first         |
 | [`compute_statistics`](https://modpagespeed.com/docs/html-filters/#compute_statistics)               | No   | HTML statistics for the console      | Test first         |
 | [`experiment_http2`](https://modpagespeed.com/docs/html-filters/#experiment_http2)                   | No   | HTTP/2 features in development       | Experimental       |
 | [`rule_packs`](https://modpagespeed.com/docs/html-filters/#rule_packs)                               | No   | Applies a rule pack to the head      | Test first         |
-| [`insert_ga`](https://modpagespeed.com/docs/html-filters/#insert_ga)                                 | No   | Inserts the retired ga.js snippet    | Deprecated         |
+| [`insert_ga`](https://modpagespeed.com/docs/html-filters/#insert_ga)                                 | No   | Deprecated no-op                     | Deprecated         |
 
 ## IIS syntax
 
@@ -17071,7 +17070,7 @@ pagespeed EnableFilters add_base_tag;
 
 [Full guide →](https://modpagespeed.com/docs/filters/add_ids/)
 
-Adds an `id` attribute to elements that have none, so that beacon-driven filters can refer to individual elements across page loads. Rarely needed on its own: the filters that need ids enable it themselves. Risk: scripts or styles that count on the exact set of ids in the page see extra ones.
+Adds an `id` attribute to div-like elements and to elements that carry a `class` attribute, when they have none, so that beacon-driven filters can refer to individual elements across page loads. Rarely needed on its own, and no other filter enables it for you. Risk: scripts or styles that count on the exact set of ids in the page see extra ones.
 
 ```nginx
 pagespeed EnableFilters add_ids;
@@ -17180,7 +17179,7 @@ pagespeed EnableFilters insert_dns_prefetch;
 
 [Full guide →](https://modpagespeed.com/docs/filters/hint_preload_subresources/)
 
-Adds `Link: rel=preload` HTTP headers for CSS and JavaScript files discovered on previous visits to the same page. Uses the beacon system to collect resource data, so it becomes effective after the first page view.
+Adds `Link: rel=preload` HTTP headers for CSS and JavaScript files discovered on previous visits to the same page. The resource list comes from server-side dependency tracking kept in the property cache, not from a beacon, so it becomes effective after the first page view. It covers CSS, JavaScript and fonts, with at most 4 font preloads.
 
 Since v1.15.0+r21, `<script type="module">` subresources are hinted with `rel=modulepreload` in the `Link` response header instead of `rel=preload`; modules carrying `integrity` or `crossorigin="use-credentials"` are left unhinted.
 
@@ -17267,7 +17266,7 @@ pagespeed EnableFilters experiment_http2;
 
 [Full guide →](https://modpagespeed.com/docs/filters/insert_ga/)
 
-Inserts the Google Analytics snippet for the account in `AnalyticsID` into every page. Deprecated: the snippet it inserts is the retired `ga.js`, and `AnalyticsID` itself only targets Universal Analytics, which was discontinued. Add your analytics in your templates instead.
+Inserts the Google Analytics snippet for the account in `AnalyticsID` into every page. Deprecated and a no-op: it targeted Universal Analytics, which was discontinued, so enabling it logs a warning and inserts nothing. `AnalyticsID`, `UseAnalyticsJs` and `ContentExperimentID` are ignored as well. Add your analytics in your templates instead.
 
 ## Rule packs
 
@@ -17284,7 +17283,7 @@ pagespeed RulePackFile /etc/pagespeed/packs/example.com.json;
 
 ## Deprecated and dangerous filters
 
-The names below are still accepted so that an existing configuration keeps loading, with a warning. The deprecated ones do nothing at all; `fix_reflows` and `mobilize` are in the dangerous set, which `RewriteLevel AllFilters` never enables, and exist for experiments rather than production. Remove them from your configuration.
+The names below are still accepted so that an existing configuration keeps loading, with a warning. The deprecated ones, `mobilize` among them, do nothing at all; `fix_reflows` is in the dangerous set, which `RewriteLevel AllFilters` never enables, and exists for experiments rather than production. Remove them from your configuration.
 
 ### cache_partial_html
 
@@ -17326,7 +17325,7 @@ Experimental fix for layout reflows caused by deferred JavaScript. In the danger
 
 [Full guide →](https://modpagespeed.com/docs/filters/mobilize/)
 
-The retired page-mobilization experiment. In the dangerous set; not for production.
+The retired page-mobilization experiment. A deprecated no-op that logs a warning when enabled; it is also in the dangerous set.
 
 ### mobilize_precompute
 
@@ -32743,7 +32742,7 @@ A PageSpeed filter is one named optimization that mod_pagespeed, the in-process 
 | [`dedup_inlined_images`](https://modpagespeed.com/docs/filters/dedup_inlined_images/) | - | - | Generally safe | Replaces repeated inlined images with JS reference |
 | [`experiment_collect_mob_image_info`](https://modpagespeed.com/docs/image-filters/#experiment_collect_mob_image_info) | - | - | Dangerous | Experiment: collects image information for mobilization |
 | [`extend_cache_images`](https://modpagespeed.com/docs/image-filters/#extend_cache_images) | Yes | - | Generally safe | Content-hashed URLs with a 1-year browser cache for images |
-| [`in_place_optimize_for_browser`](https://modpagespeed.com/docs/filters/in_place_optimize_for_browser/) | - | - | - | Browser-specific in-place optimization |
+| [`in_place_optimize_for_browser`](https://modpagespeed.com/docs/filters/in_place_optimize_for_browser/) | - | - | Deprecated | Retired no-op |
 | [`inline_images`](https://modpagespeed.com/docs/filters/inline_images/) | Yes | - | Generally safe | Inlines small images as data: URIs |
 | [`inline_preview_images`](https://modpagespeed.com/docs/filters/inline_preview_images/) | - | - | Test first | Inserts low-quality image placeholders |
 | [`insert_image_dimensions`](https://modpagespeed.com/docs/filters/insert_image_dimensions/) | - | - | Generally safe | Adds width and height attributes to `<img>` tags |
@@ -32771,7 +32770,7 @@ A PageSpeed filter is one named optimization that mod_pagespeed, the in-process 
 | Filter | Core | OFB | Risk | What it does |
 | --- | --- | --- | --- | --- |
 | [`combine_css`](https://modpagespeed.com/docs/filters/combine_css/) | Yes | - | Generally safe | Combines multiple CSS files into one |
-| [`compute_critical_css`](https://modpagespeed.com/docs/css-filters/#compute_critical_css) | - | - | - | Computes critical CSS in the background (experimental; prefer prioritize_critical_css) |
+| [`compute_critical_css`](https://modpagespeed.com/docs/css-filters/#compute_critical_css) | - | - | - | Legacy hook for an external critical-CSS system (prefer prioritize_critical_css) |
 | [`extend_cache_css`](https://modpagespeed.com/docs/css-filters/#extend_cache_css) | Yes | - | Generally safe | Content-hashed URLs with a 1-year browser cache for stylesheets |
 | [`fallback_rewrite_css_urls`](https://modpagespeed.com/docs/css-filters/#fallback_rewrite_css_urls) | Yes | - | Generally safe | Rewrites resource URLs in unparseable CSS |
 | [`flatten_css_imports`](https://modpagespeed.com/docs/css-filters/#flatten_css_imports) | Yes | - | Generally safe | Inlines CSS @import rules |
@@ -32812,7 +32811,7 @@ A PageSpeed filter is one named optimization that mod_pagespeed, the in-process 
 | --- | --- | --- | --- | --- |
 | [`add_base_tag`](https://modpagespeed.com/docs/html-filters/#add_base_tag) | - | - | - | Adds a `<base href>` for the page URL so relative URLs resolve against it |
 | [`add_head`](https://modpagespeed.com/docs/html-filters/#add_head) | Yes | - | Generally safe | Adds `<head>` element if missing |
-| [`add_ids`](https://modpagespeed.com/docs/html-filters/#add_ids) | - | - | - | Adds id attributes to elements that have none, for beacon-driven filters |
+| [`add_ids`](https://modpagespeed.com/docs/html-filters/#add_ids) | - | - | - | Adds id attributes to div-like elements and elements with a class attribute |
 | [`add_instrumentation`](https://modpagespeed.com/docs/html-filters/#add_instrumentation) | - | - | Test first | Injects JavaScript to measure page load time |
 | [`cache_partial_html`](https://modpagespeed.com/docs/html-filters/#cache_partial_html) | - | - | Dangerous | Deprecated no-op: accepted for compatibility, does nothing |
 | [`collapse_whitespace`](https://modpagespeed.com/docs/filters/collapse_whitespace/) | - | - | Generally safe | Removes excess whitespace from HTML |
@@ -32831,10 +32830,10 @@ A PageSpeed filter is one named optimization that mod_pagespeed, the in-process 
 | [`hint_preload_subresources`](https://modpagespeed.com/docs/html-filters/#hint_preload_subresources) | - | - | Generally safe | Adds Link: rel=preload headers |
 | [`insert_amp_link`](https://modpagespeed.com/docs/html-filters/#insert_amp_link) | - | - | - | Adds a `<link rel=amphtml>` from AmpLinkPattern |
 | [`insert_dns_prefetch`](https://modpagespeed.com/docs/filters/insert_dns_prefetch/) | - | - | Generally safe | Adds preconnect hints for the first two third-party domains, dns-prefetch for the rest |
-| [`insert_ga`](https://modpagespeed.com/docs/html-filters/#insert_ga) | - | - | Deprecated | Inserts the Google Analytics snippet for AnalyticsID (retired ga.js) |
+| [`insert_ga`](https://modpagespeed.com/docs/html-filters/#insert_ga) | - | - | Deprecated | Deprecated no-op: it targeted Universal Analytics, which is discontinued |
 | [`insert_speculation_rules`](https://modpagespeed.com/docs/filters/insert_speculation_rules/) | - | - | Test first | Injects a same-origin prefetch speculation-rules script |
 | [`left_trim_urls`](https://modpagespeed.com/docs/html-filters/#left_trim_urls) | - | - | Generally safe | Alternate spelling of trim_urls |
-| [`mobilize`](https://modpagespeed.com/docs/html-filters/#mobilize) | - | - | Dangerous | Experimental page mobilization (dangerous set) |
+| [`mobilize`](https://modpagespeed.com/docs/html-filters/#mobilize) | - | - | Dangerous | Deprecated no-op (also in the dangerous set) |
 | [`mobilize_precompute`](https://modpagespeed.com/docs/html-filters/#mobilize_precompute) | - | - | Dangerous | Deprecated no-op: accepted for compatibility, does nothing |
 | [`pedantic`](https://modpagespeed.com/docs/html-filters/#pedantic) | - | - | Generally safe | Adds type attributes for HTML4 validation |
 | [`remove_comments`](https://modpagespeed.com/docs/filters/remove_comments/) | - | - | Generally safe | Strips HTML comments |
@@ -33724,7 +33723,7 @@ Per-image results depend on the picture. On the test images, a smooth 1200 px ph
 
 ## Risks
 
-- `convert_png_to_jpeg` drops the alpha channel on opaque PNGs. mod_pagespeed checks for alpha before converting, but semi-transparent pixels at the boundary may cause subtle edge artifacts.
+The [Image filters](https://modpagespeed.com/docs/image-filters/#convert_png_to_jpeg) page lists no specific risks for this filter. If a page misbehaves with it, `DisableFilters convert_png_to_jpeg` turns it off for the scope you set it in.
 
 ## Configuration
 
@@ -34172,7 +34171,7 @@ Canonical URL: https://modpagespeed.com/docs/filters/dedup_inlined_images/
 
 ## How it works
 
-`dedup_inlined_images` shrinks pages that repeat the same inlined image. When two or more references have become identical `data:` URIs, the first occurrence keeps its bytes and gets an `id`; every later occurrence of the same data URI loses its `src` and instead carries a one-line inline script that copies the first image's `src` back onto the element at run time. There is a floor below which dedup does not pay: a data URI must be longer than 185 bytes, roughly the size of the restoring snippet, or it is left as it is. The filter needs JavaScript, so it is disabled for user agents that cannot lazy-load images and for XMLHttpRequests, and it stands down inside `<noscript>` or when the page's Content-Security-Policy forbids inline scripts. The `num_dedup_inlined_images_candidates_found` and `num_dedup_inlined_images_candidates_replaced` statistics in the admin console show how much it found and how much it replaced.
+`dedup_inlined_images` shrinks pages that repeat the same inlined image. When two or more references have become identical `data:` URIs, the first occurrence keeps its bytes and gets an `id`; every later occurrence of the same data URI loses its `src` and instead carries a one-line inline script that copies the first image's `src` back onto the element at run time. There is a floor below which dedup does not pay: a data URI must be longer than 241 bytes, roughly the size of the restoring snippet, or it is left as it is. The filter needs JavaScript, so it is disabled for user agents that cannot lazy-load images and for XMLHttpRequests, and it stands down inside `<noscript>` or when the page's Content-Security-Policy forbids inline scripts. The `num_dedup_inlined_images_candidates_found` and `num_dedup_inlined_images_candidates_replaced` statistics in the admin console show how much it found and how much it replaced.
 
 ## When to use it
 
@@ -34274,7 +34273,7 @@ Defers execution of all JavaScript until after the page finishes loading. This c
 
 - Since v1.15.0+r18, with `HonorCsp` (default on) the filter stands down entirely on pages whose `Content-Security-Policy` forbids inline scripts — deferral relies on injected inline JavaScript, which such a policy would block.
 
-- Since v1.15.0+r21, `defer_javascript` — along with `disable_javascript`, `defer_iframe`, `fix_reflow`, and the shared `support_noscript` fallback — switches off for clients identified as automated, including clients that send no `User-Agent`; those clients receive the page's normal authored script markup. Search-engine crawlers are included deliberately. An automated client presenting a browser's exact user-agent string is indistinguishable from that browser and still receives the deferred form.
+- Since v1.15.0+r21, `defer_javascript` — along with `disable_javascript`, `fix_reflows`, and the shared `support_noscript` fallback — switches off for clients identified as automated, including clients that send no `User-Agent`; those clients receive the page's normal authored script markup. Search-engine crawlers are included deliberately. An automated client presenting a browser's exact user-agent string is indistinguishable from that browser and still receives the deferred form.
 
 ## Configuration
 
@@ -34339,14 +34338,14 @@ This page is drawn from the [defer_javascript entry on JavaScript filters](https
 
 # In-place browser optimization (in_place_optimize_for_browser)
 
-Browser-specific in-place optimization. The in_place_optimize_for_browser filter: what it does, its risks and the Apache, nginx and IIS directives.
+Retired no-op. How the mod_pagespeed in_place_optimize_for_browser filter works, when to use it, its risks and the Apache, nginx and IIS directives.
 
 Canonical URL: https://modpagespeed.com/docs/filters/in_place_optimize_for_browser/
 
 - Category: Image
 - CoreFilters: No
 - OptimizeForBandwidth: No
-- Risk: Not rated
+- Risk: Deprecated
 
 `in_place_optimize_for_browser` is retired. It used to make the module's own in-place path vary images by the browser's `Accept` header and add `Vary: Accept`; that path now optimizes an image identically for every client, so the filter has nothing left to do. The name is still accepted, with a warning, so an existing configuration keeps loading; it is no longer part of `OptimizeForBandwidth`.
 
@@ -34358,7 +34357,8 @@ The filter does not control format negotiation at the original URL. When the opt
 
 ## When to use it
 
-- Not in CoreFilters: it runs only when you enable it by name.
+- Deprecated: the module accepts the name so that an existing configuration loads, and does nothing with it.
+- Risk rating on these docs: **Deprecated**.
 - Retired: the name is still accepted (with a warning) but has no effect, because the module's own in-place path optimizes an image identically for every client. It does not control format negotiation: with the optimizer worker attached, in-place images are still served in the format the request's Accept header selects, with Vary: Accept.
 
 ## Risks
@@ -34367,24 +34367,12 @@ The filter does not control format negotiation at the original URL. When the opt
 
 ## Configuration
 
-Enable it in the module configuration, at server, virtual-host or location scope:
-
-**Apache**
-
 ```apache
 ModPagespeedEnableFilters in_place_optimize_for_browser
 ```
 
-**nginx**
-
 ```nginx
 pagespeed EnableFilters in_place_optimize_for_browser;
-```
-
-**IIS (pagespeed.config)**
-
-```text
-pagespeed EnableFilters in_place_optimize_for_browser
 ```
 
 Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
@@ -34397,11 +34385,11 @@ Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](htt
 
 **Is in_place_optimize_for_browser enabled by default?**
 
-No. `in_place_optimize_for_browser` is not in CoreFilters, the default RewriteLevel; it runs only when you enable it by name with `EnableFilters`.
+No. The module accepts the name so that existing configurations load, but the filter does nothing.
 
-**How do I enable in_place_optimize_for_browser on Apache and nginx?**
+**Should I remove in_place_optimize_for_browser from my configuration?**
 
-Add `ModPagespeedEnableFilters in_place_optimize_for_browser` on Apache or `pagespeed EnableFilters in_place_optimize_for_browser;` on nginx. On IIS, add `pagespeed EnableFilters in_place_optimize_for_browser` to pagespeed.config.
+Yes. The name is kept only so that an existing configuration still loads; removing it changes nothing in the output.
 
 ## Related filters
 
@@ -34439,7 +34427,7 @@ CSS is render-blocking, so for a tiny stylesheet the removed round trip is worth
 
 ### How it decides
 
-Only stylesheets whose contents are no larger than `CssInlineMaxBytes` (default 2048 bytes) qualify, and only files on domains the module is authorized to fetch. A stylesheet whose `media` attribute cannot affect the screen, such as `print`, stays external: inlining it would make every page pay for rules no screen visitor needs. A file that contains the text `</style>` stays external too, since it would end the inline block early. Nothing is inlined when the page's Content-Security-Policy forbids inline styles.
+Only stylesheets whose contents are no larger than `CssInlineMaxBytes` (default 2048 bytes) qualify, and only files on domains the module is authorized to fetch. A stylesheet whose `media` attribute cannot affect the screen, such as `print`, stays external: inlining it would make every page pay for rules no screen visitor needs. A file that contains a `<` stays external too, since a stray `</style>` would end the inline block early. In an HTML page with a known charset, `<` inside a CSS comment or string is escaped and the file is still inlined, and so is a `<` before whitespace, `=`, a digit or `.`; in XHTML or unknown-charset pages any `<` keeps the file external. Nothing is inlined when the page's Content-Security-Policy forbids inline styles.
 
 ## When to use it
 
@@ -34658,9 +34646,9 @@ Canonical URL: https://modpagespeed.com/docs/filters/inline_images/
 
 - **`resize_mobile_images`** serves smaller images to mobile devices based on the User-Agent header. Enabling it also enables `inline_preview_images`, which it depends on.
 
-`inline_preview_images` serves a low-quality preview first and the real image after. For each image the critical-images beacon has marked as above the fold, whose optimized size is between `MinImageSizeLowResolutionBytes` (default 3072 bytes) and `MaxImageSizeLowResolutionBytes` (default 1 MB), the optimizer encodes a tiny low-resolution version at quality 10, with profile, metadata and provenance stripped from the throwaway preview. The original `src` (and `srcset`, when present) is renamed to `data-pagespeed-high-res-src` (and `-srcset`). The preview is used only when it is small: it must fit `MaxLowResImageSizeBytes` (default: no cap) and be smaller than the full image under `MaxLowResToFullResImageSizePercentage` (default 100). On desktop the preview becomes the `src` and an `onload` handler on the image swaps in the full image; on mobile with aggressive rewriters on, the previews are injected as scripts after the last previewed image in the flush window, and a script at the end of the body swaps in the full images, on scroll when `LazyloadHighresImages` is enabled. The filter is beacon-driven: until the critical-images finder has data it does nothing, so a site's first views are unchanged. It stands down when the page's Content-Security-Policy forbids the inline scripts the swap relies on.
+`inline_preview_images` serves a low-quality preview first and the real image after. For each image the critical-images beacon has marked as above the fold, whose optimized size is between `MinImageSizeLowResolutionBytes` (default 3072 bytes) and `MaxImageSizeLowResolutionBytes` (default 1 MB), the optimizer encodes a tiny low-resolution version at quality 10, with profile, metadata and provenance stripped from the throwaway preview. The original `src` (and `srcset`, when present) is renamed to `data-pagespeed-high-res-src` (and `-srcset`). The preview is used only when it is small: it must fit `MaxLowResImageSizeBytes` (default: no cap) and be smaller than the full image under `MaxLowResToHighResImageSizePercentage` (default 100). On desktop the preview becomes the `src` and an `onload` handler on the image swaps in the full image; on mobile with aggressive rewriters on, the previews are injected as scripts after the last previewed image in the flush window, and a script at the end of the body swaps in the full images, on scroll when `EnableLazyLoadHighResImages` is enabled. The filter is beacon-driven: until the critical-images finder has data it does nothing, so a site's first views are unchanged. It stands down when the page's Content-Security-Policy forbids the inline scripts the swap relies on.
 
-`dedup_inlined_images` shrinks pages that repeat the same inlined image. When two or more references have become identical `data:` URIs, the first occurrence keeps its bytes and gets an `id`; every later occurrence of the same data URI loses its `src` and instead carries a one-line inline script that copies the first image's `src` back onto the element at run time. There is a floor below which dedup does not pay: a data URI must be longer than 185 bytes, roughly the size of the restoring snippet, or it is left as it is. The filter needs JavaScript, so it is disabled for user agents that cannot lazy-load images and for XMLHttpRequests, and it stands down inside `<noscript>` or when the page's Content-Security-Policy forbids inline scripts. The `num_dedup_inlined_images_candidates_found` and `num_dedup_inlined_images_candidates_replaced` statistics in the admin console show how much it found and how much it replaced.
+`dedup_inlined_images` shrinks pages that repeat the same inlined image. When two or more references have become identical `data:` URIs, the first occurrence keeps its bytes and gets an `id`; every later occurrence of the same data URI loses its `src` and instead carries a one-line inline script that copies the first image's `src` back onto the element at run time. There is a floor below which dedup does not pay: a data URI must be longer than 241 bytes, roughly the size of the restoring snippet, or it is left as it is. The filter needs JavaScript, so it is disabled for user agents that cannot lazy-load images and for XMLHttpRequests, and it stands down inside `<noscript>` or when the page's Content-Security-Policy forbids inline scripts. The `num_dedup_inlined_images_candidates_found` and `num_dedup_inlined_images_candidates_replaced` statistics in the admin console show how much it found and how much it replaced.
 
 ## When to use it
 
@@ -34903,7 +34891,7 @@ Canonical URL: https://modpagespeed.com/docs/filters/inline_preview_images/
 
 - **`resize_mobile_images`** serves smaller images to mobile devices based on the User-Agent header. Enabling it also enables `inline_preview_images`, which it depends on.
 
-`inline_preview_images` serves a low-quality preview first and the real image after. For each image the critical-images beacon has marked as above the fold, whose optimized size is between `MinImageSizeLowResolutionBytes` (default 3072 bytes) and `MaxImageSizeLowResolutionBytes` (default 1 MB), the optimizer encodes a tiny low-resolution version at quality 10, with profile, metadata and provenance stripped from the throwaway preview. The original `src` (and `srcset`, when present) is renamed to `data-pagespeed-high-res-src` (and `-srcset`). The preview is used only when it is small: it must fit `MaxLowResImageSizeBytes` (default: no cap) and be smaller than the full image under `MaxLowResToFullResImageSizePercentage` (default 100). On desktop the preview becomes the `src` and an `onload` handler on the image swaps in the full image; on mobile with aggressive rewriters on, the previews are injected as scripts after the last previewed image in the flush window, and a script at the end of the body swaps in the full images, on scroll when `LazyloadHighresImages` is enabled. The filter is beacon-driven: until the critical-images finder has data it does nothing, so a site's first views are unchanged. It stands down when the page's Content-Security-Policy forbids the inline scripts the swap relies on.
+`inline_preview_images` serves a low-quality preview first and the real image after. For each image the critical-images beacon has marked as above the fold, whose optimized size is between `MinImageSizeLowResolutionBytes` (default 3072 bytes) and `MaxImageSizeLowResolutionBytes` (default 1 MB), the optimizer encodes a tiny low-resolution version at quality 10, with profile, metadata and provenance stripped from the throwaway preview. The original `src` (and `srcset`, when present) is renamed to `data-pagespeed-high-res-src` (and `-srcset`). The preview is used only when it is small: it must fit `MaxLowResImageSizeBytes` (default: no cap) and be smaller than the full image under `MaxLowResToHighResImageSizePercentage` (default 100). On desktop the preview becomes the `src` and an `onload` handler on the image swaps in the full image; on mobile with aggressive rewriters on, the previews are injected as scripts after the last previewed image in the flush window, and a script at the end of the body swaps in the full images, on scroll when `EnableLazyLoadHighResImages` is enabled. The filter is beacon-driven: until the critical-images finder has data it does nothing, so a site's first views are unchanged. It stands down when the page's Content-Security-Policy forbids the inline scripts the swap relies on.
 
 ## When to use it
 
@@ -35396,37 +35384,13 @@ For the same repeat-view saving, use [`extend_cache`](https://modpagespeed.com/d
 
 ## When to use it
 
-- In the dangerous set: no RewriteLevel enables it, not even `AllFilters`. It exists for testing and measurement, not for production traffic.
+- Deprecated: the module accepts the name so that an existing configuration loads, and does nothing with it.
 - Risk rating on these docs: **Dangerous**.
 - Retired in 2.7.0: the name is still accepted but has no effect, and enabling it logs a warning.
 
 ## Risks
 
-The [Cache control](https://modpagespeed.com/docs/cache-control/#local_storage_cache) page lists no specific risks for this filter. If a page misbehaves with it, `DisableFilters local_storage_cache` turns it off for the scope you set it in.
-
-## Configuration
-
-Enable it in the module configuration, at server, virtual-host or location scope:
-
-**Apache**
-
-```apache
-ModPagespeedEnableFilters local_storage_cache
-```
-
-**nginx**
-
-```nginx
-pagespeed EnableFilters local_storage_cache;
-```
-
-**IIS (pagespeed.config)**
-
-```text
-pagespeed EnableFilters local_storage_cache
-```
-
-Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
+The [Cache control](https://modpagespeed.com/docs/cache-control/#local_storage_cache) page lists no specific risks for this filter.
 
 ## Frequently asked questions
 
@@ -35436,11 +35400,11 @@ Retired from 2.7.0. From 2.7.0, `local_storage_cache` is accepted and ignored: t
 
 **Is local_storage_cache enabled by default?**
 
-No. `local_storage_cache` is in the dangerous set, which no RewriteLevel enables, not even `AllFilters`. Enable it by name, for testing and measurement only.
+No. The module accepts the name so that existing configurations load, but the filter does nothing.
 
-**How do I enable local_storage_cache on Apache and nginx?**
+**Should I remove local_storage_cache from my configuration?**
 
-Add `ModPagespeedEnableFilters local_storage_cache` on Apache or `pagespeed EnableFilters local_storage_cache;` on nginx. On IIS, add `pagespeed EnableFilters local_storage_cache` to pagespeed.config.
+Yes. The name is kept only so that an existing configuration still loads; removing it changes nothing in the output.
 
 ## Related filters
 
@@ -37546,7 +37510,6 @@ Add `ModPagespeedDisableFilters extend_cache` on Apache or `pagespeed DisableFil
 - [`trim_urls`](https://modpagespeed.com/docs/filters/trim_urls/): Trim URLs
 - [`extend_cache_pdfs`](https://modpagespeed.com/docs/cache-control/#extend_cache_pdfs): Extend cache for PDFs
 - [`rewrite_domains`](https://modpagespeed.com/docs/cache-control/#rewrite_domains): Rewrite domains
-- [`local_storage_cache`](https://modpagespeed.com/docs/filters/local_storage_cache/): Local storage cache
 
 This page is drawn from the [extend_cache entry on Cache control](https://modpagespeed.com/docs/cache-control/#extend_cache). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
 
@@ -37885,7 +37848,7 @@ The three filters on this section share one minifier. It removes comments and co
 
 [How safe JavaScript minification handles automatic semicolon insertion](https://modpagespeed.com/blog/safe-javascript-minification-semicolon-insertion/) has the details.
 
-`rewrite_javascript` is the compound CoreFilter for JavaScript minification: enabling it switches on the external and the inline sub-filter together, so every script on the page is minified wherever it lives. It is also part of OptimizeForBandwidth, the level that minifies resources in place without changing their URLs. To minify only one scope, enable `rewrite_javascript` and disable the other sub-filter by name. Under CoreFilters the compound is on already. A script delivered with an `integrity` attribute is left untouched by the whole family, because subresource integrity pins the file's bytes. Since v1.15.0+r21 the tokenizer-based minifier is the only one behind `rewrite_javascript`, and files that use template literals (backtick strings) minify normally; IE conditional-compilation comments (`/*@ ... @*/`) and a leading `#!` line are the only comments it keeps. Live demo: [rewrite_javascript](https://modpagespeed.com/examples/rewrite_javascript/).
+`rewrite_javascript` is the compound CoreFilter for JavaScript minification: enabling it switches on the external and the inline sub-filter together, so every script on the page is minified wherever it lives. It is also part of OptimizeForBandwidth, the level that minifies resources in place without changing their URLs. To minify only one scope, enable `rewrite_javascript` and disable the other sub-filter by name. Under CoreFilters the compound is on already. A script delivered with an `integrity` attribute is left untouched by the whole family, because subresource integrity pins the file's bytes. Since v1.15.0+r21 the tokenizer-based minifier is the only one behind `rewrite_javascript`, and files that use template literals (backtick strings) minify normally; it keeps only IE conditional-compilation comments (`/*@ ... @*/`), `/*! ... */` comments, block comments that contain `@license` or `@preserve`, and a leading `#!` line. Live demo: [rewrite_javascript](https://modpagespeed.com/examples/rewrite_javascript/).
 
 `rewrite_javascript_external` handles the external half. Each `<script src>` file on a domain the module is authorized to fetch is minified and served from a rewritten `.pagespeed.jm.` URL with a long cache lifetime, so repeat visitors download the minified file once and keep it; the original file on disk is never modified. In OptimizeForBandwidth mode the minified bytes replace the original response in place and the URL stays as authored. Minification saves the most on hand-formatted source; a file a bundler already minified gains nothing and only costs rewrite time. `rewrite_javascript_external` runs as part of the compound and can also be enabled on its own.
 
