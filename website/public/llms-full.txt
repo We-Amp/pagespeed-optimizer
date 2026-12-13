@@ -20318,11 +20318,12 @@ each other's entries.
 >   as Googlebot included. They are on the Statistics
 >   page, and the console's Overview page shows the counts and shares in its
 >   **Agent traffic** card.
-> - **What it costs.** About 0.55 microseconds per HTML page on an idle server,
->   the shared-memory counter increments included; nearly all of it is the scan
->   of the `User-Agent`. Under heavy concurrency the shared counters can raise
->   that to about 4 microseconds per page in a synthetic worst case. Nothing
->   is copied and nothing is logged; other responses pay nothing.
+> - **What it costs.** About 0.55 microseconds per HTML page uncontended,
+>   mostly resolving the agent class from the `User-Agent`, plus one or two
+>   shared-memory counter increments. Under heavy concurrency the shared
+>   counters can raise that to about 4 microseconds per page in a synthetic
+>   worst case (8 threads doing nothing but counting). Nothing is copied and
+>   nothing is logged; responses that are not counted are not classified.
 > - **On IIS** the counts are per worker process, like every IIS statistic,
 >   and start again from zero when the application pool recycles. IIS counts
 >   only `GET` and `POST` requests.
