@@ -40,10 +40,10 @@ function makeConfig(
   return {
     jpeg_quality: 85,
     webp_quality: 75,
-    avif_quality: 25,
+    avif_quality: 60,
     savedata_jpeg_quality: 65,
     savedata_webp_quality: 55,
-    savedata_avif_quality: 35,
+    savedata_avif_quality: 45,
     mobile_width: 480,
     tablet_width: 768,
     desktop_width: 1280,
@@ -154,6 +154,46 @@ describe('PRESETS', () => {
     const bw = PRESETS.find((p) => p.name === 'Bandwidth Saver');
     expect(bw).toBeDefined();
     expect(bw!.values.jpeg_quality).toBeLessThan(65);
+  });
+
+  it('Balanced matches the worker defaults for AVIF quality', () => {
+    const balanced = PRESETS.find((p) => p.name === 'Balanced')!;
+    expect(balanced.values.avif_quality).toBe(60);
+    expect(balanced.values.savedata_avif_quality).toBe(45);
+  });
+
+  it('quality is ordered across presets for every format (higher = better)', () => {
+    const get = (name: string) => PRESETS.find((p) => p.name === name)!.values;
+    const maxQ = get('Maximum Quality');
+    const balanced = get('Balanced');
+    const aggressive = get('Aggressive Compression');
+    const saver = get('Bandwidth Saver');
+    for (const key of [
+      'jpeg_quality',
+      'webp_quality',
+      'avif_quality',
+      'savedata_jpeg_quality',
+      'savedata_webp_quality',
+      'savedata_avif_quality',
+    ] as const) {
+      const v = (x: typeof maxQ) => x[key] as number;
+      expect(v(maxQ), `${key}: Maximum Quality > Balanced`).toBeGreaterThan(
+        v(balanced),
+      );
+      expect(v(balanced), `${key}: Balanced > Aggressive`).toBeGreaterThan(
+        v(aggressive),
+      );
+      expect(
+        v(aggressive),
+        `${key}: Aggressive >= Bandwidth Saver`,
+      ).toBeGreaterThanOrEqual(v(saver));
+    }
+  });
+
+  it('AVIF presets stay at or above the worker low-quality warning', () => {
+    for (const preset of PRESETS) {
+      expect(preset.values.avif_quality, preset.name).toBeGreaterThanOrEqual(30);
+    }
   });
 
   it('all presets include async CSS and script deferral flags', () => {
