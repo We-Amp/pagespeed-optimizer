@@ -108,6 +108,11 @@ using ::net_instaweb::ScanlineStatus;
 // kMaxJpegScans scans. The decoder calls it while it consumes the input of a
 // multi-scan image, both when decoding to pixels (jpeg_start_decompress) and
 // when reading DCT coefficients (jpeg_read_coefficients).
+//
+// jpeg_finish_decompress() consumes any scans that follow the first one of a
+// sequential (non-multi-scan) file without calling the monitor. That work
+// stays proportional to the input bytes rather than to the scan count times
+// the image area, so it is outside what this limit is for.
 struct JpegScanLimit {
   // Must stay the first member: the monitor receives &progress_ back through
   // cinfo->progress and recovers the enclosing struct from it.
