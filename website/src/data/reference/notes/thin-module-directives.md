@@ -181,3 +181,13 @@ pagespeed_agent_content_signal "search=yes, ai-input=yes, ai-train=no";
 The value must be printable ASCII on one line, up to 512 bytes; nginx refuses
 to start with any other value. See
 [Serve Markdown to AI agents](/docs/agent-optimize/).
+
+## pagespeed_vouch_hosts
+
+Takes one or more host names: `pagespeed_vouch_hosts host [host ...];`. Each is
+an exact name, or a leading-wildcard form (`*.example.com` or `.example.com`).
+The block vouches for those names in addition to its `server_name` values. Use it
+when the block's `server_name` entries are regular expressions or trailing
+wildcards. A regular expression, a trailing wildcard, `_`, `*` or an empty name
+fails the configuration load. The directive is valid in `server` only and is
+never inherited, so an entry vouches only in the block that lists it.

@@ -1,0 +1,132 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// The layout rules of the one-question results (the AI readability checker and
+// its tool pages). They live here, imported by those pages only, so the
+// results view /analyze/ shares with them keeps its stylesheet as it was.
+---
+
+<style is:global>
+  /* /ai-readability/ and its tool pages answer one question. The AI
+     readability result is one full-width block, its panel directly under it;
+     Speed and Risk & SEO follow as two compact rows. */
+  .scan-results[data-surface='airead'] .scan-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .scan-results[data-surface='airead'] .scan-tile,
+  .scan-results[data-surface='airead'] .scan-panel,
+  .scan-results[data-surface='airead'] .scan-steps,
+  .scan-results[data-surface='airead'] .scan-also-check,
+  .scan-results[data-surface='airead'] .scan-secondary-label {
+    grid-row: auto;
+    grid-column: 1;
+  }
+  /* On a phone the block holds less room while it waits: with the answer
+     above it, a result with no step is the likelier one. */
+  @media (max-width: 639px) {
+    .scan-results[data-surface='airead'] .scan-steps[data-state='pending'] {
+      min-height: 7rem;
+    }
+  }
+  /* The elapsed counter shares the summary line with the headline and stays
+     until every source has answered. On a phone the summary keeps a line of
+     its own padding for it, below the text, and room for a two-line headline
+     above that. The counter sits in the padding, out of the text flow, so
+     neither the headline changing nor the counter wrapping or clearing moves
+     anything, and a longer headline grows the paragraph instead of running
+     into the counter. */
+  @media (max-width: 639px) {
+    .scan-results[data-surface='airead'] p:has(> [data-scan-health]) {
+      position: relative;
+      min-height: 3.75rem;
+      padding-bottom: 1.25rem;
+    }
+    .scan-results[data-surface='airead'] [data-scan-elapsed] {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+    }
+  }
+  /* A result with no step ("Nothing urgent") says one line under its heading.
+     The room the block holds while a scan runs is for up to three steps, so
+     once the answer is no step the block takes the height of what it says
+     instead of an empty card. */
+  .scan-results[data-surface='airead'] .scan-steps[data-state='none'] {
+    min-height: 0;
+  }
+  .scan-secondary-label {
+    margin-top: 0.75rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+  .scan-results[data-surface='airead'] .scan-tile[data-scan-tile='speed'],
+  .scan-results[data-surface='airead'] .scan-tile[data-scan-tile='risk'],
+  .scan-results[data-surface='airead'][data-tool] .scan-tile[data-scan-tile='airead'] {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    min-height: 3.5rem;
+    padding: 0.625rem 1rem;
+  }
+  .scan-results[data-surface='airead'] .scan-tile[data-scan-tile='speed'] .scan-tile-value,
+  .scan-results[data-surface='airead'] .scan-tile[data-scan-tile='risk'] .scan-tile-value,
+  .scan-results[data-surface='airead'][data-tool]
+    .scan-tile[data-scan-tile='airead']
+    .scan-tile-value {
+    flex: 1 1 10rem;
+    min-height: 0;
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
+  .scan-results[data-surface='airead'] .scan-tile[data-scan-tile='speed'] .scan-tile-toggle,
+  .scan-results[data-surface='airead'] .scan-tile[data-scan-tile='risk'] .scan-tile-toggle,
+  .scan-results[data-surface='airead'][data-tool]
+    .scan-tile[data-scan-tile='airead']
+    .scan-tile-toggle {
+    margin-top: 0;
+    align-self: center;
+    margin-left: auto;
+  }
+  /* The primary block: the page's own answer, larger than a row. */
+  .scan-results[data-surface='airead']:not([data-tool]) .scan-tile[data-scan-tile='airead'] {
+    min-height: 0;
+    border-color: var(--color-interactive);
+  }
+  .scan-results[data-surface='airead']:not([data-tool])
+    .scan-tile[data-scan-tile='airead']
+    .scan-tile-value {
+    font-size: 1.5rem;
+    line-height: 2rem;
+  }
+  /* A tool page shows its lens, then one row for the full result. */
+  .scan-results[data-surface='airead'][data-tool] .scan-steps,
+  .scan-results[data-surface='airead'][data-tool] .scan-audit-line {
+    display: none;
+  }
+  .scan-also-check {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    font-size: 0.875rem;
+    color: var(--color-text-muted);
+  }
+  .scan-also-check[hidden] {
+    display: none;
+  }
+  .scan-also-check ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+  }
+  .scan-also-check a {
+    display: inline-block;
+    padding: 0.5rem 0;
+    font-weight: 500;
+    color: var(--color-interactive);
+    text-decoration: underline;
+  }
+</style>

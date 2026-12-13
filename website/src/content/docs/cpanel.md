@@ -4,7 +4,7 @@ description: 'Install, uninstall and maintain mod_pagespeed on cPanel / EasyApac
 order: 6
 group: 'Install'
 datePublished: 2026-05-20
-lastUpdated: 2026-11-15
+lastUpdated: 2026-12-12
 ---
 
 mod_pagespeed ships as a signed EasyApache 4 RPM, `ea-apache24-mod_pagespeed`, served from `packages.modpagespeed.com`. This is the package name Google's archived [apache/incubator-pagespeed-cpanel](https://github.com/apache/incubator-pagespeed-cpanel) repo used before it went dormant; We-Amp maintains the EA4 build today.
@@ -51,14 +51,15 @@ If you used mod_ruid2 to run PHP as each account's user, PHP-FPM (WHM → _Multi
 sudo dnf install --enablerepo=ea4 ea-apache24-mod_pagespeed
 ```
 
-### 4. Turn it on in WHM
+### 4. Keep it in your EA4 profile
 
-The RPM drops the module file but does not flip it on. Apache loads `mod_pagespeed` only after you tick the box in WHM and rebuild:
+Installing the RPM adds the `LoadModule` fragment (`490_mod_pagespeed.conf`) and reloads EA4 Apache, so the module is active once the install finishes. To skip the reload, install with `sudo EA4_AUTO_RELOAD=0 dnf install --enablerepo=ea4 ea-apache24-mod_pagespeed` (plain `sudo` drops the variable). To keep the module in your EA4 profile:
 
 1. WHM → _Software_ → _EasyApache 4_ → _Customize_ on the current profile.
 2. Open the _Apache Modules_ step. `ea-apache24-mod_pagespeed` appears alongside the other EA4 modules.
-3. Tick the checkbox, then _Review_ → _Provision_. EasyApache 4 rebuilds Apache.
-4. When the provision finishes the module is loaded and the filter runs on every vhost served by `ea-apache24-httpd`.
+3. Tick the checkbox, then _Review_ → _Provision_.
+
+The filter runs on every vhost served by `ea-apache24-httpd`. If you provision a profile that does not include the package, check afterwards that the module is still loaded (see below).
 
 The package installs its configuration to `/etc/apache2/conf.d/pagespeed.conf` (marked `%config(noreplace)`, so your edits survive a reinstall or upgrade). Tune it the same way you would on any RHEL Apache host — see [Getting started](/docs/getting-started/) for the directive reference.
 
@@ -69,6 +70,8 @@ The global admin console lives at:
 ```text
 https://<your-domain>/pagespeed_global_admin
 ```
+
+The admin pages answer only requests from the server itself (`Require local` in `/etc/apache2/conf.d/pagespeed.conf`). Request them from the host, for example through an SSH tunnel, or change the `Require` line to allow your address. Other clients get a 403.
 
 Open `/pagespeed_global_admin` on any vhost — the admin route is global to the server, not scoped to one vhost (`/pagespeed_admin/` is the per-vhost statistics endpoint). The module installs and fully optimizes out of the box: mod_pagespeed is licensed under the Apache License 2.0, free in development and in production. See [Downloads & Licensing](/download/).
 
@@ -116,7 +119,7 @@ Remove the module before the upgrade window and reinstall after:
    sudo dnf install --enablerepo=ea4 ea-apache24-mod_pagespeed
    ```
 
-   Re-tick the box in WHM → _EasyApache 4_ → _Customize_ if the post-elevate provision dropped it. The existing config is picked up unchanged. The post-install script also writes a one-line reminder to `/etc/motd` so it surfaces at the next SSH session before the upgrade window.
+   Re-tick the box in WHM → _EasyApache 4_ → _Customize_ if the post-elevate provision dropped it. The existing config is picked up unchanged.
 
 ## Current limits
 
@@ -156,7 +159,7 @@ If it does not appear, re-check the _Apache Modules_ step in WHM Customize and r
 
 ### What is the leading `2:`?
 
-It is the RPM **epoch**, not part of the version: `rpm -q` shows `2:2.8.1-...`, which reads as epoch 2, version 2.8.1. The epoch is a packaging ordering hint that sits above the version number; it ensures `dnf`/WHM consistently selects and upgrades to our signed build by epoch first, independent of the version string. WHM and `dnf` may surface the `2:` prefix in a few places.
+It is the RPM **epoch**, not part of the version: `rpm -q` shows `2:<version>-1.elN.cpanel` (for example `2:2.12.0-1.el9.cpanel`), which reads as epoch 2, then the version. The epoch is a packaging ordering hint that sits above the version number; it ensures `dnf`/WHM consistently selects and upgrades to our signed build by epoch first, independent of the version string. WHM and `dnf` may surface the `2:` prefix in a few places.
 
 ---
 

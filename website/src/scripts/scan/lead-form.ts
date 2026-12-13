@@ -143,9 +143,9 @@ export function initLeadForm(state: ScanState) {
     const text = document.createElement('span');
     text.textContent = chip.label;
     label.append(input, text);
-    // A chip whose check fired says so; the text is inside the label, so it
+    // A chip whose finding the result shows says so; the text is inside the label, so it
     // is part of the checkbox's accessible name.
-    if (chip.gated) {
+    if (chip.found) {
       const found = document.createElement('span');
       found.className = 'text-xs text-text-muted';
       found.dataset.scanChipFound = '';

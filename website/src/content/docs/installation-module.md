@@ -6,7 +6,7 @@ order: 3
 group: 'Install'
 menu: true
 navLabel: 'Install on Apache and nginx'
-lastUpdated: 2026-11-02
+lastUpdated: 2026-12-12
 faq:
   - q: 'Is there a native nginx module for mod_pagespeed?'
     a: 'Yes. The native Apache and nginx module ships from the signed packages.modpagespeed.com repository — the same channel mod_pagespeed 1.15 uses.'
@@ -110,7 +110,10 @@ paired, the module records each eligible CSS, JavaScript and image response
 into the worker's cache, the worker builds the optimized variants off the
 request path, and the module serves the variant that fits each client. The
 module's own filters also work without the worker: leave out step 2 and the
-`DaemonSocketPath` and `DaemonVolumePath` lines in step 5 to run it alone.
+`DaemonSocketPath` and `DaemonVolumePath` lines in step 5 to run it alone. The
+module package only recommends the worker, so also skip the recommended
+package (`sudo apt-get install --no-install-recommends nginx-module-pagespeed`
+or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
 
 1. **Add the repository.**
 
@@ -129,13 +132,11 @@ module's own filters also work without the worker: leave out step 2 and the
    `pagespeed-optimizer.service`. These steps are for a host that runs
    systemd; in a container, use the [Docker images](/docs/installation-docker/).
 
-   Install the worker on its own, before the module, never both in one
-   command: the module package adds the nginx user to the `pagespeed` group
-   only if that group already exists when its install script runs, and in a
-   single transaction dnf runs the module's script first. On a host where the
-   module went in first or alongside, add the user yourself and restart nginx:
-   `sudo usermod -a -G pagespeed www-data` on Debian and Ubuntu,
-   `sudo usermod -a -G pagespeed nginx` on Enterprise Linux.
+   The worker package adds the nginx user (`www-data`, `nginx` or `apache`,
+   whichever exists) to the `pagespeed` group, so the install order does not
+   matter. Restart nginx so the new group membership applies. If nginx runs as
+   another user, add that user yourself:
+   `sudo usermod -a -G pagespeed <user>`.
 
 3. **Install the module.**
 
@@ -168,7 +169,7 @@ module's own filters also work without the worker: leave out step 2 and the
 5. **Turn it on for your site.** Create the restriction for the admin pages,
    `/etc/nginx/snippets/pagespeed_admin_restrict.conf` (localhost only; add,
    for example, `allow 10.0.0.0/8;` before `deny all;` for your operations
-   network). Enterprise Linux has no `snippets` directory, so create it first:
+   network). Create the directory if it is missing:
 
    ```bash
    sudo mkdir -p /etc/nginx/snippets
@@ -419,8 +420,8 @@ optimization works exactly as before.
   shared configuration are open to members of the `pagespeed` group only. When
   `nginx-module-pagespeed` is installed or upgraded and that group exists, the
   package adds the nginx user to it (`www-data` on Debian and Ubuntu, `nginx`
-  on the RHEL family). If you installed the module before the optimizer or in
-  the same command, or nginx runs as another user, add the user yourself, for
+  on the RHEL family), and the optimizer package does the same when it is
+  installed. If nginx runs as another user, add that user yourself, for
   example `sudo usermod -a -G pagespeed www-data`, then restart nginx; the
   restart also applies the new group membership.
 - **Find the two paths.** The packaged optimizer's defaults are

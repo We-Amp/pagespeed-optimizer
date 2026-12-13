@@ -352,13 +352,19 @@ function readableBy(r: Record<string, any>): boolean {
 
 /**
  * The steps for a result. `report` is null when the scan gave none and
- * `speed` is null while the speed result is not in. On a hosted platform no
+ * `speed` is null while the speed result is not in. With `aireadOnly` (the
+ * pages that answer one question) no speed and no accessibility step is
+ * drawn. On a hosted platform no
  * step asks for a developer, for server access or for a change to what the
  * server sends: the owner can do none of that there. The speed step always
  * comes last, so a speed result that lands late never moves a step already
  * shown.
  */
-export function nextSteps(report: Report, speed?: SpeedScores | null): NextSteps {
+export function nextSteps(
+  report: Report,
+  speed?: SpeedScores | null,
+  opts: { aireadOnly?: boolean } = {},
+): NextSteps {
   const all: Step[] = [];
   const add = (step: Step | null) => {
     if (step) all.push(step);
@@ -416,10 +422,11 @@ export function nextSteps(report: Report, speed?: SpeedScores | null): NextSteps
           target: cat('Structured data'),
         });
       }
-      add(accessibilityStep(report, site));
+      // The AI readability pages list accessibility as an ungraded row, not as a step.
+      if (!opts.aireadOnly) add(accessibilityStep(report, site));
     }
   }
-  add(speedStep(speed, site));
+  if (!opts.aireadOnly) add(speedStep(speed, site));
   // Belt and braces: nothing a hosted owner cannot do is ever listed.
   const kept = all.filter((s) => !hosted || (s.tag !== TAG.server && s.tag !== TAG.developer));
   const readableLine = !readable

@@ -743,6 +743,17 @@ export function parseFilterSet(rewriteOptionsCc, setName) {
 }
 
 /**
+ * `kDeprecatedFilterNotes[] = { {RewriteOptions::kX, "warning" "text"}, ... };`
+ * Returns the enum tokens of the filters the module lists as deprecated.
+ */
+export function parseDeprecatedFilterNotes(rewriteOptionsCc) {
+  const clean = stripComments(rewriteOptionsCc);
+  const m = /kDeprecatedFilterNotes\[\] = \{([\s\S]*?)\n\};/.exec(clean);
+  if (!m) return [];
+  return [...m[1].matchAll(/\{\s*RewriteOptions::(k\w+)\s*,/g)].map((x) => x[1]);
+}
+
+/**
  * Compound filter names expanded in AddByNameToFilterSet():
  *   if (option == "rewrite_images") { set->Insert(kX); ... } else if ...
  */
@@ -785,4 +796,25 @@ export function localInitializer(src, varName) {
     new RegExp(`\\b${varName}\\s*=\\s*\\{\\s*(k[A-Z]\\w*)`).exec(clean) ??
     new RegExp(`\\b${varName}\\.assign\\(\\s*(k[A-Z]\\w*)`).exec(clean);
   return m ? m[1] : null;
+}
+
+/**
+ * The directive names IisRewriteOptions::ParseAndSetOptions handles by name
+ * (`IsDirective(directive, "X")` or `StringCaseEqual(directive, "X")`) before
+ * it hands a line to the shared option parser. Commented-out branches do not
+ * count. Returns [] when the definition is not found.
+ */
+export function parseIisHandledDirectives(iisCc) {
+  const clean = stripComments(iisCc);
+  const start = clean.indexOf('IisRewriteOptions::ParseAndSetOptions(');
+  if (start === -1) return [];
+  const end = clean.indexOf('\n}', start);
+  const body = clean.slice(start, end === -1 ? undefined : end);
+  const names = [];
+  for (const m of body.matchAll(
+    /\b(?:IsDirective|StringCaseEqual)\(\s*directive\s*,\s*"([^"]+)"\s*\)/g,
+  )) {
+    if (!names.includes(m[1])) names.push(m[1]);
+  }
+  return names;
 }

@@ -44,6 +44,7 @@ Rules that follow from the shape:
 | Full | `pipeline-full.yml`, called by `ci.yml` and `nightly.yml` (job `full` in both) | push to `main` (unless `FULL_TIER_TRIGGER` is `nightly`), `workflow_dispatch` with `full: true`, a pull request labelled `ci:full`, the scheduled nightly, or a nightly `workflow_dispatch` with `full_tier: true` | its own vendor and Linux x64 build; sanitizers (ASan, TSan); package smokes (Linux x64, Linux arm64, Windows, with a Windows build of the two shipped binaries to feed it); the daemon privilege rigs (three distros on the fleet, one on hosted arm64); HTTP compliance; the async CSS probe markup check; container cache sharing; the Linux arm64 build and unit tests; the whole-tree lint (`lint-full`, for `ci:full` pull requests, dispatches with `full: true` and the nightly, not on a push). See "When the full tier runs" |
 | Nightly | `pipeline-nightly.yml`, called by `nightly.yml` (which also calls the full tier as `full`) | `nightly.yml`: daily at 04:17 UTC and on dispatch | the macOS build, unit tests and package smoke; the periodic vendor and optimized builds (x64 on the fleet, arm64 hosted); the stress, production, real-world and end-to-end lanes on both architectures; the Test::Nginx suite (`t/`, x64); the .NET tests (x64); the x64 privilege-rig soak; the rendered async CSS probe; CSS fuzzing (nightly, and a manual shadow lane); URL fuzzing on x64 (fleet) and arm64 (hosted), `url_fuzz_seconds` per architecture on 4 workers (default 600; a dispatch with 3600 is 4 CPU-hours on each), reported in one `url-fuzz-finding` issue that closes after three consecutive clean nights, with the evidence (units and logs) uploaded only encrypted with age to the maintainers' key in `tools/ci/fuzz-evidence-recipient.txt` and the corpus cached only after `tools/ci/scrub-fuzz-corpus.sh` has moved every input that fails (exit code or sanitizer report) into the encrypted evidence; the nightly image leg of the dependency scan; the URL corpus check (`url-corpus-check`: regenerates `test/data/url/url-corpus-v2.tsv` from fresh, SHA-256-verified downloads of the pinned sources with `tools/url-corpus/generate.py --check` and fails unless every byte matches) |
 | Sweep | `pipeline-sweep.yml` | `sweep-queued.yml`: hourly and on dispatch | cancels runs that wait for a runner nobody serves (see "The queued-run sweep") |
+| Infra classify | `pipeline-infra-classify.yml` | `infra-classify.yml`: every `CI` run that completes with `failure` (`workflow_run`) | records failed jobs whose build runner was lost; one rerun of such a pull request run only while `INFRA_RERUN` is `on` (see "Infrastructure failure classification") |
 
 The `ci:full` label is read when a pull request run starts (open, push,
 reopen). After adding the label, push or re-run the workflow to get the
@@ -469,6 +470,59 @@ runner class legitimately keeps whole runs queued for longer, for example
 behind the long nightly stress legs. The logic is tested against a fake `gh` by
 `tools/ci/test_sweep_queued_runs.sh`, which the sweep job runs first.
 
+## Infrastructure failure classification
+
+A build runner can drop out in the middle of a job: the job fails with no
+failed step and a failure annotation from the runner service saying it lost
+communication with the server. The change did not cause that, but `CI gate`
+goes red all the same.
+
+`infra-classify.yml` runs on `workflow_run` when a `CI` run completes with
+conclusion `failure`. GitHub starts a `workflow_run` workflow from the
+default branch only, so a pull request cannot change what runs. It calls
+`pipeline-infra-classify.yml@main`, which runs `tools/ci/infra_classify.py`
+on a hosted runner. The script reads the run, the jobs of the completed
+attempt and their annotations through the API; it never checks out or runs
+the pull request's code. The same script, with the same rules, runs in
+mod_pagespeed; each repository's job names are a profile in the script.
+
+- **Signature `runner-lost`.** Conclusion `failure`, no step with conclusion
+  `failure`, a build runner (`fleet-*` label or runner name), and a failure
+  annotation that starts with the runner service's lost-communication
+  message. Only `Vendor Dependencies`, `Linux Build` and `Windows Build`
+  (under `pr /` and `full /`) count: those jobs run no test suite. The same
+  loss in any other job is recorded as `runner-lost-in-test-job` and never
+  rerun, because a test can take its runner down. Every other failed job is
+  `none`.
+- **Eligible for one rerun** only when every clause holds: the run is a
+  `pull_request` run, attempt 1, not re-run since, from this repository (no
+  fork); the failed jobs other than `CI gate` are not empty and are all
+  `runner-lost`; exactly one open pull request has the run's branch as head,
+  at the run's head SHA, not opened by Dependabot; and no other `CI` run of
+  that branch is queued or running. merge_group and push runs are recorded,
+  never rerun: a rerun cannot bring a merge-queue entry back.
+- **Shadow by default.** The `classify` job holds read access only. It
+  writes a table to the job summary and one `::notice title=infra-class::`
+  annotation per job with a signature (run, attempt, event, job, runner,
+  signature, action, reason). The action of an eligible run is
+  `would-rerun`.
+- **Live mode.** With the repository variable `INFRA_RERUN` set to `on`, an
+  eligible run also gets the `rerun` job, the only one that holds `actions:
+  write`. It classifies again and, if the run is still eligible, calls
+  "re-run failed jobs" once. Then it lists the branch's runs again: a newer
+  run that is now cancelled may have been cancelled by the rerun (the PR
+  tier's concurrency group cancels in progress), which is recorded as a
+  `rerun-cancelled-newer-run` warning. Attempt 2 is never rerun.
+- **Tests.** `python3 -I tools/ci/infra_classify.py --self-test` runs every
+  fixture of `tools/ci/testdata/infra-classify/` (API answers of real runs,
+  trimmed, and variants derived from them) in both modes, and fails if the
+  classify path ever asks for a rerun or the rerun path asks in shadow mode.
+  It runs in the PR tier's self-test steps and before each classification.
+- **Before merge, nothing of this can run.** A `workflow_run` workflow only
+  runs from the default branch, and `ci-dev` cannot exercise it either. The
+  self-test is the proof before merge; the notices on real failed runs are
+  the proof after it.
+
 ## Merge-queue runs
 
 A `merge_group` run is classified, not refused. The `changes` job (hosted)
@@ -476,7 +530,7 @@ has a step `Classify the merge group`, which runs only on `merge_group`. It
 fetches the default branch afresh, takes the group to be every commit between
 it and the group head (a stacked group's `base_sha` is the previous entry's
 queue commit, so it is not used; the default branch must be an ancestor of the
-head, and the range may hold at most 10 commits), resolves every pull request
+head, and the range may hold at most 30 commits, a sanity bound well above any queue depth seen), resolves every pull request
 in it from the last `(#N)` of each commit subject (the head commit's number
 must equal the one in the group's `head_ref`), and looks each one up with `gh api` (5 tries, 2, 4, 8 and 16 s
 apart). A group is **trusted** when every pull request comes from this
@@ -492,7 +546,7 @@ through the queue.
 
 The classifier refuses (exit `1`, the job fails, `CI gate` goes red) when it
 cannot decide: a pull request has lost its head repository, the fork flag is
-unreadable, the range is empty or holds more than 10 commits, the default branch is not an ancestor of the head, a commit subject has no `(#N)`, the `head_ref`
+unreadable, the range is empty or holds more than 30 commits (a sanity bound well above any queue depth seen), the default branch is not an ancestor of the head, a commit subject has no `(#N)`, the `head_ref`
 cannot be parsed, a pull request is not open (one in a merge group is, unless it merged earlier in the same queue run as the commit the group attributes to it), or a lookup still fails after the last try. It also refuses
 a fork pull request (not a Dependabot one) whose squash commit changes a path
 under `.github/` or `tools/ci/`: such a change is re-landed by a maintainer
@@ -595,7 +649,7 @@ full tier run as before.
   which is every commit between the default branch and the group head. A
   stacked group's base is the previous entry's queue commit, so the group is
   not read from the suite's branch name. Instead the pull request of each
-  commit in the union of `BEFORE_SHA..SHA` and the last 10 first-parent commits
+  commit in the union of `BEFORE_SHA..SHA` and the last 30 first-parent commits
   ending at `SHA` (the last `(#N)` of each subject, looked up with `gh api`, 3
   tries) must be from this repository and not authored by `dependabot[bot]`: a
   group with a fork or Dependabot pull request ran on hosted runners, and a
@@ -754,6 +808,35 @@ that changes `website.yml` runs the copy on `main`, and until `main` has the
 `workflow_call` trigger the `website` job cannot run at all. To try a change
 to the callee on `ci-dev`, point that `uses:` line at `@ci-dev` on the
 `ci-dev` branch only, and never merge that edit.
+
+## Serving-path filter (shadow)
+
+Today the `tnginx` and `dotnet` path filters are positive lists, so a change
+to code those lanes exercise that no listed path names runs neither lane. The
+fail-closed rule replaces that: `tools/ci/serving_path.sh BASE [HEAD]` treats
+every path as serving unless an explicit not-serving allowlist names it
+(website, documentation, deploy files, unit-test trees and corpora, packaging,
+`.github/`, and per lane the paths the other lane alone reads: `samples/` and
+`tools/workbench/` for `tnginx`, `t/` and the Test::Nginx scripts for
+`dotnet`). Under the rule a lane is needed when today's list matches or not
+every changed path is on that lane's allowlist, so it only ever widens today's
+filter. `tools/ci/` is serving except the release and sweep scripts named in
+the script, their `test_` twins and `tools/ci/testdata/`; a new script is
+serving until someone lists it. A missing or unknown base, a failed diff and
+an empty diff are all serving.
+
+The classifier is in shadow mode. On every pull request and merge group,
+`pr_tier_scope.sh` reads it from the default branch and logs one line (and
+appends it to the job summary):
+
+    serving path: serving=true tnginx: would_run=true today_runs=false(differs) dotnet: would_run=true today_runs=true paths=3 first_serving=src/...
+
+Nothing reads the result: which jobs run is unchanged. The line marks a lane
+where the rule differs from today's filter with `(differs)`.
+`tools/ci/test_serving_path.sh` covers the rule with fixtures, keeps the copy of
+today's lists in sync with the `Diff against the base commit` step, checks that
+every docs-lane path is off the serving path, and asserts that no `tools/ci/`
+script the lanes reach (comment lines excepted) is on the not-serving list.
 
 ## Required checks
 
@@ -937,7 +1020,8 @@ We-Amp/pagespeed-optimizer/.github/workflows/pipeline-release-nuget.yml@refs/hea
 We-Amp/pagespeed-optimizer/.github/workflows/pipeline-pr.yml@refs/heads/ci-dev
 ```
 
-`pipeline-release-smoke.yml` runs on hosted runners only and needs no
-entry. Callers (`ci.yml`, `nightly.yml`, `ci-dev.yml`, `release.yml`,
-`release-smoke.yml`) never get one. Add an entry in the same change that
+`pipeline-release-smoke.yml` and `pipeline-infra-classify.yml` run on hosted
+runners only and need no entry. Callers (`ci.yml`, `nightly.yml`,
+`ci-dev.yml`, `release.yml`, `release-smoke.yml`, `infra-classify.yml`) never
+get one. Add an entry in the same change that
 gives a reusable workflow its first fleet job.

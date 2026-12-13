@@ -30,7 +30,7 @@ and serves optimized resources.
 
 `pagespeed.config` is a flat text file with one directive per line. Lines starting with `#` are comments.
 
-Since v1.15.0+r18, config parsing is more robust and more diagnosable: a malformed line no longer prevents module startup, unknown options are reported instead of silently ignored, and option scoping is enforced.
+A malformed line does not prevent module startup, unknown options are reported instead of silently ignored, and option scoping is enforced.
 
 ```text
 # Enable optimization
@@ -51,10 +51,10 @@ Three directive prefixes are accepted:
 | Prefix         | Example                         |
 | -------------- | ------------------------------- |
 | `pagespeed`    | `pagespeed EnableFilters ...`   |
-| `ModPagespeed` | `ModPagespeedEnableFilters ...` |
+| `ModPagespeed` | `ModPagespeed EnableFilters ...` |
 | `iispeed`      | `iispeed EnableFilters ...`     |
 
-The `pagespeed` prefix is recommended. `ModPagespeed` and `iispeed` are accepted for compatibility with Apache configurations and legacy IISpeed installations.
+The `pagespeed` prefix is recommended. `ModPagespeed` and `iispeed` are accepted for compatibility with Apache configurations and legacy IISpeed installations. The prefix is a separate word followed by a space. An Apache line such as `ModPagespeedEnableFilters ...` is not accepted unchanged: the module logs a warning and ignores it. Add a space after `ModPagespeed`, or use `pagespeed`.
 
 ## Config file locations
 
@@ -66,7 +66,7 @@ The module searches for configuration files in two locations:
 %ProgramData%\We-Amp\PageSpeed\pagespeed.config
 ```
 
-The server-level file is `%ProgramData%\We-Amp\PageSpeed\pagespeed.config`. Installs upgraded from IISpeed also read `%ProgramData%\We-Amp\IISWebSpeed\pagespeed.config`. Settings here are the defaults for every website that has its own `pagespeed.config`; this file alone turns no website on.
+The server-level file is `%ProgramData%\We-Amp\PageSpeed\pagespeed.config`. If no file exists there, the module looks in `%ProgramData%\We-Amp\IISWebSpeed\` instead. The first directory with a config file is used and the two are not merged. The installer creates the file under `PageSpeed\`, so after an install the `IISWebSpeed` directory is not read. Settings here are the defaults for every website that has its own `pagespeed.config`; this file alone turns no website on.
 
 ### Site-level config
 
@@ -85,7 +85,7 @@ Place a `pagespeed.config` file in the website's physical root directory (e.g., 
 
 ### Migration note
 
-If you are migrating from IISpeed, the module accepts both `pagespeed.config` (preferred) and `iiswebspeed.config` (the filename used by IISpeed installs). When both files exist in the same directory, `pagespeed.config` takes priority. Rename your `iiswebspeed.config` to `pagespeed.config` when convenient — no content changes are needed.
+If you are migrating from IISpeed, the module accepts both `pagespeed.config` (preferred) and `iiswebspeed.config` (the filename used by IISpeed installs). When both files exist in the same directory, `pagespeed.config` takes priority. The directives need no changes, but the installer adds its own `pagespeed.config` files (at the server level and in the IIS default web root), and these take precedence over your IISpeed files. Move your IISpeed settings into the new files. [Migrate from IISpeed](/docs/migrate-from-iispeed/) has the steps.
 
 ## Cache directory
 
@@ -101,7 +101,7 @@ To validate the cache path, make a request to any page on your server and check 
 
 ### Automatic cache-directory creation
 
-From **v1.1.0+r11** onward, the module creates each website's cache subdirectory on first request and grants the worker identity write access — no manual `mkdir` or permission step. This works whether `FileCachePath` is under the `%ProgramData%\We-Amp\PageSpeed\` tree or the `%ProgramData%\We-Amp\IISWebSpeed\` tree used by installs upgraded from IISpeed, so a cache path inherited from an IISpeed install keeps working after an upgrade with no configuration change.
+The module creates each website's cache subdirectory on first request and grants the worker identity write access — no manual `mkdir` or permission step. This applies to paths strictly underneath `C:\ProgramData\We-Amp\PageSpeed\cache\` or `C:\ProgramData\We-Amp\IISWebSpeed\cache\` (the second is the tree used by installs upgraded from IISpeed). For any other path, create the directory and grant the worker identity access yourself.
 
 To require that the cache directory already exist instead, turn auto-creation off:
 
@@ -111,7 +111,7 @@ pagespeed AutoCreateCachePath off
 
 ### "FileCachePath does not exist"
 
-A site that serves a local-only diagnostic page reporting that the configured `FileCachePath` does not exist is running a build from before automatic cache-directory creation (earlier than v1.1.0+r11). Upgrade to the current release and the directory is created for you. To fix it in place on an older build, create the directory and grant the worker identity — the app pool identity, or `IIS_IUSRS` — Modify access, then recycle the app pool.
+A site that serves a local-only diagnostic page reporting that the configured `FileCachePath` does not exist is running a build from before automatic cache-directory creation, or has a `FileCachePath` outside the paths listed above. On an older build, upgrade to the current release. Otherwise create the directory and grant the worker identity — the app pool identity, or `IIS_IUSRS` — Modify access, then recycle the app pool.
 
 ## Environment variable expansion
 
@@ -200,18 +200,18 @@ pagespeed RewriteLevel PassThrough
 pagespeed EnableFilters rewrite_images
 ```
 
-The `clear` directive discards all previously accumulated options for this request, starting fresh with only the directives that follow.
+The `clear` directive discards the options set by earlier matching blocks in the same file; the directives that follow apply instead. The site's base settings (lines outside any match rule, in the server-level and site files) still apply. `clear` also stops evaluation: later match blocks in that file are ignored for the request, and when `clear` is used in the server-level file, so are all match blocks of the site's file.
 
 ## Custom fetch headers
 
 Add custom headers to resource fetch requests using the `header_` prefix:
 
 ```text
-pagespeed header_X-PageSpeed-Fetch true
-pagespeed header_Authorization "Bearer token123"
+header_X-PageSpeed-Fetch true
+header_Authorization Bearer token123
 ```
 
-The `header_` prefix is stripped; the remaining text becomes the header name.
+These lines do not take the `pagespeed` prefix. The `header_` prefix is stripped; the rest of the first word is the header name and the rest of the line, as written, is the value. Do not quote the value: the quotes would be sent as part of it.
 
 ## Complete examples
 
@@ -284,6 +284,8 @@ The module checks the modification timestamp of `pagespeed.config` periodically 
 ## IIS tuning
 
 IIS has its own performance controls that sit alongside mod_pagespeed. Configure them through IIS Manager or `web.config` — not through the [`pagespeed.config` file](/docs/iis-configuration/) that controls mod_pagespeed itself. This guide covers the settings worth changing when mod_pagespeed is active: request filtering for combined resources, gzip compression, CDN integration, Application Request Routing, and TCP slow start.
+
+One setting that does belong in `pagespeed.config` is the size of the optimization thread pools. `NumRewriteThreads` and `NumExpensiveRewriteThreads` set the thread count for each pool, per site in each worker process. A positive value in a site's `pagespeed.config` wins over the server-level file. A site's `auto` or `0` does not override it: the site then uses the server-level count, and the built-in size applies only when neither file sets a positive count. See [Configuration](/docs/configuration/) for what the two pools do.
 
 ### Request filtering for combined resources
 

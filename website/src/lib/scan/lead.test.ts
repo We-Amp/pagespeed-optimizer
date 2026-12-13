@@ -127,6 +127,36 @@ describe('chipsFor', () => {
     expect(ids).not.toContain('third-party-freeze');
   });
 
+  it('marks a chip as found only when the result shows a finding for it', () => {
+    const found = (report: Record<string, unknown>) =>
+      Object.fromEntries(
+        chipsFor(report, null)
+          .filter((c) => c.gated)
+          .map((c) => [c.id, c.found]),
+      );
+    // Every gate fires on the full report; the two readings that are offers
+    // (nothing verifies crawlers, signed requests are treated differently) are
+    // not findings, the rest are.
+    expect(found(full)).toEqual({
+      tollbooth: false,
+      agentpass: false,
+      compliancefix: true,
+      'consent-enforcement': true,
+      'page-integrity': true,
+      'third-party-freeze': true,
+      'edge-seo': true,
+      'response-firewall': true,
+      'markdown-origin': true,
+    });
+    // An unpinned third-party script on a page whose Scripts row flags nothing
+    // keeps its chip but is not flagged.
+    const quiet = structuredClone(clean);
+    quiet.scriptInventory.totals.thirdPartyWithIntegrity = 0;
+    expect(found(quiet)).toEqual({ 'third-party-freeze': false });
+    // The ungated chips never carry the marker.
+    expect(chipsFor(full, 'poor').filter((c) => !c.gated && c.found)).toEqual([]);
+  });
+
   it('no gated chip is pre-selected', () => {
     for (const speed of ['good', 'needs-work', 'none', null] as const) {
       const chips = chipsFor(full, speed);

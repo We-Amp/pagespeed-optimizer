@@ -54,12 +54,14 @@ import {
   parseDeprecatedProperties,
   parseApacheCommandTable,
   parseStringArray,
+  parseIisHandledDirectives,
   parseNamedStrings,
   parseProcessOptionNames,
   parseAcceptedValues,
   parseFilterNames,
   parseFilterVector,
   parseFilterSet,
+  parseDeprecatedFilterNotes,
   parseFilterAliases,
   stripComments,
   literalString,
@@ -263,6 +265,21 @@ const IIS_ONLY_DIRECTIVES = [
     description:
       "Serve the admin (including cache purge), statistics, console and message pages to local requests only. With off, they are served to every request, unless an allowlist (AdminDomains, StatisticsDomains, ConsoleDomains, MessagesDomains, GlobalAdminDomains and GlobalStatisticsDomains) is set for that page; the request's host name (its Host header) must then match it. A request whose host name is on a configured allowlist is served even when it is not local. The value applies to the whole IIS process, not to one site.",
   },
+];
+
+// Directives IisRewriteOptions::ParseAndSetOptions handles by name that are
+// shared with other ports: they set a field of the IIS process settings
+// (global_settings, iis_configuration.h) that the IIS driver factory applies,
+// so they work on IIS. IIS is marked on the existing entry.
+const IIS_HANDLED_SHARED = ['MessageBufferSize', 'NumRewriteThreads', 'NumExpensiveRewriteThreads'];
+// Names the same handler accepts that change nothing on IIS, so they are not
+// marked as IIS directives: two log that they have no effect, and
+// UseNativeFetcher selects between two branches of
+// IisRewriteDriverFactory::AllocateFetcher that build the same WinHTTP fetcher.
+const IIS_HANDLED_NO_EFFECT = [
+  'UsePerVHostStatistics',
+  'CreateSharedMemoryMetadataCache',
+  'UseNativeFetcher',
 ];
 
 // An Apache help string that is only an argument-shape hint ("name size_kb",
@@ -677,6 +694,15 @@ export function buildModuleDirectives(moduleSrc, warnings) {
   const serverOnly = lower(parseStringArray(ngxCc, 'server_only_options'));
   const mainOnly = lower(parseStringArray(ngxCc, 'main_only_options'));
   const inList = (set, name) => set.has(name.toLowerCase());
+  // IisRewriteOptions::GetOptionScope consults the same two kinds of list
+  // (iis_rewrite_options.cpp) before the option's own scope.
+  const iisServerOnly = lower(parseStringArray(iisCc, 'server_only_options'));
+  const iisMainOnly = lower(parseStringArray(iisCc, 'main_only_options'));
+  requireEntries(
+    [...iisServerOnly],
+    'pagespeed/iis/iis_rewrite_options.cpp',
+    'IIS server_only_options',
+  );
   const nginxScopeFor = (name) =>
     inList(mainOnly, name) ? 'process' : inList(serverOnly, name) ? 'server' : 'directory';
 
@@ -714,7 +740,7 @@ export function buildModuleDirectives(moduleSrc, warnings) {
         args: (enabledValues ?? ['on', 'off']).join('|'),
         default: null,
         description:
-          'The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). unplugged can only be set at the top level or in a virtual host. nginx needs an explicit pagespeed on; in the server block.',
+          'The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). On nginx, pagespeed off; (or unplugged) also works in a location block. On Apache, unplugged takes full effect only in the server config or a virtual host; in a directory it is accepted but acts like off. nginx needs an explicit pagespeed on; in the server block.',
         descriptionSource: 'generator',
         descriptionByPlatform: {},
         platforms: ['apache', 'nginx'],
@@ -841,6 +867,23 @@ export function buildModuleDirectives(moduleSrc, warnings) {
     });
   }
   const iisClean = stripComments(iisCc);
+  const iisHandled = parseIisHandledDirectives(iisCc);
+  for (const name of IIS_HANDLED_SHARED) {
+    const shared = byName.get(name);
+    if (!iisHandled.includes(name) || !shared) {
+      warnings.push(`IIS directive ${name} is no longer handled in iis_rewrite_options.cpp`);
+      continue;
+    }
+    if (!shared.platforms.includes('iis')) shared.platforms.push('iis');
+  }
+  const iisKnown = new Set([
+    ...IIS_HANDLED_SHARED,
+    ...IIS_HANDLED_NO_EFFECT,
+    ...IIS_ONLY_DIRECTIVES.map((d) => d.name),
+  ]);
+  for (const name of iisHandled) {
+    if (!iisKnown.has(name)) warnings.push(`IIS handles directive ${name} by name; classify it`);
+  }
   for (const d of IIS_ONLY_DIRECTIVES) {
     if (byName.has(d.name)) continue;
     if (!iisClean.includes(`IsDirective(directive, "${d.name}")`)) {
@@ -940,7 +983,12 @@ export function buildModuleDirectives(moduleSrc, warnings) {
         query: base.query,
       };
       if (d.platforms.includes('iis')) {
-        context.iis = d.contextIis ?? IIS_CONTEXT_BY_SCOPE[d.scopeIis ?? d.scope] ?? null;
+        const iisScope = inList(iisMainOnly, d.name)
+          ? 'process'
+          : inList(iisServerOnly, d.name)
+            ? 'server'
+            : (d.scopeIis ?? d.scope);
+        context.iis = d.contextIis ?? IIS_CONTEXT_BY_SCOPE[iisScope] ?? null;
       }
       const syntax = syntaxFor(d.name, d.args, d.platforms, d.master === true);
       if (d.apacheName) syntax.apache = `${d.apacheName} ${d.args}>`;
@@ -997,6 +1045,11 @@ export function buildFilters(moduleSrc, warnings) {
     dangerous: new Set(parseFilterSet(rewriteOptionsCc, 'kDangerousFilterSet')),
   };
   const aliasesRaw = parseFilterAliases(rewriteOptionsCc);
+  // Filters the module itself lists as deprecated no-ops (kDeprecatedFilterNotes).
+  const deprecatedList = parseDeprecatedFilterNotes(rewriteOptionsCc);
+  if (deprecatedList.length === 0)
+    warnings.push('kDeprecatedFilterNotes not found in rewrite_options.cc');
+  const deprecatedNotes = new Set(deprecatedList);
   const overlay = loadOverlay('filters-overlay.json', 'filters');
   const examples = parseExamples(read(resolve(WEBSITE_ROOT, 'src/data/examples.ts')));
 
@@ -1028,7 +1081,8 @@ export function buildFilters(moduleSrc, warnings) {
     const o = overlay[n.name] ?? {};
     if (!o.category) warnings.push(`filters-overlay.json has no category for ${n.name}`);
     const dangerous = sets.dangerous.has(n.enumTok);
-    const deprecated = /Deprecated$/.test(n.enumTok) || v?.label === 'Deprecated.';
+    const deprecated =
+      /Deprecated$/.test(n.enumTok) || v?.label === 'Deprecated.' || deprecatedNotes.has(n.enumTok);
     return {
       name: n.name,
       enum: n.enumTok,

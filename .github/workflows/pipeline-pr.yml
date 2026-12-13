@@ -409,10 +409,15 @@ jobs:
       - name: Merge-queue fork guard - self-test
         run: bash tools/ci/test_queue_fork_guard.sh
 
+      - name: Infrastructure failure classifier - self-test
+        run: python3 -I tools/ci/infra_classify.py --self-test
+
       - name: PR tier fleet scope - self-test
         run: bash tools/ci/test_pr_tier_scope.sh
       - name: Docs lane classifier - self-test
         run: bash tools/ci/test_docs_only.sh
+      - name: Serving-path classifier (shadow) - self-test
+        run: bash tools/ci/test_serving_path.sh
 
       - name: Lint scope expander - self-test
         run: bash tools/ci/test_lint_scope_expand.sh
@@ -685,6 +690,7 @@ jobs:
         id: diff
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          FLEET: ${{ steps.scope.outputs.fleet }}
         run: |
           css=false
           js=false
@@ -729,6 +735,21 @@ jobs:
             if grep -qE '^(website/|shared/product-facts\.mjs$|\.github/workflows/website\.yml$|src/worker/main\.cc$|src/nginx/ngx_pagespeed_module\.cc$|src/browser/chrome_process\.cc$|samples/aspnetcore/src/WeAmp\.PageSpeed\.AspNetCore/Options/|docker/nginx-version\.txt$)' "${changed}"; then
               website=true
             fi
+          elif [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            # A push to the default branch is the backstop for every lane the
+            # pull request or the merge queue may have skipped by path, so
+            # every path-filtered lane is on whenever the fleet runs. With
+            # CI_SCOPE=push a push the queue already proved skips the fleet
+            # (fleet=false), and then no lane starts: the lanes fire only on
+            # unproved pushes and pipeline changes. The CSS and JS smokes
+            # need no Linux build, so they follow the fleet scope here. The
+            # website gate keeps its own push trigger (website.yml) and stays
+            # off.
+            etag=true
+            tnginx=true
+            dotnet=true
+            css="${FLEET:-false}"
+            js="${FLEET:-false}"
           elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
             # A dispatch runs the whole PR tier, so the ETag subset, the
             # Test::Nginx suite and the .NET tests run too (the CSS and JS

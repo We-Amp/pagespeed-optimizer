@@ -29,13 +29,18 @@ from your network. It loads no third-party scripts and makes no outbound network
 
 ## Accessing the console
 
-Start the worker with the `--api-port` flag:
+Start the worker with the `--api-port` flag and an API token:
 
 ```bash
-factory_worker --cache-path /data/cache.vol --api-port 9880
+PAGESPEED_API_TOKEN=<your-token> factory_worker --cache-path /data/cache.vol --api-port 9880
 ```
 
-Then open `http://<your-server>:9880/console/` in a browser.
+Then open `http://127.0.0.1:9880/console/` in a browser on the same host. The
+worker refuses to start with a TCP API and no token unless you pass
+`--api-no-auth`, which is allowed on loopback only. The API binds `127.0.0.1`
+by default; to reach the console from another machine, put a reverse proxy in
+front of it (for example onto `--api-socket`), or bind another address with
+`--api-bind` together with `--api-allow-remote` and a token.
 
 :::note[In-process ASP.NET Core middleware]
 The `:9880` port here is the **standalone worker's** API port. With the
@@ -54,7 +59,7 @@ the console prompts for it on first load and stores it in the browser's session
 storage.
 
 :::warning[Security]
-The console API port (default 9880) should not be exposed to untrusted
+The console API port should not be exposed to untrusted
 networks. It provides full read/write access to configuration and cache purge.
 In production, either bind it to localhost only (`--api-bind 127.0.0.1`) or
 restrict access with a firewall. When proxied through nginx (e.g., at
@@ -100,8 +105,6 @@ The landing page. Shows:
 - **HTML assembly status** -- complete, skipped, and CSS-aborted counts
 - **SSIMULACRA2 quality metrics** -- checks, re-encodes, and average score
 - **Content analysis classification** -- photo, screenshot, illustration, noisy
-- **Browser analysis section** (when `--enable-browser-analysis` is set) --
-  Chrome status, profiles generated/used, queue depth, analysis errors, crashes
 - **Bandwidth savings hero card** -- total bytes saved, percentage reduction,
   calculated from the live event stream
 - **Export buttons** -- download the current stats snapshot as JSON or CSV
@@ -139,8 +142,8 @@ Click a URL to open the inspector detail view:
   "Simulate Selection" to see which alternate the cache selector would serve.
   The scoring breakdown shows exactly how viewport (+2000), format match (+1000),
   encoding (+60), density (+40), and Save-Data (+20) contribute.
-- **Actions** -- Purge (delete all variants), Reprocess (purge + re-queue),
-  Add to Group
+- **Actions** -- Purge (delete all variants), Reprocess (clear the cooldown and
+  re-queue; nothing is deleted), Add to Group
 - **URL Groups** -- organize URLs into named groups for batch monitoring
 - **Clear Cache** -- reset the entire cache volume (with confirmation)
 
@@ -148,6 +151,14 @@ Click a URL to open the inspector detail view:
 
 Network waterfall visualization powered by headless Chrome (requires
 `--enable-browser-analysis`).
+
+:::caution
+In this release the Waterfall page does not work against the worker: it reads
+capture fields that the worker does not send, and the worker has no
+direct-versus-optimized capture mode. Use `POST /v1/capture/waterfall` from the
+[HTTP API](/docs/http-api/#post-v1capturewaterfall) instead. A fix is tracked in
+[#1189](https://github.com/We-Amp/pagespeed-optimizer/issues/1189).
+:::
 
 - Enter a URL and choose a viewport width (Mobile 480px, Tablet 768px,
   Desktop 1024px, Wide 1280px)
@@ -167,6 +178,15 @@ Network waterfall visualization powered by headless Chrome (requires
 
 Screenshot comparison between original and optimized pages (requires
 `--enable-browser-analysis`).
+
+:::caution
+In this release the Visual diff page does not work against the worker: it reads
+a screenshot field that the worker does not send, the worker cannot capture the
+original and the optimized page separately, and it runs one capture at a time,
+so "Capture Both" fails. Use `POST /v1/capture/screenshot` from the
+[HTTP API](/docs/http-api/#post-v1capturescreenshot) instead. A fix is tracked in
+[#1189](https://github.com/We-Amp/pagespeed-optimizer/issues/1189).
+:::
 
 - **Capture Original** -- screenshot from origin server
 - **Capture Optimized** -- screenshot through PageSpeed
@@ -260,7 +280,9 @@ TypeScript package, which offers:
   backoff, and connection state tracking
 - **Auth** -- Bearer token via first WebSocket message (not query parameter)
 
-When no API token is configured, all endpoints are open. With a token and
+A TCP API with no token does not start unless `--api-no-auth` is given (loopback
+only), and then every endpoint is open. On the unix socket, membership of the
+socket's group is the credential. With a token and
 `--api-read-open`, the allow-listed GET endpoints and the stats/events
 WebSocket streams are open — except the log stream, `/v1/ws/logs`, which
 still needs the token sent as its first message — while mutating operations

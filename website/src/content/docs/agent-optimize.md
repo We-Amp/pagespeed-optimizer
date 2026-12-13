@@ -4,7 +4,7 @@ description: 'Serve AI agents a Markdown variant of each page at the same URL (A
 order: 60
 group: 'Agents'
 menu: true
-lastUpdated: 2026-12-05
+lastUpdated: 2026-12-12
 faq:
   - q: 'Does this change what browsers and search engines see?'
     a: 'No. Browsers and crawlers receive your normal HTML at the same URL. Only a request that explicitly negotiates the agent representation (Accept: text/markdown), on a deployment where you have enabled agent optimization, receives the Markdown variant. The response carries Vary: Accept so shared caches never mix the two.'
@@ -60,22 +60,33 @@ The agent response is content-negotiated, with these guarantees:
 - The page **body and Content-Type for browsers are unchanged** — standard
   content negotiation on `Accept`, not cloaking.
 
-In the nginx module, while agent optimization is on,
+To check that a page answers `Accept: text/markdown` with Markdown and
+`Vary: Accept`, use the
+[Markdown for AI agents checker](/ai-readability/markdown-negotiation/).
+
+In the pagespeed-optimizer nginx module, while agent optimization is on,
 the HTML responses of your pages name `Accept` in their `Vary` too (for example
 `Vary: Accept-Encoding, User-Agent, Accept`), whether or not a Markdown copy
 exists yet, so a CDN in front of nginx keys the two apart from the first
 request. With agent optimization off, `Vary` is as before. Stylesheets,
-scripts and images are not affected.
+scripts and images are not affected. The mod_pagespeed modules add
+`Vary: Accept` with `AgentOptimize` on only to a response for a request that
+accepts `text/markdown`, or to every client once `DaemonHtmlCache` is
+`serve-variants` or later.
 
 On Apache with `DaemonHtmlCache serve-variants`, the HTML responses of your
 pages name `Accept` in their `Vary` as well, so a CDN in front of the server
 keys the two apart.
 
-- `x-markdown-tokens` (nginx module) — an estimate of the number of tokens in
+- `x-markdown-tokens` (pagespeed-optimizer nginx module) — an estimate of the number of tokens in
   the Markdown body, so an agent can budget its context before reading it. The estimate is
   the body size in bytes divided by four, rounded down; no tokenizer is run, so
   a model's own count differs. Treat it as an order of magnitude.
-- `content-signal` (nginx module) — only when you configure one (see below).
+- `content-signal` (pagespeed-optimizer nginx module) — only when you configure
+  one (see below).
+
+The Markdown copy served by the mod_pagespeed modules (Apache, nginx, IIS) has
+neither `x-markdown-tokens` nor `content-signal`.
 
 The rendering runs in the optimizer worker process behind nginx, reusing
 the same headless-Chrome subsystem as [browser analysis](/docs/browser-analysis/).
@@ -94,9 +105,49 @@ by default too. Its first step is `report-only`: it only counts and logs what it
 would store, stores and serves nothing, and stays quiet without an optimizer
 library that publishes the HTML store policy (C API minor version 12 or later).
 
+A page whose Markdown copy would have fewer than 200 non-whitespace bytes gets none, and agents
+receive the HTML.
+
 While the flag is off, an agent request **transparently receives the normal
 HTML** of the same URL — never an error, never a half-rendered page. Turning the
 feature off is always safe.
+
+## Name your site in the server block
+
+In the pagespeed-optimizer nginx module (the one in the Docker images), agent
+optimization works only for a host name that the `server` block vouches for. A
+block vouches for a host when:
+
+- its `server_name` lists the host as an exact name (`www.example.com`), a
+  leading-wildcard name (`*.example.com`) or a dot name (`.example.com`), or
+- the block lists the host with `pagespeed_vouch_hosts`, which takes one or more
+  names:
+
+  ```nginx
+  server {
+      server_name _;
+      pagespeed_vouch_hosts www.example.com example.com;
+  }
+  ```
+
+The host alias table also vouches for the hosts it lists. A regular-expression name and a trailing-wildcard name (`www.example.*`) never
+vouch. Neither do the catch-all name `_` and an empty `server_name`. The
+`nginx.conf.template` in the Docker images uses `server_name _;`, so on the
+stock image you must set `server_name` to your site or add
+`pagespeed_vouch_hosts` before agent optimization does anything.
+
+For a host the block does not vouch for, while agent optimization is on:
+
+- an agent request gets your normal HTML, even when a Markdown copy of the page
+  already exists;
+- there is no `/llms.txt`;
+- the page is not sent to the worker, so it is not optimized either. The
+  response itself is served as usual.
+
+A catch-all block (`server_name _;`) gets no startup warning for this. nginx
+logs a warning only for a block whose names are all regular expressions or
+trailing wildcards. To check, request a page with `Accept: text/markdown` and
+look for `Content-Type: text/markdown` in the answer.
 
 ## Serve the Markdown copy from the module (Apache and nginx)
 
@@ -158,9 +209,10 @@ also serves that front can keep optimizing its HTML in `full`. `off` still turns
 the copies off.
 
 Only pages that your origin gives an explicit lifetime (`max-age`, `s-maxage`
-or `Expires`), and that a shared cache may keep, are stored. A `no-cache` page,
-or a static file nginx serves without an upstream `Cache-Control`, gains
-nothing. On nginx, an `add_header Cache-Control` beside the origin's own line
+or `Expires`), and that a shared cache may keep, are stored, unless you set
+`DaemonHtmlCacheAgentDefaultMaxAge` (see the table below). A `no-cache` page,
+or a static file nginx serves without an upstream `Cache-Control` while that
+setting is 0, gains nothing. On nginx, an `add_header Cache-Control` beside the origin's own line
 also leaves the page with no lifetime, so set the lifetime at the origin. The
 first request for a page gets HTML; the Markdown copy is derived after the page is stored. The Markdown answer
 carries only a fixed set of headers, so server-wide headers such as
@@ -181,7 +233,9 @@ On Apache and nginx the module can also answer an HTML request from the page
 it stored, instead of passing the request to the origin. This is the
 `DaemonHtmlCache serve-cached-html` mode. It is experimental and opt-in, and it
 serves the Markdown copies as `serve-variants` does. By default it answers only
-known AI agents and AI crawlers: ordinary browsers and search engines get
+known AI agents and AI crawlers (a `User-Agent` product token from the built-in
+table or, in the nginx module with `WebBotAuth on`, a valid Web Bot Auth
+signature, which [identifies the agent but does not authorize the request](/docs/web-bot-auth/#signature-freshness)): ordinary browsers and search engines get
 nothing from it unless you set `DaemonHtmlCacheServeScope all`.
 
 It needs everything the Markdown copies need:
@@ -217,6 +271,7 @@ same place. nginx spells each one `pagespeed <setting> <value>;` (for example
 | `DaemonHtmlCacheMaxAge` | Seconds, 0 to 86400. It only shortens the lifetime the origin gives a page; 0 means no cap. | `3600` |
 | `DaemonHtmlCacheCredentialed` | `anonymous-only` or `explicit-public` | `anonymous-only` |
 | `DaemonHtmlCacheIgnoreCookies` | `on` or `off`: whether the built-in list of analytics cookies is ignored | `on` |
+| `DaemonHtmlCacheAgentDefaultMaxAge` | Seconds, 0 to 86400. The lifetime given to a page that arrives with no caching header; such a page is answered only to agents (`DaemonHtmlCacheServeScope agents`). 0 means off. See [the reference](/docs/configuration/#daemonhtmlcacheagentdefaultmaxage). | `0` |
 | `DaemonHtmlCacheIgnoreCookie` | One cookie name, or a prefix ending in `*`, per line; repeat it for more. Session cookies are never ignored. | none |
 
 A stored page is served only while it is fresh: only pages the origin marks
@@ -232,8 +287,9 @@ credentials, a TLS client certificate, or a cookie outside the built-in list of
 analytics cookies goes to the origin. `DaemonHtmlCacheCredentialed
 explicit-public` lets requests with other cookies use pages the origin marks
 `public` or gives an `s-maxage`; requests with credentials never do. A page
-that repeats the value of an ignored cookie is not stored, and neither is a
-page sent with `Cache-Control: no-transform`. On nginx, a page that includes a
+that repeats the value of an ignored cookie is not stored. A page sent with
+`Cache-Control: no-transform` is stored and can be answered as HTML, unrewritten,
+but it never gets a Markdown copy. On nginx, a page that includes a
 subrequest's output (SSI `include`, `add_before_body`, `add_after_body`) is not
 stored, nor a stale, updating or revalidated answer from nginx's own
 `proxy_cache` or `fastcgi_cache`.
@@ -250,7 +306,7 @@ through the rewriter on every answer; what it saves is the origin's render.
 
 A Markdown response can tell agents how you allow your content to be used,
 with a `content-signal` header in the [Content Signals](https://contentsignals.org/)
-format. The nginx module sends it only when you set one; there is no default
+format. The pagespeed-optimizer nginx module sends it only when you set one; there is no default
 policy, and the module never states one for you:
 
 ```nginx
@@ -263,8 +319,11 @@ value. The header goes out with the Markdown copy and with `/llms.txt`, not with
 HTML. The value must be printable ASCII on one line, up to 512 bytes; nginx
 refuses to start with any other value. The module does not read a
 `content-signal` header from your origin's response: the directive is the only
-source. To state the same policy to crawlers that read `robots.txt`, add a
-`Content-Signal:` line there as well.
+source. The mod_pagespeed modules do not have this directive, and nginx refuses
+it there as an unknown directive. To state the same policy to crawlers that read `robots.txt`, add a
+`Content-Signal:` line there as well. The
+[robots.txt checker for AI crawlers](/ai-readability/robots-txt/) shows the `Content-Signal:`
+lines it finds in a site's `robots.txt`.
 
 ## Serve an `/llms.txt` site index
 
@@ -282,12 +341,16 @@ It is off by default and enabled with its own flag (`--agent-optimize-llms-txt`,
 which requires `--agent-optimize`). Per-page summaries come for free: from a page's
 already-rendered agent copy when one exists, or from a cheap title/description
 read otherwise. The file is **never** built by rendering pages on demand. The
-index is generated and cached off the serving path and refreshed lazily when your
-sitemap changes (or once a day at most).
+index is generated and cached off the serving path and rebuilt on the first
+`/llms.txt` request after the refresh interval (one day by default, set with
+`--agent-optimize-cache-ttl`). A sitemap change shows up only then.
 
-Content is left out if your `robots.txt` tells AI crawlers to stay away, or if a
-page opts out with `noai` / `X-Robots-Tag: noai`. A site that blocks AI crawlers
-entirely gets no `/llms.txt` at all.
+Content is left out if a page opts out with `noai` / `X-Robots-Tag: noai`. Only
+a site-wide block in `robots.txt` counts: `Disallow: /` for `User-agent: *` or
+for a known AI crawler. A site with such a block gets no `/llms.txt` at all;
+path-level `Disallow` rules are not applied. While AI directives are respected, a
+page is listed only after it has been checked for `noai`, so the index covers at
+most `--agent-optimize-llms-summary-fetch-cap` pages (200 by default).
 
 :::note[Not the same file as ours]
 The `/llms.txt` on modpagespeed.com describes the *product*; this feature
@@ -297,6 +360,9 @@ unrelated.
 
 Like the rendered-Markdown copy, `/llms.txt` needs the optimizer worker and its
 headless-Chrome substrate; the module alone does not produce it.
+
+To check that a site answers at `/llms.txt`, use the
+[llms.txt checker](/ai-readability/llms-txt/).
 
 ## Nothing leaves your server
 
@@ -378,7 +444,10 @@ by the kind of response:
   is stored and shared only when the origin marks it `Cache-Control: public` or
   gives a single `s-maxage` greater than 0. A stored page is served to a request
   with a cookie only under the same mark. Otherwise the request goes to your
-  origin.
+  origin. A request that carries a session cookie from the built-in list
+  (WordPress, WooCommerce, PHP, Java such as `JSESSIONID`, ASP.NET, Django, Laravel and Express sessions),
+  a malformed `Cookie` line or a `Cookie2` header never gets or records a
+  stored page, even one marked `public`.
 - A static asset (css, js, images) fetched for such a request is stored only when
   the origin states a lifetime, with `max-age` or `s-maxage` above 0 (or
   `Expires`, when no `Cache-Control` is sent). Without one, nothing is stored.

@@ -191,7 +191,11 @@ A page is stored only when all of these hold:
   an exact `ServerAlias`; nginx an exact `server_name`). Wildcard aliases and
   requests that reach the default host are not stored.
 - The origin gave it an explicit lifetime (`max-age`, `s-maxage` or
-  `Expires`). A page without one, and a `no-cache` page, is not stored.
+  `Expires`). A page without one, and a `no-cache` page, is refused as
+  `no_lifetime`, unless it has an `ETag` or `Last-Modified`: then it is stored
+  but never served, and it still counts in `daemon_html_would_store`.
+  `DaemonHtmlCacheAgentDefaultMaxAge` (default off) gives a page with no
+  caching headers a lifetime.
   On nginx, an `add_header Cache-Control` beside the origin's own line leaves
   the page with no lifetime (see [nginx](#nginx) below).
 - Its headers allow a shared cache to keep it: no `Set-Cookie`,
@@ -223,6 +227,17 @@ other than the listed analytics cookies (`DaemonHtmlCacheIgnoreCookies`,
 `DaemonHtmlCacheIgnoreCookie`) gets the HTML page. Access, authentication and authorization run before any Markdown answer.
 A location where PageSpeed is off never serves Markdown, and Markdown is served
 with in-place optimization off.
+
+The Markdown copy lives only in the cache, so a request that asks to bypass or
+revalidate the cache gets the HTML page from your server: `Cache-Control:
+no-cache` or `max-age=0`, or `Pragma: no-cache` without `Cache-Control`.
+Browsers send these for `fetch()` with `cache: 'no-cache'`, `'reload'` or
+`'no-store'`, on every request while the developer tools' "Disable cache"
+option is on, and on a forced reload. A plain same-origin `fetch()` with
+`Accept: text/markdown` gets the Markdown copy, unless it sends cookies other
+than the analytics cookies listed above; a cross-origin one carries `Origin`
+and gets HTML. The first Markdown request for a page, and the first
+after the stored page expires, also gets HTML.
 
 ### The Markdown response
 

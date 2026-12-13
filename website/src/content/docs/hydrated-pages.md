@@ -49,7 +49,7 @@ images they name are rewritten.
 
 ## If recognition misses a page
 
-Recognition can miss a page. On such a page, disable the listed filters with
+Recognition can miss a page. On such a page, disable the listed filters, and the filters that skip hydrated pages (`defer_javascript`, `defer_iframe`, `extend_cache`, `rewrite_domains` and `trim_urls`), with
 [`DisableFilters`](/docs/filter-selection/#disablefilters) and also set
 [`CriticalImagesBeaconEnabled`](/docs/configuration/#criticalimagesbeaconenabled)
 to `false`:
@@ -57,14 +57,14 @@ to `false`:
 **Apache:**
 
 ```apache
-ModPagespeedDisableFilters rewrite_css,flatten_css_imports,rewrite_style_attributes,rewrite_style_attributes_with_url,fallback_rewrite_css_urls,combine_css,inline_css,inline_google_font_css,inline_import_to_link,outline_css,move_css_to_head,move_css_above_scripts,prioritize_critical_css,rewrite_javascript,combine_javascript,inline_javascript,outline_javascript,remove_comments,collapse_whitespace
+ModPagespeedDisableFilters rewrite_css,flatten_css_imports,rewrite_style_attributes,rewrite_style_attributes_with_url,fallback_rewrite_css_urls,combine_css,inline_css,inline_google_font_css,inline_import_to_link,outline_css,move_css_to_head,move_css_above_scripts,prioritize_critical_css,rewrite_javascript,combine_javascript,inline_javascript,outline_javascript,remove_comments,collapse_whitespace,defer_javascript,defer_iframe,extend_cache,rewrite_domains,trim_urls
 ModPagespeedCriticalImagesBeaconEnabled false
 ```
 
 **Nginx:**
 
 ```nginx
-pagespeed DisableFilters rewrite_css,flatten_css_imports,rewrite_style_attributes,rewrite_style_attributes_with_url,fallback_rewrite_css_urls,combine_css,inline_css,inline_google_font_css,inline_import_to_link,outline_css,move_css_to_head,move_css_above_scripts,prioritize_critical_css,rewrite_javascript,combine_javascript,inline_javascript,outline_javascript,remove_comments,collapse_whitespace;
+pagespeed DisableFilters rewrite_css,flatten_css_imports,rewrite_style_attributes,rewrite_style_attributes_with_url,fallback_rewrite_css_urls,combine_css,inline_css,inline_google_font_css,inline_import_to_link,outline_css,move_css_to_head,move_css_above_scripts,prioritize_critical_css,rewrite_javascript,combine_javascript,inline_javascript,outline_javascript,remove_comments,collapse_whitespace,defer_javascript,defer_iframe,extend_cache,rewrite_domains,trim_urls;
 pagespeed CriticalImagesBeaconEnabled false;
 ```
 
@@ -72,7 +72,7 @@ On IIS, use the same filter names with the `pagespeed` prefix in
 `pagespeed.config` (no semicolons):
 
 ```text
-pagespeed DisableFilters rewrite_css,flatten_css_imports,rewrite_style_attributes,rewrite_style_attributes_with_url,fallback_rewrite_css_urls,combine_css,inline_css,inline_google_font_css,inline_import_to_link,outline_css,move_css_to_head,move_css_above_scripts,prioritize_critical_css,rewrite_javascript,combine_javascript,inline_javascript,outline_javascript,remove_comments,collapse_whitespace
+pagespeed DisableFilters rewrite_css,flatten_css_imports,rewrite_style_attributes,rewrite_style_attributes_with_url,fallback_rewrite_css_urls,combine_css,inline_css,inline_google_font_css,inline_import_to_link,outline_css,move_css_to_head,move_css_above_scripts,prioritize_critical_css,rewrite_javascript,combine_javascript,inline_javascript,outline_javascript,remove_comments,collapse_whitespace,defer_javascript,defer_iframe,extend_cache,rewrite_domains,trim_urls
 pagespeed CriticalImagesBeaconEnabled false
 ```
 

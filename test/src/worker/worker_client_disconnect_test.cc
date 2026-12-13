@@ -340,6 +340,44 @@ class WorkerClientDisconnectTest : public ::testing::Test {
     return -1;
   }
 
+  // Runs the binary with `args` (the program name is added) until it exits
+  // on its own and returns the wait status, or -1 if it did not exit in
+  // time.  A child that is still running is left in pid_ for TearDown().
+  int RunToExit(const std::vector<std::string>& args) {
+    std::vector<std::string> full = {binary_};
+    full.insert(full.end(), args.begin(), args.end());
+    std::vector<char*> argv;
+    argv.reserve(full.size() + 1);
+    for (std::string& a : full) argv.push_back(a.data());
+    argv.push_back(nullptr);
+    const int out_fd =
+        ::open(log_path_.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (out_fd < 0) return -1;
+    pid_ = ::fork();
+    if (pid_ < 0) {
+      ::close(out_fd);
+      return -1;
+    }
+    if (pid_ == 0) {
+      ::dup2(out_fd, STDOUT_FILENO);
+      ::dup2(out_fd, STDERR_FILENO);
+      ::close(out_fd);
+      ::execv(argv[0], argv.data());
+      ::_exit(127);
+    }
+    ::close(out_fd);
+    const auto deadline = steady_clock::now() + kExitBudget;
+    while (steady_clock::now() < deadline) {
+      int status = 0;
+      if (::waitpid(pid_, &status, WNOHANG) == pid_) {
+        pid_ = -1;
+        return status;
+      }
+      std::this_thread::sleep_for(milliseconds(20));
+    }
+    return -1;
+  }
+
   test::TempDir dir_;
   std::string binary_;
   std::string socket_path_;
@@ -491,6 +529,60 @@ TEST_F(WorkerClientDisconnectTest, LogReaderGoneDoesNotEndTheWorker) {
   const int status = TerminateAndWait();
   ASSERT_NE(status, -1) << "worker did not exit after SIGTERM";
   EXPECT_TRUE(WIFEXITED(status)) << DescribeWaitStatus(status);
+}
+
+// The viewport width flags take 0 (no resize for that viewport class) or
+// 160-10000, the same range the config file and PATCH /v1/config accept.
+// These live here because this is the suite that runs the real binary, so
+// what is checked is main()'s own command-line parsing.  `--version` ends
+// the parse; it comes last so that the width flags before it are checked.
+TEST_F(WorkerClientDisconnectTest, ViewportWidthFlagsAcceptZero) {
+  int status = RunToExit({"--mobile-width", "0", "--tablet-width", "0",
+                          "--desktop-width", "0", "--version"});
+  ASSERT_NE(status, -1) << "the worker did not exit";
+  EXPECT_TRUE(WIFEXITED(status) && WEXITSTATUS(status) == 0)
+      << DescribeWaitStatus(status);
+
+  for (const char* flag :
+       {"--mobile-width", "--tablet-width", "--desktop-width"}) {
+    for (const char* value : {"159", "10001"}) {
+      status = RunToExit({flag, value, "--version"});
+      ASSERT_NE(status, -1) << "the worker did not exit";
+      EXPECT_TRUE(WIFEXITED(status) && WEXITSTATUS(status) == 1)
+          << flag << " " << value << ": " << DescribeWaitStatus(status);
+    }
+    status = RunToExit({flag, "160", "--version"});
+    ASSERT_NE(status, -1) << "the worker did not exit";
+    EXPECT_TRUE(WIFEXITED(status) && WEXITSTATUS(status) == 0)
+        << flag << " 160: " << DescribeWaitStatus(status);
+  }
+}
+
+// A width of 0 given on the command line is the width the running worker
+// uses: GET /v1/config reports the live configuration, the same one the
+// image transcoder reads its viewport widths from.  That 0 then means no
+// resize is pinned by WorkerTest.ImageViewportWidthZeroKeepsOriginalSize.
+TEST_F(WorkerClientDisconnectTest, ViewportWidthZeroReachesLiveConfig) {
+  const std::string api_path = dir_.path() + "/api.sock";
+  StartWorker({"--mobile-width", "0", "--tablet-width", "0", "--desktop-width",
+               "0", "--api-socket", api_path});
+  if (HasFatalFailure()) return;
+
+  const std::string reply =
+      UnixRoundTrip(api_path,
+                    "GET /v1/config HTTP/1.1\r\nHost: localhost\r\n"
+                    "Connection: close\r\n\r\n");
+  ASSERT_NE(reply.find(" 200 "), std::string::npos) << reply;
+  for (const char* key : {"mobile_width", "tablet_width", "desktop_width"}) {
+    const std::string field = std::string("\"") + key + "\":";
+    const size_t at = reply.find(field);
+    ASSERT_NE(at, std::string::npos) << key << " missing: " << reply;
+    const size_t value = at + field.size();
+    EXPECT_EQ(reply.substr(value, 1), "0") << key << ": " << reply;
+    EXPECT_TRUE(value + 1 < reply.size() &&
+                (reply[value + 1] == ',' || reply[value + 1] == '}'))
+        << key << ": " << reply;
+  }
 }
 
 }  // namespace

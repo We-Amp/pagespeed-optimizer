@@ -10,7 +10,7 @@ faq:
   - q: 'What is the one probe to wire into a load balancer or Kubernetes?'
     a: 'The worker health socket, the notification socket path with `.health` appended, which answers one line starting with `OK` while the worker is up (`DEGRADED` when its cache is unavailable); or `GET /v1/health` on the management API, which needs no token and reports `ready: true` while the worker has capacity. One of them is enough.'
   - q: 'Where do Prometheus metrics come from?'
-    a: 'From `GET /v1/metrics` on the worker management API, in text exposition format, or from the `METRICS` command on the management socket. Every counter and gauge in `/v1/stats` is exposed.'
+    a: 'From `GET /v1/metrics` on the worker management API, in text exposition format, or from the `METRICS` command on the management socket. Most counters and gauges in `/v1/stats` are exposed; a few blocks, such as `serve_classes`, are JSON-only.'
 ---
 
 Three places tell you how mod_pagespeed is doing: the module's admin
@@ -26,18 +26,23 @@ three questions at a glance (is the module working, is the optimizer worker
 healthy, what have they saved) and raises alerts above the cards, errors
 before warnings:
 
-| Alert                             | Severity | Fires when                                                                                           |
-| --------------------------------- | -------- | ---------------------------------------------------------------------------------------------------- |
-| Optimizer health check failing    | Error    | one of the worker's health checks reports failure                                                    |
-| Optimizer write failures          | Error    | the worker's count of failed cache writes increases (disk pressure, or permissions on its volume)   |
-| Optimizer unreachable             | Warning  | the worker is configured but not answering                                                           |
-| Optimizer version                 | Warning  | the worker is too old for this console                                                               |
-| Optimizer errors                  | Warning  | the worker's error count increases                                                                   |
-| Origin sends compressed responses | Warning  | the worker received a response it cannot optimize because the origin compressed it                   |
-| Module fetch failures             | Warning  | the module's resource-fetch-failure count increases                                                  |
-| Browser analysis stopped          | Warning  | browser analysis is enabled but the browser is not running                                           |
-| Optimizer threads busy            | Warning  | every worker thread is busy; new work waits                                                          |
-| Optimizer connections             | Warning  | worker connections are above 90% of the maximum; change notifications may be dropped                 |
+| Alert                                    | Severity | Fires when                                                                                           |
+| ---------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------- |
+| Optimizer health check                   | Error    | one of the worker's health checks reports failure                                                    |
+| Optimizer write failures                 | Error    | the worker's count of failed cache writes increases (disk pressure, or permissions on its volume)   |
+| Optimizer cache not in use               | Error    | the worker answers, but the web server is not using its cache                                        |
+| Optimizer not answering                  | Warning  | the worker is configured but not answering                                                           |
+| Optimizer version                        | Warning  | the worker is too old for this console                                                               |
+| Admin console reachable from the network | Warning  | an admin page was requested from an address other than the server itself                             |
+| Optimizer errors                         | Warning  | the worker's error count increases                                                                   |
+| Origin sends compressed responses        | Warning  | the worker received a response it cannot optimize because the origin compressed it                   |
+| Resources not usable for optimization    | Warning  | the module's resource-fetch-failure count increases                                                  |
+| Browser analysis stopped                 | Warning  | browser analysis is enabled but the browser is not running                                           |
+| Optimizer threads busy                   | Warning  | every worker thread is busy; new work waits                                                          |
+| Optimizer connections                    | Warning  | connections to the worker's management API are above 90% of its limit                               |
+| Image work dropped under load            | Warning  | the server was too busy to optimize images                                                           |
+
+Info-level findings follow the warnings. [Admin console](/docs/admin-console/#alerts) describes each alert.
 
 The Statistics page carries the counters behind them. For the worker pairing,
 watch `ipro_daemon_served` (in-place requests answered from the worker's
@@ -152,8 +157,8 @@ To keep a history across restarts, turn on statistics logging. It needs two
 settings: `StatisticsLogging on`, and `LogDir` set to a directory the server
 can write to; without a `LogDir` nothing is logged
 ([Admin console](/docs/admin-console/#console) shows the configuration per server). The log is off by default,
-takes a sample every few minutes, and starts over when its file reaches its
-size limit (`StatisticsLoggingMaxFileSizeKb`), so it holds a limited history.
+takes a sample every few minutes, and drops the oldest records when its file
+reaches its size limit (`StatisticsLoggingMaxFileSizeKb`), so it holds a limited history.
 
 ### In the admin console
 
@@ -218,8 +223,8 @@ socat -u -T 4 UNIX-CONNECT:/run/pagespeed-optimizer/notify.sock.health -
 ```
 
 The first word is `OK`, or `DEGRADED` when the worker runs without its cache
-(the line then ends in `cache=unavailable`); `5/128` is active connections of
-the maximum, `inflight` the work in progress, and the rest are running totals.
+(the line then ends in `cache=unavailable`); `5/128` is the notification connections
+in use out of the limit set by `--max-connections`, `inflight` the work in progress, and the rest are running totals.
 `-u` makes socat read-only and `-T 4` gives the worker four seconds to answer;
 keep both if you write your own probe. A probe that pipes an empty input into
 socat gives up half a second after connecting and reports a busy worker as
@@ -252,8 +257,9 @@ when `DaemonApiSocketPath` is set, so a console that shows the worker as
   per content type, image formats produced, serve savings per content type
   and per host, and the serve classes.
   [Call the worker HTTP API](/docs/http-api/#get-v1stats) lists every field.
-- **`GET /v1/metrics`**: the same counters and gauges in Prometheus text
-  exposition format (`pagespeed_notifications_total`,
+- **`GET /v1/metrics`**: most of the same counters and gauges in Prometheus text
+  exposition format (the `serve_classes`, `known_sites`, `subresource_refusals`
+  and `agent_markdown` blocks of `/v1/stats` are JSON-only) (`pagespeed_notifications_total`,
   `pagespeed_variants_written_total`, `pagespeed_cache_entries`, the per-host
   `pagespeed_host_*_total` series, and so on). Scrape it over TCP
   (`--api-port`, loopback by default) or through a reverse proxy onto the unix
@@ -285,7 +291,10 @@ when `DaemonApiSocketPath` is set, so a console that shows the worker as
 The worker also keeps its last 2,000 log entries in memory, readable as
 `GET /v1/logs` and streamed at `/v1/ws/logs`; over TCP both require the API
 token even in read-open mode, because log lines carry the URLs and hosts of
-every site the worker serves. Set `--log-level debug` (packages:
+every site the worker serves. The module's whole-server admin path
+(`GlobalAdminPath`) shows the same log, cached-URL list and cached content
+without a worker token, so the access restriction on that path is what
+protects them. Set `--log-level debug` (packages:
 `LOG_LEVEL=debug` in `/etc/default/pagespeed-optimizer`) for a diagnosis, not
 for steady state. Log rotation is covered under
 [Run in production](/docs/deployment/#log-rotation).
@@ -297,8 +306,9 @@ for steady state. Log rotation is covered under
 | The health socket not answering, or `/v1/health` reporting `ready: false` past one probe | health probes                          | the worker is down or saturated; the web server keeps serving originals meanwhile                            |
 | `errors.total` in `/v1/stats` rising steadily                                            | metrics                                | processing failures; read the worker log                                                                     |
 | `cache.size_bytes` approaching the configured cache size                                 | metrics                                | eviction is active; grow the cache (see [cache sizing](/docs/deployment/#cache-sizing-recommendations))     |
-| `connections.active` near `connections.max`                                              | metrics; console alert "Optimizer connections" | change notifications from the web server are being dropped; raise `--max-connections`                |
-| Console alerts "Optimizer unreachable" or "Optimizer health check failing"               | admin console                          | the pairing is broken; the module serves without the worker                                                  |
+| `connections.active` near `connections.max` in `/v1/health`, `/v1/stats` or `/v1/metrics` | metrics; console alert "Optimizer connections" | many management API clients (consoles, scrapers) are connected; the limit is fixed at 32 and `--max-connections` does not change it |
+| `5/128` in the health socket line, or `connections` in the management socket's `STATS` or `METRICS`, near the limit | health probes; management socket | the notification connections from the web server are near their limit; raise `--max-connections` |
+| Console alerts "Optimizer not answering" or "Optimizer health check"               | admin console                          | the pairing is broken; the module serves without the worker                                                  |
 | `X-PageSpeed: MISS` on every request, or `$pagespeed_cache_generation` reading `mismatch` | the reverse proxy's access log        | module and worker on different cache formats; upgrade or roll back both together                              |
 | Entrypoint exit status 78 (container images)                                             | container status                       | the worker image's entrypoint refused to start on a configuration or volume fault, never a transient one; the message names the path. The packaged unit has no exit 78: a refusal to start exits 1 and, after five tries in a minute, `systemctl status` shows the unit `failed` |
 | `systemctl status` showing `code=dumped, status=31/SYS`                                  | systemd                                | the system-call filter stopped the worker; the unit file's comments say how to read the kill                 |
