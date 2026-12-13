@@ -12,6 +12,12 @@
       "kind": "module",
       "name": "DaemonHtmlCacheGrace",
       "reason": "Directive introduced after the last release; documented in a next-release block."
+    },
+    {
+      "file": "src/content/docs/monitoring.md",
+      "kind": "module",
+      "name": "AgentClassCounters",
+      "reason": "Added by the next module release (We-Amp/mod_pagespeed#1192); the pinned reference does not list it yet. Drop this entry when gen:references picks up that release."
     }
   ]
 }
