@@ -4,17 +4,17 @@ This document covers upgrading to mod_pagespeed:
 
 - **To 2.9 through 2.12:** the one-time steps and settings to check for each
   release are in the first four sections below; the site's
-  [upgrade guide](https://modpagespeed.com/docs/upgrade/) carries the same list.
+  [upgrade guide](https://modpagespeed.com/docs/upgrade/) has the fuller list.
 - **From 2.8.x or earlier 2.x:** the cache starts empty, and responses
   fetched for visitors with cookies are shared only when the origin marks
   them shareable — see "Upgrading from 2.8.x" below.
 - **From 2.4.0 or earlier 2.x:** the cache directory moves from `v2` to `v3` and
-  the cache starts empty — see the first section below.
+  the cache starts empty — see "Upgrading from 2.4.0" below.
 - **From 2.1.0:** the cache directory moves from `v1` to `v2` and the cache
-  starts empty — see the first section below.
-- **From 1.x (1.15):** an in-place package upgrade — see the second section.
+  starts empty — see "Upgrading from 2.1.0" below.
+- **From 1.x (1.15):** an in-place package upgrade — see "Upgrading from 1.x (1.15)" below.
 - **From 2.0:** the cache cold-start, start-order and configuration notes in
-  the third section.
+  "Upgrading from 2.0" below.
 - The long appendix at the end describes the 1.x → 2.0 architecture change
   for readers of the nginx line. It is background, not a migration guide:
   a 1.x install upgraded to 2.1.0 or later through the packages does not go through it.
@@ -23,6 +23,9 @@ This document covers upgrading to mod_pagespeed:
 
 Full list: [release notes 2.12](https://modpagespeed.com/docs/release-notes-2-12/).
 
+- **Behind a CDN or other shared cache, purge cached optimized resources**
+  after upgrading; the security fixes in this release affect 2.11.0 and
+  earlier, and the release notes recommend the purge.
 - **Both caches start empty.** The new URL parser spells some URLs differently,
   so entries written by earlier versions are no longer read. Every resource is
   fetched and optimized again once. Nothing needs to be done.
@@ -33,19 +36,28 @@ Full list: [release notes 2.12](https://modpagespeed.com/docs/release-notes-2-12
 - **`MapProxyDomain` with a rewrite domain is all or nothing.** Within one
   configuration scope, a mapping whose origin already has a proxy path or a
   `MapRewriteDomain` rewrite domain is refused with "conflicting proxies", and
-  the refused proxy path is no longer proxied. A `Domain http://` entry with no
-  host is refused. Search the log for "Cannot map" and "conflicting" after
+  the refused proxy path is no longer proxied. A proxy path in a virtual host
+  for an origin whose proxy path is configured server-wide is not affected. A
+  `Domain http://` entry with no host is refused. To serve one origin under two
+  paths, keep one `MapProxyDomain` and send the second path to the first with
+  the web server's own rewrite or alias, or give each proxy path its own origin
+  path. Search the log for "Cannot map" and "conflicting" after
   upgrading.
-- **Web Bot Auth with both a local key file and a fetched directory:**
-  qualify each `WebBotAuthVerifiedBots` entry as `keyid@file=name` or
+- **Web Bot Auth with more than one key source:** qualify each
+  `WebBotAuthVerifiedBots` entry as `keyid@file=name` or
   `keyid@<WebBotAuthDirectoryHost>=name`, or use the key's JWK thumbprint as
-  the key id. Any other entry is labelled `signed-agent`, and a warning is
-  logged at load.
+  the key id. On the worker, with more than one `--web-bot-auth-key-directory`,
+  write each `--web-bot-auth-verified-bots` entry as `keyid@host=name`, where
+  `host` is the host of the key directory the key comes from; if two
+  directories share a host, use the key's thumbprint as the key id. Any other
+  entry is labelled `signed-agent`, and a warning is logged at load.
 - **RSL-CAP with both `RslCapKeyDirectoryFile` and `RslCapKeyDirectoryUrl`:**
-  qualify `RslCapIssuer` as `issuer@file` or `issuer@<RslCapDirectoryHost>`. An
-  unqualified pin accepts no token (`401`).
-- **nginx: `pagespeed_vouch_hosts` for regular-expression and wildcard server
-  names.** A server block whose `server_name` entries are regular expressions
+  qualify `RslCapIssuer` as `issuer@file` or `issuer@<RslCapDirectoryHost>`. On
+  the worker, with more than one `--rsl-cap-key-directory`, write
+  `--rsl-cap-issuer` as `issuer@host`. An unqualified pin accepts no token
+  (`401`).
+- **Optimizer nginx module (reverse-proxy nginx): `pagespeed_vouch_hosts` for
+  regular-expression and wildcard server names.** A server block whose `server_name` entries are regular expressions
   or trailing wildcards needs its host names listed with `pagespeed_vouch_hosts`
   to keep agent optimization and stylesheet inlining and flattening. nginx logs
   a warning at startup for a block whose names are all of that kind. See
@@ -67,8 +79,13 @@ Full list: [release notes 2.12](https://modpagespeed.com/docs/release-notes-2-12
 
 ## Upgrading to 2.11.0
 
-Full list: [release notes 2.11](https://modpagespeed.com/docs/release-notes-2-11/). Several of these
-are also in the upgrade guide.
+Full list: [release notes 2.11](https://modpagespeed.com/docs/release-notes-2-11/). Five more 2.11.0
+actions are described in the
+[upgrade guide](https://modpagespeed.com/docs/upgrade/): request options
+(`RequestOptionOverride`, `AllowAllRequestOptions`), standby instead of `off`,
+nginx internal redirects and Apache `ErrorDocument` (all under "Settings to
+check after upgrading"), and the `WebpTimeoutMs` default, now 5000 ms (under
+"Changed defaults").
 
 - **Restart fully.** Stop the web server and the optimizer service, then start
   the optimizer and then the web server; a graceful reload is not enough. For
@@ -99,6 +116,15 @@ are also in the upgrade guide.
   same way (the commands are in the release notes). With Shared Configuration,
   upgrade every server that shares it together, or take the servers not yet
   upgraded out of rotation.
+- **Docker: generated tokens are no longer logged.** When you do not set
+  `PAGESPEED_API_TOKEN` or `PAGESPEED_PURGE_TOKEN`, the container images write
+  the generated values to `/data/generated-tokens` (mode 0600; the path follows
+  `DATA_DIR`) instead of printing them to the log. Read them with
+  `docker exec <container> cat /data/generated-tokens`.
+- **HTML cache: cookies named `sid`, `auth`, `token` or `jwt`** now always
+  bypass the shared HTML cache. An ignore-list entry that names such a cookie
+  (`DaemonHtmlCacheIgnoreCookies`) is accepted with a warning and has no
+  effect. Pages stored before the upgrade are fetched once and stored again.
 - **HTML cache users: upgrade the optimizer first.** The serving modes need an
   optimizer library with C API 1.15 or later; with an older library they run as
   `report-only`. Behind a TLS-terminating proxy, set `RespectXForwardedProto on`
