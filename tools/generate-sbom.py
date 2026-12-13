@@ -121,12 +121,46 @@ GITHUB_OWNERS = {
 
 # CPE 2.3 names for C++ deps (the version is filled in). grype does not match
 # a pkg:github purl against its C/C++ advisories; it matches a CPE, so a dep
-# listed here can be found by the SBOM vulnerability scan.
+# listed here can be found by the SBOM vulnerability scan. Each entry is the
+# vendor:product pair NVD uses for the project (a list, for a project NVD has
+# filed under more than one name). tools/sbom/check-cpe-coverage.py fails when a bundled
+# C/C++ dep has neither a CPE here, a purl a scanner can match, nor an entry in
+# CPE_EXEMPT below.
 CPE_PRODUCTS = {
+    "abseil-cpp": ["abseil:common_libraries"],
+    "libjpeg_turbo": ["libjpeg-turbo:libjpeg-turbo"],
+    "libpng": ["libpng:libpng"],
+    "libwebp": ["webmproject:libwebp"],
+    "zlib": ["zlib:zlib"],
+    "brotli": ["google:brotli"],
+    "giflib": ["giflib_project:giflib"],
+    "optipng": ["optipng_project:optipng"],
+    "libuv": ["libuv:libuv"],
+    "llhttp": ["llhttp:llhttp"],
+    # Not aomedia:aomedia: NVD's older libaom records use that name with
+    # commit dates for versions, which never compare with a release number.
+    "libaom": ["aomedia:libaom"],
+    "libavif": ["aomedia:libavif"],
+    "nlohmann_json": ["nlohmann:json"],
+    "nanosvg": ["nanosvg_project:nanosvg"],
     # vendor:product as NVD names a project hosted on GitHub: the owner
     # (ada-url) and the repository (ada). The vendor keeps it apart from other
-    # products named "ada", such as the Ada language toolchains.
-    "ada": "ada-url:ada",
+    # products named "ada", such as the Ada language toolchains. NVD has no
+    # entry for ada yet; this is the name a first one would take.
+    "ada": ["ada-url:ada"],
+}
+
+# Bundled C/C++ deps with no CPE and no scanner-matchable purl, each with the
+# reason. A dep listed here is followed by hand: its upstream releases and
+# security advisories are reviewed when the pin moves.
+CPE_EXEMPT = {
+    "re2": "NVD has no CPE for re2 and no advisory database covers it by purl",
+    "highway": "NVD has no CPE for highway and no advisory database covers it by purl",
+    "jpegli": "NVD has no CPE for jpegli; pinned to a commit, not a release",
+    "libyuv": "NVD has no CPE for libyuv; pinned to a commit, not a release",
+    "ed25519": "NVD has no CPE for orlp/ed25519; pinned to a commit, not a release",
+    "skcms": "NVD has no CPE for skcms; pinned to a commit, not a release",
+    "cyclone": "first-party library, scanned in its own repository",
 }
 
 # BCR deps get GitHub PURLs too.
@@ -769,11 +803,11 @@ def sanitize_spdx_id(name):
 
 
 def cpe23(name, version):
-    """The CPE 2.3 name of a C++ dep at a version, or "" when none is known."""
-    product = CPE_PRODUCTS.get(name)
-    if not product:
-        return ""
-    return f"cpe:2.3:a:{product}:{version}:*:*:*:*:*:*:*"
+    """The CPE 2.3 names of a C++ dep at a version ([] when none is known)."""
+    return [
+        f"cpe:2.3:a:{product}:{version}:*:*:*:*:*:*:*"
+        for product in CPE_PRODUCTS.get(name, [])
+    ]
 
 
 def make_package(
@@ -785,7 +819,7 @@ def make_package(
     download_location,
     purl="",
     sha256="",
-    cpe="",
+    cpes=(),
     source_info="",
 ):
     """Create an SPDX package dict."""
@@ -810,7 +844,7 @@ def make_package(
                 "referenceLocator": purl,
             }
         )
-    if cpe:
+    for cpe in cpes:
         pkg["externalRefs"].append(
             {
                 "referenceCategory": "SECURITY",
@@ -876,7 +910,7 @@ def generate_sbom(doc_name=DEFAULT_NAME, version=None):
             dep.get("download", "NOASSERTION"),
             purl=dep.get("purl", ""),
             sha256=dep.get("sha256", ""),
-            cpe=cpe23(dep["name"], dep["version"]),
+            cpes=cpe23(dep["name"], dep["version"]),
             source_info=(
                 patched_source_info(dep["patches"]) if dep.get("patches") else ""
             ),
