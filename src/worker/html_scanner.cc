@@ -2414,16 +2414,14 @@ std::optional<std::string> RebaseSheetForDocument(
     std::string_view sheet_url) {
   if (bases.empty()) return std::nullopt;
   bool unrebasable = false;
-  std::string rebased = css::ResolveUrlsInCss(
+  std::string rebased = css::ResolveUrlsForDocument(
       css, sheet_url, bases.front().url, bases.front().scheme, &unrebasable);
   if (unrebasable) return std::nullopt;
-  if (bases.size() == 1) return rebased;
-  // The base is not known: only a sheet none of whose references changes
-  // under any of the bases reads the same wherever the browser resolves it.
-  if (rebased != css) return std::nullopt;
+  // The base is not known: the sheet must read the same under every base
+  // the page may use.
   for (size_t i = 1; i < bases.size(); ++i) {
-    if (css::ResolveUrlsInCss(css, sheet_url, bases[i].url, bases[i].scheme,
-                              &unrebasable) != css ||
+    if (css::ResolveUrlsForDocument(css, sheet_url, bases[i].url,
+                                    bases[i].scheme, &unrebasable) != rebased ||
         unrebasable) {
       return std::nullopt;
     }
