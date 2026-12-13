@@ -1488,6 +1488,35 @@ class CaptureCdpTest : public ::testing::Test {
     return -1;
   }
 
+  void SendLoad(const std::string& loader_id, double timestamp = 1.0) {
+    peer_.SendEvent(
+        "Page.lifecycleEvent",
+        {{"name", "load"}, {"loaderId", loader_id}, {"timestamp", timestamp}},
+        peer_.session_id(1));
+  }
+
+  // The main frame commits a new document (a client-side redirect).
+  void SendMainFrameNavigated(const std::string& loader_id) {
+    peer_.SendEvent("Page.frameNavigated",
+                    {{"frame",
+                      {{"id", "frame-1"},
+                       {"loaderId", loader_id},
+                       {"url", "https://example.com/next"}}}},
+                    peer_.session_id(1));
+  }
+
+  // A request that never finishes, so only the timeout can end a waterfall
+  // that does not go idle.
+  void SendUnfinishedRequest() {
+    peer_.SendEvent(
+        "Network.requestWillBeSent",
+        {{"requestId", "r1"},
+         {"timestamp", 1.0},
+         {"type", "Document"},
+         {"request", {{"url", "https://example.com/"}, {"method", "GET"}}}},
+        peer_.session_id(1));
+  }
+
   void SendIdle(const std::string& loader_id) {
     peer_.SendEvent("Page.lifecycleEvent",
                     {{"name", "networkIdle"}, {"loaderId", loader_id}},
@@ -1496,12 +1525,11 @@ class CaptureCdpTest : public ::testing::Test {
 
   // Starts a capture whose Page.navigate reply is held back until
   // ReleaseNavigateReply().
-  void StartHeld(bool is_waterfall) {
+  void StartHeld(bool is_waterfall, int timeout_ms = 30000) {
     hold_navigate_reply_ = true;
     capture_internal::StartCaptureForTest(
         peer_.client(), "https://example.com/", 1280, 800, is_waterfall,
-        /*timeout_ms=*/30000,
-        [this](const capture_internal::CaptureOutcome& outcome) {
+        timeout_ms, [this](const capture_internal::CaptureOutcome& outcome) {
           outcome_ = outcome;
           done_ = true;
         });
@@ -1567,18 +1595,108 @@ TEST_F(CaptureCdpTest, WaterfallIgnoresTheBlankTabsIdleAndLoad) {
   StartHeld(/*is_waterfall=*/true);
 
   SendIdle(kBlankLoader);
-  peer_.SendEvent("Page.loadEventFired", {{"timestamp", 1.0}},
-                  peer_.session_id(1));
+  SendLoad(kBlankLoader);
   peer_.PumpUntil([this] { return done_; }, 30);
   EXPECT_FALSE(done_);
 
   ReleaseNavigateReply();
   SendIdle(kBlankLoader);
+  SendLoad(kBlankLoader);
   peer_.PumpUntil([this] { return done_; }, 30);
   EXPECT_FALSE(done_);
 
   FinishCapture();
   EXPECT_TRUE(outcome_.success) << outcome_.error_message;
+}
+
+// The page's own load, seen before the navigate reply, still counts: a page
+// that never goes idle ends with the partial waterfall at the timeout.
+TEST_F(CaptureCdpTest, WaterfallKeepsTheLoadThatArrivedBeforeTheReply) {
+  StartHeld(/*is_waterfall=*/true, /*timeout_ms=*/300);
+  SendUnfinishedRequest();
+  SendLoad(kPageLoader);
+  peer_.PumpUntil([this] { return done_; }, 30);
+  EXPECT_FALSE(done_);
+
+  ReleaseNavigateReply();
+  peer_.PumpUntil([this] { return done_; }, 2000);
+  ASSERT_TRUE(done_);
+  EXPECT_TRUE(outcome_.success) << outcome_.error_message;
+  peer_.PumpUntil([this] { return peer_.SawCommand("Target.closeTarget"); },
+                  20);
+}
+
+// Only the page's own load counts: with just the blank tab's, the timeout is
+// a navigation timeout.
+TEST_F(CaptureCdpTest, WaterfallDoesNotCountTheBlankTabsLoad) {
+  StartHeld(/*is_waterfall=*/true, /*timeout_ms=*/300);
+  SendUnfinishedRequest();
+  SendLoad(kBlankLoader);
+  ReleaseNavigateReply();
+  SendLoad(kBlankLoader);
+  peer_.PumpUntil([this] { return done_; }, 2000);
+  ASSERT_TRUE(done_);
+  EXPECT_FALSE(outcome_.success);
+  EXPECT_EQ(outcome_.error_message, "navigation timeout");
+  peer_.PumpUntil([this] { return peer_.SawCommand("Target.closeTarget"); },
+                  20);
+}
+
+// A client-side redirect commits a new document in the same frame with a new
+// loaderId; the capture follows it.
+TEST_F(CaptureCdpTest, ScreenshotFollowsAClientSideRedirect) {
+  StartHeld(/*is_waterfall=*/false);
+  ReleaseNavigateReply();
+  SendMainFrameNavigated("loader-redirect");
+  // Neither the first document's nor the blank tab's idle takes it.
+  SendIdle(kPageLoader);
+  SendIdle(kBlankLoader);
+  peer_.PumpUntil([this] { return done_; }, 30);
+  EXPECT_EQ(peer_.CountCommands("Page.captureScreenshot"), 0u);
+  EXPECT_FALSE(done_);
+
+  SendIdle("loader-redirect");
+  peer_.PumpUntil([this] { return done_; }, 60);
+  ASSERT_TRUE(done_);
+  EXPECT_EQ(peer_.CountCommands("Page.captureScreenshot"), 1u);
+  EXPECT_TRUE(outcome_.success) << outcome_.error_message;
+  peer_.PumpUntil([this] { return peer_.SawCommand("Target.closeTarget"); },
+                  20);
+}
+
+// A frameNavigated of a sub-frame is not the capture's document.
+TEST_F(CaptureCdpTest, ScreenshotIgnoresASubFramesNavigation) {
+  StartHeld(/*is_waterfall=*/false);
+  ReleaseNavigateReply();
+  peer_.SendEvent("Page.frameNavigated",
+                  {{"frame",
+                    {{"id", "frame-2"},
+                     {"parentId", "frame-1"},
+                     {"loaderId", "loader-sub"}}}},
+                  peer_.session_id(1));
+  SendIdle("loader-sub");
+  peer_.PumpUntil([this] { return done_; }, 30);
+  EXPECT_EQ(peer_.CountCommands("Page.captureScreenshot"), 0u);
+  EXPECT_FALSE(done_);
+  FinishCapture();
+}
+
+// A navigate reply that names an error (DNS failure, refused connection)
+// ends the capture at once.
+TEST_F(CaptureCdpTest, ANavigateErrorTextEndsTheCapture) {
+  StartHeld(/*is_waterfall=*/false);
+  peer_.RespondToCommand(held_navigate_id_,
+                         {{"frameId", "frame-1"},
+                          {"loaderId", kPageLoader},
+                          {"errorText", "net::ERR_NAME_NOT_RESOLVED"}});
+  peer_.PumpUntil([this] { return done_; }, 60);
+  ASSERT_TRUE(done_);
+  EXPECT_FALSE(outcome_.success);
+  EXPECT_EQ(outcome_.error_message,
+            "navigation failed: net::ERR_NAME_NOT_RESOLVED");
+  EXPECT_EQ(peer_.CountCommands("Page.captureScreenshot"), 0u);
+  peer_.PumpUntil([this] { return peer_.SawCommand("Target.closeTarget"); },
+                  20);
 }
 
 // The capture emulates the device the way every analysis render
