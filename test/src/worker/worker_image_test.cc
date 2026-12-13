@@ -601,6 +601,71 @@ TEST_F(WorkerTest, ImageNonProactiveGeneratesAllFormatsAtRequestedDimension) {
   worker_thread.join();
 }
 
+// Image job cost statistics: a job that decodes records its duration under
+// "decoded" and its decode-memory estimate, and leaves nothing in flight; a
+// job that ends before the decode records its duration under "skipped".
+TEST_F(WorkerTest, ImageJobCostStatistics) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  config.proactive_image_variants = false;
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string url = "http://example.com/job-cost.jpg";
+  const std::string jpeg = ReadTestFile("jpeg/quality100.jpg");
+  ASSERT_FALSE(jpeg.empty()) << "Test JPEG not found";
+  CacheOriginal(worker.cache(), url, jpeg);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.content_type = ContentType::kImage;
+  notification.capability_mask =
+      CapabilityMask(CapabilityMask::ImageFormat::kWebP,
+                     CapabilityMask::Viewport::kDesktop,
+                     CapabilityMask::PixelDensity::k1x,
+                     CapabilityMask::SaveData::kOff,
+                     CapabilityMask::TransferEncoding::kIdentity)
+          .Encode();
+  SendNotification(notification);
+
+  CacheNotification missing = notification;
+  missing.url = "http://example.com/job-cost-not-cached.jpg";
+  SendNotification(missing);
+
+  const WorkerStats& stats = worker.stats();
+  for (int i = 0; i < 60 * kSanitizerBudgetScale; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    if (stats.image_job_duration_ms_decoded.Count() >= 1 &&
+        stats.image_job_duration_ms_skipped.Count() >= 1) {
+      break;
+    }
+  }
+
+  const uint64_t estimate = ImageTranscoder::EstimateDeclaredDecodeBytes(jpeg);
+  const uint64_t decoded = stats.image_job_duration_ms_decoded.Count();
+  EXPECT_GE(decoded, 1u);
+  // A missing source may be retried later, as a further skipped job.
+  EXPECT_GE(stats.image_job_duration_ms_skipped.Count(), 1u);
+  EXPECT_EQ(stats.image_job_decode_estimate_bytes.Count(), decoded);
+  EXPECT_EQ(stats.image_job_decode_estimate_bytes.Sum(), decoded * estimate);
+  EXPECT_EQ(stats.image_decode_inflight_estimated_bytes_max.load(), estimate);
+  EXPECT_EQ(stats.image_decode_inflight_estimated_bytes.load(), 0u);
+  EXPECT_EQ(stats.image_decode_inflight_heavy_jobs.load(), 0u);
+  EXPECT_EQ(stats.image_decode_heavy_jobs.load(),
+            estimate >= ImageTranscoder::kHeavyDecodeBytes ? 1u : 0u);
+
+  worker.Shutdown();
+  worker_thread.join();
+}
+
 TEST_F(WorkerTest, ImageCacheNotInitializedSkips) {
   // When cache is not initialized, image notifications should be skipped.
   // Covers worker.cc ~1902-1908.

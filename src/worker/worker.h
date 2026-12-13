@@ -42,6 +42,7 @@
 #include "src/worker/image_transcoder.h"
 #include "src/worker/serve_stats.h"
 #include "src/worker/subresource_gate.h"
+#include "src/worker/two_digit_histogram.h"
 #include "src/worker/webbotauth_warmer.h"
 #include "uv.h"
 
@@ -253,6 +254,25 @@ struct WorkerStats {
   std::atomic<uint64_t> html_processing_time_us{0};
   std::atomic<uint64_t> css_processing_time_us{0};
   std::atomic<uint64_t> js_processing_time_us{0};
+
+  // Image job cost, for sizing limits on image work from measurements.
+  // A job is one image notification or warmup: wall time from the start of
+  // its handling to its end, in milliseconds, split by whether it reached the
+  // decode ("decoded": the transcode, the variant matrix, the vectorizer) or
+  // ended before it ("skipped": unchanged content with every variant stored,
+  // an unsupported type, a source that could not be read).
+  TwoDigitHistogram<7> image_job_duration_ms_decoded;
+  TwoDigitHistogram<7> image_job_duration_ms_skipped;
+  // Estimated decode memory of each job that reaches the decode
+  // (ImageTranscoder::EstimateDeclaredDecodeBytes), in bytes.
+  TwoDigitHistogram<10> image_job_decode_estimate_bytes;
+  // The same estimate summed over the jobs decoding right now, its highest
+  // value since start, the number of those jobs at or above
+  // ImageTranscoder::kHeavyDecodeBytes, and how many heavy jobs ran.
+  std::atomic<uint64_t> image_decode_inflight_estimated_bytes{0};
+  std::atomic<uint64_t> image_decode_inflight_estimated_bytes_max{0};
+  std::atomic<uint64_t> image_decode_inflight_heavy_jobs{0};
+  std::atomic<uint64_t> image_decode_heavy_jobs{0};
 
   // HTML assembly counters
   std::atomic<uint64_t> html_assembly_complete{0};

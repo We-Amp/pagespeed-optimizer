@@ -822,6 +822,20 @@ class ImageTranscoder {
   // Check if GIF data contains multiple frames (animated).
   static bool IsAnimatedGif(std::string_view data);
 
+  // Estimated memory, in bytes, that decoding `data` needs, from the
+  // dimensions its header declares; nothing is decoded.  Counts 4 bytes per
+  // pixel whatever the declared components, the most any decode path holds
+  // per pixel.  An animated GIF or WebP counts three canvases, because the
+  // animation encoder keeps about three.  AVIF is parsed (not decoded) with
+  // the limits DecodeAvifToPixels applies.  Input whose dimensions cannot
+  // be read counts as one full decode budget (kMaxDecodedPixels).  Used for
+  // statistics; it refuses nothing.
+  static uint64_t EstimateDeclaredDecodeBytes(std::string_view data);
+
+  // Jobs whose estimate is at least this many bytes count as heavy in the
+  // statistics: about a 2.8 megapixel RGB image.
+  static constexpr uint64_t kHeavyDecodeBytes = uint64_t{8} * 1024 * 1024;
+
   // Pixel decodes this transcoder has performed: one count per
   // DecodeToPixels entry on non-empty input, source decodes and verify
   // decode-backs alike.  The multi-format contract is "decode once,

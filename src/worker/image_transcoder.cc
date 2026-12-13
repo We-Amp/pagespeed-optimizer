@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -20,6 +21,7 @@
 #include "lib/image/content_analyzer.h"
 #include "lib/image/exif_orientation.h"
 #include "lib/image/image_converter.h"
+#include "lib/image/image_dimensions.h"
 #include "lib/image/image_resizer.h"
 #include "lib/image/image_util.h"
 #include "lib/image/jpeg_optimizer.h"
@@ -1843,6 +1845,57 @@ DecodedImage ImageTranscoder::ResizeForViewport(
   }
 
   return result;
+}
+
+uint64_t ImageTranscoder::EstimateDeclaredDecodeBytes(std::string_view data) {
+  const auto image_type = ComputeImageType(data);
+  if (image_type == net_instaweb::IMAGE_AVIF) {
+    avifDecoder* decoder = avifDecoderCreate();
+    if (decoder == nullptr) {
+      return kMaxDecodedPixels;
+    }
+    decoder->imageSizeLimit = static_cast<uint32_t>(kMaxDecodedPixels / 3);
+    decoder->imageDimensionLimit = image_compression::kScanlineMaxDimension;
+    avifResult result = avifDecoderSetIOMemory(
+        decoder, reinterpret_cast<const uint8_t*>(data.data()), data.size());
+    if (result == AVIF_RESULT_OK) {
+      result = avifDecoderParse(decoder);
+    }
+    uint64_t bytes = kMaxDecodedPixels;
+    if (result == AVIF_RESULT_OK && decoder->image != nullptr &&
+        decoder->image->width > 0 && decoder->image->height > 0) {
+      bytes = static_cast<uint64_t>(decoder->image->width) *
+              decoder->image->height * 4;
+      if (decoder->imageCount > 1) {
+        bytes *= 3;
+      }
+    }
+    avifDecoderDestroy(decoder);
+    return bytes;
+  }
+  switch (image_type) {
+    case net_instaweb::IMAGE_JPEG:
+    case net_instaweb::IMAGE_PNG:
+    case net_instaweb::IMAGE_GIF:
+    case net_instaweb::IMAGE_WEBP:
+    case net_instaweb::IMAGE_WEBP_LOSSLESS_OR_ALPHA:
+    case net_instaweb::IMAGE_WEBP_ANIMATED:
+      break;
+    default:
+      return kMaxDecodedPixels;
+  }
+  const ImageDimensions dims = ReadImageDimensions(std::span<const uint8_t>(
+      reinterpret_cast<const uint8_t*>(data.data()), data.size()));
+  if (!dims.valid) {
+    return kMaxDecodedPixels;
+  }
+  uint64_t bytes = static_cast<uint64_t>(dims.width) *
+                   static_cast<uint64_t>(dims.height) * 4;
+  if (image_type == net_instaweb::IMAGE_WEBP_ANIMATED ||
+      (image_type == net_instaweb::IMAGE_GIF && IsAnimatedGif(data))) {
+    bytes *= 3;
+  }
+  return bytes;
 }
 
 bool ImageTranscoder::IsAnimatedGif(std::string_view data) {

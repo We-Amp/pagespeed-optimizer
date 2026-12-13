@@ -398,6 +398,24 @@ json BuildStatsJson(ApiContext& ctx) {
       {"script_deferral_enabled", s.policy_script_deferral_enabled.load()}};
   j["thread_pool"] = {{"inflight", ctx.in_flight_work()},
                       {"size", ctx.num_threads}};
+  // Image job cost.  Percentiles are read from two-digit buckets: the upper
+  // bound of the bucket, within 10% of the value and never above the max.
+  auto summary = [](const auto& h) {
+    return json{{"count", h.Count()},       {"sum", h.Sum()},
+                {"max", h.Max()},           {"p50", h.Percentile(0.5)},
+                {"p90", h.Percentile(0.9)}, {"p99", h.Percentile(0.99)}};
+  };
+  j["image_jobs"] = {
+      {"duration_ms",
+       {{"decoded", summary(s.image_job_duration_ms_decoded)},
+        {"skipped", summary(s.image_job_duration_ms_skipped)}}},
+      {"decode_estimate_bytes", summary(s.image_job_decode_estimate_bytes)},
+      {"heavy", s.image_decode_heavy_jobs.load()},
+      {"inflight",
+       {{"estimated_bytes", s.image_decode_inflight_estimated_bytes.load()},
+        {"estimated_bytes_max",
+         s.image_decode_inflight_estimated_bytes_max.load()},
+        {"heavy", s.image_decode_inflight_heavy_jobs.load()}}}};
   j["connections"] = {{"active", ctx.http_active_connections()},
                       {"max", ctx.max_connections}};
 
@@ -713,6 +731,79 @@ std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in) {
   gauge("pagespeed_connections_max", "Max connections.", in.max_connections);
   gauge("pagespeed_thread_pool_inflight", "In-flight thread pool items.",
         in.in_flight_work);
+
+  // Image job cost.  The histograms keep two-digit buckets; they are exposed
+  // with a fixed set of cumulative buckets whose bounds are bucket
+  // boundaries, so every count below is exact.
+  {
+    struct Bound {
+      uint64_t value;
+      const char* label;
+    };
+    static constexpr Bound kDurationBoundsMs[] = {
+        {10, "0.01"},   {50, "0.05"},  {100, "0.1"},  {250, "0.25"},
+        {500, "0.5"},   {1000, "1"},   {2500, "2.5"}, {5000, "5"},
+        {10000, "10"},  {30000, "30"}, {60000, "60"}, {120000, "120"},
+        {300000, "300"}};
+    absl::StrAppend(&m,
+                    "# HELP pagespeed_image_job_duration_seconds Image "
+                    "optimization job wall time, by outcome: decoded (the job "
+                    "decoded the image) or skipped (it ended before).\n"
+                    "# TYPE pagespeed_image_job_duration_seconds histogram\n");
+    auto duration = [&m](const char* outcome, const auto& h) {
+      for (const Bound& b : kDurationBoundsMs) {
+        absl::StrAppend(&m, "pagespeed_image_job_duration_seconds_bucket{",
+                        "outcome=\"", outcome, "\",le=\"", b.label, "\"} ",
+                        h.CountBelow(b.value), "\n");
+      }
+      const uint64_t count = h.Count();
+      absl::StrAppend(&m,
+                      "pagespeed_image_job_duration_seconds_bucket{outcome=\"",
+                      outcome, "\",le=\"+Inf\"} ", count,
+                      "\npagespeed_image_job_duration_seconds_sum{outcome=\"",
+                      outcome, "\"} ", static_cast<double>(h.Sum()) / 1e3,
+                      "\npagespeed_image_job_duration_seconds_count{outcome=\"",
+                      outcome, "\"} ", count, "\n");
+    };
+    duration("decoded", s.image_job_duration_ms_decoded);
+    duration("skipped", s.image_job_duration_ms_skipped);
+
+    static constexpr Bound kEstimateBoundsBytes[] = {
+        {1000000, "1000000"},     {2000000, "2000000"},
+        {5000000, "5000000"},     {10000000, "10000000"},
+        {20000000, "20000000"},   {50000000, "50000000"},
+        {100000000, "100000000"}, {200000000, "200000000"},
+        {500000000, "500000000"}, {1000000000, "1000000000"}};
+    const auto& e = s.image_job_decode_estimate_bytes;
+    absl::StrAppend(&m,
+                    "# HELP pagespeed_image_job_decode_estimate_bytes "
+                    "Estimated decode memory of image jobs that decode, from "
+                    "the dimensions in the image header.\n"
+                    "# TYPE pagespeed_image_job_decode_estimate_bytes "
+                    "histogram\n");
+    for (const Bound& b : kEstimateBoundsBytes) {
+      absl::StrAppend(&m, "pagespeed_image_job_decode_estimate_bytes_bucket{",
+                      "le=\"", b.label, "\"} ", e.CountBelow(b.value), "\n");
+    }
+    absl::StrAppend(
+        &m, "pagespeed_image_job_decode_estimate_bytes_bucket{le=\"+Inf\"} ",
+        e.Count(), "\npagespeed_image_job_decode_estimate_bytes_sum ", e.Sum(),
+        "\npagespeed_image_job_decode_estimate_bytes_count ", e.Count(), "\n");
+  }
+  counter("pagespeed_image_decode_heavy_jobs_total",
+          "Image jobs with an estimated decode memory of 8 MiB or more.",
+          s.image_decode_heavy_jobs.load());
+  gauge("pagespeed_image_decode_inflight_estimated_bytes",
+        "Estimated decode memory of the image jobs decoding now.",
+        s.image_decode_inflight_estimated_bytes.load());
+  gauge("pagespeed_image_decode_inflight_estimated_bytes_max",
+        "Highest estimated decode memory of image jobs decoding at once "
+        "since start.",
+        s.image_decode_inflight_estimated_bytes_max.load());
+  gauge("pagespeed_image_decode_inflight_heavy_jobs",
+        "Image jobs decoding now with an estimated decode memory of 8 MiB or "
+        "more.",
+        s.image_decode_inflight_heavy_jobs.load());
 
   // SSIMULACRA2
   counter("pagespeed_ssimulacra2_checks_total", "SSIMULACRA2 checks.",

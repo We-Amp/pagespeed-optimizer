@@ -11028,4 +11028,56 @@ TEST_F(ImageTranscoderTest, AvifBeyondBudgetRefusedBeforeFrameDecode) {
   EXPECT_FALSE(transcoder_.DecodeToPixels(small).pixel_buffer.empty());
 }
 
+// The decode-memory estimate reads only the header: 4 bytes per declared
+// pixel, three canvases for an animation, one full budget when the
+// dimensions cannot be read.
+TEST_F(ImageTranscoderTest, EstimateDeclaredDecodeBytesFromHeader) {
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                stubs::MakeHeaderOnlyJpeg(4000, 3000, /*progressive=*/false)),
+            uint64_t{4000} * 3000 * 4);
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                stubs::MakeZeroFilledPng(1000, 500, 8, /*color_type=*/2)),
+            uint64_t{1000} * 500 * 4);
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                stubs::MakeTinyFrameGif(100, 50, 1)),
+            uint64_t{100} * 50 * 4);
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                stubs::MakeTinyFrameGif(100, 50, 3)),
+            uint64_t{100} * 50 * 4 * 3);
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                MakeAlphaAvifDeclaring(1000, 500)),
+            uint64_t{1000} * 500 * 4);
+
+  std::string rgb(static_cast<size_t>(64) * 32 * 3, '\x40');
+  uint8_t* webp_out = nullptr;
+  const size_t webp_size =
+      WebPEncodeRGB(reinterpret_cast<const uint8_t*>(rgb.data()), 64, 32,
+                    64 * 3, 75.0f, &webp_out);
+  ASSERT_GT(webp_size, 0u);
+  const std::string webp(reinterpret_cast<const char*>(webp_out), webp_size);
+  WebPFree(webp_out);
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(webp),
+            uint64_t{64} * 32 * 4);
+
+  // Nothing readable: count a full decode budget.
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes("not an image"),
+            uint64_t{kBudget});
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(""),
+            uint64_t{kBudget});
+  const std::string jpeg =
+      stubs::MakeHeaderOnlyJpeg(4000, 3000, /*progressive=*/false);
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(jpeg.substr(0, 20)),
+            uint64_t{kBudget});
+}
+
+// A header that declares more than the budget is estimated at what it
+// declares (the estimate refuses nothing), and the heavy threshold sits
+// well below the budget.
+TEST_F(ImageTranscoderTest, EstimateDeclaredDecodeBytesBeyondBudget) {
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                stubs::MakeHeaderOnlyJpeg(16000, 16000, /*progressive=*/true)),
+            uint64_t{16000} * 16000 * 4);
+  static_assert(ImageTranscoder::kHeavyDecodeBytes < kBudget);
+}
+
 }  // namespace decode_budget

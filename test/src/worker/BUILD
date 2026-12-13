@@ -274,6 +274,13 @@ gtest_test(
 )
 
 gtest_test(
+    name = "two_digit_histogram_test",
+    deps = [
+        "//src/worker:two_digit_histogram",
+    ],
+)
+
+gtest_test(
     name = "cpu_budget_test",
     deps = [
         "//src/worker:cpu_budget",

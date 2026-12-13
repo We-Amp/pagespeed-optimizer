@@ -1502,6 +1502,83 @@ TEST_F(ApiHandlersIntegrationTest, MetricsSurfacesShareOneBuilder) {
             std::string::npos);
 }
 
+// Image job cost: the duration histogram by outcome, the decode-memory
+// estimate histogram and the in-flight gauges, on both surfaces.
+TEST_F(ApiHandlersIntegrationTest, ImageJobCostOnStatsAndMetrics) {
+  stats_.image_job_duration_ms_decoded.Add(40);
+  stats_.image_job_duration_ms_decoded.Add(1200);
+  stats_.image_job_duration_ms_decoded.Add(45000);
+  stats_.image_job_duration_ms_skipped.Add(3);
+  stats_.image_job_decode_estimate_bytes.Add(4000000);
+  stats_.image_job_decode_estimate_bytes.Add(48000000);
+  stats_.image_decode_heavy_jobs.store(1);
+  stats_.image_decode_inflight_estimated_bytes.store(48000000);
+  stats_.image_decode_inflight_estimated_bytes_max.store(52000000);
+  stats_.image_decode_inflight_heavy_jobs.store(1);
+
+  json j = BuildStatsJson(*ctx_);
+  ASSERT_TRUE(j.contains("image_jobs"));
+  const json& jobs = j["image_jobs"];
+  EXPECT_EQ(jobs["duration_ms"]["decoded"]["count"], 3);
+  EXPECT_EQ(jobs["duration_ms"]["decoded"]["sum"], 46240);
+  EXPECT_EQ(jobs["duration_ms"]["decoded"]["max"], 45000);
+  EXPECT_EQ(jobs["duration_ms"]["decoded"]["p50"], 1300);
+  EXPECT_EQ(jobs["duration_ms"]["decoded"]["p99"], 45000);
+  EXPECT_EQ(jobs["duration_ms"]["skipped"]["count"], 1);
+  EXPECT_EQ(jobs["decode_estimate_bytes"]["count"], 2);
+  EXPECT_EQ(jobs["decode_estimate_bytes"]["max"], 48000000);
+  EXPECT_EQ(jobs["heavy"], 1);
+  EXPECT_EQ(jobs["inflight"]["estimated_bytes"], 48000000);
+  EXPECT_EQ(jobs["inflight"]["estimated_bytes_max"], 52000000);
+  EXPECT_EQ(jobs["inflight"]["heavy"], 1);
+
+  PrometheusMetricsInputs in{
+      .stats = stats_,
+      .cache_entries = 0,
+      .cache_bytes = 0,
+      .active_connections = 0,
+      .max_connections = 1,
+      .in_flight_work = 0,
+      .serve_stats = nullptr,
+      .web_bot_auth_verified_bots = "",
+  };
+  const std::string m = BuildPrometheusMetricsText(in);
+  for (const char* line : {
+           "# TYPE pagespeed_image_job_duration_seconds histogram\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"decoded\","
+           "le=\"0.01\"} 0\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"decoded\","
+           "le=\"0.05\"} 1\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"decoded\","
+           "le=\"2.5\"} 2\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"decoded\","
+           "le=\"30\"} 2\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"decoded\","
+           "le=\"60\"} 3\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"decoded\","
+           "le=\"+Inf\"} 3\n",
+           "pagespeed_image_job_duration_seconds_sum{outcome=\"decoded\"} "
+           "46.24\n",
+           "pagespeed_image_job_duration_seconds_count{outcome=\"decoded\"} "
+           "3\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"skipped\","
+           "le=\"0.01\"} 1\n",
+           "# TYPE pagespeed_image_job_decode_estimate_bytes histogram\n",
+           "pagespeed_image_job_decode_estimate_bytes_bucket{le=\"5000000\"} "
+           "1\n",
+           "pagespeed_image_job_decode_estimate_bytes_bucket{le=\"50000000\"} "
+           "2\n",
+           "pagespeed_image_job_decode_estimate_bytes_sum 52000000\n",
+           "pagespeed_image_job_decode_estimate_bytes_count 2\n",
+           "pagespeed_image_decode_heavy_jobs_total 1\n",
+           "pagespeed_image_decode_inflight_estimated_bytes 48000000\n",
+           "pagespeed_image_decode_inflight_estimated_bytes_max 52000000\n",
+           "pagespeed_image_decode_inflight_heavy_jobs 1\n",
+       }) {
+    EXPECT_NE(m.find(line), std::string::npos) << line << "\n" << m;
+  }
+}
+
 TEST_F(ApiHandlersIntegrationTest, MetricsEndpointIncludesHtmlAssembly) {
   // Regression guard for the merge direction the HTTP surface was missing:
   // /v1/metrics must now expose the html-assembly series (previously

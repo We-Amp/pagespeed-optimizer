@@ -253,6 +253,81 @@ struct MgmtClientContext {
   bool authenticated = false;  // AUTH token accepted on this connection
 };
 
+// Records one image job's wall time, from `start` to the end of the scope,
+// in the duration histogram of its outcome (see WorkerStats).
+class ImageJobTimer {
+ public:
+  ImageJobTimer(WorkerStats& stats, std::chrono::steady_clock::time_point start)
+      : stats_(stats), start_(start) {}
+  ~ImageJobTimer() {
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now() - start_)
+                        .count();
+    const uint64_t value = ms > 0 ? static_cast<uint64_t>(ms) : 0;
+    if (decoded_) {
+      stats_.image_job_duration_ms_decoded.Add(value);
+    } else {
+      stats_.image_job_duration_ms_skipped.Add(value);
+    }
+  }
+  ImageJobTimer(const ImageJobTimer&) = delete;
+  ImageJobTimer& operator=(const ImageJobTimer&) = delete;
+  ImageJobTimer(ImageJobTimer&&) = delete;
+  ImageJobTimer& operator=(ImageJobTimer&&) = delete;
+
+  void MarkDecoded() { decoded_ = true; }
+
+ private:
+  WorkerStats& stats_;
+  const std::chrono::steady_clock::time_point start_;
+  bool decoded_ = false;
+};
+
+// Counts a job's estimated decode memory as in flight for the rest of the
+// scope, and records the estimate (see WorkerStats).  Statistics only: it
+// limits nothing.
+class InflightDecodeEstimate {
+ public:
+  InflightDecodeEstimate(WorkerStats& stats, uint64_t bytes)
+      : stats_(stats),
+        bytes_(bytes),
+        heavy_(bytes >= ImageTranscoder::kHeavyDecodeBytes) {
+    stats_.image_job_decode_estimate_bytes.Add(bytes_);
+    const uint64_t now = stats_.image_decode_inflight_estimated_bytes.fetch_add(
+                             bytes_, std::memory_order_relaxed) +
+                         bytes_;
+    uint64_t seen = stats_.image_decode_inflight_estimated_bytes_max.load(
+        std::memory_order_relaxed);
+    while (
+        now > seen &&
+        !stats_.image_decode_inflight_estimated_bytes_max.compare_exchange_weak(
+            seen, now, std::memory_order_relaxed)) {
+    }
+    if (heavy_) {
+      stats_.image_decode_inflight_heavy_jobs.fetch_add(
+          1, std::memory_order_relaxed);
+      stats_.image_decode_heavy_jobs.fetch_add(1, std::memory_order_relaxed);
+    }
+  }
+  ~InflightDecodeEstimate() {
+    stats_.image_decode_inflight_estimated_bytes.fetch_sub(
+        bytes_, std::memory_order_relaxed);
+    if (heavy_) {
+      stats_.image_decode_inflight_heavy_jobs.fetch_sub(
+          1, std::memory_order_relaxed);
+    }
+  }
+  InflightDecodeEstimate(const InflightDecodeEstimate&) = delete;
+  InflightDecodeEstimate& operator=(const InflightDecodeEstimate&) = delete;
+  InflightDecodeEstimate(InflightDecodeEstimate&&) = delete;
+  InflightDecodeEstimate& operator=(InflightDecodeEstimate&&) = delete;
+
+ private:
+  WorkerStats& stats_;
+  const uint64_t bytes_;
+  const bool heavy_;
+};
+
 // Convert CapabilityMask to AlternateId (low byte of encoded mask).
 AlternateId MaskToId(const CapabilityMask& mask) {
   return MaskToAlternateId(static_cast<uint8_t>(mask.Encode() & 0xFF));
@@ -7734,6 +7809,7 @@ void Worker::HandleNotification(const CacheNotification& notification,
     }
 
     case ContentType::kImage: {
+      ImageJobTimer job_timer(stats_, notif_start);
       if (cfg->disable_image) {
         LogInfo("Image processing disabled, skipping %s",
                 notification.url.c_str());
@@ -8188,6 +8264,11 @@ void Worker::HandleNotification(const CacheNotification& notification,
         origin_meta = pristine.meta;
         image_data = origin_bytes;
       }
+      // From here the job decodes: count its estimated decode memory as in
+      // flight until the end of the branch, and time it as a decoded job.
+      job_timer.MarkDecoded();
+      const InflightDecodeEstimate decode_estimate(
+          stats_, ImageTranscoder::EstimateDeclaredDecodeBytes(image_data));
       // Source binding (issue #434): every variant of this pass (the raster
       // matrix, the SVG vectorization) derives from origin_meta, so one
       // stamp here binds them all.  origin_hash is SHA-256 of the pristine
@@ -9786,6 +9867,7 @@ void Worker::HandleWarmupRequest(const CacheNotification& notification,
 
   switch (notification.content_type) {
     case ContentType::kImage: {
+      ImageJobTimer job_timer(stats_, std::chrono::steady_clock::now());
       if (cfg->disable_image || !image_transcoder_) return;
 
       // Skip warmup for images already processed by the proactive handler
@@ -9855,6 +9937,9 @@ void Worker::HandleWarmupRequest(const CacheNotification& notification,
       }
       img_read->release();
       image_data = origin_bytes;
+      job_timer.MarkDecoded();
+      const InflightDecodeEstimate decode_estimate(
+          stats_, ImageTranscoder::EstimateDeclaredDecodeBytes(image_data));
       // Source binding (issue #434), same rule as the notification pass:
       // stamp the warmup matrix with the SHA-256 of the raw input; a
       // worker-processed source keeps the inherited stamp.
