@@ -464,7 +464,7 @@ ModPagespeedEnableCachePurge on
 ModPagespeedPurgeMethod PURGE
 ```
 
-Restrict the purge method in the web server. This refuses the purge method from every address except this machine and leaves the access rules for all other methods as they are. Use the same method name as `PurgeMethod`:
+Restrict the purge method in the web server. This refuses the purge method from every address except the loopback addresses (127.0.0.1 and ::1) and leaves the access rules for all other methods as they are. Use the same method name as `PurgeMethod`:
 
 ```apache
 <If "%{REQUEST_METHOD} == 'PURGE' && ! -R '127.0.0.1' && ! -R '::1'">
