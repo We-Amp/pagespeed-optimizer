@@ -46,6 +46,15 @@ if [ "$w" != "$c" ]; then
   rc=1
 fi
 
+# Container arguments (docker run IMAGE --flag, Helm worker.extraArgs) must
+# reach the worker: each entrypoint appends "$@" to the worker's arguments.
+for e in entrypoint-worker.sh entrypoint-combined.sh; do
+  if ! grep -vE '^[[:space:]]*#' "$d/$e" \
+      | grep -qE '(factory_worker .*|WARGS\+=\()"\$@"'; then
+    echo "FAIL: docker/$e does not pass container arguments to the worker" >&2; rc=1
+  fi
+done
+
 # Behavioral: every flag-mapped variable in the library yields its flag.
 out="$(env -i PATH="$PATH" bash -c '
   . "$1"
@@ -59,6 +68,7 @@ out="$(env -i PATH="$PATH" bash -c '
   export PAGESPEED_RSL_CAP_REQUESTED_LICENSE=l PAGESPEED_RSL_CAP_REQUESTED_SCOPE=s PAGESPEED_RSL_CAP_ISSUER=i
   export PAGESPEED_NO_ASYNC_CSS=true PAGESPEED_ASYNC_CSS_MIN_COVERAGE=0.2 PAGESPEED_ASYNC_CSS_MIN_DEFERRED_BYTES=9
   export PAGESPEED_PROACTIVE_IMAGE_VARIANTS=true PAGESPEED_SVG_MODE=auto
+  export PAGESPEED_HTML_MODE=markdown-static PAGESPEED_WEB_BOT_AUTH_PUBLIC_COUNTER=public
   ps_worker_env_args
   printf "%s\n" "${PS_ENV_ARGS[@]}"
 ' _ "$d/lib-worker-env.sh")"
@@ -68,7 +78,8 @@ for f in --api-read-open --console-dir --enable-browser-analysis --allow-private
   --rsl-cap-enforcement --rsl-cap-key-directory --rsl-cap-requested-license \
   --rsl-cap-requested-scope --rsl-cap-issuer --no-async-css \
   --async-css-min-coverage --async-css-min-deferred-bytes \
-  --proactive-image-variants --svg-mode; do
+  --proactive-image-variants --svg-mode --html-mode \
+  --web-bot-auth-public-counter; do
   if ! printf '%s\n' "$out" | grep -qxF -- "$f"; then
     echo "FAIL: lib-worker-env.sh did not emit $f" >&2; rc=1
   fi

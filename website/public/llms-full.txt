@@ -22727,7 +22727,7 @@ services:
 The mode is set by the worker flag `--web-bot-auth-public-counter
 <off|private|public>`. In the 2.12.0 and earlier Docker images the
 `PAGESPEED_WEB_BOT_AUTH_PUBLIC_COUNTER` variable has no effect and the mode
-stays `off`
+stays `off`; this is fixed in 2.13.0
 ([issue 1198](https://github.com/We-Amp/pagespeed-optimizer/issues/1198)).
 
 nginx starts its worker processes with an empty environment, so the token
@@ -22739,9 +22739,9 @@ env PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN;
 ```
 
 If you use your own `nginx.conf`, add that line. The `nginx.conf.template`
-shipped in the Docker images does not have it yet
-([issue 1199](https://github.com/We-Amp/pagespeed-optimizer/issues/1199)), so
-without it the token is never loaded.
+shipped in the Docker images has it from 2.13.0
+([issue 1199](https://github.com/We-Amp/pagespeed-optimizer/issues/1199)); in
+2.12.0 and earlier images the token is never loaded without it.
 
 Behavior by mode:
 
