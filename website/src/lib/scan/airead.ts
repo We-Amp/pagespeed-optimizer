@@ -802,10 +802,12 @@ function renderGapVerdict(r: Report): string {
 function csrGapWarning(r: Report, detail: Record<string, unknown>): UngradedWarning | null {
   // A render the scan doubts says nothing about what JavaScript adds.
   if (isRenderUnreliable(r)) return null;
-  // The graded "Text in the raw HTML" row already says this when it carries
-  // the flag; do not state it twice.
+  // With the frozen v1 grade this warning never shows: the graded "Text in the
+  // raw HTML" row flags the same condition from the same inputs, and the row
+  // already says it, so it is not stated twice. The rendering is kept for a
+  // later rubric whose row does not carry the flag.
   const row = r.categories?.[CONTENT];
-  if (!isUngraded(r) && row && measured(row) && row.flag === 'csr-gap') return null;
+  if (row && measured(row) && row.flag === 'csr-gap') return null;
   const verdict = renderGapVerdict(r);
   // These verdicts say a crawler got the content: the page can be read without
   // JavaScript. ('crawler-differs' is not one of them: a crawler fetch showed

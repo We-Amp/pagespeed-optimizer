@@ -43,6 +43,9 @@ const WARNINGS = [
  * ungraded reports with a `warnings` field added:
  *  - warnings: the graded content row is not flagged, so the JavaScript warning shows;
  *  - warnings-hedged: the same, with a render-gap check that did not measure;
+ * The `warnings` and `warnings-hedged` fixtures are synthetic: the live v1
+ * scanner flags the graded content row whenever it raises the JavaScript
+ * warning, so it cannot produce an unflagged row with that warning.
  *  - warnings-flagged: the graded row keeps its flag, so only the robots warning shows.
  */
 export function reportBody(fixture: Fixture): string {
