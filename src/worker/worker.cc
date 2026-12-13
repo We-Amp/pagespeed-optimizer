@@ -7534,7 +7534,8 @@ void Worker::HandleNotification(const CacheNotification& notification,
               SelectFontPreloadCandidates(vp->font_preload_candidates, page);
           for (const FontPreloadDropped& d : selection.dropped) {
             LogInfo("Font preload candidate %s for %s dropped: %s",
-                    d.url.c_str(), notification.url.c_str(),
+                    FontPreloadUrlForLog(d.url).c_str(),
+                    notification.url.c_str(),
                     std::string(FontPreloadDropName(d.reason)).c_str());
           }
           stats_.font_preload_dropped.fetch_add(selection.dropped.size(),
@@ -7637,8 +7638,8 @@ void Worker::HandleNotification(const CacheNotification& notification,
       if (has_font_preload) {
         for (const FontPreloadDropped& d :
              transform_filter.font_preload_drops()) {
-          LogInfo("Font preload candidate %s for %s dropped: %s", d.url.c_str(),
-                  notification.url.c_str(),
+          LogInfo("Font preload candidate %s for %s dropped: %s",
+                  FontPreloadUrlForLog(d.url).c_str(), notification.url.c_str(),
                   std::string(FontPreloadDropName(d.reason)).c_str());
         }
         stats_.font_preload_dropped.fetch_add(

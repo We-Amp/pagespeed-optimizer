@@ -51,9 +51,12 @@ class WorkerFontPreloadTest : public WorkerTest {
   // nothing). `ran`: the HTML pass finished.
   std::string Run(bool enabled, const std::vector<std::string>& candidates,
                   bool* ran, uint64_t* injected, uint64_t* dropped,
-                  bool write_headers = true) {
+                  bool write_headers = true,
+                  const std::string& request_host = kHost) {
     WorkerConfig config = BrowserProfileConfig();
     config.enable_font_preload = enabled;
+    // The front end may name an alias; the worker stores under its target.
+    config.host_aliases = {{"www.example.com", kHost}};
     Worker worker(config, nullptr);
     EXPECT_TRUE(worker.Initialize());
     if (worker.TestBrowserManager() == nullptr) return "";
@@ -91,7 +94,7 @@ class WorkerFontPreloadTest : public WorkerTest {
 
     CacheNotification notification;
     notification.url = kPageUrl;
-    notification.hostname = kHost;
+    notification.hostname = request_host;
     notification.scheme = "https";
     notification.content_type = ContentType::kHtml;
     notification.capability_mask = 0;
@@ -123,11 +126,10 @@ TEST_F(WorkerFontPreloadTest, PreloadsACandidateThePageStillUses) {
   const std::string variant = Run(true, {kFontUrl}, &ran, &injected, &dropped);
   ASSERT_TRUE(ran);
   ASSERT_FALSE(variant.empty());
-  const std::string link =
-      std::string(
-          "<link rel=\"preload\" as=\"font\" type=\"font/woff2\" "
-          "crossorigin=\"\" href=\"") +
-      kFontUrl + "\" data-pagespeed-hint=\"\">";
+  const std::string link = std::string(
+      "<link rel=\"preload\" as=\"font\" type=\"font/woff2\" "
+      "crossorigin=\"\" href=\"/f/body.woff2\" "
+      "data-pagespeed-hint=\"\">");
   const size_t at = variant.find(link);
   ASSERT_NE(at, std::string::npos) << variant;
   // Before the stylesheet, after the head prelude.
@@ -135,6 +137,27 @@ TEST_F(WorkerFontPreloadTest, PreloadsACandidateThePageStillUses) {
   EXPECT_GT(at, variant.find("<meta charset")) << variant;
   EXPECT_EQ(injected, 1u);
   EXPECT_EQ(dropped, 0u);
+}
+
+// Host aliases share one stored page. The stylesheet names the font
+// root-relative, so the preload does too: on the alias host both resolve to
+// the alias's own /f/body.woff2, never to the alias target's absolute URL.
+TEST_F(WorkerFontPreloadTest, AliasHostGetsARootRelativeHref) {
+  bool ran = false;
+  uint64_t injected = 0;
+  uint64_t dropped = 0;
+  const std::string variant =
+      Run(true, {kFontUrl}, &ran, &injected, &dropped, /*write_headers=*/true,
+          /*request_host=*/"www.example.com");
+  ASSERT_TRUE(ran);
+  EXPECT_NE(variant.find("as=\"font\" type=\"font/woff2\" crossorigin=\"\" "
+                         "href=\"/f/body.woff2\""),
+            std::string::npos)
+      << variant;
+  EXPECT_EQ(variant.find("https://example.com/f/"), std::string::npos)
+      << variant;
+  EXPECT_EQ(variant.find("www.example.com"), std::string::npos) << variant;
+  EXPECT_EQ(injected, 1u);
 }
 
 // The profile is shared by every page of a template and outlives a CSS

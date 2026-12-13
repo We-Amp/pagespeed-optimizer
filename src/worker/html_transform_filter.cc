@@ -793,12 +793,13 @@ void HtmlTransformFilter::InjectFontPreload(
       font_preload_drops_.push_back({url, FontPreloadDrop::kCsp});
       continue;
     }
-    if (!IsAllowedPreloadUrl(url) || !FontPreloadAdmitted(url)) {
-      font_preload_drops_.push_back({url, FontPreloadDrop::kGate});
-      continue;
-    }
+    // Over the cap the gate is not asked: it may send a request.
     if (budget == 0) {
       font_preload_drops_.push_back({url, FontPreloadDrop::kCap});
+      continue;
+    }
+    if (!IsAllowedPreloadUrl(url) || !FontPreloadAdmitted(url)) {
+      font_preload_drops_.push_back({url, FontPreloadDrop::kGate});
       continue;
     }
     --budget;

@@ -90,8 +90,16 @@ struct ViewportProfile {
   // kMaxFontPreloadCandidates. The serve path preloads at most two per page;
   // the rest are there to stand in for one it drops.
   static constexpr size_t kMaxFontPreloadCandidates = 4;
+  // A stored entry over these bounds is skipped on read.
+  static constexpr size_t kMaxFontPreloadUrlBytes = 2048;
+  static constexpr size_t kMaxFontPreloadRangeBytes = 1024;
   std::vector<FontPreloadCandidate> font_preload_candidates;
 };
+
+// A font preload URL for a log line: page-controlled bytes, so each byte
+// outside printable ASCII is written as %XX, and the result is cut at
+// kMaxBytes (marked with "...").
+std::string FontPreloadUrlForLog(std::string_view url);
 
 // Content hash used to bind a validation record to the stylesheet it was made
 // against. Hex-encoded SHA-256, the primitive the cache already

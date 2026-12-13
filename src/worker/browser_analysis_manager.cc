@@ -1681,7 +1681,8 @@ void BrowserAnalysisManager::OnPageAnalysisDone(
         handler_->Info(
             "Font preload candidate %s for %s at %ux%u dropped: the render "
             "did not request it",
-            font.c_str(), current_analysis_->item.url.c_str(),
+            FontPreloadUrlForLog(font).c_str(),
+            current_analysis_->item.url.c_str(),
             AnalysisContext::kViewportWidths[idx],
             AnalysisContext::kViewportHeights[idx]);
       }

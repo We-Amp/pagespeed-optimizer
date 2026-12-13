@@ -39,6 +39,8 @@ std::string_view FontPreloadDropName(FontPreloadDrop reason) {
       return "no page text in its unicode-range";
     case FontPreloadDrop::kAuthorDuplicate:
       return "already preloaded by the page";
+    case FontPreloadDrop::kUrlForm:
+      return "no preload URL names it on every host the page is served under";
     case FontPreloadDrop::kCsp:
       return "Content-Security-Policy";
     case FontPreloadDrop::kGate:
@@ -115,10 +117,26 @@ std::string AbsoluteWithoutFragment(std::string_view resolved,
   return out;
 }
 
-bool AbsoluteOrRootRelative(std::string_view url) {
+bool IsAbsoluteHttp(std::string_view url) {
   return absl::StartsWithIgnoreCase(url, "https://") ||
-         absl::StartsWithIgnoreCase(url, "http://") ||
-         (url.starts_with("/") && !url.starts_with("//"));
+         absl::StartsWithIgnoreCase(url, "http://");
+}
+
+bool IsRootRelative(std::string_view url) {
+  return url.starts_with("/") && !url.starts_with("//");
+}
+
+// A reference that resolves against the document's own host: no scheme and
+// not protocol-relative. (The browser strips leading and trailing C0 and
+// spaces; a reference with them counts as not host-relative.)
+bool IsHostRelativeReference(std::string_view href) {
+  auto slash = [](char c) { return c == '/' || c == '\\'; };
+  // Two slashes of either kind start a protocol-relative reference.
+  if (href.size() >= 2 && slash(href[0]) && slash(href[1])) return false;
+  const size_t delim = href.find_first_of(":/?#\\");
+  if (delim != std::string_view::npos && href[delim] == ':') return false;
+  return href.empty() || (static_cast<unsigned char>(href.front()) > 0x20 &&
+                          static_cast<unsigned char>(href.back()) > 0x20);
 }
 
 }  // namespace
@@ -132,8 +150,12 @@ FontPreloadPage FontPreloadPageFor(const HtmlScanResult& scan,
   FontPreloadPage page;
   // Without the scan's font preload inputs nothing can be checked: an empty
   // origin drops every candidate.
-  if (page_host.empty() || !scan.font_preload_inputs_collected) return page;
-  page.origin = absl::StrCat(page_scheme.empty() ? "https" : page_scheme, "://",
+  // An unknown scheme leaves the page's origin unknown.
+  if (page_host.empty() || page_scheme.empty() ||
+      !scan.font_preload_inputs_collected) {
+    return page;
+  }
+  page.origin = absl::StrCat(absl::AsciiStrToLower(page_scheme), "://",
                              absl::AsciiStrToLower(page_host));
   page.body_code_points = &scan.body_code_points;
   const std::vector<DocumentBase> bases =
@@ -155,17 +177,45 @@ FontPreloadPage FontPreloadPageFor(const HtmlScanResult& scan,
     }
   }
 
+  // A root-relative font source names the same font on every host the
+  // stored page is served under only when it resolves against the visitor's
+  // host: no <base href> may apply, and every sheet must be linked by a
+  // host-relative reference.
+  bool root_relative_is_portable =
+      !scan.has_base_href && scan.candidate_base_hrefs.empty();
+  for (const StylesheetLink& sheet : scan.stylesheets) {
+    if (!IsHostRelativeReference(sheet.href)) {
+      root_relative_is_portable = false;
+    }
+  }
+
   if (page.css_complete) {
     const std::vector<std::string> sources =
         ExtractFontUrls(combined_css, kMaxCssFontSources);
     if (sources.size() >= kMaxCssFontSources) page.css_complete = false;
     for (const std::string& source : sources) {
-      if (!AbsoluteOrRootRelative(source)) continue;
+      const bool root_relative = IsRootRelative(source);
+      if (!root_relative && !IsAbsoluteHttp(source)) continue;
       const std::optional<std::string> resolved =
           ResolveUnderEveryBase(bases, source);
       if (!resolved.has_value() || resolved->empty()) continue;
-      page.css_font_urls.push_back(
-          AbsoluteWithoutFragment(*resolved, page.origin));
+      FontPreloadPage::CssFontSource font;
+      font.absolute = AbsoluteWithoutFragment(*resolved, page.origin);
+      if (!root_relative) {
+        font.href = font.absolute;
+      } else if (root_relative_is_portable &&
+                 font.absolute.starts_with(own_prefix)) {
+        // The resolved path, as the browser requests it on any host.
+        font.href = font.absolute.substr(page.origin.size());
+      }
+      auto same = std::find_if(
+          page.css_fonts.begin(), page.css_fonts.end(),
+          [&](const auto& f) { return f.absolute == font.absolute; });
+      if (same == page.css_fonts.end()) {
+        page.css_fonts.push_back(std::move(font));
+      } else if (same->href != font.href) {
+        same->href.clear();  // written both ways
+      }
     }
   }
 
@@ -196,9 +246,15 @@ FontPreloadSelection SelectFontPreloadCandidates(
       drop(FontPreloadDrop::kCssIncomplete);
       continue;
     }
-    if (std::find(page.css_font_urls.begin(), page.css_font_urls.end(),
-                  candidate.url) == page.css_font_urls.end()) {
+    auto font = std::find_if(
+        page.css_fonts.begin(), page.css_fonts.end(),
+        [&](const auto& f) { return f.absolute == candidate.url; });
+    if (font == page.css_fonts.end()) {
       drop(FontPreloadDrop::kNotInCurrentCss);
+      continue;
+    }
+    if (font->href.empty()) {
+      drop(FontPreloadDrop::kUrlForm);
       continue;
     }
     const auto intervals = ParseUnicodeRange(candidate.unicode_range);
@@ -224,11 +280,11 @@ FontPreloadSelection SelectFontPreloadCandidates(
       drop(FontPreloadDrop::kAuthorDuplicate);
       continue;
     }
-    if (std::find(out.urls.begin(), out.urls.end(), candidate.url) !=
+    if (std::find(out.urls.begin(), out.urls.end(), font->href) !=
         out.urls.end()) {
       continue;  // listed twice in the profile: one preload
     }
-    out.urls.push_back(candidate.url);
+    out.urls.push_back(font->href);
   }
   return out;
 }
@@ -365,6 +421,19 @@ bool PolicyAllows(std::string_view policy, const Origin& self) {
     const std::string_view value = space == std::string_view::npos
                                        ? std::string_view()
                                        : directive.substr(space + 1);
+    // A sandboxed document without allow-same-origin has an opaque origin,
+    // and its font requests are not the ones a preload made for the page's
+    // origin matches.
+    if (name == "sandbox") {
+      bool same_origin = false;
+      for (std::string_view token : absl::StrSplit(
+               value, absl::ByAnyChar(" \t\n\r\f"), absl::SkipEmpty())) {
+        if (absl::EqualsIgnoreCase(token, "allow-same-origin")) {
+          same_origin = true;
+        }
+      }
+      if (!same_origin) return false;
+    }
     // The first occurrence of a directive wins.
     if (name == "font-src" && !font_src.has_value()) font_src = value;
     if (name == "default-src" && !default_src.has_value()) {

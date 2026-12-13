@@ -514,6 +514,32 @@ TEST(OptimizationProfileTest, FontPreloadCandidatesMalformedAreSkipped) {
   EXPECT_TRUE(result->tablet.font_preload_candidates.empty());
 }
 
+TEST(OptimizationProfileTest, FontPreloadCandidatesOverTheBoundsAreSkipped) {
+  ViewportProfile vp;
+  vp.font_preload_candidates = {
+      {std::string(ViewportProfile::kMaxFontPreloadUrlBytes + 1, 'u'), ""},
+      {"https://a.test/1.woff2",
+       std::string(ViewportProfile::kMaxFontPreloadRangeBytes + 1, 'r')},
+      {"https://a.test/2.woff2", "U+0-FF"},
+  };
+  OptimizationProfile profile;
+  profile.mobile = vp;
+  auto result = OptimizationProfile::FromJson(profile.ToJson());
+  ASSERT_TRUE(result.ok()) << result.status().message();
+  const auto& fonts = result->mobile.font_preload_candidates;
+  ASSERT_EQ(fonts.size(), 1u);
+  EXPECT_EQ(fonts[0].url, "https://a.test/2.woff2");
+}
+
+TEST(OptimizationProfileTest, FontPreloadUrlForLogIsPrintableAndBounded) {
+  EXPECT_EQ(FontPreloadUrlForLog("https://a.test/f.woff2"),
+            "https://a.test/f.woff2");
+  EXPECT_EQ(FontPreloadUrlForLog("a\nb\x1b[31m\xc3\xa9%20"),
+            "a%0Ab%1B[31m%C3%A9%20");
+  const std::string log = FontPreloadUrlForLog(std::string(5000, 'x'));
+  EXPECT_EQ(log, std::string(256, 'x') + "...");
+}
+
 TEST(OptimizationProfileTest, CombinedCssHashIsStableAndContentSensitive) {
   const std::string css_a = ".hero{color:red}";
   const std::string css_b = ".hero{color:blue}";

@@ -53,6 +53,7 @@ enum class FontPreloadDrop : uint8_t {
   kBadUnicodeRange,  // the stored unicode-range does not parse
   kNoCharacters,     // the page has no text in the face's unicode-range
   kAuthorDuplicate,  // the author preloads it already
+  kUrlForm,          // no href resolves as the CSS does on every host
   kCsp,              // a Content-Security-Policy may block it
   kGate,             // the preload URL checks or the sub-resource gate
   kCap,              // over kMaxFontPreloadsPerPage
@@ -75,9 +76,25 @@ struct FontPreloadPage {
   // the page's), and the scan read the whole document.
   bool css_complete = false;
   // The woff2 @font-face sources of the combined stylesheet
-  // (ExtractFontUrls, uncapped), resolved to absolute URLs. Only absolute
-  // and root-relative sources are listed.
-  std::vector<std::string> css_font_urls;
+  // (ExtractFontUrls, uncapped). Only absolute and root-relative sources are
+  // listed.
+  struct CssFontSource {
+    // Resolved to an absolute URL on the page's origin, as the analysis
+    // names its candidates.
+    std::string absolute;
+    // The href a preload for it carries: the same form the stylesheet uses,
+    // so that it names what the stylesheet fetches on every host the stored
+    // page is served under (host aliases share one stored copy, and the
+    // origin here is the alias target). Absolute for an absolute source;
+    // root-relative for a root-relative one, which resolves against the
+    // visitor's host as the stylesheet's reference does. Empty when that is
+    // not certain: a root-relative source while the document has a <base
+    // href> or a sheet is linked by absolute or protocol-relative URL (its
+    // root-relative references resolve against the sheet's host), or one
+    // URL written both ways.
+    std::string href;
+  };
+  std::vector<CssFontSource> css_fonts;
   // The text the page renders (HtmlScanResult::body_code_points); null skips
   // the check.
   const CodePointSet* body_code_points = nullptr;
@@ -87,7 +104,8 @@ struct FontPreloadPage {
 };
 
 struct FontPreloadSelection {
-  // Still candidates, best first, absolute URLs.
+  // Still candidates, best first, as their preload hrefs
+  // (FontPreloadPage::CssFontSource::href).
   std::vector<std::string> urls;
   std::vector<FontPreloadDropped> dropped;
 };
@@ -127,8 +145,8 @@ std::optional<std::vector<UnicodeRangeInterval>> ParseUnicodeRange(
 // default-src; a policy without either allows it. 'self', '*', a matching
 // scheme-source and a matching host-source without a path allow it; a list
 // whose only possible match is a source this does not read with certainty
-// (a host-source with a path) counts as blocking, as does an origin that
-// does not parse.
+// (a host-source with a path) counts as blocking, as do a `sandbox`
+// directive without allow-same-origin and an origin that does not parse.
 bool FontPreloadAllowedByCsps(const std::vector<std::string>& csps,
                               std::string_view origin);
 

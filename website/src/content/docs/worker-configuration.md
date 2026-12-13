@@ -1959,12 +1959,23 @@ hold:
   and those stylesheets were all available to the worker.
 - The page has text in the font's `unicode-range`.
 - The page's Content-Security-Policy allows it (`font-src`, else
-  `default-src`), and the page's response headers were recorded, so a CSP
-  header cannot be missed.
+  `default-src`, with no `sandbox` that leaves out `allow-same-origin`), and
+  the page's response headers were recorded, so a CSP header cannot be
+  missed.
+- The preload can name the font in the same form the stylesheet does. A
+  root-relative `src` gets a root-relative preload, so it resolves against
+  whichever host (including a host alias) serves the page. This needs a
+  page without `<base href>` whose stylesheets are linked by relative or
+  root-relative URLs; otherwise such a font is not preloaded. An absolute
+  `src` gets the same absolute URL.
 - The page does not preload it already.
 
 Preloads the page already has for fonts count toward the limit of two. A page
 with two or more of its own adds none.
+
+A page already optimized keeps its font preloads until it is processed again,
+after the option is turned off or the stylesheet changes. Until then a
+visitor may fetch at most two fonts the page no longer uses.
 
 Browser analysis reads fonts from the stylesheets the worker gathers for the
 page. Fonts that only stylesheets loaded by scripts declare, `@font-face`

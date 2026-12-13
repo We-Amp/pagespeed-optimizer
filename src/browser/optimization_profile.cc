@@ -147,13 +147,19 @@ ViewportProfile ViewportProfileFromJson(const json& j) {
       if (!f.is_object()) continue;
       auto url = f.find("url");
       if (url == f.end() || !url->is_string() ||
-          url->get_ref<const std::string&>().empty()) {
+          url->get_ref<const std::string&>().empty() ||
+          url->get_ref<const std::string&>().size() >
+              ViewportProfile::kMaxFontPreloadUrlBytes) {
         continue;
       }
       FontPreloadCandidate font;
       font.url = url->get<std::string>();
       auto range = f.find("unicode_range");
       if (range != f.end() && range->is_string()) {
+        if (range->get_ref<const std::string&>().size() >
+            ViewportProfile::kMaxFontPreloadRangeBytes) {
+          continue;
+        }
         font.unicode_range = range->get<std::string>();
       }
       vp.font_preload_candidates.push_back(std::move(font));
@@ -164,6 +170,24 @@ ViewportProfile ViewportProfileFromJson(const json& j) {
 }
 
 }  // namespace
+
+std::string FontPreloadUrlForLog(std::string_view url) {
+  constexpr size_t kMaxBytes = 256;
+  std::string out;
+  for (char c : url) {
+    if (out.size() >= kMaxBytes) {
+      out.append("...");
+      break;
+    }
+    const auto b = static_cast<unsigned char>(c);
+    if (b < 0x20 || b > 0x7E) {
+      absl::StrAppendFormat(&out, "%%%02X", b);
+    } else {
+      out.push_back(c);
+    }
+  }
+  return out;
+}
 
 std::string CombinedCssValidationHash(std::string_view css) {
   // Never-matchable for an empty sheet: see the header. A stored hash is

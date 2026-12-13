@@ -6304,6 +6304,49 @@ TEST(HtmlTransformFilterTest, FontPreloadDroppedWhenHeaderCspsAreUnknown) {
   for (const auto& d : run.drops) EXPECT_EQ(d.reason, FontPreloadDrop::kCsp);
 }
 
+// A sandboxed document (no allow-same-origin) fetches its fonts from an
+// opaque origin: no preload, from a header or a <meta> policy.
+TEST(HtmlTransformFilterTest, FontPreloadDroppedUnderASandboxCsp) {
+  const FontPreloadRun header =
+      RunFontPreload(kFontPage, kFontUrls, 0, {"sandbox allow-scripts"});
+  EXPECT_EQ(header.injected, 0u);
+  ASSERT_FALSE(header.drops.empty());
+  EXPECT_EQ(header.drops[0].reason, FontPreloadDrop::kCsp);
+  const FontPreloadRun meta = RunFontPreload(
+      "<html><head><meta http-equiv=\"Content-Security-Policy\" "
+      "content=\"sandbox\"><link rel=\"stylesheet\" href=\"/site.css\">"
+      "</head><body>x</body></html>",
+      kFontUrls);
+  EXPECT_EQ(meta.injected, 0u);
+}
+
+// Over the cap the sub-resource gate is not asked at all.
+TEST(HtmlTransformFilterTest, FontPreloadDoesNotAskTheGateOverTheCap) {
+  int asked = 0;
+  SubresourceGate gate(
+      [&asked](const std::string&, const std::string&) -> std::optional<int> {
+        ++asked;
+        return 200;
+      },
+      [] { return std::int64_t{0}; });
+  const FontPreloadRun full =
+      RunFontPreload(kFontPage, kFontUrls, 2, {}, &gate);
+  EXPECT_EQ(full.injected, 0u);
+  EXPECT_EQ(asked, 0);
+  const FontPreloadRun one = RunFontPreload(kFontPage, kFontUrls, 1, {}, &gate);
+  EXPECT_EQ(one.injected, 1u);
+  EXPECT_EQ(asked, 1);
+}
+
+// A root-relative href, as the worker emits for a root-relative source, is
+// inserted as it is: it resolves against whichever host serves the page.
+TEST(HtmlTransformFilterTest, FontPreloadKeepsARootRelativeHref) {
+  const FontPreloadRun run = RunFontPreload(kFontPage, {"/f/a.woff2"});
+  EXPECT_EQ(run.injected, 1u);
+  EXPECT_NE(run.html.find("href=\"/f/a.woff2\""), std::string::npos)
+      << run.html;
+}
+
 TEST(HtmlTransformFilterTest, FontPreloadNeedsTheGate) {
   const FontPreloadRun run =
       RunFontPreload(kFontPage, kFontUrls, 0, {}, RefuseAllGate());

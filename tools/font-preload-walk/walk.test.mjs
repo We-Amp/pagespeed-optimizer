@@ -317,7 +317,9 @@ describe('the walk', () => {
 });
 
 // The preload the worker emits (HtmlTransformFilter::InjectFontPreload), in
-// the bytes the C++ test FontPreloadGoesBeforeTheFirstStylesheet pins, served
+// the bytes the C++ tests FontPreloadGoesBeforeTheFirstStylesheet and
+// FontPreloadKeepsARootRelativeHref pin (root-relative, as the stylesheet
+// names the font, which is the form the worker emits for it), served
 // over HTTP to a normal tab: Chrome must fetch each preloaded font once, and
 // must not report the preload as unused or mismatched. The controls show the
 // checks see a preload that is wrong.
@@ -394,7 +396,7 @@ describe('the emitted preload in Chrome', () => {
   }
 
   test('render-blocking stylesheet: fetched once, used', async () => {
-    const r = await load(preload(`${origin}/f/mono.woff2`) +
+    const r = await load(preload('/f/mono.woff2') +
                          '<link rel="stylesheet" href="/site.css">');
     assert.equal(r.hits['/f/mono.woff2'], 1, JSON.stringify(r));
     assert.deepEqual(r.warnings, []);
@@ -402,7 +404,7 @@ describe('the emitted preload in Chrome', () => {
   });
 
   test('deferred stylesheet (async CSS): fetched once, used', async () => {
-    const r = await load(preload(`${origin}/f/mono.woff2`) +
+    const r = await load(preload('/f/mono.woff2') +
       '<link rel="preload" as="style" href="/site.css" data-pagespeed-async="" ' +
       'data-pagespeed-media="all">' +
       '<script defer src="/loader.js" data-pagespeed-async-loader=""></script>');
@@ -417,6 +419,15 @@ describe('the emitted preload in Chrome', () => {
       `href="${origin}/f/mono.woff2">` + '<link rel="stylesheet" href="/site.css">');
     assert.equal(r.hits['/f/mono.woff2'], 2, JSON.stringify(r));
     assert.ok(r.warnings.length > 0, JSON.stringify(r));
+  });
+
+  test('an absolute href for an absolute source: fetched once, used', async () => {
+    const r = await load(preload(`${origin}/f/abs.woff2`) +
+      `<style>@font-face{font-family:Abs;src:url(${origin}/f/abs.woff2) format("woff2")}` +
+      'body{font-family:Abs,monospace}</style>');
+    assert.equal(r.hits['/f/abs.woff2'], 1, JSON.stringify(r));
+    assert.deepEqual(r.warnings, []);
+    assert.deepEqual(r.status, ['loaded']);
   });
 
   test('control: a preload nothing uses is reported', async () => {

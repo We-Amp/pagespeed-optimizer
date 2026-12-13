@@ -71,10 +71,68 @@ TEST(FontPreloadPageTest, ReadsTheCurrentStylesheet) {
   const FontPreloadPage page = PageFor(scan, kSiteCss);
   EXPECT_EQ(page.origin, kOrigin);
   EXPECT_TRUE(page.css_complete);
-  // Absolute and root-relative sources only, resolved.
-  EXPECT_EQ(page.css_font_urls,
-            (std::vector<std::string>{"https://example.com/f/a.woff2",
-                                      "https://example.com/f/b.woff2"}));
+  // Absolute and root-relative sources only, resolved; each keeps the form
+  // its stylesheet writes it in for the preload href.
+  ASSERT_EQ(page.css_fonts.size(), 2u);
+  EXPECT_EQ(page.css_fonts[0].absolute, "https://example.com/f/a.woff2");
+  EXPECT_EQ(page.css_fonts[0].href, "/f/a.woff2");
+  EXPECT_EQ(page.css_fonts[1].absolute, "https://example.com/f/b.woff2");
+  EXPECT_EQ(page.css_fonts[1].href, "https://example.com/f/b.woff2");
+}
+
+// Host aliases share one stored page, whose origin here is the alias
+// target: a root-relative source is preloaded root-relative only where it
+// resolves against the visitor's host. Where that is not certain it is
+// dropped; an absolute source keeps its absolute URL.
+TEST(FontPreloadSelectTest, HrefKeepsTheStylesheetsUrlForm) {
+  const std::vector<FontPreloadCandidate> both = {
+      {"https://example.com/f/a.woff2", ""},
+      {"https://example.com/f/b.woff2", ""}};
+  auto select = [&](std::string_view html, std::string_view css = kSiteCss) {
+    const HtmlScanResult scan = ScanPage(html);
+    return SelectFontPreloadCandidates(both, PageFor(scan, css));
+  };
+  // Host-relative sheet, no <base>: root-relative and absolute as written.
+  FontPreloadSelection s = select(kPageHtml);
+  EXPECT_EQ(s.urls, (std::vector<std::string>{
+                        "/f/a.woff2", "https://example.com/f/b.woff2"}));
+
+  // A <base href>: the root-relative one is dropped.
+  s = select(
+      "<html><head><base href=\"https://example.com/x/\">"
+      "<link rel=stylesheet href=/site.css></head><body>Hi</body></html>");
+  EXPECT_EQ(s.urls, std::vector<std::string>{"https://example.com/f/b.woff2"});
+  EXPECT_EQ(Reasons(s),
+            std::vector<FontPreloadDrop>{FontPreloadDrop::kUrlForm});
+
+  // A sheet linked by absolute URL: its root-relative references resolve
+  // against that host, not the visitor's.
+  s = select(
+      "<html><head><link rel=stylesheet href=https://example.com/site.css>"
+      "</head><body>Hi</body></html>");
+  EXPECT_EQ(s.urls, std::vector<std::string>{"https://example.com/f/b.woff2"});
+  EXPECT_EQ(Reasons(s),
+            std::vector<FontPreloadDrop>{FontPreloadDrop::kUrlForm});
+
+  // One URL written both ways: which rule the browser uses decides the
+  // request, so neither form is certain.
+  s = select(kPageHtml,
+             "@font-face{font-family:A;src:url(/f/a.woff2)}"
+             "@font-face{font-family:B;src:url(https://example.com/f/a.woff2)}"
+             "@font-face{font-family:C;src:url(/f/b.woff2)}");
+  EXPECT_EQ(s.urls, std::vector<std::string>{"/f/b.woff2"});
+  EXPECT_EQ(Reasons(s),
+            std::vector<FontPreloadDrop>{FontPreloadDrop::kUrlForm});
+}
+
+TEST(FontPreloadPageTest, AnUnknownSchemeChecksNothing) {
+  const HtmlScanResult scan = ScanPage(kPageHtml);
+  const FontPreloadPage page =
+      FontPreloadPageFor(scan, "/page", "example.com", "", kSiteCss, false);
+  EXPECT_TRUE(page.origin.empty());
+  EXPECT_TRUE(
+      SelectFontPreloadCandidates({{"https://example.com/f/a.woff2", ""}}, page)
+          .urls.empty());
 }
 
 TEST(FontPreloadPageTest, AScanWithoutTheInputsChecksNothing) {
@@ -125,9 +183,8 @@ TEST(FontPreloadSelectTest, KeepsCandidatesThatPassInRankOrder) {
       SelectFontPreloadCandidates({{"https://example.com/f/b.woff2", "U+0-FF"},
                                    {"https://example.com/f/a.woff2", ""}},
                                   page);
-  EXPECT_EQ(s.urls,
-            (std::vector<std::string>{"https://example.com/f/b.woff2",
-                                      "https://example.com/f/a.woff2"}));
+  EXPECT_EQ(s.urls, (std::vector<std::string>{"https://example.com/f/b.woff2",
+                                              "/f/a.woff2"}));
   EXPECT_TRUE(s.dropped.empty());
 }
 
@@ -147,7 +204,7 @@ TEST(FontPreloadSelectTest, EachDropReason) {
           {"https://example.com/f/a.woff2", ""},  // kept
       },
       page);
-  EXPECT_EQ(s.urls, std::vector<std::string>{"https://example.com/f/a.woff2"});
+  EXPECT_EQ(s.urls, std::vector<std::string>{"/f/a.woff2"});
   EXPECT_EQ(Reasons(s), (std::vector<FontPreloadDrop>{
                             FontPreloadDrop::kCrossOrigin,
                             FontPreloadDrop::kNotInCurrentCss,
@@ -244,6 +301,12 @@ TEST(FontPreloadCspTest, FontSrcThenDefaultSrc) {
       FontPreloadAllowedByCsps({"font-src 'self'", "font-src 'none'"}, o));
   EXPECT_FALSE(
       FontPreloadAllowedByCsps({"font-src 'self', default-src 'none'"}, o));
+  // A sandboxed document without allow-same-origin.
+  EXPECT_FALSE(FontPreloadAllowedByCsps({"sandbox"}, o));
+  EXPECT_FALSE(
+      FontPreloadAllowedByCsps({"font-src *; sandbox allow-scripts"}, o));
+  EXPECT_TRUE(
+      FontPreloadAllowedByCsps({"sandbox allow-scripts allow-same-origin"}, o));
   // An origin that does not parse.
   EXPECT_FALSE(FontPreloadAllowedByCsps({"font-src 'self'"}, "https://"));
 }
