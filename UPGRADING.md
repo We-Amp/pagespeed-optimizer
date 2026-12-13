@@ -2,9 +2,12 @@
 
 This document covers upgrading to mod_pagespeed:
 
+- **To 2.9 through 2.12:** the one-time steps and settings to check for each
+  release are in the first four sections below; the site's
+  [upgrade guide](https://modpagespeed.com/docs/upgrade/) carries the same list.
 - **From 2.8.x or earlier 2.x:** the cache starts empty, and responses
   fetched for visitors with cookies are shared only when the origin marks
-  them shareable — see the first section below.
+  them shareable — see "Upgrading from 2.8.x" below.
 - **From 2.4.0 or earlier 2.x:** the cache directory moves from `v2` to `v3` and
   the cache starts empty — see the first section below.
 - **From 2.1.0:** the cache directory moves from `v1` to `v2` and the cache
@@ -15,6 +18,132 @@ This document covers upgrading to mod_pagespeed:
 - The long appendix at the end describes the 1.x → 2.0 architecture change
   for readers of the nginx line. It is background, not a migration guide:
   a 1.x install upgraded to 2.1.0 or later through the packages does not go through it.
+
+## Upgrading to 2.12.0
+
+Full list: [release notes 2.12](https://modpagespeed.com/docs/release-notes-2-12/).
+
+- **Both caches start empty.** The new URL parser spells some URLs differently,
+  so entries written by earlier versions are no longer read. Every resource is
+  fetched and optimized again once. Nothing needs to be done.
+- **Check the log for domain configuration warnings.** A `Domain` entry in
+  Unicode that cannot be converted to punycode is ignored with a warning. An
+  `Allow` or `Disallow` pattern with a Unicode host and no punycode form
+  matches only the Unicode spelling; write it as `scheme://host` to match both.
+- **`MapProxyDomain` with a rewrite domain is all or nothing.** Within one
+  configuration scope, a mapping whose origin already has a proxy path or a
+  `MapRewriteDomain` rewrite domain is refused with "conflicting proxies", and
+  the refused proxy path is no longer proxied. A `Domain http://` entry with no
+  host is refused. Search the log for "Cannot map" and "conflicting" after
+  upgrading.
+- **Web Bot Auth with both a local key file and a fetched directory:**
+  qualify each `WebBotAuthVerifiedBots` entry as `keyid@file=name` or
+  `keyid@<WebBotAuthDirectoryHost>=name`, or use the key's JWK thumbprint as
+  the key id. Any other entry is labelled `signed-agent`, and a warning is
+  logged at load.
+- **RSL-CAP with both `RslCapKeyDirectoryFile` and `RslCapKeyDirectoryUrl`:**
+  qualify `RslCapIssuer` as `issuer@file` or `issuer@<RslCapDirectoryHost>`. An
+  unqualified pin accepts no token (`401`).
+- **nginx: `pagespeed_vouch_hosts` for regular-expression and wildcard server
+  names.** A server block whose `server_name` entries are regular expressions
+  or trailing wildcards needs its host names listed with `pagespeed_vouch_hosts`
+  to keep agent optimization and stylesheet inlining and flattening. nginx logs
+  a warning at startup for a block whose names are all of that kind. See
+  [Agent optimization](https://modpagespeed.com/docs/agent-optimize/).
+- **The HTML cache can start storing and serving by itself.** With this module
+  and `pagespeed-optimizer` 2.12.0 both installed, a site set to
+  `serve-variants` or `serve-cached-html` that stayed in `report-only` only
+  because the worker ran with `--agent-optimize` in `--html-mode full` now
+  starts storing and serving. If you relied on that, set
+  `DaemonHtmlCache report-only` explicitly before upgrading.
+- **`DaemonHtmlCacheAgentDefaultMaxAge` covers more pages.** A site that sets it
+  also stores pages that send only an `ETag` or `Last-Modified`. To preview
+  which pages this adds, run `report-only` (or the setting at 0) and read
+  `daemon_html_would_store_validators_only`.
+- **JavaScript savings statistics may need a new baseline.** Inline scripts now
+  count in `javascript_inline_total_bytes_saved` and
+  `javascript_inline_total_original_bytes`, so `javascript_total_bytes_saved`
+  and `javascript_total_original_bytes` read lower on sites with inline scripts.
+
+## Upgrading to 2.11.0
+
+Full list: [release notes 2.11](https://modpagespeed.com/docs/release-notes-2-11/). Several of these
+are also in the upgrade guide.
+
+- **Restart fully.** Stop the web server and the optimizer service, then start
+  the optimizer and then the web server; a graceful reload is not enough. For
+  the lower disk write load to take full effect, clear the operating system's
+  page cache or reboot after the restart.
+- **Caches are rebuilt.** No cache action is needed; expect more origin fetches
+  for a while. Before rolling `pagespeed-optimizer` back, purge its cache
+  fully; before rolling the module back on a server that ran with
+  `FetchWithGzip on`, clear the PageSpeed cache.
+- **Some domain mappings are refused.** `ShardDomain`, `MapProxyDomain` and an
+  `ExperimentSpec` alternate origin refuse a wildcard (`*` or `?`) source
+  domain, and a mapping whose source or target is not a valid URL (for example
+  a non-ASCII host not written in its `xn--` form). Check the log for
+  "Cannot map".
+- **Pages that use `defer_javascript`:** refresh them in any CDN or proxy
+  cache after the upgrade; until then their element `onload` handlers do not
+  run.
+- **Same-host front proxy:** use a standard client-address header such as
+  `X-Forwarded-For` or `X-Real-IP` for `RemoteIPHeader` (Apache) or
+  `real_ip_header` (nginx).
+- **In-place optimization is stricter.** Static assets reachable only through
+  a rewrite are no longer optimized in place; serve them under their own URL.
+  With Apache `UseCanonicalName On` it applies to the `ServerName` only. On
+  Envoy, set `normalize_path: true` on the HTTP connection manager.
+- **IIS: the installer adds a second module entry, `PageSpeedFinalView`.** It
+  loads the same `pagespeed_iis.dll` and is listed first in
+  `system.webServer/modules`. If you register the module by hand, add it the
+  same way (the commands are in the release notes). With Shared Configuration,
+  upgrade every server that shares it together, or take the servers not yet
+  upgraded out of rotation.
+- **HTML cache users: upgrade the optimizer first.** The serving modes need an
+  optimizer library with C API 1.15 or later; with an older library they run as
+  `report-only`. Behind a TLS-terminating proxy, set `RespectXForwardedProto on`
+  only where every request comes through that proxy. If you roll the module
+  back past this release, purge each site's HTML cache.
+
+## Upgrading to 2.10.0
+
+Full list: [release notes 2.10](https://modpagespeed.com/docs/release-notes-2-10/).
+
+- **Check that your optimized pages still inline, combine and size the assets
+  they did.** The optimizer uses a stylesheet, script or image in an optimized
+  page only when your server marks it shareable: not `Cache-Control: private`
+  or `no-store`, no `Vary` beyond `Accept-Encoding`, and no `Set-Cookie`
+  (load-balancer affinity cookies count). Other assets are no longer inlined,
+  combined or sized, so pages can be larger or make more requests. `/v1/stats`
+  counts the refusals under `subresource_refusals`, and the worker log names
+  each origin once with the reason.
+- **Agent optimization fetches only public origins by default.** If a site you
+  optimize is served from an internal address, list it with the worker flag
+  `--agent-render-private-origins` (container:
+  `PAGESPEED_AGENT_RENDER_PRIVATE_ORIGINS`). The worker logs a warning naming
+  the flag the first time it skips such a site.
+
+## Upgrading to 2.9.0
+
+Full list: [release notes 2.9](https://modpagespeed.com/docs/release-notes-2-9/). 2.9.2 needs no action
+beyond a matched upgrade; if you build nginx yourself for a portable module
+tarball, use nginx 1.30.7.
+
+- **One recompute.** Each stylesheet, script and image is optimized again the
+  first time it is requested, so expect extra CPU use and some responses served
+  as the original until that completes.
+- **`MapProxyDomain` and `LoadFromFile`.** A resource under a proxied path is
+  fetched from the proxied origin, or through a `LoadFromFile` rule written for
+  that origin, even when a `LoadFromFile` rule also covers the proxy path. If
+  you mirrored proxied files under the document root to avoid origin fetches,
+  those files are no longer read; add a `LoadFromFile` rule for the origin.
+- **Negative rewrite deadlines.** If `RewriteDeadlinePerFlushMs` or
+  `InPlaceRewriteDeadlineMs` is below zero, requests for rewritten resources
+  now wait up to `NegativeDeadlineFetchWaitMs` (1000 ms by default) and then
+  serve the original. Raise it to wait longer.
+- The cookie, `.htaccess`, `ExperimentSpec` and `RequestOptionOverride` items
+  of 2.9.0 are under "Settings to check after upgrading" in the
+  [upgrade guide](https://modpagespeed.com/docs/upgrade/).
 
 ## Upgrading from 2.8.x
 
