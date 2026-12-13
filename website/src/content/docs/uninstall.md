@@ -7,7 +7,7 @@ lastUpdated: 2026-12-12
 datePublished: 2026-10-08
 faq:
   - q: 'Does removing the packages delete the cache?'
-    a: 'On Debian and Ubuntu, not on `remove`; `apt-get purge` deletes the worker cache at its default location, `/var/cache/pagespeed-optimizer`. On the Red Hat family, `dnf remove` deletes it, because rpm has no separate purge step. A relocated cache directory and the module cache under `FileCachePath` are yours to delete, on every distribution.'
+    a: 'On Debian and Ubuntu, not on `remove`; `apt-get purge` deletes the worker cache at its default location, `/var/cache/pagespeed-optimizer`. On the Red Hat family, which has no purge step, `dnf remove` keeps it from 2.13.0 (earlier releases deleted it); delete it by hand. A relocated cache directory and the module cache under `FileCachePath` are yours to delete, on every distribution.'
   - q: 'Can I roll back to the previous release?'
     a: 'Yes. Roll the module and the `pagespeed-optimizer` worker back together, optimizer first. After a release that changed the cache format the previous release files are still on disk, so the rollback starts with a warm cache.'
 ---
@@ -65,12 +65,15 @@ configuration and the default cache):
   `/etc/pki/rpm-gpg/RPM-GPG-KEY-modpagespeed`. Delete them to stop the
   repository from being offered.
 
-On the Red Hat family, `dnf remove` also deletes the worker cache at
-`/var/cache/pagespeed-optimizer` and `/etc/pagespeed-optimizer` (the generated
-tokens), and the configuration files you did not edit
+On the Red Hat family, rpm has no purge step. From 2.13.0, `dnf remove` keeps
+the worker cache at `/var/cache/pagespeed-optimizer` and
+`/etc/pagespeed-optimizer/daemon.env` (the generated tokens), and a reinstall
+uses the same tokens; earlier releases deleted both. To delete them:
+`sudo rm -rf /etc/pagespeed-optimizer /var/cache/pagespeed-optimizer`. The
+configuration files follow rpm's own rule: one you did not edit
 (`/etc/httpd/conf.d/pagespeed.conf`, `pagespeed_daemon.conf` and
-`/etc/default/pagespeed-optimizer`). A file you edited stays, renamed with a
-`.rpmsave` suffix. The repository files stay, as above.
+`/etc/default/pagespeed-optimizer`) is deleted, and one you edited stays,
+renamed with a `.rpmsave` suffix. The repository files stay, as above.
 
 On cPanel / EasyApache 4: `sudo dnf remove ea-apache24-mod_pagespeed`. The
 package's uninstall script reloads EA4 Apache, so the module is gone at once;
