@@ -237,12 +237,13 @@ std::vector<std::string> CookieLines(int pairs) {
 }
 
 TEST(HtmlRequestPolicyTest, SessionOrMalformedIsLinear) {
-  // Twice the pairs costs about twice as much when the scan is linear and
-  // about four times as much when it is quadratic.  The verdict is a ratio
-  // of the fastest timings, so a slow build or a loaded host scales both
-  // sides alike.
+  // Four times the pairs costs about four times as much when the scan is
+  // linear and about sixteen times as much when it is quadratic.  The limit
+  // sits between them with room for a noisy sample on a shared host.  The
+  // verdict is a ratio of the fastest timings, so a slow build or a loaded
+  // host scales both sides alike.
   const std::vector<std::string> small = CookieLines(5000);
-  const std::vector<std::string> large = CookieLines(10000);
+  const std::vector<std::string> large = CookieLines(20000);
   const std::vector<std::string_view> small_lines(small.begin(), small.end());
   const std::vector<std::string_view> large_lines(large.begin(), large.end());
   FastestScan(large_lines);  // warm up
@@ -251,9 +252,9 @@ TEST(HtmlRequestPolicyTest, SessionOrMalformedIsLinear) {
   ASSERT_GT(small_time.count(), 0);
   const double ratio = static_cast<double>(large_time.count()) /
                        static_cast<double>(small_time.count());
-  EXPECT_LT(ratio, 3.0) << "twice the pairs took " << ratio << "x as long";
+  EXPECT_LT(ratio, 8.0) << "four times the pairs took " << ratio << "x as long";
   // A loose absolute sanity bound, in builds without a sanitizer only: three
-  // scans of 20,000 pairs take about 40 ms unoptimized and far less at -O2.
+  // scans of 20,000 pairs take about 80 ms unoptimized and far less at -O2.
   if (!kSanitizerBuild) {
     EXPECT_LT(large_time, std::chrono::milliseconds(500));
   }
@@ -494,7 +495,9 @@ void ExpectFrozen(std::string_view addition) {
   const HtmlIgnoreCookieGuardVerdict old = guard116::Guard(addition);
   const HtmlIgnoreCookieGuardVerdict now = HtmlIgnoreCookieGuard(addition);
   ASSERT_EQ(now.accepted, old.accepted) << '"' << addition << '"';
-  if (old.warning) ASSERT_TRUE(now.warning) << '"' << addition << '"';
+  if (old.warning) {
+    ASSERT_TRUE(now.warning) << '"' << addition << '"';
+  }
 }
 
 TEST(HtmlRequestPolicyTest, GuardRefusalSetIsFrozenAt116) {
