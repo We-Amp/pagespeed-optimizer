@@ -43,17 +43,17 @@ On Linux the export list is a versioned symbol map: symbols first exported at
 symbols go in a new node, and existing nodes are not edited within a MAJOR
 version.
 
-`DT_SONAME` is `libpagespeed.so` for the whole 1.x series. A MAJOR bump changes
-it, which is what allows a 1.x and a 2.x consumer to coexist on one host
-instead of one of them silently getting the wrong library.
+Under these rules `DT_SONAME` stays `libpagespeed.so` within a MAJOR version; a
+MAJOR bump changes it, which is what allows a 1.x and a 2.x consumer to coexist
+on one host instead of one of them silently getting the wrong library.
 
 ## Growing a struct
 
 Published structs carry `struct_size` as their first field. The **caller** sets
 it to `sizeof` as the caller's build sees it, and the library reads only that
-many bytes. That is what makes both directions work: an old caller against a
-new library gets zeros for fields it never heard of, and a new caller against
-an old library has its tail ignored.
+many bytes. Under this scheme an old caller against a new library gets zeros for
+fields it never heard of, and a new caller against an old library has its tail
+ignored.
 
 Two rules make it hold:
 
@@ -78,10 +78,10 @@ ps_write_params_init_auto(&params);       /* not ps_write_params_init */
 ps_freshness_config_init_auto(&config);
 ```
 
-`ps_write_params_init` stays because binaries are already built against it. It
-clears only the prefix that existed when it was the only option, which is why
-it is safe for those callers and why it silently ignores every field added
-since — see its header comment.
+Removing `ps_write_params_init` would be a MAJOR change under the table above.
+It clears only the prefix that existed when it was the only option, so callers
+built against that prefix are not written past, and it silently ignores every
+field added since — see its header comment.
 
 **Resolution (PS_API 1.9).** The three legacy initializers now follow the rule.
 `ps_cache_config_init`, `ps_html_config_init` and `ps_critical_css_config_init`
@@ -107,7 +107,8 @@ it stops the optimizer's own tasks from writing across a purge, and it cannot
 see an embedder's write at all. So an embedder-written durable original is not
 fenced against a concurrent purge of the same URL, and the header says so rather
 than leaving the caller to assume the engine's purge fencing covers them.
-Closing that gap later would be a *strengthening* under these rules.
+Closing that gap later would be a *strengthening*, which these rules treat as a
+compatible change.
 
 The second is its **replacement scope**, recorded for the same reason the
 sidecar's is (below): re-recording replaces for a single writer per URL, a
@@ -135,14 +136,14 @@ re-decide per consumer. An embedder cannot widen it, and a future version
 narrowing what it accepts is not a signature change but IS a behaviour change a
 caller can observe, so it is treated as part of the documented interface.
 
-**Replacement is scoped to a single writer per URL.** Under these rules,
-widening that scope is a strengthening; narrowing it is an incompatible change.
-A read always returns the most recent block; with one writer per URL a re-store
-replaces; with concurrent writers superseded blocks can accumulate, bounded by
-the storage layer's chain ceiling. This is what ships, and it is written that
-way deliberately: behaviour documented as unconditional and narrowed later is
-exactly what this document forbids, whereas the reverse — the next storage-layer
-advance making replacement unconditional — is a strengthening under these rules.
+**Replacement is scoped to a single writer per URL, and the scope is stated so
+that it is only ever widened.** A read always returns the most recent block;
+with one writer per URL a re-store replaces; with concurrent writers superseded
+blocks can accumulate, bounded by the storage layer's chain ceiling. This is
+what ships, and it is written that way deliberately: behaviour documented as
+unconditional and narrowed later is exactly what this document forbids, whereas
+the reverse — the next storage-layer advance making replacement unconditional —
+is a strengthening, a compatible change under these rules.
 
 **The payload's format-version range is part of the ABI, not an internal
 detail.** Embedders read this class with `ps_cache_read_alternate` +
@@ -303,7 +304,7 @@ fixed arrays, so no pointer into a read result outlives the call. The serve
 reasons and actions, the `PS_HTML_FACTS_*` bits and the `PS_HTML_WITHHELD_*`
 values are ABI the same way the store reasons are: append only, and a caller
 treats an unknown reason as a fall-through. Two constraints are documented here
-so that any change to them is versioned as an incompatible change:
+so that weakening either is versioned as an incompatible change:
 `ps_html_store_write_params` is the only place the insert time is computed
 (capture start, floored, moved back by the inbound `Age`), and a 304 is answered
 only for a copy the same call would serve.
@@ -379,42 +380,40 @@ which enters the policy stamp, so a change to the rule re-records every page
 once. Widening a list
 (refusing more) is a MINOR change; narrowing one is an incompatible change.
 
-The session names widened within PS_API 1.16, with no export added and no
-struct changed: `ps_html_classify_cookies` (and the library's own session
-test, which it shares) also treats as session names the exact names `sid`,
-`auth`, `token` and `jwt` (any case; no prefix or suffix of them), and reads
-`.` as `_` in the name and the pattern alike, because PHP rewrites a `.` in a
-cookie name to `_` (`wordpress.logged_in_x` is a WordPress login cookie).
-Only the session test reads `.` that way; the ignore lists still compare
-names as sent, so `_pk_id.*` matches as before. A request that carries such
-a cookie is blocking where it was ignorable-only. The API minor did not
-move, so a front end cannot tell a 1.16 library with this change from one
-without it: a statement that these names are never ignored holds from the
-library release that carries `PS_HTML_COOKIE_LIST_VERSION` 2 on.
+The session names widened within PS_API 1.16, with no export added and no struct
+changed: `ps_html_classify_cookies` (and the library's own session test, which
+it shares) also treats as session names the exact names `sid`, `auth`, `token`
+and `jwt` (any case; no prefix or suffix of them), and reads `.` as `_` in the
+name and the pattern alike, because PHP rewrites a `.` in a cookie name to `_`
+(`wordpress.logged_in_x` is a WordPress login cookie). Only the session test
+reads `.` that way; the ignore lists still compare names as sent, so `_pk_id.*`
+matches as before. A request that carries such a cookie is blocking where it was
+ignorable-only. The API minor did not move, so a front end cannot tell a 1.16
+library with this change from one without it: these names are not ignored in any
+library release that carries `PS_HTML_COOKIE_LIST_VERSION` 2.
 
-**The refusal set of `ps_html_ignore_cookie_guard` is frozen, for good.** It
-refuses exactly what the 1.16 library refused before this change: the same
-18 session patterns, compared with ASCII case folded and `.` and `_`
-distinct. A front end refuses its whole configuration on a refused addition,
-and a front end built against an older library calls this same symbol on
-every newer one, so the set of this export never grows, at any minor: a
-configuration that loads on one library keeps loading on every later one, on
-every port. A new refusal needs a new export, or a front end that first
-demotes refusals to warnings. New session coverage arrives as a warning
-instead: an addition that names one of the new session names (`sid`,
-`connect_sid`, `wordpress.logged_in_x`) is accepted with `*out_warning` set
-and has no effect on that name, because classification tests session names
-first, and so has a prefix that matches only session names
-(`wordpress.logged_in*`); a prefix such as `sidebar*` or `token_*` is
-accepted with the warning it always carried, and keeps ignoring the names it
-matches that are not session names (`sidebar_x`, `token_x`). `ps_html_classify_cookies` filters its additions
-through the same frozen check, so an addition that loads takes effect. The
-rule above that widening a list (refusing more) is a MINOR change is about
-the guard's refusals here, and they did not widen. The classifier's session
-set widened in the strict direction (it blocks more requests, never fewer):
-a verdict change allowed within a minor and recorded in the changelog, like
-the 1.15 cookie-rule change, and versioned by `PS_HTML_COOKIE_LIST_VERSION`,
-whose new value re-records what the old rule recorded.
+**The refusal set of `ps_html_ignore_cookie_guard` is fixed at what the 1.16
+library refused.** It refuses exactly what the 1.16 library refused before this
+change: the same 18 session patterns, compared with ASCII case folded and `.`
+and `_` distinct. A front end refuses its whole configuration on a refused
+addition, and a front end built against an older library calls this same symbol
+on every newer one. Under these rules the set of this export does not grow at
+any minor; a new refusal needs a new export, or a front end that first demotes
+refusals to warnings. New session coverage arrives as a warning instead: an
+addition that names one of the new session names (`sid`, `connect_sid`,
+`wordpress.logged_in_x`) is accepted with `*out_warning` set and has no effect
+on that name, because classification tests session names first, and so has a
+prefix that matches only session names (`wordpress.logged_in*`); a prefix such
+as `sidebar*` or `token_*` is accepted with the warning it always carried, and
+keeps ignoring the names it matches that are not session names (`sidebar_x`,
+`token_x`). `ps_html_classify_cookies` filters its additions through the same
+fixed check, so an addition that loads takes effect. The rule above that
+widening a list (refusing more) is a MINOR change is about the guard's refusals
+here, and they did not widen. The classifier's session set widened in the strict
+direction (it blocks more requests, never fewer): a verdict change allowed
+within a minor and recorded in the changelog, like the 1.15 cookie-rule change,
+and versioned by `PS_HTML_COOKIE_LIST_VERSION`, whose new value re-records what
+the old rule recorded.
 
 `PS_HTML_COOKIE_LIST_VERSION` is 2. It is the version of the cookie rule
 (which requests are anonymous: the built-in ignore list, the session names
