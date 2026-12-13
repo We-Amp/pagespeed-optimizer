@@ -561,7 +561,8 @@ inline constexpr uint32_t kHtmlMaxGraceSeconds = 86400;
 // `stale-while-revalidate` or `stale-if-error` whose argument is not
 // delta-seconds, or that appears more than once with different values, is
 // present with the value 0 (fail closed); so are both when any line ends
-// inside an unterminated quoted string, which could hide either.  Values saturate at INT32_MAX.
+// inside an unterminated quoted string, which could hide either.  Values
+// saturate at INT32_MAX.
 struct HtmlStaleDirectives {
   bool must_revalidate = false;
   bool proxy_revalidate = false;

@@ -146,7 +146,13 @@ class AbiHtmlGraceTest : public ::testing::Test {
   }
 
   // Which filler fills the facts.
-  enum class Filler { kPlain, kEx, kExNullBlock, kCoded, kCodedNullBlock };
+  enum class Filler : uint8_t {
+    kPlain,
+    kEx,
+    kExNullBlock,
+    kCoded,
+    kCodedNullBlock
+  };
 
   ps_html_stored_facts_t Facts(Filler filler,
                                size_t size = sizeof(ps_html_stored_facts_t)) {
