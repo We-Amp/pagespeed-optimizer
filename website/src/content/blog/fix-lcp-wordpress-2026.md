@@ -119,6 +119,7 @@ pagespeed EnableFilters recompress_images;
 pagespeed EnableFilters convert_jpeg_to_webp;
 pagespeed EnableFilters inline_preview_images;
 pagespeed EnableFilters hint_preload_subresources;
+pagespeed EnableFilters prioritize_critical_images;
 ```
 
 After enabling, re-run PSI. The LCP attribution should change — the element render delay drops as critical CSS inlines, and the resource load duration drops as the WebP variant is served. If attribution stays on the same image, see the "When this doesn't work" section.
@@ -129,6 +130,8 @@ What you can do inside WordPress to stack additional wins without mod_pagespeed:
 
 - In `functions.php`, dequeue WooCommerce styles on non-shop pages: `if ( ! is_woocommerce() ) wp_dequeue_style( 'woocommerce-general' );`. Same pattern for Yoast SEO assets on non-content templates.
 - Add an explicit `<link rel="preload" as="image" fetchpriority="high" href="<hero-url>">` in the theme's `header.php` for known hero URLs. Page builders usually expose a hook for the hero image URL.
+
+  With mod_pagespeed rewriting images, the module removes this hand-written image preload by default, because it would make the browser fetch the original as well as the optimized file. Rely on `prioritize_critical_images` instead, or set `PreserveSubresourceHints on` to keep it.
 - Set `loading="eager"` on the LCP image and `loading="lazy"` on everything else. WordPress's auto-detection gets this wrong on some templates, page-builder heroes especially; fix it in the theme.
 - On Elementor: test with "Improved Asset Loading" toggled both ways. Counter-intuitively it sometimes bundles CSS in a way that defers above-the-fold rules; the right setting depends on your template.
 - Use a blocks-based theme (Twenty Twenty-Five) where you can. Page-builder wrapper divs add layout passes that block paint compared to native block markup.
@@ -156,6 +159,7 @@ pagespeed EnableFilters recompress_images;
 pagespeed EnableFilters convert_jpeg_to_webp;
 pagespeed EnableFilters inline_preview_images;
 pagespeed EnableFilters hint_preload_subresources;
+pagespeed EnableFilters prioritize_critical_images;
 # Tuning: recompression quality for photographic content
 pagespeed ImageRecompressionQuality 82;
 ```
@@ -171,6 +175,7 @@ ModPagespeedEnableFilters recompress_images
 ModPagespeedEnableFilters convert_jpeg_to_webp
 ModPagespeedEnableFilters inline_preview_images
 ModPagespeedEnableFilters hint_preload_subresources
+ModPagespeedEnableFilters prioritize_critical_images
 ModPagespeedImageRecompressionQuality 82
 ```
 
