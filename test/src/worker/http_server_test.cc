@@ -970,8 +970,23 @@ TEST(HttpStatusTextTest, AllKnownCodes) {
   EXPECT_STREQ(HttpStatusText(415), "Unsupported Media Type");
   EXPECT_STREQ(HttpStatusText(429), "Too Many Requests");
   EXPECT_STREQ(HttpStatusText(500), "Internal Server Error");
+  EXPECT_STREQ(HttpStatusText(502), "Bad Gateway");
   EXPECT_STREQ(HttpStatusText(503), "Service Unavailable");
   EXPECT_STREQ(HttpStatusText(504), "Gateway Timeout");
+}
+
+// Every status an ApiErrorCode can produce has a real reason phrase.
+TEST(HttpStatusTextTest, EveryApiErrorCodeHasReasonPhrase) {
+  for (ApiErrorCode code :
+       {ApiErrorCode::kBadRequest, ApiErrorCode::kUnauthorized,
+        ApiErrorCode::kForbidden, ApiErrorCode::kNotFound,
+        ApiErrorCode::kMethodNotAllowed, ApiErrorCode::kPayloadTooLarge,
+        ApiErrorCode::kUnsupportedMediaType, ApiErrorCode::kTooManyRequests,
+        ApiErrorCode::kInternalError, ApiErrorCode::kServiceUnavailable,
+        ApiErrorCode::kGatewayTimeout, ApiErrorCode::kBadGateway}) {
+    int status = ApiErrorCodeStatus(code);
+    EXPECT_STRNE(HttpStatusText(status), "Unknown") << status;
+  }
 }
 
 TEST(HttpStatusTextTest, UnknownCodesReturnUnknown) {
