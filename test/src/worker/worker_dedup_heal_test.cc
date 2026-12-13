@@ -20,6 +20,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <iostream>
 #include <span>
 #include <string>
@@ -30,6 +31,7 @@
 #include "gtest/gtest.h"
 #include "lib/base/message_handler.h"
 #include "lib/cache/cache.h"
+#include "lib/cache/headers_sidecar.h"
 #include "lib/classify/alternate_id.h"
 #include "lib/classify/alternate_metadata.h"
 #include "lib/classify/capability_mask.h"
@@ -1530,7 +1532,7 @@ TEST_F(WorkerTest, TwoConcurrentNotificationsHealAUrlOnce) {
   // either reached the same point (both claimed: the race) or returned.
   std::atomic<int> claimed{0};
   std::atomic<bool> second_done{false};
-  worker.heal_claim_hook_for_test_ = [&]() {
+  worker.SetHealClaimHookForTesting([&]() {
     claimed.fetch_add(1);
     const auto deadline =
         std::chrono::steady_clock::now() + std::chrono::seconds(10);
@@ -1538,7 +1540,7 @@ TEST_F(WorkerTest, TwoConcurrentNotificationsHealAUrlOnce) {
            std::chrono::steady_clock::now() < deadline) {
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
-  };
+  });
 
   CacheNotification direct = notification;
   direct.url = StripSchemeAuthority(url);
@@ -1553,7 +1555,7 @@ TEST_F(WorkerTest, TwoConcurrentNotificationsHealAUrlOnce) {
   });
   second.join();
   first.join();
-  worker.heal_claim_hook_for_test_ = nullptr;
+  worker.SetHealClaimHookForTesting(nullptr);
   WaitForWorkerIdle(worker);
 
   EXPECT_EQ(1, claimed.load()) << "both notifications claimed the window";
@@ -1561,6 +1563,168 @@ TEST_F(WorkerTest, TwoConcurrentNotificationsHealAUrlOnce) {
   EXPECT_GE(worker.stats().notifications_dedup_heal_rate_limited.load(), 1u);
   EXPECT_EQ(2u, worker.stats().css_processed.load())
       << "the URL must be optimized again exactly once";
+}
+
+// =============================================================================
+// A front end that drops a URL's entries (a 304 whose stored headers no longer
+// apply, or a response that may no longer be stored) tells the worker.  A heal
+// whose write lands just after such a drop must not bring the dropped entry
+// back with the old response's freshness and headers: the drop notice removes
+// what the worker wrote, and it does so even inside the refresh rate limit.
+// =============================================================================
+
+class WorkerHealAcrossDropTest : public WorkerTest {
+ protected:
+  enum class Shape : std::uint8_t {
+    kStoredHeaders,  // the entry carries a headers record (dropped on a 304)
+    kPlain,          // a plain entry (evicted on a 304 marking it unstorable)
+  };
+
+  static bool WaitFor(const std::function<bool()>& done) {
+    for (int i = 0; i < 100 * kSanitizerBudgetScale; ++i) {
+      if (done()) return true;
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    return done();
+  }
+
+  // `earlier_drop`: the URL is dropped once (and re-recorded) shortly before
+  // the drop the heal straddles, so the second drop notice arrives inside
+  // the refresh rate limit.
+  void ExpectDropNotUndoneByHeal(const std::string& url, Shape shape,
+                                 bool earlier_drop) {
+    WorkerConfig config;
+    config.socket_path = socket_path_;
+    config.cache_path = cache_path_;
+    config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+
+    NullMessageHandler handler;
+    Worker worker(config, &handler);
+    ASSERT_TRUE(worker.Initialize());
+    const std::string path = StripSchemeAuthority(url);
+    const std::string css =
+        "/* a stylesheet with room to minify */\n"
+        "body   {   color :  green ;   margin : 0px ;  }\n"
+        "h1     {   color :  blue  ;   padding : 0px ;  }\n";
+
+    auto now_sec = static_cast<uint32_t>(
+        std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch())
+            .count());
+    AlternateMetadata recorded;
+    recorded.content_type = ContentType::kCss;
+    recorded.origin_content_type = "text/css";
+    recorded.origin_max_age = 300;
+    recorded.origin_cc_flags = AlternateMetadata::kCCOriginHeaderPresent |
+                               AlternateMetadata::kCCOriginPublic;
+    if (shape == Shape::kStoredHeaders) {
+      recorded.flags |= AlternateMetadata::kFlagHeadersClassified |
+                        AlternateMetadata::kFlagHeadersSidecarRequired;
+    }
+    // The front end's recording: the origin's bytes in 0x08, plus the
+    // headers record for the stored-headers shape.
+    auto record = [&]() {
+      recorded.cache_inserted_at = ++now_sec;
+      CacheOriginalWithMeta(worker.cache(), url, css, recorded);
+      if (shape == Shape::kStoredHeaders) {
+        const std::vector<HeaderField> fields = {
+            {"X-Content-Type-Options", "nosniff"}};
+        auto written =
+            worker.cache()->WriteHeadersSidecar(path, "", "https", fields);
+        ASSERT_TRUE(written.has_value() && written->stored);
+      }
+    };
+    CacheNotification notification;
+    notification.url = url;
+    notification.scheme = "https";
+    notification.content_type = ContentType::kCss;
+    notification.capability_mask = CapabilityMask().Encode();
+    CacheNotification dropped = notification;
+    dropped.capability_mask = kOriginRefreshedSentinel;
+    // The front end's drop: the whole key, then the notice.
+    auto drop = [&]() {
+      (void)worker.cache()->Remove(path, "", "https");
+      SendNotification(dropped);
+    };
+    const auto& stats = worker.stats();
+    auto optimize = [&](uint64_t processed) {
+      SendNotification(notification);
+      ASSERT_TRUE(
+          WaitFor([&]() { return stats.css_processed.load() >= processed; }));
+      WaitForWorkerIdle(worker);
+    };
+
+    std::thread worker_thread([&worker]() { worker.Run(); });
+    WorkerStopper stopper(worker, worker_thread);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+    record();
+    uint64_t processed = 1;
+    optimize(processed);
+    if (earlier_drop) {
+      drop();
+      ASSERT_TRUE(
+          WaitFor([&]() { return stats.origin_refresh_purges.load() >= 1; }));
+      WaitForWorkerIdle(worker);
+      ASSERT_FALSE(ReadVariantWithMeta(worker.cache(), url, CapabilityMask())
+                       .has_value());
+      record();  // the next request records the URL again
+      optimize(++processed);
+    }
+
+    // The origin's bytes are recorded over the optimized copy again, so the
+    // next notification heals.  The heal reads them; the drop lands before
+    // its write.
+    record();
+    std::atomic<bool> dropped_once{false};
+    worker.SetTextWriteHookForTesting([&]() {
+      if (!dropped_once.exchange(true)) drop();
+    });
+    const uint64_t notices_before = stats.origin_refresh_purges.load() +
+                                    stats.origin_refresh_rate_limited.load();
+    SendNotification(notification);
+    ASSERT_TRUE(WaitFor([&]() {
+      return stats.origin_refresh_purges.load() +
+                 stats.origin_refresh_rate_limited.load() >
+             notices_before;
+    })) << "the drop notice was never handled";
+    WaitForWorkerIdle(worker);
+    worker.SetTextWriteHookForTesting(nullptr);
+
+    ASSERT_TRUE(dropped_once.load()) << "the heal never reached its write";
+    EXPECT_EQ(1u, stats.notifications_missing_copy_healed.load());
+    EXPECT_EQ(processed + 1, stats.css_processed.load())
+        << "the heal must have written its copy after the drop";
+    EXPECT_EQ(earlier_drop ? 1u : 0u, stats.origin_refresh_rate_limited.load());
+
+    EXPECT_FALSE(
+        ReadVariantWithMeta(worker.cache(), url, CapabilityMask()).has_value())
+        << "the heal brought the dropped entry back";
+    auto family = worker.cache()->ListAlternates(path, "", "https");
+    if (family.has_value()) {
+      EXPECT_TRUE(family->empty())
+          << family->size() << " entries outlived the drop";
+    }
+    if (shape == Shape::kStoredHeaders) {
+      EXPECT_FALSE(
+          worker.cache()->ReadHeadersSidecar(path, "", "https").has_value());
+    }
+  }
+};
+
+TEST_F(WorkerHealAcrossDropTest, StoredHeadersDroppedDuringAHeal) {
+  ExpectDropNotUndoneByHeal("http://example.com/drop-headers.css",
+                            Shape::kStoredHeaders, /*earlier_drop=*/false);
+}
+
+TEST_F(WorkerHealAcrossDropTest, EvictedEntryDuringAHeal) {
+  ExpectDropNotUndoneByHeal("http://example.com/drop-evicted.css",
+                            Shape::kPlain, /*earlier_drop=*/false);
+}
+
+TEST_F(WorkerHealAcrossDropTest, SecondDropWithinTheRefreshLimit) {
+  ExpectDropNotUndoneByHeal("http://example.com/drop-twice.css",
+                            Shape::kStoredHeaders, /*earlier_drop=*/true);
 }
 
 }  // namespace

@@ -4951,6 +4951,13 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
             // restamp below is skipped: there is nothing left to restamp.
             (void)site_cache.Remove(url, hostname, scheme);
             sidecar_removed = true;
+            // Tell the worker, as every drop does: a copy it is writing
+            // for this URL would otherwise outlive the entries removed here.
+            // The unstorable path below sends its own notice.
+            if (!unstorable_after_304) {
+              ngx_http_pagespeed_notify_url_dropped(
+                  r, url, hostname, scheme, site, updated_meta.content_type);
+            }
             ngx_log_error(NGX_LOG_INFO, r->connection->log, 0,
                           "pagespeed: 304 for %V changed what a cache hit has "
                           "to carry (or its stored headers are gone) — "
@@ -5038,6 +5045,10 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
 
         switch (action) {
           case pagespeed::RestampAction::kEvicted:
+            // As for every drop: a copy the worker is writing for this URL
+            // must not outlive the entry evicted here.
+            ngx_http_pagespeed_notify_url_dropped(
+                r, url, hostname, scheme, site, updated_meta.content_type);
             ngx_log_error(NGX_LOG_WARN, r->connection->log, 0,
                           "pagespeed: 304 for %V is no longer storable in a "
                           "shared cache (no-store/private) — evicted instead "

@@ -897,10 +897,17 @@ class Worker {
     return PurgeUrlAndBumpGeneration(url, host, scheme, site);
   }
 
-  // TEST-ONLY seam.  When set, runs right after a notification has claimed
-  // its URL's heal window and before the cache reads that decide whether to
-  // heal.  Never set in production.
-  std::function<void()> heal_claim_hook_for_test_;
+  // TEST-ONLY seams, never set in production.  The heal-claim hook runs
+  // right after a notification has claimed its URL's heal window and before
+  // the cache reads that decide whether to heal.  The text-write hook runs
+  // after a stylesheet or script has been read and optimized and before its
+  // copy is written.
+  void SetHealClaimHookForTesting(std::function<void()> hook) {
+    heal_claim_hook_for_test_ = std::move(hook);
+  }
+  void SetTextWriteHookForTesting(std::function<void()> hook) {
+    text_write_hook_for_test_ = std::move(hook);
+  }
 
   // TEST-ONLY: handle one notification on the calling thread.  It bypasses
   // the event loop's in-flight guard, so a test can run two notifications
@@ -1158,6 +1165,11 @@ class Worker {
   // Called from thread pool worker threads.
   void HandleNotification(const CacheNotification& notification,
                           const PurgeDispatchGen& purge_gen = {});
+
+  // On a rate-limited origin-refreshed notice: when the URL has no pristine
+  // origin reference left (the front end dropped it), remove the worker's
+  // leftover copies.  See the definition.
+  void PurgeDroppedLeftovers(const CacheNotification& notification);
 
   // The stylesheet bytes a page is optimized and judged against, plus the two
   // "a declared sheet was not gathered" flags the callers gate on.
@@ -1776,6 +1788,9 @@ class Worker {
   mutable std::mutex dedup_heal_mutex_;
   std::unordered_map<std::string, std::chrono::steady_clock::time_point>
       dedup_heal_last_;
+  // Test-only hooks; see SetHealClaimHookForTesting.
+  std::function<void()> heal_claim_hook_for_test_;
+  std::function<void()> text_write_hook_for_test_;
   // Per-URL window for the recorded-original recheck (RecheckRecordedOriginal):
   // at most one restamp-or-decide per URL per kDedupHealMinIntervalSecs, so a
   // front end that re-records on every request cannot make every request a
