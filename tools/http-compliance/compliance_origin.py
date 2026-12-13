@@ -456,12 +456,9 @@ class ComplianceHandler(http.server.BaseHTTPRequestHandler):
                 time.sleep(2.5)
             if path in COOKIE_CONTROL["fail"]:
                 err = b"origin down"
-                self.send_response(SIDECAR_SERVE["fail_status"])
+                self.send_response(500)
                 self.send_header("Content-Type", "text/plain")
                 self.send_header("Content-Length", str(len(err)))
-                self.send_header("ETag", '"err"')
-                self.send_header("Last-Modified", "Mon, 01 Jan 2024 00:00:00 GMT")
-                self.send_header("Expires", "Thu, 01 Jan 2099 00:00:00 GMT")
                 self.send_header("Date", formatdate(usegmt=True))
                 self.end_headers()
                 if send_body:
@@ -875,9 +872,12 @@ class ComplianceHandler(http.server.BaseHTTPRequestHandler):
                 time.sleep(SIDECAR_SERVE["delay"])
             if path == "/sidecar/flaky.css" and SIDECAR_SERVE["fail"]:
                 err = b"origin down"
-                self.send_response(500)
+                self.send_response(SIDECAR_SERVE["fail_status"])
                 self.send_header("Content-Type", "text/plain")
                 self.send_header("Content-Length", str(len(err)))
+                self.send_header("ETag", '"err"')
+                self.send_header("Last-Modified", "Mon, 01 Jan 2024 00:00:00 GMT")
+                self.send_header("Expires", "Thu, 01 Jan 2099 00:00:00 GMT")
                 self.send_header("Content-Security-Policy", "default-src 'none'")
                 self.send_header("Access-Control-Allow-Origin", "https://error.example")
                 self.send_header("Referrer-Policy", "unsafe-url")
