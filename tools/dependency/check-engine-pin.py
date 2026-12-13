@@ -32,6 +32,7 @@ import re
 import shutil
 import sys
 import tempfile
+import urllib.parse
 import urllib.request
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -40,7 +41,12 @@ PIN_REL = "tools/dependency/engine-pin.json"
 SOURCE_REPO = "We-Amp/mod_pagespeed"
 SOURCE_BRANCH = "master"
 RAW_URL = "https://raw.githubusercontent.com/{repo}/{commit}/{path}"
-COMPARE_URL = "https://api.github.com/repos/{repo}/compare/{commit}...{branch}"
+# GitHub's compare API reports how HEAD (after the dots) relates to BASE
+# (before them): "behind" means HEAD is an ancestor of BASE, "identical" that
+# they are the same commit, "ahead" that HEAD has commits BASE lacks, and
+# "diverged" both. With the branch as BASE and the pinned commit as HEAD, the
+# commit is merged exactly when the status is "behind" or "identical".
+COMPARE_URL = "https://api.github.com/repos/{repo}/compare/{branch}...{commit}"
 
 
 def fetch(url):
@@ -51,8 +57,20 @@ def fetch(url):
     if token and url.startswith("https://api.github.com/"):
         req.add_header("Authorization", f"Bearer {token}")
         req.add_header("Accept", "application/vnd.github+json")
-    with urllib.request.urlopen(req, timeout=60) as resp:
+    with urllib.request.build_opener(_SameHostRedirect).open(req, timeout=60) as resp:
         return resp.read()
+
+
+class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow a redirect, but drop the Authorization header when it leaves
+    the original host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and urllib.parse.urlsplit(newurl).hostname != \
+                urllib.parse.urlsplit(req.full_url).hostname:
+            new.remove_header("Authorization")
+        return new
 
 
 def sha256_of(data):
@@ -202,10 +220,12 @@ def self_test(root):
 
     t = tree()
     try:
-        if verify_source(t, fake()):
-            failures.append("--verify-source fails on the unchanged tree")
+        if verify_source(t, fake("behind")):
+            failures.append("--verify-source fails on a merged commit with "
+                            "later commits on the default branch (behind)")
         if verify_source(t, fake("identical")):
-            failures.append("--verify-source fails on an identical commit")
+            failures.append("--verify-source fails on the default branch's "
+                            "tip (identical)")
 
         def edit_both(t):
             one_byte(t)
@@ -221,9 +241,11 @@ def self_test(root):
                             "file and its recorded hash edited together")
     finally:
         shutil.rmtree(t)
+    # The fake answers for compare/<branch>...<commit>: "behind" is a merged
+    # commit with later commits on the branch.
     for label, get in (
             ("a commit not on the default branch (diverged)", fake("diverged")),
-            ("a commit ahead of the default branch", fake("ahead")),
+            ("an unmerged commit on top of the default branch (ahead)", fake("ahead")),
             ("the compare API unreachable", fake(broken=(compare,))),
             ("a source file unreachable", fake(broken=tuple(source)[:1]))):
         t = tree()
