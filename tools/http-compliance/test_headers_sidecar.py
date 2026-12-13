@@ -669,25 +669,27 @@ class TestRevalidatedUnstorable:
             # Every revalidation here drops the entry and the next request
             # records it again, as the origin's bytes; the optimizer replaces
             # such a recording with its optimized copy (bounded per URL), so
-            # the stored copy alternates between the two.  Collect the
-            # validators the 200s served from the unstorable revalidation
-            # carry: the validators a client would hold.
+            # the stored copy alternates between the two.  The client sends
+            # every validator it has been served from an unstorable
+            # revalidation: a 200 is right only for a copy it has not seen,
+            # and its validator joins the list.
             seen = []
-            for _ in range(3):
+            for _ in range(5):
                 client.get(path, headers=IDENTITY)  # records the entry
                 time.sleep(2.5)
-                status_line, header_lines, _ = raw_get(path)
+                status_line, header_lines, body = raw_get(
+                    path, {"If-None-Match": ", ".join(seen)} if seen else None
+                )
+                if seen and status_line == "HTTP/1.1 304 Not Modified":
+                    break
                 assert status_line == "HTTP/1.1 200 OK", status_line
                 etag = raw_header(header_lines, "ETag")
                 assert etag, header_lines
-                if etag[0] not in seen:
-                    seen.append(etag[0])
-            client.get(path, headers=IDENTITY)  # records the entry again
-            time.sleep(2.5)
-            # A client holding them all matches whichever copy is stored.
-            status_line, header_lines, body = raw_get(
-                path, {"If-None-Match": ", ".join(seen)}
-            )
+                assert etag[0] not in seen, (
+                    "a client whose validator matches got a 200",
+                    seen,
+                )
+                seen.append(etag[0])
             assert status_line == "HTTP/1.1 304 Not Modified", (status_line, seen)
             assert raw_header(header_lines, "ETag")[0] in seen
             assert raw_header(header_lines, "X-PageSpeed") == ["REVALIDATED"]
