@@ -159,14 +159,18 @@ would fail on the same condition anyway; everything else is a warning
 | Class | Script | Fails on | Warns on |
 |---|---|---|---|
 | `fleet-heavy`, `fleet-light` | `tools/ci/check-runner-conformance.sh --class heavy\|light [--docker] [--bazel]` | `bash`, `git`, `tar` missing; `zstd` missing when `CI_VENDOR_DIR` or a hub target is set; `ssh` or `rsync` missing when a hub target is set; `CI_SLOT_CPUS` or `CI_SLOT_MEM_GB` set but not a positive integer; with `--docker` no answer from the container daemon within 60 s (attempts about 2 s apart, each limited to 10 s); with `--bazel` none of `bazel`, `bazelisk`, `npm` | free space on the workspace file system below the floor |
-| `fleet-windows` (build and unit-test jobs) | `tools/ci/Check-RunnerConformance.ps1 -Class build` (the full tier's build adds `-ToolchainAdvisory`) | no `bazelisk` or `bazel` after `CI_WIN_TOOLS_DIR`; Bazel's bash is not MSYS2's (see below); no `git`; `CI_SLOT_CPUS` set but invalid (the build steps of both tiers fail on it too); no Visual Studio 2022 with `vcvars64.bat` | with `-ToolchainAdvisory` (the full tier's build installs bazelisk through npm and hands Bazel MSYS2's bash from its fixed path): no launcher, or MSYS2's bash without `gperf.exe`; `git` `core.longpaths` not true for the account; free space on the workspace or `CI_WIN_BAZEL_OUTPUT_ROOT` drive below the floor |
+| `fleet-windows` (build and unit-test jobs) | `tools/ci/Check-RunnerConformance.ps1 -Class build` (the full tier's build adds `-ToolchainAdvisory`) | no `bazelisk` or `bazel` after `CI_WIN_TOOLS_DIR`; no `gperf.exe` beside Bazel's bash nor on the job's `PATH` (see below); no `git`; `CI_SLOT_CPUS` set but invalid (the build steps of both tiers fail on it too); no Visual Studio 2022 with `vcvars64.bat` | with `-ToolchainAdvisory` (the full tier's build installs bazelisk through npm and hands Bazel MSYS2's bash from its fixed path): no launcher, or MSYS2's bash without `gperf.exe`; Bazel's bash is not MSYS2's but the job's `PATH` finds `gperf.exe`; `git` `core.longpaths` not true for the account; free space on the workspace or `CI_WIN_BAZEL_OUTPUT_ROOT` drive below the floor |
 
 Bazel's bash on Windows: the build jobs take the first `bash.exe` in
 `CI_WIN_TOOLS_DIR`, then MSYS2's, then Git for Windows' bash, and hand it to
-Bazel as `BAZEL_SH`. The genrules run `gperf`, which only MSYS2 provides, so
-the gate requires `gperf.exe` next to that bash. A runner whose
+Bazel as `BAZEL_SH`. The genrules run a plain `gperf`, which only MSYS2
+provides. Bazel passes the job's `PATH` to the genrules (`--action_env=PATH`),
+and the jobs put MSYS2's `usr\bin` and the `CI_WIN_TOOLS_DIR` entries on it, so
+`gperf` resolves when it sits next to that bash or in a directory on that
+`PATH`. The gate fails only when neither holds. A runner whose
 `CI_WIN_TOOLS_DIR` lists Git's `usr\bin` (or any other directory with a
-`bash.exe`) ahead of MSYS2's `usr\bin` fails the gate.
+`bash.exe`) ahead of MSYS2's `usr\bin` while the `PATH` still finds MSYS2's
+`gperf.exe` gets a warning, to be fixed on the host.
 
 | Variable | Meaning | Without it |
 |---|---|---|

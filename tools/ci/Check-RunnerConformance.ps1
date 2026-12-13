@@ -18,10 +18,12 @@
 
     Checks:
       * bazelisk or bazel on PATH (its version is checked by the build steps);
-      * the bash Bazel runs genrules with is MSYS2's: gperf.exe sits beside
-        it and runs. The jobs pick a bash.exe in CI_WIN_TOOLS_DIR, then
-        MSYS2's, then Git for Windows' bash, and set BAZEL_SH to it. Git for
-        Windows' bash has no gperf, so the gperf genrules fail;
+      * gperf.exe is reachable for the genrules and runs: beside the bash
+        Bazel runs them with (the jobs pick a bash.exe in CI_WIN_TOOLS_DIR,
+        then MSYS2's, then Git for Windows' bash, and set BAZEL_SH to it), or
+        on the PATH the jobs hand Bazel (CI_WIN_TOOLS_DIR and MSYS2's
+        usr\bin ahead of the runner's PATH). Only on that PATH and not
+        beside the bash is a warning;
       * git on PATH;
       * CI_SLOT_CPUS, when set, is a positive integer (the build steps of
         both tiers fail on it otherwise);
@@ -146,6 +148,23 @@ if (-not $bazel) {
     else { Fail 'neither bazelisk nor bazel is on PATH (CI_WIN_TOOLS_DIR)' }
 }
 
+# The build jobs hand Bazel their PATH (--action_env=PATH): the
+# CI_WIN_TOOLS_DIR entries ahead of the runner's PATH, with MSYS2's usr\bin
+# in front. A genrule's plain `gperf` resolves
+# there even under a bash without gperf.exe beside it.
+function Find-GperfOnJobPath {
+    $dirs = @($env:PATH -split ';') + @((Join-Path $env:SystemDrive 'msys64\usr\bin'))
+    foreach ($d in $dirs) {
+        if (-not $d) { continue }
+        $g = Join-Path $d 'gperf.exe'
+        if (Test-Path -LiteralPath $g -PathType Leaf) {
+            $null = & $g --version 2>$null
+            if ($LASTEXITCODE -eq 0) { return $g }
+        }
+    }
+    return $null
+}
+
 # Bazel's bash and gperf, in the jobs' pick order.
 $msysBash = Join-Path $env:SystemDrive 'msys64\usr\bin\bash.exe'
 $gitBash = Join-Path $env:ProgramFiles 'Git\bin\bash.exe'
@@ -168,7 +187,12 @@ if (-not $bash) {
     $hint = if ($bash -match '\\Git\\') { " It looks like Git for Windows' bash." } else { '' }
     $gperf = Join-Path (Split-Path -Parent $bash) 'gperf.exe'
     if (-not (Test-Path -LiteralPath $gperf -PathType Leaf)) {
-        BashReport "Bazel's bash (from $src) is not MSYS2's: no gperf.exe beside it, so the gperf genrules fail. List MSYS2's usr\bin in CI_WIN_TOOLS_DIR ahead of any other directory with a bash.exe.$hint"
+        if (Find-GperfOnJobPath) {
+            # The job's PATH still finds MSYS2's gperf.
+            Warn "Bazel's bash (from $src) is not MSYS2's: no gperf.exe beside it; the gperf genrules find gperf only through the job's PATH. List MSYS2's usr\bin in CI_WIN_TOOLS_DIR ahead of any other directory with a bash.exe.$hint"
+        } else {
+            BashReport "Bazel's bash (from $src) is not MSYS2's: no gperf.exe beside it, so the gperf genrules fail. List MSYS2's usr\bin in CI_WIN_TOOLS_DIR ahead of any other directory with a bash.exe.$hint"
+        }
     } else {
         $null = & $gperf --version 2>$null
         if ($LASTEXITCODE -ne 0) { BashReport "gperf beside Bazel's bash (from $src) does not run (exit $LASTEXITCODE)" }
