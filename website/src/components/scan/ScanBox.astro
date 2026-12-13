@@ -8,13 +8,21 @@
 // data-scan-needs-js element, which the layout hides when scripts are off.
 
 import Button from '../Button.astro';
+import type { Tool } from '../../lib/scan/lens';
 
 interface Props {
   idPrefix?: string;
   surface: 'analyze' | 'airead';
+  /** On a tool page: the tool id; the form then submits to that page. */
+  tool?: Tool;
 }
 
-const { idPrefix = 'scan', surface } = Astro.props;
+const { idPrefix = 'scan', surface, tool } = Astro.props;
+const action = tool
+  ? `/ai-readability/${tool}/`
+  : surface === 'airead'
+    ? '/ai-readability/'
+    : '/analyze/';
 
 // One string so the formatter cannot split the link from its full stop.
 const privacyLink =
@@ -24,12 +32,13 @@ const privacyLink =
 <form
   id={`${idPrefix}-form`}
   class="mt-10 max-w-2xl text-left"
-  action={surface === 'airead' ? '/ai-readability/' : '/analyze/'}
+  action={action}
   method="get"
   novalidate
   autocomplete="off"
   data-scan-box
   data-scan-surface={surface}
+  data-scan-tool={tool}
   aria-describedby={`${idPrefix}-form-error`}
 >
   <label for={`${idPrefix}-url`} class="block text-sm font-medium text-text-body">

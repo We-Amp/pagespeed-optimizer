@@ -39,6 +39,8 @@ import {
 import { proxyErrorText, scanErrorCopy } from '../../lib/scan/scan-errors';
 import { csrGapValue, resultAnnouncement } from '../../lib/scan/result-words';
 import { renderSpeedPanel } from './panels/speed';
+import { renderLens, renderLensError, renderLensPending } from './panels/lens';
+import { isTool } from '../../lib/scan/lens';
 
 type Pillar = 'speed' | 'airead' | 'risk';
 type Strategy = 'mobile' | 'desktop';
@@ -299,6 +301,8 @@ export function init() {
   const readableText = root.querySelector<HTMLElement>('[data-scan-readable-text]');
   const readableGuide = root.querySelector<HTMLElement>('[data-scan-readable-guide-slot]');
   const fitGuide = root.querySelector<HTMLElement>('[data-scan-fit-guide-row]');
+  const lensEl = root.querySelector<HTMLElement>('[data-scan-lens]');
+  const lensTool = isTool(lensEl?.dataset.scanLens) ? lensEl!.dataset.scanLens : null;
   const tiles = new Map<Pillar, HTMLButtonElement>();
   const panels = new Map<Pillar, HTMLElement>();
   for (const p of PILLARS) {
@@ -705,6 +709,10 @@ export function init() {
           typeof control === 'string' && ORIGIN_CONTROL.includes(control) ? control : 'unknown',
       });
     }
+    if (lensEl && isTool(lensTool)) {
+      if (report) renderLens(lensEl, lensTool, report);
+      else renderLensError(lensEl, reason || 'The scanner returned no result.');
+    }
     const ai = report ? aireadStatus(report) : NOT_MEASURED;
     const risk = report ? riskStatus(report) : NOT_MEASURED;
     if (ai.state === 'none' && !reason) reason = 'The scanner returned no result.';
@@ -789,6 +797,7 @@ export function init() {
       paintTile(p, CHECKING);
       panels.get(p)!.replaceChildren();
     }
+    if (lensEl) renderLensPending(lensEl);
     setOpen(null);
     track('psi-analyze-submit');
     const done = Promise.allSettled([runSpeed(id, url), runScan(id, url)]);
@@ -805,7 +814,10 @@ export function init() {
     rerun(pillar) {
       if (!state.url) return;
       const redo: Pillar[] = pillar === 'speed' ? ['speed'] : ['airead', 'risk'];
-      if (pillar !== 'speed') paintFit(null);
+      if (pillar !== 'speed') {
+        paintFit(null);
+        if (lensEl) renderLensPending(lensEl);
+      }
       for (const p of redo) {
         paintTile(p, CHECKING);
         panels.get(p)!.replaceChildren();
