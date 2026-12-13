@@ -563,7 +563,6 @@ jobs:
       # plus the pinned pytest, no browser. The browser smoke test
       # (tests/test_smoke.py) needs Chromium and stays a local check.
       - name: Perf A/B harness unit tests
-        if: ${{ hashFiles('tools/perf-ab/requirements-dev.txt') != '' }}
         working-directory: tools/perf-ab
         run: |
           python3 -m pip install -q -r requirements-dev.txt
