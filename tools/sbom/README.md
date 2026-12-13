@@ -191,6 +191,36 @@ larger "no drift" step — tracked below.
   `JS_DEPS`/`RUST_DEPS` rows onto a ground-truth generator (the load-bearing "no
   drift" step — see "Retiring the curated rows" above for why it's deferred).
 
+## Image components outside the Bazel build (`check-image-components.py`)
+
+The curated SBOM also lists what the images ship that the Bazel build does
+not declare (`IMAGE_COMPONENTS` in `tools/generate-sbom.py`):
+
+- the nginx dynamic modules the Dockerfiles build from source: `ngx_brotli`
+  (nginx and combined images) and `ngx_http_geoip2_module` (the from-source
+  nginx image, `docker/Dockerfile.nginx`);
+- the brotli copy `ngx_brotli` builds them with (its `deps/brotli`
+  submodule; v1.2.1 at the pinned `ngx_brotli` commit), with the
+  `google:brotli` CPE, separate from the brotli the Bazel build declares;
+- the Rust standard library (`rust-std`, the `rust-lang:rust` CPE at the
+  rustc release), which rustc links into the daemon through the VTracer FFI.
+
+They stay out of `cpp_dep_pins()`, because `tools/dependency/validate-deps.py`
+checks that list against the Bazel declarations. `check-image-components.py`
+ties the hand-written entries to their sources instead: every `git clone` in
+a tracked Dockerfile must be of a listed component, checked out at the listed
+commit in the same `RUN`; every listed component must still be cloned; the
+brotli copy's version must still belong to the `ngx_brotli` commit it was
+verified for (`pin_of`); and THIRD-PARTY-NOTICES must name the same rustc
+release. The rustc release is the `rules_rust` default toolchain, so the
+check also fails when the `rules_rust` version moves (`toolchain_of`) or
+`rust.toolchain()` sets explicit versions. Moving a pin means moving the
+entry with it.
+
+`ngx_brotli` and `ngx_http_geoip2_module` have no NVD CPE, so the curated
+grype scan cannot match them; their upstream changes are reviewed when the pin
+moves, and the brotli library inside `ngx_brotli` is scanned by its CPE.
+
 ## The ada pin record (`ada-pin.json`, `check-ada-pin.py`)
 
 The ada URL library is built from a pinned release archive with a

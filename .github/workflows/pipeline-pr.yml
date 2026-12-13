@@ -439,6 +439,15 @@ jobs:
           python3 tools/sbom/check-cpe-coverage.py --self-test
           python3 tools/sbom/check-cpe-coverage.py
 
+      # The SBOM lists what the images ship outside the Bazel build (the
+      # nginx modules the Dockerfiles build, their brotli copy, the Rust
+      # standard library) by hand. Fail when a Dockerfile pin or the rustc
+      # release in THIRD-PARTY-NOTICES moves without the SBOM entry.
+      - name: SBOM image components -- check-image-components.py
+        run: |
+          python3 tools/sbom/check-image-components.py --self-test
+          python3 tools/sbom/check-image-components.py
+
       # THIRD-PARTY-NOTICES ships in every package, so its entry versions
       # must agree with the SBOM the step above just verified. The link check
       # (--links) needs the network and runs from the release checklist.
