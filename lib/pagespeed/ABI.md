@@ -1,16 +1,15 @@
 # The `ps_*` C ABI: versioning rules and how they are enforced
 
-`lib/pagespeed` is a **shipped, public** library. It is loaded by front ends and
-by the .NET package, and those consumers are built at a different time, by a
-different toolchain, against a different copy of `pagespeed.h` than the one in
-this tree. Everything below exists because of that gap: a change that is
-obviously fine when you can see both sides at once is not fine when one side
-was compiled a year ago.
+This document describes how the project versions and checks the library. It is
+not a support or compatibility guarantee to outside consumers.
 
-There is no "unstable until 1.0" window left to spend. The rules apply now.
+`lib/pagespeed` is loaded by front ends and by the .NET package, which may be
+built at a different time, by a different toolchain, against a different copy of
+`pagespeed.h` than the one in this tree. The rules below are how the project
+versions its changes across that gap: a change that is obviously fine when you
+can see both sides at once is not fine when one side was compiled a year ago.
 
-This document describes how the project versions and checks the library. It
-is not a support or compatibility guarantee to outside consumers.
+These rules apply to every release.
 
 ## What is part of the ABI
 
@@ -40,9 +39,9 @@ is not a support or compatibility guarantee to outside consumers.
 A version counter is the one exception to the constant rule: `PS_HTML_COOKIE_LIST_VERSION` exists to change, and raising it is not a MAJOR change, because `ps_html_policy_stamp` accepts any value a caller passes, compares it with nothing, and mixes the library's own copy into every stamp, so a caller compiled with an older value keeps working and its pages are recorded again once. Lowering it or reusing a value is an incompatible change.
 
 On Linux the export list is a versioned symbol map: symbols first exported at
-1.2 live in the `PAGESPEED_1.2` node, which inherits `PAGESPEED_1.0`. New nodes
-are additive — a consumer linked against the older node keeps resolving to
-exactly the symbols it was built against.
+1.2 live in the `PAGESPEED_1.2` node, which inherits `PAGESPEED_1.0`. New
+symbols go in a new node, and existing nodes are not edited within a MAJOR
+version.
 
 `DT_SONAME` is `libpagespeed.so` for the whole 1.x series. A MAJOR bump changes
 it, which is what allows a 1.x and a 2.x consumer to coexist on one host
@@ -103,13 +102,12 @@ not be weakened without the same care as a signature change, because a caller
 built against that documented behaviour is exactly as broken by removing it.
 
 The first example is `ps_cache_write_original`, which carries two such
-constraints. The engine's purge fencing is
-internal to the optimizer process — it stops the optimizer's own tasks from
-writing across a purge, and it cannot see an embedder's write at all. So an
-embedder-written durable original is not fenced against a concurrent purge of
-the same URL, and the header says so rather than leaving the caller to assume
-the engine's guarantee extends to them. Anything that later closes that gap is
-a *strengthening*, which is always safe to ship.
+constraints. The engine's purge fencing is internal to the optimizer process —
+it stops the optimizer's own tasks from writing across a purge, and it cannot
+see an embedder's write at all. So an embedder-written durable original is not
+fenced against a concurrent purge of the same URL, and the header says so rather
+than leaving the caller to assume the engine's purge fencing covers them.
+Closing that gap later would be a *strengthening* under these rules.
 
 The second is its **replacement scope**, recorded for the same reason the
 sidecar's is (below): re-recording replaces for a single writer per URL, a
@@ -137,15 +135,14 @@ re-decide per consumer. An embedder cannot widen it, and a future version
 narrowing what it accepts is not a signature change but IS a behaviour change a
 caller can observe, so it is treated as part of the documented interface.
 
-**Replacement is scoped to a single writer per URL, and the scope is stated
-because it can only ever be widened.** A read always returns the most recent
-block; with one writer per URL a re-store replaces; with concurrent writers
-superseded blocks can accumulate, bounded by the storage layer's chain
-ceiling. This is the honest shape of what ships, and it is written that way
-deliberately: behaviour documented as unconditional and narrowed later is
-exactly what this document forbids, whereas the reverse — the next
-storage-layer advance making replacement unconditional — is a strengthening
-and is always safe to ship.
+**Replacement is scoped to a single writer per URL.** Under these rules,
+widening that scope is a strengthening; narrowing it is an incompatible change.
+A read always returns the most recent block; with one writer per URL a re-store
+replaces; with concurrent writers superseded blocks can accumulate, bounded by
+the storage layer's chain ceiling. This is what ships, and it is written that
+way deliberately: behaviour documented as unconditional and narrowed later is
+exactly what this document forbids, whereas the reverse — the next storage-layer
+advance making replacement unconditional — is a strengthening under these rules.
 
 **The payload's format-version range is part of the ABI, not an internal
 detail.** Embedders read this class with `ps_cache_read_alternate` +
@@ -215,7 +212,7 @@ later write, so it over-fences until the clock passes it, by design; lowering
 it would un-purge entries stored under the fast clock. A value more than 5
 seconds in the future is refused on write.
 
-Three properties a caller builds on:
+The epoch record has three documented properties:
 
 - a lower value never replaces a higher one, across threads, processes and
   users of the cache group;
@@ -263,11 +260,11 @@ cached HTML.
 3 would store, 4 would store without notify; 1 and 2 are reserved, so no value
 means "store"), the reason integers (the closed name set returned by
 `ps_html_store_reason_name`), the flag bits, and the mode values 0 and 1 are all
-part of the ABI: a caller compiled against them keeps the values it was built
-with. A new reason is appended at the end of its set and is a MINOR change; a
-caller must treat a reason it does not know as "refused", which is how the
-library itself treats an out-of-range value it is handed (`NULL` from the name
-function). Reordering or renumbering is a MAJOR change.
+part of the ABI: changing one is a MAJOR change under the table above. A new
+reason is appended at the end of its set and is a MINOR change; a caller must
+treat a reason it does not know as "refused", which is how the library itself
+treats an out-of-range value it is handed (`NULL` from the name function).
+Reordering or renumbering is a MAJOR change.
 
 **The policy's strictness is the library's, not the caller's.** A page would be
 stored only on an explicit lifetime or a validator, never on a heuristic one; a
@@ -296,20 +293,20 @@ treated as an incompatible change.
 The HTML serve policy (PS_API 1.14: `ps_html_serve_classify`,
 `ps_html_serve_reason_name`, `ps_html_store_write_params`,
 `ps_html_stored_facts_from_reads`, `ps_html_markdown_etag`,
-`ps_if_none_match_matches_weak`, `ps_read_shared_config_html_mode`) keeps
-the same rules and adds three structs.
-`ps_html_serve_request_t`, `ps_html_stored_facts_t` and
-`ps_html_serve_verdict_t` carry `struct_size`, are pinned in the golden, and
-grow by appending only. An input struct smaller than its 1.14 size is a
-malformed call; the verdict is written only as far as the caller's
-`struct_size` reaches. The facts carry their two content hashes as fixed
-arrays, so no pointer into a read result outlives the call. The serve reasons
-and actions, the `PS_HTML_FACTS_*` bits and the `PS_HTML_WITHHELD_*` values
-are ABI the same way the store reasons are: append only, and a caller treats
-an unknown reason as a fall-through. Two constraints are stated so they cannot
-be weakened quietly: `ps_html_store_write_params` is the only place the
-insert time is computed (capture start, floored, moved back by the inbound
-`Age`), and a 304 is answered only for a copy the same call would serve.
+`ps_if_none_match_matches_weak`, `ps_read_shared_config_html_mode`) keeps the
+same rules and adds three structs. `ps_html_serve_request_t`,
+`ps_html_stored_facts_t` and `ps_html_serve_verdict_t` carry `struct_size`, are
+pinned in the golden, and grow by appending only. An input struct smaller than
+its 1.14 size is a malformed call; the verdict is written only as far as the
+caller's `struct_size` reaches. The facts carry their two content hashes as
+fixed arrays, so no pointer into a read result outlives the call. The serve
+reasons and actions, the `PS_HTML_FACTS_*` bits and the `PS_HTML_WITHHELD_*`
+values are ABI the same way the store reasons are: append only, and a caller
+treats an unknown reason as a fall-through. Two constraints are documented here
+so that any change to them is versioned as an incompatible change:
+`ps_html_store_write_params` is the only place the insert time is computed
+(capture start, floored, moved back by the inbound `Age`), and a 304 is answered
+only for a copy the same call would serve.
 
 **The Markdown copy is bound to the stored original's stamp.** The worker
 writes the copy (`0x7C`) with the stamp of the original it was derived from as
