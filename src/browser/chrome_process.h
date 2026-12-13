@@ -227,6 +227,9 @@ class ChromeProcess {
   bool write_pipe_open_ = false;
   bool rss_timer_open_ = false;
   bool kill_timer_open_ = false;
+  // A failed launch left a child that libuv will still report on; counted
+  // in open_handles_ until OnProcessExit sees it.
+  bool process_awaiting_exit_ = false;
   int open_handles_ = 0;
   bool delete_when_closed_ = false;
 };

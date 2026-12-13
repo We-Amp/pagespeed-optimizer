@@ -72,10 +72,12 @@ ChromeProcess::ChromeProcess(uv_loop_t* loop, ChromeProcessConfig config)
     : loop_(loop), config_(std::move(config)) {}
 
 ChromeProcess::~ChromeProcess() {
-  // All handles should have been closed by Stop()/CleanupProcess() or
-  // by Worker's uv_walk cleanup.  Guard against handles that uv_walk
-  // closed (setting running_/active_ flags stale) by checking
-  // uv_is_closing before touching any handle.
+  // Destroy this object only after handles_closed() (CloseHandles() and
+  // DeleteWhenClosed() arrange that); by then every flag below is false and
+  // this body does nothing.  It cannot make an early destruction safe: a
+  // handle closed here is still touched by libuv after the object is gone.
+  // The uv_is_closing checks only avoid closing a handle twice when the
+  // worker's shutdown walk got to it first.
   if (running_) {
     if (!IsClosing(&process_)) {
       uv_process_kill(&process_, SIGKILL);
@@ -336,6 +338,15 @@ absl::Status ChromeProcess::Start() {
   // when exec fails), and then it must be closed like any other handle.
   if (rc == 0 || IsOnLoop(loop_, reinterpret_cast<uv_handle_t*>(&process_))) {
     TrackOpen(process_open_);
+  } else if (uv_is_active(reinterpret_cast<uv_handle_t*>(&process_))) {
+    // The child was started but a stdio stream could not be opened: libuv
+    // took the handle off the loop's list (so it must not be closed) yet
+    // still reports the child's exit to it.  Kill the child and keep this
+    // object until that report arrives (see OnProcessExit).
+    stop_requested_ = true;
+    uv_process_kill(&process_, SIGKILL);
+    process_awaiting_exit_ = true;
+    ++open_handles_;
   }
   if (rc != 0) {
     CleanupProcess();
@@ -465,6 +476,13 @@ void ChromeProcess::OnProcessExit(uv_process_t* process, int64_t exit_status,
                                   int term_signal) {
   if (!process->data) return;
   auto* self = static_cast<ChromeProcess*>(process->data);
+  if (self->process_awaiting_exit_) {
+    // The exit of a child whose launch already failed (see Start()): the
+    // owner was told then, so only release the object.
+    self->process_awaiting_exit_ = false;
+    if (--self->open_handles_ == 0 && self->delete_when_closed_) delete self;
+    return;
+  }
   self->CleanupProcess();
 
   if (self->exit_callback_) {

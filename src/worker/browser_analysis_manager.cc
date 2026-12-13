@@ -909,8 +909,9 @@ void BrowserAnalysisManager::ScheduleChromeRestart(
   stats_.chrome_restart_delay_ms.store(delay_ms, std::memory_order_relaxed);
   if (failures == kEarlyExitWarnThreshold && handler_ != nullptr) {
     handler_->Warning(
-        "Browser analysis is UNAVAILABLE: Chrome (%s) has exited %llu times in "
-        "a row within %llu s of being started%s%s, so it cannot run in this "
+        "Browser analysis is UNAVAILABLE: Chrome (%s) has failed to start or "
+        "exited %llu times in a row within %llu s of being started%s%s, so it "
+        "cannot run in this "
         "environment (check that the binary starts as the daemon's user and "
         "that its profile directory %s is writable by that user). Restart "
         "attempts now back off, up to one every %llu s; /v1/health reports "

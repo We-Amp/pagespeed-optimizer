@@ -546,8 +546,8 @@ TEST_F(SingletonLockDirTest, DefaultPredicateSeesOurOwnPidAsAlive) {
 class ChromeProcessHandleLifetimeTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    char tmpl[] = "/tmp/chrome-stub-XXXXXX";
-    ASSERT_NE(nullptr, ::mkdtemp(tmpl));
+    std::string tmpl = ::testing::TempDir() + "chrome-stub-XXXXXX";
+    ASSERT_NE(nullptr, ::mkdtemp(tmpl.data()));
     dir_ = tmpl;
     ASSERT_EQ(0, uv_loop_init(&loop_));
   }
