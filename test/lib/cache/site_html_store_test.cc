@@ -494,7 +494,30 @@ TEST_F(SiteHtmlStoreTest, AnUnparseableFileIsAnErrorNeverZero) {
   EXPECT_EQ(cache_->ReadSitePurgeEpoch(kSiteA).value(), kNow);
 }
 
+// The lock wait for every racing writer of the racing tests, threads and
+// processes alike: far past any flush on a busy machine, where the default
+// wait could run out while the other writer is still flushing its write (a
+// test of the lock and the record, not of the wait;
+// SitePurgeEpochLockWaitTest covers the wait).
+constexpr std::chrono::milliseconds kProcessTestLockWait{10'000};
+
+// Sets the lock wait for the scope of one test, then puts back the one
+// before.
+class ScopedSitePurgeEpochLockWait {
+ public:
+  explicit ScopedSitePurgeEpochLockWait(std::chrono::milliseconds wait)
+      : before_(SetSitePurgeEpochLockWaitForTest(wait)) {}
+  ~ScopedSitePurgeEpochLockWait() { SetSitePurgeEpochLockWaitForTest(before_); }
+  ScopedSitePurgeEpochLockWait(const ScopedSitePurgeEpochLockWait&) = delete;
+  ScopedSitePurgeEpochLockWait& operator=(const ScopedSitePurgeEpochLockWait&) =
+      delete;
+
+ private:
+  std::chrono::milliseconds before_;
+};
+
 TEST_F(SiteHtmlStoreTest, RacingThreadsOnSeparateHandlesLeaveTheLarger) {
+  ScopedSitePurgeEpochLockWait lock_wait(kProcessTestLockWait);
   // Values 32 s apart: the pair a slot-per-residue design would lose.
   auto other = Open();
   ASSERT_NE(other, nullptr);
@@ -590,27 +613,6 @@ TEST_F(SiteHtmlStoreTest, StampPairingAndMarkerHoldThroughTheRamTier) {
 constexpr char kChildSpecVar[] = "PS_EPOCH_CHILD_SPEC";
 // The lock wait a child uses, in milliseconds; set by the parent.
 constexpr char kChildLockWaitVar[] = "PS_EPOCH_CHILD_LOCK_WAIT_MS";
-
-// The lock wait for every process of the process tests: far past any flush
-// on a busy machine, where the default wait could run out while the other
-// process is still flushing its write (a test of the lock and the record,
-// not of the wait; SitePurgeEpochLockWaitTest covers the wait).
-constexpr std::chrono::milliseconds kProcessTestLockWait{10'000};
-
-// Sets the lock wait for the scope of one test, then puts back the one
-// before.
-class ScopedSitePurgeEpochLockWait {
- public:
-  explicit ScopedSitePurgeEpochLockWait(std::chrono::milliseconds wait)
-      : before_(SetSitePurgeEpochLockWaitForTest(wait)) {}
-  ~ScopedSitePurgeEpochLockWait() { SetSitePurgeEpochLockWaitForTest(before_); }
-  ScopedSitePurgeEpochLockWait(const ScopedSitePurgeEpochLockWait&) = delete;
-  ScopedSitePurgeEpochLockWait& operator=(const ScopedSitePurgeEpochLockWait&) =
-      delete;
-
- private:
-  std::chrono::milliseconds before_;
-};
 
 std::string SelfExecutable() {
 #ifdef _WIN32
