@@ -457,6 +457,38 @@ jobs:
           python3 tools/sbom/check-ada-pin.py --self-test
           python3 tools/sbom/check-ada-pin.py
 
+      # Bundled C/C++ CVE matcher. grype matches C/C++ components by CPE only;
+      # this matcher also reads NVD by CPE (with NVD's affected ranges) and
+      # OSV.dev by pinned commit, offline, against the committed
+      # tools/dependency/nvd-snapshot.json, which nvd-snapshot-refresh.yml
+      # rebuilds on a schedule. The matcher is shared byte for byte with
+      # mod_pagespeed: engine-pin.json records the source commit and hashes.
+      # --verify-source fetches the files from mod_pagespeed at that commit
+      # and checks the commit is on its default branch, so editing a file and
+      # its recorded hash together fails too; a network or API failure fails
+      # the step (a rerun retries it). validate-deps fails when a
+      # bundled dependency has no cpe-map.yaml entry or an ignore entry is
+      # stale. The scan fails closed on a finding at medium or above, on a
+      # dependency it cannot evaluate (a pin bumped without a snapshot
+      # rebuild) and on a snapshot older than 30 days.
+      - name: Shared CVE matcher -- check-engine-pin.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/dependency/check-engine-pin.py --self-test
+          python3 tools/dependency/check-engine-pin.py --verify-source
+      - name: CVE matcher data -- validate-deps.py and unit tests
+        run: |
+          python3 tools/dependency/validate-deps.py
+          python3 test/tools/dependency/cve_scan_test.py -v
+      - name: Bundled C/C++ CVE scan (offline snapshot, fail on medium and above)
+        run: |
+          python3 tools/dependency/cve_scan.py \
+            --snapshot tools/dependency/nvd-snapshot.json \
+            --severity medium \
+            --json "${RUNNER_TEMP}/cve-report.json" \
+            --fail-on medium
+
       - name: Example rule pack parses as JSON
         run: python3 -c "import json; json.load(open('packs/edge-seo/pack.example.json'))"
 

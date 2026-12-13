@@ -1,0 +1,116 @@
+[
+ {
+  "cvss_v3": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+  "id": "CVE-2025-28162",
+  "published": "2026-01-27T00:00:00Z",
+  "summary": "Buffer Overflow vulnerability in libpng 1.6.43-1.6.46 allows a local attacker to cause a denial of service via the pngimage with AddressSanitizer (ASan), the program leaks memory in various locations, eventually leading to high memory usage"
+ },
+ {
+  "cvss_v3": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+  "id": "CVE-2025-28164",
+  "published": "2026-01-27T00:00:00Z",
+  "summary": "Buffer Overflow vulnerability in libpng 1.6.43-1.6.46 allows a local attacker to cause a denial of service via png_create_read_struct() function."
+ },
+ {
+  "aliases": [
+   "A-463980379",
+   "ASB-A-463980379",
+   "GHSA-4952-h5wq-4m42"
+  ],
+  "cvss_v3": "CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:U/C:L/I:N/A:H",
+  "id": "CVE-2025-64505",
+  "published": "2025-11-24T23:38:40.405Z",
+  "summary": "LIBPNG is vulnerable to a heap buffer overflow in `png_do_quantize` via malformed palette index"
+ },
+ {
+  "aliases": [
+   "GHSA-qpr4-xm66-hww6"
+  ],
+  "cvss_v3": "CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:U/C:L/I:N/A:H",
+  "id": "CVE-2025-64506",
+  "published": "2025-11-24T23:41:09.207Z",
+  "summary": "LIBPNG is vulnerable to a heap buffer over-read in `png_write_image_8bit` with grayscale+alpha or RGB/RGBA images"
+ },
+ {
+  "aliases": [
+   "A-463995203",
+   "ASB-A-463995203",
+   "GHSA-hfc7-ph9c-wcww"
+  ],
+  "cvss_v3": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:N/A:H",
+  "id": "CVE-2025-64720",
+  "published": "2025-11-24T23:45:38.315Z",
+  "summary": "LIBPNG is vulnerable to a buffer overflow in `png_image_read_composite` via incorrect palette premultiplication"
+ },
+ {
+  "aliases": [
+   "A-463998243",
+   "ASB-A-463998243",
+   "GHSA-7wv6-48j4-hj3g"
+  ],
+  "cvss_v3": "CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:U/C:N/I:H/A:H",
+  "id": "CVE-2025-65018",
+  "published": "2025-11-24T23:50:18.294Z",
+  "summary": "LIBPNG is vulnerable to a heap buffer overflow in `png_combine_row` triggered via `png_image_finish_read`"
+ },
+ {
+  "aliases": [
+   "GHSA-9mpm-9pxh-mg4f"
+  ],
+  "cvss_v3": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:N/A:H",
+  "id": "CVE-2025-66293",
+  "published": "2025-12-03T20:33:57.086Z",
+  "summary": "LIBPNG has an out-of-bounds read in png_image_read_composite"
+ },
+ {
+  "aliases": [
+   "GHSA-vgjq-8cw5-ggw8"
+  ],
+  "cvss_v3": "CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:H",
+  "id": "CVE-2026-22801",
+  "published": "2026-01-12T22:57:58.288Z",
+  "summary": "LIBPNG has an integer truncation causing heap buffer over-read in png_image_write_*"
+ },
+ {
+  "aliases": [
+   "GHSA-g8hp-mq4h-rqm3"
+  ],
+  "id": "CVE-2026-25646",
+  "published": "2026-02-10T17:04:38.501Z",
+  "summary": "LIBPNG has a heap buffer overflow in png_set_quantize"
+ },
+ {
+  "aliases": [
+   "GHSA-m4pc-p4q3-4c7j"
+  ],
+  "cvss_v3": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:H",
+  "id": "CVE-2026-33416",
+  "published": "2026-03-26T16:48:54.174Z",
+  "summary": "LIBPNG has use-after-free via pointer aliasing in `png_set_tRNS` and `png_set_PLTE`"
+ },
+ {
+  "aliases": [
+   "A-496616027",
+   "ASB-A-496616027",
+   "GHSA-wjr5-c57x-95m2"
+  ],
+  "cvss_v3": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:H",
+  "id": "CVE-2026-33636",
+  "published": "2026-03-26T16:51:58.289Z",
+  "summary": "LIBPNG has ARM NEON Palette Expansion Out-of-Bounds Read on AArch64"
+ },
+ {
+  "aliases": [
+   "GHSA-6fr7-g8h7-v645"
+  ],
+  "cvss_v3": "CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:N",
+  "id": "CVE-2026-34757",
+  "published": "2026-04-09T14:41:18.195Z",
+  "summary": "LIBPNG has a yse-after-free in png_set_PLTE, png_set_tRNS and png_set_hIST leading to corrupted chunk data and potential heap information disclosure"
+ },
+ {
+  "id": "CVE-2026-3713",
+  "published": "2026-03-08T06:02:11.204Z",
+  "summary": "pnggroup libpng pnm2png pnm2png.c do_pnm2png heap-based overflow"
+ }
+]
