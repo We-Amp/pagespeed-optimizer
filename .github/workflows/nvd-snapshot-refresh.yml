@@ -65,6 +65,8 @@ jobs:
       # tools/dependency/cve_scan.py is shared with mod_pagespeed byte for
       # byte; the record must name a real mod_pagespeed state.
       - name: Check the shared matcher against its mod_pagespeed source
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/dependency/check-engine-pin.py --verify-source
 
       # Starts from main's snapshot (the matcher's no-shrink guard compares
@@ -150,7 +152,7 @@ jobs:
             echo '## NVD snapshot refresh'
             echo
             echo '```'
-            cat "${RUNNER_TEMP}/nvd/scan.txt" 2>/dev/null || echo "(the scan produced no output)"
+            { cat "${RUNNER_TEMP}/nvd/scan.txt" 2>/dev/null || echo "(the scan produced no output)"; } | tr -d '`'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -228,7 +230,8 @@ jobs:
             echo "### Scan against the rebuilt snapshot"
             echo
             echo '```'
-            tail -n 40 "${NEW_DIR}/scan.txt" 2>/dev/null || echo "(no scan output)"
+            # NVD text is untrusted: drop backticks so it cannot close the fence.
+            { tail -n 40 "${NEW_DIR}/scan.txt" 2>/dev/null || echo "(no scan output)"; } | tr -d '`'
             echo '```'
             echo
             if [ -s "${NEW_DIR}/outside-new.txt" ]; then
@@ -237,7 +240,7 @@ jobs:
               echo "NVD's ranges in the rebuilt snapshot exclude the pinned version for these CVEs, so the scan no longer reports them. Check each against the upstream advisory before merging:"
               echo
               echo '```'
-              cat "${NEW_DIR}/outside-new.txt"
+              tr -d '`' < "${NEW_DIR}/outside-new.txt"
               echo '```'
               echo
             fi
@@ -249,7 +252,7 @@ jobs:
               echo "\`validate-deps.py\` fails against the rebuilt snapshot, so this pull request's gate will fail until the entries below are pruned or updated with a commit on \`${BOT_BRANCH}\` (merge the same day, before the next run force-pushes the branch):"
               echo
               echo '```'
-              cat "${NEW_DIR}/validate.txt" 2>/dev/null || true
+              tr -d '`' 2>/dev/null < "${NEW_DIR}/validate.txt" || true
               echo '```'
             fi
             echo
