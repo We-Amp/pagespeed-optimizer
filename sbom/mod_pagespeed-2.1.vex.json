@@ -47,7 +47,7 @@
       ],
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "Expires: 2027-06-13. The affected function, GifMakeSavedImage, has no callers in product code, and the giflib 5.2.2 decoder library does not call it either (only the giflib command-line tools do). GIFs are decoded through the streaming DGif* API. Re-evaluate on expiry or when giflib is bumped."
+      "impact_statement": "Expires: 2027-06-13. Double free in GifMakeSavedImage; the product never calls it, and the giflib decoder library does not call it either."
     },
     {
       "vulnerability": {
