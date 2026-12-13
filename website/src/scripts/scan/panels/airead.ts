@@ -150,10 +150,18 @@ export function renderAireadPanel(panel: HTMLElement, ctx: PanelContext) {
   // not graded; /analyze/ keeps its list inside the panel.
   const oneQuestion =
     panel.closest<HTMLElement>('[data-scan-results]')?.dataset.surface === 'airead';
-  if (m.accessibility && oneQuestion) {
-    const group = el('div', 'mt-6');
-    group.setAttribute('data-scan-ungraded', '');
-    group.append(el('h3', 'text-sm font-semibold text-text-body', 'Also checked, not graded'));
+  // The scan's ungraded warnings sit in the same group, on every surface.
+  const ungradedGroup =
+    (m.accessibility && oneQuestion) || m.warnings.length
+      ? (() => {
+          const g = el('div', 'mt-6');
+          g.setAttribute('data-scan-ungraded', '');
+          g.append(el('h3', 'text-sm font-semibold text-text-body', 'Also checked, not graded'));
+          return g;
+        })()
+      : null;
+  if (m.accessibility && oneQuestion && ungradedGroup) {
+    const group = ungradedGroup;
     const row = el('details', 'group mt-2');
     row.setAttribute('data-scan-a11y', '');
     const rowSummary = el(
@@ -188,7 +196,6 @@ export function renderAireadPanel(panel: HTMLElement, ctx: PanelContext) {
       ),
     );
     group.append(row);
-    panel.append(group);
   } else if (m.accessibility) {
     const a11y = el('div', 'mt-6');
     a11y.setAttribute('data-scan-a11y', '');
@@ -222,6 +229,18 @@ export function renderAireadPanel(panel: HTMLElement, ctx: PanelContext) {
       ),
     );
     panel.append(a11y);
+  }
+
+  if (ungradedGroup) {
+    for (const w of m.warnings) {
+      const item = el('div', 'mt-2');
+      item.setAttribute('data-scan-warning', w.id);
+      const head = el('p', 'flex flex-wrap items-center gap-2 text-sm font-medium text-text-body');
+      head.append(el('span', 'badge-neutral', 'Not graded'), w.label);
+      item.append(head, el('p', 'mt-1 pl-5 text-sm text-text-muted', w.text));
+      ungradedGroup.append(item);
+    }
+    panel.append(ungradedGroup);
   }
 
   // The accessibility sentence is the ungraded row above on the one-question pages.

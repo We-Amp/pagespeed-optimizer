@@ -12,12 +12,54 @@ export type Fixture =
   | 'full'
   | 'hosted'
   | 'ungraded'
+  | 'warnings'
+  | 'warnings-hedged'
+  | 'warnings-flagged'
+  | 'ungraded-warnings'
   | 'unknown'
   | 'clean'
   | 'blocked'
   | 'sample-builder'
   | 'sample-static'
   | 'sample-product';
+
+const WARNINGS = [
+  {
+    id: 'csr-gap',
+    kind: 'ungraded',
+    reason: 'raw HTML holds under 40% of the rendered text',
+    detail: { staticTextLen: 380, renderedTextLen: 1000, share: 0.38, threshold: 0.4 },
+  },
+  {
+    id: 'search-crawlers-blocked',
+    kind: 'ungraded',
+    reason: 'robots.txt blocks search crawlers',
+    detail: { path: '/', blocked: ['OAI-SearchBot', 'PerplexityBot'], blockedCount: 2, total: 7 },
+  },
+];
+
+/**
+ * The scanner answer for a fixture. The warning fixtures are the full and the
+ * ungraded reports with a `warnings` field added:
+ *  - warnings: the graded content row is not flagged, so the JavaScript warning shows;
+ *  - warnings-hedged: the same, with a render-gap check that did not measure;
+ * The `warnings` and `warnings-hedged` fixtures are synthetic: the live v1
+ * scanner flags the graded content row whenever it raises the JavaScript
+ * warning, so it cannot produce an unflagged row with that warning.
+ *  - warnings-flagged: the graded row keeps its flag, so only the robots warning shows.
+ */
+export function reportBody(fixture: Fixture): string {
+  if (!fixture.includes('warnings')) return readFixture(`report-${fixture}`);
+  const ungraded = fixture === 'ungraded-warnings';
+  const doc = JSON.parse(readFixture(ungraded ? 'report-ungraded' : 'report-full'));
+  const r = doc.report;
+  r.warnings = ungraded ? [WARNINGS[1]] : WARNINGS;
+  if (!ungraded) {
+    r.renderGap = { verdict: fixture === 'warnings-hedged' ? 'not-measured' : 'gap' };
+    if (fixture !== 'warnings-flagged') delete r.categories['Content fidelity'].flag;
+  }
+  return JSON.stringify(doc);
+}
 
 const GOOD_PSI = JSON.stringify({
   lighthouseResult: { categories: { performance: { score: 0.96 } }, audits: {} },
@@ -52,7 +94,7 @@ export async function mockScan(
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: readFixture(`report-${fixture}`),
+      body: reportBody(fixture),
     });
   });
   await page.route('**/ai-readability/api/contact', (route) =>

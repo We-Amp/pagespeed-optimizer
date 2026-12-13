@@ -3,12 +3,15 @@
 
 import { readFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
+import { mockScan, reportBody, startScan, type Fixture } from './helpers/scan-mock';
 
 // The AI readability panel. The scanner and PageSpeed Insights are mocked;
 // the real services are never called.
 
 const fixture = (name: string) =>
-  readFileSync(new URL(`./fixtures/scan/report-${name}.json`, import.meta.url), 'utf8');
+  name.includes('warnings')
+    ? reportBody(name as Fixture)
+    : readFileSync(new URL(`./fixtures/scan/report-${name}.json`, import.meta.url), 'utf8');
 
 interface Calls {
   scan: number;
@@ -18,7 +21,15 @@ interface Calls {
 async function mock(
   page: Page,
   opts: {
-    report?: 'full' | 'clean' | 'ungraded' | 'summary';
+    report?:
+      | 'full'
+      | 'clean'
+      | 'ungraded'
+      | 'summary'
+      | 'warnings'
+      | 'warnings-hedged'
+      | 'warnings-flagged'
+      | 'ungraded-warnings';
     scanStatus?: number;
     scanError?: string;
     abort?: boolean;
@@ -396,5 +407,110 @@ test.describe('scanner failures', () => {
     await expect(page.locator('[data-scan-tile="risk"] [data-scan-status]')).not.toHaveText(
       'Not measured',
     );
+  });
+});
+
+test.describe('ungraded warnings', () => {
+  for (const [label, width, height] of [
+    ['desktop', 1280, 800],
+    ['390 px', 390, 844],
+  ] as const) {
+    test(`a graded result lists both warnings under "Also checked, not graded" at ${label}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      await mock(page, { report: 'warnings' });
+      await runScan(page);
+      await openAiread(page);
+      const group = panel(page).locator('[data-scan-ungraded]');
+      await expect(group).toContainText('Also checked, not graded');
+      const csr = group.locator('[data-scan-warning="csr-gap"]');
+      await expect(csr).toContainText('Not graded');
+      await expect(csr).toContainText(
+        'The raw HTML holds about 38% of the rendered text, so AI crawlers that don’t run JavaScript see only part of the content.',
+      );
+      const robots = group.locator('[data-scan-warning="search-crawlers-blocked"]');
+      await expect(robots).toContainText(
+        'robots.txt blocks 2 search-index crawlers for this page: OAI-SearchBot, PerplexityBot. The answer engines behind these crawlers may not show this page.',
+      );
+      // The grade is the one the report earns without the warnings.
+      await expect(page.locator('[data-scan-tile="airead"] [data-scan-value]')).toHaveText(
+        'Grade C · 64/100',
+      );
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        ),
+      ).toBe(true);
+      await group.scrollIntoViewIfNeeded();
+      await group.screenshot({ path: info.outputPath(`warnings-${width}.png`) });
+    });
+  }
+
+  test('an ungraded result shows the robots warning without any grade wording', async ({
+    page,
+  }) => {
+    await mock(page, { report: 'ungraded-warnings' });
+    await runScan(page);
+    await openAiread(page);
+    const w = panel(page).locator('[data-scan-warning]');
+    await expect(w).toHaveCount(1);
+    await expect(w).toContainText(
+      'The answer engines behind these crawlers may not show this page.',
+    );
+    await expect(w.locator('p').last()).not.toContainText(/grade/i);
+    await expect(page.locator('[data-scan-tile="airead"] [data-scan-value]')).toHaveText(
+      'No grade',
+    );
+  });
+
+  test('a report without warnings shows none', async ({ page }) => {
+    await mock(page, { report: 'full' });
+    await runScan(page);
+    await openAiread(page);
+    await expect(panel(page).locator('[data-scan-warning]')).toHaveCount(0);
+  });
+});
+
+test.describe('ungraded warnings on /analyze/', () => {
+  for (const [fixture, csrText] of [
+    [
+      'warnings',
+      'The raw HTML holds about 38% of the rendered text, so AI crawlers that don’t run JavaScript see only part of the content.',
+    ],
+    [
+      'warnings-hedged',
+      'The raw HTML holds about 38% of the rendered text, so AI crawlers that don’t run JavaScript may see only part of the content.',
+    ],
+  ] as const) {
+    test(`the ${fixture} result lists both warnings and keeps the grade`, async ({ page }) => {
+      await mockScan(page, fixture);
+      await startScan(page, true, '/analyze/');
+      await page.click('[data-scan-tile="airead"]');
+      const group = page.locator('[data-scan-panel="airead"] [data-scan-ungraded]');
+      await expect(group).toContainText('Also checked, not graded');
+      await expect(group.locator('[data-scan-warning="csr-gap"]')).toContainText(
+        'Text added by JavaScript',
+      );
+      await expect(group.locator('[data-scan-warning="csr-gap"] p').last()).toHaveText(csrText);
+      await expect(group.locator('[data-scan-warning="search-crawlers-blocked"]')).toContainText(
+        'The answer engines behind these crawlers may not show this page.',
+      );
+      await expect(page.locator('[data-scan-tile="airead"] [data-scan-value]')).toHaveText(
+        'Grade C · 64/100',
+      );
+    });
+  }
+
+  test('the JavaScript warning is left out when the graded row already flags the gap', async ({
+    page,
+  }) => {
+    await mockScan(page, 'warnings-flagged');
+    await startScan(page, true, '/analyze/');
+    await page.click('[data-scan-tile="airead"]');
+    const panelEl = page.locator('[data-scan-panel="airead"]');
+    await expect(panelEl.locator('[data-scan-warning="csr-gap"]')).toHaveCount(0);
+    await expect(panelEl.locator('[data-scan-warning="search-crawlers-blocked"]')).toHaveCount(1);
+    await expect(panelEl).toContainText('mostly missing without JavaScript');
   });
 });
