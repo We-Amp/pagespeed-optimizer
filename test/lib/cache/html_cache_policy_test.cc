@@ -611,10 +611,21 @@ TEST(HtmlCachePolicyTest, NoCacheNamingSetCookieIsFreshForItsLifetime) {
       << HtmlServeReasonName(fresh.reason);
   EXPECT_EQ(HtmlServeReasonName(fresh.reason), "fresh");
   EXPECT_EQ(HtmlGraceWindowSeconds(request, facts), 0u);
+  // A client's `Pragma: no-cache` without Cache-Control still bypasses it.
+  HtmlServeRequest pragma = request;
+  pragma.pragma_no_cache = true;
+  EXPECT_EQ(HtmlServeReasonName(ClassifyHtmlForServe(pragma, facts).reason),
+            "client_no_cache");
   request.now_seconds = kNow + 700;
   const HtmlServeVerdict stale = ClassifyHtmlForServe(request, facts);
   EXPECT_NE(stale.action, HtmlServeAction::kServeHtml);
   EXPECT_FALSE(stale.stale);
+
+  // An origin `Pragma: no-cache` is a header a hit cannot reproduce, so the
+  // page is not stored.
+  StoreInput origin_pragma = in;
+  origin_pragma.Add("Pragma", "no-cache");
+  EXPECT_FALSE(origin_pragma.Run().stores());
 }
 
 TEST(HtmlCachePolicyTest, NoCacheNamingSetCookieWithExpiresOnly) {
