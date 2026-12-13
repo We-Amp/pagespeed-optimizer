@@ -167,6 +167,9 @@ gtest_test(
 
 gtest_test(
     name = "markdown_extractor_filter_test",
+    # The bounded-output and UTF-8 fuzz cases run for minutes under TSan on
+    # a busy host, past the short limit; moderate keeps every case in.
+    timeout = "moderate",
     deps = [
         "//lib/html:html_keywords",
         "//lib/html:markdown_extractor_filter",
