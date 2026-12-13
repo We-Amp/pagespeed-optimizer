@@ -3111,6 +3111,31 @@ TEST_F(MarkdownWarmTest, ARestartFindsTheBudgetSpent) {
   ASSERT_NO_FATAL_FAILURE(WaitDerived(1));
 }
 
+// A page whose entries are behind the volume's retention point is not
+// warmed: a write for it would make the volume rewrite them forward.  The
+// detection itself reads the volume's counters (exercised against a real
+// volume by markdown_warm_eviction_bench); here a hook stands in for it.
+TEST_F(MarkdownWarmTest, APageBehindTheRetentionPointIsSkipped) {
+  auto behind = std::make_shared<std::atomic<bool>>(true);
+  ASSERT_NO_FATAL_FAILURE(
+      StartWarm(WarmConfig(MarkdownWarmMode::kOn), [=](Worker& worker) {
+        worker.test_hook_markdown_warm_behind_retention_ = [=] {
+          return behind->load();
+        };
+      }));
+  ASSERT_NO_FATAL_FAILURE(StoreAt("/old.html", Body(1), kV2Anon));
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt("/old.html", false)));
+  ASSERT_NO_FATAL_FAILURE(Idle());
+  EXPECT_EQ(stats().markdown_warm_skipped_retained.load(), 1u);
+  EXPECT_EQ(stats().markdown_warm_derived.load(), 0u);
+  EXPECT_EQ(stats().markdown_warm_bytes_written.load(), 0u);
+  // A page that is not behind it is warmed.
+  behind->store(false);
+  ASSERT_NO_FATAL_FAILURE(StoreAt("/new.html", Body(1), kV2Anon));
+  ASSERT_NO_FATAL_FAILURE(Send(FrameAt("/new.html", false)));
+  ASSERT_NO_FATAL_FAILURE(WaitDerived(1));
+}
+
 // Pages over the size cap are left to demand.
 TEST_F(MarkdownWarmTest, PagesOverTheSizeCapAreNotWarmed) {
   WorkerConfig config = WarmConfig(MarkdownWarmMode::kOn);

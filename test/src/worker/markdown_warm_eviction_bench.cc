@@ -342,10 +342,11 @@ int Main(int argc, char** argv) {
       delta(&cyclone::CacheStats::alternate_wrap_refusals));
   std::printf(
       "warm_bytes_charged=%llu dropped_budget=%llu skipped_too_large=%llu "
-      "budget=%llu lost_variant_bytes=%llu\n",
+      "skipped_retained=%llu budget=%llu lost_variant_bytes=%llu\n",
       static_cast<unsigned long long>(s.markdown_warm_bytes_written.load()),
       static_cast<unsigned long long>(s.markdown_warm_dropped_budget.load()),
       static_cast<unsigned long long>(s.markdown_warm_skipped_too_large.load()),
+      static_cast<unsigned long long>(s.markdown_warm_skipped_retained.load()),
       static_cast<unsigned long long>(config.cache_size_bytes *
                                       kMarkdownWarmBudgetPercent / 100),
       static_cast<unsigned long long>(lost_bytes));

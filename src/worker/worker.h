@@ -508,6 +508,8 @@ struct WorkerStats {
   //   queue_depth         items queued now (a gauge)
   //   dropped_budget      dropped: the day's byte budget was spent
   //   skipped_too_large   not derived: the page is over the size cap
+  //   skipped_retained    not derived: the page is behind the volume's
+  //                       retention point (a write would rewrite it)
   //   bytes_written       volume bytes charged to the budget, in total
   std::atomic<uint64_t> markdown_warm_queued{0};
   std::atomic<uint64_t> markdown_warm_derived{0};
@@ -527,6 +529,7 @@ struct WorkerStats {
   std::atomic<uint64_t> markdown_warm_queue_depth{0};
   std::atomic<uint64_t> markdown_warm_dropped_budget{0};
   std::atomic<uint64_t> markdown_warm_skipped_too_large{0};
+  std::atomic<uint64_t> markdown_warm_skipped_retained{0};
   std::atomic<uint64_t> markdown_warm_bytes_written{0};
 };
 
@@ -993,6 +996,8 @@ class Worker {
   // `dequeue` runs on the warm thread when an item is taken, before its
   // rereads.  Set before Run; never set in production.
   std::function<int64_t()> test_hook_markdown_warm_now_;
+  // When set, answers PageBehindRetentionPoint instead of the volume.
+  std::function<bool()> test_hook_markdown_warm_behind_retention_;
   std::function<void()> test_hook_markdown_warm_extract_;
   std::function<void()> test_hook_markdown_warm_dequeue_;
 
@@ -1740,6 +1745,11 @@ class Worker {
   std::mutex warm_budget_mutex_;
   MarkdownWarmByteBudget warm_budget_{0};
   uint64_t WarmBudgetRemaining();
+  // Whether the page's entries are behind the volume's retention point, so
+  // that a new entry would make the volume rewrite them forward.
+  bool PageBehindRetentionPoint(const std::string& url, const std::string& host,
+                                const std::string& scheme,
+                                const std::string& site);
   void ChargeWarmBudget(uint64_t bytes);
   // The auto mode's sites, under their own lock (taken on the pool).
   std::mutex warm_sites_mutex_;

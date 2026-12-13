@@ -361,6 +361,7 @@ json BuildStatsJson(ApiContext& ctx) {
         {"derive_ms_total", s.markdown_warm_derive_ms_total.load()},
         {"dropped_budget", s.markdown_warm_dropped_budget.load()},
         {"skipped_too_large", s.markdown_warm_skipped_too_large.load()},
+        {"skipped_retained", s.markdown_warm_skipped_retained.load()},
         {"bytes_written", s.markdown_warm_bytes_written.load()}}}};
   j["selector_invocations"] = s.selector_invocations.load();
   j["source_reads_from_durable_original"] =

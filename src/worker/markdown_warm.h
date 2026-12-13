@@ -245,6 +245,7 @@ class MarkdownWarmByteBudget {
   void Charge(int64_t now_s, uint64_t bytes);
 
   uint64_t budget() const { return budget_; }
+  bool started() const { return started_; }
 
  private:
   int64_t SlotSeconds() const;

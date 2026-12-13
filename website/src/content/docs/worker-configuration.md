@@ -1675,7 +1675,10 @@ one core. It also writes at most 2% of the cache volume's size in any 24
 hours; past that, pages are left to demand and counted in
 `agent_markdown.warm.dropped_budget`. The day after a start or restart counts
 as already spent, so a restart never adds to it. Pages larger than 512 KiB
-are not derived in the background (`skipped_too_large`).
+are not derived in the background (`skipped_too_large`), and neither is a
+page the cache volume is about to reuse the space of (`skipped_retained`):
+writing a copy for it would make the volume copy the page's other entries
+forward. Such pages get their copy on the next store or on demand.
 
 #### --markdown-warm-min-interval {#--markdown-warm-min-interval}
 

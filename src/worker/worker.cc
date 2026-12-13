@@ -2625,6 +2625,12 @@ bool Worker::AgentMarkdownNeedsBuild(
 }
 
 void Worker::Run() {
+  // The background byte budget's window starts now, spent: a start or a
+  // restart never buys a fresh allowance.
+  {
+    std::lock_guard<std::mutex> lock(warm_budget_mutex_);
+    if (!warm_budget_.started()) warm_budget_.Start(MarkdownWarmNow());
+  }
   running_ = true;
   uv_run(loop_.get(), UV_RUN_DEFAULT);
 }
@@ -6003,8 +6009,14 @@ void Worker::RunMarkdownWarmTask(MarkdownWarmTask& task) {
                                                      std::memory_order_relaxed);
     return;
   }
-  const uint64_t stored_bytes = stored->content().size();
 
+  // A page already behind the volume's retention point is not warmed: a
+  // write for it would make the volume rewrite its entries forward.
+  if (PageBehindRetentionPoint(url, host, scheme, site)) {
+    stats_.markdown_warm_skipped_retained.fetch_add(1,
+                                                    std::memory_order_relaxed);
+    return;
+  }
   // Nothing left of the byte budget: dropped, not deferred.
   if (WarmBudgetRemaining() < kMarkdownWarmWriteOverheadBytes) {
     stats_.markdown_warm_dropped_budget.fetch_add(1, std::memory_order_relaxed);
@@ -6121,17 +6133,20 @@ void Worker::RunMarkdownWarmTask(MarkdownWarmTask& task) {
     drop("the page changed or was purged during extraction");
     return;
   }
-  // The write must fit what is left of the byte budget.  What it costs on
-  // the volume is the copy and its overhead, plus, when the page's entries
-  // have fallen behind the volume's retention frontier since they were
-  // stored, the volume rewriting them beside the new copy (the stored page
-  // first) so they stay readable.  That rewrite is allowed for up front at
-  // the size of the stored page and charged as measured afterwards.
+  // Checked again just before the write: the volume may have moved on
+  // during the extraction.
+  if (PageBehindRetentionPoint(url, host, scheme, site)) {
+    stats_.markdown_warm_skipped_retained.fetch_add(1,
+                                                    std::memory_order_relaxed);
+    return;
+  }
+  // The write must fit what is left of the byte budget: the copy and its
+  // overhead.  Should the volume still rewrite the page's entries forward
+  // (it moved between the check above and the write), the bytes it reports
+  // for that are charged after the write.
   const uint64_t copy_cost =
       extracted.markdown.size() + kMarkdownWarmWriteOverheadBytes;
-  const uint64_t allowance =
-      copy_cost + stored_bytes + 2 * kMarkdownWarmWriteOverheadBytes;
-  if (allowance > WarmBudgetRemaining()) {
+  if (copy_cost > WarmBudgetRemaining()) {
     stats_.markdown_warm_dropped_budget.fetch_add(1, std::memory_order_relaxed);
     return;
   }
@@ -6236,6 +6251,30 @@ void Worker::KickMarkdownWarm() {
 size_t Worker::MarkdownTrailingCountForTesting() {
   std::lock_guard<std::mutex> lock(warm_mutex_);
   return warm_trailing_.size();
+}
+
+bool Worker::PageBehindRetentionPoint(const std::string& url,
+                                      const std::string& host,
+                                      const std::string& scheme,
+                                      const std::string& site) {
+  // The volume does not say where an entry sits, but it counts every disk
+  // read served from behind its retention point.  Read the page's stored
+  // entry and its newest record from disk and see whether that count moved.
+  // A read by another thread at the same moment can only make this answer
+  // yes: the page is then skipped, never warmed by mistake.
+  if (test_hook_markdown_warm_behind_retention_) {
+    return test_hook_markdown_warm_behind_retention_();
+  }
+  constexpr auto kOriginalId =
+      static_cast<AlternateId>(SentinelId::kOriginalContent);
+  constexpr auto kChurnId =
+      static_cast<AlternateId>(SentinelId::kMarkdownChurn);
+  const uint64_t before = cache_->Stats().retained_hits;
+  for (AlternateId id : {kOriginalId, kChurnId}) {
+    cache_->EvictAlternateFromRamCache(url, host, scheme, id, site);
+    (void)cache_->ReadAlternate(url, host, scheme, id, site);
+  }
+  return cache_->Stats().retained_hits != before;
 }
 
 uint64_t Worker::WarmBudgetRemaining() {
