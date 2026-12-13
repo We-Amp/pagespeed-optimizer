@@ -3573,7 +3573,7 @@ What to review is operational defaults, not directives:
 | Browser analysis | Sandbox required                                                            | Your runtime's seccomp profile blocks user namespaces: allow them, or opt out deliberately           |
 | Helm pod         | `seccompProfile.type: RuntimeDefault`                                       | A workload needs blocked syscalls: set `seccompProfile: null`                                        |
 | Worker identity  | `pagespeed` (UID/GID 918)                                                   | You set an explicit `user:`, bind-mount the cache, or share it with a third container                |
-| Package paths    | `/var/cache/pagespeed-optimizer/v3`, `/run/pagespeed-optimizer/notify.sock` | Your web-server config points at explicitly configured worker paths: repoint both                    |
+| Package paths    | Worker cache directory `/var/cache/pagespeed-optimizer/v3`; module `DaemonVolumePath` `/var/cache/pagespeed-optimizer/v3/cache`; socket `/run/pagespeed-optimizer/notify.sock` | Your web-server config points at explicitly configured worker paths: repoint all three; `DaemonVolumePath` ends in `/cache`, not the directory itself |
 
 > **Note**
 >
@@ -25602,7 +25602,7 @@ mod_pagespeed 2.1.0, 2.2.0, 2.3.0, 2.4.0, 2.5.0, 2.5.2, 2.6.0, 2.7.0, 2.8.0, 2.8
 
 **[1.15.0+r19](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r19)** (2026-07-17, module) — Cache upgrade-safety release, plus zero-copy serving corrections.
 
-**[2.0.37](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-37)** (2026-07-11, optimizer worker) — Security: runtime-image rebuild and admin-console hardening, plus cache fixes. Update recommended.
+**[2.0.37](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-37)** (2026-07-12, optimizer worker) — Security: runtime-image rebuild and admin-console hardening, plus cache fixes. Update recommended.
 
 **[1.15.0+r18](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r18)** (2026-07-11, module) — Security update: performance, caching and correctness fixes, with input-validation hardening.
 
@@ -30836,7 +30836,7 @@ silently dropped and now land by evicting an existing entry, and a
 cross-process guard prevents one worker process from resetting a cache file
 another process still has mapped. Update recommended.
 
-### **2.0.37** (2026-07-11, optimizer worker) — Security: runtime-image rebuild and admin-console hardening, plus cache fixes. Update recommended.
+### **2.0.37** (2026-07-12, optimizer worker) — Security: runtime-image rebuild and admin-console hardening, plus cache fixes. Update recommended.
 
 Security: the bundled worker and nginx runtime images are rebuilt against the
 latest distribution security updates, picking up upstream OS-level CVE fixes;
@@ -32635,7 +32635,7 @@ the final open-source release, **1.14.36.1** (August 2020). Everything below is
 relative to that baseline — in particular, the security and reliability fixes
 repair defects that were present in the final open-source release, not
 regressions in this line. See
-**[What's new in 1.15](https://modpagespeed.com/docs/release-notes/#115-history)** for the narrative version.
+**[Since the last upstream release](https://modpagespeed.com/docs/release-notes/#115-history)** for the narrative version.
 
 **Security**
 
