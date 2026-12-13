@@ -97,13 +97,16 @@ bool OptimizeJpeg(const std::string& original, std::string* compressed,
                   MessageHandler* handler);
 
 // Plausibility limit for JPEGs above the decode budget: the most decoded
-// bytes (width x height x components) one byte of input may stand for.  Even
-// a flat image spends at least a bit on every 8x8 block of its scan data, so
-// a real JPEG cannot be arbitrarily small for its area; one that is carries
-// almost no image data, yet decoding it costs the full area.  The densest
-// legitimate encodings (flat colour, progressive, 4:2:0, at any quality)
-// stay more than ten times below this, so photographs and flat graphics are
-// never refused by it.
+// bytes (width x height x components) one byte of input may stand for.  In
+// a Huffman-coded JPEG even a flat image spends at least a bit on every 8x8
+// block of its scan data, so it cannot be arbitrarily small for its area;
+// one that is carries almost no image data, yet decoding it costs the full
+// area.  The densest legitimate Huffman-coded encodings (flat colour,
+// progressive, 4:2:0, at any quality) stay more than ten times below this,
+// so Huffman-coded photographs and flat graphics are never refused by it.
+// An arithmetic-coded flat image above the budget can fall past it and is
+// then refused and served unchanged; browsers do not render arithmetic-coded
+// JPEGs in any case.
 inline constexpr uint64_t kMaxJpegDecodedBytesPerInputByte = 16384;
 
 // True unless a JPEG declaring these dimensions decodes to more than the

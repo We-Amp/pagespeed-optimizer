@@ -10923,8 +10923,8 @@ TEST_F(ImageTranscoderTest, AtCapJpegHeaderRefusedForOriginalFormat) {
 
 // An image the pixel decode refuses for size gets no WebP or AVIF through
 // the per-format fallback either: those paths would decode the same image
-// in full.  This one is within the JPEG recompress caps, so only the
-// original-format slot does any work.
+// in full.  Only WebP and AVIF are requested here, so the conversion slots
+// are the whole of the call.
 TEST_F(ImageTranscoderTest, FallbackSkipsConversionsForImagesBeyondBudget) {
   const std::string jpeg = stubs::MakeHeaderOnlyJpeg(8000, 8000, false);
   ASSERT_TRUE(transcoder_.DecodeToPixels(jpeg).too_large);
