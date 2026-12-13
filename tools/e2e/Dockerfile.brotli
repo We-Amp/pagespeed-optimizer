@@ -92,9 +92,11 @@ RUN apt-get update && apt-get install -y wget gnupg ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 # Clone ngx_brotli with bundled brotli encoder/decoder source.
-# Pin to a71f9312 (2023-10-09, latest master) for reproducible builds.
+# Pin to 53e0fb55 (2026-10-22, brotli submodule at v1.2.1) for reproducible
+# builds; `git submodule update` puts deps/brotli at the pin's commit.
 RUN git clone --recurse-submodules https://github.com/google/ngx_brotli.git /ngx_brotli \
-    && cd /ngx_brotli && git checkout a71f9312c2deb28875acc7bacfdd5695a111aa53
+    && cd /ngx_brotli && git checkout 53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1 \
+    && git submodule update --init
 
 # Build bundled brotli static library (needed by ngx_brotli dynamic module).
 RUN cd /ngx_brotli/deps/brotli \

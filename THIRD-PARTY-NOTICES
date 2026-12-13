@@ -484,12 +484,12 @@ nginx 1.30.9
   Copyright (c) 2011-2026 Nginx, Inc.
   https://github.com/nginx/nginx/blob/release-1.30.9/LICENSE
 
-ngx_brotli a71f931
+ngx_brotli 53e0fb5
   License: BSD-2-Clause
   Copyright (c) 2002-2015 Igor Sysoev
   Copyright (c) 2011-2015 Nginx, Inc.
   Copyright (c) 2015-2019 Google Inc.
-  https://github.com/google/ngx_brotli/blob/a71f9312c2deb28875acc7bacfdd5695a111aa53/LICENSE
+  https://github.com/google/ngx_brotli/blob/53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1/LICENSE
 
 OpenSSL 3.0 (libssl3 on the Ubuntu 24.04 runtime base; the nginx.org nginx
   package the runtime images install links against it)
