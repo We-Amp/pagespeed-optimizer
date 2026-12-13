@@ -48,6 +48,13 @@
       left: 0;
     }
   }
+  /* A result with no step ("Nothing urgent") says one line under its heading.
+     The room the block holds while a scan runs is for up to three steps, so
+     once the answer is no step the block takes the height of what it says
+     instead of an empty card. */
+  .scan-results[data-surface='airead'] .scan-steps[data-state='none'] {
+    min-height: 0;
+  }
   .scan-secondary-label {
     margin-top: 0.75rem;
     font-size: 0.875rem;

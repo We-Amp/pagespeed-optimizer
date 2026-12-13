@@ -77,7 +77,7 @@ test.describe('focus and announcements during a scan', () => {
 
     gates.releaseScan();
     await expect(aiStatus(page)).not.toHaveText('Checking…', { timeout: 15000 });
-    await expect(live(page)).toHaveText('AI readability ready: grade C, 64 of 100.');
+    await expect(live(page)).toHaveText('AI readability result ready: grade C, 64 out of 100.');
     await expect(email).toBeFocused();
     await page.keyboard.type('ple.com');
     await expect(email).toHaveValue('ops@example.com');

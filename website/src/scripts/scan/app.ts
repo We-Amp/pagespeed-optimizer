@@ -753,6 +753,11 @@ export function init() {
     const risk = report ? riskStatus(report) : NOT_MEASURED;
     if (ai.state === 'none' && !reason) reason = 'The scanner returned no result.';
     settle('airead', ai, ai.state === 'none' ? reason : '');
+    // The wait hint is about this scan. Once its result is in, "usually takes
+    // 20 to 40 seconds" is no longer true of what is left (PageSpeed, on the
+    // checker pages that still wait for it), so it goes. /analyze/ keeps it
+    // until the whole run is done: there the slow part is what it describes.
+    if (isAiread && hintEl) hintEl.textContent = '';
     settle('risk', risk, risk.state === 'none' ? reason : '');
     paintAlsoCheck(report !== null);
     // While Speed is still on its way the sentence waits for it.

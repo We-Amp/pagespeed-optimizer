@@ -15,12 +15,12 @@ type Report = Record<string, any>;
 /** The screen-reader sentence for a result that arrived. */
 export function resultAnnouncement(report: Report): string {
   if (isUngraded(report)) {
-    return 'AI readability ready: no grade, the page could not be rendered reliably.';
+    return 'AI readability result ready: no grade, the page could not be rendered reliably.';
   }
   if (report.grade == null || typeof report.score !== 'number') {
-    return 'AI readability ready: no grade for this page.';
+    return 'AI readability result ready: no grade for this page.';
   }
-  return `AI readability ready: grade ${report.grade}, ${report.score} of 100.`;
+  return `AI readability result ready: grade ${report.grade}, ${report.score} out of 100.`;
 }
 
 /**
