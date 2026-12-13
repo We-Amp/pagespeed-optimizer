@@ -75,6 +75,20 @@ class ChromeProcess {
   // Gracefully stop Chrome (SIGTERM, then SIGKILL after 5s).
   void Stop();
 
+  // Kill Chrome if it is still running and close every libuv handle this
+  // object owns, without invoking the exit callback.  Idempotent.  libuv
+  // touches a closing handle until its close callback has run, so the object
+  // must not be destroyed before handles_closed() is true (or handed to
+  // DeleteWhenClosed()).
+  void CloseHandles();
+
+  // True when none of this object's libuv handles is open or still closing.
+  bool handles_closed() const { return open_handles_ == 0; }
+
+  // Close `chrome`'s handles and destroy it once the last close callback has
+  // run (immediately if nothing is open).
+  static void DeleteWhenClosed(std::unique_ptr<ChromeProcess> chrome);
+
   // Set callback for Chrome process exit/crash.
   void SetExitCallback(ExitCallback callback);
 
@@ -164,8 +178,16 @@ class ChromeProcess {
   static void OnRssCheck(uv_timer_t* timer);
   static void OnKillTimeout(uv_timer_t* timer);
 
+  static void OnHandleClosed(uv_handle_t* handle);
+
   void UpdateRss();
   void CleanupProcess();
+  // Mark a handle open through its `open` flag and count it; CloseOwned()
+  // and OnHandleClosed() undo both.
+  void TrackOpen(bool& open);
+  // Close `handle` with OnHandleClosed if this object opened it and has not
+  // closed it yet.
+  void CloseOwned(uv_handle_t* handle, bool& open);
 
   uv_loop_t* loop_;
   ChromeProcessConfig config_;
@@ -197,6 +219,16 @@ class ChromeProcess {
   bool stop_requested_ = false;
 
   ExitCallback exit_callback_;
+
+  // Lifetime of the handles above: which are open, and how many are open or
+  // still closing.
+  bool process_open_ = false;
+  bool read_pipe_open_ = false;
+  bool write_pipe_open_ = false;
+  bool rss_timer_open_ = false;
+  bool kill_timer_open_ = false;
+  int open_handles_ = 0;
+  bool delete_when_closed_ = false;
 };
 
 }  // namespace pagespeed

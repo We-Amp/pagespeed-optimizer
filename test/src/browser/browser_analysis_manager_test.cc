@@ -8,12 +8,18 @@
 
 #include "src/worker/browser_analysis_manager.h"
 
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <span>
@@ -2873,6 +2879,130 @@ TEST(PopulateViewportFromPageAnalysisTest, NoElementsLeavesTheFoldUnmeasured) {
 
   EXPECT_TRUE(vp.above_fold_selectors.empty());
 }
+
+#ifndef _WIN32
+// The browser process object must outlive every libuv handle it owns, on a
+// failed launch and on shutdown alike, and a failed launch must be retried.
+// Small shell stubs stand in for Chrome.
+class BrowserProcessLifetimeTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    char tmpl[] = "/tmp/browser-stub-XXXXXX";
+    ASSERT_NE(nullptr, ::mkdtemp(tmpl));
+    dir_ = tmpl;
+    ASSERT_EQ(0, uv_loop_init(&loop_));
+  }
+  void TearDown() override {
+    ::unlink(stub_.c_str());
+    ::rmdir(dir_.c_str());
+  }
+
+  // An executable file with `body`; it passes the launch's access() check.
+  std::string WriteStub(const char* body) {
+    stub_ = dir_ + "/chrome";
+    std::ofstream(stub_) << body;
+    EXPECT_EQ(0, ::chmod(stub_.c_str(), 0755));
+    return stub_;
+  }
+
+  std::unique_ptr<BrowserAnalysisManager> Make(const std::string& binary) {
+    BrowserAnalysisConfig config;
+    config.enabled = true;
+    config.chrome_binary = binary;
+    config.browser_queue_size = 10;
+    return std::make_unique<BrowserAnalysisManager>(&loop_, config, nullptr,
+                                                    &handler_);
+  }
+
+  // Run the loop until `done` holds or `ms` elapse.
+  template <typename Pred>
+  void RunUntil(Pred done, uint64_t ms) {
+    const uint64_t deadline = uv_hrtime() + ms * 1'000'000ULL;
+    while (!done() && uv_hrtime() < deadline) {
+      uv_run(&loop_, UV_RUN_NOWAIT);
+      uv_sleep(1);
+    }
+  }
+
+  int ProcessHandlesOnLoop() {
+    int count = 0;
+    uv_walk(
+        &loop_,
+        [](uv_handle_t* h, void* arg) {
+          if (h->type == UV_PROCESS) ++*static_cast<int*>(arg);
+        },
+        &count);
+    return count;
+  }
+
+  // Shut down, let every close callback run, and require an empty loop.
+  // Nothing here closes a handle on the manager's behalf.
+  void ShutdownAndExpectClean(std::unique_ptr<BrowserAnalysisManager> mgr) {
+    mgr->Shutdown();
+    RunUntil([&] { return !uv_loop_alive(&loop_); }, 5000);
+    EXPECT_EQ(0, ProcessHandlesOnLoop());
+    mgr.reset();
+    uv_run(&loop_, UV_RUN_NOWAIT);
+    EXPECT_EQ(0, uv_loop_close(&loop_));
+  }
+
+  uv_loop_t loop_{};
+  NullMessageHandler handler_;
+  std::string dir_;
+  std::string stub_;
+};
+
+// Exec fails after the launch passed its access() check.
+TEST_F(BrowserProcessLifetimeTest, FailedLaunchLeavesNoHandleBehind) {
+  auto mgr = Make(WriteStub("#!/nonexistent/interp\n"));
+  ASSERT_TRUE(mgr->Initialize());
+  RunLoop(&loop_);
+  EXPECT_FALSE(mgr->chrome_running());
+  ShutdownAndExpectClean(std::move(mgr));
+}
+
+TEST_F(BrowserProcessLifetimeTest, FailedLaunchIsRetried) {
+  auto mgr = Make(WriteStub("#!/nonexistent/interp\n"));
+  ASSERT_TRUE(mgr->Initialize());
+  const BrowserStats& s = mgr->stats();
+  EXPECT_EQ(1u, s.chrome_consecutive_failures.load());
+  EXPECT_EQ(2000u, s.chrome_restart_delay_ms.load());
+
+  // The retry fires after the delay, fails again and backs off further.
+  RunUntil([&] { return s.chrome_consecutive_failures.load() >= 2; }, 10000);
+  EXPECT_EQ(2u, s.chrome_consecutive_failures.load());
+  EXPECT_EQ(4000u, s.chrome_restart_delay_ms.load());
+  ShutdownAndExpectClean(std::move(mgr));
+}
+
+TEST_F(BrowserProcessLifetimeTest, ShutdownWithBrowserRunningLeavesNoHandle) {
+  auto mgr = Make(WriteStub("#!/bin/sh\nexec sleep 30\n"));
+  ASSERT_TRUE(mgr->Initialize());
+  ASSERT_TRUE(mgr->chrome_running());
+  ShutdownAndExpectClean(std::move(mgr));
+}
+
+// Control: a missing binary is refused before any handle exists.
+TEST_F(BrowserProcessLifetimeTest, MissingBinaryLeavesNoHandleBehind) {
+  auto mgr = Make("/nonexistent/chrome");
+  ASSERT_TRUE(mgr->Initialize());
+  RunLoop(&loop_);
+  EXPECT_FALSE(mgr->chrome_running());
+  ShutdownAndExpectClean(std::move(mgr));
+}
+
+// Control: a browser that starts and then exits goes through the exit path.
+TEST_F(BrowserProcessLifetimeTest, BrowserThatExitsLeavesNoHandleBehind) {
+  auto mgr = Make(WriteStub("#!/bin/sh\nexit 0\n"));
+  ASSERT_TRUE(mgr->Initialize());
+  ASSERT_TRUE(mgr->chrome_running());
+  RunUntil([&] { return !mgr->chrome_running(); }, 5000);
+  EXPECT_FALSE(mgr->chrome_running());
+  EXPECT_EQ(1u, mgr->stats().chrome_crashes.load());
+  EXPECT_EQ(1u, mgr->stats().chrome_restarts.load());
+  ShutdownAndExpectClean(std::move(mgr));
+}
+#endif
 
 }  // namespace
 }  // namespace pagespeed

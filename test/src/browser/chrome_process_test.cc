@@ -8,12 +8,15 @@
 
 #ifndef _WIN32
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #endif
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -534,6 +537,117 @@ TEST_F(SingletonLockDirTest, DefaultPredicateSeesOurOwnPidAsAlive) {
   auto r = ChromeProcess::ReconcileSingletonLock(dir_);
   EXPECT_EQ(r.verdict.action, SingletonLockAction::kKeepLive);
   EXPECT_TRUE(Exists("SingletonLock"));
+}
+#endif
+
+#ifndef _WIN32
+// A ChromeProcess must not be freed while libuv still holds one of its
+// handles.  These tests launch small shell stubs in place of Chrome.
+class ChromeProcessHandleLifetimeTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    char tmpl[] = "/tmp/chrome-stub-XXXXXX";
+    ASSERT_NE(nullptr, ::mkdtemp(tmpl));
+    dir_ = tmpl;
+    ASSERT_EQ(0, uv_loop_init(&loop_));
+  }
+  void TearDown() override {
+    ::unlink(stub_.c_str());
+    ::rmdir(dir_.c_str());
+  }
+
+  // An executable file with `body`; it passes Start()'s access() check.
+  std::string WriteStub(const char* body) {
+    stub_ = dir_ + "/chrome";
+    std::ofstream(stub_) << body;
+    EXPECT_EQ(0, ::chmod(stub_.c_str(), 0755));
+    return stub_;
+  }
+
+  // Run the loop until it has nothing active or closing (bounded).
+  void Drain() {
+    const uint64_t deadline = uv_hrtime() + 5'000'000'000ULL;
+    while (uv_run(&loop_, UV_RUN_NOWAIT) != 0 && uv_hrtime() < deadline) {
+      uv_sleep(1);
+    }
+  }
+
+  int ProcessHandlesOnLoop() {
+    int count = 0;
+    uv_walk(
+        &loop_,
+        [](uv_handle_t* h, void* arg) {
+          if (h->type == UV_PROCESS) ++*static_cast<int*>(arg);
+        },
+        &count);
+    return count;
+  }
+
+  uv_loop_t loop_{};
+  std::string dir_;
+  std::string stub_;
+};
+
+// The file exists and is executable, but exec fails (missing interpreter):
+// uv_spawn returns an error after registering the process handle.
+TEST_F(ChromeProcessHandleLifetimeTest, FailedSpawnClosesEveryHandle) {
+  ChromeProcessConfig config;
+  config.chrome_path = WriteStub("#!/nonexistent/interp\n");
+  auto chrome = std::make_unique<ChromeProcess>(&loop_, config);
+
+  auto status = chrome->Start();
+  ASSERT_FALSE(status.ok());
+  EXPECT_FALSE(absl::IsNotFound(status)) << status;  // Past access().
+  EXPECT_FALSE(chrome->running());
+
+  Drain();
+  EXPECT_TRUE(chrome->handles_closed());
+  EXPECT_EQ(0, ProcessHandlesOnLoop());
+  chrome.reset();
+  EXPECT_EQ(0, uv_loop_close(&loop_));
+}
+
+TEST_F(ChromeProcessHandleLifetimeTest, CloseHandlesWhileRunning) {
+  ChromeProcessConfig config;
+  config.chrome_path = WriteStub("#!/bin/sh\nexec sleep 30\n");
+  auto chrome = std::make_unique<ChromeProcess>(&loop_, config);
+  bool exit_reported = false;
+  chrome->SetExitCallback([&](int64_t, int) { exit_reported = true; });
+
+  ASSERT_TRUE(chrome->Start().ok());
+  ASSERT_TRUE(chrome->running());
+  const int pid = chrome->pid();
+  EXPECT_FALSE(chrome->handles_closed());
+
+  chrome->CloseHandles();
+  EXPECT_FALSE(chrome->running());
+  Drain();
+  EXPECT_TRUE(chrome->handles_closed());
+  EXPECT_EQ(0, ProcessHandlesOnLoop());
+  EXPECT_FALSE(exit_reported);  // A closed handle reports no exit.
+  chrome.reset();
+  EXPECT_EQ(0, uv_loop_close(&loop_));
+
+  // The stub was killed; reap it here, libuv no longer tracks it.
+  int wstatus = 0;
+  ASSERT_EQ(pid, ::waitpid(pid, &wstatus, 0));
+  EXPECT_TRUE(WIFSIGNALED(wstatus));
+}
+
+TEST_F(ChromeProcessHandleLifetimeTest,
+       DeleteWhenClosedFreesAfterTheLastClose) {
+  ChromeProcessConfig config;
+  config.chrome_path = WriteStub("#!/bin/sh\nexec sleep 30\n");
+  auto chrome = std::make_unique<ChromeProcess>(&loop_, config);
+  ASSERT_TRUE(chrome->Start().ok());
+  const int pid = chrome->pid();
+
+  ChromeProcess::DeleteWhenClosed(std::move(chrome));
+  Drain();  // The last close callback deletes the object (LSan checks).
+  EXPECT_EQ(0, ProcessHandlesOnLoop());
+  EXPECT_EQ(0, uv_loop_close(&loop_));
+  int wstatus = 0;
+  ASSERT_EQ(pid, ::waitpid(pid, &wstatus, 0));
 }
 #endif
 
