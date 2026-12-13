@@ -47,7 +47,7 @@
       ],
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "Expires: 2027-06-13. Double free in GifMakeSavedImage; the product never calls it, and the giflib decoder library does not call it either."
+      "impact_statement": "Expires: 2027-03-13. Double free in GifMakeSavedImage; the product never calls it, and the giflib decoder library does not call it either."
     },
     {
       "vulnerability": {
@@ -61,7 +61,7 @@
       ],
       "status": "not_affected",
       "justification": "vulnerable_code_not_present",
-      "impact_statement": "Expires: 2027-06-13. The defect is in the gif2rgb command-line utility, which the build does not compile (third_party/giflib.BUILD builds the library sources only). Re-evaluate on expiry or when giflib is bumped."
+      "impact_statement": "Expires: 2027-03-13. The defect is in the gif2rgb command-line utility, which the build does not compile (third_party/giflib.BUILD builds the library sources only). Re-evaluate on expiry or when giflib is bumped."
     },
     {
       "vulnerability": {
