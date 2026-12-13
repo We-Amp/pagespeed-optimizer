@@ -29,6 +29,25 @@
       min-height: 7rem;
     }
   }
+  /* The elapsed counter shares the summary line with the headline and stays
+     until every source has answered. On a phone the summary keeps a line of
+     its own padding for it, below the text, and room for a two-line headline
+     above that. The counter sits in the padding, out of the text flow, so
+     neither the headline changing nor the counter wrapping or clearing moves
+     anything, and a longer headline grows the paragraph instead of running
+     into the counter. */
+  @media (max-width: 639px) {
+    .scan-results[data-surface='airead'] p:has(> [data-scan-health]) {
+      position: relative;
+      min-height: 3.75rem;
+      padding-bottom: 1.25rem;
+    }
+    .scan-results[data-surface='airead'] [data-scan-elapsed] {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+    }
+  }
   .scan-secondary-label {
     margin-top: 0.75rem;
     font-size: 0.875rem;
