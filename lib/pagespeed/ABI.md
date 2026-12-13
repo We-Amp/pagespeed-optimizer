@@ -1,4 +1,4 @@
-# The `ps_*` C ABI: stability rules and how they are enforced
+# The `ps_*` C ABI: versioning rules and how they are enforced
 
 `lib/pagespeed` is a **shipped, public** library. It is loaded by front ends and
 by the .NET package, and those consumers are built at a different time, by a
@@ -8,6 +8,8 @@ obviously fine when you can see both sides at once is not fine when one side
 was compiled a year ago.
 
 There is no "unstable until 1.0" window left to spend. The rules apply now.
+
+This document describes how the project versions and checks the library. It is not a support or compatibility guarantee to outside consumers.
 
 ## What is part of the ABI
 
@@ -34,7 +36,7 @@ There is no "unstable until 1.0" window left to spend. The rules apply now.
 | Append a field to a struct that carries `struct_size` | MINOR |
 | Anything invisible from outside | PATCH |
 
-A version counter is the one exception to the constant rule: `PS_HTML_COOKIE_LIST_VERSION` exists to change, and raising it is not a MAJOR change, because `ps_html_policy_stamp` accepts any value a caller passes, compares it with nothing, and mixes the library's own copy into every stamp, so a caller compiled with an older value keeps working and its pages are recorded again once. Lowering it or reusing a value is a contract change.
+A version counter is the one exception to the constant rule: `PS_HTML_COOKIE_LIST_VERSION` exists to change, and raising it is not a MAJOR change, because `ps_html_policy_stamp` accepts any value a caller passes, compares it with nothing, and mixes the library's own copy into every stamp, so a caller compiled with an older value keeps working and its pages are recorded again once. Lowering it or reusing a value is a rule change.
 
 On Linux the export list is a versioned symbol map: symbols first exported at
 1.2 live in the `PAGESPEED_1.2` node, which inherits `PAGESPEED_1.0`. New nodes
@@ -89,7 +91,7 @@ points `ps_html_config_init_sized` and `ps_critical_css_config_init_sized`
 complete the set alongside `ps_cache_config_init_sized`. Any NEW struct takes
 the size as an argument from the start.
 
-## Constraints that are part of the contract, not just the signature
+## Constraints that are part of the rule, not just the signature
 
 A signature says what you may call. It does not say what the library is
 serialising against, and an embedder cannot infer that from a header. Where an
@@ -114,7 +116,7 @@ read always returns the most recent original, and concurrent writers can
 accumulate superseded originals bounded by the storage layer's chain ceiling.
 It is stated narrow deliberately, so that the storage advance which makes
 replacement unconditional is a strengthening. Two things are specific to this
-class and belong in the contract rather than in a release note: a superseded
+class and belong in the rule rather than in a release note: a superseded
 node here holds a whole response body, so accumulation costs volume as well as
 depth — and the retained superseded copies are the OLDEST ones, reclaimed
 only by normal volume eviction; and because the write is STREAMING, the previous original is removed
@@ -132,7 +134,7 @@ response's complete header set and decides what may be stored, because the
 thing being decided — whether a header's value depends on the request — is not
 safe to re-decide per consumer. An embedder cannot widen it, and a future
 version narrowing what it accepts is not a signature change but IS a behaviour
-change a caller can observe, so it is treated as part of the contract.
+change a caller can observe, so it is treated as part of the rule.
 
 **Replacement is scoped to a single writer per URL, and the scope is stated
 because it can only ever be widened.** A read always returns the most recent
@@ -248,7 +250,7 @@ needs a block then falls through. Pairing-aware readers use
 
 The HTML cacheability report entry points (`ps_html_store_classify`,
 `ps_html_decision_format`, `ps_html_store_reason_name`, PS_API 1.12) are pure
-functions of their arguments, and that is part of the contract: they take no
+functions of their arguments, and that is part of the rule: they take no
 cache handle, perform no I/O, read no clock (the caller passes the time), keep
 no state, and never touch the last-error message. No struct crosses the
 boundary, so there is no layout to pin: inputs are scalars and the same
@@ -256,7 +258,7 @@ parallel `names`/`values` arrays the sidecar takes, outputs are out-parameters
 and caller buffers. They decide and report; nothing in this API writes or
 serves cached HTML.
 
-**The numeric values are the contract.** The action returned (0 refuse, 3 would
+**The numeric values are the rule.** The action returned (0 refuse, 3 would
 store, 4 would store without notify; 1 and 2 are reserved, so no value means
 "store"), the reason integers (the closed name set returned by
 `ps_html_store_reason_name`), the flag bits, and the mode values 0 and 1 are
@@ -279,15 +281,15 @@ per-client marker is refused with that reason in every mode; two `max-age` (or t
 (1 has authorization, 2 authenticated user, 4 has a blocking cookie, 8
 request no-store, 16 explicit-public policy). None of that is configurable per call, for the reason the sidecar's
 allowlist is not: what makes a page personal is not safe to re-decide per
-consumer. Narrowing it later is observable and is treated as a contract change.
+consumer. Narrowing it later is observable and is treated as a rule change.
 
-**The decision line's grammar is the contract too.** `ps_html_decision_format`
+**The decision line's grammar is the rule too.** `ps_html_decision_format`
 takes a closed key set and, per key, a closed value grammar (names, counts,
 RFC 9110 tokens for a header name or Vary token; the header documents the
 table) and refuses anything else with -2, so a caller can rely on the line
 never carrying a header value or a cookie whatever it was handed. Widening a
 grammar (a new action or reason name) is a MINOR change; narrowing one is
-observable and is treated as a contract change.
+observable and is treated as a rule change.
 
 The HTML serve policy (PS_API 1.14: `ps_html_serve_classify`,
 `ps_html_serve_reason_name`, `ps_html_store_write_params`,
@@ -302,7 +304,7 @@ malformed call; the verdict is written only as far as the caller's
 arrays, so no pointer into a read result outlives the call. The serve reasons
 and actions, the `PS_HTML_FACTS_*` bits and the `PS_HTML_WITHHELD_*` values
 are ABI the same way the store reasons are: append only, and a caller treats
-an unknown reason as a fall-through. Two contracts are stated so they cannot
+an unknown reason as a fall-through. Two rules are stated so they cannot
 be weakened quietly: `ps_html_store_write_params` is the only place the
 insert time is computed (capture start, floored, moved back by the inbound
 `Age`), and a 304 is answered only for a copy the same call would serve.
@@ -376,7 +378,7 @@ cookie rule (the built-in list, the session names and how names are
 compared) carries `PS_HTML_COOKIE_LIST_VERSION`, the cookie rule's version,
 which enters the policy stamp, so a change to the rule re-records every page
 once. Widening a list
-(refusing more) is a MINOR change; narrowing one is a contract change.
+(refusing more) is a MINOR change; narrowing one is a rule change.
 
 The session names widened within PS_API 1.16, with no export added and no
 struct changed: `ps_html_classify_cookies` (and the library's own session
@@ -548,7 +550,7 @@ looked up, and the stylesheet is returned unchanged. A `css_url` that is
 neither an absolute URL nor a path (`style.css`, empty) is no URL to resolve
 against: no import is looked up, and the stylesheet is returned unchanged.
 Asking in another form, or asking for the path form of an import on another
-origin, is a behaviour change to this contract.
+origin, is a behaviour change to this rule.
 
 ## The gate
 
