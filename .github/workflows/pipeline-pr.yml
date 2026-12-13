@@ -425,6 +425,15 @@ jobs:
       - name: SBOM drift -- generate-sbom.py --verify
         run: python3 tools/generate-sbom.py --verify
 
+      # The grype scan below finds a C/C++ library's advisories only through a
+      # CPE (or a purl with an advisory feed). Fail when a bundled library has
+      # neither and is not exempted with a reason; the self-test proves the
+      # check fails on broken copies.
+      - name: SBOM C/C++ CPE coverage -- check-cpe-coverage.py
+        run: |
+          python3 tools/sbom/check-cpe-coverage.py --self-test
+          python3 tools/sbom/check-cpe-coverage.py
+
       # THIRD-PARTY-NOTICES ships in every package, so its entry versions
       # must agree with the SBOM the step above just verified. The link check
       # (--links) needs the network and runs from the release checklist.
@@ -450,6 +459,7 @@ jobs:
         id: vex
         run: |
           set -euo pipefail
+          python3 tools/ci/validate-vex.py --self-test
           python3 tools/ci/validate-vex.py sbom/
           shopt -s nullglob
           vex_files=(sbom/*.vex.json)
