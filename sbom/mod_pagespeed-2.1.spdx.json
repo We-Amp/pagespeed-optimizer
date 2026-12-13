@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "mod_pagespeed-2.1",
-  "documentNamespace": "https://spdx.org/spdxdocs/mod_pagespeed-2.1-2026-12-13T12:23:25Z",
+  "documentNamespace": "https://spdx.org/spdxdocs/mod_pagespeed-2.1-2026-12-13T19:25:50Z",
   "creationInfo": {
-    "created": "2026-12-13T12:23:25Z",
+    "created": "2026-12-13T19:25:50Z",
     "creators": [
       "Tool: generate-sbom.py-1.0",
       "Organization: We-Amp B.V."
@@ -141,6 +141,7 @@
           "referenceLocator": "pkg:github/google/jpegli@fed5c1d92adf71aa8a757d4f50843323c81252fb"
         }
       ],
+      "sourceInfo": "Modified: built from the release archive with 1 patch applied: third_party/jpegli-hardening.patch (SHA-256 3703da3a9a208062e30492c64bbb1055b491c9e3158af1a09a99fd80df7410cf).",
       "checksums": [
         {
           "algorithm": "SHA256",
