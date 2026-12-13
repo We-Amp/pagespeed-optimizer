@@ -1,0 +1,1 @@
+Fixed: font preload hints taken from `@font-face` rules no longer include fonts named only inside a CSS comment, and a `}` or `;` inside a quoted string (such as a `font-family` name) no longer cuts the rule short, so the rule's real `src` font is preloaded.
