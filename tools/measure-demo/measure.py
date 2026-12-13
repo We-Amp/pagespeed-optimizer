@@ -19,6 +19,8 @@ repository (We-Amp/pagespeed-optimizer, website/). Default: <repo root>/website.
 clear message when that directory does not exist.
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import os
