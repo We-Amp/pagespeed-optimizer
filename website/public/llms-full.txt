@@ -2508,11 +2508,11 @@ and `/pagespeed_global_statistics`; with `admin_auth` enabled they require the
 bearer token and an allowed source address.
 
 To get a blocking rewrite, set `blocking_rewrite_key` in the filter's
-configuration and send that key in the `X-PSA-Blocking-Rewrite` request header.
-The response then waits for the rewrites to finish, so the first response is
-already optimized. A request without the header, or with a different value,
-is served without waiting. With no `blocking_rewrite_key` set, the header has no
-effect.
+`typed_config`, at the same level as `file_cache_path`, and send that value in
+the `X-PSA-Blocking-Rewrite` request header. The response is then sent only
+after all rewrites have completed, rather than after the usual short rewrite
+deadline. A request without the header, or with a different value, is served
+without waiting. With no `blocking_rewrite_key` set, the header has no effect.
 
 ## Verify it runs
 
