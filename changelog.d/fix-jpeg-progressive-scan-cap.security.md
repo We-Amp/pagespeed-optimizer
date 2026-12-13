@@ -1,1 +1,1 @@
-Security: hardening: JPEG images with an excessive number of progressive scans (more than 256) are no longer optimized; they're served unchanged. Ordinary progressive JPEGs, which have far fewer scans, are not affected.
+Security: JPEG decoding now limits the number of progressive scans in an image, which bounds the CPU a crafted image can make the optimizer use; update recommended. An image with more than 256 scans is no longer optimized and is served unchanged. Ordinary progressive JPEGs have far fewer scans and are not affected.
