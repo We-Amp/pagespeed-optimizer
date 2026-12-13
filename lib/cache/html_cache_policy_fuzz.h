@@ -48,6 +48,11 @@ std::vector<std::pair<std::string, std::string>> HtmlCachePolicyFuzzBlobHeaders(
 std::optional<bool> SessionOrMalformedByClassifier(
     std::span<const std::string_view> lines);
 
+// The serve classifier as C API 1.17 shipped it (before the grace window),
+// kept as the oracle for "no grace window means the 1.17 verdict".
+HtmlServeVerdict LegacyClassifyHtmlForServe117(const HtmlServeRequest& request,
+                                               const StoredHtmlFacts& stored);
+
 // The embedded seed set: valid inputs that between them reach every store
 // refusal reason, a storable response, every personalisation signal, and an
 // oversized header value.

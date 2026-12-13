@@ -12,12 +12,23 @@
 import { AUDIT_PRICE_EUR, FREE_TO_RUN_LINE, formatEur } from '../../data/product-facts.mjs';
 import Button from '../Button.astro';
 import SectionHeading from '../SectionHeading.astro';
+import { HEADINGS, type Tool } from '../../lib/scan/lens';
+import { AI_READABILITY_TOOLS } from '../../data/ai-readability-tools';
+import ScanSteps from './ScanSteps.astro';
 
 interface Props {
   idPrefix?: string;
+  /**
+   * 'airead' (the checker and its tool pages) answers one question: the AI
+   * readability result comes first and Speed and Risk & SEO are secondary
+   * rows. 'analyze' keeps the three equal tiles.
+   */
+  surface?: 'analyze' | 'airead';
+  /** On a tool page: the check whose findings are shown first, above the tiles. */
+  tool?: Tool;
 }
 
-const { idPrefix = 'scan' } = Astro.props;
+const { idPrefix = 'scan', tool, surface = 'analyze' } = Astro.props;
 
 // The guide for owners of a site on a hosted builder is linked from a hosted
 // result only when that page is part of this build. The scan controller adds
@@ -25,16 +36,29 @@ const { idPrefix = 'scan' } = Astro.props;
 const hostedGuide =
   Object.keys(import.meta.glob('../../pages/ai-readability/hosted-builders.astro')).length > 0;
 
-const pillars = [
-  { id: 'speed', name: 'Speed' },
-  { id: 'airead', name: 'AI readability' },
-  { id: 'risk', name: 'Risk & SEO' },
-] as const;
+const isAiread = surface === 'airead';
+const aireadName = tool ? 'Full AI readability result' : 'AI readability';
+const pillars = isAiread
+  ? ([
+      { id: 'airead', name: aireadName },
+      { id: 'speed', name: 'Speed' },
+      { id: 'risk', name: 'Risk & SEO' },
+    ] as const)
+  : ([
+      { id: 'speed', name: 'Speed' },
+      { id: 'airead', name: 'AI readability' },
+      { id: 'risk', name: 'Risk & SEO' },
+    ] as const);
+// The focused checks, offered under the result with the scanned address
+// carried over (the scan controller fills in each link).
+const alsoCheck = AI_READABILITY_TOOLS.filter((t) => t.tool !== tool);
 ---
 
 <section
   id={`${idPrefix}-results`}
   class="scan-results mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pb-16"
+  data-surface={surface}
+  data-tool={tool}
   data-server-offers="pending"
   data-hosted-guide={hostedGuide ? '/ai-readability/hosted-builders/' : undefined}
   aria-labelledby={`${idPrefix}-summary-heading`}
@@ -58,8 +82,7 @@ const pillars = [
       class="mt-2 min-h-[3.75rem] text-sm text-text-muted sm:min-h-10 md:min-h-5"
       data-scan-fit-line
       data-server-offer
-    >
-    </p>
+    ></p>
     <div
       class="mt-2 rounded-lg border border-border p-3 text-sm text-text-body"
       data-scan-fit-notice
@@ -74,7 +97,7 @@ const pillars = [
       <span class="tabular-nums" data-scan-elapsed></span>
     </p>
     <p class="mt-1 min-h-5 text-sm text-text-muted" data-scan-hint></p>
-    <p class="mt-2 text-sm text-text-muted" data-server-offer>
+    <p class="scan-audit-line mt-2 text-sm text-text-muted" data-server-offer>
       <span class="invisible" data-scan-audit>
         Agent-readiness audit, {formatEur(AUDIT_PRICE_EUR)} per site, excl. VAT: a written report
         and one review call. It lists the configuration change for each finding; applying the
@@ -85,15 +108,43 @@ const pillars = [
           data-scan-cta="audit"
           data-umami-event="cta_commercial"
           data-umami-event-offer="audit"
-          data-umami-event-position="scan_result">Ask for an audit</a
+          data-umami-event-position="scan_result"
         >
+          Ask for an audit
+        </a>
       </span>
     </p>
   </div>
 
+  {tool && (
+    <div
+      class="mt-4 rounded-2xl border border-interactive bg-bg-elevated p-5 sm:p-6"
+      role="region"
+      aria-labelledby={`${idPrefix}-lens-heading`}
+      data-scan-lens={tool}
+      data-state="checking"
+    >
+      <SectionHeading
+        level={3}
+        id={`${idPrefix}-lens-heading`}
+        class="text-base font-semibold text-text-body"
+      >
+        {HEADINGS[tool]}
+      </SectionHeading>
+      <div class="mt-2" data-scan-lens-body>
+        <span class="scan-skeleton" aria-hidden="true" />
+      </div>
+    </div>
+  )}
+
   <div class="scan-tiles mt-4" data-scan-tiles>
     {pillars.map((p) => (
       <>
+        {isAiread && p.id === 'speed' && (
+          <p class="scan-secondary-label">
+            Also on this page
+          </p>
+        )}
         <button
           type="button"
           id={`${idPrefix}-tile-${p.id}`}
@@ -133,27 +184,26 @@ const pillars = [
           data-scan-panel={p.id}
           hidden
         />
+        {isAiread && p.id === 'airead' && (
+          <>
+            <ScanSteps idPrefix={idPrefix} />
+            <nav class="scan-also-check" aria-label="Also check" data-scan-also-check hidden>
+              <span class="scan-also-check-label">Also check:</span>
+              <ul>
+                {alsoCheck.map((t) => (
+                  <li>
+                    <a href={t.path} data-scan-also-link={t.tool}>
+                      {t.short}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </>
+        )}
       </>
     ))}
-    <div class="scan-steps" data-scan-steps data-state="pending">
-      <h3 id={`${idPrefix}-steps-heading`} class="text-base font-semibold text-text-body">
-        Your next steps
-      </h3>
-      <p class="mt-2 text-sm text-text-body" data-scan-readable hidden>
-        <span data-scan-readable-text></span>
-        <span data-scan-readable-guide-slot></span>
-      </p>
-      <ol
-        class="scan-steps-list mt-2 text-sm text-text-body"
-        aria-labelledby={`${idPrefix}-steps-heading`}
-        data-scan-steps-list
-        hidden
-      >
-      </ol>
-      <p class="mt-2 text-sm text-text-muted" data-scan-steps-none>
-        <span class="scan-skeleton" aria-hidden="true"></span>
-      </p>
-    </div>
+    {!isAiread && <ScanSteps idPrefix={idPrefix} />}
   </div>
 
   <form
@@ -226,19 +276,28 @@ const pillars = [
 
     <p class="mt-4 text-xs text-text-annotation">
       Sending this gives We-Amp your email address, your note, the page you scanned and its scan
-      result. We usually reply within one business day (CET). We keep your request to answer
-      it and to see what visitors ask for; the
-      <a href="https://we-amp.com/privacy/" class="underline">privacy policy</a> says for how long.
+      result. We usually reply within one business day (CET). We keep your request to answer it and
+      to see what visitors ask for; the
+      <a href="https://we-amp.com/privacy/" class="underline">
+        privacy policy
+      </a>{' '}
+      says for how long.
     </p>
-    <Button variant="primary" type="submit" class="scan-lead-submit mt-4 min-h-11">Send request</Button>
+    <Button variant="primary" type="submit" class="scan-lead-submit mt-4 min-h-11">
+      Send request
+    </Button>
     <p id={`${idPrefix}-lead-msg`} class="mt-2 text-sm text-accent" data-scan-lead-msg></p>
   </form>
 
   <div class="mt-8 flex flex-col items-center gap-3" data-scan-next data-server-offer hidden>
     <p class="text-center text-sm text-text-muted" data-scan-route-reason hidden></p>
     <div class="flex flex-wrap items-center justify-center gap-4">
-      <Button variant="primary" href="/download/#install" class="min-h-11" data-scan-cta="download">Download &amp; run &rarr;</Button>
-      <Button variant="secondary" href="/pricing/" class="min-h-11" data-scan-cta="support">Support pricing &rarr;</Button>
+      <Button variant="primary" href="/download/#install" class="min-h-11" data-scan-cta="download">
+        Download &amp; run &rarr;
+      </Button>
+      <Button variant="secondary" href="/pricing/" class="min-h-11" data-scan-cta="support">
+        Support pricing &rarr;
+      </Button>
     </div>
     <p class="text-xs text-text-annotation">{FREE_TO_RUN_LINE}</p>
   </div>
@@ -272,20 +331,30 @@ const pillars = [
       From the mod_pagespeed project
     </SectionHeading>
     <p class="mt-2 leading-relaxed">
-      This free check is part of <a href="/" class="font-medium text-interactive underline"
-        >mod_pagespeed</a
-      >, the open-source module for Apache, nginx, Envoy and IIS that optimizes the pages and images your server sends.
-      Read <a
+      This free check is part of{' '}
+      <a href="/" class="font-medium text-interactive underline">
+        mod_pagespeed
+      </a>
+      , the open-source module for Apache, nginx, Envoy and IIS that optimizes the pages and images
+      your server sends. Read{' '}
+      <a
         href="https://github.com/We-Amp/mod_pagespeed"
         rel="noopener"
-        class="font-medium text-interactive underline">the source code on GitHub</a
-      >, or <a
+        class="font-medium text-interactive underline"
+      >
+        the source code on GitHub
+      </a>
+      , or{' '}
+      <a
         href="https://github.com/sponsors/We-Amp"
         rel="noopener"
         class="font-medium text-interactive underline"
         data-umami-event="cta_sponsor"
-        data-umami-event-position="scan_result">sponsor the project on GitHub</a
-      > to fund its development.
+        data-umami-event-position="scan_result"
+      >
+        sponsor the project on GitHub
+      </a>{' '}
+      to fund its development.
     </p>
     <p class="mt-3">
       <Button variant="secondary" type="button" class="min-h-11" data-scan-again>
@@ -539,6 +608,7 @@ const pillars = [
       grid-column: 1 / -1;
     }
   }
+
   @media (prefers-reduced-motion: no-preference) {
     .scan-skeleton {
       animation: scan-pulse 1.4s ease-in-out infinite;

@@ -13,19 +13,21 @@ describe('resultAnnouncement', () => {
   it('reads the grade and score of a graded report', () => {
     const r = full.report;
     expect(resultAnnouncement(r)).toBe(
-      `AI readability ready: grade ${r.grade}, ${r.score} of 100.`,
+      `AI readability result ready: grade ${r.grade}, ${r.score} out of 100.`,
     );
   });
 
   it('never says "null" for an ungraded report', () => {
     const text = resultAnnouncement(ungraded);
-    expect(text).toBe('AI readability ready: no grade, the page could not be rendered reliably.');
+    expect(text).toBe(
+      'AI readability result ready: no grade, the page could not be rendered reliably.',
+    );
     expect(text).not.toMatch(/null|undefined|of 100/);
   });
 
   it('has a plain sentence for an ungraded report without a render reason', () => {
     expect(resultAnnouncement({ grade: null, score: null })).toBe(
-      'AI readability ready: no grade for this page.',
+      'AI readability result ready: no grade for this page.',
     );
   });
 });

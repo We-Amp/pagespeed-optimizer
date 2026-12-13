@@ -61,6 +61,7 @@ import {
   parseFilterNames,
   parseFilterVector,
   parseFilterSet,
+  parseDeprecatedFilterNotes,
   parseFilterAliases,
   stripComments,
   literalString,
@@ -149,6 +150,10 @@ const ENUM_DEFAULTS = new Map([
   ['kRulePackModeEnforce', 'enforce'],
   ['kDaemonHtmlCacheOff', 'off'],
   ['kDaemonHtmlCacheReportOnly', 'report-only'],
+  ['kDaemonHtmlCacheServeScopeAgents', 'agents'],
+  ['kDaemonHtmlCacheServeScopeAll', 'all'],
+  ['kDaemonHtmlCacheCredentialedAnonymousOnly', 'anonymous-only'],
+  ['kDaemonHtmlCacheCredentialedExplicitPublic', 'explicit-public'],
 ]);
 
 // Options whose accepted values are parsed by a dedicated function; the
@@ -280,6 +285,103 @@ const IIS_HANDLED_NO_EFFECT = [
   'CreateSharedMemoryMetadataCache',
   'UseNativeFetcher',
 ];
+
+// Process-level directives that set a driver-factory member rather than a
+// RewriteOptions property, so no option registration states their default.
+// The member's initializer in the factory constructor does. `apache` names a
+// setter the Apache factory constructor calls to change it; `iis` names the
+// field of the IIS process settings (global_settings) the IIS factory applies.
+// `zero` is how the directive reads the value 0.
+const SYSTEM_FACTORY_CC = 'pagespeed/system/system_rewrite_driver_factory.cc';
+const NGX_FACTORY_CC = 'pagespeed/nginx/ngx_rewrite_driver_factory.cc';
+const IIS_SETTINGS_H = 'pagespeed/iis/iis_configuration.h';
+const FACTORY_DEFAULTS = [
+  {
+    name: 'MessageBufferSize',
+    file: SYSTEM_FACTORY_CC,
+    member: 'message_buffer_size_',
+    iis: 'message_buffer_size',
+  },
+  {
+    name: 'TrackOriginalContentLength',
+    file: SYSTEM_FACTORY_CC,
+    member: 'track_original_content_length_',
+  },
+  {
+    name: 'ListOutstandingUrlsOnError',
+    file: SYSTEM_FACTORY_CC,
+    member: 'list_outstanding_urls_on_error_',
+  },
+  { name: 'StaticAssetPrefix', file: SYSTEM_FACTORY_CC, member: 'static_asset_prefix_' },
+  {
+    name: 'UsePerVHostStatistics',
+    file: SYSTEM_FACTORY_CC,
+    member: 'use_per_vhost_statistics_',
+    apache: 'set_use_per_vhost_statistics',
+  },
+  { name: 'InstallCrashHandler', file: SYSTEM_FACTORY_CC, member: 'install_crash_handler_' },
+  {
+    name: 'NumRewriteThreads',
+    file: SYSTEM_FACTORY_CC,
+    member: 'configured_rewrite_threads_',
+    iis: 'num_rewrite_threads',
+    zero: 'auto',
+  },
+  {
+    name: 'NumExpensiveRewriteThreads',
+    file: SYSTEM_FACTORY_CC,
+    member: 'configured_expensive_rewrite_threads_',
+    iis: 'num_expensive_rewrite_threads',
+    zero: 'auto',
+  },
+  {
+    name: 'ForceCaching',
+    file: 'net/instaweb/rewriter/rewrite_driver_factory.cc',
+    member: 'force_caching_',
+  },
+  { name: 'UseNativeFetcher', file: NGX_FACTORY_CC, member: 'use_native_fetcher_' },
+  {
+    name: 'NativeFetcherMaxKeepaliveRequests',
+    file: NGX_FACTORY_CC,
+    member: 'native_fetcher_max_keepalive_requests_',
+  },
+  {
+    name: 'ProcessScriptVariables',
+    file: NGX_FACTORY_CC,
+    member: 'process_script_variables_mode_',
+  },
+];
+
+// Initializer tokens of those members that are not literals.
+const FACTORY_INIT_TOKENS = new Map([
+  // SystemProcessOptions::kAutoThreadCount (0): size the pool automatically.
+  ['kAutoThreadCount', 'auto'],
+  ['ProcessScriptVariablesMode::kOff', 'off'],
+]);
+
+/**
+ * The directive spelling of a constructor initializer, or null when it is
+ * not a literal this generator knows how to read.
+ */
+export function factoryInitValue(init, zero) {
+  const tok = init.trim().replace(/^(?:SystemRewriteDriverFactory|SystemProcessOptions)::/, '');
+  if (FACTORY_INIT_TOKENS.has(tok)) return FACTORY_INIT_TOKENS.get(tok);
+  if (tok === 'true') return 'on';
+  if (tok === 'false') return 'off';
+  const str = literalString(tok);
+  if (str !== null) return str;
+  if (/^\d+(?:\s*\*\s*\d+)*$/.test(tok)) {
+    const n = tok.split('*').reduce((acc, f) => acc * Number(f.trim()), 1);
+    return n === 0 && zero ? zero : String(n);
+  }
+  return null;
+}
+
+/** The initializer of `member` in a constructor initializer list, or null. */
+export function memberInitializer(src, member) {
+  const m = new RegExp(`[,:]\\s*${member}\\(([^()]*)\\)`).exec(stripComments(src));
+  return m ? m[1] : null;
+}
 
 // An Apache help string that is only an argument-shape hint ("name size_kb",
 // "<Allow|Disallow> domain_wildcard"), not a sentence.
@@ -939,6 +1041,37 @@ export function buildModuleDirectives(moduleSrc, warnings) {
       );
   }
 
+  // Process-level directives: the default is the factory member's
+  // initializer, with the Apache and IIS factories' own values where they
+  // differ (see FACTORY_DEFAULTS).
+  const apacheFactoryCc = pIfPresent('pagespeed/apache/apache_rewrite_driver_factory.cc');
+  const iisSettingsH = pIfPresent(IIS_SETTINGS_H);
+  for (const fd of FACTORY_DEFAULTS) {
+    const d = byName.get(fd.name);
+    if (!d) continue;
+    const src = pIfPresent(fd.file);
+    const init = src ? memberInitializer(src.src, fd.member) : null;
+    const def = init === null ? null : factoryInitValue(init, fd.zero);
+    if (def === null) {
+      warnings.push(`unresolved default for ${fd.name}: ${fd.file} ${fd.member}`);
+      continue;
+    }
+    d.default = def;
+    if (fd.apache && d.platforms.includes('apache') && apacheFactoryCc) {
+      const call = new RegExp(`\\b${fd.apache}\\((true|false)\\);`).exec(
+        stripComments(apacheFactoryCc.src),
+      );
+      const apacheDef = call ? factoryInitValue(call[1]) : null;
+      if (apacheDef !== null && apacheDef !== def) d.defaultApache = apacheDef;
+    }
+    if (fd.iis && iisSettingsH) {
+      const iisInit = memberInitializer(iisSettingsH.src, fd.iis);
+      const iisDef = iisInit === null ? null : factoryInitValue(iisInit, fd.zero);
+      if (iisDef === null) warnings.push(`unresolved IIS default for ${fd.name}: ${fd.iis}`);
+      else if (iisDef !== def) d.defaultIis = iisDef;
+    }
+  }
+
   // IIS reads its configuration through IisRewriteOptions, a
   // SystemRewriteOptions subclass, and passes every directive it does not
   // handle itself to ParseAndSetOptionFromName{1,2,3}
@@ -998,6 +1131,7 @@ export function buildModuleDirectives(moduleSrc, warnings) {
         platforms: [...d.platforms].sort(),
         syntax,
         default: d.default,
+        defaultApache: d.defaultApache,
         defaultIis: d.defaultIis,
         context,
         since: null,
@@ -1044,6 +1178,11 @@ export function buildFilters(moduleSrc, warnings) {
     dangerous: new Set(parseFilterSet(rewriteOptionsCc, 'kDangerousFilterSet')),
   };
   const aliasesRaw = parseFilterAliases(rewriteOptionsCc);
+  // Filters the module itself lists as deprecated no-ops (kDeprecatedFilterNotes).
+  const deprecatedList = parseDeprecatedFilterNotes(rewriteOptionsCc);
+  if (deprecatedList.length === 0)
+    warnings.push('kDeprecatedFilterNotes not found in rewrite_options.cc');
+  const deprecatedNotes = new Set(deprecatedList);
   const overlay = loadOverlay('filters-overlay.json', 'filters');
   const examples = parseExamples(read(resolve(WEBSITE_ROOT, 'src/data/examples.ts')));
 
@@ -1075,7 +1214,8 @@ export function buildFilters(moduleSrc, warnings) {
     const o = overlay[n.name] ?? {};
     if (!o.category) warnings.push(`filters-overlay.json has no category for ${n.name}`);
     const dangerous = sets.dangerous.has(n.enumTok);
-    const deprecated = /Deprecated$/.test(n.enumTok) || v?.label === 'Deprecated.';
+    const deprecated =
+      /Deprecated$/.test(n.enumTok) || v?.label === 'Deprecated.' || deprecatedNotes.has(n.enumTok);
     return {
       name: n.name,
       enum: n.enumTok,

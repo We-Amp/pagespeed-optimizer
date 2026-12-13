@@ -15,6 +15,8 @@ The `rule_packs` filter and the free edge-SEO pack are available from mod_pagesp
 
 The filter does nothing without a pack file, and a pack starts in report mode: it records what it would change and changes nothing.
 
+To see which JSON-LD types and metadata tags a page carries before and after a pack, use the [JSON-LD checker for AI](/ai-readability/json-ld/).
+
 ## What a pack does and does not do {#what-it-does}
 
 - It handles five kinds of head element: `canonical`, `title`, `description`, `hreflang` and `jsonld`, and, when a rule asks for it, the `Link` response header for the canonical. It does not edit anything else in the page.

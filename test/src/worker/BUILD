@@ -533,6 +533,7 @@ gtest_test(
         "//lib/classify:content_type",
         "//lib/classify:option_context",
         "//lib/classify:url_normalizer",
+        "//lib/image:image_dimensions",
         "//lib/net:upstream_pin",
         "//src/browser:optimization_profile",
         "//src/browser:template_detector",

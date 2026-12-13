@@ -991,9 +991,9 @@ See [CSS import flattening](#css-import-flattening).
 Mobile viewport resize width (default: 480, 0=disable)
 
 Images wider than the target are downscaled, preserving aspect ratio; images
-already smaller are not resized. In the config file (`pagespeed.json`,
-`PATCH /v1/config`), `0` disables resizing for the viewport. The command-line
-flag currently accepts only 160-10000. See
+already smaller are not resized. `0` disables resizing for the
+viewport; any other value must be 160-10000. This holds on the command line, in
+the config file (`pagespeed.json`) and for `PATCH /v1/config`. See
 [Viewport resize widths](#viewport-resize-widths).
 
 #### --tablet-width {#--tablet-width}
@@ -1003,8 +1003,9 @@ flag currently accepts only 160-10000. See
 
 Tablet viewport resize width (default: 768, 0=disable)
 
-In the config file, `0` disables resizing for the viewport; the command-line
-flag currently accepts only 160-10000. See [Viewport resize widths](#viewport-resize-widths).
+`0` disables resizing for the viewport; any other value must be 160-10000, on
+the command line and in the config file. See
+[Viewport resize widths](#viewport-resize-widths).
 
 #### --desktop-width {#--desktop-width}
 
@@ -1013,9 +1014,8 @@ flag currently accepts only 160-10000. See [Viewport resize widths](#viewport-re
 
 Desktop viewport resize width (default: 0=no resize)
 
-The default `0` means desktop images are not resized. Only the config file
-accepts `0` explicitly; the command-line flag currently accepts only 160-10000.
-See
+The default `0` means desktop images are not resized. `0` is accepted on the
+command line and in the config file; any other value must be 160-10000. See
 [Viewport resize widths](#viewport-resize-widths).
 
 #### --jpeg-quality {#--jpeg-quality}
@@ -1140,9 +1140,9 @@ with log aggregation.
 #### --api-socket {#--api-socket}
 
 - **Syntax:** `--api-socket [PATH]`
-- **Default:** `/run/pagespeed-optimizer/api.sock`
+- **Default:** `off`
 
-Serve the management API over a unix socket, mode 0660 (default path: /run/pagespeed-optimizer/api.sock)
+Serve the management API over a unix socket, mode 0660 (default: off; a bare --api-socket uses /run/pagespeed-optimizer/api.sock)
 
 The recommended local transport: filesystem permission (group `pagespeed`) is
 the credential, the worker binds no TCP port, and no bearer token is asked for
@@ -1592,9 +1592,9 @@ Experimental; behavior may change between releases. See
 #### --agent-optimize-paths {#--agent-optimize-paths}
 
 - **Syntax:** `--agent-optimize-paths LIST`
-- **Default:** —
+- **Default:** `all`
 
-Comma-separated path prefixes to enable
+Comma-separated path prefixes; only sitemap URLs under them are listed in /llms.txt (default: all). Does not limit which pages get the markdown variant
 
 #### --agent-optimize-llms-txt {#--agent-optimize-llms-txt}
 
@@ -1605,10 +1605,10 @@ Publish a synthesized /llms.txt site index (requires --agent-optimize)
 
 #### --agent-optimize-sitemap-url {#--agent-optimize-sitemap-url}
 
-- **Syntax:** `--agent-optimize-sitemap-url URL`
-- **Default:** —
+- **Syntax:** `--agent-optimize-sitemap-url PATH`
+- **Default:** `/sitemap.xml`
 
-Sitemap to build /llms.txt from
+Sitemap to build /llms.txt from, an own-origin path (default: /sitemap.xml)
 
 #### --[no-]agent-optimize-respect-ai-directives {#--no-agent-optimize-respect-ai-directives}
 
@@ -1676,9 +1676,9 @@ keyid=name pairs (comma-separated) promoting a verified signature to a named bot
 #### --web-bot-auth-public-counter {#--web-bot-auth-public-counter}
 
 - **Syntax:** `--web-bot-auth-public-counter MODE`
-- **Default:** —
+- **Default:** `off`
 
-opt-in verified-crawl counter (experimental): off (default) | private | public. Enabling a non-off mode publishes a discoverable marker at /.well-known/webbotauth-counter. The exact doc is gated by the PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN env bearer token.
+opt-in verified-crawl counter (experimental): off | private | public (default: off). Enabling a non-off mode publishes a discoverable marker at /.well-known/webbotauth-counter. The exact doc is gated by a bearer token that nginx reads from PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN (set it for nginx, not for the worker), and add env PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN; to the main context of nginx.conf so nginx passes it to its worker processes.
 
 ### RSL-CAP enforcement (experimental, off by default) {#flags-rsl-cap-enforcement-experimental-off-by-default}
 
@@ -1764,10 +1764,9 @@ are skipped, so the actual number of new writes is typically much smaller.
 [`--mobile-width`](#--mobile-width), [`--tablet-width`](#--tablet-width) and
 [`--desktop-width`](#--desktop-width) set the target width for viewport-based
 image resizing. Images wider than the target are downscaled (preserving aspect
-ratio). Images already smaller than the target are not resized. In the config
-file (`pagespeed.json` or `PATCH /v1/config`) each key also accepts `0`, which
-turns resizing off for that viewport class. The command-line flags currently
-accept only 160-10000.
+ratio). Images already smaller than the target are not resized. Each flag, and
+each key in the config file (`pagespeed.json` or `PATCH /v1/config`), accepts `0`,
+which turns resizing off for that viewport class, or a value from 160 to 10000.
 
 ```bash
 factory_worker --mobile-width 480 --tablet-width 768

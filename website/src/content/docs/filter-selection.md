@@ -85,7 +85,7 @@ pagespeed RewriteLevel PassThrough
 
 ### OptimizeForBandwidth
 
-Optimizes resources in place without altering HTML structure. Images are recompressed, CSS and JavaScript are minified, but no URLs are rewritten and no HTML is changed. This level is safe for environments where URL stability is critical.
+Optimizes resources in place without altering HTML structure. Images are recompressed, CSS and JavaScript are minified, but no URLs are rewritten and the page structure is left as authored. Inline `<script>` and `<style>` contents in the HTML are still minified. This level is safe for environments where URL stability is critical.
 
 <!-- platform: nginx -->
 
@@ -279,7 +279,7 @@ On pages mod_pagespeed recognizes as hydrated, some filters do not run. See
 
 ## Checking your filter configuration
 
-Open the admin page at `/pagespeed_admin/config` in your browser to see the full list of active filters and their current settings. This page reflects the running configuration after all directives are applied.
+Open the admin page at `/pagespeed_admin/config` in your browser to see the full list of active filters and their current settings. This page reflects the running configuration after all directives are applied. On nginx the admin page is off until you set `pagespeed AdminPath /pagespeed_admin;`, on Apache it answers only local clients by default, and on IIS it is served at `/pagespeed_admin` by default. See the [admin console](/docs/admin-console/) page for how to enable and restrict it.
 
 ## Tuning parameters
 

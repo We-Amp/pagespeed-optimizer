@@ -24,46 +24,83 @@ async function findings(page: Page): Promise<string[]> {
   return results.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ')}`));
 }
 
-for (const fixture of ['full', 'hosted'] as const) {
-  for (const [label, width, height] of [
-    ['390 px', 390, 844],
-    ['768 px', 768, 1024],
-    ['desktop', 1280, 800],
+for (const path of ['/analyze/', '/ai-readability/'] as const) {
+  for (const fixture of [
+    'full',
+    'hosted',
+    'warnings',
+    'warnings-hedged',
+    'ungraded-warnings',
   ] as const) {
-    test(`axe: the ${fixture} result at ${label}`, async ({ page }) => {
-      test.slow();
-      await page.setViewportSize({ width, height });
-      await mockScan(page, fixture);
-      await startScan(page);
-      expect(await findings(page), 'all panels closed').toEqual([]);
+    for (const [label, width, height] of [
+      ['390 px', 390, 844],
+      ['768 px', 768, 1024],
+      ['desktop', 1280, 800],
+    ] as const) {
+      test(`axe: the ${fixture} result at ${label} on ${path}`, async ({ page }) => {
+        test.slow();
+        await page.setViewportSize({ width, height });
+        await mockScan(page, fixture);
+        await startScan(page, true, path);
+        expect(await findings(page), 'all panels closed').toEqual([]);
 
+        for (const id of ['speed', 'airead', 'risk']) {
+          await page.click(`[data-scan-tile="${id}"]`);
+          await expect(page.locator(`[data-scan-panel="${id}"]`)).toBeVisible();
+          expect(await findings(page), `${id} panel open`).toEqual([]);
+        }
+        // A step moves focus into a panel.
+        await page.locator('[data-scan-step] button').first().click();
+        expect(await findings(page), 'after a step').toEqual([]);
+
+        // The email error.
+        await page.fill('#scan-lead-email', 'not-an-address');
+        await page.click('[data-scan-lead] button[type="submit"]');
+        await expect(page.locator('[data-scan-lead-email-error]')).toBeVisible();
+        expect(await findings(page), 'email error').toEqual([]);
+
+        // The form filled in.
+        await page.locator('[data-scan-chip="agents"] input').check();
+        await page.fill('#scan-lead-email', 'owner@example.org');
+        await page.fill('#scan-lead-sites', '3');
+        await page.fill('#scan-lead-note', 'Where do I start?');
+        expect(await findings(page), 'form filled').toEqual([]);
+
+        // The confirmation.
+        await page.click('[data-scan-lead] button[type="submit"]');
+        await expect(page.locator('[data-scan-results]')).toContainText('AI agents and crawlers.');
+        await expect(page.locator('[data-scan-lead]')).toBeHidden();
+        expect(await findings(page), 'confirmation').toEqual([]);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+          ),
+        ).toBe(true);
+      });
+    }
+  }
+}
+
+for (const path of ['/analyze/', '/ai-readability/'] as const) {
+  for (const fixture of [
+    'clean',
+    'blocked',
+    'unknown',
+    'sample-builder',
+    'sample-static',
+    'sample-product',
+  ] as const) {
+    test(`axe: the ${fixture} result at 768 px on ${path}`, async ({ page }) => {
+      test.slow();
+      await page.setViewportSize({ width: 768, height: 1024 });
+      await mockScan(page, fixture);
+      await startScan(page, true, path);
+      expect(await findings(page), 'all panels closed').toEqual([]);
       for (const id of ['speed', 'airead', 'risk']) {
         await page.click(`[data-scan-tile="${id}"]`);
         await expect(page.locator(`[data-scan-panel="${id}"]`)).toBeVisible();
         expect(await findings(page), `${id} panel open`).toEqual([]);
       }
-      // A step moves focus into a panel.
-      await page.locator('[data-scan-step] button').first().click();
-      expect(await findings(page), 'after a step').toEqual([]);
-
-      // The email error.
-      await page.fill('#scan-lead-email', 'not-an-address');
-      await page.click('[data-scan-lead] button[type="submit"]');
-      await expect(page.locator('[data-scan-lead-email-error]')).toBeVisible();
-      expect(await findings(page), 'email error').toEqual([]);
-
-      // The form filled in.
-      await page.locator('[data-scan-chip="agents"] input').check();
-      await page.fill('#scan-lead-email', 'owner@example.org');
-      await page.fill('#scan-lead-sites', '3');
-      await page.fill('#scan-lead-note', 'Where do I start?');
-      expect(await findings(page), 'form filled').toEqual([]);
-
-      // The confirmation.
-      await page.click('[data-scan-lead] button[type="submit"]');
-      await expect(page.locator('[data-scan-results]')).toContainText('AI agents and crawlers.');
-      await expect(page.locator('[data-scan-lead]')).toBeHidden();
-      expect(await findings(page), 'confirmation').toEqual([]);
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
@@ -71,31 +108,4 @@ for (const fixture of ['full', 'hosted'] as const) {
       ).toBe(true);
     });
   }
-}
-
-for (const fixture of [
-  'clean',
-  'blocked',
-  'unknown',
-  'sample-builder',
-  'sample-static',
-  'sample-product',
-] as const) {
-  test(`axe: the ${fixture} result at 768 px`, async ({ page }) => {
-    test.slow();
-    await page.setViewportSize({ width: 768, height: 1024 });
-    await mockScan(page, fixture);
-    await startScan(page);
-    expect(await findings(page), 'all panels closed').toEqual([]);
-    for (const id of ['speed', 'airead', 'risk']) {
-      await page.click(`[data-scan-tile="${id}"]`);
-      await expect(page.locator(`[data-scan-panel="${id}"]`)).toBeVisible();
-      expect(await findings(page), `${id} panel open`).toEqual([]);
-    }
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-      ),
-    ).toBe(true);
-  });
 }

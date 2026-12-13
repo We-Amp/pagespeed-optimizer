@@ -46,7 +46,7 @@ backend:
   port: 8081
 
 cache:
-  sizeLimit: 1Gi  # emptyDir sizeLimit
+  sizeLimit: 1536Mi  # emptyDir limit: 1.5x worker.cacheSize (1 GiB)
 
 service:
   type: ClusterIP

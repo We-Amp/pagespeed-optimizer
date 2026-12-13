@@ -11,7 +11,7 @@ What it does:
 - Image optimization in the optimizer worker: WebP, AVIF and SVG transcoding, viewport-aware resizing, learned per-format quality prediction with SSIMULACRA2 verification, content-aware classification, up to 37 variants per image (36 raster plus one SVG)
 - CSS optimization: minification, heuristic critical-CSS extraction with an optional headless-browser pipeline, non-blocking stylesheet loading
 - JavaScript optimization: safe minification and browser-analysis-driven script deferral, no AST transforms
-- HTML optimization: critical CSS injection, 103 Early Hints in the Docker nginx image, lazy-loading attributes, image dimensions, LCP image preload, font preloading, preconnect hints
+- HTML optimization: critical CSS injection, 103 Early Hints in the Docker nginx image, lazy-loading attributes, image dimensions, LCP image preload, preconnect hints
 - Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served zero-copy from the shared Cyclone Cache
 - The module's classic filter set: CSS and JavaScript combining, image spriting, in-place resource optimization, domain mapping, and the built-in admin console
 - Rule packs: declarative rules for canonicals, titles, descriptions, hreflang and JSON-LD, applied in the HTML stream, report mode first; the edge-SEO pack is free
@@ -101,7 +101,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Lossless WebP (convert_to_webp_lossless)](https://modpagespeed.com/docs/filters/convert_to_webp_lossless/): Converts PNG/GIF graphics (not photos) to lossless WebP.
 - [Deduplicate inlined images (dedup_inlined_images)](https://modpagespeed.com/docs/filters/dedup_inlined_images/): Replaces repeated inlined images with JS reference.
 - [Defer JavaScript (defer_javascript)](https://modpagespeed.com/docs/filters/defer_javascript/): Defers JS execution until after page load.
-- [In-place browser optimization (in_place_optimize_for_browser)](https://modpagespeed.com/docs/filters/in_place_optimize_for_browser/): Browser-specific in-place optimization.
+- [In-place browser optimization (in_place_optimize_for_browser)](https://modpagespeed.com/docs/filters/in_place_optimize_for_browser/): Retired no-op.
 - [Inline CSS (inline_css)](https://modpagespeed.com/docs/filters/inline_css/): Inlines small external CSS into HTML.
 - [Inline Google Fonts CSS (inline_google_font_css)](https://modpagespeed.com/docs/filters/inline_google_font_css/): Inlines Google Fonts CSS.
 - [Inline images (inline_images)](https://modpagespeed.com/docs/filters/inline_images/): Inlines small images as data: URIs.
@@ -216,6 +216,10 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Platform: agents and packs](https://modpagespeed.com/platform/): What mod_pagespeed runs in the HTML stream: the agent features with their status, the free edge-SEO pack, and the proposed packs.
 - [AI crawler cost meter](https://modpagespeed.com/ai-crawler-cost/): Drop an access log and see requests, bytes and an estimated cost per AI crawler, and the visits AI assistants send back. Runs in your browser; nothing from the log is uploaded.
 - [AI readability on Wix, Squarespace and Shopify](https://modpagespeed.com/ai-readability/hosted-builders/): What the owner of a site on a hosted builder can and cannot change so that AI crawlers can read its pages, with links to each vendor’s documentation. mod_pagespeed cannot be installed on a hosted builder.
+- [robots.txt checker for AI crawlers](https://modpagespeed.com/ai-readability/robots-txt/): Reads the robots.txt of a site and lists, for each of 21 training, search and user-triggered AI crawlers, whether it may fetch the home page. Free, no signup.
+- [llms.txt checker](https://modpagespeed.com/ai-readability/llms-txt/): Checks whether a site answers at /llms.txt with a success status and whether a page returns Markdown for Accept: text/markdown. It does not read or validate the file. Free, no signup.
+- [JSON-LD checker for AI](https://modpagespeed.com/ai-readability/json-ld/): Shows which JSON-LD types on a page are in the HTML a crawler gets without JavaScript, which appear only after scripts run, and which blocks do not parse. Free, no signup.
+- [Markdown for AI agents checker](https://modpagespeed.com/ai-readability/markdown-negotiation/): Asks a page for Markdown with Accept: text/markdown and shows the status, Content-Type, Vary and Link headers of the answer. Free, no signup.
 - [The free AI readability checker](https://modpagespeed.com/ai-readability/): Paste a URL and see what an AI agent reads on your page: the readable content with and without JavaScript, markup bloat, and how well the page is described for machines. No signup.
 
 ## Compare
@@ -332,7 +336,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Remove unused JavaScript with Chrome coverage data](https://modpagespeed.com/blog/remove-unused-javascript-chrome-coverage/): 2026-06-14. A headless Chrome V8 coverage pass measures which JavaScript runs before first paint, so the mod_pagespeed worker can defer the scripts that never run.
 - [Safe JavaScript minification: semicolon insertion, fail-safe](https://modpagespeed.com/blog/safe-javascript-minification-semicolon-insertion/): 2026-06-14. Safe JavaScript minification means parsing, not stripping whitespace: semicolon insertion, regex-vs-divide and a fail-safe that ships the original as is.
 - [Serving markdown to AI crawlers, and synthesizing /llms.txt](https://modpagespeed.com/blog/serve-markdown-to-ai-crawlers-llms-txt/): 2026-06-14. How to serve markdown to AI crawlers on the same URL via Accept: text/markdown, synthesize /llms.txt from the sitemap, and honor AI opt-out directives.
-- [Server-injected resource hints: Speculation Rules and more](https://modpagespeed.com/blog/server-injected-resource-hints-speculation-rules/): 2026-06-14. How a proxy generates server-injected resource hints: speculation-rules prefetch derived from real traffic, priority-bucketed preconnect, font preload.
+- [Server-injected resource hints: Speculation Rules and more](https://modpagespeed.com/blog/server-injected-resource-hints-speculation-rules/): 2026-06-14. How a proxy generates server-injected resource hints: speculation-rules prefetch derived from real traffic and priority-bucketed preconnect.
 - [SSIMULACRA2: how to verify image quality after compression](https://modpagespeed.com/blog/ssimulacra2-image-quality-verification/): 2026-06-14. SSIMULACRA2 (ssimu2) is a perceptual image quality metric: 90 is visually lossless, 70 is high quality. What scores mean, the CLI, and a re-encode loop.
 - [Cache key derivation: host-scoped keys and variant fallback](https://modpagespeed.com/blog/cache-key-derivation-and-alternate-fallback/): 2026-06-13. How cache key derivation in mod_pagespeed hashes host plus URL into one key and scores stored variants in one selector pass instead of probing keys.
 - [Cache mode safety: must-revalidate vs aggressive TTLs](https://modpagespeed.com/blog/cache-mode-safety-must-revalidate-vs-aggressive/): 2026-06-13. Why must-revalidate, not max-age, is the real safety net in mod_pagespeed, and when aggressive TTLs with stale-if-error are the right call.
@@ -1975,7 +1979,7 @@ worker:
 
 | Value             | Default | Description         |
 | ----------------- | ------- | ------------------- |
-| `cache.sizeLimit` | `1Gi`   | emptyDir size limit |
+| `cache.sizeLimit` | `1536Mi` | emptyDir size limit |
 
 The `sizeLimit` caps the disk space the emptyDir volume can consume. Set this
 higher than `worker.cacheSize` to account for Unix socket files and any
@@ -2503,6 +2507,13 @@ are at `/pagespeed_admin`, `/pagespeed_statistics`, `/pagespeed_global_admin`
 and `/pagespeed_global_statistics`; with `admin_auth` enabled they require the
 bearer token and an allowed source address.
 
+To get a blocking rewrite, set `blocking_rewrite_key` in the filter's
+`typed_config`, at the same level as `file_cache_path`, and send that value in
+the `X-PSA-Blocking-Rewrite` request header. The response is then sent only
+after all rewrites have completed, rather than after the usual short rewrite
+deadline. A request without the header, or with a different value, is served
+without waiting. With no `blocking_rewrite_key` set, the header has no effect.
+
 ## Verify it runs
 
 ```bash
@@ -2524,8 +2535,6 @@ then shows a placeholder). The health endpoint answers at
 Envoy is event-driven and the filter brings its own fetcher; both show in a few
 places:
 
-- `X-PSA-Blocking-Rewrite` is not supported: there is no blocking rewrite. Poll
-  for the optimized result instead.
 - Outbound HTTPS uses the system CA store through BoringSSL and libcurl, not
   Envoy's TLS configuration.
 - In-place resource optimization returns the upstream `max-age` minus the time
@@ -3404,6 +3413,160 @@ One default changed in 2.11.0:
   or identity after `UsePageSpeed()`, or list their paths in `ExcludePaths`;
   and call `UseRouting()` after `UsePageSpeed()`.
 
+## Release by release: 2.9 to 2.12
+
+The operator actions each release asks for, newest first. Upgrading across
+several releases, read every section between yours and the current one.
+
+### Upgrading to 2.12.0
+
+Full list: [release notes 2.12](https://modpagespeed.com/docs/release-notes-2-12/).
+
+- **Behind a CDN or other shared cache, purge cached optimized resources**
+  after upgrading; the security fixes in this release affect 2.11.0 and
+  earlier, and the release notes recommend the purge.
+- **Both caches start empty.** The new URL parser spells some URLs differently,
+  so entries written by earlier versions are no longer read. Every resource is
+  fetched and optimized again once. Nothing needs to be done.
+- **Check the log for domain configuration warnings.** A `Domain` entry in
+  Unicode that cannot be converted to punycode is ignored with a warning. An
+  `Allow` or `Disallow` pattern with a Unicode host and no punycode form
+  matches only the Unicode spelling; write it as `scheme://host` to match both.
+- **`MapProxyDomain` with a rewrite domain is all or nothing.** Within one
+  configuration scope, a mapping whose origin already has a proxy path or a
+  `MapRewriteDomain` rewrite domain is refused with "conflicting proxies", and
+  the refused proxy path is no longer proxied. A proxy path in a virtual host
+  for an origin whose proxy path is configured server-wide is not affected. A
+  `Domain http://` entry with no host is refused. To serve one origin under two
+  paths, keep one `MapProxyDomain` and send the second path to the first with
+  the web server's own rewrite or alias, or give each proxy path its own origin
+  path. Search the log for "Cannot map" and "conflicting" after
+  upgrading.
+- **Web Bot Auth with more than one key source:** qualify each
+  `WebBotAuthVerifiedBots` entry as `keyid@file=name` or
+  `keyid@<WebBotAuthDirectoryHost>=name`, or use the key's JWK thumbprint as
+  the key id. On the worker, with more than one `--web-bot-auth-key-directory`,
+  write each `--web-bot-auth-verified-bots` entry as `keyid@host=name`, where
+  `host` is the host of the key directory the key comes from; if two
+  directories share a host, use the key's thumbprint as the key id. Any other
+  entry is labelled `signed-agent`, and a warning is logged at load.
+- **RSL-CAP with both `RslCapKeyDirectoryFile` and `RslCapKeyDirectoryUrl`:**
+  qualify `RslCapIssuer` as `issuer@file` or `issuer@<RslCapDirectoryHost>`. On
+  the worker, with more than one `--rsl-cap-key-directory`, write
+  `--rsl-cap-issuer` as `issuer@host`. An unqualified pin accepts no token
+  (`401`).
+- **Optimizer nginx module (reverse-proxy nginx): `pagespeed_vouch_hosts` for
+  regular-expression and wildcard server names.** A server block whose `server_name` entries are regular expressions
+  or trailing wildcards needs its host names listed with `pagespeed_vouch_hosts`
+  to keep agent optimization and stylesheet inlining and flattening. nginx logs
+  a warning at startup for a block whose names are all of that kind. See
+  [Agent optimization](https://modpagespeed.com/docs/agent-optimize/).
+- **The HTML cache can start storing and serving by itself.** With this module
+  and `pagespeed-optimizer` 2.12.0 both installed, a site set to
+  `serve-variants` or `serve-cached-html` that stayed in `report-only` only
+  because the worker ran with `--agent-optimize` in `--html-mode full` now
+  starts storing and serving. If you relied on that, set
+  `DaemonHtmlCache report-only` explicitly before upgrading.
+- **`DaemonHtmlCacheAgentDefaultMaxAge` covers more pages.** A site that sets it
+  also stores pages that send only an `ETag` or `Last-Modified`. To preview
+  which pages this adds, run `report-only` (or the setting at 0) and read
+  `daemon_html_would_store_validators_only`.
+- **JavaScript savings statistics may need a new baseline.** Inline scripts now
+  count in `javascript_inline_total_bytes_saved` and
+  `javascript_inline_total_original_bytes`, so `javascript_total_bytes_saved`
+  and `javascript_total_original_bytes` read lower on sites with inline scripts.
+
+### Upgrading to 2.11.0
+
+Full list: [release notes 2.11](https://modpagespeed.com/docs/release-notes-2-11/). Several of these
+are also covered above: request options (`RequestOptionOverride`,
+`AllowAllRequestOptions`), standby instead of `off`, nginx internal redirects
+and Apache `ErrorDocument` under "Settings to check after upgrading", and the
+`WebpTimeoutMs` default under "Changed defaults".
+
+- **Restart fully.** Stop the web server and the optimizer service, then start
+  the optimizer and then the web server; a graceful reload is not enough. For
+  the lower disk write load to take full effect, clear the operating system's
+  page cache or reboot after the restart.
+- **Caches are rebuilt.** No cache action is needed; expect more origin fetches
+  for a while. Before rolling `pagespeed-optimizer` back, purge its cache
+  fully; before rolling the module back on a server that ran with
+  `FetchWithGzip on`, clear the PageSpeed cache.
+- **Some domain mappings are refused.** `ShardDomain`, `MapProxyDomain` and an
+  `ExperimentSpec` alternate origin refuse a wildcard (`*` or `?`) source
+  domain, and a mapping whose source or target is not a valid URL (for example
+  a non-ASCII host not written in its `xn--` form). Check the log for
+  "Cannot map".
+- **Pages that use `defer_javascript`:** refresh them in any CDN or proxy
+  cache after the upgrade; until then their element `onload` handlers do not
+  run.
+- **Same-host front proxy:** use a standard client-address header such as
+  `X-Forwarded-For` or `X-Real-IP` for `RemoteIPHeader` (Apache) or
+  `real_ip_header` (nginx).
+- **In-place optimization is stricter.** Static assets reachable only through
+  a rewrite are no longer optimized in place; serve them under their own URL.
+  With Apache `UseCanonicalName On` it applies to the `ServerName` only. On
+  Envoy, set `normalize_path: true` on the HTTP connection manager.
+- **IIS: the installer adds a second module entry, `PageSpeedFinalView`.** It
+  loads the same `pagespeed_iis.dll` and is listed first in
+  `system.webServer/modules`. If you register the module by hand, add it the
+  same way (the commands are in the release notes). With Shared Configuration,
+  upgrade every server that shares it together, or take the servers not yet
+  upgraded out of rotation.
+- **Docker: generated tokens are no longer logged.** When you do not set
+  `PAGESPEED_API_TOKEN` or `PAGESPEED_PURGE_TOKEN`, the container images write
+  the generated values to `/data/generated-tokens` (mode 0600; the path follows
+  `DATA_DIR`) instead of printing them to the log. Read them with
+  `docker exec <container> cat /data/generated-tokens`.
+- **HTML cache: cookies named `sid`, `auth`, `token` or `jwt`** now always
+  bypass the shared HTML cache. An ignore-list entry that names such a cookie
+  (`DaemonHtmlCacheIgnoreCookies`) is accepted with a warning and has no
+  effect. Pages stored before the upgrade are fetched once and stored again.
+- **HTML cache users: upgrade the optimizer first.** The serving modes need an
+  optimizer library with C API 1.15 or later; with an older library they run as
+  `report-only`. Behind a TLS-terminating proxy, set `RespectXForwardedProto on`
+  only where every request comes through that proxy. If you roll the module
+  back past this release, purge each site's HTML cache.
+
+### Upgrading to 2.10.0
+
+Full list: [release notes 2.10](https://modpagespeed.com/docs/release-notes-2-10/).
+
+- **Check that your optimized pages still inline, combine and size the assets
+  they did.** The optimizer uses a stylesheet, script or image in an optimized
+  page only when your server marks it shareable: not `Cache-Control: private`
+  or `no-store`, no `Vary` beyond `Accept-Encoding`, and no `Set-Cookie`
+  (load-balancer affinity cookies count). Other assets are no longer inlined,
+  combined or sized, so pages can be larger or make more requests. `/v1/stats`
+  counts the refusals under `subresource_refusals`, and the worker log names
+  each origin once with the reason.
+- **Agent optimization fetches only public origins by default.** If a site you
+  optimize is served from an internal address, list it with the worker flag
+  `--agent-render-private-origins` (container:
+  `PAGESPEED_AGENT_RENDER_PRIVATE_ORIGINS`). The worker logs a warning naming
+  the flag the first time it skips such a site.
+
+### Upgrading to 2.9.0
+
+Full list: [release notes 2.9](https://modpagespeed.com/docs/release-notes-2-9/). 2.9.2 needs no action
+beyond a matched upgrade; if you build nginx yourself for a portable module
+tarball, use nginx 1.30.7.
+
+- **One recompute.** Each stylesheet, script and image is optimized again the
+  first time it is requested, so expect extra CPU use and some responses served
+  as the original until that completes.
+- **`MapProxyDomain` and `LoadFromFile`.** A resource under a proxied path is
+  fetched from the proxied origin, or through a `LoadFromFile` rule written for
+  that origin, even when a `LoadFromFile` rule also covers the proxy path. If
+  you mirrored proxied files under the document root to avoid origin fetches,
+  those files are no longer read; add a `LoadFromFile` rule for the origin.
+- **Negative rewrite deadlines.** If `RewriteDeadlinePerFlushMs` or
+  `InPlaceRewriteDeadlineMs` is below zero, requests for rewritten resources
+  now wait up to `NegativeDeadlineFetchWaitMs` (1000 ms by default) and then
+  serve the original. Raise it to wait longer.
+- The cookie, `.htaccess`, `ExperimentSpec` and `RequestOptionOverride` items
+  of 2.9.0 are under "Settings to check after upgrading" above.
+
 ## Security updates
 
 Security fixes ship as regular releases through the channel you installed
@@ -3569,7 +3732,7 @@ What to review is operational defaults, not directives:
 | Browser analysis | Sandbox required                                                            | Your runtime's seccomp profile blocks user namespaces: allow them, or opt out deliberately           |
 | Helm pod         | `seccompProfile.type: RuntimeDefault`                                       | A workload needs blocked syscalls: set `seccompProfile: null`                                        |
 | Worker identity  | `pagespeed` (UID/GID 918)                                                   | You set an explicit `user:`, bind-mount the cache, or share it with a third container                |
-| Package paths    | `/var/cache/pagespeed-optimizer/v3`, `/run/pagespeed-optimizer/notify.sock` | Your web-server config points at explicitly configured worker paths: repoint both                    |
+| Package paths    | Worker cache directory `/var/cache/pagespeed-optimizer/v3`; module `DaemonVolumePath` `/var/cache/pagespeed-optimizer/v3/cache`; socket `/run/pagespeed-optimizer/notify.sock` | Your web-server config names the worker's paths by hand: set `DaemonVolumePath` to the worker cache directory followed by `/cache` (not the directory itself) and `DaemonSocketPath` to the socket |
 
 > **Note**
 >
@@ -4493,7 +4656,7 @@ a specific change are left out, even where they probably no longer occur.
 
 Release numbers are module releases: 1.1.0 (May 2026, the first
 general-availability release), the 1.15 line (1.15.0 to 1.15.0+r22), and 2.1.0
-onward. See [the release notes](https://modpagespeed.com/docs/release-notes/) for the full
+onward (2.1.0 to 2.4.0 shipped as packages 1.16.0 to 1.19.0). See [the release notes](https://modpagespeed.com/docs/release-notes/) for the full
 history.
 
 If you still hit one of these on a current release, open an issue in
@@ -4895,8 +5058,11 @@ To see which filters your own pages would benefit from, run them through a
   spelling (`pagespeed Name …;`). IIS uses the nginx spelling without the
   semicolon. Placeholders: `on|off` is a boolean (`true`/`false` also work),
   `number` an integer, `value` a string, `wildcard` a URL pattern with `*`.
-- **Default** is the value compiled into the module; `(empty)` means unset, and
-  `—` that the directive has no value of its own.
+- **Default** is the value compiled into the module; `(empty)` means unset.
+  Where one server's default differs, it is listed after the shared one, as
+  `Apache:` or `IIS:`. `—` means there is no single default value: the
+  directive adds entries to a list, runs an action, stays unset until you set
+  it, or is a removed or renamed name.
 - **Context** lists where the directive may appear. On Apache: the server
   config, a `<VirtualHost>`, a `<Directory>`/`<Location>` block, `.htaccess`.
   On nginx: the `http`, `server` and `location` blocks. On IIS:
@@ -5638,7 +5804,7 @@ Support for clients with no script support, in filters that insert new javascrip
 #### TrackOriginalContentLength
 
 - **Syntax:** `ModPagespeedTrackOriginalContentLength on|off` (Apache) · `pagespeed TrackOriginalContentLength on|off;` (nginx)
-- **Default:** —
+- **Default:** `off`
 - **Context:** Apache: server config · nginx: http
 
 Add X-Original-Content-Length headers to rewritten resources
@@ -5994,7 +6160,7 @@ Configures serving of helper scripts from external URLs rather than from compile
 #### StaticAssetPrefix
 
 - **Syntax:** `ModPagespeedStaticAssetPrefix url_prefix` (Apache) · `pagespeed StaticAssetPrefix url_prefix;` (nginx)
-- **Default:** —
+- **Default:** `/pagespeed_static/`
 - **Context:** Apache: server config · nginx: http
 
 Where to serve static support files for pagespeed filters from.
@@ -6043,7 +6209,7 @@ The lifetime, in seconds, 0 to 86400 (default 0, off), that DaemonHtmlCache (exp
 #### DaemonHtmlCacheCredentialed
 
 - **Syntax:** `ModPagespeedDaemonHtmlCacheCredentialed value` (Apache) · `pagespeed DaemonHtmlCacheCredentialed value;` (nginx) · `pagespeed DaemonHtmlCacheCredentialed value` (IIS)
-- **Default:** —
+- **Default:** `anonymous-only`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Whether DaemonHtmlCache (experimental) stores and serves a page for a request with a cookie: anonymous-only (default) or explicit-public. Needs optimizer C API 1.15.
@@ -6075,7 +6241,7 @@ The longest a page stored by DaemonHtmlCache serve-cached-html (experimental) is
 #### DaemonHtmlCacheServeScope
 
 - **Syntax:** `ModPagespeedDaemonHtmlCacheServeScope value` (Apache) · `pagespeed DaemonHtmlCacheServeScope value;` (nginx) · `pagespeed DaemonHtmlCacheServeScope value` (IIS)
-- **Default:** —
+- **Default:** `agents`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Which requests DaemonHtmlCache serve-cached-html (experimental) serves a stored page to: agents (default) or all. Applies to the stored-page answer, which Apache and nginx give.
@@ -6449,7 +6615,7 @@ for one site. See [Admin console access control](https://modpagespeed.com/docs/a
 #### InstallCrashHandler
 
 - **Syntax:** `ModPagespeedInstallCrashHandler on|off` (Apache) · `pagespeed InstallCrashHandler on|off;` (nginx)
-- **Default:** —
+- **Default:** `off`
 - **Context:** Apache: server config · nginx: http
 
 Try to dump backtrace on crashes. For developer use
@@ -6457,7 +6623,7 @@ Try to dump backtrace on crashes. For developer use
 #### ListOutstandingUrlsOnError
 
 - **Syntax:** `ModPagespeedListOutstandingUrlsOnError on|off` (Apache) · `pagespeed ListOutstandingUrlsOnError on|off;` (nginx)
-- **Default:** —
+- **Default:** `off`
 - **Context:** Apache: server config · nginx: http
 
 Adds an error message into the log for every URL fetch in flight when the HTTP stack encounters a system error, e.g. Connection Refused
@@ -6507,7 +6673,7 @@ _The module source carries no help text for this option._
 #### MessageBufferSize
 
 - **Syntax:** `ModPagespeedMessageBufferSize bytes` (Apache) · `pagespeed MessageBufferSize bytes;` (nginx) · `pagespeed MessageBufferSize bytes` (IIS)
-- **Default:** —
+- **Default:** `0`; IIS: `131072`
 - **Context:** Apache: server config · nginx: http · IIS: pagespeed.config, outside match rules
 
 Size in bytes of the in-memory message history shown on the messages page; 0 disables it.
@@ -6631,7 +6797,7 @@ proxy or tunnel; prefer the `*Domains` allowlists.
 #### UsePerVHostStatistics
 
 - **Syntax:** `ModPagespeedUsePerVHostStatistics on|off` (Apache) · `pagespeed UsePerVHostStatistics on|off;` (nginx)
-- **Default:** —
+- **Default:** `on`; Apache: `off`
 - **Context:** Apache: server config · nginx: http
 
 If true, keep track of statistics per VHost and not just globally
@@ -7173,7 +7339,7 @@ Maximum size allowed for the combined JavaScript resource.
 #### ProcessScriptVariables
 
 - **Syntax:** `pagespeed ProcessScriptVariables on|off|all;` (nginx)
-- **Default:** —
+- **Default:** `off`
 - **Context:** nginx: http
 - **Platform:** nginx only
 
@@ -7379,7 +7545,7 @@ _The module source carries no help text for this option._
 #### ForceCaching
 
 - **Syntax:** `ModPagespeedForceCaching on|off` (Apache) · `pagespeed ForceCaching on|off;` (nginx)
-- **Default:** —
+- **Default:** `off`
 - **Context:** Apache: server config · nginx: http
 
 Ignore HTTP cache headers and TTLs
@@ -7664,7 +7830,7 @@ Request http content from origin servers using gzip
 #### NativeFetcherMaxKeepaliveRequests
 
 - **Syntax:** `pagespeed NativeFetcherMaxKeepaliveRequests number;` (nginx)
-- **Default:** —
+- **Default:** `100`
 - **Context:** nginx: http
 - **Platform:** nginx only
 
@@ -7745,7 +7911,7 @@ If set, the fetcher used by the TestProxy mode will be a readonly slurp fetcher 
 #### UseNativeFetcher
 
 - **Syntax:** `pagespeed UseNativeFetcher on|off;` (nginx)
-- **Default:** —
+- **Default:** `off`
 - **Context:** nginx: http
 - **Platform:** nginx only
 
@@ -7869,7 +8035,7 @@ Most bytes of debug comments written into one document (0 = unbounded).
 #### NumExpensiveRewriteThreads
 
 - **Syntax:** `ModPagespeedNumExpensiveRewriteThreads auto|number` (Apache) · `pagespeed NumExpensiveRewriteThreads auto|number;` (nginx) · `pagespeed NumExpensiveRewriteThreads auto|number` (IIS)
-- **Default:** —
+- **Default:** `auto`
 - **Context:** Apache: server config · nginx: http · IIS: pagespeed.config, outside match rules
 
 Threads per process for heavy optimization work such as image transcoding. auto (or 0) sizes the pool from the CPUs the process may use; a positive integer sets it exactly.
@@ -7879,7 +8045,7 @@ Global, like `NumRewriteThreads`. See [Optimization threads](https://modpagespee
 #### NumRewriteThreads
 
 - **Syntax:** `ModPagespeedNumRewriteThreads auto|number` (Apache) · `pagespeed NumRewriteThreads auto|number;` (nginx) · `pagespeed NumRewriteThreads auto|number` (IIS)
-- **Default:** —
+- **Default:** `auto`
 - **Context:** Apache: server config · nginx: http · IIS: pagespeed.config, outside match rules
 
 Threads per process for short, latency-sensitive optimization work. auto (or 0) sizes the pool from the CPUs the process may use; a positive integer sets it exactly.
@@ -8527,10 +8693,11 @@ Your origin's `Cache-Control` headers directly control how mod_pagespeed caches
 and serves your content. Getting these right prevents stale content and cuts
 unnecessary origin traffic.
 
-When your origin sends no `Cache-Control` header, mod_pagespeed applies
-configurable defaults (HTML: `no-cache`, CSS/JS: 300s, images: 1800s in
+When your origin sends no `Cache-Control` header, the optimizer's nginx module
+applies configurable defaults (HTML: `no-cache`, CSS/JS: 300s, images: 1800s in
 [safe mode](https://modpagespeed.com/docs/cache-modes/)) and logs
-a warning. Explicit headers are better than relying on
+a warning. The in-process module on Apache, nginx and IIS has no such defaults
+or warning. Explicit headers are better than relying on
 [these fallback TTLs](https://modpagespeed.com/blog/default-cache-ttl-heuristic-freshness/).
 
 ## no-cache vs no-store vs must-revalidate (RFC 9111)
@@ -8655,8 +8822,9 @@ for when each is the right invalidation strategy.
 
 ## Cache mode
 
-The `pagespeed_cache_mode` directive controls how mod_pagespeed assembles
-Cache-Control headers on optimized responses. Safe mode (the default) adds
+The `pagespeed_cache_mode` directive of the optimizer's nginx module controls
+how mod_pagespeed assembles Cache-Control headers on optimized responses. The
+in-process module on Apache, nginx and IIS does not have it. Safe mode (the default) adds
 `must-revalidate` and uses short TTLs for quick recovery from
 misconfigurations. Aggressive mode uses long TTLs with `public` for maximum
 cache efficiency. See [Cache Modes](https://modpagespeed.com/docs/cache-modes/) for full details, or
@@ -8665,13 +8833,15 @@ for how each mode trades freshness against origin load.
 
 ## mod_pagespeed directives
 
-These directives control the default max-age values applied when origin
-responses lack a `Cache-Control` header. They do not override explicit
-origin headers.
+These directives belong to the optimizer's nginx module (see
+[worker configuration](https://modpagespeed.com/docs/worker-configuration/)); the in-process module on
+Apache, nginx and IIS does not have them. They control the default max-age
+values applied when origin responses lack a `Cache-Control` header. They do not
+override explicit origin headers.
 
 ```nginx
 pagespeed_html_max_age 0;      # Default for HTML (seconds, default: 0 = no-cache)
-pagespeed_css_max_age 300;     # Default for CSS/JS (seconds, default: 300)
+pagespeed_css_max_age 300;     # Default for CSS/JS (seconds, safe: 300, aggressive: 86400)
 pagespeed_image_max_age 1800;  # Default for images (seconds, safe: 1800, aggressive: 86400)
 ```
 
@@ -8698,7 +8868,8 @@ pagespeed_force_refresh off;       # default: off
 ```
 
 When a user performs a force-refresh (Ctrl+F5 or Shift+Reload), the browser sends
-`Cache-Control: no-cache` or `Pragma: no-cache`. mod_pagespeed detects these signals
+`Cache-Control: no-cache` or `max-age=0` (or, when the request has no
+`Cache-Control` header, `Pragma: no-cache`). mod_pagespeed detects these signals
 and forces revalidation against your origin, even if the cached entry is fresh.
 
 For HTML, this is enabled by default — users expect force-refresh to fetch the latest
@@ -9791,9 +9962,9 @@ See [CSS import flattening](https://modpagespeed.com/docs/worker-configuration/#
 Mobile viewport resize width (default: 480, 0=disable)
 
 Images wider than the target are downscaled, preserving aspect ratio; images
-already smaller are not resized. In the config file (`pagespeed.json`,
-`PATCH /v1/config`), `0` disables resizing for the viewport. The command-line
-flag currently accepts only 160-10000. See
+already smaller are not resized. `0` disables resizing for the
+viewport; any other value must be 160-10000. This holds on the command line, in
+the config file (`pagespeed.json`) and for `PATCH /v1/config`. See
 [Viewport resize widths](https://modpagespeed.com/docs/worker-configuration/#viewport-resize-widths).
 
 #### --tablet-width
@@ -9803,8 +9974,9 @@ flag currently accepts only 160-10000. See
 
 Tablet viewport resize width (default: 768, 0=disable)
 
-In the config file, `0` disables resizing for the viewport; the command-line
-flag currently accepts only 160-10000. See [Viewport resize widths](https://modpagespeed.com/docs/worker-configuration/#viewport-resize-widths).
+`0` disables resizing for the viewport; any other value must be 160-10000, on
+the command line and in the config file. See
+[Viewport resize widths](https://modpagespeed.com/docs/worker-configuration/#viewport-resize-widths).
 
 #### --desktop-width
 
@@ -9813,9 +9985,8 @@ flag currently accepts only 160-10000. See [Viewport resize widths](https://modp
 
 Desktop viewport resize width (default: 0=no resize)
 
-The default `0` means desktop images are not resized. Only the config file
-accepts `0` explicitly; the command-line flag currently accepts only 160-10000.
-See
+The default `0` means desktop images are not resized. `0` is accepted on the
+command line and in the config file; any other value must be 160-10000. See
 [Viewport resize widths](https://modpagespeed.com/docs/worker-configuration/#viewport-resize-widths).
 
 #### --jpeg-quality
@@ -9940,9 +10111,9 @@ with log aggregation.
 #### --api-socket
 
 - **Syntax:** `--api-socket [PATH]`
-- **Default:** `/run/pagespeed-optimizer/api.sock`
+- **Default:** `off`
 
-Serve the management API over a unix socket, mode 0660 (default path: /run/pagespeed-optimizer/api.sock)
+Serve the management API over a unix socket, mode 0660 (default: off; a bare --api-socket uses /run/pagespeed-optimizer/api.sock)
 
 The recommended local transport: filesystem permission (group `pagespeed`) is
 the credential, the worker binds no TCP port, and no bearer token is asked for
@@ -10392,9 +10563,9 @@ Experimental; behavior may change between releases. See
 #### --agent-optimize-paths
 
 - **Syntax:** `--agent-optimize-paths LIST`
-- **Default:** —
+- **Default:** `all`
 
-Comma-separated path prefixes to enable
+Comma-separated path prefixes; only sitemap URLs under them are listed in /llms.txt (default: all). Does not limit which pages get the markdown variant
 
 #### --agent-optimize-llms-txt
 
@@ -10405,10 +10576,10 @@ Publish a synthesized /llms.txt site index (requires --agent-optimize)
 
 #### --agent-optimize-sitemap-url
 
-- **Syntax:** `--agent-optimize-sitemap-url URL`
-- **Default:** —
+- **Syntax:** `--agent-optimize-sitemap-url PATH`
+- **Default:** `/sitemap.xml`
 
-Sitemap to build /llms.txt from
+Sitemap to build /llms.txt from, an own-origin path (default: /sitemap.xml)
 
 #### --[no-]agent-optimize-respect-ai-directives
 
@@ -10476,9 +10647,9 @@ keyid=name pairs (comma-separated) promoting a verified signature to a named bot
 #### --web-bot-auth-public-counter
 
 - **Syntax:** `--web-bot-auth-public-counter MODE`
-- **Default:** —
+- **Default:** `off`
 
-opt-in verified-crawl counter (experimental): off (default) | private | public. Enabling a non-off mode publishes a discoverable marker at /.well-known/webbotauth-counter. The exact doc is gated by the PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN env bearer token.
+opt-in verified-crawl counter (experimental): off | private | public (default: off). Enabling a non-off mode publishes a discoverable marker at /.well-known/webbotauth-counter. The exact doc is gated by a bearer token that nginx reads from PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN (set it for nginx, not for the worker), and add env PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN; to the main context of nginx.conf so nginx passes it to its worker processes.
 
 ### RSL-CAP enforcement (experimental, off by default)
 
@@ -10564,10 +10735,9 @@ are skipped, so the actual number of new writes is typically much smaller.
 [`--mobile-width`](https://modpagespeed.com/docs/worker-configuration/#--mobile-width), [`--tablet-width`](https://modpagespeed.com/docs/worker-configuration/#--tablet-width) and
 [`--desktop-width`](https://modpagespeed.com/docs/worker-configuration/#--desktop-width) set the target width for viewport-based
 image resizing. Images wider than the target are downscaled (preserving aspect
-ratio). Images already smaller than the target are not resized. In the config
-file (`pagespeed.json` or `PATCH /v1/config`) each key also accepts `0`, which
-turns resizing off for that viewport class. The command-line flags currently
-accept only 160-10000.
+ratio). Images already smaller than the target are not resized. Each flag, and
+each key in the config file (`pagespeed.json` or `PATCH /v1/config`), accepts `0`,
+which turns resizing off for that viewport class, or a value from 160 to 10000.
 
 ```bash
 factory_worker --mobile-width 480 --tablet-width 768
@@ -11688,6 +11858,10 @@ Cache modes control how quickly you can recover from that situation. For the
 reasoning behind the defaults — why `must-revalidate`, not `max-age`, is the
 real safety net — see [Cache mode safety: must-revalidate vs aggressive TTL](https://modpagespeed.com/blog/cache-mode-safety-must-revalidate-vs-aggressive/).
 
+Cache modes apply to the optimizer's nginx module and the ASP.NET Core
+middleware. The in-process module (Apache, nginx and IIS) has no cache mode: it
+serves `.pagespeed.` resources with a `max-age` of one year.
+
 ## Two modes
 
 |                   | Safe (default)                  | Aggressive (opt-in)                           |
@@ -11698,6 +11872,15 @@ real safety net — see [Cache mode safety: must-revalidate vs aggressive TTL](h
 | **Recovery time** | 5–30 minutes                    | Up to 24 hours (or CDN purge)                 |
 | **SWR synthesis** | Suppressed                      | Allowed                                       |
 | **`immutable`**   | Stripped                        | Stripped                                      |
+
+In the nginx module, the 300 and 1800 second lifetimes apply when the origin
+sends no `Cache-Control` header. When the origin sends one, its `max-age` is
+used, capped at `pagespeed_max_age` (default 86400), and an HTML response with
+an origin `Cache-Control` gets that `max-age` instead of `no-cache`. Safe mode
+always adds `must-revalidate`. Aggressive mode adds `public` only when the
+origin sent it, and adds `stale-while-revalidate` unless `pagespeed_synthesize_swr`
+is off. The ASP.NET Core middleware uses the fixed values in the table and does
+not synthesize `stale-while-revalidate`.
 
 Aggressive mode lets downstream caches serve optimized content without
 revalidation for the full TTL. This matches typical production CDN-backed
@@ -11712,8 +11895,8 @@ with the origin — they cannot serve stale content.
 
 This means:
 
-- Broken CSS self-corrects within 5 minutes.
-- Broken images self-correct within 30 minutes.
+- With the default lifetimes, broken CSS self-corrects within 5 minutes and
+  broken images within 30 minutes.
 - HTML is always fresh (revalidated on every request).
 - If the origin is unreachable after TTL expiry, caches return 504 rather than
   serving stale content. This is intentional — a visible error is better than
@@ -11924,15 +12107,15 @@ are trimmed automatically under memory pressure.
 
 ### RAM cache tier
 
-Cyclone Cache is memory-mapped, so cache hits are served straight from the mapped cache file and the operating system decides which entries stay in RAM. There is no separate per-process LRU cache layer in 1.15.
+Cyclone Cache is memory-mapped, so cache hits are served straight from the mapped cache file and the operating system decides which entries stay in RAM. There is no separate per-process LRU cache layer.
 
 Cyclone can additionally keep a per-process RAM tier in front of the mapped file, controlled by `CycloneRamCacheKb`:
 
 | Value    | Effect                                                                                         |
 | -------- | ---------------------------------------------------------------------------------------------- |
-| `0`      | RAM tier off — reads come from the memory-mapped cache file. Default in v1.15.0+r18 and later. |
+| `0`      | RAM tier off — reads come from the memory-mapped cache file. Default.                                                |
 | positive | RAM tier of that size in KB, per process.                                                      |
-| `-1`     | Sizes the RAM tier from `LRUCacheKbPerProcess`. Default before v1.15.0+r18.                    |
+| `-1`     | Sizes the RAM tier from `LRUCacheKbPerProcess`. Not the default.                                |
 
 Leave the RAM tier off unless a measurement says otherwise: the memory-mapped file already keeps hot entries in RAM through the page cache, so a RAM tier mostly duplicates those bytes — once per worker process.
 
@@ -12038,11 +12221,11 @@ ModPagespeedDefaultSharedMemoryCacheKB 100000
 pagespeed DefaultSharedMemoryCacheKB 100000
 ```
 
-In v1.15.0+r17 and later, every entry stored in the shared memory cache is also written to the Cyclone Cache on disk. Shared memory serves hot reads; Cyclone holds the durable copy. After a restart, mod_pagespeed reads the metadata back from disk, so the server comes back warm instead of re-optimizing everything. Entries remain subject to normal cache capacity and eviction. Earlier 1.15 revisions started with a cold shared memory cache after a restart. `ShmMetadataCacheCheckpointIntervalSec` is a no-op from this revision on, superseded by the write-through.
+Every entry stored in the shared memory cache is also written to the Cyclone Cache on disk. Shared memory serves hot reads; Cyclone holds the durable copy. After a restart, mod_pagespeed reads the metadata back from disk, so the server comes back warm instead of re-optimizing everything. Entries remain subject to normal cache capacity and eviction. `ShmMetadataCacheCheckpointIntervalSec` is a no-op, superseded by the write-through.
 
-Page properties — beacon-collected data such as critical image and selector information — get the same treatment in v1.15.0+r17 and later: they are written through to Cyclone as they are stored, so they survive restarts and do not have to be re-learned from live traffic.
+Page properties — beacon-collected data such as critical image and selector information — get the same treatment: they are written through to Cyclone as they are stored, so they survive restarts and do not have to be re-learned from live traffic.
 
-In v1.15.0+r18 and later, this metadata and page-property data is held in a dedicated area of the cache, kept apart from optimized images and other large responses. Large files churning through the cache can no longer push this smaller, higher-value data out, so the information that lets a server come back warm after a restart stays available even under heavy image traffic. The share of the cache reserved for it is set by `FileCacheSmallTierPercent` (default 10; set it to `0` to turn the reservation off; values are capped at 50, so at most half the cache can be reserved). The reservation engages once the cache is large enough to set aside a dedicated region — roughly 256 MB or more; below that, all entries share the cache as before.
+This metadata and page-property data is held in a dedicated area of the cache, kept apart from optimized images and other large responses. Large files churning through the cache can no longer push this smaller, higher-value data out, so the information that lets a server come back warm after a restart stays available even under heavy image traffic. The share of the cache reserved for it is set by `FileCacheSmallTierPercent` (default 10; set it to `0` to turn the reservation off; values are capped at 50, so at most half the cache can be reserved). The reservation engages once the cache is large enough to set aside a dedicated region — roughly 256 MB or more; below that, all entries share the cache as before.
 
 Two virtual hosts that share the same `FileCachePath` also share the same shared memory cache segment.
 
@@ -12082,7 +12265,7 @@ ModPagespeedMemcachedTimeoutUs 500000
 | `MemcachedServers`   |  (none) |
 | `MemcachedTimeoutUs` |  500000 |
 
-Health checking: if a memcached server exceeds 4 timeouts within 30 seconds, mod_pagespeed stops performing optimization for 30 seconds rather than blocking requests on a slow cache.
+Health checking: if a memcached server fails four times within 30 seconds, mod_pagespeed stops performing optimization for 30 seconds rather than blocking requests on a slow cache.
 
 #### Redis
 
@@ -12172,7 +12355,7 @@ Releases up to and including 1.16.0 accepted a plain `GET` for these URLs. Scrip
 
 #### Purge via HTTP PURGE method
 
-When `EnableCachePurge` is on and `PurgeMethod` names the method (for example `PURGE`), mod_pagespeed purges the requested URL on a request with that method. `PurgeMethod` is empty by default, which leaves method purging off even with `EnableCachePurge on`. The module does not check who sends such a request, so allow the method only from trusted clients in the web server or firewall:
+When `EnableCachePurge` is on and `PurgeMethod` names the method (for example `PURGE`), mod_pagespeed purges the requested URL on a request with that method. `PurgeMethod` is empty by default, which leaves method purging off even with `EnableCachePurge on`. On Apache and nginx the module does not check who sends such a request, so allow the method only from trusted clients in the web server or firewall. On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
 
 <!-- platform: nginx -->
 
@@ -12215,7 +12398,7 @@ Cache purge and flush operations apply only to the server that receives the requ
 
 The cache holds the resources mod_pagespeed fetched as well as the optimized variants it built from them, so it needs space for both. How much depends on the site and the filters, so size it from measurements: start from the default and watch the [cache telemetry](https://modpagespeed.com/docs/admin-console/#cache-telemetry) on the admin console's Caches page. When **Current size bytes** stays at the configured size while **Evictions** keep climbing, raise `FileCacheSizeKb`.
 
-In v1.15.0+r18 and later, the default cache size is 1 GB (earlier revisions defaulted to 100 MB). Cache files are sparse on Linux and macOS, so there the larger default raises the ceiling rather than reserving the space up front: disk use grows only as content is cached, and Cyclone evicts at the target. On Windows (IIS) the cache file is not created sparse, so plan for its full configured size on disk. Where disk is tight, set a lower `FileCacheSizeKb`.
+The default cache size is 1 GB. Cache files are sparse on Linux and macOS, so there the default raises the ceiling rather than reserving the space up front: disk use grows only as content is cached, and Cyclone evicts at the target. On Windows (IIS) the cache file is not created sparse, so plan for its full configured size on disk. Where disk is tight, set a lower `FileCacheSizeKb`.
 
 This is the native module's own cache file; the reverse-proxy worker's Cyclone
 volume is sized separately — see [Sizing the Cache](https://modpagespeed.com/docs/worker-configuration/#sizing-the-cache)
@@ -12259,7 +12442,7 @@ pagespeed InPlaceResourceOptimization on
 pagespeed InPlaceSMaxAgeSec 10
 ```
 
-`InPlaceSMaxAgeSec` controls how long the optimized resource is considered fresh before mod_pagespeed checks the origin again. Keep this low (the default of 10 seconds is appropriate for most sites) to ensure changes propagate quickly.
+`InPlaceSMaxAgeSec` (default 10) is the `s-maxage` the module adds to a resource it serves before the in-place optimization is ready, so shared caches fetch it again soon and pick up the optimized version. Keep it low (the default of 10 seconds is appropriate for most sites).
 
 Considerations when using IPRO:
 
@@ -12285,7 +12468,7 @@ These directives control how mod_pagespeed fetches resources from your origin an
 | `NegativeDeadlineFetchWaitMs` |           1000 | How long a request for a rewritten resource waits for its optimization when `RewriteDeadlinePerFlushMs` or `InPlaceRewriteDeadlineMs` is negative, before the original is served. Never more than `FetcherTimeOutMs`. Server or virtual host configuration only |
 | `ImplicitCacheTtlMs`        | 300000 (5 min) | Cache TTL applied to resources that do not have explicit `Cache-Control` headers                                                                                                                                                  |
 | `FetchWithGzip`             |            off | Fetch resources from origin using gzip `Accept-Encoding`. Turn this on if your origin supports gzip and the network between mod_pagespeed and the origin is a bottleneck                                                          |
-| `HttpCacheCompressionLevel` |              9 | Compression level (-1 to 9; 0 = off) for storing resources in the cache. Level 9 maximizes disk space savings at the cost of slightly more CPU during cache writes; out-of-range values fail configuration load since v1.15.0+r18 |
+| `HttpCacheCompressionLevel` |              9 | Compression level (-1 to 9; 0 = off) for storing resources in the cache. Level 9 maximizes disk space savings at the cost of slightly more CPU during cache writes; out-of-range values fail configuration load |
 
 <!-- platform: nginx -->
 
@@ -12788,9 +12971,9 @@ pagespeed PurgeMethod PURGE
 curl -X PURGE http://example.com/style.css
 ```
 
-A URL ending in `*` purges the whole cache. The module does not check who sends
-a request with that method. Allow it only
-from trusted addresses, in the web server or the firewall in front of it.
+A URL ending in `*` purges the whole cache. On Apache and nginx the module does
+not check who sends a request with that method, so allow it only
+from trusted addresses, in the web server or the firewall in front of it. On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
 
 ### Several servers
 
@@ -12861,7 +13044,8 @@ To tell downstream caches about this, it emits Vary headers:
 | --------------------------------------------- | ------------------------------------------- |
 | Images (optimizer's nginx module, containers) | `Accept, Save-Data, User-Agent, Sec-CH-DPR` |
 | Images (ASP.NET Core middleware)              | `Accept, Save-Data, User-Agent`             |
-| HTML                                          | `Accept-Encoding, User-Agent`               |
+| HTML (optimizer's nginx module)               | `Accept-Encoding, User-Agent`               |
+| HTML (in-process module, default filters)     | `Accept, Save-Data, User-Agent`             |
 | CSS / JS                                      | `Accept-Encoding`                           |
 
 From 2.5.2 the native Apache, nginx and IIS modules with the optimizer worker
@@ -12893,7 +13077,7 @@ capability classes that mod_pagespeed actually uses.
 - **CSS/JS** is unaffected — it uses only `Vary: Accept-Encoding`, which CDNs
   handle well.
 
-The [safe cache mode](https://modpagespeed.com/docs/cache-modes/) limits the cost of low CDN hit rates:
+On the optimizer's nginx module, the [safe cache mode](https://modpagespeed.com/docs/cache-modes/) limits the cost of low CDN hit rates:
 its short TTLs and ETag-based 304 revalidation keep the bandwidth overhead
 small. See [cache-control headers](https://modpagespeed.com/docs/cache-control/) for the TTL and
 revalidation directives behind this behavior.
@@ -13015,7 +13199,7 @@ client. For images, choose one of:
 See Cloudflare's [Vary](https://developers.cloudflare.com/cache/concepts/vary/)
 and
 [Vary for Images](https://developers.cloudflare.com/cache/advanced-configuration/vary-for-images/)
-documentation for the current setup. For HTML, mod_pagespeed's safe mode
+documentation for the current setup. For HTML, the optimizer's nginx module in safe mode
 (short TTLs + `must-revalidate`) is a good fit.
 
 ### AWS CloudFront
@@ -13412,7 +13596,7 @@ ModPagespeedMapOriginDomain localhost www.example.com
 pagespeed MapOriginDomain localhost www.example.com
 ```
 
-This directive tells mod_pagespeed to fetch resources for `www.example.com` from `localhost` instead. The rewritten URLs in the HTML still reference `www.example.com` — only the fetch target changes. This implicitly authorizes the origin domain.
+This directive tells mod_pagespeed to fetch resources for `www.example.com` from `localhost` instead. The rewritten URLs in the HTML still reference `www.example.com` — only the fetch target changes. This also authorizes the public domain (`www.example.com`) for rewriting. The origin (`localhost`) is only a fetch target and is not authorized: resources referenced on it are left alone unless you add a `Domain` line for it.
 
 ## MapRewriteDomain
 
@@ -13442,11 +13626,11 @@ ModPagespeedMapRewriteDomain cdn.example.com www.example.com
 pagespeed MapRewriteDomain cdn.example.com www.example.com
 ```
 
-Resources originally referenced on `www.example.com` will have their URLs rewritten to `cdn.example.com` in the HTML output. The target domain (`cdn.example.com`) must serve the same optimized resources — typically by proxying back to the mod_pagespeed server or by using `MapOriginDomain` on the CDN's origin.
+The URLs of resources the module optimizes are written with `cdn.example.com` in the HTML output. To move the URLs of other resources too, enable the `rewrite_domains` filter. The target domain (`cdn.example.com`) must serve the same optimized resources — typically by proxying back to the mod_pagespeed server or by using `MapOriginDomain` on the CDN's origin.
 
 ## ShardDomain
 
-Distributes optimized resource URLs across multiple domains. Browsers enforce a per-domain connection limit under HTTP/1.1, so spreading resources across shards increases parallel downloads. This technique is less relevant with HTTP/2, which multiplexes requests over a single connection.
+Distributes optimized resource URLs across multiple domains. Browsers enforce a per-domain connection limit under HTTP/1.1, so spreading resources across shards increases parallel downloads. `ShardDomain` is deprecated: the module logs a warning asking you to remove it, because sharding hurts performance with HTTP/2 and HTTP/3, which multiplex requests over a single connection.
 
 <!-- platform: nginx -->
 
@@ -13472,7 +13656,7 @@ ModPagespeedShardDomain www.example.com shard1.example.com,shard2.example.com
 pagespeed ShardDomain www.example.com shard1.example.com,shard2.example.com
 ```
 
-All shard domains must be authorized (explicitly or via `MapOriginDomain`) and must serve the same content as the primary domain. mod_pagespeed assigns resources to shards deterministically based on the resource URL, so a given resource always maps to the same shard.
+The directive authorizes the shard domains it names. They must serve the same content as the primary domain. mod_pagespeed assigns resources to shards deterministically based on the resource URL, so a given resource always maps to the same shard.
 
 ## MapProxyDomain
 
@@ -13562,7 +13746,7 @@ Three approaches are available, from simplest to most flexible.
 
 ## Approach 1: FetchHttps
 
-The simplest option. mod_pagespeed fetches HTTPS resources directly using its built-in HTTP client. `FetchHttps` defaults to `enable`, so direct HTTPS fetching works out of the box; set it explicitly if you need one of the other keywords (`disable`, `allow_self_signed`, `allow_unknown_certificate_authority`, `allow_certificate_not_yet_valid`).
+The simplest option. mod_pagespeed fetches HTTPS resources directly using its built-in HTTP client. `FetchHttps` defaults to `enable`, so direct HTTPS fetching works out of the box; set it explicitly if you need one of the other keywords (`disable`, `allow_self_signed`, `allow_unknown_certificate_authority`, `allow_certificate_not_yet_valid`). With the default fetcher on Apache and nginx, `allow_self_signed` and `allow_unknown_certificate_authority` both turn off certificate-chain verification (the host name is still checked), and `allow_certificate_not_yet_valid` is honoured only by the nginx native fetcher.
 
 <!-- platform: nginx -->
 
@@ -13589,6 +13773,8 @@ pagespeed FetchHttps enable
 ```
 
 The IIS module uses WinHTTP for HTTPS fetching. SSL certificate verification uses the Windows certificate store automatically — no `SslCertDirectory` or `SslCertFile` directives are needed.
+
+On IIS only `allow_self_signed` is read. It turns off the certificate-authority, host name and expiry checks, so use it for test sites only. `disable` and the other keywords are not honoured on IIS.
 
 By default, mod_pagespeed verifies SSL certificates. If certificate verification fails, configure the certificate directory or file explicitly:
 
@@ -13680,7 +13866,7 @@ No network fetch occurs. mod_pagespeed reads the files from disk. This is the fa
 
 ## Mixed content
 
-mod_pagespeed rewrites resource URLs to match the scheme of the page. Pages served over HTTPS will have their optimized resources served over HTTPS as well. This prevents mixed-content warnings in browsers.
+mod_pagespeed keeps the scheme of each resource it rewrites. Relative and `https://` references on an HTTPS page stay HTTPS. It does not upgrade `http://` references, so fix those in the page to avoid mixed-content warnings in browsers.
 
 ## See also
 
@@ -14673,7 +14859,7 @@ pagespeed RewriteLevel PassThrough
 
 ### OptimizeForBandwidth
 
-Optimizes resources in place without altering HTML structure. Images are recompressed, CSS and JavaScript are minified, but no URLs are rewritten and no HTML is changed. This level is safe for environments where URL stability is critical.
+Optimizes resources in place without altering HTML structure. Images are recompressed, CSS and JavaScript are minified, but no URLs are rewritten and the page structure is left as authored. Inline `<script>` and `<style>` contents in the HTML are still minified. This level is safe for environments where URL stability is critical.
 
 <!-- platform: nginx -->
 
@@ -14837,7 +15023,7 @@ On pages mod_pagespeed recognizes as hydrated, some filters do not run. See
 
 ## Checking your filter configuration
 
-Open the admin page at `/pagespeed_admin/config` in your browser to see the full list of active filters and their current settings. This page reflects the running configuration after all directives are applied.
+Open the admin page at `/pagespeed_admin/config` in your browser to see the full list of active filters and their current settings. This page reflects the running configuration after all directives are applied. On nginx the admin page is off until you set `pagespeed AdminPath /pagespeed_admin;`, on Apache it answers only local clients by default, and on IIS it is served at `/pagespeed_admin` by default. See the [admin console](https://modpagespeed.com/docs/admin-console/) page for how to enable and restrict it.
 
 ## Tuning parameters
 
@@ -15190,7 +15376,6 @@ pagespeed EnableFilters convert_to_webp_lossless;
 
 ### Risks
 
-- `convert_png_to_jpeg` drops the alpha channel on opaque PNGs. mod_pagespeed checks for alpha before converting, but semi-transparent pixels at the boundary may cause subtle edge artifacts.
 - `convert_jpeg_to_webp` decides per request, so the rewritten HTML names a `.webp` image for some browsers and a JPEG for others. A CDN or proxy that caches the HTML must not serve one browser's copy to another; test with your CDN configuration.
 - `convert_to_webp_animated` can produce large files for complex animations. Verify output sizes.
 - `convert_to_webp_lossless` applies to PNGs and GIFs the image analysis classes as graphics. A large, smooth photograph can be classed as a graphic and then served as lossless WebP, which can be much larger than a lossy encoding. Serve photographs as JPEG, or keep the original URL (`ImagePreserveURLs on`, or `data-pagespeed-no-transform`) so the optimizer worker negotiates a lossy format.
@@ -15419,9 +15604,9 @@ pagespeed EnableFilters insert_image_dimensions;
 - **`dedup_inlined_images`** replaces repeated inline `data:` URIs on the same page with JavaScript references to the first occurrence, reducing HTML size.
 - **`resize_mobile_images`** serves smaller images to mobile devices based on the User-Agent header. Enabling it also enables `inline_preview_images`, which it depends on.
 
-`inline_preview_images` serves a low-quality preview first and the real image after. For each image the critical-images beacon has marked as above the fold, whose optimized size is between `MinImageSizeLowResolutionBytes` (default 3072 bytes) and `MaxImageSizeLowResolutionBytes` (default 1 MB), the optimizer encodes a tiny low-resolution version at quality 10, with profile, metadata and provenance stripped from the throwaway preview. The original `src` (and `srcset`, when present) is renamed to `data-pagespeed-high-res-src` (and `-srcset`). The preview is used only when it is small: it must fit `MaxLowResImageSizeBytes` (default: no cap) and be smaller than the full image under `MaxLowResToFullResImageSizePercentage` (default 100). On desktop the preview becomes the `src` and an `onload` handler on the image swaps in the full image; on mobile with aggressive rewriters on, the previews are injected as scripts after the last previewed image in the flush window, and a script at the end of the body swaps in the full images, on scroll when `LazyloadHighresImages` is enabled. The filter is beacon-driven: until the critical-images finder has data it does nothing, so a site's first views are unchanged. It stands down when the page's Content-Security-Policy forbids the inline scripts the swap relies on.
+`inline_preview_images` serves a low-quality preview first and the real image after. For each image the critical-images beacon has marked as above the fold, whose optimized size is between `MinImageSizeLowResolutionBytes` (default 3072 bytes) and `MaxImageSizeLowResolutionBytes` (default 1 MB), the optimizer encodes a tiny low-resolution version at quality 10, with profile, metadata and provenance stripped from the throwaway preview. The original `src` (and `srcset`, when present) is renamed to `data-pagespeed-high-res-src` (and `-srcset`). The preview is used only when it is small: it must fit `MaxLowResImageSizeBytes` (default: no cap) and be smaller than the full image under `MaxLowResToHighResImageSizePercentage` (default 100). On desktop the preview becomes the `src` and an `onload` handler on the image swaps in the full image; on mobile with aggressive rewriters on, the previews are injected as scripts after the last previewed image in the flush window, and a script at the end of the body swaps in the full images, on scroll when `EnableLazyLoadHighResImages` is enabled. The filter is beacon-driven: until the critical-images finder has data it does nothing, so a site's first views are unchanged. It stands down when the page's Content-Security-Policy forbids the inline scripts the swap relies on.
 
-`dedup_inlined_images` shrinks pages that repeat the same inlined image. When two or more references have become identical `data:` URIs, the first occurrence keeps its bytes and gets an `id`; every later occurrence of the same data URI loses its `src` and instead carries a one-line inline script that copies the first image's `src` back onto the element at run time. There is a floor below which dedup does not pay: a data URI must be longer than 185 bytes, roughly the size of the restoring snippet, or it is left as it is. The filter needs JavaScript, so it is disabled for user agents that cannot lazy-load images and for XMLHttpRequests, and it stands down inside `<noscript>` or when the page's Content-Security-Policy forbids inline scripts. The `num_dedup_inlined_images_candidates_found` and `num_dedup_inlined_images_candidates_replaced` statistics in the admin console show how much it found and how much it replaced.
+`dedup_inlined_images` shrinks pages that repeat the same inlined image. When two or more references have become identical `data:` URIs, the first occurrence keeps its bytes and gets an `id`; every later occurrence of the same data URI loses its `src` and instead carries a one-line inline script that copies the first image's `src` back onto the element at run time. There is a floor below which dedup does not pay: a data URI must be longer than 241 bytes, roughly the size of the restoring snippet, or it is left as it is. The filter needs JavaScript, so it is disabled for user agents that cannot lazy-load images and for XMLHttpRequests, and it stands down inside `<noscript>` or when the page's Content-Security-Policy forbids inline scripts. The `num_dedup_inlined_images_candidates_found` and `num_dedup_inlined_images_candidates_replaced` statistics in the admin console show how much it found and how much it replaced.
 
 ### Directives
 
@@ -15783,7 +15968,7 @@ pagespeed EnableFilters prioritize_critical_images;
 | `WebpRecompressionQuality`         | 80       | WebP quality level                                                          |
 | `WebpAnimatedRecompressionQuality` | 70       | Animated WebP quality level                                                 |
 | `ImageInlineMaxBytes`              | 3072     | Maximum image size in bytes to inline as a data: URI                        |
-| `ImageLimitOptimizedPercent`       | 100      | Only serve the optimized image if it is smaller by this percentage          |
+| `ImageLimitOptimizedPercent`       | 100      | Keep the optimized image only if it is below this percent of the original size (100 = any reduction) |
 | `ImageLimitResizeAreaPercent`      | 100      | Limit on resize area relative to original                                   |
 | `ImageResolutionLimitBytes`        | 33554432 | Maximum decoded image size in bytes (4 bytes per pixel); larger images are skipped |
 | `ImageMaxRewritesAtOnce`           | 8        | Server-wide limit on parallel image optimizations                           |
@@ -15874,7 +16059,7 @@ Canonical URL: https://modpagespeed.com/docs/css-filters/
 
 ## Overview
 
-mod_pagespeed includes filters for CSS minification, combining, inlining, import flattening, and critical CSS extraction. Several CSS filters are CoreFilters and run by default. The remaining filters can be enabled individually or through OptimizeForBandwidth mode.
+mod_pagespeed includes filters for CSS minification, combining, inlining, import flattening, and critical CSS extraction. Several CSS filters are CoreFilters and run by default. The remaining filters are enabled by name, or all at once with `RewriteLevel AllFilters`; OptimizeForBandwidth adds no CSS filter beyond `rewrite_css`.
 
 On pages mod_pagespeed recognizes as hydrated, some of these filters do not run. See [Hydrated pages](https://modpagespeed.com/docs/hydrated-pages/).
 
@@ -15907,7 +16092,7 @@ See [IIS configuration](https://modpagespeed.com/docs/iis-configuration/) for th
 | [`move_css_above_scripts`](https://modpagespeed.com/docs/css-filters/#move_css_above_scripts)              | No   | No  | Moves CSS `<link>` above `<script>` elements          | Generally safe |
 | [`move_css_to_head`](https://modpagespeed.com/docs/css-filters/#move_css_to_head)                          | No   | No  | Moves CSS `<link>` elements into `<head>`             | Generally safe |
 | [`extend_cache_css`](https://modpagespeed.com/docs/css-filters/#extend_cache_css)                          | Yes  | No  | Content-hashed stylesheet URLs with a one-year cache  | Generally safe |
-| [`compute_critical_css`](https://modpagespeed.com/docs/css-filters/#compute_critical_css)                  | No   | No  | Background critical-CSS computation (experimental)    | Experimental   |
+| [`compute_critical_css`](https://modpagespeed.com/docs/css-filters/#compute_critical_css)                  | No   | No  | Legacy hook for an external critical-CSS system       | Experimental   |
 
 ## Filter details
 
@@ -16081,7 +16266,7 @@ CSS is render-blocking, so for a tiny stylesheet the removed round trip is worth
 
 #### How it decides
 
-Only stylesheets whose contents are no larger than `CssInlineMaxBytes` (default 2048 bytes) qualify, and only files on domains the module is authorized to fetch. A stylesheet whose `media` attribute cannot affect the screen, such as `print`, stays external: inlining it would make every page pay for rules no screen visitor needs. A file that contains the text `</style>` stays external too, since it would end the inline block early. Nothing is inlined when the page's Content-Security-Policy forbids inline styles.
+Only stylesheets whose contents are no larger than `CssInlineMaxBytes` (default 2048 bytes) qualify, and only files on domains the module is authorized to fetch. A stylesheet whose `media` attribute cannot affect the screen, such as `print`, stays external: inlining it would make every page pay for rules no screen visitor needs. A file that contains a `<` stays external too, since a stray `</style>` would end the inline block early. In an HTML page with a known charset, `<` inside a CSS comment or string is escaped and the file is still inlined, and so is a `<` before whitespace, `=`, a digit or `.`; in XHTML or unknown-charset pages any `<` keeps the file external. Nothing is inlined when the page's Content-Security-Policy forbids inline styles.
 
 #### Risks
 
@@ -16341,7 +16526,7 @@ pagespeed EnableFilters extend_cache_css;
 
 [Full guide →](https://modpagespeed.com/docs/filters/compute_critical_css/)
 
-Not a core filter; experimental. Computes a page's critical CSS on the server in the background, instead of from the browser reports that [`prioritize_critical_css`](https://modpagespeed.com/docs/css-filters/#prioritize_critical_css) uses. It is the module's older, beacon-free path and is not tuned for production: use `prioritize_critical_css` unless you are specifically testing this one. Enabling it adds server-side CSS analysis for every page it sees. There is no example in the gallery.
+Not a core filter; a legacy hook for an external critical-CSS system, not for production. It computes no critical CSS itself. Enabling it injects the critical-CSS beacon script at the end of the body, adds a `data-pagespeed-href` attribute to inlined styles, and turns on `inline_import_to_link` and `flatten_css_imports`. Use [`prioritize_critical_css`](https://modpagespeed.com/docs/css-filters/#prioritize_critical_css) instead. There is no example in the gallery.
 
 Enable:
 
@@ -16403,7 +16588,7 @@ Canonical URL: https://modpagespeed.com/docs/javascript-filters/
 
 ## Overview
 
-mod_pagespeed includes filters for JavaScript minification, combining, inlining, and deferring execution. Three JS filters are CoreFilters: `rewrite_javascript`, `combine_javascript`, and `inline_javascript`.
+mod_pagespeed includes filters for JavaScript minification, combining, inlining, and deferring execution. Four JS filters are CoreFilters: `rewrite_javascript`, `combine_javascript`, `inline_javascript`, and `extend_cache_scripts`.
 
 On pages mod_pagespeed recognizes as hydrated, some of these filters do not run. See [Hydrated pages](https://modpagespeed.com/docs/hydrated-pages/).
 
@@ -16460,7 +16645,7 @@ function cartTotal(cart) {
 function cartTotal(cart){var total=0;for(var i=0;i<cart.items.length;i++){total=total+cart.items[i].price;}return total;}
 ```
 
-`rewrite_javascript` is the compound CoreFilter for JavaScript minification: enabling it switches on the external and the inline sub-filter together, so every script on the page is minified wherever it lives. It is also part of OptimizeForBandwidth, the level that minifies resources in place without changing their URLs. To minify only one scope, enable `rewrite_javascript` and disable the other sub-filter by name. Under CoreFilters the compound is on already. A script delivered with an `integrity` attribute is left untouched by the whole family, because subresource integrity pins the file's bytes. Since v1.15.0+r21 the tokenizer-based minifier is the only one behind `rewrite_javascript`, and files that use template literals (backtick strings) minify normally; IE conditional-compilation comments (`/*@ ... @*/`) and a leading `#!` line are the only comments it keeps. Live demo: [rewrite_javascript](https://modpagespeed.com/examples/rewrite_javascript/).
+`rewrite_javascript` is the compound CoreFilter for JavaScript minification: enabling it switches on the external and the inline sub-filter together, so every script on the page is minified wherever it lives. It is also part of OptimizeForBandwidth, the level that minifies resources in place without changing their URLs. To minify only one scope, enable `rewrite_javascript` and disable the other sub-filter by name. Under CoreFilters the compound is on already. A script delivered with an `integrity` attribute is left untouched by the whole family, because subresource integrity pins the file's bytes. Since v1.15.0+r21 the tokenizer-based minifier is the only one behind `rewrite_javascript`, and files that use template literals (backtick strings) minify normally; it keeps only IE conditional-compilation comments (`/*@ ... @*/`), `/*! ... */` comments, block comments that contain `@license` or `@preserve`, and a leading `#!` line. Live demo: [rewrite_javascript](https://modpagespeed.com/examples/rewrite_javascript/).
 
 `rewrite_javascript_external` handles the external half. Each `<script src>` file on a domain the module is authorized to fetch is minified and served from a rewritten `.pagespeed.jm.` URL with a long cache lifetime, so repeat visitors download the minified file once and keep it; the original file on disk is never modified. In OptimizeForBandwidth mode the minified bytes replace the original response in place and the URL stays as authored. Minification saves the most on hand-formatted source; a file a bundler already minified gains nothing and only costs rewrite time. `rewrite_javascript_external` runs as part of the compound and can also be enabled on its own.
 
@@ -16608,7 +16793,7 @@ pagespeed EnableFilters defer_javascript;
 - Order-dependent scripts may execute in unexpected order.
 - Inserts a `<noscript>` redirect by default. Disable with `SupportNoScriptEnabled false`.
 - Since v1.15.0+r18, with `HonorCsp` (default on) the filter stands down entirely on pages whose `Content-Security-Policy` forbids inline scripts — deferral relies on injected inline JavaScript, which such a policy would block.
-- Since v1.15.0+r21, `defer_javascript` — along with `disable_javascript`, `defer_iframe`, `fix_reflow`, and the shared `support_noscript` fallback — switches off for clients identified as automated, including clients that send no `User-Agent`; those clients receive the page's normal authored script markup. Search-engine crawlers are included deliberately. An automated client presenting a browser's exact user-agent string is indistinguishable from that browser and still receives the deferred form.
+- Since v1.15.0+r21, `defer_javascript` — along with `disable_javascript`, `fix_reflows`, and the shared `support_noscript` fallback — switches off for clients identified as automated, including clients that send no `User-Agent`; those clients receive the page's normal authored script markup. Search-engine crawlers are included deliberately. An automated client presenting a browser's exact user-agent string is indistinguishable from that browser and still receives the deferred form.
 
 ## outline_javascript
 
@@ -16662,7 +16847,7 @@ pagespeed JsOutlineMinBytes 3000;
 
 [Full guide →](https://modpagespeed.com/docs/filters/include_js_source_maps/)
 
-Not a core filter. Preserves JavaScript source maps through minification by adding a `//# sourceMappingURL=` comment pointing to the original source map. Enable this if you need to debug minified JavaScript in production.
+Not a core filter. Preserves JavaScript source maps through minification by adding a `//# sourceMappingURL=` comment pointing to a source map the module generates for the minified file (mapping back to the original source) and serves from a `.pagespeed.sm.` URL. Enable this if you need to debug minified JavaScript in production.
 
 **Apache:**
 
@@ -16732,7 +16917,7 @@ After a change, request the page once to let the module rebuild its copy, then r
 
 ## Dangerous and deprecated filters
 
-The module keeps these names so that an existing configuration still loads. The filters in the dangerous set are never switched on by `RewriteLevel AllFilters` and exist for measurement and testing, not for production traffic; the deprecated ones do nothing.
+The module keeps these names so that an existing configuration still loads. The filters in the dangerous set are never switched on by `RewriteLevel AllFilters` and exist for measurement and testing, not for production traffic; the deprecated ones do nothing, except `make_show_ads_async`, which still works but targets an obsolete integration.
 
 ### canonicalize_javascript_libraries
 
@@ -16779,7 +16964,7 @@ pagespeed EnableFilters strip_scripts;
 
 [Full guide →](https://modpagespeed.com/docs/filters/make_show_ads_async/)
 
-Rewrites synchronous `showads.js` ad snippets to the asynchronous `adsbygoogle.js` form so the ads stop blocking rendering. It targets a deprecated AdSense integration; convert the snippets in your templates instead.
+Rewrites synchronous `showads.js` ad snippets to the asynchronous `adsbygoogle.js` form so the ads stop blocking rendering. It targets the obsolete AdSense `show_ads.js` snippet; convert the snippets in your templates instead.
 
 ```nginx
 pagespeed EnableFilters make_show_ads_async;
@@ -16850,14 +17035,14 @@ On pages mod_pagespeed recognizes as hydrated, some of these filters do not run.
 | [`hint_preload_subresources`](https://modpagespeed.com/docs/html-filters/#hint_preload_subresources) | No   | Adds preload headers                 | Generally safe     |
 | [`add_instrumentation`](https://modpagespeed.com/docs/html-filters/#add_instrumentation)             | No   | Injects page load timing JS          | Test first         |
 | [`add_base_tag`](https://modpagespeed.com/docs/html-filters/#add_base_tag)                           | No   | Adds a `<base href>` for the page    | Test first         |
-| [`add_ids`](https://modpagespeed.com/docs/html-filters/#add_ids)                                     | No   | Adds ids to elements without one     | Test first         |
+| [`add_ids`](https://modpagespeed.com/docs/html-filters/#add_ids)                                     | No   | Adds ids to div-like and classed elements | Test first         |
 | [`insert_amp_link`](https://modpagespeed.com/docs/html-filters/#insert_amp_link)                     | No   | Adds a `<link rel=amphtml>`          | Generally safe     |
 | [`debug`](https://modpagespeed.com/docs/html-filters/#debug)                                         | No   | Explains rewriting in comments       | Not for production |
 | [`decode_rewritten_urls`](https://modpagespeed.com/docs/html-filters/#decode_rewritten_urls)         | No   | Restores original resource URLs      | Test first         |
 | [`compute_statistics`](https://modpagespeed.com/docs/html-filters/#compute_statistics)               | No   | HTML statistics for the console      | Test first         |
 | [`experiment_http2`](https://modpagespeed.com/docs/html-filters/#experiment_http2)                   | No   | HTTP/2 features in development       | Experimental       |
 | [`rule_packs`](https://modpagespeed.com/docs/html-filters/#rule_packs)                               | No   | Applies a rule pack to the head      | Test first         |
-| [`insert_ga`](https://modpagespeed.com/docs/html-filters/#insert_ga)                                 | No   | Inserts the retired ga.js snippet    | Deprecated         |
+| [`insert_ga`](https://modpagespeed.com/docs/html-filters/#insert_ga)                                 | No   | Deprecated no-op                     | Deprecated         |
 
 ## IIS syntax
 
@@ -17050,7 +17235,7 @@ pagespeed EnableFilters add_base_tag;
 
 [Full guide →](https://modpagespeed.com/docs/filters/add_ids/)
 
-Adds an `id` attribute to elements that have none, so that beacon-driven filters can refer to individual elements across page loads. Rarely needed on its own: the filters that need ids enable it themselves. Risk: scripts or styles that count on the exact set of ids in the page see extra ones.
+Adds an `id` attribute to div-like elements and to elements that carry a `class` attribute, when they have none, so that beacon-driven filters can refer to individual elements across page loads. Rarely needed on its own, and no other filter enables it for you. Risk: scripts or styles that count on the exact set of ids in the page see extra ones.
 
 ```nginx
 pagespeed EnableFilters add_ids;
@@ -17159,7 +17344,7 @@ pagespeed EnableFilters insert_dns_prefetch;
 
 [Full guide →](https://modpagespeed.com/docs/filters/hint_preload_subresources/)
 
-Adds `Link: rel=preload` HTTP headers for CSS and JavaScript files discovered on previous visits to the same page. Uses the beacon system to collect resource data, so it becomes effective after the first page view.
+Adds `Link: rel=preload` HTTP headers for CSS and JavaScript files discovered on previous visits to the same page. The resource list comes from server-side dependency tracking kept in the property cache, not from a beacon, so it becomes effective after the first page view. It covers CSS, JavaScript and fonts, with at most 4 font preloads.
 
 Since v1.15.0+r21, `<script type="module">` subresources are hinted with `rel=modulepreload` in the `Link` response header instead of `rel=preload`; modules carrying `integrity` or `crossorigin="use-credentials"` are left unhinted.
 
@@ -17246,7 +17431,7 @@ pagespeed EnableFilters experiment_http2;
 
 [Full guide →](https://modpagespeed.com/docs/filters/insert_ga/)
 
-Inserts the Google Analytics snippet for the account in `AnalyticsID` into every page. Deprecated: the snippet it inserts is the retired `ga.js`, and `AnalyticsID` itself only targets Universal Analytics, which was discontinued. Add your analytics in your templates instead.
+Inserts the Google Analytics snippet for the account in `AnalyticsID` into every page. Deprecated and a no-op: it targeted Universal Analytics, which was discontinued, so enabling it logs a warning and inserts nothing. `AnalyticsID`, `UseAnalyticsJs` and `ContentExperimentID` are ignored as well. Add your analytics in your templates instead.
 
 ## Rule packs
 
@@ -17263,7 +17448,7 @@ pagespeed RulePackFile /etc/pagespeed/packs/example.com.json;
 
 ## Deprecated and dangerous filters
 
-The names below are still accepted so that an existing configuration keeps loading, with a warning. The deprecated ones do nothing at all; `fix_reflows` and `mobilize` are in the dangerous set, which `RewriteLevel AllFilters` never enables, and exist for experiments rather than production. Remove them from your configuration.
+The names below are still accepted so that an existing configuration keeps loading, with a warning. The deprecated ones, `mobilize` among them, do nothing at all; `fix_reflows` is in the dangerous set, which `RewriteLevel AllFilters` never enables, and exists for experiments rather than production. Remove them from your configuration.
 
 ### cache_partial_html
 
@@ -17305,7 +17490,7 @@ Experimental fix for layout reflows caused by deferred JavaScript. In the danger
 
 [Full guide →](https://modpagespeed.com/docs/filters/mobilize/)
 
-The retired page-mobilization experiment. In the dangerous set; not for production.
+The retired page-mobilization experiment. A deprecated no-op that logs a warning when enabled; it is also in the dangerous set.
 
 ### mobilize_precompute
 
@@ -17359,6 +17544,8 @@ A rule pack is a JSON file of rules for the head of your HTML pages. The `rule_p
 > The `rule_packs` filter and the free edge-SEO pack are available from mod_pagespeed 2.3.0 (packages 1.18.0). The filter is off by default and is in no rewrite level. See [Rule packs](https://modpagespeed.com/packs/) for the packs themselves.
 
 The filter does nothing without a pack file, and a pack starts in report mode: it records what it would change and changes nothing.
+
+To see which JSON-LD types and metadata tags a page carries before and after a pack, use the [JSON-LD checker for AI](https://modpagespeed.com/ai-readability/json-ld/).
 
 ## What a pack does and does not do
 
@@ -17731,7 +17918,7 @@ images they name are rewritten.
 
 ## If recognition misses a page
 
-Recognition can miss a page. On such a page, disable the listed filters with
+Recognition can miss a page. On such a page, disable the listed filters, and the filters that skip hydrated pages (`defer_javascript`, `defer_iframe`, `extend_cache`, `rewrite_domains` and `trim_urls`), with
 [`DisableFilters`](https://modpagespeed.com/docs/filter-selection/#disablefilters) and also set
 [`CriticalImagesBeaconEnabled`](https://modpagespeed.com/docs/configuration/#criticalimagesbeaconenabled)
 to `false`:
@@ -17739,14 +17926,14 @@ to `false`:
 **Apache:**
 
 ```apache
-ModPagespeedDisableFilters rewrite_css,flatten_css_imports,rewrite_style_attributes,rewrite_style_attributes_with_url,fallback_rewrite_css_urls,combine_css,inline_css,inline_google_font_css,inline_import_to_link,outline_css,move_css_to_head,move_css_above_scripts,prioritize_critical_css,rewrite_javascript,combine_javascript,inline_javascript,outline_javascript,remove_comments,collapse_whitespace
+ModPagespeedDisableFilters rewrite_css,flatten_css_imports,rewrite_style_attributes,rewrite_style_attributes_with_url,fallback_rewrite_css_urls,combine_css,inline_css,inline_google_font_css,inline_import_to_link,outline_css,move_css_to_head,move_css_above_scripts,prioritize_critical_css,rewrite_javascript,combine_javascript,inline_javascript,outline_javascript,remove_comments,collapse_whitespace,defer_javascript,defer_iframe,extend_cache,rewrite_domains,trim_urls
 ModPagespeedCriticalImagesBeaconEnabled false
 ```
 
 **Nginx:**
 
 ```nginx
-pagespeed DisableFilters rewrite_css,flatten_css_imports,rewrite_style_attributes,rewrite_style_attributes_with_url,fallback_rewrite_css_urls,combine_css,inline_css,inline_google_font_css,inline_import_to_link,outline_css,move_css_to_head,move_css_above_scripts,prioritize_critical_css,rewrite_javascript,combine_javascript,inline_javascript,outline_javascript,remove_comments,collapse_whitespace;
+pagespeed DisableFilters rewrite_css,flatten_css_imports,rewrite_style_attributes,rewrite_style_attributes_with_url,fallback_rewrite_css_urls,combine_css,inline_css,inline_google_font_css,inline_import_to_link,outline_css,move_css_to_head,move_css_above_scripts,prioritize_critical_css,rewrite_javascript,combine_javascript,inline_javascript,outline_javascript,remove_comments,collapse_whitespace,defer_javascript,defer_iframe,extend_cache,rewrite_domains,trim_urls;
 pagespeed CriticalImagesBeaconEnabled false;
 ```
 
@@ -17754,7 +17941,7 @@ On IIS, use the same filter names with the `pagespeed` prefix in
 `pagespeed.config` (no semicolons):
 
 ```text
-pagespeed DisableFilters rewrite_css,flatten_css_imports,rewrite_style_attributes,rewrite_style_attributes_with_url,fallback_rewrite_css_urls,combine_css,inline_css,inline_google_font_css,inline_import_to_link,outline_css,move_css_to_head,move_css_above_scripts,prioritize_critical_css,rewrite_javascript,combine_javascript,inline_javascript,outline_javascript,remove_comments,collapse_whitespace
+pagespeed DisableFilters rewrite_css,flatten_css_imports,rewrite_style_attributes,rewrite_style_attributes_with_url,fallback_rewrite_css_urls,combine_css,inline_css,inline_google_font_css,inline_import_to_link,outline_css,move_css_to_head,move_css_above_scripts,prioritize_critical_css,rewrite_javascript,combine_javascript,inline_javascript,outline_javascript,remove_comments,collapse_whitespace,defer_javascript,defer_iframe,extend_cache,rewrite_domains,trim_urls
 pagespeed CriticalImagesBeaconEnabled false
 ```
 
@@ -20287,12 +20474,15 @@ configuration and the default cache):
   `/etc/pki/rpm-gpg/RPM-GPG-KEY-modpagespeed`. Delete them to stop the
   repository from being offered.
 
-On the Red Hat family, `dnf remove` also deletes the worker cache at
-`/var/cache/pagespeed-optimizer` and `/etc/pagespeed-optimizer` (the generated
-tokens), and the configuration files you did not edit
+On the Red Hat family, rpm has no purge step. From 2.13.0, `dnf remove` keeps
+the worker cache at `/var/cache/pagespeed-optimizer` and
+`/etc/pagespeed-optimizer/daemon.env` (the generated tokens), and a reinstall
+uses the same tokens; earlier releases deleted both. To delete them:
+`sudo rm -rf /etc/pagespeed-optimizer /var/cache/pagespeed-optimizer`. The
+configuration files follow rpm's own rule: one you did not edit
 (`/etc/httpd/conf.d/pagespeed.conf`, `pagespeed_daemon.conf` and
-`/etc/default/pagespeed-optimizer`). A file you edited stays, renamed with a
-`.rpmsave` suffix. The repository files stay, as above.
+`/etc/default/pagespeed-optimizer`) is deleted, and one you edited stays,
+renamed with a `.rpmsave` suffix. The repository files stay, as above.
 
 On cPanel / EasyApache 4: `sudo dnf remove ea-apache24-mod_pagespeed`. The
 package's uninstall script reloads EA4 Apache, so the module is gone at once;
@@ -20440,7 +20630,7 @@ and redeploy.
 
 ### Does removing the packages delete the cache?
 
-On Debian and Ubuntu, not on `remove`; `apt-get purge` deletes the worker cache at its default location, `/var/cache/pagespeed-optimizer`. On the Red Hat family, `dnf remove` deletes it, because rpm has no separate purge step. A relocated cache directory and the module cache under `FileCachePath` are yours to delete, on every distribution.
+On Debian and Ubuntu, not on `remove`; `apt-get purge` deletes the worker cache at its default location, `/var/cache/pagespeed-optimizer`. On the Red Hat family, which has no purge step, `dnf remove` keeps it from 2.13.0 (earlier releases deleted it); delete it by hand. A relocated cache directory and the module cache under `FileCachePath` are yours to delete, on every distribution.
 
 ### Can I roll back to the previous release?
 
@@ -21443,6 +21633,10 @@ The agent response is content-negotiated, with these guarantees:
 - The page **body and Content-Type for browsers are unchanged** — standard
   content negotiation on `Accept`, not cloaking.
 
+To check that a page answers `Accept: text/markdown` with Markdown and
+`Vary: Accept`, use the
+[Markdown for AI agents checker](https://modpagespeed.com/ai-readability/markdown-negotiation/).
+
 In the pagespeed-optimizer nginx module, while agent optimization is on,
 the HTML responses of your pages name `Accept` in their `Vary` too (for example
 `Vary: Accept-Encoding, User-Agent, Accept`), whether or not a Markdown copy
@@ -21721,7 +21915,9 @@ refuses to start with any other value. The module does not read a
 `content-signal` header from your origin's response: the directive is the only
 source. The mod_pagespeed modules do not have this directive, and nginx refuses
 it there as an unknown directive. To state the same policy to crawlers that read `robots.txt`, add a
-`Content-Signal:` line there as well.
+`Content-Signal:` line there as well. The
+[robots.txt checker for AI crawlers](https://modpagespeed.com/ai-readability/robots-txt/) shows the `Content-Signal:`
+lines it finds in a site's `robots.txt`.
 
 ## Serve an `/llms.txt` site index
 
@@ -21758,6 +21954,9 @@ most `--agent-optimize-llms-summary-fetch-cap` pages (200 by default).
 
 Like the rendered-Markdown copy, `/llms.txt` needs the optimizer worker and its
 headless-Chrome substrate; the module alone does not produce it.
+
+To check that a site answers at `/llms.txt`, use the
+[llms.txt checker](https://modpagespeed.com/ai-readability/llms-txt/).
 
 ## Nothing leaves your server
 
@@ -22104,7 +22303,11 @@ A page is stored only when all of these hold:
   an exact `ServerAlias`; nginx an exact `server_name`). Wildcard aliases and
   requests that reach the default host are not stored.
 - The origin gave it an explicit lifetime (`max-age`, `s-maxage` or
-  `Expires`). A page without one, and a `no-cache` page, is not stored.
+  `Expires`). A page without one, and a `no-cache` page, is refused as
+  `no_lifetime`, unless it has an `ETag` or `Last-Modified`: then it is stored
+  but never served, and it still counts in `daemon_html_would_store`.
+  `DaemonHtmlCacheAgentDefaultMaxAge` (default off) gives a page with no
+  caching headers a lifetime.
   On nginx, an `add_header Cache-Control` beside the origin's own line leaves
   the page with no lifetime (see [nginx](https://modpagespeed.com/docs/html-cache/#nginx) below).
 - Its headers allow a shared cache to keep it: no `Set-Cookie`,
@@ -22136,6 +22339,17 @@ other than the listed analytics cookies (`DaemonHtmlCacheIgnoreCookies`,
 `DaemonHtmlCacheIgnoreCookie`) gets the HTML page. Access, authentication and authorization run before any Markdown answer.
 A location where PageSpeed is off never serves Markdown, and Markdown is served
 with in-place optimization off.
+
+The Markdown copy lives only in the cache, so a request that asks to bypass or
+revalidate the cache gets the HTML page from your server: `Cache-Control:
+no-cache` or `max-age=0`, or `Pragma: no-cache` without `Cache-Control`.
+Browsers send these for `fetch()` with `cache: 'no-cache'`, `'reload'` or
+`'no-store'`, on every request while the developer tools' "Disable cache"
+option is on, and on a forced reload. A plain same-origin `fetch()` with
+`Accept: text/markdown` gets the Markdown copy, unless it sends cookies other
+than the analytics cookies listed above; a cross-origin one carries `Origin`
+and gets HTML. The first Markdown request for a page, and the first
+after the stored page expires, also gets HTML.
 
 ### The Markdown response
 
@@ -22686,6 +22900,9 @@ blocks. If you need to gate a surface on a signed capability token, see the
 experimental [RSL-CAP token validation](https://modpagespeed.com/docs/rsl-cap/) layer, which validates
 `Authorization: License` tokens and returns `401`/`402`/pass. It uses a separate,
 isolated key trust domain from this verifier.
+
+To see which AI crawlers a site's `robots.txt` blocks by name, use the
+[robots.txt checker for AI crawlers](https://modpagespeed.com/ai-readability/robots-txt/).
 
 ## Frequently asked questions
 
@@ -25648,7 +25865,7 @@ mod_pagespeed 2.1.0, 2.2.0, 2.3.0, 2.4.0, 2.5.0, 2.5.2, 2.6.0, 2.7.0, 2.8.0, 2.8
 
 **[1.15.0+r19](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r19)** (2026-07-17, module) — Cache upgrade-safety release, plus zero-copy serving corrections.
 
-**[2.0.37](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-37)** (2026-07-11, optimizer worker) — Security: runtime-image rebuild and admin-console hardening, plus cache fixes. Update recommended.
+**[2.0.37](https://modpagespeed.com/docs/release-notes-2-0/#v2-0-37)** (2026-07-12, optimizer worker) — Security: runtime-image rebuild and admin-console hardening, plus cache fixes. Update recommended.
 
 **[1.15.0+r18](https://modpagespeed.com/docs/release-notes-1-15/#v1-15-0-r18)** (2026-07-11, module) — Security update: performance, caching and correctness fixes, with input-validation hardening.
 
@@ -25945,13 +26162,11 @@ what the three lists below are for.
   is still at `/pagespeed_admin/`.
 - The module still runs in process, inside Apache and nginx, on the server you
   already operate.
-- The Debian and Ubuntu package name is unchanged — `mod-pagespeed-stable` —
-  so the `.deb` paths in your configuration management carry over.
 
 **Changed**
 
 - **The dependency graph was rebased off its 2018-vintage pins.** libwebp
-  moved from 1.1.0 to 1.5.0, which clears CVE-2023-4863; libpng, giflib and
+  moved from 0.6.1 to 1.5.0, which clears CVE-2023-4863; libpng, giflib and
   libjpeg-turbo were brought to current upstream versions; curl moved to the
   8.x line, with the HTTP fetcher rewritten on top of it; and zlib was
   replaced by zlib-ng.
@@ -25968,10 +26183,14 @@ what the three lists below are for.
   built per distribution with a runtime compatibility guard, so a
   distribution's own nginx patch does not leave you with a module that will
   not load.
-- **Apache 2.4 and later, and one `X-Page-Speed` header.** The `_ap24` suffix
-  is gone from the package name, and the `X-Page-Speed` response header is
-  now the same across every port — no port-specific override and no special
-  expired-state header to special-case in monitoring.
+- **Apache 2.4 and later.** The `_ap24` suffix is gone from the package name.
+  The response header is `X-Mod-Pagespeed` on Apache and `X-Page-Speed` on
+  nginx, IIS and Envoy, with no special expired-state header to special-case
+  in monitoring.
+- **The Debian and Ubuntu package is now `mod-pagespeed`.** It replaces
+  `mod-pagespeed-stable` and `mod-pagespeed-beta`, so configuration management
+  that names the old package needs the new name. See
+  [Migrate from the archived Google module](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/).
 - **The admin console was rebuilt** as a single-page application, bundled into
   one file so it ships inside the module itself with no extra static-asset
   deployment step. It is the operator UI for cache configuration and filter
@@ -26130,6 +26349,8 @@ nginx 1.30.9.
   the combined image) is updated to 1.30.9**, which fixes seven security issues in nginx
   (CVE-2026-132779, CVE-2026-137663, CVE-2026-141128, CVE-2026-141132, CVE-2026-141133,
   CVE-2026-141135, CVE-2026-141138). **Update recommended.**
+- **pagespeed-optimizer: the bundled Brotli library is updated to 1.2.1**, which includes
+  the upstream fix for CVE-2026-111497. Affected: 2.11.0 and earlier. **Update recommended.**
 
 ## Action required when upgrading
 
@@ -29015,7 +29236,7 @@ mod_pagespeed 2.5 release notes: 2.5.2, a security update for the bundled nginx 
 
 Canonical URL: https://modpagespeed.com/docs/release-notes-2-5/
 
-mod_pagespeed 2.5 was released as 2.5.0 on 2026-10-19 and 2.5.2 on 2026-10-22: the module and the optimizer worker together, installed as a matching pair. From 2.5.0 on, the packages in the signed apt and yum repositories, the container images, the NuGet packages and the Helm chart's application version all carry the product version. The newest release is [2.6.0](https://modpagespeed.com/docs/release-notes-2-6/). The [release notes index](https://modpagespeed.com/docs/release-notes/) lists every release of every line, and [Security updates](https://modpagespeed.com/docs/release-notes/#security-updates) lists every security fix we have published with the release that carried it. Both entries are collapsed; open one to read it in place.
+mod_pagespeed 2.5 was released as 2.5.0 on 2026-10-19 and 2.5.2 on 2026-10-22: the module and the optimizer worker together, installed as a matching pair. From 2.5.0 on, the packages in the signed apt and yum repositories, the container images, the NuGet packages and the Helm chart's application version all carry the product version. The current release is 2.12.0. The [release notes index](https://modpagespeed.com/docs/release-notes/) lists every release of every line, and [Security updates](https://modpagespeed.com/docs/release-notes/#security-updates) lists every security fix we have published with the release that carried it. Both entries are collapsed; open one to read it in place.
 
 ## Releases
 
@@ -29053,7 +29274,7 @@ Also: a timed-out read from the optimizer worker is reported as a timeout rather
 
 Changed (nginx admin pages): the new snippet is not included anywhere on its own. Add `include /etc/nginx/snippets/pagespeed_admin_localhost.conf;` where you want the restriction, and remove the `include` lines before purging or removing the package.
 
-Purge the cache once after upgrading the module and `pagespeed-optimizer` together: in the console use purge everything, or send `POST /v1/cache/purge` with `{"scope": "all"}` to the management API. Image variants stored by 2.5.0 are otherwise served until they are refreshed, and the optimizer rebuilds them as images are requested again. The cache format is the one 2.5.0 introduced, so nothing else is cleared and no other configuration changes. Behind a shared cache or CDN, also purge the images it holds once, since copies cached before the upgrade still carry `Vary: Accept` alone.
+Purge the cache once after upgrading the module and `pagespeed-optimizer` together: in the console use purge everything, or send `POST /v1/cache/purge` with `{"scope": "all", "confirm": "purge-all"}` to the management API. Image variants stored by 2.5.0 are otherwise served until they are refreshed, and the optimizer rebuilds them as images are requested again. The cache format is the one 2.5.0 introduced, so nothing else is cleared and no other configuration changes. Behind a shared cache or CDN, also purge the images it holds once, since copies cached before the upgrade still carry `Vary: Accept` alone.
 
 ### **2.5.0** (2026-10-19, module + optimizer worker) — Security update for the module and the optimizer worker, released together, and one version number from this release on. Update recommended.
 
@@ -29079,7 +29300,7 @@ Changed (all servers): the optimizer worker's cache directory moves from `/var/c
 
 Changed (version pins): see "One version number" above. Nothing else in the configuration changes.
 
-Changed (ASP.NET Core sidecar, `WeAmp.PageSpeed.Sidecar`): the sidecar information endpoint requires authorization by default; an app without authentication passes `requireAuthorization: false` to `MapPageSpeedInfo`. With `UseForwardedHeaders()` before `UsePageSpeed()`, raw-origin requests are rejected with 421; call `UsePageSpeed()` first (the fixes are in this source release; an updated package follows separately, as `WeAmp.PageSpeed.Sidecar` 2.5.x on the product version).
+Changed (ASP.NET Core sidecar, `WeAmp.PageSpeed.Sidecar`): the sidecar information endpoint requires authorization by default; an app without authentication passes `requireAuthorization: false` to `MapPageSpeedInfo`. With `UseForwardedHeaders()` before `UsePageSpeed()`, raw-origin requests are rejected with 421; call `UsePageSpeed()` first (the fixes are in this source release; an updated package follows separately, as `WeAmp.PageSpeed.Sidecar` 2.6.0, on the product version).
 
 ---
 
@@ -29176,7 +29397,7 @@ Fixed: the ETag the ASP.NET Core middleware sends on a cache hit now includes th
 
 Fixed: a request that carries both `If-None-Match` and `If-Modified-Since` is now judged on `If-None-Match` alone, as RFC 9110 section 13.1.3 requires. Before, a client whose `If-None-Match` did not match could still get a `304` through `If-Modified-Since`.
 
-Known issue: the ASP.NET Core middleware still omits some of the origin's response headers on cache hits; a fix is tracked.
+Known issue: the ASP.NET Core middleware still omits some of the origin's response headers on cache hits; a fix is tracked. (Fixed in [2.7.0](https://modpagespeed.com/docs/release-notes-2-7/#v2-7-0).)
 
 Known issue (security): the ASP.NET Core middleware serves its web console at `/console/` and proxies the worker API (`/v1/health`, `/v1/ws`, `/v1/cache`, `/v1/stats`, `/v1/capture` and `/v1/config`) from your site's root without authentication, so anyone who can reach the site can read the optimizer configuration, change it and purge the cache. Affected: `WeAmp.PageSpeed.AspNetCore` 2.0.13 and later, with no fix release yet; 2.0.4 through 2.0.12 served the console and a smaller set of proxied paths, also without authentication. Fix: set `PageSpeed:Console:Enabled` to `false` in production, or gate the console and those six paths with your own authentication. A configuration changed through the open console stays in force after either fix, because the worker saves it to `pagespeed.json` next to the cache volume, as do the variants built under it: stop the app, delete `pagespeed.json` and the cache volume files (`volume*` for the default `volume.dat`) in that directory, and start it again. Check from outside your network: `curl -s https://<your-domain>/v1/config` must not return the optimizer's configuration (JSON with keys such as `webp_quality`); a `200` from your own app's route is not a finding. See [Console](https://modpagespeed.com/docs/aspnet-configuration/#console-pagespeedconsole).
 
@@ -29203,7 +29424,7 @@ Security: resource exhaustion, image optimization. Some animated images could ti
 
 Security: dependency update, Envoy filter. The Envoy filter builds against Envoy 1.37.6, which fixes the Envoy security advisories published on 2026-08-26. Affected: the Envoy filter in releases up to and including 1.17.0, built against Envoy 1.37.5 or older, which lack these fixes. Update recommended.
 
-Security: the sidecar's build recipe moves the nginx bundled with the NuGet sidecar package to 1.30.5. It carries the upstream fix for CVE-2026-90439 in nginx's HTTP/3 module. The bundled nginx is not built with HTTP/3, so it was not affected; the update keeps vulnerability scans clean. Correction: no sidecar package was published with this release. The current `WeAmp.PageSpeed.Sidecar` 1.17.0 bundles nginx 1.30.4; the next sidecar package, which moves to the product version (2.5.x), carries a current nginx.
+Security: the sidecar's build recipe moves the nginx bundled with the NuGet sidecar package to 1.30.5. It carries the upstream fix for CVE-2026-90439 in nginx's HTTP/3 module. The bundled nginx is not built with HTTP/3, so it was not affected; the update keeps vulnerability scans clean. Correction: no sidecar package was published with this release. The sidecar package then current, `WeAmp.PageSpeed.Sidecar` 1.17.0, bundled nginx 1.30.4; the next sidecar package, 2.6.0 (on the product version), carries a current nginx.
 
 **Before you upgrade**
 
@@ -29438,7 +29659,7 @@ Fixed (IIS): the installer's permission grants on the cache and logs directories
 
 Fixed: option response headers such as `PageSpeed: off` no longer reach the client on Apache (when they switch optimization off for a response) and on nginx. They are a server-side control channel.
 
-Fixed: a resource fetch that times out, cannot connect or is answered with a 5xx is remembered for ten seconds, not five minutes. Before, one stalled origin fetch could turn into a five-minute 404 for that `.pagespeed.` resource. A 404 or 410 the origin actually sent is still remembered for `MetadataInputErrorsCacheTtlMs` (five minutes by default).
+Fixed: a resource fetch that times out, cannot connect or is answered with a 5xx is remembered for ten seconds, not five minutes. Before, one stalled origin fetch could turn into a five-minute 404 for that `.pagespeed.` resource. A 404 or 410 the origin actually sent is still remembered for five minutes.
 
 Fixed: remote configuration is applied only from a successful response. A `RemoteConfigurationUrl` answered with a status other than 200 (or a 304 revalidating the cached copy) is no longer applied, even when its body is a valid configuration. And once the cached configuration expires, a refetch that fails no longer drops it: the last good copy keeps applying for up to one day past its expiry, until a refetch succeeds. `ServeStaleIfFetchError off` turns the second behaviour off.
 
@@ -30164,23 +30385,24 @@ and aggressive-mode `stale-if-error` is suppressed when the origin requires
 it; for a private cache only `no-cache` and `must-revalidate` trigger
 revalidation, per RFC 9111.
 
-Note for embedders: the C API gains a documented stability contract,
-with a published structure's layout pinned at compile time. Size-aware
-initializers are added for the cache, HTML and critical-CSS configuration
-structures, and the three original initializers now write only their earlier
-prefix, so a caller compiled against older headers must use the sized forms;
-four entry points that were documented and built but never exported are
-exported now. New this release and API-only, with nothing in the engine
-writing or serving them yet: a storage class for the bytes the origin sent, a
-storage class for a response's request-independent headers, and accessors that
-record and read back an origin's caching state and answer the freshness,
-`Cache-Control` and `Vary` questions directly. Every addition is additive, so
-existing callers and binaries are unaffected. Two things to check: a private,
-origin-scoped integration must set the cache scope explicitly, because the
-default is shared; and anyone who pinned `max_metadata_size` should raise it,
-since the default rises to 878 bytes and a ceiling below the largest blob the
-format can produce refuses the write whole, which in production looks like a
-cache that never warms.
+Note for embedders: in this release, the project's build checks the size of each
+published structure, and most of their field offsets, with compile-time
+assertions. Size-aware initializers are added for the cache, HTML and
+critical-CSS configuration structures, and the three original initializers now
+write only their earlier prefix, so a caller built against older headers needs
+no change to how it initializes these structures, and a caller that sets a field
+added after that prefix must initialize with the sized forms; four entry points
+that were documented and built but never exported are exported now. New this
+release and API-only, with nothing in the engine writing or serving them yet: a
+storage class for the bytes the origin sent, a storage class for a response's
+request-independent headers, and accessors that record and read back an origin's
+caching state and answer the freshness, `Cache-Control` and `Vary` questions
+directly. The additions are new entry points and storage classes and change no
+existing signature. Two things to check: a private, origin-scoped integration
+must set the cache scope explicitly, because the default is shared; and anyone
+who pinned `max_metadata_size` should raise it, since the default rises to 878
+bytes and a ceiling below the largest blob the format can produce refuses the
+write whole, which in production looks like a cache that never warms.
 
 ---
 
@@ -30882,7 +31104,7 @@ silently dropped and now land by evicting an existing entry, and a
 cross-process guard prevents one worker process from resetting a cache file
 another process still has mapped. Update recommended.
 
-### **2.0.37** (2026-07-11, optimizer worker) — Security: runtime-image rebuild and admin-console hardening, plus cache fixes. Update recommended.
+### **2.0.37** (2026-07-12, optimizer worker) — Security: runtime-image rebuild and admin-console hardening, plus cache fixes. Update recommended.
 
 Security: the bundled worker and nginx runtime images are rebuilt against the
 latest distribution security updates, picking up upstream OS-level CVE fixes;
@@ -32681,7 +32903,7 @@ the final open-source release, **1.14.36.1** (August 2020). Everything below is
 relative to that baseline — in particular, the security and reliability fixes
 repair defects that were present in the final open-source release, not
 regressions in this line. See
-**[What's new in 1.15](https://modpagespeed.com/docs/release-notes/#115-history)** for the narrative version.
+**[Since the last upstream release](https://modpagespeed.com/docs/release-notes/#115-history)** for the narrative version.
 
 **Security**
 
@@ -32805,7 +33027,7 @@ A PageSpeed filter is one named optimization that mod_pagespeed, the in-process 
 | [`dedup_inlined_images`](https://modpagespeed.com/docs/filters/dedup_inlined_images/) | - | - | Generally safe | Replaces repeated inlined images with JS reference |
 | [`experiment_collect_mob_image_info`](https://modpagespeed.com/docs/image-filters/#experiment_collect_mob_image_info) | - | - | Dangerous | Experiment: collects image information for mobilization |
 | [`extend_cache_images`](https://modpagespeed.com/docs/image-filters/#extend_cache_images) | Yes | - | Generally safe | Content-hashed URLs with a 1-year browser cache for images |
-| [`in_place_optimize_for_browser`](https://modpagespeed.com/docs/filters/in_place_optimize_for_browser/) | - | - | - | Browser-specific in-place optimization |
+| [`in_place_optimize_for_browser`](https://modpagespeed.com/docs/filters/in_place_optimize_for_browser/) | - | - | Deprecated | Retired no-op |
 | [`inline_images`](https://modpagespeed.com/docs/filters/inline_images/) | Yes | - | Generally safe | Inlines small images as data: URIs |
 | [`inline_preview_images`](https://modpagespeed.com/docs/filters/inline_preview_images/) | - | - | Test first | Inserts low-quality image placeholders |
 | [`insert_image_dimensions`](https://modpagespeed.com/docs/filters/insert_image_dimensions/) | - | - | Generally safe | Adds width and height attributes to `<img>` tags |
@@ -32833,7 +33055,7 @@ A PageSpeed filter is one named optimization that mod_pagespeed, the in-process 
 | Filter | Core | OFB | Risk | What it does |
 | --- | --- | --- | --- | --- |
 | [`combine_css`](https://modpagespeed.com/docs/filters/combine_css/) | Yes | - | Generally safe | Combines multiple CSS files into one |
-| [`compute_critical_css`](https://modpagespeed.com/docs/css-filters/#compute_critical_css) | - | - | - | Computes critical CSS in the background (experimental; prefer prioritize_critical_css) |
+| [`compute_critical_css`](https://modpagespeed.com/docs/css-filters/#compute_critical_css) | - | - | - | Legacy hook for an external critical-CSS system (prefer prioritize_critical_css) |
 | [`extend_cache_css`](https://modpagespeed.com/docs/css-filters/#extend_cache_css) | Yes | - | Generally safe | Content-hashed URLs with a 1-year browser cache for stylesheets |
 | [`fallback_rewrite_css_urls`](https://modpagespeed.com/docs/css-filters/#fallback_rewrite_css_urls) | Yes | - | Generally safe | Rewrites resource URLs in unparseable CSS |
 | [`flatten_css_imports`](https://modpagespeed.com/docs/css-filters/#flatten_css_imports) | Yes | - | Generally safe | Inlines CSS @import rules |
@@ -32874,7 +33096,7 @@ A PageSpeed filter is one named optimization that mod_pagespeed, the in-process 
 | --- | --- | --- | --- | --- |
 | [`add_base_tag`](https://modpagespeed.com/docs/html-filters/#add_base_tag) | - | - | - | Adds a `<base href>` for the page URL so relative URLs resolve against it |
 | [`add_head`](https://modpagespeed.com/docs/html-filters/#add_head) | Yes | - | Generally safe | Adds `<head>` element if missing |
-| [`add_ids`](https://modpagespeed.com/docs/html-filters/#add_ids) | - | - | - | Adds id attributes to elements that have none, for beacon-driven filters |
+| [`add_ids`](https://modpagespeed.com/docs/html-filters/#add_ids) | - | - | - | Adds id attributes to div-like elements and elements with a class attribute |
 | [`add_instrumentation`](https://modpagespeed.com/docs/html-filters/#add_instrumentation) | - | - | Test first | Injects JavaScript to measure page load time |
 | [`cache_partial_html`](https://modpagespeed.com/docs/html-filters/#cache_partial_html) | - | - | Dangerous | Deprecated no-op: accepted for compatibility, does nothing |
 | [`collapse_whitespace`](https://modpagespeed.com/docs/filters/collapse_whitespace/) | - | - | Generally safe | Removes excess whitespace from HTML |
@@ -32893,10 +33115,10 @@ A PageSpeed filter is one named optimization that mod_pagespeed, the in-process 
 | [`hint_preload_subresources`](https://modpagespeed.com/docs/html-filters/#hint_preload_subresources) | - | - | Generally safe | Adds Link: rel=preload headers |
 | [`insert_amp_link`](https://modpagespeed.com/docs/html-filters/#insert_amp_link) | - | - | - | Adds a `<link rel=amphtml>` from AmpLinkPattern |
 | [`insert_dns_prefetch`](https://modpagespeed.com/docs/filters/insert_dns_prefetch/) | - | - | Generally safe | Adds preconnect hints for the first two third-party domains, dns-prefetch for the rest |
-| [`insert_ga`](https://modpagespeed.com/docs/html-filters/#insert_ga) | - | - | Deprecated | Inserts the Google Analytics snippet for AnalyticsID (retired ga.js) |
+| [`insert_ga`](https://modpagespeed.com/docs/html-filters/#insert_ga) | - | - | Deprecated | Deprecated no-op: it targeted Universal Analytics, which is discontinued |
 | [`insert_speculation_rules`](https://modpagespeed.com/docs/filters/insert_speculation_rules/) | - | - | Test first | Injects a same-origin prefetch speculation-rules script |
 | [`left_trim_urls`](https://modpagespeed.com/docs/html-filters/#left_trim_urls) | - | - | Generally safe | Alternate spelling of trim_urls |
-| [`mobilize`](https://modpagespeed.com/docs/html-filters/#mobilize) | - | - | Dangerous | Experimental page mobilization (dangerous set) |
+| [`mobilize`](https://modpagespeed.com/docs/html-filters/#mobilize) | - | - | Dangerous | Deprecated no-op (also in the dangerous set) |
 | [`mobilize_precompute`](https://modpagespeed.com/docs/html-filters/#mobilize_precompute) | - | - | Dangerous | Deprecated no-op: accepted for compatibility, does nothing |
 | [`pedantic`](https://modpagespeed.com/docs/html-filters/#pedantic) | - | - | Generally safe | Adds type attributes for HTML4 validation |
 | [`remove_comments`](https://modpagespeed.com/docs/filters/remove_comments/) | - | - | Generally safe | Strips HTML comments |
@@ -33786,7 +34008,7 @@ Per-image results depend on the picture. On the test images, a smooth 1200 px ph
 
 ## Risks
 
-- `convert_png_to_jpeg` drops the alpha channel on opaque PNGs. mod_pagespeed checks for alpha before converting, but semi-transparent pixels at the boundary may cause subtle edge artifacts.
+The [Image filters](https://modpagespeed.com/docs/image-filters/#convert_png_to_jpeg) page lists no specific risks for this filter. If a page misbehaves with it, `DisableFilters convert_png_to_jpeg` turns it off for the scope you set it in.
 
 ## Configuration
 
@@ -34234,7 +34456,7 @@ Canonical URL: https://modpagespeed.com/docs/filters/dedup_inlined_images/
 
 ## How it works
 
-`dedup_inlined_images` shrinks pages that repeat the same inlined image. When two or more references have become identical `data:` URIs, the first occurrence keeps its bytes and gets an `id`; every later occurrence of the same data URI loses its `src` and instead carries a one-line inline script that copies the first image's `src` back onto the element at run time. There is a floor below which dedup does not pay: a data URI must be longer than 185 bytes, roughly the size of the restoring snippet, or it is left as it is. The filter needs JavaScript, so it is disabled for user agents that cannot lazy-load images and for XMLHttpRequests, and it stands down inside `<noscript>` or when the page's Content-Security-Policy forbids inline scripts. The `num_dedup_inlined_images_candidates_found` and `num_dedup_inlined_images_candidates_replaced` statistics in the admin console show how much it found and how much it replaced.
+`dedup_inlined_images` shrinks pages that repeat the same inlined image. When two or more references have become identical `data:` URIs, the first occurrence keeps its bytes and gets an `id`; every later occurrence of the same data URI loses its `src` and instead carries a one-line inline script that copies the first image's `src` back onto the element at run time. There is a floor below which dedup does not pay: a data URI must be longer than 241 bytes, roughly the size of the restoring snippet, or it is left as it is. The filter needs JavaScript, so it is disabled for user agents that cannot lazy-load images and for XMLHttpRequests, and it stands down inside `<noscript>` or when the page's Content-Security-Policy forbids inline scripts. The `num_dedup_inlined_images_candidates_found` and `num_dedup_inlined_images_candidates_replaced` statistics in the admin console show how much it found and how much it replaced.
 
 ## When to use it
 
@@ -34336,7 +34558,7 @@ Defers execution of all JavaScript until after the page finishes loading. This c
 
 - Since v1.15.0+r18, with `HonorCsp` (default on) the filter stands down entirely on pages whose `Content-Security-Policy` forbids inline scripts — deferral relies on injected inline JavaScript, which such a policy would block.
 
-- Since v1.15.0+r21, `defer_javascript` — along with `disable_javascript`, `defer_iframe`, `fix_reflow`, and the shared `support_noscript` fallback — switches off for clients identified as automated, including clients that send no `User-Agent`; those clients receive the page's normal authored script markup. Search-engine crawlers are included deliberately. An automated client presenting a browser's exact user-agent string is indistinguishable from that browser and still receives the deferred form.
+- Since v1.15.0+r21, `defer_javascript` — along with `disable_javascript`, `fix_reflows`, and the shared `support_noscript` fallback — switches off for clients identified as automated, including clients that send no `User-Agent`; those clients receive the page's normal authored script markup. Search-engine crawlers are included deliberately. An automated client presenting a browser's exact user-agent string is indistinguishable from that browser and still receives the deferred form.
 
 ## Configuration
 
@@ -34401,14 +34623,14 @@ This page is drawn from the [defer_javascript entry on JavaScript filters](https
 
 # In-place browser optimization (in_place_optimize_for_browser)
 
-Browser-specific in-place optimization. The in_place_optimize_for_browser filter: what it does, its risks and the Apache, nginx and IIS directives.
+Retired no-op. How the mod_pagespeed in_place_optimize_for_browser filter works, when to use it, its risks and the Apache, nginx and IIS directives.
 
 Canonical URL: https://modpagespeed.com/docs/filters/in_place_optimize_for_browser/
 
 - Category: Image
 - CoreFilters: No
 - OptimizeForBandwidth: No
-- Risk: Not rated
+- Risk: Deprecated
 
 `in_place_optimize_for_browser` is retired. It used to make the module's own in-place path vary images by the browser's `Accept` header and add `Vary: Accept`; that path now optimizes an image identically for every client, so the filter has nothing left to do. The name is still accepted, with a warning, so an existing configuration keeps loading; it is no longer part of `OptimizeForBandwidth`.
 
@@ -34420,7 +34642,8 @@ The filter does not control format negotiation at the original URL. When the opt
 
 ## When to use it
 
-- Not in CoreFilters: it runs only when you enable it by name.
+- Deprecated: the module accepts the name so that an existing configuration loads, and does nothing with it.
+- Risk rating on these docs: **Deprecated**.
 - Retired: the name is still accepted (with a warning) but has no effect, because the module's own in-place path optimizes an image identically for every client. It does not control format negotiation: with the optimizer worker attached, in-place images are still served in the format the request's Accept header selects, with Vary: Accept.
 
 ## Risks
@@ -34429,24 +34652,12 @@ The filter does not control format negotiation at the original URL. When the opt
 
 ## Configuration
 
-Enable it in the module configuration, at server, virtual-host or location scope:
-
-**Apache**
-
 ```apache
 ModPagespeedEnableFilters in_place_optimize_for_browser
 ```
 
-**nginx**
-
 ```nginx
 pagespeed EnableFilters in_place_optimize_for_browser;
-```
-
-**IIS (pagespeed.config)**
-
-```text
-pagespeed EnableFilters in_place_optimize_for_browser
 ```
 
 Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
@@ -34459,11 +34670,11 @@ Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](htt
 
 **Is in_place_optimize_for_browser enabled by default?**
 
-No. `in_place_optimize_for_browser` is not in CoreFilters, the default RewriteLevel; it runs only when you enable it by name with `EnableFilters`.
+No. The module accepts the name so that existing configurations load, but the filter does nothing.
 
-**How do I enable in_place_optimize_for_browser on Apache and nginx?**
+**Should I remove in_place_optimize_for_browser from my configuration?**
 
-Add `ModPagespeedEnableFilters in_place_optimize_for_browser` on Apache or `pagespeed EnableFilters in_place_optimize_for_browser;` on nginx. On IIS, add `pagespeed EnableFilters in_place_optimize_for_browser` to pagespeed.config.
+Yes. The name is kept only so that an existing configuration still loads; removing it changes nothing in the output.
 
 ## Related filters
 
@@ -34501,7 +34712,7 @@ CSS is render-blocking, so for a tiny stylesheet the removed round trip is worth
 
 ### How it decides
 
-Only stylesheets whose contents are no larger than `CssInlineMaxBytes` (default 2048 bytes) qualify, and only files on domains the module is authorized to fetch. A stylesheet whose `media` attribute cannot affect the screen, such as `print`, stays external: inlining it would make every page pay for rules no screen visitor needs. A file that contains the text `</style>` stays external too, since it would end the inline block early. Nothing is inlined when the page's Content-Security-Policy forbids inline styles.
+Only stylesheets whose contents are no larger than `CssInlineMaxBytes` (default 2048 bytes) qualify, and only files on domains the module is authorized to fetch. A stylesheet whose `media` attribute cannot affect the screen, such as `print`, stays external: inlining it would make every page pay for rules no screen visitor needs. A file that contains a `<` stays external too, since a stray `</style>` would end the inline block early. In an HTML page with a known charset, `<` inside a CSS comment or string is escaped and the file is still inlined, and so is a `<` before whitespace, `=`, a digit or `.`; in XHTML or unknown-charset pages any `<` keeps the file external. Nothing is inlined when the page's Content-Security-Policy forbids inline styles.
 
 ## When to use it
 
@@ -34720,9 +34931,9 @@ Canonical URL: https://modpagespeed.com/docs/filters/inline_images/
 
 - **`resize_mobile_images`** serves smaller images to mobile devices based on the User-Agent header. Enabling it also enables `inline_preview_images`, which it depends on.
 
-`inline_preview_images` serves a low-quality preview first and the real image after. For each image the critical-images beacon has marked as above the fold, whose optimized size is between `MinImageSizeLowResolutionBytes` (default 3072 bytes) and `MaxImageSizeLowResolutionBytes` (default 1 MB), the optimizer encodes a tiny low-resolution version at quality 10, with profile, metadata and provenance stripped from the throwaway preview. The original `src` (and `srcset`, when present) is renamed to `data-pagespeed-high-res-src` (and `-srcset`). The preview is used only when it is small: it must fit `MaxLowResImageSizeBytes` (default: no cap) and be smaller than the full image under `MaxLowResToFullResImageSizePercentage` (default 100). On desktop the preview becomes the `src` and an `onload` handler on the image swaps in the full image; on mobile with aggressive rewriters on, the previews are injected as scripts after the last previewed image in the flush window, and a script at the end of the body swaps in the full images, on scroll when `LazyloadHighresImages` is enabled. The filter is beacon-driven: until the critical-images finder has data it does nothing, so a site's first views are unchanged. It stands down when the page's Content-Security-Policy forbids the inline scripts the swap relies on.
+`inline_preview_images` serves a low-quality preview first and the real image after. For each image the critical-images beacon has marked as above the fold, whose optimized size is between `MinImageSizeLowResolutionBytes` (default 3072 bytes) and `MaxImageSizeLowResolutionBytes` (default 1 MB), the optimizer encodes a tiny low-resolution version at quality 10, with profile, metadata and provenance stripped from the throwaway preview. The original `src` (and `srcset`, when present) is renamed to `data-pagespeed-high-res-src` (and `-srcset`). The preview is used only when it is small: it must fit `MaxLowResImageSizeBytes` (default: no cap) and be smaller than the full image under `MaxLowResToHighResImageSizePercentage` (default 100). On desktop the preview becomes the `src` and an `onload` handler on the image swaps in the full image; on mobile with aggressive rewriters on, the previews are injected as scripts after the last previewed image in the flush window, and a script at the end of the body swaps in the full images, on scroll when `EnableLazyLoadHighResImages` is enabled. The filter is beacon-driven: until the critical-images finder has data it does nothing, so a site's first views are unchanged. It stands down when the page's Content-Security-Policy forbids the inline scripts the swap relies on.
 
-`dedup_inlined_images` shrinks pages that repeat the same inlined image. When two or more references have become identical `data:` URIs, the first occurrence keeps its bytes and gets an `id`; every later occurrence of the same data URI loses its `src` and instead carries a one-line inline script that copies the first image's `src` back onto the element at run time. There is a floor below which dedup does not pay: a data URI must be longer than 185 bytes, roughly the size of the restoring snippet, or it is left as it is. The filter needs JavaScript, so it is disabled for user agents that cannot lazy-load images and for XMLHttpRequests, and it stands down inside `<noscript>` or when the page's Content-Security-Policy forbids inline scripts. The `num_dedup_inlined_images_candidates_found` and `num_dedup_inlined_images_candidates_replaced` statistics in the admin console show how much it found and how much it replaced.
+`dedup_inlined_images` shrinks pages that repeat the same inlined image. When two or more references have become identical `data:` URIs, the first occurrence keeps its bytes and gets an `id`; every later occurrence of the same data URI loses its `src` and instead carries a one-line inline script that copies the first image's `src` back onto the element at run time. There is a floor below which dedup does not pay: a data URI must be longer than 241 bytes, roughly the size of the restoring snippet, or it is left as it is. The filter needs JavaScript, so it is disabled for user agents that cannot lazy-load images and for XMLHttpRequests, and it stands down inside `<noscript>` or when the page's Content-Security-Policy forbids inline scripts. The `num_dedup_inlined_images_candidates_found` and `num_dedup_inlined_images_candidates_replaced` statistics in the admin console show how much it found and how much it replaced.
 
 ## When to use it
 
@@ -34965,7 +35176,7 @@ Canonical URL: https://modpagespeed.com/docs/filters/inline_preview_images/
 
 - **`resize_mobile_images`** serves smaller images to mobile devices based on the User-Agent header. Enabling it also enables `inline_preview_images`, which it depends on.
 
-`inline_preview_images` serves a low-quality preview first and the real image after. For each image the critical-images beacon has marked as above the fold, whose optimized size is between `MinImageSizeLowResolutionBytes` (default 3072 bytes) and `MaxImageSizeLowResolutionBytes` (default 1 MB), the optimizer encodes a tiny low-resolution version at quality 10, with profile, metadata and provenance stripped from the throwaway preview. The original `src` (and `srcset`, when present) is renamed to `data-pagespeed-high-res-src` (and `-srcset`). The preview is used only when it is small: it must fit `MaxLowResImageSizeBytes` (default: no cap) and be smaller than the full image under `MaxLowResToFullResImageSizePercentage` (default 100). On desktop the preview becomes the `src` and an `onload` handler on the image swaps in the full image; on mobile with aggressive rewriters on, the previews are injected as scripts after the last previewed image in the flush window, and a script at the end of the body swaps in the full images, on scroll when `LazyloadHighresImages` is enabled. The filter is beacon-driven: until the critical-images finder has data it does nothing, so a site's first views are unchanged. It stands down when the page's Content-Security-Policy forbids the inline scripts the swap relies on.
+`inline_preview_images` serves a low-quality preview first and the real image after. For each image the critical-images beacon has marked as above the fold, whose optimized size is between `MinImageSizeLowResolutionBytes` (default 3072 bytes) and `MaxImageSizeLowResolutionBytes` (default 1 MB), the optimizer encodes a tiny low-resolution version at quality 10, with profile, metadata and provenance stripped from the throwaway preview. The original `src` (and `srcset`, when present) is renamed to `data-pagespeed-high-res-src` (and `-srcset`). The preview is used only when it is small: it must fit `MaxLowResImageSizeBytes` (default: no cap) and be smaller than the full image under `MaxLowResToHighResImageSizePercentage` (default 100). On desktop the preview becomes the `src` and an `onload` handler on the image swaps in the full image; on mobile with aggressive rewriters on, the previews are injected as scripts after the last previewed image in the flush window, and a script at the end of the body swaps in the full images, on scroll when `EnableLazyLoadHighResImages` is enabled. The filter is beacon-driven: until the critical-images finder has data it does nothing, so a site's first views are unchanged. It stands down when the page's Content-Security-Policy forbids the inline scripts the swap relies on.
 
 ## When to use it
 
@@ -35458,37 +35669,13 @@ For the same repeat-view saving, use [`extend_cache`](https://modpagespeed.com/d
 
 ## When to use it
 
-- In the dangerous set: no RewriteLevel enables it, not even `AllFilters`. It exists for testing and measurement, not for production traffic.
+- Deprecated: the module accepts the name so that an existing configuration loads, and does nothing with it.
 - Risk rating on these docs: **Dangerous**.
 - Retired in 2.7.0: the name is still accepted but has no effect, and enabling it logs a warning.
 
 ## Risks
 
-The [Cache control](https://modpagespeed.com/docs/cache-control/#local_storage_cache) page lists no specific risks for this filter. If a page misbehaves with it, `DisableFilters local_storage_cache` turns it off for the scope you set it in.
-
-## Configuration
-
-Enable it in the module configuration, at server, virtual-host or location scope:
-
-**Apache**
-
-```apache
-ModPagespeedEnableFilters local_storage_cache
-```
-
-**nginx**
-
-```nginx
-pagespeed EnableFilters local_storage_cache;
-```
-
-**IIS (pagespeed.config)**
-
-```text
-pagespeed EnableFilters local_storage_cache
-```
-
-Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
+The [Cache control](https://modpagespeed.com/docs/cache-control/#local_storage_cache) page lists no specific risks for this filter.
 
 ## Frequently asked questions
 
@@ -35498,11 +35685,11 @@ Retired from 2.7.0. From 2.7.0, `local_storage_cache` is accepted and ignored: t
 
 **Is local_storage_cache enabled by default?**
 
-No. `local_storage_cache` is in the dangerous set, which no RewriteLevel enables, not even `AllFilters`. Enable it by name, for testing and measurement only.
+No. The module accepts the name so that existing configurations load, but the filter does nothing.
 
-**How do I enable local_storage_cache on Apache and nginx?**
+**Should I remove local_storage_cache from my configuration?**
 
-Add `ModPagespeedEnableFilters local_storage_cache` on Apache or `pagespeed EnableFilters local_storage_cache;` on nginx. On IIS, add `pagespeed EnableFilters local_storage_cache` to pagespeed.config.
+Yes. The name is kept only so that an existing configuration still loads; removing it changes nothing in the output.
 
 ## Related filters
 
@@ -37608,7 +37795,6 @@ Add `ModPagespeedDisableFilters extend_cache` on Apache or `pagespeed DisableFil
 - [`trim_urls`](https://modpagespeed.com/docs/filters/trim_urls/): Trim URLs
 - [`extend_cache_pdfs`](https://modpagespeed.com/docs/cache-control/#extend_cache_pdfs): Extend cache for PDFs
 - [`rewrite_domains`](https://modpagespeed.com/docs/cache-control/#rewrite_domains): Rewrite domains
-- [`local_storage_cache`](https://modpagespeed.com/docs/filters/local_storage_cache/): Local storage cache
 
 This page is drawn from the [extend_cache entry on Cache control](https://modpagespeed.com/docs/cache-control/#extend_cache). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
 
@@ -37947,7 +38133,7 @@ The three filters on this section share one minifier. It removes comments and co
 
 [How safe JavaScript minification handles automatic semicolon insertion](https://modpagespeed.com/blog/safe-javascript-minification-semicolon-insertion/) has the details.
 
-`rewrite_javascript` is the compound CoreFilter for JavaScript minification: enabling it switches on the external and the inline sub-filter together, so every script on the page is minified wherever it lives. It is also part of OptimizeForBandwidth, the level that minifies resources in place without changing their URLs. To minify only one scope, enable `rewrite_javascript` and disable the other sub-filter by name. Under CoreFilters the compound is on already. A script delivered with an `integrity` attribute is left untouched by the whole family, because subresource integrity pins the file's bytes. Since v1.15.0+r21 the tokenizer-based minifier is the only one behind `rewrite_javascript`, and files that use template literals (backtick strings) minify normally; IE conditional-compilation comments (`/*@ ... @*/`) and a leading `#!` line are the only comments it keeps. Live demo: [rewrite_javascript](https://modpagespeed.com/examples/rewrite_javascript/).
+`rewrite_javascript` is the compound CoreFilter for JavaScript minification: enabling it switches on the external and the inline sub-filter together, so every script on the page is minified wherever it lives. It is also part of OptimizeForBandwidth, the level that minifies resources in place without changing their URLs. To minify only one scope, enable `rewrite_javascript` and disable the other sub-filter by name. Under CoreFilters the compound is on already. A script delivered with an `integrity` attribute is left untouched by the whole family, because subresource integrity pins the file's bytes. Since v1.15.0+r21 the tokenizer-based minifier is the only one behind `rewrite_javascript`, and files that use template literals (backtick strings) minify normally; it keeps only IE conditional-compilation comments (`/*@ ... @*/`), `/*! ... */` comments, block comments that contain `@license` or `@preserve`, and a leading `#!` line. Live demo: [rewrite_javascript](https://modpagespeed.com/examples/rewrite_javascript/).
 
 `rewrite_javascript_external` handles the external half. Each `<script src>` file on a domain the module is authorized to fetch is minified and served from a rewritten `.pagespeed.jm.` URL with a long cache lifetime, so repeat visitors download the minified file once and keep it; the original file on disk is never modified. In OptimizeForBandwidth mode the minified bytes replace the original response in place and the URL stays as authored. Minification saves the most on hand-formatted source; a file a bundler already minified gains nothing and only costs rewrite time. `rewrite_javascript_external` runs as part of the compound and can also be enabled on its own.
 

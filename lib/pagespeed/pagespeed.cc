@@ -1558,12 +1558,28 @@ static_assert(kServeRequestSizeV1_13 <= sizeof(ps_html_serve_request_t),
               "ps_html_serve_request_t only ever grows");
 static_assert(kStoredFactsSizeV1_13 <= sizeof(ps_html_stored_facts_t),
               "ps_html_stored_facts_t only ever grows");
-static_assert(kServeRequestSizeV1_15 == sizeof(ps_html_serve_request_t),
-              "ps_html_serve_request_t grew: keep this constant at its 1.15 "
+static_assert(kServeRequestSizeV1_15 <= sizeof(ps_html_serve_request_t),
+              "ps_html_serve_request_t only ever grows");
+static_assert(kStoredFactsSizeV1_15 <= sizeof(ps_html_stored_facts_t),
+              "ps_html_stored_facts_t only ever grows");
+// The PS_API 1.18 sizes: the grace and stale-if-error fields.
+constexpr size_t kServeRequestSizeV1_18 =
+    RoundUpToAlign<ps_html_serve_request_t>(
+        offsetof(ps_html_serve_request_t, stale_if_error_s) + sizeof(uint32_t));
+constexpr size_t kStoredFactsSizeV1_18 = RoundUpToAlign<ps_html_stored_facts_t>(
+    offsetof(ps_html_stored_facts_t, reserved_1_18) + sizeof(uint32_t));
+static_assert(kServeRequestSizeV1_18 == sizeof(ps_html_serve_request_t),
+              "ps_html_serve_request_t grew: keep this constant at its 1.18 "
               "value and relax to the >= form");
-static_assert(kStoredFactsSizeV1_15 == sizeof(ps_html_stored_facts_t),
-              "ps_html_stored_facts_t grew: keep this constant at its 1.15 "
+static_assert(kStoredFactsSizeV1_18 == sizeof(ps_html_stored_facts_t),
+              "ps_html_stored_facts_t grew: keep this constant at its 1.18 "
               "value and relax to the >= form");
+static_assert(offsetof(ps_html_serve_request_t, grace_s) >=
+                  kServeRequestSizeV1_15,
+              "the 1.18 request fields lie past the 1.15 struct");
+static_assert(offsetof(ps_html_stored_facts_t, origin_swr_s) >=
+                  kStoredFactsSizeV1_15,
+              "the 1.18 facts fields lie past the 1.15 struct");
 static_assert(offsetof(ps_html_serve_request_t, serve_scope) >=
                   kServeRequestSizeV1_13,
               "the 1.15 request fields lie past the 1.14 prefix");
@@ -1574,10 +1590,14 @@ static_assert(sizeof(void*) != 8 || kServeRequestSizeV1_13 == 64,
               "ps_html_serve_request_t was 64 bytes at 1.14 on 64-bit targets");
 static_assert(sizeof(size_t) != 8 || kStoredFactsSizeV1_13 == 96,
               "ps_html_stored_facts_t was 96 bytes at 1.14 on 64-bit targets");
-static_assert(sizeof(void*) != 8 || sizeof(ps_html_serve_request_t) == 88,
-              "ps_html_serve_request_t is 88 bytes on 64-bit targets");
-static_assert(sizeof(ps_html_stored_facts_t) == 104 || sizeof(size_t) != 8,
-              "ps_html_stored_facts_t is 104 bytes on 64-bit targets");
+static_assert(sizeof(void*) != 8 || kServeRequestSizeV1_15 == 88,
+              "ps_html_serve_request_t was 88 bytes at 1.15 on 64-bit targets");
+static_assert(sizeof(size_t) != 8 || kStoredFactsSizeV1_15 == 104,
+              "ps_html_stored_facts_t was 104 bytes at 1.15 on 64-bit targets");
+static_assert(sizeof(void*) != 8 || sizeof(ps_html_serve_request_t) == 96,
+              "ps_html_serve_request_t is 96 bytes on 64-bit targets");
+static_assert(sizeof(ps_html_stored_facts_t) == 120 || sizeof(size_t) != 8,
+              "ps_html_stored_facts_t is 120 bytes on 64-bit targets");
 // The PS_API 1.15 verdict ends with `etag`; 1.16 appends markdown_encoding.
 constexpr size_t kServeVerdictSizeV1_15 =
     offsetof(ps_html_serve_verdict_t, etag) +
@@ -1589,11 +1609,23 @@ static_assert(offsetof(ps_html_serve_verdict_t, markdown_encoding) >=
               "the 1.16 verdict field lies past the 1.15 struct");
 static_assert(sizeof(size_t) != 8 || kServeVerdictSizeV1_15 == 64,
               "ps_html_serve_verdict_t was 64 bytes at 1.15 on 64-bit targets");
-static_assert(sizeof(ps_html_serve_verdict_t) == 72 || sizeof(size_t) != 8,
-              "ps_html_serve_verdict_t is 72 bytes on 64-bit targets");
-static_assert(offsetof(ps_html_serve_verdict_t, reserved_1_16) + sizeof(int) ==
-                  sizeof(ps_html_serve_verdict_t),
+// 1.18 appends serve_flags and stale_s.
+constexpr size_t kServeVerdictSizeV1_18 =
+    offsetof(ps_html_serve_verdict_t, stale_s) + sizeof(uint32_t);
+static_assert(offsetof(ps_html_serve_verdict_t, serve_flags) >=
+                  kServeVerdictSizeV1_16 + sizeof(int),
+              "the 1.18 verdict fields lie past the 1.16 struct");
+static_assert(sizeof(size_t) != 8 ||
+                  offsetof(ps_html_serve_verdict_t, serve_flags) == 72,
+              "ps_html_serve_verdict_t was 72 bytes at 1.16 on 64-bit targets");
+static_assert(sizeof(ps_html_serve_verdict_t) == 80 || sizeof(size_t) != 8,
+              "ps_html_serve_verdict_t is 80 bytes on 64-bit targets");
+static_assert(kServeVerdictSizeV1_18 == sizeof(ps_html_serve_verdict_t),
               "the verdict has no implicit tail padding");
+static_assert(offsetof(ps_html_stored_facts_t, reserved_1_18) +
+                      sizeof(uint32_t) ==
+                  sizeof(ps_html_stored_facts_t),
+              "the facts have no implicit tail padding");
 static_assert(offsetof(ps_html_serve_request_t, markdown_encoding) ==
                       offsetof(ps_html_serve_request_t, reserved) &&
                   sizeof(ps_html_serve_request_t::markdown_encoding) ==
@@ -1880,6 +1912,13 @@ extern "C" int ps_html_serve_classify(const ps_html_serve_request_t* request,
             (rf & PS_HTML_SERVE_REQUEST_ENCODING_NONE) != 0;
       }
     }
+    // 1.18: the grace window, only from a caller whose request carries it
+    // and whose verdict can say the serve is stale.  Any other mix is a
+    // fresh-only caller.  stale_if_error_s and ORIGIN_ERROR are reserved.
+    if (request->struct_size >= kServeRequestSizeV1_18 &&
+        out->struct_size >= kServeVerdictSizeV1_18) {
+      r.grace_s = request->grace_s;
+    }
 
     const uint32_t ff = facts->flags;
     pagespeed::StoredHtmlFacts f;
@@ -1908,6 +1947,16 @@ extern "C" int ps_html_serve_classify(const ps_html_serve_request_t* request,
                                : 0;
     f.gzip_copy_bound = (ff & PS_HTML_FACTS_GZIP_COPY_BOUND) != 0;
     f.brotli_copy_bound = (ff & PS_HTML_FACTS_BR_COPY_BOUND) != 0;
+    // 1.18: what the header block said about stale use.  A shorter facts
+    // struct reads as not evaluated, which refuses every stale verdict.
+    if (facts->struct_size >= kStoredFactsSizeV1_18) {
+      const uint32_t sf = facts->stale_flags;
+      f.stale_evaluated = (sf & PS_HTML_STALE_EVALUATED) != 0;
+      f.no_stale = (sf & PS_HTML_STALE_NO_STALE) != 0;
+      f.s_maxage = (sf & PS_HTML_STALE_SMAXAGE) != 0;
+      f.origin_swr_present = (sf & PS_HTML_STALE_ORIGIN_SWR) != 0;
+      f.origin_swr_s = f.origin_swr_present ? facts->origin_swr_s : 0;
+    }
 
     const pagespeed::HtmlServeVerdict v = pagespeed::ClassifyHtmlForServe(r, f);
 
@@ -1924,6 +1973,10 @@ extern "C" int ps_html_serve_classify(const ps_html_serve_request_t* request,
     result.age_s = v.age_s;
     if (v.action == pagespeed::HtmlServeAction::kServeMarkdown) {
       result.markdown_encoding = static_cast<int>(v.markdown_coding);
+    }
+    if (v.stale) {
+      result.serve_flags = PS_HTML_SERVE_FLAG_STALE;
+      result.stale_s = v.stale_s;
     }
     // The tag of the coding the verdict names, and If-None-Match compared
     // against that tag only.
@@ -2072,12 +2125,21 @@ CodedCopyFacts ClassifyCodedCopy(const ps_read_result_t* coded,
   return f;
 }
 
+// What a header block's Cache-Control says about stale use (PS_API 1.18).
+// `evaluated` is false when no block was given: the facts then carry no
+// stale flags, which refuses every stale verdict.
+struct BlockStaleFacts {
+  bool evaluated = false;
+  pagespeed::HtmlStaleDirectives directives;
+};
+
 int StoredFactsFromReads(
     const ps_read_result_t* original, const ps_read_result_t* markdown,
     const ps_read_result_t* withheld_marker, int sidecar_present,
     uint64_t entry_policy_stamp, ps_html_stored_facts_t* out,
     const ps_read_result_t* coded = nullptr,
-    pagespeed::MarkdownCoding coding = pagespeed::MarkdownCoding::kIdentity) {
+    pagespeed::MarkdownCoding coding = pagespeed::MarkdownCoding::kIdentity,
+    const BlockStaleFacts& stale = BlockStaleFacts{}) {
   try {
     if (out == nullptr || out->struct_size < kStoredFactsSizeV1_13) return -1;
     ps_html_stored_facts_t facts{};
@@ -2120,6 +2182,28 @@ int StoredFactsFromReads(
         flags |= PS_HTML_FACTS_ANONYMOUS_RECORDED;
       }
       facts.entry_policy_stamp = entry_policy_stamp;
+      if (stale.evaluated) {
+        const pagespeed::HtmlStaleDirectives& d = stale.directives;
+        uint32_t sf = PS_HTML_STALE_EVALUATED;
+        if (d.must_revalidate || d.proxy_revalidate ||
+            (cc & (PS_CC_ORIGIN_MUST_REVALIDATE |
+                   PS_CC_ORIGIN_PROXY_REVALIDATE)) != 0 ||
+            (flags & PS_HTML_FACTS_NEEDS_VALIDATION) != 0) {
+          sf |= PS_HTML_STALE_NO_STALE;
+        }
+        if (d.s_maxage || (cc & PS_CC_ORIGIN_S_MAXAGE_PRESENT) != 0) {
+          sf |= PS_HTML_STALE_SMAXAGE;
+        }
+        if (d.swr_present) {
+          sf |= PS_HTML_STALE_ORIGIN_SWR;
+          facts.origin_swr_s = d.swr_s;
+        }
+        if (d.sie_present) {
+          sf |= PS_HTML_STALE_ORIGIN_SIE;
+          facts.origin_sie_s = d.sie_s;
+        }
+        facts.stale_flags = sf;
+      }
       std::memcpy(facts.binding_hash, meta->origin_html_hash.data(),
                   PS_HTML_HASH_BYTES);
       const bool bound = !AllZeroBytes(facts.binding_hash, PS_HTML_HASH_BYTES);
@@ -2665,6 +2749,44 @@ extern "C" int ps_header_block_policy_stamp(const ps_header_block_t* block,
   return block->has_policy_stamp ? 1 : 0;
 }
 
+namespace {
+
+BlockStaleFacts EvaluateBlockStaleFacts(const ps_header_block_t* block) {
+  BlockStaleFacts out;
+  std::vector<std::string_view> lines;
+  for (size_t i = 0; i < block->names.size(); ++i) {
+    const std::string& name = block->names[i];
+    if (name.size() == 13 &&
+        std::equal(name.begin(), name.end(), "cache-control",
+                   [](char a, char b) {
+                     return (a >= 'A' && a <= 'Z' ? a | 0x20 : a) == b;
+                   })) {
+      lines.emplace_back(block->values[i]);
+    }
+  }
+  out.evaluated = true;
+  out.directives = pagespeed::ParseHtmlStaleDirectives(lines);
+  return out;
+}
+
+// The stale facts of a parsed header block: its Cache-Control lines, as the
+// origin sent them, through ParseHtmlStaleDirectives.  Only a format-3
+// block (the one with a policy stamp) is known to carry the Cache-Control
+// lines verbatim, so no block, an older block or a failure is no
+// evaluation, which refuses every stale verdict.
+BlockStaleFacts StaleFactsFromBlock(const ps_header_block_t* block) noexcept {
+  BlockStaleFacts out;
+  if (block == nullptr || !block->has_policy_stamp) return out;
+  try {
+    out = EvaluateBlockStaleFacts(block);
+  } catch (...) {
+    out = BlockStaleFacts{};
+  }
+  return out;
+}
+
+}  // namespace
+
 extern "C" int ps_html_stored_facts_from_reads_ex(
     const ps_read_result_t* original, const ps_read_result_t* markdown,
     const ps_read_result_t* withheld_marker, int sidecar_present,
@@ -2672,8 +2794,9 @@ extern "C" int ps_html_stored_facts_from_reads_ex(
   const uint64_t stamp = (sidecar != nullptr && sidecar->has_policy_stamp)
                              ? sidecar->policy_stamp
                              : 0;
-  return StoredFactsFromReads(original, markdown, withheld_marker,
-                              sidecar_present, stamp, out);
+  return StoredFactsFromReads(
+      original, markdown, withheld_marker, sidecar_present, stamp, out, nullptr,
+      pagespeed::MarkdownCoding::kIdentity, StaleFactsFromBlock(sidecar));
 }
 
 extern "C" int ps_html_stored_facts_from_reads_coded(
@@ -2693,7 +2816,8 @@ extern "C" int ps_html_stored_facts_from_reads_coded(
                              ? sidecar->policy_stamp
                              : 0;
   return StoredFactsFromReads(original, markdown, withheld_marker,
-                              sidecar_present, stamp, out, coded, c);
+                              sidecar_present, stamp, out, coded, c,
+                              StaleFactsFromBlock(sidecar));
 }
 
 extern "C" ps_error_t ps_cache_write_sentinel(
@@ -4314,9 +4438,13 @@ extern "C" ps_error_t ps_html_transform_run(ps_html_transform_t* transform,
     parser.ParseText(std::string_view(html, html_len));
     parser.FinishParse();
 
-    transform->last_modified = filter.modified();
+    // A token past the parser's size cap stops the parse there, so the
+    // output lacks the rest of the page: report the page as unchanged and
+    // let the caller serve the original.
+    transform->last_modified =
+        filter.modified() && !parser.size_limit_exceeded();
 
-    if (!filter.modified()) {
+    if (!transform->last_modified) {
       return PS_OK;
     }
 
@@ -4591,8 +4719,12 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
     parser.StartParse(url);
     parser.ParseText(std::string_view(html, html_len));
     parser.FinishParse();
+    // A token past the parser's size cap stops the parse there, so the
+    // output lacks the rest of the page: the page is reported unchanged and
+    // the caller serves the original.
+    const bool parse_complete = !parser.size_limit_exceeded();
 
-    critical_css_injected = filter.critical_css_injected();
+    critical_css_injected = parse_complete && filter.critical_css_injected();
 
     // Step 6: Build early hints.
     // Sanitize values: strip CR/LF to prevent header injection since early
@@ -4638,10 +4770,10 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
 
     // Step 7: Package result.
     auto* r = new ps_html_result();
-    r->modified = filter.modified();
+    r->modified = parse_complete && filter.modified();
     r->critical_css_injected = critical_css_injected;
     r->needs_revalidation = revalidatable_css_missing;
-    if (filter.modified()) {
+    if (r->modified) {
       r->output_html = std::move(output);
     }
     if (!early_hints.empty()) {

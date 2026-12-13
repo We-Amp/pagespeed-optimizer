@@ -30,14 +30,14 @@ On pages mod_pagespeed recognizes as hydrated, some of these filters do not run.
 | [`hint_preload_subresources`](#hint_preload_subresources) | No   | Adds preload headers                 | Generally safe     |
 | [`add_instrumentation`](#add_instrumentation)             | No   | Injects page load timing JS          | Test first         |
 | [`add_base_tag`](#add_base_tag)                           | No   | Adds a `<base href>` for the page    | Test first         |
-| [`add_ids`](#add_ids)                                     | No   | Adds ids to elements without one     | Test first         |
+| [`add_ids`](#add_ids)                                     | No   | Adds ids to div-like and classed elements | Test first         |
 | [`insert_amp_link`](#insert_amp_link)                     | No   | Adds a `<link rel=amphtml>`          | Generally safe     |
 | [`debug`](#debug)                                         | No   | Explains rewriting in comments       | Not for production |
 | [`decode_rewritten_urls`](#decode_rewritten_urls)         | No   | Restores original resource URLs      | Test first         |
 | [`compute_statistics`](#compute_statistics)               | No   | HTML statistics for the console      | Test first         |
 | [`experiment_http2`](#experiment_http2)                   | No   | HTTP/2 features in development       | Experimental       |
 | [`rule_packs`](#rule_packs)                               | No   | Applies a rule pack to the head      | Test first         |
-| [`insert_ga`](#insert_ga)                                 | No   | Inserts the retired ga.js snippet    | Deprecated         |
+| [`insert_ga`](#insert_ga)                                 | No   | Deprecated no-op                     | Deprecated         |
 
 ## IIS syntax
 
@@ -232,7 +232,7 @@ pagespeed EnableFilters add_base_tag;
 
 [Full guide →](/docs/filters/add_ids/)
 
-Adds an `id` attribute to elements that have none, so that beacon-driven filters can refer to individual elements across page loads. Rarely needed on its own: the filters that need ids enable it themselves. Risk: scripts or styles that count on the exact set of ids in the page see extra ones.
+Adds an `id` attribute to div-like elements and to elements that carry a `class` attribute, when they have none, so that beacon-driven filters can refer to individual elements across page loads. Rarely needed on its own, and no other filter enables it for you. Risk: scripts or styles that count on the exact set of ids in the page see extra ones.
 
 ```nginx
 pagespeed EnableFilters add_ids;
@@ -341,7 +341,7 @@ pagespeed EnableFilters insert_dns_prefetch;
 
 [Full guide →](/docs/filters/hint_preload_subresources/)
 
-Adds `Link: rel=preload` HTTP headers for CSS and JavaScript files discovered on previous visits to the same page. Uses the beacon system to collect resource data, so it becomes effective after the first page view.
+Adds `Link: rel=preload` HTTP headers for CSS and JavaScript files discovered on previous visits to the same page. The resource list comes from server-side dependency tracking kept in the property cache, not from a beacon, so it becomes effective after the first page view. It covers CSS, JavaScript and fonts, with at most 4 font preloads.
 
 Since v1.15.0+r21, `<script type="module">` subresources are hinted with `rel=modulepreload` in the `Link` response header instead of `rel=preload`; modules carrying `integrity` or `crossorigin="use-credentials"` are left unhinted.
 
@@ -428,7 +428,7 @@ pagespeed EnableFilters experiment_http2;
 
 [Full guide →](/docs/filters/insert_ga/)
 
-Inserts the Google Analytics snippet for the account in `AnalyticsID` into every page. Deprecated: the snippet it inserts is the retired `ga.js`, and `AnalyticsID` itself only targets Universal Analytics, which was discontinued. Add your analytics in your templates instead.
+Inserts the Google Analytics snippet for the account in `AnalyticsID` into every page. Deprecated and a no-op: it targeted Universal Analytics, which was discontinued, so enabling it logs a warning and inserts nothing. `AnalyticsID`, `UseAnalyticsJs` and `ContentExperimentID` are ignored as well. Add your analytics in your templates instead.
 
 ## Rule packs
 
@@ -445,7 +445,7 @@ pagespeed RulePackFile /etc/pagespeed/packs/example.com.json;
 
 ## Deprecated and dangerous filters
 
-The names below are still accepted so that an existing configuration keeps loading, with a warning. The deprecated ones do nothing at all; `fix_reflows` and `mobilize` are in the dangerous set, which `RewriteLevel AllFilters` never enables, and exist for experiments rather than production. Remove them from your configuration.
+The names below are still accepted so that an existing configuration keeps loading, with a warning. The deprecated ones, `mobilize` among them, do nothing at all; `fix_reflows` is in the dangerous set, which `RewriteLevel AllFilters` never enables, and exists for experiments rather than production. Remove them from your configuration.
 
 ### cache_partial_html {#cache_partial_html}
 
@@ -487,7 +487,7 @@ Experimental fix for layout reflows caused by deferred JavaScript. In the danger
 
 [Full guide →](/docs/filters/mobilize/)
 
-The retired page-mobilization experiment. In the dangerous set; not for production.
+The retired page-mobilization experiment. A deprecated no-op that logs a warning when enabled; it is also in the dangerous set.
 
 ### mobilize_precompute {#mobilize_precompute}
 

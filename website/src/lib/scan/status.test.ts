@@ -10,6 +10,7 @@ import {
   NO_GRADE,
   READABLE_HEADLINE,
   UNRELIABLE_LINE,
+  aireadHeadline,
   aireadStatus,
   healthLine,
   riskStatus,
@@ -263,5 +264,28 @@ describe('the newer report shape', () => {
   });
   it('grades a newer result with a reliable render as before', () => {
     expect(aireadStatus(fixture('summary'))).toMatchObject({ value: 'Grade C · 64/100' });
+  });
+});
+
+describe('aireadHeadline', () => {
+  it('speaks only about the AI readability result', () => {
+    expect(aireadHeadline(CHECKING)).toBe('Checking this page…');
+    expect(aireadHeadline(NOT_MEASURED)).toBe('We could not check this page for AI readability.');
+    expect(aireadHeadline({ state: 'good', word: 'Readable', value: '', gate: 'readable' })).toBe(
+      'AI crawlers can read this page.',
+    );
+    expect(
+      aireadHeadline({ state: 'poor', word: 'Mostly hidden', value: '' }, 2, { shown: 2 }),
+    ).toBe('2 things to improve. Start with the steps below.');
+  });
+
+  it('points a tool page at the full result, not at steps it does not show', () => {
+    const poor = { state: 'poor', word: 'Mostly hidden', value: '' } as const;
+    expect(aireadHeadline(poor, 2, { shown: 2, fullResult: true })).toBe(
+      '2 things to improve. The full result is below.',
+    );
+    expect(aireadHeadline(poor, 1, { fullResult: true })).toBe(
+      '1 thing to improve. The full result is below.',
+    );
   });
 });

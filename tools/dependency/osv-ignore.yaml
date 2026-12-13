@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 We-Amp B.V.
+#
+# OSV ignore-list for the bundled C/C++ CVE matcher: OSV.dev records found by
+# commit (cpe-map.yaml osv_git) that do not apply to the product. The same
+# format and rules as mod_pagespeed's tools/dependency/osv-ignore.yaml:
+#
+#   ignores:
+#     - id: "OSV-YYYY-NNNN"            # the OSV record id (or an alias)
+#       dep: "<dep name from cpe-map.yaml>"
+#       pinned_version: "<exact pin>"   # MANDATORY
+#       justification: "<why the product is not affected>"   # MANDATORY
+#
+# An entry applies only at its exact pinned_version; validate-deps.py fails on
+# one whose pin moved or that suppresses nothing (stale). No OSV record lists
+# a current pin today.
+
+ignores: []

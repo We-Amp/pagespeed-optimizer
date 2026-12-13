@@ -11,7 +11,7 @@ What it does:
 - Image optimization in the optimizer worker: WebP, AVIF and SVG transcoding, viewport-aware resizing, learned per-format quality prediction with SSIMULACRA2 verification, content-aware classification, up to 37 variants per image (36 raster plus one SVG)
 - CSS optimization: minification, heuristic critical-CSS extraction with an optional headless-browser pipeline, non-blocking stylesheet loading
 - JavaScript optimization: safe minification and browser-analysis-driven script deferral, no AST transforms
-- HTML optimization: critical CSS injection, 103 Early Hints in the Docker nginx image, lazy-loading attributes, image dimensions, LCP image preload, font preloading, preconnect hints
+- HTML optimization: critical CSS injection, 103 Early Hints in the Docker nginx image, lazy-loading attributes, image dimensions, LCP image preload, preconnect hints
 - Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served zero-copy from the shared Cyclone Cache
 - The module's classic filter set: CSS and JavaScript combining, image spriting, in-place resource optimization, domain mapping, and the built-in admin console
 - Rule packs: declarative rules for canonicals, titles, descriptions, hreflang and JSON-LD, applied in the HTML stream, report mode first; the edge-SEO pack is free
@@ -101,7 +101,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Lossless WebP (convert_to_webp_lossless)](https://modpagespeed.com/docs/filters/convert_to_webp_lossless/): Converts PNG/GIF graphics (not photos) to lossless WebP.
 - [Deduplicate inlined images (dedup_inlined_images)](https://modpagespeed.com/docs/filters/dedup_inlined_images/): Replaces repeated inlined images with JS reference.
 - [Defer JavaScript (defer_javascript)](https://modpagespeed.com/docs/filters/defer_javascript/): Defers JS execution until after page load.
-- [In-place browser optimization (in_place_optimize_for_browser)](https://modpagespeed.com/docs/filters/in_place_optimize_for_browser/): Browser-specific in-place optimization.
+- [In-place browser optimization (in_place_optimize_for_browser)](https://modpagespeed.com/docs/filters/in_place_optimize_for_browser/): Retired no-op.
 - [Inline CSS (inline_css)](https://modpagespeed.com/docs/filters/inline_css/): Inlines small external CSS into HTML.
 - [Inline Google Fonts CSS (inline_google_font_css)](https://modpagespeed.com/docs/filters/inline_google_font_css/): Inlines Google Fonts CSS.
 - [Inline images (inline_images)](https://modpagespeed.com/docs/filters/inline_images/): Inlines small images as data: URIs.
@@ -216,6 +216,10 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Platform: agents and packs](https://modpagespeed.com/platform/): What mod_pagespeed runs in the HTML stream: the agent features with their status, the free edge-SEO pack, and the proposed packs.
 - [AI crawler cost meter](https://modpagespeed.com/ai-crawler-cost/): Drop an access log and see requests, bytes and an estimated cost per AI crawler, and the visits AI assistants send back. Runs in your browser; nothing from the log is uploaded.
 - [AI readability on Wix, Squarespace and Shopify](https://modpagespeed.com/ai-readability/hosted-builders/): What the owner of a site on a hosted builder can and cannot change so that AI crawlers can read its pages, with links to each vendor’s documentation. mod_pagespeed cannot be installed on a hosted builder.
+- [robots.txt checker for AI crawlers](https://modpagespeed.com/ai-readability/robots-txt/): Reads the robots.txt of a site and lists, for each of 21 training, search and user-triggered AI crawlers, whether it may fetch the home page. Free, no signup.
+- [llms.txt checker](https://modpagespeed.com/ai-readability/llms-txt/): Checks whether a site answers at /llms.txt with a success status and whether a page returns Markdown for Accept: text/markdown. It does not read or validate the file. Free, no signup.
+- [JSON-LD checker for AI](https://modpagespeed.com/ai-readability/json-ld/): Shows which JSON-LD types on a page are in the HTML a crawler gets without JavaScript, which appear only after scripts run, and which blocks do not parse. Free, no signup.
+- [Markdown for AI agents checker](https://modpagespeed.com/ai-readability/markdown-negotiation/): Asks a page for Markdown with Accept: text/markdown and shows the status, Content-Type, Vary and Link headers of the answer. Free, no signup.
 - [The free AI readability checker](https://modpagespeed.com/ai-readability/): Paste a URL and see what an AI agent reads on your page: the readable content with and without JavaScript, markup bloat, and how well the page is described for machines. No signup.
 
 ## Compare
@@ -332,7 +336,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Remove unused JavaScript with Chrome coverage data](https://modpagespeed.com/blog/remove-unused-javascript-chrome-coverage/): 2026-06-14. A headless Chrome V8 coverage pass measures which JavaScript runs before first paint, so the mod_pagespeed worker can defer the scripts that never run.
 - [Safe JavaScript minification: semicolon insertion, fail-safe](https://modpagespeed.com/blog/safe-javascript-minification-semicolon-insertion/): 2026-06-14. Safe JavaScript minification means parsing, not stripping whitespace: semicolon insertion, regex-vs-divide and a fail-safe that ships the original as is.
 - [Serving markdown to AI crawlers, and synthesizing /llms.txt](https://modpagespeed.com/blog/serve-markdown-to-ai-crawlers-llms-txt/): 2026-06-14. How to serve markdown to AI crawlers on the same URL via Accept: text/markdown, synthesize /llms.txt from the sitemap, and honor AI opt-out directives.
-- [Server-injected resource hints: Speculation Rules and more](https://modpagespeed.com/blog/server-injected-resource-hints-speculation-rules/): 2026-06-14. How a proxy generates server-injected resource hints: speculation-rules prefetch derived from real traffic, priority-bucketed preconnect, font preload.
+- [Server-injected resource hints: Speculation Rules and more](https://modpagespeed.com/blog/server-injected-resource-hints-speculation-rules/): 2026-06-14. How a proxy generates server-injected resource hints: speculation-rules prefetch derived from real traffic and priority-bucketed preconnect.
 - [SSIMULACRA2: how to verify image quality after compression](https://modpagespeed.com/blog/ssimulacra2-image-quality-verification/): 2026-06-14. SSIMULACRA2 (ssimu2) is a perceptual image quality metric: 90 is visually lossless, 70 is high quality. What scores mean, the CLI, and a re-encode loop.
 - [Cache key derivation: host-scoped keys and variant fallback](https://modpagespeed.com/blog/cache-key-derivation-and-alternate-fallback/): 2026-06-13. How cache key derivation in mod_pagespeed hashes host plus URL into one key and scores stored variants in one selector pass instead of probing keys.
 - [Cache mode safety: must-revalidate vs aggressive TTLs](https://modpagespeed.com/blog/cache-mode-safety-must-revalidate-vs-aggressive/): 2026-06-13. Why must-revalidate, not max-age, is the real safety net in mod_pagespeed, and when aggressive TTLs with stale-if-error are the right call.

@@ -32,7 +32,7 @@ What it does:
 - Image optimization in the optimizer worker: WebP, AVIF and SVG transcoding, viewport-aware resizing, learned per-format quality prediction with SSIMULACRA2 verification, content-aware classification, up to {{MAX_VARIANTS}} variants per image ({{RASTER_VARIANTS}} raster plus one SVG)
 - CSS optimization: minification, heuristic critical-CSS extraction with an optional headless-browser pipeline, non-blocking stylesheet loading
 - JavaScript optimization: safe minification and browser-analysis-driven script deferral, no AST transforms
-- HTML optimization: critical CSS injection, 103 Early Hints in the Docker nginx image, lazy-loading attributes, image dimensions, LCP image preload, font preloading, preconnect hints
+- HTML optimization: critical CSS injection, 103 Early Hints in the Docker nginx image, lazy-loading attributes, image dimensions, LCP image preload, preconnect hints
 - Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served zero-copy from the shared Cyclone Cache
 - The module's classic filter set: CSS and JavaScript combining, image spriting, in-place resource optimization, domain mapping, and the built-in admin console
 - Rule packs: declarative rules for canonicals, titles, descriptions, hreflang and JSON-LD, applied in the HTML stream, report mode first; the edge-SEO pack is free
@@ -255,6 +255,30 @@ export const SURFACES = [
         title: 'AI readability on Wix, Squarespace and Shopify',
         description:
           'What the owner of a site on a hosted builder can and cannot change so that AI crawlers can read its pages, with links to each vendor’s documentation. mod_pagespeed cannot be installed on a hosted builder.',
+      },
+      {
+        path: '/ai-readability/robots-txt/',
+        title: 'robots.txt checker for AI crawlers',
+        description:
+          'Reads the robots.txt of a site and lists, for each of 21 training, search and user-triggered AI crawlers, whether it may fetch the home page. Free, no signup.',
+      },
+      {
+        path: '/ai-readability/llms-txt/',
+        title: 'llms.txt checker',
+        description:
+          'Checks whether a site answers at /llms.txt with a success status and whether a page returns Markdown for Accept: text/markdown. It does not read or validate the file. Free, no signup.',
+      },
+      {
+        path: '/ai-readability/json-ld/',
+        title: 'JSON-LD checker for AI',
+        description:
+          'Shows which JSON-LD types on a page are in the HTML a crawler gets without JavaScript, which appear only after scripts run, and which blocks do not parse. Free, no signup.',
+      },
+      {
+        path: '/ai-readability/markdown-negotiation/',
+        title: 'Markdown for AI agents checker',
+        description:
+          'Asks a page for Markdown with Accept: text/markdown and shows the status, Content-Type, Vary and Link headers of the answer. Free, no signup.',
       },
       {
         path: '/ai-readability/',

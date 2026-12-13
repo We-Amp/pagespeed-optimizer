@@ -259,8 +259,8 @@ function directiveBlock(d) {
   lines.push(`- **Syntax:** ${syn.join(' · ')}`);
   lines.push(
     `- **Default:** ${fmtDefault(d.default)}${
-      d.defaultIis !== undefined ? `; IIS: ${fmtDefault(d.defaultIis)}` : ''
-    }`,
+      d.defaultApache !== undefined ? `; Apache: ${fmtDefault(d.defaultApache)}` : ''
+    }${d.defaultIis !== undefined ? `; IIS: ${fmtDefault(d.defaultIis)}` : ''}`,
   );
   const ctx = [];
   if (d.context.apache) ctx.push(`Apache: ${d.context.apache.join(', ')}`);

@@ -1,13 +1,15 @@
-# The `ps_*` C ABI: stability rules and how they are enforced
+# The `ps_*` C ABI: versioning rules and how they are enforced
 
-`lib/pagespeed` is a **shipped, public** library. It is loaded by front ends and
-by the .NET package, and those consumers are built at a different time, by a
-different toolchain, against a different copy of `pagespeed.h` than the one in
-this tree. Everything below exists because of that gap: a change that is
-obviously fine when you can see both sides at once is not fine when one side
-was compiled a year ago.
+This document describes how the project versions and checks the library. It is
+not a support or compatibility guarantee to outside consumers.
 
-There is no "unstable until 1.0" window left to spend. The rules apply now.
+`lib/pagespeed` is loaded by front ends and by the .NET package, which may be
+built at a different time, by a different toolchain, against a different copy of
+`pagespeed.h` than the one in this tree. The rules below are how the project
+versions its changes across that gap: a change that is obviously fine when you
+can see both sides at once is not fine when one side was compiled a year ago.
+
+These rules apply now; no pre-1.0 exemption remains.
 
 ## What is part of the ABI
 
@@ -34,24 +36,24 @@ There is no "unstable until 1.0" window left to spend. The rules apply now.
 | Append a field to a struct that carries `struct_size` | MINOR |
 | Anything invisible from outside | PATCH |
 
-A version counter is the one exception to the constant rule: `PS_HTML_COOKIE_LIST_VERSION` exists to change, and raising it is not a MAJOR change, because `ps_html_policy_stamp` accepts any value a caller passes, compares it with nothing, and mixes the library's own copy into every stamp, so a caller compiled with an older value keeps working and its pages are recorded again once. Lowering it or reusing a value is a contract change.
+A version counter is the one exception to the constant rule: `PS_HTML_COOKIE_LIST_VERSION` exists to change, and raising it is not a MAJOR change, because `ps_html_policy_stamp` accepts any value a caller passes, compares it with nothing, and mixes the library's own copy into every stamp: a call with an older value is not refused, and the caller's pages are recorded again once. Lowering it or reusing a value is an incompatible change.
 
 On Linux the export list is a versioned symbol map: symbols first exported at
-1.2 live in the `PAGESPEED_1.2` node, which inherits `PAGESPEED_1.0`. New nodes
-are additive — a consumer linked against the older node keeps resolving to
-exactly the symbols it was built against.
+1.2 live in the `PAGESPEED_1.2` node, which inherits `PAGESPEED_1.0`. New
+symbols go in a new node, and existing nodes are not edited within a MAJOR
+version.
 
-`DT_SONAME` is `libpagespeed.so` for the whole 1.x series. A MAJOR bump changes
-it, which is what allows a 1.x and a 2.x consumer to coexist on one host
-instead of one of them silently getting the wrong library.
+Under these rules `DT_SONAME` stays `libpagespeed.so` within a MAJOR version; a
+MAJOR bump changes it, which is what allows a 1.x and a 2.x consumer to coexist
+on one host instead of one of them silently getting the wrong library.
 
 ## Growing a struct
 
 Published structs carry `struct_size` as their first field. The **caller** sets
 it to `sizeof` as the caller's build sees it, and the library reads only that
-many bytes. That is what makes both directions work: an old caller against a
-new library gets zeros for fields it never heard of, and a new caller against
-an old library has its tail ignored.
+many bytes. Under this scheme an old caller against a new library gets zeros for
+fields it never heard of, and a new caller against an old library has its tail
+ignored.
 
 Two rules make it hold:
 
@@ -76,10 +78,10 @@ ps_write_params_init_auto(&params);       /* not ps_write_params_init */
 ps_freshness_config_init_auto(&config);
 ```
 
-`ps_write_params_init` stays because binaries are already built against it. It
-clears only the prefix that existed when it was the only option, which is why
-it is safe for those callers and why it silently ignores every field added
-since — see its header comment.
+`ps_write_params_init` is kept; removing it would be a MAJOR change under the
+table above. It clears only the prefix that existed when it was the only option,
+so callers built against that prefix are not written past, and it silently
+ignores every field added since — see its header comment.
 
 **Resolution (PS_API 1.9).** The three legacy initializers now follow the rule.
 `ps_cache_config_init`, `ps_html_config_init` and `ps_critical_css_config_init`
@@ -89,7 +91,7 @@ points `ps_html_config_init_sized` and `ps_critical_css_config_init_sized`
 complete the set alongside `ps_cache_config_init_sized`. Any NEW struct takes
 the size as an argument from the start.
 
-## Constraints that are part of the contract, not just the signature
+## Constraints that are part of the interface, not just the signature
 
 A signature says what you may call. It does not say what the library is
 serialising against, and an embedder cannot infer that from a header. Where an
@@ -97,16 +99,16 @@ entry point has a concurrency or lifetime constraint that the caller has to
 honour, it is documented **on that entry point** in `pagespeed.h`, in the same
 place a reader is already looking, and it is treated as part of the ABI: it may
 not be weakened without the same care as a signature change, because a caller
-built against the promise is exactly as broken by removing it.
+built against that documented behaviour is exactly as broken by removing it.
 
 The first example is `ps_cache_write_original`, which carries two such
-constraints. The engine's purge fencing is
-internal to the optimizer process — it stops the optimizer's own tasks from
-writing across a purge, and it cannot see an embedder's write at all. So an
-embedder-written durable original is not fenced against a concurrent purge of
-the same URL, and the header says so rather than leaving the caller to assume
-the engine's guarantee extends to them. Anything that later closes that gap is
-a *strengthening*, which is always safe to ship.
+constraints. The engine's purge fencing is internal to the optimizer process —
+it stops the optimizer's own tasks from writing across a purge, and it cannot
+see an embedder's write at all. So an embedder-written durable original is not
+fenced against a concurrent purge of the same URL, and the header says so rather
+than leaving the caller to assume the engine's purge fencing covers them.
+Closing that gap later would be a *strengthening*, which these rules treat as a
+compatible change.
 
 The second is its **replacement scope**, recorded for the same reason the
 sidecar's is (below): re-recording replaces for a single writer per URL, a
@@ -114,7 +116,7 @@ read always returns the most recent original, and concurrent writers can
 accumulate superseded originals bounded by the storage layer's chain ceiling.
 It is stated narrow deliberately, so that the storage advance which makes
 replacement unconditional is a strengthening. Two things are specific to this
-class and belong in the contract rather than in a release note: a superseded
+class and belong in this document rather than in a release note: a superseded
 node here holds a whole response body, so accumulation costs volume as well as
 depth — and the retained superseded copies are the OLDEST ones, reclaimed
 only by normal volume eviction; and because the write is STREAMING, the previous original is removed
@@ -128,21 +130,20 @@ to check for one itself.
 of its own.
 
 **The admission decision is the library's, not the caller's.** It takes the
-response's complete header set and decides what may be stored, because the
-thing being decided — whether a header's value depends on the request — is not
-safe to re-decide per consumer. An embedder cannot widen it, and a future
-version narrowing what it accepts is not a signature change but IS a behaviour
-change a caller can observe, so it is treated as part of the contract.
+response's complete header set and decides what may be stored, because the thing
+being decided — whether a header's value depends on the request — is not safe to
+re-decide per consumer. An embedder cannot widen it, and a future version
+narrowing what it accepts is not a signature change but IS a behaviour change a
+caller can observe, so it is treated as part of the documented interface.
 
-**Replacement is scoped to a single writer per URL, and the scope is stated
-because it can only ever be widened.** A read always returns the most recent
-block; with one writer per URL a re-store replaces; with concurrent writers
-superseded blocks can accumulate, bounded by the storage layer's chain
-ceiling. This is the honest shape of what ships, and it is written that way
-deliberately: a promise published as unconditional and narrowed later is
-exactly what this document forbids, whereas the reverse — the next
-storage-layer advance making replacement unconditional — is a strengthening
-and is always safe to ship.
+**Replacement is scoped to a single writer per URL, and the scope is stated so
+that, under these rules, it is only ever widened.** A read always returns the
+most recent block; with one writer per URL a re-store replaces; with concurrent
+writers superseded blocks can accumulate, bounded by the storage layer's chain
+ceiling. This is what ships, and it is written that way deliberately: behaviour
+documented as unconditional and narrowed later is exactly what this document
+forbids, whereas the reverse — the next storage-layer advance making replacement
+unconditional — is a strengthening, a compatible change under these rules.
 
 **The payload's format-version range is part of the ABI, not an internal
 detail.** Embedders read this class with `ps_cache_read_alternate` +
@@ -212,7 +213,7 @@ later write, so it over-fences until the clock passes it, by design; lowering
 it would un-purge entries stored under the fast clock. A value more than 5
 seconds in the future is refused on write.
 
-Three guarantees a caller builds on:
+The epoch record has three documented properties:
 
 - a lower value never replaces a higher one, across threads, processes and
   users of the cache group;
@@ -248,19 +249,19 @@ needs a block then falls through. Pairing-aware readers use
 
 The HTML cacheability report entry points (`ps_html_store_classify`,
 `ps_html_decision_format`, `ps_html_store_reason_name`, PS_API 1.12) are pure
-functions of their arguments, and that is part of the contract: they take no
-cache handle, perform no I/O, read no clock (the caller passes the time), keep
-no state, and never touch the last-error message. No struct crosses the
-boundary, so there is no layout to pin: inputs are scalars and the same
+functions of their arguments, and that is part of the documented behaviour: they
+take no cache handle, perform no I/O, read no clock (the caller passes the
+time), keep no state, and never touch the last-error message. No struct crosses
+the boundary, so there is no layout to pin: inputs are scalars and the same
 parallel `names`/`values` arrays the sidecar takes, outputs are out-parameters
-and caller buffers. They decide and report; nothing in this API writes or
-serves cached HTML.
+and caller buffers. They decide and report; nothing in this API writes or serves
+cached HTML.
 
-**The numeric values are the contract.** The action returned (0 refuse, 3 would
-store, 4 would store without notify; 1 and 2 are reserved, so no value means
-"store"), the reason integers (the closed name set returned by
-`ps_html_store_reason_name`), the flag bits, and the mode values 0 and 1 are
-all part of the ABI: a caller compiled against them reads them forever. A new
+**The numeric values are part of the interface.** The action returned (0 refuse,
+3 would store, 4 would store without notify; 1 and 2 are reserved, so no value
+means "store"), the reason integers (the closed name set returned by
+`ps_html_store_reason_name`), the flag bits, and the mode values 0 and 1 are all
+part of the ABI: changing one is a MAJOR change under the table above. A new
 reason is appended at the end of its set and is a MINOR change; a caller must
 treat a reason it does not know as "refused", which is how the library itself
 treats an out-of-range value it is handed (`NULL` from the name function).
@@ -279,33 +280,34 @@ per-client marker is refused with that reason in every mode; two `max-age` (or t
 (1 has authorization, 2 authenticated user, 4 has a blocking cookie, 8
 request no-store, 16 explicit-public policy). None of that is configurable per call, for the reason the sidecar's
 allowlist is not: what makes a page personal is not safe to re-decide per
-consumer. Narrowing it later is observable and is treated as a contract change.
+consumer. Narrowing it later is observable and is treated as an incompatible
+change.
 
-**The decision line's grammar is the contract too.** `ps_html_decision_format`
-takes a closed key set and, per key, a closed value grammar (names, counts,
-RFC 9110 tokens for a header name or Vary token; the header documents the
-table) and refuses anything else with -2, so a caller can rely on the line
-never carrying a header value or a cookie whatever it was handed. Widening a
-grammar (a new action or reason name) is a MINOR change; narrowing one is
-observable and is treated as a contract change.
+**The decision line's grammar is part of the interface too.**
+`ps_html_decision_format` takes a closed key set and, per key, a closed value
+grammar (names, counts, RFC 9110 tokens for a header name or Vary token; the
+header documents the table) and refuses anything else with -2, so the line never
+carries a header value or a cookie whatever it was handed. Widening a grammar (a
+new action or reason name) is a MINOR change; narrowing one is observable and is
+treated as an incompatible change.
 
 The HTML serve policy (PS_API 1.14: `ps_html_serve_classify`,
 `ps_html_serve_reason_name`, `ps_html_store_write_params`,
 `ps_html_stored_facts_from_reads`, `ps_html_markdown_etag`,
-`ps_if_none_match_matches_weak`, `ps_read_shared_config_html_mode`) keeps
-the same rules and adds three structs.
-`ps_html_serve_request_t`, `ps_html_stored_facts_t` and
-`ps_html_serve_verdict_t` carry `struct_size`, are pinned in the golden, and
-grow by appending only. An input struct smaller than its 1.14 size is a
-malformed call; the verdict is written only as far as the caller's
-`struct_size` reaches. The facts carry their two content hashes as fixed
-arrays, so no pointer into a read result outlives the call. The serve reasons
-and actions, the `PS_HTML_FACTS_*` bits and the `PS_HTML_WITHHELD_*` values
-are ABI the same way the store reasons are: append only, and a caller treats
-an unknown reason as a fall-through. Two contracts are stated so they cannot
-be weakened quietly: `ps_html_store_write_params` is the only place the
-insert time is computed (capture start, floored, moved back by the inbound
-`Age`), and a 304 is answered only for a copy the same call would serve.
+`ps_if_none_match_matches_weak`, `ps_read_shared_config_html_mode`) keeps the
+same rules and adds three structs. `ps_html_serve_request_t`,
+`ps_html_stored_facts_t` and `ps_html_serve_verdict_t` carry `struct_size`, are
+pinned in the golden, and grow by appending only. An input struct smaller than
+its 1.14 size is a malformed call; the verdict is written only as far as the
+caller's `struct_size` reaches. The facts carry their two content hashes as
+fixed arrays, so no pointer into a read result outlives the call. The serve
+reasons and actions, the `PS_HTML_FACTS_*` bits and the `PS_HTML_WITHHELD_*`
+values are ABI the same way the store reasons are: append only, and a caller
+treats an unknown reason as a fall-through. Two constraints are documented here
+so that weakening either is versioned as an incompatible change:
+`ps_html_store_write_params` is the only place the insert time is computed
+(capture start, floored, moved back by the inbound `Age`), and a 304 is answered
+only for a copy the same call would serve.
 
 **The Markdown copy is bound to the stored original's stamp.** The worker
 writes the copy (`0x7C`) with the stamp of the original it was derived from as
@@ -376,44 +378,43 @@ cookie rule (the built-in list, the session names and how names are
 compared) carries `PS_HTML_COOKIE_LIST_VERSION`, the cookie rule's version,
 which enters the policy stamp, so a change to the rule re-records every page
 once. Widening a list
-(refusing more) is a MINOR change; narrowing one is a contract change.
+(refusing more) is a MINOR change; narrowing one is an incompatible change.
 
-The session names widened within PS_API 1.16, with no export added and no
-struct changed: `ps_html_classify_cookies` (and the library's own session
-test, which it shares) also treats as session names the exact names `sid`,
-`auth`, `token` and `jwt` (any case; no prefix or suffix of them), and reads
-`.` as `_` in the name and the pattern alike, because PHP rewrites a `.` in a
-cookie name to `_` (`wordpress.logged_in_x` is a WordPress login cookie).
-Only the session test reads `.` that way; the ignore lists still compare
-names as sent, so `_pk_id.*` matches as before. A request that carries such
-a cookie is blocking where it was ignorable-only. The API minor did not
-move, so a front end cannot tell a 1.16 library with this change from one
-without it: a statement that these names are never ignored holds from the
-library release that carries `PS_HTML_COOKIE_LIST_VERSION` 2 on.
+The session names widened within PS_API 1.16, with no export added and no struct
+changed: `ps_html_classify_cookies` (and the library's own session test, which
+it shares) also treats as session names the exact names `sid`, `auth`, `token`
+and `jwt` (any case; no prefix or suffix of them), and reads `.` as `_` in the
+name and the pattern alike, because PHP rewrites a `.` in a cookie name to `_`
+(`wordpress.logged_in_x` is a WordPress login cookie). Only the session test
+reads `.` that way; the ignore lists still compare names as sent, so `_pk_id.*`
+matches as before. A request that carries such a cookie is blocking where it was
+ignorable-only. The API minor did not move, so a front end cannot tell a 1.16
+library with this change from one without it: these names are not ignored in any
+library release that carries `PS_HTML_COOKIE_LIST_VERSION` 2 or later.
 
-**The refusal set of `ps_html_ignore_cookie_guard` is frozen, for good.** It
-refuses exactly what the 1.16 library refused before this change: the same
-18 session patterns, compared with ASCII case folded and `.` and `_`
-distinct. A front end refuses its whole configuration on a refused addition,
-and a front end built against an older library calls this same symbol on
-every newer one, so the set of this export never grows, at any minor: a
-configuration that loads on one library keeps loading on every later one, on
-every port. A new refusal needs a new export, or a front end that first
-demotes refusals to warnings. New session coverage arrives as a warning
-instead: an addition that names one of the new session names (`sid`,
-`connect_sid`, `wordpress.logged_in_x`) is accepted with `*out_warning` set
-and has no effect on that name, because classification tests session names
-first, and so has a prefix that matches only session names
-(`wordpress.logged_in*`); a prefix such as `sidebar*` or `token_*` is
-accepted with the warning it always carried, and keeps ignoring the names it
-matches that are not session names (`sidebar_x`, `token_x`). `ps_html_classify_cookies` filters its additions
-through the same frozen check, so an addition that loads takes effect. The
-rule above that widening a list (refusing more) is a MINOR change is about
-the guard's refusals here, and they did not widen. The classifier's session
-set widened in the strict direction (it blocks more requests, never fewer):
-a verdict change allowed within a minor and recorded in the changelog, like
-the 1.15 cookie-rule change, and versioned by `PS_HTML_COOKIE_LIST_VERSION`,
-whose new value re-records what the old rule recorded.
+
+**The refusal set of `ps_html_ignore_cookie_guard` is fixed at what the 1.16
+library refused.** It refuses exactly what the 1.16 library refused before this
+change: the same 18 session patterns, compared with ASCII case folded and `.`
+and `_` distinct. A front end refuses its whole configuration on a refused
+addition, and a front end built against an older library calls this same symbol
+on every newer one. Under these rules the set of this export does not grow at
+any minor; a new refusal needs a new export, or a front end that first demotes
+refusals to warnings. New session coverage arrives as a warning instead: an
+addition that names one of the new session names (`sid`, `connect_sid`,
+`wordpress.logged_in_x`) is accepted with `*out_warning` set and has no effect
+on that name, because classification tests session names first, and so has a
+prefix that matches only session names (`wordpress.logged_in*`); a prefix such
+as `sidebar*` or `token_*` is accepted with the warning it always carried, and
+keeps ignoring the names it matches that are not session names (`sidebar_x`,
+`token_x`). `ps_html_classify_cookies` filters its additions through the same
+fixed check, so an addition that loads takes effect. The rule above that
+widening a list (refusing more) is a MINOR change is about the guard's refusals
+here, and they did not widen. The classifier's session set widened in the strict
+direction (it blocks more requests, never fewer): a verdict change allowed
+within a minor and recorded in the changelog, like the 1.15 cookie-rule change,
+and versioned by `PS_HTML_COOKIE_LIST_VERSION`, whose new value re-records what
+the old rule recorded.
 
 `PS_HTML_COOKIE_LIST_VERSION` is 2. It is the version of the cookie rule
 (which requests are anonymous: the built-in ignore list, the session names
@@ -441,13 +442,13 @@ does not parse, names another id or type, or holds another binding is treated
 as missing. An entry with that metadata and no bytes is the optimizer's record
 that the coding is not smaller than the plain copy.
 
-The ids were free sentinel slots, which `ps_cache_write_sentinel` promised to
-an embedder. Claiming them narrows that promise on both sides: the call now
-refuses both, and an exact-id read of either (`ps_cache_read_alternate`,
-`ps_cache_read_alternate_site`) returns not-found for an entry without entry
-metadata. Data an embedder stored there under an earlier library is therefore
-no longer readable, is never read as a Markdown copy, and may be replaced by
-the optimizer. No other free id changes.
+The ids were free sentinel slots, which `ps_cache_write_sentinel` documented as
+available to an embedder. Claiming them narrows that documented behaviour on
+both sides: the call now refuses both, and an exact-id read of either
+(`ps_cache_read_alternate`, `ps_cache_read_alternate_site`) returns not-found
+for an entry without entry metadata. Data an embedder stored there under an
+earlier library is therefore no longer readable, is never read as a Markdown
+copy, and may be replaced by the optimizer. No other free id changes.
 
 The serve request names the coding asked for in the word 1.15 reserved,
 renamed `markdown_encoding` (both names stay, as an anonymous union, so the
@@ -487,6 +488,42 @@ worker. A front end built before 1.17 keeps the earlier inference against a
 new worker too: it then gates on a narrower condition than the worker
 accepts, which loses nothing.
 
+**The grace window (PS_API 1.18).** The serve request grows by `grace_s`
+and `stale_if_error_s` (96 bytes on 64-bit targets), the stored facts by
+`origin_swr_s`, `origin_sie_s`, `stale_flags` and a reserved word (120), and
+the verdict by `serve_flags` and `stale_s` (80), all appended and pinned in
+the golden. Two serve reasons are appended, `stale_grace` (28) and
+`stale_if_error` (29), and the decision line gains the serve-side key
+`origin_status` and the engine reasons `grace_refresh`, `removed_stale`,
+`swap_refused` and `error_page`. Only the "fresh" test of the serve rules
+widens: an entry past its lifetime is still served while it is inside the
+grace window, below the operator's cap, which is a hard ceiling for grace on
+both bodies, and every refusal before and after that test applies unchanged.
+The window is the smallest of `grace_s`, the origin's
+`stale-while-revalidate` and one day, and it is zero for a request with
+`max-age`, `min-fresh` or a blocking cookie, for an entry that needs
+validation or says `must-revalidate` or `proxy-revalidate`, and for one with
+`s-maxage` but no `stale-while-revalidate`. A malformed or conflicting
+`stale-while-revalidate` reads as zero.
+
+Zero is the refusing value of every new field: grace needs `PS_HTML_STALE_EVALUATED` in the facts, and the
+library sets it only when it parses a format-3 header block
+(`ps_html_stored_facts_from_reads_ex` and `_coded`), so the plain filler and
+a NULL or older block never get a stale verdict. The library reads `grace_s`
+only from a 1.18-size request whose verdict struct reaches `serve_flags`, so
+an older caller, or a new request paired with an old verdict, is answered
+fresh-only. A caller sends `grace_s` only to a library whose
+`ps_version_minor()` is 18 or more; an older library reads the 1.15 prefix of
+the request and serves fresh entries only. A front end or library built
+before 1.18 serves fresh pages only, as before.
+
+The 1.18 structures also carry stale-if-error fields, which are reserved and
+have no effect in this release: the library reads `stale_if_error_s` and
+`PS_HTML_SERVE_REQUEST_ORIGIN_ERROR` as zero and never returns
+`PS_HTML_SERVE_FLAG_SIE_ELIGIBLE` or the reason `stale_if_error`. Grace and
+its window are serve-time values and do not enter the policy stamp, so
+turning grace on or retuning it does not re-record any page.
+
 **Language floor.** The anonymous union makes the header need C11 (or any
 C++) from 1.16; a C99 compiler needs anonymous-union support as an extension.
 `//test/lib/pagespeed:c_header_test` compiles the header as C11 with
@@ -512,7 +549,7 @@ looked up, and the stylesheet is returned unchanged. A `css_url` that is
 neither an absolute URL nor a path (`style.css`, empty) is no URL to resolve
 against: no import is looked up, and the stylesheet is returned unchanged.
 Asking in another form, or asking for the path form of an import on another
-origin, is a behaviour change to this contract.
+origin, is a change to this documented behaviour.
 
 ## The gate
 

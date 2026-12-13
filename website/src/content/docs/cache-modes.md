@@ -18,6 +18,10 @@ Cache modes control how quickly you can recover from that situation. For the
 reasoning behind the defaults — why `must-revalidate`, not `max-age`, is the
 real safety net — see [Cache mode safety: must-revalidate vs aggressive TTL](/blog/cache-mode-safety-must-revalidate-vs-aggressive/).
 
+Cache modes apply to the optimizer's nginx module and the ASP.NET Core
+middleware. The in-process module (Apache, nginx and IIS) has no cache mode: it
+serves `.pagespeed.` resources with a `max-age` of one year.
+
 ## Two modes
 
 |                   | Safe (default)                  | Aggressive (opt-in)                           |
@@ -28,6 +32,15 @@ real safety net — see [Cache mode safety: must-revalidate vs aggressive TTL](/
 | **Recovery time** | 5–30 minutes                    | Up to 24 hours (or CDN purge)                 |
 | **SWR synthesis** | Suppressed                      | Allowed                                       |
 | **`immutable`**   | Stripped                        | Stripped                                      |
+
+In the nginx module, the 300 and 1800 second lifetimes apply when the origin
+sends no `Cache-Control` header. When the origin sends one, its `max-age` is
+used, capped at `pagespeed_max_age` (default 86400), and an HTML response with
+an origin `Cache-Control` gets that `max-age` instead of `no-cache`. Safe mode
+always adds `must-revalidate`. Aggressive mode adds `public` only when the
+origin sent it, and adds `stale-while-revalidate` unless `pagespeed_synthesize_swr`
+is off. The ASP.NET Core middleware uses the fixed values in the table and does
+not synthesize `stale-while-revalidate`.
 
 Aggressive mode lets downstream caches serve optimized content without
 revalidation for the full TTL. This matches typical production CDN-backed
@@ -42,8 +55,8 @@ with the origin — they cannot serve stale content.
 
 This means:
 
-- Broken CSS self-corrects within 5 minutes.
-- Broken images self-correct within 30 minutes.
+- With the default lifetimes, broken CSS self-corrects within 5 minutes and
+  broken images within 30 minutes.
 - HTML is always fresh (revalidated on every request).
 - If the origin is unreachable after TTL expiry, caches return 504 rather than
   serving stale content. This is intentional — a visible error is better than
@@ -262,15 +275,15 @@ are trimmed automatically under memory pressure.
 
 ### RAM cache tier
 
-Cyclone Cache is memory-mapped, so cache hits are served straight from the mapped cache file and the operating system decides which entries stay in RAM. There is no separate per-process LRU cache layer in 1.15.
+Cyclone Cache is memory-mapped, so cache hits are served straight from the mapped cache file and the operating system decides which entries stay in RAM. There is no separate per-process LRU cache layer.
 
 Cyclone can additionally keep a per-process RAM tier in front of the mapped file, controlled by `CycloneRamCacheKb`:
 
 | Value    | Effect                                                                                         |
 | -------- | ---------------------------------------------------------------------------------------------- |
-| `0`      | RAM tier off — reads come from the memory-mapped cache file. Default in v1.15.0+r18 and later. |
+| `0`      | RAM tier off — reads come from the memory-mapped cache file. Default.                                                |
 | positive | RAM tier of that size in KB, per process.                                                      |
-| `-1`     | Sizes the RAM tier from `LRUCacheKbPerProcess`. Default before v1.15.0+r18.                    |
+| `-1`     | Sizes the RAM tier from `LRUCacheKbPerProcess`. Not the default.                                |
 
 Leave the RAM tier off unless a measurement says otherwise: the memory-mapped file already keeps hot entries in RAM through the page cache, so a RAM tier mostly duplicates those bytes — once per worker process.
 
@@ -394,11 +407,11 @@ pagespeed DefaultSharedMemoryCacheKB 100000
 
 </div>
 
-In v1.15.0+r17 and later, every entry stored in the shared memory cache is also written to the Cyclone Cache on disk. Shared memory serves hot reads; Cyclone holds the durable copy. After a restart, mod_pagespeed reads the metadata back from disk, so the server comes back warm instead of re-optimizing everything. Entries remain subject to normal cache capacity and eviction. Earlier 1.15 revisions started with a cold shared memory cache after a restart. `ShmMetadataCacheCheckpointIntervalSec` is a no-op from this revision on, superseded by the write-through.
+Every entry stored in the shared memory cache is also written to the Cyclone Cache on disk. Shared memory serves hot reads; Cyclone holds the durable copy. After a restart, mod_pagespeed reads the metadata back from disk, so the server comes back warm instead of re-optimizing everything. Entries remain subject to normal cache capacity and eviction. `ShmMetadataCacheCheckpointIntervalSec` is a no-op, superseded by the write-through.
 
-Page properties — beacon-collected data such as critical image and selector information — get the same treatment in v1.15.0+r17 and later: they are written through to Cyclone as they are stored, so they survive restarts and do not have to be re-learned from live traffic.
+Page properties — beacon-collected data such as critical image and selector information — get the same treatment: they are written through to Cyclone as they are stored, so they survive restarts and do not have to be re-learned from live traffic.
 
-In v1.15.0+r18 and later, this metadata and page-property data is held in a dedicated area of the cache, kept apart from optimized images and other large responses. Large files churning through the cache can no longer push this smaller, higher-value data out, so the information that lets a server come back warm after a restart stays available even under heavy image traffic. The share of the cache reserved for it is set by `FileCacheSmallTierPercent` (default 10; set it to `0` to turn the reservation off; values are capped at 50, so at most half the cache can be reserved). The reservation engages once the cache is large enough to set aside a dedicated region — roughly 256 MB or more; below that, all entries share the cache as before.
+This metadata and page-property data is held in a dedicated area of the cache, kept apart from optimized images and other large responses. Large files churning through the cache can no longer push this smaller, higher-value data out, so the information that lets a server come back warm after a restart stays available even under heavy image traffic. The share of the cache reserved for it is set by `FileCacheSmallTierPercent` (default 10; set it to `0` to turn the reservation off; values are capped at 50, so at most half the cache can be reserved). The reservation engages once the cache is large enough to set aside a dedicated region — roughly 256 MB or more; below that, all entries share the cache as before.
 
 Two virtual hosts that share the same `FileCachePath` also share the same shared memory cache segment.
 
@@ -443,7 +456,7 @@ ModPagespeedMemcachedTimeoutUs 500000
 | `MemcachedServers`   |  (none) |
 | `MemcachedTimeoutUs` |  500000 |
 
-Health checking: if a memcached server exceeds 4 timeouts within 30 seconds, mod_pagespeed stops performing optimization for 30 seconds rather than blocking requests on a slow cache.
+Health checking: if a memcached server fails four times within 30 seconds, mod_pagespeed stops performing optimization for 30 seconds rather than blocking requests on a slow cache.
 
 #### Redis
 
@@ -543,7 +556,7 @@ Releases up to and including 1.16.0 accepted a plain `GET` for these URLs. Scrip
 
 #### Purge via HTTP PURGE method
 
-When `EnableCachePurge` is on and `PurgeMethod` names the method (for example `PURGE`), mod_pagespeed purges the requested URL on a request with that method. `PurgeMethod` is empty by default, which leaves method purging off even with `EnableCachePurge on`. The module does not check who sends such a request, so allow the method only from trusted clients in the web server or firewall:
+When `EnableCachePurge` is on and `PurgeMethod` names the method (for example `PURGE`), mod_pagespeed purges the requested URL on a request with that method. `PurgeMethod` is empty by default, which leaves method purging off even with `EnableCachePurge on`. On Apache and nginx the module does not check who sends such a request, so allow the method only from trusted clients in the web server or firewall. On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
 
 <!-- platform: nginx -->
 
@@ -592,7 +605,7 @@ Cache purge and flush operations apply only to the server that receives the requ
 
 The cache holds the resources mod_pagespeed fetched as well as the optimized variants it built from them, so it needs space for both. How much depends on the site and the filters, so size it from measurements: start from the default and watch the [cache telemetry](/docs/admin-console/#cache-telemetry) on the admin console's Caches page. When **Current size bytes** stays at the configured size while **Evictions** keep climbing, raise `FileCacheSizeKb`.
 
-In v1.15.0+r18 and later, the default cache size is 1 GB (earlier revisions defaulted to 100 MB). Cache files are sparse on Linux and macOS, so there the larger default raises the ceiling rather than reserving the space up front: disk use grows only as content is cached, and Cyclone evicts at the target. On Windows (IIS) the cache file is not created sparse, so plan for its full configured size on disk. Where disk is tight, set a lower `FileCacheSizeKb`.
+The default cache size is 1 GB. Cache files are sparse on Linux and macOS, so there the default raises the ceiling rather than reserving the space up front: disk use grows only as content is cached, and Cyclone evicts at the target. On Windows (IIS) the cache file is not created sparse, so plan for its full configured size on disk. Where disk is tight, set a lower `FileCacheSizeKb`.
 
 This is the native module's own cache file; the reverse-proxy worker's Cyclone
 volume is sized separately — see [Sizing the Cache](/docs/worker-configuration/#sizing-the-cache)
@@ -644,7 +657,7 @@ pagespeed InPlaceSMaxAgeSec 10
 
 </div>
 
-`InPlaceSMaxAgeSec` controls how long the optimized resource is considered fresh before mod_pagespeed checks the origin again. Keep this low (the default of 10 seconds is appropriate for most sites) to ensure changes propagate quickly.
+`InPlaceSMaxAgeSec` (default 10) is the `s-maxage` the module adds to a resource it serves before the in-place optimization is ready, so shared caches fetch it again soon and pick up the optimized version. Keep it low (the default of 10 seconds is appropriate for most sites).
 
 Considerations when using IPRO:
 
@@ -670,7 +683,7 @@ These directives control how mod_pagespeed fetches resources from your origin an
 | `NegativeDeadlineFetchWaitMs` |           1000 | How long a request for a rewritten resource waits for its optimization when `RewriteDeadlinePerFlushMs` or `InPlaceRewriteDeadlineMs` is negative, before the original is served. Never more than `FetcherTimeOutMs`. Server or virtual host configuration only |
 | `ImplicitCacheTtlMs`        | 300000 (5 min) | Cache TTL applied to resources that do not have explicit `Cache-Control` headers                                                                                                                                                  |
 | `FetchWithGzip`             |            off | Fetch resources from origin using gzip `Accept-Encoding`. Turn this on if your origin supports gzip and the network between mod_pagespeed and the origin is a bottleneck                                                          |
-| `HttpCacheCompressionLevel` |              9 | Compression level (-1 to 9; 0 = off) for storing resources in the cache. Level 9 maximizes disk space savings at the cost of slightly more CPU during cache writes; out-of-range values fail configuration load since v1.15.0+r18 |
+| `HttpCacheCompressionLevel` |              9 | Compression level (-1 to 9; 0 = off) for storing resources in the cache. Level 9 maximizes disk space savings at the cost of slightly more CPU during cache writes; out-of-range values fail configuration load |
 
 <!-- platform: nginx -->
 

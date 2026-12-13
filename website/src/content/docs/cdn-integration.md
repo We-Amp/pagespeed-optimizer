@@ -22,7 +22,8 @@ To tell downstream caches about this, it emits Vary headers:
 | --------------------------------------------- | ------------------------------------------- |
 | Images (optimizer's nginx module, containers) | `Accept, Save-Data, User-Agent, Sec-CH-DPR` |
 | Images (ASP.NET Core middleware)              | `Accept, Save-Data, User-Agent`             |
-| HTML                                          | `Accept-Encoding, User-Agent`               |
+| HTML (optimizer's nginx module)               | `Accept-Encoding, User-Agent`               |
+| HTML (in-process module, default filters)     | `Accept, Save-Data, User-Agent`             |
 | CSS / JS                                      | `Accept-Encoding`                           |
 
 From 2.5.2 the native Apache, nginx and IIS modules with the optimizer worker
@@ -54,7 +55,7 @@ capability classes that mod_pagespeed actually uses.
 - **CSS/JS** is unaffected — it uses only `Vary: Accept-Encoding`, which CDNs
   handle well.
 
-The [safe cache mode](/docs/cache-modes/) limits the cost of low CDN hit rates:
+On the optimizer's nginx module, the [safe cache mode](/docs/cache-modes/) limits the cost of low CDN hit rates:
 its short TTLs and ETag-based 304 revalidation keep the bandwidth overhead
 small. See [cache-control headers](/docs/cache-control/) for the TTL and
 revalidation directives behind this behavior.
@@ -176,7 +177,7 @@ client. For images, choose one of:
 See Cloudflare's [Vary](https://developers.cloudflare.com/cache/concepts/vary/)
 and
 [Vary for Images](https://developers.cloudflare.com/cache/advanced-configuration/vary-for-images/)
-documentation for the current setup. For HTML, mod_pagespeed's safe mode
+documentation for the current setup. For HTML, the optimizer's nginx module in safe mode
 (short TTLs + `must-revalidate`) is a good fit.
 
 ### AWS CloudFront

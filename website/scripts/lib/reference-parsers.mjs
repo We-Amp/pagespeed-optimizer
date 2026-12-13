@@ -743,6 +743,17 @@ export function parseFilterSet(rewriteOptionsCc, setName) {
 }
 
 /**
+ * `kDeprecatedFilterNotes[] = { {RewriteOptions::kX, "warning" "text"}, ... };`
+ * Returns the enum tokens of the filters the module lists as deprecated.
+ */
+export function parseDeprecatedFilterNotes(rewriteOptionsCc) {
+  const clean = stripComments(rewriteOptionsCc);
+  const m = /kDeprecatedFilterNotes\[\] = \{([\s\S]*?)\n\};/.exec(clean);
+  if (!m) return [];
+  return [...m[1].matchAll(/\{\s*RewriteOptions::(k\w+)\s*,/g)].map((x) => x[1]);
+}
+
+/**
  * Compound filter names expanded in AddByNameToFilterSet():
  *   if (option == "rewrite_images") { set->Insert(kX); ... } else if ...
  */

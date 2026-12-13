@@ -30,6 +30,7 @@
 #include "lib/classify/alternate_id.h"
 #include "lib/classify/alternate_metadata.h"
 #include "lib/classify/capability_mask.h"
+#include "lib/image/image_dimensions.h"
 #include "src/nginx/etag_util.h"
 #include "src/proto/worker_ipc.h"
 #include "src/worker/browser_analysis_manager.h"
@@ -954,6 +955,143 @@ TEST_F(WorkerTest, ImageProactiveWithContentClassCounting) {
 
   worker.Shutdown();
   worker_thread.join();
+}
+
+// A viewport width of 0 turns resizing off for that viewport class: the
+// worker hands the transcoder a target width of 0 and the variant keeps the
+// image's own size.  The command line passing 0 through to the live config
+// is pinned by WorkerClientDisconnectTest.ViewportWidthZeroReachesLiveConfig
+// (it runs the real binary).  The source is wider than every default
+// width, and the control test below shows that the same mobile request at
+// the default width does resize, so this one would notice a resize.
+//
+// Both tests measure the original-format (JPEG) slot, which is always
+// written.  The WebP and AVIF slots are not: this smooth source re-encodes to
+// a JPEG that the size gate finds smaller than either, so they are refused.
+TEST_F(WorkerTest, ImageViewportWidthZeroKeepsOriginalSize) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  config.proactive_image_variants = false;
+  config.quality_verify = false;
+  config.avif_speed = 10;  // fastest; the AVIF sibling is not checked
+  config.mobile_width = 0;
+  config.tablet_width = 0;
+  config.desktop_width = 0;
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string url = "http://example.com/width-zero.jpg";
+  const std::string jpeg = ReadTestFile("jpeg/plasma_1200x800_q95.jpg");
+  ASSERT_FALSE(jpeg.empty()) << "Test JPEG not found";
+  const ImageDimensions source = ReadImageDimensions(
+      {reinterpret_cast<const uint8_t*>(jpeg.data()), jpeg.size()});
+  ASSERT_TRUE(source.valid);
+  ASSERT_EQ(source.width, 1200);
+  ASSERT_EQ(source.height, 800);
+  const WorkerConfig defaults;
+  ASSERT_GT(source.width, static_cast<int>(defaults.mobile_width));
+  ASSERT_GT(source.width, static_cast<int>(defaults.tablet_width));
+
+  AlternateMetadata meta;
+  meta.content_type = ContentType::kImage;
+  meta.origin_content_type = "image/jpeg";
+  CacheOriginalWithMeta(worker.cache(), url, jpeg, meta);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  uint64_t sent = 0;
+  for (CapabilityMask::Viewport viewport :
+       {CapabilityMask::Viewport::kMobile, CapabilityMask::Viewport::kTablet,
+        CapabilityMask::Viewport::kDesktop}) {
+    CapabilityMask mask(CapabilityMask::ImageFormat::kWebP, viewport,
+                        CapabilityMask::PixelDensity::k1x,
+                        CapabilityMask::SaveData::kOff,
+                        CapabilityMask::TransferEncoding::kIdentity);
+    CacheNotification notification;
+    notification.url = url;
+    notification.scheme = "https";
+    notification.content_type = ContentType::kImage;
+    notification.capability_mask = mask.Encode();
+    SendNotification(notification);
+    ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(
+        worker, ++sent, kWorkerStallBudget));
+
+    const CapabilityMask jpeg_mask(CapabilityMask::ImageFormat::kOriginal,
+                                   viewport, CapabilityMask::PixelDensity::k1x,
+                                   CapabilityMask::SaveData::kOff,
+                                   CapabilityMask::TransferEncoding::kIdentity);
+    const std::string variant = ReadVariant(worker.cache(), url, jpeg_mask);
+    ASSERT_FALSE(variant.empty())
+        << "no JPEG variant for viewport " << static_cast<int>(viewport);
+    const ImageDimensions out = ReadImageDimensions(
+        {reinterpret_cast<const uint8_t*>(variant.data()), variant.size()});
+    ASSERT_TRUE(out.valid);
+    EXPECT_EQ(out.width, source.width)
+        << "viewport " << static_cast<int>(viewport);
+    EXPECT_EQ(out.height, source.height)
+        << "viewport " << static_cast<int>(viewport);
+  }
+}
+
+// Control for the test above: the same mobile request at the default
+// mobile width (480) comes out 480 pixels wide.
+TEST_F(WorkerTest, ImageViewportWidthNonzeroResizes) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  config.proactive_image_variants = false;
+  config.quality_verify = false;
+  config.avif_speed = 10;  // fastest; the AVIF sibling is not checked
+  ASSERT_EQ(config.mobile_width, 480u);  // the default
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string url = "http://example.com/width-default.jpg";
+  const std::string jpeg = ReadTestFile("jpeg/plasma_1200x800_q95.jpg");
+  ASSERT_FALSE(jpeg.empty()) << "Test JPEG not found";
+
+  AlternateMetadata meta;
+  meta.content_type = ContentType::kImage;
+  meta.origin_content_type = "image/jpeg";
+  CacheOriginalWithMeta(worker.cache(), url, jpeg, meta);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CapabilityMask mask(
+      CapabilityMask::ImageFormat::kWebP, CapabilityMask::Viewport::kMobile,
+      CapabilityMask::PixelDensity::k1x, CapabilityMask::SaveData::kOff,
+      CapabilityMask::TransferEncoding::kIdentity);
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.content_type = ContentType::kImage;
+  notification.capability_mask = mask.Encode();
+  SendNotification(notification);
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 1,
+                                                           kWorkerStallBudget));
+
+  const CapabilityMask jpeg_mask(
+      CapabilityMask::ImageFormat::kOriginal, CapabilityMask::Viewport::kMobile,
+      CapabilityMask::PixelDensity::k1x, CapabilityMask::SaveData::kOff,
+      CapabilityMask::TransferEncoding::kIdentity);
+  const std::string variant = ReadVariant(worker.cache(), url, jpeg_mask);
+  ASSERT_FALSE(variant.empty()) << "no mobile JPEG variant";
+  const ImageDimensions out = ReadImageDimensions(
+      {reinterpret_cast<const uint8_t*>(variant.data()), variant.size()});
+  ASSERT_TRUE(out.valid);
+  EXPECT_EQ(out.width, 480);
+  EXPECT_EQ(out.height, 320);
 }
 
 // The verify verdict must ROUTE to the declines counter (#1381):
