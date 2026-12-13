@@ -20,7 +20,7 @@ The engine's own documentation, including the matching rules and the snapshot fo
 
 ## Libraries without a CPE
 
-NVD has no CPE for six bundled libraries, so neither the NVD half of this scan nor grype's SBOM scan can match them. They are listed in `CPE_EXEMPT` in `tools/generate-sbom.py` and have `cpe: "N/A"` in `cpe-map.yaml`:
+Six bundled libraries have no CPE in NVD and none in the SBOM, so neither the NVD half of this scan nor grype's SBOM scan can match them. They are listed in `CPE_EXEMPT` in `tools/generate-sbom.py` and have `cpe: "N/A"` in `cpe-map.yaml`. (Two other `N/A` entries are not in this group: ada, whose SBOM entry carries a CPE so a future NVD record matches, and Cyclone, which is scanned in its own repository.)
 
 | Library | Pin | What the build compiles | Used by |
 |---|---|---|---|
