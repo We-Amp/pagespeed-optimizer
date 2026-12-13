@@ -1,6 +1,6 @@
 ---
 title: 'Server-injected resource hints: Speculation Rules and more'
-description: "How a proxy generates server-injected resource hints: speculation-rules prefetch derived from real traffic, priority-bucketed preconnect, and a font preload building block."
+description: "How a proxy generates server-injected resource hints: speculation-rules prefetch derived from real traffic and priority-bucketed preconnect."
 date: 2026-06-14
 lastUpdated: 2026-12-13
 author: 'Otto van der Schaaf'
