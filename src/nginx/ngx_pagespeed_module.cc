@@ -4589,6 +4589,47 @@ static ngx_int_t ngx_http_pagespeed_serve_stale_on_error(
   // the upstream error page carried).
   ngx_http_pagespeed_set_variant_content_encoding(r, smeta.full_mask);
 
+  // The validators must describe the cached bytes, not the error page: carry
+  // the ETag a cache HIT of the same entry carries (none when the entry has
+  // no content identity, as on the HIT path), and drop the error page's
+  // Last-Modified and Expires.
+  {
+    u_char* etag_buf =
+        static_cast<u_char*>(ngx_pnalloc(r->pool, pagespeed::kHitETagBufSize));
+    size_t etag_len = 0;
+    if (etag_buf != nullptr) {
+      etag_len = pagespeed::FormatHitETag(smeta, content.size(),
+                                          reinterpret_cast<char*>(etag_buf),
+                                          pagespeed::kHitETagBufSize);
+    }
+    if (etag_len > 0) {
+      ngx_table_elt_t* etag_h = r->headers_out.etag;
+      if (etag_h == nullptr) {
+        etag_h = static_cast<ngx_table_elt_t*>(
+            ngx_list_push(&r->headers_out.headers));
+        if (etag_h != nullptr) {
+          etag_h->hash = 1;
+          etag_h->next = nullptr;
+          ngx_str_set(&etag_h->key, "ETag");
+        }
+      }
+      if (etag_h != nullptr) {
+        etag_h->hash = 1;
+        etag_h->value.data = etag_buf;
+        etag_h->value.len = etag_len;
+        r->headers_out.etag = etag_h;
+      }
+    } else if (r->headers_out.etag != nullptr) {
+      r->headers_out.etag->hash = 0;
+      r->headers_out.etag = nullptr;
+    }
+  }
+  ngx_http_clear_last_modified(r);
+  for (ngx_table_elt_t* ex = r->headers_out.expires; ex; ex = ex->next) {
+    ex->hash = 0;
+  }
+  r->headers_out.expires = nullptr;
+
   // Response-header sidecar (issue #208): for every classified stash the
   // error page's own lines of the names the stored block carries (CSP, ACAO,
   // Vary, ...) are dropped — also when there is nothing to carry, since the

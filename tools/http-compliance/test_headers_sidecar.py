@@ -457,6 +457,31 @@ class TestHeadersSidecarReplay:
         finally:
             serve_control(origin_client, fail="off")
 
+    def test_stale_if_error_serve_carries_the_hit_validators(
+        self, client, origin_client
+    ):
+        """A stale-if-error serve carries the validators of the cached copy
+        (the HIT's ETag) and none of the error page's ETag, Last-Modified or
+        Expires."""
+        path = "/sidecar/flaky.css"
+        miss = client.get(path, headers=IDENTITY)
+        hit = wait_for_optimized_hit(client, path, miss)
+        hit_etag = hit.headers.get("ETag")
+        try:
+            serve_control(origin_client, fail="on", fail_status="503")
+            time.sleep(2.5)  # past max-age=1, ages are whole seconds
+            stale = client.get(path, headers=IDENTITY)
+            assert x_pagespeed(stale) == "STALE", stale.headers
+            assert stale.status_code == 200
+            assert stale.content == hit.content
+            etags = stale.raw.headers.getlist("etag")
+            assert '"err"' not in etags, stale.headers
+            assert etags == ([hit_etag] if hit_etag else []), (hit_etag, etags)
+            assert stale.raw.headers.getlist("last-modified") == [], stale.headers
+            assert stale.raw.headers.getlist("expires") == [], stale.headers
+        finally:
+            serve_control(origin_client, fail="off", fail_status="500")
+
     def test_revalidated_serve_carries_the_headers(self, client, origin_client):
         """An expired URL revalidated with a 304 carries the stored lines the
         304 did not repeat plus the 304's own; when the 304 changes

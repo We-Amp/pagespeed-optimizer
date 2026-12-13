@@ -46,9 +46,16 @@ COOKIE_CONTROL = {"fail": set(), "slow": set()}
 
 # Serve-side sidecar controls (issue #208): a delay on /sidecar/slow.css
 # (holds the refresh in flight so a concurrent request takes the coalesced
-# stale serve), a 500 on /sidecar/flaky.css (stale-if-error), and the
+# stale serve), an error (500 unless fail_status says otherwise) on
+# /sidecar/flaky.css (stale-if-error), and the
 # Referrer-Policy /sidecar/reval.css sends on its 200 and 304.
-SIDECAR_SERVE = {"delay": 0.0, "fail": False, "rp": "no-referrer", "vary304": ""}
+SIDECAR_SERVE = {
+    "delay": 0.0,
+    "fail": False,
+    "fail_status": 500,
+    "rp": "no-referrer",
+    "vary304": "",
+}
 
 # The reproducible security set the sidecar routes send (every name is in
 # the sidecar allowlist).
@@ -449,9 +456,12 @@ class ComplianceHandler(http.server.BaseHTTPRequestHandler):
                 time.sleep(2.5)
             if path in COOKIE_CONTROL["fail"]:
                 err = b"origin down"
-                self.send_response(500)
+                self.send_response(SIDECAR_SERVE["fail_status"])
                 self.send_header("Content-Type", "text/plain")
                 self.send_header("Content-Length", str(len(err)))
+                self.send_header("ETag", '"err"')
+                self.send_header("Last-Modified", "Mon, 01 Jan 2024 00:00:00 GMT")
+                self.send_header("Expires", "Thu, 01 Jan 2099 00:00:00 GMT")
                 self.send_header("Date", formatdate(usegmt=True))
                 self.end_headers()
                 if send_body:
@@ -804,11 +814,13 @@ class ComplianceHandler(http.server.BaseHTTPRequestHandler):
         #   /sidecar/parity.css, /sidecar/page.html  long-lived, ETag
         #   /sidecar/heal.css    long-lived; the test removes its stored block
         #   /sidecar/slow.css    max-age=2, waits SIDECAR_SERVE["delay"]
-        #   /sidecar/flaky.css   max-age=1, a 500 with its own policy headers
-        #                        while SIDECAR_SERVE["fail"] is set
+        #   /sidecar/flaky.css   max-age=1, an error (fail_status, default
+        #                        500) with its own policy headers and
+        #                        validators while SIDECAR_SERVE["fail"] is set
         #   /sidecar/reval.css   max-age=1 + ETag: revalidated with a 304
         #                        that carries the current Referrer-Policy
-        # Controlled through /sidecar/serve-control?delay=&fail=&rp=&vary304=
+        # Controlled through
+        # /sidecar/serve-control?delay=&fail=&fail_status=&rp=&vary304=
         # (vary304 adds a Vary line to the 304 of /sidecar/reval.css).
         if path == "/sidecar/serve-control":
             query = self.path.split("?", 1)[1] if "?" in self.path else ""
@@ -817,6 +829,8 @@ class ComplianceHandler(http.server.BaseHTTPRequestHandler):
                 SIDECAR_SERVE["delay"] = float(params["delay"])
             if "fail" in params:
                 SIDECAR_SERVE["fail"] = params["fail"] in ("1", "on", "true")
+            if "fail_status" in params:
+                SIDECAR_SERVE["fail_status"] = int(params["fail_status"])
             if "rp" in params:
                 SIDECAR_SERVE["rp"] = params["rp"]
             if "vary304" in params:
