@@ -6414,6 +6414,21 @@ void Worker::HandleNotification(const CacheNotification& notification,
           }
           expected_copy_missing =
               copy_expected && variant_family_present && !target_present;
+          // The copy can also be overwritten rather than lost.  The nginx
+          // front end records the origin's bytes in the identity slot, the
+          // slot the optimized copy of a stylesheet or script is written
+          // over; when an expired entry is fetched again with a full 200
+          // the slot holds the origin's bytes once more, while the
+          // compressed copies (restamped, not rebuilt, for unchanged bytes)
+          // keep the URL looking optimized.  A slot this process wrote that
+          // no longer carries the worker's mark is a missing copy too.
+          if (copy_expected && target_present &&
+              target_id == MaskToId(CapabilityMask())) {
+            expected_copy_missing = IdentityHoldsRawOriginal(
+                cache_.get(), notification.url, notification.hostname,
+                notification.scheme, notification.site,
+                {static_cast<uint8_t>(target_id)});
+          }
         }
       }
       if (variant_family_present && !expected_copy_missing) {

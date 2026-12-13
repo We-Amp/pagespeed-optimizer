@@ -510,9 +510,11 @@ class TestRevalidatedStatusLine:
     rewrite the origin's answer (issue #216)."""
 
     def test_stale_if_error_status_line_is_200(self, client, origin_client):
-        # No optimized variant is awaited here: this URL has no validator, so
-        # every expiry re-records it and the variant is a race.  The cached
-        # body itself is asserted by the stale-if-error replay case above.
+        # No optimized variant is awaited here: this URL has no validator and
+        # expires every second, so each expiry records the origin's bytes
+        # again and the optimized copy comes back only within the optimizer's
+        # retry window (see test_refetch_variant.py).  The cached body itself
+        # is asserted by the stale-if-error replay case above.
         path = "/sidecar/flaky.css"
         client.get(path, headers=IDENTITY)
         try:

@@ -1466,5 +1466,16 @@ TEST_F(WorkerRawRerecordTest, AStylesheetRecordedAgainIsOptimizedAgain) {
       "text/css", ContentType::kCss, &WorkerStats::css_processed);
 }
 
+TEST_F(WorkerRawRerecordTest, AScriptRecordedAgainIsOptimizedAgain) {
+  ExpectRebuiltAfterRawRerecord("http://example.com/raw-rerecord.js",
+                                "// a script with room to minify\n"
+                                "function  hello( name )  {\n"
+                                "  var  greeting  =  'Hello, '  +  name;\n"
+                                "  return  greeting;\n"
+                                "}\n",
+                                "application/javascript", ContentType::kJs,
+                                &WorkerStats::js_processed);
+}
+
 }  // namespace
 }  // namespace pagespeed
