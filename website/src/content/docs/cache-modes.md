@@ -275,15 +275,15 @@ are trimmed automatically under memory pressure.
 
 ### RAM cache tier
 
-Cyclone Cache is memory-mapped, so cache hits are served straight from the mapped cache file and the operating system decides which entries stay in RAM. There is no separate per-process LRU cache layer in 1.15.
+Cyclone Cache is memory-mapped, so cache hits are served straight from the mapped cache file and the operating system decides which entries stay in RAM. There is no separate per-process LRU cache layer.
 
 Cyclone can additionally keep a per-process RAM tier in front of the mapped file, controlled by `CycloneRamCacheKb`:
 
 | Value    | Effect                                                                                         |
 | -------- | ---------------------------------------------------------------------------------------------- |
-| `0`      | RAM tier off — reads come from the memory-mapped cache file. Default in v1.15.0+r18 and later. |
+| `0`      | RAM tier off — reads come from the memory-mapped cache file. Default.                                                |
 | positive | RAM tier of that size in KB, per process.                                                      |
-| `-1`     | Sizes the RAM tier from `LRUCacheKbPerProcess`. Default before v1.15.0+r18.                    |
+| `-1`     | Sizes the RAM tier from `LRUCacheKbPerProcess`. Not the default.                                |
 
 Leave the RAM tier off unless a measurement says otherwise: the memory-mapped file already keeps hot entries in RAM through the page cache, so a RAM tier mostly duplicates those bytes — once per worker process.
 
@@ -407,11 +407,11 @@ pagespeed DefaultSharedMemoryCacheKB 100000
 
 </div>
 
-In v1.15.0+r17 and later, every entry stored in the shared memory cache is also written to the Cyclone Cache on disk. Shared memory serves hot reads; Cyclone holds the durable copy. After a restart, mod_pagespeed reads the metadata back from disk, so the server comes back warm instead of re-optimizing everything. Entries remain subject to normal cache capacity and eviction. Earlier 1.15 revisions started with a cold shared memory cache after a restart. `ShmMetadataCacheCheckpointIntervalSec` is a no-op from this revision on, superseded by the write-through.
+Every entry stored in the shared memory cache is also written to the Cyclone Cache on disk. Shared memory serves hot reads; Cyclone holds the durable copy. After a restart, mod_pagespeed reads the metadata back from disk, so the server comes back warm instead of re-optimizing everything. Entries remain subject to normal cache capacity and eviction. `ShmMetadataCacheCheckpointIntervalSec` is a no-op, superseded by the write-through.
 
-Page properties — beacon-collected data such as critical image and selector information — get the same treatment in v1.15.0+r17 and later: they are written through to Cyclone as they are stored, so they survive restarts and do not have to be re-learned from live traffic.
+Page properties — beacon-collected data such as critical image and selector information — get the same treatment: they are written through to Cyclone as they are stored, so they survive restarts and do not have to be re-learned from live traffic.
 
-In v1.15.0+r18 and later, this metadata and page-property data is held in a dedicated area of the cache, kept apart from optimized images and other large responses. Large files churning through the cache can no longer push this smaller, higher-value data out, so the information that lets a server come back warm after a restart stays available even under heavy image traffic. The share of the cache reserved for it is set by `FileCacheSmallTierPercent` (default 10; set it to `0` to turn the reservation off; values are capped at 50, so at most half the cache can be reserved). The reservation engages once the cache is large enough to set aside a dedicated region — roughly 256 MB or more; below that, all entries share the cache as before.
+This metadata and page-property data is held in a dedicated area of the cache, kept apart from optimized images and other large responses. Large files churning through the cache can no longer push this smaller, higher-value data out, so the information that lets a server come back warm after a restart stays available even under heavy image traffic. The share of the cache reserved for it is set by `FileCacheSmallTierPercent` (default 10; set it to `0` to turn the reservation off; values are capped at 50, so at most half the cache can be reserved). The reservation engages once the cache is large enough to set aside a dedicated region — roughly 256 MB or more; below that, all entries share the cache as before.
 
 Two virtual hosts that share the same `FileCachePath` also share the same shared memory cache segment.
 
@@ -605,7 +605,7 @@ Cache purge and flush operations apply only to the server that receives the requ
 
 The cache holds the resources mod_pagespeed fetched as well as the optimized variants it built from them, so it needs space for both. How much depends on the site and the filters, so size it from measurements: start from the default and watch the [cache telemetry](/docs/admin-console/#cache-telemetry) on the admin console's Caches page. When **Current size bytes** stays at the configured size while **Evictions** keep climbing, raise `FileCacheSizeKb`.
 
-In v1.15.0+r18 and later, the default cache size is 1 GB (earlier revisions defaulted to 100 MB). Cache files are sparse on Linux and macOS, so there the larger default raises the ceiling rather than reserving the space up front: disk use grows only as content is cached, and Cyclone evicts at the target. On Windows (IIS) the cache file is not created sparse, so plan for its full configured size on disk. Where disk is tight, set a lower `FileCacheSizeKb`.
+The default cache size is 1 GB. Cache files are sparse on Linux and macOS, so there the default raises the ceiling rather than reserving the space up front: disk use grows only as content is cached, and Cyclone evicts at the target. On Windows (IIS) the cache file is not created sparse, so plan for its full configured size on disk. Where disk is tight, set a lower `FileCacheSizeKb`.
 
 This is the native module's own cache file; the reverse-proxy worker's Cyclone
 volume is sized separately — see [Sizing the Cache](/docs/worker-configuration/#sizing-the-cache)
@@ -683,7 +683,7 @@ These directives control how mod_pagespeed fetches resources from your origin an
 | `NegativeDeadlineFetchWaitMs` |           1000 | How long a request for a rewritten resource waits for its optimization when `RewriteDeadlinePerFlushMs` or `InPlaceRewriteDeadlineMs` is negative, before the original is served. Never more than `FetcherTimeOutMs`. Server or virtual host configuration only |
 | `ImplicitCacheTtlMs`        | 300000 (5 min) | Cache TTL applied to resources that do not have explicit `Cache-Control` headers                                                                                                                                                  |
 | `FetchWithGzip`             |            off | Fetch resources from origin using gzip `Accept-Encoding`. Turn this on if your origin supports gzip and the network between mod_pagespeed and the origin is a bottleneck                                                          |
-| `HttpCacheCompressionLevel` |              9 | Compression level (-1 to 9; 0 = off) for storing resources in the cache. Level 9 maximizes disk space savings at the cost of slightly more CPU during cache writes; out-of-range values fail configuration load since v1.15.0+r18 |
+| `HttpCacheCompressionLevel` |              9 | Compression level (-1 to 9; 0 = off) for storing resources in the cache. Level 9 maximizes disk space savings at the cost of slightly more CPU during cache writes; out-of-range values fail configuration load |
 
 <!-- platform: nginx -->
 
