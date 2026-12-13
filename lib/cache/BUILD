@@ -20,6 +20,7 @@ cc_library(
     hdrs = ["freshness.h"],
     visibility = ["//:internal"],
     deps = [
+        ":cache_control_header",
         "//lib/classify:alternate_metadata",
         "//lib/classify:content_type",
     ],
@@ -77,6 +78,7 @@ cc_library(
     hdrs = ["html_cache_policy.h"],
     visibility = ["//:internal"],
     deps = [
+        ":cache_control_header",
         ":headers_sidecar",
         ":markdown_coding",
         ":origin_cache_control",
@@ -167,6 +169,7 @@ cc_binary(
     tags = ["manual"],
     visibility = ["//:internal"],
     deps = [
+        ":cache_control_header",
         ":headers_sidecar",
         ":html_cache_decision",
         ":html_cache_policy",
@@ -188,6 +191,7 @@ cc_library(
     local_defines = ["HTML_CACHE_POLICY_FUZZ_NO_MAIN"],
     visibility = ["//:internal"],
     deps = [
+        ":cache_control_header",
         ":headers_sidecar",
         ":html_cache_decision",
         ":html_cache_policy",
