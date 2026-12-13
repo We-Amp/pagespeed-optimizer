@@ -151,6 +151,12 @@ def parse_arms(data: dict, env: dict | None = None) -> ArmsSpec:
             raise ArmsError("reload mode needs 'api' (the worker management API)")
         if not on.config or not off.config:
             raise ArmsError("reload mode needs a 'config' for each arm")
+        for arm in (on, off):
+            if not (arm.html_regex or arm.html_no_regex):
+                raise ArmsError(
+                    f"reload mode: arm {arm.name} needs 'html_regex' or "
+                    "'html_no_regex' (proof that the reload took effect)"
+                )
     token_env = data.get("api_token_env", "PAGESPEED_API_TOKEN")
     warm = data.get("warm") or {}
     return ArmsSpec(

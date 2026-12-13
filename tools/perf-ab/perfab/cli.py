@@ -59,6 +59,9 @@ class _Driver:
         self.log = log
         self.active: str | None = None
         self.verified: set[tuple[str, str, str]] = set()
+        # Instances mode: one entry per (arm, page, profile), checked before
+        # that combination's first measured run. Written to meta.json.
+        self.verifications: list[dict] = []
 
     def prepare(
         self, arm_name: str, page: str, profile_name: str, profile: dict
@@ -73,28 +76,39 @@ class _Driver:
             # Always purge in reload mode: the cached page may have been built
             # under the other arm's setting.
             arms_mod.purge(arm, url, spec.token)
-            self._warm(arm, url, profile, force=True)
+            self._warm(arm, url, profile)
         elif (arm_name, page, profile_name) not in self.verified:
-            self._warm(arm, url, profile, force=False)
+            result = self._warm(arm, url, profile)
             self.verified.add((arm_name, page, profile_name))
+            self.verifications.append(
+                {
+                    "arm": arm_name,
+                    "page": page,
+                    "profile": profile_name,
+                    "result": result,
+                }
+            )
+            self.log(f"verify {profile_name} {arm_name} {page}: {result}")
         return url
 
-    def _warm(self, arm, url: str, profile: dict, force: bool) -> None:
+    def _warm(self, arm, url: str, profile: dict) -> str:
+        """Warm the page on the arm and run the arm's HTML check; return a
+        one-line result, raise ArmsError when the check never passes."""
         spec = self.spec
         args, tls = arm.launch_args(), arm.ignore_https_errors
         for _ in range(spec.warm_requests):
             self.browser.fetch_html(url, profile, args, tls, self.timeout_ms)
             time.sleep(spec.warm_delay_ms / 1000)
         if not (arm.html_regex or arm.html_no_regex):
-            return
+            return "NOT VERIFIED (no html_regex/html_no_regex for this arm)"
         why = "not checked"
-        for _ in range(max(1, spec.warm_max_attempts)):
+        for attempt in range(1, max(1, spec.warm_max_attempts) + 1):
             status, body = self.browser.fetch_html(
                 url, profile, args, tls, self.timeout_ms
             )
             why = arm.check_html(body) if status < 400 else f"HTTP {status}"
             if why is None:
-                return
+                return f"verified (html check passed on attempt {attempt})"
             time.sleep(spec.warm_delay_ms / 1000)
         raise arms_mod.ArmsError(f"arm {arm.name} failed verification for {url}: {why}")
 
@@ -190,6 +204,7 @@ def cmd_run(a: argparse.Namespace) -> int:
     finally:
         meta["browser_version"] = browser.version
         browser.close()
+    meta["verification"] = driver.verifications
     meta["finished"] = _now()
     meta["errors"] = errors
     with open(os.path.join(a.out, "meta.json"), "w", encoding="utf-8") as fh:

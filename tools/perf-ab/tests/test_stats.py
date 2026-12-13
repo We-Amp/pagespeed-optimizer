@@ -181,3 +181,35 @@ def test_analyze_shape_and_min_pairs():
     assert prof["pooled"]["cls"]["abs"]["estimate"] == 0
     assert prof["pages"]["/a"]["lcp"]["pairs"] == 10
     assert a["network"]["mobile"]["on"]["runs"] == 22  # 2 pages x 10 + 2
+
+
+def test_analyze_counts_pairs_errors_and_suspect_runs():
+    recs = [
+        _rec("m", "/a", "on", 0, 100, 50, 0.0),
+        _rec("m", "/a", "off", 0, 120, 60, 0.0, throttle_suspect=True),
+        # /b only ever errored: no pairs, but it must still be reported.
+        {
+            "profile": "m",
+            "page": "/b",
+            "arm": "on",
+            "run": 0,
+            "metrics": None,
+            "error": "TimeoutError: page load",
+        },
+        {
+            "profile": "m",
+            "page": "/b",
+            "arm": "off",
+            "run": 0,
+            "metrics": None,
+            "error": "TimeoutError: page load",
+        },
+    ]
+    a = stats.analyze(recs, iterations=50, min_pairs=1)
+    prof = a["profiles"]["m"]
+    assert prof["pair_counts"] == {"/a": 1, "/b": 0}
+    assert prof["excluded_pages"] == {"/b": {"lcp": 0, "fcp": 0, "cls": 0}}
+    q = a["data_quality"]["m"]
+    assert q["pages_seen"] == ["/a", "/b"]
+    assert [e["page"] for e in q["errors"]] == ["/b", "/b"]
+    assert q["throttle_suspect"] == [{"page": "/a", "arm": "off", "run": 0}]

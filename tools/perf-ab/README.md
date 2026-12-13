@@ -36,7 +36,7 @@ Python 3.12+.
 ```bash
 cd tools/perf-ab
 python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-dev.txt
 python -m playwright install chromium
 ```
 
@@ -49,14 +49,19 @@ is configured. Examples (loopback only) are in `examples/`.
 their own worker and cache, from the same build. `config` is PATCHed into
 each worker at start (leave it out when each instance was started with the
 setting already). This is the cleanest mode: each arm keeps a warm,
-consistent cache.
+consistent cache. Each arm is verified once per page and profile, before
+that combination's first measured run; the result is logged and stored in
+`meta.json` (`verification`). It is not re-checked during the session, so
+an instance whose configuration changes mid-run is not detected. Without an
+HTML check the entry reads `NOT VERIFIED`.
 
 **Hot reload** (`examples/arms.reload.json`): one front end and one worker.
 Before each measurement the harness PATCHes the arm's `config` into the
 worker and purges the page (`POST /v1/cache/purge`), then warms it again, so
 every run sees HTML built under its own arm's setting. The setting must be
 hot-reloadable (accepted by `PATCH /v1/config`); a rejected or ignored key is
-a setup error, not a silent no-op.
+a setup error, not a silent no-op. Reload mode requires `html_regex` or
+`html_no_regex` on both arms and checks it before every measurement.
 
 How the browser reaches an arm:
 
@@ -112,10 +117,27 @@ python3 perf_ab.py analyze results/font-preload-1/runs.jsonl --gate gates/font-p
 
 Exit status: 0 PASS (or no gate), 1 FAIL, 2 setup or usage error.
 
-Runtime: each run is one page load plus `--settle-ms`. With the defaults, a
-20-page corpus is 20 x 15 x 2 arms x 2 profiles = 1,200 runs; at about 8 s a
-run on the mobile profile that is a few hours. Run it on a quiet machine, not
-on one that is building.
+### Browsers and time budget
+
+Every measured run launches one browser (warm-cache mode loads the page
+twice in that same browser). Warm-up and verification launch more:
+
+| Mode | Extra browser launches |
+|---|---|
+| instances | `warm.requests` + 1 or more verification loads, once per arm, page and profile |
+| reload | `warm.requests` + 1 or more verification loads before **every** measurement, plus a config PATCH and a purge |
+
+So a measurement costs one browser in instances mode and at least two in
+reload mode (three with the example's `warm.requests: 1`).
+
+Budget per measurement: browser launch (about 0.5 s) + throttled page load +
+`--settle-ms` (4.5 s), plus in reload mode the unthrottled warm-up loads and
+`warm.delay_ms` each. Total measurements = pages x runs x 2 arms x profiles:
+a 20-page corpus with the defaults is 20 x 15 x 2 x 2 = 1,200 measurements.
+At about 8 s each on the mobile profile and 6 s on desktop that is roughly
+2.5 hours in instances mode; reload mode adds roughly 2 to 4 s per
+measurement (about another hour). Run it on a quiet machine, not on one that
+is building.
 
 ### Profiles
 
@@ -125,9 +147,14 @@ on one that is building.
 | desktop | 1350x940 @1 | 40 ms | 10 / 10 Mbit/s | 1x |
 
 They follow the Lighthouse mobile ("Slow 4G", 4x CPU) and desktop presets.
-Each run records the CDP-timed response of the document request;
-when it is far below the emulated latency the run is flagged
-`throttle_suspect` and `analyze` warns.
+
+Network throttling is checked on every run: the run records the CDP-timed
+response of the document request, and when that is far below the emulated
+latency the run is flagged `throttle_suspect`. Such runs count as errors in
+the `data_complete` gate rule by default, so they fail the gate. **CPU
+throttling is requested (`Emulation.setCPUThrottlingRate`) but not
+verified**: Chrome accepts the call, and nothing measures that it took
+effect.
 
 ## Gate specs
 
@@ -140,11 +167,19 @@ documented at the top of `perfab/gate.py`.
 `gates/font-preload.json`, the gate for turning font preload hints on by
 default:
 
+- at least 15 valid ON/OFF pairs for every page in both profiles, so a run
+  with `--runs 3` cannot pass (hard);
+- no page dropped from the statistics, and no errored or `throttle_suspect`
+  run (hard);
 - no double fetch and no unused-preload warning in the ON arm (hard);
 - pooled LCP and FCP do not regress: CI upper bound <= +1%;
 - at least one of LCP, FCP or CLS improves, with a CI that excludes 0
   (in each profile);
 - no page has an LCP regression whose CI lies entirely above +5%.
+
+Excluded pages, errored runs and `throttle_suspect` runs are listed in
+`report.md` and in full in `report.json`. When a rule uses the relaxed
+`"scope": "any_profile"`, the result's `relaxations` and the report say so.
 
 `no_double_fetch` counts network fetches by default; `"count": "requests"`
 also counts repeat requests answered from the browser cache,
@@ -155,7 +190,7 @@ counts only URLs that the OFF arm does not double-fetch on the same page.
 
 ```bash
 cd tools/perf-ab
-python -m pytest -q tests/test_stats.py tests/test_gate.py   # no browser
+python -m pytest -q tests/test_stats.py tests/test_gate.py tests/test_arms.py   # no browser
 python -m pytest -q tests/test_smoke.py                       # headless Chromium, loopback only
 ```
 

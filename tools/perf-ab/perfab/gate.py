@@ -39,7 +39,17 @@ the report, all failing rules fail the gate either way):
   any_improvement
       At least one of ``metrics`` has a pooled CI entirely below 0.
       ``scope``: "per_profile" (default; every profile needs one) or
-      "any_profile" (one improvement in any profile suffices).
+      "any_profile" (one improvement in any profile suffices). The relaxed
+      scope is recorded in the result (``relaxations``) and the report.
+  min_pairs_per_page
+      Every page measured in the profile has at least ``min`` valid ON/OFF
+      pairs (the smallest count over LCP, FCP and CLS). A gate that wants a
+      fixed number of runs uses this: fewer runs than ``min`` FAIL.
+  data_complete
+      No page was left out of the statistics (under the analysis'
+      ``min_pairs``), and at most ``max_errors`` (default 0) runs in the
+      profile errored. Runs flagged ``throttle_suspect`` count as errors
+      unless ``count_throttle_suspect`` is false.
 
 ``unit`` is "pct" or "abs"; the default is "pct" for lcp/fcp and "abs" for
 cls (a CLS baseline of 0 makes a relative change undefined). Lower is
@@ -62,6 +72,8 @@ RULE_TYPES = (
     "pooled_estimate_max",
     "page_ci_lower_max",
     "any_improvement",
+    "min_pairs_per_page",
+    "data_complete",
 )
 
 
@@ -99,6 +111,15 @@ def validate_spec(spec: dict) -> None:
             "requests",
         ):
             raise GateSpecError(f"rule {i}: count must be 'network' or 'requests'")
+        if t == "min_pairs_per_page" and not (
+            isinstance(rule.get("min"), int) and rule["min"] >= 1
+        ):
+            raise GateSpecError(f"rule {i}: integer 'min' >= 1 required")
+        if t == "data_complete" and not (
+            isinstance(rule.get("max_errors", 0), int)
+            and rule.get("max_errors", 0) >= 0
+        ):
+            raise GateSpecError(f"rule {i}: 'max_errors' must be an integer >= 0")
         unit = rule.get("unit")
         if unit is not None and unit not in ("pct", "abs"):
             raise GateSpecError(f"rule {i}: unit must be 'pct' or 'abs'")
@@ -242,15 +263,60 @@ def _improvements(rule, prof) -> list[str]:
     return found
 
 
+def _check_min_pairs(rule, profile, prof) -> tuple[bool, str]:
+    need = rule["min"]
+    counts = prof.get("pair_counts") or {}
+    if not counts:
+        return False, f"[{profile}] no pages measured"
+    short = [f"{pg} ({n})" for pg, n in sorted(counts.items()) if n < need]
+    if short:
+        return False, (
+            f"[{profile}] {len(short)} page(s) with fewer than {need} valid pairs: "
+            + "; ".join(short[:10])
+            + (f" (+{len(short) - 10} more)" if len(short) > 10 else "")
+        )
+    return True, f"[{profile}] all {len(counts)} page(s) have >= {need} valid pairs"
+
+
+def _check_data_complete(rule, profile, prof, quality) -> tuple[bool, str]:
+    limit = rule.get("max_errors", 0)
+    errors = list(quality.get("errors") or [])
+    if rule.get("count_throttle_suspect", True):
+        errors += [
+            {**t, "error": "throttle_suspect"}
+            for t in quality.get("throttle_suspect") or []
+        ]
+    excluded = prof.get("excluded_pages") or {}
+    problems = []
+    if excluded:
+        problems.append(
+            f"{len(excluded)} page(s) excluded from the statistics: "
+            + "; ".join(f"{pg} {v}" for pg, v in sorted(excluded.items())[:10])
+        )
+    if len(errors) > limit:
+        shown = "; ".join(
+            f"{e['page']} {e['arm']} run {e['run']}: {e['error']}" for e in errors[:5]
+        )
+        problems.append(f"{len(errors)} errored run(s) (max {limit}): {shown}")
+    if problems:
+        return False, f"[{profile}] " + " / ".join(problems)
+    return True, (
+        f"[{profile}] no page excluded; {len(errors)} errored run(s) (max {limit})"
+    )
+
+
 def evaluate(spec: dict, analysis: dict) -> dict:
     """Evaluate ``spec`` against ``analysis``. Returns
-    {"verdict": "PASS"|"FAIL", "reasons": [...], "checks": [...]}, where
-    ``reasons`` lists the failed checks and ``checks`` every check."""
+    {"verdict": "PASS"|"FAIL", "reasons": [...], "relaxations": [...],
+    "checks": [...]}, where ``reasons`` lists the failed checks,
+    ``relaxations`` the relaxed options in use and ``checks`` every check."""
     validate_spec(spec)
     profiles_data = analysis.get("profiles") or {}
     network = analysis.get("network") or {}
+    quality_data = analysis.get("data_quality") or {}
     profiles = spec.get("profiles") or sorted(set(profiles_data) | set(network))
     checks: list[dict] = []
+    relaxations: list[str] = []
 
     def add(rule_name, rule, ok, detail):
         checks.append(
@@ -271,6 +337,9 @@ def evaluate(spec: dict, analysis: dict) -> dict:
         name = _rule_name(i, rule)
         t = rule["type"]
         if t == "any_improvement" and rule.get("scope") == "any_profile":
+            relaxations.append(
+                f"{name}: scope any_profile (one profile with an improvement suffices)"
+            )
             found = []
             for profile in profiles:
                 found += [
@@ -304,7 +373,17 @@ def evaluate(spec: dict, analysis: dict) -> dict:
             if not prof:
                 add(name, rule, False, f"[{profile}] no paired metrics")
                 continue
-            if t == "pooled_ci_upper_max":
+            if t == "min_pairs_per_page":
+                add(name, rule, *_check_min_pairs(rule, profile, prof))
+            elif t == "data_complete":
+                add(
+                    name,
+                    rule,
+                    *_check_data_complete(
+                        rule, profile, prof, quality_data.get(profile) or {}
+                    ),
+                )
+            elif t == "pooled_ci_upper_max":
                 add(name, rule, *_check_pooled_ci_upper(rule, profile, prof))
             elif t == "pooled_estimate_max":
                 add(name, rule, *_check_pooled_estimate(rule, profile, prof))
@@ -327,5 +406,6 @@ def evaluate(spec: dict, analysis: dict) -> dict:
         "gate": spec.get("name", ""),
         "verdict": "FAIL" if reasons else "PASS",
         "reasons": reasons,
+        "relaxations": relaxations,
         "checks": checks,
     }

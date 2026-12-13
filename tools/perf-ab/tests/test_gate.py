@@ -49,6 +49,7 @@ def _page(lcp_pct, lcp_ci):
 def _profile():
     return {
         "pages": {"/a": _page(-3, (-6, -1)), "/b": _page(-1, (-4, 2))},
+        "pair_counts": {"/a": 15, "/b": 15},
         "pooled": {
             "lcp": {
                 "pages": 2,
@@ -93,6 +94,10 @@ def _analysis():
     return {
         "profiles": {"mobile": _profile(), "desktop": _profile()},
         "network": {"mobile": _net(), "desktop": _net()},
+        "data_quality": {
+            p: {"pages_seen": ["/a", "/b"], "errors": [], "throttle_suspect": []}
+            for p in ("mobile", "desktop")
+        },
     }
 
 
@@ -106,7 +111,9 @@ def test_font_preload_spec_passes_clean_improvement(spec):
     assert r["verdict"] == "PASS", r["reasons"]
     assert r["reasons"] == []
     # 6 rules x 2 profiles
-    assert len(r["checks"]) == 12
+    # 8 rules x 2 profiles
+    assert len(r["checks"]) == 16
+    assert r["relaxations"] == []
     assert all(
         c["hard"]
         for c in r["checks"]
@@ -246,6 +253,8 @@ def test_any_profile_scope():
     rule["scope"] = "any_profile"
     r = gate.evaluate({"rules": [rule]}, a)
     assert r["verdict"] == "PASS"
+    # The relaxed scope is recorded, so a report shows it was used.
+    assert len(r["relaxations"]) == 1 and "any_profile" in r["relaxations"][0]
     assert "[mobile]" in r["checks"][0]["detail"]
 
 
@@ -271,8 +280,90 @@ def test_pooled_estimate_max_abs_unit():
             ]
         },
         {"rules": [{"type": "no_double_fetch", "count": "bytes"}]},
+        {"rules": [{"type": "min_pairs_per_page"}]},
+        {"rules": [{"type": "min_pairs_per_page", "min": 0}]},
+        {"rules": [{"type": "data_complete", "max_errors": -1}]},
     ],
 )
 def test_invalid_specs_rejected(bad):
     with pytest.raises(gate.GateSpecError):
         gate.evaluate(copy.deepcopy(bad), _analysis())
+
+
+def test_too_few_pairs_fails(spec):
+    a = _analysis()
+    a["profiles"]["mobile"]["pair_counts"]["/b"] = 14
+    r = gate.evaluate(spec, a)
+    assert r["verdict"] == "FAIL"
+    assert any(
+        "fewer than 15 valid pairs" in x and "/b (14)" in x for x in r["reasons"]
+    )
+
+
+def test_page_without_pairs_fails(spec):
+    a = _analysis()
+    a["profiles"]["desktop"]["pair_counts"]["/c"] = 0
+    a["profiles"]["desktop"]["excluded_pages"]["/c"] = {"lcp": 0, "fcp": 0, "cls": 0}
+    r = gate.evaluate(spec, a)
+    failed = {c["rule"] for c in r["checks"] if not c["pass"]}
+    assert failed == {"min-runs", "no-dropped-data"}
+
+
+def test_excluded_page_fails_data_complete():
+    a = _analysis()
+    a["profiles"]["mobile"]["excluded_pages"] = {"/a": {"lcp": 2}}
+    r = gate.evaluate({"rules": [{"type": "data_complete"}]}, a)
+    assert r["verdict"] == "FAIL" and "excluded" in r["reasons"][0]
+
+
+def test_errors_over_threshold_fail():
+    a = _analysis()
+    a["data_quality"]["mobile"]["errors"] = [
+        {"page": "/a", "arm": "on", "run": 3, "error": "TimeoutError: x"}
+    ]
+    r = gate.evaluate({"rules": [{"type": "data_complete"}]}, a)
+    assert r["verdict"] == "FAIL" and "TimeoutError" in r["reasons"][0]
+    r = gate.evaluate({"rules": [{"type": "data_complete", "max_errors": 1}]}, a)
+    assert r["verdict"] == "PASS"
+
+
+def test_throttle_suspect_counts_as_error_by_default():
+    a = _analysis()
+    a["data_quality"]["desktop"]["throttle_suspect"] = [
+        {"page": "/b", "arm": "off", "run": 0}
+    ]
+    r = gate.evaluate({"rules": [{"type": "data_complete"}]}, a)
+    assert r["verdict"] == "FAIL" and "throttle_suspect" in r["reasons"][0]
+    lax = {"rules": [{"type": "data_complete", "count_throttle_suspect": False}]}
+    assert gate.evaluate(lax, a)["verdict"] == "PASS"
+
+
+def test_three_runs_never_pass_the_font_preload_gate(spec):
+    # A large, clean improvement measured with --runs 3 must still FAIL:
+    # the gate asks for 15 pairs per page.
+    import random
+
+    from perfab import stats
+
+    rng = random.Random(4)
+    recs = []
+    for profile in ("mobile", "desktop"):
+        for run in range(3):
+            for page in ("/a", "/b", "/c"):
+                off = 1000 * (1 + rng.gauss(0, 0.01))
+                for arm, f in (("on", 0.7), ("off", 1.0)):
+                    recs.append(
+                        {
+                            "profile": profile,
+                            "page": page,
+                            "arm": arm,
+                            "run": run,
+                            "metrics": {"lcp": off * f, "fcp": off * f / 2, "cls": 0.0},
+                            "network": {"double_fetched": {}},
+                            "unused_preload_warnings": [],
+                        }
+                    )
+    r = gate.evaluate(spec, stats.analyze(recs, iterations=300))
+    assert r["verdict"] == "FAIL"
+    failed = {c["rule"] for c in r["checks"] if not c["pass"]}
+    assert failed == {"min-runs"}

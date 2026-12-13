@@ -9,6 +9,8 @@ import json
 
 from .stats import METRICS
 
+MAX_LISTED = 50
+
 
 def _fmt(v, unit: str) -> str:
     if v is None:
@@ -51,6 +53,9 @@ def render_markdown(meta: dict, analysis: dict, gate_result: dict | None) -> str
             hard = " (hard)" if c["hard"] else ""
             out.append(f"- {mark}{hard} `{c['rule']}`: {c['detail']}")
         out.append("")
+        for r in gate_result.get("relaxations") or []:
+            out.append(f"Relaxed option in use: {r}")
+            out.append("")
     bs = analysis.get("bootstrap", {})
     out.append(
         f"Runs per arm per page: {meta.get('runs', 'n/a')}; cache: "
@@ -112,6 +117,24 @@ def render_markdown(meta: dict, analysis: dict, gate_result: dict | None) -> str
                 f"| {a['unused_preload_warnings']} |"
             )
         out.append("")
+        q = (analysis.get("data_quality") or {}).get(profile) or {}
+        errs = q.get("errors") or []
+        suspect = q.get("throttle_suspect") or []
+        if errs or suspect:
+            out.append(
+                f"Dropped or suspect runs: {len(errs)} errored, "
+                f"{len(suspect)} throttle_suspect"
+            )
+            out.append("")
+            for e in errs[:MAX_LISTED]:
+                out.append(
+                    f"- error: {e['page']} {e['arm']} run {e['run']}: {e['error']}"
+                )
+            for t in suspect[:MAX_LISTED]:
+                out.append(f"- throttle_suspect: {t['page']} {t['arm']} run {t['run']}")
+            if max(len(errs), len(suspect)) > MAX_LISTED:
+                out.append(f"- (lists capped at {MAX_LISTED}; all in report.json)")
+            out.append("")
     if meta.get("errors"):
         out.append(f"Runs with errors: {meta['errors']}")
         out.append("")

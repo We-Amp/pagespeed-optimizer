@@ -219,6 +219,24 @@ def network_summary(records: Iterable[dict]) -> dict:
     return out
 
 
+def data_quality(records: Iterable[dict]) -> dict:
+    """Per profile: the pages seen, the runs that errored and the runs whose
+    throttling looked ineffective (``throttle_suspect``)."""
+    out: dict = {}
+    for r in records:
+        d = out.setdefault(
+            r["profile"], {"pages_seen": [], "errors": [], "throttle_suspect": []}
+        )
+        if r["page"] not in d["pages_seen"]:
+            d["pages_seen"].append(r["page"])
+        where = {"page": r["page"], "arm": r.get("arm"), "run": r.get("run")}
+        if r.get("error"):
+            d["errors"].append({**where, "error": r["error"]})
+        elif r.get("throttle_suspect"):
+            d["throttle_suspect"].append(where)
+    return out
+
+
 def analyze(
     records: list[dict],
     iterations: int = 2000,
@@ -226,18 +244,35 @@ def analyze(
     level: float = 0.95,
     min_pairs: int = 3,
 ) -> dict:
-    """Full analysis: per-page and pooled stats per profile, plus the network
-    summary. The returned dict is what the gate evaluator reads."""
+    """Full analysis: per-page and pooled stats per profile, the network
+    summary and the data-quality summary. The returned dict is what the gate
+    evaluator reads.
+
+    Every page seen in a profile's records gets a ``pair_counts`` entry (the
+    smallest number of valid pairs over the three metrics, 0 when it has
+    none); a page under ``min_pairs`` for a metric is listed in
+    ``excluded_pages`` and left out of that metric's statistics."""
     rng = random.Random(seed)
     pairs = build_pairs(records)
+    quality = data_quality(records)
     profiles: dict = {}
-    for profile, pages in sorted(pairs.items()):
-        prof: dict = {"pages": {}, "pooled": {}, "excluded_pages": {}}
-        for m in METRICS:
-            usable = {pg: d[m] for pg, d in pages.items() if len(d[m]) >= min_pairs}
-            for pg, d in pages.items():
+    for profile in sorted(set(pairs) | set(quality)):
+        pages = pairs.get(profile, {})
+        seen = (quality.get(profile) or {}).get("pages_seen", [])
+        prof: dict = {
+            "pages": {},
+            "pooled": {},
+            "excluded_pages": {},
+            "pair_counts": {},
+        }
+        for pg in sorted(set(seen) | set(pages)):
+            d = pages.get(pg) or {m: [] for m in METRICS}
+            prof["pair_counts"][pg] = min(len(d[m]) for m in METRICS)
+            for m in METRICS:
                 if len(d[m]) < min_pairs:
                     prof["excluded_pages"].setdefault(pg, {})[m] = len(d[m])
+        for m in METRICS:
+            usable = {pg: d[m] for pg, d in pages.items() if len(d[m]) >= min_pairs}
             pooled = {"pages": len(usable)}
             for unit in UNITS:
                 pooled[unit] = {
@@ -264,4 +299,5 @@ def analyze(
         "min_pairs": min_pairs,
         "profiles": profiles,
         "network": network_summary(records),
+        "data_quality": quality,
     }

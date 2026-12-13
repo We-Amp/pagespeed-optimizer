@@ -2,6 +2,8 @@
   "name": "font preload default",
   "profiles": ["mobile", "desktop"],
   "rules": [
+    {"id": "min-runs", "type": "min_pairs_per_page", "min": 15, "hard": true},
+    {"id": "no-dropped-data", "type": "data_complete", "max_errors": 0, "hard": true},
     {"id": "no-double-fetch", "type": "no_double_fetch", "arms": ["on"], "hard": true},
     {"id": "no-unused-preload", "type": "max_unused_preload_warnings", "arms": ["on"], "max": 0, "hard": true},
     {"id": "lcp-non-regression", "type": "pooled_ci_upper_max", "metric": "lcp", "unit": "pct", "max": 1.0},
