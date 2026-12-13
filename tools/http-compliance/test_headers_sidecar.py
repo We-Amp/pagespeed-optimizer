@@ -625,9 +625,7 @@ class TestRevalidatedUnstorable:
         try:
             serve_control(origin_client, rp="no-referrer", vary304="")
             # The URL lives one second, so a poll can land on a revalidation
-            # as well as a hit.  Any cached copy will do: the worker records
-            # the optimized variant of a URL once, so a second run of this
-            # test finds the original bytes cached, and the assertion below
+            # as well as a hit.  Any cached copy will do: the assertion below
             # is that the stored bytes are what gets served.
             client.get(path, headers=IDENTITY)
             hit = None
@@ -646,7 +644,11 @@ class TestRevalidatedUnstorable:
             assert status_line == "HTTP/1.1 200 OK", status_line
             assert raw_header(header_lines, "X-PageSpeed") == ["REVALIDATED"]
             assert raw_header(header_lines, "Vary")
-            assert body == hit.content
+            # The optimizer may replace a freshly recorded original with its
+            # optimized copy between the two requests (at most once per URL
+            # per retry window); that shows as a different validator.
+            if raw_header(header_lines, "ETag") == [hit.headers.get("ETag")]:
+                assert body == hit.content
             assert int(raw_header(header_lines, "Content-Length")[0]) == len(body)
             assert raw_header(header_lines, "Referrer-Policy") == ["same-origin"]
             # The entry was dropped and not written again: with the origin
@@ -664,21 +666,30 @@ class TestRevalidatedUnstorable:
         path = self.PATH
         try:
             serve_control(origin_client, rp="no-referrer", vary304="*")
-            client.get(path, headers=IDENTITY)  # records the entry
-            time.sleep(2.5)
-            # The 200 served from the unstorable revalidation: the validator
-            # a client would hold.
-            status_line, header_lines, _ = raw_get(path)
-            assert status_line == "HTTP/1.1 200 OK", status_line
-            etag = raw_header(header_lines, "ETag")
-            assert etag, header_lines
+            # Every revalidation here drops the entry and the next request
+            # records it again, as the origin's bytes; the optimizer replaces
+            # such a recording with its optimized copy (bounded per URL), so
+            # the stored copy alternates between the two.  Collect the
+            # validators the 200s served from the unstorable revalidation
+            # carry: the validators a client would hold.
+            seen = []
+            for _ in range(3):
+                client.get(path, headers=IDENTITY)  # records the entry
+                time.sleep(2.5)
+                status_line, header_lines, _ = raw_get(path)
+                assert status_line == "HTTP/1.1 200 OK", status_line
+                etag = raw_header(header_lines, "ETag")
+                assert etag, header_lines
+                if etag[0] not in seen:
+                    seen.append(etag[0])
             client.get(path, headers=IDENTITY)  # records the entry again
             time.sleep(2.5)
+            # A client holding them all matches whichever copy is stored.
             status_line, header_lines, body = raw_get(
-                path, {"If-None-Match": etag[0]}
+                path, {"If-None-Match": ", ".join(seen)}
             )
-            assert status_line == "HTTP/1.1 304 Not Modified", status_line
-            assert raw_header(header_lines, "ETag") == [etag[0]]
+            assert status_line == "HTTP/1.1 304 Not Modified", (status_line, seen)
+            assert raw_header(header_lines, "ETag")[0] in seen
             assert raw_header(header_lines, "X-PageSpeed") == ["REVALIDATED"]
             assert body == b""
         finally:
