@@ -33,6 +33,7 @@ import {
   GOOGLE_PRODUCTS_LINE,
   relatedTopics,
   topicHref,
+  SEARCH_TITLE_NAMES,
   renderTopicMarkdown,
   renderFiltersHubMarkdown,
 } from '../../src/lib/filter-topics.mjs';
@@ -98,6 +99,25 @@ describe('filter topics (source)', () => {
     });
   }
 
+  // Topics whose group-page section was written up from the module source and
+  // the captured examples so the page can be indexed. Shortening one of these
+  // sections below the guard should be a decision, not a side effect.
+  const ENRICHED = [
+    'convert_jpeg_to_avif',
+    'convert_to_avif_lossless',
+    'convert_to_avif_animated',
+    'recompress_avif',
+    'inline_google_font_css',
+  ];
+  for (const name of ENRICHED) {
+    it(`${name}: enriched topic stays indexable`, () => {
+      const t = byName.get(name);
+      expect(t, name).toBeDefined();
+      expect(t!.section.words, name).toBeGreaterThanOrEqual(THIN_WORDS);
+      expect(t!.indexable, name).toBe(true);
+    });
+  }
+
   it('an alternate spelling names its indexable primary as canonical; every other page itself', () => {
     const alternates = topics.filter((t) => t.alternateSpellingOf);
     expect(alternates.length).toBeGreaterThan(0);
@@ -111,9 +131,23 @@ describe('filter topics (source)', () => {
 
   it('use one consistent title form per length tier', () => {
     for (const t of topics) {
-      const full = `${t.human}: the ${t.name} filter for Apache, nginx and IIS`;
+      const human = SEARCH_TITLE_NAMES[t.name as keyof typeof SEARCH_TITLE_NAMES] ?? t.human;
+      const full = `${human}: the PageSpeed ${t.name} filter for Apache, nginx and IIS`;
       if (full.length <= 60) expect(t.title).toBe(full);
     }
+  });
+
+  it('titles are unique, and the indexable ones name PageSpeed where it fits', () => {
+    expect(new Set(topics.map((t) => t.title)).size).toBe(topics.length);
+    for (const t of topics.filter((x) => x.indexable)) {
+      const human = SEARCH_TITLE_NAMES[t.name as keyof typeof SEARCH_TITLE_NAMES] ?? t.human;
+      if (`${human}: PageSpeed ${t.name}`.length <= 60)
+        expect(t.title, t.name).toContain('PageSpeed');
+    }
+  });
+
+  it('search title names cover real filters only', () => {
+    for (const name of Object.keys(SEARCH_TITLE_NAMES)) expect(allNames, name).toContain(name);
   });
 
   it('curated related filters name real filters', () => {
@@ -260,11 +294,11 @@ describe.skipIf(!BUILT)('filter topics (built html)', () => {
     });
   }
 
-  it('the /docs/filters/ table keeps the section link on rows whose topic page is noindex', () => {
+  it('the /docs/filters/ table sends no link to a noindex topic page', () => {
     const html = readFileSync(resolve(DIST, 'docs/filters/index.html'), 'utf8');
     for (const t of topics) {
       const row = new RegExp(`<tr[^>]*id="${t.name}"[^>]*>([\\s\\S]*?)</tr>`).exec(html)?.[1] ?? '';
-      expect(row.includes(`href="${t.groupPath}"`), t.name).toBe(!t.indexable);
+      expect(row.includes(`href="${t.path}"`), t.name).toBe(t.indexable);
     }
   });
 
@@ -275,11 +309,12 @@ describe.skipIf(!BUILT)('filter topics (built html)', () => {
     }
   });
 
-  it('the /docs/filters/ table links every row to its topic page', () => {
+  it('the /docs/filters/ table links every row where an in-site link to it goes', () => {
     const html = readFileSync(resolve(DIST, 'docs/filters/index.html'), 'utf8');
-    for (const name of allNames) {
-      expect(html, name).toMatch(
-        new RegExp(`<tr[^>]*id="${name}"[^>]*>[\\s\\S]*?href="/docs/filters/${name}/"`),
+    for (const t of topics) {
+      const href = topicHref(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      expect(html, t.name).toMatch(
+        new RegExp(`<tr[^>]*id="${t.name}"[^>]*>[\\s\\S]*?href="${href}"`),
       );
     }
   });

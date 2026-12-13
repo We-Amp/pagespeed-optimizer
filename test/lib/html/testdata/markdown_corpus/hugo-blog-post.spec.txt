@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+category: static-site-generator
+url: https://corpus.example.test/posts/systemd-timer-logrotate/
+floor: kept
+title: Rotating logs with a systemd timer · Ops Scratchpad
+description: Replace a cron job with a timer unit and get logging and missed-run catch-up for free.
+date: -
+include: Cron works, but a timer unit logs every run to the journal
+include: [Service]
+include: Type=oneshot
+include: ExecStart=/usr/sbin/logrotate /etc/logrotate.conf
+include: Set Persistent=true so a missed run happens at the next boot.
+include: See the manual page for systemd.timer.
+exclude: Scrubbing ZFS pools on a schedule
+exclude: Powered by a static site generator
+exclude: « Prev
+exclude: Table of Contents
+outline: # Rotating logs with a systemd timer
+outline: ## The service
+outline: ## The timer
+tables: 0
+code-fences: 1
+list-items: 1

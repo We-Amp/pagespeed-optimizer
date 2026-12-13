@@ -19,6 +19,7 @@ import ReadoutPanel from '../instrument/ReadoutPanel.astro';
 import ProofStrip from './ProofStrip.astro';
 import { formatPct, monthYear, pctDelta } from '../../lib/instrument';
 import demoMetrics from '../../data/demo-metrics.json';
+import Button from '../Button.astro';
 
 interface Props {
   // The live-site count as a rounded-down lower bound (roundDownDisplay).
@@ -36,52 +37,50 @@ const demoLoad = demoStore.loadTime;
 const demoImageJpeg = demoStore.resources.images.totalJpeg;
 const demoImageAvif = demoStore.resources.images.totalAvif;
 const demoImageDelta = formatPct(pctDelta(demoImageJpeg, demoImageAvif));
-const demoMeasured = `Measured on our demo store, ${monthYear(demoMetrics.generated_at)}.`;
+const demoMeasured = `Image sizes measured on our demo store, built from deliberately heavy original assets; the score and load time are projected from them, ${monthYear(demoMetrics.generated_at)}.`;
 ---
 
   <section class="pt-12 home-hero-top">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
       <div class="hero-grid">
         <div>
-          <p class="eyebrow">open source &middot; Apache-2.0</p>
+          <p class="eyebrow">open source &middot; Apache-2.0 &middot; for people and agents</p>
           <h1 class="h1-hero mt-4 text-text-body">
             <span class="block">mod_pagespeed, the PageSpeed module for nginx and Apache</span>
             {/* A hidden full stop: the two lines are read as two sentences, not one run-on. */}
             <span class="sr-only">.</span>
             <span class="hero-sub mt-4 block text-interactive">
               Lighthouse <span class="text-text-body">56</span> to{' '}
-              <span class="text-text-body">90</span>. On your own servers.
+              <span class="text-text-body">90</span> on our demo&nbsp;store. On your own servers.
             </span>
           </h1>
           <p class="lede hero-lede mt-5">
-            mod_pagespeed transcodes images to AVIF, minifies CSS and JS, and injects critical CSS
-            &mdash; optimized off the request path, served from cache by your own nginx or Apache.
+            mod_pagespeed transcodes images to AVIF, minifies CSS and JS, and injects critical CSS.
+            It optimizes images, CSS and JavaScript off the request path, and your own nginx or
+            Apache serves the result from cache.
           </p>
 
           <div class="hero-actions mt-6">
-            <a href="/download/" class="btn-primary" data-umami-event="cta_primary_home_hero">
+            <Button variant="primary" href="/download/" data-umami-event="cta_primary_home_hero">
               Download &amp; run
-            </a>
-            <a href="/demo/" class="btn-secondary" data-umami-event="cta_home_hero_demo">
+            </Button>
+            <Button variant="secondary" href="/demo/" data-umami-event="cta_home_hero_demo">
               See the demo
-            </a>
+            </Button>
             <a href="/docs/" class="link-arrow hero-docs" data-umami-event="cta_home_hero_docs">
               Read the docs
             </a>
           </div>
           <p class="mt-4 max-w-xl text-small text-text-annotation">
-            No proxy, no CDN, nothing third-party in your request path. Running IIS or ASP.NET
-            Core?{' '}
+            No proxy, no CDN, nothing third-party in your request path. On IIS or ASP.NET Core?{' '}
             <a
               href="/download/#iis"
               data-umami-event="cta_home_hero_iis_aspnet"
               class="link-arrow"
             >
-              see the IIS and ASP.NET Core packages</a
-            >
-          </p>
-          <p class="mt-2 max-w-xl text-small text-text-annotation">
-            Already running mod_pagespeed 1.x or ngx_pagespeed? Your pagespeed directives carry over.{' '}
+              See the IIS and ASP.NET Core packages</a
+            >{' '}
+            Coming from mod_pagespeed 1.x or ngx_pagespeed? Your pagespeed directives carry over.{' '}
             <a
               href="/docs/upgrade/"
               data-umami-event="cta_home_hero_upgrade"

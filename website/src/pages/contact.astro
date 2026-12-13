@@ -1,7 +1,9 @@
 ---
+import SectionHeading from '../components/SectionHeading.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import { COMMERCIAL_EMAIL } from '../data/product-facts.mjs';
+import Button from '../components/Button.astro';
 
 // Topics: one per offer, each with a one-line hint shown under the select.
 // Values are what the capture endpoint logs as the lead topic. Old values that
@@ -51,6 +53,12 @@ const TOPICS: Array<{ value: string; label: string; hint: string; commercial: bo
     commercial: true,
   },
   {
+    value: 'envoy',
+    label: 'PageSpeed for Envoy (experimental)',
+    hint: 'Your Envoy version, how you build it, and the traffic you would put through it.',
+    commercial: true,
+  },
+  {
     value: 'agents',
     label: 'AI readability and agents',
     hint: 'What you need agents to see, and roughly how much crawler traffic you get.',
@@ -79,10 +87,13 @@ const topicConfig = {
 };
 
 const inputClass =
-  'mt-1 block w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive';
+  'mt-1 block min-h-11 w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive';
 
 const nextSteps = [
-  { when: 'within 1 business day', what: 'An engineer replies to every message.' },
+  {
+    when: 'usually within 1 business day',
+    what: 'We reply to every message. A committed first-response time is part of a support subscription.',
+  },
   {
     when: 'within 3 business days',
     what: 'Enterprise and hosting-partner topics get a written proposal; Standard and Priority are bought at checkout on the pricing page.',
@@ -95,13 +106,19 @@ const nextSteps = [
 ---
 
 <BaseLayout
+  breadcrumb
   title="Contact mod_pagespeed: setup, support and partners"
-  description="Setup help, support, Enterprise, audits, hosting partners, consulting and IISpeed transfers. One form; we reply within one business day (CET)."
+  description="Setup help, support, Enterprise, audits, hosting partners, consulting and IISpeed transfers. One form; we usually reply within one business day (CET)."
 >
-  <PageHero id="contact-title" title="One form for setup, support and partnerships.">
+  <PageHero
+    id="contact-title"
+    width="prose"
+    eyebrow="Contact"
+    title="One form for setup, support and partnerships."
+  >
     <Fragment slot="lede">
       Setup help, support subscriptions, partnerships and consulting all go through this form. We
-      reply within one business day (CET). Security reports have their own channel.
+      usually reply within one business day (CET). Security reports have their own channel.
     </Fragment>
     <p class="mt-3 text-small text-text-annotation max-w-2xl">
       Setup steps live in the
@@ -116,7 +133,7 @@ const nextSteps = [
     </p>
   </PageHero>
 
-  <section class="container-prose max-w-3xl pb-20">
+  <section class="reading-column pb-20">
     <ol class="mt-10 grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="What happens next">
       {nextSteps.map((step) => (
         <li class="readout-plate px-4 py-3">
@@ -168,7 +185,7 @@ const nextSteps = [
           required
           aria-required="true"
           autocomplete="name"
-          class="mt-1 block w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive aria-[invalid=true]:border-accent aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-accent"
+          class="mt-1 block min-h-11 w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive aria-[invalid=true]:border-accent aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-accent"
         />
       </div>
 
@@ -184,7 +201,7 @@ const nextSteps = [
           required
           aria-required="true"
           autocomplete="email"
-          class="mt-1 block w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive aria-[invalid=true]:border-accent aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-accent"
+          class="mt-1 block min-h-11 w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive aria-[invalid=true]:border-accent aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-accent"
         />
       </div>
 
@@ -199,7 +216,7 @@ const nextSteps = [
           required
           aria-required="true"
           aria-describedby="contact-topic-hint"
-          class="mt-1 block w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive"
+          class="mt-1 block min-h-11 w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive"
         >
           {TOPICS.map((t) => (
             <option value={t.value}>{t.label}</option>
@@ -207,6 +224,17 @@ const nextSteps = [
         </select>
         <p id="contact-topic-hint" class="mt-1 text-sm text-text-annotation" data-topic-hint>
           {TOPICS[0].hint}
+        </p>
+        <p class="mt-1 text-sm text-text-annotation" data-setup-note>
+          Install failure or a bug? A{' '}
+          <a
+            href="https://github.com/We-Amp/mod_pagespeed/issues"
+            rel="noopener"
+            class="text-interactive underline underline-offset-2 hover:text-interactive-hover"
+          >
+            GitHub issue
+          </a>{' '}
+          reaches the same engineers and helps the next person who hits it.
         </p>
       </div>
 
@@ -259,7 +287,7 @@ const nextSteps = [
           required
           aria-required="true"
           aria-describedby="contact-message-hint"
-          class="mt-1 block w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive aria-[invalid=true]:border-accent aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-accent"
+          class="mt-1 block min-h-11 w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive aria-[invalid=true]:border-accent aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-accent"
         ></textarea>
         <p id="contact-message-hint" class="mt-1 text-sm text-text-annotation">
           Plain text is fine. Logs and config snippets help.
@@ -278,16 +306,16 @@ const nextSteps = [
       </p>
 
       <div class="flex flex-col gap-2">
-        <button
+        <Button
+          variant="primary"
           id="contact-submit"
           type="submit"
-          class="btn-primary"
           aria-describedby="contact-form-hint"
         >
           Send message
-        </button>
+        </Button>
         <p id="contact-form-hint" class="text-xs text-text-annotation">
-          We reply within one business day (CET). Prefer email? Reach us at
+          Prefer email?
           <a
             href={`mailto:${COMMERCIAL_EMAIL}`}
             class="text-interactive hover:text-interactive-hover underline"
@@ -301,9 +329,8 @@ const nextSteps = [
             class="tap-area ml-1 text-interactive hover:text-interactive-hover underline"
             aria-label="Copy email address"
           >
-            (copy)
+            Copy
           </button>
-          .
         </p>
         <p id="contact-status" role="status" aria-live="polite" class="min-h-5 text-sm"></p>
       </div>
@@ -337,6 +364,8 @@ const nextSteps = [
       const config: TopicConfig = JSON.parse(form?.dataset.topicConfig ?? '{}');
       const topicEl = document.getElementById('contact-topic') as HTMLSelectElement | null;
       const hintEl = form?.querySelector<HTMLElement>('[data-topic-hint]') ?? null;
+      // Setup help only: point install failures and bugs at the issue tracker.
+      const setupNote = form?.querySelector<HTMLElement>('[data-setup-note]') ?? null;
       const qualifiers = form?.querySelector<HTMLFieldSetElement>('[data-qualifiers]') ?? null;
       const messageEl = document.getElementById('contact-message') as HTMLTextAreaElement | null;
 
@@ -346,6 +375,7 @@ const nextSteps = [
         if (!topicEl) return;
         const topic = topicEl.value;
         if (hintEl) hintEl.textContent = config.hints?.[topic] ?? '';
+        if (setupNote) setupNote.hidden = topic !== 'setup';
         const commercial = (config.commercial ?? []).includes(topic);
         if (qualifiers) {
           qualifiers.hidden = !commercial;
@@ -395,7 +425,7 @@ const nextSteps = [
             // Visible feedback only: the button's aria-label stays "Copy email
             // address", so its accessible name does not change.
             const prev = copyBtn.textContent;
-            copyBtn.textContent = '(copied)';
+            copyBtn.textContent = 'Copied';
             window.setTimeout(() => {
               copyBtn.textContent = prev;
             }, 1500);
@@ -544,7 +574,7 @@ const nextSteps = [
           });
           setStatus(
             'success',
-            'Thanks, your message is in. An engineer replies within one business day (CET).',
+            'Thanks, your message is in. We usually reply within one business day (CET).',
           );
         } catch {
           // Backend unreachable — open the mail client so the message is never lost.
@@ -565,7 +595,9 @@ const nextSteps = [
     </script>
     <!-- Security disclosure (separate channel) -->
     <div class="mt-12 rounded-lg border border-border bg-bg-secondary p-6">
-      <h2 class="text-lg font-semibold text-text-body">Security disclosure</h2>
+      <SectionHeading id="security-disclosure" class="text-lg font-semibold text-text-body">
+        Security disclosure
+      </SectionHeading>
       <p class="mt-2 text-sm text-text-muted">
         Found a vulnerability? Email
         <a
@@ -583,7 +615,7 @@ const nextSteps = [
     </div>
 
     <!-- Manage subscription -->
-    <div class="mt-8 rounded-lg border border-border bg-bg-secondary p-6 text-center">
+    <div class="mt-8 rounded-lg border border-border bg-bg-secondary p-6">
       <p class="text-sm font-medium text-text-body">Existing IISpeed or 1.x subscription?</p>
       <p class="mt-2 text-sm text-text-muted">
         Invoices stay in the
@@ -599,7 +631,7 @@ const nextSteps = [
       </p>
     </div>
 
-    <div class="mt-8 text-center">
+    <div class="mt-8">
       <p class="text-sm text-text-annotation">
         <a
           href="https://we-amp.com/"

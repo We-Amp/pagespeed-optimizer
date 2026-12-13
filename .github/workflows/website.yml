@@ -11,7 +11,8 @@ name: Website
 #                       non-frozen content; the 2.1 manifest does not lag the
 #                       shipped release), npm ci, the source checks (npm run
 #                       format:check for Prettier, npm run lint for ESLint
-#                       plus astro check), the vitest unit + sync gates, a
+#                       plus astro check), the configuration-name check
+#                       (npm run check:names), the vitest unit + sync gates, a
 #                       production build, and the built-output content lint
 #                       (npm run check:content), so nothing that cannot
 #                       render or that contradicts its own data ships.
@@ -54,9 +55,12 @@ on:
       - 'website/**'
       - 'shared/product-facts.mjs'
       - '.github/workflows/website.yml'
-      # Sources the generated references are derived from (reference drift gates).
+      # Sources the generated references are derived from (reference drift
+      # gates) and the configuration-name check reads (npm run check:names).
       - 'src/worker/main.cc'
       - 'src/nginx/ngx_pagespeed_module.cc'
+      - 'src/browser/chrome_process.cc'
+      - 'samples/aspnetcore/src/WeAmp.PageSpeed.AspNetCore/Options/**'
       - 'docker/nginx-version.txt'
   pull_request:
     branches: [main]
@@ -66,6 +70,8 @@ on:
       - '.github/workflows/website.yml'
       - 'src/worker/main.cc'
       - 'src/nginx/ngx_pagespeed_module.cc'
+      - 'src/browser/chrome_process.cc'
+      - 'samples/aspnetcore/src/WeAmp.PageSpeed.AspNetCore/Options/**'
       - 'docker/nginx-version.txt'
   # Called by pipeline-pr.yml for pull requests and merge groups unless
   # WEBSITE_GATE is `off`.
@@ -182,7 +188,7 @@ jobs:
       # Node 22 LTS, matching the site's own test environment. npm cache is
       # keyed on the site's lockfile so dependency installs stay warm across
       # content-only changes.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -202,6 +208,14 @@ jobs:
       # not fail the step; errors do. Cheap: seconds, on the install above.
       - name: lint
         run: npm run lint
+
+      # Blog posts and docs pages may only name module directives, worker
+      # flags and ASP.NET Core options the product has: the known names come
+      # from the generated reference data and the option classes, intentional
+      # historical mentions from website/scripts/config-names-allow.json.
+      # Reads the Markdown sources, so it needs no build.
+      - name: Configuration names in content exist
+        run: npm run check:names
 
       # Live-state tests (the package index, the Helm chart) read
       # RELEASE_WINDOW from the "Detect a release window" step.
@@ -251,7 +265,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -301,14 +315,14 @@ jobs:
     if: github.event_name != 'merge_group' && !(github.event_name == 'pull_request' && !inputs.called && vars.WEBSITE_GATE != 'off')
     # pinned to 24.04: ubuntu-latest is 26.04 since 2026-11-07; migrate via https://github.com/We-Amp/pagespeed-optimizer/issues/687
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ github.event_name == 'schedule' && 75 || 30 }}
+    timeout-minutes: ${{ github.event_name == 'schedule' && 90 || 45 }}
     defaults:
       run:
         working-directory: website
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -318,7 +332,13 @@ jobs:
         run: npm ci
 
       - name: Install Chromium (with system dependencies)
-        run: npx playwright install --with-deps chromium
+        env:
+          UBUNTU_MIRROR: ${{ vars.UBUNTU_MIRROR }}
+        run: |
+          # setup only configures apt retries and the mirror; --with-deps
+          # runs its own apt-get update.
+          bash ../tools/ci/apt-robust.sh setup
+          npx playwright install --with-deps chromium
 
       # CI=true switches the config to CI mode (one worker, one retry,
       # forbidOnly, always a fresh dev server). PRICING_ALLOW_STALE is set
@@ -382,7 +402,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm

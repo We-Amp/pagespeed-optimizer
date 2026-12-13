@@ -81,7 +81,7 @@ pagespeed MapOriginDomain localhost www.example.com
 
 </div>
 
-This directive tells mod_pagespeed to fetch resources for `www.example.com` from `localhost` instead. The rewritten URLs in the HTML still reference `www.example.com` — only the fetch target changes. This implicitly authorizes the origin domain.
+This directive tells mod_pagespeed to fetch resources for `www.example.com` from `localhost` instead. The rewritten URLs in the HTML still reference `www.example.com` — only the fetch target changes. This also authorizes the public domain (`www.example.com`) for rewriting. The origin (`localhost`) is only a fetch target and is not authorized: resources referenced on it are left alone unless you add a `Domain` line for it.
 
 ## MapRewriteDomain
 
@@ -117,11 +117,11 @@ pagespeed MapRewriteDomain cdn.example.com www.example.com
 
 </div>
 
-Resources originally referenced on `www.example.com` will have their URLs rewritten to `cdn.example.com` in the HTML output. The target domain (`cdn.example.com`) must serve the same optimized resources — typically by proxying back to the mod_pagespeed server or by using `MapOriginDomain` on the CDN's origin.
+The URLs of resources the module optimizes are written with `cdn.example.com` in the HTML output. To move the URLs of other resources too, enable the `rewrite_domains` filter. The target domain (`cdn.example.com`) must serve the same optimized resources — typically by proxying back to the mod_pagespeed server or by using `MapOriginDomain` on the CDN's origin.
 
 ## ShardDomain
 
-Distributes optimized resource URLs across multiple domains. Browsers enforce a per-domain connection limit under HTTP/1.1, so spreading resources across shards increases parallel downloads. This technique is less relevant with HTTP/2, which multiplexes requests over a single connection.
+Distributes optimized resource URLs across multiple domains. Browsers enforce a per-domain connection limit under HTTP/1.1, so spreading resources across shards increases parallel downloads. `ShardDomain` is deprecated: the module logs a warning asking you to remove it, because sharding hurts performance with HTTP/2 and HTTP/3, which multiplex requests over a single connection.
 
 <!-- platform: nginx -->
 
@@ -153,7 +153,7 @@ pagespeed ShardDomain www.example.com shard1.example.com,shard2.example.com
 
 </div>
 
-All shard domains must be authorized (explicitly or via `MapOriginDomain`) and must serve the same content as the primary domain. mod_pagespeed assigns resources to shards deterministically based on the resource URL, so a given resource always maps to the same shard.
+The directive authorizes the shard domains it names. They must serve the same content as the primary domain. mod_pagespeed assigns resources to shards deterministically based on the resource URL, so a given resource always maps to the same shard.
 
 ## MapProxyDomain
 
@@ -190,6 +190,10 @@ pagespeed MapProxyDomain www.example.com/external https://other-site.example.com
 </div>
 
 Requests to `www.example.com/external/` are fetched from `https://other-site.example.com/`, optimized, and served through the local server. Use this directive with caution — it exposes the mod_pagespeed server as a proxy for external content.
+
+The requests the module sends to the mapped origin do not carry the visitor's cookies, credentials or client-address headers: `X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `X-Client-IP`, `True-Client-IP`, `CF-Connecting-IP`, `Fastly-Client-IP`, `X-Cluster-Client-IP`, `X-ARR-ClientIP`, `X-Azure-ClientIP`, `X-Azure-SocketIP` and `X-Envoy-External-Address` are removed. `X-Forwarded-Proto`, `X-Forwarded-Host` and `Via` are passed on. A response that sets a cookie is fetched from the origin for every request.
+
+If a front proxy on the same host passes the client address to this server, use one of the header names above (for example `X-Forwarded-For` or `X-Real-IP`) for `RemoteIPHeader` (Apache) or `real_ip_header` (nginx), so that the module removes it from the requests it proxies. A client-address header you add to the module's own fetches with `CustomFetchHeader` is honoured by mod_remoteip (Apache) and realip (nginx) for those fetches, so access rules judge them by that address.
 
 ## LoadFromFile
 

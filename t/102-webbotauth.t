@@ -34,6 +34,7 @@ version=1
 web_bot_auth=true
 web_bot_auth_verified_bots=test-kid=testbot
 web_bot_auth_directory_hosts=keys.example.com
+web_bot_auth_shared_directory_hosts=
 EOF
 close($fh);
 

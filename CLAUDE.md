@@ -87,8 +87,10 @@ NGINX_PATH=/path/to/nginx bazel build //src/nginx:ngx_pagespeed_module.so
 
 # Regenerate compile_commands.json for clangd (after BUILD file changes)
 # //:refresh_all (root BUILD) wraps hedron's default with explicit entries
-# for the `manual`-tagged fuzz harnesses, which the `//...` aquery excludes.
-bazel run //:refresh_all -- --features=-parse_headers --host_features=-parse_headers
+# for the `manual`-tagged targets (fuzz harnesses, the URL bench, the nginx
+# module), which the `//...` aquery excludes. Set NGINX_PATH as above for the
+# nginx module's entries.
+NGINX_PATH=/path/to/nginx bazel run //:refresh_all -- --features=-parse_headers --host_features=-parse_headers
 ```
 
 ### Package-install verification (unprivileged daemon)
@@ -191,6 +193,7 @@ the actual source.
 | llhttp | `@llhttp` | HTTP parser for worker management API |
 | ed25519 | `@ed25519` | Ed25519 signature verification for Web Bot Auth / RSL-CAP (RFC 9421) |
 | nanosvg | `@nanosvg` | SVG parser/rasterizer for fidelity verification |
+| ada | `@ada` | WHATWG URL parser: resolves page and stylesheet URLs as browsers do |
 
 ### C++ Standard
 
@@ -331,7 +334,8 @@ SSIMULACRA2 verification runs as safety net with asymmetric tolerance `[target -
 **Config fields** (`ImageTranscoderConfig`): `learned_quality`, `learned_quality_jpeg`,
 `learned_quality_webp`, `learned_quality_avif`, `savedata_score_reduction`.
 
-**Stats counters** (`WorkerStats`): `learned_quality_predictions`, `learned_quality_fallbacks`.
+**Stats counters** (`WorkerStats`): `learned_quality_predictions`, `learned_quality_fallbacks`,
+`learned_quality_savedata_held`.
 
 ### Windows Port Gotchas
 

@@ -11,6 +11,7 @@
 // and the buying FAQ. Tier rows, prices, the checkout links and the
 // pricing lines come from product-facts.mjs.
 
+import SectionHeading from '../components/SectionHeading.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import SupportTiers from '../components/SupportTiers.astro';
@@ -25,13 +26,17 @@ import {
   LICENSING_TERMS_URL,
   PRICE_HOLD_LINE,
   PRICING_TERMS_LINE,
+  PARTNER_PROGRAM_SCOPE,
+  PARTNER_TERMS_LINE,
   PRODUCT_DISPLAY_NAME,
   RESPONSE_TARGETS_LINE,
   SUPPORT_TIERS,
   formatEur,
 } from '../data/product-facts.mjs';
-import { productNode } from '../data/software-jsonld';
+import { productRef } from '../data/software-jsonld';
+import { ORGANIZATION_REF } from '../data/organization';
 import Icon from '../components/Icon.astro';
+import Button from '../components/Button.astro';
 
 const PRODUCT = PRODUCT_DISPLAY_NAME;
 
@@ -40,19 +45,36 @@ const PRODUCT = PRODUCT_DISPLAY_NAME;
 // test/sync/terms-version-sync.test.ts guards it.
 const TERMS_VERSION_WEB = '2026-11-16';
 
-// The software itself costs nothing (a zero-price Offer is accurate and keeps
-// the SoftwareApplication markup valid); each support tier is its own priced
-// Offer node.
+// The software itself costs nothing; each support tier is its own priced
+// Offer. They are listed as an OfferCatalog: the free Offer is for the
+// product (by reference to the one full product node, on the home page), and
+// each tier Offer is for a support Service, which is what it sells. A full
+// product node here would be validated by Google as a second software-app
+// rich result.
 const offer = offerJsonLd({ url: 'https://modpagespeed.com/pricing/' });
 const tierOffers = supportTierOffersJsonLd({ url: 'https://modpagespeed.com/pricing/' });
 
 const jsonLd = {
   '@context': 'https://schema.org',
   '@graph': [
-    await productNode({
-      description: `Self-hosted web performance optimization: a native module for Apache and nginx with a separate optimizer worker. ${LICENSE_CLAUSE_CAP}; support subscriptions are sold separately, from ${formatEur(SUPPORT_TIERS[0].prices.annualEur)} a year, excl. VAT.`,
-      offers: [offer, ...tierOffers],
-    }),
+    {
+      '@type': 'OfferCatalog',
+      name: `${PRODUCT_DISPLAY_NAME}: the software and its support plans`,
+      description: `${LICENSE_CLAUSE_CAP}; support subscriptions are sold separately, from ${formatEur(SUPPORT_TIERS[0].prices.annualEur)} a year, excl. VAT.`,
+      url: 'https://modpagespeed.com/pricing/',
+      itemListElement: [
+        { ...offer, itemOffered: await productRef() },
+        ...tierOffers.map((o) => ({
+          ...o,
+          itemOffered: {
+            '@type': 'Service',
+            name: `${PRODUCT_DISPLAY_NAME} ${o.name}`,
+            serviceType: 'Software support',
+            provider: ORGANIZATION_REF,
+          },
+        })),
+      ],
+    },
     {
       '@type': 'FAQPage',
       mainEntity: faqPricing.map((entry) => ({
@@ -66,7 +88,7 @@ const jsonLd = {
 
 const tierPrice = (t: (typeof SUPPORT_TIERS)[number]) =>
   `${t.prices.from ? 'from ' : ''}${formatEur(t.prices.annualEur)}`;
-const metaDescription = `mod_pagespeed and its rule packs are free and open. Support costs ${SUPPORT_TIERS.slice(0, -1).map(tierPrice).join(', ')} or ${tierPrice(SUPPORT_TIERS[SUPPORT_TIERS.length - 1])} a year, excl. VAT. Fixed-price audit and consulting.`;
+const metaDescription = `mod_pagespeed and its rule packs are free and open. Support costs ${SUPPORT_TIERS.slice(0, -1).map(tierPrice).join(', ')} or ${tierPrice(SUPPORT_TIERS[SUPPORT_TIERS.length - 1])} a year, excl. VAT. Agent-readiness audit and consulting.`;
 
 const auditPoints = [
   'What a crawler that does not run JavaScript sees, compared with what a browser renders',
@@ -77,11 +99,16 @@ const auditPoints = [
 ---
 
 <BaseLayout
+  breadcrumb
+  breadcrumbLeafName="Pricing"
   title="mod_pagespeed: free software, paid support and expertise"
   description={metaDescription}
   jsonLd={jsonLd}
 >
-  <PageHero title="Run it on any number of servers. Pay us for support and expertise.">
+  <PageHero
+    eyebrow="Pricing · support subscriptions"
+    title="Run it on any number of servers. Pay us for support and expertise."
+  >
     <Fragment slot="lede">
       Everything you run is free and open, for everyone: the module, the optimizer worker and the
       rule packs are {LICENSE_CLAUSE}. Install {PRODUCT} and run it, in development and in
@@ -93,13 +120,12 @@ const auditPoints = [
   </PageHero>
 
   <section id="tiers" class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pb-8">
-    <h2 class="sr-only">Support tiers</h2>
+    <h2 id="support-tiers-heading" class="sr-only">
+      Support tiers
+    </h2>
     <SupportTiers surface="pricing" />
     <p class="mt-6 max-w-3xl text-text-muted" data-pricing-what>
-      What we sell is support: a direct line to the people who build the software, advance notice of
-      planned security releases, and from Priority up, vulnerability notifications timed to the EU
-      Cyber Resilience Act reporting windows. No tier changes the software or comes with extra
-      software. The rest of what we sell is expertise: the audit below, and consulting and
+      Beyond support, we sell expertise: the agent-readiness audit below, and consulting and
       integration work.
     </p>
     <div class="mt-6 rounded-lg border border-border bg-bg-secondary p-5 text-body text-text-muted">
@@ -127,9 +153,12 @@ const auditPoints = [
   {/* Agent-readiness audit */}
   <section id="audit" class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 section">
     <div class="card">
-      <h2 class="h2-section text-text-body">
+      <SectionHeading
+        id="want-someone-to-look-at-your-site-rather-than-the-software"
+        class="h2-section text-text-body"
+      >
         Want someone to look at your site rather than the software?
-      </h2>
+      </SectionHeading>
       <p class="mt-3 text-text-muted max-w-3xl">
         The agent-readiness audit checks one site the way AI crawlers and agents read it, and the
         way browsers load it. You get a written report and a call to walk through it.
@@ -151,9 +180,10 @@ const auditPoints = [
         serving Markdown to agents is the optimizer worker (experimental, off by default); the
         module alone never renders Markdown.
       </p>
-      <a
+      <Button
+        variant="secondary"
         href="/contact/?topic=audit"
-        class="btn-secondary mt-6 self-start"
+        class="mt-6 self-start"
         data-umami-event="cta_commercial"
         data-umami-event-offer="audit"
         data-umami-event-surface="pricing"
@@ -162,11 +192,11 @@ const auditPoints = [
         <span>
           Ask for an audit <span aria-hidden="true">&rarr;</span>
         </span>
-      </a>
+      </Button>
       <p class="mt-6 text-body text-text-muted">
         Want the quick version first? The{' '}
         <a href="/ai-readability/" class="text-interactive hover:text-interactive-hover underline">
-          AI readability check
+          AI readability checker
         </a>{' '}
         is free and takes one URL.
       </p>
@@ -195,16 +225,18 @@ const auditPoints = [
       class="readout-plate flex flex-col gap-4 px-5 py-5 md:flex-row md:items-center md:justify-between"
     >
       <div>
-        <h2 class="font-semibold text-text-body">For hosting providers</h2>
+        <SectionHeading id="for-hosting-providers" class="font-semibold text-text-body">
+          For hosting providers
+        </SectionHeading>
         <p class="mt-1 text-body text-text-muted max-w-3xl">
-          The hosting partner program covers multi-tenant fleets: Priority-level support for your
-          second- and third-line team, plus cPanel/EA4 and distribution-channel upkeep. Unlimited
-          hosted domains. Partner terms are agreed per fleet.
+          The hosting partner program covers multi-tenant fleets: {PARTNER_PROGRAM_SCOPE}{' '}
+          {PARTNER_TERMS_LINE}
         </p>
       </div>
-      <a
+      <Button
+        variant="secondary"
         href="/hosting-partners/"
-        class="btn-secondary shrink-0"
+        class="shrink-0"
         data-umami-event="cta_commercial"
         data-umami-event-offer="hosting"
         data-umami-event-surface="pricing"
@@ -213,15 +245,17 @@ const auditPoints = [
         <span>
           Partner program <span aria-hidden="true">&rarr;</span>
         </span>
-      </a>
+      </Button>
     </div>
   </section>
 
   {/* FAQ */}
   <section id="faq" class="border-t border-border section">
-    <div class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
-      <h2 class="h2-section text-center text-text-body">Pricing questions</h2>
-      <div class="mt-8 space-y-3">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <SectionHeading id="pricing-questions" class="h2-section text-text-body">
+        Pricing questions
+      </SectionHeading>
+      <div class="mt-8 max-w-[47.5rem] space-y-3">
         {faqPricing.map((entry) => (
           <details class="group rounded-lg border border-border bg-bg-elevated">
             <summary class="flex items-center justify-between gap-3 cursor-pointer list-none px-4 py-3 text-body font-semibold text-text-body">
@@ -240,14 +274,16 @@ const auditPoints = [
 
   {/* Closing CTA */}
   <section id="start" class="border-t border-border bg-bg-secondary section">
-    <div class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 text-center">
-      <h2 class="h2-section text-text-body">Pick a tier, or ask a question first</h2>
-      <div class="mt-8 flex flex-wrap justify-center gap-3" data-closing-cta>
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <SectionHeading id="pick-a-tier-or-ask-a-question-first" class="h2-section text-text-body">
+        Pick a tier, or ask a question first
+      </SectionHeading>
+      <div class="mt-8 flex flex-wrap gap-3" data-closing-cta>
         {SUPPORT_TIERS.map((tier) => (
-          <a
+          <Button
             href={tier.cta.href}
             rel={tier.cta.external ? 'noopener' : undefined}
-            class={tier.id === 'priority' ? 'btn-primary' : 'btn-secondary'}
+            variant={tier.id === 'priority' ? 'primary' : 'secondary'}
             data-umami-event="cta_commercial"
             data-umami-event-offer={tier.cta.offer}
             data-umami-event-surface="pricing"
@@ -256,10 +292,10 @@ const auditPoints = [
             <span>
               {tier.cta.label} <span aria-hidden="true">&rarr;</span>
             </span>
-          </a>
+          </Button>
         ))}
       </div>
-      <p class="mt-6 text-body text-text-muted">
+      <p class="mt-6 max-w-[47.5rem] text-body text-text-muted">
         Questions before you buy?{' '}
         <a
           href={`mailto:${COMMERCIAL_EMAIL}`}
@@ -271,7 +307,8 @@ const auditPoints = [
         <a href="/contact/" class="text-interactive hover:text-interactive-hover underline">
           contact form
         </a>
-        . An engineer replies within one business day.
+        . We usually reply within one business day (CET); a committed first-response time comes with
+        a support subscription.
       </p>
       <p class="mt-4 text-small text-text-annotation" data-terms-version={TERMS_VERSION_WEB}>
         Subscriptions are governed by the{' '}

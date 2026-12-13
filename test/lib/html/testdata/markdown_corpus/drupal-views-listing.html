@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright (c) 2024-2026 We-Amp B.V.
+     Markdown quality corpus (#1054): original fixture reproducing a Drupal
+     Views page listing (exposed filter form, views-row teasers with
+     "Read more" links, a pager nav, a view footer "RSS feed" icon). Uses
+     role=main on a div rather than a <main> element. Text invented. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Events | Riverside Library</title>
+<meta name="description" content="Talks, workshops and reading groups at the library this month.">
+</head>
+<body>
+<div id="page">
+  <div id="header"><a href="/">Riverside Library</a><div id="block-menu"><ul class="menu"><li><a href="/catalogue">Catalogue</a></li><li><a href="/visit">Visit us</a></li></ul></div></div>
+  <div id="content" role="main">
+    <h1 class="title">Events</h1>
+    <div class="view view-events view-display-id-page">
+      <div class="view-filters"><form class="views-exposed-form"><label for="edit-type">Event type</label><select id="edit-type"><option>- Any -</option><option>Talk</option></select><input type="submit" value="Apply"></form></div>
+      <div class="view-content">
+        <div class="views-row"><h3><a href="/events/1">Repair café</a></h3><div class="views-field-field-date"><span class="date-display-single">Saturday 5 December, 10:00</span></div><div class="views-field-body"><p>Bring a broken lamp or toaster; volunteers help you fix it.</p></div><div class="views-field-view-node"><a href="/events/1">Read more</a></div></div>
+        <div class="views-row"><h3><a href="/events/2">Poetry for beginners</a></h3><div class="views-field-field-date"><span class="date-display-single">Tuesday 8 December, 19:30</span></div><div class="views-field-body"><p>A relaxed evening of reading and writing short poems.</p></div><div class="views-field-view-node"><a href="/events/2">Read more</a></div></div>
+      </div>
+      <nav class="pager" role="navigation" aria-labelledby="pagination-heading"><h4 id="pagination-heading" class="visually-hidden">Pagination</h4><ul class="pager__items"><li class="pager__item is-active">Page 1</li><li class="pager__item"><a href="?page=1">Next page</a></li></ul></nav>
+      <div class="view-footer"><a href="/events/rss.xml" class="feed-icon">Subscribe to Events feed</a></div>
+    </div>
+  </div>
+  <div id="footer"><p>Riverside Library is part of the county library service.</p></div>
+</div>
+</body>
+</html>

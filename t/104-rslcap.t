@@ -60,6 +60,7 @@ print $fh <<"EOF";
 version=1
 rsl_cap_enforcement=true
 rsl_cap_directory_hosts=$host
+rsl_cap_shared_directory_hosts=
 rsl_cap_requested_license=premium
 rsl_cap_requested_scope=render
 rsl_cap_issuer=$iss

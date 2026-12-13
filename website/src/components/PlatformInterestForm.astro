@@ -24,6 +24,7 @@
 // Analytics: on a successful POST only, umami.track(<wedge>) plus the
 // site-wide lead_submit event with channel "platform".
 import { COMMERCIAL_EMAIL } from '../data/product-facts.mjs';
+import Button from './Button.astro';
 
 interface Props {
   /** The direction this form measures interest in; a form field, never copy. */
@@ -42,6 +43,11 @@ interface Props {
   messageHint?: string;
   /** Submit button label. */
   submitLabel?: string;
+  /**
+   * The pack already ships: the form asks a question instead of joining a
+   * waitlist, so the label, the consent line and the success message say so.
+   */
+  available?: boolean;
 }
 
 const {
@@ -49,10 +55,11 @@ const {
   pack,
   site = true,
   sites = false,
-  messageLabel = 'Message',
-  messageRequired = false,
+  available = false,
+  messageLabel = available ? 'Your question' : 'Message',
+  messageRequired = available,
   messageHint,
-  submitLabel = 'Tell me when it ships',
+  submitLabel = available ? 'Ask about this pack' : 'Tell me when it ships',
 } = Astro.props;
 
 const id = `pi-${wedge}`;
@@ -67,7 +74,8 @@ const inputClass =
   data-wedge={wedge}
   data-pack={pack}
   data-fallback-email={COMMERCIAL_EMAIL}
-  aria-label={`Tell me when it ships: ${pack}`}
+  data-available={available ? 'true' : undefined}
+  aria-label={`${submitLabel}: ${pack}`}
   class="mt-5 space-y-3"
 >
   <input type="hidden" name="topic" value="platform" />
@@ -160,7 +168,9 @@ const inputClass =
   </div>
 
   <p class="text-xs text-text-annotation">
-    We use what you send to reply and to email you when it ships. See the
+    {available
+      ? 'We use what you send only to reply. See the'
+      : 'We use what you send to reply and to email you when it ships. See the'}
     <a
       href="https://we-amp.com/privacy/"
       class="text-interactive hover:text-interactive-hover underline"
@@ -171,9 +181,14 @@ const inputClass =
   </p>
 
   <div class="flex flex-col gap-2">
-    <button type="submit" class="btn-primary self-start" data-submit>
+    <Button
+      type="submit"
+      variant={available ? 'secondary' : 'primary'}
+      class="self-start"
+      data-submit
+    >
       {submitLabel}
-    </button>
+    </Button>
     <p data-status role="status" aria-live="polite" class="min-h-5 text-sm"></p>
   </div>
 </form>
@@ -188,6 +203,7 @@ const inputClass =
 
   for (const form of document.querySelectorAll<HTMLFormElement>('form[data-platform-form]')) {
     const wedge = form.dataset.wedge ?? '';
+    const available = form.dataset.available === 'true';
     const pack = form.dataset.pack ?? '';
     const recipient = form.dataset.fallbackEmail ?? '';
     const statusEl = form.querySelector<HTMLElement>('[data-status]');
@@ -273,11 +289,14 @@ const inputClass =
           channel: 'platform',
           topic: TOPIC,
           wedge,
+          intent: available ? 'question' : 'waitlist',
           source_path: window.location.pathname,
         });
         setStatus(
           'success',
-          'Thanks, we have your request. We will email you when the compliance or privacy packs ship.',
+          available
+            ? 'Thanks, we have your message. We will reply by email.'
+            : 'Thanks, we have your request. We will email you when the compliance or privacy packs ship.',
         );
       } catch {
         setStatus('error', `Could not send just now. Try again, or email ${recipient}.`);

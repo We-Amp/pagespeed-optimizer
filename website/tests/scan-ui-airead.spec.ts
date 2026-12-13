@@ -3,12 +3,15 @@
 
 import { readFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
+import { mockScan, reportBody, startScan, type Fixture } from './helpers/scan-mock';
 
-// The v2 AI readability panel. The scanner and PageSpeed Insights are mocked;
+// The AI readability panel. The scanner and PageSpeed Insights are mocked;
 // the real services are never called.
 
 const fixture = (name: string) =>
-  readFileSync(new URL(`./fixtures/scan/report-${name}.json`, import.meta.url), 'utf8');
+  name.includes('warnings')
+    ? reportBody(name as Fixture)
+    : readFileSync(new URL(`./fixtures/scan/report-${name}.json`, import.meta.url), 'utf8');
 
 interface Calls {
   scan: number;
@@ -18,7 +21,15 @@ interface Calls {
 async function mock(
   page: Page,
   opts: {
-    report?: 'full' | 'clean';
+    report?:
+      | 'full'
+      | 'clean'
+      | 'ungraded'
+      | 'summary'
+      | 'warnings'
+      | 'warnings-hedged'
+      | 'warnings-flagged'
+      | 'ungraded-warnings';
     scanStatus?: number;
     scanError?: string;
     abort?: boolean;
@@ -59,8 +70,8 @@ async function warm(page: Page, path: string) {
   await page.waitForLoadState('networkidle');
 }
 
-async function scanV2(page: Page) {
-  await warm(page, '/ai-readability/?ui=v2');
+async function runScan(page: Page) {
+  await warm(page, '/ai-readability/');
   await page.fill('#scan-url', 'shop.example.com');
   await page.click('#scan-submit');
   await expect(page.locator('[data-scan-tile="airead"] [data-scan-status]')).not.toHaveText(
@@ -72,57 +83,94 @@ async function scanV2(page: Page) {
 const panel = (page: Page) => page.locator('[data-scan-panel="airead"]');
 
 async function openAiread(page: Page) {
-  await page.click('[data-scan-tile="airead"]');
+  const tile = page.locator('[data-scan-tile="airead"]');
+  if ((await tile.getAttribute('aria-expanded')) !== 'true') await tile.click();
   await expect(panel(page)).toBeVisible();
 }
 
 test.describe('AI readability panel', () => {
-  test('the grade row and category rows match the original page', async ({ page }) => {
-    await mock(page);
-    await warm(page, '/ai-readability/?ui=v1');
-    await page.fill('#ar-url', 'shop.example.com');
-    await page.click('#ar-go');
-    await expect(page.locator('.ar-cat').first()).toBeVisible({ timeout: 15000 });
-    const v1 = {
-      grade: (await page.locator('.ar-badge').innerText()).trim(),
-      score: (await page.locator('.ar-score').innerText()).trim(),
-      cats: await page.locator('.ar-cat').evaluateAll((els) =>
-        els.map((e) => ({
-          name: e.querySelector('.ar-top span')!.firstChild!.textContent,
-          flag: e.querySelector('.ar-flag')?.textContent ?? '',
-          score:
-            e.querySelectorAll('.ar-top span')[e.querySelector('.ar-flag') ? 2 : 1].textContent,
-          verdict: e.querySelector('.ar-v')!.textContent,
-        })),
-      ),
+  test('the grade row and the five category rows show the report', async ({ page }) => {
+    // What the full fixture report grades to.
+    const want = {
+      grade: 'C',
+      score: 'Score 64 of 100',
+      cats: [
+        {
+          key: 'Content fidelity',
+          name: 'Text in the raw HTML',
+          state: 'Fail',
+          score: '12/30',
+          flag: 'mostly missing without JavaScript',
+          verdict: 'The raw HTML holds about 38% as much text as the rendered page.',
+        },
+        {
+          key: 'Token efficiency',
+          name: 'Markup around the text',
+          state: 'Attention',
+          score: '8/20',
+          flag: '',
+          verdict: 'About 98 tokens of HTML per token of text',
+        },
+        {
+          key: 'Structured data',
+          name: 'Metadata for machines',
+          state: 'Pass',
+          score: '20/20',
+          flag: '',
+          verdict: 'Found JSON-LD (Organization, WebSite, Product)',
+        },
+        {
+          key: 'Crawler access',
+          name: 'Crawler access',
+          state: 'Pass',
+          score: '18/20',
+          flag: '',
+          verdict: 'robots.txt blocks none of the AI crawlers we check from the home page.',
+        },
+        {
+          key: 'Citation readiness',
+          name: 'Source details',
+          state: 'Pass',
+          score: '6/10',
+          flag: '',
+          verdict: 'Has a title, a canonical link and a date.',
+        },
+      ],
     };
-
-    const p2 = await page.context().newPage();
-    await mock(p2);
-    await scanV2(p2);
-    await openAiread(p2);
-    const cats = p2.locator('.scan-airead-cat');
+    await mock(page);
+    await runScan(page);
+    await openAiread(page);
+    const cats = page.locator('.scan-airead-cat');
     await expect(cats).toHaveCount(5);
-    expect(v1.cats).toHaveLength(5);
-    await expect(p2.locator('[role="img"][aria-label^="Grade"]')).toHaveText(v1.grade);
-    await expect(panel(p2)).toContainText(v1.score);
+    await expect(page.locator('[role="img"][aria-label^="Grade"]')).toHaveText(want.grade);
+    await expect(panel(page)).toContainText(want.score);
     for (let i = 0; i < 5; i++) {
-      const row = cats.nth(i);
-      const text = await row.innerText();
-      expect(text).toContain(v1.cats[i].name!);
-      expect(text).toContain(v1.cats[i].score!);
-      expect(text).toContain(v1.cats[i].verdict!);
-      if (v1.cats[i].flag) expect(text).toContain(v1.cats[i].flag);
+      // The scanner's name stays the key; the visitor sees the site's name and the row's state.
+      await expect(cats.nth(i)).toHaveAttribute('data-scan-cat', want.cats[i].key);
+      await expect(cats.nth(i).locator('[data-scan-cat-state]')).toHaveText(
+        new RegExp(`${want.cats[i].state}$`),
+      );
+      const text = await cats.nth(i).innerText();
+      expect(text).toContain(want.cats[i].name);
+      expect(text).toContain(want.cats[i].score);
+      expect(text).toContain(want.cats[i].verdict);
+      if (want.cats[i].flag) expect(text).toContain(want.cats[i].flag);
     }
   });
 
-  test('shows the content-gap flag, the word and the token line', async ({ page }) => {
+  test('shows the content-gap flag, the verdict line and the token line', async ({ page }) => {
     await mock(page);
-    await scanV2(page);
+    await runScan(page);
     await openAiread(page);
-    await expect(panel(page)).toContainText('Grade C — mixed');
-    await expect(panel(page)).toContainText('64/100');
-    await expect(panel(page).getByText('invisible without JS')).toHaveCount(1);
+    await expect(panel(page).locator('[data-scan-airead-verdict]')).toHaveText(
+      'A crawler that skips JavaScript gets about 38% of this page’s text.',
+    );
+    await expect(panel(page).locator('[data-scan-airead-score]')).toHaveText(
+      'Score 64 of 100 · grade C. The score also counts metadata and page size.',
+    );
+    await expect(panel(page)).not.toContainText('THIS is the big one');
+    await expect(panel(page)).not.toContainText('choke');
+    await expect(panel(page).getByText('mostly missing without JavaScript')).toHaveCount(1);
     await expect(panel(page)).toContainText(
       'Readable text in raw HTML: ~190 tokens · after JavaScript: ~540 tokens',
     );
@@ -130,7 +178,7 @@ test.describe('AI readability panel', () => {
 
   test('the crawler text sits behind a disclosure and scrolls inside its box', async ({ page }) => {
     await mock(page, { report: 'clean' });
-    await scanV2(page);
+    await runScan(page);
     await openAiread(page);
     const pre = panel(page).locator('pre');
     await expect(pre).toBeHidden();
@@ -152,7 +200,7 @@ test.describe('AI readability panel', () => {
 
   test('the cut blocks are absent', async ({ page }) => {
     await mock(page);
-    await scanV2(page);
+    await runScan(page);
     await openAiread(page);
     const body = (await panel(page).innerText()).toLowerCase();
     for (const gone of [
@@ -174,23 +222,29 @@ test.describe('AI readability panel', () => {
 
   test('"Also found" lines appear only when their gate fires', async ({ page }) => {
     await mock(page, { report: 'full' });
-    await scanV2(page);
+    await runScan(page);
     await openAiread(page);
     const found = panel(page).locator('[data-scan-also-found] li');
-    await expect(found).toHaveCount(4);
-    await expect(found.nth(0)).toContainText('can’t tell a real signed agent from an impostor');
+    await expect(found).toHaveCount(3);
+    await expect(found.nth(0)).toContainText(
+      'The scan saw no sign that your server checks agent signatures or license tokens.',
+    );
     await expect(found.nth(1)).toContainText('signed-agent requests differently');
-    await expect(found.nth(2)).toContainText('self-hosted optimizer can fix on your own servers');
-    await expect(found.nth(3)).toContainText(
+    // Accessibility is an ungraded row of its own here, not an "Also found" line.
+    const ungraded = panel(page).locator('[data-scan-ungraded]');
+    await expect(ungraded).toContainText('Also checked, not graded');
+    await expect(ungraded).toContainText('Not graded');
+    await expect(ungraded).toContainText('Accessibility: 7 issues found by automated checks');
+    await expect(found.nth(2)).toContainText(
       'This page did not return Markdown when asked for it (Accept: text/markdown).',
     );
-    const more = found.nth(3).getByRole('link', { name: 'How it works' });
+    const more = found.nth(2).getByRole('link', { name: 'How it works' });
     await expect(more).toHaveAttribute('href', '/docs/agent-optimize/');
   });
 
   test('a clean report has only the Markdown row in "Also found"', async ({ page }) => {
     await mock(page, { report: 'clean' });
-    await scanV2(page);
+    await runScan(page);
     await openAiread(page);
     const found = panel(page).locator('[data-scan-also-found] li');
     await expect(found).toHaveCount(1);
@@ -201,10 +255,38 @@ test.describe('AI readability panel', () => {
   });
 });
 
+test.describe('a result the scan could not render reliably (no grade)', () => {
+  test('shows the reason, no letter or score, and the other rows', async ({ page }) => {
+    await mock(page, { report: 'ungraded' });
+    await runScan(page);
+    const tile = page.locator('[data-scan-tile="airead"]');
+    await expect(tile.locator('[data-scan-status]')).toHaveText('Unclear');
+    await expect(tile.locator('[data-scan-value]')).toHaveText('No grade');
+    await expect(page.locator('[data-scan-health]')).toHaveText(
+      'We could not render this page reliably: HTTP 403; title "Access Denied".',
+    );
+    await openAiread(page);
+    await expect(page.locator('[role="img"][aria-label^="Grade"]')).toHaveCount(0);
+    await expect(panel(page).locator('[data-scan-airead-score]')).toHaveText(
+      'No grade: without a reliable render there is nothing to compare the raw HTML against.',
+    );
+    await expect(panel(page).locator('[data-scan-render-reason]')).toHaveText(
+      'What the check saw: HTTP 403; title "Access Denied"',
+    );
+    const text = panel(page).locator('[data-scan-cat="Content fidelity"]');
+    await expect(text.locator('[data-scan-cat-state]')).toHaveText(/Not measured$/);
+    await expect(text).not.toContainText('/30');
+    await expect(text.locator('i')).toHaveCount(0);
+    await expect(panel(page).locator('.scan-airead-cat')).toHaveCount(5);
+    for (const t of [/null/, /NaN/, /undefined/]) await expect(panel(page)).not.toContainText(t);
+    await expect(tile).not.toContainText(/null|NaN/);
+  });
+});
+
 test.describe('scanner failures', () => {
   test('an error answer marks both tiles Not measured and shows the message', async ({ page }) => {
     await mock(page, { scanStatus: 503, scanError: 'busy — try again in a moment' });
-    await scanV2(page);
+    await runScan(page);
     for (const t of ['airead', 'risk']) {
       await expect(page.locator(`[data-scan-tile="${t}"] [data-scan-status]`)).toHaveText(
         'Not measured',
@@ -223,7 +305,7 @@ test.describe('scanner failures', () => {
 
   test('an unreachable scanner says so', async ({ page }) => {
     await mock(page, { abort: true });
-    await scanV2(page);
+    await runScan(page);
     await expect(page.locator('[data-scan-tile="risk"] [data-scan-status]')).toHaveText(
       'Not measured',
     );
@@ -244,7 +326,7 @@ test.describe('scanner failures', () => {
         body: '<h1>429 Too Many Requests</h1>',
       }),
     );
-    await scanV2(page);
+    await runScan(page);
     await expect(page.locator('[data-scan-tile="airead"] [data-scan-status]')).toHaveText(
       'Not measured',
     );
@@ -262,7 +344,7 @@ test.describe('scanner failures', () => {
     await page.route('**/ai-readability/api/scan**', (route) =>
       route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' }),
     );
-    await scanV2(page);
+    await runScan(page);
     await openAiread(page);
     await expect(panel(page)).toContainText('The scanner is busy. Try again in a moment.');
     await expect(panel(page)).not.toContainText('HTTP 502');
@@ -272,7 +354,7 @@ test.describe('scanner failures', () => {
   test('a scanner that never answers times out', async ({ page }) => {
     await page.clock.install();
     await mock(page, { hang: true });
-    await warm(page, '/ai-readability/?ui=v2');
+    await warm(page, '/ai-readability/');
     await page.fill('#scan-url', 'shop.example.com');
     await page.click('#scan-submit');
     await expect(page.locator('[data-scan-tile="airead"] [data-scan-status]')).toHaveText(
@@ -311,19 +393,124 @@ test.describe('scanner failures', () => {
       }
       return route.fulfill({ status: 200, contentType: 'application/json', body: fixture('full') });
     });
-    await scanV2(page);
+    await runScan(page);
     await openAiread(page);
     const psiBefore = calls.psi;
     expect(calls.scan).toBe(1);
     fail = false;
     await panel(page).getByRole('button', { name: 'Try again' }).click();
     await expect(page.locator('[data-scan-tile="airead"] [data-scan-status]')).toHaveText(
-      'Needs work',
+      'Mostly hidden',
     );
     expect(calls.scan).toBe(2);
     expect(calls.psi).toBe(psiBefore);
     await expect(page.locator('[data-scan-tile="risk"] [data-scan-status]')).not.toHaveText(
       'Not measured',
     );
+  });
+});
+
+test.describe('ungraded warnings', () => {
+  for (const [label, width, height] of [
+    ['desktop', 1280, 800],
+    ['390 px', 390, 844],
+  ] as const) {
+    test(`a graded result lists both warnings under "Also checked, not graded" at ${label}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      await mock(page, { report: 'warnings' });
+      await runScan(page);
+      await openAiread(page);
+      const group = panel(page).locator('[data-scan-ungraded]');
+      await expect(group).toContainText('Also checked, not graded');
+      const csr = group.locator('[data-scan-warning="csr-gap"]');
+      await expect(csr).toContainText('Not graded');
+      await expect(csr).toContainText(
+        'The raw HTML holds about 38% of the rendered text, so AI crawlers that don’t run JavaScript see only part of the content.',
+      );
+      const robots = group.locator('[data-scan-warning="search-crawlers-blocked"]');
+      await expect(robots).toContainText(
+        'robots.txt blocks 2 search-index crawlers for this page: OAI-SearchBot, PerplexityBot. The answer engines behind these crawlers may not show this page.',
+      );
+      // The grade is the one the report earns without the warnings.
+      await expect(page.locator('[data-scan-tile="airead"] [data-scan-value]')).toHaveText(
+        'Grade C · 64/100',
+      );
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        ),
+      ).toBe(true);
+      await group.scrollIntoViewIfNeeded();
+      await group.screenshot({ path: info.outputPath(`warnings-${width}.png`) });
+    });
+  }
+
+  test('an ungraded result shows the robots warning without any grade wording', async ({
+    page,
+  }) => {
+    await mock(page, { report: 'ungraded-warnings' });
+    await runScan(page);
+    await openAiread(page);
+    const w = panel(page).locator('[data-scan-warning]');
+    await expect(w).toHaveCount(1);
+    await expect(w).toContainText(
+      'The answer engines behind these crawlers may not show this page.',
+    );
+    await expect(w.locator('p').last()).not.toContainText(/grade/i);
+    await expect(page.locator('[data-scan-tile="airead"] [data-scan-value]')).toHaveText(
+      'No grade',
+    );
+  });
+
+  test('a report without warnings shows none', async ({ page }) => {
+    await mock(page, { report: 'full' });
+    await runScan(page);
+    await openAiread(page);
+    await expect(panel(page).locator('[data-scan-warning]')).toHaveCount(0);
+  });
+});
+
+test.describe('ungraded warnings on /analyze/', () => {
+  for (const [fixture, csrText] of [
+    [
+      'warnings',
+      'The raw HTML holds about 38% of the rendered text, so AI crawlers that don’t run JavaScript see only part of the content.',
+    ],
+    [
+      'warnings-hedged',
+      'The raw HTML holds about 38% of the rendered text, so AI crawlers that don’t run JavaScript may see only part of the content.',
+    ],
+  ] as const) {
+    test(`the ${fixture} result lists both warnings and keeps the grade`, async ({ page }) => {
+      await mockScan(page, fixture);
+      await startScan(page, true, '/analyze/');
+      await page.click('[data-scan-tile="airead"]');
+      const group = page.locator('[data-scan-panel="airead"] [data-scan-ungraded]');
+      await expect(group).toContainText('Also checked, not graded');
+      await expect(group.locator('[data-scan-warning="csr-gap"]')).toContainText(
+        'Text added by JavaScript',
+      );
+      await expect(group.locator('[data-scan-warning="csr-gap"] p').last()).toHaveText(csrText);
+      await expect(group.locator('[data-scan-warning="search-crawlers-blocked"]')).toContainText(
+        'The answer engines behind these crawlers may not show this page.',
+      );
+      await expect(page.locator('[data-scan-tile="airead"] [data-scan-value]')).toHaveText(
+        'Grade C · 64/100',
+      );
+    });
+  }
+
+  test('the JavaScript warning is left out when the graded row already flags the gap', async ({
+    page,
+  }) => {
+    await mockScan(page, 'warnings-flagged');
+    await startScan(page, true, '/analyze/');
+    await page.click('[data-scan-tile="airead"]');
+    const panelEl = page.locator('[data-scan-panel="airead"]');
+    await expect(panelEl.locator('[data-scan-warning="csr-gap"]')).toHaveCount(0);
+    await expect(panelEl.locator('[data-scan-warning="search-crawlers-blocked"]')).toHaveCount(1);
+    await expect(panelEl).toContainText('mostly missing without JavaScript');
   });
 });

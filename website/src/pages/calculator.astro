@@ -1,17 +1,27 @@
 ---
+import SectionHeading from '../components/SectionHeading.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
+import demoMetrics from '../data/demo-metrics.json';
+import Button from '../components/Button.astro';
+
+// The demo store's page load on simulated 3G (the figure /demo/ and the home
+// hero show): modeled from the measured transfer size, before and after.
+const demoStore = demoMetrics.sites.find((site) => site.id === 'ecommerce');
+if (!demoStore) throw new Error('demo-metrics.json: the ecommerce site entry is missing');
+const demoLoad = demoStore.loadTime;
 ---
 
 <BaseLayout
-  title="Bandwidth savings calculator — mod_pagespeed"
+  breadcrumb
+  title="Bandwidth savings calculator for mod_pagespeed"
   description="Enter monthly pageviews, page weight and your cost per GB to estimate the bandwidth and yearly cost mod_pagespeed saves on images, CSS and JavaScript."
 >
   <PageHero
     id="calculator"
-    size="utility"
+
     width="prose"
-    eyebrow="Bandwidth savings only."
+    eyebrow="Bandwidth savings only"
     title="Savings calculator"
   >
     <Fragment slot="lede">
@@ -19,7 +29,7 @@ import PageHero from '../components/PageHero.astro';
     </Fragment>
   </PageHero>
 
-  <section class="container-prose pb-20">
+  <section class="reading-column pb-20">
     <!-- Inputs -->
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-8">
       <div>
@@ -53,7 +63,7 @@ import PageHero from '../components/PageHero.astro';
       <div>
         <label for="bwcost" class="eyebrow">
           {' '}
-          Bandwidth cost per GB ($){' '}
+          Bandwidth cost per GB (USD){' '}
         </label>
         <input
           type="number"
@@ -66,7 +76,8 @@ import PageHero from '../components/PageHero.astro';
           class="mt-2 block w-full rounded-md border border-control-border px-4 py-3 text-text-body bg-bg-elevated focus:border-interactive focus:ring-2 focus:ring-interactive sm:text-sm"
         />
         <p id="bwcost-hint" class="mt-1 text-xs text-text-annotation">
-          AWS CloudFront, GCP, Azure typically $0.05–$0.12/GB
+          From your CDN or cloud bill. The default, $0.085/GB, is a common first-tier list price;
+          large volumes cost less.
         </p>
       </div>
       <div>
@@ -93,7 +104,9 @@ import PageHero from '../components/PageHero.astro';
 
     <!-- Results -->
     <div class="mt-12 rounded-card border border-border bg-bg-elevated p-8">
-      <h2 class="text-lg font-semibold text-text-body">Your estimated savings</h2>
+      <SectionHeading id="your-estimated-savings" class="text-lg font-semibold text-text-body">
+        Your estimated savings
+      </SectionHeading>
       {/* Headline output — annual savings + ROI dominates */}
       <div
         class="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-6"
@@ -117,8 +130,12 @@ import PageHero from '../components/PageHero.astro';
 
       <p class="mt-1 text-xs text-text-annotation">
         Illustrative estimate, not measured product output. We measure 48&ndash;69% page-weight
-        reduction across our demo pages; this calculator uses a conservative 60%. Actual savings
-        depend on your content mix, original image formats, and quality settings.
+        reduction across our{' '}
+        <a href="/demo/" class="text-interactive underline hover:text-interactive">
+          demo pages
+        </a>
+        ; this calculator uses 60%, near the middle of that range. Actual savings depend on your
+        content mix, original image formats, and quality settings.
       </p>
 
       {/* Methodology — intermediate monthly numbers, collapsed by default */}
@@ -166,13 +183,16 @@ import PageHero from '../components/PageHero.astro';
         </div>
       </details>
 
-      <!-- CWV estimate -->
+      <!-- Load time on the demo store -->
       <div class="mt-6 rounded-lg border border-interactive/40 bg-interactive/10 p-4">
         <p class="text-sm text-text-body">
-          <span class="font-semibold">Illustrative LCP improvement: ~40% faster</span> — an estimate
-          derived from the assumed 60% page-weight reduction, not a measured product output.
-          Industry studies (Google, Deloitte) report that a 100ms improvement in load time can lift
-          conversions by roughly 1&ndash;2%.
+          <span class="font-semibold">
+            On our demo store, page load went from {demoLoad.before} s to {demoLoad.after} s
+          </span>{' '}
+          on simulated 3G, modeled from the measured page weight before and after.{' '}
+          <a href="/demo/" class="text-interactive underline hover:text-interactive">
+            See the demo
+          </a>
         </p>
       </div>
 
@@ -214,24 +234,27 @@ import PageHero from '../components/PageHero.astro';
           pricing, otherwise download CTA with computed break-even line. The
           single anchor element is mutated in-place by calculate() so href +
           label + sub-line stay reactive to input changes. */}
-      <div class="mt-8 flex flex-col items-center gap-3 text-center">
-        <div class="flex flex-wrap items-center justify-center gap-4">
-          <a
+      <div class="mt-8 flex flex-col gap-3">
+        <div class="flex flex-wrap gap-3">
+          <Button
+            variant="primary"
             id="calculator-cta"
             href="/download/"
-            class="btn-primary"
             data-umami-event="calculator_cta_download"
           >
             Download &amp; run &rarr;
-          </a>
-          <a
+          </Button>
+          <Button
+            variant="secondary"
             id="calculator-trial-cta"
             href="/pricing/"
-            class="btn-secondary"
-            data-umami-event="calculator_cta_trial"
+            data-umami-event="cta_commercial"
+            data-umami-event-offer="pricing"
+            data-umami-event-surface="calculator"
+            data-umami-event-position="result"
           >
             Support pricing &rarr;
-          </a>
+          </Button>
         </div>
         <p id="calculator-cta-sub" class="text-sm text-text-muted">
           The software is free — the savings above are all net.
@@ -250,47 +273,48 @@ import PageHero from '../components/PageHero.astro';
         >
           image and CSS/JS optimization
         </a>{' '}
-        is harder to price, and larger:
+        is harder to price:
       </p>
       <ul class="mt-3 space-y-2 text-sm text-text-muted">
         <li class="flex items-start gap-2">
           <span class="mt-0.5 text-interactive">&#8226;</span>
           <span>
-            <span class="font-medium text-text-body">Better Core Web Vitals</span> — Smaller pages
-            load faster, improving LCP and reducing CLS. Google uses CWV as a ranking signal. That
-            means this impacts your revenue, not just your metrics.
+            <span class="font-medium text-text-body">Better Core Web Vitals.</span> Smaller pages
+            load faster, which helps LCP. Google counts Core Web Vitals among its page experience
+            ranking signals.
           </span>
         </li>
         <li class="flex items-start gap-2">
           <span class="mt-0.5 text-interactive">&#8226;</span>
           <span>
-            <span class="font-medium text-text-body">Higher conversions</span> — Industry data shows
-            every 100ms of load time improvement can increase conversions by 1–2%.
+            <span class="font-medium text-text-body">Conversions.</span> Faster pages tend to
+            convert better. How much depends on the site, so compare against your own conversion
+            data before and after.
           </span>
         </li>
         <li class="flex items-start gap-2">
           <span class="mt-0.5 text-interactive">&#8226;</span>
           <span>
-            <span class="font-medium text-text-body">No engineering time</span> — No build pipeline,
-            no manual srcset, no image optimization workflow. Automatic and continuous.
+            <span class="font-medium text-text-body">Less engineering time.</span> No build
+            pipeline, hand-written srcset or image workflow to maintain. Once configured, it works
+            on the pages and assets the server sends.
           </span>
         </li>
         <li class="flex items-start gap-2">
           <span class="mt-0.5 text-interactive">&#8226;</span>
           <span>
-            <span class="font-medium text-text-body">Free software vs. CDN usage fees</span> &mdash;
-            mod_pagespeed costs nothing regardless of traffic or server count. CDN and image-CDN
-            optimization (Cloudflare Business $200/mo per site, Cloudinary usage-based) scales with
-            your bill.
+            <span class="font-medium text-text-body">Free software vs. CDN fees.</span>
+            mod_pagespeed costs nothing, whatever your traffic or server count. CDN and image-CDN
+            optimization is priced per site or by usage, so the cost grows with your traffic.
           </span>
         </li>
       </ul>
       <p class="mt-4 text-xs text-text-annotation">
         The estimate above counts image and CSS/JS savings from the variant-aware cache in
-        mod_pagespeed. The optimizer worker does that work off the request path; the in-process
-        module inside Apache and nginx minifies CSS/JS and transcodes images to WebP on the same
-        pagespeed directives your configuration already uses. The IIS package ships as a signed
-        installer on the mod_pagespeed GitHub release. See the optimizations side by side on the
+        mod_pagespeed. The optimizer worker does that work in its own process; the in-process module
+        inside Apache and nginx minifies CSS/JS and transcodes images to WebP on the same pagespeed
+        directives your configuration already uses. The IIS package ships as a signed installer on
+        the mod_pagespeed GitHub release. See the optimizations side by side on the
         <a href="/examples/" class="text-interactive underline hover:text-interactive">
           filter examples
         </a>
@@ -368,7 +392,7 @@ import PageHero from '../components/PageHero.astro';
 
       // Current monthly bandwidth in TB
       const currentTB = (pageviews * pageWeightKB) / 1024 / 1024 / 1024;
-      // Optimized bandwidth (estimated 60% reduction — typical for image-heavy content)
+      // Optimized bandwidth: 60%, the middle of the 48-69% measured on our demo pages
       const optimizedTB = currentTB * 0.4;
       // Bandwidth saved
       const savedTB = currentTB * 0.6;

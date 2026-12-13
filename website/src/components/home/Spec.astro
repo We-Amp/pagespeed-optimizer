@@ -31,10 +31,12 @@ import { MAX_VARIANTS } from '../../data/product-facts.mjs';
             <b>&le; {MAX_VARIANTS} variants</b>
           </p>
           <h3 class="mt-4 font-semibold text-text-body">
-            One decode pass, up to {MAX_VARIANTS} variants out
+            WebP, AVIF and resized variants, up to {MAX_VARIANTS} per image
           </h3>
           <p class="mt-2 text-body text-text-muted">
-            Automatic WebP and AVIF transcoding with viewport-aware resizing. Every variant is
+            With proactive generation on (--proactive-image-variants, off by default), the optimizer
+            worker decodes each image once per viewport, density and Save-Data combination and
+            encodes WebP, AVIF and the original from that decode. Every variant is
             verified against the original with SSIMULACRA2 before it reaches the cache, using
             ML-predicted per-format quality. The optimizer worker can{' '}
             <a
@@ -51,13 +53,13 @@ import { MAX_VARIANTS } from '../../data/product-facts.mjs';
         <div class="panel">
           <p class="card-ro">
             <span>css</span>
-            <b>103 Early Hints</b>
+            <b>103 Early Hints (Docker)</b>
           </p>
-          <h3 class="mt-4 font-semibold text-text-body">Render-blocking CSS eliminated</h3>
+          <h3 class="mt-4 font-semibold text-text-body">Critical CSS inlined in the head</h3>
           <p class="mt-2 text-body text-text-muted">
             Heuristic-based critical CSS extraction and injection. CSS/JS minification. Early Hints
-            (103) for preloading. No headless browser required. Optional browser pipeline for
-            Lighthouse validation, waterfall capture, and visual comparison.
+            (103) for preloading in the Docker nginx image. No headless browser required. Optional
+            browser pipeline for Lighthouse validation, waterfall capture, and visual comparison.
           </p>
         </div>
 
@@ -70,7 +72,7 @@ import { MAX_VARIANTS } from '../../data/product-facts.mjs';
             Cache hits are a pointer, not a pipeline
           </h3>
           <p class="mt-2 text-body text-text-muted">
-            The Cyclone cache serves optimized content from a memory-mapped file &mdash; a hash
+            The Cyclone Cache serves optimized content from a memory-mapped file &mdash; a hash
             lookup and a pointer, no re-optimization on the request path.
           </p>
         </div>
@@ -112,5 +114,9 @@ import { MAX_VARIANTS } from '../../data/product-facts.mjs';
           </p>
         </div>
       </div>
+      <p class="mt-8 text-body text-text-muted">
+        Which failing audits each of these clears, and which stay in your code:{' '}
+        <a href="/pagespeed-insights/" class="text-interactive hover:text-interactive-hover underline" data-umami-event="cta_home_spec_lighthouse_audits">Lighthouse audits, mapped to their fixes</a>.
+      </p>
     </div>
   </section>

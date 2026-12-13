@@ -1,8 +1,8 @@
 {
   "source": {
     "repo": "https://github.com/We-Amp/mod_pagespeed",
-    "tag": "v2.8.1",
-    "commit": "36b84789366e33976a24bb6e3fbee8a42f804ce4"
+    "tag": "v2.12.0",
+    "commit": "189bca82c51ec8f4dd319bb14855ed082214146a"
   },
   "generator": "website/scripts/generate-references.mjs",
   "areas": [
@@ -51,7 +51,9 @@
     ],
     "DaemonHtmlCache": [
       "off",
-      "report-only"
+      "report-only",
+      "serve-variants",
+      "serve-cached-html"
     ]
   },
   "directives": [
@@ -270,20 +272,26 @@
       "kind": "option",
       "area": "Statistics, console and logging",
       "platforms": [
+        "iis",
         "nginx"
       ],
       "syntax": {
         "apache": null,
-        "nginx": "pagespeed AdminPath value;"
+        "nginx": "pagespeed AdminPath value;",
+        "iis": "pagespeed AdminPath value"
       },
       "default": "",
+      "defaultIis": "/pagespeed_admin",
       "context": {
         "apache": null,
         "nginx": [
           "http",
           "server"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "Set the admin path. Ex: /pagespeed_admin",
@@ -381,6 +389,49 @@
       "origin": "rewrite_options",
       "deprecated": false,
       "safeToPrint": null
+    },
+    {
+      "name": "AllowAllRequestOptions",
+      "kind": "option",
+      "area": "Request handling and policy",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedAllowAllRequestOptions on|off",
+        "nginx": "pagespeed AllowAllRequestOptions on|off;",
+        "iis": "pagespeed AllowAllRequestOptions on|off"
+      },
+      "default": "off",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host",
+          "directory",
+          ".htaccess"
+        ],
+        "nginx": [
+          "http",
+          "server",
+          "location"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config",
+          "match rules"
+        ]
+      },
+      "since": null,
+      "description": "Allow query parameters, request headers and cookies to enable filters outside the core set and to set other options.",
+      "descriptionSource": "source",
+      "scope": "directory",
+      "valueType": "bool",
+      "id": "aaro",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
     },
     {
       "name": "AllowLoggingUrlsInLogRecord",
@@ -1568,20 +1619,26 @@
       "kind": "option",
       "area": "Statistics, console and logging",
       "platforms": [
+        "iis",
         "nginx"
       ],
       "syntax": {
         "apache": null,
-        "nginx": "pagespeed ConsolePath value;"
+        "nginx": "pagespeed ConsolePath value;",
+        "iis": "pagespeed ConsolePath value"
       },
       "default": "",
+      "defaultIis": "/pagespeed_console",
       "context": {
         "apache": null,
         "nginx": [
           "http",
           "server"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "Set the console path. Ex: /pagespeed_console",
@@ -2075,8 +2132,7 @@
         "apache": [
           "server config",
           "virtual host",
-          "directory",
-          ".htaccess"
+          "directory"
         ],
         "nginx": [
           "http",
@@ -2264,9 +2320,9 @@
         "nginx"
       ],
       "syntax": {
-        "apache": "ModPagespeedDaemonHtmlCache off|report-only",
-        "nginx": "pagespeed DaemonHtmlCache off|report-only;",
-        "iis": "pagespeed DaemonHtmlCache off|report-only"
+        "apache": "ModPagespeedDaemonHtmlCache off|report-only|serve-variants|serve-cached-html",
+        "nginx": "pagespeed DaemonHtmlCache off|report-only|serve-variants|serve-cached-html;",
+        "iis": "pagespeed DaemonHtmlCache off|report-only|serve-variants|serve-cached-html"
       },
       "default": "off",
       "context": {
@@ -2284,11 +2340,245 @@
         ]
       },
       "since": null,
-      "description": "HTML on the optimizer daemon path: off (default), or report-only, which reports whether each HTML response could be stored and changes nothing else.",
+      "description": "The HTML cache (experimental): off (default); report-only, the safe first step, which counts and logs whether each HTML response could be stored and changes nothing else, and does nothing at all unless the optimizer library publishes the HTML store policy (C API 1.12); serve-variants, which stores HTML pages to serve their Markdown copies; or serve-cached-html, which also answers HTML requests from the stored page on Apache and nginx (on IIS it serves the Markdown copies as serve-variants does). Both serving modes need an optimizer library with C API 1.15 and run as report-only with an older one. Envoy has no HTML cache: no mode stores, serves or changes a response there; the serving modes only count daemon_html_unavailable.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "enum",
       "id": "dhc",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
+    },
+    {
+      "name": "DaemonHtmlCacheAgentDefaultMaxAge",
+      "kind": "option",
+      "area": "Optimizer worker",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedDaemonHtmlCacheAgentDefaultMaxAge number",
+        "nginx": "pagespeed DaemonHtmlCacheAgentDefaultMaxAge number;",
+        "iis": "pagespeed DaemonHtmlCacheAgentDefaultMaxAge number"
+      },
+      "default": "0",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
+        "nginx": [
+          "http",
+          "server"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
+      },
+      "since": null,
+      "description": "The lifetime, in seconds, 0 to 86400 (default 0, off), that DaemonHtmlCache (experimental) stores a page with when neither the origin nor the server configuration sent any caching header (no Cache-Control or targeted Cache-Control such as CDN-Cache-Control, Edge-Control, Expires, Pragma, Surrogate-Control or X-Accel-Expires; an ETag or Last-Modified alone counts as none), for a request without credentials or a blocking cookie. Such a page is answered only to agents under DaemonHtmlCacheServeScope agents, never under all, and never past DaemonHtmlCacheMaxAge. Every other refusal still applies. Safe only when such pages are the same for every anonymous visitor. Needs optimizer C API 1.15.",
+      "descriptionSource": "source",
+      "scope": "server",
+      "valueType": "int",
+      "id": "dhcadma",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
+    },
+    {
+      "name": "DaemonHtmlCacheCredentialed",
+      "kind": "option",
+      "area": "Optimizer worker",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedDaemonHtmlCacheCredentialed value",
+        "nginx": "pagespeed DaemonHtmlCacheCredentialed value;",
+        "iis": "pagespeed DaemonHtmlCacheCredentialed value"
+      },
+      "default": null,
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
+        "nginx": [
+          "http",
+          "server"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
+      },
+      "since": null,
+      "description": "Whether DaemonHtmlCache (experimental) stores and serves a page for a request with a cookie: anonymous-only (default) or explicit-public. Needs optimizer C API 1.15.",
+      "descriptionSource": "source",
+      "scope": "server",
+      "valueType": null,
+      "id": "dhccr",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
+    },
+    {
+      "name": "DaemonHtmlCacheIgnoreCookie",
+      "kind": "option",
+      "area": "Optimizer worker",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedDaemonHtmlCacheIgnoreCookie value",
+        "nginx": "pagespeed DaemonHtmlCacheIgnoreCookie value;",
+        "iis": "pagespeed DaemonHtmlCacheIgnoreCookie value"
+      },
+      "default": "",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
+        "nginx": [
+          "http",
+          "server"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
+      },
+      "since": null,
+      "description": "A cookie name, or a prefix ending in *, that DaemonHtmlCache (experimental) also ignores; one per line, repeatable. An addition that is * alone, too short a prefix, or a session cookie name is refused when the configuration is read (on IIS: logged as an error, and the site's HTML cache runs report-only). Needs optimizer C API 1.15; with an older library every cookie counts as a cookie.",
+      "descriptionSource": "source",
+      "scope": "server",
+      "valueType": "empty",
+      "id": "dhcic",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
+    },
+    {
+      "name": "DaemonHtmlCacheIgnoreCookies",
+      "kind": "option",
+      "area": "Optimizer worker",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedDaemonHtmlCacheIgnoreCookies on|off",
+        "nginx": "pagespeed DaemonHtmlCacheIgnoreCookies on|off;",
+        "iis": "pagespeed DaemonHtmlCacheIgnoreCookies on|off"
+      },
+      "default": "on",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
+        "nginx": [
+          "http",
+          "server"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
+      },
+      "since": null,
+      "description": "Whether DaemonHtmlCache (experimental) ignores the built-in list of analytics cookies (default on): a request whose every cookie is on the list in force is stored and served as anonymous. Needs optimizer C API 1.15; with an older library every cookie counts as a cookie.",
+      "descriptionSource": "source",
+      "scope": "server",
+      "valueType": "bool",
+      "id": "dhcics",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
+    },
+    {
+      "name": "DaemonHtmlCacheMaxAge",
+      "kind": "option",
+      "area": "Optimizer worker",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedDaemonHtmlCacheMaxAge number",
+        "nginx": "pagespeed DaemonHtmlCacheMaxAge number;",
+        "iis": "pagespeed DaemonHtmlCacheMaxAge number"
+      },
+      "default": "3600",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
+        "nginx": [
+          "http",
+          "server"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
+      },
+      "since": null,
+      "description": "The longest a page stored by DaemonHtmlCache serve-cached-html (experimental) is served, in seconds, 0 to 86400 (default 3600; 0 means no cap). It only shortens the lifetime the origin gives a page, never extends it. Applies to the stored-page answer, which Apache and nginx give.",
+      "descriptionSource": "source",
+      "scope": "server",
+      "valueType": "int",
+      "id": "dhcma",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
+    },
+    {
+      "name": "DaemonHtmlCacheServeScope",
+      "kind": "option",
+      "area": "Optimizer worker",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedDaemonHtmlCacheServeScope value",
+        "nginx": "pagespeed DaemonHtmlCacheServeScope value;",
+        "iis": "pagespeed DaemonHtmlCacheServeScope value"
+      },
+      "default": null,
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
+        "nginx": [
+          "http",
+          "server"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
+      },
+      "since": null,
+      "description": "Which requests DaemonHtmlCache serve-cached-html (experimental) serves a stored page to: agents (default) or all. Applies to the stored-page answer, which Apache and nginx give.",
+      "descriptionSource": "source",
+      "scope": "server",
+      "valueType": null,
+      "id": "dhcss",
       "origin": "rewrite_options",
       "deprecated": false,
       "safeToPrint": true
@@ -2323,7 +2613,7 @@
         ]
       },
       "since": null,
-      "description": "Largest HTML body DaemonHtmlCache considers storable, in bytes. Values above 16 MiB count as 16 MiB.",
+      "description": "Largest HTML body DaemonHtmlCache (experimental) considers storable, in bytes. Values above 16 MiB count as 16 MiB.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "int",
@@ -2338,11 +2628,13 @@
       "area": "Optimizer worker",
       "platforms": [
         "apache",
+        "iis",
         "nginx"
       ],
       "syntax": {
         "apache": "ModPagespeedDaemonServeHonorRequestFreshness on|off",
-        "nginx": "pagespeed DaemonServeHonorRequestFreshness on|off;"
+        "nginx": "pagespeed DaemonServeHonorRequestFreshness on|off;",
+        "iis": "pagespeed DaemonServeHonorRequestFreshness on|off"
       },
       "default": "off",
       "context": {
@@ -2354,7 +2646,10 @@
           "http",
           "server"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "Let a client's reload headers (Cache-Control: no-cache or max-age=0, or Pragma: no-cache without a Cache-Control) bypass the optimizer daemon's cached copy of a resource, so the origin's own bytes are sent. Default off: a reload is served from the cache.",
@@ -2406,11 +2701,13 @@
       "area": "Optimizer worker",
       "platforms": [
         "apache",
+        "iis",
         "nginx"
       ],
       "syntax": {
         "apache": "ModPagespeedDaemonSocketPath value",
-        "nginx": "pagespeed DaemonSocketPath value;"
+        "nginx": "pagespeed DaemonSocketPath value;",
+        "iis": "pagespeed DaemonSocketPath value"
       },
       "default": "",
       "context": {
@@ -2422,7 +2719,10 @@
           "http",
           "server"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "Path of the optimizer worker's notification socket. Set this together with DaemonVolumePath to hand in-place optimization to the worker; leave both unset to keep the classic in-place path.",
@@ -2443,11 +2743,13 @@
       "area": "Optimizer worker",
       "platforms": [
         "apache",
+        "iis",
         "nginx"
       ],
       "syntax": {
         "apache": "ModPagespeedDaemonVolumePath value",
-        "nginx": "pagespeed DaemonVolumePath value;"
+        "nginx": "pagespeed DaemonVolumePath value;",
+        "iis": "pagespeed DaemonVolumePath value"
       },
       "default": "",
       "context": {
@@ -2459,7 +2761,10 @@
           "http",
           "server"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "Path of the optimizer worker's shared cache volume. Keep this on a DIFFERENT path from FileCachePath. Set this together with DaemonSocketPath; leave both unset to keep the classic in-place path.",
@@ -2897,7 +3202,7 @@
         "query": false
       },
       "since": null,
-      "description": "Removed option. Apache still accepts the name and ignores it, with a warning. nginx does not recognize it: `nginx -t` fails and nginx will not start until you remove the line. It has no replacement.",
+      "description": "Removed option. All three servers still accept the name and ignore it, with a warning that it has no effect; remove the line. It has no replacement.",
       "descriptionSource": "generator",
       "scope": "server",
       "valueType": null,
@@ -2931,7 +3236,7 @@
         "query": false
       },
       "since": null,
-      "description": "Removed option. Apache still accepts the name and ignores it, with a warning. nginx does not recognize it: `nginx -t` fails and nginx will not start until you remove the line. It has no replacement.",
+      "description": "Removed option. All three servers still accept the name and ignore it, with a warning that it has no effect; remove the line. It has no replacement.",
       "descriptionSource": "generator",
       "scope": "server",
       "valueType": null,
@@ -2965,7 +3270,7 @@
         "query": false
       },
       "since": null,
-      "description": "Removed option. Apache still accepts the name and ignores it, with a warning. nginx does not recognize it: `nginx -t` fails and nginx will not start until you remove the line. It has no replacement.",
+      "description": "Removed option. All three servers still accept the name and ignore it, with a warning that it has no effect; remove the line. It has no replacement.",
       "descriptionSource": "generator",
       "scope": "server",
       "valueType": null,
@@ -2999,7 +3304,7 @@
         "query": false
       },
       "since": null,
-      "description": "Removed option. Apache still accepts the name and ignores it, with a warning. nginx does not recognize it: `nginx -t` fails and nginx will not start until you remove the line. It has no replacement.",
+      "description": "Removed option. All three servers still accept the name and ignore it, with a warning that it has no effect; remove the line. It has no replacement.",
       "descriptionSource": "generator",
       "scope": "server",
       "valueType": null,
@@ -4154,8 +4459,7 @@
         ],
         "query": false,
         "iis": [
-          "pagespeed.config",
-          "match rules"
+          "pagespeed.config, outside match rules"
         ]
       },
       "since": null,
@@ -4339,7 +4643,7 @@
         "query": false
       },
       "since": null,
-      "description": "Removed option. Apache still accepts the name and ignores it, with a warning. nginx does not recognize it: `nginx -t` fails and nginx will not start until you remove the line. It has no replacement.",
+      "description": "Removed option. All three servers still accept the name and ignore it, with a warning that it has no effect; remove the line. It has no replacement.",
       "descriptionSource": "generator",
       "scope": "server",
       "valueType": null,
@@ -4373,7 +4677,7 @@
         "query": false
       },
       "since": null,
-      "description": "Removed option. Apache still accepts the name and ignores it, with a warning. nginx does not recognize it: `nginx -t` fails and nginx will not start until you remove the line. It has no replacement.",
+      "description": "Removed option. All three servers still accept the name and ignore it, with a warning that it has no effect; remove the line. It has no replacement.",
       "descriptionSource": "generator",
       "scope": "server",
       "valueType": null,
@@ -4924,19 +5228,25 @@
       "kind": "option",
       "area": "Statistics, console and logging",
       "platforms": [
+        "iis",
         "nginx"
       ],
       "syntax": {
         "apache": null,
-        "nginx": "pagespeed GlobalAdminPath value;"
+        "nginx": "pagespeed GlobalAdminPath value;",
+        "iis": "pagespeed GlobalAdminPath value"
       },
       "default": "",
+      "defaultIis": "/pagespeed_global_admin",
       "context": {
         "apache": null,
         "nginx": [
           "http"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "Set the global admin path. Ex: /pagespeed_global_admin",
@@ -4994,19 +5304,25 @@
       "kind": "option",
       "area": "Statistics, console and logging",
       "platforms": [
+        "iis",
         "nginx"
       ],
       "syntax": {
         "apache": null,
-        "nginx": "pagespeed GlobalStatisticsPath value;"
+        "nginx": "pagespeed GlobalStatisticsPath value;",
+        "iis": "pagespeed GlobalStatisticsPath value"
       },
       "default": "",
+      "defaultIis": "/pagespeed_global_statistics",
       "context": {
         "apache": null,
         "nginx": [
           "http"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "Set the global statistics path. Ex: /ngx_pagespeed_global_statistics",
@@ -6166,6 +6482,49 @@
       "safeToPrint": true
     },
     {
+      "name": "InPlaceCorsGuard",
+      "kind": "option",
+      "area": "In-place resource optimization",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedInPlaceCorsGuard on|off",
+        "nginx": "pagespeed InPlaceCorsGuard on|off;",
+        "iis": "pagespeed InPlaceCorsGuard on|off"
+      },
+      "default": "on",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host",
+          "directory",
+          ".htaccess"
+        ],
+        "nginx": [
+          "http",
+          "server",
+          "location"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config",
+          "match rules"
+        ]
+      },
+      "since": null,
+      "description": "Serve an in-place resource to a cross-origin CORS request only when its Access-Control-Allow-Origin header allows that request's origin; otherwise let the server answer the request itself.",
+      "descriptionSource": "source",
+      "scope": "directory",
+      "valueType": "bool",
+      "id": "ipcg",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
+    },
+    {
       "name": "InPlacePreemptiveRewriteCss",
       "kind": "option",
       "area": "In-place resource optimization",
@@ -6414,7 +6773,7 @@
         ]
       },
       "since": null,
-      "description": "Time to wait for an in-place resource optimization beforefalling back to the original resource for the request.",
+      "description": "Time to wait for an in-place resource optimization before falling back to the original resource for the request. A negative value waits up to NegativeDeadlineFetchWaitMs.",
       "descriptionSource": "source",
       "scope": "directory",
       "valueType": "int",
@@ -7667,8 +8026,7 @@
         "apache": [
           "server config",
           "virtual host",
-          "directory",
-          ".htaccess"
+          "directory"
         ],
         "nginx": [
           "http",
@@ -7711,8 +8069,7 @@
         "apache": [
           "server config",
           "virtual host",
-          "directory",
-          ".htaccess"
+          "directory"
         ],
         "nginx": [
           "http",
@@ -8173,7 +8530,7 @@
         "query": false
       },
       "since": null,
-      "description": "Removed option. Apache still accepts the name and ignores it, with a warning. nginx does not recognize it: `nginx -t` fails and nginx will not start until you remove the line. It has no replacement.",
+      "description": "Removed option. All three servers still accept the name and ignore it, with a warning that it has no effect; remove the line. It has no replacement.",
       "descriptionSource": "generator",
       "scope": "directory",
       "valueType": null,
@@ -8422,11 +8779,13 @@
       "area": "Statistics, console and logging",
       "platforms": [
         "apache",
+        "iis",
         "nginx"
       ],
       "syntax": {
         "apache": "ModPagespeedMessageBufferSize bytes",
-        "nginx": "pagespeed MessageBufferSize bytes;"
+        "nginx": "pagespeed MessageBufferSize bytes;",
+        "iis": "pagespeed MessageBufferSize bytes"
       },
       "default": null,
       "context": {
@@ -8436,7 +8795,10 @@
         "nginx": [
           "http"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "Size in bytes of the in-memory message history shown on the messages page; 0 disables it.",
@@ -8495,20 +8857,26 @@
       "kind": "option",
       "area": "Statistics, console and logging",
       "platforms": [
+        "iis",
         "nginx"
       ],
       "syntax": {
         "apache": null,
-        "nginx": "pagespeed MessagesPath value;"
+        "nginx": "pagespeed MessagesPath value;",
+        "iis": "pagespeed MessagesPath value"
       },
       "default": "",
+      "defaultIis": "/pagespeed_message",
       "context": {
         "apache": null,
         "nginx": [
           "http",
           "server"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "Set the messages path. Ex: /ngx_pagespeed_message",
@@ -8714,7 +9082,7 @@
         ]
       },
       "since": null,
-      "description": "The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). unplugged can only be set at the top level or in a virtual host. nginx needs an explicit pagespeed on; in the server block.",
+      "description": "The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). On nginx, pagespeed off; (or unplugged) also works in a location block. On Apache, unplugged takes full effect only in the server config or a virtual host; in a directory it is accepted but acts like off. nginx needs an explicit pagespeed on; in the server block.",
       "descriptionSource": "generator",
       "scope": "directory",
       "valueType": "enum",
@@ -8751,6 +9119,45 @@
       "origin": "nginx",
       "deprecated": false,
       "safeToPrint": null
+    },
+    {
+      "name": "NegativeDeadlineFetchWaitMs",
+      "kind": "option",
+      "area": "Fetching and origins",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedNegativeDeadlineFetchWaitMs number",
+        "nginx": "pagespeed NegativeDeadlineFetchWaitMs number;",
+        "iis": "pagespeed NegativeDeadlineFetchWaitMs number"
+      },
+      "default": "1000",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
+        "nginx": [
+          "http",
+          "server"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
+      },
+      "since": null,
+      "description": "How long a request for a rewritten resource waits for its optimization when the rewrite deadline is negative (default 1000 ms), before the original is served. At most FetcherTimeOutMs. Server or virtual host configuration only.",
+      "descriptionSource": "source",
+      "scope": "server",
+      "valueType": "int",
+      "id": "ndfw",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
     },
     {
       "name": "NonCacheablesForCachePartialHtml",
@@ -8881,11 +9288,13 @@
       "area": "Threads and limits",
       "platforms": [
         "apache",
+        "iis",
         "nginx"
       ],
       "syntax": {
         "apache": "ModPagespeedNumExpensiveRewriteThreads auto|number",
-        "nginx": "pagespeed NumExpensiveRewriteThreads auto|number;"
+        "nginx": "pagespeed NumExpensiveRewriteThreads auto|number;",
+        "iis": "pagespeed NumExpensiveRewriteThreads auto|number"
       },
       "default": null,
       "context": {
@@ -8895,7 +9304,10 @@
         "nginx": [
           "http"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "Threads per process for heavy optimization work such as image transcoding. auto (or 0) sizes the pool from the CPUs the process may use; a positive integer sets it exactly.",
@@ -8914,11 +9326,13 @@
       "area": "Threads and limits",
       "platforms": [
         "apache",
+        "iis",
         "nginx"
       ],
       "syntax": {
         "apache": "ModPagespeedNumRewriteThreads auto|number",
-        "nginx": "pagespeed NumRewriteThreads auto|number;"
+        "nginx": "pagespeed NumRewriteThreads auto|number;",
+        "iis": "pagespeed NumRewriteThreads auto|number"
       },
       "default": null,
       "context": {
@@ -8928,7 +9342,10 @@
         "nginx": [
           "http"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "Threads per process for short, latency-sensitive optimization work. auto (or 0) sizes the pool from the CPUs the process may use; a positive integer sets it exactly.",
@@ -9131,6 +9548,92 @@
       "origin": "rewrite_options",
       "deprecated": false,
       "safeToPrint": null
+    },
+    {
+      "name": "PngLossyFallbackMaxSizePercent",
+      "kind": "option",
+      "area": "Images",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedPngLossyFallbackMaxSizePercent number",
+        "nginx": "pagespeed PngLossyFallbackMaxSizePercent number;",
+        "iis": "pagespeed PngLossyFallbackMaxSizePercent number"
+      },
+      "default": "0",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host",
+          "directory",
+          ".htaccess"
+        ],
+        "nginx": [
+          "http",
+          "server",
+          "location"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config",
+          "match rules"
+        ]
+      },
+      "since": null,
+      "description": "A PNG that photographic-image detection does not recognise as a photo is normally stored as lossless WebP. When this is above 0, such a PNG is also tried as lossy WebP and served that way if the lossy file is at most this percentage of the lossless file's size and a local quality check (worst 32x32 tile) passes. Opaque PNGs only, never below WebpRecompressionQuality 50. 0 disables the fallback; 20 is recommended when enabling it.",
+      "descriptionSource": "source",
+      "scope": "directory",
+      "valueType": "int",
+      "id": "plfp",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
+    },
+    {
+      "name": "PngLossyFallbackMinBytesPerMegapixel",
+      "kind": "option",
+      "area": "Images",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedPngLossyFallbackMinBytesPerMegapixel number",
+        "nginx": "pagespeed PngLossyFallbackMinBytesPerMegapixel number;",
+        "iis": "pagespeed PngLossyFallbackMinBytesPerMegapixel number"
+      },
+      "default": "250000",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host",
+          "directory",
+          ".htaccess"
+        ],
+        "nginx": [
+          "http",
+          "server",
+          "location"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config",
+          "match rules"
+        ]
+      },
+      "since": null,
+      "description": "The lossy fallback (see PngLossyFallbackMaxSizePercent) is tried only when the lossless WebP is at least this many bytes per megapixel of the encoded image (250000 is 2 bits per pixel); 0 removes this gate.",
+      "descriptionSource": "source",
+      "scope": "directory",
+      "valueType": "int",
+      "id": "plfb",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
     },
     {
       "name": "PreserveImageProvenance",
@@ -10438,7 +10941,7 @@
         ]
       },
       "since": null,
-      "description": "Time to wait for resource optimization (per flush window) beforefalling back to the original resource for the request.",
+      "description": "Time to wait for resource optimization (per flush window) before falling back to the original resource for the request. A negative value waits for a page without limit, and for a resource request up to NegativeDeadlineFetchWaitMs.",
       "descriptionSource": "source",
       "scope": "directory",
       "valueType": "int",
@@ -10653,7 +11156,7 @@
         "query": false
       },
       "since": null,
-      "description": "Optional issuer pin: when set, an otherwise-authorized token whose iss != this value is rejected (401). Use when a directory host may serve multiple issuers. Default empty.",
+      "description": "Optional issuer pin: when set, an otherwise-authorized token whose iss != this value is rejected (401). Use when a directory host may serve multiple issuers. With both RslCapKeyDirectoryFile and RslCapKeyDirectoryUrl configured, write issuer@file or issuer@<RslCapDirectoryHost> to name the source the issuer's keys come from; a pin that names none then accepts no token. Default empty.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "string",
@@ -11285,7 +11788,7 @@
         ]
       },
       "since": null,
-      "description": "Spreads optimized resource URLs for a domain across the listed shard domains.",
+      "description": "Spreads optimized resource URLs for a domain across the listed shard domains. Deprecated: still honoured, but logs a warning, because sharding hurts performance with HTTP/2 and HTTP/3. Remove it.",
       "descriptionSource": "docs",
       "scope": "directory",
       "scopeNginx": "directory",
@@ -11957,7 +12460,7 @@
         "nginx": "pagespeed StatisticsLoggingMaxFileSizeKb number;",
         "iis": "pagespeed StatisticsLoggingMaxFileSizeKb number"
       },
-      "default": "1024",
+      "default": "2048",
       "context": {
         "apache": [
           "server config",
@@ -11987,20 +12490,26 @@
       "kind": "option",
       "area": "Statistics, console and logging",
       "platforms": [
+        "iis",
         "nginx"
       ],
       "syntax": {
         "apache": null,
-        "nginx": "pagespeed StatisticsPath value;"
+        "nginx": "pagespeed StatisticsPath value;",
+        "iis": "pagespeed StatisticsPath value"
       },
       "default": "",
+      "defaultIis": "/pagespeed_statistics",
       "context": {
         "apache": null,
         "nginx": [
           "http",
           "server"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "Set the statistics path. Ex: /ngx_pagespeed_statistics",
@@ -12744,7 +13253,7 @@
         "query": false
       },
       "since": null,
-      "description": "The signer directory's host identity: the warm-fetch cache key, paired with WebBotAuthKeyDirectoryUrl. Ignored by the local-file static provider. Never request-derived. Default empty.",
+      "description": "The signer directory's host identity: the warm-fetch cache key, paired with WebBotAuthKeyDirectoryUrl, and the name of that key source in WebBotAuthVerifiedBots (keyid@host=name). Ignored by the local-file static provider. Never request-derived. Default empty.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "string",
@@ -12804,7 +13313,7 @@
         "query": false
       },
       "since": null,
-      "description": "Path to a local JWKS file (the signer's published key directory, copied locally by the operator) used to verify signatures. A1 v1: no network fetch. Default empty.",
+      "description": "Path to a local JWKS file (the signer's published key directory, copied locally by the operator) used to verify signatures. No network fetch. A key id that names a key in this file is verified with that key, also when WebBotAuthKeyDirectoryUrl is configured. Default empty.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "string",
@@ -12954,7 +13463,7 @@
         "query": false
       },
       "since": null,
-      "description": "Verified-bot registry: comma-separated keyid=name pairs.",
+      "description": "Verified-bot registry: comma-separated keyid=name pairs. With both WebBotAuthKeyDirectoryFile and WebBotAuthKeyDirectoryUrl configured, a name is applied only when keyid is the key's JWK thumbprint or the entry names its key source: keyid@file=name or keyid@<WebBotAuthDirectoryHost>=name.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "string",
@@ -13148,7 +13657,7 @@
         "nginx": "pagespeed WebpTimeoutMs number;",
         "iis": "pagespeed WebpTimeoutMs number"
       },
-      "default": "-1",
+      "default": "5000",
       "context": {
         "apache": null,
         "nginx": [

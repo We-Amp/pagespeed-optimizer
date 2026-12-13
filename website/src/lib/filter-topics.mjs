@@ -163,6 +163,19 @@ export const HUMAN_NAMES = {
   trim_urls: 'Trim URLs',
 };
 
+/**
+ * Title wording where people search for the technique in words other than
+ * the display name ("combine CSS files", "lazy load images", "image
+ * sprites"). Only the page title uses it; the H1 keeps the display name.
+ * @type {Record<string, string>}
+ */
+export const SEARCH_TITLE_NAMES = {
+  combine_css: 'Combine CSS files',
+  combine_javascript: 'Combine JavaScript files',
+  lazyload_images: 'Lazy load images',
+  sprite_images: 'Image sprites',
+};
+
 // --- Root and inputs ---------------------------------------------------------
 
 /**
@@ -664,11 +677,15 @@ function directiveLine(syntax, name) {
   return syntax.replace('filter[,filter...]', name);
 }
 
-/** Title: the longest consistent form that fits 60 characters. */
+/**
+ * Title: the longest consistent form that fits 60 characters. The forms that
+ * name PageSpeed come first, because that is the word people search with.
+ */
 export function topicTitle(/** @type {string} */ human, /** @type {string} */ name) {
   const forms = [
-    `${human}: the ${name} filter for Apache, nginx and IIS`,
-    `${human}: the ${name} filter`,
+    `${human}: the PageSpeed ${name} filter for Apache, nginx and IIS`,
+    `${human}: the PageSpeed ${name} filter`,
+    `${human}: PageSpeed ${name}`,
     `${human} (${name})`,
     `The ${name} filter`,
     name,
@@ -852,7 +869,7 @@ export function loadFilterTopics(root = websiteRoot()) {
     return {
       ...base,
       indexable: !base.alternateSpellingOf && section.words >= THIN_WORDS,
-      title: topicTitle(human, e.name),
+      title: topicTitle(SEARCH_TITLE_NAMES[e.name] ?? human, e.name),
       description: topicDescription(summary, e.name),
       faq: buildFaq(base),
       canonicalPath: base.path,

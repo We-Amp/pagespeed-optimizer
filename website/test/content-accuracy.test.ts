@@ -1246,6 +1246,14 @@ const DENYLIST: DenyRule[] = [
       ].join('|'),
       'i',
     ),
+    // The 2.11.0 release note is quoted verbatim from the module's own release
+    // notes, which list the platforms a configuration change applies to across
+    // a line break (so an exact-line exemption cannot hold it). It is a record
+    // of that release, not a deployment target the site offers. The generated
+    // full agent file embeds that page verbatim; its sources are scanned here.
+    exemptFile: (rel) =>
+      rel === 'src/content/docs/release-notes-2-11.mdx' || rel === 'public/llms-full.txt',
+    exemptFileExpectation: ['public/llms-full.txt', 'src/content/docs/release-notes-2-11.mdx'],
     bad: 'The native module is available as an HTTP filter for Envoy.',
     good: 'The module runs in-process in Apache, nginx and IIS.',
     variantsBad: [
@@ -1386,6 +1394,9 @@ const DENYLIST: DenyRule[] = [
       'src/content/docs/release-notes-1-15.mdx',
       'src/content/docs/release-notes-2-0.mdx',
       'src/content/docs/release-notes-2-1.mdx',
+      'src/content/docs/release-notes-2-10.mdx',
+      'src/content/docs/release-notes-2-11.mdx',
+      'src/content/docs/release-notes-2-12.mdx',
       'src/content/docs/release-notes-2-2.mdx',
       'src/content/docs/release-notes-2-3.mdx',
       'src/content/docs/release-notes-2-4.mdx',
@@ -1393,6 +1404,7 @@ const DENYLIST: DenyRule[] = [
       'src/content/docs/release-notes-2-6.mdx',
       'src/content/docs/release-notes-2-7.mdx',
       'src/content/docs/release-notes-2-8.mdx',
+      'src/content/docs/release-notes-2-9.mdx',
       'src/content/docs/release-notes.mdx',
       // The legal pages, which enumerate the predecessor lines by name because
       // the terms they state apply to each of them.
@@ -1544,6 +1556,25 @@ const DENYLIST: DenyRule[] = [
       'The 2.1.0 notes are at /docs/release-notes-2-1/.',
       "const rel = await getRelease('2.1');",
       'Migrate from ModPageSpeed 2.0: see /docs/migrating-to-2-1/.',
+    ],
+  },
+  {
+    id: 'm-iispeed-still-supported-or-deprecated',
+    // RULE (owner decision D3, 2026-12-10): IISpeed is end of life and gets no
+    // further fixes, including security fixes. "Deprecated", "in transition" and
+    // "ongoing support" all tell a reader it is still looked after.
+    why: 'IISpeed is end of life and gets no further fixes, including security fixes (owner decision D3, 2026-12-10). Describing it as supported, deprecated or in transition tells a reader it is still maintained. Say it is end of life and point to the free license transfer to mod_pagespeed.',
+    re: /IISpeed\b[^.\n]*\b(?:ongoing support|is (?:now )?deprecated|in transition)\b/i,
+    bad: 'Existing IISpeed installations keep working with ongoing support.',
+    good: 'IISpeed is end of life and gets no further fixes, including security fixes.',
+    variantsBad: [
+      'IISpeed is now deprecated.',
+      'IISpeed is deprecated; its successor is the mod_pagespeed IIS module.',
+      'and IISpeed is in transition.',
+    ],
+    variantsGood: [
+      "IISpeed, We-Amp's product for IIS, is end of life.",
+      'Installed copies keep running, but they stay unpatched.',
     ],
   },
   {
@@ -2150,8 +2181,8 @@ function unpendedViolations(rule: DenyRule): { failures: string[]; pendingHits: 
 // (3) CANONICAL-SOURCE consistency — the ground truth the denylist relies on.
 // ---------------------------------------------------------------------------
 describe('canonical sources hold ground-truth product facts', () => {
-  it('product-facts.mjs SIDECAR_NGINX_VERSION === 1.30.6', () => {
-    expect(facts.SIDECAR_NGINX_VERSION).toBe('1.30.6');
+  it('product-facts.mjs SIDECAR_NGINX_VERSION === 1.30.9', () => {
+    expect(facts.SIDECAR_NGINX_VERSION).toBe('1.30.9');
   });
 
   // The social-card generator rasterizes a wordmark onto all 72 cards, and a
@@ -2164,14 +2195,18 @@ describe('canonical sources hold ground-truth product facts', () => {
       path.join(WEBSITE_ROOT, 'scripts/generate-title-cards.mjs'),
       'utf8',
     );
+    // The default card is defined with the card list (DEFAULT_CARD), which
+    // the generator renders and the pages read for the alt text.
+    const cardList = readFileSync(path.join(WEBSITE_ROOT, 'src/lib/title-card-list.mjs'), 'utf8');
     // The default card's eyebrow is the product-name constant, never a
     // literal (and never a version: owner ruling, 2026-10-20).
-    expect(generator).toMatch(/\beyebrow: PRODUCT_DISPLAY_NAME,/);
-    expect(generator).toContain(
-      "import { PRODUCT_DISPLAY_NAME } from '../src/data/product-facts.mjs';",
-    );
+    expect(cardList).toMatch(/\beyebrow: PRODUCT_DISPLAY_NAME,/);
+    expect(cardList).toContain("import { PRODUCT_DISPLAY_NAME } from '../data/product-facts.mjs';");
+    expect(generator).toMatch(/\beyebrow: DEFAULT_CARD\.eyebrow,/);
     expect(facts.PRODUCT_DISPLAY_NAME).toBe('mod_pagespeed');
-    expect(generator).not.toMatch(/mod_pagespeed 2\.1|ModPageSpeed|MPS ?2\.0/);
+    for (const src of [generator, cardList]) {
+      expect(src).not.toMatch(/mod_pagespeed 2\.1|ModPageSpeed|MPS ?2\.0/);
+    }
   });
 
   it('ASPNETCORE_RIDS includes linux-arm64 (2.0 is multi-arch, not x86_64-only)', () => {
@@ -3287,13 +3322,20 @@ function hardCodedFacts(): Array<{ label: string; literal: RegExp }> {
   ];
 }
 
+// A next-release marker's `after="X.Y.Z"` (`<NextRelease after=…>` on a page)
+// names the last released version when the block was written, on purpose: it
+// must not move with the fact, so test/next-release-markers.test.ts can expire
+// it. It is not a typed-out copy of the fact.
+const MARKER_AFTER = /\bafter="[^"]*"/g;
+
 function hardCodedFactHits(files: string[]): string[] {
   const rules = hardCodedFacts();
   const hits: string[] = [];
   for (const file of files) {
     readFileSync(file, 'utf8')
       .split('\n')
-      .forEach((line, i) => {
+      .forEach((raw, i) => {
+        const line = raw.replace(MARKER_AFTER, '');
         for (const r of rules) {
           if (r.literal.test(line)) {
             hits.push(`${path.relative(WEBSITE_ROOT, file)}:${i + 1}: ${r.label}`);
@@ -3307,7 +3349,8 @@ function hardCodedFactHits(files: string[]): string[] {
 describe('single-sourced facts: page sources import them, never type them out', () => {
   it('the matcher flags typed-out copies and passes the imported forms', () => {
     const rules = hardCodedFacts();
-    const flagged = (line: string) => rules.some((r) => r.literal.test(line));
+    const flagged = (line: string) =>
+      rules.some((r) => r.literal.test(line.replace(MARKER_AFTER, '')));
     for (const bad of [
       `<span>${facts.BUILTWITH_SITES} live sites</span>`,
       `the core behind ${roundedLiveSites()} live sites`,
@@ -3324,6 +3367,7 @@ describe('single-sourced facts: page sources import them, never type them out', 
       'Hacker News in May 2026',
       `version ${facts.MODULE_PACKAGE_VERSION}0`,
       'up to 3 people',
+      `<NextRelease after="${facts.MODULE_PACKAGE_VERSION}">`,
     ]) {
       expect(flagged(good), good).toBe(false);
     }

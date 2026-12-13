@@ -27,6 +27,8 @@ import {
   lintPages,
   loadAllowlist,
   loadPending,
+  loadHeadingAllow,
+  headingLinkProblems,
   urlOf,
 } from '../scripts/check-built-content.mjs';
 
@@ -679,6 +681,138 @@ describe('retired-label pending list (the rename ratchet)', () => {
       expect(url.startsWith('/') && url.endsWith('/'), url).toBe(true);
       expect(Number.isInteger(n) && n > 0, url).toBe(true);
     }
+  });
+});
+
+describe('headingLinkProblems / heading-link rule', () => {
+  const main = (body: string) => `<html><body><main>${body}</main></body></html>`;
+  const ids = (body: string) => headingLinkProblems(main(body)).map((p) => p.id);
+  const messages = (body: string) => headingLinkProblems(main(body)).map((p) => p.message);
+  const good = (id: string, text = 'Heading') =>
+    `<h2 id="${id}"><a class="heading-link" href="#${id}">${text}</a></h2>`;
+
+  it('passes a heading whose text is one heading link to itself', () => {
+    expect(ids(good('a', 'Install <code>x</code>'))).toEqual([]);
+    expect(ids('<h3 id="b">\n  <a class="heading-link" href="#b">\n B\n </a>\n</h3>')).toEqual([]);
+  });
+
+  it('flags h2 to h4 with an id that are not linked, in <main> only', () => {
+    expect(ids('<h2 id="a">A</h2><h3 id="b">B</h3><h4 id="c">C</h4><h5 id="d">D</h5>')).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
+    expect(headingLinkProblems('<body><h2 id="a">Outside main</h2><main></main></body>')).toEqual(
+      [],
+    );
+  });
+
+  it('flags the old text-less permalink, a link elsewhere, and text outside the link', () => {
+    const old = headingLinkProblems(
+      main('<h2 id="a"><span>A</span><a class="heading-anchor" href="#a"></a></h2>'),
+    );
+    expect(old.map((p) => p.message)).toEqual([
+      expect.stringMatching(/lacks class="heading-link"/),
+      expect.stringMatching(/has no text/),
+      expect.stringMatching(/text outside the heading link: "A"/),
+      expect.stringMatching(/retired heading-anchor class/),
+    ]);
+    expect(messages('<h2 id="a"><a class="heading-link" href="/x/">A</a></h2>')).toEqual([
+      expect.stringMatching(/goes to "\/x\/", not "#a"/),
+    ]);
+    expect(
+      ids(
+        '<h2 id="a"><a class="heading-link" href="#a">A</a><a class="heading-link" href="#a">B</a></h2>',
+      ),
+    ).toEqual(['a']);
+  });
+
+  it('flags a link without the heading-link class, and an empty link', () => {
+    expect(messages('<h2 id="a"><a href="#a">A</a></h2>')).toEqual([
+      expect.stringMatching(/lacks class="heading-link"/),
+    ]);
+    expect(messages('<h2 id="a">A<a class="heading-link" href="#a"> </a></h2>')).toEqual([
+      expect.stringMatching(/has no text/),
+      expect.stringMatching(/text outside/),
+    ]);
+    expect(messages('<h2 id="a"><a class="heading-link" href="#a"><svg></svg></a></h2>')).toEqual([
+      expect.stringMatching(/has no text/),
+    ]);
+  });
+
+  it('flags a heading link inside an <a>, <button>, <summary> or <label>', () => {
+    for (const wrap of ['a href="/x/"', 'button', 'summary', 'label']) {
+      const tag = wrap.split(' ')[0];
+      expect(messages(`<${wrap}>${good('a')}</${tag}>`), wrap).toEqual([
+        expect.stringMatching(new RegExp(`inside <${tag}>`)),
+      ]);
+    }
+    // A void element or a closed sibling is not an ancestor.
+    expect(ids(`<details><summary>S</summary><img src="x">${good('a')}</details>`)).toEqual([]);
+  });
+
+  it('flags an interactive element inside the heading link', () => {
+    for (const inner of ['<button>B</button>', '<a href="/y/">Y</a>', '<input type="checkbox">']) {
+      const tag = inner.match(/^<(\w+)/)![1];
+      expect(
+        messages(`<h2 id="a"><a class="heading-link" href="#a">A ${inner}</a></h2>`),
+        tag,
+      ).toEqual(expect.arrayContaining([expect.stringMatching(new RegExp(`holds a <${tag}>`))]));
+    }
+  });
+
+  it('flags a heading id used twice on the page', () => {
+    expect(messages(`<div id="a"></div>${good('a')}`)).toEqual([
+      expect.stringMatching(/"a" is used 2 times/),
+    ]);
+  });
+
+  it('flags an h2 without an id unless it titles a card or a listing', () => {
+    expect(headingLinkProblems(main('<h2>Pricing questions</h2>'))).toEqual([
+      expect.objectContaining({ id: '', text: 'Pricing questions' }),
+    ]);
+    // Titles of cards and listings stay as they are.
+    expect(ids('<a href="/p/"><h2>In a card link</h2></a>')).toEqual([]);
+    expect(ids('<h2><a href="/blog/post/">A listing title</a></h2>')).toEqual([]);
+    expect(ids('<h2 data-heading-card>Card title</h2>')).toEqual([]);
+    expect(ids('<div data-heading-card><h2>Card title</h2></div>')).toEqual([]);
+    // Only h2: an id-less h3 or h4 is a sub-heading the rule does not demand.
+    expect(ids('<h3>Sub</h3><h4>Sub</h4>')).toEqual([]);
+    // A self-link alone does not make a card.
+    expect(ids('<h2><a href="#x">Self</a></h2>')).toEqual(['']);
+  });
+
+  it('reports each failing heading by page, and honours the heading allowlist', () => {
+    const html = (body: string) =>
+      '<html><head><title>A title of usable length</title></head><body><h1>H</h1>' +
+      `<main>${body}</main></body></html>`;
+    const pages = [{ url: '/p/', html: html('<h2 id="kept">K</h2><h2 id="bad">B</h2>') }];
+    const linkFailures = (allow = {}) =>
+      lintPages(pages, {}, {}, allow).failures.filter((f) => f.rule === 'heading-link');
+    expect(linkFailures().map((f) => [f.url, f.message])).toEqual([
+      ['/p/', '<h2 id="kept"> "K": no link; the heading text must be one link to #kept'],
+      ['/p/', '<h2 id="bad"> "B": no link; the heading text must be one link to #bad'],
+    ]);
+    expect(linkFailures({ '/p/': { kept: 'reason' } }).map((f) => f.message)).toEqual([
+      expect.stringMatching(/id="bad"/),
+    ]);
+    // An entry that no longer matches an unlinked heading, or any page, fails.
+    const stale = linkFailures({ '/p/': { kept: 'r', bad: 'r', gone: 'r' }, '/q/': { x: 'r' } });
+    expect(stale.map((f) => f.message)).toEqual([
+      expect.stringMatching(/"gone" matches no unlinked heading/),
+      expect.stringMatching(/matches no built page/),
+    ]);
+  });
+
+  it('loads the heading allowlist and rejects empty reasons', () => {
+    const file = join(tmpdir(), `heading-link-allow-${process.pid}-${Date.now()}.json`);
+    writeFileSync(file, JSON.stringify({ '/x/': { a: ' ' } }));
+    try {
+      expect(() => loadHeadingAllow(file)).toThrow(/reason must be a non-empty string/);
+    } finally {
+      rmSync(file);
+    }
+    expect(loadHeadingAllow(join(tmpdir(), 'heading-link-allow-absent.json'))).toEqual({});
   });
 });
 

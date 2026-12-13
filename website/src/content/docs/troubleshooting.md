@@ -3,7 +3,8 @@ title: 'Troubleshoot common issues'
 description: 'Fix common mod_pagespeed issues: cache misses, images not converting to WebP or AVIF, the optimizer worker not processing, and socket diagnostics.'
 order: 58
 group: 'Operate'
-lastUpdated: 2026-11-14
+menu: true
+lastUpdated: 2026-12-12
 ---
 
 Most mod_pagespeed problems surface in one place: the `X-PageSpeed`
@@ -21,7 +22,7 @@ been requested before.
 **Possible causes:**
 
 1. **Cache file not shared.** The nginx module and worker must use the
-   same cache file path. Verify that `pagespeed_cache_path` in your nginx
+   same cache file path. Verify that `DaemonVolumePath` in your nginx
    config matches the worker's cache (`--cache-dir` / `--cache-path`).
 
    **After upgrading to 2.1.0 or later this is the first thing to check.** The worker's
@@ -35,10 +36,10 @@ been requested before.
 
    ```bash
    # Check nginx config
-   nginx -T 2>/dev/null | grep pagespeed_cache_path
+   nginx -T 2>/dev/null | grep DaemonVolumePath
 
-   # Check worker process
-   ps aux | grep factory_worker
+   # Check worker process (in a container the process is factory_worker)
+   systemctl status pagespeed-optimizer
    ```
 
 2. **Permissions.** The cache directory and every file in it must be owned
@@ -87,8 +88,8 @@ been requested before.
    in a log format or status location, see the
    [configuration reference](/docs/worker-configuration/#cache-directory-generation-check).
 
-5. **Cache size too small.** If the cache is full, LRU eviction removes older
-   entries before they can be served. Check cache utilization via the management
+5. **Cache size too small.** If the cache is full, the oldest entries are
+   overwritten to make room, and are gone before they can be served again. Check cache utilization via the management
    socket:
 
    ```bash
@@ -269,8 +270,8 @@ Enable debug-level logging to see detailed processing information:
 sudoedit /etc/default/pagespeed-optimizer
 sudo systemctl restart pagespeed-optimizer
 
-# Docker: set environment variable or modify command
-docker compose exec worker factory_worker --log-level debug ...
+# Docker: set PAGESPEED_LOG_LEVEL=debug in the worker's environment, then recreate it
+docker compose up -d worker
 ```
 
 Debug logging shows:
@@ -325,10 +326,11 @@ To force the worker to re-process a URL:
 # PAGESPEED_PURGE_TOKEN is not in your shell by itself; read it in first.
 # Packages: the env file is readable by root and group `pagespeed`, one KEY=value per line
 PAGESPEED_PURGE_TOKEN=$(sudo sed -n 's/^PAGESPEED_PURGE_TOKEN=//p' /etc/pagespeed-optimizer/daemon.env)
-# Container images and the Helm chart: the worker prints the token once at
-# start when you did not set it -- `docker logs <worker> 2>&1 | grep PAGESPEED_PURGE_TOKEN=`
-# or `kubectl logs <pod> -c worker | grep PAGESPEED_PURGE_TOKEN=` -- or set it
-# yourself in the compose file's `environment:` and use that value.
+# Container images and the Helm chart: when you did not set it, the worker
+# writes the generated token to /data/generated-tokens (mode 0600) at start --
+# `docker exec <worker> sed -n 's/^PAGESPEED_PURGE_TOKEN=//p' /data/generated-tokens`
+# or `kubectl exec <pod> -c worker -- sed -n 's/^PAGESPEED_PURGE_TOKEN=//p' /data/generated-tokens`
+# -- or set it yourself in the compose file's `environment:` and use that value.
 
 # Purge all variants
 printf 'AUTH %s\nPURGE localhost /images/photo.jpg\n' "$PAGESPEED_PURGE_TOKEN" | socat - UNIX-CONNECT:/run/pagespeed-optimizer/notify.sock.mgmt
@@ -372,9 +374,16 @@ failed during initialization.
 
 ## Common error messages
 
+### nginx: unknown directive "pagespeed" {#unknown-directive-pagespeed}
+
+nginx read a `pagespeed` directive while the module is not loaded, so it
+refuses the whole configuration. Either load the module or remove the
+`pagespeed` lines; [nginx: unknown directive "pagespeed"](/docs/nginx-unknown-directive-pagespeed/) lists the causes
+and the steps.
+
 ### "Failed to open cache at ..." {#failed-to-open-cache-at}
 
-The worker cannot open or create the cache file, or refused to start. The
+The worker logs `Cache open failed at …` when it cannot open the cache file, and a line starting `Cache directory …` when it refuses to start. (The lowercase `pagespeed: failed to open cache at` comes from the reverse-proxy nginx module.) The
 optimizer worker refuses to start (loudly, naming the cause) when its cache directory
 is missing, unwritable, or holds content owned by another uid — it never
 chowns or migrates content itself. Read the refusal line in the journal; it
@@ -422,7 +431,7 @@ is active.
 
 ### Chrome not found
 
-**Symptom:** Worker logs `Failed to start Chrome` or `chrome binary not found`
+**Symptom:** Worker logs `Chrome failed to start` or `Chrome binary not found or not executable`
 on startup with browser analysis enabled.
 
 **Fix:** The worker looks for Chrome at the path specified by `--chrome-binary`
@@ -442,7 +451,7 @@ workbench-demo Docker image includes it by default.
 
 ### CDP connection failures
 
-**Symptom:** Worker logs `CDP pipe read error` or `Chrome pipe EOF` during
+**Symptom:** Worker logs `Pipe read error` or `Chrome pipe closed (EOF)` during
 analysis. Browser profiles are not generated.
 
 **Possible causes:**
@@ -503,10 +512,11 @@ identical to heuristic-only mode.
    each page gets its own profile and re-analysis runs constantly. This is normal
    for highly dynamic sites but reduces the benefit.
 
-3. **Individual features disabled.** Check whether `--no-browser-critical-css`,
-   `--no-browser-lazy-loading`, `--no-browser-lcp-preload`, or
-   `--no-browser-image-sizing` flags are set. Each disables a specific browser
-   analysis output.
+3. **Critical CSS disabled.** Check whether `--no-browser-critical-css` is
+   set; it keeps the heuristic critical-CSS extraction. The
+   `--no-browser-lazy-loading`, `--no-browser-lcp-preload` and
+   `--no-browser-image-sizing` flags are accepted but ignored, so they never
+   explain missing output.
 
 ## SVG vectorization issues
 
@@ -554,9 +564,10 @@ production serving.
 **Symptom:** Debug logs show `svg_size_rejected` counter increasing. SVGs are
 produced but discarded.
 
-This is the size gate working correctly. If the vectorized SVG is larger than
-the raster original (which is common for photos and complex images), the SVG
-variant is discarded. The `svg_bytes_saved` stat shows cumulative savings for
+This is the size gate working correctly. If the vectorized SVG is not smaller
+than the smallest raster variant written for the image in the same pass (or
+the original, when it is smaller still), the SVG variant is discarded. This
+is common for photos and complex images. The `svg_bytes_saved` stat shows cumulative savings for
 SVGs that did pass the gate.
 
 ### SVG path count exceeded
@@ -618,7 +629,7 @@ rather than the Docker / nginx reverse-proxy worker.
 
 <div data-platform="nginx" data-platform-label="nginx">
 
-- Verify the module is loaded: check `nginx -V` for the module.
+- Verify the module is loaded: `sudo nginx -T 2>/dev/null | grep -n 'load_module.*pagespeed'` should print the `load_module` line (run it when `nginx -t` passes). `nginx -V` lists only modules compiled into nginx, not a packaged dynamic module.
 - Verify `pagespeed on;` is set in your server block.
 - Check that the response Content-Type is `text/html`. mod_pagespeed only rewrites HTML responses.
 
@@ -655,7 +666,32 @@ rather than the Docker / nginx reverse-proxy worker.
 
 - Optimization is progressive: the first request to a page triggers background optimization. Wait for the rewrite to complete and retry.
 - If repeated requests still serve the original resources, check cache directory permissions and disk space.
-- Verify the cache path exists and is writable by the web server process.
+- Verify the cache path exists and is writable by the web server process. A log line `CycloneCache failed to start` means the module could not open its cache file; see [Cache path and size](/docs/cache-configuration/#cache-path-and-size).
+
+### Apache prefork: resource fetches time out after a restart or cache flush {#apache-prefork-keepalive}
+
+**Symptom:** On Apache with the `prefork` MPM, right after a restart or a cache flush, some optimizations come out incomplete or are missing: an image sprite or a combined stylesheet is built from fewer inputs than the page has, or a page is served without a rewrite it normally gets. The error log shows `Fetch timed out:` warnings for resources on your own server, and the `curl_fetch_timeout_count` statistic in the [admin console](/docs/admin-console/) goes up. A while later, once the inputs have been fetched again, the results are complete.
+
+**Cause:** To optimize a page, the module fetches the page's resources, usually from the same server. It keeps those connections open so they can be reused. Under `prefork`, every open connection holds one whole Apache child process, even while it is idle. Apache keeps the child waiting for the next request for [`KeepAliveTimeout`](https://httpd.apache.org/docs/2.4/mod/core.html#keepalivetimeout) (5 seconds in the stock configuration), and then for up to about 2 more seconds while it closes the connection. A burst of fetches, such as a cold cache after a restart, can leave many children sitting idle this way. With a small [`MaxRequestWorkers`](https://httpd.apache.org/docs/2.4/mod/mpm_common.html#maxrequestworkers), new fetches and visitor requests then wait for a free child, and a fetch that waits longer than [`FetcherTimeOutMs`](/docs/configuration/#fetchertimeoutms) (5 seconds by default) fails.
+
+**Who is affected:** Apache with `prefork` (common with `mod_php`) and a small process pool. With the Debian and Ubuntu packaged `prefork` pool (150 children) or larger, this is unlikely to be noticeable. The `event` MPM and nginx do not tie up a worker for an idle keep-alive connection; the `worker` MPM ties up one thread rather than a whole process.
+
+**Fix:**
+
+- Shorten `KeepAliveTimeout`. A child held by an idle connection is then released after about the timeout plus 2 seconds. A value of 1 or 2 seconds is a common choice for `prefork`:
+
+  ```apache
+  KeepAliveTimeout 2
+  ```
+
+- If memory allows, raise `MaxRequestWorkers` (and `ServerLimit` with it) so a burst of fetches leaves children free for visitors.
+- Where you can, move to the `event` MPM. With PHP that means running PHP through PHP-FPM instead of `mod_php`.
+
+`MaxKeepAliveRequests` does not help here: it limits how many requests a connection carries, not how long an idle connection holds a child. Turning `KeepAlive` off avoids the problem but makes every visitor open a new connection for each request, so prefer a short `KeepAliveTimeout`.
+
+Restart Apache, or reload it gracefully, to apply the change.
+
+Newer releases of the module also close their own idle fetch connections after about a second under `prefork`, so a child is no longer held for the whole `KeepAliveTimeout`. The settings above still help: visitors' idle connections hold children the same way. This is tracked as [mod_pagespeed#1125](https://github.com/We-Amp/mod_pagespeed/issues/1125).
 
 ### Stylesheets and scripts respond slowly while images are being optimized {#slow-ce-while-optimizing-images}
 
@@ -697,11 +733,11 @@ Put it in the server configuration, outside any virtual host.
 
 Restart the web server to apply it. The directive is global and cannot be set per virtual host or location. The cost is more image work at the same time, so higher CPU use and more memory at peak while a page's images are being optimized; raise it in steps and watch request latency, as described in [Optimization threads](/docs/configuration/#optimization-threads). Reducing the number of images optimized per page also helps.
 
-This is tracked as [mod_pagespeed#781](https://github.com/We-Amp/mod_pagespeed/issues/781) and is being fixed in an upcoming release.
+This was fixed in 2.9.0 ([mod_pagespeed#781](https://github.com/We-Amp/mod_pagespeed/issues/781)): upgrade to 2.9.0 or later. The workaround above applies only to earlier releases.
 
 ### Why does a `.pagespeed.` URL return 404? {#optimized-resources-return-404}
 
-A rewritten URL such as `/css/a.css+b.css.pagespeed.cc.HASH.css` carries what the module needs to rebuild the file: the original URL (or URLs, for a combined file), the filter id and a content hash. A flushed cache or a page cached by a CDN does not by itself break it: when the module gets a request for a `.pagespeed.` URL it does not have, it fetches the original and rewrites it again. A request whose hash is stale (the original changed after the page was cached) is still answered, with a shortened cache lifetime, rather than with a 404; the exception is a JavaScript source map, which is refused when its hash does not match. A 404 therefore means one of the causes below. The log line each one leaves tells them apart (the ones marked "info" need the log level raised to info; the admin console's [message history](/docs/admin-console/#message-history) shows the same messages):
+A rewritten URL such as `/css/a.css+b.css.pagespeed.cc.HASH.css` carries what the module needs to rebuild the file: the original URL (or URLs, for a combined file), the filter id and a [content hash](/blog/content-hash-urls/). A flushed cache or a page cached by a CDN does not by itself break it: when the module gets a request for a `.pagespeed.` URL it does not have, it fetches the original and rewrites it again. A request whose hash is stale (the original changed after the page was cached) is still answered, with a shortened cache lifetime, rather than with a 404; the exception is a JavaScript source map, which is refused when its hash does not match. A 404 therefore means one of the causes below. The log line each one leaves tells them apart (the ones marked "info" need the log level raised to info; the admin console's [message history](/docs/admin-console/#message-history) shows the same messages):
 
 | Log text | Cause |
 | --- | --- |
@@ -713,7 +749,7 @@ A rewritten URL such as `/css/a.css+b.css.pagespeed.cc.HASH.css` carries what th
 
 <a id="pagespeed-404-original"></a>
 
-**The original cannot be fetched.** The module rebuilds a file from its original, so a 404 from the origin (the file was removed or renamed), a fetch that fails (the origin refuses the module's request, a TLS or DNS problem, a timeout) or a domain the module is not [authorized](/docs/domain-configuration/#domain-authorization) to fetch from all end as a 404 on the `.pagespeed.` URL. For a file with a single original (an image, a stylesheet, a script), a rewrite that fails while the original is fetchable is answered with the original instead. A _combined_ file has several originals and no such fallback: if one of them cannot be fetched at that moment, the whole combined URL answers 404. A fetch that timed out, could not connect or got a 5xx answer is remembered for ten seconds, then retried; a 404 or 410 that the origin itself sent is remembered for five minutes by default. To see which input failed, look in the log for the `Resource based on …` warning above and for `Fetch failed for resource url`, then request that original URL yourself, from the machine that runs the module. Pages in a CDN or a browser cache that still name a removed original stay broken until the page is refreshed; purge those pages rather than the `.pagespeed.` URLs.
+**The original cannot be fetched.** The module rebuilds a file from its original, so a 404 from the origin (the file was removed or renamed), a fetch that fails (the origin refuses the module's request, a TLS or DNS problem, a timeout) or a domain the module is not [authorized](/docs/domain-configuration/#domain-authorization) to fetch from all end as a 404 on the `.pagespeed.` URL. For a file with a single original (an image, a stylesheet, a script), a rewrite that fails while the original is fetchable is answered with the original instead. A _combined_ file has several originals and no such fallback: if one of them cannot be fetched at that moment, the whole combined URL answers 404. A fetch that timed out, could not connect or got a 5xx answer is remembered for ten seconds, then retried; a 404 or 410 that the origin itself sent is remembered for five minutes by default. To see which input failed, look in the log for the `Resource based on …` warning above, then request that original URL yourself, from the machine that runs the module. Pages in a CDN or a browser cache that still name a removed original stay broken until the page is refreshed; purge those pages rather than the `.pagespeed.` URLs.
 
 <a id="pagespeed-404-signing"></a>
 
@@ -783,7 +819,7 @@ Verify that the configuration options match between the HTML-serving VHost and t
 **Fix:**
 
 - With `EnableCachePurge on`, purge everything from the global admin page (a `POST` with the `X-Requested-With` header; a plain `GET` answers `405`, and the per-vhost `/pagespeed_admin` page refuses `*`): `curl -X POST -H 'X-Requested-With: XMLHttpRequest' 'http://yoursite.com/pagespeed_global_admin/cache?purge=*'`. Send it from a client the [admin access rules](/docs/admin-console/#setup) allow.
-- With `EnableCachePurge` off (the default), touch `cache.flush` in the `FileCachePath` directory: `sudo touch /var/cache/mod_pagespeed/cache.flush` on Apache, `sudo touch /var/cache/ngx_pagespeed/cache.flush` on nginx (the path in the Apache package's `pagespeed.conf` and in the nginx package's sample configuration; use the path your configuration names). See [Cache flushing and purging](/docs/cache-modes/#cache-flushing-and-purging).
+- With `EnableCachePurge` off (the default on Apache and nginx; the IIS installer's `pagespeed.config` turns it on), touch `cache.flush` in the `FileCachePath` directory: `sudo touch /var/cache/mod_pagespeed/cache.flush` on Apache, `sudo touch /var/cache/ngx_pagespeed/cache.flush` on nginx (the path in the Apache package's `pagespeed.conf` and in the nginx package's sample configuration; use the path your configuration names). See [Flush and purge](/docs/cache-configuration/#flush-and-purge).
 - If resources are loaded from disk via `LoadFromFile`, changes are picked up after `LoadFromFileCacheTtlMs` expires (default: same as ImplicitCacheTtlMs, 5 minutes).
 - For immediate pickup, set a shorter `ImplicitCacheTtlMs` or purge the specific URL.
 
@@ -794,7 +830,7 @@ Verify that the configuration options match between the HTML-serving VHost and t
 **Fix:**
 
 - Check `CycloneRamCacheKb`. From v1.15.0+r18 the RAM tier is off by default (`0`); a positive value or `-1` (the pre-r18 default, which sizes it from `LRUCacheKbPerProcess`) adds per-process RAM on top of the shared memory-mapped cache.
-- Reduce `DefaultSharedMemoryCacheKB` (default: 51200).
+- Reduce `DefaultSharedMemoryCacheKB` (default: 51200; 5120 on IIS).
 - If using IPRO on a site with many unique uncacheable URLs, the metadata cache can grow. Consider disabling IPRO for those URL patterns.
 
 ### SELinux blocks mod_pagespeed
@@ -859,7 +895,7 @@ Verify that the configuration options match between the HTML-serving VHost and t
 - **Admin pages:** Navigate to `/pagespeed_admin/` for statistics, active filters, and cache status.
 - **Message history:** Set `pagespeed MessageBufferSize 100000` in your config, then view messages at `/pagespeed_global_admin/message_history`. Messages are collected globally from all IIS worker processes.
 - **DebugView:** Use the [Sysinternals DebugView](https://learn.microsoft.com/en-us/sysinternals/downloads/debugview) tool for real-time debug output. Enable debug logging by adding `pagespeed diagnose` to your server-level `pagespeed.config`. In DebugView, enable **Capture > Capture Global Win32** to see the output.
-- **Debug filter:** Add `?PageSpeedFilters=+debug` to any URL to see detailed optimization decisions, timing data, and filter descriptions in HTML comments.
+- **Debug filter:** Add `?PageSpeedFilters=+debug` to any URL to see detailed optimization decisions, timing data, and filter descriptions in HTML comments. The request needs the `RequestOptionOverride` token, or `AllowAllRequestOptions on` in the configuration; see [Request options](/docs/configuration/#request-options).
 - **App pool permissions:** Verify that the IIS app pool identity has read access to `pagespeed.config` and write access to the cache directory. Permission errors show up in Event Viewer.
 
 </div>

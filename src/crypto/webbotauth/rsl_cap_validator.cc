@@ -13,6 +13,7 @@
 #include <cstring>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "absl/strings/match.h"
@@ -104,6 +105,8 @@ RslCapStatus RslCapValidator::Validate(std::string_view auth_header,
   if (ok != 1) {
     return RslCapStatus::kBadSignature;
   }
+  token->key_source = std::move(key.source);
+  token->key_other_sources = std::move(key.other_sources);
 
   // 7-8. Expiry. exp is unix seconds; compare against the supplied clock.
   if (token->exp <= now_unix_sec) {
@@ -121,6 +124,52 @@ RslCapStatus RslCapValidator::Validate(std::string_view auth_header,
     return RslCapStatus::kAuthorized;
   }
   return RslCapStatus::kUnlicensed;
+}
+
+RslCapIssuerPin ParseRslCapIssuerPin(
+    std::string_view pin, const std::vector<std::string>& source_names) {
+  KeySources sources;
+  sources.names = source_names;
+  return ParseRslCapIssuerPin(pin, sources);
+}
+
+RslCapIssuerPin ParseRslCapIssuerPin(std::string_view pin,
+                                     const KeySources& sources) {
+  RslCapIssuerPin out;
+  out.text = std::string(pin);
+  out.source_count = sources.count();
+  const size_t at = pin.rfind('@');
+  if (at != std::string_view::npos && at > 0) {
+    const std::string* written = nullptr;
+    if (sources.IsName(pin.substr(at + 1), &written)) {
+      out.issuer = std::string(pin.substr(0, at));
+      out.source = *written;
+      out.shared_source = sources.IsSharedName(*written);
+      return out;
+    }
+  }
+  out.issuer = std::string(pin);
+  return out;
+}
+
+RslCapStatus ApplyRslCapIssuerPin(RslCapStatus status, const RslCapToken& token,
+                                  const RslCapIssuerPin& pin) {
+  if (status != RslCapStatus::kAuthorized || pin.empty()) return status;
+  if (pin.shared_source) return RslCapStatus::kUnknownIssuer;
+  if (pin.source.empty()) {
+    // Unqualified: the pinned issuer's keys are the one configured source's.
+    return token.iss == pin.issuer && pin.source_count == 1
+               ? status
+               : RslCapStatus::kUnknownIssuer;
+  }
+  // One source: the issuer may just as well be the whole pin as written.
+  if (pin.source_count == 1 && token.iss == pin.text) return status;
+  if (token.iss != pin.issuer) return RslCapStatus::kUnknownIssuer;
+  if (absl::EqualsIgnoreCase(token.key_source, pin.source)) return status;
+  for (const std::string& other : token.key_other_sources) {
+    if (absl::EqualsIgnoreCase(other, pin.source)) return status;
+  }
+  return RslCapStatus::kUnknownIssuer;
 }
 
 int RslCapStatusToHttpStatus(RslCapStatus status) {

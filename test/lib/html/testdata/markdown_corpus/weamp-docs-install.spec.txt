@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+category: own-site
+url: https://corpus.example.test/docs/install/
+floor: kept
+title: Install on nginx | PageSpeed Optimizer docs
+description: Install the nginx module and the worker from packages, then verify the response header.
+date: 2026-10-02
+include: This guide installs the dynamic module and the optimizer worker
+include: Import the signing key and add the package source
+include: sudo gpg --dearmor -o /usr/share/keyrings/pso.gpg
+include: Refresh the package index with sudo apt update.
+include: sudo apt install pagespeed-nginx pagespeed-worker
+include: Reload nginx so it loads the module.
+include: Request any page twice and look for the X-PageSpeed header
+include: pagespeed on;
+include: the first request is always a cache miss
+exclude: Search docs
+exclude: Navigate docs
+exclude: Configuration reference
+exclude: Edit this page
+exclude: Previous: Overview
+outline: # Install on nginx
+outline: ## Add the repository
+outline: ## Install the packages
+outline: ## Verify
+tables: 0
+code-fences: 2
+list-items: 3

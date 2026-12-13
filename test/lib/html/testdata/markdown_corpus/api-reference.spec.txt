@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+category: docs-site
+url: https://corpus.example.test/api/shipments/create
+floor: kept
+title: Create a shipment – Parcelpoint API
+description: POST /v2/shipments creates a shipment and returns its label URL.
+date: -
+include: The label is generated asynchronously; poll the label_url until it returns 200.
+include: to_address
+include: Recipient address.
+include: Parcel weight in grams, 1 to 30000.
+include: Defaults to standard.
+include: -H "Authorization: Bearer $TOKEN"
+include: "note": "use ``` fences | or pipes freely"
+include: A required parameter is missing.
+include: The address could not be validated.
+exclude: Dashboard
+exclude: Tracking
+exclude: all systems normal
+outline: # POST /v2/shipments
+outline: ## Body parameters
+outline: ## Example request
+outline: ## Example response
+outline: ## Errors
+tables: 2
+code-fences: 2
+list-items: 0

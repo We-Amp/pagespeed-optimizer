@@ -15,12 +15,19 @@ const blog = defineCollection({
     description: z.string().max(155, 'blog description must be 155 characters or fewer'),
     date: z.coerce.date(),
     author: z.string().default('Otto van der Schaaf'),
-    tags: z.array(z.string()).default([]),
+    // Each tag is the slug of its page, /blog/tag/<tag>/: lowercase, digits,
+    // '-', '.' and '_' (mod_pagespeed, ngx_pagespeed keep their names).
+    tags: z
+      .array(z.string().regex(/^[a-z0-9][a-z0-9._-]*$/, 'blog tag must be a lowercase slug'))
+      .default([]),
     draft: z.boolean().default(false),
     // Optional dateModified for BlogPosting JSON-LD. When unset, no
     // dateModified is emitted — emitting date == datePublished is
     // misleading to search engines and aggregators.
     lastUpdated: z.coerce.date().optional(),
+    // Optional <title> override, as in the docs collection: lets the search
+    // result lead with the searcher's words while the post keeps its headline.
+    seoTitle: z.string().max(60, 'blog seoTitle must be 60 characters or fewer').optional(),
     // Optional explicit cover-image path used by BlogPosting JSON-LD `image`
     // and the page's og:image / twitter:image meta. When unset (the default
     // for the current posts), the build-time generator at
@@ -30,6 +37,12 @@ const blog = defineCollection({
     // a plain string (not Astro's image() helper) so the renderer can decide
     // absolute vs relative URL composition.
     coverImage: z.string().optional(),
+    // With coverImage: what the image shows (the blog index shows it as a
+    // thumbnail with this alt text, and a cover that only repeats the title
+    // may leave it empty), and an optional small copy for that thumbnail (a
+    // 384x202 WebP; the index falls back to coverImage itself).
+    coverImageAlt: z.string().optional(),
+    coverImageThumb: z.string().optional(),
     // Product line a post belongs to. Drives the per-post CTA aside and the
     // BaseLayout title suffix in [slug].astro. Defaults to '2.0' so existing
     // posts keep their current ModPageSpeed 2.0 framing; 1.1-era posts set
@@ -87,6 +100,12 @@ const docs = defineCollection({
     description: z.string().max(155, 'docs description must be 155 characters or fewer'),
     order: z.number().default(0),
     group: z.string().optional(),
+    // Named in its group's subtitle in the header's Docs menu (src/lib/docs-nav.ts,
+    // docsMenuGroups). The docs rail and Docs menu list every page either way.
+    menu: z.boolean().optional(),
+    // A shorter label for that menu, where the title is long. The sidebar
+    // and the page keep the title.
+    navLabel: z.string().optional(),
     // Optional dateModified for TechArticle JSON-LD (parity with docs-1.1).
     lastUpdated: z.coerce.date().optional(),
     // Optional datePublished for TechArticle JSON-LD. When unset, the field
@@ -120,7 +139,7 @@ const howItWorks = defineCollection({
     summary: z.string().optional(),
     lastUpdated: z.coerce.date().optional(),
     datePublished: z.coerce.date().optional(),
-    // Optional FAQ pairs → FAQPage JSON-LD + visible accordion (content-checked).
+    // Optional FAQ pairs → FAQPage JSON-LD + visible FAQ section (content-checked).
     faq: z.array(z.object({ q: z.string(), a: z.string() })).optional(),
   }),
 });

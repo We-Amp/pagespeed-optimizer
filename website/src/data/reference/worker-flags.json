@@ -102,6 +102,14 @@
       "platform": null
     },
     {
+      "name": "--html-mode",
+      "arg": "MODE",
+      "default": "full",
+      "description": "What the worker does with HTML: off, markdown-static, markdown-rendered or full (default: full)",
+      "section": "Options",
+      "platform": null
+    },
+    {
       "name": "--disable-html",
       "arg": null,
       "default": null,
@@ -665,7 +673,7 @@
       "name": "--no-browser-lazy-loading",
       "arg": null,
       "default": null,
-      "description": "Disable browser fold detection",
+      "description": "Deprecated and ignored (accepted so existing command lines keep working)",
       "section": "Options",
       "platform": null
     },
@@ -673,7 +681,7 @@
       "name": "--no-browser-lcp-preload",
       "arg": null,
       "default": null,
-      "description": "Disable browser LCP detection",
+      "description": "Deprecated and ignored",
       "section": "Options",
       "platform": null
     },
@@ -681,7 +689,7 @@
       "name": "--no-browser-image-sizing",
       "arg": null,
       "default": null,
-      "description": "Disable browser image dimensions",
+      "description": "Deprecated and ignored",
       "section": "Options",
       "platform": null
     },
@@ -894,6 +902,14 @@
       "platform": null
     },
     {
+      "name": "--agent-render-private-origins",
+      "arg": "ORIGINS",
+      "default": "none",
+      "description": "Own origins the agent render may fetch at a loopback or private address: comma-separated scheme://host[:port] or host[:port], no wildcards; repeatable (default: none)",
+      "section": "Agent Optimize (EXPERIMENTAL — off by default)",
+      "platform": null
+    },
+    {
       "name": "--web-bot-auth",
       "arg": null,
       "default": null,
@@ -913,7 +929,7 @@
       "name": "--web-bot-auth-verified-bots",
       "arg": "LIST",
       "default": null,
-      "description": "keyid=name pairs (comma-separated) promoting a verified signature to a named bot",
+      "description": "keyid=name pairs (comma-separated) promoting a verified signature to a named bot; keyid is the keyid the signer sends. With more than one key directory, an unqualified entry applies only to a JWK-thumbprint keyid; otherwise write keyid@host=name (host of the directory URL). For two directories on one host, use thumbprints",
       "section": "Web Bot Auth (observe-only — off by default)",
       "platform": null
     },
@@ -961,7 +977,7 @@
       "name": "--rsl-cap-issuer",
       "arg": "ISSUER",
       "default": null,
-      "description": "Accept tokens from this issuer only; others are rejected as an unknown issuer (401). Empty: any issuer in the key directories",
+      "description": "Accept tokens from this issuer only; others are rejected as an unknown issuer (401). Empty: any issuer in the key directories. With more than one key directory, write ISSUER@host (host of that issuer's key directory URL); an unqualified pin, or a host that serves more than one of the directories, accepts no token",
       "section": "RSL-CAP Enforcement (EXPERIMENTAL — off by default)",
       "platform": null
     },

@@ -64,8 +64,10 @@ jobs:
       # a `cc` on PATH (build-essential's gcc) + perl (RTCD headers) +
       # nasm (x86 SIMD).
       - name: Install clang-20 + libc++-20 toolchain
+        env:
+          UBUNTU_MIRROR: ${{ vars.UBUNTU_MIRROR }}
         run: |
-          retry() { "$@" && return 0; for d in 10 30; do echo "WARN: '$*' failed; retrying in ${d}s" >&2; sleep "$d"; "$@" && return 0; done; echo "ERROR: '$*' failed after 3 attempts" >&2; return 1; }
+          retry() { "$@" && return 0; for d in 30 90 180; do echo "WARN: '$*' failed; retrying in ${d}s" >&2; sleep "$d"; "$@" && return 0; done; echo "ERROR: '$*' failed after 4 attempts" >&2; return 1; }
           bash tools/ci/fetch_retry.sh https://apt.llvm.org/llvm-snapshot.gpg.key "${RUNNER_TEMP}/llvm-snapshot.gpg.key"
           # Trust only the pinned key (the one https://apt.llvm.org/ publishes),
           # scoped to this source with signed-by.
@@ -81,7 +83,7 @@ jobs:
           rm -rf "${gnupg_home}"
           echo "deb [signed-by=/usr/share/keyrings/llvm-snapshot.gpg] http://apt.llvm.org/noble/ llvm-toolchain-noble-20 main" \
             | sudo tee /etc/apt/sources.list.d/llvm-toolchain-noble-20.list
-          retry sudo apt-get update
+          APT_RETRY_ATTEMPTS=4 APT_RETRY_DELAY='30 90 180' bash tools/ci/apt-robust.sh update
           retry sudo apt-get install -y --no-install-recommends \
             clang-20 libc++-20-dev libc++abi-20-dev \
             build-essential gperf cmake perl nasm
@@ -178,7 +180,7 @@ jobs:
         run: |
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: "21"
@@ -395,6 +397,9 @@ jobs:
       - name: Slot-budget helper - self-test
         run: bash tools/ci/test_slot_budget.sh
 
+      - name: Runner conformance gate - self-test
+        run: bash tools/ci/test_check_runner_conformance.sh
+
       - name: Remote-cache container flags helper - self-test
         run: bash tools/ci/test_remote_cache_docker_args.sh
 
@@ -424,6 +429,18 @@ jobs:
       - name: THIRD-PARTY-NOTICES drift -- versions vs SBOM
         run: python3 tools/sbom/check-third-party-notices.py
 
+      # The ada URL library is pinned by hand, with a hand-written BUILD file,
+      # the same in pagespeed-optimizer and mod_pagespeed. tools/sbom/ada-pin.json
+      # records version, archive SHA-256 and BUILD file SHA-256; the check
+      # fails when the record, the MODULE.bazel pin, third_party/ada.BUILD or
+      # the URL corpus generator's download disagree, and passes when there is
+      # neither a pin nor a record. The self-test proves it fails on broken
+      # copies (a one-byte BUILD edit among them).
+      - name: ada pin record -- check-ada-pin.py
+        run: |
+          python3 tools/sbom/check-ada-pin.py --self-test
+          python3 tools/sbom/check-ada-pin.py
+
       - name: Example rule pack parses as JSON
         run: python3 -c "import json; json.load(open('packs/edge-seo/pack.example.json'))"
 
@@ -448,7 +465,7 @@ jobs:
       # 0.108.0 it falls back to the matched package's own PURL, which is how
       # the pkg:npm/... statements are written.
       - name: Vulnerability scan (grype on the SPDX SBOM, fail on medium and above)
-        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           # The sbom: prefix tells grype to scan the SBOM rather than a
           # filesystem or an image.
@@ -494,6 +511,8 @@ jobs:
         run: tools/ci/test_bisect_job.sh
       - name: Release checksum signature self-test
         run: tools/ci/test_release_checksums_sig.sh
+      - name: SLSA provenance check - self-test
+        run: python3 -I tools/ci/check_slsa_provenance.py --self-test
       # To remove these four NuGet tests: in one PR drop these entries and add
       # the scripts to ALLOW_UNREGISTERED in tools/ci/check_ci_rot.py, since a
       # pull request runs this list from main; delete the scripts in the next.
@@ -676,7 +695,7 @@ jobs:
           if [ "${GITHUB_EVENT_NAME}" = "pull_request" ] || [ "${GITHUB_EVENT_NAME}" = "merge_group" ]; then
             changed="${RUNNER_TEMP}/changed-files.txt"
             git diff --no-renames --name-only "${BASE}...HEAD" > "${changed}"
-            if grep -qE '^(lib/css/|test/lib/css/|tools/ci/classify-css-fuzz-artifacts\.sh$|tools/ci/shadow-css-oracle\.sh$|tools/sbom/post-findings-issue\.sh$|docker/Dockerfile$|\.github/workflows/pipeline-pr\.yml$)' "${changed}"; then
+            if grep -qE '^(lib/css/|test/lib/css/|tools/ci/classify-css-fuzz-artifacts\.sh$|tools/ci/fuzz-findings-issue\.sh$|tools/ci/scrub-fuzz-corpus\.sh$|tools/ci/fuzz-status-lines\.sh$|tools/ci/shadow-css-oracle\.sh$|tools/sbom/post-findings-issue\.sh$|docker/Dockerfile$|\.github/workflows/pipeline-pr\.yml$)' "${changed}"; then
               css=true
             fi
             if grep -qE '^(lib/js/|test/lib/js/|tools/ci/build-js-fuzz-direct\.sh$|MODULE\.bazel$|docker/Dockerfile$|\.github/workflows/pipeline-pr\.yml$)' "${changed}"; then
@@ -705,8 +724,9 @@ jobs:
             fi
             # The website gate (website.yml, the `website` job below): the
             # site, the facts it shares with the product, its own workflow and
-            # the product sources its generated references come from.
-            if grep -qE '^(website/|shared/product-facts\.mjs$|\.github/workflows/website\.yml$|src/worker/main\.cc$|src/nginx/ngx_pagespeed_module\.cc$|docker/nginx-version\.txt$)' "${changed}"; then
+            # the product sources its generated references and its
+            # configuration-name check (npm run check:names) come from.
+            if grep -qE '^(website/|shared/product-facts\.mjs$|\.github/workflows/website\.yml$|src/worker/main\.cc$|src/nginx/ngx_pagespeed_module\.cc$|src/browser/chrome_process\.cc$|samples/aspnetcore/src/WeAmp\.PageSpeed\.AspNetCore/Options/|docker/nginx-version\.txt$)' "${changed}"; then
               website=true
             fi
           elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
@@ -1051,6 +1071,15 @@ jobs:
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --bazel
+
       - name: Detect runner environment
         id: renv
         run: |
@@ -1237,6 +1266,15 @@ jobs:
         run: |
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
       - name: Restore vendored dependencies (cache channel)
         if: needs.vendor.outputs.channel == 'cache'
@@ -1487,6 +1525,15 @@ jobs:
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
+
       - name: Restore vendored dependencies (cache channel)
         if: needs.vendor.outputs.channel == 'cache'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1588,6 +1635,15 @@ jobs:
         run: |
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
       # Several runner slots share one host and every stack publishes fixed
       # host ports; move this job's ports by a per-runner offset.
@@ -1711,6 +1767,15 @@ jobs:
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
+
       - name: Docker preflight
         run: tools/ci/docker-preflight.sh
 
@@ -1812,6 +1877,15 @@ jobs:
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class light --docker
+
       - name: Docker preflight
         run: tools/ci/docker-preflight.sh
 
@@ -1871,6 +1945,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
       - name: Restore vendored dependencies (cache channel)
         if: needs.vendor.outputs.channel == 'cache'
@@ -1948,13 +2031,13 @@ jobs:
               # would reject). The vendored 1.15 kernels (lib/js by name
               # shape, lib/html by explicit stem list; see lib/js/CLAUDE.md
               # and lib/html/CLAUDE.md) are style-lint carve-outs, and the
-              # no-compdb list carries .cc files that never reach the Linux
+              # no-compdb list carries the .cc file that never reaches the Linux
               # compile_commands.json.
               awk '$1 != "D" {print $NF}' "${CHANGED}" \
                 | grep -E '^(lib|src|test)/.*\.cc$' \
                 | grep -vE '^lib/js/(js_[a-z_0-9]+\.(h|cc)|source_map\.h|corpus/)' \
                 | grep -vE '^lib/html/(content_type|doctype|empty_html_filter|html_element|html_event|html_filter|html_keywords|html_lexer|html_name|html_node|html_parse|html_parse_probe|html_parse_recorder|html_writer_filter)\.(h|cc|gperf)$' \
-                | grep -vE '^src/nginx/(early_hints|ngx_pagespeed_module)\.cc$|^src/proto/notification_sender_win\.cc$' \
+                | grep -vE '^src/proto/notification_sender_win\.cc$' \
                 > "$LIST" || true
               # Changed headers (any status but deleted; the new path of a
               # rename). They are not lint targets themselves: the clang-tidy
@@ -2214,6 +2297,15 @@ jobs:
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
+
       - name: Restore vendored dependencies (cache channel)
         if: needs.vendor.outputs.channel == 'cache'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -2353,6 +2445,15 @@ jobs:
         run: |
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
       - name: Restore vendored dependencies (cache channel)
         if: needs.vendor.outputs.channel == 'cache'
@@ -2499,6 +2600,15 @@ jobs:
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
+
       - name: Restore vendored dependencies (cache channel)
         if: needs.vendor.outputs.channel == 'cache'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -2596,6 +2706,15 @@ jobs:
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
+
       - name: Docker preflight
         run: tools/ci/docker-preflight.sh
 
@@ -2663,6 +2782,19 @@ jobs:
       - name: Classifier self-test
         run: bash tools/ci/classify-css-fuzz-artifacts.sh --self-test
 
+      # The issue state decides when a tracking issue may close (after
+      # three consecutive clean nights), so it is fixture-tested the same way.
+      - name: Findings issue self-test
+        run: bash tools/ci/fuzz-findings-issue.sh --self-test
+
+      # The scrub decides which corpus inputs may be cached and published.
+      - name: Corpus scrub self-test
+        run: bash tools/ci/scrub-fuzz-corpus.sh --self-test
+
+      # The status-line filter decides what of a fuzz log reaches a job log.
+      - name: Fuzz status-line filter self-test
+        run: bash tools/ci/fuzz-status-lines.sh --self-test
+
       - name: Remove this job's dev image tag
         if: always()
         run: |
@@ -2690,6 +2822,15 @@ jobs:
         run: |
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
       - name: Docker preflight
         run: tools/ci/docker-preflight.sh
@@ -2787,6 +2928,17 @@ jobs:
           if (Test-Path -LiteralPath $s) { & $s -Workspace $env:GITHUB_WORKSPACE } else { Write-Host 'no previous checkout' }
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$($env:GITHUB_WORKSPACE)\tools\ci\Check-RunnerConformance.ps1" -Class build
+          exit $LASTEXITCODE
 
       - name: Provision the toolchain (hosted runner)
         if: runner.environment == 'github-hosted'
@@ -3060,6 +3212,17 @@ jobs:
           if (Test-Path -LiteralPath $s) { & $s -Workspace $env:GITHUB_WORKSPACE } else { Write-Host 'no previous checkout' }
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$($env:GITHUB_WORKSPACE)\tools\ci\Check-RunnerConformance.ps1" -Class build
+          exit $LASTEXITCODE
 
       - name: Provision the toolchain (hosted runner)
         if: runner.environment == 'github-hosted'

@@ -1,10 +1,22 @@
 ---
+import SectionHeading from '../components/SectionHeading.astro';
+import { articleDateFields, articleLayoutProps, routeDates } from '../lib/page-dates';
 import { ORGANIZATION_PUBLISHER } from '../data/organization';
-import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
+import { ogCardPath, ogCardUrl } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
-import { PSI_MPS_MAPPING, type AuditMapping, type Coverage } from '../data/psi-mps-mapping';
+import {
+  PSI_MPS_MAPPING,
+  PSI_HUB_ROW_AUDIT_IDS,
+  psiHubAnchor,
+  psiAuditName,
+  psiLighthouse13Name,
+  type AuditMapping,
+  type Coverage,
+} from '../data/psi-mps-mapping';
 import { MAX_VARIANTS, FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
+import Button from '../components/Button.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 
 // PageSpeed Insights / Lighthouse intercept hub. Every audit row, badge, and
 // snippet on this page is derived from PSI_MPS_MAPPING (the single legally
@@ -16,27 +28,11 @@ import { MAX_VARIANTS, FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
 // "improve pagespeed insights score". It links to /analyze/ for the live tool
 // rather than rebuilding it, and to /examples/ for real before/after output.
 
-// The audits worth showing on this page, in the order people meet them in a
-// PSI report: the high-search-volume opportunity audits first (these are the
-// keyword targets), then the metrics, then the rest. We curate audit IDs from
-// the map so the page mirrors a real report without listing every diagnostic.
-const featuredAuditIds = [
-  // The five keyword-target opportunity strings.
-  'render-blocking-insight',
-  'modern-image-formats',
-  'uses-responsive-images',
-  'uses-optimized-images',
-  'cache-insight',
-  // Adjacent audits MPS addresses, in PSI weight order.
-  'largest-contentful-paint',
-  'total-byte-weight',
-  'unminified-css',
-  'unminified-javascript',
-  'unsized-images',
-  'cumulative-layout-shift',
-  'offscreen-images',
-  'unused-css-rules',
-];
+// The audits worth showing on this page, in report order, are
+// PSI_HUB_ROW_AUDIT_IDS in src/data/psi-mps-mapping.ts: the filter topic pages
+// link to these rows by the same anchor, so the list and the anchor rule live
+// next to the map.
+const featuredAuditIds = PSI_HUB_ROW_AUDIT_IDS;
 
 // The audits MPS does not address — the honesty spine. Listed so the page is
 // explicit about what stays in the application layer.
@@ -93,20 +89,29 @@ const auditExamples: Record<string, { slug: string; label: string }> = {
   'offscreen-images': { slug: 'lazyload_images', label: 'lazyload_images' },
 };
 
-const title = 'Improve your PageSpeed Insights score at the server layer';
+const title = 'Fix Lighthouse and PageSpeed Insights audits on the server';
+const heading = 'Fix failing Lighthouse and PageSpeed Insights audits on the server';
 const description =
-  'Which PageSpeed Insights audits mod_pagespeed fixes at the server — render-blocking, next-gen images, caching — and which stay in your code. Free to run.';
+  'Which Lighthouse and PageSpeed Insights audits mod_pagespeed fixes on the server, and which stay in your code: render-blocking CSS, images, caching.';
+
+// Row anchor and names: shared with the filter topic pages.
+const anchorFor = psiHubAnchor;
+const nameFor = psiAuditName;
+const lighthouse13NameFor = psiLighthouse13Name;
 
 // TechArticle first (seo.spec.ts asserts the first script block's @type),
 // FAQPage second. BaseLayout appends the auto BreadcrumbList last.
+const dates = routeDates('/pagespeed-insights/');
+
 const articleJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'TechArticle',
-  headline: 'Improve your PageSpeed Insights score at the server layer',
+  ...articleDateFields(dates),
+  headline: title,
   description,
   url: 'https://modpagespeed.com/pagespeed-insights/',
-  about: featured.map((m) => ({ '@type': 'Thing', name: m.auditTitle })),
-  image: OG_DEFAULT_IMAGE_URL,
+  about: featured.map((m) => ({ '@type': 'Thing', name: nameFor(m) })),
+  image: ogCardUrl('pages/pagespeed-insights'),
   author: { '@type': 'Organization', name: 'We-Amp B.V.' },
   publisher: ORGANIZATION_PUBLISHER,
 };
@@ -156,24 +161,15 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
 ---
 
 <BaseLayout
+  breadcrumb
+  ogImage={ogCardPath('pages/pagespeed-insights')}
   title={title}
   description={description}
   jsonLd={[articleJsonLd, faqJsonLd]}
   breadcrumbLeafName="PageSpeed Insights"
+  {...articleLayoutProps(dates)}
 >
-  <PageHero
-    id="psi"
-    width="prose"
-    eyebrow="Lighthouse audit reference"
-    title="Improve your PageSpeed Insights score at the server layer"
-  >
-    <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">
-      <a href="/" class="hover:text-text-body">
-        Home
-      </a>
-      <span class="mx-1">/</span>
-      <span>PageSpeed Insights</span>
-    </nav>
+  <PageHero id="psi" width="prose" eyebrow="Lighthouse audit reference" title={heading}>
     <Fragment slot="lede">
       <p>
         PageSpeed Insights runs the Lighthouse audits and reports which ones a page fails. Some of
@@ -181,18 +177,25 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
         render-blocking CSS, oversized images, weak cache headers &mdash; where a server-layer
         optimizer applies. Others are in your own JavaScript. This page maps each common audit onto
         what mod_pagespeed does about it, marks every claim{' '}
-        <span class="text-success">auto-fix</span>,<span class="text-accent">assistive</span>, or
+        <span class="text-success">auto-fix</span>, <span class="text-accent">assistive</span>, or
         <span class="text-text-muted">client-side</span>, and links a real before/after for the ones
-        it fixes.
+        it fixes. No report yet? Start with{' '}
+        <a
+          href="/pagespeed-optimization/"
+          class="text-interactive hover:text-interactive-hover underline"
+        >
+          what PageSpeed optimization covers
+        </a>
+        , organised by resource type.
       </p>
     </Fragment>
     <div class="mt-8 flex flex-wrap gap-3">
-      <a href="/analyze/" class="btn-primary" data-umami-event="cta_psi_analyze_hero">
+      <Button variant="primary" href="/analyze/" data-umami-event="cta_psi_analyze_hero">
         Analyze a page
-      </a>
-      <a href="/download/" class="btn-secondary" data-umami-event="cta_psi_download_hero">
+      </Button>
+      <Button variant="secondary" href="/download/" data-umami-event="cta_psi_download_hero">
         Download &amp; run <span aria-hidden="true">&rarr;</span>
-      </a>
+      </Button>
     </div>
     <p class="mt-4 text-xs text-text-annotation max-w-3xl">
       PageSpeed Insights and Lighthouse are products of Google LLC. mod_pagespeed is built by We-Amp
@@ -204,10 +207,12 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
     </p>
   </PageHero>
 
-  <article class="container-prose pb-16">
+  <article class="reading-column pb-16">
     <!-- Lab vs field framing -->
     <section>
-      <h2 class="h2-section text-text-body">Lab score versus field data</h2>
+      <SectionHeading id="lab-score-versus-field-data" class="h2-section text-text-body">
+        Lab score versus field data
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         A PageSpeed Insights report has two halves, and it matters which one you optimize toward.
         The lab half runs a single synthetic Lighthouse test on a throttled machine: it produces the
@@ -232,12 +237,30 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
 
     <!-- The audit map: coverage-badged table -->
     <section>
-      <h2 class="h2-section text-text-body">The audit map: what the server layer fixes</h2>
+      <SectionHeading
+        id="the-audit-map-what-the-server-layer-fixes"
+        class="h2-section text-text-body"
+      >
+        The audit map: what the server layer fixes
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         Each row is a Lighthouse audit and whether mod_pagespeed addresses it. Of the audits below,
         {autoFixCount} are auto-fixes: mod_pagespeed handles them with no change to your markup. The
         rest are assistive (it helps but cannot fully resolve the audit) or client-side (the fix
         lives in your application or build step).
+      </p>
+      <p class="mt-4 text-text-body">
+        Lighthouse 13 replaced many of these audits with insights and renamed several. Where the
+        name changed, the table row shows both. The four image audits now report together as
+        "Improve image delivery", and "Defer offscreen images" was removed without a replacement.
+      </p>
+      <p class="mt-4 text-text-body">
+        Two cautions before you measure. A lab score varies from run to run on the same page, so
+        compare several runs, not one. mod_pagespeed optimizes in the background. A page never waits
+        for an optimization, so the first responses for a new image, stylesheet or script can carry
+        the original bytes, and later requests get the optimized variant from cache. Test after the
+        cache has warmed. This map says which audits the server can clear; it does not promise a
+        score.
       </p>
 
       <div class="mt-8 flex flex-wrap gap-3 text-xs">
@@ -296,9 +319,19 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
               const badge = coverageBadge[m.coverage];
               const ex = auditExamples[m.auditId];
               return (
-                <tr class="border-b border-border align-top">
+                <tr id={anchorFor(m)} class="border-b border-border align-top">
                   <th scope="row" class="py-4 pr-4 text-left font-medium text-text-body">
-                    {m.auditTitle}
+                    {nameFor(m)}
+                    {lighthouse13NameFor(m) && (
+                      <span class="mt-1 block text-xs font-normal text-text-muted">
+                        Lighthouse 13: {lighthouse13NameFor(m)}
+                      </span>
+                    )}
+                    {m.removedInLighthouse13 && (
+                      <span class="mt-1 block text-xs font-normal text-text-muted">
+                        Removed in Lighthouse 13
+                      </span>
+                    )}
                     {m.filters.length > 0 && (
                       <span class="mt-1 block font-mono text-xs font-normal text-text-annotation">
                         {m.filters.slice(0, 3).join(', ')}
@@ -343,7 +376,9 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
 
     <!-- The five keyword-target audits, each with a config snippet -->
     <section>
-      <h2 class="h2-section text-text-body">The auto-fix audits, configured</h2>
+      <SectionHeading id="the-auto-fix-audits-configured" class="h2-section text-text-body">
+        The auto-fix audits, configured
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         For the audits mod_pagespeed fixes outright, here is the configuration that turns each on
         and a link to the rewritten output. The module exposes each optimization as a named filter
@@ -366,7 +401,7 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
             return (
               <div class="rounded-card border border-border bg-bg-elevated p-6">
                 <div class="flex flex-wrap items-center gap-3">
-                  <h3 class="font-semibold text-text-body">{m.auditTitle}</h3>
+                  <h3 class="font-semibold text-text-body">{nameFor(m)}</h3>
                   <span
                     class={`inline-flex items-center rounded-md px-2 py-0.5 text-micro font-semibold uppercase tracking-wide ${coverageBadge.full.cls}`}
                   >
@@ -379,9 +414,7 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
                     <p class="mt-4 font-mono text-xs uppercase tracking-wide text-text-annotation">
                       Module (named filters)
                     </p>
-                    <pre class="mt-2 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-sm">
-                        <code class="text-text-body">{m.snippet11}</code>
-                      </pre>
+                    <CodeBlock lang="nginx" code={m.snippet11} class="mt-2" />
                   </>
                 )}
                 {m.snippet20 && (
@@ -389,9 +422,7 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
                     <p class="mt-4 font-mono text-xs uppercase tracking-wide text-text-annotation">
                       Optimizer worker (nginx)
                     </p>
-                    <pre class="mt-2 overflow-x-auto rounded-md bg-bg-recessed p-4 text-xs sm:text-sm">
-                        <code class="text-text-body">{m.snippet20}</code>
-                      </pre>
+                    <CodeBlock lang="nginx" code={m.snippet20} class="mt-2" />
                   </>
                 )}
                 {ex && (
@@ -430,7 +461,9 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
 
     <!-- What it does NOT fix — the honesty section -->
     <section>
-      <h2 class="h2-section text-text-body">What stays in your code</h2>
+      <SectionHeading id="what-stays-in-your-code" class="h2-section text-text-body">
+        What stays in your code
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         A server-layer optimizer rewrites bytes and markup as they pass through. It does not rewrite
         your application logic, so the audits below are out of scope. No server-layer module can fix
@@ -465,19 +498,21 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
     <!-- CTA -->
     <section>
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-8">
-        <h2 class="h2-section text-text-body">Score your own page first</h2>
+        <SectionHeading id="score-your-own-page-first" class="h2-section text-text-body">
+          Score your own page first
+        </SectionHeading>
         <p class="mt-3 text-text-body">
           Run a URL through our analyzer &mdash; it scores the page via Google's PageSpeed Insights
           API and badges each audit auto-fix, assistive, or client-side. Then install mod_pagespeed
-          and clear the ones it owns. It optimizes immediately.
+          and clear the ones it owns. It starts optimizing from the first requests.
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
-          <a href="/analyze/" class="btn-primary" data-umami-event="cta_psi_analyze">
+          <Button variant="primary" href="/analyze/" data-umami-event="cta_psi_analyze">
             Analyze a page
-          </a>
-          <a href="/download/" class="btn-secondary" data-umami-event="cta_psi_download">
+          </Button>
+          <Button variant="secondary" href="/download/" data-umami-event="cta_psi_download">
             Download &amp; run <span aria-hidden="true">&rarr;</span>
-          </a>
+          </Button>
         </div>
         <p class="mt-3 text-xs text-text-annotation">{FREE_TO_RUN_LINE}</p>
       </div>
@@ -485,7 +520,9 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
 
     <!-- FAQ — visible Q&A mirrors the FAQPage JSON-LD verbatim -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">PageSpeed Insights: common questions</h2>
+      <SectionHeading id="pagespeed-insights-common-questions" class="h2-section text-text-body">
+        PageSpeed Insights: common questions
+      </SectionHeading>
       <dl class="mt-8 space-y-6">
         {faqEntries.map((entry) => (
           <div class="border-b border-border pb-6">

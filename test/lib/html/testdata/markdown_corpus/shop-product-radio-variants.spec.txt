@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+category: product
+url: https://corpus.example.test/products/linen-apron
+floor: kept
+title: Linen Apron – Oak & Thread
+description: Stonewashed linen apron with a cross-back strap and two deep pockets.
+date: -
+include: Linen apron in clay, front
+include: $46.00
+include: Colour
+include: Clay
+include: Ink
+include: Sage
+include: Regular
+include: Long
+include: Cut from mid-weight stonewashed linen that softens with every wash.
+include: 100% European linen
+include: Two deep front pockets
+include: Fits chest sizes 81–112 cm
+include: Shipping & returns
+include: Ships in two working days. Free returns within 30 days.
+exclude: Free shipping on orders over $60
+exclude: Add to cart
+exclude: You may also like
+exclude: Linen Tea Towel
+exclude: Your cart is empty
+exclude: Continue shopping
+outline: # Linen Apron
+outline: ## Shipping & returns
+tables: 0
+code-fences: 0
+list-items: 5

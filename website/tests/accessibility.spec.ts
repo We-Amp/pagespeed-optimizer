@@ -8,6 +8,7 @@ import { auditLinks } from './helpers/link-names';
 const PAGES_FOR_AXE_SCAN = [
   '/',
   '/features/',
+  '/pagespeed-optimization/',
   '/pricing/',
   '/support/',
   '/hosting-partners/',
@@ -24,6 +25,7 @@ const PAGES_FOR_AXE_SCAN = [
   '/security/',
   '/terms/',
   '/ai-readability/',
+  '/ai-readability/hosted-builders/',
   // /privacy/ points at the notice on we-amp.com; it is covered by its own
   // suite in terms-privacy.spec.ts
 ];
@@ -31,6 +33,7 @@ const PAGES_FOR_AXE_SCAN = [
 // Scanned at phone width as well: narrow layouts stack and wrap links, which
 // is where small or crowded targets (WCAG 2.5.8) and overflowing regions show.
 const PAGES_FOR_PHONE_AXE_SCAN = [
+  '/pagespeed-optimization/',
   '/docs/filters/',
   '/docs/filters/lazyload_images/',
   '/download/',

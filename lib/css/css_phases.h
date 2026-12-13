@@ -169,6 +169,30 @@ bool RestorePreservedComments(std::string_view input,
   return true;
 }
 
+// True iff text[pos] is ESCAPE CONTENT: preceded by an odd-length run
+// of backslashes, so it is part of an identifier, never a syntactic
+// character.  The single escape predicate for the property-name scans
+// (AtCustomPropertyColon here, IsValueGroupBrace in css_minify.cc), so
+// every phase agrees on what a custom-property name contains.
+bool IsEscapeContentAt(std::string_view text, size_t pos) {
+  size_t slashes = 0;
+  while (pos > slashes && text[pos - 1 - slashes] == '\\') ++slashes;
+  return slashes % 2 == 1;
+}
+
+// True when c is this call's preserved-comment sentinel (see
+// PreservedComments; '\0' = none).  A preserved comment separates
+// tokens the way whitespace does, so the property-name scans step over
+// its sentinel at the edges of a name: "a{/*! c */--x:0.5}" declares
+// the custom property "--x", and its value stays verbatim.  Without
+// this the sentinel hid the name, and Phase 4 rewrote the value to
+// ".5" (#1142).  Only the chosen sentinel counts: it never occurs in
+// the input, while another control byte is input content, and reading
+// that as a separator changed how garbage minified on a second pass.
+bool IsCommentSentinel(char c, char sentinel) {
+  return sentinel != '\0' && c == sentinel;
+}
+
 // True if a ':' about to be emitted sits in a declaration's property
 // position and the property name starts with "--" (a CSS custom
 // property).  Custom-property values are opaque token streams whose
@@ -196,16 +220,16 @@ bool RestorePreservedComments(std::string_view input,
 // non-custom and the value got ordinary-CSS processing (Phase 4's
 // decimal rule rewrote `a{--\ \>:0.}` to `a{--\ \>:.}` — valid-CSS
 // served-value corruption, found by the token-oracle nightly).
-bool AtCustomPropertyColon(const std::string& r) {
-  // True iff r[pos] is preceded by an odd-length run of backslashes
-  // (i.e. it is escape content, not a syntactic character).
-  auto is_escaped = [&r](size_t pos) {
-    size_t slashes = 0;
-    while (pos > slashes && r[pos - 1 - slashes] == '\\') ++slashes;
-    return slashes % 2 == 1;
-  };
+//
+// Preserved comments (#1142): a sentinel before or after the name is
+// skipped like a space ("{/*!c*/--x:", "--x/*!c*/:"), and one inside
+// the name ends it, as the comment ends the identifier token.
+bool AtCustomPropertyColon(const std::string& r, char sentinel) {
   size_t e = r.size();
-  while (e > 0 && r[e - 1] == ' ' && !is_escaped(e - 1)) --e;
+  while (e > 0 && (r[e - 1] == ' ' || IsCommentSentinel(r[e - 1], sentinel)) &&
+         !IsEscapeContentAt(r, e - 1)) {
+    --e;
+  }
   size_t s = e;
   while (s > 0) {
     char c = r[s - 1];
@@ -223,12 +247,12 @@ bool AtCustomPropertyColon(const std::string& r) {
     // the name, and the NEXT pass saw a custom property from the
     // start — a kept-then-dropped value-leading space broke
     // minify∘minify = minify.
-    if (!is_escaped(s - 1) && c == ' ') {
+    if (!IsEscapeContentAt(r, s - 1) && c == ' ') {
       size_t s2 = s;
       while (s2 > 0 && r[s2 - 1] == ' ') --s2;
       if (s2 == 0) break;
       const char before = r[s2 - 1];
-      const bool boundary = !is_escaped(s2 - 1) &&
+      const bool boundary = !IsEscapeContentAt(r, s2 - 1) &&
                             (before == '{' || before == ';' || before == '}');
       if (boundary) break;
       const bool removable = CanRemoveSpaceAfter(before) ||
@@ -237,16 +261,20 @@ bool AtCustomPropertyColon(const std::string& r) {
       s = s2;
       continue;
     }
-    if (!is_escaped(s - 1) &&
+    if (!IsEscapeContentAt(r, s - 1) &&
         (c == '{' || c == '}' || c == ';' || c == ':' || c == ',' || c == '(' ||
          c == ')' || c == '\'' || c == '"' || c == '+' || c == '>' ||
-         c == '~' || c == '!' || c == '*' || c == '/')) {
+         c == '~' || c == '!' || c == '*' || c == '/' ||
+         IsCommentSentinel(c, sentinel))) {
       break;
     }
     --s;
   }
   if (e - s < 2 || r[s] != '-' || r[s + 1] != '-') return false;
-  while (s > 0 && r[s - 1] == ' ' && !is_escaped(s - 1)) --s;
+  while (s > 0 && (r[s - 1] == ' ' || IsCommentSentinel(r[s - 1], sentinel)) &&
+         !IsEscapeContentAt(r, s - 1)) {
+    --s;
+  }
   return s == 0 || r[s - 1] == '{' || r[s - 1] == ';' || r[s - 1] == '}';
 }
 
@@ -472,7 +500,7 @@ std::string Phase1(std::string_view input, PreservedComments* preserved) {
           state = State::kInUrl;
           continue;
         }
-        if (c == ':' && AtCustomPropertyColon(r)) {
+        if (c == ':' && AtCustomPropertyColon(r, preserved->sentinel)) {
           if (psp) {
             r += ' ';
             psp = false;
@@ -578,7 +606,8 @@ std::string Phase1(std::string_view input, PreservedComments* preserved) {
 
 // Phase 2: Remove unnecessary whitespace around operators.
 // Inside calc(), only preserve spaces around binary + and -.
-std::string Phase2(std::string_view input) {
+// sentinel: Phase 1's preserved-comment sentinel ('\0' = none).
+std::string Phase2(std::string_view input, char sentinel) {
   std::string r;
   r.reserve(input.size());
   State state = State::kNormal;
@@ -754,7 +783,7 @@ std::string Phase2(std::string_view input) {
           ++i;
           continue;
         }
-        if (c == ':' && AtCustomPropertyColon(r)) {
+        if (c == ':' && AtCustomPropertyColon(r, sentinel)) {
           // Entering a custom-property value (see AtCustomPropertyColon).
           in_custom = true;
           custom_bd = 0;

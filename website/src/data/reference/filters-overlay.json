@@ -15,7 +15,7 @@
     },
     "add_ids": {
       "category": "HTML",
-      "summary": "Adds id attributes to elements that have none, for beacon-driven filters",
+      "summary": "Adds id attributes to div-like elements and elements with a class attribute",
       "risk": null,
       "note": null
     },
@@ -63,7 +63,7 @@
     },
     "compute_critical_css": {
       "category": "CSS",
-      "summary": "Computes critical CSS in the background (experimental; prefer prioritize_critical_css)",
+      "summary": "Legacy hook for an external critical-CSS system (prefer prioritize_critical_css)",
       "risk": null,
       "note": null
     },
@@ -267,7 +267,7 @@
     },
     "in_place_optimize_for_browser": {
       "category": "Image",
-      "summary": "Browser-specific in-place optimization",
+      "summary": "Retired no-op",
       "risk": null,
       "note": "Retired: the name is still accepted (with a warning) but has no effect, because the module's own in-place path optimizes an image identically for every client. It does not control format negotiation: with the optimizer worker attached, in-place images are still served in the format the request's Accept header selects, with Vary: Accept."
     },
@@ -321,15 +321,15 @@
     },
     "insert_dns_prefetch": {
       "category": "HTML",
-      "summary": "Adds <link rel=dns-prefetch> for third-party domains",
+      "summary": "Adds preconnect hints for the first two third-party domains, dns-prefetch for the rest",
       "risk": "Generally safe",
       "note": null
     },
     "insert_ga": {
       "category": "HTML",
-      "summary": "Inserts the Google Analytics snippet for AnalyticsID (retired ga.js)",
+      "summary": "Deprecated no-op: it targeted Universal Analytics, which is discontinued",
       "risk": "Deprecated",
-      "note": "Inserts the retired ga.js Google Analytics snippet."
+      "note": "Deprecated: the name is still accepted but has no effect, and enabling it logs a warning. Use your own analytics snippet."
     },
     "insert_image_dimensions": {
       "category": "Image",
@@ -383,11 +383,11 @@
       "category": "JavaScript",
       "summary": "Converts showads.js use to async adsbygoogle.js",
       "risk": "Deprecated",
-      "note": "Targets the deprecated AdSense show_ads.js."
+      "note": "Still works, but targets the obsolete AdSense show_ads.js."
     },
     "mobilize": {
       "category": "HTML",
-      "summary": "Experimental page mobilization (dangerous set)",
+      "summary": "Deprecated no-op (also in the dangerous set)",
       "risk": null,
       "note": null
     },
@@ -435,7 +435,7 @@
     },
     "prioritize_critical_images": {
       "category": "Image",
-      "summary": "Sets fetchpriority=high on the LCP image",
+      "summary": "Sets fetchpriority=high on up to two beacon-reported above-the-fold images",
       "risk": "Test first",
       "note": null
     },

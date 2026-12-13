@@ -56,6 +56,13 @@ struct RslCapToken {
   std::string signing_input;
   std::string signature_bytes;  // raw decoded Ed25519 signature (expect 64B)
 
+  // ---- set by RslCapValidator once the signature has verified ----
+  // The key source the issuer key came from (a configured key-directory host,
+  // or "file"), and any further sources that hold the same key bytes under
+  // the same kid. Not token content: an issuer pin is checked against them.
+  std::string key_source;
+  std::vector<std::string> key_other_sources;
+
   // True only after a successful Parse().
   bool parsed = false;
 };

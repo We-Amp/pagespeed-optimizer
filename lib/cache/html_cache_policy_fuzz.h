@@ -4,6 +4,8 @@
 #ifndef PAGESPEED_LIB_CACHE_HTML_CACHE_POLICY_FUZZ_H_
 #define PAGESPEED_LIB_CACHE_HTML_CACHE_POLICY_FUZZ_H_
 
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -27,10 +29,24 @@ void HtmlCachePolicyFuzzOne(std::string_view blob);
 // seeds cover.
 HtmlStoreVerdict ClassifyHtmlCachePolicyFuzzBlob(std::string_view blob);
 
+// The serve verdicts the harness computes for a blob's serve request (both
+// serve modes; a live copy, a no-transform parent, a withheld copy), for
+// tests that check what the seeds cover.
+std::vector<HtmlServeVerdict> ServeHtmlCachePolicyFuzzBlob(
+    std::string_view blob);
+
 // The response header lines a blob carries, as the harness parses them, for a
 // test that asks the existing gates about the same headers.
 std::vector<std::pair<std::string, std::string>> HtmlCachePolicyFuzzBlobHeaders(
     std::string_view blob);
+
+// HtmlCookiesCarrySessionOrMalformed's verdict worked out through
+// ClassifyHtmlCookies and HtmlIgnoreCookieGuard alone, for the harness's
+// differential oracle and a test that compares the two over generated
+// lines.  No value when a blocking name holds a `*` (which no exact addition
+// spells) or the lines hold more than 64 blocking names.
+std::optional<bool> SessionOrMalformedByClassifier(
+    std::span<const std::string_view> lines);
 
 // The embedded seed set: valid inputs that between them reach every store
 // refusal reason, a storable response, every personalisation signal, and an

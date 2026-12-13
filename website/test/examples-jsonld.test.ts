@@ -3,9 +3,9 @@
 //
 // examples-jsonld.test.ts — an indexable example page's TechArticle names the
 // product it demonstrates. That reference must be the site-wide product node
-// (its `@id`, the current release as `softwareVersion`), not a hand-written
-// node with a retired version, and author and publisher must reference the
-// site-wide organization node. Runs after `npm run build` and skips itself
+// by its `@id` alone (the home page's node carries the current release as
+// `softwareVersion`), not a typed or hand-written node of its own, and author
+// and publisher must reference the site-wide organization node. Runs after `npm run build` and skips itself
 // otherwise (like anchor-gate.test.ts).
 
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -71,15 +71,14 @@ describe.skipIf(!BUILT)('example pages: TechArticle structured data', () => {
 
   it('the product node they reference is on the home page', () => {
     const home = jsonLdNodes(readFileSync(path.join(DIST, 'index.html'), 'utf8'));
-    expect(home.some((n) => n['@id'] === PRODUCT_ID)).toBe(true);
+    const product = home.find((n) => n['@id'] === PRODUCT_ID);
+    expect(product).toBeTruthy();
+    expect(product!.softwareVersion).toBe(releaseManifest.release.semver);
   });
 
   for (const { slug, article } of articles) {
-    it(`${slug}: about is the product reference at the current release`, () => {
-      const about = article.about as Node;
-      expect(about['@id']).toBe(PRODUCT_ID);
-      expect(about.softwareVersion).toBe(releaseManifest.release.semver);
-      expect(about).not.toHaveProperty('version');
+    it(`${slug}: about is the product reference, by @id only`, () => {
+      expect(article.about).toEqual({ '@id': PRODUCT_ID });
       expect((article.author as Node)['@id']).toBe(ORGANIZATION_ID);
       expect((article.publisher as Node)['@id']).toBe(ORGANIZATION_ID);
     });

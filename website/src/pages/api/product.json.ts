@@ -55,7 +55,7 @@ const productData = {
     module_package_version: MODULE_PACKAGE_VERSION,
   },
   description:
-    'Self-hosted web performance optimization: a native web-server module for Apache and nginx, with a separate optimizer worker process doing the heavy optimization work outside the web server. No application code changes required.',
+    'Self-hosted web performance optimization: a native web-server module for Apache and nginx, with a separate optimizer worker that does its work in a separate process. Both optimize images, CSS and JavaScript in the background and serve the original until the optimized variant is cached. No application code changes required.',
   // The software license (SPDX id) and the state of the source, both from the
   // single source of truth in product-facts.mjs.
   license: SOURCE_PUBLICATION.licenseId,
@@ -117,7 +117,9 @@ const productData = {
     optimizations: ['images', 'css', 'js', 'html'],
     max_variants_per_image: MAX_VARIANTS,
     zero_copy_serving: true,
-    early_hints_103: true,
+    // 103 Early Hints are sent by the nginx in the Docker image only; the
+    // native Apache, nginx and IIS modules do not send them.
+    early_hints_103: 'docker-nginx',
     save_data_support: true,
     critical_css_extraction: true,
     proactive_variant_generation: true,

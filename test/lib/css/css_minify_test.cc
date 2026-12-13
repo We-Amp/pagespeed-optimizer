@@ -168,6 +168,36 @@ TEST(CssMinifyTest, PreservedCommentInCustomPropertyValue) {
   ExpectMinify(":root{--x:/*! keep */ v}", ":root{--x:/*! keep */ v}");
 }
 
+TEST(CssMinifyTest, PreservedCommentBeforeCustomPropertyName) {
+  // A preserved comment before or after a custom property's name does
+  // not hide the name: the value stays verbatim, decimals included
+  // (#1142: "/*!?*/--x:0." became "/*!?*/--x:.").
+  ExpectMinify("a{/*! c */--x:0.5}", "a{/*! c */--x:0.5}");
+  ExpectMinify("a{color:red;/*! c */--x:0.5}", "a{color:red;/*! c */--x:0.5}");
+  ExpectMinify("a{--x/*! c */:0.5}", "a{--x/*! c */:0.5}");
+  ExpectMinify("/*!?*/--x:0.", "/*!?*/--x:0.");
+  // A brace group in the value stays a value group, not a nested block.
+  ExpectMinify("a{/*! c */--x:{a:0.5}}", "a{/*! c */--x:{a:0.5}}");
+  // An ordinary property after a preserved comment still minifies.
+  ExpectMinify("a{/*! c */margin:0.5em}", "a{/*! c */margin:.5em}");
+  // The value's brace group is not read as a block: its empty
+  // declaration and its trailing ';' stay.
+  ExpectMinify("a{/*! c */--x:{a;;b}}", "a{/*! c */--x:{a;;b}}");
+  ExpectMinify("a{/*! c */b:{L;}}", "a{/*! c */b:{L;}}");
+  // A top-level rule after a preserved comment is still a rule.
+  ExpectMinify("/*! l */a:hover{color:red;}", "/*! l */a:hover{color:red}");
+  // A comment inside the name ends it, as it ends the identifier token:
+  // "y" is the name, so the value is ordinary CSS.
+  ExpectMinify("a{/*! c */--x/*! d */y:0.5}", "a{/*! c */--x/*! d */y:.5}");
+  // A literal control byte is input content, not a comment: only the
+  // byte that stands for a preserved comment separates.
+  ExpectMinify(std::string_view("a{\x01--x:0.5}"), "a{\x01--x:.5}");
+  ExpectMinify(std::string_view("/*! c */a{\x01--x:0.5}"),
+               "/*! c */a{\x01--x:.5}");
+  ExpectMinify(std::string_view("a{\x01/*! c */--x:0.5}"),
+               "a{\x01/*! c */--x:.5}");
+}
+
 TEST(CssMinifyTest, PreservedCommentMarkerInsideStringOrUrlIsNotAComment) {
   // A "/*!" inside a string or url() is content, not a comment: it is
   // neither parsed as a preserved comment nor altered.
@@ -2619,6 +2649,34 @@ TEST(CssMinifyTest, SemicolonsInsideParensAreValueContent) {
                 "padding-left:1px}"),
                ("a{padding-top:(1px;padding-right:1px;padding-bottom:1px;"
                 "padding-left:1px}"));
+}
+
+TEST(CssMinifyTest, EscapedCustomPropertyNameKeepsValueBraceGroup) {
+  // #954 (earlier faces: #848, #882, #907): an escaped char is part of a
+  // custom-property name, so a brace group in the value is opaque value
+  // content.  Phase 5 classified such a name as not-a-declaration and
+  // collapsed the group as a nested block (empty declarations dropped,
+  // longhands merged), rewriting the value.
+  ExpectMinify("a{--\\>p:{;b;}}", "a{--\\>p:{;b;}}");
+  ExpectMinify("a{--a\\:b:{;b;}}", "a{--a\\:b:{;b;}}");
+  ExpectMinify("a{--a\\{b:{;b;}}", "a{--a\\{b:{;b;}}");
+  ExpectMinify("a{--a\\}b:{;b;}}", "a{--a\\}b:{;b;}}");
+  ExpectMinify("a{--\\.p:x {;b;} y}", "a{--\\.p:x {;b;} y}");
+  ExpectMinify(("a{--\\>p:{padding-top:1px;padding-right:1px;"
+                "padding-bottom:1px;padding-left:1px}}"),
+               ("a{--\\>p:{padding-top:1px;padding-right:1px;"
+                "padding-bottom:1px;padding-left:1px}}"));
+  // Hex escapes and unescaped names were already handled; unchanged.
+  ExpectMinify("a{--a\\3e b:{;b;}}", "a{--a\\3e b:{;b;}}");
+  ExpectMinify("a{--p:{;b;}}", "a{--p:{;b;}}");
+  // A nested-selector-shaped prelude with an escaped char before a ':'
+  // reads as a declaration name too, so its brace group is kept as
+  // written (the conservative reading: never rewrite what might be a
+  // value).
+  ExpectMinify("a{b\\>c:hover{;d:e;}}", "a{b\\>c:hover{;d:e;}}");
+  // An escaped backslash does not escape the char after it: a real
+  // nested rule block still collapses.
+  ExpectMinify("a{b\\\\>c{;d:e;}}", "a{b\\\\>c{d:e}}");
 }
 
 TEST(CssMinifyTest, TrailingBackslashAtEofDoesNotCrash) {

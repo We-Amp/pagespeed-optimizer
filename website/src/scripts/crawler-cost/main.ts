@@ -17,6 +17,7 @@ import {
   periodDays,
   projectTo30Days,
 } from '../../lib/crawler-cost/summary';
+import { displayPath, MAX_TRACKED_PATHS, onBehalfTable } from '../../lib/crawler-cost/onbehalf';
 import type { Aggregate, FileReport, Rates } from '../../lib/crawler-cost/types';
 
 type Outbound =
@@ -35,6 +36,94 @@ function el<T extends HTMLElement>(id: string): T {
 function trackAnalysis(): void {
   const umami = (window as unknown as { umami?: { track?: (name: string) => void } }).umami;
   if (umami && typeof umami.track === 'function') umami.track('crawler-cost');
+}
+
+// A fixed name with no properties, like the completion event above, and named
+// apart from it so it is never counted as an analysis.
+function trackOnBehalfView(): void {
+  const umami = (window as unknown as { umami?: { track?: (name: string) => void } }).umami;
+  if (umami && typeof umami.track === 'function') umami.track('onbehalf-view');
+}
+
+const n = (v: number) => v.toLocaleString('en-US');
+const plural = (v: number, one: string, many: string) => `${n(v)} ${v === 1 ? one : many}`;
+
+function renderOnBehalf(a: Aggregate): void {
+  const ob = a.onBehalf;
+  if (!ob) throw new Error('no on-behalf result');
+  const totals = document.getElementById('ob-totals');
+  const wrap = document.getElementById('ob-table-wrap');
+  const table = document.getElementById('ob-table');
+  const more = document.getElementById('ob-more');
+  const overflow = document.getElementById('ob-overflow');
+  if (!totals || !wrap || !table || !more || !overflow) return;
+  const head = table.querySelector('thead tr') as HTMLTableRowElement;
+  const body = table.querySelector('tbody') as HTMLTableSectionElement;
+  head.replaceChildren();
+  body.replaceChildren();
+  if (ob.rawFetches === 0 && ob.visits === 0) {
+    totals.textContent =
+      "No fetches made on a person's behalf and no visits from AI assistants in this log.";
+    wrap.hidden = true;
+    more.textContent = '';
+    overflow.textContent = '';
+    return;
+  }
+  totals.textContent =
+    ob.rawFetches === 0
+      ? `No fetches made on a person's behalf in this log; ${plural(ob.visits, 'visit', 'visits')} sent back, by page path below.`
+      : ob.approximate
+        ? `About ${plural(ob.fetches, 'fetch', 'fetches')} after folding repeats (${plural(ob.rawFetches, 'request', 'requests')} in the log) and ${plural(ob.visits, 'visit', 'visits')} sent back, on ${ob.droppedPaths > 0 ? 'more than ' : ''}${plural(ob.paths, 'page path', 'page paths')}.`
+        : `${plural(ob.fetches, 'fetch', 'fetches')} after folding repeats (${plural(ob.rawFetches, 'request', 'requests')} in the log) and ${plural(ob.visits, 'visit', 'visits')} sent back, on ${plural(ob.paths, 'page path', 'page paths')}.`;
+  wrap.hidden = false;
+  const t = onBehalfTable(ob);
+  const th = (text: string, numeric: boolean) => {
+    const cell = document.createElement('th');
+    cell.scope = 'col';
+    cell.textContent = text;
+    cell.className = numeric ? 'py-2 pl-3 text-right' : 'py-2 pr-3';
+    head.appendChild(cell);
+  };
+  th('Page path', false);
+  for (const op of t.columns) th(op, true);
+  if (t.other) th('Other operators', true);
+  th('All fetches', true);
+  th('Visits sent back', true);
+  for (const r of t.rows) {
+    const tr = document.createElement('tr');
+    const path = document.createElement('th');
+    path.scope = 'row';
+    path.textContent = displayPath(r.path);
+    path.className = 'py-2 pr-3 text-left font-normal text-text-body wrap-anywhere';
+    tr.appendChild(path);
+    const num = (v: number) => {
+      const td = document.createElement('td');
+      td.textContent = n(v);
+      td.className = 'py-2 pl-3 text-right tabular-nums';
+      tr.appendChild(td);
+    };
+    for (const v of r.cells) num(v);
+    if (t.other) num(r.other);
+    num(r.fetches);
+    num(r.visits);
+    body.appendChild(tr);
+  }
+  more.textContent =
+    ob.more.paths === 0
+      ? ''
+      : ob.droppedPaths > 0
+        ? `At least ${plural(ob.more.paths, 'more path', 'more paths')} not shown: at least ${plural(ob.more.fetches, 'fetch', 'fetches')}, at least ${plural(ob.more.visits, 'visit', 'visits')} sent back.`
+        : `${plural(ob.more.paths, 'more path', 'more paths')} not shown: ${plural(ob.more.fetches, 'fetch', 'fetches')}, ${plural(ob.more.visits, 'visit', 'visits')} sent back.`;
+  const notes: string[] = [];
+  if (ob.droppedPaths > 0)
+    notes.push(
+      `This log has more distinct page paths than the ${n(MAX_TRACKED_PATHS)} the list keeps in memory, so it kept the paths with the most fetches and visits and dropped paths with few as it read. Paths with few requests may be missing, the numbers for the listed paths may be low, and the folded total is approximate.`,
+    );
+  if (ob.unfoldedFetches > 0)
+    notes.push(
+      `${plural(ob.unfoldedFetches, 'fetch', 'fetches')} past the memory limit for timestamps ${ob.unfoldedFetches === 1 ? 'is' : 'are'} counted without folding repeats.`,
+    );
+  overflow.textContent = notes.join(' ');
 }
 
 export function initCrawlerCostMeter(): void {
@@ -59,6 +148,16 @@ export function initCrawlerCostMeter(): void {
   let busy = false;
   let failed = false;
   let lastDecile = -1;
+  // At most one onbehalf-view event per completed analysis: on the first
+  // opening of the list, or at render time when it is already open.
+  const obView = document.getElementById('ob-view') as HTMLDetailsElement | null;
+  let obTracked = true;
+  function maybeTrackOnBehalf(): void {
+    if (obTracked || !obView?.open || !last || last.requests === 0) return;
+    obTracked = true;
+    trackOnBehalfView();
+  }
+  obView?.addEventListener('toggle', maybeTrackOnBehalf);
 
   function rates(): Rates | null {
     const perGb = parseRate(el<HTMLInputElement>('cc-rate-gb').value);
@@ -228,6 +327,16 @@ export function initCrawlerCostMeter(): void {
         );
       if (f.error) notes.push(`${f.name}: ${f.error}`);
     }
+    // The list is extra: a failure in it must not stop the rest of the result
+    // or the analysis event from going out as before.
+    try {
+      renderOnBehalf(a);
+    } catch {
+      const totals = document.getElementById('ob-totals');
+      if (totals) totals.textContent = 'This list could not be shown for this log.';
+      document.getElementById('ob-table-wrap')?.setAttribute('hidden', '');
+    }
+
     el<HTMLElement>('cc-notes').replaceChildren(
       ...notes.map((n) => {
         const p = document.createElement('p');
@@ -258,8 +367,10 @@ export function initCrawlerCostMeter(): void {
       busy = false;
       progress.hidden = true;
       status.textContent = 'Done. Nothing from the log left your browser.';
+      obTracked = false;
       render(last);
       if (msg.result.requests > 0) trackAnalysis();
+      maybeTrackOnBehalf();
     } else if (msg.type === 'error') {
       busy = false;
       progress.hidden = true;

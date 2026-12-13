@@ -12,7 +12,19 @@ and, for each example, fetches the demo page from the live Apache + mod_pagespee
 - **before** — `…/<page>?PageSpeed=off` (optimization off)
 - **after** — `…/<page>?PageSpeedFilters=<filter>` (only that filter)
 
-Subresources are measured on both sides with the same request. The demo host
+Every request is made as a current desktop browser (a Chrome user agent and an
+`Accept` header that lists AVIF and WebP), because that is what a visitor's
+frame gets: image inlining, `lazyload_images`, `defer_javascript` and the beacon
+filters act only for a browser.
+
+Subresources are measured on both sides with the same request. They are the
+`<link href>`, `<script src>` and `<img src>` of the page, the `url()` and
+`@import` references in its `<style>` blocks and `style=""` attributes, and,
+followed from each stylesheet it loads, that stylesheet's own `url()` and
+`@import` references (background images, imported stylesheets, web fonts). Every
+CSS reference counts, also one whose rule matches nothing on the page or whose
+font range the page never uses, so request and byte figures that include CSS
+references are an upper bound. The demo host
 optimizes resources in place, so a plain request can return the original on one
 side and an optimized copy on the other. A resource URL the filter did not
 rewrite is therefore fetched with `?PageSpeed=off` on both sides (the original
@@ -35,9 +47,8 @@ It also doubles as a **cache warm-up**: resource-rewriting filters are async on 
 cold cache (the first request for a novel filter set returns pass-through HTML),
 so the run polls each "after" URL until it settles, backing off between polls
 (12 polls over about a minute), which leaves the demo backend's cache warm for
-real visitors. When the body does not settle, the after URL is polled again with
-a desktop browser user agent (6 polls): some filters, such as `lazyload_images`
-and `defer_javascript`, only act for a browser.
+real visitors. When the body does not settle, the after URL is polled again
+without the browser user agent (6 polls).
 
 ## Status
 
@@ -72,14 +83,50 @@ report, and `not-applied` says plainly that the demo host does not apply the
 filter today, quoting what was tried. `unsettled` keeps today's "will appear
 once processed" wording.
 
+## Page sizes
+
+Each before and after page is opened in headless Chromium (as the same desktop
+browser) and laid out at the width of one gallery frame on a desktop screen,
+530 CSS pixels, in a 1px-tall viewport so the document height is the height of
+the content. A page wider than that (a photo shown at its natural size) is laid
+out again at its own width, which is how the gallery draws it (scaled down), and
+its height is measured at that width. The page is measured 500 ms after its load
+event, so deferred scripts have run. The results are stored flat on the entry:
+
+| Field | Meaning |
+| --- | --- |
+| `heightBefore`, `heightAfter` | Content height of the before / after page, in CSS pixels. |
+| `widthBefore`, `widthAfter` | Layout width of the page: 530 when it fits the frame, else the width it needs. |
+
+A field is absent when that page could not be rendered. A run without a browser
+(see Usage) keeps the sizes already recorded. The sizes are not part of the
+change check below, so a run that only moves a size by a pixel does not rewrite
+the file; a file without sizes is updated once to add them.
+
+## Regressions
+
+The run fails (exit status 1) and leaves `examples-data.json` alone when an
+example that applied in the committed file no longer does: its status was
+`settled`, `header` or `beacon` and is now `not-applied`, `unsettled` or an
+error. It prints each such example with both statuses. A cold demo cache can
+cause this, so warm the demo and run again; to record a regression on purpose
+(a filter that no longer applies), pass `--allow-regression`. An example added
+to or removed from the catalog is never a regression. See `findRegressions` in
+`settle-status.mjs`.
+
 ## Usage
 
-Requires Node ≥ 22 (uses native fetch + TypeScript import of the catalog).
+Requires Node ≥ 22 (uses native fetch + TypeScript import of the catalog). The
+page sizes also need the website's dev dependencies and a Chromium for
+Playwright (`cd website && npm ci && npx playwright install chromium`); without
+them the run skips the sizes and says so.
 
 ```bash
 cd pagespeed-optimizer   # the repository root
 node tools/examples-gallery/generate.mjs                       # all examples
 node tools/examples-gallery/generate.mjs --only combine_css,rewrite_images
+node tools/examples-gallery/generate.mjs --allow-regression    # record a regression
+node tools/examples-gallery/generate.mjs --no-render           # skip the page sizes
 DEMO_ORIGIN=https://demo-httpd-1.1.modpagespeed.com node tools/examples-gallery/generate.mjs
 ```
 
@@ -94,7 +141,7 @@ they are double-quoted, single-quoted or unquoted (filters such as
 unit suite:
 
 ```bash
-cd website && npx vitest run test/examples-gallery-extract.test.ts test/examples-gallery-fetch-url.test.ts test/examples-gallery-settle-status.test.ts
+cd website && npx vitest run test/examples-gallery-extract.test.ts test/examples-gallery-css-refs.test.ts test/examples-gallery-fetch-url.test.ts test/examples-gallery-settle-status.test.ts
 ```
 
 ## Output shape
@@ -108,8 +155,8 @@ cd website && npx vitest run test/examples-gallery-extract.test.ts test/examples
       "status": "settled",     // settled | header | beacon | not-applied | unsettled
       "settled": true,         // status === "settled" (kept for older readers)
       "statusEvidence": {
-        "userAgent": "default",            // UA of the stored after capture: default | browser
-        "userAgentsTried": ["default"],
+        "userAgent": "browser",            // UA of the stored after capture: browser | default (no browser UA)
+        "userAgentsTried": ["browser"],
         "requests": 2,                     // after-page polls made
         "windowSeconds": 1,                // time spent polling
         "moduleHeader": "2.8.1",           // X-Mod-Pagespeed on the after response
@@ -121,7 +168,11 @@ cd website && npx vitest run test/examples-gallery-extract.test.ts test/examples
       "before": { "html": "…", "htmlBytes": 0, "requestCount": 0, "resourceBytes": 0, … },
       "after":  { "html": "…", "htmlBytes": 0, "requestCount": 0, "resourceBytes": 0, … },
       "savings": { "htmlBytesPct": 0, "requests": 0, "resourceBytesPct": 0, "totalBytesPct": 0 }, // null unless settled
-      "diff": [{ "t": "-|+| |@", "s": "line" }]
+      "diff": [{ "t": "-|+| |@", "s": "line" }],
+      "heightBefore": 310,     // page sizes in CSS pixels; see "Page sizes"
+      "heightAfter": 310,
+      "widthBefore": 641,
+      "widthAfter": 641
     }
   }
 }

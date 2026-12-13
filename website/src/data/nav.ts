@@ -5,7 +5,7 @@
 // analytics attributes their links carry. Rendered by
 // src/layouts/parts/SiteHeader.astro and SiteFooter.astro.
 
-// Primary nav (target IA): Docs (a structured, four-column menu), the tools,
+// Primary nav (target IA): Docs (the docs sidebar's groups), the tools,
 // the commercial offers and the product pages are four dropdowns; Blog and Contact are flat;
 // "Download & run" is the one button. Support items are paid CTAs and carry
 // the cta_commercial event with offer/surface/position properties (umami
@@ -22,100 +22,37 @@ export type NavChild = {
   umamiProps?: UmamiProps;
   external?: boolean;
 };
-export type DocsLink = { href: string; label: string; umamiEvent?: string };
-export type DocsSection = { title: string; position: string; links: DocsLink[] };
-// The Docs menu. Every /docs/<slug>/ href is checked against the docs
-// collection by test/nav-docs-links.test.ts. Plain links, one heading per column.
+// The Docs menu: "Docs home", then one link per docs sidebar group (to its
+// section on the docs hub), built from the docs collection by docsMenuGroups
+// (src/lib/docs-nav.ts). Pages marked `menu: true` in their frontmatter are
+// named in their group's subtitle.
 export const docsHome = {
   href: '/docs/',
   label: 'Docs home',
   subtitle: 'All guides, by topic',
   umamiEvent: 'nav-docs',
 };
-export const docsSections: DocsSection[] = [
-  {
-    title: 'Get started',
-    position: 'getting_started',
-    links: [
-      { href: '/docs/getting-started/', label: 'Getting started' },
-      { href: '/docs/is-it-working/', label: 'Is it working?' },
-      { href: '/docs/installation-module/', label: 'Install on Apache and nginx' },
-      { href: '/docs/installation-docker/', label: 'Install with Docker' },
-      { href: '/docs/helm-deployment/', label: 'Deploy with Helm' },
-      { href: '/docs/install-iis/', label: 'Install on IIS' },
-      { href: '/docs/aspnet-getting-started/', label: 'ASP.NET Core middleware' },
-      { href: '/docs/upgrade/', label: 'Upgrade and migrate' },
-    ],
-  },
-  {
-    title: 'Configure',
-    position: 'configure',
-    links: [
-      { href: '/docs/configuration/', label: 'Apache and nginx directives' },
-      { href: '/docs/worker-configuration/', label: 'Worker configuration' },
-      { href: '/docs/cache-modes/', label: 'Cache modes' },
-      { href: '/docs/cdn-integration/', label: 'CDN integration' },
-      { href: '/docs/filter-selection/', label: 'Filter selection' },
-      { href: '/docs/filters/', label: 'Filter reference' },
-    ],
-  },
-  {
-    title: 'Rule & transform packs',
-    position: 'packs',
-    links: [
-      { href: '/packs/', label: 'Browse rule packs', umamiEvent: 'nav-packs' },
-      { href: '/docs/rule-packs/', label: 'Rule pack format' },
-      { href: '/platform/', label: 'Transform packs' },
-      { href: '/platform/edge-seo/', label: 'Edge SEO' },
-      { href: '/platform/consent/', label: 'Consent enforcement' },
-    ],
-  },
-  {
-    title: 'Operate & reference',
-    position: 'operate',
-    links: [
-      { href: '/docs/deployment/', label: 'Run in production' },
-      { href: '/docs/monitoring/', label: 'Monitoring' },
-      { href: '/docs/troubleshooting/', label: 'Troubleshooting' },
-      { href: '/docs/http-api/', label: 'Worker HTTP API' },
-      { href: '/docs/agent-optimize/', label: 'Markdown for AI agents' },
-      { href: '/docs/release-notes/', label: 'Release notes' },
-    ],
-  },
-];
 const commercial = (offer: string, position: string): UmamiProps => ({
   offer,
   surface: 'nav',
   position,
 });
-// The header's own Pricing link, next to the search button on wide screens.
-// Same page as the Pricing item in the Support menu; it reports its own
-// position. The phone menu has the Support group's item only.
-export const headerPricing = {
-  href: '/pricing/',
-  label: 'Pricing',
-  umamiEvent: 'cta_commercial',
-  umamiProps: commercial('pricing', 'header_pricing'),
-};
 export const navLinks: Array<{
   href?: string;
   label: string;
   badge?: string;
   umamiEvent?: string;
   docsMenu?: boolean;
-  // Phone menu only: the group starts collapsed behind its label.
-  mobileCollapsed?: boolean;
   children?: NavChild[];
 }> = [
   { label: 'Docs', docsMenu: true },
   {
     label: 'Tools',
-    mobileCollapsed: true,
     children: [
       {
         href: '/ai-readability/',
-        label: 'AI readability check',
-        subtitle: 'What AI crawlers see on your page (RenderPeek)',
+        label: 'AI readability checker',
+        subtitle: 'What AI crawlers see on your page',
         badge: 'New',
         umamiEvent: 'nav-ai-readability',
       },
@@ -134,7 +71,7 @@ export const navLinks: Array<{
       },
       {
         href: '/examples/',
-        label: 'Filter examples',
+        label: 'Examples',
         subtitle: 'Each filter, before and after',
       },
       {
@@ -199,13 +136,30 @@ export const navLinks: Array<{
   },
   {
     label: 'Product',
-    mobileCollapsed: true,
     children: [
       {
         href: '/features/',
         label: 'Features',
         subtitle: 'The full feature set: images, CSS, caching',
         umamiEvent: 'nav-features',
+      },
+      {
+        href: '/ai-agent-traffic/',
+        label: 'AI agent traffic',
+        subtitle: 'What crawlers and agents cost and need, and what runs on your server',
+        umamiEvent: 'nav-agent-traffic',
+      },
+      {
+        href: '/packs/',
+        label: 'Rule packs',
+        subtitle: 'Browse the rule and transform pack catalogue',
+        umamiEvent: 'nav-packs',
+      },
+      {
+        href: '/platform/',
+        label: 'Platform',
+        subtitle: 'Agents and packs: edge SEO, consent enforcement',
+        umamiEvent: 'nav-platform',
       },
       {
         href: '/how-it-works/',
@@ -262,12 +216,13 @@ export const footerGroups: Array<{ title: string; links: FooterLink[] }> = [
     title: 'Product',
     links: [
       { href: '/features/', label: 'Features' },
+      { href: '/ai-agent-traffic/', label: 'AI agent traffic' },
       { href: '/download/', label: 'Download & install', umamiEvent: 'cta_footer_download' },
       { href: '/how-it-works/', label: 'How it works' },
       { href: '/packs/', label: 'Rule pack catalogue' },
       {
         href: '/platform/',
-        label: 'Transform packs',
+        label: 'Platform',
         umamiEvent: 'nav-platform-footer',
       },
       { href: '/docs/release-notes/', label: 'Release notes' },
@@ -287,7 +242,11 @@ export const footerGroups: Array<{ title: string; links: FooterLink[] }> = [
     links: [
       { href: '/docs/', label: 'Docs' },
       { href: '/docs/getting-started/', label: 'Getting started' },
+      { href: '/apache/', label: 'PageSpeed for Apache' },
+      { href: '/nginx/', label: 'PageSpeed for nginx' },
+      { href: '/iis/', label: 'PageSpeed for IIS' },
       { href: '/download/apt-yum/', label: 'Apache and nginx packages' },
+      { href: '/docs/migrate-from-ngx-pagespeed/', label: 'Migrate from ngx_pagespeed' },
       { href: '/docs/installation-docker/', label: 'Docker' },
       { href: '/docs/helm-deployment/', label: 'Helm' },
       { href: '/docs/cpanel/', label: 'cPanel' },
@@ -302,7 +261,7 @@ export const footerGroups: Array<{ title: string; links: FooterLink[] }> = [
     links: [
       {
         href: '/ai-readability/',
-        label: 'AI readability check',
+        label: 'AI readability checker',
         umamiEvent: 'nav-ai-readability-footer',
       },
       { href: '/analyze/', label: 'PageSpeed analyzer', umamiEvent: 'nav-analyze-footer' },
@@ -311,7 +270,7 @@ export const footerGroups: Array<{ title: string; links: FooterLink[] }> = [
         label: 'AI crawler cost',
         umamiEvent: 'nav-crawler-cost-footer',
       },
-      { href: '/examples/', label: 'Filter examples' },
+      { href: '/examples/', label: 'Examples' },
       {
         href: 'https://we-amp.com/pagespeed_global_admin/',
         label: 'Live admin console',
@@ -325,9 +284,11 @@ export const footerGroups: Array<{ title: string; links: FooterLink[] }> = [
   {
     title: 'Guides',
     links: [
+      { href: '/pagespeed-optimization/', label: 'PageSpeed optimization' },
       { href: '/pagespeed-markers/', label: 'PageSpeed markers' },
       { href: '/pagespeed-insights/', label: 'PageSpeed Insights' },
       { href: '/wordpress/', label: 'WordPress caching' },
+      { href: '/wordpress/speed/', label: 'WordPress speed' },
       { href: '/aspnet-core-performance/', label: 'ASP.NET Core performance' },
       { href: '/self-hosted-image-optimization/', label: 'Self-hosted image optimization' },
       { href: '/psol/', label: 'PSOL', umamiEvent: 'nav-psol-footer' },
@@ -359,11 +320,6 @@ export const footerGroups: Array<{ title: string; links: FooterLink[] }> = [
         label: 'Consulting (we-amp.com)',
         umamiEvent: 'cta_commercial',
         umamiProps: footerCommercial('consulting', 'consulting'),
-        external: true,
-      },
-      {
-        href: 'https://ngxpagespeed.com/',
-        label: 'ngx_pagespeed install hub',
         external: true,
       },
       { href: '/contact/', label: 'Contact' },

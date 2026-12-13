@@ -527,20 +527,93 @@ export function parseDeprecatedProperties(src, origin) {
     .map((c) => ({ origin, name: literalString(c.args[0]), scopeTok: c.args[1] }));
 }
 
-/**
- * The Apache static command table in mod_instaweb.cc:
- * APACHE_CONFIG_(DIR_)OPTION[2|3|23](kModPagespeedX | "literal", "help").
- */
-export function parseApacheCommandTable(modInstawebSrc) {
-  const clean = stripComments(modInstawebSrc);
+// Kinds of the PAGESPEED_APACHE_DIRECTIVE_TABLE(X) macro (apache_directive_table.h,
+// mod_pagespeed 2.10.0 and later), as the APACHE_* macro each replaced in
+// mod_instaweb.cc. `directoryOk`: accepted in <Directory>/<Location>;
+// `htaccessOk`: accepted in .htaccess too (OR_ALL). The fetch kinds
+// (APACHE_CONFIG_FETCH_OPTION2/23, RSRC_CONF | ACCESS_CONF) steer the server's
+// own fetches: accepted in the server configuration and in <Directory>, but
+// not in .htaccess.
+const DIRECTIVE_TABLE_KINDS = {
+  kScope: { directoryOk: false, htaccessOk: false, arity: 1 },
+  kDir1: { directoryOk: true, htaccessOk: true, arity: 1 },
+  kServer1: { directoryOk: false, htaccessOk: false, arity: 1 },
+  kDir2: { directoryOk: true, htaccessOk: true, arity: 2 },
+  kFetch2: { directoryOk: true, htaccessOk: false, arity: 2 },
+  kFetch23: { directoryOk: true, htaccessOk: false, arity: '2-3' },
+  kServer2: { directoryOk: false, htaccessOk: false, arity: 2 },
+  kDir3: { directoryOk: true, htaccessOk: true, arity: 3 },
+};
+
+/** `const char kModPagespeedX[] = "..."` and `inline constexpr char` names. */
+function apacheNameConstants(clean) {
   const consts = new Map();
-  const cre = /const char (kModPagespeed\w+)\[\] =\s*"([^"]+)";/g;
+  const cre = /(?:const|constexpr)\s+char\s+(kModPagespeed\w+)\[\]\s*=\s*"([^"]+)";/g;
   let cm;
   while ((cm = cre.exec(clean)) !== null) consts.set(cm[1], cm[2]);
+  return consts;
+}
+
+function apacheCommandName(nameTok, consts) {
+  return (
+    literalString(nameTok) ??
+    consts.get(nameTok.trim()) ??
+    (nameTok.trim() === 'RewriteQuery::kModPagespeed' ? 'ModPagespeed' : null)
+  );
+}
+
+/**
+ * The Apache command table, in either source layout:
+ * - mod_pagespeed 2.10.0 and later: the PAGESPEED_APACHE_DIRECTIVE_TABLE(X)
+ *   macro of X(kKind, kModPagespeedX, "help") rows in apache_directive_table.h;
+ * - earlier: the static mod_pagespeed_filter_cmds table in mod_instaweb.cc,
+ *   APACHE_CONFIG_(DIR_|FETCH_)OPTION[2|3|23](kModPagespeedX | "literal", "help").
+ * A row of the X-macro table with a kind this parser does not know, or a name
+ * it cannot resolve, is reported in
+ * `problems` instead of being dropped silently; the generator refuses those.
+ */
+export function parseApacheCommandTable(src, problems = []) {
+  const clean = stripComments(src);
+  const consts = apacheNameConstants(clean);
+  const macro = clean.indexOf('#define PAGESPEED_APACHE_DIRECTIVE_TABLE(X)');
+  if (macro !== -1) {
+    // The macro body is one logical line: drop the line continuations.
+    const bodyStart = clean.indexOf('\n', macro) + 1;
+    let body = '';
+    for (const line of clean.slice(bodyStart).split('\n')) {
+      const cont = /\\\s*$/.test(line);
+      body += `${line.replace(/\\\s*$/, '')}\n`;
+      if (!cont) break;
+    }
+    const out = [];
+    for (const call of findCalls(body, 'X')) {
+      const [kindTok, nameTok, ...helpParts] = call.args;
+      const kindName = kindTok.trim();
+      const kind = DIRECTIVE_TABLE_KINDS[kindName];
+      if (!kind) {
+        problems.push(`unknown directive table kind ${kindName} (name ${nameTok.trim()})`);
+        continue;
+      }
+      const full = apacheCommandName(nameTok, consts);
+      if (!full) {
+        problems.push(`unresolved directive table name ${nameTok.trim()}`);
+        continue;
+      }
+      out.push({
+        name: full.replace(/^<?ModPagespeed/, ''),
+        apacheName: full,
+        directoryOk: kind.directoryOk,
+        htaccessOk: kind.htaccessOk,
+        arity: kind.arity,
+        help: literalString(helpParts.join(',')),
+      });
+    }
+    return out;
+  }
   const start = clean.indexOf('mod_pagespeed_filter_cmds[] = {');
   const end = clean.indexOf('};', start);
   const table = clean.slice(start, end);
-  const re = /APACHE_(CONFIG_DIR_OPTION|CONFIG_OPTION|SCOPE_OPTION)(\d*)\s*\(/g;
+  const re = /APACHE_(CONFIG_DIR_OPTION|CONFIG_FETCH_OPTION|CONFIG_OPTION|SCOPE_OPTION)(\d*)\s*\(/g;
   const out = [];
   let m;
   while ((m = re.exec(table)) !== null) {
@@ -548,16 +621,16 @@ export function parseApacheCommandTable(modInstawebSrc) {
     const call = findCalls(table.slice(callStart), `APACHE_${m[1]}${m[2]}`)[0];
     if (!call) continue;
     const [nameTok, ...helpParts] = call.args;
-    const nameLit = literalString(nameTok);
-    const full =
-      nameLit ??
-      consts.get(nameTok.trim()) ??
-      (nameTok.trim() === 'RewriteQuery::kModPagespeed' ? 'ModPagespeed' : null);
-    if (!full) continue;
+    const full = apacheCommandName(nameTok, consts);
+    if (!full) {
+      problems.push(`unresolved command table name ${nameTok.trim()}`);
+      continue;
+    }
     out.push({
       name: full.replace(/^<?ModPagespeed/, ''),
       apacheName: full,
-      directoryOk: m[1] === 'CONFIG_DIR_OPTION',
+      directoryOk: m[1] === 'CONFIG_DIR_OPTION' || m[1] === 'CONFIG_FETCH_OPTION',
+      htaccessOk: m[1] === 'CONFIG_DIR_OPTION',
       arity: m[2] === '' ? 1 : m[2] === '23' ? '2-3' : Number(m[2]),
       help: literalString(helpParts.join(',')),
     });
@@ -581,6 +654,45 @@ export function parseNamedStrings(src) {
   let m;
   while ((m = re.exec(clean)) !== null) map.set(m[1], literalString(m[2]));
   return map;
+}
+
+/**
+ * The process-scope option names of SystemProcessOptions
+ * (pagespeed/system/system_process_options.cc, mod_pagespeed 2.10.0 and later):
+ * the names of its kOptions table, which Parse1 looks up, plus the names Parse2
+ * compares with `StringCaseEqual(option, kX)`. Returns a Set in source order.
+ * Throws when the kOptions table is missing or empty, or when a row's name
+ * constant does not resolve: Parse1 finds most of the names only through that
+ * table, so a partial parse would silently move them out of process scope.
+ */
+export function parseProcessOptionNames(src) {
+  const clean = stripComments(src);
+  const consts = parseNamedStrings(src);
+  const names = new Set();
+  const table = /\bkOptions\[\]\s*=\s*\{([\s\S]*?)\n\};/.exec(clean);
+  const rows = table ? [...table[1].matchAll(/\{\s*(k[A-Z]\w*)\s*,/g)] : [];
+  if (rows.length === 0) {
+    throw new Error(
+      'no rows parsed from the kOptions table of SystemProcessOptions; teach parseProcessOptionNames the new layout',
+    );
+  }
+  for (const m of rows) {
+    const v = consts.get(m[1]);
+    if (!v) {
+      throw new Error(`kOptions row ${m[1]} does not resolve to a name constant`);
+    }
+    names.add(v);
+  }
+  for (const sig of ['SystemProcessOptions::Parse1(', 'SystemProcessOptions::Parse2(']) {
+    const start = clean.indexOf(sig);
+    if (start === -1) continue;
+    const body = clean.slice(start, clean.indexOf('\n}', start));
+    for (const m of body.matchAll(/StringCaseEqual\(\s*option\s*,\s*(k[A-Z]\w*)\s*\)/g)) {
+      const v = consts.get(m[1]);
+      if (v) names.add(v);
+    }
+  }
+  return names;
 }
 
 /** The string literals a `StringCaseEqual(in, "X")` parser function accepts. */
@@ -631,6 +743,17 @@ export function parseFilterSet(rewriteOptionsCc, setName) {
 }
 
 /**
+ * `kDeprecatedFilterNotes[] = { {RewriteOptions::kX, "warning" "text"}, ... };`
+ * Returns the enum tokens of the filters the module lists as deprecated.
+ */
+export function parseDeprecatedFilterNotes(rewriteOptionsCc) {
+  const clean = stripComments(rewriteOptionsCc);
+  const m = /kDeprecatedFilterNotes\[\] = \{([\s\S]*?)\n\};/.exec(clean);
+  if (!m) return [];
+  return [...m[1].matchAll(/\{\s*RewriteOptions::(k\w+)\s*,/g)].map((x) => x[1]);
+}
+
+/**
  * Compound filter names expanded in AddByNameToFilterSet():
  *   if (option == "rewrite_images") { set->Insert(kX); ... } else if ...
  */
@@ -673,4 +796,25 @@ export function localInitializer(src, varName) {
     new RegExp(`\\b${varName}\\s*=\\s*\\{\\s*(k[A-Z]\\w*)`).exec(clean) ??
     new RegExp(`\\b${varName}\\.assign\\(\\s*(k[A-Z]\\w*)`).exec(clean);
   return m ? m[1] : null;
+}
+
+/**
+ * The directive names IisRewriteOptions::ParseAndSetOptions handles by name
+ * (`IsDirective(directive, "X")` or `StringCaseEqual(directive, "X")`) before
+ * it hands a line to the shared option parser. Commented-out branches do not
+ * count. Returns [] when the definition is not found.
+ */
+export function parseIisHandledDirectives(iisCc) {
+  const clean = stripComments(iisCc);
+  const start = clean.indexOf('IisRewriteOptions::ParseAndSetOptions(');
+  if (start === -1) return [];
+  const end = clean.indexOf('\n}', start);
+  const body = clean.slice(start, end === -1 ? undefined : end);
+  const names = [];
+  for (const m of body.matchAll(
+    /\b(?:IsDirective|StringCaseEqual)\(\s*directive\s*,\s*"([^"]+)"\s*\)/g,
+  )) {
+    if (!names.includes(m[1])) names.push(m[1]);
+  }
+  return names;
 }

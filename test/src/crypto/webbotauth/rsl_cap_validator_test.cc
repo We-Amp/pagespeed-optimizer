@@ -469,6 +469,234 @@ TEST_F(RslCapValidatorTest, EmptyGrantsUnlicensed) {
 // The kernel verdict->HTTP-status mapping (front-end-free). Every RslCapStatus
 // value must map: kAuthorized -> 0 (allow), kUnlicensed -> 402, every other
 // verdict -> 401. Mirrors the status table the enforcement handler defers to.
+// ---- Issuer pin ------------------------------------------------------------
+
+TEST(RslCapIssuerPinTest, ParsesIssuerAndOptionalSource) {
+  const std::vector<std::string> sources = {"keys.example.com",
+                                            "other.example.com"};
+  RslCapIssuerPin none = ParseRslCapIssuerPin("", sources);
+  EXPECT_TRUE(none.empty());
+  EXPECT_FALSE(none.needs_source());
+
+  RslCapIssuerPin plain = ParseRslCapIssuerPin("issuer.example", sources);
+  EXPECT_EQ("issuer.example", plain.issuer);
+  EXPECT_TRUE(plain.source.empty());
+  EXPECT_TRUE(plain.needs_source());  // two sources, none named
+
+  RslCapIssuerPin qualified =
+      ParseRslCapIssuerPin("issuer.example@Keys.Example.Com", sources);
+  EXPECT_EQ("issuer.example", qualified.issuer);
+  EXPECT_EQ("keys.example.com", qualified.source);
+  EXPECT_FALSE(qualified.needs_source());
+
+  // The text after the last "@" is a source only when it is configured; an
+  // issuer that contains "@" keeps its meaning.
+  RslCapIssuerPin mail =
+      ParseRslCapIssuerPin("licensing@issuer.example", sources);
+  EXPECT_EQ("licensing@issuer.example", mail.issuer);
+  EXPECT_TRUE(mail.source.empty());
+  RslCapIssuerPin mail_qualified = ParseRslCapIssuerPin(
+      "licensing@issuer.example@other.example.com", sources);
+  EXPECT_EQ("licensing@issuer.example", mail_qualified.issuer);
+  EXPECT_EQ("other.example.com", mail_qualified.source);
+
+  // One source: an unqualified pin needs nothing more.
+  EXPECT_FALSE(ParseRslCapIssuerPin("issuer.example", {"keys.example.com"})
+                   .needs_source());
+}
+
+TEST(RslCapIssuerPinTest, OnlyAnAuthorizedTokenFromThePinnedSourcePasses) {
+  RslCapToken token;
+  token.iss = "issuer.example";
+  token.key_source = "keys.example.com";
+
+  // No pin: nothing changes.
+  EXPECT_EQ(RslCapStatus::kAuthorized,
+            ApplyRslCapIssuerPin(RslCapStatus::kAuthorized, token,
+                                 RslCapIssuerPin()));
+
+  const std::vector<std::string> one = {"keys.example.com"};
+  const std::vector<std::string> two = {"other.example.com",
+                                        "keys.example.com"};
+  // One source, unqualified pin: the issuer name decides, as before.
+  EXPECT_EQ(RslCapStatus::kAuthorized,
+            ApplyRslCapIssuerPin(RslCapStatus::kAuthorized, token,
+                                 ParseRslCapIssuerPin("issuer.example", one)));
+  EXPECT_EQ(RslCapStatus::kUnknownIssuer,
+            ApplyRslCapIssuerPin(RslCapStatus::kAuthorized, token,
+                                 ParseRslCapIssuerPin("else.example", one)));
+  // No source at all: nothing to bind the pin to.
+  EXPECT_EQ(
+      RslCapStatus::kUnknownIssuer,
+      ApplyRslCapIssuerPin(
+          RslCapStatus::kAuthorized, token,
+          ParseRslCapIssuerPin("issuer.example", std::vector<std::string>())));
+  // Two sources, unqualified pin: no token passes.
+  EXPECT_EQ(RslCapStatus::kUnknownIssuer,
+            ApplyRslCapIssuerPin(RslCapStatus::kAuthorized, token,
+                                 ParseRslCapIssuerPin("issuer.example", two)));
+  // Two sources, qualified pin: issuer and key source must both match.
+  EXPECT_EQ(RslCapStatus::kAuthorized,
+            ApplyRslCapIssuerPin(
+                RslCapStatus::kAuthorized, token,
+                ParseRslCapIssuerPin("issuer.example@keys.example.com", two)));
+  EXPECT_EQ(RslCapStatus::kUnknownIssuer,
+            ApplyRslCapIssuerPin(
+                RslCapStatus::kAuthorized, token,
+                ParseRslCapIssuerPin("issuer.example@other.example.com", two)));
+  EXPECT_EQ(RslCapStatus::kUnknownIssuer,
+            ApplyRslCapIssuerPin(
+                RslCapStatus::kAuthorized, token,
+                ParseRslCapIssuerPin("else.example@keys.example.com", two)));
+  // The same key bytes published by the pinned source too.
+  token.key_source = "other.example.com";
+  token.key_other_sources = {"keys.example.com"};
+  EXPECT_EQ(RslCapStatus::kAuthorized,
+            ApplyRslCapIssuerPin(
+                RslCapStatus::kAuthorized, token,
+                ParseRslCapIssuerPin("issuer.example@keys.example.com", two)));
+  // Any other verdict passes through untouched.
+  EXPECT_EQ(RslCapStatus::kUnlicensed,
+            ApplyRslCapIssuerPin(RslCapStatus::kUnlicensed, token,
+                                 ParseRslCapIssuerPin("else.example", one)));
+  EXPECT_EQ(RslCapStatus::kExpired,
+            ApplyRslCapIssuerPin(RslCapStatus::kExpired, token,
+                                 ParseRslCapIssuerPin("issuer.example", two)));
+}
+
+// With exactly one issuer key source, a pin that ends in "@<that source>"
+// keeps accepting a token whose iss is the whole pin, as it did before
+// source names existed; the issuer with the source read off is accepted too.
+TEST(RslCapIssuerPinTest, OneSourceKeepsIssuersThatEndInTheSourceName) {
+  const std::vector<std::string> one = {"keys.example.com"};
+  const RslCapIssuerPin pin =
+      ParseRslCapIssuerPin("licensing@keys.example.com", one);
+  EXPECT_FALSE(pin.needs_source());
+  EXPECT_FALSE(pin.read_as_qualified());
+  RslCapToken token;
+  token.key_source = "keys.example.com";
+  token.iss = "licensing@keys.example.com";
+  EXPECT_EQ(RslCapStatus::kAuthorized,
+            ApplyRslCapIssuerPin(RslCapStatus::kAuthorized, token, pin));
+  token.iss = "licensing";
+  EXPECT_EQ(RslCapStatus::kAuthorized,
+            ApplyRslCapIssuerPin(RslCapStatus::kAuthorized, token, pin));
+  token.iss = "someone-else";
+  EXPECT_EQ(RslCapStatus::kUnknownIssuer,
+            ApplyRslCapIssuerPin(RslCapStatus::kAuthorized, token, pin));
+
+  // With a second source the pin is the qualified one only.
+  const std::vector<std::string> two = {"keys.example.com",
+                                        "other.example.com"};
+  const RslCapIssuerPin pin_two =
+      ParseRslCapIssuerPin("licensing@keys.example.com", two);
+  EXPECT_TRUE(pin_two.read_as_qualified());
+  token.iss = "licensing@keys.example.com";
+  EXPECT_EQ(RslCapStatus::kUnknownIssuer,
+            ApplyRslCapIssuerPin(RslCapStatus::kAuthorized, token, pin_two));
+  token.iss = "licensing";
+  EXPECT_EQ(RslCapStatus::kAuthorized,
+            ApplyRslCapIssuerPin(RslCapStatus::kAuthorized, token, pin_two));
+}
+
+// A host that carries several issuer key directories is not one key source:
+// no pin can say whose keys the issuer's are, so no token passes a pin.
+TEST(RslCapIssuerPinTest, HostWithSeveralDirectoriesAcceptsNoPinnedToken) {
+  KeySources sources;
+  sources.names = {"keys.example.com"};
+  sources.shared_names = {"keys.example.com"};
+  RslCapToken token;
+  token.iss = "issuer.example";
+  token.key_source = "keys.example.com";
+
+  const RslCapIssuerPin plain = ParseRslCapIssuerPin("issuer.example", sources);
+  EXPECT_TRUE(plain.needs_source());
+  EXPECT_EQ(RslCapStatus::kUnknownIssuer,
+            ApplyRslCapIssuerPin(RslCapStatus::kAuthorized, token, plain));
+
+  const RslCapIssuerPin qualified =
+      ParseRslCapIssuerPin("issuer.example@keys.example.com", sources);
+  EXPECT_TRUE(qualified.shared_source);
+  EXPECT_FALSE(qualified.read_as_qualified());
+  EXPECT_EQ(RslCapStatus::kUnknownIssuer,
+            ApplyRslCapIssuerPin(RslCapStatus::kAuthorized, token, qualified));
+  token.iss = "issuer.example@keys.example.com";
+  EXPECT_EQ(RslCapStatus::kUnknownIssuer,
+            ApplyRslCapIssuerPin(RslCapStatus::kAuthorized, token, qualified));
+
+  // No pin: unchanged.
+  EXPECT_EQ(RslCapStatus::kAuthorized,
+            ApplyRslCapIssuerPin(RslCapStatus::kAuthorized, token,
+                                 ParseRslCapIssuerPin("", sources)));
+}
+
+// Two configured issuer key directories publish different keys under one kid.
+// A pin that names a directory accepts tokens verified with that directory's
+// key and no others, in either configuration order.
+TEST_F(RslCapValidatorTest, PinnedIssuerIsBoundToItsKeyDirectory) {
+  std::string other_pub;
+  unsigned char other_public[32];
+  unsigned char other_private[64];
+  MintKeypair(&other_pub, other_public, other_private, 50);
+
+  const std::string issuer_host = "keys.example.com";
+  const std::string other_host = "other.example.com";
+  WarmedKeyStore store;
+  store.Put(WarmedKeyStore::StoreKey("rsl", issuer_host, "kid-1"), pub_,
+            kNow + 3600);
+  store.Put(WarmedKeyStore::StoreKey("rsl", other_host, "kid-1"), other_pub,
+            kNow + 3600);
+
+  const std::string issuer_token =
+      absl::StrCat("License ", MintToken(public_key_, private_key_, "kid-1",
+                                         "issuer.example", "agent-007",
+                                         kNow + 3600, {"premium"}, {"render"}));
+  const std::string other_token =
+      absl::StrCat("License ", MintToken(other_public, other_private, "kid-1",
+                                         "issuer.example", "agent-007",
+                                         kNow + 3600, {"premium"}, {"render"}));
+
+  for (const std::vector<std::string>& hosts :
+       {std::vector<std::string>{issuer_host, other_host},
+        std::vector<std::string>{other_host, issuer_host}}) {
+    SCOPED_TRACE(absl::StrCat("first directory: ", hosts[0]));
+    MultiHostWarmedKeyDirectoryProvider provider(&store, "rsl", hosts);
+    RslCapValidator validator(&provider);
+    auto check = [&](const std::string& auth, std::string_view pin_text) {
+      const RslCapIssuerPin pin = ParseRslCapIssuerPin(pin_text, hosts);
+      RslCapToken token;
+      RslCapStatus status = validator.Validate(auth, "premium", "render",
+                                               pin.source, kNow, &token);
+      return ApplyRslCapIssuerPin(status, token, pin);
+    };
+    const std::string pinned = absl::StrCat("issuer.example@", issuer_host);
+    EXPECT_EQ(RslCapStatus::kAuthorized, check(issuer_token, pinned));
+    EXPECT_NE(RslCapStatus::kAuthorized, check(other_token, pinned));
+    // A pin on the other directory accepts that directory's key only.
+    const std::string other_pin = absl::StrCat("issuer.example@", other_host);
+    EXPECT_EQ(RslCapStatus::kAuthorized, check(other_token, other_pin));
+    EXPECT_NE(RslCapStatus::kAuthorized, check(issuer_token, other_pin));
+    // A pin that names no directory accepts neither.
+    EXPECT_EQ(RslCapStatus::kUnknownIssuer,
+              check(issuer_token, "issuer.example"));
+    EXPECT_EQ(RslCapStatus::kUnknownIssuer,
+              check(other_token, "issuer.example"));
+    // No pin: the kid names two different keys, so no token verifies.
+    EXPECT_EQ(RslCapStatus::kUnknownIssuer, check(issuer_token, ""));
+    EXPECT_EQ(RslCapStatus::kUnknownIssuer, check(other_token, ""));
+  }
+
+  // The validator reports the key source of a token it verified.
+  const std::vector<std::string> one = {issuer_host};
+  MultiHostWarmedKeyDirectoryProvider provider(&store, "rsl", one);
+  RslCapValidator validator(&provider);
+  RslCapToken token;
+  ASSERT_EQ(
+      RslCapStatus::kAuthorized,
+      validator.Validate(issuer_token, "premium", "render", "", kNow, &token));
+  EXPECT_EQ(issuer_host, token.key_source);
+}
+
 TEST(RslCapStatusToHttpStatusTest, RslCapStatusToHttpStatusMapsEveryVerdict) {
   EXPECT_EQ(0, RslCapStatusToHttpStatus(RslCapStatus::kAuthorized));
   EXPECT_EQ(402, RslCapStatusToHttpStatus(RslCapStatus::kUnlicensed));

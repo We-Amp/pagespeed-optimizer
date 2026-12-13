@@ -435,10 +435,12 @@ describe('topicTitle and topicDescription', () => {
   const F = (n: number) => 'F'.repeat(n);
 
   it('topicTitle picks the longest form that fits 60 characters', () => {
+    expect(topicTitle('Trim', 'f')).toBe('Trim: the PageSpeed f filter for Apache, nginx and IIS');
     expect(topicTitle('Minify CSS', 'rewrite_css')).toBe(
-      'Minify CSS: the rewrite_css filter for Apache, nginx and IIS',
+      'Minify CSS: the PageSpeed rewrite_css filter',
     );
-    expect(topicTitle(H(30), 'f')).toBe(`${H(30)}: the f filter`);
+    expect(topicTitle(H(30), 'f')).toBe(`${H(30)}: the PageSpeed f filter`);
+    expect(topicTitle(H(40), 'f')).toBe(`${H(40)}: PageSpeed f`);
     expect(topicTitle(H(50), 'f')).toBe(`${H(50)} (f)`);
     expect(topicTitle(H(57), 'x_filter')).toBe('The x_filter filter');
     expect(topicTitle('H', F(57))).toBe(F(57));

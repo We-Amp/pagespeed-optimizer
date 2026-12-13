@@ -53,3 +53,9 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # astro 7.4.14 fails `astro build` while prerendering /404 ("Cannot find
+      # the built path for ... NewsletterSignup.astro?astro&type=script");
+      # 7.4.13 and 7.5.0 build. Drop this once a later release is verified.
+      - dependency-name: astro
+        versions: ["7.4.14"]

@@ -3,7 +3,9 @@ title: 'Worker and reverse-proxy configuration'
 description: 'Every optimizer worker flag and thin nginx module directive of mod_pagespeed (the Docker and reverse-proxy shape), generated from the source.'
 order: 22
 group: 'Configure'
-lastUpdated: 2026-10-22
+menu: true
+navLabel: 'Worker configuration'
+lastUpdated: 2026-12-10
 faq:
   - q: 'What is the difference between safe and aggressive cache modes?'
     a: 'Safe mode adds `must-revalidate` to non-HTML responses, suppresses stale-while-revalidate synthesis, and strips `immutable`. Aggressive mode adds `public` and `stale-if-error=86400` and allows SWR synthesis. HTML always gets `no-cache` in both modes.'
@@ -13,7 +15,7 @@ faq:
     a: 'Point `pagespeed_cache_path` (nginx) and the worker cache at the same file (the packaged optimizer worker defaults to `--cache-dir /var/cache/pagespeed-optimizer/v3`). The optimizer worker owns the directory and every file in it (0660 `pagespeed:pagespeed`); the nginx worker user reaches them through membership in group `pagespeed`. Memory-mapped directory sharing is enabled automatically.'
   - q: 'What does the capability mask do?'
     a: 'The 32-bit mask encodes the client image format, viewport, pixel density, Save-Data, and transfer encoding into the cache key, so different optimized variants are served to different clients. Nginx derives the mask from request headers and client hints.'
-  - q: 'How large should the Cyclone cache be?'
+  - q: 'How large should the Cyclone Cache be?'
     a: 'Small blog or portfolio sites need 256 MB–1 GB (the `--cache-size` default is 1 GB); medium sites (~1,000 pages) need 1–2 GB; large sites (10,000+ pages) need 2–4 GB; and image-heavy sites need 4–8 GB, because each source image can produce up to 37 variants when all proactive flags are enabled. See the sizing table for details.'
 ---
 
@@ -30,7 +32,7 @@ This shape has a small configuration surface: two required nginx directives
 (`pagespeed on;` and `pagespeed_cache_path`), a shared configuration file the
 worker writes, and the worker's command-line flags. The reference below is
 generated from the product's source, so it lists exactly what the shipped
-binaries accept: the 16 directives of the thin module from its command table,
+binaries accept: the 18 directives of the thin module from its command table,
 and every flag of the worker from its own `--help` text, each as a fixed
 Syntax / Default block (the directives also list their context). Everything
 past the two required directives is optional tuning.
@@ -50,14 +52,14 @@ package rows from the signed repository's distribution matrix.
 
 | Shape                                                                               | nginx version                                                    | Configuration surface |
 | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------- | --------------------- |
-| Docker / reverse proxy (`ghcr.io/we-amp/pagespeed-nginx`, the combined image, Helm) | nginx 1.30.6, bundled in the image                               | Thin module + worker  |
+| Docker / reverse proxy (`ghcr.io/we-amp/pagespeed-nginx`, the combined image, Helm) | nginx 1.30.9, bundled in the image                               | Thin module + worker  |
 | Native module package, Debian 12 bookworm                                           | nginx 1.22.1 (the distribution's stock nginx; exact-version pin) | Native module         |
 | Native module package, Debian 13 trixie                                             | nginx 1.26.3 (the distribution's stock nginx; exact-version pin) | Native module         |
 | Native module package, Ubuntu 22.04 jammy                                           | nginx 1.18.0 (the distribution's stock nginx; exact-version pin) | Native module         |
 | Native module package, Ubuntu 24.04 noble                                           | nginx 1.24.0 (the distribution's stock nginx; exact-version pin) | Native module         |
 | Native module package, Ubuntu 26.04 resolute                                        | nginx 1.28.3 (the distribution's stock nginx; exact-version pin) | Native module         |
 | Native module package, AlmaLinux 9 (yum)                                            | nginx 1.20.1 (stock nginx; exact-version pin)                    | Native module         |
-| NuGet sidecar `WeAmp.PageSpeed.Sidecar`                                             | nginx 1.30.6, bundled in the package                             | Thin module + worker  |
+| NuGet sidecar `WeAmp.PageSpeed.Sidecar`                                             | nginx 1.30.9, bundled in the package                             | Thin module + worker  |
 
 <!-- generated:end nginx-compat -->
 
@@ -70,14 +72,15 @@ version does not matter for them.
 ## Thin module directives {#nginx-directives}
 
 The thin module's directives are available in the `http`, `server` and
-`location` contexts; a value set at a higher level is inherited by nested
-blocks. The module reads everything else (the worker socket, the HTML toggle,
-URL normalization, the cache mode when no directive sets it) from the
+`location` contexts, except [`pagespeed_vouch_hosts`](#pagespeed_vouch_hosts),
+which is valid in `server` only. A value set at a higher level is inherited by
+nested blocks; `pagespeed_vouch_hosts` is never inherited. The module
+reads everything else (the worker socket, the HTML toggle, URL normalization, the cache mode when no directive sets it) from the
 [shared configuration file](#shared-configuration-file).
 
 <!-- generated:begin thin-module-directives -->
 
-[`pagespeed`](#pagespeed), [`pagespeed_cache_path`](#pagespeed_cache_path), [`pagespeed_disallow`](#pagespeed_disallow), [`pagespeed_hot_threshold`](#pagespeed_hot_threshold), [`pagespeed_max_age`](#pagespeed_max_age), [`pagespeed_immutable_max_age`](#pagespeed_immutable_max_age), [`pagespeed_synthesize_swr`](#pagespeed_synthesize_swr), [`pagespeed_conditional_revalidation`](#pagespeed_conditional_revalidation), [`pagespeed_stale_if_error_max_age`](#pagespeed_stale_if_error_max_age), [`pagespeed_html_max_age`](#pagespeed_html_max_age), [`pagespeed_css_max_age`](#pagespeed_css_max_age), [`pagespeed_image_max_age`](#pagespeed_image_max_age), [`pagespeed_force_refresh_html`](#pagespeed_force_refresh_html), [`pagespeed_force_refresh`](#pagespeed_force_refresh), [`pagespeed_trust_x_forwarded_proto`](#pagespeed_trust_x_forwarded_proto), [`pagespeed_cache_mode`](#pagespeed_cache_mode)
+[`pagespeed`](#pagespeed), [`pagespeed_cache_path`](#pagespeed_cache_path), [`pagespeed_disallow`](#pagespeed_disallow), [`pagespeed_hot_threshold`](#pagespeed_hot_threshold), [`pagespeed_max_age`](#pagespeed_max_age), [`pagespeed_immutable_max_age`](#pagespeed_immutable_max_age), [`pagespeed_synthesize_swr`](#pagespeed_synthesize_swr), [`pagespeed_conditional_revalidation`](#pagespeed_conditional_revalidation), [`pagespeed_stale_if_error_max_age`](#pagespeed_stale_if_error_max_age), [`pagespeed_html_max_age`](#pagespeed_html_max_age), [`pagespeed_css_max_age`](#pagespeed_css_max_age), [`pagespeed_image_max_age`](#pagespeed_image_max_age), [`pagespeed_force_refresh_html`](#pagespeed_force_refresh_html), [`pagespeed_force_refresh`](#pagespeed_force_refresh), [`pagespeed_trust_x_forwarded_proto`](#pagespeed_trust_x_forwarded_proto), [`pagespeed_cache_mode`](#pagespeed_cache_mode), [`pagespeed_agent_content_signal`](#pagespeed_agent_content_signal), [`pagespeed_vouch_hosts`](#pagespeed_vouch_hosts)
 
 #### pagespeed {#pagespeed}
 
@@ -103,7 +106,7 @@ pagespeed on;
 - **Default:** `(empty)`
 - **Context:** http, server, location
 
-Path of the Cyclone cache volume file.
+Path of the Cyclone Cache volume file.
 
 ```nginx
 pagespeed_cache_path /var/lib/pagespeed/cache.vol;
@@ -305,7 +308,6 @@ defaults of [`pagespeed_css_max_age`](#pagespeed_css_max_age) and
 [`pagespeed_image_max_age`](#pagespeed_image_max_age) follow the mode. See
 [Cache modes](/docs/cache-modes/) for the full reference.
 
-:::next-release{after="2.8.2"}
 #### pagespeed_agent_content_signal {#pagespeed_agent_content_signal}
 
 - **Syntax:** `pagespeed_agent_content_signal value | off;`
@@ -324,7 +326,20 @@ pagespeed_agent_content_signal "search=yes, ai-input=yes, ai-train=no";
 The value must be printable ASCII on one line, up to 512 bytes; nginx refuses
 to start with any other value. See
 [Serve Markdown to AI agents](/docs/agent-optimize/).
-:::
+
+#### pagespeed_vouch_hosts {#pagespeed_vouch_hosts}
+
+- **Syntax:** `pagespeed_vouch_hosts host [host ...];`
+- **Default:** —
+- **Context:** server
+
+Takes one or more host names: `pagespeed_vouch_hosts host [host ...];`. Each is
+an exact name, or a leading-wildcard form (`*.example.com` or `.example.com`).
+The block vouches for those names in addition to its `server_name` values. Use it
+when the block's `server_name` entries are regular expressions or trailing
+wildcards. A regular expression, a trailing wildcard, `_`, `*` or an empty name
+fails the configuration load. The directive is valid in `server` only and is
+never inherited, so an entry vouches only in the block that lists it.
 
 <!-- generated:end thin-module-directives -->
 
@@ -393,9 +408,17 @@ for changes.
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | `socket_path`          | Unix socket path for nginx-to-worker notifications                                                                                          | `--socket PATH`  |
 | `disable_html`         | Whether HTML optimization is disabled (`true`/`false`)                                                                                      | `--disable-html` |
+| `html_mode` | `off`, `markdown-static`, `markdown-rendered` or `full` (absent = `full`). Wins over `disable_html`, which is still written (`true` exactly when the mode is `off`) for older readers | `--html-mode MODE` |
 | `cache_dir_generation` | Cache-directory generation N (skew = loud handshake failure; nginx turns its cache off, see [the check](#cache-directory-generation-check)) | (compiled in)    |
+| `cache_mode` | `safe` or `aggressive`; the module uses it when no `pagespeed_cache_mode` directive sets one | `cache_mode` config key |
+| `strip_query_extensions` | Extensions whose query string is dropped from cache keys, with `--strip-query-groups` already expanded into the list | `--strip-query-extensions`, `--strip-query-groups` |
+| `strip_query_params` | Query parameters dropped from cache keys | `--strip-query-params` |
+| `derives_module_markdown` | `true` when the worker derives the Markdown copy of pages a web-server module stores (`--agent-optimize` on and `html_mode` not `off`), otherwise `false`. The module gates its HTML cache on it; absent means a worker that predates it, and the module then asks for a `markdown-*` mode as before | `--agent-optimize`, `--html-mode MODE` |
 
-The file is written atomically at mode 0640 `pagespeed:pagespeed`: readable
+The file also carries other keys the module reads (version, process id,
+Markdown and Web Bot Auth settings, RSL-CAP settings and the volume size).
+Host aliases are published in a separate file next to the cache. The file is
+written atomically at mode 0640 `pagespeed:pagespeed`: readable
 by the worker and its group-`pagespeed` peers, not by the world.
 
 The shared config file is written on worker startup and whenever settings change
@@ -417,11 +440,11 @@ Boolean `--no-…` flags switch off a transform that is on by default; the
 
 <!-- generated:begin worker-flags -->
 
-Sections: [General options](#flags-general-options) (88) · [Windows service](#flags-windows-service) (2) · [Cache key normalization](#flags-cache-key-normalization) (4) · [SVG auto-vectorization](#flags-svg-auto-vectorization) (11) · [Agent optimize (experimental, off by default)](#flags-agent-optimize-experimental-off-by-default) (8) · [Web Bot Auth (observe-only, off by default)](#flags-web-bot-auth-observe-only-off-by-default) (4) · [RSL-CAP enforcement (experimental, off by default)](#flags-rsl-cap-enforcement-experimental-off-by-default) (5).
+Sections: [General options](#flags-general-options) (89) · [Windows service](#flags-windows-service) (2) · [Cache key normalization](#flags-cache-key-normalization) (4) · [SVG auto-vectorization](#flags-svg-auto-vectorization) (11) · [Agent optimize (experimental, off by default)](#flags-agent-optimize-experimental-off-by-default) (9) · [Web Bot Auth (observe-only, off by default)](#flags-web-bot-auth-observe-only-off-by-default) (4) · [RSL-CAP enforcement (experimental, off by default)](#flags-rsl-cap-enforcement-experimental-off-by-default) (5).
 
 ### General options {#flags-general-options}
 
-[`--socket`](#--socket), [`--cache-dir`](#--cache-dir), [`--cache-path`](#--cache-path), [`--cache-size`](#--cache-size), [`--ram-cache-size`](#--ram-cache-size), [`--read-lease-duration`](#--read-lease-duration), [`--lease-wrap-ceiling`](#--lease-wrap-ceiling), [`--num-threads`](#--num-threads), [`--max-connections`](#--max-connections), [`--max-buffer-size`](#--max-buffer-size), [`--connection-timeout`](#--connection-timeout), [`--shutdown-timeout`](#--shutdown-timeout), [`--disable-html`](#--disable-html), [`--disable-css`](#--disable-css), [`--disable-js`](#--disable-js), [`--disable-image`](#--disable-image), [`--proactive-image-variants`](#--proactive-image-variants), [`--no-proactive-viewport-variants`](#--no-proactive-viewport-variants), [`--no-proactive-savedata-variants`](#--no-proactive-savedata-variants), [`--no-proactive-density-variants`](#--no-proactive-density-variants), [`--enable-warmup`](#--enable-warmup), [`--no-lazy-load-images`](#--no-lazy-load-images), [`--no-image-dimensions`](#--no-image-dimensions), [`--no-lcp-preload`](#--no-lcp-preload), [`--no-preconnect-injection`](#--no-preconnect-injection), [`--no-async-css`](#--no-async-css), [`--async-css-min-coverage`](#--async-css-min-coverage), [`--async-css-min-deferred-bytes`](#--async-css-min-deferred-bytes), [`--enable-speculation-rules`](#--enable-speculation-rules), [`--no-content-analysis`](#--no-content-analysis), [`--no-preserve-c2pa`](#--no-preserve-c2pa), [`--c2pa-carry`](#--c2pa-carry), [`--denoise-threshold`](#--denoise-threshold), [`--denoise-sigma-spatial`](#--denoise-sigma-spatial), [`--denoise-sigma-range`](#--denoise-sigma-range), [`--no-quality-verify`](#--no-quality-verify), [`--target-ssimulacra2`](#--target-ssimulacra2), [`--ssimulacra2-tolerance`](#--ssimulacra2-tolerance), [`--no-learned-quality`](#--no-learned-quality), [`--no-learned-quality-jpeg`](#--no-learned-quality-jpeg), [`--no-learned-quality-webp`](#--no-learned-quality-webp), [`--no-learned-quality-avif`](#--no-learned-quality-avif), [`--savedata-score-reduction`](#--savedata-score-reduction), [`--gzip-level`](#--gzip-level), [`--brotli-level`](#--brotli-level), [`--no-css-import-flattening`](#--no-css-import-flattening), [`--mobile-width`](#--mobile-width), [`--tablet-width`](#--tablet-width), [`--desktop-width`](#--desktop-width), [`--jpeg-quality`](#--jpeg-quality), [`--webp-quality`](#--webp-quality), [`--avif-quality`](#--avif-quality), [`--savedata-jpeg-quality`](#--savedata-jpeg-quality), [`--savedata-webp-quality`](#--savedata-webp-quality), [`--savedata-avif-quality`](#--savedata-avif-quality), [`--max-url-length`](#--max-url-length), [`--max-html-size`](#--max-html-size), [`--max-css-size`](#--max-css-size), [`--max-js-size`](#--max-js-size), [`--max-image-size`](#--max-image-size), [`--log-level`](#--log-level), [`--log-format`](#--log-format), [`--api-socket`](#--api-socket), [`--api-port`](#--api-port), [`--api-bind`](#--api-bind), [`--api-allow-remote`](#--api-allow-remote), [`--api-no-auth`](#--api-no-auth), [`--api-token`](#--api-token), [`--api-read-open`](#--api-read-open), [`--no-security-headers`](#--no-security-headers), [`--console-dir`](#--console-dir), [`--enable-browser-analysis`](#--enable-browser-analysis), [`--browser-sandbox`](#--browser-sandbox), [`--browser-user-data-dir`](#--browser-user-data-dir), [`--chrome-binary`](#--chrome-binary), [`--chrome-recycle-interval`](#--chrome-recycle-interval), [`--chrome-page-timeout`](#--chrome-page-timeout), [`--chrome-max-memory`](#--chrome-max-memory), [`--chrome-startup-timeout`](#--chrome-startup-timeout), [`--no-browser-critical-css`](#--no-browser-critical-css), [`--no-browser-lazy-loading`](#--no-browser-lazy-loading), [`--no-browser-lcp-preload`](#--no-browser-lcp-preload), [`--no-browser-image-sizing`](#--no-browser-image-sizing), [`--browser-queue-size`](#--browser-queue-size), [`--browser-profile-ttl`](#--browser-profile-ttl), [`--allow-private-urls`](#--allow-private-urls), [`--version`](#--version), [`--help`](#--help)
+[`--socket`](#--socket), [`--cache-dir`](#--cache-dir), [`--cache-path`](#--cache-path), [`--cache-size`](#--cache-size), [`--ram-cache-size`](#--ram-cache-size), [`--read-lease-duration`](#--read-lease-duration), [`--lease-wrap-ceiling`](#--lease-wrap-ceiling), [`--num-threads`](#--num-threads), [`--max-connections`](#--max-connections), [`--max-buffer-size`](#--max-buffer-size), [`--connection-timeout`](#--connection-timeout), [`--shutdown-timeout`](#--shutdown-timeout), [`--html-mode`](#--html-mode), [`--disable-html`](#--disable-html), [`--disable-css`](#--disable-css), [`--disable-js`](#--disable-js), [`--disable-image`](#--disable-image), [`--proactive-image-variants`](#--proactive-image-variants), [`--no-proactive-viewport-variants`](#--no-proactive-viewport-variants), [`--no-proactive-savedata-variants`](#--no-proactive-savedata-variants), [`--no-proactive-density-variants`](#--no-proactive-density-variants), [`--enable-warmup`](#--enable-warmup), [`--no-lazy-load-images`](#--no-lazy-load-images), [`--no-image-dimensions`](#--no-image-dimensions), [`--no-lcp-preload`](#--no-lcp-preload), [`--no-preconnect-injection`](#--no-preconnect-injection), [`--no-async-css`](#--no-async-css), [`--async-css-min-coverage`](#--async-css-min-coverage), [`--async-css-min-deferred-bytes`](#--async-css-min-deferred-bytes), [`--enable-speculation-rules`](#--enable-speculation-rules), [`--no-content-analysis`](#--no-content-analysis), [`--no-preserve-c2pa`](#--no-preserve-c2pa), [`--c2pa-carry`](#--c2pa-carry), [`--denoise-threshold`](#--denoise-threshold), [`--denoise-sigma-spatial`](#--denoise-sigma-spatial), [`--denoise-sigma-range`](#--denoise-sigma-range), [`--no-quality-verify`](#--no-quality-verify), [`--target-ssimulacra2`](#--target-ssimulacra2), [`--ssimulacra2-tolerance`](#--ssimulacra2-tolerance), [`--no-learned-quality`](#--no-learned-quality), [`--no-learned-quality-jpeg`](#--no-learned-quality-jpeg), [`--no-learned-quality-webp`](#--no-learned-quality-webp), [`--no-learned-quality-avif`](#--no-learned-quality-avif), [`--savedata-score-reduction`](#--savedata-score-reduction), [`--gzip-level`](#--gzip-level), [`--brotli-level`](#--brotli-level), [`--no-css-import-flattening`](#--no-css-import-flattening), [`--mobile-width`](#--mobile-width), [`--tablet-width`](#--tablet-width), [`--desktop-width`](#--desktop-width), [`--jpeg-quality`](#--jpeg-quality), [`--webp-quality`](#--webp-quality), [`--avif-quality`](#--avif-quality), [`--savedata-jpeg-quality`](#--savedata-jpeg-quality), [`--savedata-webp-quality`](#--savedata-webp-quality), [`--savedata-avif-quality`](#--savedata-avif-quality), [`--max-url-length`](#--max-url-length), [`--max-html-size`](#--max-html-size), [`--max-css-size`](#--max-css-size), [`--max-js-size`](#--max-js-size), [`--max-image-size`](#--max-image-size), [`--log-level`](#--log-level), [`--log-format`](#--log-format), [`--api-socket`](#--api-socket), [`--api-port`](#--api-port), [`--api-bind`](#--api-bind), [`--api-allow-remote`](#--api-allow-remote), [`--api-no-auth`](#--api-no-auth), [`--api-token`](#--api-token), [`--api-read-open`](#--api-read-open), [`--no-security-headers`](#--no-security-headers), [`--console-dir`](#--console-dir), [`--enable-browser-analysis`](#--enable-browser-analysis), [`--browser-sandbox`](#--browser-sandbox), [`--browser-user-data-dir`](#--browser-user-data-dir), [`--chrome-binary`](#--chrome-binary), [`--chrome-recycle-interval`](#--chrome-recycle-interval), [`--chrome-page-timeout`](#--chrome-page-timeout), [`--chrome-max-memory`](#--chrome-max-memory), [`--chrome-startup-timeout`](#--chrome-startup-timeout), [`--no-browser-critical-css`](#--no-browser-critical-css), [`--no-browser-lazy-loading`](#--no-browser-lazy-loading), [`--no-browser-lcp-preload`](#--no-browser-lcp-preload), [`--no-browser-image-sizing`](#--no-browser-image-sizing), [`--browser-queue-size`](#--browser-queue-size), [`--browser-profile-ttl`](#--browser-profile-ttl), [`--allow-private-urls`](#--allow-private-urls), [`--version`](#--version), [`--help`](#--help)
 
 #### --socket {#--socket}
 
@@ -454,8 +477,10 @@ factory_worker --cache-dir /var/cache/pagespeed-optimizer/v3
 ```
 
 The `v3` in the default is the compiled-in cache-directory generation. The
-directory must exist, be writable by the worker, and contain only files owned by
-the worker's user; otherwise the worker refuses to start and names the cause.
+directory must exist, be writable by the worker, and the volume files and
+shared configuration there must be owned by the worker's user and a per-site
+record must be a regular file; otherwise the worker refuses to start and names the
+cause. Other files in the directory are ignored.
 The packaged tmpfiles.d drop-in creates the default as 3770
 `pagespeed:pagespeed` (setgid so the group is inherited, sticky so one group
 member cannot remove another's files).
@@ -486,8 +511,8 @@ Cache size in bytes (default: 1073741824)
 factory_worker --cache-size 536870912  # 512 MB
 ```
 
-Total size of the Cyclone cache volume. The cache evicts least recently used
-entries when full. See [Sizing the cache](#sizing-the-cache).
+Total size of the Cyclone Cache volume. The volume is written as a ring: when it
+is full, the oldest entries are overwritten first. See [Sizing the cache](#sizing-the-cache).
 
 #### --ram-cache-size {#--ram-cache-size}
 
@@ -597,6 +622,41 @@ factory_worker --shutdown-timeout 10000  # 10 seconds
 On SIGTERM or SIGINT the worker stops accepting new connections and waits up to
 this long for active connections to drain before force-closing them.
 
+#### --html-mode {#--html-mode}
+
+- **Syntax:** `--html-mode MODE`
+- **Default:** `full`
+
+What the worker does with HTML: off, markdown-static, markdown-rendered or full (default: full)
+
+`off` ignores HTML notifications, like `--disable-html`. `full` is today's
+behaviour: optimized HTML variants, plus the Markdown copy for agents when
+`--agent-optimize` is on. `markdown-static` and `markdown-rendered` write no
+optimized HTML variant; the Markdown copy for agents is the only output derived
+from a page. On pages the nginx front stores, the two `markdown-*` modes
+currently build the agent copy the same way. HTML variants stored under `full`
+keep being served after a switch until the page changes or is refreshed; purge
+after switching to drop them at once. When both `--html-mode` and `--disable-html` are given,
+`--html-mode` wins. The same setting is `html_mode` in `pagespeed.json` and
+`PATCH /v1/config`, where the legacy `disable_html` (`true` = `off`, `false` =
+`full`) is still accepted and still reported. Restoring a configuration saved by
+an older console, which carries only `disable_html`, therefore sets `off` or
+`full`; set `--html-mode` again after restoring one.
+
+For pages a web-server module stores itself, both `markdown-*` modes derive the
+Markdown copy from the stored page alone, with `--agent-optimize` on: no browser
+runs and no request leaves the worker. From 2.12.0,
+`full` derives those copies too. With `--agent-optimize` on, a page a web-server
+module stores gets its Markdown copy in every mode but `off`, and nothing else
+runs for it: no optimized HTML variant, no browser, no request. `--html-mode`
+then governs only the pages the nginx front stores, so a worker that serves both
+can stay in `full`. The worker publishes this in its shared config
+(`derives_module_markdown`), and a module that reads it no longer asks for a
+Markdown mode.
+
+When upgrading, restart the optimizer before reloading the web server: an older
+optimizer refuses the module's notifications for stored pages.
+
 #### --disable-html {#--disable-html}
 
 - **Syntax:** `--disable-html`
@@ -641,9 +701,10 @@ Image notifications are ignored.
 
 Enable proactive multi-format image generation (default: off)
 
-Without this flag the worker produces only the single format the notification
-asked for (for example only WebP). With it, one decode yields WebP, AVIF and an
-optimized original. See [Proactive variant generation](#proactive-variant-generation).
+Without this flag the worker writes WebP, AVIF and an optimized original for
+the one client profile (viewport, pixel density and Save-Data) the notification
+asked for. With it, the same decode also covers the other viewports, densities
+and Save-Data states. See [Proactive variant generation](#proactive-variant-generation).
 
 #### --no-proactive-viewport-variants {#--no-proactive-viewport-variants}
 
@@ -842,7 +903,8 @@ Range 0-100. See [SSIMULACRA2 quality tuning](#ssimulacra2-quality-tuning).
 
 Acceptable score deviation (default: 5.0)
 
-The band is asymmetric: `[target - 0.6 * tolerance, target + 1.6 * tolerance]`.
+Range 0-50; a value outside it makes the worker refuse to start. The band is
+asymmetric: `[target - 0.6 * tolerance, target + 1.6 * tolerance]`.
 See [SSIMULACRA2 quality tuning](#ssimulacra2-quality-tuning).
 
 #### --no-learned-quality {#--no-learned-quality}
@@ -889,7 +951,8 @@ See [Learned quality prediction](#learned-quality-prediction).
 
 Target SSIMULACRA2 reduction for Save-Data (default: 15.0)
 
-SSIMULACRA2 points subtracted from the target for Save-Data variants.
+SSIMULACRA2 points subtracted from the target for Save-Data variants. Range
+0-50; a value outside it makes the worker refuse to start.
 
 #### --gzip-level {#--gzip-level}
 
@@ -928,7 +991,9 @@ See [CSS import flattening](#css-import-flattening).
 Mobile viewport resize width (default: 480, 0=disable)
 
 Images wider than the target are downscaled, preserving aspect ratio; images
-already smaller are not resized. `0` disables resizing for the viewport. See
+already smaller are not resized. In the config file (`pagespeed.json`,
+`PATCH /v1/config`), `0` disables resizing for the viewport. The command-line
+flag currently accepts only 160-10000. See
 [Viewport resize widths](#viewport-resize-widths).
 
 #### --tablet-width {#--tablet-width}
@@ -938,7 +1003,8 @@ already smaller are not resized. `0` disables resizing for the viewport. See
 
 Tablet viewport resize width (default: 768, 0=disable)
 
-See [Viewport resize widths](#viewport-resize-widths).
+In the config file, `0` disables resizing for the viewport; the command-line
+flag currently accepts only 160-10000. See [Viewport resize widths](#viewport-resize-widths).
 
 #### --desktop-width {#--desktop-width}
 
@@ -947,7 +1013,9 @@ See [Viewport resize widths](#viewport-resize-widths).
 
 Desktop viewport resize width (default: 0=no resize)
 
-The default `0` means desktop images are not resized. See
+The default `0` means desktop images are not resized. Only the config file
+accepts `0` explicitly; the command-line flag currently accepts only 160-10000.
+See
 [Viewport resize widths](#viewport-resize-widths).
 
 #### --jpeg-quality {#--jpeg-quality}
@@ -1253,21 +1321,30 @@ Keeps the heuristic critical-CSS extraction even when browser analysis runs.
 - **Syntax:** `--no-browser-lazy-loading`
 - **Default:** —
 
-Disable browser fold detection
+Deprecated and ignored (accepted so existing command lines keep working)
+
+Accepted for compatibility, but it currently has no effect: no optimization
+reads this setting.
 
 #### --no-browser-lcp-preload {#--no-browser-lcp-preload}
 
 - **Syntax:** `--no-browser-lcp-preload`
 - **Default:** —
 
-Disable browser LCP detection
+Deprecated and ignored
+
+Accepted for compatibility, but it currently has no effect: no optimization
+reads this setting.
 
 #### --no-browser-image-sizing {#--no-browser-image-sizing}
 
 - **Syntax:** `--no-browser-image-sizing`
 - **Default:** —
 
-Disable browser image dimensions
+Deprecated and ignored
+
+Accepted for compatibility, but it currently has no effect: no optimization
+reads this setting.
 
 #### --browser-queue-size {#--browser-queue-size}
 
@@ -1346,10 +1423,11 @@ With `--service`: appends the log to the given file instead of standard error.
 Comma-separated extensions (e.g., .jpg,.png,.css)
 
 ```bash
-factory_worker --strip-query-extensions css,js,png,jpg,webp
+factory_worker --strip-query-extensions .css,.js,.png,.jpg,.webp
 ```
 
-Consolidates cache entries for static assets that differ only by a cache-busting
+Each entry needs its leading dot and is matched against the lowercased
+extension of the URL path, so write entries in lowercase. Consolidates cache entries for static assets that differ only by a cache-busting
 query string. The whole query string is dropped for every listed extension, on
 every site the worker serves, so list an extension only when no site's server
 returns different content for it depending on the query string. See
@@ -1462,7 +1540,8 @@ Skip LCP images (default: true)
 
 Enabled by default because SVG render cost (path tessellation in the browser)
 can regress LCP for hero images. Set it to `false` when your LCP images are
-simple graphics that benefit from vectorization.
+simple graphics that benefit from vectorization. On the command line only `true`
+or `1` turn it on; any other value is read as `false`.
 
 #### --svg-timeout-ms {#--svg-timeout-ms}
 
@@ -1498,7 +1577,7 @@ Min cluster area (default: 4)
 
 ### Agent optimize (experimental, off by default) {#flags-agent-optimize-experimental-off-by-default}
 
-[`--agent-optimize`](#--agent-optimize), [`--agent-optimize-paths`](#--agent-optimize-paths), [`--agent-optimize-llms-txt`](#--agent-optimize-llms-txt), [`--agent-optimize-sitemap-url`](#--agent-optimize-sitemap-url), [`--[no-]agent-optimize-respect-ai-directives`](#--no-agent-optimize-respect-ai-directives), [`--agent-optimize-llms-summary-fetch-cap`](#--agent-optimize-llms-summary-fetch-cap), [`--agent-optimize-cache-ttl`](#--agent-optimize-cache-ttl), [`--agent-render-allow-hosts`](#--agent-render-allow-hosts)
+[`--agent-optimize`](#--agent-optimize), [`--agent-optimize-paths`](#--agent-optimize-paths), [`--agent-optimize-llms-txt`](#--agent-optimize-llms-txt), [`--agent-optimize-sitemap-url`](#--agent-optimize-sitemap-url), [`--[no-]agent-optimize-respect-ai-directives`](#--no-agent-optimize-respect-ai-directives), [`--agent-optimize-llms-summary-fetch-cap`](#--agent-optimize-llms-summary-fetch-cap), [`--agent-optimize-cache-ttl`](#--agent-optimize-cache-ttl), [`--agent-render-allow-hosts`](#--agent-render-allow-hosts), [`--agent-render-private-origins`](#--agent-render-private-origins)
 
 #### --agent-optimize {#--agent-optimize}
 
@@ -1559,6 +1638,13 @@ Max summary fetches (default: 200)
 
 Third-party hosts the agent render may fetch: comma-separated, exact host names (no wildcards), still SSRF-guarded (default: none)
 
+#### --agent-render-private-origins {#--agent-render-private-origins}
+
+- **Syntax:** `--agent-render-private-origins ORIGINS`
+- **Default:** `none`
+
+Own origins the agent render may fetch at a loopback or private address: comma-separated scheme://host[:port] or host[:port], no wildcards; repeatable (default: none)
+
 ### Web Bot Auth (observe-only, off by default) {#flags-web-bot-auth-observe-only-off-by-default}
 
 [`--web-bot-auth`](#--web-bot-auth), [`--web-bot-auth-key-directory`](#--web-bot-auth-key-directory), [`--web-bot-auth-verified-bots`](#--web-bot-auth-verified-bots), [`--web-bot-auth-public-counter`](#--web-bot-auth-public-counter)
@@ -1585,7 +1671,7 @@ https JWKS key-directory URL to warm-fetch periodically (repeatable)
 - **Syntax:** `--web-bot-auth-verified-bots LIST`
 - **Default:** —
 
-keyid=name pairs (comma-separated) promoting a verified signature to a named bot
+keyid=name pairs (comma-separated) promoting a verified signature to a named bot; keyid is the keyid the signer sends. With more than one key directory, an unqualified entry applies only to a JWK-thumbprint keyid; otherwise write keyid@host=name (host of the directory URL). For two directories on one host, use thumbprints
 
 #### --web-bot-auth-public-counter {#--web-bot-auth-public-counter}
 
@@ -1634,7 +1720,7 @@ Scope a token must grant (empty: every valid token is refused with 402)
 - **Syntax:** `--rsl-cap-issuer ISSUER`
 - **Default:** —
 
-Accept tokens from this issuer only; others are rejected as an unknown issuer (401). Empty: any issuer in the key directories
+Accept tokens from this issuer only; others are rejected as an unknown issuer (401). Empty: any issuer in the key directories. With more than one key directory, write ISSUER@host (host of that issuer's key directory URL); an unqualified pin, or a host that serves more than one of the directories, accepts no token
 
 <!-- generated:end worker-flags -->
 
@@ -1678,10 +1764,13 @@ are skipped, so the actual number of new writes is typically much smaller.
 [`--mobile-width`](#--mobile-width), [`--tablet-width`](#--tablet-width) and
 [`--desktop-width`](#--desktop-width) set the target width for viewport-based
 image resizing. Images wider than the target are downscaled (preserving aspect
-ratio). Images already smaller than the target are not resized.
+ratio). Images already smaller than the target are not resized. In the config
+file (`pagespeed.json` or `PATCH /v1/config`) each key also accepts `0`, which
+turns resizing off for that viewport class. The command-line flags currently
+accept only 160-10000.
 
 ```bash
-factory_worker --mobile-width 480 --tablet-width 768 --desktop-width 0
+factory_worker --mobile-width 480 --tablet-width 768
 ```
 
 ## URL normalization
@@ -1732,7 +1821,7 @@ Per-format ML models predict the optimal encoder quality parameter for a target
 SSIMULACRA2 score. The models are trained LightGBM decision trees compiled to C
 at build time — zero runtime dependencies, ~5 microsecond inference per format.
 
-When enabled, the worker extracts 16 image features (edge density, noise level,
+When enabled, the worker extracts 17 image features (edge density, noise level,
 color entropy, spatial frequency, luminance, etc.) from the decoded pixels and
 predicts the encoder quality that hits the configured `target_ssimulacra2` score.
 SSIMULACRA2 verification still runs as a safety net: if the predicted quality
@@ -1742,13 +1831,12 @@ When disabled ([`--no-learned-quality`](#--no-learned-quality), or per format
 with [`--no-learned-quality-jpeg`](#--no-learned-quality-jpeg),
 [`--no-learned-quality-webp`](#--no-learned-quality-webp) and
 [`--no-learned-quality-avif`](#--no-learned-quality-avif)) or when a model
-returns an invalid prediction (e.g., the AVIF model is not yet trained), the
-worker falls back to the existing heuristic quality calculation based on content
-class and base quality. [`--savedata-score-reduction`](#--savedata-score-reduction)
+returns an invalid prediction, the worker falls back to the existing heuristic
+quality calculation based on content class and base quality. [`--savedata-score-reduction`](#--savedata-score-reduction)
 sets how many SSIMULACRA2 points Save-Data variants give up.
 
 ```bash
-# Disable learned quality for AVIF (stub model), keep JPEG and WebP
+# Disable learned quality for AVIF only, keep JPEG and WebP
 factory_worker --cache-path /data/cache.vol --no-learned-quality-avif
 
 # Disable all learned quality, fall back to heuristic
@@ -1795,6 +1883,8 @@ The HTML transforms are on by default and switched off individually with
 [`--enable-speculation-rules`](#--enable-speculation-rules) switches on the one
 transform that is off by default. Script deferral has no flag of its own: it
 runs as part of HTML optimization and is governed by browser script analysis.
+To turn it off, set `"disable_script_deferral": true` in `pagespeed.json` or
+through `PATCH /v1/config`.
 
 Lazy loading skips the LCP candidate image (which gets `fetchpriority="high"`
 instead), the first 3 body images when an LCP candidate is identified, and the
@@ -1991,7 +2081,8 @@ coverage analysis has identified as safe to defer, so they execute
 after HTML parsing instead of blocking it. Scripts already marked
 `async`, `defer`, or `type="module"` are left unchanged. Runs as part of
 HTML optimization when [browser analysis](#browser-analysis) has produced a
-script profile; it has no flag of its own. (module equivalent:
+script profile; it has no flag of its own. The config key
+`disable_script_deferral` turns it off. (module equivalent:
 `defer_javascript`.)
 
 ### CSS minification {#css-minification}
@@ -2036,6 +2127,17 @@ HTML, set [`pagespeed_html_max_age N;`](#pagespeed_html_max_age) to
 opt that origin in; for origins that do send `Cache-Control: public,
 max-age=N`, HTML caching honours the origin's max-age (capped by
 [`pagespeed_max_age`](#pagespeed_max_age)).
+
+A request that carries a cookie is served a cached page only when the
+origin marked that page `public` or gave it an `s-maxage` above zero.
+
+A request that carries a session cookie, such as the WordPress
+(`wordpress_logged_in_*`), WooCommerce (`woocommerce_*`,
+`wp_woocommerce_session_*`), PHP (`PHPSESSID`), Java (`JSESSIONID`) or
+ASP.NET session cookies, is never served a cached page and goes to the
+origin, so signed-in visitors and shoppers see their own page. Analytics
+cookies such as `_ga` or `_fbp` are not session cookies: a request carrying
+only those is still served a page marked `public` or `s-maxage`.
 
 The `Cache-Control` header on the optimized HTML response is always
 `no-cache` regardless of cache mode, so downstream browsers and CDNs
@@ -2180,6 +2282,15 @@ generate a token into `/etc/pagespeed-optimizer/daemon.env` (mode 0640
 `root:pagespeed`) for you, along with `PAGESPEED_PURGE_TOKEN` for cache
 invalidation over the management socket.
 
+The worker also reads these environment variables.
+
+| Variable | Effect |
+| -------- | ------ |
+| `PAGESPEED_API_TOKEN` | The management API token. Surrounding whitespace is trimmed. A token shorter than 16 characters is treated as unset and the worker prints an error, so a TCP API bound to a loopback address then refuses to start unless `--api-no-auth` is set. A non-loopback bind with no token refuses to start even with `--api-no-auth`. |
+| `PAGESPEED_API_SOCKET` | `0`, `false`, `off` or `no` keeps the API socket off. `1`, `true` or `default` uses the packaged path. Any other value is taken as the socket path. |
+| `PAGESPEED_API_ALLOW_REMOTE`, `PAGESPEED_API_NO_AUTH`, `PAGESPEED_API_READ_OPEN` | Same as `--api-allow-remote`, `--api-no-auth` and `--api-read-open`. Only the exact value `true` enables them. |
+| `PAGESPEED_SECURITY_HEADERS` | The exact value `false` acts like `--no-security-headers`: it omits the security headers on web console responses. |
+
 ## Headless browser sandbox
 
 Browser analysis runs headless Chrome over untrusted page content, so Chrome's
@@ -2226,9 +2337,10 @@ the kernel's view of the running process:
 **`"filtered"` means _a_ kernel syscall filter is attached — not that any
 particular hardening profile is in force.** A container runtime's default
 seccomp profile counts, so a container started with stock settings reports
-`"filtered"` without you configuring anything; a package install on a host
-reports `"none"` today. Read the field as "is this process confined at all",
-not as "is my intended profile applied".
+`"filtered"` without you configuring anything, and so does a package install on
+a host, whose unit attaches a filter even when its allow-list is switched off.
+Read the field as "is this process confined at all", not as "is my intended
+profile applied".
 
 This is read-only reporting, not a setting: the worker does not install the
 filter. On a host the service manager applies whatever the unit specifies,
@@ -2241,9 +2353,9 @@ flag that lies.
 
 [`--num-threads`](#--num-threads) sizes the notification thread pool (the
 default follows the CPU limit of the container or cgroup) and
-[`--ram-cache-size`](#--ram-cache-size) the RAM cache tier (the default is 6%
-of `--cache-size`, between 16 and 256 MB). The RAM cache uses write-around
-semantics: writes go directly to disk, reads populate the RAM cache on miss.
+[`--ram-cache-size`](#--ram-cache-size) the RAM cache tier (the default is
+64 MB; `0` disables it). The RAM cache uses write-around semantics: writes go
+directly to disk, reads populate the RAM cache on miss.
 This prevents cross-process staling between nginx and the worker.
 
 When `--num-threads` is not set, the pool size is the number of CPUs the worker
@@ -2324,8 +2436,10 @@ factory_worker --cache-path /data/cache.vol \
 
 ## Management socket
 
-The worker exposes a management socket at `{socket_path}.mgmt` (e.g.,
-`/var/lib/pagespeed/pagespeed.sock.mgmt`). This socket accepts newline-terminated
+The worker exposes a management socket at `{socket_path}.mgmt`. With the default
+socket that is `/run/pagespeed-optimizer/notify.sock.mgmt` (package installs);
+the Docker image uses `/data/pagespeed.sock.mgmt`. The commands below use the
+package path; substitute yours. This socket accepts newline-terminated
 text commands and returns a response before closing the connection; the one
 exception is a successful `AUTH`, which keeps the connection open for the
 `PURGE` that follows.
@@ -2334,13 +2448,13 @@ exception is a successful `AUTH`, which keeps the connection open for the
 
 ```bash
 # Using socat
-echo "STATS" | socat - UNIX-CONNECT:/var/lib/pagespeed/pagespeed.sock.mgmt
+echo "STATS" | socat - UNIX-CONNECT:/run/pagespeed-optimizer/notify.sock.mgmt
 
 # Using Python
 python3 -c "
 import socket
 s = socket.socket(socket.AF_UNIX)
-s.connect('/var/lib/pagespeed/pagespeed.sock.mgmt')
+s.connect('/run/pagespeed-optimizer/notify.sock.mgmt')
 s.sendall(b'STATS\n')
 print(s.recv(4096).decode())
 s.close()
@@ -2379,24 +2493,26 @@ Invalidates all cached variants for a URL. `PURGE` is refused unless the
 connection was authenticated first: send `AUTH <token>` and then `PURGE`
 followed by the hostname and URL, on the same connection. The token is the
 worker's `PAGESPEED_PURGE_TOKEN` (the packages generate it into
-`/etc/pagespeed-optimizer/daemon.env`; the container images generate one per
-start and print it once in the container log unless you set it). It is not in
+`/etc/pagespeed-optimizer/daemon.env`; when you do not set it, the container
+images generate one per start and write it to `/data/generated-tokens`, mode
+0600). It is not in
 your shell by itself; [Purge and re-test a specific
 URL](/docs/troubleshooting/#purge-and-re-test-a-specific-url) shows how to
 read it per deployment before running:
 
 ```bash
-printf 'AUTH %s\nPURGE example.com /images/photo.jpg\n' "$PAGESPEED_PURGE_TOKEN" | socat - UNIX-CONNECT:/var/lib/pagespeed/pagespeed.sock.mgmt
+printf 'AUTH %s\nPURGE example.com /images/photo.jpg\n' "$PAGESPEED_PURGE_TOKEN" | socat - UNIX-CONNECT:/run/pagespeed-optimizer/notify.sock.mgmt
 ```
 
 **Response:** `OK\n` to the `AUTH`, then `OK N entries deleted\n` where N is
-the number of cache entries removed (`OK 0 entries deleted (URL not found — may
+the number of cache keys removed (`OK 0 entries deleted (URL not found — may
 have been evicted or never cached)\n` when nothing matched). A `PURGE` without `AUTH` answers
 `ERR authentication required\n` (`ERR no purge token configured\n` when the
 worker has no token), and a wrong token answers `ERR invalid token\n`. The
-PURGE command iterates all possible capability mask combinations
-for the URL and deletes every matching entry, including sentinel entries used
-for Early Hints and warmup.
+URL's variants and its sentinel entries for Early Hints and warmup are stored
+under one cache key, and PURGE removes that key for the `http` and `https`
+forms of the URL and for every site the worker knows. N is the number of keys
+removed.
 
 After a PURGE, the next request for that URL will be a cache miss. Nginx will
 proxy to the origin, re-cache the response, and send a new notification to the
@@ -2425,15 +2541,16 @@ connection, so each one sends `AUTH` again:
 
 ```bash
 for url in /style.css /app.js /hero.jpg; do
-  printf 'AUTH %s\nPURGE example.com %s\n' "$PAGESPEED_PURGE_TOKEN" "$url" | socat - UNIX-CONNECT:/var/lib/pagespeed/pagespeed.sock.mgmt
+  printf 'AUTH %s\nPURGE example.com %s\n' "$PAGESPEED_PURGE_TOKEN" "$url" | socat - UNIX-CONNECT:/run/pagespeed-optimizer/notify.sock.mgmt
 done
 ```
 
 ## Capability mask
 
 The module classifies each request into a 32-bit capability mask based on
-the client's capabilities. This mask is used as part of the cache key, allowing
-different optimized variants to be served to different clients.
+the client's capabilities. Variants are stored under the mask they were built
+for, and the mask selects which stored variant a client receives, so different
+clients get different optimized variants.
 
 ### Bitmask layout
 
@@ -2461,18 +2578,21 @@ The nginx module determines these values from request headers:
 
 ### Cache key format
 
-Variants are stored as alternates within a `SHA-256(URL, hostname)` cache key.
+Variants are stored as alternates within one cache key per URL, a SHA-256
+digest of the scheme, hostname and URL (see
+[Cache key format](/docs/api-reference/#cache-key-format)).
 The capability mask determines which alternate a client receives. For example,
 a WebP-capable desktop client with brotli requesting `/style.css` gets a different
 variant than a mobile client with gzip requesting the same URL.
 
 ### Variant fallback
 
-When an exact match isn't found in the cache, nginx tries progressively
-degraded fallback masks before falling back to mask `0x08` (the default for
-original content stored at Desktop/Identity). This means a client always
-gets a response — either the optimized variant, a close variant, or the
-original.
+When no exact match exists among the stored alternates, the selector scores
+every stored alternate against the client's mask in one pass and returns the
+best fit. A WebP or AVIF variant the client did not ask for is never chosen,
+and the original content stored at mask `0x08` (Desktop/Identity) is the
+fallback every client can take. This means a client always gets a response,
+either the optimized variant, a close variant, or the original.
 
 ## Content types
 
@@ -2491,7 +2611,7 @@ is written.
 
 ## Cross-process cache sharing
 
-Both nginx and the worker access the same Cyclone cache file. For this
+Both nginx and the worker access the same Cyclone Cache file. For this
 to work correctly:
 
 1. **Same file path** — `pagespeed_cache_path` and `--cache-path` must point to
@@ -2609,10 +2729,9 @@ more space because each image may have multiple variants (WebP, AVIF, different
 viewport sizes, Save-Data quality levels, and pixel density variants).
 
 With all proactive variant generation enabled, a single image can produce up to
-37 distinct optimized variants (36 raster plus 1 SVG for eligible images). The
-HTTP API's PURGE command iterates a larger capability-mask space (up to 192
-combinations, since several masks — including the transfer-encoding axis — map
-to the same stored entry); the 37 figure counts the distinct cached outputs.
+37 distinct optimized variants (36 raster plus 1 SVG for eligible images). All
+of them are stored under the URL's one cache key, so a PURGE removes them
+together.
 Size the cache generously for image-heavy sites.
 
 Monitor cache effectiveness by checking the ratio of `HIT` to `MISS` responses
@@ -2702,16 +2821,18 @@ Connect to it to get the current status:
 python3 -c "
 import socket
 s = socket.socket(socket.AF_UNIX)
-s.connect('/var/lib/pagespeed/pagespeed.sock.health')
+s.connect('/run/pagespeed-optimizer/notify.sock.health')
 print(s.recv(256).decode())
 s.close()
 "
 ```
 
 **Response format:**
-`OK {active}/{max} notifs=N variants=N proactive=N errors=N cache_entries=N\n`
+`OK|DEGRADED {active}/{max} notifs=N variants=N proactive=N errors=N cache_entries=N inflight=N[ cache=unavailable]\n`
 
-Example: `OK 5/128 notifs=1542 variants=986 proactive=724 errors=3 cache_entries=2048`
+The status word is `DEGRADED`, and ` cache=unavailable` is appended, when the cache is degraded.
+
+Example: `OK 5/128 notifs=1542 variants=986 proactive=724 errors=3 cache_entries=2048 inflight=0`
 
 ## See also
 

@@ -125,6 +125,14 @@
   display: block;
 }
 
+/* Code blocks in the docs: 13px, so fewer commands scroll sideways in the
+   docs content column. Shell code never soft-wraps: a wrapped command reads
+   as two commands. */
+#doc-content .prose pre code {
+  font-size: 0.8125rem;
+  line-height: 1.7;
+}
+
 /* Dual-theme Shiki: astro.config.mjs sets `defaultColor: false` so Shiki emits
    CSS variables instead of inline colors. Apply the light theme by default and
    swap to the dark theme inside `.dark`. Without this, code blocks would
@@ -154,13 +162,138 @@
 .dark .astro-code span[style*='--shiki-dark:#6a737d' i] {
   color: var(--color-text-annotation);
 }
+/* github-dark paints keywords #F97583, and the nginx grammar scopes every
+   directive name (`pagespeed`, `location`) as a keyword, so each nginx sample
+   showed its main word in red, which reads as an error on a dark page. In
+   nginx blocks only, those tokens are body text set semibold. */
+.dark .astro-code[data-language='nginx'] span[style*='--shiki-dark:#f97583' i] {
+  color: var(--color-text-body);
+  font-weight: 600;
+}
+/* The code block: one figure for every code sample (Markdown through
+   src/lib/code-block.mjs, hand-written pages through CodeBlock.astro). A head
+   row holds the language label and docks the copy button, so the button never
+   covers code; the <pre> below scrolls sideways. 14px code everywhere, 13px in
+   the docs content column (#doc-content, the filter topics). The figure is
+   the frame, so the global pre bezel and tick strip move to it. Unlayered, so
+   it wins over the typography plugin's pre styles and page utilities. */
+.code-block {
+  position: relative;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background-color: var(--color-bg-elevated);
+  overflow: hidden;
+}
+.prose .code-block {
+  margin-block: 1.5em;
+}
+.code-block::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background:
+    repeating-linear-gradient(90deg, var(--color-tick) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(90deg, var(--color-border-strong) 0 1px, transparent 1px 64px);
+  pointer-events: none;
+}
+.code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  /* The copy button's 44px target, reserved before the script docks it, so
+     its arrival never shifts the code. */
+  min-block-size: 2.75rem;
+  padding-inline: 1rem 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.code-lang {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  color: var(--color-text-annotation);
+}
+.code-head > .code-copy-btn {
+  position: static;
+  margin-inline-start: auto;
+  border: 0;
+  border-left: 1px solid var(--color-border);
+  border-radius: 0;
+  background-color: transparent;
+}
+.code-head > .code-copy-btn[data-copied='true'] {
+  border-left-color: var(--color-success);
+}
+.code-block > pre,
+.prose .code-block > pre {
+  margin: 0;
+  padding: 1rem 1.25rem;
+  border-radius: 0;
+  box-shadow: none;
+  background-color: transparent;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.7;
+  overflow-x: auto;
+}
+.code-block > pre::before {
+  content: none;
+}
+.code-block > pre code,
+.prose .code-block > pre code {
+  font-size: inherit;
+  line-height: inherit;
+}
+/* A one-line block is one row: label, code, copy button. The head row's
+   box drops out (display: contents) so its label and the docked button sit
+   in the row; the third column is the button's 44px target, reserved before
+   the script docks it. */
+.code-block-line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 2.75rem;
+  grid-template-rows: minmax(2.75rem, auto);
+  align-items: center;
+}
+.code-block-line > .code-head {
+  display: contents;
+}
+.code-block-line .code-lang {
+  grid-column: 1;
+  grid-row: 1;
+  padding-inline-start: 1rem;
+}
+.code-block-line > pre,
+.prose .code-block-line > pre {
+  grid-column: 2;
+  grid-row: 1;
+  padding-block: 0.625rem;
+}
+.code-block-line .code-head > .code-copy-btn {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: stretch;
+}
+#doc-content .code-block > pre,
+[data-filter-topic] .code-block > pre {
+  font-size: 0.8125rem;
+}
+/* The block's own surface replaces Shiki's theme background. */
+.code-block .astro-code,
+.code-block .astro-code span {
+  background-color: transparent;
+}
+.code-block > pre:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
 
 /* Long unbreakable tokens — filter and directive names, flags, URLs, env
    vars — must never force a page wider than the viewport: when no fragment
    of the word fits on a line, break inside the word instead of overflowing.
-   Headings need this because the permalink anchor appended to a heading has
+   Headings need this because the "#" hint drawn after a heading's text has
    no soft wrap opportunity before it, so a heading whose text fills the line
-   overflows by the anchor's width; paragraphs because plain text can carry
+   overflows by the hint's width; paragraphs because plain text can carry
    the same tokens without a <code> span. Normal prose never breaks mid-word:
    a word only breaks when it cannot fit on a line of its own. Page titles
    sit outside .prose and can carry the same names, so every h1 gets the
@@ -171,42 +304,61 @@ h1,
   overflow-wrap: anywhere;
 }
 
-/* Heading permalinks, rendered at build time by
-   src/lib/rehype-heading-anchors.mjs as a text-less link at the end of each
-   docs and how-it-works heading. The "#" is generated content, so it never
-   becomes part of the heading's text: textContent, innerText, a copy, reader
-   mode and a Markdown copy of the page all read the heading alone. The
-   alternative text after the slash keeps it out of the link's name too (the
-   first declaration is the fallback where that syntax is unsupported).
-   Hidden until the heading is hovered or the link is focused; touch screens,
-   which cannot hover, keep it faint. Not scoped to .prose, so a permalink
-   anywhere stays hidden until hover. */
-:is(h1, h2, h3, h4, h5, h6) > a.heading-anchor {
-  /* The "#" alone is narrower than the 24px minimum target size (WCAG
-     2.5.8). Padding widens the target; the negative margins take the same
-     amount back, so the heading text does not move or wrap differently. */
-  padding: 0.25rem 0.5rem;
-  margin: 0 -0.5rem 0 -0.1rem;
-  color: var(--color-text-muted);
+/* Section headings are links to themselves: the heading text sits inside
+   <a class="heading-link" href="#id">, from src/lib/rehype-heading-anchors.mjs
+   on Markdown pages and src/components/SectionHeading.astro on template
+   pages. The link looks like the heading (same colour and weight, no
+   underline), with a pointer cursor and the site's focus ring. The "#" hint
+   is generated content: it never becomes part of the heading's text, so
+   textContent, innerText, a copy, reader mode and a Markdown copy of the page
+   read the heading alone (an earlier permalink put a "#" text node in the
+   heading). The alternative text after the slash keeps it out of the link's
+   name too, so the heading is named by its text once; the first declaration
+   is the fallback where that syntax is unsupported. The whole heading text is
+   the click target, so the target is as large as the text; the earlier
+   permalink was a small "#" next to the text that showed only on hover. Most
+   headings are taller than the 24px minimum (WCAG 2.5.8); a small eyebrow
+   heading is shorter and meets it through the spacing around it. The hint
+   shows on hover and keyboard focus; touch screens, which cannot hover, keep
+   it faint. Not scoped to .prose: template pages use the same link. */
+:is(h2, h3, h4) > a.heading-link {
+  color: inherit;
+  font-weight: inherit;
   text-decoration: none;
+  cursor: pointer;
+  border-radius: 0.125rem;
+}
+:is(h2, h3, h4) > a.heading-link::after {
+  content: '#';
+  content: '#' / '';
+  /* At least 4px from the text, even on a small eyebrow heading. */
+  margin-left: max(0.3em, 0.25rem);
+  color: var(--color-text-muted);
+  font-weight: 400;
   opacity: 0;
   transition: opacity 0.15s ease;
 }
-:is(h1, h2, h3, h4, h5, h6) > a.heading-anchor::after {
-  content: '#';
-  content: '#' / '';
-}
-:is(h1, h2, h3, h4, h5, h6):hover > a.heading-anchor,
-:is(h1, h2, h3, h4, h5, h6) > a.heading-anchor:focus-visible {
+:is(h2, h3, h4) > a.heading-link:hover::after,
+:is(h2, h3, h4) > a.heading-link:focus-visible::after {
   opacity: 1;
-}
-:is(h1, h2, h3, h4, h5, h6) > a.heading-anchor:hover {
   color: var(--color-interactive);
 }
 @media (hover: none) {
-  :is(h1, h2, h3, h4, h5, h6) > a.heading-anchor {
+  :is(h2, h3, h4) > a.heading-link::after {
     opacity: 0.4;
   }
+}
+/* A centred heading would sit off-centre by the width of the hint, so there
+   the hint takes no width: it is positioned just after the end of the last
+   line of text. Left-aligned headings keep the hint in the flow, where it
+   wraps with the text instead of overflowing a narrow screen. */
+:is(.text-center :is(h2, h3, h4), :is(h2, h3, h4).text-center) > a.heading-link {
+  position: relative;
+}
+:is(.text-center :is(h2, h3, h4), :is(h2, h3, h4).text-center) > a.heading-link::after {
+  position: absolute;
+  left: 100%;
+  bottom: 0;
 }
 
 .prose :not(pre) > code {
@@ -310,6 +462,7 @@ h1,
 
   --color-text-body: #15171a; /* 16.6:1 on paper */
   --color-text-muted: #55606b; /* AA small on every light ground */
+  --color-text-prose: #353b42; /* long-form running text, between body and muted */
   --color-text-annotation: #5e6770; /* AA normal on every light ground */
 
   --color-interactive: #0e6f89; /* the ONE accent. 4.9:1 paper / 5.3:1 card */
@@ -359,6 +512,7 @@ h1,
 
   --color-text-body: #e8eaed; /* readout off-white. 16.2:1 */
   --color-text-muted: #a7aeb6; /* labels/eyebrows. AA small all surfaces */
+  --color-text-prose: #c9ced4; /* long-form running text. 11:1 on elevated */
   --color-text-annotation: #8a9099; /* AA normal all surfaces */
 
   --color-interactive: #5eb1c9; /* the ONE accent. 8.0:1 ground */
@@ -552,7 +706,7 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
    border/border-strong, code plates read elevated). Un-layered, these win
    over the `prose-stone` utility. */
 .prose {
-  --tw-prose-body: var(--color-text-muted);
+  --tw-prose-body: var(--color-text-prose);
   --tw-prose-headings: var(--color-text-body);
   --tw-prose-links: var(--color-interactive);
   --tw-prose-bold: var(--color-text-body);
@@ -574,6 +728,33 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
 .prose h2 {
   border-top: 1px solid var(--color-border);
   padding-top: 1.5rem;
+}
+/* The page head. Every page but home opens the same way: the 32px strip
+   (or the empty bar in its place), the header, the breadcrumb row, then the
+   page's first block, whose top padding is 40px on every page (its own top
+   padding was set for a page without a trail), then a one-line eyebrow
+   (`<p class="eyebrow">`) and, 12px under it, the H1 (`mt-3`). So the title
+   starts at the same height on every page at a given width, and clicking
+   from page to page moves nothing above it; tests/layout-grid.spec.ts checks
+   it per page family. Un-layered, so it wins over the page's own pt-/py-
+   utility. */
+.site-breadcrumb + * {
+  padding-top: 2.5rem;
+}
+/* The empty bar a page without the telemetry strip shows in its place: the
+   strip's 32px and its colours, so the header starts at the same height on
+   every page. */
+.telemetry-placeholder {
+  block-size: 32px;
+  background-color: var(--color-bg-recessed);
+  border-bottom: 1px solid var(--color-border);
+}
+/* Long-form section headings are 28px (see .h1-article); un-layered, like
+   the rest of this block, so it wins over the typography plugin's size. */
+.prose h2 {
+  font-size: 1.75rem;
+  line-height: 1.25;
+  font-weight: 700;
 }
 /* An <hr> right before an h2 already draws the rule; do not draw two. */
 .prose hr + h2 {
@@ -719,8 +900,17 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   /* Display headings: weight 700 and -0.02em on every page (Inter's optical
      size axis already tightens at these sizes, so tighter tracking makes
      glyphs touch), and balanced lines so a heading never ends on a lone word. */
+  /* Three title sizes, one per page family (at 1440px):
+       .h1-hero     56px  display, the home page only;
+       .h1-page     48px  product, buying, guide, comparison and tool pages
+                          (PageHero's default "marketing" size is the same);
+       .h1-article  40px  docs, filter docs, blog posts, how-it-works,
+                          examples, articles and legal pages (PageHero
+                          size="utility" is the same).
+     Long-form bodies then use a 28px H2 (below), so a section heading never
+     competes with the title. */
   .h1-hero {
-    @apply text-4xl sm:text-5xl lg:text-6xl font-bold leading-[1.1];
+    @apply text-4xl sm:text-5xl lg:text-[3.5rem] font-bold leading-[1.1];
     letter-spacing: -0.02em;
     text-wrap: balance;
   }
@@ -730,8 +920,8 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     text-wrap: balance;
   }
   /* Page hero (components/PageHero.astro): left-aligned, on the same left
-     edge as the header logo. Two title sizes: `marketing` (36px phone, 48px
-     from tablet) for the product and buying pages, `utility` (30px phone,
+     edge as the header logo. Two title sizes: `marketing` (32px phone, 36px
+     from small screens, 48px from tablet) for the product and buying pages, `utility` (30px phone,
      36px from small screens) for listings and tools. The home page keeps its
      own, larger hero. */
   .page-hero {
@@ -744,10 +934,35 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     text-wrap: balance;
   }
   .page-hero--marketing .page-hero-title {
-    @apply text-4xl md:text-5xl;
+    @apply text-[2rem] sm:text-4xl md:text-5xl;
   }
   .page-hero--utility .page-hero-title {
-    @apply text-3xl sm:text-4xl;
+    @apply text-3xl sm:text-[2.5rem];
+  }
+  /* The one reading role for long-form running text (articles, guides,
+     docs, filter pages, the about, legal and recipe pages): 16/1.75 in the
+     prose colour, the same size, leading and colour as a .prose body (blog
+     posts, docs). Muted stays for ledes, captions and secondary lines. */
+  .text-prose {
+    font-size: 1rem;
+    line-height: 1.75;
+    color: var(--color-text-prose);
+  }
+  .h1-page {
+    @apply text-[2rem] sm:text-4xl md:text-5xl font-bold leading-[1.1];
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  .h1-article {
+    @apply text-3xl sm:text-[2.5rem] font-bold leading-[1.15];
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  /* Section headings inside long-form bodies: 28px, so the H1 (40 or 48)
+     stays the one big line. Marketing sections keep .h2-section at 36. */
+  .h2-article,
+  :is(.reading-column, #doc-content, .long-form) .h2-section {
+    @apply text-[1.75rem] font-bold leading-[1.25];
   }
   .page-hero-lede {
     @apply mt-6 max-w-2xl;
@@ -759,14 +974,70 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   .section {
     padding-block: var(--space-section);
   }
-  /* A reading-width column (56rem) that starts on the page's left edge (the
-     edge of the 72rem page container and of the header logo) instead of
-     being centred on its own. */
-  .container-prose {
+  /* The reading column: articles, guides, blog posts, legal pages and the
+     tool pages (PageHero width="prose" uses it too). It starts on the 72rem
+     page container's left edge (the header logo's), like every other page
+     title, and its content is at most 47.5rem wide, the same measure as
+     running text in the docs, so every reading page shares one right edge.
+     The rest of the container's width stays free on the right.
+     box-sizing is content-box on purpose, unlike the other containers: the
+     padding is the page gutter and the 47.5rem is the text, at every
+     breakpoint. Do not switch it to border-box; the measure would then
+     shrink by the gutter.
+     The rule for a reading page that also holds a card grid or a wide table
+     (the Core Web Vitals hub): grids and tables use the full page container,
+     prose stays on the 47.5rem measure. Such a page puts its article in the
+     container and caps the running text instead of using this column. */
+  .reading-column {
     @apply px-4 sm:px-6 lg:px-8;
-    max-width: 56rem;
+    box-sizing: content-box;
+    max-width: 47.5rem;
     margin-left: max(0px, calc((100% - 72rem) / 2));
     margin-right: auto;
+  }
+  /* The docs page box: the same 72rem page container as the header, so the
+     docs body starts on the logo's left edge and ends on the header's
+     right edge. */
+  .docs-frame {
+    @apply mx-auto px-4 sm:px-6 lg:px-8;
+    max-width: 72rem;
+  }
+  /* The page grid: docs, filter pages, the docs hub, how-it-works guides
+     and long blog posts. The body starts on the logo's left edge, like the
+     title of every other page, and is at most 47.5rem wide, the reading
+     measure of every reading page. From xl (80rem) a rail sits 3rem to its
+     right, up to the header's right edge: "On this page" first and, in the
+     docs, the docs navigation under it. Below xl the rail is not shown; the
+     inline "On this page" disclosure and the "Docs menu" in the breadcrumb
+     row carry the same links. Tables and code that need more room scroll
+     inside the body. */
+  .page-body {
+    min-width: 0;
+    max-width: 47.5rem;
+  }
+  .page-rail {
+    display: none;
+  }
+  @media (min-width: 80rem) {
+    .page-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 47.5rem) minmax(0, 1fr);
+      column-gap: 3rem;
+    }
+    .page-rail {
+      display: block;
+      min-width: 0;
+    }
+    /* A rail with only "On this page": pinned under the sticky header and
+       its own scroller when the list is taller than the window. The docs
+       rail has its own box (DocsSidebar.astro). */
+    .page-rail-inner {
+      position: sticky;
+      top: 5rem;
+      max-height: calc(100vh - 7rem);
+      overflow-y: auto;
+      padding-bottom: 2rem;
+    }
   }
   /* Text roles for marketing copy: size and leading only, colour comes from
      the usual text utilities.
@@ -990,13 +1261,16 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
 
   /* Buttons — the primary is the ONLY full-saturation cyan FILL per viewport
      (CTA-salience discipline). Plex Mono labels read as instrument controls;
-     depth from finish, not shadow; 44px min target. */
+     depth from finish, not shadow. Every md button is 44px tall: 11px
+     padding, a 20px line and a 1px border (transparent on the fills). */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold transition-colors;
+    @apply inline-flex items-center justify-center gap-2 px-6 py-[11px] text-sm font-semibold transition-colors;
     font-family: var(--font-mono);
     letter-spacing: 0.04em;
     min-height: 2.75rem;
     border-radius: var(--radius-control);
+    /* A transparent border, so a fill is as tall as a bordered button. */
+    border: 1px solid transparent;
     background-color: var(--color-interactive);
     color: var(--color-on-accent);
   }
@@ -1005,7 +1279,7 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   }
   /* Secondary/ghost use cyan as outline/text — never a competing fill. */
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold transition-colors;
+    @apply inline-flex items-center justify-center gap-2 px-6 py-[11px] text-sm font-semibold transition-colors;
     font-family: var(--font-mono);
     letter-spacing: 0.04em;
     min-height: 2.75rem;
@@ -1033,18 +1307,37 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
      ring uses the on-accent ink, which is the colour that contrasts with the
      band around it. */
   .btn-inverse {
-    @apply inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold transition-colors;
+    @apply inline-flex items-center justify-center gap-2 px-6 py-[11px] text-sm font-semibold transition-colors;
+    font-family: var(--font-mono);
+    letter-spacing: 0.04em;
     min-height: 2.75rem;
     border-radius: var(--radius-control);
+    /* A transparent border, so a fill is as tall as a bordered button. */
+    border: 1px solid transparent;
     background-color: var(--color-bg-elevated);
     color: var(--color-interactive);
   }
   .btn-inverse:hover {
     background-color: var(--color-bg-primary);
   }
-  .btn-inverse:focus-visible {
+  .btn-inverse:focus-visible,
+  .btn-inverse-outline:focus-visible {
     outline: 2px solid var(--color-on-accent);
     outline-offset: 2px;
+  }
+  /* Inverse outline: the second button on a cyan band, beside .btn-inverse. */
+  .btn-inverse-outline {
+    @apply inline-flex items-center justify-center gap-2 px-6 py-[11px] text-sm font-semibold transition-colors;
+    font-family: var(--font-mono);
+    letter-spacing: 0.04em;
+    min-height: 2.75rem;
+    border-radius: var(--radius-control);
+    border: 1px solid color-mix(in srgb, var(--color-on-accent) 40%, transparent);
+    background-color: transparent;
+    color: var(--color-on-accent);
+  }
+  .btn-inverse-outline:hover {
+    background-color: var(--color-interactive-hover);
   }
   /* Compact size for a button inside the header bar, added to .btn-primary or
      .btn-secondary: 36px tall, so the full-size button in the page stays the
@@ -1061,6 +1354,19 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   @media (pointer: coarse) {
     .btn-sm {
       min-height: 2.75rem;
+    }
+  }
+  /* Icon-only button (Button icon): square, as wide as it is tall. */
+  .btn-icon {
+    padding-inline: 0;
+    min-width: 2.75rem;
+  }
+  .btn-sm.btn-icon {
+    min-width: 2.25rem;
+  }
+  @media (pointer: coarse) {
+    .btn-sm.btn-icon {
+      min-width: 2.75rem;
     }
   }
   .btn-primary:disabled,
@@ -1316,7 +1622,7 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     color: var(--color-text-muted);
   }
 
-  /* Release notes — collapsible entry chrome. Scoped entirely to .rn-* so
+  /* Release notes — entry chrome (entries are always expanded). Scoped entirely to .rn-* so
      no other page pays for it. Tokens only, no new colors. */
   .rn-alias {
     position: absolute;
@@ -1327,22 +1633,9 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     white-space: nowrap;
   }
 
-  details.rn-entry {
+  .rn-entry-full {
     border-top: 1px solid var(--color-border);
     padding-block: 1rem;
-  }
-  details.rn-entry > summary {
-    cursor: pointer;
-    list-style: none;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.5rem;
-    font-weight: 600;
-    color: var(--color-text-body);
-  }
-  details.rn-entry > summary::-webkit-details-marker {
-    display: none;
   }
   .rn-entry .rn-ver {
     font-variant-numeric: tabular-nums;
@@ -1396,13 +1689,6 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   }
   .rn-index a {
     color: var(--color-interactive);
-  }
-
-  /* Printing / find-in-page — a collapsed entry still prints in full. */
-  @media print {
-    .rn-entry:not([open]) > *:not(summary) {
-      display: block;
-    }
   }
 }
 
@@ -1477,6 +1763,7 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
      dialog, the docs menu disclosure and the inline "On this page" details
      are interactive-only; so is the code copy button. */
   [data-ui='telemetry-strip'],
+  .telemetry-placeholder,
   header:has(> nav[aria-label='Main navigation']),
   .qm-root,
   #site-search,

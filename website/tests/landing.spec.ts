@@ -10,7 +10,7 @@ test.describe('Landing page', () => {
 
   test('renders hero section with headline', async ({ page }) => {
     const h1 = page.locator('main h1').first();
-    await expect(h1).toContainText('Lighthouse 56 to 90.');
+    await expect(h1).toContainText('Lighthouse 56 to 90 on our demo store.');
     await expect(h1).toContainText('On your own servers.');
   });
 
@@ -27,9 +27,9 @@ test.describe('Landing page', () => {
 
   test('feature cards are visible (6 cards)', async ({ page }) => {
     await expect(
-      page.locator('h3:has-text("One decode pass, up to 37 variants out")'),
+      page.locator('h3:has-text("WebP, AVIF and resized variants, up to 37 per image")'),
     ).toBeVisible();
-    await expect(page.locator('h3:has-text("Render-blocking CSS eliminated")')).toBeVisible();
+    await expect(page.locator('h3:has-text("Critical CSS inlined in the head")')).toBeVisible();
     await expect(
       page.locator('h3:has-text("Cache hits are a pointer, not a pipeline")'),
     ).toBeVisible();
@@ -39,14 +39,16 @@ test.describe('Landing page', () => {
   });
 
   test('how-it-works section renders 3 steps', async ({ page }) => {
-    await expect(page.locator('h2:has-text("Install. Configure. Verify.")')).toBeVisible();
+    await expect(
+      page.locator('h2:has-text("Install it, turn on filters, check the headers")'),
+    ).toBeVisible();
     await expect(page.locator('h3:has-text("Install")')).toBeVisible();
     await expect(page.locator('h3:has-text("Tell it what to optimize")')).toBeVisible();
     await expect(page.locator('h3:has-text("Check the response headers")')).toBeVisible();
   });
 
   test('bottom CTA section is visible', async ({ page }) => {
-    // Bottom CTA mirrors hero verb — "Download & run" + "Run the numbers".
+    // Bottom CTA: "Download & run" plus the analyzer, and a link to support pricing.
     // The band's full-cyan background is retired (one cyan fill per viewport);
     // the CTA now lives in a card-featured panel labelled by #s-cta.
     const ctaSection = page.locator('section[aria-labelledby="s-cta"]');
@@ -55,9 +57,13 @@ test.describe('Landing page', () => {
       'href',
       '/download/',
     );
-    await expect(ctaSection.locator('a:has-text("Run the numbers")')).toHaveAttribute(
+    await expect(ctaSection.locator('a:has-text("Test a page")')).toHaveAttribute(
       'href',
-      '/calculator/',
+      '/analyze/',
+    );
+    await expect(ctaSection.locator('a:has-text("Support pricing")')).toHaveAttribute(
+      'href',
+      '/pricing/',
     );
   });
 
@@ -82,15 +88,15 @@ test.describe('Landing page', () => {
   test('running-on-our-own-sites section shows the live console', async ({ page }) => {
     const section = page.locator('section[data-live-console]');
     await expect(section.locator('h2')).toHaveText('Running on our own sites');
-    const img = section.locator('img[src="/images/live-console-overview.webp"]');
-    await expect(img).toHaveAttribute('width', '1196');
-    await expect(img).toHaveAttribute('height', '306');
-    await expect(img).toHaveAttribute('loading', 'lazy');
-    await expect(img).toHaveAttribute(
-      'alt',
-      /^Admin console Overview\. Module: .* Optimizer: running/,
-    );
-    await expect(section.locator('figure:has(img) figcaption')).toContainText('public on purpose');
+    // The console Overview is shown as readouts (no screenshot), titled as a
+    // dated snapshot, with the "public on purpose" note in the caption.
+    await expect(section.locator('img')).toHaveCount(0);
+    const panel = section.locator('[data-ui="readout-panel"]');
+    await expect(panel.locator('[data-ui="readout"]')).toHaveCount(3);
+    await expect(panel).toContainText('1.53 MB');
+    await expect(panel).toContainText('Snapshot · admin console · November 2026');
+    await expect(panel).toContainText('18 of 24');
+    await expect(panel.locator('figcaption')).toContainText('public on purpose');
     const link = section.locator('a[href="https://we-amp.com/pagespeed_global_admin/"]');
     await expect(link).toHaveText('Open the live console');
   });

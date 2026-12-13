@@ -49,6 +49,19 @@ static_assert(kHeadersSidecarFormatVersion > 0 &&
                   kHeadersSidecarFormatVersion < 3,
               "the sidecar payload format version must stay outside the "
               "entry-metadata version range");
+static_assert(kHeadersSidecarPairedFormatVersion > 0 &&
+                  kHeadersSidecarPairedFormatVersion < 3 &&
+                  kHeadersSidecarPairedFormatVersion !=
+                      kHeadersSidecarFormatVersion,
+              "the paired sidecar format version must stay outside the "
+              "entry-metadata version range and differ from format 1");
+static_assert(kHeadersSidecarPolicyFormatVersion < 3 &&
+                  kHeadersSidecarPolicyFormatVersion !=
+                      kHeadersSidecarFormatVersion &&
+                  kHeadersSidecarPolicyFormatVersion !=
+                      kHeadersSidecarPairedFormatVersion,
+              "the policy sidecar format version must stay outside the "
+              "entry-metadata version range and differ from formats 1 and 2");
 
 namespace {
 
@@ -377,14 +390,15 @@ SidecarClassification ClassifyForHeadersSidecar(
   return result;
 }
 
-std::optional<std::vector<HeaderField>> ParseHeadersSidecar(
-    std::string_view payload) {
-  if (payload.size() < 3) return std::nullopt;
-  if (static_cast<unsigned char>(payload[0]) != kHeadersSidecarFormatVersion) {
-    return std::nullopt;
-  }
-  const size_t count = ReadBigEndian16(payload, 1);
-  size_t offset = 3;
+namespace {
+
+// The field list of a payload of either format, starting at the 2-byte count
+// at `offset`.
+std::optional<std::vector<HeaderField>> ParseSidecarFields(
+    std::string_view payload, size_t offset) {
+  if (payload.size() < offset + 2) return std::nullopt;
+  const size_t count = ReadBigEndian16(payload, offset);
+  offset += 2;
   std::vector<HeaderField> fields;
   fields.reserve(count);
   for (size_t i = 0; i < count; ++i) {
@@ -402,6 +416,139 @@ std::optional<std::vector<HeaderField>> ParseHeadersSidecar(
   // Bytes left over mean this is not the block it claims to be.
   if (offset != payload.size()) return std::nullopt;
   return fields;
+}
+
+}  // namespace
+
+std::optional<HeadersSidecarBlock> ParseHeadersSidecarBlock(
+    std::string_view payload) {
+  if (payload.empty()) return std::nullopt;
+  const auto version = static_cast<unsigned char>(payload[0]);
+  HeadersSidecarBlock block;
+  size_t fields_at = 1;
+  const bool policy = version == kHeadersSidecarPolicyFormatVersion;
+  if (version == kHeadersSidecarPairedFormatVersion || policy) {
+    if (payload.size() < 1 + kHeadersSidecarPairingHashBytes) {
+      return std::nullopt;
+    }
+    std::array<std::byte, kHeadersSidecarPairingHashBytes> hash{};
+    bool all_zero = true;
+    for (size_t i = 0; i < kHeadersSidecarPairingHashBytes; ++i) {
+      hash[i] = static_cast<std::byte>(payload[1 + i]);
+      if (hash[i] != std::byte{0}) all_zero = false;
+    }
+    // All-zero is the reserved "no binding" value everywhere a content hash
+    // is stamped; a writer never pairs with it, so a block carrying it is not
+    // one this class wrote.
+    if (all_zero) return std::nullopt;
+    block.pairing_hash = hash;
+    fields_at += kHeadersSidecarPairingHashBytes;
+    if (policy) {
+      if (payload.size() < fields_at + kHeadersSidecarPolicyStampBytes) {
+        return std::nullopt;
+      }
+      uint64_t stamp = 0;
+      for (size_t i = 0; i < kHeadersSidecarPolicyStampBytes; ++i) {
+        stamp =
+            (stamp << 8) | static_cast<unsigned char>(payload[fields_at + i]);
+      }
+      block.policy_stamp = stamp;
+      fields_at += kHeadersSidecarPolicyStampBytes;
+    }
+  } else if (version != kHeadersSidecarFormatVersion) {
+    return std::nullopt;
+  }
+  auto fields = ParseSidecarFields(payload, fields_at);
+  if (!fields.has_value()) return std::nullopt;
+  block.fields = std::move(*fields);
+  return block;
+}
+
+std::optional<std::vector<HeaderField>> ParseHeadersSidecar(
+    std::string_view payload) {
+  auto block = ParseHeadersSidecarBlock(payload);
+  // Fields only, so this reader cannot check a pairing: a paired block is
+  // absent to it (fail closed), and the caller's miss path runs.
+  if (!block.has_value() || block->pairing_hash.has_value()) {
+    return std::nullopt;
+  }
+  return std::move(block->fields);
+}
+
+std::string PairHeadersSidecarPayload(
+    std::string_view format1_payload,
+    std::span<const std::byte, kHeadersSidecarPairingHashBytes> hash) {
+  std::string out;
+  out.reserve(1 + kHeadersSidecarPairingHashBytes +
+              (format1_payload.empty() ? 2 : format1_payload.size() - 1));
+  out.push_back(static_cast<char>(kHeadersSidecarPairedFormatVersion));
+  for (std::byte b : hash) out.push_back(static_cast<char>(b));
+  if (format1_payload.empty()) {
+    AppendBigEndian16(&out, 0);
+  } else {
+    // Everything after format 1's version byte: the count and the fields.
+    out.append(format1_payload.substr(1));
+  }
+  return out;
+}
+
+std::optional<std::string> PolicyHeadersSidecarPayload(
+    std::string_view format1_payload, std::span<const HeaderField> headers,
+    std::span<const std::byte, kHeadersSidecarPairingHashBytes> hash,
+    uint64_t policy_stamp) {
+  std::vector<HeaderField> carried;
+  if (!format1_payload.empty()) {
+    auto parsed = ParseHeadersSidecarBlock(format1_payload);
+    if (!parsed.has_value() || parsed->pairing_hash.has_value()) {
+      return std::nullopt;
+    }
+    carried = std::move(parsed->fields);
+  }
+  // The gate's lines are a subsequence of `headers` in received order, so one
+  // pass merges them with the two freshness lines, keeping that order.
+  std::vector<HeaderField> fields;
+  size_t next = 0;
+  for (const HeaderField& h : headers) {
+    if (next < carried.size() && carried[next].name == h.name &&
+        carried[next].value == h.value) {
+      fields.push_back(h);
+      ++next;
+    } else if (AsciiEqualsIgnoreCase(h.name, "cache-control") ||
+               AsciiEqualsIgnoreCase(h.name, "expires")) {
+      if (!IsFieldName(h.name) || !IsStorableFieldValue(h.value)) {
+        return std::nullopt;
+      }
+      fields.push_back(h);
+    }
+  }
+  if (next != carried.size()) return std::nullopt;
+  size_t encoded_size =
+      1 + kHeadersSidecarPairingHashBytes + kHeadersSidecarPolicyStampBytes + 2;
+  for (const HeaderField& f : fields) {
+    if (f.name.size() > kMaxHeadersSidecarNameBytes ||
+        f.value.size() > kMaxHeadersSidecarValueBytes) {
+      return std::nullopt;
+    }
+    encoded_size += 3 + f.name.size() + f.value.size();
+  }
+  if (fields.size() > 0xFFFF || encoded_size > kMaxHeadersSidecarPayloadBytes) {
+    return std::nullopt;
+  }
+  std::string out;
+  out.reserve(encoded_size);
+  out.push_back(static_cast<char>(kHeadersSidecarPolicyFormatVersion));
+  for (std::byte b : hash) out.push_back(static_cast<char>(b));
+  for (int shift = 56; shift >= 0; shift -= 8) {
+    out.push_back(static_cast<char>((policy_stamp >> shift) & 0xFF));
+  }
+  AppendBigEndian16(&out, static_cast<uint16_t>(fields.size()));
+  for (const HeaderField& f : fields) {
+    out.push_back(static_cast<char>(f.name.size()));
+    AppendBigEndian16(&out, static_cast<uint16_t>(f.value.size()));
+    out.append(f.name);
+    out.append(f.value);
+  }
+  return out;
 }
 
 }  // namespace pagespeed

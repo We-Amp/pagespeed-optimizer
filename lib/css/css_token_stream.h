@@ -396,8 +396,8 @@ std::string Phase4Canonical(std::string_view doc, std::string_view tok,
 // the harness asserts as a counted diagnostic).
 std::string Normalize(std::string_view input) {
   pagespeed::css::PreservedComments preserved;
-  std::string glued =
-      pagespeed::css::Phase2(pagespeed::css::Phase1(input, &preserved));
+  const std::string phase1 = pagespeed::css::Phase1(input, &preserved);
+  std::string glued = pagespeed::css::Phase2(phase1, preserved.sentinel);
   std::string restored;
   if (!pagespeed::css::RestorePreservedComments(glued, preserved, &restored)) {
     // Sentinel count mismatch: fall back to the text as the phases left

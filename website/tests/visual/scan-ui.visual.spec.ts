@@ -34,8 +34,6 @@ interface Ctx {
   shot: (state: string, options?: { fullPage?: boolean }) => Promise<void>;
 }
 
-// v2 is the default; ?ui=v2 pins it explicitly.
-const V2 = '?ui=v2';
 const URL_TO_SCAN = 'shop.example.com';
 
 const fixtureText = (name: string) =>
@@ -156,7 +154,7 @@ const STATES: State[] = [
     run: async ({ page, mocks, shot }) => {
       await submitScan(page);
       await resultsSettled(page);
-      await expect(health(page)).toContainText('areas checked need attention');
+      await expect(health(page)).toContainText('things to improve');
       for (const id of ['speed', 'airead', 'risk'] as const) {
         await expect(tile(page, id)).toHaveAttribute('aria-expanded', 'false');
       }
@@ -207,27 +205,27 @@ const STATES: State[] = [
   },
   {
     n: 8,
-    slug: 'form-preselected',
-    title: 'form with pre-selected chips',
-    mock: 'As state 4; scroll to the form; gated chips are pre-selected from the full report.',
+    slug: 'form-topics',
+    title: 'form with the topic chips',
+    mock: 'As state 4; scroll to the form; the chips from the full report are marked as found and none is selected, except the speed-help chip, which a poor Speed result ticks.',
     run: async ({ page, mocks, shot }) => {
       await submitScan(page);
       await resultsSettled(page);
       await toForm(page);
-      await expect(page.locator('[data-scan-chip] input:checked')).toHaveCount(4);
-      await shot('form-preselected', { fullPage: true });
+      await expect(page.locator('[data-scan-chip] input:checked')).toHaveCount(1);
+      await expect(chipInput(page, 'consulting')).toBeChecked();
+      await shot('form-topics', { fullPage: true });
     },
   },
   {
     n: 9,
     slug: 'form-sites-field',
     title: 'form with the sites field',
-    mock: 'As state 8, then deselect one pre-selected chip and select SEO fixes or Legacy sites (only four are pre-selected) so the sites field shows.',
+    mock: 'As state 8, then select SEO fixes or Legacy sites so the sites field shows.',
     run: async ({ page, mocks, shot }) => {
       await submitScan(page);
       await resultsSettled(page);
       await toForm(page);
-      await chipInput(page, 'tollbooth').uncheck();
       await chipInput(page, 'edge-seo').check();
       await expect(page.locator('[data-scan-sites]')).toBeVisible();
       await shot('form-sites-field', { fullPage: true });
@@ -237,12 +235,15 @@ const STATES: State[] = [
     n: 10,
     slug: 'form-cap-message',
     title: 'topic cap message',
-    mock: 'As state 8, then select a fifth chip so the "Pick up to four topics." message shows.',
+    mock: 'As state 8, then tick chips until five are selected so the "Pick up to four topics." message shows.',
     run: async ({ page, mocks, shot }) => {
       await submitScan(page);
       await resultsSettled(page);
       await toForm(page);
-      await chipInput(page, 'page-integrity').check();
+      const unticked = page.locator('[data-scan-chip] input:not(:checked)');
+      while ((await page.locator('[data-scan-chip] input:checked').count()) < 5) {
+        await unticked.first().check();
+      }
       await expect(leadMsg(page)).toHaveText('Pick up to four topics.');
       await shot('form-cap-message', { fullPage: true });
     },
@@ -260,31 +261,29 @@ const STATES: State[] = [
       await page.click('form[data-scan-lead] button[type="submit"]');
       await expect(
         page.getByText(
-          'Thanks, your message is in. An engineer replies within one business day (CET).',
+          'Sent. We usually reply to reviewer@example.com within one business day (CET).',
           { exact: true },
         ),
       ).toBeVisible();
-      expect(mocks.calls.contact).toBe(4);
+      expect(mocks.calls.contact).toBe(1);
       await shot('submitted', { fullPage: true });
     },
   },
   {
     n: 12,
-    slug: 'form-partial-failure',
-    title: 'form partial failure, one topic not sent',
-    mock: 'As state 8 with two or more chips selected; contact status [200, 500] (first POST ok, second fails); capture the "We could not send" message.',
-    opts: { contact: { status: [200, 500] } },
+    slug: 'form-send-failure',
+    title: 'form send failure, the request was not sent',
+    mock: 'As state 8; contact status 500; capture the "We could not send your request" message with the form still filled in.',
+    opts: { contact: { status: 500 } },
     run: async ({ page, mocks, shot }) => {
       await submitScan(page);
       await resultsSettled(page);
       await toForm(page);
-      await chipInput(page, 'agentpass').uncheck();
-      await chipInput(page, 'compliancefix').uncheck();
       await page.fill('input[name="email"]', 'reviewer@example.com');
       await page.click('form[data-scan-lead] button[type="submit"]');
-      await expect(leadMsg(page)).toContainText('We could not send:');
-      expect(mocks.calls.contact).toBe(2);
-      await shot('form-partial-failure', { fullPage: true });
+      await expect(leadMsg(page)).toHaveText('We could not send your request. Try again.');
+      expect(mocks.calls.contact).toBe(1);
+      await shot('form-send-failure', { fullPage: true });
     },
   },
   {
@@ -326,7 +325,9 @@ const STATES: State[] = [
     run: async ({ page, mocks, shot }) => {
       await submitScan(page);
       await resultsSettled(page);
-      await expect(health(page)).toHaveText('None of the 3 areas checked needs attention.');
+      await expect(health(page)).toHaveText(
+        'AI crawlers can read this page. Nothing else needs attention.',
+      );
       await shot('clean', { fullPage: true });
     },
   },
@@ -408,9 +409,9 @@ test.describe('scan UI visual states', () => {
           const mocks = await installMocks(page, state.opts);
           // Warm-up visit: the dev server re-optimises its module graph on the
           // first hit of a page and reloads once; do that outside the capture.
-          await page.goto(target.path + V2);
+          await page.goto(target.path);
           await page.waitForLoadState('networkidle');
-          await page.goto(target.path + V2);
+          await page.goto(target.path);
           await page.waitForLoadState('networkidle');
           await settle(page);
           await run({

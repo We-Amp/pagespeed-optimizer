@@ -1,0 +1,58 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// The configuration-review offer for readers moving an existing setup to the
+// current mod_pagespeed: the onboarding configuration review that Standard
+// support includes. Price and the review itself come from SUPPORT_TIERS, so
+// the sentence cannot drift from the tier card. Two forms: `inline`, one
+// paragraph with a "Support pricing" link (the Google PageSpeed module
+// comparison page), and `panel`, a bold lead plus a muted detail line for the
+// migration docs' closing panel, which has its own buttons.
+
+import { SUPPORT_TIERS, formatEur } from '../data/product-facts.mjs';
+
+interface Props {
+  /** umami `surface` property: the page family ("docs", "alternatives"). */
+  surface: string;
+  /** `inline` (default): one paragraph with a link; `panel`: lead and detail lines. */
+  variant?: 'inline' | 'panel';
+  /** Extra classes for the inline paragraph. */
+  class?: string;
+}
+
+const { surface, variant = 'inline', class: extraClass = '' } = Astro.props;
+const standard = SUPPORT_TIERS.find((tier) => tier.id === 'standard');
+if (!standard || !standard.includes.includes('One onboarding configuration review')) {
+  throw new Error('ConfigReviewPitch: Standard support no longer lists the configuration review');
+}
+const price = formatEur(standard.prices.annualEur);
+const priceNote = `(${price} a year)`;
+---
+
+{variant === 'panel' ? (
+  <div data-config-review>
+    <p class="text-sm font-semibold text-text-body">
+      Moving a production configuration? Standard support includes one review of it.
+    </p>
+    <p class="mt-1 text-sm text-text-muted">
+      {price} a year. The engineers who maintain the module review your configuration once, at
+      onboarding.
+    </p>
+  </div>
+) : (
+  <p class={extraClass} data-config-review>
+    If you are moving a production configuration to the current mod_pagespeed, Standard support
+    {priceNote} includes one onboarding review of it by the engineers who maintain the module.
+    <a
+      href="/pricing/"
+      data-umami-event="cta_commercial"
+      data-umami-event-offer="pricing"
+      data-umami-event-surface={surface}
+      data-umami-event-position="config_review"
+      class="font-medium text-interactive underline decoration-interactive underline-offset-2 hover:text-interactive-hover"
+    >
+      Support pricing
+    </a>
+  </p>
+)}

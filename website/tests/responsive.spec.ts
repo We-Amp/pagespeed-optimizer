@@ -33,10 +33,17 @@ test.describe('Responsive layout', () => {
     await page.locator('#mobile-menu-btn').click();
     await expect(menu).toBeVisible();
 
-    // Menu should contain nav links: Docs direct, the Support group, Contact.
-    await expect(menu.locator('a[href="/docs/"]')).toBeVisible();
-    await expect(menu.locator('a[href="/support/"]').first()).toBeVisible();
+    // Contact is a row of its own; the groups open on a tap. Pricing is not a
+    // top-level row: it sits inside the closed Support group.
+    await expect(menu.locator(':scope > a[href="/pricing/"]')).toHaveCount(0);
+    await expect(menu.locator('a[href="/pricing/"]')).toBeHidden();
     await expect(menu.locator('a[href="/contact/"]')).toBeVisible();
+    await expect(menu.locator('a[href="/docs/"]')).toBeHidden();
+    await menu.locator('summary', { hasText: 'Docs' }).click();
+    await expect(menu.locator('a[href="/docs/"]')).toBeVisible();
+    await menu.locator('summary', { hasText: 'Support' }).click();
+    await expect(menu.locator('a[href="/support/"]').first()).toBeVisible();
+    await expect(menu.locator('a[href="/pricing/"]')).toBeVisible();
   });
 
   test('pricing cards are visible on mobile', async ({ page }) => {
@@ -95,8 +102,8 @@ test.describe('Reference-table names stay whole on phones', () => {
 });
 
 // Docs pages must not scroll horizontally on narrow screens. Long
-// unbreakable tokens (filter names, flags, URLs) and the permalink anchor
-// appended to article headings used to push these pages past the viewport;
+// unbreakable tokens (filter names, flags, URLs) and the "#" hint drawn
+// after article headings used to push these pages past the viewport;
 // the global prose styles now wrap inside the word. The pages below are the
 // ones that regressed, checked at the narrow end of the phone range.
 const narrowDocPages = [
@@ -171,10 +178,11 @@ test.describe('Small text links on phones', () => {
 
 // The scrollable install snippets on the comparison pages take keyboard focus
 // (so they can be scrolled without a pointer) and use 14 px code on phones.
+// They are code blocks (CodeBlock.astro): the <pre> inside the figure.
 test('alternatives install snippets: focusable, 14px on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/alternatives/cloudflare-apo/');
-  const pres = page.locator('main pre.overflow-x-auto');
+  const pres = page.locator('main .code-block > pre');
   expect(await pres.count()).toBeGreaterThan(0);
   const info = await pres.evaluateAll((els) =>
     els.map((el) => ({
@@ -191,12 +199,6 @@ test.describe('Docs pages fit narrow viewports', () => {
       await page.setViewportSize({ width, height: 844 });
       for (const path of narrowDocPages) {
         await page.goto(path);
-        // On article pages the client script appends permalink anchors to
-        // headings; they are part of the layout that must fit, so wait for
-        // them before measuring.
-        if ((await page.locator('article').count()) > 0) {
-          await expect(page.locator('article .heading-anchor').first()).toBeAttached();
-        }
         // Compare with the width we set, not innerWidth: mobile emulation
         // widens innerWidth to fit overflowing content, so it can never fail.
         const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -208,7 +210,6 @@ test.describe('Docs pages fit narrow viewports', () => {
   test('/docs/http-api/ has no horizontal scroll at 360px', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 844 });
     await page.goto('/docs/http-api/');
-    await expect(page.locator('article .heading-anchor').first()).toBeAttached();
     const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(scrollWidth).toBeLessThanOrEqual(360);
   });
@@ -235,6 +236,7 @@ test.describe('No sideways scroll at 320px', () => {
     '/pricing/',
     '/support/',
     '/features/',
+    '/pagespeed-optimization/',
     '/contact/',
     '/docs/',
     '/docs/getting-started/',
@@ -245,6 +247,7 @@ test.describe('No sideways scroll at 320px', () => {
     '/blog/fix-cls-nginx-2026/',
     '/alternatives/',
     '/alternatives/cloudflare-apo/',
+    '/ai-readability/hosted-builders/',
     // A static file under public/; the dev server only serves it by file name.
     '/data/web-bot-auth-2026-10-19/index.html',
   ];

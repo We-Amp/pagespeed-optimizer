@@ -1,10 +1,13 @@
 ---
-import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
+import SectionHeading from '../../components/SectionHeading.astro';
+import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import CompareTable from '../../components/vs/CompareTable.astro';
-import { offerJsonLd } from '../../data/offer-jsonld';
-import { productJsonLd } from '../../data/software-jsonld';
+import { techArticleJsonLd } from '../../data/article-jsonld';
+import { articleLayoutProps, routeDates } from '../../lib/page-dates';
+import Button from '../../components/Button.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
 import {
   editionClause,
   FREE_TO_RUN_LINE,
@@ -55,7 +58,7 @@ const rows = [
   },
   {
     label: 'Caching',
-    mps: 'Local Cyclone cache, zero-copy mmap',
+    mps: 'Local Cyclone Cache, zero-copy mmap',
     other: 'Cloudflare global edge cache',
   },
   {
@@ -86,44 +89,42 @@ const rows = [
   },
 ];
 
+const dates = routeDates('/alternatives/cloudflare-apo/');
+
 const jsonLd = [
-  await productJsonLd({
-    image: OG_DEFAULT_IMAGE_URL,
+  await techArticleJsonLd({
+    url: 'https://modpagespeed.com/alternatives/cloudflare-apo/',
+    headline: 'mod_pagespeed vs Cloudflare APO: self-hosted vs the edge',
     description:
-      'Cloudflare APO is WordPress-only and runs at the Cloudflare edge. mod_pagespeed runs at your origin, supports any CMS, and is free under the Apache License 2.0 — every server behind the site is covered.',
-    offers: offerJsonLd({ url: 'https://modpagespeed.com/pricing/' }),
+      'A Cloudflare APO alternative: APO caches WordPress HTML at the edge; mod_pagespeed optimizes at your origin on any stack. Self-hosted vs SaaS, in numbers.',
+    image: ogCardUrl('pages/alternatives-cloudflare-apo'),
+    about: [{ '@type': 'Thing', name: 'Cloudflare APO' }],
+    dates,
   }),
 ];
 ---
 
 <BaseLayout
+  breadcrumb
+  ogImage={ogCardPath('pages/alternatives-cloudflare-apo')}
   title="mod_pagespeed vs Cloudflare APO: self-hosted vs the edge"
   description="A Cloudflare APO alternative: APO caches WordPress HTML at the edge; mod_pagespeed optimizes at your origin on any stack. Self-hosted vs SaaS, in numbers."
   jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
 >
   <PageHero
+    eyebrow="Compare"
     id="cloudflare-apo-title"
     width="prose"
-    class="max-w-3xl"
     title="mod_pagespeed vs Cloudflare APO"
-  >
-    <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">
-      <a href="/" class="hover:text-text-body">
-        Home
-      </a>
-      <span class="mx-1">/</span>
-      <a href="/alternatives/" class="hover:text-text-body">
-        Alternatives
-      </a>
-      <span class="mx-1">/</span>
-      <span>vs Cloudflare APO</span>
-    </nav>
-  </PageHero>
+  />
 
-  <article class="container-prose max-w-3xl pb-16">
+  <article class="reading-column pb-16">
     <section>
-      <h2 class="h2-section text-text-body">TL;DR</h2>
-      <p class="mt-4 text-text-body">
+      <SectionHeading id="tldr" class="h2-section text-text-body">
+        TL;DR
+      </SectionHeading>
+      <p class="mt-4 text-prose">
         Cloudflare APO caches your WordPress HTML at Cloudflare's edge and serves it from there.
         mod_pagespeed runs on your origin server and optimizes the response itself &mdash; images,
         CSS, JS, and HTML. APO is faster to enable if you're on WordPress and already on Cloudflare.
@@ -133,16 +134,18 @@ const jsonLd = [
     </section>
 
     <section class="mt-12">
-      <h2 id="at-a-glance" class="h2-section text-text-body">
+      <SectionHeading id="at-a-glance" class="h2-section text-text-body">
         At a glance
-      </h2>
+      </SectionHeading>
       <div class="mt-4">
         <CompareTable competitor="Cloudflare APO" rows={rows} labelledBy="at-a-glance" />
       </div>
     </section>
 
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">When to choose Cloudflare APO</h2>
+      <SectionHeading id="when-to-choose-cloudflare-apo" class="h2-section text-text-body">
+        When to choose Cloudflare APO
+      </SectionHeading>
       <ul class="mt-4 space-y-2 list-disc pl-6 text-text-body">
         <li>
           You're already on Cloudflare and your site is WordPress. The setup is essentially "install
@@ -165,7 +168,9 @@ const jsonLd = [
     </section>
 
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">When to choose mod_pagespeed</h2>
+      <SectionHeading id="when-to-choose-mod-pagespeed" class="h2-section text-text-body">
+        When to choose mod_pagespeed
+      </SectionHeading>
       <ul class="mt-4 space-y-2 list-disc pl-6 text-text-body">
         <li>
           You're not on WordPress. APO is WordPress-only; mod_pagespeed works on any stack that runs
@@ -194,13 +199,15 @@ const jsonLd = [
     </section>
 
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">How they overlap</h2>
-      <p class="mt-4 text-text-body">
+      <SectionHeading id="how-they-overlap" class="h2-section text-text-body">
+        How they overlap
+      </SectionHeading>
+      <p class="mt-4 text-prose">
         Both improve Core Web Vitals and ship fewer bytes. Each also composes with the other tools
         in its ecosystem &mdash; APO with Cloudflare Polish, mod_pagespeed with whatever CDN sits in
         front of it.
       </p>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         The genuine overlap is HTML minification and basic asset handling. Where they diverge is
         where the optimization runs (edge vs origin) and what's in scope (HTML cache vs the
         <a href="/features/" class="text-interactive hover:text-interactive-hover underline">
@@ -208,22 +215,25 @@ const jsonLd = [
         </a>
         ).
       </p>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         You can also run them together: mod_pagespeed at the origin, Cloudflare in front for global
         caching. The optimization happens once at the origin and benefits from edge distribution.
       </p>
     </section>
 
     <section class="mt-12">
-      <h2 id="migrating-from-cloudflare-apo-to-modpagespeed" class="h2-section text-text-body">
+      <SectionHeading
+        id="migrating-from-cloudflare-apo-to-modpagespeed"
+        class="h2-section text-text-body"
+      >
         Migrating from Cloudflare APO to mod_pagespeed
-      </h2>
-      <p class="mt-4 text-text-body">
+      </SectionHeading>
+      <p class="mt-4 text-prose">
         Migration is reasonable if you've outgrown WordPress, moved off Cloudflare, or need
         optimization beyond what APO does &mdash; critical CSS, origin-side AVIF encoding, or a
         single pipeline that follows the site across CDN changes.
       </p>
-      <p class="mt-4 text-text-body">If you do migrate:</p>
+      <p class="mt-4 text-prose">If you do migrate:</p>
       <ol class="mt-3 space-y-2 list-decimal pl-6 text-text-body">
         <li>
           Keep APO enabled while you stand up mod_pagespeed on the origin. Verify origin-side
@@ -241,8 +251,10 @@ const jsonLd = [
     </section>
 
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">Code &amp; config side-by-side</h2>
-      <p class="mt-4 text-text-body">
+      <SectionHeading id="code-config-side-by-side" class="h2-section text-text-body">
+        Code &amp; config side-by-side
+      </SectionHeading>
+      <p class="mt-4 text-prose">
         <strong>Enabling APO</strong>: install the Cloudflare for WordPress plugin, then toggle APO
         in the Cloudflare dashboard. No server-side configuration.
       </p>
@@ -250,26 +262,26 @@ const jsonLd = [
         <strong>Installing mod_pagespeed for nginx</strong> on {NGINX_APT_SHORT_NBSP} (amd64 +
         arm64), or AlmaLinux/RHEL/Rocky&nbsp;{NGINX_RPM_SHORT}:
       </p>
-      <pre
-        tabindex="0"
-        role="region"
-        aria-labelledby="config-1"
-        class="mt-3 overflow-x-auto rounded bg-bg-secondary p-4 text-sm sm:text-xs leading-snug text-text-body"
-      ><code>curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
-sudo apt install nginx-module-pagespeed   # or: sudo dnf install nginx-module-pagespeed</code></pre>
+      <CodeBlock
+        lang="bash"
+        code={`curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
+sudo apt install nginx-module-pagespeed   # or: sudo dnf install nginx-module-pagespeed`}
+        labelledby="config-1"
+        class="mt-3"
+      />
       <p id="config-2" class="mt-4 text-text-body">
         <strong>Then enable the equivalent of APO</strong> (nginx config):
       </p>
-      <pre
-        tabindex="0"
-        role="region"
-        aria-labelledby="config-2"
-        class="mt-3 overflow-x-auto rounded bg-bg-secondary p-4 text-sm sm:text-xs leading-snug text-text-body"
-      ><code>pagespeed on;
+      <CodeBlock
+        lang="nginx"
+        code={`pagespeed on;
 pagespeed RewriteLevel CoreFilters;
 pagespeed EnableFilters convert_jpeg_to_webp,rewrite_css,rewrite_javascript,prioritize_critical_css;
-pagespeed FileCachePath /var/cache/pagespeed;</code></pre>
-      <p class="mt-4 text-text-body">
+pagespeed FileCachePath /var/cache/pagespeed;`}
+        labelledby="config-2"
+        class="mt-3"
+      />
+      <p class="mt-4 text-prose">
         <code>CoreFilters</code> is the audited default set. The specific filters above show that
         critical-CSS extraction is in scope on the origin side &mdash; which it isn't in APO.
       </p>
@@ -277,8 +289,10 @@ pagespeed FileCachePath /var/cache/pagespeed;</code></pre>
 
     <section class="mt-12">
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-7">
-        <h2 class="h2-section text-text-body">Optimization the edge cache can't do</h2>
-        <p class="mt-3 text-text-body">
+        <SectionHeading id="optimization-the-edge-cache-cant-do" class="h2-section text-text-body">
+          Optimization the edge cache can't do
+        </SectionHeading>
+        <p class="mt-3 text-prose">
           Critical CSS and variant-aware caching run below the CDN, on any stack, and SVG
           auto-vectorization comes with the Apache module or the reverse-proxy deployment &mdash;
           keep Cloudflare in front if you like. On our own pages the origin pipeline measures
@@ -286,23 +300,29 @@ pagespeed FileCachePath /var/cache/pagespeed;</code></pre>
           size. Install and run it. {FREE_TO_RUN_LINE}
         </p>
         <div class="mt-5 flex flex-wrap gap-3">
-          <a href="/download/" class="btn-primary" data-umami-event="cta_vs_cloudflare_apo_install">
+          <Button
+            variant="primary"
+            href="/download/"
+            data-umami-event="cta_vs_cloudflare_apo_install"
+          >
             Download &amp; run
-          </a>
-          <a
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
             href="/pricing/"
-            class="rounded-md border border-border-strong px-4 py-2 text-sm font-medium text-text-body hover:border-border-strong"
             data-umami-event="cta_vs_cloudflare_apo_buy"
           >
             Support pricing
-          </a>
-          <a
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
             href="#migrating-from-cloudflare-apo-to-modpagespeed"
-            class="rounded-md border border-border-strong px-4 py-2 text-sm font-medium text-text-body hover:border-border-strong"
             data-umami-event="cta_vs_cloudflare_apo_migrate"
           >
             See the migration steps &rarr;
-          </a>
+          </Button>
         </div>
       </div>
     </section>

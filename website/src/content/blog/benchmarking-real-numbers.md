@@ -2,7 +2,7 @@
 title: 'Benchmarking ModPageSpeed 2.0: real numbers on real sites'
 description: 'Measured ModPageSpeed 2.0 results on e-commerce, blog, news and portfolio sites: WebP/AVIF savings and LCP, FCP, CLS and Lighthouse gains, 3G to broadband.'
 date: 2026-02-05
-lastUpdated: 2026-10-25
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ['performance', 'benchmarks', 'image-optimization', 'core-web-vitals']
 draft: false
@@ -66,7 +66,7 @@ News sites present the toughest test case: large HTML documents (120+ KB), dozen
 
 The test news portal included 28 images, a 280 KB CSS bundle, and 380 KB of JavaScript. The key metric here is how the system sustains throughput under continuous content churn.
 
-The [fire-and-forget architecture](/blog/fire-and-forget-worker-ipc/) proved critical. Nginx records responses to cache and sends notifications to the worker without waiting for a response. The wire protocol is minimal: `[4B length][4B url_len][url][1B content_type][4B capability_mask]`. Notification delivery takes microseconds. If the worker is busy processing a backlog, nginx continues serving original content from cache (default mask fallback) with no added latency.
+The [fire-and-forget architecture](/blog/fire-and-forget-worker-ipc/) proved critical. Nginx records responses to cache and sends notifications to the worker without waiting for a response. Each notification is a small binary frame carrying the URL, hostname, content type and capability mask, and delivery takes microseconds. If the worker is busy processing a backlog, nginx continues serving original content from cache (default mask fallback) with no added latency.
 
 **Results on 4G with warm cache (median of 10 runs):**
 
@@ -107,4 +107,4 @@ mod_pagespeed is free under the Apache License 2.0 with all optimizations includ
 
 Where CDN solutions have a genuine advantage is global edge distribution. If your audience is distributed across continents, edge-based transformation reduces latency that origin-based processing cannot. For sites with a regional audience, or those already using a CDN for distribution (which passes through the optimized origin responses), self-hosted optimization produces the same quality improvements at a fraction of the cost.
 
-The other differentiator is scope. CDN image optimization handles images only. mod_pagespeed optimizes HTML (critical CSS injection, Early Hints), CSS (four-phase minification), JavaScript (token-aware minification), and images -- all from a single installation with no URL rewrites or application changes.
+The other differentiator is scope. CDN image optimization handles images only. mod_pagespeed optimizes HTML (critical CSS injection, Early Hints), CSS (multi-phase minification), JavaScript (token-aware minification), and images -- all from a single installation with no URL rewrites or application changes.

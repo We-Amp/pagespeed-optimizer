@@ -12,7 +12,9 @@
 //   - frontmatter off; the page's H1 (`h1`, else the title) becomes the one
 //     H1, the description the lede, the canonical URL a line under it; the
 //     frontmatter `faq` pairs are appended as the page renders them (a
-//     "Frequently asked questions" section)
+//     "Frequently asked questions" section), then the page's background
+//     reading posts from src/data/docs-blog-links.mjs (a "Background reading"
+//     section)
 //   - MDX: `import` and `export const relNN = await getRelease(...)` lines go,
 //     `{relNN.path}` expressions and the release-aware components (<Version />,
 //     <ImageTag />, <NugetCmd />, <XPageSpeedExample />, <VersionMap />) resolve from the release
@@ -36,6 +38,7 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { PKG_ASPNETCORE } from '../data/product-facts.mjs';
 import { versionMapMarkdown } from '../data/version-map.mjs';
+import { docsBlogLinksFor } from '../data/docs-blog-links.mjs';
 
 export const SITE = 'https://modpagespeed.com';
 
@@ -135,6 +138,22 @@ export function nugetCommand(m) {
 // --- The docs collection ----------------------------------------------------
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
+
+/**
+ * The title of a published blog post, read from its frontmatter (the docs
+ * Markdown links background-reading posts by title).
+ * @param {string} post Blog post id.
+ * @param {string} [root]
+ * @returns {string}
+ */
+export function blogPostTitle(post, root = websiteRoot()) {
+  const file = resolve(root, 'src/content/blog', `${post}.md`);
+  const fm = readFileSync(file, 'utf8').match(FRONTMATTER);
+  if (!fm) throw new Error(`src/content/blog/${post}.md: no frontmatter block`);
+  const data = parseYaml(fm[1]);
+  if (data.draft) throw new Error(`src/content/blog/${post}.md is a draft`);
+  return data.title;
+}
 
 /**
  * Every published page of the docs collection, in sidebar order: by `order`,
@@ -250,10 +269,6 @@ function componentText(name, attrs, m) {
     case 'VersionMap':
       // The version map renders the same rows as a Markdown table.
       return versionMapMarkdown();
-    case 'ReleaseNotesDeepLink':
-      // A progressive enhancement (opens a collapsed entry a deep link points
-      // at); it renders nothing a reader sees, so nothing is lost here.
-      return '';
     default:
       throw new Error(
         `unknown MDX component <${name} /> — teach src/lib/docs-markdown.mjs its text form`,
@@ -356,7 +371,7 @@ const FENCE = /^(\s*)(`{3,}|~{3,})/;
 // `:::name[Label]{attributes}`: the attributes (the `after` of a next-release
 // marker) are not part of the Markdown copy.
 const CALLOUT_OPEN = /^:::([a-z][a-z-]*)(?:\[([^\]]*)\])?(?:\{[^}]*\})?\s*$/;
-const CALLOUT_CLOSE = /^:::\s*$/;
+export const CALLOUT_CLOSE = /^:::\s*$/;
 const CALLOUT_TITLES = {
   note: 'Note',
   tip: 'Tip',
@@ -366,6 +381,19 @@ const CALLOUT_TITLES = {
   important: 'Important',
   'next-release': 'From the next release',
 };
+
+/**
+ * The blockquote title of a callout's opening line (`[Label]` wins over the
+ * type's title), or null when the line does not open a known callout. Shared
+ * with the blog's Markdown copies.
+ * @param {string} line
+ * @returns {string | null}
+ */
+export function calloutTitle(line) {
+  const open = line.match(CALLOUT_OPEN);
+  if (!open || !(open[1] in CALLOUT_TITLES)) return null;
+  return open[2]?.trim() || CALLOUT_TITLES[/** @type {keyof typeof CALLOUT_TITLES} */ (open[1])];
+}
 
 /**
  * Rewrite the Markdown links of one prose line to absolute URLs: a
@@ -397,6 +425,7 @@ export function renderDocMarkdown(doc, m) {
   const out = [];
   let fence = null; // { indent, marker } while inside a fenced code block
   let inCallout = false;
+  let rnEntryFull = false;
   /** @type {string[] | null} */
   let pre = null; // the lines of a JSX <pre> block being collected
   /** @type {string[] | null} */
@@ -466,11 +495,9 @@ export function renderDocMarkdown(doc, m) {
       pre = [];
       continue;
     }
-    const open = line.match(CALLOUT_OPEN);
-    if (open && !inCallout && open[1] in CALLOUT_TITLES) {
+    const title = inCallout ? null : calloutTitle(line);
+    if (title) {
       inCallout = true;
-      const title =
-        open[2]?.trim() || CALLOUT_TITLES[/** @type {keyof typeof CALLOUT_TITLES} */ (open[1])];
       push(`**${title}**`);
       push('');
       continue;
@@ -503,6 +530,10 @@ export function renderDocMarkdown(doc, m) {
       push(`**${platform[2] || platform[1]}**`);
       continue;
     }
+    if (/^<div\b[^>]*class="[^"]*\brn-entry-full\b[^"]*"[^>]*>\s*$/.test(text)) {
+      rnEntryFull = true;
+      continue;
+    }
     if (/^<\/?(?:div|details)\b[^>]*>\s*$/.test(text)) continue;
     const summary = text.match(/^<summary>([\s\S]*)<\/summary>\s*$/);
     if (summary) {
@@ -511,7 +542,11 @@ export function renderDocMarkdown(doc, m) {
     }
     const summaryLine = text.match(/^<p class="rn-summary-line">([\s\S]*)<\/p>\s*$/);
     if (summaryLine) {
-      push(absolutizeLinks(summaryText(summaryLine[1]), docUrl(slug)));
+      // A full release entry (rn-entry-full) gets its per-release heading; the
+      // index and current-release lines stay plain.
+      const prefix = rnEntryFull ? '### ' : '';
+      rnEntryFull = false;
+      push(absolutizeLinks(`${prefix}${summaryText(summaryLine[1])}`, docUrl(slug)));
       continue;
     }
 
@@ -539,7 +574,15 @@ export function renderDocMarkdown(doc, m) {
   if (data.faq?.length) {
     parts.push('', '## Frequently asked questions', '');
     for (const { q, a } of data.faq)
-      parts.push(`**${q}**`, '', absolutizeLinks(a, docUrl(slug)), '');
+      parts.push(`### ${q}`, '', absolutizeLinks(a, docUrl(slug)), '');
+  }
+  const reading = docsBlogLinksFor(slug);
+  if (reading.length) {
+    parts.push('', '## Background reading', '');
+    for (const { post, why, experimental } of reading)
+      parts.push(
+        `- [${blogPostTitle(post)}](${SITE}/blog/${post}/)${experimental ? ' (experimental)' : ''}: ${why}`,
+      );
   }
   // No trailing blank lines, one final newline (blank runs inside the body were
   // already collapsed by push(), fenced code excepted).

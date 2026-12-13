@@ -237,7 +237,7 @@ TEST_F(WorkerTest, DisableHtmlSkipsProcessing) {
   config.socket_path = socket_path_;
   config.cache_path = cache_path_;
   config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
-  config.disable_html = true;
+  config.html_mode = HtmlMode::kOff;  // the old disable_html=true
 
   Worker worker(config, nullptr);
   ASSERT_TRUE(worker.Initialize());
@@ -264,7 +264,7 @@ TEST_F(WorkerTest, DisableHtmlSkipsProcessing) {
   // No variant should be written
   CapabilityMask mask = CapabilityMask::Decode(0x00000001);
   std::string variant = ReadVariant(worker.cache(), url, mask);
-  EXPECT_TRUE(variant.empty()) << "HTML variant written despite disable_html";
+  EXPECT_TRUE(variant.empty()) << "HTML variant written despite html_mode off";
 
   worker.Shutdown();
   worker_thread.join();
@@ -1759,14 +1759,14 @@ TEST_F(WorkerTest, ContentTypeOtherNotification) {
 // =============================================================================
 
 TEST_F(WorkerTest, HtmlDisabledSkipsProcessing) {
-  // With disable_html and a non-null handler, the HTML disable branch
+  // With html_mode off and a non-null handler, the HTML disable branch
   // (worker.cc ~1486-1491) is exercised including the Info log call.
   // Verifies notifications_received increments but html_processed does not.
   WorkerConfig config;
   config.socket_path = socket_path_;
   config.cache_path = cache_path_;
   config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
-  config.disable_html = true;
+  config.html_mode = HtmlMode::kOff;
 
   NullMessageHandler handler;
   Worker worker(config, &handler);
@@ -2145,6 +2145,62 @@ WorkerConfig SiteAnalysisConfig(const std::string& socket_path,
 
 }  // namespace
 
+// The intake allowlist: a notification whose hostname is not exactly an
+// authority (a registered name or bracketed IP literal, then an optional
+// port) is refused before anything reads or fetches, vouched or not; an
+// authority, and an empty hostname, are accepted as before.
+TEST_F(WorkerTest, NotificationWithAHostnameThatIsNoAuthorityIsRefused) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  const std::vector<std::string> refused = {
+      "a.invalid?.example", "a.invalid#.example",  "a.invalid\\.example",
+      "a.invalid/.example", "b.invalid@a.example", "b.invalid?.example",
+      "a b.example.com",    "a%2f.example.com",    "example.com:"};
+  const std::vector<std::string> accepted = {"example.com", "example.com:8080",
+                                             "[::1]:8080", ""};
+  uint64_t sent = 0;
+  for (const std::string& host : refused) {
+    for (bool vouched : {false, true}) {
+      CacheNotification n;
+      n.url = "/style.css";
+      n.hostname = host;
+      n.scheme = "https";
+      n.content_type = ContentType::kCss;
+      n.capability_mask = 0;
+      n.host_vouched = vouched;
+      SendNotification(n);
+      ++sent;
+    }
+  }
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, sent,
+                                                           kWorkerStallBudget));
+  EXPECT_EQ(worker.stats().notifications_rejected_hostname.load(), sent);
+  EXPECT_EQ(worker.stats().css_processed.load(), 0u);
+
+  for (const std::string& host : accepted) {
+    CacheNotification n;
+    n.url = "/style.css";
+    n.hostname = host;
+    n.scheme = "https";
+    n.content_type = ContentType::kCss;
+    n.capability_mask = 0;
+    SendNotification(n);
+    ++sent;
+  }
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, sent,
+                                                           kWorkerStallBudget));
+  EXPECT_EQ(worker.stats().notifications_rejected_hostname.load(),
+            sent - accepted.size());
+}
+
 TEST_F(WorkerTest, ModuleNotificationWithoutASiteIsRefused) {
   Worker worker(SiteTestConfig(socket_path_, cache_path_), nullptr);
   ASSERT_TRUE(worker.Initialize());
@@ -2189,6 +2245,51 @@ TEST_F(WorkerTest, ModuleNotificationAskingForPageWorkIsRefused) {
   EXPECT_EQ(worker.stats().notifications_rejected_module_render.load(), 4u);
   EXPECT_FALSE(worker.TestBrowserManager()->TestDequeue().has_value())
       << "no analysis was queued";
+}
+
+TEST_F(WorkerTest, DefaultHtmlModeIsFullAndRefusesUnstoredModuleHtml) {
+  // No html_mode anywhere: the mode is full (today's behaviour).  Full
+  // accepts module HTML on the same terms as a markdown-* mode (see
+  // ModuleHtmlTest.FullModeDerivesModulePagesAndNothingElse), so a frame for
+  // a page the module's HTML store did not write is refused even when
+  // vouched.
+  WorkerConfig config = SiteAnalysisConfig(socket_path_, cache_path_);
+  ASSERT_EQ(config.html_mode, HtmlMode::kFull);
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification html = ModuleCss("http://example.com/p.html", kSiteOne);
+  html.content_type = ContentType::kHtml;
+  html.host_vouched = true;
+  SendNotification(html);
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 1,
+                                                           kWorkerStallBudget));
+  EXPECT_EQ(worker.stats().notifications_rejected_module_render.load(), 1u);
+  EXPECT_FALSE(worker.TestBrowserManager()->TestDequeue().has_value());
+}
+
+TEST_F(WorkerTest, MarkdownHtmlModeStillRefusesModuleHtml) {
+  // A markdown-* mode accepts module HTML only for a page the module's HTML
+  // store wrote (the html_stored flag); vouching for the host is not enough.
+  WorkerConfig config = SiteAnalysisConfig(socket_path_, cache_path_);
+  config.html_mode = HtmlMode::kMarkdownStatic;
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification html = ModuleCss("http://example.com/p.html", kSiteOne);
+  html.content_type = ContentType::kHtml;
+  html.host_vouched = true;
+  SendNotification(html);
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 1,
+                                                           kWorkerStallBudget));
+  EXPECT_EQ(worker.stats().notifications_rejected_module_render.load(), 1u);
+  EXPECT_FALSE(worker.TestBrowserManager()->TestDequeue().has_value());
 }
 
 TEST_F(WorkerTest, TwoSitesOnOneUrlGetIndependentVariants) {

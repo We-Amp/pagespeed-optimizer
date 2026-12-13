@@ -6,7 +6,7 @@ author: 'Otto van der Schaaf'
 tags: ['critical-css', 'css', 'performance', 'headless-chrome', 'core-web-vitals', 'deep-dive']
 draft: false
 product: '2.0'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 ---
 
 ## Two ways to find the critical CSS
@@ -95,10 +95,10 @@ Browser analysis never makes a page *worse*, because every failure falls back to
 | Failure                     | Behavior                                       |
 | --------------------------- | ---------------------------------------------- |
 | Chrome binary not found     | Heuristic only, no retry                       |
-| Chrome fails to start       | Retry after 2 seconds                          |
+| Chrome fails to start       | Retry after 2 seconds, backing off on repeated failures |
 | Chrome crashes mid-analysis | Cancel item, restart Chrome after 2s           |
 | Analysis timeout            | Skip item, process next in queue               |
-| Queue full                  | Head-drop the oldest queued item               |
+| Queue full                  | Lowest-priority queued item evicted if the new one outranks it; otherwise the new one is dropped |
 
 In every one of these cases the page still gets optimized -- just with the faster, less-precise heuristic pipeline. You don't lose critical CSS when Chrome has a bad day. You lose the *extra* precision until the next analysis succeeds.
 
@@ -119,7 +119,7 @@ A page can't smuggle Chrome into fetching an internal admin endpoint or an exter
 
 ## Turning it on
 
-The flags are small, and all of them hot-reload via `PATCH /v1/config` from the web console -- no restart to flip browser analysis on, watch the `browser.profiles_generated` counter climb, and flip it off again.
+The flags are small. They are start-up flags (`OPTIMIZER_OPTS` in `/etc/default/pagespeed-optimizer` on a package install, `PAGESPEED_ENABLE_BROWSER_ANALYSIS=true` in the container), so a change takes a restart of the optimizer worker; then watch the `browser.profiles_generated` counter climb.
 
 | Flag                        | Default                          | What it does                                       |
 | --------------------------- | -------------------------------- | -------------------------------------------------- |

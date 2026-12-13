@@ -2,7 +2,7 @@
 title: 'Server-side critical CSS for nginx, any backend'
 description: 'Extract and inline critical CSS at the nginx layer for any backend: PHP, Rails, Django, ASP.NET, Go. No WordPress plugin, headless browser or Node build.'
 date: 2026-05-20
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ['critical-css', 'nginx', 'core-web-vitals', 'lcp']
 draft: false
@@ -354,7 +354,7 @@ to run in development and in production — see the [license](/license/).
 - [Reusing critical CSS across pages via template hashing](/blog/template-hashing-critical-css-reuse/) — one extraction, every page on the same layout
 - [From beacon to headless to heuristic](/blog/critical-css-beacon-to-headless-history/) — why the static scan replaced the old browser-round-trip approach
 - [How CSS parsing works](/how-it-works/css-parsing/) — the syntax-tree layer beneath critical-CSS extraction
-- [Run ModPageSpeed 2.0 with Docker Compose](/blog/run-with-docker-compose/) — full nginx + worker container setup
+- [Run mod_pagespeed with Docker Compose](/blog/run-with-docker-compose/) — full nginx + worker container setup
 - [mod_pagespeed vs WP Rocket](/alternatives/wp-rocket/) — side-by-side comparison
 - [ASP.NET Core image optimization](/blog/aspnet-core-image-optimization-c-sharp/) — same pipeline applied to image content negotiation
 - [ngx_pagespeed alternative](/alternatives/ngx-pagespeed/): the maintained nginx module, for the nginx audience specifically

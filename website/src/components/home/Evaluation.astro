@@ -32,19 +32,21 @@ import SectionHeader from '../instrument/SectionHeader.astro';
             mod_pagespeed is free. What does We-Amp sell?
           </dt>
           <dd class="mt-2 text-body text-text-muted">
-            Support. The original mod_pagespeed and ngx_pagespeed are no longer actively developed;
-            the current mod_pagespeed is the maintained, open-source (Apache-2.0) continuation: the
-            same directives and filters, with security fixes and a current toolchain, plus a
+            Support. The end-of-life releases of mod_pagespeed and ngx_pagespeed (1.14.36.1 and
+            earlier) get no fixes. The current mod_pagespeed is their maintained, open-source
+            (Apache-2.0) continuation: the same directives and filters, with security fixes and a current toolchain, plus a
             separate optimizer worker with variant-aware caching that serves optimized variants
-            straight from cache and optimizes off the request path. The software is free; what
+            straight from cache. The software is free; what
             We-Amp sells is support plans from the people who build it.
           </dd>
         </div>
         <div>
           <dt class="text-base font-semibold text-text-body">Does it add latency?</dt>
           <dd class="mt-2 text-body text-text-muted">
-            No. On cache hit, serving is a hash lookup and an mmap pointer. On cache miss, the
-            original content gets served while the worker optimizes in the background.
+            Very little. HTML is parsed and rewritten as it streams through the module, so each
+            page costs some CPU. Images, CSS and JavaScript are optimized in the background: until
+            an optimized version is ready, the original is served, and later requests get the
+            optimized variant from cache.
           </dd>
         </div>
         <div>
@@ -84,6 +86,26 @@ import SectionHeader from '../instrument/SectionHeader.astro';
             Those require a modern build pipeline you own end-to-end. We win when your build is
             owned by your CMS (WordPress, Magento, ASP.NET Framework) or your content is dynamic. If
             you already ship through a modern JS framework's asset pipeline, you may not need us.
+          </dd>
+        </div>
+        <div>
+          <dt class="text-base font-semibold text-text-body">
+            Does mod_pagespeed show AI agents something different from what people see?
+          </dt>
+          <dd class="mt-2 text-body text-text-muted">
+            The content is the same; the format differs. Only a request that prefers text/markdown
+            gets the Markdown variant, at the same URL. Browsers and search engines get your HTML.
+            The response varies on Accept, so shared caches never mix the two. It is standard
+            content negotiation, not cloaking.
+          </dd>
+        </div>
+        <div>
+          <dt class="text-base font-semibold text-text-body">Is the agent support on by default?</dt>
+          <dd class="mt-2 text-body text-text-muted">
+            No. Markdown for agents, the HTML cache, Web Bot Auth and RSL token checks are
+            experimental and off by default. Every build ships them, and you turn each one on with
+            its own setting. Start the HTML cache in report-only mode and Web Bot Auth in
+            observe-only mode, and check the counters before you serve anything.
           </dd>
         </div>
       </dl>

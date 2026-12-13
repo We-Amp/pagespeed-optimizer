@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+category: faq
+url: https://corpus.example.test/faq/
+floor: kept
+title: Frequently asked questions – Northline Rail Passes
+description: Answers about rail pass validity, refunds and seat reservations.
+date: -
+include: When does my pass start?
+include: On the first day you write in the travel diary
+include: Can I travel on night trains?
+include: Yes, if the train departs after 19:00 on a travel day.
+include: A sleeper berth needs a separate reservation.
+include: Can I get my money back?
+include: Unused passes are refunded minus a 15% fee
+include: 11 months of purchase, and
+include: before the first travel day.
+include: refund terms
+exclude: Was this helpful?
+exclude: trading name of an example company
+outline: # Frequently asked questions
+outline: ## Validity
+outline: ## Refunds
+tables: 0
+code-fences: 0
+list-items: 2

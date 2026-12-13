@@ -6,25 +6,23 @@ group: 'Release notes by line'
 lastUpdated: 2026-10-07
 ---
 
-import ReleaseNotesDeepLink from '../../components/ReleaseNotesDeepLink.astro';
-
-<ReleaseNotesDeepLink />
-
 The 1.1 line is the first run of the maintained module: 1.1.0-beta.1, the 1.1.0 general-availability release and the package revisions r1 through r24, before the line was renumbered to [1.15.0](/docs/release-notes-1-15/) on 2026-06-01. Where the module shipped several package revisions within a few days they are grouped into one entry, listed under the lowest revision in the group. Where a release fixes a security problem its entry leads with that, and [Security updates](/docs/release-notes/#security-updates) lists every fix with the release that carried it. Entries are collapsed, newest first; open a release to read it in place.
 
 ## Releases
 
 <span id="v110r23-r24--2026-05-31--2026-06-01" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-1-0-r23-r24" class="rn-entry">
-<summary><span class="rn-ver">1.1.0+r23–r24</span> <span class="rn-date">2026-05-31 – 2026-06-01</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Admin console copy and notices updated.</span></summary>
+<div id="v1-1-0-r23-r24" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.1.0+r23–r24</span> <span class="rn-date">2026-05-31 – 2026-06-01</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Admin console copy and notices updated.</span></p>
 
 - **Admin console.** Console copy and notices updated.
 
-</details>
+</div>
 
 <span id="v110r22--2026-05-29" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-1-0-r22" class="rn-entry">
-<summary><span class="rn-ver">1.1.0+r22</span> <span class="rn-date">2026-05-29</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Security and reliability hardening release, the result of a dedicated audit pass.</span></summary>
+<div id="v1-1-0-r22" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.1.0+r22</span> <span class="rn-date">2026-05-29</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Security and reliability hardening release, the result of a dedicated audit pass.</span></p>
 
 Security and reliability hardening release, the result of a dedicated audit
 pass. **Update recommended.**
@@ -42,11 +40,12 @@ pass. **Update recommended.**
   reduced per-command overhead (both defects date to the open-source line,
   2017).
 
-</details>
+</div>
 
 <span id="v110r18--r21--2026-05-2527" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-1-0-r18-r21" class="rn-entry">
-<summary><span class="rn-ver">1.1.0+r18–r21</span> <span class="rn-date">2026-05-25 – 2026-05-27</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Security update: 13 admin-console dependency advisories cleared (4 high, 9 medium).</span></summary>
+<div id="v1-1-0-r18-r21" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.1.0+r18–r21</span> <span class="rn-date">2026-05-25 – 2026-05-27</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Security update: 13 admin-console dependency advisories cleared (4 high, 9 medium).</span></p>
 
 - **Reliability.** Cache-library update: Apache graceful restarts no longer
   leak scoreboard slots, and `nginx -s reload` no longer hangs — both were
@@ -59,11 +58,12 @@ pass. **Update recommended.**
   now degrades gracefully if the module file is absent instead of breaking
   Apache startup.
 
-</details>
+</div>
 
 <span id="v110r9--r17--2026-05-2122" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-1-0-r9-r17" class="rn-entry">
-<summary><span class="rn-ver">1.1.0+r9–r17</span> <span class="rn-date">2026-05-21 – 2026-05-22</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">IIS quality wave (r12–r17 contain no product changes).</span></summary>
+<div id="v1-1-0-r9-r17" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.1.0+r9–r17</span> <span class="rn-date">2026-05-21 – 2026-05-22</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">IIS quality wave (r12–r17 contain no product changes).</span></p>
 
 IIS quality wave (r12–r17 contain no product changes). **Update recommended
 for IIS deployments.**
@@ -79,11 +79,12 @@ for IIS deployments.**
 - Upgrading from IISpeed: an existing `iiswebspeed.config` is picked up
   automatically when no `pagespeed.config` is present.
 
-</details>
+</div>
 
 <span id="v110r1--r8--2026-05-1921" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-1-0-r1-r8" class="rn-entry">
-<summary><span class="rn-ver">1.1.0+r1–r8</span> <span class="rn-date">2026-05-19 – 2026-05-21</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Packaging and distribution (most of these revisions contain no product changes).</span></summary>
+<div id="v1-1-0-r1-r8" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.1.0+r1–r8</span> <span class="rn-date">2026-05-19 – 2026-05-21</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Packaging and distribution (most of these revisions contain no product changes).</span></p>
 
 Packaging and distribution (most of these revisions contain no product
 changes).
@@ -92,11 +93,12 @@ changes).
 - The `+rN` package-revision scheme is established (mapping to the RPM
   `Release` field and the deb revision).
 
-</details>
+</div>
 
 <span id="v110--ga--2026-05-15" class="rn-alias" aria-hidden="true"></span>
-<details id="v1-1-0" class="rn-entry">
-<summary><span class="rn-ver">1.1.0</span> <span class="rn-date">2026-05-15</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Security update: general availability, clearing a six-year CVE backlog including CVE-2023-4863.</span></summary>
+<div id="v1-1-0" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.1.0</span> <span class="rn-date">2026-05-15</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">Security update: general availability, clearing a six-year CVE backlog including CVE-2023-4863.</span></p>
 
 The first We-Amp release of the maintained line, continuing directly from
 the final open-source release, **1.14.36.1** (August 2020). Everything below is
@@ -194,14 +196,15 @@ regressions in this line. See
   options (update channels, distributed rewriting) are accepted as no-ops
   with a warning rather than breaking startup.
 
-</details>
+</div>
 
-<details id="v1-1-0-beta-1" class="rn-entry">
-<summary><span class="rn-ver">1.1.0-beta.1</span> <span class="rn-date">2026-02-25</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">First public beta of the maintained module line, on Apache, nginx and IIS.</span></summary>
+<div id="v1-1-0-beta-1" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">1.1.0-beta.1</span> <span class="rn-date">2026-02-25</span> <span class="rn-badge rn-badge-mod">module</span> <span class="rn-lede">First public beta of the maintained module line, on Apache, nginx and IIS.</span></p>
 
 1.1.0-beta.1 is the first public beta of the maintained module line.
 
 It built the module for three front ends from one source tree: Apache and nginx,
 both stable, and IIS, experimental.
 
-</details>
+</div>

@@ -75,6 +75,8 @@ RELEASE-SIGNING-KEY\.asc
 .*\.txt
 .*\.csv
 .*\.tsv
+# sha256sum checksum files (one "<hex>  <name>" line; no room for a header).
+.*\.sha256
 .*\.svg
 
 # --- License and notice files (they ARE the license text) --------------------
@@ -124,6 +126,12 @@ modpagespeed-com
 # line would itself be an unparsed log line. The fixtures carry the cc- prefix.
 cc-.*\.log
 
+# --- Third-party source patches -----------------------------------------------
+# third_party/ada-*.patch: a diff against ada's release source (Apache-2.0 OR
+# MIT), applied by Bazel; its bytes are pinned by the SHA-256 in
+# tools/sbom/ada-pin.json, so a header would break the pin.
+ada-.*\.patch
+
 # --- Third-party test inputs ---------------------------------------------------
 # tools/async-css-probe/fixtures/bootstrap-5.3.3 and .../tailwind-v3: stock
 # Bootstrap 5.3.3 CSS and Tailwind CSS v3.4.17 output (both MIT, license
@@ -136,3 +144,8 @@ tailwind-v3
 # .original/.minified pairs the minifier tests run against.
 .*\.original
 .*\.minified
+# tools/ci/testdata/slsa-provenance: a provenance file of the SLSA generic
+# generator v2.1.0, copied from the slsa-verifier test data (third-party,
+# Apache-2.0; see the README.md next to it), read by the self-test of
+# tools/ci/check_slsa_provenance.py.
+generic-v2\.1\.0\.intoto\.jsonl

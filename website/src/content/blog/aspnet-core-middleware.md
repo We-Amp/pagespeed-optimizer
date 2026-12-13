@@ -2,7 +2,7 @@
 title: 'mod_pagespeed for ASP.NET Core: middleware via NuGet'
 description: 'Run the mod_pagespeed optimization pipeline as ASP.NET Core middleware from NuGet: image transcoding, critical CSS and cache serving in 2 lines of C#.'
 date: 2026-02-12
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ['architecture', 'announcement', 'aspnet-core']
 product: '2.0'
@@ -17,16 +17,13 @@ The ASP.NET Core middleware is a second integration path: same C++ optimization 
 
 ## Install
 
-Two packages — the middleware itself, and the native assets for your runtime.
+One package; it pulls the native assets for linux-x64, linux-arm64, osx-arm64 and win-x64 transitively:
 
 ```shell
 dotnet add package WeAmp.PageSpeed.AspNetCore
-dotnet add package WeAmp.PageSpeed.NativeAssets.Linux      # linux-x64
-# or: dotnet add package WeAmp.PageSpeed.NativeAssets.macOS   # osx-arm64
-# or: dotnet add package WeAmp.PageSpeed.NativeAssets.Windows # win-x64
 ```
 
-The managed packages are platform-independent. The NativeAssets package bundles `libpagespeed` and the `factory_worker` binary for one runtime identifier. Pick the one matching your deployment target, or reference more than one if you ship cross-platform.
+The managed packages are platform-independent. The NativeAssets packages bundle `libpagespeed` and the `factory_worker` binary per runtime identifier.
 
 ## Wire it up
 
@@ -53,29 +50,35 @@ app.UseRouting();
 app.Run();
 ```
 
-`AddPageSpeed()` also takes an `IConfiguration` overload that binds to a `PageSpeed` section in `appsettings.json` — see [ASP.NET Core Getting Started](/docs/aspnet-getting-started/) for the JSON layout. Options hot-reload through `IOptionsMonitor<PageSpeedOptions>`.
+`AddPageSpeed()` binds the `PageSpeed` section of your configuration (`appsettings.json`, environment variables) automatically; the callback overrides it. See [ASP.NET Core Getting Started](/docs/aspnet-getting-started/) for the JSON layout. Options hot-reload through `IOptionsMonitor<PageSpeedOptions>`.
 
 ## Standalone vs full stack
 
 The middleware supports two deployment modes.
 
-**Standalone** — no worker, no image optimization. The middleware processes HTML only: critical CSS inlining, lazy-load attributes, explicit image dimensions, LCP preload hints, preconnect hints for third-party origins. Set `Worker.SocketPath` to `null` (or omit it) and the middleware operates independently. Useful when image optimization already lives elsewhere — a CDN, a build step — and you just want HTML processing.
+**Standalone** — no worker, no image optimization. The middleware processes HTML only: critical CSS inlining, lazy-load attributes, explicit image dimensions, LCP preload hints, preconnect hints for third-party origins. Set `Worker.SocketPath` to `null`; the middleware still rewrites HTML in-process, critical CSS included, but no images are transcoded. Leaving it unset (the default) launches the worker for you. Useful when image optimization already lives elsewhere — a CDN, a build step — and you just want HTML processing.
 
 **Full stack** — ASP.NET middleware plus worker. The middleware does HTML processing and cache serving. The worker transcodes images (WebP, AVIF, SVG), [resizes by viewport](/blog/viewport-aware-image-optimization/), writes [Save-Data quality variants](/blog/save-data-bandwidth/), and pre-compresses alternates (gzip, brotli). Same optimization pipeline as the nginx integration, with the same cache format and the same variant selection.
 
-For the full stack the worker runs alongside your ASP.NET app and shares a Cyclone cache file over a volume — the same colocated layout the [production deployment guide](/docs/production-deployment/) covers for the nginx path:
+By default the package starts the worker itself, as a child process of your app (`Worker.AutoStart`), so the full stack needs no extra setup. To run the worker in its own container instead, set a concrete `Worker.SocketPath` and `Worker.AutoStart` to `false`, and share a Cyclone cache file over a volume: the same colocated layout the [production deployment guide](/docs/production-deployment/) covers for the nginx path. The demo's split-process compose file, trimmed:
 
 ```yaml
 services:
+  pidns:
+    image: registry.k8s.io/pause:3.10.1
+    network_mode: none
+
   worker:
     build:
       target: worker-runtime
+    pid: 'service:pidns'
     volumes:
       - shared:/shared
 
   aspnet:
     build:
       target: aspnet-runtime
+    pid: 'service:pidns'
     environment:
       PAGESPEED_CACHE_PATH: /shared/cache.vol
       PAGESPEED_SOCKET_PATH: /shared/pagespeed.sock
@@ -92,9 +95,11 @@ Both processes open the cache file via [memory-mapped I/O](/blog/memory-mapped-c
 
 ```bash
 cd samples/aspnetcore/samples/DemoSite
-./run-demo.sh               # Full stack: ASP.NET + worker
+./run-demo.sh               # Split process: ASP.NET + worker container
 ./run-demo.sh --standalone  # HTML processing only, no worker
 ```
+
+In the demo, append `?bypass=1` to any URL to skip `UsePageSpeed()` and compare against the original.
 
 ## How a request flows
 
@@ -131,10 +136,8 @@ Both paths share the optimization pipeline, the cache, the worker, and the varia
 
 ## Other languages
 
-The C API is plain. `libpagespeed.so` exposes a stable set of functions — classify a request, read from cache, process HTML, notify the worker — that anything with FFI can call. ASP.NET Core is the first non-nginx integration, not the last; a Go middleware, a Rust middleware, or a Python WSGI wrapper would call the same functions.
+`libpagespeed.so` exposes a small C API (classify a request, read from cache, process HTML, notify the worker) that anything with FFI can call. ASP.NET Core is the first non-nginx integration, not the last; a Go middleware, a Rust middleware, or a Python WSGI wrapper would call the same functions.
 
 ---
-
-Once it's running, append `?bypass=1` to any URL to compare the optimized output against the original.
 
 _For current installation instructions and configuration reference, see [ASP.NET Core Getting Started](/docs/aspnet-getting-started/)._

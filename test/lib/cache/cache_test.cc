@@ -440,6 +440,104 @@ TEST_F(PageSpeedCacheTest, ReadMissReturnsNotFound) {
   EXPECT_FALSE(result.has_value());
 }
 
+// A read the substrate answers with Busy (the entry's bucket held by a
+// concurrent write for the whole read budget) is retried once.  One Busy, then
+// a clean read: the caller sees the hit and both counters move.
+TEST_F(PageSpeedCacheTest, BusyReadIsRetriedOnceAndTurnsIntoAHit) {
+  CreateCache();
+  CapabilityMask mask = MakeTestMask(CapabilityMask::ImageFormat::kWebP,
+                                     CapabilityMask::Viewport::kMobile);
+  WriteContent("/img/busy.jpg", "example.com", mask, "busy retry data");
+
+  int observed = 0;
+  int observed_hits = 0;
+  cache_->SetBusyReadObserver([&](bool retry_hit) {
+    ++observed;
+    if (retry_hit) ++observed_hits;
+  });
+
+  PageSpeedCacheTestPeer::ForceBusyReads(*cache_, 1);
+  auto result =
+      cache_->ReadBestAlternate("/img/busy.jpg", "example.com", "https", mask);
+  ASSERT_TRUE(result.has_value())
+      << "error: " << static_cast<int>(result.error());
+  auto content = result->content();
+  EXPECT_EQ(std::string_view(reinterpret_cast<const char*>(content.data()),
+                             content.size()),
+            "busy retry data");
+  EXPECT_EQ(cache_->BusyReads(), 1u);
+  EXPECT_EQ(cache_->BusyRetryHits(), 1u);
+  EXPECT_EQ(observed, 1);
+  EXPECT_EQ(observed_hits, 1);
+
+  // The exact-id read path goes through the same retry.
+  const AlternateId id =
+      MaskToAlternateId(static_cast<uint8_t>(mask.Encode() & 0xFF));
+  PageSpeedCacheTestPeer::ForceBusyReads(*cache_, 1);
+  EXPECT_TRUE(cache_->ReadAlternate("/img/busy.jpg", "example.com", "https", id)
+                  .has_value());
+  EXPECT_EQ(cache_->BusyReads(), 2u);
+  EXPECT_EQ(cache_->BusyRetryHits(), 2u);
+
+  // A read that is not Busy is not counted.
+  EXPECT_TRUE(
+      cache_->ReadBestAlternate("/img/busy.jpg", "example.com", "https", mask)
+          .has_value());
+  EXPECT_EQ(cache_->BusyReads(), 2u);
+  EXPECT_EQ(observed, 2);
+}
+
+// Busy twice: the one retry is spent, and the caller gets today's answer —
+// Busy, which every caller treats as a miss.  Never a third attempt.
+TEST_F(PageSpeedCacheTest, BusyTwiceFallsBackToAMissWithoutASecondRetry) {
+  CreateCache();
+  CapabilityMask mask = MakeTestMask(CapabilityMask::ImageFormat::kWebP,
+                                     CapabilityMask::Viewport::kMobile);
+  WriteContent("/img/busy.jpg", "example.com", mask, "busy retry data");
+
+  int observed = 0;
+  int observed_hits = 0;
+  cache_->SetBusyReadObserver([&](bool retry_hit) {
+    ++observed;
+    if (retry_hit) ++observed_hits;
+  });
+
+  // Three forced: a third attempt would consume the last one and fail too,
+  // so the leftover count proves exactly two attempts were made.
+  PageSpeedCacheTestPeer::ForceBusyReads(*cache_, 3);
+  const auto start = std::chrono::steady_clock::now();
+  auto result =
+      cache_->ReadBestAlternate("/img/busy.jpg", "example.com", "https", mask);
+  const auto elapsed = std::chrono::steady_clock::now() - start;
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), cyclone::CacheError::Busy);
+  EXPECT_GE(elapsed, PageSpeedCache::kBusyReadRetryPause);
+  EXPECT_EQ(cache_->BusyReads(), 1u);
+  EXPECT_EQ(cache_->BusyRetryHits(), 0u);
+  EXPECT_EQ(observed, 1);
+  EXPECT_EQ(observed_hits, 0);
+
+  // One forced Busy was left over: this read uses it, retries, and hits.
+  auto next =
+      cache_->ReadBestAlternate("/img/busy.jpg", "example.com", "https", mask);
+  EXPECT_TRUE(next.has_value());
+  EXPECT_EQ(cache_->BusyReads(), 2u);
+  EXPECT_EQ(cache_->BusyRetryHits(), 1u);
+}
+
+// A Busy read of an entry that is not there: retried once, then the ordinary
+// miss — counted as a busy read, not as a retry hit.
+TEST_F(PageSpeedCacheTest, BusyReadOfAnAbsentEntryEndsInAMiss) {
+  CreateCache();
+  PageSpeedCacheTestPeer::ForceBusyReads(*cache_, 1);
+  auto result = cache_->ReadBestAlternate("/nonexistent", "example.com",
+                                          "https", CapabilityMask());
+  ASSERT_FALSE(result.has_value());
+  EXPECT_NE(result.error(), cyclone::CacheError::Busy);
+  EXPECT_EQ(cache_->BusyReads(), 1u);
+  EXPECT_EQ(cache_->BusyRetryHits(), 0u);
+}
+
 TEST_F(PageSpeedCacheTest, SentinelWriteAndRead) {
   CreateCache();
 
@@ -1675,6 +1773,182 @@ TEST_F(PageSpeedCacheTest, CreateFailsInvalidVolumeSize) {
       << "Create should fail with a zero volume size";
 }
 
+// An unsized open (volume_size 0: "take the size from the existing volume")
+// is what a front end that shares the daemon's volume uses.  When there is no
+// volume yet -- a fresh install, or a new cache directory, before the daemon
+// has created it -- the open must fail WITHOUT leaving a file behind: the
+// front end runs as the web-server user, and a 0-byte file it left at the
+// volume's name is one the daemon then refuses to start on (it is named after
+// the volume, and another uid owns it).
+TEST_F(PageSpeedCacheTest, UnsizedCreateWithNoVolumeLeavesNoFile) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = 0;
+
+  auto result = PageSpeedCache::Create(config);
+  EXPECT_FALSE(result.has_value());
+  EXPECT_FALSE(std::filesystem::exists(cache_path_))
+      << "an unsized open with no volume left a file at " << cache_path_;
+}
+
+// Once the optimizer has created the volume, the same unsized open attaches
+// to it -- the front end runs degraded only until then.  The volume the sized
+// opener creates is the fingerprinted file (cache-<major>-<hex>.vol), not the
+// configured path, so this also covers finding it by its fingerprint.
+TEST_F(PageSpeedCacheTest, UnsizedCreateAttachesOnceTheVolumeExists) {
+  PageSpeedCacheConfig front_end;
+  front_end.volume_path = cache_path_;
+  front_end.volume_size = 0;
+  EXPECT_FALSE(PageSpeedCache::Create(front_end).has_value());
+  ASSERT_FALSE(std::filesystem::exists(cache_path_));
+
+  PageSpeedCacheConfig daemon;
+  daemon.volume_path = cache_path_;
+  daemon.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  auto owner = PageSpeedCache::Create(daemon);
+  ASSERT_TRUE(owner.has_value());
+  EXPECT_FALSE(std::filesystem::exists(cache_path_))
+      << "expected the sized open to create a fingerprinted volume file";
+
+  auto attached = PageSpeedCache::Create(front_end);
+  ASSERT_TRUE(attached.has_value())
+      << "the unsized open did not attach to the volume once it existed";
+  EXPECT_EQ((*attached)->VolumeFilePath(), (*owner)->VolumeFilePath());
+}
+
+// After a format change, only the earlier format's volume may be present
+// until the optimizer creates the current one.  The storage layer never opens
+// another format's file, so an unsized open has nothing to attach to: it must
+// fail without creating anything and without touching the old file.
+TEST_F(PageSpeedCacheTest,
+       UnsizedCreateWithOnlyAnotherFormatsVolumeLeavesNoFile) {
+  const std::string other_major =
+      std::to_string(cyclone::VolumeHeader::kFormatVersionMajor + 1);
+  const std::string old_volume =
+      temp_dir_ + "/cache-" + other_major + "-0123456789abcdef.vol";
+  {
+    std::ofstream out(old_volume);
+    out << "old format";
+  }
+  EXPECT_FALSE(PageSpeedCache::UnsizedVolumeExists(cache_path_));
+
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = 0;
+  EXPECT_FALSE(PageSpeedCache::Create(config).has_value());
+  EXPECT_FALSE(std::filesystem::exists(cache_path_));
+  EXPECT_EQ(std::filesystem::file_size(old_volume), 10u);
+  size_t entries = 0;
+  for ([[maybe_unused]] const auto& entry :
+       std::filesystem::directory_iterator(temp_dir_)) {
+    ++entries;
+  }
+  EXPECT_EQ(entries, 1u) << "an unsized open created a file beside the old "
+                            "format's volume";
+}
+
+#ifndef _WIN32
+// A symlink at the configured path counts as "something there", so the guard
+// lets the open through -- and the storage layer refuses to follow it.
+// Nothing may be created, through the link or beside it.
+TEST_F(PageSpeedCacheTest, UnsizedCreateWithSymlinkAtThePathCreatesNothing) {
+  const std::string target = temp_dir_ + "/elsewhere";
+  ASSERT_EQ(::symlink(target.c_str(), cache_path_.c_str()), 0);
+  EXPECT_TRUE(PageSpeedCache::UnsizedVolumeExists(cache_path_));
+
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = 0;
+  auto result = PageSpeedCache::Create(config);
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), cyclone::CacheError::VolumeFileRefused)
+      << "expected the storage layer, not the guard, to refuse the link";
+  EXPECT_FALSE(std::filesystem::exists(target))
+      << "an unsized open created the symlink's target";
+  EXPECT_TRUE(std::filesystem::is_symlink(cache_path_));
+  size_t entries = 0;
+  for ([[maybe_unused]] const auto& entry :
+       std::filesystem::directory_iterator(temp_dir_)) {
+    ++entries;
+  }
+  EXPECT_EQ(entries, 1u) << "an unsized open created a file beside the link";
+}
+#endif  // !_WIN32
+
+// The probe behind the guard keeps "not there yet" apart from "cannot
+// look": a front end waits quietly for the first and reports the second,
+// which is a configuration problem (wrong path, or a user outside the cache
+// directory's group).
+TEST_F(PageSpeedCacheTest, ProbeUnsizedVolumeTellsAbsentFromPresent) {
+  std::string detail;
+  EXPECT_EQ(PageSpeedCache::ProbeUnsizedVolume(cache_path_, &detail),
+            PageSpeedCache::UnsizedVolumeProbe::kAbsent)
+      << detail;
+
+  PageSpeedCacheConfig daemon;
+  daemon.volume_path = cache_path_;
+  daemon.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  auto owner = PageSpeedCache::Create(daemon);
+  ASSERT_TRUE(owner.has_value());
+  EXPECT_EQ(PageSpeedCache::ProbeUnsizedVolume(cache_path_, &detail),
+            PageSpeedCache::UnsizedVolumeProbe::kPresent)
+      << detail;
+}
+
+TEST_F(PageSpeedCacheTest, ProbeUnsizedVolumeReportsAMissingDirectory) {
+  const std::string path = temp_dir_ + "/no-such-dir/cache.vol";
+  std::string detail;
+  EXPECT_EQ(PageSpeedCache::ProbeUnsizedVolume(path, &detail),
+            PageSpeedCache::UnsizedVolumeProbe::kError);
+  EXPECT_NE(detail.find("no-such-dir"), std::string::npos) << detail;
+  EXPECT_FALSE(PageSpeedCache::UnsizedVolumeExists(path));
+}
+
+TEST_F(PageSpeedCacheTest, ProbeUnsizedVolumeReportsAParentThatIsAFile) {
+  const std::string blocker = temp_dir_ + "/blocker";
+  {
+    std::ofstream out(blocker);
+    out << "x";
+  }
+  std::string detail;
+  EXPECT_EQ(PageSpeedCache::ProbeUnsizedVolume(blocker + "/cache.vol", &detail),
+            PageSpeedCache::UnsizedVolumeProbe::kError);
+  EXPECT_NE(detail.find("blocker"), std::string::npos) << detail;
+}
+
+#ifndef _WIN32
+TEST_F(PageSpeedCacheTest, ProbeUnsizedVolumeReportsAnUnreadableDirectory) {
+  if (::geteuid() == 0) {
+    GTEST_SKIP() << "root ignores directory permissions";
+  }
+  const std::string dir = temp_dir_ + "/locked";
+  ASSERT_EQ(::mkdir(dir.c_str(), 0700), 0);
+  ASSERT_EQ(::chmod(dir.c_str(), 0), 0);
+  std::string detail;
+  const auto probe =
+      PageSpeedCache::ProbeUnsizedVolume(dir + "/cache.vol", &detail);
+  ASSERT_EQ(::chmod(dir.c_str(), 0700), 0);  // let TearDown remove it
+  EXPECT_EQ(probe, PageSpeedCache::UnsizedVolumeProbe::kError);
+  EXPECT_NE(detail.find("locked"), std::string::npos) << detail;
+  EXPECT_NE(
+      detail.find(std::make_error_code(std::errc::permission_denied).message()),
+      std::string::npos)
+      << detail;
+}
+#endif  // !_WIN32
+
+TEST_F(PageSpeedCacheTest, UnsizedRecreatingCreateWithNoVolumeLeavesNoFile) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = 0;
+
+  bool deleted = true;
+  auto result = PageSpeedCache::CreateRecreatingDamagedVolume(config, &deleted);
+  EXPECT_FALSE(result.has_value());
+  EXPECT_FALSE(std::filesystem::exists(cache_path_))
+      << "an unsized open with no volume left a file at " << cache_path_;
+}
+
 // --- Write error paths ---
 
 TEST_F(PageSpeedCacheTest, WriteAlternateRejectsInvalidSentinelId) {
@@ -1992,6 +2266,9 @@ TEST_F(PageSpeedCacheTest, OpenFailureIsDamagedVolumeClassification) {
   // treated as damage.
   EXPECT_FALSE(
       PageSpeedCache::OpenFailureIsDamagedVolume(cyclone::CacheError::IoError));
+  // A volume the cache library refuses (not a plain file) is not damage.
+  EXPECT_FALSE(PageSpeedCache::OpenFailureIsDamagedVolume(
+      cyclone::CacheError::VolumeFileRefused));
   // Configuration, geometry and environment failures a delete cannot fix.
   EXPECT_FALSE(PageSpeedCache::OpenFailureIsDamagedVolume(
       cyclone::CacheError::InvalidArgument));
@@ -2076,10 +2353,15 @@ TEST_F(PageSpeedCacheTest, RecreatingRecoveryDeletesNothingOnARefusedOpen) {
   }
   PageSpeedCacheConfig config;
   config.volume_path = blocker + "/cache.vol";
-  config.volume_size = 0;
+  // Sized, so the open reaches the storage layer and is refused THERE: an
+  // unsized open with no volume is refused earlier, by Create() itself, and
+  // would not exercise the storage layer's refusal this test is about.
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
   bool deleted = true;
   auto result = PageSpeedCache::CreateRecreatingDamagedVolume(config, &deleted);
-  EXPECT_FALSE(result.has_value());
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), cyclone::CacheError::IoError)
+      << "expected the storage layer's refusal, not an earlier one";
   EXPECT_FALSE(deleted);
   EXPECT_TRUE(std::filesystem::exists(blocker));
 }
@@ -3501,9 +3783,13 @@ TEST_F(PageSpeedCacheTest, RefusesVolumeThatHasASecondHardLink) {
   config.enable_checksum = true;
   config.handler = &handler;
   auto r = PageSpeedCache::Create(config);
-  EXPECT_FALSE(r.has_value())
+  ASSERT_FALSE(r.has_value())
       << "a volume a second name is hard-linked to must be refused";
-  EXPECT_NE(handler.last_message().find("lone regular file"), std::string::npos)
+  // Cyclone checks the opened volume itself and refuses first (and prints its
+  // reason on stderr, not through the handler), so the cache's own "lone
+  // regular file" check in CaptureVolumePathsAndChmod is no longer reached for
+  // a hard link.  The refusal is what Cyclone reports.
+  EXPECT_EQ(r.error(), cyclone::CacheError::VolumeFileRefused)
       << "the refusal must name the reason; handler said: "
       << handler.last_message();
 }
@@ -5040,8 +5326,10 @@ TEST(HitTrackerBatchCallbackTest, CalledOncePerFlushCycle) {
   tracker.stop();
 }
 
-// Verify that hit_flush_fsyncs counter increments via CacheStats.
-TEST_F(PageSpeedCacheTest, HitFlushFsyncsCounterIncrements) {
+// Hit counts flush without an fsync by default: Cyclone stores them through
+// the shared mapping, so the per-cycle fsync is opt-in
+// (cyclone::CacheConfig::fsync_after_hit_flush) and this build leaves it off.
+TEST_F(PageSpeedCacheTest, HitFlushRunsWithoutFsyncByDefault) {
   CreateCache();
 
   CapabilityMask mask;
@@ -5059,9 +5347,9 @@ TEST_F(PageSpeedCacheTest, HitFlushFsyncsCounterIncrements) {
   std::this_thread::sleep_for(std::chrono::milliseconds(1500));
 
   auto stats = cache_->Stats();
-  EXPECT_GE(stats.hit_flush_fsyncs, 1u)
-      << "Expected at least one fsync after a flush cycle with hits";
   EXPECT_GE(stats.hit_flush_successes, 1u);
+  EXPECT_EQ(stats.hit_flush_fsyncs, 0u)
+      << "The hit-flush fsync is opt-in and must stay off by default";
 }
 
 // Verify that cache reads increment the hit_count visible via

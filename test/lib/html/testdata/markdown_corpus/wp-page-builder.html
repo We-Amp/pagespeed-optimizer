@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright (c) 2024-2026 We-Amp B.V.
+     Markdown quality corpus (#1054): original fixture reproducing the deeply
+     nested section/column/widget wrappers a WordPress page builder emits
+     (data-element_type attributes, heading widgets, icon lists, testimonial
+     carousel with cloned slides marked aria-hidden, popup template hidden
+     with display:none). No builder markup was copied; text is invented. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Harbour Physio – Sports injury clinic</title>
+<meta name="description" content="Assessment and rehabilitation for runners, rowers and weekend footballers.">
+</head>
+<body class="page elementor-default">
+<div data-elementor-type="header" class="elementor elementor-location-header"><div class="elementor-container"><div class="elementor-widget-nav-menu"><nav class="elementor-nav-menu--main"><ul><li><a href="/">Home</a></li><li><a href="/book/">Book online</a></li></ul></nav></div></div></div>
+<div data-elementor-type="wp-page" class="elementor elementor-21">
+  <section class="elementor-section elementor-top-section" data-element_type="section"><div class="elementor-container"><div class="elementor-column" data-element_type="column"><div class="elementor-widget-wrap">
+    <div class="elementor-widget elementor-widget-heading" data-widget_type="heading.default"><div class="elementor-widget-container"><h1 class="elementor-heading-title">Back on the water sooner</h1></div></div>
+    <div class="elementor-widget elementor-widget-text-editor"><div class="elementor-widget-container"><p>We treat overuse injuries with a mix of hands-on therapy and a training plan you can follow at home.</p></div></div>
+  </div></div></div></section>
+  <section class="elementor-section" data-element_type="section"><div class="elementor-container"><div class="elementor-column"><div class="elementor-widget-wrap">
+    <div class="elementor-widget elementor-widget-heading"><div class="elementor-widget-container"><h2 class="elementor-heading-title">Conditions we see most</h2></div></div>
+    <div class="elementor-widget elementor-widget-icon-list"><div class="elementor-widget-container"><ul class="elementor-icon-list-items">
+      <li class="elementor-icon-list-item"><span class="elementor-icon-list-icon"><i aria-hidden="true" class="fas fa-check"></i></span><span class="elementor-icon-list-text">Rower's rib stress</span></li>
+      <li class="elementor-icon-list-item"><span class="elementor-icon-list-icon"><i aria-hidden="true" class="fas fa-check"></i></span><span class="elementor-icon-list-text">Runner's knee</span></li>
+      <li class="elementor-icon-list-item"><span class="elementor-icon-list-icon"><i aria-hidden="true" class="fas fa-check"></i></span><span class="elementor-icon-list-text">Ankle sprains that keep coming back</span></li>
+    </ul></div></div>
+  </div></div></div></section>
+  <section class="elementor-section"><div class="elementor-container"><div class="elementor-widget elementor-widget-testimonial-carousel"><div class="swiper-wrapper">
+    <div class="swiper-slide"><div class="elementor-testimonial__text">I rowed the spring regatta pain-free for the first time in years.</div><cite>Anouk, club rower</cite></div>
+    <div class="swiper-slide swiper-slide-duplicate" aria-hidden="true"><div class="elementor-testimonial__text">I rowed the spring regatta pain-free for the first time in years. DUPLICATE-SLIDE-MARKER</div></div>
+  </div></div></div></section>
+</div>
+<div class="elementor-location-popup" style="display: none;"><p>POPUP-MARKER Book this week and get the first assessment half price!</p></div>
+<div data-elementor-type="footer" class="elementor elementor-location-footer"><footer><p>Harbour Physio, Quay Street 4. Registered practice.</p></footer></div>
+</body>
+</html>

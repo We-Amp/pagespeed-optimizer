@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright (c) 2024-2026 We-Amp B.V.
+     Markdown quality corpus (#1054): original fixture in the shape of a
+     server-rendered single-page app before hydration: a root <div id> with
+     the full server-rendered markup (no landmark elements), a large inline
+     JSON state blob in a <script type="application/json">, preload links,
+     and module scripts. The JSON repeats the visible text, as real state
+     blobs do. Text invented. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trailhead – Lake Loop hike</title>
+<meta name="description" content="A 9 km loop around Lake Varden with one steep climb.">
+<link rel="preload" href="/_app/chunks/entry.js" as="script">
+</head>
+<body>
+<div id="__app">
+  <div class="topbar"><a href="/">Trailhead</a><button class="menu-btn" aria-label="Open menu">☰</button></div>
+  <div class="route-page">
+    <h1>Lake Loop</h1>
+    <div class="stats"><span>9.2 km</span> · <span>310 m ascent</span> · <span>3 h</span></div>
+    <p>A clockwise loop around Lake Varden on forest tracks, with one steep climb to the viewpoint at Kråkeknuten.</p>
+    <h2>Route description</h2>
+    <p>Start at the car park by the boathouse and follow the red markers north along the shore.</p>
+    <p>After the bridge, the path climbs steeply for 800 metres to the viewpoint before dropping back to the lake.</p>
+    <h2>Getting there</h2>
+    <p>Bus 41 stops at the boathouse every hour on weekends.</p>
+  </div>
+  <div class="app-footer">Trailhead app · Download for your phone</div>
+</div>
+<script id="__APP_STATE__" type="application/json">{"route":{"name":"Lake Loop","description":"STATE-BLOB-MARKER A clockwise loop around Lake Varden"}}</script>
+<script type="module" src="/_app/chunks/entry.js"></script>
+</body>
+</html>

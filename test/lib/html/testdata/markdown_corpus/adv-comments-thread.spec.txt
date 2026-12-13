@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+category: adversarial
+url: https://corpus.example.test/recipes/flatbreads
+floor: kept
+title: Five-minute flatbreads | Pantry Cooking
+description: Yoghurt flatbreads in a dry pan, no yeast and no oven.
+date: -
+include: Mix 250 g self-raising flour with 250 g thick yoghurt
+include: Divide into six, roll thin, and cook in a hot dry pan
+exclude: 87 comments
+exclude: COMMENT-TEXT Made these with oat yoghurt and they still puffed up beautifully. My kids ate all six before dinner.
+exclude: COMMENT-TEXT Did you change the amount of flour at all, or keep it at 250 grams with the oat version?
+exclude: COMMENT-TEXT I brushed them with garlic butter at the end, which I would recommend to anyone making them for a curry night.
+exclude: Reply
+exclude: Report
+exclude: Load 40 more comments
+exclude: Leave a comment
+exclude: Post comment
+outline: # Five-minute flatbreads
+tables: 0
+code-fences: 0
+list-items: 0

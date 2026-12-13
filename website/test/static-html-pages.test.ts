@@ -8,7 +8,7 @@
 //   1. Source (always runs): every indexable HTML page in public/ (a canonical
 //      link and no robots noindex) is listed in STATIC_INDEXABLE_PAGES, and
 //      each listed page carries the social tags the layout gives every other
-//      page and the site's ` — mod_pagespeed` title suffix.
+//      page and the site's ` | mod_pagespeed` title suffix.
 //   2. Built output (runs after `npm run build`, skips itself otherwise): each
 //      listed page is in the sitemap.
 
@@ -66,7 +66,7 @@ describe('hand-written HTML pages in public/ (source)', () => {
       const description = meta(html, 'description');
       const canonical = attr(html, /<link rel="canonical" href="([^"]*)"/);
       expect(canonical).toBe(`${SITE}${url}`);
-      expect(title).toMatch(/ — mod_pagespeed$/);
+      expect(title).toMatch(/ \| mod_pagespeed$/);
       expect(title).not.toContain(' | ');
       expect(meta(html, 'og:title')).toBe(title);
       expect(meta(html, 'og:description')).toBe(description);

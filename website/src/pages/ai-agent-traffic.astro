@@ -1,0 +1,867 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// /ai-agent-traffic/ — the second job, explained: the three kinds of machine
+// reader (training crawlers, answer engines, agentic browsers), what each
+// costs an origin and needs from it, and which mod_pagespeed features address
+// it on your own server. Every feature named here is experimental and off by
+// default, and the copy says so; no default-on claim, no release dates. The
+// primary call to action is the free crawler cost meter (no install, any
+// stack). The scan figure always names its base (403 of the top 1,000 sites).
+//
+// TechArticle first, then FAQPage; the FAQ entries are the single source for
+// the visible <dl> and the JSON-LD.
+import SectionHeading from '../components/SectionHeading.astro';
+import { AI_READABILITY_TOOLS } from '../data/ai-readability-tools';
+import { articleDateFields, articleLayoutProps, routeDates } from '../lib/page-dates';
+import { ORGANIZATION_PUBLISHER, ORGANIZATION_REF } from '../data/organization';
+import { ogCardPath, ogCardUrl } from '../data/og-image';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import SectionHeader from '../components/instrument/SectionHeader.astro';
+import { AUDIT_PRICE_EUR, formatEur } from '../data/product-facts.mjs';
+import { productRef } from '../data/software-jsonld';
+import own from '../data/own-agent-traffic.json';
+import Button from '../components/Button.astro';
+import CodeBlock from '../components/CodeBlock.astro';
+
+const title = 'AI crawler and agent traffic: cost, verification, Markdown';
+const description =
+  'What AI crawlers, answer engines and agentic browsers cost your server, what they need, and what mod_pagespeed can do about it in your own web server.';
+const url = 'https://modpagespeed.com/ai-agent-traffic/';
+const dates = routeDates('/ai-agent-traffic/');
+
+const articleJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'TechArticle',
+  ...articleDateFields(dates),
+  headline: 'What AI crawlers and agents cost your server, and what they need',
+  description,
+  url,
+  isPartOf: { '@id': 'https://modpagespeed.com/#website' },
+  about: [
+    { '@type': 'Thing', name: 'AI crawlers' },
+    { '@type': 'Thing', name: 'AI agents' },
+    await productRef(),
+  ],
+  mentions: [
+    { '@type': 'Thing', name: 'Web Bot Auth', url: 'https://datatracker.ietf.org/wg/webbotauth/' },
+    { '@type': 'Thing', name: 'Content Signals', url: 'https://contentsignals.org/' },
+    { '@type': 'Thing', name: 'Really Simple Licensing (RSL)', url: 'https://rslstandard.org/' },
+    { '@type': 'Thing', name: 'llms.txt', url: 'https://llmstxt.org/' },
+  ],
+  citation: {
+    '@type': 'CreativeWork',
+    url: 'https://modpagespeed.com/blog/can-ai-read-your-website/',
+  },
+  image: ogCardUrl('pages/ai-agent-traffic'),
+  author: ORGANIZATION_REF,
+  publisher: ORGANIZATION_PUBLISHER,
+};
+
+const faqEntries = [
+  {
+    q: 'Is any of this on by default?',
+    a: 'No. Markdown for agents, the HTML cache, Web Bot Auth and RSL token checks ship in every build, and each one is experimental and off until you turn it on. Start with report or observe mode in staging, read the counters, and only then serve anything.',
+  },
+  {
+    q: 'Does serving agents a Markdown variant change what Google sees?',
+    a: 'No. Browsers and search crawlers that ask for HTML keep getting HTML at the same URL. Only a request that prefers text/markdown gets the Markdown variant. The response varies on Accept, so shared caches never mix the two, and the variant carries noindex.',
+  },
+  {
+    q: 'Do I need the optimizer worker?',
+    a: 'For the Markdown variant, yes: the worker produces it. The module recognizes agent requests, and the module HTML cache stores and serves pages on Apache, nginx and IIS, but the Markdown itself comes from the worker. Web Bot Auth verification and RSL token checks have their own requirements, listed in their docs.',
+  },
+  {
+    q: 'Does my content leave my server?',
+    a: 'No. Classifying, rendering, caching and serving all happen on your own server. Nothing is sent to a third party, and serving a stored response makes no outbound request.',
+  },
+];
+
+const faqJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faqEntries.map((entry) => ({
+    '@type': 'Question',
+    name: entry.q,
+    acceptedAnswer: { '@type': 'Answer', text: entry.a },
+  })),
+};
+
+const readers = [
+  {
+    name: 'Training crawlers',
+    examples: 'GPTBot, ClaudeBot, Meta-ExternalAgent, CCBot',
+    cost: 'Most AI crawler volume. They fetch in bulk and send few visitors back: for every visit an AI assistant refers to you, a crawler may have fetched hundreds of pages.',
+    need: 'Your terms, stated where they look (robots.txt, Content Signals), and a way to tell the real crawler from an impostor using its name.',
+  },
+  {
+    name: 'Answer engines',
+    examples: 'OAI-SearchBot, ChatGPT-User, PerplexityBot, Claude-User',
+    cost: 'They fetch a page when someone asks a question. Each fetch is small, but they are the new source of referrals, and many of them do not run JavaScript.',
+    need: 'A page they can read without a browser: the text, the headings and the links, at a low token cost.',
+  },
+  {
+    name: 'Agentic browsers',
+    examples: 'Assistants that browse, click and fill in forms for a person',
+    cost: 'Still a small share. They run a real browser, so they cost what a visitor costs, and they are hard to tell apart from one.',
+    need: 'A way to prove who they are, and pages and forms they can understand and act on.',
+  },
+];
+
+const features = [
+  {
+    need: 'Legibility',
+    feature: 'Markdown variant at the same URL',
+    status: 'Experimental, off by default; needs the optimizer worker',
+    href: '/docs/agent-optimize/',
+  },
+  {
+    need: 'Cheap serving',
+    feature: 'HTML cache for agent requests (report-only first)',
+    status: 'Experimental, off by default; Apache, nginx and IIS',
+    href: '/docs/html-cache/',
+  },
+  {
+    need: 'Identity',
+    feature: 'Web Bot Auth signature verification',
+    status: 'Experimental, observe-only, off by default; nginx module or optimizer worker',
+    href: '/docs/web-bot-auth/',
+  },
+  {
+    need: 'Terms',
+    feature: 'RSL license capability tokens; Content Signals with the Markdown variant',
+    status: 'Experimental, off by default; nginx module or optimizer worker',
+    href: '/docs/rsl-cap/',
+  },
+];
+
+const reading = [
+  {
+    href: '/blog/ai-crawler-cost-from-your-access-log/',
+    label: 'What AI crawlers cost your server, from your access log',
+  },
+  {
+    href: '/blog/serve-markdown-to-ai-agents/',
+    label: 'Serve markdown and llms.txt to AI agents from your origin',
+  },
+  {
+    href: '/blog/verify-ai-crawlers-web-bot-auth/',
+    label: 'Web Bot Auth: verify AI crawlers at your origin',
+  },
+  {
+    href: '/blog/which-ai-crawlers-sign-their-requests/',
+    label: '55 of 150 AI crawler operators publish Web Bot Auth keys',
+  },
+  {
+    href: '/blog/pay-per-crawl-at-the-origin/',
+    label: 'Pay-per-crawl at the origin: an experimental RSL-CAP gate',
+  },
+];
+
+// Our own numbers (src/data/own-agent-traffic.json), formatted once.
+const fmt = (n: number) => n.toLocaleString('en-US');
+const perVisit = Math.round(own.crawlerPageRequests / own.aiAssistantVisits);
+const fmtDay = (d: string) =>
+  new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
+const curlExample =
+  "curl -sI -H 'Accept: text/markdown' https://modpagespeed.com/docs/getting-started/";
+---
+
+<BaseLayout
+  breadcrumb
+  ogImage={ogCardPath('pages/ai-agent-traffic')}
+  title={title}
+  description={description}
+  jsonLd={[articleJsonLd, faqJsonLd]}
+  breadcrumbLeafName="AI agent traffic"
+  {...articleLayoutProps(dates)}
+>
+  <article class="reading-column py-16">
+    <SectionHeader
+      id="agent-traffic"
+      as="h1"
+      titleClass="h1-article"
+      eyebrow="AI agent traffic"
+      title="What AI crawlers and agents cost your server, and what they need"
+    >
+      <p>
+        Your server has a second audience. Training crawlers fetch pages in bulk and send few
+        visitors back. Answer engines fetch a page when someone asks a question, often without
+        running JavaScript. Agentic browsers read, click and fill in forms for a person. Each one
+        costs you bandwidth and CPU, and each one wants something different. Most tools for this sit
+        at a CDN edge. mod_pagespeed does the work in the web server you already run, behind any CDN
+        or none.
+      </p>
+    </SectionHeader>
+
+    <section class="mt-10">
+      <div class="rounded-card border border-interactive/40 bg-interactive/10 p-6 md:p-8">
+        <SectionHeading id="start-by-measuring" class="h2-section text-text-body">
+          Start by measuring
+        </SectionHeading>
+        <p class="mt-3 text-text-body">
+          Before you change anything, find out what AI crawlers cost you today. The crawler cost
+          meter reads your own access log in the browser: requests and bytes per crawler, and how
+          many visits AI assistants sent back. Nothing is uploaded, and it works with any server.
+        </p>
+        <div class="mt-5 flex flex-wrap gap-3">
+          <Button
+            variant="primary"
+            href="/ai-crawler-cost/"
+            data-umami-event="cta_agents_cost_meter"
+          >
+            Measure your AI crawler cost
+          </Button>
+          <Button
+            variant="secondary"
+            href="/ai-readability/"
+            data-umami-event="cta_agents_readability"
+          >
+            See what an AI crawler sees <span aria-hidden="true">&rarr;</span>
+          </Button>
+        </div>
+        <p class="mt-5 text-sm text-text-muted">
+          Focused checks for one part of a page:
+          {AI_READABILITY_TOOLS.map((t, i) => (
+            <>
+              {i > 0 && (i === AI_READABILITY_TOOLS.length - 1 ? ' and ' : ', ')}
+              <a href={t.path} class="text-interactive underline underline-offset-2">
+                {t.name}
+              </a>
+            </>
+          ))}
+          .
+        </p>
+      </div>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section aria-labelledby="our-numbers">
+      <SectionHeading id="our-numbers" class="h2-section text-text-body">
+        What AI crawlers did on our own sites
+      </SectionHeading>
+      <p class="mt-4 text-text-body">
+        We ran the cost meter on the access log of our {own.sites} sites for {own.window.days} days,
+        {fmtDay(own.window.from)} to {fmtDay(own.window.to)}. Aggregates only: no addresses or URLs
+        were kept.
+      </p>
+      <dl class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div class="card">
+          <dt class="text-sm text-text-annotation">AI crawler requests</dt>
+          <dd class="display-num mt-1 text-2xl font-semibold text-text-body">
+            {fmt(own.aiCrawlerRequests)}
+          </dd>
+          <dd class="text-sm text-text-muted">
+            {fmt(Math.round(own.aiCrawlerMegabytes))} MB transferred
+          </dd>
+        </div>
+        <div class="card">
+          <dt class="text-sm text-text-annotation">
+            Crawler page requests per visit an AI assistant sent
+          </dt>
+          <dd class="display-num mt-1 text-2xl font-semibold text-text-body">{fmt(perVisit)}</dd>
+          <dd class="text-sm text-text-muted">
+            {fmt(own.crawlerPageRequests)} page requests, {fmt(own.aiAssistantVisits)} visits
+          </dd>
+        </div>
+        <div class="card">
+          <dt class="text-sm text-text-annotation">AI agents seen</dt>
+          <dd class="display-num mt-1 text-2xl font-semibold text-text-body">
+            {fmt(own.agentsSeen)}
+          </dd>
+          <dd class="text-sm text-text-muted">distinct crawler and agent names</dd>
+        </div>
+      </dl>
+      <div class="mt-6 overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <caption class="sr-only">The five AI crawlers with the most requests</caption>
+          <thead>
+            <tr class="border-b border-border text-text-body">
+              <th scope="col" class="py-2 pr-4">
+                Crawler
+              </th>
+              <th scope="col" class="py-2 pr-4">
+                Operator
+              </th>
+              <th scope="col" class="py-2 pr-4 text-right">
+                Requests
+              </th>
+              <th scope="col" class="py-2 text-right">
+                MB
+              </th>
+            </tr>
+          </thead>
+          <tbody class="text-text-muted">
+            {own.topCrawlers.map((c) => (
+              <tr class="border-b border-border">
+                <td class="py-2 pr-4 text-text-body">{c.name}</td>
+                <td class="py-2 pr-4">{c.operator}</td>
+                <td class="py-2 pr-4 text-right display-num">{fmt(c.requests)}</td>
+                <td class="py-2 text-right display-num">{c.megabytes.toFixed(1)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="mt-4 text-sm text-text-annotation">
+        A small window on small sites, and {fmt(own.aiAssistantVisits)} referred visits is a small
+        sample: read the ratio as an order of magnitude. User-agent names are claims; the meter does
+        not verify them.
+      </p>
+    </section>
+
+    <section aria-labelledby="daily" class="mt-12" data-daily>
+      <SectionHeading id="daily" class="h2-section text-text-body">
+        The last 7 and 30 days
+      </SectionHeading>
+      <p class="mt-4 text-text-body">
+        Every night the same meter reads the previous day of the same {own.sites} sites and adds
+        that day here. Only the totals and the count per crawler name are kept.
+      </p>
+      <p class="mt-4 text-sm text-text-muted" data-daily-status role="status">
+        Loading the daily numbers.
+      </p>
+      <noscript>
+        <p class="mt-4 text-sm text-text-muted">
+          The daily numbers load with JavaScript. The five-day read above is part of the page.
+        </p>
+      </noscript>
+      <div data-daily-body hidden>
+        <div class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+          {[7, 30].map((span) => (
+            <div class="card">
+              <h3 class="text-sm font-semibold text-text-body">Last {span} days</h3>
+              <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+                <div>
+                  <dt class="text-sm text-text-annotation">AI crawler requests</dt>
+                  <dd
+                    class="display-num mt-1 text-xl font-semibold text-text-body"
+                    data-stat={`${span}-requests`}
+                  />
+                  <dd class="text-sm text-text-muted" data-stat={`${span}-mb`} />
+                </div>
+                <div>
+                  <dt class="text-sm text-text-annotation">Page requests per AI-referred visit</dt>
+                  <dd
+                    class="display-num mt-1 text-xl font-semibold text-text-body"
+                    data-stat={`${span}-ratio`}
+                  />
+                  <dd class="text-sm text-text-muted" data-stat={`${span}-visits`} />
+                </div>
+                <div>
+                  <dt class="text-sm text-text-annotation">AI agents seen</dt>
+                  <dd
+                    class="display-num mt-1 text-xl font-semibold text-text-body"
+                    data-stat={`${span}-agents`}
+                  />
+                </div>
+                <div>
+                  <dt class="text-sm text-text-annotation">Top crawler</dt>
+                  <dd
+                    class="mt-1 text-base font-semibold text-text-body"
+                    data-stat={`${span}-top`}
+                  />
+                  <dd class="text-sm text-text-muted" data-stat={`${span}-top-share`} />
+                </div>
+              </dl>
+            </div>
+          ))}
+        </div>
+        <figure class="mt-8">
+          <figcaption class="text-sm font-semibold text-text-body">
+            AI crawler requests per day, last 30 days
+          </figcaption>
+          <div class="mt-3 text-interactive" data-daily-chart></div>
+          <p class="mt-2 text-sm text-text-annotation" data-daily-gaps hidden></p>
+        </figure>
+        <div class="mt-8 overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <caption class="text-left text-sm font-semibold text-text-body pb-2">
+              The AI crawlers with the most requests in the last 30 days
+            </caption>
+            <thead>
+              <tr class="border-b border-border text-text-body">
+                <th scope="col" class="py-2 pr-4">
+                  Crawler
+                </th>
+                <th scope="col" class="py-2 pr-4">
+                  Operator
+                </th>
+                <th scope="col" class="py-2 pr-4 text-right">
+                  Requests
+                </th>
+                <th scope="col" class="py-2 text-right">
+                  MB
+                </th>
+              </tr>
+            </thead>
+            <tbody class="text-text-muted" data-daily-top></tbody>
+          </table>
+        </div>
+        <details class="mt-6 text-sm">
+          <summary class="cursor-pointer text-text-body">Every day as a table</summary>
+          <div class="mt-3 overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <caption class="sr-only">AI crawler requests and visits per day</caption>
+              <thead>
+                <tr class="border-b border-border text-text-body">
+                  <th scope="col" class="py-2 pr-4">
+                    Day (UTC)
+                  </th>
+                  <th scope="col" class="py-2 pr-4 text-right">
+                    AI crawler requests
+                  </th>
+                  <th scope="col" class="py-2 pr-4 text-right">
+                    MB
+                  </th>
+                  <th scope="col" class="py-2 text-right">
+                    AI-referred visits
+                  </th>
+                </tr>
+              </thead>
+              <tbody class="text-text-muted" data-daily-days></tbody>
+            </table>
+          </div>
+        </details>
+        <p class="mt-4 text-sm text-text-annotation" data-daily-updated></p>
+      </div>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section aria-labelledby="readers">
+      <SectionHeading id="readers" class="h2-section text-text-body">
+        Three kinds of machine reader
+      </SectionHeading>
+      <div class="mt-6 grid grid-cols-1 gap-6">
+        {readers.map((reader) => (
+          <div class="card">
+            <h3 class="text-lg font-semibold text-text-body">{reader.name}</h3>
+            <p class="mt-1 text-sm text-text-annotation">{reader.examples}</p>
+            <p class="mt-3 text-text-muted">
+              <span class="font-semibold text-text-body">What they cost.</span> {reader.cost}
+            </p>
+            <p class="mt-2 text-text-muted">
+              <span class="font-semibold text-text-body">What they need.</span> {reader.need}
+            </p>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section aria-labelledby="empty">
+      <SectionHeading id="empty" class="h2-section text-text-body">
+        Why many pages look empty to them
+      </SectionHeading>
+      <p class="mt-4 text-text-body">
+        A page that builds its content with JavaScript looks almost empty to a client that does not
+        run scripts. In our May 2026 scan, 403 of the top 1,000 sites rendered almost nothing
+        readable without JavaScript: 57% of the 711 sites we could read at all.{' '}
+        <a
+          href="/blog/can-ai-read-your-website/"
+          class="text-interactive hover:text-interactive-hover underline"
+        >
+          How we measured it.
+        </a>
+      </p>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section aria-labelledby="what-it-does">
+      <SectionHeading id="what-it-does" class="h2-section text-text-body">
+        What mod_pagespeed does on your own server
+      </SectionHeading>
+      <p class="mt-4 text-text-body">
+        mod_pagespeed sits inside your web server and sees every request. It can tell what kind of
+        reader is asking and change what goes back, the same way it already serves a smaller image
+        to a phone. Each need above maps to a feature. All of them ship in every build, and all of
+        them are experimental and off by default.
+      </p>
+      <div class="mt-6 overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead>
+            <tr class="border-b border-border text-text-body">
+              <th scope="col" class="py-2 pr-4">
+                Need
+              </th>
+              <th scope="col" class="py-2 pr-4">
+                Feature
+              </th>
+              <th scope="col" class="py-2">
+                Status
+              </th>
+            </tr>
+          </thead>
+          <tbody class="text-text-muted">
+            {features.map((row) => (
+              <tr class="border-b border-border">
+                <td class="py-2 pr-4 text-text-body">{row.need}</td>
+                <td class="py-2 pr-4">
+                  <a
+                    href={row.href}
+                    class="text-interactive hover:text-interactive-hover underline"
+                  >
+                    {row.feature}
+                  </a>
+                </td>
+                <td class="py-2">{row.status}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="mt-6 text-text-body">
+        For crawlers that only claim a name, two recipes help today with any nginx or Apache:{' '}
+        <a
+          href="/ai-crawler-cost/rate-limit-impostor-crawlers/"
+          class="text-interactive hover:text-interactive-hover underline"
+        >
+          rate-limit impostor crawlers
+        </a>{' '}
+        and{' '}
+        <a
+          href="/ai-crawler-cost/apache-verified-crawlers/"
+          class="text-interactive hover:text-interactive-hover underline"
+        >
+          verify crawlers on Apache
+        </a>
+        .
+      </p>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section aria-labelledby="this-site">
+      <SectionHeading id="this-site" class="h2-section text-text-body">
+        What this site does with its own traffic
+      </SectionHeading>
+      <p class="mt-4 text-text-body">
+        modpagespeed.com runs mod_pagespeed, so you can check the agent side here:
+      </p>
+      <ul class="mt-4 list-disc pl-6 text-text-muted space-y-2">
+        <li>
+          Ask a page for Markdown and look at the headers. The first request for a page can still
+          get HTML while its Markdown variant is built.
+          <CodeBlock lang="bash" code={curlExample} class="mt-2" />
+        </li>
+        <li>
+          Every docs page and blog post also has a Markdown variant at its URL plus <code>.md</code>
+          .
+        </li>
+        <li>
+          <a href="/robots.txt" class="text-interactive hover:text-interactive-hover underline">
+            robots.txt
+          </a>
+          states a Content Signals policy for every crawler it names.
+        </li>
+        <li>
+          <a href="/llms.txt" class="text-interactive hover:text-interactive-hover underline">
+            llms.txt
+          </a>
+          indexes the documentation for language models, and
+          <a href="/llms-full.txt" class="text-interactive hover:text-interactive-hover underline">
+            llms-full.txt
+          </a>
+          carries its full text.
+        </li>
+      </ul>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section aria-labelledby="tradeoffs">
+      <SectionHeading id="tradeoffs" class="h2-section text-text-body">
+        Trade-offs and limits
+      </SectionHeading>
+      <ul class="mt-4 list-disc pl-6 text-text-muted space-y-2">
+        <li>Everything here is experimental: settings and counters may change between releases.</li>
+        <li>
+          The Markdown variant needs the optimizer worker. Rendered mode runs headless Chrome, which
+          costs CPU and memory on your server.
+        </li>
+        <li>
+          The HTML cache stores only anonymous, shareable pages that the origin allows to be cached,
+          so on many sites it stores little until you change caching headers.
+        </li>
+        <li>
+          Content Signals and robots.txt are requests, not enforcement. Crawlers that ignore them
+          need rate limits or verification.
+        </li>
+        <li>
+          The standards are young and still moving: Web Bot Auth is an IETF draft, and RSL and
+          Content Signals are new.
+        </li>
+      </ul>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section aria-labelledby="reading">
+      <SectionHeading id="reading" class="h2-section text-text-body">
+        Further reading
+      </SectionHeading>
+      <ul class="mt-4 list-disc pl-6 text-text-muted space-y-2">
+        {reading.map((post) => (
+          <li>
+            <a href={post.href} class="text-interactive hover:text-interactive-hover underline">
+              {post.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section aria-labelledby="next">
+      <SectionHeading id="next" class="h2-section text-text-body">
+        Try it in staging
+      </SectionHeading>
+      <p class="mt-4 text-text-body">
+        Read{' '}
+        <a
+          href="/docs/agent-optimize/"
+          class="text-interactive hover:text-interactive-hover underline"
+        >
+          Serve Markdown to AI agents
+        </a>
+        and the{' '}
+        <a href="/docs/html-cache/" class="text-interactive hover:text-interactive-hover underline">
+          HTML cache operator guide
+        </a>
+        , turn on report-only mode, and watch the counters for a week. Want a person to look at your
+        site? The{' '}
+        <a
+          href="/pricing/"
+          class="text-interactive hover:text-interactive-hover underline"
+          data-umami-event="cta_commercial"
+          data-umami-event-offer="audit"
+          data-umami-event-surface="agent_traffic"
+          data-umami-event-position="next_steps"
+        >
+          agent-readiness audit
+        </a>
+        is {formatEur(AUDIT_PRICE_EUR)} per site, excl. VAT: one written report and one review call.
+      </p>
+    </section>
+
+    <hr class="rule-ticked my-14" />
+
+    <section aria-labelledby="faq">
+      <SectionHeading id="faq" class="h2-section text-text-body">
+        Questions
+      </SectionHeading>
+      <dl class="mt-6 space-y-6">
+        {faqEntries.map((entry) => (
+          <div>
+            <dt class="text-base font-semibold text-text-body">{entry.q}</dt>
+            <dd class="mt-2 text-text-muted">{entry.a}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  </article>
+
+  <script>
+    import { parseFeed, series, summarize } from '../lib/crawler-cost/daily';
+    import type { DailyFeed, WindowSummary } from '../lib/crawler-cost/daily';
+
+    const FEED_URL = '/data/own-agent-traffic-daily.json';
+    const fmt = (n: number) => n.toLocaleString('en-US');
+    const mb = (bytes: number) => (bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0);
+    const day = (d: string) =>
+      new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        timeZone: 'UTC',
+      });
+    const SVG = 'http://www.w3.org/2000/svg';
+
+    function el<K extends keyof HTMLElementTagNameMap>(
+      tag: K,
+      text: string,
+      cls = '',
+    ): HTMLElementTagNameMap[K] {
+      const e = document.createElement(tag);
+      e.textContent = text;
+      if (cls) e.className = cls;
+      return e;
+    }
+
+    function fillWindow(root: HTMLElement, w: WindowSummary): void {
+      const set = (key: string, text: string) => {
+        const n = root.querySelector<HTMLElement>(`[data-stat="${w.span}-${key}"]`);
+        if (n) n.textContent = text;
+      };
+      set('requests', fmt(w.crawlerRequests));
+      set('mb', `${mb(w.crawlerBytes)} MB transferred`);
+      set('ratio', w.perVisit === null ? 'no visits' : fmt(w.perVisit));
+      set(
+        'visits',
+        `${fmt(w.crawlerPageRequests)} page requests, ${fmt(w.referredVisits)} ${w.referredVisits === 1 ? 'visit' : 'visits'}`,
+      );
+      set('agents', fmt(w.agentsSeen));
+      const top = w.top[0];
+      set('top', top ? top.token : 'none');
+      set(
+        'top-share',
+        top && w.crawlerRequests > 0
+          ? `${Math.round((top.requests / w.crawlerRequests) * 100)}% of AI crawler requests (${top.operator})`
+          : '',
+      );
+    }
+
+    function chart(feed: DailyFeed, width: number): SVGSVGElement {
+      const points = series(feed.days, 30);
+      // Drawn at the container's own width so labels stay at 11px on a phone.
+      const W = Math.max(280, Math.round(width));
+      const H = W < 500 ? 140 : 180;
+      const top = 16;
+      const bottom = 22;
+      const plotH = H - top - bottom;
+      const max = Math.max(1, ...points.map((p) => p.value ?? 0));
+      const slot = W / points.length;
+      const barW = Math.max(2, slot - 2);
+      const svg = document.createElementNS(SVG, 'svg');
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      svg.setAttribute('class', 'h-auto w-full');
+      svg.setAttribute('role', 'img');
+      const last = points[points.length - 1];
+      svg.setAttribute(
+        'aria-label',
+        `Bar chart of AI crawler requests per day from ${day(points[0].date)} to ${day(last.date)}; the highest day had ${fmt(max)}. The same numbers are in the table below.`,
+      );
+      const line = (y: number, cls: string) => {
+        const l = document.createElementNS(SVG, 'line');
+        l.setAttribute('x1', '0');
+        l.setAttribute('x2', String(W));
+        l.setAttribute('y1', String(y));
+        l.setAttribute('y2', String(y));
+        l.setAttribute('class', cls);
+        l.setAttribute('stroke-width', '1');
+        svg.appendChild(l);
+      };
+      const label = (x: number, y: number, text: string, anchor: string) => {
+        const t = document.createElementNS(SVG, 'text');
+        t.setAttribute('x', String(x));
+        t.setAttribute('y', String(y));
+        t.setAttribute('text-anchor', anchor);
+        t.setAttribute('class', 'fill-text-annotation');
+        t.setAttribute('font-size', '11');
+        t.textContent = text;
+        svg.appendChild(t);
+      };
+      line(top, 'stroke-border');
+      line(top + plotH, 'stroke-border-strong');
+      label(0, top - 4, `${fmt(max)} requests`, 'start');
+      points.forEach((p, i) => {
+        const x = i * slot + (slot - barW) / 2;
+        const g = document.createElementNS(SVG, 'g');
+        const title = document.createElementNS(SVG, 'title');
+        title.textContent =
+          p.value === null ? `${day(p.date)}: no data` : `${day(p.date)}: ${fmt(p.value)} requests`;
+        g.appendChild(title);
+        if (p.value === null) {
+          const r = document.createElementNS(SVG, 'rect');
+          r.setAttribute('x', String(x));
+          r.setAttribute('y', String(top + plotH - 2));
+          r.setAttribute('width', String(barW));
+          r.setAttribute('height', '2');
+          r.setAttribute('class', 'fill-border-strong');
+          g.appendChild(r);
+        } else {
+          const h = Math.max(1, (p.value / max) * plotH);
+          const r = document.createElementNS(SVG, 'rect');
+          r.setAttribute('x', String(x));
+          r.setAttribute('y', String(top + plotH - h));
+          r.setAttribute('width', String(barW));
+          r.setAttribute('height', String(h));
+          r.setAttribute('rx', String(Math.min(2, barW / 2)));
+          r.setAttribute('fill', 'currentColor');
+          g.appendChild(r);
+        }
+        svg.appendChild(g);
+      });
+      label(0, H - 6, day(points[0].date), 'start');
+      label(W, H - 6, day(last.date), 'end');
+      return svg;
+    }
+
+    function render(root: HTMLElement, feed: DailyFeed): void {
+      const w7 = summarize(feed.days, 7);
+      const w30 = summarize(feed.days, 30, 8);
+      fillWindow(root, w7);
+      fillWindow(root, w30);
+
+      const box = root.querySelector<HTMLElement>('[data-daily-chart]');
+      if (box) box.replaceChildren(chart(feed, box.clientWidth || 600));
+      const gaps = root.querySelector<HTMLElement>('[data-daily-gaps]');
+      if (gaps && w30.covered < 30) {
+        gaps.textContent = `${30 - w30.covered} of the 30 days have no data yet; they are shown as a flat mark and left out of the totals.`;
+        gaps.hidden = false;
+      }
+
+      const topRows = w30.top.map((c) => {
+        const tr = el('tr', '', 'border-b border-border');
+        tr.append(
+          el('td', c.token, 'py-2 pr-4 text-text-body'),
+          el('td', c.operator, 'py-2 pr-4'),
+          el('td', fmt(c.requests), 'py-2 pr-4 text-right display-num'),
+          el('td', mb(c.bytes), 'py-2 text-right display-num'),
+        );
+        return tr;
+      });
+      root.querySelector('[data-daily-top]')?.replaceChildren(...topRows);
+
+      const dayRows = [...feed.days].reverse().map((d) => {
+        const tr = el('tr', '', 'border-b border-border');
+        tr.append(
+          el('td', d.date, 'py-2 pr-4 display-num'),
+          el('td', fmt(d.crawlerRequests), 'py-2 pr-4 text-right display-num'),
+          el('td', mb(d.crawlerBytes), 'py-2 pr-4 text-right display-num'),
+          el('td', fmt(d.referredVisits), 'py-2 text-right display-num'),
+        );
+        return tr;
+      });
+      root.querySelector('[data-daily-days]')?.replaceChildren(...dayRows);
+
+      const updated = root.querySelector('[data-daily-updated]');
+      if (updated)
+        updated.textContent = `Latest day: ${day(w30.to)} (UTC). User-agent names are claims; the meter does not verify them.`;
+    }
+
+    async function load(): Promise<void> {
+      const root = document.querySelector<HTMLElement>('[data-daily]');
+      if (!root) return;
+      const status = root.querySelector<HTMLElement>('[data-daily-status]');
+      try {
+        const res = await fetch(FEED_URL, { cache: 'no-cache' });
+        if (!res.ok) throw new Error(String(res.status));
+        const feed = parseFeed(await res.json());
+        if (!feed) throw new Error('bad feed');
+        // Shown before drawing, so the chart can read its width.
+        root.querySelector<HTMLElement>('[data-daily-body]')?.removeAttribute('hidden');
+        render(root, feed);
+        status?.remove();
+      } catch {
+        root.querySelector<HTMLElement>('[data-daily-body]')?.setAttribute('hidden', '');
+        if (status)
+          status.textContent =
+            'The daily numbers are not available right now. The five-day read above still stands.';
+      }
+    }
+
+    void load();
+  </script>
+</BaseLayout>

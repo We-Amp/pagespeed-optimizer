@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../components/SectionHeading.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
 import { offerJsonLd } from '../data/offer-jsonld';
@@ -9,6 +10,7 @@ import {
   MODULE_PACKAGE_VERSION,
 } from '../data/product-facts.mjs';
 import { stripHtml } from '../data/faq-shared';
+import Button from '../components/Button.astro';
 
 // /wordpress/ — landing page for the WordPress control-plane plugin
 // (/ Track A4). Also the Plugin URI target declared in the
@@ -28,11 +30,11 @@ const WP_URL = `https://wordpress.org/plugins/${WP_SLUG}/`;
 const faqEntries = [
   {
     q: 'Does this plugin cache pages itself?',
-    a: `No. Caching happens server-side: in the optimizer worker itself, or — on the ${V1_LINE} line — in a front cache (nginx <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">proxy_cache</code>, Varnish, or a CDN). The plugin only sets cache headers and sends purge requests. WordPress does not send <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">Cache-Control: public</code> on anonymous pages by default; the plugin adds it, with explicit bypasses for logged-in users, WooCommerce cart, checkout and account pages, search, feeds, and 404s.`,
+    a: `No. Caching happens server-side. With the optimizer worker (the <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">pagespeed-nginx</code> image as a reverse proxy in front of WordPress), the worker caches full HTML pages and serves them in front of PHP. The native module (the apt/yum nginx package, Apache, IIS, and the ${V1_LINE} line) does not cache HTML, so there pages are cached in a front cache (nginx <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">proxy_cache</code>, Varnish, or a CDN). The plugin only sets cache headers and sends purge requests. WordPress does not send <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">Cache-Control: public</code> on anonymous pages by default; the plugin adds it, and marks responses for logged-in users, WooCommerce cart, checkout and account pages, search, feeds, and 404s <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">no-store</code> instead, so they are not stored.`,
   },
   {
     q: 'I run mod_pagespeed / ngx_pagespeed — do I get full-page caching?',
-    a: `Not from the module alone. The module is a streaming rewriter; it does not cache HTML (its in-place cache holds optimized images, CSS, and JavaScript). For full-page caching with the module alone, put an external cache in front (nginx <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">proxy_cache</code>, Varnish, or a CDN) and set <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">ModifyCachingHeaders off</code> so the plugin's headers reach that cache. With the module, the plugin's purge calls evict optimized sub-resources and metadata, not HTML pages.`,
+    a: `If you run ngx_pagespeed, the apt/yum nginx package, Apache, IIS or the ${V1_LINE} line, no: that is the native module, a streaming rewriter that does not cache HTML. With the optimizer worker (the <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">pagespeed-nginx</code> image as a reverse proxy), yes. The native module's in-place cache holds optimized images, CSS, and JavaScript, not HTML. For full-page caching with the module alone, put an external cache in front (nginx <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">proxy_cache</code>, Varnish, or a CDN) and set <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">ModifyCachingHeaders off</code> so the plugin's headers reach that cache. With the module, the plugin's purge calls evict optimized sub-resources and metadata, not HTML pages.`,
   },
   {
     q: 'Does it work without mod_pagespeed installed?',
@@ -52,6 +54,8 @@ const jsonLd = [
   {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
+    // The plugin's one full node: this page is the plugin's own page.
+    '@id': 'https://modpagespeed.com/wordpress/#plugin',
     name: 'WeAmp Cache Control for ModPageSpeed',
     applicationCategory: 'WebApplication',
     operatingSystem: 'WordPress',
@@ -82,6 +86,7 @@ const jsonLd = [
 ---
 
 <BaseLayout
+  breadcrumb
   title="mod_pagespeed WordPress plugin: full-page caching and purge"
   description="Free GPL-2.0 WordPress plugin for mod_pagespeed: adds Cache-Control to anonymous pages so the server caches full HTML, and purges it on publish."
   jsonLd={jsonLd}
@@ -93,32 +98,34 @@ const jsonLd = [
     eyebrow="WordPress plugin"
     title="Full-page caching for WordPress, driven by mod_pagespeed"
   >
-    <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">
-      <a href="/" class="hover:text-text-body">
-        Home
-      </a>
-      <span class="mx-1">/</span>
-      <span>WordPress</span>
-    </nav>
     <Fragment slot="lede">
       <p>
         WordPress does not send{' '}
         <code class="rounded bg-bg-elevated px-1 py-0.5 text-base">Cache-Control: public</code> on
-        anonymous pages, so your mod_pagespeed server never gets to cache the HTML it serves.
+        anonymous pages, so a server cache that follows the headers has no lifetime to store the
+        HTML for.
         <strong class="font-semibold text-text-body">WeAmp Cache Control for ModPageSpeed</strong>
         is the control panel that closes that gap: it sets the right cache headers and purges the
         mod_pagespeed cache the moment your content changes. The caching itself happens server-side,
-        in the module you already run.
+        in front of PHP: the optimizer worker&rsquo;s reverse proxy (the pagespeed-nginx image)
+        caches full HTML pages, or a front cache does it for the native module.
+      </p>
+      <p class="mt-4">
+        If the site is slow for other reasons, such as PHP, the database, or hosting, the{' '}
+        <a href="/wordpress/speed/" class="text-interactive hover:text-interactive-hover underline">
+          WordPress speed guide
+        </a>{' '}
+        covers server response time end to end.
       </p>
     </Fragment>
     <div class="mt-8 flex flex-wrap gap-3">
-      <a href="#install" class="btn-primary" data-umami-event="cta_wordpress_install">
+      <Button variant="primary" href="#install" data-umami-event="cta_wordpress_install">
         How to install
-      </a>
-      <a href="/docs/cache-control/" class="btn-secondary" data-umami-event="cta_wordpress_docs">
+      </Button>
+      <Button variant="secondary" href="/docs/cache-control/" data-umami-event="cta_wordpress_docs">
         Read the caching docs
         <span aria-hidden="true">&rarr;</span>
-      </a>
+      </Button>
     </div>
     <p class="mt-3 text-small text-text-annotation">
       Free and GPL-2.0. Live in the{' '}
@@ -129,13 +136,13 @@ const jsonLd = [
     </p>
   </PageHero>
 
-  <article class="container-prose pb-16">
+  <article class="reading-column pb-16">
     <!-- What it does -->
     <section>
-      <h2 class="h2-section text-text-body">What the plugin does</h2>
-      <p class="mt-4 text-text-body">
-        It is a control plane, not a cache. Three responsibilities, all server-aware:
-      </p>
+      <SectionHeading id="what-the-plugin-does" class="h2-section text-text-body">
+        What the plugin does
+      </SectionHeading>
+      <p class="mt-4 text-text-body">The plugin stores no pages itself. It does three things:</p>
       <div class="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
         <div class="rounded-card border border-border bg-bg-elevated p-6">
           <p class="text-xs font-semibold uppercase tracking-wide text-interactive">
@@ -146,8 +153,10 @@ const jsonLd = [
             <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">
               Cache-Control: public, max-age=N
             </code>{' '}
-            to anonymous responses, with automatic bypasses for logged-in users, WooCommerce cart,
-            checkout and account pages, search, feeds, and 404s.
+            to anonymous responses, and{' '}
+            <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">Cache-Control: no-store</code>{' '}
+            to responses for logged-in users, WooCommerce cart, checkout and account pages, search,
+            feeds, and 404s.
           </p>
         </div>
         <div class="rounded-card border border-border bg-bg-elevated p-6">
@@ -178,44 +187,68 @@ const jsonLd = [
 
     <!-- Honesty: 1.1 vs 2.0 -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">
-        Works with the module and the optimizer worker &mdash; with one real difference
-      </h2>
+      <SectionHeading
+        id="how-it-works-with-the-optimizer-worker-and-the-native-module"
+        class="h2-section text-text-body"
+      >
+        How it works with the optimizer worker and the native module
+      </SectionHeading>
       <p class="mt-4 text-text-body">
         The plugin detects what your server runs and behaves accordingly. How full-page caching
-        lands depends on whether the optimizer worker's cache is in the request path &mdash; the
-        difference is real, so here it is exactly.
+        lands depends on whether you run the worker setup or the native module. Installing the
+        native nginx package gives you optimization, not page caching.
+      </p>
+      <p>
+        The native nginx and Apache modules also have an HTML cache, available and opt-in with{' '}
+        <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">
+          DaemonHtmlCache serve-cached-html
+        </code>
+        . It needs <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">AgentOptimize on</code>,
+        the optimizer worker set up as for the Markdown variant, an optimizer library that publishes
+        C API 1.15 or later, and on nginx, nginx 1.13.10 or later. WordPress pretty permalinks are
+        stored and served under the visitor's URL. By default it serves only known AI agents and AI
+        crawlers, and only anonymous requests: a logged-in WordPress user always reaches PHP,
+        because WordPress's session cookies are never ignored. A URL purge removes a stored page, so
+        the plugin's purge calls drop those pages too. For page caching for every visitor, the
+        worker setup remains the recommended path.
       </p>
       <div class="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
         <div class="rounded-card border border-border bg-bg-elevated p-6">
           <p class="text-xs font-semibold uppercase tracking-wide text-interactive">
-            The optimizer worker
+            mod_pagespeed with the optimizer worker
           </p>
           <p class="mt-3 text-sm text-text-muted">
-            The optimizer worker caches full HTML pages itself. The plugin's headers and purge calls
-            drive the worker's page cache directly &mdash; no extra layer required. This is the path
-            that needs no front cache.
+            The optimizer worker caches full HTML pages and serves them in front of PHP. Run the{' '}
+            <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">pagespeed-nginx</code> image as
+            a reverse proxy in front of WordPress. The plugin's headers decide which pages are
+            stored and its purge calls drop them. This is the path that needs no front cache.
           </p>
         </div>
         <div class="rounded-card border border-border bg-bg-elevated p-6">
           <p class="text-xs font-semibold uppercase tracking-wide text-interactive">
-            The module (mod_pagespeed / ngx_pagespeed)
+            The native module (apt/yum nginx, Apache, IIS, {V1_LINE})
           </p>
           <p class="mt-3 text-sm text-text-muted">
-            The module is a streaming rewriter; it does not cache HTML. Full-page caching needs a
-            front cache (nginx{' '}
+            The native module is a streaming rewriter; by default it does not cache HTML. Full-page
+            caching needs a front cache (nginx{' '}
             <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">proxy_cache</code>, Varnish, or
             a CDN) plus{' '}
             <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">ModifyCachingHeaders off</code>
             . The plugin's purge calls there evict optimized sub-resources, not pages.
+          </p>
+          <p class="text-sm text-text-muted">
+            On nginx and Apache, the opt-in HTML cache described above serves only AI agents and AI
+            crawlers by default.
           </p>
         </div>
       </div>
     </section>
 
     <!-- Install -->
-    <section id="install" class="mt-16">
-      <h2 class="h2-section text-text-body">Install</h2>
+    <section class="mt-16">
+      <SectionHeading id="install" class="h2-section text-text-body">
+        Install
+      </SectionHeading>
       <ol class="mt-6 space-y-4 text-text-body">
         <li class="flex gap-3">
           <span class="font-mono text-sm text-interactive">1.</span>
@@ -225,7 +258,10 @@ const jsonLd = [
             <a href="/download/" class="text-interactive hover:text-interactive-hover underline">
               install guide
             </a>
-            .
+            . The native nginx package optimizes pages but does not cache them; for page caching,
+            run the <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">pagespeed-nginx</code>{' '}
+            image as a reverse proxy in front of WordPress, or put a front cache in front of the
+            native module.
           </span>
         </li>
         <li class="flex gap-3">
@@ -261,9 +297,12 @@ const jsonLd = [
 
     <!-- FAQ -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">
+      <SectionHeading
+        id="wordpress-caching-with-mod-pagespeed-common-questions"
+        class="h2-section text-text-body"
+      >
         WordPress caching with mod_pagespeed: common questions
-      </h2>
+      </SectionHeading>
       <dl class="mt-8 space-y-6">
         {faqEntries.map((entry) => (
           <div class="border-b border-border pb-6">
@@ -277,19 +316,21 @@ const jsonLd = [
     <!-- CTA -->
     <section class="mt-16">
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-8">
-        <h2 class="h2-section text-text-body">Add it to your WordPress site</h2>
+        <SectionHeading id="add-it-to-your-wordpress-site" class="h2-section text-text-body">
+          Add it to your WordPress site
+        </SectionHeading>
         <p class="mt-3 text-text-body">
           Install mod_pagespeed on the server, activate the plugin, and run the wizard. Anonymous
           pages start carrying cache headers and the cache stays fresh as you publish.
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
-          <a href="#install" class="btn-primary" data-umami-event="cta_wordpress_install_footer">
+          <Button variant="primary" href="#install" data-umami-event="cta_wordpress_install_footer">
             How to install
-          </a>
-          <a href="/pricing/" class="btn-secondary" data-umami-event="cta_wordpress_pricing">
-            See pricing
+          </Button>
+          <Button variant="secondary" href="/pricing/" data-umami-event="cta_wordpress_pricing">
+            Support pricing
             <span aria-hidden="true">&rarr;</span>
-          </a>
+          </Button>
         </div>
         <p class="mt-3 text-xs text-text-annotation">
           The plugin is free and GPL-2.0, and mod_pagespeed itself is {LICENSE_CLAUSE} &mdash; free
@@ -329,6 +370,15 @@ const jsonLd = [
         WordPress performance:
       </p>
       <ul class="mt-4 space-y-2 text-sm">
+        <li>
+          <a
+            href="/wordpress/speed/"
+            class="text-interactive hover:text-interactive-hover underline"
+          >
+            How to speed up a slow WordPress site
+          </a>{' '}
+          &mdash; server response time, page caching, PHP, and hosting
+        </li>
         <li>
           <a
             href="/blog/single-url-cache-purge-optimizing-proxy/"

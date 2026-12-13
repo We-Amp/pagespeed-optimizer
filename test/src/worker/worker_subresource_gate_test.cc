@@ -336,6 +336,144 @@ TEST_F(WorkerSubresourceGateTest, VouchedPageAsksAboutMarkedSheetsAsBefore) {
   EXPECT_EQ(open_heads, 1);
 }
 
+// A non-authority hostname is refused at intake, even when the sender
+// vouched for it: the import is not asked about.  The tests run a local
+// origin; the control, the same sheet under the local origin's own
+// authority, is asked and inlined, so the origin would see a request were it
+// sent.
+class WorkerHostAuthorityTest : public WorkerSubresourceGateTest {
+ protected:
+  // Runs one CSS notification for /main.css (which imports /open/open.css)
+  // under `hostname`.
+  void RunImport(Worker& worker, const std::string& hostname) {
+    CacheHttp(worker.cache(), "/main.css",
+              "@import url(/open/open.css);\n.mainrule { color: #123456; }\n",
+              hostname);
+    CacheHttp(worker.cache(), "/open/open.css", ".openrule { color: #c3b2a1; }",
+              hostname);
+    CacheNotification n;
+    n.url = "/main.css";
+    n.hostname = hostname;
+    n.scheme = "http";
+    n.content_type = ContentType::kCss;
+    n.capability_mask = 0;
+    n.host_vouched = true;
+    SendNotification(n);
+  }
+
+  WorkerConfig Config() {
+    WorkerConfig config;
+    config.socket_path = socket_path_;
+    config.cache_path = cache_path_;
+    config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+    return config;
+  }
+};
+
+TEST_F(WorkerHostAuthorityTest, ImportUnderANonAuthorityHostIsNotAsked) {
+  LocalOrigin origin;
+  ASSERT_TRUE(origin.ok());
+  const std::string port = std::to_string(origin.port());
+  const std::string bad = "127.0.0.1:" + port + "?.wild.test";
+  const std::string good = "127.0.0.1:" + port;
+
+  Worker worker(Config(), nullptr);
+  ASSERT_TRUE(worker.Initialize());
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  RunImport(worker, bad);
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 1,
+                                                           kWorkerStallBudget));
+  WaitForWorkerIdle(worker);
+  EXPECT_EQ(worker.stats().notifications_rejected_hostname.load(), 1u);
+  EXPECT_TRUE(origin.requests().empty())
+      << "a request reached the local origin: " << origin.requests().front();
+  EXPECT_EQ(ReadHttpVariant(worker.cache(), "/main.css", bad), "")
+      << "no variant is written for a refused notification";
+
+  // The control: the same sheet under the local origin's authority is asked
+  // and inlined.
+  RunImport(worker, good);
+  std::string variant;
+  for (int i = 0; i < 40 * kSanitizerBudgetScale; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    variant = ReadHttpVariant(worker.cache(), "/main.css", good);
+    if (!variant.empty()) break;
+  }
+  WaitForWorkerIdle(worker);
+  EXPECT_NE(variant.find("c3b2a1"), std::string::npos)
+      << "the control's import was not inlined, so this test proves nothing:\n"
+      << variant;
+  EXPECT_FALSE(origin.requests().empty())
+      << "the control sent no request, so this test proves nothing";
+  EXPECT_EQ(worker.stats().notifications_rejected_hostname.load(), 1u);
+}
+
+// The /llms.txt build pins and fetches from the notification's hostname, and
+// stores the index under it.  A non-authority hostname is refused at intake:
+// no index is built (no request, no index, no freshness record).  A listed
+// local origin stands in for a public one.  The control builds as before.
+TEST_F(WorkerHostAuthorityTest, LlmsTxtUnderANonAuthorityHostIsNotBuilt) {
+  LocalOrigin origin;
+  ASSERT_TRUE(origin.ok());
+  const std::string port = std::to_string(origin.port());
+  const std::string bad = "127.0.0.1:" + port + "?.wild.test";
+  const std::string good = "127.0.0.1:" + port;
+
+  WorkerConfig config = Config();
+  config.browser_analysis.agent_optimize = true;
+  config.browser_analysis.agent_optimize_llms_txt = true;
+  // The local origin is listed, so only the hostname check keeps the build
+  // from running.
+  config.browser_analysis.agent_render_private_origins = {"http://" + good};
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  auto llms = [](const std::string& host) {
+    CacheNotification n;
+    n.url = "/llms.txt";
+    n.hostname = host;
+    n.scheme = "http";
+    n.content_type = ContentType::kHtml;
+    n.capability_mask = kLlmsTxtSentinel;
+    n.host_vouched = true;
+    return n;
+  };
+  auto has = [&worker](const std::string& host, SentinelId id) {
+    return worker.cache()
+        ->ReadAlternate("/llms.txt", host, "http", static_cast<AlternateId>(id))
+        .has_value();
+  };
+
+  SendNotification(llms(bad));
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 1,
+                                                           kWorkerStallBudget));
+  WaitForWorkerIdle(worker);
+  EXPECT_EQ(worker.stats().notifications_rejected_hostname.load(), 1u);
+  EXPECT_TRUE(origin.requests().empty())
+      << "the build sent a request to the local origin: "
+      << origin.requests().front();
+  EXPECT_FALSE(has(bad, SentinelId::kLlmsTxt));
+  EXPECT_FALSE(has(bad, SentinelId::kLlmsTxtMeta));
+
+  SendNotification(llms(good));
+  for (int i = 0; i < 100 * kSanitizerBudgetScale; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    if (has(good, SentinelId::kLlmsTxtMeta) && worker.in_flight_work() == 0) {
+      break;
+    }
+  }
+  ASSERT_TRUE(has(good, SentinelId::kLlmsTxtMeta))
+      << "the control build did not run, so this test proves nothing";
+  EXPECT_FALSE(origin.requests().empty())
+      << "the control build sent no request, so this test proves nothing";
+}
+
 }  // namespace
 }  // namespace pagespeed
 

@@ -38,6 +38,51 @@ import { PKG_ASPNETCORE, PKG_SIDECAR, SIDECAR_VERSION } from './product-facts.mj
 /** @type {VersionRow[]} */
 export const VERSION_MAP = [
   {
+    release: '2.12.0',
+    date: '2026-12-11',
+    packages: '2.12.0',
+    images: '2.12.0',
+    helmChart: '0.3.20',
+    nuget: '2.12.0',
+    iisInstaller: true,
+  },
+  {
+    release: '2.11.0',
+    date: '2026-12-05',
+    packages: '2.11.0',
+    images: '2.11.0',
+    helmChart: '0.3.19',
+    nuget: '2.11.0',
+    iisInstaller: true,
+  },
+  {
+    release: '2.10.0',
+    date: '2026-11-23',
+    packages: '2.10.0',
+    images: '2.10.0',
+    helmChart: '0.3.18',
+    nuget: '2.10.0',
+    iisInstaller: true,
+  },
+  {
+    release: '2.9.2',
+    date: '2026-11-19',
+    packages: '2.9.2',
+    images: '2.9.2',
+    helmChart: '0.3.17',
+    nuget: '2.9.2',
+    iisInstaller: true,
+  },
+  {
+    release: '2.9.0',
+    date: '2026-11-17',
+    packages: '2.9.0',
+    images: '2.9.0',
+    helmChart: '0.3.16',
+    nuget: '2.9.0',
+    iisInstaller: true,
+  },
+  {
     release: '2.8.1',
     date: '2026-11-09',
     // Module-only update 2.8.2 (2026-11-13): the module packages and the IIS

@@ -4,7 +4,9 @@ seoTitle: 'Install mod_pagespeed on Apache and nginx: signed packages'
 description: 'Install the native mod_pagespeed module for Apache and nginx from the signed package repository: distributions, nginx compatibility, worker pairing.'
 order: 3
 group: 'Install'
-lastUpdated: 2026-11-02
+menu: true
+navLabel: 'Install on Apache and nginx'
+lastUpdated: 2026-12-12
 faq:
   - q: 'Is there a native nginx module for mod_pagespeed?'
     a: 'Yes. The native Apache and nginx module ships from the signed packages.modpagespeed.com repository — the same channel mod_pagespeed 1.15 uses.'
@@ -50,11 +52,30 @@ RHEL) — edit that file to turn filters on. The admin console
 limited to localhost; see the [admin console](/docs/admin-console/). The Apache packages also install the
 configuration that points the module at the `pagespeed-optimizer` worker, so the
 module reaches the worker without further configuration.
+[The Apache page](/apache/) has the short version, with the config file
+locations and the move from mod-pagespeed-stable.
 
 Running Apache under cPanel/WHM? Use the signed EasyApache 4 RPM instead —
 see the [cPanel / EasyApache 4 guide](/docs/cpanel/). See
 [Install from packages.modpagespeed.com](/download/apt-yum/) for the full
 distribution matrix (including the yum packages) and the nginx module.
+
+### Apache: error pages and internal redirects
+
+A request that Apache answers with a local error page (`ErrorDocument`) gets
+that error page, not an optimized resource, in-place optimized content or
+proxied content. A request that a rewrite or an internal redirect sends to
+another file or server is served as Apache serves it, without in-place
+optimization. With `ModPagespeed off`, a request's `PageSpeed=on` does not
+turn the module on; use `ModPagespeed standby` where requests should be able
+to.
+
+If your configuration refuses, or answers as not found, requests for files
+that are not on disk before the module handles them, and sets a local
+`ErrorDocument` for that status, URLs of optimized resources (names containing
+`.pagespeed.`) under those locations get the error page. Exempt them from the
+rule, for example with `RewriteCond %{REQUEST_URI} !\.pagespeed\.` before a
+`RewriteCond %{REQUEST_FILENAME} !-f` rule that returns 403 or 404.
 
 ## Native nginx module
 
@@ -65,6 +86,8 @@ and 10. It is the ngx_pagespeed port of mod_pagespeed, built from the
 mod_pagespeed source, and it loads into the nginx your distribution ships.
 Each build is pinned to that distribution's stock nginx (1.18 through 1.28),
 so there is no version to match by hand.
+Which nginx builds exist, and how to move from ngx_pagespeed, is on
+[the nginx page](/nginx/).
 
 :::note[Two nginx modules, one file name]
 Two different nginx modules install a file named `ngx_pagespeed_module.so`.
@@ -87,7 +110,10 @@ paired, the module records each eligible CSS, JavaScript and image response
 into the worker's cache, the worker builds the optimized variants off the
 request path, and the module serves the variant that fits each client. The
 module's own filters also work without the worker: leave out step 2 and the
-`DaemonSocketPath` and `DaemonVolumePath` lines in step 5 to run it alone.
+`DaemonSocketPath` and `DaemonVolumePath` lines in step 5 to run it alone. The
+module package only recommends the worker, so also skip the recommended
+package (`sudo apt-get install --no-install-recommends nginx-module-pagespeed`
+or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
 
 1. **Add the repository.**
 
@@ -106,13 +132,11 @@ module's own filters also work without the worker: leave out step 2 and the
    `pagespeed-optimizer.service`. These steps are for a host that runs
    systemd; in a container, use the [Docker images](/docs/installation-docker/).
 
-   Install the worker on its own, before the module, never both in one
-   command: the module package adds the nginx user to the `pagespeed` group
-   only if that group already exists when its install script runs, and in a
-   single transaction dnf runs the module's script first. On a host where the
-   module went in first or alongside, add the user yourself and restart nginx:
-   `sudo usermod -a -G pagespeed www-data` on Debian and Ubuntu,
-   `sudo usermod -a -G pagespeed nginx` on Enterprise Linux.
+   The worker package adds the nginx user (`www-data`, `nginx` or `apache`,
+   whichever exists) to the `pagespeed` group, so the install order does not
+   matter. Restart nginx so the new group membership applies. If nginx runs as
+   another user, add that user yourself:
+   `sudo usermod -a -G pagespeed <user>`.
 
 3. **Install the module.**
 
@@ -145,7 +169,7 @@ module's own filters also work without the worker: leave out step 2 and the
 5. **Turn it on for your site.** Create the restriction for the admin pages,
    `/etc/nginx/snippets/pagespeed_admin_restrict.conf` (localhost only; add,
    for example, `allow 10.0.0.0/8;` before `deny all;` for your operations
-   network). Enterprise Linux has no `snippets` directory, so create it first:
+   network). Create the directory if it is missing:
 
    ```bash
    sudo mkdir -p /etc/nginx/snippets
@@ -248,8 +272,8 @@ that come from compiling the old module from source.
 The `nginx-module-pagespeed-nginxorg` package is the same native module, built
 for nginx.org's stable nginx on Debian 13 and Ubuntu 24.04 and on Enterprise
 Linux 9, amd64 (x86_64) only. Each build is pinned to one nginx version, which
-the package version names (`<version>+ngx1.30.6~trixie`; on Enterprise Linux
-the package requires `nginx = 2:1.30.6`), so it must match the nginx you run,
+the package version names (`<version>+ngx1.30.9~trixie`; on Enterprise Linux
+the package requires `nginx = 2:1.30.9`), so it must match the nginx you run,
 and it cannot be installed alongside `nginx-module-pagespeed`. There is no
 build for nginx.org's mainline, and none for Enterprise Linux 10.
 
@@ -258,7 +282,9 @@ include at the top of `/etc/nginx/nginx.conf`:
 `include /etc/nginx/modules-enabled/*.conf;` on Debian and Ubuntu (Enterprise
 Linux below).
 The package ships its `load_module` line there and takes it away when removed,
-so removing the package leaves nginx able to start.
+so removing the package leaves nginx able to start once the `pagespeed` lines
+are gone from your configuration too (otherwise nginx stops with
+[unknown directive "pagespeed"](/docs/nginx-unknown-directive-pagespeed/)).
 
 **On a Debian or Ubuntu host** that runs nginx.org's repository, install the
 package as in the steps above, with the other package name:
@@ -295,7 +321,7 @@ rather than moving nginx when no package exists for that version yet.
 format, so neither works with this package.
 
 ```dockerfile
-FROM nginx:1.30.6
+FROM nginx:1.30.9
 RUN apt-get update && apt-get install -y curl ca-certificates gnupg \
  && curl -fsSL https://packages.modpagespeed.com/install.sh | sh \
  && apt-get update \
@@ -317,6 +343,36 @@ reinstall the module when its package is available. On Enterprise Linux the
 dnf plugin holds nginx back the same way (see above). In Docker, move the image
 tag only once the package for that version exists.
 
+### Module URLs, internal redirects and off {#nginx-internal-redirects}
+
+The module answers its own URLs (optimized resources with `.pagespeed.` in the
+name, `MapProxyDomain` paths and cache purge requests) only for the request as
+the client sent it. After nginx sends a request elsewhere with an internal
+redirect (`error_page`, `try_files`, `index` or a named location), those URLs
+get the response of the location nginx sent them to. Pages reached that way
+are still optimized. Two configurations need care:
+
+- **A rule that answers first.** If a `return` applies to URLs of optimized
+  resources and an `error_page ... = @name` passes them on, they get the
+  server's own response instead of the optimized resource. Exempt them from
+  the rule, for example with a `location ~ "\.pagespeed\."` that does not
+  return.
+- **An off location that falls back to the module.** If the location that
+  URLs of optimized resources fall under has `pagespeed off;` and passes
+  requests on (with `try_files`, or with `error_page` and a bare `=`) to a
+  location where the module is on, pages lose their optimized stylesheets,
+  scripts and images. Use `pagespeed standby;` in the first location instead:
+  it serves optimized resources and rewrites nothing.
+
+In a location with `pagespeed off;` or `pagespeed EnableRewriting off;`, a
+request's `PageSpeed=on` (query parameter, header or cookie) does not turn the
+module on, and a request's `PageSpeed=unplugged` acts as `off`. See
+[Off and the request's PageSpeed=on](/docs/configuration/#off-and-request-on).
+
+**realip.** With nginx's realip module, set `set_real_ip_from` and
+`real_ip_header` at `http` or `server` level: the module takes the client
+address from the server-level realip configuration.
+
 ## nginx compatibility
 
 Two shapes, two nginx stories. The native module runs inside the nginx your
@@ -332,8 +388,8 @@ proxy brings its own nginx inside the image.
 | Native module on Ubuntu 26.04 resolute                                         | 1.28.3                          | the distribution's stock nginx (amd64 + arm64)     |
 | Native module on AlmaLinux / RHEL / Rocky 9                                    | 1.20.1                          | the distribution's stock nginx (x86_64 + aarch64)  |
 | Native module on AlmaLinux / RHEL / Rocky 10                                   | the distribution's stock nginx  | the distribution's stock nginx (x86_64)            |
-| Native module for nginx.org's stable nginx (`nginx-module-pagespeed-nginxorg`) on Debian 13, Ubuntu 24.04 and AlmaLinux / RHEL / Rocky 9 | 1.30.6 (nginx.org's stable; one nginx version per build) | nginx.org's repository (amd64 / x86_64) or the nginx Docker image (amd64) |
-| Docker / nginx reverse proxy (`pagespeed-nginx` and `pagespeed-combined` images) | 1.30.6                        | bundled in the image                               |
+| Native module for nginx.org's stable nginx (`nginx-module-pagespeed-nginxorg`) on Debian 13, Ubuntu 24.04 and AlmaLinux / RHEL / Rocky 9 | 1.30.9 (nginx.org's stable; one nginx version per build) | nginx.org's repository (amd64 / x86_64) or the nginx Docker image (amd64) |
+| Docker / nginx reverse proxy (`pagespeed-nginx` and `pagespeed-combined` images) | 1.30.9                        | bundled in the image                               |
 
 nginx refuses to load a module built for a different version, and
 `--with-compat` does not relax that check, so the native module follows your
@@ -364,8 +420,8 @@ optimization works exactly as before.
   shared configuration are open to members of the `pagespeed` group only. When
   `nginx-module-pagespeed` is installed or upgraded and that group exists, the
   package adds the nginx user to it (`www-data` on Debian and Ubuntu, `nginx`
-  on the RHEL family). If you installed the module before the optimizer or in
-  the same command, or nginx runs as another user, add the user yourself, for
+  on the RHEL family), and the optimizer package does the same when it is
+  installed. If nginx runs as another user, add that user yourself, for
   example `sudo usermod -a -G pagespeed www-data`, then restart nginx; the
   restart also applies the new group membership.
 - **Find the two paths.** The packaged optimizer's defaults are
@@ -488,7 +544,7 @@ images and paired with the optimizer worker. The thin module's file is also
 named `ngx_pagespeed_module.so`, but it is a different module from the native
 one above (see [Two nginx modules, one file name](#native-nginx-module)). The
 pair provides
-[image transcoding](/blog/nginx-image-optimization-module/),
+[image transcoding](/blog/viewport-aware-image-optimization/),
 CSS/JS minification, critical CSS, and zero-copy serving from the Cyclone
 shared-memory cache.
 

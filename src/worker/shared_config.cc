@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -120,6 +121,10 @@ std::string SharedConfigFilePath(const std::string& cache_path) {
 SharedConfig ParseSharedConfig(std::string_view content) {
   SharedConfig config;
   int version = -1;
+  // Resolved after the loop, so html_mode wins over disable_html whatever
+  // order the lines come in.
+  std::optional<HtmlMode> html_mode;
+  std::optional<bool> disable_html;
 
   size_t pos = 0;
   while (pos < content.size()) {
@@ -181,7 +186,44 @@ SharedConfig ParseSharedConfig(std::string_view content) {
         config.socket_path = std::string(value);
       }
     } else if (key == "disable_html") {
-      config.disable_html = (value == "true" || value == "1");
+      disable_html = (value == "true" || value == "1");
+    } else if (key == "html_mode") {
+      // An unknown value (say, one a newer writer added) is ignored, so the
+      // disable_html that writer also emitted decides instead.
+      if (auto mode = ParseHtmlMode(value)) {
+        html_mode = mode;
+      }
+    } else if (key == "markdown_codings") {
+      // An empty value or an empty token leaves the key unpublished.  A
+      // coding name this build does not know (one a later worker adds) is
+      // skipped and the known ones are kept.
+      int codings = 0;
+      bool ok = !value.empty();
+      if (value != "none") {
+        std::string_view rest = value;
+        while (ok) {
+          const size_t comma = rest.find(',');
+          const std::string_view token = rest.substr(0, comma);
+          if (token == "gzip") {
+            codings |= 1 << 1;
+          } else if (token == "br") {
+            codings |= 1 << 2;
+          } else if (token.empty()) {
+            ok = false;
+          }
+          if (comma == std::string_view::npos) break;
+          rest.remove_prefix(comma + 1);
+        }
+      }
+      if (ok) config.markdown_codings = codings;
+    } else if (key == "derives_module_markdown") {
+      // Strict: a value this build does not know leaves the key unpublished,
+      // so the reader falls back to the html_mode rule.
+      if (value == "true") {
+        config.derives_module_markdown = 1;
+      } else if (value == "false") {
+        config.derives_module_markdown = 0;
+      }
     } else if (key == "agent_optimize_entitled") {
       config.agent_optimize_entitled = (value == "true" || value == "1");
     } else if (key == "agent_optimize_llms_txt_enabled") {
@@ -193,6 +235,10 @@ SharedConfig ParseSharedConfig(std::string_view content) {
       config.web_bot_auth_verified_bots = std::string(value);
     } else if (key == "web_bot_auth_directory_hosts") {
       config.web_bot_auth_directory_hosts = std::string(value);
+    } else if (key == "web_bot_auth_shared_directory_hosts") {
+      config.web_bot_auth_shared_directory_hosts = std::string(value);
+    } else if (key == "rsl_cap_shared_directory_hosts") {
+      config.rsl_cap_shared_directory_hosts = std::string(value);
     } else if (key == "web_bot_auth_public_counter") {
       // Validate against the known modes; anything else keeps the default
       // ("off"), same idiom as cache_mode.
@@ -241,6 +287,7 @@ SharedConfig ParseSharedConfig(std::string_view content) {
     // Unknown keys silently ignored.
   }
 
+  config.html_mode = ResolveHtmlMode(html_mode, disable_html);
   return config;
 }
 
@@ -295,6 +342,8 @@ bool WriteSharedConfigFile(const std::string& path, const SharedConfig& config,
       has_newline(config.strip_query_params) ||
       has_newline(config.web_bot_auth_verified_bots) ||
       has_newline(config.web_bot_auth_directory_hosts) ||
+      has_newline(config.web_bot_auth_shared_directory_hosts) ||
+      has_newline(config.rsl_cap_shared_directory_hosts) ||
       has_newline(config.web_bot_auth_public_counter) ||
       has_newline(config.rsl_cap_directory_hosts) ||
       has_newline(config.rsl_cap_requested_license) ||
@@ -311,9 +360,33 @@ bool WriteSharedConfigFile(const std::string& path, const SharedConfig& config,
   // license_key / license_valid / license_checked_once are deliberately NOT
   // written since 2.1: there is no license state.  A 2.0-era
   // reader keeps its defaults for the missing keys (see kSharedConfigVersion).
+  // html_mode, plus the disable_html an older reader understands.  Those
+  // readers ignore the unknown html_mode key and see every markdown-* mode as
+  // full, which is what they did before the mode existed.
+  content += "html_mode=" + std::string(HtmlModeName(config.html_mode)) + "\n";
   content +=
-      "disable_html=" + std::string(config.disable_html ? "true" : "false") +
+      "disable_html=" +
+      std::string(HtmlModeDisablesHtml(config.html_mode) ? "true" : "false") +
       "\n";
+  // Published only when known; a reader that does not see the key treats the
+  // worker as one that writes no coded copies.
+  if (config.markdown_codings >= 0) {
+    std::string codings;
+    if ((config.markdown_codings & (1 << 2)) != 0) codings = "br";
+    if ((config.markdown_codings & (1 << 1)) != 0) {
+      codings += codings.empty() ? "gzip" : ",gzip";
+    }
+    content +=
+        "markdown_codings=" + (codings.empty() ? "none" : codings) + "\n";
+  }
+  // Published only when known; a reader that does not see the key applies
+  // the html_mode rule of a worker that predates it.
+  if (config.derives_module_markdown >= 0) {
+    content +=
+        "derives_module_markdown=" +
+        std::string(config.derives_module_markdown != 0 ? "true" : "false") +
+        "\n";
+  }
   content += "agent_optimize_entitled=" +
              std::string(config.agent_optimize_entitled ? "true" : "false") +
              "\n";
@@ -339,6 +412,13 @@ bool WriteSharedConfigFile(const std::string& path, const SharedConfig& config,
       "rsl_cap_requested_license=" + config.rsl_cap_requested_license + "\n";
   content += "rsl_cap_requested_scope=" + config.rsl_cap_requested_scope + "\n";
   content += "rsl_cap_issuer=" + config.rsl_cap_issuer + "\n";
+  // Always written, empty included: a reader tells "no host carries several
+  // directory URLs" (the key is there, empty) from "the writer did not say"
+  // (the key is missing, an older writer), and treats the second as unknown.
+  content += "web_bot_auth_shared_directory_hosts=" +
+             config.web_bot_auth_shared_directory_hosts + "\n";
+  content += "rsl_cap_shared_directory_hosts=" +
+             config.rsl_cap_shared_directory_hosts + "\n";
   // Emitted only when known.  Writing volume_size=0 would say "the volume is
   // zero bytes" to a reader that has no way to tell that apart from "the
   // writer did not know", and the two have to stay distinguishable — see the

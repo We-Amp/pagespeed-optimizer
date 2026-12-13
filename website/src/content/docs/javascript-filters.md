@@ -1,5 +1,6 @@
 ---
 title: 'JavaScript filters'
+seoTitle: 'PageSpeed JavaScript filters: minify, combine, defer, inline'
 description: 'Minify, combine, inline, and defer JavaScript in mod_pagespeed. Directives, defaults, and the trade-offs for each JS filter on Apache, nginx, and IIS.'
 order: 45
 group: 'Filters'
@@ -8,7 +9,7 @@ lastUpdated: 2026-11-13
 
 ## Overview
 
-mod_pagespeed includes filters for JavaScript minification, combining, inlining, and deferring execution. Three JS filters are CoreFilters: `rewrite_javascript`, `combine_javascript`, and `inline_javascript`.
+mod_pagespeed includes filters for JavaScript minification, combining, inlining, and deferring execution. Four JS filters are CoreFilters: `rewrite_javascript`, `combine_javascript`, `inline_javascript`, and `extend_cache_scripts`.
 
 On pages mod_pagespeed recognizes as hydrated, some of these filters do not run. See [Hydrated pages](/docs/hydrated-pages/).
 
@@ -67,7 +68,7 @@ function cartTotal(cart) {
 function cartTotal(cart){var total=0;for(var i=0;i<cart.items.length;i++){total=total+cart.items[i].price;}return total;}
 ```
 
-`rewrite_javascript` is the compound CoreFilter for JavaScript minification: enabling it switches on the external and the inline sub-filter together, so every script on the page is minified wherever it lives. It is also part of OptimizeForBandwidth, the level that minifies resources in place without changing their URLs. To minify only one scope, enable `rewrite_javascript` and disable the other sub-filter by name. Under CoreFilters the compound is on already. A script delivered with an `integrity` attribute is left untouched by the whole family, because subresource integrity pins the file's bytes. Since v1.15.0+r21 the tokenizer-based minifier is the only one behind `rewrite_javascript`, and files that use template literals (backtick strings) minify normally; IE conditional-compilation comments (`/*@ ... @*/`) and a leading `#!` line are the only comments it keeps. Live demo: [rewrite_javascript](/examples/rewrite_javascript/).
+`rewrite_javascript` is the compound CoreFilter for JavaScript minification: enabling it switches on the external and the inline sub-filter together, so every script on the page is minified wherever it lives. It is also part of OptimizeForBandwidth, the level that minifies resources in place without changing their URLs. To minify only one scope, enable `rewrite_javascript` and disable the other sub-filter by name. Under CoreFilters the compound is on already. A script delivered with an `integrity` attribute is left untouched by the whole family, because subresource integrity pins the file's bytes. Since v1.15.0+r21 the tokenizer-based minifier is the only one behind `rewrite_javascript`, and files that use template literals (backtick strings) minify normally; it keeps only IE conditional-compilation comments (`/*@ ... @*/`), `/*! ... */` comments, block comments that contain `@license` or `@preserve`, and a leading `#!` line. Live demo: [rewrite_javascript](/examples/rewrite_javascript/).
 
 `rewrite_javascript_external` handles the external half. Each `<script src>` file on a domain the module is authorized to fetch is minified and served from a rewritten `.pagespeed.jm.` URL with a long cache lifetime, so repeat visitors download the minified file once and keep it; the original file on disk is never modified. In OptimizeForBandwidth mode the minified bytes replace the original response in place and the URL stays as authored. Minification saves the most on hand-formatted source; a file a bundler already minified gains nothing and only costs rewrite time. `rewrite_javascript_external` runs as part of the compound and can also be enabled on its own.
 
@@ -215,7 +216,7 @@ pagespeed EnableFilters defer_javascript;
 - Order-dependent scripts may execute in unexpected order.
 - Inserts a `<noscript>` redirect by default. Disable with `SupportNoScriptEnabled false`.
 - Since v1.15.0+r18, with `HonorCsp` (default on) the filter stands down entirely on pages whose `Content-Security-Policy` forbids inline scripts — deferral relies on injected inline JavaScript, which such a policy would block.
-- Since v1.15.0+r21, `defer_javascript` — along with `disable_javascript`, `defer_iframe`, `fix_reflow`, and the shared `support_noscript` fallback — switches off for clients identified as automated, including clients that send no `User-Agent`; those clients receive the page's normal authored script markup. Search-engine crawlers are included deliberately. An automated client presenting a browser's exact user-agent string is indistinguishable from that browser and still receives the deferred form.
+- Since v1.15.0+r21, `defer_javascript` — along with `disable_javascript`, `fix_reflows`, and the shared `support_noscript` fallback — switches off for clients identified as automated, including clients that send no `User-Agent`; those clients receive the page's normal authored script markup. Search-engine crawlers are included deliberately. An automated client presenting a browser's exact user-agent string is indistinguishable from that browser and still receives the deferred form.
 
 ## outline_javascript {#outline_javascript}
 
@@ -269,7 +270,7 @@ pagespeed JsOutlineMinBytes 3000;
 
 [Full guide →](/docs/filters/include_js_source_maps/)
 
-Not a core filter. Preserves JavaScript source maps through minification by adding a `//# sourceMappingURL=` comment pointing to the original source map. Enable this if you need to debug minified JavaScript in production.
+Not a core filter. Preserves JavaScript source maps through minification by adding a `//# sourceMappingURL=` comment pointing to a source map the module generates for the minified file (mapping back to the original source) and serves from a `.pagespeed.sm.` URL. Enable this if you need to debug minified JavaScript in production.
 
 **Apache:**
 
@@ -335,17 +336,17 @@ https://example.com/page?PageSpeedFilters=-defer_javascript
 - **A whole filter, for part of the site:** [`DisableFilters`](/docs/configuration/#disablefilters) in the `location` block (nginx) or the `<Location>` or `.htaccess` (Apache) that serves the affected pages.
 - **A whole filter:** drop it from `EnableFilters`, or list it in `DisableFilters` at server level.
 
-After a change, request the page once to let the module rebuild its copy, then reload. If you cannot tell which script is at fault, [`?PageSpeedFilters=+debug`](/docs/html-filters/) adds comments to the HTML that say what each filter did to each tag.
+After a change, request the page once to let the module rebuild its copy, then reload. If you cannot tell which script is at fault, [`?PageSpeedFilters=+debug`](/docs/html-filters/#debug) adds comments to the HTML that say what each filter did to each tag (the request needs the `RequestOptionOverride` token or `AllowAllRequestOptions on`).
 
 ## Dangerous and deprecated filters
 
-The module keeps these names so that an existing configuration still loads. The filters in the dangerous set are never switched on by `RewriteLevel AllFilters` and exist for measurement and testing, not for production traffic; the deprecated ones do nothing.
+The module keeps these names so that an existing configuration still loads. The filters in the dangerous set are never switched on by `RewriteLevel AllFilters` and exist for measurement and testing, not for production traffic; the deprecated ones do nothing, except `make_show_ads_async`, which still works but targets an obsolete integration.
 
 ### canonicalize_javascript_libraries {#canonicalize_javascript_libraries}
 
 [Full guide →](/docs/filters/canonicalize_javascript_libraries/)
 
-Replaces a `<script src>` that matches a known library (recognized by size and hash through the `Library` directive) with the library's canonical URL on a shared CDN, so visitors reuse a copy already in their browser cache. In the dangerous set: the module ships no library table of its own any more, cross-site caches are partitioned in current browsers, and a canonical URL you do not control is a dependency you do not control. Use it only with your own `Library` entries and your own CDN. Live demo: [canonicalize_javascript_libraries](/examples/canonicalize_javascript_libraries/).
+Replaces a `<script src>` that matches a known library (recognized by size and hash through the `Library` directive) with the library's canonical URL on a shared CDN, so visitors reuse a copy already in their browser cache. In the dangerous set: the module ships no library table of its own any more, cross-site caches are partitioned in current browsers, and a canonical URL you do not control is a dependency you do not control. Use it only with your own `Library` entries and your own CDN.
 
 ```nginx
 pagespeed Library 105527 ltVVzzYxo0 //cdn.example.com/js/prototype.1.6.1.0.js;
@@ -386,7 +387,7 @@ pagespeed EnableFilters strip_scripts;
 
 [Full guide →](/docs/filters/make_show_ads_async/)
 
-Rewrites synchronous `showads.js` ad snippets to the asynchronous `adsbygoogle.js` form so the ads stop blocking rendering. It targets a deprecated AdSense integration; convert the snippets in your templates instead. Live demo: [make_show_ads_async](/examples/make_show_ads_async/).
+Rewrites synchronous `showads.js` ad snippets to the asynchronous `adsbygoogle.js` form so the ads stop blocking rendering. It targets the obsolete AdSense `show_ads.js` snippet; convert the snippets in your templates instead.
 
 ```nginx
 pagespeed EnableFilters make_show_ads_async;
@@ -424,4 +425,4 @@ pagespeed JsOutlineMinBytes 3000;
 - [Filter selection](/docs/filter-selection/)
 - [PageSpeed filters](/docs/filters/) — every filter in one table
 - [Safe JavaScript minification and semicolon insertion](/blog/safe-javascript-minification-semicolon-insertion/)
-- [Remove unused JavaScript with Chrome coverage](/blog/remove-unused-javascript-chrome-coverage/)
+- [Remove unused JavaScript with Chrome coverage](/blog/remove-unused-javascript-chrome-coverage/) (the optimizer worker's browser analysis, not a module filter)

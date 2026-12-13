@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+category: wordpress
+url: https://corpus.example.test/2026/03/cane-chair/
+floor: kept
+title: Repairing a cane chair seat | Workshop Notes
+description: A weekend repair with pre-woven cane, a spline and some patience.
+date: -
+include: Pre-woven cane sheet is far quicker than hand caning
+include: Pre-woven cane sheet, medium mesh
+include: Reed spline sized to the groove
+include: Wood glue and hardwood wedges
+include: Chisel out the old spline and clean the groove.
+include: Soak the cane for an hour.
+include: Wedge the sheet into the groove, glue, and tap in the new spline.
+exclude: Fixing old furniture, slowly
+exclude: Tool reviews
+exclude: Recent Posts
+exclude: Stripping shellac without chemicals
+exclude: A better saw horse
+exclude: Archives
+exclude: February 2026
+exclude: January 2026
+exclude: Tags
+exclude: Workshop Notes runs on a blogging engine. Theme by a designer.
+outline: # Repairing a cane chair seat
+outline: ## Materials
+outline: ## Steps
+tables: 0
+code-fences: 0
+list-items: 6

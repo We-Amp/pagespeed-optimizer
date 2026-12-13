@@ -4,15 +4,16 @@
 // The downloadable Markdown report: what the page showed, as plain text.
 // Pure; the caller turns the string into a file.
 
+import { isUngraded } from './airead';
 import { RISK_LENSES, lensMeasured } from './status';
 
-type Report = Record<string, unknown> & { grade?: string; score?: number };
+type Report = Record<string, unknown> & { grade?: string | null; score?: number | null };
 
 const LENS_NAME: Record<string, string> = {
-  preConsentLeak: 'Pre-consent leak',
-  scriptInventory: 'Script inventory',
+  preConsentLeak: 'Trackers before consent',
+  scriptInventory: 'Scripts on the page',
   seoDefects: 'SEO defects',
-  responseExposure: 'Response exposure',
+  responseExposure: 'Errors and versions the server reveals',
 };
 
 /** The four Risk & SEO states, in panel order; a lens that is off or missing has no row. */
@@ -52,9 +53,11 @@ export function buildReportMarkdown(input: {
     `Analyzed: ${input.url}`,
     `When: ${input.when}`,
     `Speed (PageSpeed Insights): mobile ${SCORE(input.mobile)}, desktop ${SCORE(input.desktop)}`,
-    report && report.grade
-      ? `AI readability: grade ${report.grade} (${SCORE(report.score)})`
-      : 'AI readability: not measured',
+    report && isUngraded(report)
+      ? 'AI readability: no grade (we could not render this page reliably)'
+      : report && report.grade
+        ? `AI readability: grade ${report.grade} (${SCORE(report.score)})`
+        : 'AI readability: not measured',
   ];
   const risk = riskStates(report);
   if (risk.length) {

@@ -69,26 +69,23 @@ function jsonLdAnswers(doc: HtmlNode): Answer[] {
   return out;
 }
 
-// The visible answer: the question is the <summary> text (its icon left out),
-// the answer the <p> that follows it, each read through the same plain-text
-// helper the structured data uses.
+// The visible answer: the question is the <h3> (its heading link's text), the
+// answer the <p> that follows it, each read through the same plain-text helper
+// the structured data uses.
 function visibleAnswers(doc: HtmlNode): Answer[] {
   const section = [...elements(doc, 'section')].find((s) => attr(s, 'id') === 'faq');
   if (!section) return [];
-  return [...elements(section, 'details')].map((details) => {
-    const children = details.childNodes ?? [];
-    const summary = children.find((c) => c.nodeName === 'summary');
-    const answer = children.find((c) => c.nodeName === 'p');
-    const question = {
-      ...summary,
-      nodeName: 'summary',
-      childNodes: (summary?.childNodes ?? []).filter((c) => c.nodeName !== 'svg'),
-    };
-    return {
-      q: htmlToPlainText(serializeOuter(question as never)),
-      a: htmlToPlainText(answer ? serialize(answer as never) : ''),
-    };
-  });
+  return [...elements(section, 'div')]
+    .filter((d) => (d.childNodes ?? []).some((c) => c.nodeName === 'h3'))
+    .map((d) => {
+      const children = d.childNodes ?? [];
+      const h3 = children.find((c) => c.nodeName === 'h3');
+      const answer = children.find((c) => c.nodeName === 'p');
+      return {
+        q: htmlToPlainText(serializeOuter(h3 as never)),
+        a: htmlToPlainText(answer ? serialize(answer as never) : ''),
+      };
+    });
 }
 
 describe.skipIf(!BUILT)('docs FAQPage answers match the visible answers', () => {

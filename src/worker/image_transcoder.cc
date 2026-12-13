@@ -1883,6 +1883,10 @@ MultiTranscodeResult ImageTranscoder::TranscodeMultiResized(
 
   bool use_save_data = (save_data == CapabilityMask::SaveData::kOn);
 
+  // The normal tier's settings, kept so the learned-quality step below can
+  // hold a Save-Data prediction under the normal tier's (#482).
+  const ImageTranscoderConfig normal_tier = local_config;
+
   // Apply save-data quality overrides AND the SSIMULACRA2 target reduction
   // together, ahead of every consumer of local_config below: the C2PA
   // delegation to TranscodeMulti, the learned-quality predictor's target,
@@ -2036,32 +2040,58 @@ MultiTranscodeResult ImageTranscoder::TranscodeMultiResized(
       // overrides at the top of this function).
       float target = local_config.target_ssimulacra2;
 
-      if (local_config.learned_quality_jpeg) {
-        int q = PredictQuality(PredictorFormat::kJpeg, features, target);
-        if (IsValidPrediction(PredictorFormat::kJpeg, q)) {
-          local_config.jpeg_quality = q;
-          used_learned = true;
-        } else {
-          ++result.learned_quality_fallbacks;
+      // The models are decision trees and are not monotone in the target: a
+      // lower Save-Data target can predict a HIGHER quality than the normal
+      // target does for the same image, and the Save-Data variant then comes
+      // out larger than the normal one.  The worker refuses such a variant,
+      // so a Save-Data client got the normal bytes (#482).  A Save-Data
+      // prediction is therefore held at the normal tier's prediction scaled
+      // by the configured Save-Data-to-normal quality ratio.  No hold when
+      // the operator configured no reduction for the format.  A held JPEG
+      // quality is floored at kMinQualityCap: the full-size Save-Data JPEG
+      // ships without a SSIMULACRA2 check (WebP and AVIF are verified).
+      auto savedata_ceiling = [&](PredictorFormat fmt, int normal_quality,
+                                  int savedata_quality) {
+        if (!use_save_data || normal_quality <= 0 ||
+            savedata_quality >= normal_quality) {
+          return kMaxEncoderQuality;
         }
+        int normal_q =
+            PredictQuality(fmt, features, normal_tier.target_ssimulacra2);
+        if (!IsValidPrediction(fmt, normal_q)) return kMaxEncoderQuality;
+        return normal_q * savedata_quality / normal_quality;
+      };
+      auto predict = [&](PredictorFormat fmt, int* quality, int normal_quality,
+                         int savedata_quality, int min_quality) {
+        int q = PredictQuality(fmt, features, target);
+        if (!IsValidPrediction(fmt, q)) {
+          ++result.learned_quality_fallbacks;
+          return;
+        }
+        const int ceiling =
+            savedata_ceiling(fmt, normal_quality, savedata_quality);
+        if (q > ceiling) {
+          // Never lifted above the prediction itself by the floor; counted
+          // only when the hold changes the prediction.
+          const int held = std::max(std::min(q, min_quality), ceiling);
+          if (held != q) ++result.savedata_quality_held;
+          q = held;
+        }
+        *quality = q;
+        used_learned = true;
+      };
+      if (local_config.learned_quality_jpeg) {
+        predict(PredictorFormat::kJpeg, &local_config.jpeg_quality,
+                normal_tier.jpeg_quality, normal_tier.savedata_jpeg_quality,
+                kMinQualityCap);
       }
       if (local_config.learned_quality_webp) {
-        int q = PredictQuality(PredictorFormat::kWebP, features, target);
-        if (IsValidPrediction(PredictorFormat::kWebP, q)) {
-          local_config.webp_quality = q;
-          used_learned = true;
-        } else {
-          ++result.learned_quality_fallbacks;
-        }
+        predict(PredictorFormat::kWebP, &local_config.webp_quality,
+                normal_tier.webp_quality, normal_tier.savedata_webp_quality, 0);
       }
       if (local_config.learned_quality_avif) {
-        int q = PredictQuality(PredictorFormat::kAvif, features, target);
-        if (IsValidPrediction(PredictorFormat::kAvif, q)) {
-          local_config.avif_quality = q;
-          used_learned = true;
-        } else {
-          ++result.learned_quality_fallbacks;
-        }
+        predict(PredictorFormat::kAvif, &local_config.avif_quality,
+                normal_tier.avif_quality, normal_tier.savedata_avif_quality, 0);
       }
       result.used_learned_quality = used_learned;
     }

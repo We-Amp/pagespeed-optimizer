@@ -52,7 +52,7 @@ describe('first-response targets: shared data', () => {
     expect(tiers.length).toBeGreaterThan(0);
     for (const t of tiers) {
       const target = tierTarget(t);
-      expect(t.includes, t.id).toContain(target);
+      expect(t.includes.at(-1), `${t.id}: the card's last entry is its target`).toBe(target);
       expect(target, `${t.id}: tierTarget is not a response target`).toMatch(
         /business (day|days|hours)\b/,
       );

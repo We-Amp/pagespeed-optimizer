@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+category: adversarial
+url: https://corpus.example.test/allotments/waiting-list
+floor: kept
+title: Allotment waiting list | Eastfield Council
+description: How to join the allotment waiting list and what it costs.
+date: -
+include: There are 412 plots across nine sites.
+include: Fill in the online form with your address and up to three preferred sites.
+include: You can only hold one place on the list per household.
+include: A full plot costs £68 a year and a half plot £36
+exclude: We value your privacy
+exclude: We and our 146 partners store and access information on your device to personalise ads and content, measure performance and develop services.
+exclude: Accept All Cookies
+exclude: Reject All
+exclude: Cookie Settings
+exclude: Privacy Preference Centre
+exclude: Strictly Necessary Cookies
+exclude: These cookies are required for the site to function and cannot be switched off.
+exclude: Always Active
+exclude: These cookies may be set by our advertising partners to build a profile of your interests.
+exclude: Confirm My Choices
+outline: # Allotment waiting list
+outline: ## How to apply
+outline: ## Rent
+tables: 0
+code-fences: 0
+list-items: 0

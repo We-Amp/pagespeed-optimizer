@@ -39,24 +39,21 @@ using pagespeed::image_compression::PngCompressParams;
 
 namespace {
 
-// A wrapper that ensures that any padding bytes are initialized
-// deterministically.
+// Allocator for libpng. Every block is rounded up to a multiple of 8 bytes and
+// its final 8 bytes are zeroed, so the unused bits at the end of a low-depth
+// row are always zero.
 void* PngWrapMalloc(png_structp /*ptr*/, png_size_t size) {
-  if ((size & 7) == 0) {
-    return malloc(size);
-  } else {
-    png_size_t extra = 8 - (size & 7);
-    png_size_t rounded = size + extra;
-    if (rounded == 0) {  // Integer overflow.
-      return nullptr;
-    }
-    char* p = reinterpret_cast<char*>(malloc(rounded));
-    if (p == nullptr) {
-      return nullptr;
-    }
-    memset(p + (rounded - 8), 0, 8);
+  const png_size_t rounded = (size + 7) & ~static_cast<png_size_t>(7);
+  if (rounded < size) {  // Integer overflow.
+    return nullptr;
+  }
+  char* p = reinterpret_cast<char*>(malloc(rounded));
+  if (p == nullptr || rounded == 0) {
+    // Allocation failed or empty: nothing to clear.
     return p;
   }
+  memset(p + (rounded - 8), 0, 8);
+  return p;
 }
 
 static void PngWrapFree(png_structp, png_voidp ptr) { free(ptr); }
@@ -195,6 +192,7 @@ bool ScopedPngStruct::reset() {
     return false;
   }
 
+  png_set_mem_fn(png_ptr_, nullptr, &PngWrapMalloc, &PngWrapFree);
   png_set_error_fn(png_ptr_, message_handler_, &PngErrorFn, &PngWarningFn);
 
   return true;

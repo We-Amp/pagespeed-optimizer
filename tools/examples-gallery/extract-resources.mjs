@@ -17,6 +17,14 @@
 // not `src`), and uses the first occurrence of a repeated attribute, as
 // browsers do. Tags inside comments are counted, so an IE
 // conditional-comment stylesheet is measured on both sides of an example.
+//
+// With `{ css: true }` it also reads the CSS in the page: the url() and
+// @import references in <style> blocks and style="" attributes. The generator
+// then follows each fetched stylesheet's own url() and @import references
+// (extractCssRefs), so a background image, an imported stylesheet or a web
+// font counts as a request the same way an <img> does. Every reference
+// counts, including one whose rule matches nothing on the page or whose font
+// range the page never uses, so the CSS figures are an upper bound.
 
 const WANTED = { link: "href", script: "src", img: "src" };
 const RAW_TEXT = new Set(["script", "style"]);
@@ -77,8 +85,29 @@ export function parseAttributes(html, start) {
   return { attrs, end: n };
 }
 
+// Strip /* comments */ from CSS text.
+const stripCssComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, " ");
+
+// The raw (unresolved) url() and @import references in a piece of CSS, in
+// order: `@import "a.css"`, `@import url(a.css)`, `url(img.png)`, quoted or
+// not. A reference named twice is returned twice; callers dedupe after
+// resolving.
+export function extractCssRefs(css) {
+  const text = stripCssComments(String(css ?? ""));
+  const refs = [];
+  const re =
+    /@import\s+(?:"([^"]*)"|'([^']*)')|url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"\s][^)]*?))\s*\)/gi;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    const ref = (m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? "").trim();
+    if (ref) refs.push(ref);
+  }
+  return refs;
+}
+
 // Return the raw (unresolved) subresource references in document order.
-export function extractResourceRefs(html) {
+// `css: true` adds the url() and @import references of inline CSS.
+export function extractResourceRefs(html, { css = false } = {}) {
   const refs = [];
   const n = html.length;
   let i = 0;
@@ -95,30 +124,40 @@ export function extractResourceRefs(html) {
     const want = WANTED[tag];
     if (want && attrs.has(want) && !(tag === "link" && isConnectionHint(attrs)))
       refs.push(attrs.get(want).trim());
+    if (css && attrs.has("style")) refs.push(...extractCssRefs(attrs.get("style")));
     i = end;
     if (RAW_TEXT.has(tag)) {
       const close = html.toLowerCase().indexOf(`</${tag}`, i);
-      i = close === -1 ? n : close;
+      const stop = close === -1 ? n : close;
+      if (css && tag === "style") refs.push(...extractCssRefs(html.slice(i, stop)));
+      i = stop;
     }
   }
   return refs;
 }
 
-// Subresource URLs (stylesheets, scripts, images) as unique absolute URLs.
-export function extractResources(html, pageUrl) {
+// Resolve raw references against a base URL into unique absolute URLs.
+// Only fetchable resources are kept: this drops data:, javascript:, vbscript:
+// and every other non-network scheme, and a #fragment-only reference (an SVG
+// filter such as url(#blur) points into the page itself).
+export function resolveRefs(refs, baseUrl) {
   const urls = new Set();
-  for (const raw of extractResourceRefs(html)) {
-    if (!raw) continue;
+  for (const raw of refs) {
+    if (!raw || raw.startsWith("#")) continue;
     let url;
     try {
-      url = new URL(raw, pageUrl);
+      url = new URL(raw, baseUrl);
     } catch {
       continue; // unparseable
     }
-    // Only fetchable resources: this drops data:, javascript:, vbscript: and
-    // every other non-network scheme.
     if (url.protocol === "http:" || url.protocol === "https:")
       urls.add(url.href);
   }
   return [...urls];
+}
+
+// Subresource URLs (stylesheets, scripts, images; with `css: true` also the
+// url() and @import references of inline CSS) as unique absolute URLs.
+export function extractResources(html, pageUrl, { css = false } = {}) {
+  return resolveRefs(extractResourceRefs(html, { css }), pageUrl);
 }

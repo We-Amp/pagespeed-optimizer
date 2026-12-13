@@ -6,13 +6,15 @@
 // number in them must be one the tiles show, taken from examples-data.json.
 
 import { afterEach, beforeEach, describe, it, expect } from 'vitest';
-import { EXAMPLES, examplesApplying } from '../src/data/examples';
+import { EXAMPLES, MECHANISM, examplesApplying } from '../src/data/examples';
 import {
   browserOnlyNote,
   captureMissedResources,
   growthClause,
   exampleImpact,
   headlineMetric,
+  cardLabel,
+  effectKind,
   measuredSentences,
   notAppliedNote,
   demonstrates,
@@ -93,10 +95,10 @@ describe('a saving that came with a cost', () => {
     );
   });
 
-  it('does not state a request rise the capture caused by missing an @import', () => {
-    // The original prioritize_critical_css page loads a stylesheet through
-    // @import, which the capture does not count.
-    expect(exampleImpact('prioritize_critical_css')!.savings.requests).toBeLessThan(0);
+  it('counts the stylesheets the original loads through @import', () => {
+    // The original prioritize_critical_css page loads stylesheets through
+    // @import; the capture follows them, so the optimized page saves requests.
+    expect(exampleImpact('prioritize_critical_css')!.savings.requests).toBeGreaterThan(0);
     expect(tradeOffClauses(exampleImpact('prioritize_critical_css')!)).toEqual([]);
   });
 
@@ -112,7 +114,7 @@ describe('a saving that came with a cost', () => {
 
   it('leaves a saving with no cost as it was', () => {
     expect(tradeOffClauses(exampleImpact('combine_css')!)).toEqual([]);
-    expect(tradeOffClauses(exampleImpact('local_storage_cache')!)).toEqual([]);
+    expect(tradeOffClauses(exampleImpact('rewrite_css')!)).toEqual([]);
   });
 
   it('states no total-weight rise when a resource went unmeasured', () => {
@@ -179,7 +181,9 @@ describe('a capture that missed a resource', () => {
   it('shows remove_quotes only its HTML saving, now that its image is counted', () => {
     const impact = exampleImpact('remove_quotes')!;
     expect(impact.tiles.map((t) => t.label)).toEqual(['HTML size']);
-    expect(headlineMetric('remove_quotes')).toBe('−5% HTML');
+    // An HTML-only saving is not a net figure for the card.
+    expect(headlineMetric('remove_quotes')).toBeNull();
+    expect(cardLabel('remove_quotes')).toBe('Smaller HTML');
   });
 
   it('does not count a connection hint as a missed resource', () => {
@@ -203,10 +207,45 @@ describe('a capture that missed a resource', () => {
     );
   });
 
-  it('leaves the other gallery badges as they were', () => {
+  it('headlines a net saving and labels everything else', () => {
     expect(headlineMetric('combine_css')).toBe('−3 requests');
     expect(headlineMetric('rewrite_images')).toBe('−96% bytes');
-    expect(headlineMetric('outline_css')).toBe('−91% HTML');
+    // Total bytes fell even though the page makes more requests.
+    expect(headlineMetric('responsive_images')).toBe('−68% bytes');
+    // Smaller HTML, but more requests and a heavier page.
+    expect(headlineMetric('outline_css')).toBeNull();
+    expect(cardLabel('outline_css')).toBe('Trade-off');
+    // One request fewer, but a heavier page.
+    expect(headlineMetric('combine_javascript')).toBeNull();
+    expect(cardLabel('combine_javascript')).toBe('Trade-off');
+    // No net figure means a neutral label, never both or neither.
+    for (const ex of EXAMPLES) {
+      const impact = exampleImpact(ex.slug)!;
+      if (!impact.hasData && !impact.notApplied) continue;
+      const both = [headlineMetric(ex.slug), cardLabel(ex.slug)].filter(Boolean);
+      expect(both, ex.slug).toHaveLength(1);
+    }
+  });
+
+  it('names how each kind of effect shows', () => {
+    const kind = (slug: string) => effectKind(exampleImpact(slug)!);
+    expect(kind('combine_css')).toBe('requests');
+    expect(kind('rewrite_images')).toBe('bytes');
+    expect(kind('move_css_to_head')).toBe('markup');
+    expect(kind('lazyload_images')).toBe('browser');
+    expect(kind('prioritize_critical_images')).toBe('beacon');
+    expect(kind('hint_preload_subresources')).toBe('header');
+    expect(cardLabel('prioritize_critical_images')).toBe('After a visit');
+    expect(cardLabel('hint_preload_subresources')).toBe('Response header');
+    expect(cardLabel('lazyload_images')).toBe('Some browsers');
+    expect(cardLabel('move_css_to_head')).toBe('Markup change');
+  });
+
+  it('puts no figure on a card whose diff is empty', () => {
+    const impact = exampleImpact('dedup_inlined_images')!;
+    if (impact.diff && impact.diff.length === 0) {
+      expect(headlineMetric('dedup_inlined_images')).toBeNull();
+    }
   });
 });
 
@@ -220,12 +259,11 @@ describe('an example whose filter did not act', () => {
     expect(statusOf('hint_preload_subresources')).toBe('header');
     expect(statusOf('extend_cache')).toBe('settled');
     expect(statusOf('rewrite_css_extend_cache')).toBe('settled');
-    expect(statusOf('canonicalize_javascript_libraries')).toBe('not-applied');
   });
 
   it('claims no saving, is not indexable and says what was measured', () => {
     const noted = EXAMPLES.filter((ex) => exampleImpact(ex.slug)!.notApplied);
-    expect(noted.length).toBe(4);
+    expect(noted.length).toBe(3);
     for (const ex of noted) {
       const impact = exampleImpact(ex.slug)!;
       expect(impact.tiles, ex.slug).toEqual([]);
@@ -261,20 +299,15 @@ describe('an example whose filter did not act', () => {
     expect(demonstrates('hint_preload_subresources', 'hint_preload_subresources')).toBe(true);
   });
 
-  it('says what was tried for a not-applied entry, with the reason where one is known', () => {
-    expect(notAppliedNote(exampleImpact('canonicalize_javascript_libraries')!, 'x')).toBe(
-      "In the latest measurement (x), the optimized HTML of this demo page came back identical to the original, so there is no source diff or measured saving to show. The page was requested 18 times over 78 seconds, also as a browser, and it never changed. This filter needs configuration or content the public demo doesn't provide, such as a recognized JavaScript library.",
-    );
-  });
-
   it('shows the examples that settled as a browser, with their diff', () => {
     for (const slug of ['lazyload_images', 'defer_javascript', 'insert_dns_prefetch']) {
       const impact = exampleImpact(slug)!;
       expect(impact.status, slug).toBe('settled');
       expect(impact.notApplied, slug).toBeNull();
       expect(impact.indexable, slug).toBe(true);
-      expect(impact.browserOnly, slug).toBe(true);
-      expect(browserOnlyNote(impact), slug).toMatch(/requested the optimized page as a browser\.$/);
+      // Every capture is made as a browser now, so none had to fall back to one.
+      expect(impact.browserOnly, slug).toBe(false);
+      expect(browserOnlyNote(impact), slug).toBeNull();
       expect(
         impact.diff!.some((l) => l.t === '+'),
         slug,
@@ -291,10 +324,10 @@ describe('an example whose filter did not act', () => {
       'the HTML document grows from 964 B to 1.6 KB, and the total weight (HTML plus the files it loads) rises from 83.3 KB to 83.9 KB, 1% larger',
     );
     expect(growthClause(exampleImpact('defer_javascript')!)).toBe(
-      'the HTML document grows from 1.0 KB to 1.8 KB, the page makes 6 HTTP requests instead of 5, and the total weight (HTML plus the files it loads) rises from 264.5 KB to 285.5 KB, 8% larger',
+      'the HTML document grows from 1.1 KB to 1.8 KB, the page makes 6 HTTP requests instead of 5, and the total weight (HTML plus the files it loads) rises from 264.6 KB to 285.7 KB, 8% larger',
     );
     expect(growthClause(exampleImpact('insert_dns_prefetch')!)).toBe(
-      'the HTML document grows from 281 B to 392 B',
+      'the HTML document grows from 565 B to 677 B',
     );
     expect(growthClause(exampleImpact('combine_css')!)).toBeNull();
     // The original's @import stylesheet is not counted, so neither its
@@ -327,7 +360,7 @@ describe('an example whose filter did not act', () => {
       'the HTML document grows from 393 B to 421 B',
     );
     expect(growthClause(exampleImpact('rewrite_css_extend_cache')!)).toBe(
-      'the HTML document grows from 390 B to 431 B, and the total weight (HTML plus the files it loads) rises from 490 B to 597 B, 22% larger',
+      'the HTML document grows from 390 B to 431 B',
     );
   });
 
@@ -364,19 +397,39 @@ describe('the rendering follows the status in the data', () => {
     expect(demonstrates('combine_css', 'combine_css')).toBe(false);
   });
 
+  it('says what was tried for a not-applied entry, with the reason where one is known', () => {
+    const e = entries.combine_css;
+    e.status = 'not-applied';
+    e.settled = false;
+    e.statusEvidence = { requests: 18, windowSeconds: 78, userAgentsTried: ['default', 'browser'] };
+    const saved = MECHANISM.combine_css;
+    MECHANISM.combine_css = 'config';
+    try {
+      expect(notAppliedNote(exampleImpact('combine_css')!, 'x')).toBe(
+        "In the latest measurement (x), the optimized HTML of this demo page came back identical to the original, so there is no source diff or measured saving to show. The page was requested 18 times over 78 seconds, also as a browser, and it never changed. This filter needs configuration or content the public demo doesn't provide, such as a recognized JavaScript library.",
+      );
+    } finally {
+      if (saved) MECHANISM.combine_css = saved;
+      else delete MECHANISM.combine_css;
+    }
+  });
+
   it('shows a not-applied example once its status says settled', () => {
-    const e = entries.canonicalize_javascript_libraries;
+    const e = entries.trim_urls;
+    e.status = 'not-applied';
+    e.settled = false;
+    expect(exampleImpact('trim_urls')!.notApplied).toBe('not-applied');
     e.status = 'settled';
     e.settled = true;
-    e.diff = [{ t: '+', s: '<script src="lib.js"></script>' }];
+    e.diff = [{ t: '+', s: '<img src="images/Puzzle.jpg">' }];
     e.savings = { requests: 1, htmlBytesPct: 0, resourceBytesPct: 0, totalBytesPct: 0 };
     e.after.requestCount = e.before.requestCount - 1;
-    const impact = exampleImpact('canonicalize_javascript_libraries')!;
+    const impact = exampleImpact('trim_urls')!;
     expect(impact.notApplied).toBeNull();
     expect(notAppliedNote(impact, 'x')).toBeNull();
     expect(impact.indexable).toBe(true);
     expect(impact.tiles.map((t) => t.label)).toEqual(['HTTP requests']);
-    expect(headlineMetric('canonicalize_javascript_libraries')).toBe('−1 request');
+    expect(headlineMetric('trim_urls')).toBe('−1 request');
   });
 
   it('turns a settled example into a header note when its status says header', () => {
@@ -386,6 +439,22 @@ describe('the rendering follows the status in the data', () => {
     expect(impact.notApplied).toBe('header');
     expect(notAppliedNote(impact, 'x')).toMatch(/gained 1 preload hint in its Link header/);
     expect(headlineMetric('combine_css')).toBeNull();
+  });
+
+  it('prefers a large byte drop over fewer requests on a card', () => {
+    // rewrite_images saving one request too: the 96% byte drop is the headline.
+    entries.rewrite_images.savings.requests = 1;
+    entries.rewrite_images.after.requestCount = entries.rewrite_images.before.requestCount - 1;
+    expect(headlineMetric('rewrite_images')).toBe('−96% bytes');
+    // Below the threshold, fewer requests lead (combine_css saves 3% bytes).
+    expect(headlineMetric('combine_css')).toBe('−3 requests');
+  });
+
+  it('labels a not-applied example as not shown on the demo', () => {
+    entries.combine_css.status = 'not-applied';
+    expect(effectKind(exampleImpact('combine_css')!)).toBe('not-applied');
+    expect(headlineMetric('combine_css')).toBeNull();
+    expect(cardLabel('combine_css')).toBe('Not on the demo');
   });
 
   it('turns a settled example into a not-applied note when its status says not-applied', () => {
@@ -484,7 +553,12 @@ describe('examples applying a filter', () => {
     const slugs = (n: string) => examplesApplying(n).map((e) => e.slug);
     expect(slugs('rewrite_images')).toContain('map_proxy_domain');
     expect(slugs('inline_images')).not.toContain('map_proxy_domain');
-    expect(slugs('convert_jpeg_to_webp')).toEqual(['rewrite_images']);
+    expect(slugs('convert_jpeg_to_webp')).toEqual([
+      'rewrite_images',
+      'responsive_images',
+      'rewrite_style_attributes',
+      'rewrite_style_attributes_with_url',
+    ]);
     expect(slugs('rewrite_javascript_inline')).toEqual(['rewrite_javascript']);
   });
 

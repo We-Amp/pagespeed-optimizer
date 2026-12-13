@@ -23,7 +23,19 @@ changes. Location: `parent_path(cache_path) / "pagespeed-shared.conf"`.
 
 **Fields:**
 - `socket_path` — Unix socket path for nginx notifications
-- `disable_html` — Whether HTML optimization is disabled (`true`/`false`)
+- `html_mode` — `off`, `markdown-static`, `markdown-rendered` or `full`
+  (optional key, no schema bump; absent = `full`). A valid value wins over
+  `disable_html` whatever the line order; an unknown value is ignored
+- `disable_html` — legacy form, written as `true` exactly when `html_mode` is
+  `off`, so a reader that predates `html_mode` keeps working (it sees every
+  `markdown-*` mode as `full`). Read only when `html_mode` is absent or
+  unknown: `true` = `off`, `false` = `full`
+- `markdown_codings` — `gzip`, `br`, both or `none`: the coded Markdown copies
+  the worker writes; written only while `derives_module_markdown` is true
+- `derives_module_markdown` — `true`/`false`: whether the worker derives the
+  Markdown copy of pages a web-server module stores (agent_optimize on and
+  `html_mode` not `off`). Optional key, no schema bump; absent (an older
+  worker) means the module falls back to "a `markdown-*` mode"
 
 Since 2.1 there is no license state anywhere in the daemon: no
 `license_key` / `license_valid` / `license_checked_once` in this file, no
@@ -580,8 +592,21 @@ processed, allowing re-notification to fill gaps. Counter:
 **Core**: `--num-threads N` (default: auto, clamped to [2, 128]),
 `--cache-size BYTES` (default: 1GB)
 
-**Content-type toggles**: `--disable-html`, `--disable-css`, `--disable-js`,
-`--disable-image`
+**Content-type toggles**: `--html-mode MODE` (`off`, `markdown-static`,
+`markdown-rendered`, `full`; default `full`), `--disable-html` (same as
+`--html-mode off`; `--html-mode` wins when both are given), `--disable-css`,
+`--disable-js`, `--disable-image`. The `markdown-*` modes write no optimized
+HTML variant for any sender. `pagespeed.json` and `PATCH /v1/config` take
+`html_mode` and the legacy `disable_html` under the same rule (an explicit,
+valid `html_mode` wins; a disagreeing `disable_html` in the same body is
+ignored with a warning); both are written back, `disable_html` derived
+In a `markdown-*` mode the raw entry is still stamped (derived ETag), and a
+repeat notification for an unchanged page (same origin hash, content-hash
+record present) is skipped for 10 minutes (`markdown_pass_last_`); an origin
+change, purge or refresh always processes. On the nginx front both
+`markdown-*` modes currently build the agent copy the same way, and variants
+stored under `full` stay servable until the page changes, refreshes or is
+purged
 
 **Compression**: `--gzip-level 6` (0=disable, 1-9), `--brotli-level 6`
 (0=disable, 1-11)
@@ -605,8 +630,9 @@ processed, allowing re-notification to fill gaps. Counter:
 `--chrome-page-timeout MS` (default: 60000),
 `--chrome-max-memory MB` (default: 512),
 `--chrome-startup-timeout MS` (default: 10000),
-`--no-browser-critical-css`, `--no-browser-lazy-loading`,
-`--no-browser-lcp-preload`, `--no-browser-image-sizing`,
+`--no-browser-critical-css`
+(`--no-browser-lazy-loading`,
+`--no-browser-lcp-preload`, `--no-browser-image-sizing`: deprecated, ignored),
 `--browser-queue-size N` (default: 1000),
 `--browser-profile-ttl SECONDS` (default: 86400; while same-origin mappable
 scripts are still cache-cold the effective TTL is clamped to
@@ -801,6 +827,38 @@ The failure branches now probe `purge_check()` first: a post-dispatch purge
 counts as `alternates.writes_fenced` and does NOT touch `errors`. Only genuine
 cache/mmap failures count as `alternates.write_failures` + `errors`. This ends
 the prior `write_failures == content_hash_stale == errors` dashboard lockstep.
+
+### Module-stored HTML counters
+
+A web-server module that stores HTML pages itself (C API 1.13 sited writes,
+1.14 store params) notifies the worker with `FROM_MODULE | HOST_VOUCHED |
+HTML_STORED`. `HandleModuleHtmlNotification` derives the Markdown copy from
+the stored bytes, with no browser, no fetch and no HTML variant, in every
+`html_mode` but `off` (`full` included) with `--agent-optimize` on
+(`WorkerDerivesModuleMarkdown`); `html_mode` governs only the nginx front's
+own HTML work. The worker publishes that condition as
+`derives_module_markdown` in the shared config (C API 1.17
+`ps_read_shared_config_module_markdown`), which the module gates on instead of
+inferring it from `html_mode`. These counters are in `/v1/stats`
+JSON (`STATS`) only; none has a Prometheus metric.
+
+| Counter | Description |
+|---------|-------------|
+| `notifications.rejected_module_render` | Module frames refused: HTML in the event loop (not the stored-page flag set, a sentinel mask, `html_mode` `off`, `agent_optimize` off), and on the thread pool before any byte is copied (no stored page, not `kHtml` with a `text/html` type, no `PS_FLAG_HEADERS_CLASSIFIED`, `no-transform`, no content hash). Also non-HTML module frames that carry an agent request, the vouched bit or the llms.txt mask. A module frame with no site is counted in `notifications.rejected_empty_site` instead, before any of these checks |
+| `notifications.rejected_hostname` | Frames whose hostname is not exactly an authority (`HostnameIsAuthority`, `lib/base/authority_host.h`: a registered name or bracketed IP literal, then an optional port). Refused after the site and sender checks, before any read or fetch: nothing is fetched, pinned or composed from them. An empty hostname is accepted |
+| `agent_markdown.module_derived` | Markdown copies written from module-stored pages, bound to the page's `0x0C` stamp and stamped with their own content hash (the entity tag input) |
+| `agent_markdown.module_withheld` | Permanent refusals recorded as a withheld marker (`0xCC`): `below_floor`, `too_large`, `encoded`, `hash_mismatch`, `extract_failed` |
+| `agent_markdown.module_withheld_skips` | Frames that found a current marker for the content and did no derivation |
+| `agent_markdown.below_floor` | Copies not kept because the body after front matter has fewer than 200 non-whitespace bytes, on both the module path and the browser render path |
+| `agent_markdown.encoded_written.{gzip,br}` | Compressed copies of a Markdown copy written (`0xEC` gzip, `0xDC` brotli), at derive time or by the compress task, bound to the page stamp and to the plain copy's hash |
+| `agent_markdown.encoded_not_smaller` | Codings whose compressed bytes were not smaller than the plain copy: recorded as a metadata-only entry in that coding's slot, so neither demand path asks for them again for that plain copy |
+| `agent_markdown.compress_tasks.{queued,deduplicated,dropped,done}` | The "compress the Markdown copy" queue (one thread, bounded at 256, one task per key queued or running): tasks queued, demands for a key already queued or running, demands dropped on a full queue, tasks run. Fed by an agent request for a bound plain copy whose coded copy is missing or unbound, and by the module's compress-demand frame (`PS_NOTIFY_FLAG_MARKDOWN_COMPRESS`) |
+
+The library refuses the frame shapes a module must never send
+(`PS_ERR_INVALID_ARG` from `ps_notify_worker_ex`: HTML or an agent request
+from the module without both `HOST_VOUCHED` and `HTML_STORED`), so those never
+reach the worker or its counters. `tools/http-compliance/test_daemon_html.py`
+drives this path end to end through `libpagespeed.so` with a module stand-in.
 
 ## SVG Auto-Vectorization
 

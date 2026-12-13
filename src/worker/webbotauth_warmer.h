@@ -105,6 +105,15 @@ std::string RslCapKeysFilePath(const std::string& cache_path);
 std::vector<std::string> WebBotAuthDirectoryHosts(
     const std::vector<std::string>& urls);
 
+// The hosts among WebBotAuthDirectoryHosts(urls) that MORE THAN ONE distinct
+// parseable URL in `urls` names (same order).  Such directories are warmed
+// into one store namespace, so the host name does not identify one key
+// directory; the worker publishes these too
+// (web_bot_auth_shared_directory_hosts).  Two URLs that differ only in port
+// or path count as two; the same URL listed twice counts once.
+std::vector<std::string> WebBotAuthSharedDirectoryHosts(
+    const std::vector<std::string>& urls);
+
 // Parse a Cache-Control header value's max-age directive (seconds).
 // Returns 0 when absent/unparseable (caller falls back to the default TTL).
 int64_t ParseMaxAgeSeconds(std::string_view cache_control);

@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+category: magento
+url: https://corpus.example.test/atlas-2-person-tent.html
+floor: kept
+title: Atlas 2-Person Tent
+description: Freestanding two-person tent, 1.9 kg packed, two doors and two porches.
+date: -
+include: $389.00
+include: In stock
+include: ATL-2P
+include: A freestanding shelter with two doors
+include: The Atlas pitches inner and fly together in under three minutes.
+include: Packed weight 1.9 kg
+include: Two doors, two porches
+include: 20D ripstop fly, 3000 mm head
+include: Capacity
+include: 2 people
+include: 3-season
+include: Aluminium alloy
+exclude: Create an Account
+exclude: Backpacking tents
+exclude: Add Your Review
+exclude: Add to Cart
+exclude: Add to Wish List
+exclude: Add to Compare
+exclude: Advanced Search
+exclude: All rights reserved.
+outline: # Atlas 2-Person Tent
+tables: 1
+code-fences: 0
+list-items: 3

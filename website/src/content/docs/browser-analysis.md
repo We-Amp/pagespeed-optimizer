@@ -3,7 +3,7 @@ title: 'Browser analysis with headless Chrome'
 description: 'How the optimizer worker renders pages in headless Chrome to extract critical CSS, find the LCP element, measure JS coverage and gate visual regressions.'
 order: 54
 group: 'Operate'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 ---
 
 The optimizer worker can render pages in headless Chrome instead of relying on
@@ -120,8 +120,10 @@ Design decisions:
    structure, identifying the page template
 3. `LookupProfile()` checks the cache for an existing `OptimizationProfile`
    for this template hash
-4. **Profile found**: browser-validated critical CSS and LCP data are used
-   instead of heuristics
+4. **Profile found**: browser-validated critical CSS and the script deferral
+   list are used instead of heuristics. The measured LCP element is recorded in
+   the profile, but the LCP preload and image hints still come from the HTML
+   scanner
 5. **No profile**: `EnqueueAnalysis()` sends the request to the main event
    loop via `uv_async_send()`
 6. `DrainQueue()` dequeues items and runs the analysis pipeline across
@@ -132,7 +134,7 @@ Design decisions:
 ### CSS cache inlining
 
 Before passing HTML to Chrome, the worker resolves `<link rel="stylesheet">`
-tags against the Cyclone cache and injects `<style>` blocks into the HTML.
+tags against the Cyclone Cache and injects `<style>` blocks into the HTML.
 This enables Chrome's CSS Coverage API to compute real coverage percentages
 instead of returning 0% for external stylesheets. The
 [CSS cache inlining trick for the Coverage API](/blog/css-cache-inlining-for-coverage-api/)
@@ -224,10 +226,15 @@ parser-blocking JavaScript. The same Coverage-API technique drives
 
 | Category             | Description                                                        |
 | -------------------- | ------------------------------------------------------------------ |
-| `kSafeToDefer`       | Script has low main-thread impact; safe to add `defer`             |
-| `kCandidateForAsync` | Script is independent; could use `async` instead                   |
-| `kAlreadyAsync`      | Script already has `async` or `defer` attribute                    |
-| `kKeepSynchronous`   | Script must execute synchronously (DOM-dependent, inline handlers) |
+| `kSafeToDefer`       | No coverage at first paint and no DOM writes; safe to add `defer`  |
+| `kCandidateForAsync` | Under 10% coverage at first paint and no DOM writes                |
+| `kAlreadyAsync`      | Script already has `async`, `defer` or `type="module"`             |
+| `kKeepSynchronous`   | `document.write` or DOM changes before first paint, or 10% or more coverage at first paint |
+| `kNoCoverageData`    | The profiler recorded nothing for the script; never deferred       |
+
+Both deferral verdicts, `kSafeToDefer` and `kCandidateForAsync`, produce the
+same `defer` attribute; nothing is made `async`. Only external scripts are acted
+on; inline scripts are never deferred.
 
 ### SSRF defense
 
@@ -341,9 +348,7 @@ across hundreds of pages.
 ## SSRF defense (4 layers)
 
 Browser analysis operates on cached content, not live network requests. Four
-layers prevent Chrome from making any outbound connections (the reasoning
-behind this air-gapped design is covered in
-[air-gapped headless fetch and SSRF pinning](/blog/air-gapped-headless-fetch-ssrf-pinning/)):
+layers prevent Chrome from making any outbound connections:
 
 1. `Network.emulateNetworkConditions({offline: true})` -- blocks all network
 2. `Fetch.enable` + `Fetch.requestPaused` -- intercept and fail all requests
@@ -353,6 +358,11 @@ behind this air-gapped design is covered in
 
 Font Glyph Scanner and Script Coverage Analyzer enable JavaScript (they need
 it for accurate analysis) but still enforce the other three layers.
+
+The experimental agent_optimize render must fetch some subresources: it keeps
+Chrome's network off and routes them through an IP-pinned fetcher that checks
+every redirect. See
+[SSRF protection for headless rendering](/blog/air-gapped-headless-fetch-ssrf-pinning/).
 
 ## Configuration flags
 
@@ -367,16 +377,18 @@ it for accurate analysis) but still enforce the other three layers.
 | `--browser-queue-size`         | 1000                             | Max queued analysis requests               |
 | `--browser-profile-ttl`        | 86400                            | Profile cache lifetime in seconds (24h)    |
 | `--no-browser-critical-css`    | (enabled)                        | Disable browser-based critical CSS         |
-| `--no-browser-lazy-loading`    | (enabled)                        | Disable browser-based lazy load decisions  |
-| `--no-browser-lcp-preload`     | (enabled)                        | Disable browser-based LCP detection        |
-| `--no-browser-image-sizing`    | (enabled)                        | Disable browser-based image dimensions     |
+| `--no-browser-lazy-loading`    | (no effect)                      | Accepted, but currently has no effect      |
+| `--no-browser-lcp-preload`     | (no effect)                      | Accepted, but currently has no effect      |
+| `--no-browser-image-sizing`    | (no effect)                      | Accepted, but currently has no effect      |
 
 ## Monitoring
 
 ### Stats counters
 
 Browser analysis stats appear in the management socket `STATS` and
-`BROWSER-STATUS` commands, and in the web console dashboard:
+`BROWSER-STATUS` commands and as `pagespeed_browser_*` series in
+`GET /v1/metrics`. `GET /v1/stats` and the web console dashboard do not show
+them; `GET /v1/health` reports whether Chrome is running:
 
 | Counter                                   | Description                            |
 | ----------------------------------------- | -------------------------------------- |
@@ -390,6 +402,9 @@ Browser analysis stats appear in the management socket `STATS` and
 | `browser.css_inlining_attempted`          | CSS inlining attempts                  |
 | `browser.css_inlining_stylesheets_cached` | Stylesheets found in cache             |
 | `browser.css_inlining_bytes_inlined`      | Total CSS bytes injected               |
+
+`browser.scripts_analyzed` and `browser.scripts_deferrable` appear only in the
+`BROWSER-STATUS` command, not in `STATS`.
 
 ### Management socket
 
@@ -407,11 +422,13 @@ Every failure falls back to the heuristic path:
 | Failure                     | Behavior                                     |
 | --------------------------- | -------------------------------------------- |
 | Chrome binary not found     | Heuristic only, no retry                     |
-| Chrome fails to start       | Retry after 2 seconds                        |
+| Chrome fails to start       | Retry after 2 seconds, doubling up to 5 minutes while Chrome keeps exiting within 60 seconds of starting |
 | Chrome crashes mid-analysis | Cancel current item, restart Chrome after 2s |
 | Analysis timeout            | Skip item, process next in queue             |
 | Cache read failure          | Skip item                                    |
-| Queue full                  | Head-drop oldest item                        |
+| Queue full                  | Lowest-priority item evicted if the new one outranks it, else the new one dropped |
+
+The current restart delay is `browser.chrome_restart_delay_ms` in `GET /v1/health`.
 
 The worker logs all browser analysis errors at the `warning` level. Monitor
 them in the debug console (/logs) or via the management socket.

@@ -1,4 +1,6 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
+import { articleDateFields, articleLayoutProps, routeDates } from '../../lib/page-dates';
 import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
@@ -16,9 +18,12 @@ import {
 
 const pageDescription = `Signed apt and yum repository for the mod_pagespeed Apache and nginx modules: ${MODULE_APT_SHORT}, AlmaLinux, RHEL and Rocky 9 and 10.`;
 
+const dates = routeDates('/download/apt-yum/');
+
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'TechArticle',
+  ...articleDateFields(dates),
   headline: 'Install mod_pagespeed from packages.modpagespeed.com (apt + yum)',
   description: `Signed apt and yum repository for the mod_pagespeed Apache and nginx modules on ${MODULE_APT_SHORT}, and AlmaLinux/RHEL/Rocky 9 and 10. One-line install configures the repo and pulls the package.`,
   about: 'mod_pagespeed',
@@ -37,13 +42,18 @@ const jsonLd = {
 ---
 
 <BaseLayout
+  breadcrumb
   title="Install mod_pagespeed on Apache & nginx via apt / yum"
   description={pageDescription}
   jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
 >
-  <PageHero size="utility" width="prose" eyebrow="mod_pagespeed">
+  <PageHero eyebrow="Download · apt and yum" size="utility" width="prose">
     <Fragment slot="title">
-      Install from <code class="font-mono max-lg:wrap-anywhere">packages.modpagespeed.com</code>
+      Install from{' '}
+      {/* Break opportunities before the dots, so a phone wraps the name
+          between its parts and never inside a word. */}
+      <code class="font-mono max-lg:wrap-anywhere" set:html="packages<wbr>.modpagespeed<wbr>.com" />
     </Fragment>
     <Fragment slot="lede">
       A signed apt and yum repository for the mod_pagespeed Apache and nginx modules. One line
@@ -53,7 +63,7 @@ const jsonLd = {
     </Fragment>
   </PageHero>
 
-  <section class="container-prose pb-16">
+  <section class="reading-column pb-16">
     <div class="rounded-card border border-border bg-bg-secondary p-6">
       <p class="eyebrow" id="apt-yum-install-lead">
         Install
@@ -142,7 +152,9 @@ sudo dnf install nginx-module-pagespeed`,
       </p>
     </div>
 
-    <h2 class="h2-section mt-14 text-text-body">Supported today</h2>
+    <SectionHeading id="supported-today" class="h2-section mt-14 text-text-body">
+      Supported today
+    </SectionHeading>
     <p class="mt-4 text-sm font-semibold text-text-body">
       nginx (<code class="font-mono">nginx-module-pagespeed</code>)
     </p>
@@ -186,13 +198,15 @@ sudo dnf install nginx-module-pagespeed`,
     </p>
     <p class="mt-4 text-sm text-text-annotation">
       Running ngx_pagespeed? See{' '}
-      <a href="https://ngxpagespeed.com/" class="text-interactive underline">
-        ngxpagespeed.com
+      <a href="/docs/migrate-from-ngx-pagespeed/" class="text-interactive underline">
+        Migrate from ngx_pagespeed
       </a>
       .
     </p>
 
-    <h2 class="h2-section mt-14 text-text-body">How it works</h2>
+    <SectionHeading id="how-it-works" class="h2-section mt-14 text-text-body">
+      How it works
+    </SectionHeading>
     <p class="mt-4 text-text-body">
       The install script detects the distribution, fetches the repository signing key (fingerprint{' '}
       <code class="font-mono wrap-anywhere">{formatFingerprint(REPOSITORY_KEY.fingerprint)}</code>),
@@ -208,7 +222,9 @@ sudo dnf install nginx-module-pagespeed`,
       <code class="font-mono">dnf upgrade</code> picks up new releases automatically.
     </p>
 
-    <h2 class="h2-section mt-14 text-text-body">License</h2>
+    <SectionHeading id="license" class="h2-section mt-14 text-text-body">
+      License
+    </SectionHeading>
     <p class="mt-4 text-text-body">
       The package is the same mod_pagespeed build as the direct download links. Install it and it
       optimizes right away, including{' '}

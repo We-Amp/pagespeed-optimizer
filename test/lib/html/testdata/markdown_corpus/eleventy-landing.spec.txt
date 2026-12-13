@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+category: static-site-generator
+url: https://corpus.example.test/
+floor: kept
+title: Quill — a calm writing app
+description: Distraction-free drafting that syncs as plain text files.
+date: -
+include: Quill hides everything but the sentence you are on.
+include: Your drafts are ordinary files in a folder you choose.
+include: Dims every paragraph except the one under the cursor.
+include: Nothing waits for a network; sync runs when one appears.
+include: I finished my thesis in Quill and never once lost a paragraph.
+include: Dana, PhD candidate
+include: Free for personal use.
+exclude: Changelog
+exclude: Made by two people and a cat.
+exclude: Press kit
+outline: # Write without the noise
+outline: ## Why writers switch
+outline: ### Plain text, always
+outline: ### Focus mode
+outline: ### Offline first
+tables: 0
+code-fences: 0
+list-items: 0

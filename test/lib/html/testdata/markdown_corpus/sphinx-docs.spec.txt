@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+category: docs-site
+url: https://corpus.example.test/en/latest/quickstart.html
+floor: kept
+title: Quickstart — tidewater 2.4 documentation
+description: -
+date: -
+include: tidewater reads tide tables and predicts high water
+include: pip install tidewater
+include: Python 3.10 or newer is required.
+include: import tidewater
+include: station = tidewater.station("harbour-east")
+include: print(station.next_high())
+include: tidewater.station(name)
+include: Return the station with the given catalogue name.
+exclude: Search docs
+exclude: View page source
+exclude: API reference
+exclude: ¶
+exclude: Copyright 2026, the tidewater authors.
+exclude: Built with a documentation generator
+outline: # Quickstart
+outline: ## Installation
+outline: ## First prediction
+tables: 0
+code-fences: 2
+list-items: 0

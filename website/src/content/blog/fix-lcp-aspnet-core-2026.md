@@ -2,7 +2,7 @@
 title: 'Fix LCP on ASP.NET Core: Razor vs Blazor'
 description: 'Fix LCP on ASP.NET Core: async view components, immutable cache headers, deferred JS and the WeAmp.PageSpeed middleware, for Razor Pages, MVC and Blazor.'
 date: 2026-05-18
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 author: 'Otto van der Schaaf'
 tags: ['core-web-vitals', 'lcp', 'aspnet-core', 'blazor']
 draft: false
@@ -26,7 +26,7 @@ howTo:
     - name: Defer JS and set immutable cache headers
       text: 'Replace synchronous <script> tags in <head> with defer or move them to end-of-body, and configure StaticFileOptions.OnPrepareResponse to set Cache-Control: public, max-age=31536000, immutable on hashed assets. Extend ResponseCompression and add the Brotli provider explicitly.'
     - name: Measure the lift
-      text: 'Re-run PageSpeed Insights and confirm smaller element render delay and load duration. In the DevTools Network panel, verify the hero is served as image/webp with the immutable Cache-Control header and X-PageSpeed: HIT on the second reload, then watch Search Console field data over 28 days.'
+      text: 'Re-run PageSpeed Insights and confirm smaller element render delay and load duration. In the DevTools Network panel, verify the hero is served as image/webp with X-PageSpeed: HIT on the second reload (optimized variants carry the middleware''s own Cache-Control, max-age=1800, must-revalidate by default), then watch Search Console field data over 28 days.'
 ---
 
 ASP.NET Core LCP problems split cleanly between two stacks: Razor Pages / MVC, where the fix is mechanical, and Blazor Server, where the fix is architectural. This post handles the first; the Blazor case gets a section near the end. Make synchronous view components async, fix the static-file cache headers, defer the bundled JS, then route image and CSS work through the [**WeAmp.PageSpeed ASP.NET Core middleware**](/blog/aspnet-core-middleware/) so the optimization runs in-process inside Kestrel.
@@ -62,7 +62,7 @@ Output you're hunting for: the LCP element, the TTFB number, and whether the lon
 mod_pagespeed ships an ASP.NET Core middleware as a NuGet package (`WeAmp.PageSpeed.AspNetCore`). It runs the same optimization pipeline as the nginx deployment — image transcoding, CSS extraction, HTML rewriting, cache management — inside the Kestrel process via P/Invoke into a native shared library. Optimization is on by default; there are no named filters to enable, and you tune the HTML transforms with the `options.Html.Enable*` toggles. What moves LCP:
 
 - **Image recompression and WebP/AVIF transcoding** — always-on worker behavior; it re-encodes hero images at a configured quality and transcodes to WebP and AVIF for browsers that advertise support. There is no toggle to switch it on.
-- **Critical-CSS injection** (`options.Html.EnableCriticalCss`, default on) — extracts above-the-fold rules from the page's CSS and inlines them into the document `<head>`, so the browser can paint without waiting for the external stylesheet. See [how the critical-CSS heuristics decide what to inline](/blog/critical-css-heuristics/).
+- **Critical-CSS injection** (`options.Html.EnableCriticalCss`, default on) — extracts above-the-fold rules from the page's CSS and inlines them into the document `<head>`. The external stylesheet stays render-blocking unless you also set `options.Html.EnableAsyncCss = true` (off by default in the middleware); the middleware then defers it when the inlined critical CSS passes its coverage check ([ASP.NET Core configuration](/docs/aspnet-configuration/) describes the gate). See [how the critical-CSS heuristics decide what to inline](/blog/critical-css-heuristics/).
 - **LCP preload** (`options.Html.EnableLcpPreload`, default on) — emits a `<link rel="preload">` hint for the detected LCP image so the browser fetches it early. This is one of the [server-injected resource hints](/blog/server-injected-resource-hints-speculation-rules/) the worker generates from the rendered HTML.
 
 For a Razor Pages site where the LCP element is text rather than an image, mod_pagespeed's contribution is smaller — critical-CSS injection still helps by trimming the CSS chain, but the bigger win is fixing TTFB by making view components properly async.
@@ -77,7 +77,6 @@ builder.Services.AddPageSpeed(options =>
 {
     options.Cache.VolumePath = "/data/cache.vol";
     options.Cache.VolumeSizeBytes = 256 * 1024 * 1024;
-    options.Worker.SocketPath = "/data/pagespeed.sock";
 });
 
 var app = builder.Build();
@@ -104,7 +103,7 @@ What you do inside the ASP.NET Core app to stack additional wins:
 ## Measuring the lift
 
 1. Re-run PSI on the same URL. LCP element timing should show smaller element render delay (critical CSS inlined) and smaller resource load duration (WebP variant served).
-2. DevTools → Network panel → reload, filter on `Img`, confirm the hero is served as `image/webp` with `Cache-Control: public, max-age=31536000, immutable`.
+2. DevTools → Network panel → reload, filter on `Img`, confirm the hero is served as `image/webp` with `X-PageSpeed: HIT`. Optimized variants carry the middleware's own Cache-Control (`max-age=1800, must-revalidate` by default; set `ImageMaxAgeSeconds` and `CacheMode` to change it). The `OnPrepareResponse` immutable header applies to files the middleware passes through untouched.
 3. DevTools → Network panel → check the document response headers. The middleware adds `X-PageSpeed: HIT` on a cache hit and `X-PageSpeed: MISS` on the first request; you should see `HIT` on the second reload.
 4. After 28 days, check Search Console → Core Web Vitals report. The URL group should move from "Needs improvement" to "Good". Watch field data, not just lab.
 
@@ -120,13 +119,15 @@ builder.Services.AddPageSpeed(options =>
 {
     options.Cache.VolumePath = "/data/cache.vol";
     options.Cache.VolumeSizeBytes = 256 * 1024 * 1024;
-    options.Worker.SocketPath = "/data/pagespeed.sock";
 
     // Image recompression and WebP/AVIF transcoding are always-on worker
     // behavior — no toggle. Critical CSS and LCP preload default to on;
-    // shown here for clarity. Tune the rest via options.Html.Enable*.
+    // shown here for clarity. Async CSS is opt-in. Tune the rest via
+    // options.Html.Enable*.
     options.Html.EnableCriticalCss = true;
     options.Html.EnableLcpPreload = true;
+    // Opt-in: defer the full stylesheet when the inlined critical CSS covers the page (off by default).
+    options.Html.EnableAsyncCss = true;
 });
 
 builder.Services.AddResponseCompression(options =>
@@ -164,7 +165,7 @@ Cases where mod_pagespeed alone isn't enough on ASP.NET Core:
 - [How to fix INP on ASP.NET Core](/blog/fix-inp-aspnet-core-2026/)
 - [How to fix CLS on ASP.NET Core](/blog/fix-cls-aspnet-core-2026/)
 - [How to fix Cumulative Layout Shift (CLS)](/core-web-vitals/cls/): causes, thresholds and the server-side fixes
-- [ModPageSpeed 2.0 now works with ASP.NET Core](/blog/aspnet-core-middleware/)
+- [mod_pagespeed for ASP.NET Core](/blog/aspnet-core-middleware/)
 - [Image optimization in ASP.NET Core](/blog/aspnet-core-image-optimization-c-sharp/)
 - [IIS and Core Web Vitals in 2026](https://iispeed.com/iis-core-web-vitals-2026/)
 - [ASP.NET Core getting started](/docs/aspnet-getting-started/)

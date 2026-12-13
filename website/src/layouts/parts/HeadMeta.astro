@@ -8,8 +8,9 @@
 // HTML, so whitespace in this file is whitespace in every page. For the same
 // reason the slot shares a line with its neighbours: the layout's slot
 // content brings its own line breaks.
-import { OG_DEFAULT_IMAGE } from '../../data/og-image';
+import { OG_DEFAULT_IMAGE, ogImageAlt as cardAlt } from '../../data/og-image';
 import { PRODUCT_DISPLAY_NAME } from '../../data/product-facts.mjs';
+import { breadcrumbTrail } from '../../lib/breadcrumbs';
 import { safeJsonLd } from '../../lib/jsonld';
 // The same files global.css names in @font-face: the build gives both one
 // hashed /_astro/ URL, so the preload and the face are a single fetch.
@@ -20,6 +21,7 @@ interface Props {
   title: string;
   description: string;
   ogImage?: string;
+  ogImageAlt?: string;
   jsonLd?: Record<string, unknown> | Record<string, unknown>[];
   noindex?: boolean;
   csp?: string;
@@ -36,6 +38,7 @@ const {
   title,
   description,
   ogImage,
+  ogImageAlt,
   jsonLd,
   noindex = false,
   csp,
@@ -56,6 +59,9 @@ const {
 // Until then 1.1 pages fall back to the shared default rather than referencing
 // a missing file.
 const resolvedOgImage = ogImage ?? OG_DEFAULT_IMAGE;
+// Alt text: what the page passed, else the title a known card shows, else the
+// page title (an image the page brought, such as a blog cover image).
+const resolvedOgImageAlt = ogImageAlt ?? cardAlt(resolvedOgImage) ?? title;
 
 const siteUrl = Astro.site ?? new URL('https://modpagespeed.com');
 const absoluteOgImage = new URL(resolvedOgImage, siteUrl).href;
@@ -76,6 +82,9 @@ const ogImageType = /\.webp(\?|$)/i.test(resolvedOgImage)
 // canonical (trailing-slash) form the whole site links with — keeps duplicate
 // signals from splitting. File-like paths (with an extension) are left as-is.
 const rawPath = Astro.url.pathname;
+// The scan pages carry the checked address in ?url=: the tracker records
+// their page views without the query string. Every other page is unchanged.
+const excludeSearch = /^\/(ai-readability|analyze)(\/|$)/.test(rawPath);
 const canonicalPath =
   rawPath.endsWith('/') || /\.[a-z0-9]+$/i.test(rawPath) ? rawPath : `${rawPath}/`;
 // canonical={false} (the error pages) drops both the canonical link and
@@ -88,80 +97,13 @@ const canonicalUrl =
 const currentPath = rawPath;
 
 // --- BreadcrumbList JSON-LD ---
-const segmentNames: Record<string, string> = {
-  features: 'Features',
-  analyze: 'Analyze',
-  pricing: 'Pricing',
-  docs: 'Docs',
-  blog: 'Blog',
-  demo: 'Demo',
-  examples: 'Filter examples',
-  calculator: 'Savings calculator',
-  contact: 'Contact',
-  license: 'License',
-  terms: 'Terms',
-  privacy: 'Privacy',
-  security: 'Security',
-  alternatives: 'Alternatives',
-  'pagespeed-markers': 'PageSpeed markers',
-  'how-it-works': 'How it works',
-  'core-web-vitals': 'Core Web Vitals',
-  download: 'Download',
-  'aspnet-getting-started': 'ASP.NET getting started',
-  'aspnet-configuration': 'ASP.NET configuration',
-  platform: 'Transform packs',
-  packs: 'Rule packs',
-  consent: 'Consent enforcement at the origin',
-  'edge-seo': 'Edge SEO at the origin',
-};
-
-// Fallback for a segment with no entry above: sentence case, with the
-// acronyms the site's slugs use kept upper case ("ai-readability" becomes
-// "AI readability", not "Ai Readability").
-const segmentAcronyms = new Set(['ai', 'api', 'cls', 'css', 'iis', 'inp', 'js', 'lcp', 'ttfb']);
-function formatSegment(segment: string): string {
-  if (segmentNames[segment]) return segmentNames[segment];
-  return segment
-    .split('-')
-    .map((word, index) =>
-      segmentAcronyms.has(word)
-        ? word.toUpperCase()
-        : index === 0
-          ? word.charAt(0).toUpperCase() + word.slice(1)
-          : word,
-    )
-    .join(' ');
-}
-
-// The page's own title, minus a trailing " — product" or " | site" suffix,
-// names the last breadcrumb when the page does not pass breadcrumbLeafName.
-const titleLeafName = title.replace(/\s+[—|]\s+[^—|]*$/, '').trim();
-
-const pathSegments = currentPath
-  .replace(/^\/|\/$/g, '')
-  .split('/')
-  .filter(Boolean);
-
-// Build each item's URL from the FULL, real path (cumulative up to its own
-// index) before filtering — an omitted segment must not shift a later
-// segment's URL, only remove its own ListItem from the visible list.
-const breadcrumbItems = [
-  { name: 'Home', url: 'https://modpagespeed.com/' },
-  ...pathSegments
-    .map((segment, index) => ({
-      segment,
-      name: formatSegment(segment),
-      url: 'https://modpagespeed.com/' + pathSegments.slice(0, index + 1).join('/') + '/',
-    }))
-    .filter(({ segment }) => !breadcrumbSkipSegments.includes(segment))
-    .map(({ name, url }) => ({ name, url })),
-];
-
-// Align the emitted BreadcrumbList leaf with the page's visible breadcrumb
-// leaf: slug pages render their human title, but formatSegment(slug) diverges.
-// When breadcrumbLeafName is provided, override the final ListItem.name.
-if (breadcrumbItems.length >= 2)
-  breadcrumbItems[breadcrumbItems.length - 1].name = breadcrumbLeafName ?? titleLeafName;
+// The same trail the visible breadcrumb shows (src/lib/breadcrumbs.ts).
+const breadcrumbItems = breadcrumbTrail(
+  currentPath,
+  title,
+  breadcrumbLeafName,
+  breadcrumbSkipSegments,
+).map(({ name, path }) => ({ name, url: new URL(path, 'https://modpagespeed.com').href }));
 
 const breadcrumbJsonLd =
   breadcrumbItems.length >= 2
@@ -218,6 +160,7 @@ const jsonLdScripts = [...jsonLdEntries, breadcrumbJsonLd].filter(
     <meta property="og:image:type" content={ogImageType} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={resolvedOgImageAlt} />
     <meta property="og:type" content={ogType} />
     {ogType === 'article' && articlePublished && (
       <meta property="article:published_time" content={articlePublished.toISOString()} />
@@ -232,6 +175,7 @@ const jsonLdScripts = [...jsonLdEntries, breadcrumbJsonLd].filter(
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={absoluteOgImage} />
+    <meta name="twitter:image:alt" content={resolvedOgImageAlt} />
     {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
     <link
       rel="alternate"
@@ -247,13 +191,32 @@ const jsonLdScripts = [...jsonLdEntries, breadcrumbJsonLd].filter(
     <link rel="manifest" href="/manifest.json" />
     <!-- No generator meta tag — we don't advertise the Astro version to avoid
          framework-version disclosure. -->
-    <!-- Umami analytics (self-hosted, privacy-first, no cookies) -->
+    <!-- Umami analytics (self-hosted, privacy-first, no cookies). data-domains
+         restricts the tracker to the production hostnames, so previews, mirrors
+         and local builds send no events. -->
+    {/* Opt-out switch: ?umami-opt-out=1 sets the tracker's own umami.disabled
+        flag in localStorage, ?umami-opt-out=0 clears it. This classic inline
+        script runs while the head is parsed, before the deferred tracker below
+        starts (which reads the flag at start-up and again on every send), and
+        the whole body is in a try block, so unavailable storage is a no-op.
+        The flag silences umami.track() and the data-umami-event clicks too. */}
+    <script is:inline>
+      (function () {
+        try {
+          var v = new URLSearchParams(location.search).get('umami-opt-out');
+          if (v === '1') localStorage.setItem('umami.disabled', '1');
+          else if (v === '0') localStorage.removeItem('umami.disabled');
+        } catch (e) {}
+      })();
+    </script>
     <script
       is:inline
       defer
       src="https://umami.we-amp.com/script.js"
       data-website-id="d32585a5-6610-4a11-8e5b-ef093fabbd20"
       data-host-url="https://modpagespeed.com"
+      data-domains="modpagespeed.com,www.modpagespeed.com"
+      data-exclude-search={excludeSearch ? 'true' : undefined}
     ></script>
     <title>{title}</title>
     {jsonLdScripts.map((script) => (

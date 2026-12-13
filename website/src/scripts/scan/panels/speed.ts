@@ -16,6 +16,7 @@ import {
   describePsiError,
   collectFlaggedAuditIds,
   coverageSentence,
+  flaggedAudits,
   formatBytes,
   formatMs,
   isMappingFailed,
@@ -80,16 +81,7 @@ function plate(label: string, score: number | null, err: RequestError | null): H
   num.textContent = score === null ? '—' : String(score);
   value.appendChild(num);
   box.appendChild(value);
-  const gauge = el('div', 'readout-gauge');
-  gauge.setAttribute('aria-hidden', 'true');
-  const bar = el('i', 'after');
   const bucket = score === null ? null : scoreBucket(score);
-  bar.classList.add(
-    bucket === 'good' ? 'after-improved' : bucket === 'poor' ? 'after-accent' : 'after-neutral',
-  );
-  bar.style.inlineSize = `${score ?? 0}%`;
-  gauge.append(el('i', 'track'), bar);
-  box.appendChild(gauge);
   const chip = el(
     'p',
     `mt-2 ${bucket ? (bucket === 'needs-work' ? 'badge-accent' : BUCKET_BADGE_CLASS[bucket]) : 'badge-neutral'}`,
@@ -103,7 +95,9 @@ function plate(label: string, score: number | null, err: RequestError | null): H
   return box;
 }
 
-function savingsText(item: AggregatedAudit): string {
+function savingsText(
+  item: Pick<AggregatedAudit, 'overallSavingsMs' | 'overallSavingsBytes'>,
+): string {
   const parts: string[] = [];
   if (item.overallSavingsMs > 0) parts.push(formatMs(item.overallSavingsMs));
   if (item.overallSavingsBytes > 0) parts.push(formatBytes(item.overallSavingsBytes));
@@ -124,8 +118,8 @@ function filterCode(name: string, edition: Edition): HTMLButtonElement {
   chip.setAttribute(
     'aria-label',
     toWorker
-      ? `Open ${anchor.replace(/-/g, ' ')} transform documentation in a new tab`
-      : `Open ${name} filter documentation in a new tab`,
+      ? `${name}: ${anchor.replace(/-/g, ' ')} transform documentation, opens in a new tab`
+      : `${name}: filter documentation, opens in a new tab`,
   );
   chip.addEventListener('click', () => {
     window.open(
@@ -382,6 +376,36 @@ function drawResults(
     rest.appendChild(el('p', 'text-sm text-text-body', ALL_CLEAN));
     return;
   }
+
+  // Two versions of the same result. What mod_pagespeed would do about the
+  // audits needs a server the visitor runs, so it is marked data-server-offer;
+  // the plain version, marked data-hosted-only, lists what PageSpeed Insights
+  // flagged and nothing else. The results section shows one of the two.
+  const plain = el('div', '');
+  plain.dataset.hostedOnly = '';
+  plain.appendChild(
+    el(
+      'p',
+      'text-sm text-text-body',
+      `PageSpeed Insights flagged ${totalFlagged} performance ${totalFlagged === 1 ? 'audit' : 'audits'} on this page.`,
+    ),
+  );
+  plain.appendChild(el('h3', 'mt-6 text-base font-semibold text-text-body', 'Flagged audits'));
+  const all = el('ul', 'mt-1 divide-y divide-border');
+  all.dataset.speedFlagged = '';
+  for (const audit of flaggedAudits(m, d)) {
+    const li = el('li', 'flex flex-wrap items-center gap-x-3 gap-y-2 py-3');
+    li.appendChild(el('span', 'text-sm font-semibold text-text-body', audit.title));
+    const saved = savingsText(audit);
+    if (saved) li.appendChild(el('span', 'text-xs text-text-annotation', `est. ${saved}`));
+    all.appendChild(li);
+  }
+  plain.appendChild(all);
+  const outer = rest;
+  outer.appendChild(plain);
+  rest = el('div', '');
+  rest.dataset.serverOffer = '';
+  outer.appendChild(rest);
   rest.appendChild(
     el('p', 'text-sm text-text-body', coverageSentence(totalFlagged, fixable.length, items.length)),
   );

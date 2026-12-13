@@ -146,9 +146,11 @@ without spaces into one field:
   - `~`: attribute has no value at all (`<div hidden>`); `<payload>` empty.
   - `v`: value decoded successfully; `<payload>` is the escaped (§3.1)
     decoded value bytes (may be empty: `<div a="">` → `a:a=dv`).
-    The decoded value is a NUL-terminated C string with strlen semantics:
-    a decoded NUL byte (e.g. `a="&#0;"`) truncates the payload there —
-    as-implemented, and identical in both products.
+    No value holds a NUL byte: a NUL byte in the source value is stored
+    as `&#65533;` (U+FFFD, as an HTML tokenizer reads it), and a numeric
+    reference to 0 (`&#0;`, `&#x0;`) is not decoded. Both make the value
+    a decoding error (`!`), e.g. `<div a="v\0w">` → `a:a=d!v&#65533;w`
+    and `<div a="&#0;">` → `a:a=d!&#0;`.
   - `!`: decoding error (`DecodedValueOrNull()` returned null for a present
     value); `<payload>` is the escaped raw (still-escaped) value bytes.
     Rendering the raw form here keeps undecodable values comparable.
@@ -161,7 +163,9 @@ Attributes appear in source parse order; duplicates are not deduplicated.
 Elements the parser never closed before end-of-input appear with the style
 the parser assigns at close-out (`unclosed` in 1.15, which maps them to
 `AUTO_CLOSE`-derived handling — see residual policy §5 if products differ
-here by construction).
+here by construction). In 1.15 these elements carry their own style,
+`UNCLOSED_AT_EOF` (the writer adds their end tags only when output follows
+them), and the event stream reports it as `unclosed`.
 
 **Inline SVG and MathML (foreign content).** The parser follows the HTML
 Standard's tree construction rules for foreign content (section 13.2.6, the

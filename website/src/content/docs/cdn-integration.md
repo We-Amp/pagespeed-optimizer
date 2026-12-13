@@ -3,7 +3,8 @@ title: 'Integrate with a CDN'
 description: 'Run mod_pagespeed behind Cloudflare, CloudFront or Fastly: how Vary headers affect edge caching, per-CDN cache-key settings and keeping hit rates high.'
 order: 24
 group: 'Configure'
-lastUpdated: 2026-11-15
+menu: true
+lastUpdated: 2026-11-30
 ---
 
 mod_pagespeed runs behind any CDN. The one thing to get right is how your CDN
@@ -21,7 +22,8 @@ To tell downstream caches about this, it emits Vary headers:
 | --------------------------------------------- | ------------------------------------------- |
 | Images (optimizer's nginx module, containers) | `Accept, Save-Data, User-Agent, Sec-CH-DPR` |
 | Images (ASP.NET Core middleware)              | `Accept, Save-Data, User-Agent`             |
-| HTML                                          | `Accept-Encoding, User-Agent`               |
+| HTML (optimizer's nginx module)               | `Accept-Encoding, User-Agent`               |
+| HTML (in-process module, default filters)     | `Accept, Save-Data, User-Agent`             |
 | CSS / JS                                      | `Accept-Encoding`                           |
 
 From 2.5.2 the native Apache, nginx and IIS modules with the optimizer worker
@@ -53,7 +55,7 @@ capability classes that mod_pagespeed actually uses.
 - **CSS/JS** is unaffected — it uses only `Vary: Accept-Encoding`, which CDNs
   handle well.
 
-The [safe cache mode](/docs/cache-modes/) limits the cost of low CDN hit rates:
+On the optimizer's nginx module, the [safe cache mode](/docs/cache-modes/) limits the cost of low CDN hit rates:
 its short TTLs and ETag-based 304 revalidation keep the bandwidth overhead
 small. See [cache-control headers](/docs/cache-control/) for the TTL and
 revalidation directives behind this behavior.
@@ -95,7 +97,9 @@ table above), so a cache that honours `Vary` keeps the formats apart. A CDN
 that ignores `Vary: Accept` caches whichever format the first visitor got, and
 can hand an AVIF or WebP body to a client that cannot decode it.
 
-To cache images at the edge, key them on `Accept`, normalized with the same
+To cache images at the edge,
+[key them on `Accept`](/blog/jpeg-xl-accept-header-and-your-cdn-image-cache/),
+normalized with the same
 mapping the optimizer uses, so the edge holds three copies per URL instead of
 one per distinct `Accept` string:
 
@@ -106,7 +110,10 @@ one per distinct `Accept` string:
 Forward the normalized value as the request's `Accept` (for example
 `image/avif`, `image/webp` or `image/jpeg`), so the origin answers for the
 class the edge cached it under. If you cannot do that, do not cache images at
-the edge.
+the edge. The linked post's nginx example puts a request whose `Accept` is a
+bare `*/*` in the original slot, not WebP. That works too, because that slot
+forwards an `Accept` with no wildcard; those clients then get the original
+format instead of WebP.
 
 **The native modules name the full list from 2.5.2.** Behind the native
 Apache, nginx or IIS module with the optimizer worker attached, an image
@@ -117,9 +124,12 @@ so a shared cache no longer hands one device's image to another; up to and
 including 2.5.0 the response named only `Accept`. A cache that honours `Vary`
 (Varnish, Fastly, nginx) now keeps more copies of each image, so its hit rate
 for them drops; keying it on a device class wins that back. A cache that
-ignores `Vary` by default (Cloudflare, Amazon CloudFront) still hands one
-device's image to another until it is configured to key on the device class,
-`Accept` and `Save-Data`, or to skip these images. After upgrading, purge the
+ignores `Vary` by default but passes the request headers on (Cloudflare) still
+hands one device's image to another until it is configured to key on the device
+class, `Accept` and `Save-Data`, or to skip these images. Amazon CloudFront
+passes on only the headers in its cache policy, so the origin sees one device
+class for every visitor; key it as described
+[for CloudFront](#aws-cloudfront). After upgrading, purge the
 images a shared cache holds once, since copies cached before the upgrade
 still carry `Vary: Accept` alone.
 
@@ -167,7 +177,7 @@ client. For images, choose one of:
 See Cloudflare's [Vary](https://developers.cloudflare.com/cache/concepts/vary/)
 and
 [Vary for Images](https://developers.cloudflare.com/cache/advanced-configuration/vary-for-images/)
-documentation for the current setup. For HTML, mod_pagespeed's safe mode
+documentation for the current setup. For HTML, the optimizer's nginx module in safe mode
 (short TTLs + `must-revalidate`) is a good fit.
 
 ### AWS CloudFront
@@ -183,10 +193,14 @@ Add `Accept` to the cache policy for images, and normalize it first with a
 CloudFront Function on the viewer request (the mapping above), so the cache
 key holds three values instead of every browser's `Accept` string. Do not add
 the `CloudFront-Is-*-Viewer` device headers for images: mod_pagespeed does not
-read them, so they split the cache without changing the bytes.
+read them, so they split the cache without changing the bytes. The device
+class cannot vary behind CloudFront anyway: the origin sees `Amazon CloudFront`
+as the User-Agent of every request. `Save-Data` is not forwarded either unless
+it is in the policy; add it if you want those visitors to get the lighter
+image, at the cost of a second copy per format.
 
-**Recommendation:** Key images on the normalized `Accept` alone. Leave CSS/JS
-caching as-is.
+**Recommendation:** Key images on the normalized `Accept`, plus `Save-Data` if
+you want to honour it. Leave CSS/JS caching as-is.
 
 ### Fastly
 

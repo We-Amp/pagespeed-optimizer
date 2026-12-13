@@ -7,4 +7,5 @@
  * passed to it as custom pages. A page in `public/` with a canonical link and
  * no robots noindex must be listed here (test/static-html-pages.test.ts).
  */
-export const STATIC_INDEXABLE_PAGES = ['/cyclone-benchmark/'];
+/** @type {string[]} */
+export const STATIC_INDEXABLE_PAGES = [];

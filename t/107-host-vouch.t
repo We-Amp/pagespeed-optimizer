@@ -7,7 +7,9 @@ use Test::Nginx::Socket 'no_plan';
 #
 # The worker builds /llms.txt and renders pages by fetching from the request's
 # hostname.  The module keeps that work to names the block lists as server
-# names (exact, wildcard, regex) and names in the operator's host alias table:
+# names (exact, leading wildcard or dot; never a regular expression or a
+# trailing wildcard), names in the block's pagespeed_vouch_hosts list (see
+# t/115-vouch-hosts.t) and names in the operator's host alias table:
 #
 #   - /llms.txt is served from the cache only under such a name, and with a
 #     port only the one the request arrived on; under any other name or port
@@ -19,6 +21,8 @@ use Test::Nginx::Socket 'no_plan';
 # on and a notify socket that nothing listens on, so every attempted
 # notification logs a warning.  t/seed-107.sh stores an index under each
 # hostname used below.
+#
+# Hostnames that are not exactly an authority are vouched for by no name.
 
 use File::Path qw(make_path);
 
@@ -108,15 +112,15 @@ GET /llms.txt
 --- error_code: 200
 
 
-=== TEST 3: a regex server name gets the stored index
+=== TEST 3: a regex server name does not vouch: the request goes to the origin
 --- config eval: $::config
 --- more_headers
 Host: r7.regex.test
 --- request
 GET /llms.txt
 --- response_body chomp
-# index for r7.regex.test
---- error_code: 200
+origin
+--- error_code: 404
 
 
 === TEST 4: a name from the host alias table gets the stored index
@@ -193,6 +197,104 @@ failed to notify worker
 Host: unlisted.test
 --- request
 GET /page-unlisted.html
+--- response_body chomp
+<html><head><title>t</title></head><body>page</body></html>
+--- error_code: 200
+--- no_error_log
+failed to notify worker
+
+
+=== TEST 11: a non-authority hostname is never vouched for (1)
+It is refused (400) or passed through unoptimized (404), and the index stored
+under it is not served.
+--- config eval: $::config
+--- more_headers
+Host: a.invalid?.wild.test
+--- request
+GET /llms.txt
+--- error_code_like: ^(?:400|404)$
+--- response_body_unlike: index for
+
+
+=== TEST 12: a non-authority hostname is never vouched for (2)
+--- config eval: $::config
+--- more_headers
+Host: b.invalid?.wild.test
+--- request
+GET /llms.txt
+--- error_code_like: ^(?:400|404)$
+--- response_body_unlike: index for
+
+
+=== TEST 13: a non-authority hostname is never vouched for (3)
+--- config eval: $::config
+--- more_headers
+Host: a.invalid#.wild.test
+--- request
+GET /llms.txt
+--- error_code_like: ^(?:400|404)$
+--- response_body_unlike: index for
+
+
+=== TEST 14: a non-authority hostname is never vouched for (4)
+--- config eval: $::config
+--- more_headers
+Host: a.invalid\.wild.test
+--- request
+GET /llms.txt
+--- error_code_like: ^(?:400|404)$
+--- response_body_unlike: index for
+
+
+=== TEST 15: a non-authority hostname is never vouched for (5)
+--- config eval: $::config
+--- more_headers
+Host: b.invalid@a.wild.test
+--- request
+GET /llms.txt
+--- error_code_like: ^(?:400|404)$
+--- response_body_unlike: index for
+
+
+=== TEST 16: an invalid hostname is refused before the module
+--- config eval: $::config
+--- more_headers
+Host: a.invalid/.wild.test
+--- request
+GET /llms.txt
+--- error_code: 400
+
+
+=== TEST 17: a hostname outside the allowlist is passed through unoptimized
+A hostname nginx accepts but the allowlist does not is passed through
+unoptimized.
+--- config eval: $::config
+--- more_headers
+Host: x!.wild.test
+--- request
+GET /llms.txt
+--- response_body chomp
+origin
+--- error_code: 404
+
+
+=== TEST 18: a hostname outside the allowlist is passed through unoptimized (encoded)
+--- config eval: $::config
+--- more_headers
+Host: x%2f.wild.test
+--- request
+GET /llms.txt
+--- response_body chomp
+origin
+--- error_code: 404
+
+
+=== TEST 19: an HTML response under a hostname that is no plain authority is not sent
+--- config eval: $::config
+--- more_headers
+Host: x!.wild.test
+--- request
+GET /page-delim.html
 --- response_body chomp
 <html><head><title>t</title></head><body>page</body></html>
 --- error_code: 200

@@ -1,4 +1,5 @@
 ---
+import SectionHeading from '../components/SectionHeading.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import CTAButton from '../components/CTAButton.astro';
 import PageHero from '../components/PageHero.astro';
@@ -7,13 +8,18 @@ import ReadoutPanel from '../components/instrument/ReadoutPanel.astro';
 import ByteDelta from '../components/instrument/ByteDelta.astro';
 import { monthYear } from '../lib/instrument';
 import metricsData from '../data/demo-metrics.json';
+import Button from '../components/Button.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 
 const sites = metricsData.sites;
 const generatedAt = metricsData.generated_at;
 // The e-commerce readout is the store; the other three panels cover the
 // remaining demo sites. Same date, same source file.
-const measuredOnStore = `Measured on our demo store, ${monthYear(generatedAt)}.`;
-const measuredOnSites = `Measured on our demo sites, ${monthYear(generatedAt)}.`;
+// The readout shows page weight (measured) next to load time and the
+// Lighthouse score (both projected from the measured sizes); the caption
+// says which is which, as the home hero does.
+const measuredOnStore = `Page sizes measured on our demo store; the score and load time are projected from them, ${monthYear(generatedAt)}.`;
+const measuredOnSites = `Page sizes measured on our demo sites; the score and load time are projected from them, ${monthYear(generatedAt)}.`;
 
 function formatBytes(bytes: number): string {
   if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB';
@@ -35,7 +41,9 @@ const siteData = sites.map((site) => {
 ---
 
 <BaseLayout
-  title="Live demo — see mod_pagespeed optimize real sites"
+  breadcrumb
+  breadcrumbLeafName="Demo"
+  title="Live demo: see mod_pagespeed optimize real sites"
   description="Watch mod_pagespeed cut real sites 48–69% smaller: measured CSS/JS minification and WebP/AVIF transcoding, with modeled load-time projections."
 >
   {/* Demo site preview with tabs */}
@@ -48,8 +56,8 @@ const siteData = sites.map((site) => {
     <Fragment slot="lede">
       <p>
         Four real sites — an e-commerce store, a blog, a news portal, and a portfolio — each built
-        from original, unoptimized assets. mod_pagespeed cuts total page weight by 48&ndash;69%
-        across them; on the image-heavy store,
+        from deliberately heavy original assets. mod_pagespeed cuts total page weight by
+        48&ndash;69% across them; on the image-heavy store,
         <a class="text-interactive underline underline-offset-2" href="/blog/avif-vs-webp-2026/">
           AVIF transcoding
         </a>{' '}
@@ -57,10 +65,10 @@ const siteData = sites.map((site) => {
         number below is measured.
       </p>
       <p class="mt-4 text-small text-text-annotation">
-        This is mod_pagespeed optimizing whole sites: the optimizer worker doing the heavy work
-        behind the module. The module is the other half — in-process inside Apache, nginx or IIS,
-        with granular per-filter control so you switch each optimization on or off yourself. See
-        that filter-by-filter on the
+        This is mod_pagespeed optimizing whole sites: the optimizer worker doing the work in its own
+        process behind the module. The module is the other half: in-process inside Apache, nginx or
+        IIS, with granular per-filter control so you switch each optimization on or off yourself.
+        See that filter-by-filter on the
         <a class="text-interactive underline underline-offset-2" href="/examples/">
           filter examples
         </a>
@@ -179,7 +187,9 @@ const siteData = sites.map((site) => {
   <section class="py-16 bg-bg-secondary">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
       <div>
-        <h2 class="h2-section text-text-body">Optimization analysis</h2>
+        <SectionHeading id="optimization-analysis" class="h2-section text-text-body">
+          Optimization analysis
+        </SectionHeading>
         <p class="lede mt-4 max-w-2xl">
           Real measurements from the demo sites above, produced by the actual module + optimizer
           worker + cache stack. CSS/JS sizes are measured before and after minification, image sizes
@@ -360,7 +370,9 @@ const siteData = sites.map((site) => {
   {/* Methodology */}
   <section class="py-16">
     <div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
-      <h2 class="h2-section text-text-body">Methodology</h2>
+      <SectionHeading id="methodology" class="h2-section text-text-body">
+        Methodology
+      </SectionHeading>
       <p class="mt-3 text-text-muted">
         We separate what we directly measure from what we model. The byte sizes below are measured
         from the actual optimization pipeline running against the demo sites above — real pipeline
@@ -411,8 +423,10 @@ const siteData = sites.map((site) => {
   {/* Live consoles */}
   <section class="py-16">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <h2 class="h2-section text-text-body text-center">See the live consoles</h2>
-      <p class="mt-4 text-text-muted text-center max-w-2xl mx-auto">
+      <SectionHeading id="see-the-live-consoles" class="h2-section text-text-body">
+        See the live consoles
+      </SectionHeading>
+      <p class="mt-4 text-text-muted max-w-[47.5rem]">
         Both are the module's admin console, the same one you get with a mod_pagespeed install. They
         are real, publicly reachable instances running on our own infrastructure, so open them and
         click around.
@@ -492,20 +506,22 @@ const siteData = sites.map((site) => {
 
   {/* Try it yourself */}
   <section class="py-16 bg-bg-secondary">
-    <div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
-      <h2 class="h2-section text-text-body text-center">Verify on your own content</h2>
-      <p class="mt-4 text-text-muted text-center max-w-2xl mx-auto">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <SectionHeading id="verify-on-your-own-content" class="h2-section text-text-body">
+        Verify on your own content
+      </SectionHeading>
+      <p class="mt-4 text-text-muted max-w-[47.5rem]">
         Run mod_pagespeed locally with Docker and measure the difference on your own site.
       </p>
       <div class="mt-8 rounded-lg bg-bg-elevated border border-border p-6">
         <p class="text-sm font-medium text-text-body mb-3">Quick start:</p>
-        <pre
-          tabindex="0"
-          class="rounded-md bg-bg-recessed text-text-body p-4 text-sm overflow-x-auto"
-        ><code>docker compose -f deploy/docker-compose.yml up -d
+        <CodeBlock
+          lang="bash"
+          code={`docker compose -f deploy/docker-compose.yml up -d
 curl -I http://localhost:8080/          # X-PageSpeed: MISS (original)
 sleep 2                                 # Wait for worker optimization
-curl -I http://localhost:8080/          # X-PageSpeed: HIT  (optimized)</code></pre>
+curl -I http://localhost:8080/          # X-PageSpeed: HIT  (optimized)`}
+        />
         <p class="mt-4 text-sm text-text-muted">
           See the{' '}
           <a
@@ -522,25 +538,26 @@ curl -I http://localhost:8080/          # X-PageSpeed: HIT  (optimized)</code></
 
   {/* CTA */}
   <section class="bg-interactive py-16">
-    <div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 text-center">
-      <h2 class="h2-section text-on-accent">Free to run. See these results on your own site.</h2>
-      <p class="mt-4 text-on-accent/80">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <SectionHeading
+        id="free-to-run-see-these-results-on-your-own-site"
+        class="h2-section text-on-accent"
+      >
+        Free to run. See these results on your own site.
+      </SectionHeading>
+      <p class="mt-4 max-w-[47.5rem] text-on-accent/80">
         Apache-2.0 &mdash; free to install and run, in development and in production.
       </p>
-      <div class="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+      <div class="mt-6 flex flex-wrap gap-3">
         <CTAButton
           variant="inverse"
           href="/download/"
           label="Download & run"
           event="cta_demo_bottom"
         />
-        <a
-          href="/pricing/"
-          data-umami-event="cta_demo_bottom_buy"
-          class="inline-flex items-center justify-center gap-2 rounded-lg border border-on-accent/40 bg-transparent px-6 py-3 text-sm font-semibold text-on-accent hover:bg-interactive-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-accent transition-colors"
-        >
+        <Button variant="inverse-outline" href="/pricing/" data-umami-event="cta_demo_bottom_buy">
           Support pricing
-        </a>
+        </Button>
       </div>
     </div>
   </section>

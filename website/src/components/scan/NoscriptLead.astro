@@ -4,10 +4,14 @@
 //
 // The no-JavaScript way to send an inquiry from a scan page: a plain form post
 // to the contact endpoint, which answers with a redirect to the thanks page.
-// Rendered once per page, outside both interface variants, so it shows exactly
-// once whichever variant a visitor would get. Field names match the JS lead
+// Rendered once per page, next to the scan box, which the layout hides when
+// scripts are off (data-scan-needs-js). Field names match the JS lead
 // form's payload; `company` is the honeypot, hidden off-screen the same way
 // the site's quick-message form hides it.
+
+import SectionHeading from '../SectionHeading.astro';
+import Button from '../Button.astro';
+
 interface Props {
   /** The contact topic posted with the inquiry. */
   topic: string;
@@ -19,18 +23,14 @@ const field =
 ---
 
 <noscript>
-  <section
-    class="mx-auto max-w-xl px-4 sm:px-6 lg:px-8 pb-12"
-    aria-labelledby="noscript-lead-title"
-    data-pagefind-ignore
-  >
-    <div class="rounded-lg border border-border bg-bg-elevated p-6">
-      <h2 id="noscript-lead-title" class="text-lg font-semibold text-text-body">
+  <section class="reading-column pb-12" aria-labelledby="noscript-lead-title" data-pagefind-ignore>
+    <div class="max-w-xl rounded-lg border border-border bg-bg-elevated p-6">
+      <SectionHeading id="noscript-lead-title" class="text-lg font-semibold text-text-body">
         The scan needs JavaScript
-      </h2>
+      </SectionHeading>
       <p class="mt-2 text-sm text-text-muted">
-        Turn on JavaScript to run a scan. Or send us your email address and a question below, and an
-        engineer replies within one business day.
+        Turn on JavaScript to run a scan. Or send us your email address and a question below. We
+        usually reply within one business day (CET).
       </p>
       <form
         method="post"
@@ -91,9 +91,9 @@ const field =
           </label>
           <textarea id="noscript-message" name="message" rows="4" class={field}></textarea>
         </div>
-        <button type="submit" class="btn-primary">
+        <Button variant="primary" type="submit">
           Send message
-        </button>
+        </Button>
       </form>
     </div>
   </section>

@@ -1,12 +1,15 @@
 ---
 title: 'Content-hash URLs: why .pagespeed. URLs carry a hash'
-description: 'A content hash in a .pagespeed. URL gives year-long caching with automatic cache busting, years before webpack contenthash. Plus data-pagespeed-url-hash.'
+seoTitle: 'What is a content hash? Hashed URLs in mod_pagespeed'
+description: "A content hash is a hash of a file's bytes put in its URL, so the file can be cached for a year. Plus data-pagespeed-url-hash and what a wrong hash does."
 date: 2026-06-05
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-03
 author: 'Otto van der Schaaf'
 tags: ['caching', 'architecture', 'performance']
 draft: false
 ---
+
+A content hash is a short string computed from a file's bytes. Put it in the file's URL and the URL changes whenever the content changes, so the file can be cached for as long as you like and a stale copy is never served.
 
 Watch mod_pagespeed rewrite a page and you will see URLs like this go by:
 
@@ -17,6 +20,8 @@ app.js.pagespeed.jm.bQ3rZ1cYps.js
 ```
 
 The interesting part is the string in the middle. It is not a version number or a build timestamp we picked; it is a hash of the file's content. That lets the optimizer put a one-year cache lifetime on every asset and stop worrying about cache invalidation. The idea is old enough that I want to write down where it came from. Front-end build tools arrived at the same answer years later and gave it a name.
+
+Not to be confused with `data-pagespeed-url-hash` on image tags: that hash is computed from the image's original URL, not its content, and the critical-image beacon uses it to name images back to the server ([details below](#reading-pagespeed-urls-and-data-pagespeed-url-hash)).
 
 ## What the content hash actually is
 
@@ -54,6 +59,8 @@ The format is `originalName.pagespeed.FILTER_ID.HASH.extension`. The two-letter 
 
 What is `data-pagespeed-url-hash`, then? It is a different hash, and the two get confused constantly. If you see a `data-pagespeed-url-hash` attribute on an image tag, that is not the content hash from the URL above. It is a hash of the image's *original URL*, and it exists for the critical-image beacon, the small piece of injected JavaScript that reports which images rendered above the fold. The beacon needs to name an image back to the server without understanding any of the URL rewriting the server did, such as cache-extended URLs, domain mapping, or inlined data URIs. A hash of the original URL gives it a stable, compact identifier to put in the beacon POST. So `data-pagespeed-url-hash` is a hash of the original URL, while the hash inside a `.pagespeed.` URL is a hash of the resource's content.
 
+A request can also arrive for a `.pagespeed.` URL whose hash no longer matches what the resource rewrites to today, typically from a page cached somewhere that still references an older version of the file. mod_pagespeed still answers it with the current version, but not under the one-year lifetime: the response is marked `private` and its lifetime is capped at [`ImplicitCacheTtlMs`](/docs/configuration/#implicitcachettlms) (default 300000 ms, five minutes), so shared caches do not store it under a URL that names different bytes. The experimental option [`PubliclyCacheMismatchedHashesExperimental`](/docs/configuration/#publiclycachemismatchedhashesexperimental) lets such responses be cached publicly, with the inputs' own cache lifetime instead. JavaScript source maps are the exception: a source map requested with the wrong hash gets a 404 with the message "Hash from URL does not match rewritten hash.", because a map for different bytes is useless.
+
 ## Content hashing in the module and the optimizer worker today {#content-hashing-in-mod_pagespeed-115-and-20-today}
 
 Content-hashed cache extension is a CoreFilter in the module (`extend_cache`, on by default). It is cheap to run and hard to get wrong, and it applies to every asset. The approach has not needed to change since 2010.
@@ -64,4 +71,4 @@ If you are running a Google build of mod_pagespeed that is no longer actively de
 
 ---
 
-*Adapted in part from the original mod_pagespeed design documentation (Google, 2010–2018) — specifically [Resource Cache Extension](https://github.com/we-amp/mod_pagespeed/wiki/Design-Doc:-Resource-Cache-Extension) — an open-source project now maintained by We-Amp B.V. Original material © Google Inc., released under the Apache License 2.0. mod_pagespeed and PageSpeed are trademarks of Google LLC; We-Amp B.V. is not affiliated with, endorsed by, or sponsored by Google, and maintains the open-source mod_pagespeed project independently.*
+*Adapted in part from the original mod_pagespeed design documentation (Google, 2010–2018) — specifically [Resource Cache Extension](https://github.com/we-amp/mod_pagespeed/wiki/Design-Doc:-Resource-Cache-Extension) — an open-source project now maintained by We-Amp B.V. Original material © Google Inc., released under the Apache License 2.0. mod_pagespeed is an open-source project originally developed at Google; the current mod_pagespeed is developed by We-Amp B.V. and is not affiliated with or endorsed by Google.*

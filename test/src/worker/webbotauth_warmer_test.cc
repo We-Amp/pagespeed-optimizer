@@ -58,6 +58,26 @@ TEST(WebBotAuthDirectoryHostsTest, ExtractsDedupedLowercasedHosts) {
   EXPECT_EQ("second.example.org", hosts[1]);
 }
 
+// A host that more than one configured directory URL names is a shared host:
+// the URLs differ in path or in port. One URL, or the same URL twice, is not.
+TEST(WebBotAuthDirectoryHostsTest, NamesHostsWithSeveralDirectories) {
+  EXPECT_TRUE(
+      WebBotAuthSharedDirectoryHosts({"https://a.example.com/dir"}).empty());
+  EXPECT_TRUE(WebBotAuthSharedDirectoryHosts(
+                  {"https://a.example.com/dir", "https://b.example.com/dir",
+                   "https://a.example.com/dir", "not a url"})
+                  .empty());
+  const std::vector<std::string> by_path = WebBotAuthSharedDirectoryHosts(
+      {"https://b.example.com/dir", "https://A.example.com/one.json",
+       "https://a.example.com/two.json"});
+  ASSERT_EQ(1u, by_path.size());
+  EXPECT_EQ("a.example.com", by_path[0]);
+  const std::vector<std::string> by_port = WebBotAuthSharedDirectoryHosts(
+      {"https://a.example.com/dir", "https://a.example.com:8443/dir"});
+  ASSERT_EQ(1u, by_port.size());
+  EXPECT_EQ("a.example.com", by_port[0]);
+}
+
 // ---- ParseMaxAgeSeconds ------------------------------------------------------
 
 TEST(ParseMaxAgeSecondsTest, ParsesWellFormedDirective) {

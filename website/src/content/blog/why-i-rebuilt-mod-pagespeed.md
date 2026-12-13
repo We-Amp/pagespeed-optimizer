@@ -2,7 +2,7 @@
 title: 'Why I rebuilt mod_pagespeed from scratch'
 description: 'The story behind ModPageSpeed 2.0: why mod_pagespeed stopped being developed, what was kept from PSOL, and how a new architecture replaced RewriteDriver.'
 date: 2026-02-01
-lastUpdated: 2026-10-22
+lastUpdated: 2026-11-29
 author: 'Otto van der Schaaf'
 tags: ['architecture', 'announcement']
 product: '2.0'
@@ -38,7 +38,7 @@ The low-level [PSOL (PageSpeed Optimization Libraries)](/psol/) components that 
 - **JavaScript minification** — Conservative minification that removes whitespace and comments without renaming variables. Deliberately conservative.
 - **HTML whitespace handling** — The HTML parser that correctly handles `<pre>`, `<script>`, `<style>`, and CDATA sections.
 
-These components do one thing each and do it well. The question was whether they could be coordinated differently — outside the request path instead of inside it.
+These components do one thing each and do it well. The question was whether they could be coordinated differently — in a separate process instead of inside the web server.
 
 ## The new architecture
 

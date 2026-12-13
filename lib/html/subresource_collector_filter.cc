@@ -9,10 +9,31 @@
 #include <string_view>
 
 #include "lib/base/string_util.h"
+#include "lib/base/url_util.h"
 #include "lib/html/html_element.h"
 #include "lib/html/html_name.h"
 
 namespace net_instaweb {
+
+namespace {
+
+// Whether element has a <noscript>, <noembed> or <noframes> ancestor.
+bool InsideNoscriptLikeElement(const HtmlElement* element) {
+  for (const HtmlElement* p = element->parent(); p != nullptr;
+       p = p->parent()) {
+    switch (p->keyword()) {
+      case HtmlName::kNoscript:
+      case HtmlName::kNoembed:
+      case HtmlName::kNoframes:
+        return true;
+      default:
+        break;
+    }
+  }
+  return false;
+}
+
+}  // namespace
 
 SubresourceCollectorFilter::SubresourceCollectorFilter(NginxScanResult* result)
     : result_(result), template_depth_(0), limit_reached_(false) {}
@@ -22,6 +43,7 @@ SubresourceCollectorFilter::~SubresourceCollectorFilter() = default;
 void SubresourceCollectorFilter::StartDocument() {
   template_depth_ = 0;
   limit_reached_ = false;
+  base_href_seen_ = false;
 }
 
 void SubresourceCollectorFilter::EndDocument() {}
@@ -45,11 +67,17 @@ void SubresourceCollectorFilter::StartElement(HtmlElement* element) {
     return;
   }
 
-  if (keyword == HtmlName::kBase) {
+  // Browsers ignore a <base> inside a <noscript>, <noembed> or <noframes>
+  // (a browser running scripts reads their content as text), as one inside a
+  // <template>: it does not set the base URL. Only the first <base href>
+  // sets it, as in a browser.
+  if (keyword == HtmlName::kBase && !InsideNoscriptLikeElement(element)) {
     // <base href="..."> — set the base URL for resolving relative URLs.
     const char* href = element->AttributeValue(HtmlName::kHref);
-    if (href != nullptr) {
+    if (href != nullptr && !base_href_seen_) {
+      base_href_seen_ = true;
       result_->base_url = href;
+      base_resolver_ = pagespeed::UrlResolver(result_->base_url);
     }
     return;
   }
@@ -267,41 +295,12 @@ void SubresourceCollectorFilter::ParseCspDirectiveValue(
 }
 
 std::string SubresourceCollectorFilter::ResolveUrl(const char* url) const {
-  if (result_->base_url.empty()) {
-    return std::string(url);
-  }
-
-  std::string_view url_sv(url);
-  // Absolute URLs are not resolved against base.
-  if (url_sv.starts_with("http://") || url_sv.starts_with("https://") ||
-      url_sv.starts_with("//")) {
-    return std::string(url);
-  }
-
-  // Simple resolution: base URL + relative URL.
-  // For relative URLs starting with /, use the origin from base.
-  std::string_view base = result_->base_url;
-
-  if (url_sv.starts_with("/")) {
-    // Find the origin part of the base URL (scheme://host).
-    size_t scheme_end = base.find("://");
-    if (scheme_end != std::string_view::npos) {
-      size_t host_end = base.find('/', scheme_end + 3);
-      if (host_end != std::string_view::npos) {
-        return std::string(base.substr(0, host_end)) + std::string(url);
-      }
-    }
-    // If base has no scheme, just return the URL as-is.
-    return std::string(url);
-  }
-
-  // For other relative URLs, append to the base path directory.
-  // Strip trailing filename from base.
-  size_t last_slash = base.rfind('/');
-  if (last_slash != std::string_view::npos) {
-    return std::string(base.substr(0, last_slash + 1)) + std::string(url);
-  }
-  return std::string(url);
+  // As browsers resolve it (the WHATWG URL Standard) against the <base href>
+  // when that is an absolute URL or a path. There is no page URL here to
+  // resolve anything else against, so without such a base, and for a
+  // reference that does not resolve, the URL is kept as written.
+  if (result_->base_url.empty()) return {url};
+  return base_resolver_.Resolve(url).value_or(std::string(url));
 }
 
 }  // namespace net_instaweb

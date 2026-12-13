@@ -276,8 +276,12 @@ test.describe('Docs mechanics', () => {
     await page.goto('/docs/');
     const reference = page.locator('main h2', { hasText: /^\s*Reference\s*$/ });
     await expect(reference).toHaveCount(1);
-    // The filters reference page sits inside that one Reference section.
-    await expect(page.locator('main a[href="/docs/filters/"]')).toHaveCount(2); // popular + card
+    // The filters reference page sits in the Filters section, where the
+    // sidebar lists it. Counted in the hub's own column: the docs sidebar
+    // links it as well.
+    await expect(page.locator('#doc-content a[href="/docs/filters/"]')).toHaveCount(2); // popular + card
+    // The Filters group: its heading carries the #filters id.
+    await expect(page.locator('div:has(> #filters) a[href="/docs/filters/"]')).toHaveCount(1);
     const popular = page.locator('nav[aria-label="Popular pages"] a');
     await expect(popular).toHaveCount(5);
     await expect(popular.first()).toHaveAttribute('href', '/docs/getting-started/');
@@ -385,8 +389,10 @@ test.describe('Docs mechanics', () => {
   test('code blocks have a copy button that copies the code', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.goto('/docs/installation-docker/');
-    const pre = page.locator('main pre:has(> code)').first();
-    const button = pre.locator('button.code-copy-btn');
+    // The button docks in the code block's head row, above the code.
+    const block = page.locator('main figure.code-block').first();
+    const pre = block.locator('pre:has(> code)');
+    const button = block.locator('.code-head > button.code-copy-btn');
     await expect(button).toBeAttached();
     await expect(button).toHaveAttribute('aria-label', /copy/i);
 
@@ -403,7 +409,7 @@ test.describe('Docs mechanics', () => {
   test('copy button is keyboard operable', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.goto('/docs/installation-docker/');
-    const button = page.locator('main pre:has(> code) button.code-copy-btn').first();
+    const button = page.locator('main .code-block .code-head > button.code-copy-btn').first();
     await button.focus();
     await page.keyboard.press('Enter');
     await expect(button).toHaveAttribute('data-copied', 'true');
@@ -475,7 +481,7 @@ test.describe('Docs structure', () => {
     }
     // The hero card is Getting started; "Is it working?" sits in its own
     // Start here section rather than vanishing behind the hero.
-    await expect(page.locator('main a[href="/docs/is-it-working/"]')).toHaveCount(1);
+    await expect(page.locator('#doc-content a[href="/docs/is-it-working/"]')).toHaveCount(1);
   });
 
   test('retitled pages keep their URLs', async ({ page }) => {
@@ -658,8 +664,13 @@ test.describe('Docs sidebar', () => {
     await expect(entry).toHaveText('Release notes');
     await expect(entry).toBeVisible();
     await expect(nav.locator('button[aria-expanded="true"]')).toHaveText('Reference');
-    // The entry leads to this page but is not this page.
-    await expect(nav.locator('a[aria-current]')).toHaveCount(0);
+    // The entry leads to this page but is not this page: it is marked as the
+    // location, not as the page.
+    await expect(nav.locator('a[aria-current="page"]')).toHaveCount(0);
+    await expect(nav.locator('a[aria-current="true"]')).toHaveAttribute(
+      'href',
+      '/docs/release-notes/',
+    );
     // Reading order still walks the per-line pages.
     await expect(page.locator('nav[aria-label="Previous and next pages"] a')).not.toHaveCount(0);
   });
@@ -689,7 +700,13 @@ test.describe('Docs sidebar', () => {
     await expect(nav).toBeVisible();
     await expect(nav.locator('button[aria-expanded="true"]')).toHaveText('Filters');
     await expect(nav.locator('a[href="/docs/filters/"]')).toBeVisible();
-    await expect(nav.locator('a[aria-current]')).toHaveCount(0);
+    // A filter page has no entry of its own: its category page is marked as
+    // the location, not as the page.
+    await expect(nav.locator('a[aria-current="page"]')).toHaveCount(0);
+    await expect(nav.locator('a[aria-current="true"]')).toHaveAttribute(
+      'href',
+      '/docs/image-filters/',
+    );
     await expect(page.locator('main h1')).toHaveCount(1);
   });
 

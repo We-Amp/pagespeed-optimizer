@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+category: own-site
+url: https://corpus.example.test/blog/markdown-for-crawlers/
+floor: kept
+title: Why we serve Markdown to crawlers | PageSpeed Optimizer blog
+description: Agents read text, not layout. A short note on what goes into the Markdown copy and what stays out.
+date: 2026-09-14T08:00:00Z
+include: By the optimizer team
+include: An AI agent that fetches a product page spends most of its token budget
+include: Bar chart comparing HTML and Markdown sizes
+include: Median page size before and after conversion.
+include: Headings, paragraphs, lists, tables and code keep their structure
+include: The copy should read like the page, minus the furniture.
+include: Navigation, footers, cookie notices and anything the visitor cannot see.
+exclude: All posts
+exclude: Related posts
+exclude: Notes from our AVIF rollout
+exclude: Inside the variant cache
+exclude: Get new posts by email.
+exclude: Sign me up
+exclude: Written in Amsterdam.
+outline: # Why we serve Markdown to crawlers
+outline: ## What stays in
+outline: ## What goes out
+tables: 0
+code-fences: 0
+list-items: 0

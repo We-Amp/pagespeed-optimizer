@@ -3,7 +3,8 @@ title: 'Install ASP.NET Core middleware'
 description: 'Install the mod_pagespeed ASP.NET Core middleware via NuGet — the same optimization pipeline (image transcoding, critical CSS) inside your .NET app.'
 order: 9
 group: 'Install'
-lastUpdated: 2026-11-15
+menu: true
+lastUpdated: 2026-12-10
 ---
 
 import NugetCmd from '../../components/release/NugetCmd.astro';
@@ -122,7 +123,7 @@ Add a `PageSpeed` section to your appsettings.json. A minimal configuration:
 ```
 
 That's enough to turn on every default rewrite (critical-CSS inlining, LCP
-preload, lazy loading, image dimensions, async CSS, script deferral, …). Each
+preload, lazy loading, image dimensions, …). Each
 rewrite is its own boolean toggle under `PageSpeed:Html` — see the
 [configuration reference](/docs/aspnet-configuration/) for the full list.
 
@@ -226,8 +227,7 @@ curl -s -o /dev/null -D - http://localhost:<port>/hero.jpg -H 'Accept: image/avi
 
 The same URL returns smaller bytes per format. (Byte counts are from one sample
 image; yours will differ.) View the HTML source to see the rest: inlined
-critical CSS, lazy-loaded images, and deferred scripts where coverage analysis
-allows (tiny scripts may legitimately stay inline-blocking).
+critical CSS and lazy-loaded images.
 
 :::note[Coming from 1.x?]
 The middleware emits no `.pagespeed.` magic URLs. The HTML stays clean and the
@@ -387,9 +387,9 @@ default (the defaults below are the Inverse defaults):
 | `Sidecar.AllowPublicAdmin`          | `false`                      | Inverse only. When `true`, exposes the `/pagespeed_*` admin endpoints from the public front door; requires `AdminAuth.Enabled`. Default `false` returns 404 for them from the public endpoint.                                                                                                 |
 | `Sidecar.UseLaunchShim`             | `true`                       | On by default: launches the bundled nginx through the native PR_SET_PDEATHSIG shim so a hard SIGKILL/OOM/container-hard-stop can't orphan nginx (and leave it holding its loopback port). Degrades gracefully on packages built without the shim binary; set `false` to force a direct launch. |
 | `Domains.AuthorizedDomains`         | `["localhost", "127.0.0.1"]` | Hosts authorized for **cross-origin** rewriting (e.g. a CDN). A request's own same-origin resources are always authorized without listing the host here, so this is **not** required for normal optimization; it is the strict allowlist only when `Sidecar.RestrictToAuthorizedHosts = true`. |
-| `Cache.FileCachePath`               | system temp dir              | On-disk cache location for optimized resources.                                                                                                                                                                                                                                                |
+| `Cache.FileCachePath`               | `cache` in a new per-process temp dir | On-disk cache location for optimized resources. With the default (`ps-sidecar-<pid>-<guid>/cache` under the system temp dir) the cache does not survive a restart; set this (or `Sidecar.ConfigDirectory`) to keep it.                                                                                                                                                                                                                                                |
 | `Cache.FileCacheSizeKb`             | `10240000` (10 GB)           | File-cache size cap, in KB.                                                                                                                                                                                                                                                                    |
-| `AdminAuth.Enabled`                 | `true`                       | Gates the `/pagespeed_*` admin endpoints behind a bearer token. Required to be `true` if `Sidecar.AllowPublicAdmin = true`.                                                                                                                                                                    |
+| `AdminAuth.Enabled`                 | `true`                       | Gates the `/pagespeed_*` admin endpoints behind a bearer token. Must be `true` in Inverse mode (the default); `false` fails startup validation. Also required if `Sidecar.AllowPublicAdmin = true`.                                                                                                                                                                    |
 
 Source `AdminAuth.Token` from a secret store or environment variable — do not put it in
 `appsettings.json`.
@@ -398,7 +398,7 @@ Source `AdminAuth.Token` from a secret store or environment variable — do not 
 
 The bundled nginx + module are glibc ELF binaries built for a glibc ≥ 2.31 floor. From 2.8.1 on,
 the bundled nginx carries PCRE2 statically linked and needs no PCRE library on the host, so it runs
-on Debian 11 to 13 and Ubuntu 20.04 to 26.04. Enterprise Linux (RHEL, AlmaLinux, Rocky) and Amazon
+on x64 and arm64 hosts with glibc 2.31 or newer, such as Debian 12 to 13 and Ubuntu 20.04 to 26.04. Enterprise Linux (RHEL, AlmaLinux, Rocky) and Amazon
 Linux are not supported. `libstdc++` is statically linked and the build has no OpenSSL dependency, so there is
 no libstdc++ or libssl/libcrypto host requirement. The binaries link a small set of host shared
 libraries:
@@ -444,6 +444,5 @@ unless `Sidecar.AllowPublicAdmin` is enabled).
 - [Configuration reference](/docs/aspnet-configuration/) — all appsettings.json options, hot reload, environment-specific config
 - [ASP.NET Core performance overview](/aspnet-core-performance/) — what the pipeline optimizes and the results to expect
 - [How the ASP.NET Core middleware works](/blog/aspnet-core-middleware/) — the architecture behind `UsePageSpeed()`
-- [Image optimization in C#](/blog/aspnet-core-image-optimization-c-sharp/) — the content-negotiation path in detail
 - Fix [LCP](/blog/fix-lcp-aspnet-core-2026/), [INP](/blog/fix-inp-aspnet-core-2026/), and [CLS](/blog/fix-cls-aspnet-core-2026/) in ASP.NET Core — targeted Core Web Vitals guides
 - [Software license](/license/) — Apache License 2.0

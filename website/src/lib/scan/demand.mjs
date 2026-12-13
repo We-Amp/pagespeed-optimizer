@@ -1,12 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2024-2026 We-Amp B.V.
 //
-// Gate predicates and lead-payload builder for the scanner results. Pure
-// functions: data in, value out. This is a copy of the scanner's own
-// demand module with the comments removed; keep it in sync with the scanner
-// and with the inline copy in src/pages/ai-readability/index.astro.
+// Gate predicates and the per-topic signal for the scanner results. Pure
+// functions: data in, value out. The gates and the signal shapes follow the
+// scanner's own demand module; keep them in sync with the scanner.
 
-export function tollboothCtaApplies(agentVerifiability) {
+// Every gated topic needs a web server the visitor runs. When the scan says
+// the owner has no control of the origin (a hosted site builder), no such
+// topic applies. Any other reading, and no platform at all, changes nothing.
+export function originTopicsApply(platform) {
+  return !(platform && platform.originControl === 'none');
+}
+
+// Each gate takes the platform as an optional second argument and returns
+// false when originTopicsApply(platform) is false. Called with one argument a
+// gate behaves as it did before the platform was read.
+
+export function tollboothCtaApplies(agentVerifiability, platform) {
+  if (!originTopicsApply(platform)) return false;
   const d = agentVerifiability && agentVerifiability.detail;
   if (!d) return false;
   return (
@@ -18,72 +29,93 @@ export function tollboothCtaApplies(agentVerifiability) {
   );
 }
 
-export function agentPassCtaApplies(signedAgentVerification) {
+export function agentPassCtaApplies(signedAgentVerification, platform) {
   const s = signedAgentVerification;
-  return !!(
-    s &&
-    s.status === 'ok' &&
-    (s.classification === 'verifying' || s.classification === 'signature-aware')
+  return (
+    originTopicsApply(platform) &&
+    !!(
+      s &&
+      s.status === 'ok' &&
+      (s.classification === 'verifying' || s.classification === 'signature-aware')
+    )
   );
 }
 
-export function complianceFixCtaApplies(accessibility) {
+export function complianceFixCtaApplies(accessibility, platform) {
   const a = accessibility;
-  return !!(a && a.available && a.detail && a.detail.fixableInline > 0);
+  return (
+    originTopicsApply(platform) && !!(a && a.available && a.detail && a.detail.fixableInline > 0)
+  );
 }
 
-export function consentEnforcementCtaApplies(preConsentLeak) {
+export function consentEnforcementCtaApplies(preConsentLeak, platform) {
   const p = preConsentLeak;
-  return !!(p && p.status === 'ok' && p.verdict === 'leaks' && p.trackerCount > 0);
+  return (
+    originTopicsApply(platform) &&
+    !!(p && p.status === 'ok' && p.verdict === 'leaks' && p.trackerCount > 0)
+  );
 }
 
-export function pageIntegrityCtaApplies(scriptInventory) {
+export function pageIntegrityCtaApplies(scriptInventory, platform) {
   const si = scriptInventory;
-  return !!(si && si.status === 'ok' && si.verdict === 'attention');
+  return originTopicsApply(platform) && !!(si && si.status === 'ok' && si.verdict === 'attention');
 }
 
-export function thirdPartyFreezeCtaApplies(scriptInventory) {
+export function thirdPartyFreezeCtaApplies(scriptInventory, platform) {
   const si = scriptInventory;
-  return !!(
-    si &&
-    si.status === 'ok' &&
-    si.verdict !== 'unknown' &&
-    si.totals &&
-    si.totals.thirdPartyExternal > si.totals.thirdPartyWithIntegrity
+  return (
+    originTopicsApply(platform) &&
+    !!(
+      si &&
+      si.status === 'ok' &&
+      si.verdict !== 'unknown' &&
+      si.totals &&
+      si.totals.thirdPartyExternal > si.totals.thirdPartyWithIntegrity
+    )
   );
 }
 
-export function edgeSeoCtaApplies(sd) {
-  return !!(
-    sd &&
-    sd.status === 'ok' &&
-    sd.verdict === 'attention' &&
-    Array.isArray(sd.defects) &&
-    sd.defects.length > 0
+export function edgeSeoCtaApplies(sd, platform) {
+  return (
+    originTopicsApply(platform) &&
+    !!(
+      sd &&
+      sd.status === 'ok' &&
+      sd.verdict === 'attention' &&
+      Array.isArray(sd.defects) &&
+      sd.defects.length > 0
+    )
   );
 }
 
-export function responseFirewallCtaApplies(rx) {
-  return !!(
-    rx &&
-    rx.status === 'ok' &&
-    rx.verdict === 'attention' &&
-    Array.isArray(rx.reasons) &&
-    (rx.reasons.includes('debug-output') || rx.reasons.includes('end-of-life'))
+export function responseFirewallCtaApplies(rx, platform) {
+  return (
+    originTopicsApply(platform) &&
+    !!(
+      rx &&
+      rx.status === 'ok' &&
+      rx.verdict === 'attention' &&
+      Array.isArray(rx.reasons) &&
+      (rx.reasons.includes('debug-output') || rx.reasons.includes('end-of-life'))
+    )
   );
 }
 
-export function markdownOriginCtaApplies(agentSignals) {
-  return !!(
-    agentSignals &&
-    agentSignals.status === 'ok' &&
-    agentSignals.markdown &&
-    agentSignals.markdown.negotiated === false
+export function markdownOriginCtaApplies(agentSignals, platform) {
+  return (
+    originTopicsApply(platform) &&
+    !!(
+      agentSignals &&
+      agentSignals.status === 'ok' &&
+      agentSignals.markdown &&
+      agentSignals.markdown.negotiated === false
+    )
   );
 }
 
-export function buildLeadPayload({ wedge, email, name, note, report }) {
-  const url = (report && report.url) || '';
+// The signal one topic carries: ids, counts and booleans from the lens behind
+// the wedge, or null when the wedge has no lens. Pure.
+export function lensSignalFor(wedge, report) {
   let lensSignal;
   if (wedge === 'tollbooth') {
     const d = report.agentVerifiability.detail;
@@ -132,6 +164,10 @@ export function buildLeadPayload({ wedge, email, name, note, report }) {
         thirdPartyExternal: s.totals.thirdPartyExternal,
         thirdPartyHosts: s.totals.thirdPartyHosts,
         thirdPartyWithIntegrity: s.totals.thirdPartyWithIntegrity,
+        // Present only when the scan named a hosted platform.
+        ...(typeof s.totals.platformExternal === 'number'
+          ? { platformExternal: s.totals.platformExternal }
+          : {}),
       },
       topHosts: (s.scriptHosts || [])
         .filter((h) => h.party === 'third')
@@ -191,13 +227,5 @@ export function buildLeadPayload({ wedge, email, name, note, report }) {
   } else {
     lensSignal = null;
   }
-  const message = [
-    `[${wedge}] lead from RenderPeek result`,
-    `Scanned: ${url}`,
-    note ? `Operator note / crawl volume: ${note}` : null,
-    lensSignal ? `Signal: ${JSON.stringify(lensSignal)}` : null,
-  ]
-    .filter(Boolean)
-    .join('\n');
-  return { topic: wedge, email, name: name || '', url, wedge, lensSignal, message };
+  return lensSignal;
 }

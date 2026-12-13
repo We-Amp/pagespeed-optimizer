@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright (c) 2024-2026 We-Amp B.V.
+     Markdown quality corpus (#1054): original fixture in the shape of the
+     project's own home page (Astro layout: banner header, nav, hero, feature
+     cards, FAQ <dl>, footer). All text written for this fixture. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PageSpeed Optimizer — faster pages without touching your app</title>
+<meta name="description" content="A cache-side optimizer for nginx, Apache and IIS that rewrites images, CSS and HTML after the response leaves your origin.">
+<link rel="canonical" href="https://corpus.example.test/">
+<link rel="stylesheet" href="/_astro/site.css">
+<script type="module" src="/_astro/hoisted.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="/"><img src="/logo.svg" alt="PageSpeed Optimizer home"></a>
+  <nav aria-label="Primary">
+    <ul>
+      <li><a href="/docs/">Documentation</a></li>
+      <li><a href="/pricing/">Pricing</a></li>
+      <li><a href="/blog/">Blog</a></li>
+      <li><a href="/contact/">Talk to sales</a></li>
+    </ul>
+  </nav>
+</header>
+<main id="main">
+  <section class="hero">
+    <h1>Faster pages, no code changes</h1>
+    <p>PageSpeed Optimizer sits beside your web server and rewrites what it serves: images become WebP or AVIF, render-blocking CSS is inlined, and HTML is trimmed before it reaches the browser.</p>
+    <p><a class="button" href="/docs/install/">Install in five minutes</a></p>
+  </section>
+  <section class="features">
+    <h2>What it does</h2>
+    <ul class="cards">
+      <li><h3>Image transcoding</h3><p>Each image is encoded once per format and viewport, then served from cache on every later hit.</p></li>
+      <li><h3>Critical CSS</h3><p>The styles the first screen needs are inlined; the rest load without blocking paint.</p></li>
+      <li><h3>Agent-ready copies</h3><p>Crawlers that ask for Markdown get a clean text copy of the page instead of the full document.</p></li>
+    </ul>
+  </section>
+  <section class="faq">
+    <h2>Common questions</h2>
+    <dl>
+      <dt>Does it change my origin?</dt>
+      <dd>No. The optimizer works on the responses your origin already sends.</dd>
+      <dt>What happens when the worker is down?</dt>
+      <dd>The web server keeps serving the original response; nothing breaks.</dd>
+    </dl>
+  </section>
+</main>
+<footer class="site-footer">
+  <p>Copyright 2026 We-Amp B.V. All trademarks belong to their owners.</p>
+  <ul><li><a href="/privacy/">Privacy policy</a></li><li><a href="/imprint/">Imprint</a></li></ul>
+</footer>
+</body>
+</html>

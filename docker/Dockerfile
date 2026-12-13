@@ -28,7 +28,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # https://apt.llvm.org/ publishes) is trusted, so a failed fetch stops the
 # build instead of leaving an empty key behind.
 ARG LLVM_APT_KEY_FPR=6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
-RUN retry() { "$@" && return 0; for d in 10 30; do echo "WARN: '$*' failed; retrying in ${d}s" >&2; sleep "$d"; "$@" && return 0; done; echo "ERROR: '$*' failed after 3 attempts" >&2; return 1; } \
+RUN retry() { "$@" && return 0; for d in 30 90 180; do echo "WARN: '$*' failed; retrying in ${d}s" >&2; sleep "$d"; "$@" && return 0; done; echo "ERROR: '$*' failed after 4 attempts" >&2; return 1; } \
     && echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-retries \
     && apt-get update && apt-get -y dist-upgrade \
     && apt-get install -y wget gnupg \
@@ -180,8 +180,10 @@ ENV NGINX_PATH=/nginx-src/nginx
 # Set up workspace
 WORKDIR /workspace
 
-# Pre-warm Bazel by extracting it (optional, speeds up first build)
-RUN bazel version || true
+# Bazel is deliberately not pre-extracted here: `bazel version` unpacks the
+# Bazel server (its bundled netty and commons-lang3 jars) into /root/.cache,
+# where the dependency scan reports advisories for libraries internal to
+# Bazel, not shipped in any product. The first build extracts it instead.
 
 # Default command
 CMD ["bazel", "test", "//..."]

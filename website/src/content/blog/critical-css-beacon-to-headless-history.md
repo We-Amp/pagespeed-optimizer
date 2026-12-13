@@ -2,7 +2,7 @@
 title: "How critical CSS extraction works: beacons to headless"
 description: "How critical CSS extraction works without a build step: the original beacon model, why CDNs broke it, and how 2.0 moved to heuristics + headless Chrome."
 date: 2026-06-13
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 tags: ["critical-css", "css", "performance", "history", "headless-chrome", "architecture"]
 product: "2.0"
 draft: false
@@ -31,7 +31,7 @@ The beacon design, written up by Jan-Willem Maessen for the Apache PageSpeed pro
 
 The server picks the mode per visitor. With no data yet, it instruments. As data accumulates, the probability of instrumenting drops, so a heavily-visited page mostly serves the fast rewritten variant and only occasionally re-measures. It is a feedback loop: the crowd measures the page, the server learns, the crowd gets the faster version.
 
-In mod_pagespeed this filter is `prioritize_critical_css`, and it still works exactly this way in [the module](/docs/css-filters/#prioritize_critical_css). It is not a core filter and it is marked test-first, because it changes rendered HTML and depends on the beacon endpoint being reachable.
+In mod_pagespeed this filter is `prioritize_critical_css`, and [the module](/docs/css-filters/#prioritize_critical_css) still uses the beacon, with changes since 2.2.0: by default the inlined rules cover every element in the page as visitors' browsers last saw it, not only the first screen (`CriticalCssAboveTheFoldOnly` restores first-screen-only); each full stylesheet is preloaded from its own place in the page, so the order in which rules apply is unchanged; reports from phones and tablets are used on Apache too, as they already were on nginx and IIS; and the module asks for a fresh report after about a minute by default. It is not a core filter and it is marked test-first, because it changes rendered HTML and depends on the beacon endpoint being reachable.
 
 ### Why the beacon forced same-origin inlining
 

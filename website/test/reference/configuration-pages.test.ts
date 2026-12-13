@@ -172,3 +172,25 @@ describe('in-page fragment links resolve', () => {
     });
   }
 });
+
+// The Apache "fetch" rows of the directive table (kFetch2/kFetch23) were once
+// skipped by the generator, so the page lacked these real directives. They are
+// directory-scoped but refused in .htaccess.
+describe('the fetch directives are on /docs/configuration/', () => {
+  const directives = readJson('module-directives.json').directives as Array<{
+    name: string;
+    platforms: string[];
+    context: { apache: string[] | null };
+    description: string | null;
+  }>;
+  for (const name of ['CustomFetchHeader', 'MapOriginDomain', 'MapProxyDomain']) {
+    it(`${name} is listed for every port, outside .htaccess`, () => {
+      const d = directives.find((x) => x.name === name);
+      expect(d, name).toBeDefined();
+      expect(d!.platforms).toEqual(['apache', 'iis', 'nginx']);
+      expect(d!.context.apache).toEqual(['server config', 'virtual host', 'directory']);
+      expect(d!.description).toBeTruthy();
+      expect(idsInSource(readDoc('configuration'))).toContain(name.toLowerCase());
+    });
+  }
+});

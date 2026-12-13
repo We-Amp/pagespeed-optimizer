@@ -7,7 +7,11 @@
 //
 //   productJsonLd(extra)  a top-level node (with @context) for a page's jsonLd
 //   productNode(extra)    the same node without @context, for an @graph
-//   productRef()          a short reference for an article's `about`
+//   productRef()          an `@id`-only reference, for every other page
+//
+// Only the home page emits the full node. Every other page refers to it by
+// `@id` (productRef, productWebPageJsonLd), so the product is described once
+// and Google validates one software-app node, not one per page.
 //
 // `extra` carries what a page says about the product in its own words (a
 // description, an image, an offer URL, a feature list). It cannot change the
@@ -104,15 +108,32 @@ export async function productJsonLd(extra: Record<string, unknown> = {}) {
   return { '@context': 'https://schema.org', ...(await productNode(extra)) };
 }
 
-// The short form, for a TechArticle's `about` and the like: the `@id` names
-// the full node; the name and version are there for readers that do not
-// follow references.
+// The reference form, for a TechArticle's `about`, a page's `mainEntity` and
+// the like: the `@id` alone, which names the one full node on the home page.
+// It deliberately carries no `@type` or other properties. A typed
+// SoftwareApplication on every page is validated by Google as a software-app
+// rich result in its own right, and fails it (no offers, no rating); a bare
+// reference is not.
 export async function productRef() {
+  return { '@id': PRODUCT_JSONLD_ID };
+}
+
+// A page about the product that is not the product's own page (download,
+// features, a landing page): a WebPage whose main entity is the product, by
+// reference. The full product node lives on the home page only.
+export async function productWebPageJsonLd(page: {
+  url: string;
+  name: string;
+  description: string;
+  image?: string;
+}) {
   return {
-    '@type': 'SoftwareApplication',
-    '@id': PRODUCT_JSONLD_ID,
-    name: PRODUCT_DISPLAY_NAME,
-    softwareVersion: await productSoftwareVersion(),
-    applicationCategory: 'DeveloperApplication',
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    url: page.url,
+    name: page.name,
+    description: page.description,
+    ...(page.image && { image: page.image }),
+    mainEntity: await productRef(),
   };
 }

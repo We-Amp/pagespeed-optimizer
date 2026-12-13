@@ -1,10 +1,13 @@
 ---
-import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
+import SectionHeading from '../../components/SectionHeading.astro';
+import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import { pillars, spokeFor, type CwvPillar, type CwvSeeAlso } from '../../data/cwv-pillars';
 import { FREE_TO_RUN_LINE } from '../../data/product-facts.mjs';
 import { FILTERS } from '../../data/filters';
+import { articleDateFields, articleLayoutProps, familyDates } from '../../lib/page-dates';
+import Button from '../../components/Button.astro';
 
 // Metric-pillar pages (D3): /core-web-vitals/{lcp,cls,inp}/. Content
 // lives in src/data/cwv-pillars.ts; spoke links are derived so the pillar never
@@ -42,17 +45,22 @@ const layerClass: Record<string, string> = {
   both: 'bg-success-wash text-success border-success/40',
 };
 
+// Every pillar renders from this template and the pillar data, so they share
+// its dates (the sitemap dates the family the same way).
+const dates = familyDates('src/pages/core-web-vitals/[metric].astro', 'src/data/cwv-pillars.ts');
+
 // TechArticle first so seo.spec.ts can assert the primary @type; FAQPage second.
 const jsonLd = [
   {
     '@context': 'https://schema.org',
     '@type': 'TechArticle',
+    ...articleDateFields(dates),
     headline: pillar.h1,
     description: pillar.description,
     about: pillar.name,
     url,
     mainEntityOfPage: url,
-    image: OG_DEFAULT_IMAGE_URL,
+    image: ogCardUrl(`pages/core-web-vitals-${pillar.metric}`),
     author: { '@type': 'Organization', name: 'We-Amp B.V.' },
     // Inline the publisher: the https://we-amp.com/#organization node this
     // previously referenced by @id is only embedded on / and /about/, so the
@@ -78,20 +86,16 @@ const jsonLd = [
 ];
 ---
 
-<BaseLayout title={pillar.title} description={pillar.description} jsonLd={jsonLd}>
-  <PageHero id="metric-title" width="prose" class="max-w-4xl" title={pillar.h1}>
-    <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">
-      <a href="/" class="hover:text-text-body">
-        Home
-      </a>
-      <span class="mx-1">/</span>
-      <a href="/core-web-vitals/" class="hover:text-text-body">
-        Core Web Vitals
-      </a>
-      <span class="mx-1">/</span>
-      <span>{pillar.abbr}</span>
-    </nav>
-    <div class="mt-6 max-w-3xl" set:html={pillar.intro} />
+<BaseLayout
+  breadcrumb
+  ogImage={ogCardPath(`pages/core-web-vitals-${pillar.metric}`)}
+  title={pillar.title}
+  description={pillar.description}
+  jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
+>
+  <PageHero id="metric-title" width="prose" eyebrow="Core Web Vitals" title={pillar.h1}>
+    <div class="mt-6 space-y-4 text-prose" set:html={pillar.intro} />
 
     <!-- Thresholds -->
     <div class="mt-8 inline-flex flex-wrap items-center gap-x-6 gap-y-2 rounded-card border border-border bg-bg-elevated px-6 py-4 text-sm">
@@ -105,15 +109,15 @@ const jsonLd = [
     </div>
   </PageHero>
 
-  <article class="container-prose max-w-4xl pb-16">
+  <article class="reading-column pb-16">
     {serverFilters.length > 0 && (
       <section
         class="rounded-card border border-interactive/40 bg-interactive/10 p-6"
         aria-labelledby="fix-at-the-server"
       >
-        <h2 id="fix-at-the-server" class="text-lg font-semibold text-text-body">
+        <SectionHeading id="fix-at-the-server" class="text-lg font-semibold text-text-body">
           Fix it at the server
-        </h2>
+        </SectionHeading>
         <p class="mt-2 text-sm text-text-muted">
           These mod_pagespeed filters act on {pillar.abbr} in the web server itself. Each name links
           to what the filter changes and how to enable it.
@@ -144,9 +148,11 @@ const jsonLd = [
 
     <!-- What it measures -->
     <section class:list={[serverFilters.length > 0 && 'mt-14']}>
-      <h2 class="h2-section text-text-body">What {pillar.abbr} measures</h2>
-      <p class="mt-4 text-text-body" set:html={pillar.measures} />
-      <p class="mt-4 text-text-body">
+      <SectionHeading id="what-it-measures" class="h2-section text-text-body">
+        What {pillar.abbr} measures
+      </SectionHeading>
+      <p class="mt-4 text-prose" set:html={pillar.measures} />
+      <p class="mt-4 text-prose">
         A single lab run from{' '}
         <a
           href="/pagespeed-insights/"
@@ -160,7 +166,9 @@ const jsonLd = [
 
     <!-- Common causes -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">Common causes</h2>
+      <SectionHeading id="common-causes" class="h2-section text-text-body">
+        Common causes
+      </SectionHeading>
       <div class="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
         {pillar.causes.map((cause) => (
           <div class="rounded-card border border-border bg-bg-elevated p-6">
@@ -173,7 +181,9 @@ const jsonLd = [
 
     <!-- How to fix -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">How to fix {pillar.abbr}</h2>
+      <SectionHeading id="how-to-fix" class="h2-section text-text-body">
+        How to fix {pillar.abbr}
+      </SectionHeading>
       <div class="mt-8 space-y-4">
         {pillar.fixes.map((fix) => (
           <div class="rounded-card border border-border bg-bg-elevated p-6">
@@ -193,8 +203,10 @@ const jsonLd = [
 
     <!-- Per-platform spokes -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">Fix {pillar.abbr} on your platform</h2>
-      <p class="mt-4 text-text-body">
+      <SectionHeading id="fix-on-your-platform" class="h2-section text-text-body">
+        Fix {pillar.abbr} on your platform
+      </SectionHeading>
+      <p class="mt-4 text-prose">
         The same metric fails for different reasons on different stacks. Pick yours for the concrete
         diagnosis and fix.
       </p>
@@ -218,7 +230,9 @@ const jsonLd = [
 
     <!-- FAQ — visible mirrors FAQPage JSON-LD -->
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">{pillar.abbr}: common questions</h2>
+      <SectionHeading id="common-questions" class="h2-section text-text-body">
+        {pillar.abbr}: common questions
+      </SectionHeading>
       <dl class="mt-8 space-y-6">
         {pillar.faq.map((entry) => (
           <div class="border-b border-border pb-6">
@@ -232,29 +246,32 @@ const jsonLd = [
     <!-- CTA -->
     <section class="mt-16">
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-8">
-        <h2 class="h2-section text-text-body">Measure, then fix</h2>
-        <p class="mt-3 text-text-body">
+        <SectionHeading id="measure-then-fix" class="h2-section text-text-body">
+          Measure, then fix
+        </SectionHeading>
+        <p class="mt-3 text-prose">
           Start with a measurement. Run a page through the analyzer to see what is driving its{' '}
           {pillar.abbr}, then fix it at the server layer with mod_pagespeed &mdash; it optimizes
           immediately.
           {FREE_TO_RUN_LINE}
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
-          <a
+          <Button
+            variant="primary"
             href="/analyze/"
-            class="btn-primary"
             data-umami-event={`cta_pillar_${pillar.metric}_analyze`}
           >
             Analyze a page
-          </a>
-          <a
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
             href="/pricing/"
-            class="inline-flex items-center gap-2 rounded-md border border-border-strong px-4 py-2 text-sm font-medium text-text-body transition-colors hover:border-interactive hover:text-interactive"
             data-umami-event={`cta_pillar_${pillar.metric}_pricing`}
           >
-            See support pricing
+            Support pricing
             <span aria-hidden="true">&rarr;</span>
-          </a>
+          </Button>
         </div>
       </div>
     </section>

@@ -4,6 +4,8 @@ seoTitle: 'mod_pagespeed configuration: Apache, nginx, IIS directives'
 description: 'Every mod_pagespeed directive for Apache, nginx and IIS, generated from the module source: syntax, default and context, and where the config file lives.'
 order: 20
 group: 'Configure'
+menu: true
+navLabel: 'Apache and nginx directives'
 lastUpdated: 2026-11-14
 faq:
   - q: 'Where is the mod_pagespeed configuration file?'
@@ -20,7 +22,7 @@ faq:
 This page is the reference for the **native module**: the in-process
 `mod_pagespeed` for Apache and nginx (and the IIS module, which reads the same
 directives). If you run the `pagespeed-nginx` image, the Helm chart or the
-optimizer worker beside a thin nginx, the 16 `pagespeed_*` directives and the
+optimizer worker beside a thin nginx, the 17 `pagespeed_*` directives and the
 worker's command-line flags are on
 [Worker and reverse-proxy configuration](/docs/worker-configuration/).
 :::
@@ -135,6 +137,9 @@ pagespeed on
 With that in place the module runs the CoreFilters set. Everything below is
 optional: pick a different [rewrite level](#rewritelevel), add or remove
 [filters](/docs/filters/), and tune the directives of the area you care about.
+For the cache (its path and size, shared memory, memcached, Redis, flushing and
+purging) there is a step-by-step guide:
+[Configure the cache](/docs/cache-configuration/).
 To see which filters your own pages would benefit from, run them through a
 [PageSpeed Insights test](/analyze/).
 
@@ -152,7 +157,8 @@ To see which filters your own pages would benefit from, run them through a
   `pagespeed.config`, and whether the directive may also appear under a match
   rule. "Also per request"
   marks the options that can also be set on a single request with a
-  `PageSpeed…` query parameter or header.
+  `PageSpeed…` query parameter or header, when the server allows it: see
+  [Request options](#request-options).
 - **Platform** appears when a directive exists on one server only. An option
   whose block says the source carries no help text is accepted by nginx and
   IIS but is not registered as an Apache directive.
@@ -172,7 +178,7 @@ states:
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `on`        | Full optimization. The module rewrites HTML and serves optimized resources.                                                                                                                               |
 | `standby`   | Serves previously optimized `.pagespeed.` resources and responds to query-parameter requests, but does not optimize new traffic. Use this to drain optimized resources before fully disabling the module. |
-| `unplugged` | Fully disabled. The module does not intercept any requests. This state can only be set at the top level or within a virtual host block, not in directory-level configuration.                             |
+| `unplugged` | Fully disabled. The module does not intercept any requests. On nginx it also works in a `location` block. On Apache it takes full effect only in the server config or a virtual host; in a `<Directory>` block it is accepted but acts like `off`. |
 
 <!-- platform: nginx -->
 
@@ -201,10 +207,129 @@ ModPagespeed standby
 <div data-platform="iis" data-platform-label="IIS">
 
 ```text
-pagespeed standby
+pagespeed EnableRewriting standby
+```
+
+IIS reads only `on`, `off` and `unplugged` as one-word switches; set standby
+with `EnableRewriting`.
+
+</div>
+
+On Envoy, set standby in a virtual host's options:
+
+```yaml
+custom_options:
+  EnableRewriting: "standby"
+```
+
+Envoy also reads one switch of its own in a virtual host's `custom_options`:
+`EnableHtmlRewriting` (default `true`). Set it to `false` to turn HTML rewriting
+off for that virtual host. The health check answers at `/pagespeed/health`.
+The keys `HealthPath`, `HtmlRewriteDeadlineMs` and `MaxHtmlBufferBytes` are
+accepted in `custom_options` but have no effect there.
+
+### Off and the request's PageSpeed=on {#off-and-request-on}
+
+Where the configuration turns the module off, a request cannot turn it back
+on. A `PageSpeed=on` query parameter, request header or cookie is ignored
+there on every server: Apache `ModPagespeed off`, nginx `pagespeed off;` and
+`pagespeed EnableRewriting off;`, IIS `pagespeed off`, and an Envoy virtual
+host with `enabled: false`. On Apache and IIS, a `PageSpeed: on` response
+header from the application does not turn it on either. A request can still
+switch the module off where it is on.
+
+If you want a request to be able to turn optimization on, configure
+`standby` instead of `off`: standby rewrites nothing by itself, serves
+optimized resources, and accepts a request's `PageSpeed=on`.
+
+On nginx, a request's `PageSpeed=unplugged` acts as a request's
+`PageSpeed=off`. This differs from a configured `pagespeed off;`, which on
+nginx is `unplugged` and does not serve `.pagespeed.` resources.
+
+## Request options {#request-options}
+
+A visitor's PageSpeed query parameters, request headers and cookies (cookies
+only with [`AllowOptionsToBeSetByCookies`](#allowoptionstobesetbycookies)) can
+change how one response is optimized. By default a request may:
+
+- switch PageSpeed off or on (`PageSpeed=off`, `PageSpeed=on`,
+  `PageSpeed=noscript`), within the limits of the
+  [module state](#off-and-request-on);
+- disable any filter (`PageSpeedFilters=-combine_css`);
+- enable filters of the `CoreFilters` set (`PageSpeedFilters=+inline_css`).
+
+A request that asks to enable any other filter, such as
+`PageSpeedFilters=+debug`, or to set any other option, such as
+`PageSpeedJsInlineMaxBytes=102400`, is served as if that part were absent.
+The parameter is still removed before the request reaches the origin, the
+rest of the request still applies, and the page is served normally. In a
+filter list without `+` or `-`, only the core filters of the list run.
+While no `RequestOptionOverride` token is configured, options the origin
+sends in its own response headers are not limited.
+
+There are two ways to allow more:
+
+- **A `RequestOptionOverride` token (recommended on production sites).** Set
+  [`RequestOptionOverride`](#requestoptionoverride) and add the query
+  parameter `PageSpeedRequestOptionOverride=<token>` to the requests that need
+  more. A request that carries the token may enable every filter and set every
+  option, and the origin's response-header options apply to it. Once a token
+  is configured, a request without it may still switch PageSpeed off or on,
+  but all its other PageSpeed options are ignored, core filters and filter
+  disabling included, and so are the origin's response-header options for
+  that request. `AllowAllRequestOptions` has no effect while a token is
+  configured.
+- **`AllowAllRequestOptions on`.** Without a token configured, every request
+  may enable any filter and set any per-request option, as earlier releases
+  allowed. It can be set at server, virtual host and directory or location
+  scope, never from a request.
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+pagespeed AllowAllRequestOptions on;
 ```
 
 </div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedAllowAllRequestOptions on
+```
+
+</div>
+
+<!-- platform: iis -->
+
+<div data-platform="iis" data-platform-label="IIS">
+
+```text
+pagespeed AllowAllRequestOptions on
+```
+
+In `pagespeed.config`, at the top or in a `hostname:` or `path:` block.
+
+</div>
+
+On Envoy, set it in the options of each virtual host entry that should allow
+it. A request gets the options of the first entry whose host pattern matches,
+in ascending `priority` order, so an entry with pattern `"*"` does not reach a
+host that a lower-numbered entry also matches:
+
+```yaml
+custom_options:
+  AllowAllRequestOptions: "on"
+```
+
+A filter or option a request enables can change what every visitor of a page
+receives when a cache sits in front of the server. Turn
+`AllowAllRequestOptions` on only on a test server, or where no shared cache
+stores the pages, and use a token to debug a production site.
 
 ## Scoping directives {#location-specific-configuration}
 
@@ -337,8 +462,9 @@ pagespeed on
 pagespeed EnableFilters collapse_whitespace
 ```
 
-Alternatively, use match rules in the server-level config to scope directives
-by hostname:
+Match rules in the server-level config can also scope directives by hostname.
+They apply only to sites that also have their own `pagespeed.config` (at
+minimum `pagespeed on`); a site without its own file is not optimized:
 
 ```text
 hostname:^site-a\.example\.com$
@@ -366,9 +492,9 @@ values corrected when upgrading.
 
 <!-- generated:begin module-directives -->
 
-Generated from the mod_pagespeed source at tag [`v2.8.1`](https://github.com/We-Amp/mod_pagespeed/tree/v2.8.1): 338 directives.
+Generated from the mod_pagespeed source at tag [`v2.12.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.12.0): 349 directives.
 
-Areas: [Enabling and filter selection](#area-enabling-and-filter-selection) (13) · [Request handling and policy](#area-request-handling-and-policy) (33) · [In-place resource optimization](#area-in-place-resource-optimization) (14) · [Domains and URLs](#area-domains-and-urls) (26) · [Optimizer worker](#area-optimizer-worker) (7) · [Rule packs](#area-rule-packs) (4) · [Bot authentication and licensing](#area-bot-authentication-and-licensing) (19) · [Statistics, console and logging](#area-statistics-console-and-logging) (33) · [Images](#area-images) (44) · [CSS](#area-css) (10) · [JavaScript](#area-javascript) (9) · [Caching](#area-caching) (49) · [Fetching and origins](#area-fetching-and-origins) (19) · [HTML rewriting and page hints](#area-html-rewriting-and-page-hints) (11) · [Threads and limits](#area-threads-and-limits) (4) · [Experiments and analytics](#area-experiments-and-analytics) (6) · [Other](#area-other) (2) · [Deprecated and ignored](#area-deprecated-and-ignored) (35).
+Areas: [Enabling and filter selection](#area-enabling-and-filter-selection) (13) · [Request handling and policy](#area-request-handling-and-policy) (34) · [In-place resource optimization](#area-in-place-resource-optimization) (15) · [Domains and URLs](#area-domains-and-urls) (26) · [Optimizer worker](#area-optimizer-worker) (13) · [Rule packs](#area-rule-packs) (4) · [Bot authentication and licensing](#area-bot-authentication-and-licensing) (19) · [Statistics, console and logging](#area-statistics-console-and-logging) (33) · [Images](#area-images) (46) · [CSS](#area-css) (10) · [JavaScript](#area-javascript) (9) · [Caching](#area-caching) (49) · [Fetching and origins](#area-fetching-and-origins) (20) · [HTML rewriting and page hints](#area-html-rewriting-and-page-hints) (11) · [Threads and limits](#area-threads-and-limits) (4) · [Experiments and analytics](#area-experiments-and-analytics) (6) · [Other](#area-other) (2) · [Deprecated and ignored](#area-deprecated-and-ignored) (35).
 
 ### Enabling and filter selection {#area-enabling-and-filter-selection}
 
@@ -461,7 +587,7 @@ parameter. See [Filter selection](/docs/filter-selection/#forbidfilters).
 - **Default:** —
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
-The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). unplugged can only be set at the top level or in a virtual host. nginx needs an explicit pagespeed on; in the server block.
+The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). On nginx, pagespeed off; (or unplugged) also works in a location block. On Apache, unplugged takes full effect only in the server config or a virtual host; in a directory it is accepted but acts like off. nginx needs an explicit pagespeed on; in the server block.
 
 #### RewriteDeadlinePerFlushMs {#rewritedeadlineperflushms}
 
@@ -469,7 +595,7 @@ The module switch. on optimizes; standby serves already-optimized .pagespeed. re
 - **Default:** `10`
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
-Time to wait for resource optimization (per flush window) beforefalling back to the original resource for the request.
+Time to wait for resource optimization (per flush window) before falling back to the original resource for the request. A negative value waits for a page without limit, and for a resource request up to NegativeDeadlineFetchWaitMs.
 
 #### RewriteLevel {#rewritelevel}
 
@@ -504,7 +630,7 @@ Allow optimization of uncacheable resources in the in-place rewriting mode.
 
 ### Request handling and policy {#area-request-handling-and-policy}
 
-[`AcceptInvalidSignatures`](#acceptinvalidsignatures), [`AccessControlAllowOrigins`](#accesscontrolalloworigins), [`AddOptionsToUrls`](#addoptionstourls), [`AddResourceHeader`](#addresourceheader), [`AgentOptimize`](#agentoptimize), [`AllowLoggingUrlsInLogRecord`](#allowloggingurlsinlogrecord), [`AllowOptionsToBeSetByCookies`](#allowoptionstobesetbycookies), [`CombineAcrossPaths`](#combineacrosspaths), [`DisableBackgroundFetchesForBots`](#disablebackgroundfetchesforbots), [`DisableRewriteOnNoTransform`](#disablerewriteonnotransform), [`ExperimentalProxyAllRequests`](#experimentalproxyallrequests), [`ForceBuffering`](#forcebuffering), [`HideRefererUsingMeta`](#hiderefererusingmeta), [`HonorCsp`](#honorcsp), [`InlineResourcesWithoutExplicitAuthorization`](#inlineresourceswithoutexplicitauthorization), [`ModifyCachingHeaders`](#modifycachingheaders), [`ObliviousPagespeedUrls`](#obliviouspagespeedurls), [`OptionCookiesDurationMs`](#optioncookiesdurationms), [`PreserveSubresourceHints`](#preservesubresourcehints), [`ProxyAuth`](#proxyauth), [`RejectBlacklisted`](#rejectblacklisted), [`RejectBlacklistedStatusCode`](#rejectblacklistedstatuscode), [`RequestOptionOverride`](#requestoptionoverride), [`RespectVary`](#respectvary), [`RespectXForwardedProto`](#respectxforwardedproto), [`ServeStaleIfFetchError`](#servestaleiffetcherror), [`ServeStaleWhileRevalidateThresholdSec`](#servestalewhilerevalidatethresholdsec), [`ServeXhrAccessControlHeaders`](#servexhraccesscontrolheaders), [`StickyQueryParameters`](#stickyqueryparameters), [`SupportNoScriptEnabled`](#supportnoscriptenabled), [`TrackOriginalContentLength`](#trackoriginalcontentlength), [`UrlSigningKey`](#urlsigningkey), [`XHeaderValue`](#xheadervalue)
+[`AcceptInvalidSignatures`](#acceptinvalidsignatures), [`AccessControlAllowOrigins`](#accesscontrolalloworigins), [`AddOptionsToUrls`](#addoptionstourls), [`AddResourceHeader`](#addresourceheader), [`AgentOptimize`](#agentoptimize), [`AllowAllRequestOptions`](#allowallrequestoptions), [`AllowLoggingUrlsInLogRecord`](#allowloggingurlsinlogrecord), [`AllowOptionsToBeSetByCookies`](#allowoptionstobesetbycookies), [`CombineAcrossPaths`](#combineacrosspaths), [`DisableBackgroundFetchesForBots`](#disablebackgroundfetchesforbots), [`DisableRewriteOnNoTransform`](#disablerewriteonnotransform), [`ExperimentalProxyAllRequests`](#experimentalproxyallrequests), [`ForceBuffering`](#forcebuffering), [`HideRefererUsingMeta`](#hiderefererusingmeta), [`HonorCsp`](#honorcsp), [`InlineResourcesWithoutExplicitAuthorization`](#inlineresourceswithoutexplicitauthorization), [`ModifyCachingHeaders`](#modifycachingheaders), [`ObliviousPagespeedUrls`](#obliviouspagespeedurls), [`OptionCookiesDurationMs`](#optioncookiesdurationms), [`PreserveSubresourceHints`](#preservesubresourcehints), [`ProxyAuth`](#proxyauth), [`RejectBlacklisted`](#rejectblacklisted), [`RejectBlacklistedStatusCode`](#rejectblacklistedstatuscode), [`RequestOptionOverride`](#requestoptionoverride), [`RespectVary`](#respectvary), [`RespectXForwardedProto`](#respectxforwardedproto), [`ServeStaleIfFetchError`](#servestaleiffetcherror), [`ServeStaleWhileRevalidateThresholdSec`](#servestalewhilerevalidatethresholdsec), [`ServeXhrAccessControlHeaders`](#servexhraccesscontrolheaders), [`StickyQueryParameters`](#stickyqueryparameters), [`SupportNoScriptEnabled`](#supportnoscriptenabled), [`TrackOriginalContentLength`](#trackoriginalcontentlength), [`UrlSigningKey`](#urlsigningkey), [`XHeaderValue`](#xheadervalue)
 
 #### AcceptInvalidSignatures {#acceptinvalidsignatures}
 
@@ -562,6 +688,14 @@ pagespeed AddResourceHeader "X-Custom" "value";
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 Recognize Accept: text/markdown agent requests and add Vary: Accept on HTML. This flag is the only gate: no license or entitlement check sits behind it. 1.1 always serves optimized HTML (no markdown render).
+
+#### AllowAllRequestOptions {#allowallrequestoptions}
+
+- **Syntax:** `ModPagespeedAllowAllRequestOptions on|off` (Apache) · `pagespeed AllowAllRequestOptions on|off;` (nginx) · `pagespeed AllowAllRequestOptions on|off` (IIS)
+- **Default:** `off`
+- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+
+Allow query parameters, request headers and cookies to enable filters outside the core set and to set other options.
 
 #### AllowLoggingUrlsInLogRecord {#allowloggingurlsinlogrecord}
 
@@ -816,7 +950,7 @@ restores the module version string.
 
 ### In-place resource optimization {#area-in-place-resource-optimization}
 
-[`CacheSmallImagesUnrewritten`](#cachesmallimagesunrewritten), [`InPlacePreemptiveRewriteCss`](#inplacepreemptiverewritecss), [`InPlacePreemptiveRewriteCssImages`](#inplacepreemptiverewritecssimages), [`InPlacePreemptiveRewriteImages`](#inplacepreemptiverewriteimages), [`InPlacePreemptiveRewriteJavascript`](#inplacepreemptiverewritejavascript), [`InPlaceResourceOptimization`](#inplaceresourceoptimization), [`InPlaceRewriteDeadlineMs`](#inplacerewritedeadlinems), [`InPlaceSMaxAgeSec`](#inplacesmaxagesec), [`InPlaceWaitForOptimized`](#inplacewaitforoptimized), [`IproMaxConcurrentRecordings`](#ipromaxconcurrentrecordings), [`IproMaxResponseBytes`](#ipromaxresponsebytes), [`NoTransformOptimizedImages`](#notransformoptimizedimages), [`ProactivelyFreshenUserFacingRequest`](#proactivelyfreshenuserfacingrequest), [`ProactiveResourceFreshening`](#proactiveresourcefreshening)
+[`CacheSmallImagesUnrewritten`](#cachesmallimagesunrewritten), [`InPlaceCorsGuard`](#inplacecorsguard), [`InPlacePreemptiveRewriteCss`](#inplacepreemptiverewritecss), [`InPlacePreemptiveRewriteCssImages`](#inplacepreemptiverewritecssimages), [`InPlacePreemptiveRewriteImages`](#inplacepreemptiverewriteimages), [`InPlacePreemptiveRewriteJavascript`](#inplacepreemptiverewritejavascript), [`InPlaceResourceOptimization`](#inplaceresourceoptimization), [`InPlaceRewriteDeadlineMs`](#inplacerewritedeadlinems), [`InPlaceSMaxAgeSec`](#inplacesmaxagesec), [`InPlaceWaitForOptimized`](#inplacewaitforoptimized), [`IproMaxConcurrentRecordings`](#ipromaxconcurrentrecordings), [`IproMaxResponseBytes`](#ipromaxresponsebytes), [`NoTransformOptimizedImages`](#notransformoptimizedimages), [`ProactivelyFreshenUserFacingRequest`](#proactivelyfreshenuserfacingrequest), [`ProactiveResourceFreshening`](#proactiveresourcefreshening)
 
 #### CacheSmallImagesUnrewritten {#cachesmallimagesunrewritten}
 
@@ -825,6 +959,14 @@ restores the module version string.
 - **Context:** nginx: http, server, location · IIS: pagespeed.config, match rules
 
 _The module source carries no help text for this option._
+
+#### InPlaceCorsGuard {#inplacecorsguard}
+
+- **Syntax:** `ModPagespeedInPlaceCorsGuard on|off` (Apache) · `pagespeed InPlaceCorsGuard on|off;` (nginx) · `pagespeed InPlaceCorsGuard on|off` (IIS)
+- **Default:** `on`
+- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+
+Serve an in-place resource to a cross-origin CORS request only when its Access-Control-Allow-Origin header allows that request's origin; otherwise let the server answer the request itself.
 
 #### InPlacePreemptiveRewriteCss {#inplacepreemptiverewritecss}
 
@@ -872,7 +1014,7 @@ Allow rewriting resources even when they are fetched over non-pagespeed URLs.
 - **Default:** `10`
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
-Time to wait for an in-place resource optimization beforefalling back to the original resource for the request.
+Time to wait for an in-place resource optimization before falling back to the original resource for the request. A negative value waits up to NegativeDeadlineFetchWaitMs.
 
 #### InPlaceSMaxAgeSec {#inplacesmaxagesec}
 
@@ -1042,7 +1184,7 @@ LoadFromFileRule with a regular expression on the filename.
 
 - **Syntax:** `ModPagespeedMapOriginDomain to_domain from_domain[,from_domain...] [host_header]` (Apache) · `pagespeed MapOriginDomain to_domain from_domain[,from_domain...] [host_header];` (nginx) · `pagespeed MapOriginDomain to_domain from_domain[,from_domain...] [host_header]` (IIS)
 - **Default:** —
-- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+- **Context:** Apache: server config, virtual host, directory · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 Fetches resources for the public domain(s) from the origin domain instead, optionally sending a different Host header.
 
@@ -1050,7 +1192,7 @@ Fetches resources for the public domain(s) from the origin domain instead, optio
 
 - **Syntax:** `ModPagespeedMapProxyDomain proxy_domain origin_domain [to_domain]` (Apache) · `pagespeed MapProxyDomain proxy_domain origin_domain [to_domain];` (nginx) · `pagespeed MapProxyDomain proxy_domain origin_domain [to_domain]` (IIS)
 - **Default:** —
-- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+- **Context:** Apache: server config, virtual host, directory · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 Proxies and optimizes resources from a separate origin domain under a path of this site.
 
@@ -1121,7 +1263,7 @@ URL of site from which to pull remote configuration files
 - **Default:** —
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
-Spreads optimized resource URLs for a domain across the listed shard domains.
+Spreads optimized resource URLs for a domain across the listed shard domains. Deprecated: still honoured, but logs a warning, because sharding hurts performance with HTTP/2 and HTTP/3. Remove it.
 
 #### StaticAssetCDN {#staticassetcdn}
 
@@ -1152,7 +1294,7 @@ Declares an extra element attribute that holds a URL, with the resource category
 
 ### Optimizer worker {#area-optimizer-worker}
 
-[`DaemonApiSocketPath`](#daemonapisocketpath), [`DaemonHtmlCache`](#daemonhtmlcache), [`DaemonHtmlMaxBytes`](#daemonhtmlmaxbytes), [`DaemonServeHonorRequestFreshness`](#daemonservehonorrequestfreshness), [`DaemonServeStoredEncodings`](#daemonservestoredencodings), [`DaemonSocketPath`](#daemonsocketpath), [`DaemonVolumePath`](#daemonvolumepath)
+[`DaemonApiSocketPath`](#daemonapisocketpath), [`DaemonHtmlCache`](#daemonhtmlcache), [`DaemonHtmlCacheAgentDefaultMaxAge`](#daemonhtmlcacheagentdefaultmaxage), [`DaemonHtmlCacheCredentialed`](#daemonhtmlcachecredentialed), [`DaemonHtmlCacheIgnoreCookie`](#daemonhtmlcacheignorecookie), [`DaemonHtmlCacheIgnoreCookies`](#daemonhtmlcacheignorecookies), [`DaemonHtmlCacheMaxAge`](#daemonhtmlcachemaxage), [`DaemonHtmlCacheServeScope`](#daemonhtmlcacheservescope), [`DaemonHtmlMaxBytes`](#daemonhtmlmaxbytes), [`DaemonServeHonorRequestFreshness`](#daemonservehonorrequestfreshness), [`DaemonServeStoredEncodings`](#daemonservestoredencodings), [`DaemonSocketPath`](#daemonsocketpath), [`DaemonVolumePath`](#daemonvolumepath)
 
 #### DaemonApiSocketPath {#daemonapisocketpath}
 
@@ -1166,11 +1308,59 @@ On nginx: Set the unix socket path of the optimizer worker's management API, bac
 
 #### DaemonHtmlCache {#daemonhtmlcache}
 
-- **Syntax:** `ModPagespeedDaemonHtmlCache off|report-only` (Apache) · `pagespeed DaemonHtmlCache off|report-only;` (nginx) · `pagespeed DaemonHtmlCache off|report-only` (IIS)
+- **Syntax:** `ModPagespeedDaemonHtmlCache off|report-only|serve-variants|serve-cached-html` (Apache) · `pagespeed DaemonHtmlCache off|report-only|serve-variants|serve-cached-html;` (nginx) · `pagespeed DaemonHtmlCache off|report-only|serve-variants|serve-cached-html` (IIS)
 - **Default:** `off`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
-HTML on the optimizer worker path: off (default), or report-only, which reports whether each HTML response could be stored and changes nothing else.
+The HTML cache (experimental): off (default); report-only, the safe first step, which counts and logs whether each HTML response could be stored and changes nothing else, and does nothing at all unless the optimizer library publishes the HTML store policy (C API 1.12); serve-variants, which stores HTML pages to serve their Markdown copies; or serve-cached-html, which also answers HTML requests from the stored page on Apache and nginx (on IIS it serves the Markdown copies as serve-variants does). Both serving modes need an optimizer library with C API 1.15 and run as report-only with an older one. Envoy has no HTML cache: no mode stores, serves or changes a response there; the serving modes only count daemon_html_unavailable.
+
+#### DaemonHtmlCacheAgentDefaultMaxAge {#daemonhtmlcacheagentdefaultmaxage}
+
+- **Syntax:** `ModPagespeedDaemonHtmlCacheAgentDefaultMaxAge number` (Apache) · `pagespeed DaemonHtmlCacheAgentDefaultMaxAge number;` (nginx) · `pagespeed DaemonHtmlCacheAgentDefaultMaxAge number` (IIS)
+- **Default:** `0`
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
+
+The lifetime, in seconds, 0 to 86400 (default 0, off), that DaemonHtmlCache (experimental) stores a page with when neither the origin nor the server configuration sent any caching header (no Cache-Control or targeted Cache-Control such as CDN-Cache-Control, Edge-Control, Expires, Pragma, Surrogate-Control or X-Accel-Expires; an ETag or Last-Modified alone counts as none), for a request without credentials or a blocking cookie. Such a page is answered only to agents under DaemonHtmlCacheServeScope agents, never under all, and never past DaemonHtmlCacheMaxAge. Every other refusal still applies. Safe only when such pages are the same for every anonymous visitor. Needs optimizer C API 1.15.
+
+#### DaemonHtmlCacheCredentialed {#daemonhtmlcachecredentialed}
+
+- **Syntax:** `ModPagespeedDaemonHtmlCacheCredentialed value` (Apache) · `pagespeed DaemonHtmlCacheCredentialed value;` (nginx) · `pagespeed DaemonHtmlCacheCredentialed value` (IIS)
+- **Default:** —
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
+
+Whether DaemonHtmlCache (experimental) stores and serves a page for a request with a cookie: anonymous-only (default) or explicit-public. Needs optimizer C API 1.15.
+
+#### DaemonHtmlCacheIgnoreCookie {#daemonhtmlcacheignorecookie}
+
+- **Syntax:** `ModPagespeedDaemonHtmlCacheIgnoreCookie value` (Apache) · `pagespeed DaemonHtmlCacheIgnoreCookie value;` (nginx) · `pagespeed DaemonHtmlCacheIgnoreCookie value` (IIS)
+- **Default:** `(empty)`
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
+
+A cookie name, or a prefix ending in \*, that DaemonHtmlCache (experimental) also ignores; one per line, repeatable. An addition that is \* alone, too short a prefix, or a session cookie name is refused when the configuration is read (on IIS: logged as an error, and the site's HTML cache runs report-only). Needs optimizer C API 1.15; with an older library every cookie counts as a cookie.
+
+#### DaemonHtmlCacheIgnoreCookies {#daemonhtmlcacheignorecookies}
+
+- **Syntax:** `ModPagespeedDaemonHtmlCacheIgnoreCookies on|off` (Apache) · `pagespeed DaemonHtmlCacheIgnoreCookies on|off;` (nginx) · `pagespeed DaemonHtmlCacheIgnoreCookies on|off` (IIS)
+- **Default:** `on`
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
+
+Whether DaemonHtmlCache (experimental) ignores the built-in list of analytics cookies (default on): a request whose every cookie is on the list in force is stored and served as anonymous. Needs optimizer C API 1.15; with an older library every cookie counts as a cookie.
+
+#### DaemonHtmlCacheMaxAge {#daemonhtmlcachemaxage}
+
+- **Syntax:** `ModPagespeedDaemonHtmlCacheMaxAge number` (Apache) · `pagespeed DaemonHtmlCacheMaxAge number;` (nginx) · `pagespeed DaemonHtmlCacheMaxAge number` (IIS)
+- **Default:** `3600`
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
+
+The longest a page stored by DaemonHtmlCache serve-cached-html (experimental) is served, in seconds, 0 to 86400 (default 3600; 0 means no cap). It only shortens the lifetime the origin gives a page, never extends it. Applies to the stored-page answer, which Apache and nginx give.
+
+#### DaemonHtmlCacheServeScope {#daemonhtmlcacheservescope}
+
+- **Syntax:** `ModPagespeedDaemonHtmlCacheServeScope value` (Apache) · `pagespeed DaemonHtmlCacheServeScope value;` (nginx) · `pagespeed DaemonHtmlCacheServeScope value` (IIS)
+- **Default:** —
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
+
+Which requests DaemonHtmlCache serve-cached-html (experimental) serves a stored page to: agents (default) or all. Applies to the stored-page answer, which Apache and nginx give.
 
 #### DaemonHtmlMaxBytes {#daemonhtmlmaxbytes}
 
@@ -1178,13 +1368,13 @@ HTML on the optimizer worker path: off (default), or report-only, which reports 
 - **Default:** `5242880`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
-Largest HTML body DaemonHtmlCache considers storable, in bytes. Values above 16 MiB count as 16 MiB.
+Largest HTML body DaemonHtmlCache (experimental) considers storable, in bytes. Values above 16 MiB count as 16 MiB.
 
 #### DaemonServeHonorRequestFreshness {#daemonservehonorrequestfreshness}
 
-- **Syntax:** `ModPagespeedDaemonServeHonorRequestFreshness on|off` (Apache) · `pagespeed DaemonServeHonorRequestFreshness on|off;` (nginx)
+- **Syntax:** `ModPagespeedDaemonServeHonorRequestFreshness on|off` (Apache) · `pagespeed DaemonServeHonorRequestFreshness on|off;` (nginx) · `pagespeed DaemonServeHonorRequestFreshness on|off` (IIS)
 - **Default:** `off`
-- **Context:** Apache: server config, virtual host · nginx: http, server
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Let a client's reload headers (Cache-Control: no-cache or max-age=0, or Pragma: no-cache without a Cache-Control) bypass the optimizer worker's cached copy of a resource, so the origin's own bytes are sent. Default off: a reload is served from the cache.
 
@@ -1198,9 +1388,9 @@ Serve the optimizer worker's stored gzip and brotli copies of stylesheets, scrip
 
 #### DaemonSocketPath {#daemonsocketpath}
 
-- **Syntax:** `ModPagespeedDaemonSocketPath value` (Apache) · `pagespeed DaemonSocketPath value;` (nginx)
+- **Syntax:** `ModPagespeedDaemonSocketPath value` (Apache) · `pagespeed DaemonSocketPath value;` (nginx) · `pagespeed DaemonSocketPath value` (IIS)
 - **Default:** `(empty)`
-- **Context:** Apache: server config, virtual host · nginx: http, server
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Path of the optimizer worker's notification socket. Set this together with DaemonVolumePath to hand in-place optimization to the worker; leave both unset to keep the classic in-place path.
 
@@ -1212,9 +1402,9 @@ optimizer worker installed beside the module. The worker's own flags are on
 
 #### DaemonVolumePath {#daemonvolumepath}
 
-- **Syntax:** `ModPagespeedDaemonVolumePath value` (Apache) · `pagespeed DaemonVolumePath value;` (nginx)
+- **Syntax:** `ModPagespeedDaemonVolumePath value` (Apache) · `pagespeed DaemonVolumePath value;` (nginx) · `pagespeed DaemonVolumePath value` (IIS)
 - **Default:** `(empty)`
-- **Context:** Apache: server config, virtual host · nginx: http, server
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Path of the optimizer worker's shared cache volume. Keep this on a DIFFERENT path from FileCachePath. Set this together with DaemonSocketPath; leave both unset to keep the classic in-place path.
 
@@ -1297,7 +1487,7 @@ See [RSL-CAP enforcement](/docs/rsl-cap/).
 - **Context:** nginx: http, server
 - **Platform:** nginx only
 
-Optional issuer pin: when set, an otherwise-authorized token whose iss != this value is rejected (401). Use when a directory host may serve multiple issuers. Default empty.
+Optional issuer pin: when set, an otherwise-authorized token whose iss != this value is rejected (401). Use when a directory host may serve multiple issuers. With both RslCapKeyDirectoryFile and RslCapKeyDirectoryUrl configured, write issuer@file or issuer@&lt;RslCapDirectoryHost&gt; to name the source the issuer's keys come from; a pin that names none then accepts no token. Default empty.
 
 #### RslCapKeyDirectoryAllowlist {#rslcapkeydirectoryallowlist}
 
@@ -1383,7 +1573,7 @@ signed agent is recognized even when it presents a browser user agent. Requires
 - **Context:** nginx: http, server
 - **Platform:** nginx only
 
-The signer directory's host identity: the warm-fetch cache key, paired with WebBotAuthKeyDirectoryUrl. Ignored by the local-file static provider. Never request-derived. Default empty.
+The signer directory's host identity: the warm-fetch cache key, paired with WebBotAuthKeyDirectoryUrl, and the name of that key source in WebBotAuthVerifiedBots (keyid@host=name). Ignored by the local-file static provider. Never request-derived. Default empty.
 
 #### WebBotAuthKeyDirectoryAllowlist {#webbotauthkeydirectoryallowlist}
 
@@ -1401,7 +1591,7 @@ SSRF allowlist: comma-separated https origins (scheme://host[:port]) the warm-fe
 - **Context:** nginx: http, server
 - **Platform:** nginx only
 
-Path to a local JWKS file (the signer's published key directory, copied locally by the operator) used to verify signatures. A1 v1: no network fetch. Default empty.
+Path to a local JWKS file (the signer's published key directory, copied locally by the operator) used to verify signatures. No network fetch. A key id that names a key in this file is verified with that key, also when WebBotAuthKeyDirectoryUrl is configured. Default empty.
 
 #### WebBotAuthKeyDirectoryRefreshSec {#webbotauthkeydirectoryrefreshsec}
 
@@ -1446,7 +1636,7 @@ Count verified/signed-agent requests in the opt-in web_bot_auth_verified_signed_
 - **Context:** nginx: http, server
 - **Platform:** nginx only
 
-Verified-bot registry: comma-separated keyid=name pairs.
+Verified-bot registry: comma-separated keyid=name pairs. With both WebBotAuthKeyDirectoryFile and WebBotAuthKeyDirectoryUrl configured, a name is applied only when keyid is the key's JWK thumbprint or the entry names its key source: keyid@file=name or keyid@&lt;WebBotAuthDirectoryHost&gt;=name.
 
 ### Statistics, console and logging {#area-statistics-console-and-logging}
 
@@ -1462,10 +1652,9 @@ Access control for the per-host admin pages: Allow or Disallow a domain wildcard
 
 #### AdminPath {#adminpath}
 
-- **Syntax:** `pagespeed AdminPath value;` (nginx)
-- **Default:** `(empty)`
-- **Context:** nginx: http, server
-- **Platform:** nginx only
+- **Syntax:** `pagespeed AdminPath value;` (nginx) · `pagespeed AdminPath value` (IIS)
+- **Default:** `(empty)`; IIS: `/pagespeed_admin`
+- **Context:** nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Set the admin path. Ex: /pagespeed_admin
 
@@ -1488,10 +1677,9 @@ Access control for the console page: Allow or Disallow a domain wildcard. Defaul
 
 #### ConsolePath {#consolepath}
 
-- **Syntax:** `pagespeed ConsolePath value;` (nginx)
-- **Default:** `(empty)`
-- **Context:** nginx: http, server
-- **Platform:** nginx only
+- **Syntax:** `pagespeed ConsolePath value;` (nginx) · `pagespeed ConsolePath value` (IIS)
+- **Default:** `(empty)`; IIS: `/pagespeed_console`
+- **Context:** nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Set the console path. Ex: /pagespeed_console
 
@@ -1505,10 +1693,9 @@ Access control for the global admin pages: Allow or Disallow a domain wildcard. 
 
 #### GlobalAdminPath {#globaladminpath}
 
-- **Syntax:** `pagespeed GlobalAdminPath value;` (nginx)
-- **Default:** `(empty)`
-- **Context:** nginx: http
-- **Platform:** nginx only
+- **Syntax:** `pagespeed GlobalAdminPath value;` (nginx) · `pagespeed GlobalAdminPath value` (IIS)
+- **Default:** `(empty)`; IIS: `/pagespeed_global_admin`
+- **Context:** nginx: http · IIS: pagespeed.config, outside match rules
 
 Set the global admin path. Ex: /pagespeed_global_admin
 
@@ -1522,10 +1709,9 @@ Access control for the global statistics page: Allow or Disallow a domain wildca
 
 #### GlobalStatisticsPath {#globalstatisticspath}
 
-- **Syntax:** `pagespeed GlobalStatisticsPath value;` (nginx)
-- **Default:** `(empty)`
-- **Context:** nginx: http
-- **Platform:** nginx only
+- **Syntax:** `pagespeed GlobalStatisticsPath value;` (nginx) · `pagespeed GlobalStatisticsPath value` (IIS)
+- **Default:** `(empty)`; IIS: `/pagespeed_global_statistics`
+- **Context:** nginx: http · IIS: pagespeed.config, outside match rules
 
 Set the global statistics path. Ex: /ngx_pagespeed_global_statistics
 
@@ -1602,9 +1788,9 @@ _The module source carries no help text for this option._
 
 #### MessageBufferSize {#messagebuffersize}
 
-- **Syntax:** `ModPagespeedMessageBufferSize bytes` (Apache) · `pagespeed MessageBufferSize bytes;` (nginx)
+- **Syntax:** `ModPagespeedMessageBufferSize bytes` (Apache) · `pagespeed MessageBufferSize bytes;` (nginx) · `pagespeed MessageBufferSize bytes` (IIS)
 - **Default:** —
-- **Context:** Apache: server config · nginx: http
+- **Context:** Apache: server config · nginx: http · IIS: pagespeed.config, outside match rules
 
 Size in bytes of the in-memory message history shown on the messages page; 0 disables it.
 
@@ -1618,10 +1804,9 @@ Access control for the message history page: Allow or Disallow a domain wildcard
 
 #### MessagesPath {#messagespath}
 
-- **Syntax:** `pagespeed MessagesPath value;` (nginx)
-- **Default:** `(empty)`
-- **Context:** nginx: http, server
-- **Platform:** nginx only
+- **Syntax:** `pagespeed MessagesPath value;` (nginx) · `pagespeed MessagesPath value` (IIS)
+- **Default:** `(empty)`; IIS: `/pagespeed_message`
+- **Context:** nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Set the messages path. Ex: /ngx_pagespeed_message
 
@@ -1692,17 +1877,16 @@ How often to log statistics, in milliseconds.
 #### StatisticsLoggingMaxFileSizeKb {#statisticsloggingmaxfilesizekb}
 
 - **Syntax:** `ModPagespeedStatisticsLoggingMaxFileSizeKb number` (Apache) · `pagespeed StatisticsLoggingMaxFileSizeKb number;` (nginx) · `pagespeed StatisticsLoggingMaxFileSizeKb number` (IIS)
-- **Default:** `1024`
+- **Default:** `2048`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Max size for statistics logging file.
 
 #### StatisticsPath {#statisticspath}
 
-- **Syntax:** `pagespeed StatisticsPath value;` (nginx)
-- **Default:** `(empty)`
-- **Context:** nginx: http, server
-- **Platform:** nginx only
+- **Syntax:** `pagespeed StatisticsPath value;` (nginx) · `pagespeed StatisticsPath value` (IIS)
+- **Default:** `(empty)`; IIS: `/pagespeed_statistics`
+- **Context:** nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Set the statistics path. Ex: /ngx_pagespeed_statistics
 
@@ -1736,7 +1920,7 @@ If true, keep track of statistics per VHost and not just globally
 
 ### Images {#area-images}
 
-[`AvifAnimatedRecompressionQuality`](#avifanimatedrecompressionquality), [`AvifQualityForSaveData`](#avifqualityforsavedata), [`AvifRecompressionQuality`](#avifrecompressionquality), [`AvifRecompressionQualityForSmallScreens`](#avifrecompressionqualityforsmallscreens), [`AvifTimeoutMs`](#aviftimeoutms), [`CriticalImagesBeaconEnabled`](#criticalimagesbeaconenabled), [`CssImageInlineMaxBytes`](#cssimageinlinemaxbytes), [`DocumentImageInlineMaxBytes`](#documentimageinlinemaxbytes), [`EnableLazyLoadHighResImages`](#enablelazyloadhighresimages), [`ImageInlineMaxBytes`](#imageinlinemaxbytes), [`ImageJpegNumProgressiveScans`](#imagejpegnumprogressivescans), [`ImageJpegNumProgressiveScansForSmallScreens`](#imagejpegnumprogressivescansforsmallscreens), [`ImageLimitOptimizedPercent`](#imagelimitoptimizedpercent), [`ImageLimitRenderedAreaPercent`](#imagelimitrenderedareapercent), [`ImageLimitResizeAreaPercent`](#imagelimitresizeareapercent), [`ImageMaxAnimatedFrames`](#imagemaxanimatedframes), [`ImageMaxRewritesAtOnce`](#imagemaxrewritesatonce), [`ImageProvenanceCarry`](#imageprovenancecarry), [`ImageRecompressionQuality`](#imagerecompressionquality), [`ImageResolutionLimitBytes`](#imageresolutionlimitbytes), [`InlineOnlyCriticalImages`](#inlineonlycriticalimages), [`JpegQualityForSaveData`](#jpegqualityforsavedata), [`JpegRecompressionQuality`](#jpegrecompressionquality), [`JpegRecompressionQualityForSmallScreens`](#jpegrecompressionqualityforsmallscreens), [`LazyloadImagesAfterOnload`](#lazyloadimagesafteronload), [`LazyloadImagesBlankUrl`](#lazyloadimagesblankurl), [`LazyloadImagesMode`](#lazyloadimagesmode), [`LazyloadImagesSkipFirst`](#lazyloadimagesskipfirst), [`MaxImageSizeLowResolutionBytes`](#maximagesizelowresolutionbytes), [`MaxInlinedPreviewImagesIndex`](#maxinlinedpreviewimagesindex), [`MaxLowResImageSizeBytes`](#maxlowresimagesizebytes), [`MaxLowResToHighResImageSizePercentage`](#maxlowrestohighresimagesizepercentage), [`MinImageSizeLowResolutionBytes`](#minimagesizelowresolutionbytes), [`PreserveImageProvenance`](#preserveimageprovenance), [`ProgressiveJpegMinBytes`](#progressivejpegminbytes), [`ResponsiveImageDensities`](#responsiveimagedensities), [`ServeRewrittenAvifUrlsToAnyAgent`](#serverewrittenavifurlstoanyagent), [`ServeRewrittenWebpUrlsToAnyAgent`](#serverewrittenwebpurlstoanyagent), [`UseBlankImageForInlinePreview`](#useblankimageforinlinepreview), [`WebpAnimatedRecompressionQuality`](#webpanimatedrecompressionquality), [`WebpQualityForSaveData`](#webpqualityforsavedata), [`WebpRecompressionQuality`](#webprecompressionquality), [`WebpRecompressionQualityForSmallScreens`](#webprecompressionqualityforsmallscreens), [`WebpTimeoutMs`](#webptimeoutms)
+[`AvifAnimatedRecompressionQuality`](#avifanimatedrecompressionquality), [`AvifQualityForSaveData`](#avifqualityforsavedata), [`AvifRecompressionQuality`](#avifrecompressionquality), [`AvifRecompressionQualityForSmallScreens`](#avifrecompressionqualityforsmallscreens), [`AvifTimeoutMs`](#aviftimeoutms), [`CriticalImagesBeaconEnabled`](#criticalimagesbeaconenabled), [`CssImageInlineMaxBytes`](#cssimageinlinemaxbytes), [`DocumentImageInlineMaxBytes`](#documentimageinlinemaxbytes), [`EnableLazyLoadHighResImages`](#enablelazyloadhighresimages), [`ImageInlineMaxBytes`](#imageinlinemaxbytes), [`ImageJpegNumProgressiveScans`](#imagejpegnumprogressivescans), [`ImageJpegNumProgressiveScansForSmallScreens`](#imagejpegnumprogressivescansforsmallscreens), [`ImageLimitOptimizedPercent`](#imagelimitoptimizedpercent), [`ImageLimitRenderedAreaPercent`](#imagelimitrenderedareapercent), [`ImageLimitResizeAreaPercent`](#imagelimitresizeareapercent), [`ImageMaxAnimatedFrames`](#imagemaxanimatedframes), [`ImageMaxRewritesAtOnce`](#imagemaxrewritesatonce), [`ImageProvenanceCarry`](#imageprovenancecarry), [`ImageRecompressionQuality`](#imagerecompressionquality), [`ImageResolutionLimitBytes`](#imageresolutionlimitbytes), [`InlineOnlyCriticalImages`](#inlineonlycriticalimages), [`JpegQualityForSaveData`](#jpegqualityforsavedata), [`JpegRecompressionQuality`](#jpegrecompressionquality), [`JpegRecompressionQualityForSmallScreens`](#jpegrecompressionqualityforsmallscreens), [`LazyloadImagesAfterOnload`](#lazyloadimagesafteronload), [`LazyloadImagesBlankUrl`](#lazyloadimagesblankurl), [`LazyloadImagesMode`](#lazyloadimagesmode), [`LazyloadImagesSkipFirst`](#lazyloadimagesskipfirst), [`MaxImageSizeLowResolutionBytes`](#maximagesizelowresolutionbytes), [`MaxInlinedPreviewImagesIndex`](#maxinlinedpreviewimagesindex), [`MaxLowResImageSizeBytes`](#maxlowresimagesizebytes), [`MaxLowResToHighResImageSizePercentage`](#maxlowrestohighresimagesizepercentage), [`MinImageSizeLowResolutionBytes`](#minimagesizelowresolutionbytes), [`PngLossyFallbackMaxSizePercent`](#pnglossyfallbackmaxsizepercent), [`PngLossyFallbackMinBytesPerMegapixel`](#pnglossyfallbackminbytespermegapixel), [`PreserveImageProvenance`](#preserveimageprovenance), [`ProgressiveJpegMinBytes`](#progressivejpegminbytes), [`ResponsiveImageDensities`](#responsiveimagedensities), [`ServeRewrittenAvifUrlsToAnyAgent`](#serverewrittenavifurlstoanyagent), [`ServeRewrittenWebpUrlsToAnyAgent`](#serverewrittenwebpurlstoanyagent), [`UseBlankImageForInlinePreview`](#useblankimageforinlinepreview), [`WebpAnimatedRecompressionQuality`](#webpanimatedrecompressionquality), [`WebpQualityForSaveData`](#webpqualityforsavedata), [`WebpRecompressionQuality`](#webprecompressionquality), [`WebpRecompressionQualityForSmallScreens`](#webprecompressionqualityforsmallscreens), [`WebpTimeoutMs`](#webptimeoutms)
 
 #### AvifAnimatedRecompressionQuality {#avifanimatedrecompressionquality}
 
@@ -2002,6 +2186,22 @@ _The module source carries no help text for this option._
 
 Minimum image size above which low resolution image is generated.
 
+#### PngLossyFallbackMaxSizePercent {#pnglossyfallbackmaxsizepercent}
+
+- **Syntax:** `ModPagespeedPngLossyFallbackMaxSizePercent number` (Apache) · `pagespeed PngLossyFallbackMaxSizePercent number;` (nginx) · `pagespeed PngLossyFallbackMaxSizePercent number` (IIS)
+- **Default:** `0`
+- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+
+A PNG that photographic-image detection does not recognise as a photo is normally stored as lossless WebP. When this is above 0, such a PNG is also tried as lossy WebP and served that way if the lossy file is at most this percentage of the lossless file's size and a local quality check (worst 32x32 tile) passes. Opaque PNGs only, never below WebpRecompressionQuality 50. 0 disables the fallback; 20 is recommended when enabling it.
+
+#### PngLossyFallbackMinBytesPerMegapixel {#pnglossyfallbackminbytespermegapixel}
+
+- **Syntax:** `ModPagespeedPngLossyFallbackMinBytesPerMegapixel number` (Apache) · `pagespeed PngLossyFallbackMinBytesPerMegapixel number;` (nginx) · `pagespeed PngLossyFallbackMinBytesPerMegapixel number` (IIS)
+- **Default:** `250000`
+- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+
+The lossy fallback (see PngLossyFallbackMaxSizePercent) is tried only when the lossless WebP is at least this many bytes per megapixel of the encoded image (250000 is 2 bits per pixel); 0 removes this gate.
+
 #### PreserveImageProvenance {#preserveimageprovenance}
 
 - **Syntax:** `ModPagespeedPreserveImageProvenance on|off` (Apache) · `pagespeed PreserveImageProvenance on|off;` (nginx) · `pagespeed PreserveImageProvenance on|off` (IIS)
@@ -2085,10 +2285,14 @@ Quality for rewritten webp images for small screens. [-1,100], 100 refers to bes
 #### WebpTimeoutMs {#webptimeoutms}
 
 - **Syntax:** `pagespeed WebpTimeoutMs number;` (nginx) · `pagespeed WebpTimeoutMs number` (IIS)
-- **Default:** `-1`
+- **Default:** `5000`
 - **Context:** nginx: http · IIS: pagespeed.config, outside match rules
 
 _The module source carries no help text for this option._
+
+The longest a WebP conversion of one image may take, in milliseconds. An image
+whose conversion takes longer is served in its own format. A negative value
+turns the timeout off. See also [Changed defaults](/docs/upgrade/#changed-defaults).
 
 ### CSS {#area-css}
 
@@ -2664,7 +2868,7 @@ If this is set to true, fallback values will be used from property cache if actu
 
 ### Fetching and origins {#area-fetching-and-origins}
 
-[`BlockingRewriteKey`](#blockingrewritekey), [`BlockingRewriteRefererUrls`](#blockingrewriterefererurls), [`CustomFetchHeader`](#customfetchheader), [`DangerPermitFetchFromUnknownHosts`](#dangerpermitfetchfromunknownhosts), [`ExperimentalMeasurementProxy`](#experimentalmeasurementproxy), [`FetcherTimeOutMs`](#fetchertimeoutms), [`FetchHttps`](#fetchhttps), [`FetchProxy`](#fetchproxy), [`FetchWithGzip`](#fetchwithgzip), [`NativeFetcherMaxKeepaliveRequests`](#nativefetchermaxkeepaliverequests), [`RateLimitBackgroundFetches`](#ratelimitbackgroundfetches), [`SlurpDirectory`](#slurpdirectory), [`SlurpFlushLimit`](#slurpflushlimit), [`SlurpReadOnly`](#slurpreadonly), [`SslCertDirectory`](#sslcertdirectory), [`SslCertFile`](#sslcertfile), [`TestProxy`](#testproxy), [`TestProxySlurp`](#testproxyslurp), [`UseNativeFetcher`](#usenativefetcher)
+[`BlockingRewriteKey`](#blockingrewritekey), [`BlockingRewriteRefererUrls`](#blockingrewriterefererurls), [`CustomFetchHeader`](#customfetchheader), [`DangerPermitFetchFromUnknownHosts`](#dangerpermitfetchfromunknownhosts), [`ExperimentalMeasurementProxy`](#experimentalmeasurementproxy), [`FetcherTimeOutMs`](#fetchertimeoutms), [`FetchHttps`](#fetchhttps), [`FetchProxy`](#fetchproxy), [`FetchWithGzip`](#fetchwithgzip), [`NativeFetcherMaxKeepaliveRequests`](#nativefetchermaxkeepaliverequests), [`NegativeDeadlineFetchWaitMs`](#negativedeadlinefetchwaitms), [`RateLimitBackgroundFetches`](#ratelimitbackgroundfetches), [`SlurpDirectory`](#slurpdirectory), [`SlurpFlushLimit`](#slurpflushlimit), [`SlurpReadOnly`](#slurpreadonly), [`SslCertDirectory`](#sslcertdirectory), [`SslCertFile`](#sslcertfile), [`TestProxy`](#testproxy), [`TestProxySlurp`](#testproxyslurp), [`UseNativeFetcher`](#usenativefetcher)
 
 #### BlockingRewriteKey {#blockingrewritekey}
 
@@ -2686,7 +2890,7 @@ wildcard_spec for referer urls which trigger blocking rewrites
 
 - **Syntax:** `ModPagespeedCustomFetchHeader name value` (Apache) · `pagespeed CustomFetchHeader name value;` (nginx) · `pagespeed CustomFetchHeader name value` (IIS)
 - **Default:** —
-- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+- **Context:** Apache: server config, virtual host, directory · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 Adds a request header to every fetch the module makes to an origin.
 
@@ -2711,7 +2915,7 @@ Experimental measurement proxy mode (Apache only).
 
 - **Syntax:** `ModPagespeedFetcherTimeOutMs number` (Apache) · `pagespeed FetcherTimeOutMs number;` (nginx) · `pagespeed FetcherTimeOutMs number` (IIS)
 - **Default:** `5000`
-- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, match rules
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Set internal fetcher timeout in milliseconds
 
@@ -2747,6 +2951,14 @@ Request http content from origin servers using gzip
 - **Platform:** nginx only
 
 Maximum number of requests the native fetcher sends over one keep-alive connection before it opens a new one (a positive integer).
+
+#### NegativeDeadlineFetchWaitMs {#negativedeadlinefetchwaitms}
+
+- **Syntax:** `ModPagespeedNegativeDeadlineFetchWaitMs number` (Apache) · `pagespeed NegativeDeadlineFetchWaitMs number;` (nginx) · `pagespeed NegativeDeadlineFetchWaitMs number` (IIS)
+- **Default:** `1000`
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
+
+How long a request for a rewritten resource waits for its optimization when the rewrite deadline is negative (default 1000 ms), before the original is served. At most FetcherTimeOutMs. Server or virtual host configuration only.
 
 #### RateLimitBackgroundFetches {#ratelimitbackgroundfetches}
 
@@ -2824,6 +3036,9 @@ Use nginx's own event-driven fetcher for the resource fetches the module makes, 
 Settable in the `http` block only. The native fetcher handles HTTP and HTTPS
 fetches.
 
+IIS accepts `pagespeed UseNativeFetcher on|off` in `pagespeed.config`, but it
+has no effect there: IIS always fetches with its WinHTTP fetcher.
+
 ### HTML rewriting and page hints {#area-html-rewriting-and-page-hints}
 
 [`AmpLinkPattern`](#amplinkpattern), [`BeaconReinstrumentTimeSec`](#beaconreinstrumenttimesec), [`BeaconUrl`](#beaconurl), [`EnableExtendedInstrumentation`](#enableextendedinstrumentation), [`FlushBufferLimitBytes`](#flushbufferlimitbytes), [`FlushHtml`](#flushhtml), [`FollowFlushes`](#followflushes), [`IdleFlushTimeMs`](#idleflushtimems), [`LowercaseHtmlNames`](#lowercasehtmlnames), [`MaxHtmlParseBytes`](#maxhtmlparsebytes), [`RetainComment`](#retaincomment)
@@ -2851,6 +3066,9 @@ How often (in seconds) to reinstrument pages with beacons. This is used for both
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 URL for beacon callback injected by add_instrumentation.
+
+The default above is the Apache and IIS value. nginx defaults to
+`/ngx_pagespeed_beacon` and Envoy to `/envoy_pagespeed_beacon`.
 
 #### EnableExtendedInstrumentation {#enableextendedinstrumentation}
 
@@ -2932,9 +3150,9 @@ Most bytes of debug comments written into one document (0 = unbounded).
 
 #### NumExpensiveRewriteThreads {#numexpensiverewritethreads}
 
-- **Syntax:** `ModPagespeedNumExpensiveRewriteThreads auto|number` (Apache) · `pagespeed NumExpensiveRewriteThreads auto|number;` (nginx)
+- **Syntax:** `ModPagespeedNumExpensiveRewriteThreads auto|number` (Apache) · `pagespeed NumExpensiveRewriteThreads auto|number;` (nginx) · `pagespeed NumExpensiveRewriteThreads auto|number` (IIS)
 - **Default:** —
-- **Context:** Apache: server config · nginx: http
+- **Context:** Apache: server config · nginx: http · IIS: pagespeed.config, outside match rules
 
 Threads per process for heavy optimization work such as image transcoding. auto (or 0) sizes the pool from the CPUs the process may use; a positive integer sets it exactly.
 
@@ -2942,9 +3160,9 @@ Global, like `NumRewriteThreads`. See [Optimization threads](#optimization-threa
 
 #### NumRewriteThreads {#numrewritethreads}
 
-- **Syntax:** `ModPagespeedNumRewriteThreads auto|number` (Apache) · `pagespeed NumRewriteThreads auto|number;` (nginx)
+- **Syntax:** `ModPagespeedNumRewriteThreads auto|number` (Apache) · `pagespeed NumRewriteThreads auto|number;` (nginx) · `pagespeed NumRewriteThreads auto|number` (IIS)
 - **Default:** —
-- **Context:** Apache: server config · nginx: http
+- **Context:** Apache: server config · nginx: http · IIS: pagespeed.config, outside match rules
 
 Threads per process for short, latency-sensitive optimization work. auto (or 0) sizes the pool from the CPUs the process may use; a positive integer sets it exactly.
 
@@ -3092,7 +3310,7 @@ Removed option; the name is still accepted and ignored.
 - **Default:** —
 - **Context:** Apache: server config, virtual host · nginx: http, server
 
-Removed option. Apache still accepts the name and ignores it, with a warning. nginx does not recognize it: `nginx -t` fails and nginx will not start until you remove the line. It has no replacement.
+Removed option. All three servers still accept the name and ignore it, with a warning that it has no effect; remove the line. It has no replacement.
 
 #### DistributedRewriteServers {#distributedrewriteservers}
 
@@ -3100,7 +3318,7 @@ Removed option. Apache still accepts the name and ignores it, with a warning. ng
 - **Default:** —
 - **Context:** Apache: server config, virtual host · nginx: http, server
 
-Removed option. Apache still accepts the name and ignores it, with a warning. nginx does not recognize it: `nginx -t` fails and nginx will not start until you remove the line. It has no replacement.
+Removed option. All three servers still accept the name and ignore it, with a warning that it has no effect; remove the line. It has no replacement.
 
 #### DistributedRewriteTimeoutMs {#distributedrewritetimeoutms}
 
@@ -3108,7 +3326,7 @@ Removed option. Apache still accepts the name and ignores it, with a warning. ng
 - **Default:** —
 - **Context:** Apache: server config, virtual host · nginx: http, server
 
-Removed option. Apache still accepts the name and ignores it, with a warning. nginx does not recognize it: `nginx -t` fails and nginx will not start until you remove the line. It has no replacement.
+Removed option. All three servers still accept the name and ignore it, with a warning that it has no effect; remove the line. It has no replacement.
 
 #### DistributeFetches {#distributefetches}
 
@@ -3116,7 +3334,7 @@ Removed option. Apache still accepts the name and ignores it, with a warning. ng
 - **Default:** —
 - **Context:** Apache: server config, virtual host · nginx: http, server
 
-Removed option. Apache still accepts the name and ignores it, with a warning. nginx does not recognize it: `nginx -t` fails and nginx will not start until you remove the line. It has no replacement.
+Removed option. All three servers still accept the name and ignore it, with a warning that it has no effect; remove the line. It has no replacement.
 
 #### ExperimentalCentralControllerPort {#experimentalcentralcontrollerport}
 
@@ -3165,7 +3383,7 @@ Removed option; the name is still accepted and ignored.
 - **Default:** —
 - **Context:** Apache: server config, virtual host · nginx: http, server
 
-Removed option. Apache still accepts the name and ignores it, with a warning. nginx does not recognize it: `nginx -t` fails and nginx will not start until you remove the line. It has no replacement.
+Removed option. All three servers still accept the name and ignore it, with a warning that it has no effect; remove the line. It has no replacement.
 
 #### FileCacheInodeLimit {#filecacheinodelimit}
 
@@ -3173,7 +3391,7 @@ Removed option. Apache still accepts the name and ignores it, with a warning. ng
 - **Default:** —
 - **Context:** Apache: server config, virtual host · nginx: http, server
 
-Removed option. Apache still accepts the name and ignores it, with a warning. nginx does not recognize it: `nginx -t` fails and nginx will not start until you remove the line. It has no replacement.
+Removed option. All three servers still accept the name and ignore it, with a warning that it has no effect; remove the line. It has no replacement.
 
 #### GeneratedFilePrefix {#generatedfileprefix}
 
@@ -3267,7 +3485,7 @@ Deprecated and ignored (configured the mobilize filter).
 - **Default:** —
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location
 
-Removed option. Apache still accepts the name and ignores it, with a warning. nginx does not recognize it: `nginx -t` fails and nginx will not start until you remove the line. It has no replacement.
+Removed option. All three servers still accept the name and ignore it, with a warning that it has no effect; remove the line. It has no replacement.
 
 #### NumShards {#numshards}
 

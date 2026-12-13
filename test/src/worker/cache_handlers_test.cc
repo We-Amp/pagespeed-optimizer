@@ -26,6 +26,7 @@
 #include "lib/classify/alternate_metadata.h"
 #include "lib/classify/capability_mask.h"
 #include "lib/classify/content_type.h"
+#include "lib/classify/url_normalizer.h"
 #include "nlohmann/json.hpp"
 #include "src/worker/known_sites.h"
 #include "test/test_util/tcp_client.h"
@@ -374,7 +375,7 @@ TEST_F(CacheHandlersTest, ListAlternatesWithData) {
   EXPECT_FALSE(j["alternates"][0]["is_sentinel"].get<bool>());
   // Single entry: chain_length equals count (no stale duplicates).
   EXPECT_EQ(j["chain_length"], 1);
-  EXPECT_EQ(j["cache_key"], "ks4:https://example.comhttp://example.com/page");
+  EXPECT_EQ(j["cache_key"], "ks5:https://example.comhttp://example.com/page");
 }
 
 TEST_F(CacheHandlersTest, ListUrlsEndpoint) {
@@ -393,7 +394,35 @@ TEST_F(CacheHandlersTest, ListUrlsEndpoint) {
   EXPECT_EQ(j["urls"][0]["alternate_count"], 0);
   // The reported key is the string the cache composes, namespace included.
   EXPECT_EQ(j["urls"][0]["cache_key"],
-            "ks4:https://example.comhttp://example.com/b");
+            "ks5:https://example.comhttp://example.com/b");
+}
+
+// A key a front end stores a rewritten request under is listed as it is (a
+// purge names it), with the client's URL and the rewritten target beside it.
+TEST_F(CacheHandlersTest, ListUrlsShowsTheClientUrlOfARewrittenKey) {
+  const std::string key = NormalizeCacheUrl(
+      RewrittenRequestKeyUrl("/blog/post?p=2", "/index.php", "p=2"),
+      UrlNormalizationConfig{});
+  url_registry_->Record(key, "example.com", "https");
+  url_registry_->Record("/plain", "example.com", "https");
+
+  std::string resp = SendRequest(
+      "GET /v1/cache/urls?offset=0&limit=10 HTTP/1.1\r\n"
+      "Host: localhost\r\n\r\n");
+  json j = ParseJsonBody(resp);
+  ASSERT_EQ(j["urls"].size(), 2u);
+  bool saw_marked = false;
+  for (const auto& u : j["urls"]) {
+    if (u["url"] == key) {
+      saw_marked = true;
+      EXPECT_EQ(u["client_url"], "/blog/post?p=2");
+      EXPECT_EQ(u["rewritten_target"], "/index.php?p=2");
+    } else {
+      EXPECT_EQ(u["client_url"], "/plain");
+      EXPECT_FALSE(u.contains("rewritten_target"));
+    }
+  }
+  EXPECT_TRUE(saw_marked);
 }
 
 TEST_F(CacheHandlersTest, ListUrlsAlternateCount) {
@@ -2823,7 +2852,7 @@ TEST_F(SiteCacheHandlersTest, AlternatesTakeTheSite) {
   json j = ParseJsonBody(resp);
   EXPECT_EQ(j["count"], 1);
   EXPECT_EQ(j["site"], kSiteA);
-  EXPECT_EQ(j["cache_key"], "ks4:st1:" + kSiteA + "@https://example.com/s.css");
+  EXPECT_EQ(j["cache_key"], "ks5:st1:" + kSiteA + "@https://example.com/s.css");
   EXPECT_EQ(j["alternates"][0]["content_type"], "css");
 
   resp = SendRequest(
@@ -2884,7 +2913,7 @@ TEST_F(SiteCacheHandlersTest, ListingAndContentTakeTheSite) {
   // The reported key is the one the cache composes: the namespace first,
   // then the site.
   EXPECT_EQ(j["urls"][0]["cache_key"],
-            "ks4:st1:" + kSiteA + "@https://example.com/s.css");
+            "ks5:st1:" + kSiteA + "@https://example.com/s.css");
 
   const int id = MaskToAlternateId(CapabilityMask().Encode() & 0xFF);
   resp = SendRequest(

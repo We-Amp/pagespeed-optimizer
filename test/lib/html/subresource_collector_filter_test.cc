@@ -164,12 +164,25 @@ TEST_F(SubresourceCollectorFilterTest, AbsoluteUrlNotResolved) {
   EXPECT_EQ("https://other.com/s.css", result.subresources[0].url);
 }
 
-TEST_F(SubresourceCollectorFilterTest, ProtocolRelativeNotResolved) {
+// A protocol-relative URL takes the base's scheme, as in browsers.
+TEST_F(SubresourceCollectorFilterTest, ProtocolRelativeTakesTheBaseScheme) {
   auto result = Scan(
       "<base href=\"http://cdn.example.com/\">"
       "<link rel=\"stylesheet\" href=\"//other.com/s.css\">");
   ASSERT_EQ(1u, result.subresources.size());
-  EXPECT_EQ("//other.com/s.css", result.subresources[0].url);
+  EXPECT_EQ("http://other.com/s.css", result.subresources[0].url);
+}
+
+// Resolved as browsers resolve it: dot segments removed, '\\' read as '/',
+// the host lowercased.
+TEST_F(SubresourceCollectorFilterTest, ResolvesAsBrowsersDo) {
+  auto result = Scan(
+      "<base href=\"http://cdn.example.com/a/b/\">"
+      "<link rel=\"stylesheet\" href=\"../c\\d.css\">"
+      "<script src=\"HTTP://Other.COM:80/x/../y.js\"></script>");
+  ASSERT_EQ(2u, result.subresources.size());
+  EXPECT_EQ("http://cdn.example.com/a/c/d.css", result.subresources[0].url);
+  EXPECT_EQ("http://other.com/y.js", result.subresources[1].url);
 }
 
 // ============================================================================
@@ -368,39 +381,32 @@ TEST_F(SubresourceCollectorFilterTest, CspWithoutRelevantDirective) {
   EXPECT_FALSE(result.has_restrictive_style_csp);
 }
 
-// Covers subresource_collector_filter.cc lines 290, 292 (URL resolution:
-// base has scheme://host but no path slash after host → returns URL as-is).
+// A base without a path ("http://example.com") has the root path, as in
+// browsers: "/s.css" is http://example.com/s.css.
 TEST_F(SubresourceCollectorFilterTest, UrlResolveBaseWithoutPath) {
   auto result = Scan(
       "<base href=\"http://example.com\">"
       "<link rel=\"stylesheet\" href=\"/s.css\">");
   ASSERT_EQ(1u, result.subresources.size());
-  // base="http://example.com", href="/s.css": base has "://" but no '/' after
-  // host → host_end == npos → falls through to line 292: return url as-is.
-  EXPECT_EQ("/s.css", result.subresources[0].url);
+  EXPECT_EQ("http://example.com/s.css", result.subresources[0].url);
 }
 
-// Covers subresource_collector_filter.cc line 301 (URL resolution:
-// base URL has no slash at all → return URL as-is).
+// A <base href> that is neither an absolute URL nor a path ("noslash") is
+// no URL to resolve against: the reference is kept as written.
 TEST_F(SubresourceCollectorFilterTest, UrlResolveBaseWithNoSlash) {
   auto result = Scan(
       "<base href=\"noslash\">"
       "<link rel=\"stylesheet\" href=\"relative.css\">");
   ASSERT_EQ(1u, result.subresources.size());
-  // base="noslash" (no slashes), href="relative.css" (doesn't start with /):
-  // rfind('/') returns npos → falls through to line 301: return url as-is.
   EXPECT_EQ("relative.css", result.subresources[0].url);
 }
 
-// Covers subresource_collector_filter.cc line 290 (no-scheme path: base
-// doesn't contain "://" but URL starts with "/").
+// Nor is "example.com", which has no scheme: kept as written.
 TEST_F(SubresourceCollectorFilterTest, UrlResolveBaseNoScheme) {
   auto result = Scan(
       "<base href=\"example.com\">"
       "<link rel=\"stylesheet\" href=\"/style.css\">");
   ASSERT_EQ(1u, result.subresources.size());
-  // base="example.com" (no "://"), href="/style.css":
-  // scheme_end == npos → skips host extraction → line 292: return url as-is.
   EXPECT_EQ("/style.css", result.subresources[0].url);
 }
 
@@ -420,6 +426,48 @@ TEST_F(SubresourceCollectorFilterTest, SubresourceLimitViaScript) {
   EXPECT_EQ(500u, result.subresources.size());
   EXPECT_EQ(NginxScanResult::SubresourceInfo::kScript,
             result.subresources[499].type);
+}
+
+// Browsers ignore a <base> inside a <noscript>, <noembed> or <noframes> (a
+// browser running scripts reads their content as text), and one inside a
+// <template>.
+TEST_F(SubresourceCollectorFilterTest, BaseBrowsersIgnoreDoesNotSetTheBase) {
+  const char* const kIgnored[] = {
+      "<noscript><base href=\"http://other.example.org/\"></noscript>",
+      "<noembed><base href=\"http://other.example.org/\"></noembed>",
+      "<noframes><base href=\"http://other.example.org/\"></noframes>",
+      "<template><base href=\"http://other.example.org/\"></template>",
+  };
+  for (const char* ignored : kIgnored) {
+    auto result = Scan(std::string(ignored) +
+                       "<link rel=\"stylesheet\" href=\"/style.css\">");
+    EXPECT_TRUE(result.base_url.empty()) << ignored;
+    ASSERT_EQ(1u, result.subresources.size()) << ignored;
+    EXPECT_EQ("/style.css", result.subresources[0].url) << ignored;
+
+    // A <base href> after it is the page's.
+    auto later = Scan(std::string(ignored) +
+                      "<base href=\"http://cdn.example.com/\">"
+                      "<link rel=\"stylesheet\" href=\"/style.css\">");
+    EXPECT_EQ("http://cdn.example.com/", later.base_url) << ignored;
+    ASSERT_EQ(1u, later.subresources.size()) << ignored;
+    EXPECT_EQ("http://cdn.example.com/style.css", later.subresources[0].url)
+        << ignored;
+  }
+}
+
+// Only the first <base href> sets the base URL, as in a browser; an
+// href-less <base target> before it does not count.
+TEST_F(SubresourceCollectorFilterTest, FirstBaseHrefWins) {
+  auto result = Scan(
+      "<base target=\"_blank\">"
+      "<base href=\"http://cdn.example.com/first/\">"
+      "<base href=\"http://cdn.example.com/second/\">"
+      "<link rel=\"stylesheet\" href=\"style.css\">");
+  EXPECT_EQ("http://cdn.example.com/first/", result.base_url);
+  ASSERT_EQ(1u, result.subresources.size());
+  EXPECT_EQ("http://cdn.example.com/first/style.css",
+            result.subresources[0].url);
 }
 
 }  // namespace net_instaweb

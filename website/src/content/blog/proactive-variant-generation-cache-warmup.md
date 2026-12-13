@@ -4,7 +4,7 @@ description: 'How the mod_pagespeed worker warms hot URLs: nginx flags a hot URL
 date: 2026-06-14
 lastUpdated: 2026-10-22
 author: 'Otto van der Schaaf'
-tags: ['caching', 'architecture', 'images', 'performance']
+tags: ['caching', 'architecture', 'image-optimization', 'performance']
 draft: false
 product: '2.0'
 ---
@@ -100,4 +100,4 @@ Warmup is off by default; turn it on with `--enable-warmup` on the worker and `p
 
 ---
 
-*mod_pagespeed and PageSpeed are trademarks of Google LLC; We-Amp B.V. is not affiliated with, endorsed by, or sponsored by Google, and maintains the open-source mod_pagespeed project independently.*
+*mod_pagespeed is an open-source project originally developed at Google; the current mod_pagespeed is developed by We-Amp B.V. and is not affiliated with or endorsed by Google.*

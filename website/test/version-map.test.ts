@@ -12,13 +12,16 @@ import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { MODULE_PACKAGE_VERSION, SIDECAR_VERSION } from '../src/data/product-facts.mjs';
 import { VERSION_MAP, versionMapMarkdown } from '../src/data/version-map.mjs';
+import { releaseCutInFlight } from './lib/release-cut';
 import { releaseManifest } from './lib/release-manifest';
-import { expectOrWarn } from './lib/release-window';
+import { expectOrWarn, inReleaseWindow } from './lib/release-window';
 import { artifactVersionProblems } from './lib/version-rules';
 
 const chart = parseYaml(
   readFileSync(new URL('../../deploy/helm/pagespeed/Chart.yaml', import.meta.url), 'utf8'),
 );
+
+const VERSION = readFileSync(new URL('../../VERSION.txt', import.meta.url), 'utf8').trim();
 
 describe('version map', () => {
   const current = VERSION_MAP[0];
@@ -33,12 +36,31 @@ describe('version map', () => {
     // (release/helm-*) before the site's version map follows, so in a release
     // window a mismatch here is a warning (test/lib/release-window.ts).
     // The appVersion stays on the release in a module-only release too.
-    expectOrWarn('version map row vs Helm chart', () => {
-      expect(current.helmChart).toBe(String(chart.version));
-      expect(
-        artifactVersionProblems({ ...current, chartAppVersion: String(chart.appVersion) }),
-      ).toEqual([]);
+    // A release cut in flight (chart appVersion = VERSION.txt, row still on
+    // the previous release) warns as well: the site's row follows with the
+    // release's site PR (test/lib/release-cut.ts). Committed files only.
+    const cutInFlight = releaseCutInFlight({
+      version: VERSION,
+      rowRelease: current.release,
+      rowHelmChart: current.helmChart,
+      chartVersion: String(chart.version),
+      chartAppVersion: String(chart.appVersion),
     });
+    if (cutInFlight) {
+      console.warn(
+        `::warning::release cut ${VERSION} in flight: the site's row follows with the release's site PR`,
+      );
+    }
+    expectOrWarn(
+      'version map row vs Helm chart',
+      () => {
+        expect(current.helmChart).toBe(String(chart.version));
+        expect(
+          artifactVersionProblems({ ...current, chartAppVersion: String(chart.appVersion) }),
+        ).toEqual([]);
+      },
+      inReleaseWindow() || cutInFlight,
+    );
     // Two committed files, not live state: strict in a window too.
     expect(current.packages).toBe(MODULE_PACKAGE_VERSION);
   });
@@ -118,6 +140,85 @@ describe('module-only release rules', () => {
     ]);
     expect(artifactVersionProblems({ ...m, chartAppVersion: '2.8.2' })).toEqual([
       '2.8.1: chart appVersion 2.8.2 must equal the release',
+    ]);
+  });
+});
+
+describe('optimizer-only release rules', () => {
+  // A paired release 2.9.0 and an optimizer release 2.9.1 that moves only the
+  // optimizer host packages.
+  const paired = {
+    release: '2.9.0',
+    packages: '2.9.0',
+    images: '2.9.0',
+    nuget: '2.9.0',
+    chartAppVersion: '2.9.0',
+    sidecar: '2.9.0',
+  };
+  const optOnly = { ...paired, optimizer: '2.9.1' };
+
+  it('accepts an optimizer a patch or more ahead when everything else is on the paired release', () => {
+    expect(artifactVersionProblems(optOnly)).toEqual([]);
+    expect(artifactVersionProblems({ ...paired, optimizer: '2.9.4' })).toEqual([]);
+    expect(artifactVersionProblems({ ...paired, optimizer: '2.9.0' })).toEqual([]);
+  });
+
+  it('leaves rows without an optimizer to the existing rules', () => {
+    expect(artifactVersionProblems(paired)).toEqual([]);
+    expect(artifactVersionProblems({ ...paired, packages: '2.9.1' })).toEqual([]);
+  });
+
+  it('rejects an optimizer that trails the release', () => {
+    expect(artifactVersionProblems({ ...paired, optimizer: '2.8.9' })).toEqual([
+      '2.9.0: optimizer 2.8.9 must stay on the 2.9 line',
+    ]);
+    expect(
+      artifactVersionProblems({
+        ...paired,
+        release: '2.9.1',
+        packages: '2.9.1',
+        images: '2.9.1',
+        nuget: '2.9.1',
+        chartAppVersion: '2.9.1',
+        sidecar: '2.9.1',
+        optimizer: '2.9.0',
+      }),
+    ).toEqual(['2.9.1: optimizer 2.9.0 must not trail the release']);
+  });
+
+  it('rejects an optimizer on another line or not in x.y.z form', () => {
+    expect(artifactVersionProblems({ ...paired, optimizer: '2.10.0' })).toEqual([
+      '2.9.0: optimizer 2.10.0 must stay on the 2.9 line',
+    ]);
+    expect(artifactVersionProblems({ ...paired, optimizer: '3.9.1' })).toEqual([
+      '2.9.0: optimizer 3.9.1 must stay on the 2.9 line',
+    ]);
+    expect(artifactVersionProblems({ ...paired, optimizer: '2.9' })).toEqual([
+      '2.9.0: optimizer 2.9 is not x.y.z',
+    ]);
+  });
+
+  it('applies only while the module, images, NuGet, Sidecar and chart all equal the paired release', () => {
+    expect(artifactVersionProblems({ ...optOnly, packages: '2.9.1' })).toEqual([
+      '2.9.0: packages 2.9.1 must equal the release when the optimizer leads',
+    ]);
+    expect(artifactVersionProblems({ ...optOnly, images: '2.9.1' })).toEqual([
+      '2.9.0: images 2.9.1 must equal the release',
+    ]);
+    expect(artifactVersionProblems({ ...optOnly, nuget: '2.9.1' })).toEqual([
+      '2.9.0: nuget 2.9.1 must equal the release',
+    ]);
+    expect(artifactVersionProblems({ ...optOnly, sidecar: '2.9.1' })).toEqual([
+      '2.9.0: sidecar 2.9.1 must equal the release',
+    ]);
+    expect(artifactVersionProblems({ ...optOnly, chartAppVersion: '2.9.1' })).toEqual([
+      '2.9.0: chart appVersion 2.9.1 must equal the release',
+    ]);
+  });
+
+  it('does not let the module and the optimizer both lead', () => {
+    expect(artifactVersionProblems({ ...optOnly, packages: '2.9.2' })).toEqual([
+      '2.9.0: packages 2.9.2 must equal the release when the optimizer leads',
     ]);
   });
 });

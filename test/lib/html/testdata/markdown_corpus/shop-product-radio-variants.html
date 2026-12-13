@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright (c) 2024-2026 We-Amp B.V.
+     Markdown quality corpus (#1054): original fixture in the shape of a
+     hosted-storefront product page (announcement bar, sticky header with
+     cart drawer, product media gallery with thumbnails, variant pickers
+     built from <fieldset> radio inputs and <label>s, price with
+     "Regular price"/"Sale price" visually-hidden labels, accordion
+     <details> for shipping and care, a recommendations block, and a cart
+     drawer template). Product and text invented. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Linen Apron – Oak &amp; Thread</title>
+<meta name="description" content="Stonewashed linen apron with a cross-back strap and two deep pockets.">
+</head>
+<body>
+<div class="announcement-bar" role="region" aria-label="Announcement"><p>Free shipping on orders over $60</p></div>
+<header class="header"><a href="/">Oak &amp; Thread</a><nav><ul class="list-menu"><li><a href="/collections/kitchen">Kitchen</a></li><li><a href="/collections/sale">Sale</a></li></ul></nav><a href="/cart" id="cart-icon-bubble">Cart</a></header>
+<main id="MainContent" class="content-for-layout" role="main">
+<section class="product">
+  <div class="product__media-list"><ul><li><img src="/files/apron-1.jpg" alt="Linen apron in clay, front"></li><li><img src="/files/apron-2.jpg" alt="Linen apron in clay, back straps"></li></ul></div>
+  <div class="product__info-container">
+    <p class="product__text caption-with-letter-spacing">Oak &amp; Thread</p>
+    <h1>Linen Apron</h1>
+    <div class="price price--on-sale"><div class="price__sale"><span class="visually-hidden visually-hidden--inline">Regular price</span><s class="price-item price-item--regular">$58.00</s><span class="visually-hidden visually-hidden--inline">Sale price</span><span class="price-item price-item--sale">$46.00</span></div></div>
+    <variant-radios class="no-js-hidden">
+      <fieldset class="product-form__input"><legend class="form__label">Colour</legend>
+        <input type="radio" id="c-clay" name="Colour" value="Clay" checked><label for="c-clay">Clay</label>
+        <input type="radio" id="c-ink" name="Colour" value="Ink"><label for="c-ink">Ink</label>
+        <input type="radio" id="c-sage" name="Colour" value="Sage"><label for="c-sage">Sage</label>
+      </fieldset>
+      <fieldset class="product-form__input"><legend class="form__label">Size</legend>
+        <input type="radio" id="s-reg" name="Size" value="Regular" checked><label for="s-reg">Regular</label>
+        <input type="radio" id="s-long" name="Size" value="Long"><label for="s-long">Long</label>
+      </fieldset>
+    </variant-radios>
+    <div class="product-form__buttons"><button type="submit" name="add" class="product-form__submit button">Add to cart</button></div>
+    <div class="product__description rte"><p>Cut from mid-weight stonewashed linen that softens with every wash. The cross-back straps take the weight off your neck.</p><ul><li>100% European linen</li><li>Two deep front pockets</li><li>Fits chest sizes 81–112 cm</li></ul></div>
+    <details class="product__accordion"><summary><h2 class="accordion__title">Shipping &amp; returns</h2></summary><div class="accordion__content"><p>Ships in two working days. Free returns within 30 days.</p></div></details>
+  </div>
+</section>
+<section class="product-recommendations"><h2>You may also like</h2><ul><li><a href="/products/tea-towel">Linen Tea Towel</a></li></ul></section>
+</main>
+<cart-drawer class="drawer is-empty"><div id="CartDrawer"><h2 class="drawer__heading">Your cart is empty</h2><a href="/collections/all">Continue shopping</a></div></cart-drawer>
+<footer><p>© 2026, Oak &amp; Thread</p></footer>
+</body>
+</html>

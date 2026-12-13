@@ -37,6 +37,14 @@
     <None Include="TestFixtures/test-image.jpg" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- The authority allowlist vectors shared with the C++ test
+       (//test/lib/base:authority_host_test), for AuthorityHostTests. -->
+  <ItemGroup>
+    <None Include="../../../../test/data/authority_host/authority-host-vectors.txt"
+          Link="TestFixtures/authority-host-vectors.txt"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!--
     Native assets (libpagespeed + factory_worker) for the full-stack
     integration tests (ImageVariantContentNegotiationTests and the

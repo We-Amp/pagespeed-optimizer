@@ -1,11 +1,11 @@
 ---
+import SectionHeading from '../components/SectionHeading.astro';
 import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Icon from '../components/Icon.astro';
 import TermPanel from '../components/instrument/TermPanel.astro';
 import InstallTabs from '../components/InstallTabs.astro';
 import { getRelease, artifactUrl, dockerTag } from '../lib/release';
-import { offerJsonLd } from '../data/offer-jsonld';
 import {
   LICENSE_CLAUSE,
   LICENSE_CLAUSE_CAP,
@@ -18,9 +18,10 @@ import {
   RELEASE_KEY_PAGE_URL,
   RELEASE_VERIFY_URL,
   REPOSITORY_KEY,
+  V1_LINE,
   formatFingerprint,
 } from '../data/product-facts.mjs';
-import { productJsonLd } from '../data/software-jsonld';
+import { productWebPageJsonLd } from '../data/software-jsonld';
 import VersionMap from '../components/release/VersionMap.astro';
 import PageHero from '../components/PageHero.astro';
 
@@ -39,7 +40,6 @@ const REPOSITORY_INSTALL_COMMAND =
 const DOCKER_QUICK_TRY_COMMAND = String.raw`docker run --rm -p 80:80 \
   --add-host=host.docker.internal:host-gateway \
   -e BACKEND_HOST=host.docker.internal -e BACKEND_PORT=8081 \
-  -e ACCEPT_EULA=Y \
   ghcr.io/we-amp/pagespeed-combined:latest`;
 const installPlatforms = [
   {
@@ -94,13 +94,16 @@ const rel21DockerTag = dockerTag(rel21);
 // Every card is the current release: the chip above the grid names it once.
 // Row order: current-line native integrations first (Apache, nginx), then
 // Docker, Helm, IIS, the ASP.NET Core middleware, and the sidecar.
+// Separate nginx.org lane package, named on the nginx card.
+const NGINXORG_PACKAGE = 'nginx-module-pagespeed-nginxorg';
+
 const integrations = [
   {
     id: 'apache',
     name: 'Apache',
     badge: 'Native module',
     description:
-      'Prebuilt signed package from the apt/yum repository — apt-get on Debian and Ubuntu, dnf on Enterprise Linux. Drop-in replacement for the open-source build.',
+      'Prebuilt signed package from the apt/yum repository: apt-get on Debian and Ubuntu, dnf on Enterprise Linux. Replaces an older or self-built mod_pagespeed module; your pagespeed directives carry over.',
     requirements: `${MODULE_APT_SHORT} (amd64 + arm64); RHEL/AlmaLinux/Rocky 9 (x86_64 + aarch64) & 10 (x86_64); Apache ${rel21.compat.apache.apache_versions.join('/')}.`,
     href: '/download/apt-yum/',
     cta: 'Install on Apache',
@@ -114,6 +117,7 @@ const integrations = [
       "Prebuilt signed dynamic module from the apt/yum repository, pinned to each distro's stock nginx. Loads alongside your existing nginx binary — no rebuild, no traffic detour.",
     requirements: `${NGINX_APT_SHORT} (amd64 + arm64); RHEL/AlmaLinux/Rocky ${NGINX_RPM_SHORT} via dnf. Each module is pinned to its distro's exact stock nginx — running a different nginx version? Contact us for a matching build.`,
     href: '/download/apt-yum/',
+    nginxorg: true,
     cta: 'Install on nginx',
     umamiEvent: 'cta_download_nginx',
   },
@@ -123,7 +127,7 @@ const integrations = [
     badge: 'Reverse proxy',
     description:
       'Run the optimizer worker and an nginx with the thin nginx module as Docker containers in front of your origin. The image brings its own nginx and module, so your nginx binary and config stay as they are.',
-    requirements: `Any host with Docker 24+ (Linux, macOS, Windows). Images: ${rel21.artifacts.docker.image}:${rel21DockerTag} and ${rel21.artifacts.docker.worker_image}:${rel21DockerTag}.`,
+    requirements: `Any host with Docker 24+ (Linux, macOS, Windows). Images: ${rel21.artifacts.docker.image}:${rel21DockerTag} and ${rel21.artifacts.docker.worker_image}:${rel21DockerTag}. The one-container pagespeed-combined quick try suits evaluation and small single hosts; for production, run these two images as separate services.`,
     href: '/docs/installation-docker/',
     cta: 'Install guide',
     umamiEvent: 'cta_download_nginx_docker',
@@ -133,7 +137,7 @@ const integrations = [
     name: 'Helm',
     badge: 'Kubernetes',
     description:
-      'Official Helm chart deploys nginx and the worker as a two-container pod, sharing a Cyclone cache volume. Pulls the public images directly — no registry credentials required.',
+      'Official Helm chart deploys nginx and the worker as a two-container pod, sharing a Cyclone Cache volume. Pulls the public images directly — no registry credentials required.',
     requirements: `Kubernetes ${rel21.compat.kubernetes.versions[0]}, Helm ${rel21.compat.kubernetes.helm_versions[0]}. Chart: ${rel21.artifacts.helm.chart} (${rel21.artifacts.helm.repository}).`,
     href: '/docs/helm-deployment/',
     cta: 'Helm guide',
@@ -167,8 +171,8 @@ const integrations = [
     name: 'ASP.NET Core Sidecar',
     badge: 'NuGet · Linux',
     description:
-      'WeAmp.PageSpeed.Sidecar adds the current mod_pagespeed module to your Kestrel app via middleware, with a bundled nginx optimizer on loopback behind it. One dotnet add package pulls the native binaries.',
-    note: 'Now GA. Want the classic nginx-module behavior under .NET? Start here.',
+      'WeAmp.PageSpeed.Sidecar adds the current mod_pagespeed module to your Kestrel app via middleware, with a bundled nginx and ngx_pagespeed on loopback behind it. One dotnet add package pulls the native binaries.',
+    note: 'Your Kestrel app stays the public front door; a request the sidecar cannot optimize passes straight through.',
     requirements: '.NET 8 or .NET 10 on Linux (linux-x64, linux-arm64).',
     href: '/docs/aspnet-getting-started/#the-sidecar-weamppagespeedsidecar',
     cta: 'Sidecar guide',
@@ -176,20 +180,27 @@ const integrations = [
   },
 ];
 
-const jsonLd = await productJsonLd({
+// The product by reference: the one full product node (its downloadUrl and
+// free offer included) is on the home page.
+const jsonLd = await productWebPageJsonLd({
+  url: 'https://modpagespeed.com/download/',
+  name: `Download ${CURRENT_RELEASE}`,
+  description: `Signed apt/yum packages for Apache and nginx, Docker and Helm, ASP.NET Core middleware and the IIS module. ${LICENSE_CLAUSE_CAP}.`,
   image: OG_DEFAULT_IMAGE_URL,
-  offers: offerJsonLd({
-    url: 'https://modpagespeed.com/download/',
-  }),
 });
 ---
 
 <BaseLayout
-  title={`Download ${CURRENT_RELEASE} — Apache, nginx, Docker & Helm`}
+  breadcrumb
+  breadcrumbLeafName="Download"
+  title={`Download ${CURRENT_RELEASE}: Apache, nginx, Docker & Helm`}
   description={`Signed apt/yum packages for Apache and nginx, Docker and Helm, ASP.NET Core middleware and the IIS module. ${LICENSE_CLAUSE_CAP}.`}
   jsonLd={jsonLd}
 >
-  <PageHero title="Pick your integration. Install in a few minutes.">
+  <PageHero
+    eyebrow={`Download · ${CURRENT_RELEASE}`}
+    title="Pick your integration. Install in a few minutes."
+  >
     <div id="install" class="mt-8 max-w-2xl">
       <InstallTabs
         name="install"
@@ -215,7 +226,9 @@ const jsonLd = await productJsonLd({
 
   <!-- One merged "pick your integration" section: native servers + Docker/Helm + ASP.NET Core -->
   <section id="integrations" class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-8 lg:pt-12">
-    <h2 class="h2-section text-text-body">Apache, nginx, Docker, Helm, IIS &amp; ASP.NET Core</h2>
+    <SectionHeading id="platforms" class="h2-section text-text-body">
+      Apache, nginx, Docker, Helm, IIS, ASP.NET Core &amp; WordPress
+    </SectionHeading>
     <p class="mt-4 max-w-3xl text-text-muted">
       Apache and nginx get a native module from the signed apt/yum repository. Docker runs a
       container fronting nginx, with a Helm chart for Kubernetes. Windows/IIS gets a signed
@@ -265,7 +278,26 @@ const jsonLd = await productJsonLd({
           {integration.note && (
             <p class="mt-3 text-small italic text-text-annotation">{integration.note}</p>
           )}
-          <p class="mt-3 text-small text-text-annotation flex-1">{integration.requirements}</p>
+          <p
+            class:list={['mt-3 text-small text-text-annotation', !integration.nginxorg && 'flex-1']}
+          >
+            {integration.requirements}
+          </p>
+          {integration.nginxorg && (
+            <p class="mt-3 text-small text-text-annotation flex-1">
+              Running nginx.org's stable nginx or the official nginx Docker image? Install{' '}
+              <code class="rounded bg-bg-elevated px-1 py-0.5 text-small">{NGINXORG_PACKAGE}</code>{' '}
+              instead; see{' '}
+              <a
+                href="/docs/installation-module/#nginxorgs-nginx-and-the-nginx-docker-image"
+                class="relative z-10 text-interactive hover:text-interactive-hover underline"
+              >
+                the nginx.org install steps
+              </a>
+              . It is built for stable only (no mainline build), amd64 only, with no Enterprise
+              Linux 10 build.
+            </p>
+          )}
           <p class="mt-6 text-small">
             <span class="link-arrow">{integration.cta}</span>
           </p>
@@ -284,17 +316,80 @@ const jsonLd = await productJsonLd({
       </a>
       .
     </p>
+    <p class="mt-4 text-body text-text-muted">
+      Get notified of each release: watch the repository's{' '}
+      <a
+        href="https://github.com/We-Amp/mod_pagespeed/releases"
+        rel="noopener"
+        class="text-interactive hover:text-interactive-hover underline"
+      >
+        releases on GitHub
+      </a>{' '}
+      (Watch, Custom, Releases), or subscribe to the{' '}
+      <a
+        href="https://github.com/We-Amp/mod_pagespeed/releases.atom"
+        rel="noopener"
+        class="text-interactive hover:text-interactive-hover underline"
+      >
+        release feed
+      </a>
+      .
+    </p>
     <p class="mt-6 text-body text-text-muted">
       Also available: the{' '}
       <a href="/docs/install-envoy/" class="text-interactive underline">
         Envoy HTTP filter
       </a>{' '}
-      (experimental, built from source) and the{' '}
-      <a href="/wordpress/" class="text-interactive underline">
-        WordPress plugin
-      </a>
-      .
+      (experimental, built from source).
     </p>
+
+    <!-- WordPress: not an eighth integration (the plugin runs on top of one of the
+         cards above), so it sits outside the grid as a plain card with two links. -->
+    <div id="wordpress" class="card mt-6">
+      <h3 class="text-xl font-semibold text-text-body">WordPress</h3>
+      <p class="mt-2 text-micro font-semibold uppercase tracking-wide text-text-body">
+        Plugin · on top of the nginx, Apache, IIS or Docker install
+      </p>
+      <p class="mt-4 text-body text-text-body">
+        Install mod_pagespeed from the nginx, Apache, IIS or nginx (Docker) card above (pick{' '}
+        <strong class="font-semibold">nginx (Docker)</strong> if you want page caching), then add{' '}
+        <strong class="font-semibold">WeAmp Cache Control for ModPageSpeed</strong> from the
+        WordPress.org directory and turn it on in its setup wizard (it is off by default). The
+        plugin marks anonymous pages{' '}
+        <code class="rounded bg-bg-elevated px-1 py-0.5 text-small">Cache-Control: public</code>,
+        marks logged-in, cart, session and non-GET responses
+        <code class="rounded bg-bg-elevated px-1 py-0.5 text-small">no-store</code>, and sends purge
+        requests when you publish or update a post.
+      </p>
+      <p class="mt-3 text-small text-text-annotation">
+        The native packages (nginx, Apache, IIS, {V1_LINE}) optimize pages but don&rsquo;t cache
+        them for every visitor; add nginx proxy_cache, Varnish or a CDN in front and set{' '}
+        <code class="rounded bg-bg-elevated px-1 py-0.5 text-small">ModifyCachingHeaders off</code>
+        so the plugin&rsquo;s headers reach that cache.
+      </p>
+      <p class="text-small">
+        On nginx (1.13.10 or later) and Apache, an opt-in HTML cache can also answer from stored
+        pages. By default it answers only known AI agents and AI crawlers, and only anonymous
+        requests, so logged-in users always reach PHP. For page caching for every visitor, pick
+        nginx (Docker) or add a front cache.
+      </p>
+      <p class="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-small">
+        <a
+          href="/wordpress/#install"
+          data-umami-event="cta_download_wordpress_install"
+          class="link-arrow"
+        >
+          Install the plugin
+        </a>
+        <a
+          href="/wordpress/speed/"
+          data-umami-event="cta_download_wordpress_speed"
+          class="link-arrow"
+        >
+          Speed up WordPress
+        </a>
+      </p>
+    </div>
     <p class="mt-6 text-small text-text-annotation">
       The Apache and nginx packages keep their existing 1.15-line names — your apt/dnf upgrades them
       in place, no rename needed.
@@ -370,8 +465,10 @@ const jsonLd = await productJsonLd({
   </section>
 
   <!-- Other integration paths: nginx walkthrough + IISpeed transfer CTA -->
-  <section id="versions" class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-16">
-    <h2 class="h2-section text-text-body">Versions</h2>
+  <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-16">
+    <SectionHeading id="versions" class="h2-section text-text-body">
+      Versions
+    </SectionHeading>
     <p class="mt-4 max-w-3xl text-text-muted">
       The version each artifact carries, per release. The current release is {CURRENT_RELEASE}.
     </p>
@@ -379,7 +476,9 @@ const jsonLd = await productJsonLd({
   </section>
 
   <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-16 pb-20">
-    <h2 class="text-base font-semibold text-text-body">Other integration paths</h2>
+    <SectionHeading id="other-integration-paths" class="text-base font-semibold text-text-body">
+      Other integration paths
+    </SectionHeading>
     <p class="mt-3 text-body text-text-muted">
       The{' '}
       <a
@@ -408,9 +507,11 @@ const jsonLd = await productJsonLd({
   </section>
 
   <section class="border-t border-border section">
-    <div class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
-      <h2 class="text-2xl font-bold text-text-body text-center">How licensing and support work</h2>
-      <dl class="mt-10 mx-auto max-w-prose space-y-6 text-body text-text-muted">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <SectionHeading id="how-licensing-and-support-work" class="text-2xl font-bold text-text-body">
+        How licensing and support work
+      </SectionHeading>
+      <dl class="mt-10 max-w-prose space-y-6 text-body text-text-muted">
         <div>
           <dt class="font-semibold text-text-body flex items-center gap-2">
             <Icon name="tag" class="h-4 w-4 text-interactive shrink-0" />
@@ -468,7 +569,7 @@ const jsonLd = await productJsonLd({
           </dd>
         </div>
       </dl>
-      <div class="mt-10 text-center">
+      <div class="mt-10">
         <a
           href="/support/"
           data-umami-event="cta_commercial"
@@ -477,7 +578,7 @@ const jsonLd = await productJsonLd({
           data-umami-event-position="footer_support_plans"
           class="link-arrow text-small"
         >
-          See support plans
+          What support covers
         </a>
       </div>
     </div>

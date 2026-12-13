@@ -1,10 +1,14 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
+import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
-import { offerJsonLd } from '../../data/offer-jsonld';
 import { getRelease } from '../../lib/release';
 import { FREE_TO_RUN_LINE, LICENSE_CLAUSE, NGINX_APT_PROSE } from '../../data/product-facts.mjs';
-import { PRODUCT_SAME_AS, productJsonLd } from '../../data/software-jsonld';
+import { techArticleJsonLd } from '../../data/article-jsonld';
+import { articleLayoutProps, routeDates } from '../../lib/page-dates';
+import Button from '../../components/Button.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
 
 // Image names and tag come from the release manifest, so the compose sample
 // below cannot drift from the published images.
@@ -28,7 +32,7 @@ const faq = [
   },
   {
     q: 'Native nginx module or Docker reverse proxy — which fits my stack?',
-    a: 'Both are mod_pagespeed. Install the native nginx module when you run nginx on Debian, Ubuntu, or Enterprise Linux and want the module in-process where ngx_pagespeed sat: the package loads it, your existing directives, no traffic detour. Run the Docker / nginx reverse proxy when you are container-native, when the origin is something other than nginx, or on Kubernetes via the Helm chart. Both are the same product and the same Cyclone cache library. The native nginx module runs on its own by default; since 2.2.0 (package 1.17.0) it can also hand in-place optimization to the optimizer worker: install the pagespeed-optimizer package the repository offers (the module and the optimizer are versioned separately; upgrade or roll back the two together) and set pagespeed DaemonSocketPath and pagespeed DaemonVolumePath in the server block.',
+    a: 'Both are mod_pagespeed. Install the native nginx module when you run nginx on Debian, Ubuntu, or Enterprise Linux and want the module in-process where ngx_pagespeed sat: the package loads it, your existing directives, no traffic detour. Run the Docker / nginx reverse proxy when you are container-native, when the origin is something other than nginx, or on Kubernetes via the Helm chart. Both are the same product and the same Cyclone Cache library. The native nginx module runs on its own by default; since 2.2.0 (package 1.17.0) it can also hand in-place optimization to the optimizer worker: install the pagespeed-optimizer package the repository offers (the module and the optimizer are versioned separately; upgrade or roll back the two together) and set pagespeed DaemonSocketPath and pagespeed DaemonVolumePath in the server block.',
   },
   {
     q: 'Why is the nginx module pinned to one exact nginx version?',
@@ -48,12 +52,24 @@ const faq = [
   },
 ];
 
+const dates = routeDates('/alternatives/ngx-pagespeed/');
+
 const jsonLd = [
-  await productJsonLd({
+  await techArticleJsonLd({
+    url: 'https://modpagespeed.com/alternatives/ngx-pagespeed/',
+    headline: 'ngx_pagespeed alternative in 2026 — maintained nginx module',
     description:
-      'Maintained continuation of the nginx PageSpeed port. Native in-process nginx module (ngx_pagespeed_module.so) with the same pagespeed directives and filters as open-source mod_pagespeed, built against current nginx with applied CVE patches, variant-aware Cyclone caching and zero-copy mmap serving. Also native on Apache, and available as a Docker / nginx reverse proxy with the optimizer worker.',
-    offers: offerJsonLd({ url: 'https://modpagespeed.com/pricing/' }),
-    sameAs: [...PRODUCT_SAME_AS, 'https://packages.modpagespeed.com/', 'https://ngxpagespeed.com/'],
+      'ngx_pagespeed no longer builds on modern nginx. mod_pagespeed is the maintained native module: same directives, builds on current nginx, CVE-patched.',
+    image: ogCardUrl('pages/alternatives-ngx-pagespeed'),
+    // The archived upstream nginx port, named apart from the product itself.
+    about: [
+      {
+        '@type': 'Thing',
+        name: 'Google ngx_pagespeed (archived)',
+        sameAs: 'https://github.com/apache/incubator-pagespeed-ngx',
+      },
+    ],
+    dates,
   }),
   {
     '@context': 'https://schema.org',
@@ -68,14 +84,17 @@ const jsonLd = [
 ---
 
 <BaseLayout
-  title="ngx_pagespeed alternative in 2026 — maintained nginx module"
+  breadcrumb
+  ogImage={ogCardPath('pages/alternatives-ngx-pagespeed')}
+  title="ngx_pagespeed alternative in 2026: maintained nginx module"
   description="ngx_pagespeed no longer builds on modern nginx. mod_pagespeed is the maintained native module: same directives, builds on current nginx, CVE-patched."
   jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
 >
   <PageHero
+    eyebrow="Compare"
     id="ngx-pagespeed-title"
     width="prose"
-    class="max-w-3xl"
     title="ngx_pagespeed alternative"
   >
     <Fragment slot="lede">
@@ -86,41 +105,51 @@ const jsonLd = [
         native nginx module, the same{' '}
         <code class="rounded bg-bg-elevated px-1 py-0.5 text-base">pagespeed</code> directives,
         built against current nginx and security-patched. Maintained by the people who maintained
-        the original.
+        the original. The install and configuration steps are on{' '}
+        <a href="/nginx/" class="text-interactive hover:text-interactive-hover underline">
+          PageSpeed for nginx
+        </a>
+        .
       </p>
     </Fragment>
     <div class="mt-6 flex flex-wrap gap-3">
-      <a
+      <Button
+        variant="primary"
         href="https://packages.modpagespeed.com/"
         rel="noopener noreferrer external"
-        class="btn-primary"
         data-umami-event="cta_alternatives_ngxpagespeed_install_115"
       >
         Install the nginx module
-      </a>
-      <a
+      </Button>
+      <Button
+        size="sm"
+        variant="secondary"
         href="/pricing/"
         data-umami-event="cta_alternatives_ngxpagespeed_buy"
-        class="rounded-md border border-border-strong px-4 py-2 text-sm font-medium text-text-body hover:border-border-strong"
       >
         Support pricing
-      </a>
+      </Button>
     </div>
     <p class="mt-3 text-small text-text-annotation">{FREE_TO_RUN_LINE}</p>
   </PageHero>
 
-  <article class="container-prose max-w-3xl pb-16">
+  <article class="reading-column pb-16">
     <div class="prose prose-stone max-w-none prose-headings:font-semibold prose-a:text-interactive dark:prose-invert">
-      <h2>Install it in two commands</h2>
-      <pre><code>{`# Ubuntu / Debian
+      <SectionHeading id="install-it-in-two-commands">Install it in two commands</SectionHeading>
+      <CodeBlock
+        lang="bash"
+        code={`# Ubuntu / Debian
 curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
 apt install nginx-module-pagespeed
 
 # AlmaLinux / RHEL / Rocky
 curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
-dnf install nginx-module-pagespeed`}</code></pre>
+dnf install nginx-module-pagespeed`}
+      />
 
-      <h2>mod_pagespeed, the maintained nginx module</h2>
+      <SectionHeading id="mod-pagespeed-the-maintained-nginx-module">
+        mod_pagespeed, the maintained nginx module
+      </SectionHeading>
       <p>
         The module loads into your nginx binary the way ngx_pagespeed did. The module file is{' '}
         <code>ngx_pagespeed_module.so</code>, the nginx port you came here for. Install the signed
@@ -128,7 +157,9 @@ dnf install nginx-module-pagespeed`}</code></pre>
         filter selectors, and URL-based variant fan-out you already wrote.
       </p>
 
-      <pre><code>{`# nginx.conf: the native mod_pagespeed module
+      <CodeBlock
+        lang="nginx"
+        code={`# nginx.conf: the native mod_pagespeed module
 # The package loads the module; check with:
 #   sudo grep -Rns '^[[:space:]]*load_module.*pagespeed' /etc/nginx /usr/share/nginx/modules
 # Only a module installed by hand needs, at the top of nginx.conf:
@@ -137,7 +168,14 @@ dnf install nginx-module-pagespeed`}</code></pre>
 
 pagespeed on;
 pagespeed FileCachePath /var/cache/ngx_pagespeed;
-pagespeed RewriteLevel CoreFilters;`}</code></pre>
+pagespeed RewriteLevel CoreFilters;`}
+      />
+
+      <p>
+        If <code>nginx -t</code> reports <code>unknown directive "pagespeed"</code>, the module is
+        not loaded.{' '}
+        <a href="/docs/nginx-unknown-directive-pagespeed/">Fix unknown directive "pagespeed"</a>.
+      </p>
 
       <p>
         It is the same ngx_pagespeed module: the same directive surface as open-source
@@ -167,7 +205,9 @@ pagespeed RewriteLevel CoreFilters;`}</code></pre>
         </a>
       </p>
 
-      <h2>Packages for your distribution's nginx</h2>
+      <SectionHeading id="packages-for-your-distributions-nginx">
+        Packages for your distribution's nginx
+      </SectionHeading>
       <p>
         The signed <code>nginx-module-pagespeed</code> packages cover {NGINX_APT_PROSE} on amd64 and
         arm64, AlmaLinux, RHEL and Rocky 9 on x86_64 and aarch64, and 10 on x86_64. Debian 11 is end
@@ -185,15 +225,12 @@ pagespeed RewriteLevel CoreFilters;`}</code></pre>
         is in the module guide.
       </p>
 
-      <h2>Who maintains it</h2>
+      <SectionHeading id="who-maintains-it">Who maintains it</SectionHeading>
       <p>
         We-Amp B.V., based in Castricum, Netherlands, maintained mod_pagespeed throughout the Google
-        era and helped ship the open-source <code>1.13.35.2</code> release. We-Amp owns{' '}
-        <a href="https://ngxpagespeed.com/" rel="noopener noreferrer">
-          ngxpagespeed.com
-        </a>
-        , the historical landing page for the nginx port. Two primary sources record that history:
-        Google's{' '}
+        era and helped ship the open-source <code>1.13.35.2</code> release. We-Amp owns
+        ngxpagespeed.com, the historical landing page for the nginx port. Two primary sources record
+        that history: Google's{' '}
         <a
           href="https://developers.googleblog.com/en/speed-up-your-sites-with-pagespeed-for-nginx/"
           rel="noopener noreferrer external"
@@ -212,7 +249,9 @@ pagespeed RewriteLevel CoreFilters;`}</code></pre>
         Its maintainers kept shipping it.
       </p>
 
-      <h2>Why a maintained continuation matters</h2>
+      <SectionHeading id="why-a-maintained-continuation-matters">
+        Why a maintained continuation matters
+      </SectionHeading>
       <p>
         Google donated mod_pagespeed and ngx_pagespeed to the Apache Software Foundation in 2017.
         The Apache Incubator podling retired in 2023, and the repository at{' '}
@@ -238,15 +277,17 @@ pagespeed RewriteLevel CoreFilters;`}</code></pre>
         closes: the same module, still maintained.
       </p>
 
-      <h2>If you want the container-native shape: the Docker reverse proxy</h2>
+      <SectionHeading id="if-you-want-the-container-native-shape-the-docker-reverse-proxy">
+        If you want the container-native shape: the Docker reverse proxy
+      </SectionHeading>
       <p>
         The same product has a second integration. Instead of loading into your nginx, it runs as a
-        Docker reverse proxy in front of nginx (or any HTTP origin), which keeps optimization work
-        off the request path. The proxy checks the cache and serves the variant via zero-copy{' '}
-        <code>mmap</code> on a hit. On a miss it serves the original and notifies the optimizer
-        worker. The worker decodes once and generates up to 37 variants per asset: WebP, AVIF,
-        viewport sizes, pixel densities, save-data, plus SVG for eligible images. It writes them to
-        the variant-aware cache, which the next request reads from a hit.
+        Docker reverse proxy in front of nginx (or any HTTP origin). The proxy checks the cache and
+        serves the variant via zero-copy <code>mmap</code> on a hit. On a miss it serves the
+        original and notifies the optimizer worker. The worker decodes once and generates up to 37
+        variants per asset: WebP, AVIF, viewport sizes, pixel densities, save-data, plus SVG for
+        eligible images. It writes them to the variant-aware cache, which the next request reads
+        from a hit.
       </p>
       <p>
         The optimization core underneath is the same PSOL core that ngx_pagespeed used. The
@@ -254,12 +295,12 @@ pagespeed RewriteLevel CoreFilters;`}</code></pre>
         variants, generated proactively rather than on demand.
       </p>
 
-      <pre><code>{`# docker-compose.yml — the nginx reverse proxy and the optimizer worker
+      <CodeBlock
+        lang="yaml"
+        code={`# docker-compose.yml — the nginx reverse proxy and the optimizer worker
 services:
   worker:
     image: ${workerImage}:${dockerTag}
-    environment:
-      ACCEPT_EULA: "Y"
     volumes:
       - shared:/shared
   nginx:
@@ -269,7 +310,8 @@ services:
     volumes:
       - shared:/shared
 volumes:
-  shared:`}</code></pre>
+  shared:`}
+      />
 
       <p>
         On Kubernetes the Helm chart deploys the same two images as one pod. On ASP.NET Core, the
@@ -277,8 +319,11 @@ volumes:
         entirely:
       </p>
 
-      <pre><code>{`# ASP.NET Core — the middleware package
-dotnet add package WeAmp.PageSpeed.AspNetCore`}</code></pre>
+      <CodeBlock
+        lang="bash"
+        code={`# ASP.NET Core — the middleware package
+dotnet add package WeAmp.PageSpeed.AspNetCore`}
+      />
 
       <p>
         <a href="/features/">the full feature set</a> &middot;
@@ -289,10 +334,12 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}</code></pre>
         </a>
       </p>
 
-      <h2>Which integration fits your nginx</h2>
+      <SectionHeading id="which-integration-fits-your-nginx">
+        Which integration fits your nginx
+      </SectionHeading>
       <p>
         mod_pagespeed is the nginx answer either way: both integrations share the optimization core
-        (PSOL) and the Cyclone cache, and both are {LICENSE_CLAUSE}: free in development and in
+        (PSOL) and the Cyclone Cache, and both are {LICENSE_CLAUSE}: free in development and in
         production. What differs is where the optimization runs.
       </p>
       <table>
@@ -331,10 +378,10 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}</code></pre>
           <tr>
             <td>Cache serving</td>
             <td>
-              Variant-aware Cyclone cache, zero-copy <code>mmap</code> on hits
+              Variant-aware Cyclone Cache, zero-copy <code>mmap</code> on hits
             </td>
             <td>
-              Variant-aware Cyclone cache, zero-copy <code>mmap</code> on hits
+              Variant-aware Cyclone Cache, zero-copy <code>mmap</code> on hits
             </td>
           </tr>
           <tr>
@@ -352,7 +399,7 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}</code></pre>
         </tbody>
       </table>
 
-      <h2>Migration</h2>
+      <SectionHeading id="migration">Migration</SectionHeading>
       <p>
         Coming from <code>ngx_pagespeed</code> 1.13.35.2, the native module is a package swap.
         Install the signed
@@ -364,21 +411,21 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}</code></pre>
       </p>
       <p>
         Choosing the reverse proxy instead is a deployment change rather than a config port: the
-        directive surface is intentionally smaller and the worker model differs from inline
-        rewriting. The
+        directive surface is intentionally smaller and the worker model differs from the module's
+        in-process rewriting. The
         <a href="/blog/migrating-from-1x/">migration notes</a> cover what stays, what changes, and
         how the worker model works.
       </p>
 
-      <h2 id="faq">Frequently asked questions</h2>
+      <SectionHeading id="faq">Frequently asked questions</SectionHeading>
       {faq.map((entry) => (
         <>
-          <h3>{entry.q}</h3>
+          <SectionHeading level={3}>{entry.q}</SectionHeading>
           <p>{entry.a}</p>
         </>
       ))}
 
-      <h2>Install and run</h2>
+      <SectionHeading id="install-and-run">Install and run</SectionHeading>
       <ul>
         <li>
           <strong>Native nginx module</strong> &mdash; install the signed
@@ -405,14 +452,11 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}</code></pre>
         </li>
       </ul>
 
-      <h2>Related</h2>
+      <SectionHeading id="related">Related</SectionHeading>
       <ul>
         <li>
-          ngx_pagespeed install guides on{' '}
-          <a href="https://ngxpagespeed.com/" rel="noopener noreferrer">
-            ngxpagespeed.com
-          </a>{' '}
-          &mdash; the historical landing page for the nginx port
+          <a href="/docs/migrate-from-ngx-pagespeed/">Migrate from ngx_pagespeed</a> &mdash; the
+          package swap from the old nginx port
         </li>
         <li>
           <a href="/alternatives/mod-pagespeed/">mod_pagespeed alternative</a>

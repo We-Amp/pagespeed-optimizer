@@ -33,9 +33,14 @@ port="${TEST_NGINX_SERVER_PORT:-1984}"
 other_port=65000
 [ "$port" = "$other_port" ] && other_port=65001
 
-# 0x8C is the /llms.txt index sentinel.
+# 0x8C is the /llms.txt index sentinel.  The last entries are not
+# authorities: an index stored under one by an earlier version must not be
+# served.
 for host in site.test a.wild.test r7.regex.test canon.test unlisted.test \
-  10.0.0.9 "site.test:${port}" "site.test:${other_port}"; do
+  10.0.0.9 "site.test:${port}" "site.test:${other_port}" \
+  'a.invalid?.wild.test' 'b.invalid?.wild.test' 'a.invalid#.wild.test' \
+  'a.invalid\.wild.test' 'b.invalid@a.wild.test' 'x!.wild.test' \
+  'x%2f.wild.test'; do
   "$SEED" "${SITE[@]}" \
     --cache "$vol" \
     --url "/llms.txt" \

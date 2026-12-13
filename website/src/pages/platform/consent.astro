@@ -7,7 +7,9 @@
 // would do differently, and one interest form (consent-enforcement). The
 // pack is described in the conditional: it does not ship. No URL checker
 // here on purpose.
+import SectionHeading from '../../components/SectionHeading.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { ogCardPath } from '../../data/og-image';
 import PageHero from '../../components/PageHero.astro';
 import PlatformInterestForm from '../../components/PlatformInterestForm.astro';
 
@@ -24,16 +26,16 @@ const jsonLd = {
 ---
 
 <BaseLayout
+  breadcrumb
   title="Consent enforcement at the origin for mod_pagespeed"
   description={description}
-  ogImage="/og-cards/platform-consent.png?v=2"
+  ogImage={ogCardPath('platform-consent')}
   jsonLd={jsonLd}
 >
   <PageHero
     id="consent-title"
     width="prose"
-    class="max-w-3xl"
-    eyebrow="Planned · consent enforcement at the origin"
+    eyebrow="Planned · consent at the origin"
     title="Does your site leak before consent?"
   >
     <Fragment slot="lede">
@@ -42,10 +44,15 @@ const jsonLd = {
     </Fragment>
   </PageHero>
 
-  <section class="container-prose max-w-3xl pb-16">
-    <div class="space-y-6 text-text-muted">
+  <section class="reading-column pb-16">
+    <div class="space-y-6 text-prose">
       <div>
-        <h2 class="text-lg font-semibold text-text-body">What pre-consent leakage is</h2>
+        <SectionHeading
+          id="what-pre-consent-leakage-is"
+          class="text-lg font-semibold text-text-body"
+        >
+          What pre-consent leakage is
+        </SectionHeading>
         <p class="mt-2">
           Pre-consent leakage is every request a page sends to a third party before the visitor has
           agreed to it. The analytics beacon that fires on load, the pixel in the footer, the font
@@ -56,7 +63,12 @@ const jsonLd = {
       </div>
 
       <div>
-        <h2 class="text-lg font-semibold text-text-body">Why tag managers get it wrong</h2>
+        <SectionHeading
+          id="why-tag-managers-get-it-wrong"
+          class="text-lg font-semibold text-text-body"
+        >
+          Why tag managers get it wrong
+        </SectionHeading>
         <p class="mt-2">
           In a tag manager, consent gating is configuration layered on top. One trigger with the
           wrong condition, one vendor script that loads its own dependencies, one template updated
@@ -66,9 +78,12 @@ const jsonLd = {
       </div>
 
       <div>
-        <h2 class="text-lg font-semibold text-text-body">
+        <SectionHeading
+          id="what-origin-side-enforcement-would-do-differently"
+          class="text-lg font-semibold text-text-body"
+        >
           What origin-side enforcement would do differently
-        </h2>
+        </SectionHeading>
         <p class="mt-2">
           The pack would have the interceptor rewrite third-party tags inert at the server, so they
           stay inactive until the consent cookie grants their category, and inject Consent Mode
@@ -86,7 +101,9 @@ const jsonLd = {
     </p>
 
     <div class="mt-10 rounded-lg border border-border bg-bg-elevated p-6 sm:p-8">
-      <h2 class="text-lg font-semibold text-text-body">Tell us you need this</h2>
+      <SectionHeading id="tell-us-you-need-this" class="text-lg font-semibold text-text-body">
+        Tell us you need this
+      </SectionHeading>
       <p class="mt-2 text-sm text-text-muted">
         Leave an email and, if you like, the site. We email you when it ships.
       </p>

@@ -585,12 +585,34 @@ new_git_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:git.bzl"
 # //third_party:cyclone.BUILD; no new source file, define or link flag.
 # POSIX builds are unaffected.
 #
+# Bumped to cyclone 2d4db30 (13 commits past 03c5e8a).  A volume path that
+# is not a plain file is reported (new, tail-appended
+# CacheError::VolumeFileRefused; MapError maps it to PS_ERR_IO) and not used.
+# New, unset by default: VolumeConfig::owner, for which a process running as
+# root creates the volume file.  An idle cache handle no longer wakes up every
+# 100 ms.  No on-disk format or shared-mapping change, no new source file,
+# define or link flag, so //third_party:cyclone.BUILD is unchanged.  The other
+# 11 commits are tests, CI and documentation only.  Windows builds are
+# unaffected.
+#
+# Bumped to cyclone bd2a0d9 (6 commits past 2d4db30).  The shared volume
+# mapping is no longer advised MADV_HUGEPAGE: on filesystems with large
+# page-cache folios each small in-place store (hit count, directory entry)
+# dirtied a 2 MiB folio, so a low request rate could saturate a small disk.
+# The fsync after each hit-count flush cycle becomes opt-in
+# (CacheConfig::fsync_after_hit_flush, default off); this build leaves the
+# default, so CacheStats::hit_flush_fsyncs stays 0.  Cold reads now fault in
+# only the pages they touch instead of the 2 MiB around them.  No on-disk
+# format change, no new source file, define or link flag, so
+# //third_party:cyclone.BUILD is unchanged.  The other 5 commits are tests
+# and documentation only.
+#
 # mod_pagespeed 1.1 vendors its own copy of Cyclone and must move to the
 # same commit in lockstep wherever it shares a cache with this build.
 new_git_repository(
     name = "cyclone",
     build_file = "//third_party:cyclone.BUILD",
-    commit = "03c5e8af8bec3f6b4c7088516829294f52864103",
+    commit = "bd2a0d9ed676183212e3d998800fa1429ea4921c",
     remote = "https://github.com/We-Amp/cyclone-cache.git",
 )
 
@@ -634,9 +656,9 @@ http_archive(
 http_archive(
     name = "libpng",
     build_file = "//third_party:libpng.BUILD",
-    sha256 = "a9d4df463d36a6e5f9c29bd6f4967312d17e996c1854f3511f833924eb1993cf",
-    strip_prefix = "libpng-1.6.58",
-    urls = ["https://github.com/glennrp/libpng/archive/refs/tags/v1.6.58.tar.gz"],
+    sha256 = "2540302a1844ad2b2b501977abecfa850f265f97b78f065a712ab4074a89f5b5",
+    strip_prefix = "libpng-1.6.59",
+    urls = ["https://github.com/glennrp/libpng/archive/refs/tags/v1.6.59.tar.gz"],
 )
 
 # libwebp (not in BCR)
@@ -652,18 +674,18 @@ http_archive(
 http_archive(
     name = "zlib",
     build_file = "//third_party:zlib.BUILD",
-    sha256 = "b99a0b86c0ba9360ec7e78c4f1e43b1cbdf1e6936c8fa0f6835c0cd694a495a1",
-    strip_prefix = "zlib-1.3.2",
-    urls = ["https://github.com/madler/zlib/archive/refs/tags/v1.3.2.tar.gz"],
+    sha256 = "4331355048e286908260fdbeaa0b8cf75ceaf2907c75855a093a6487c7032aaa",
+    strip_prefix = "zlib-1.4",
+    urls = ["https://github.com/madler/zlib/archive/refs/tags/v1.4.tar.gz"],
 )
 
 # brotli - Brotli compression/decompression
 http_archive(
     name = "brotli",
     build_file = "//third_party:brotli.BUILD",
-    sha256 = "816c96e8e8f193b40151dad7e8ff37b1221d019dbcb9c35cd3fadbfe6477dfec",
-    strip_prefix = "brotli-1.2.0",
-    urls = ["https://github.com/google/brotli/archive/refs/tags/v1.2.0.tar.gz"],
+    sha256 = "98d35d11a78dc453aebb7d10c3748f3f73ff78c8267c0dc697b8631f67bf7e8f",
+    strip_prefix = "brotli-1.2.1",
+    urls = ["https://github.com/google/brotli/archive/refs/tags/v1.2.1.tar.gz"],
 )
 
 # giflib - GIF decoding/encoding
@@ -771,6 +793,26 @@ http_archive(
     sha256 = "4b92eb0c06d10683f7447ce9406cb97cd4b453be18d7279320f7b2f025c10187",
     strip_prefix = "json-3.12.0",
     urls = ["https://github.com/nlohmann/json/archive/refs/tags/v3.12.0.tar.gz"],
+)
+
+# ada - WHATWG URL Standard parser (Apache-2.0 OR MIT)
+# Resolves and parses the URLs the worker reads from pages and stylesheets
+# the way browsers do (the parser Node.js uses). Built from the release's
+# source tree without its URLPattern part (//third_party:ada.BUILD).
+# One patch on top of the release, recorded in tools/sbom/ada-pin.json:
+# ada-4.1.1-idna-long-label-perf.patch makes punycode encoding and the
+# combining-mark sort O(n log n) in the label length instead of O(n^2), with
+# the same output: the idna library change 8085c16, merged upstream as
+# ff0825083 (ada-url/idna#112), applied to ada's copy of idna. Drop it at the
+# first ada release that contains that change or its upstream equivalent.
+http_archive(
+    name = "ada",
+    build_file = "//third_party:ada.BUILD",
+    patch_args = ["-p1"],
+    patches = ["//third_party:ada-4.1.1-idna-long-label-perf.patch"],
+    sha256 = "ed818cfe260ec063e1f1d93fdafca4d158162ba515369bef085adc366a03a41c",
+    strip_prefix = "ada-4.1.1",
+    urls = ["https://github.com/ada-url/ada/archive/refs/tags/v4.1.1.tar.gz"],
 )
 
 # nanosvg - Header-only SVG parser/rasterizer (zlib license)

@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "lib/base/url_util.h"
 #include "lib/html/empty_html_filter.h"
 #include "lib/html/html_name.h"
 
@@ -90,6 +91,9 @@ class SubresourceCollectorFilter : public EmptyHtmlFilter {
   NginxScanResult* result_;
   int template_depth_;
   bool limit_reached_;
+  bool base_href_seen_ = false;  // a <base href> has set base_url
+  // base_url parsed once, for every reference resolved against it.
+  pagespeed::UrlResolver base_resolver_;
 };
 
 }  // namespace net_instaweb

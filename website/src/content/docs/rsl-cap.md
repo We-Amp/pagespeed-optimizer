@@ -3,12 +3,12 @@ title: 'Validate RSL license capability tokens'
 description: 'Validate Authorization: License capability tokens at your origin and return 401/402/pass — experimental operator access control, off by default.'
 order: 62
 group: 'Agents'
-lastUpdated: 2026-10-18
+lastUpdated: 2026-12-12
 faq:
   - q: 'Does it handle payment or billing?'
     a: 'No. The enforcement layer emits HTTP status codes only: it maps a capability-token verdict to allow, 401, or 402. It never settles, meters, escrows, or handles money, and never modifies a response beyond the status code.'
   - q: 'Is it on by default?'
-    a: 'No. Enforcement ships off by default. When disabled the request path is zero-cost — the handler does one flag check and passes the request through untouched, with no token parsing and no allocation. It only acts once you set PAGESPEED_RSL_CAP_ENFORCEMENT=true and configure the required license/scope and a key directory.'
+    a: 'No. Enforcement ships off by default. When disabled the request path is zero-cost — the handler does one flag check and passes the request through untouched, with no token parsing and no allocation. Setting PAGESPEED_RSL_CAP_ENFORCEMENT=true is enough to turn enforcement on, and with enforcement on every request that does not carry a valid `Authorization: License` token is answered 401, ordinary visitors and browsers included. Without a reachable key directory a request with a token is answered 401 too, and without a required license and scope a valid token is answered 402.'
   - q: 'What is the difference from the Web Bot Auth verifier?'
     a: 'The Web Bot Auth verifier is observe-only — it labels and counts RFC 9421 request signatures and never blocks. RSL-CAP is an operator-gated access-control layer for a distinct token type (Authorization: License capability tokens): it validates the token and returns 401/402/pass. The two use separate, isolated key trust domains.'
   - q: 'Where do the issuer keys come from?'
@@ -56,6 +56,8 @@ but this license/scope is not granted" — `401` responses carry a
 `WWW-Authenticate: License` challenge. The validator only emits the status — it
 never settles, meters, or handles money.
 
+A token is not bound to a site or to a request. Any server that trusts its issuer accepts it, as long as it has not expired and grants the license id and scope that server requires. If a token licensed for another site must not work on yours, require a license id that is specific to your site.
+
 Aggregate counts are exported at `/v1/metrics`:
 
 ```text
@@ -66,14 +68,30 @@ pagespeed_rslcap_requests_total{verdict="denied_402"}
 
 ## Enabling it
 
-Environment variables on the worker container (Docker and Helm deploys alike).
-Changing them requires a worker restart. RSL-CAP enforcement is available in
+Environment variables on the worker container, set in Docker Compose or with
+`docker run -e`. Changing them requires a worker restart. The Helm chart has no
+setting for them yet: its `worker.extraArgs` value does not reach the worker
+([issue 1200](https://github.com/We-Amp/pagespeed-optimizer/issues/1200)), so
+with Helm you have to add the variables to the worker Deployment yourself. RSL-CAP enforcement is available in
 releases after 2.0.35.
+
+:::caution[Enforcement answers 401 to requests without a token]
+`PAGESPEED_RSL_CAP_ENFORCEMENT=true` turns enforcement on by itself, and with
+enforcement on every request that does not carry a valid
+`Authorization: License` token is answered `401`. That includes ordinary
+visitors and browsers, and it holds whatever else you configure: a key
+directory, license and scope decide which tokens are accepted, not whether
+requests without a token are refused. If the key directory is missing or has not
+been fetched yet (a few seconds after start), requests that do carry a token
+get `401` as well. Turn enforcement on only for a site where every client is
+meant to present a token, and check the site after the restart. To turn it off
+again, remove the variable and restart the worker.
+:::
 
 ```yaml
 services:
   worker:
-    image: ghcr.io/we-amp/pagespeed-worker:2.8.1
+    image: ghcr.io/we-amp/pagespeed-worker:2.12.0
     environment:
       - PAGESPEED_RSL_CAP_ENFORCEMENT=true
       # Comma-separated HTTPS JWKS key-directory URLs for the token issuers (no spaces).
@@ -100,9 +118,21 @@ The matching worker command-line flags are `--rsl-cap-enforcement`,
   against the configured key directories only — there is no live
   token-introspection endpoint or remote authorization call.
 - **Required license and scope** are fail-closed: if either is empty, every
-  token is denied with `402`. Set both to the values your issuer grants.
+  valid token is denied with `402`. Set both to the values your issuer grants.
 - **Issuer pin** is optional. When set, an otherwise-authorized token whose
   issuer does not match is rejected as an unknown issuer (`401`).
+- **Issuer pin with more than one key source** (2.12.0 and later): name the
+  source the issuer's keys come from. On the worker, with more than one
+  `PAGESPEED_RSL_CAP_KEY_DIRECTORIES` URL, write the pin as `issuer@host`,
+  where `host` is the host of that issuer's key directory URL. In the nginx
+  module, with both `RslCapKeyDirectoryFile` and `RslCapKeyDirectoryUrl`,
+  write `issuer@file` or `issuer@<RslCapDirectoryHost>`. A pin without a
+  source, or with a host that serves more than one of your issuer key
+  directories, accepts no token (every token is rejected as an unknown issuer, `401`),
+  and a warning is logged when the configuration is loaded. With a single key
+  source the pin works as before. Upgrade the pagespeed-optimizer nginx module
+  and the worker together: a 2.12.0 module next to an older worker accepts no
+  token while an issuer pin is set, and logs a warning saying so.
 
 ## Reading the results
 

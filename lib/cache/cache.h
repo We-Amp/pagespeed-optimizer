@@ -214,6 +214,8 @@ struct ReadResult {
     return raw > metadata_prefix_size_ ? raw - metadata_prefix_size_ : 0;
   }
   bool is_valid() const { return handle.is_valid(); }
+  // True when the entry carried an AlternateMetadata prefix that parsed.
+  bool has_metadata_prefix() const { return metadata_prefix_size_ > 0; }
 
   // Re-stamp the read lease pinning this result's mmap borrow.
   // Any holder keeping this ReadResult alive longer than 3T/4 of
@@ -409,16 +411,17 @@ class PageSpeedCache {
   // The key namespace: the first bytes of every key this version composes.
   // Moving it makes every stored entry unreachable to every other version at
   // once, at the cost of a cold cache for every component.  It moved to
-  // "ks3:" with the cookie rule (lib/cache/html_cache_policy.h) and to "ks4:"
+  // "ks3:" with the cookie rule (lib/cache/html_cache_policy.h), to "ks4:"
   // when a response varying on a request header other than `Accept-Encoding`
-  // stopped being stored (lib/cache/vary_storability.h), so that no entry
-  // stored under an earlier rule is ever served.
-  static constexpr std::string_view kKeyNamespace = "ks4:";
+  // stopped being stored (lib/cache/vary_storability.h), and to "ks5:" when
+  // optimized PNGs began to carry zero bits after the last pixel of each row,
+  // so that no entry stored under an earlier rule is ever served.
+  static constexpr std::string_view kKeyNamespace = "ks5:";
 
   // Compose a CacheKey from URL, pre-normalized hostname, and scheme.
   //
-  // Every key is "ks4:" followed by the composed string ("scheme://host/url",
-  // or the "oc1:" form below).  "ks4:" is the key namespace: keys composed
+  // Every key is "ks5:" followed by the composed string ("scheme://host/url",
+  // or the "oc1:" form below).  "ks5:" is the key namespace: keys composed
   // without it, as every earlier version did, never equal one composed with
   // it, so an earlier version cannot reach an entry this one stores and this
   // one cannot reach an earlier version's.  A test pins the exact strings.
@@ -459,7 +462,7 @@ class PageSpeedCache {
   // pins that equality rather than leaving it to inspection.
   //
   // Injectivity, since the two forms share one hash input space. Both carry
-  // the same "ks4:" namespace prefix, so they are compared after it. A
+  // the same "ks5:" namespace prefix, so they are compared after it. A
   // default-context key is then the composed string "scheme://host/url",
   // whose scheme the caller has already validated as exactly "http" or
   // "https"; a context key always continues "oc1:". No validated scheme is a
@@ -488,11 +491,11 @@ class PageSpeedCache {
   // block's cache fragment); the caller has validated it. EMPTY IS THE OLD
   // KEY: the result is exactly the four-argument overload's, so an unsited
   // caller moves nothing. A non-empty site gives
-  // "ks4:" + "st1:" + site + "@" + the string the four-argument overload
-  // composes after "ks4:", its "oc1:" form included.
+  // "ks5:" + "st1:" + site + "@" + the string the four-argument overload
+  // composes after "ks5:", its "oc1:" form included.
   //
   // Injectivity, alongside the "oc1:" argument above: the site is fixed width
-  // and followed by "@", so its boundary is unambiguous, and after the "ks4:"
+  // and followed by "@", so its boundary is unambiguous, and after the "ks5:"
   // namespace the three shapes differ at their first byte — "s" for a sited
   // key, "h" for a validated scheme ("http"/"https"), "o" for "oc1:". No url
   // or hostname can move a key from one shape to another. The hostname inside stays the origin's, for fetches
@@ -652,6 +655,25 @@ class PageSpeedCache {
                       std::string_view scheme, uint64_t content_length,
                       const AlternateMetadata& metadata,
                       std::string_view site = {});
+
+  // Write the brotli or gzip copy of the agent_optimize markdown variant,
+  // under SentinelId::kAgentMarkdownBrotli (0xDC) or kAgentMarkdownGzip
+  // (0xEC), WITH a metadata prefix, exactly as WriteAgentAlternate.  The
+  // caller names the CODING, never an id: these two ids have this one writer
+  // (the worker's Markdown deriver).  `metadata.full_mask` must self-describe
+  // as the coded id, and the metadata carries the page's origin_html_hash and
+  // the plain copy's render_source_hash, which bind the copy.  A
+  // content_length of 0 writes the record that this coding of that plain copy
+  // is not smaller than the plain copy (a reader treats it as missing).
+  // MarkdownCoding values (lib/cache/markdown_coding.h): 1 gzip, 2 br; any
+  // other value is InvalidArgument.  RE-RECORDING REPLACES, as
+  // WriteAgentAlternate.
+  [[nodiscard]] std::expected<WriteResult, cyclone::CacheError>
+  WriteAgentCodedAlternate(std::string_view url, std::string_view hostname,
+                           std::string_view scheme, uint8_t coding,
+                           uint64_t content_length,
+                           const AlternateMetadata& metadata,
+                           std::string_view site = {});
 
   // Write the durable ORIGINAL of a resource: the bytes the origin sent,
   // unoptimized, kept so that the optimized variants can be rebuilt without
@@ -821,11 +843,26 @@ class PageSpeedCache {
     size_t fields = 0;         // header lines in the stored block
     size_t payload_bytes = 0;  // stored block size
   };
+  //
+  // PAIRING.  A non-empty `pairing_hash` (exactly kHeadersSidecarPairingHashBytes
+  // bytes, not all-zero — anything else is InvalidArgument) binds the block to
+  // the durable original written with that origin_html_hash stamp, in payload
+  // format 2 (lib/cache/headers_sidecar.h).  A paired block is written even
+  // when it carries no field, because "nothing to carry" is then something a
+  // reader can prove for that original rather than infer from a miss.  A
+  // refusal writes nothing, paired or not.
+  //
+  // POLICY FORM.  A `policy_stamp` writes payload format 3 instead (needs a
+  // pairing hash, else InvalidArgument): the stamp, and the response's
+  // Cache-Control and Expires lines carried verbatim.  A block that does not
+  // fit with them is not stored and reported as a fall-through.
   [[nodiscard]] std::expected<HeadersSidecarWrite, cyclone::CacheError>
   WriteHeadersSidecar(std::string_view url, std::string_view hostname,
                       std::string_view scheme,
                       std::span<const HeaderField> headers,
-                      std::string_view site = {});
+                      std::string_view site = {},
+                      std::span<const std::byte> pairing_hash = {},
+                      std::optional<uint64_t> policy_stamp = std::nullopt);
 
   // Read the header sidecar by EXACT ID.  Like the durable original, it is
   // never selectable — a block of headers is not a representation and must
@@ -840,7 +877,9 @@ class PageSpeedCache {
   // The returned ReadResult holds the RAW blob: this class carries a payload
   // format version, NOT an entry-metadata prefix, so the parsed `metadata` of
   // the result is meaningless and `content()` is not the accessor to use.
-  // Pass ReadHeadersSidecarPayload(result) to ParseHeadersSidecar.
+  // Pass HeadersSidecarPayload(result) to ParseHeadersSidecarBlock (either
+  // format) or ParseHeadersSidecar (format 1 only; a paired block reads as
+  // absent there).
   [[nodiscard]] std::expected<ReadResult, cyclone::CacheError>
   ReadHeadersSidecar(std::string_view url, std::string_view hostname,
                      std::string_view scheme, std::string_view site = {});
@@ -981,6 +1020,62 @@ class PageSpeedCache {
   uint64_t AgentMarkdownUnlinkFailed() const {
     return agent_markdown_unlink_failed_.load(std::memory_order_relaxed);
   }
+
+  // Reads that found the entry's directory bucket held by a concurrent write
+  // for the whole of the substrate's read budget (CacheError::Busy: "unknown",
+  // never "absent").  Every content read through this class retries such a
+  // read exactly once, after kBusyReadRetryPause; BusyReads() counts the first
+  // Busy of each read, BusyRetryHits() the retries that then found the entry.
+  // A retry that is Busy again, or finds nothing, is returned as before and
+  // the caller treats it as a miss.  Counted since this cache was opened.
+  //
+  // OBSERVABILITY ONLY, like the counters above: nothing reads them to make a
+  // decision.  Monotonic; a non-zero value is an observation, not an error.
+  uint64_t BusyReads() const {
+    return busy_reads_.load(std::memory_order_relaxed);
+  }
+  uint64_t BusyRetryHits() const {
+    return busy_retry_hits_.load(std::memory_order_relaxed);
+  }
+
+  // The pause before the one retry of a Busy read.  Short on purpose: the
+  // nginx front stage reads inline on its event loop, so a Busy read costs at
+  // most one read budget, this pause, and a second read budget.
+  static constexpr std::chrono::milliseconds kBusyReadRetryPause{1};
+
+  // Called once per Busy read, after its retry, with whether the retry found
+  // the entry.  Lets an embedder carry the two counts above into a counting
+  // surface that outlives this instance (the front stage's and the worker's
+  // shared serve statistics).  Set it before the cache is shared between
+  // threads; it is not synchronized against concurrent reads.  The callee
+  // runs on the reading thread and must not block.
+  void SetBusyReadObserver(std::function<void(bool retry_hit)> observer) {
+    busy_read_observer_ = std::move(observer);
+  }
+
+  // ---- Per-site purge epoch ----
+  //
+  // The time, in Unix seconds, of the last global purge one site's front end
+  // observed.  Kept in a small file beside this cache's volume, not in the
+  // volume (whose reclamation has no ordering against the entries the epoch
+  // fences); see lib/cache/site_purge_epoch.h for the path, the format, the
+  // locking and why it is not keyed by the volume generation.
+  //
+  // WRITE is a max-merge across threads and processes: a value at or below
+  // the stored one is a successful no-op.  A value later than `now_seconds`
+  // + kSitePurgeEpochSkewSeconds is InvalidArgument.  IoError when the file
+  // cannot be used or its lock is not free within about 2 seconds.
+  //
+  // READ is 0 when the site has no epoch file.  ANY error (Corrupted for a
+  // file that does not hold a whole record, IoError, anything) means the
+  // caller must treat every entry of the site as purged; it is never 0.
+  //
+  // `site` must be a site id (64 lowercase hex); anything else, empty
+  // included, is InvalidArgument.
+  [[nodiscard]] std::expected<void, cyclone::CacheError> WriteSitePurgeEpoch(
+      std::string_view site, uint64_t epoch_seconds, uint64_t now_seconds);
+  [[nodiscard]] std::expected<uint64_t, cyclone::CacheError> ReadSitePurgeEpoch(
+      std::string_view site);
 
   // Remove all alternates for a URL.
   [[nodiscard]] std::expected<void, cyclone::CacheError> Remove(
@@ -1180,6 +1275,26 @@ class PageSpeedCache {
                                 std::string* failed_path = nullptr,
                                 std::string* failure_message = nullptr);
 
+  // Whether an unsized open of `volume_path` (volume_size 0) has a volume to
+  // attach to: the configured path itself (any kind of entry), or a volume
+  // file of this build's format named after it
+  // ("<stem>-<current format major>-<16 hex><ext>").  Create() refuses an
+  // unsized open when this is false, so that it never creates the volume; a
+  // front end that waits for the optimizer to create it can ask first.
+  static bool UnsizedVolumeExists(const std::string& volume_path);
+
+  // The same question with the third answer kept apart: kAbsent only when the
+  // configured path does not exist and its directory was listed without
+  // error and holds no such volume file.  Any other failure to look (the
+  // directory cannot be listed or does not exist, a path component is not a
+  // directory, permission denied) is kError, with `error_detail` naming the
+  // path and the operating system's reason -- that is a configuration
+  // problem (wrong path, or a user outside the cache directory's group), not
+  // a volume that is still to come.
+  enum class UnsizedVolumeProbe : std::uint8_t { kPresent, kAbsent, kError };
+  static UnsizedVolumeProbe ProbeUnsizedVolume(const std::string& volume_path,
+                                               std::string* error_detail);
+
   // Classify a Create() failure: true iff the on-disk volume itself is
   // damaged, so a delete-and-recreate retry (RemoveVolumeFiles + Create)
   // has a chance to succeed.  Only Corrupted qualifies: a file too small
@@ -1197,11 +1312,13 @@ class PageSpeedCache {
   // files in either case would split the two processes onto different
   // volumes with no reset signal, silently losing the peer's writes until
   // it restarts, so the caller logs the reason and degrades instead.
-  // IoError is excluded as a whole because the ownership, permission and
-  // symlink refusals share it with genuine I/O failures
-  // (CaptureVolumePathsAndChmod reports its refusals as IoError, and so does
-  // the storage layer's own open), so the code alone cannot tell them apart
-  // and a refusal must never be "fixed" by deleting the file it refuses.
+  // IoError is excluded as a whole because the ownership and permission
+  // refusals share it with genuine I/O failures (CaptureVolumePathsAndChmod
+  // reports its refusals as IoError, and so does the storage layer's own
+  // open), so the code alone cannot tell them apart.  VolumeFileRefused (the
+  // volume is not a plain file, e.g. a symlink or a second hard link) is
+  // excluded too.  A refusal must never be "fixed" by deleting the file it
+  // refuses.
   // The rest are configuration, geometry and contention errors.
   static bool OpenFailureIsDamagedVolume(cyclone::CacheError error);
 
@@ -1240,6 +1357,16 @@ class PageSpeedCache {
   friend class PageSpeedCacheTestPeer;
   cyclone::Cache& RawCycloneCacheForTesting() { return *cache_; }
 
+  // The one substrate content read behind every read method: a read that
+  // returns CacheError::Busy is retried once after kBusyReadRetryPause and
+  // counted (see BusyReads()).  The caller holds reset_mutex_ (shared) and
+  // has checked cache_.
+  std::expected<cyclone::ReadHandle, cyclone::CacheError>
+  ReadAlternateSyncRetryingBusy(
+      const cyclone::CacheKey& key,
+      const cyclone::StorageAlternateSelector& selector,
+      const cyclone::AlternateSelectionContext& ctx);
+
   // Shared removal passes for RemoveAlternatesExcept and
   // RemoveDerivedAlternates.  The caller holds reset_mutex_ (shared) and has
   // validated its own preserve rules; `is_preserved` decides per alternate id.
@@ -1277,6 +1404,12 @@ class PageSpeedCache {
   // PRECONDITION: the caller holds `reset_mutex_` (every public writer does).
   // `class_name` names the class in the log line; `unlink_failed` is the
   // per-class counter to bump.
+  // The prefixed write of one Markdown copy (plain or coded) under `id`.
+  std::expected<WriteResult, cyclone::CacheError> WriteAgentFamilyAlternate(
+      std::string_view url, std::string_view hostname, std::string_view scheme,
+      AlternateId id, uint64_t content_length,
+      const AlternateMetadata& metadata, std::string_view site);
+
   void UnlinkSupersededAlternate(const cyclone::CacheKey& key, AlternateId id,
                                  std::string_view url,
                                  std::string_view class_name,
@@ -1367,6 +1500,13 @@ class PageSpeedCache {
   std::atomic<uint64_t> sentinels_unlink_failed_{0};
   std::atomic<uint64_t> agent_markdown_superseded_observed_{0};
   std::atomic<uint64_t> agent_markdown_unlink_failed_{0};
+  // Bumped by ReadAlternateSyncRetryingBusy; see BusyReads().
+  std::atomic<uint64_t> busy_reads_{0};
+  std::atomic<uint64_t> busy_retry_hits_{0};
+  std::function<void(bool retry_hit)> busy_read_observer_;
+  // Test-only: the next N substrate reads return CacheError::Busy without
+  // reaching the substrate.  Set through PageSpeedCacheTestPeer only.
+  std::atomic<int> forced_busy_reads_for_testing_{0};
 };
 
 }  // namespace pagespeed

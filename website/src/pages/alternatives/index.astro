@@ -1,15 +1,18 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { ogCardPath } from '../../data/og-image';
 import PageHero from '../../components/PageHero.astro';
 import { BUILTWITH_AS_OF, BUILTWITH_SITES, LICENSE_CLAUSE_CAP } from '../../data/product-facts.mjs';
 import { roundDownDisplay } from '../../lib/instrument';
+import Button from '../../components/Button.astro';
 
 const cards = [
   {
     href: '/alternatives/mod-pagespeed/',
     title: 'mod_pagespeed alternative',
     summary:
-      'Open-source mod_pagespeed is deprecated. mod_pagespeed, the native module plus the optimizer worker, is its actively maintained continuation.',
+      'The end-of-life releases (1.14.36.1 and earlier) get no fixes. The current mod_pagespeed, the native module plus the optimizer worker, is their maintained continuation.',
   },
   {
     href: '/alternatives/ngx-pagespeed/',
@@ -21,7 +24,7 @@ const cards = [
     href: '/alternatives/iispeed/',
     title: 'IISpeed alternative',
     summary:
-      'IISpeed is deprecated. Free license transfer to mod_pagespeed for native IIS, or to the WeAmp.PageSpeed.AspNetCore NuGet package for ASP.NET Core.',
+      'IISpeed is end of life. Free license transfer to mod_pagespeed for native IIS, or to the WeAmp.PageSpeed.AspNetCore NuGet package for ASP.NET Core.',
   },
   {
     href: '/alternatives/google-pagespeed-module/',
@@ -118,17 +121,23 @@ const builtwithLiveRounded = roundDownDisplay(Number(BUILTWITH_SITES.replace(/,/
 ---
 
 <BaseLayout
+  breadcrumb
+  ogImage={ogCardPath('pages/alternatives')}
   title="mod_pagespeed vs WP Rocket, NitroPack, Cloudinary & more"
   description="Side-by-side mod_pagespeed comparisons with WP Rocket, NitroPack, Cloudinary and more, plus the maintained path from ngx_pagespeed and IISpeed."
   jsonLd={jsonLd}
 >
-  <PageHero title="Alternatives to mod_pagespeed, ngx_pagespeed, and IISpeed" width="prose">
+  <PageHero
+    eyebrow="Compare"
+    title="Alternatives to mod_pagespeed, ngx_pagespeed, and IISpeed"
+    width="prose"
+  >
     <Fragment slot="lede">
       The archived Google modules,{' '}
       <code class="rounded bg-bg-elevated px-1 py-0.5 text-base">mod_pagespeed</code> and{' '}
       <code class="rounded bg-bg-elevated px-1 py-0.5 text-base">ngx_pagespeed</code>, get no more
-      fixes, and IISpeed is in transition. These pages cover the maintained mod_pagespeed and how
-      each server reaches it.
+      fixes, and IISpeed is end of life. These pages cover the maintained mod_pagespeed and how each
+      server reaches it.
     </Fragment>
     <p class="lede-sub mt-4 max-w-2xl text-small text-text-muted">
       mod_pagespeed shares the optimization core that powers{' '}
@@ -140,11 +149,11 @@ const builtwithLiveRounded = roundDownDisplay(Number(BUILTWITH_SITES.replace(/,/
       >
         BuiltWith, {BUILTWITH_AS_OF}
       </a>
-      ) &mdash; not We-Amp customers, but proof it works at scale.
+      ). Those sites run the open-source module.
     </p>
   </PageHero>
 
-  <section class="container-prose pb-20">
+  <section class="reading-column pb-20">
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
       {cards.map((card) => (
         <div class="card card-stretch rounded-card border border-border bg-bg-elevated p-6 md:p-7 hover:border-interactive/40 transition-colors flex flex-col">
@@ -162,9 +171,9 @@ const builtwithLiveRounded = roundDownDisplay(Number(BUILTWITH_SITES.replace(/,/
     </div>
 
     <section class="mt-16" aria-labelledby="compared-with-other-tools">
-      <h2 id="compared-with-other-tools" class="h2-section text-text-body">
+      <SectionHeading id="compared-with-other-tools" class="h2-section text-text-body">
         mod_pagespeed vs the alternatives
-      </h2>
+      </SectionHeading>
       <p class="mt-3 text-text-muted">
         {comparisons.length} side-by-side write-ups: where mod_pagespeed overlaps with adjacent
         tools, and where it doesn't. A self-hosted nginx pipeline behaves nothing like a SaaS CDN or
@@ -194,9 +203,9 @@ const builtwithLiveRounded = roundDownDisplay(Number(BUILTWITH_SITES.replace(/,/
     </section>
 
     <section class="mt-16">
-      <h2 id="where-each-tool-fits" class="h2-section text-text-body">
+      <SectionHeading id="where-each-tool-fits" class="h2-section text-text-body">
         Where each tool fits
-      </h2>
+      </SectionHeading>
       <p class="mt-3 text-text-muted">
         mod_pagespeed optimizes at your origin: one self-hosted pipeline for images, CSS, JS, and
         HTML. The tools below each solve part of that, or solve it somewhere else: at the edge, in a
@@ -308,7 +317,9 @@ const builtwithLiveRounded = roundDownDisplay(Number(BUILTWITH_SITES.replace(/,/
     </section>
 
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">Background reading</h2>
+      <SectionHeading id="background-reading" class="h2-section text-text-body">
+        Background reading
+      </SectionHeading>
       <ul class="mt-4 space-y-3 text-text-body">
         <li>
           <a
@@ -371,8 +382,10 @@ const builtwithLiveRounded = roundDownDisplay(Number(BUILTWITH_SITES.replace(/,/
     </section>
 
     <section class="mt-16">
-      <h2 class="h2-section text-text-body">Try mod_pagespeed</h2>
-      <p class="mt-4 text-text-body">
+      <SectionHeading id="try-mod-pagespeed" class="h2-section text-text-body">
+        Try mod_pagespeed
+      </SectionHeading>
+      <p class="mt-4 text-prose">
         Every integration is licensed under the Apache License 2.0. The software is free. We sell
         support; the software and its signed packages are the same for everyone. See{' '}
         <a
@@ -392,19 +405,24 @@ const builtwithLiveRounded = roundDownDisplay(Number(BUILTWITH_SITES.replace(/,/
         .
       </p>
       <div class="mt-6 flex flex-wrap gap-3">
-        <a href="/download/" class="btn-primary" data-umami-event="cta_alternatives_hub_download">
+        <Button
+          variant="primary"
+          href="/download/"
+          data-umami-event="cta_alternatives_hub_download"
+        >
           Download &amp; run
-        </a>
-        <a
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
           href="/pricing/"
           data-umami-event="cta_alternatives_hub_buy"
-          class="rounded-md border border-border-strong px-4 py-2 text-sm font-medium text-text-body hover:border-border-strong"
         >
           Support pricing
-        </a>
+        </Button>
       </div>
       <p class="mt-3 text-sm text-text-annotation">
-        {LICENSE_CLAUSE_CAP} &mdash; free in development and in production.
+        {LICENSE_CLAUSE_CAP}, free in development and in production.
       </p>
     </section>
 

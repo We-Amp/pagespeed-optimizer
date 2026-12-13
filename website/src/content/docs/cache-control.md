@@ -1,9 +1,9 @@
 ---
 title: 'Set Cache-Control headers'
-description: 'Which Cache-Control headers to set on your origin, by content type and by framework, for correct caching with mod_pagespeed.'
+description: 'no-cache vs no-store vs must-revalidate, quoted from RFC 9111, and which Cache-Control headers to set on your origin for mod_pagespeed.'
 order: 21
 group: 'Configure'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-11-30
 ---
 
 :::note[Since 2.0]
@@ -16,11 +16,55 @@ Your origin's `Cache-Control` headers directly control how mod_pagespeed caches
 and serves your content. Getting these right prevents stale content and cuts
 unnecessary origin traffic.
 
-When your origin sends no `Cache-Control` header, mod_pagespeed applies
-configurable defaults (HTML: `no-cache`, CSS/JS: 300s, images: 1800s in
+When your origin sends no `Cache-Control` header, the optimizer's nginx module
+applies configurable defaults (HTML: `no-cache`, CSS/JS: 300s, images: 1800s in
 [safe mode](/docs/cache-modes/)) and logs
-a warning. Explicit headers are better than relying on
+a warning. The in-process module on Apache, nginx and IIS has no such defaults
+or warning. Explicit headers are better than relying on
 [these fallback TTLs](/blog/default-cache-ttl-heuristic-freshness/).
+
+## no-cache vs no-store vs must-revalidate (RFC 9111) {#no-cache-no-store-must-revalidate}
+
+`no-store` means a cache must not keep a copy at all. `no-cache` means a cache
+may keep a copy, but must check with the origin before every reuse.
+`must-revalidate` means a cache may reuse its copy while it is fresh, and must
+check with the origin once it is stale. The definitions below quote
+[RFC 9111](https://www.rfc-editor.org/rfc/rfc9111), the HTTP caching standard.
+
+- **`no-store`** (response, Section 5.2.2.5): "a cache MUST NOT store any part
+  of either the immediate request or the response and MUST NOT use the response
+  to satisfy any other request." It applies to private and shared caches. As a
+  request directive (Section 5.2.1.5), "a cache MUST NOT store any part of
+  either this request or any response to it."
+- **`no-cache`** (response, Section 5.2.2.4): without an argument, "the response
+  MUST NOT be used to satisfy any other request without forwarding it for
+  validation and receiving a successful response." It does not forbid storing
+  the response; `no-store` is the directive that does (Section 3). As a request directive
+  (Section 5.2.1.4), "the client prefers a stored response not be used to
+  satisfy the request without successful validation on the origin server."
+- **`must-revalidate`** (Section 5.2.2.2): "once the response has become stale,
+  a cache MUST NOT reuse that response to satisfy another request until it has
+  been successfully validated by the origin" (Section 4.3). A cache that cannot reach the
+  origin "MUST generate an error response rather than reuse the stale
+  response", normally a 504.
+- **`proxy-revalidate`** (Section 5.2.2.8): the same rule for shared caches
+  only; it "does not apply to private caches."
+- **`max-age=0`** (Section 5.2.2.1): the response is "considered stale after its
+  age is greater than the specified number of seconds", so with 0 it is stale
+  at once. On its own it does not forbid serving stale: a cache that is
+  disconnected, or that the client allows with `max-stale`, may still use it
+  (Section 4.2.4). Add `must-revalidate` or use `no-cache` to rule that out.
+
+The practical difference: `no-cache` and `max-age=0, must-revalidate` both
+send every reuse to the origin, and when the response carries an `ETag` or
+`Last-Modified`, a `304 Not Modified` answer saves sending the body again. `no-store` leaves nothing to revalidate, so every request is a
+full fetch.
+
+What mod_pagespeed does with them: it does not cache `no-store` responses and
+passes them through unchanged. When the origin sends no `Cache-Control` on
+HTML, it serves the page with `no-cache` by default, and in the default safe
+[cache mode](#cache-mode) it adds `must-revalidate` to the `Cache-Control` of
+optimized CSS, JavaScript and images.
 
 ## Recommended headers by content type
 
@@ -101,8 +145,9 @@ for when each is the right invalidation strategy.
 
 ## Cache mode
 
-The `pagespeed_cache_mode` directive controls how mod_pagespeed assembles
-Cache-Control headers on optimized responses. Safe mode (the default) adds
+The `pagespeed_cache_mode` directive of the optimizer's nginx module controls
+how mod_pagespeed assembles Cache-Control headers on optimized responses. The
+in-process module on Apache, nginx and IIS does not have it. Safe mode (the default) adds
 `must-revalidate` and uses short TTLs for quick recovery from
 misconfigurations. Aggressive mode uses long TTLs with `public` for maximum
 cache efficiency. See [Cache Modes](/docs/cache-modes/) for full details, or
@@ -111,13 +156,15 @@ for how each mode trades freshness against origin load.
 
 ## mod_pagespeed directives {#modpagespeed-directives}
 
-These directives control the default max-age values applied when origin
-responses lack a `Cache-Control` header. They do not override explicit
-origin headers.
+These directives belong to the optimizer's nginx module (see
+[worker configuration](/docs/worker-configuration/)); the in-process module on
+Apache, nginx and IIS does not have them. They control the default max-age
+values applied when origin responses lack a `Cache-Control` header. They do not
+override explicit origin headers.
 
 ```nginx
 pagespeed_html_max_age 0;      # Default for HTML (seconds, default: 0 = no-cache)
-pagespeed_css_max_age 300;     # Default for CSS/JS (seconds, default: 300)
+pagespeed_css_max_age 300;     # Default for CSS/JS (seconds, safe: 300, aggressive: 86400)
 pagespeed_image_max_age 1800;  # Default for images (seconds, safe: 1800, aggressive: 86400)
 ```
 
@@ -144,7 +191,8 @@ pagespeed_force_refresh off;       # default: off
 ```
 
 When a user performs a force-refresh (Ctrl+F5 or Shift+Reload), the browser sends
-`Cache-Control: no-cache` or `Pragma: no-cache`. mod_pagespeed detects these signals
+`Cache-Control: no-cache` or `max-age=0` (or, when the request has no
+`Cache-Control` header, `Pragma: no-cache`). mod_pagespeed detects these signals
 and forces revalidation against your origin, even if the cached entry is fresh.
 
 For HTML, this is enabled by default — users expect force-refresh to fetch the latest

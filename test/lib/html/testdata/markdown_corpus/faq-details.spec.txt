@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+category: faq
+url: https://corpus.example.test/help/accounts
+floor: kept
+title: Help centre: Accounts | Ledgerly
+description: Resetting passwords, two-factor login and closing an account.
+date: -
+include: Our support team answers within one working day.
+include: How do I reset my password?
+include: How do I turn on two-factor login?
+include: What if I lose my phone?
+include: Can I close my account?
+include: Choose Forgot password on the sign-in page
+include: The link expires after 30 minutes.
+include: Open Settings, then Security.
+include: Scan the QR code with an authenticator app.
+include: Enter the six-digit code to confirm.
+include: Use one of the recovery codes you saved when you set it up.
+include: Export your data first; closed accounts are deleted after 90 days.
+exclude: Ledgerly support · Status page
+hidden: ▾
+# The <summary> questions are not headings (README.md, "Spec format").
+outline: # Accounts
+tables: 0
+code-fences: 0
+list-items: 3

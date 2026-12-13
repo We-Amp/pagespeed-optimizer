@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2024-2026 We-Amp B.V.
+#
+# Commits that change layout or components only and should not re-date the
+# pages they touch, merged without a `Lastmod: skip` line. Every page date
+# reader (sitemap lastmod, "Last updated", dateModified) skips them, as if
+# they carried the line. One full commit SHA per line; see README.md,
+# "Page dates". New layout-only changes should carry the `Lastmod: skip`
+# line in their squash message instead of being added here.
+8462b79e70568a15d1b89fbf665b77e778407b7c # one left-anchored reading column (#1084)
+e088b7afbb0ce654cd1fb852c36e187789e9afe2 # one breadcrumb, three title sizes (#1089)
+dce63039440833cb5c38656f1e5d4ad3fb32472a # own social cards (#1091)
+f4dd46d08b0e8e8ab98d30e1efc9c4d382f492da # one Button and one code block (#1095)
+8025a101f56297ebe41c311a06b75f4cbae2a535 # header Docs menu from the docs groups (#1087)
+7e14989853a01c003bbd558ef53e0b2af12f1c9c # versioned social card URLs (#1093)

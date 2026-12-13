@@ -3,10 +3,22 @@
 
 load("//bazel:test.bzl", "gtest_test")
 
+# Read by the HTML cache policy cases check, which matches its Accept rows
+# against this file.
+exports_files(["testdata/accept_markdown_vectors.txt"])
+
 gtest_test(
     name = "alternate_id_test",
     deps = [
         "//lib/classify:alternate_id",
+    ],
+)
+
+gtest_test(
+    name = "accept_markdown_preference_test",
+    data = ["testdata/accept_markdown_vectors.txt"],
+    deps = [
+        "//lib/classify:capability_mask",
     ],
 )
 

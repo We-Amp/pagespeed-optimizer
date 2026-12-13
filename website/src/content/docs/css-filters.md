@@ -1,5 +1,6 @@
 ---
 title: 'CSS filters'
+seoTitle: 'PageSpeed CSS filters: combine, minify, inline, critical CSS'
 description: 'CSS filters in mod_pagespeed: minify, combine, inline and flatten @import CSS, plus critical-CSS extraction. Apache, nginx and IIS syntax with tuning.'
 order: 44
 group: 'Filters'
@@ -8,7 +9,7 @@ lastUpdated: 2026-10-22
 
 ## Overview
 
-mod_pagespeed includes filters for CSS minification, combining, inlining, import flattening, and critical CSS extraction. Several CSS filters are CoreFilters and run by default. The remaining filters can be enabled individually or through OptimizeForBandwidth mode.
+mod_pagespeed includes filters for CSS minification, combining, inlining, import flattening, and critical CSS extraction. Several CSS filters are CoreFilters and run by default. The remaining filters are enabled by name, or all at once with `RewriteLevel AllFilters`; OptimizeForBandwidth adds no CSS filter beyond `rewrite_css`.
 
 On pages mod_pagespeed recognizes as hydrated, some of these filters do not run. See [Hydrated pages](/docs/hydrated-pages/).
 
@@ -41,7 +42,7 @@ See [IIS configuration](/docs/iis-configuration/) for the full file format refer
 | [`move_css_above_scripts`](#move_css_above_scripts)              | No   | No  | Moves CSS `<link>` above `<script>` elements          | Generally safe |
 | [`move_css_to_head`](#move_css_to_head)                          | No   | No  | Moves CSS `<link>` elements into `<head>`             | Generally safe |
 | [`extend_cache_css`](#extend_cache_css)                          | Yes  | No  | Content-hashed stylesheet URLs with a one-year cache  | Generally safe |
-| [`compute_critical_css`](#compute_critical_css)                  | No   | No  | Background critical-CSS computation (experimental)    | Experimental   |
+| [`compute_critical_css`](#compute_critical_css)                  | No   | No  | Legacy hook for an external critical-CSS system       | Experimental   |
 
 ## Filter details
 
@@ -217,7 +218,7 @@ CSS is render-blocking, so for a tiny stylesheet the removed round trip is worth
 
 #### How it decides
 
-Only stylesheets whose contents are no larger than `CssInlineMaxBytes` (default 2048 bytes) qualify, and only files on domains the module is authorized to fetch. A stylesheet whose `media` attribute cannot affect the screen, such as `print`, stays external: inlining it would make every page pay for rules no screen visitor needs. A file that contains the text `</style>` stays external too, since it would end the inline block early. Nothing is inlined when the page's Content-Security-Policy forbids inline styles.
+Only stylesheets whose contents are no larger than `CssInlineMaxBytes` (default 2048 bytes) qualify, and only files on domains the module is authorized to fetch. A stylesheet whose `media` attribute cannot affect the screen, such as `print`, stays external: inlining it would make every page pay for rules no screen visitor needs. A file that contains a `<` stays external too, since a stray `</style>` would end the inline block early. In an HTML page with a known charset, `<` inside a CSS comment or string is escaped and the file is still inlined, and so is a `<` before whitespace, `=`, a digit or `.`; in XHTML or unknown-charset pages any `<` keeps the file external. Nothing is inlined when the page's Content-Security-Policy forbids inline styles.
 
 #### Risks
 
@@ -260,7 +261,22 @@ pagespeed EnableFilters inline_import_to_link;
 
 [Full guide →](/docs/filters/inline_google_font_css/)
 
-Not a core filter. Fetches the CSS from the Google Fonts API and inlines it directly into the HTML, eliminating one round trip. Requires HTTPS fetching to be enabled. GDPR considerations apply in the EU: inlining the CSS avoids the browser contacting Google Fonts servers directly, which can help with compliance.
+Not a core filter. A page that uses Google Fonts usually loads a stylesheet from `fonts.googleapis.com/css` or `/css2`. The file is small, but it blocks rendering and lives on another host, so the browser opens a connection to Google Fonts before it can paint text. `inline_google_font_css` fetches that stylesheet on the server and puts its `@font-face` rules into the page as a `<style>` block, which removes the request. Requires HTTPS fetching to be enabled. Live demo: [inline_google_font_css](/examples/inline_google_font_css/).
+
+#### What it changes
+
+- The font files still load from `fonts.gstatic.com`. To open that connection early, the filter adds `<link rel="preconnect" href="…//fonts.gstatic.com" crossorigin>` before the font link, using the font link's scheme, unless the page already has a preconnect to that host that the font fetch can use. The hint is added even when the stylesheet cannot be inlined, because the browser fetches the font files either way.
+- A link to `/css` or `/css2` without a `display=` parameter is fetched with `display=swap`, so the inlined rules carry `font-display: swap` and text shows in a fallback font while the web font loads. A `display=` value you set is kept. Material Icons (`/icon`) is left alone, because its ligatures would show as words under swap.
+- Google Fonts returns different CSS for different browsers. The module fetches with the visitor's User-Agent and caches the result per normalized User-Agent, so each browser family gets the rules written for it.
+- A stylesheet larger than [`GoogleFontCssInlineMaxBytes`](/docs/configuration/#googlefontcssinlinemaxbytes), 48 KB by default, stays a link.
+
+#### When it leaves the link alone
+
+The filter does not inline when `ModifyCachingHeaders` is off or a downstream cache purge location is configured. The inlined rules differ per browser, and a cache in front of the module would store one browser's version for everyone. With the `debug` filter on, the page carries a comment that names the reason.
+
+#### Privacy
+
+Inlining does not take Google out of the page load: the browser still requests the font files from `fonts.gstatic.com`, so visitors' IP addresses still reach Google. To load fonts without any request to Google, host the font files on your own server instead.
 
 Enable:
 
@@ -324,7 +340,7 @@ pagespeed CssOutlineMinBytes 3000;
 
 [Full guide →](/docs/filters/prioritize_critical_css/)
 
-Not a core filter. Test before deploying. Inlines the CSS rules a page uses and loads each full stylesheet without blocking the first paint. The full stylesheet is preloaded from the place its `<link>` had in the page and takes effect there as soon as it has arrived, so the order in which your rules apply does not change; a `<noscript>` copy of the link covers visitors without scripts, and inline `<style>` blocks are left as they are. By default the inlined rules cover every element in the page as visitors' browsers last saw it, so content further down the page is styled from the first paint too. Uses a JavaScript beacon to collect critical CSS data from real user visits. The beacon endpoint must be accessible for data collection to work. Can cut perceived load time, but test it against your own page layouts first. In v1.15.0+r18 and later, the filter honors a restrictive `Content-Security-Policy` when `HonorCsp` is enabled: on pages whose policy disallows inline styles or scripts, it passes the page through unchanged instead of injecting content the policy would block. For the trade-offs behind critical-CSS extraction, see [how critical CSS is identified](/blog/critical-css-heuristics/).
+Not a core filter. Test before deploying. Inlines the CSS rules a page uses and loads each full stylesheet without blocking the first paint. The full stylesheet is preloaded from the place its `<link>` had in the page and takes effect there as soon as it has arrived, so the order in which your rules apply does not change; a `<noscript>` copy of the link covers visitors without scripts, and inline `<style>` blocks are left as they are. By default the inlined rules cover every element in the page as visitors' browsers last saw it, so content further down the page is styled from the first paint too. Uses a [JavaScript beacon](/blog/critical-css-beacon-to-headless-history/) to collect critical CSS data from real user visits. The beacon endpoint must be accessible for data collection to work. Can cut perceived load time, but test it against your own page layouts first. In v1.15.0+r18 and later, the filter honors a restrictive `Content-Security-Policy` when `HonorCsp` is enabled: on pages whose policy disallows inline styles or scripts, it passes the page through unchanged instead of injecting content the policy would block.
 
 Enable:
 
@@ -462,7 +478,7 @@ pagespeed EnableFilters extend_cache_css;
 
 [Full guide →](/docs/filters/compute_critical_css/)
 
-Not a core filter; experimental. Computes a page's critical CSS on the server in the background, instead of from the browser reports that [`prioritize_critical_css`](#prioritize_critical_css) uses. It is the module's older, beacon-free path and is not tuned for production: use `prioritize_critical_css` unless you are specifically testing this one. Enabling it adds server-side CSS analysis for every page it sees. There is no example in the gallery.
+Not a core filter; a legacy hook for an external critical-CSS system, not for production. It computes no critical CSS itself. Enabling it injects the critical-CSS beacon script at the end of the body, adds a `data-pagespeed-href` attribute to inlined styles, and turns on `inline_import_to_link` and `flatten_css_imports`. Use [`prioritize_critical_css`](#prioritize_critical_css) instead. There is no example in the gallery.
 
 Enable:
 

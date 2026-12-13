@@ -9,7 +9,9 @@
 
 import type { FaqEntry } from './faq-shared';
 import {
+  CHECKOUT_LINE,
   COMMERCIAL_EMAIL,
+  ENTERPRISE_ORDER_LINE,
   LICENSE_CLAUSE,
   LICENSING_TERMS_URL,
   SOURCE_PUBLICATION,
@@ -32,7 +34,7 @@ export const faqPricing: FaqEntry[] = [
   },
   {
     q: 'What does support cover?',
-    a: 'Configuration, upgrades and incidents for the people at your organization who can open tickets, for mod_pagespeed on Apache, nginx, IIS, Docker and ASP.NET Core. It does not cover changes to your own application code or site content; that is the audit or a consulting engagement.',
+    a: 'Configuration, upgrades and incidents for the people at your organization who can open tickets, for mod_pagespeed on Apache, nginx, IIS, Docker and ASP.NET Core. It does not cover changes to your own application code or site content; that is consulting work.',
   },
   {
     q: 'Which tier do I need?',
@@ -44,7 +46,7 @@ export const faqPricing: FaqEntry[] = [
   },
   {
     q: 'How do I buy?',
-    a: 'Standard and Priority are bought at checkout. FastSpring, our reseller and merchant of record, takes the payment, charges the VAT that applies and issues the invoice. There is no separate invoice by email from us. Enterprise runs on a master agreement with purchase order and invoice.',
+    a: `${CHECKOUT_LINE} There is no separate invoice by email from us. ${ENTERPRISE_ORDER_LINE}`,
   },
   {
     q: 'Do I pay VAT?',

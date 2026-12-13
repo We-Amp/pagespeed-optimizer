@@ -2,45 +2,42 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 
 /**
- * rehype plugin: a "#" permalink on every h2, h3 and h4 of a docs or
- * how-it-works page, rendered into the HTML at build time.
+ * rehype plugin: the text of every h2, h3 and h4 that has an id becomes a
+ * link to that heading, rendered into the HTML at build time.
  *
- *   <h2 id="roll-back" aria-labelledby="roll-back--text">
- *     <span id="roll-back--text">Roll back</span>
- *     <a class="heading-anchor" href="#roll-back" aria-label="Link to “Roll back”"></a>
- *   </h2>
+ *   <h2 id="roll-back"><a class="heading-link" href="#roll-back">Roll back</a></h2>
  *
- * The link holds no text. The "#" it shows is CSS generated content
- * (`.heading-anchor::after` in global.css), so it is not part of the heading's
- * text: not in textContent or innerText, not in a copy, not in reader mode, a
- * crawler's text or a Markdown copy taken from the page. A permalink that put
- * a "#" text node inside the heading made every one of those read
- * "Roll back#".
+ * The same markup comes from src/components/SectionHeading.astro on the
+ * template pages, and `npm run check:content` (check-built-content.mjs, rule
+ * heading-link) fails the build when a section heading in <main> lacks it.
  *
- * The heading takes its accessible name from its own text (the span), so the
- * link's label does not join it and a screen reader's headings list reads
- * each heading once; the link keeps its own descriptive name.
+ * History, so the next change keeps all three properties:
  *
- * Rendering it here instead of from a client script means the permalink is in
- * the HTML as served: it works without JavaScript and does not depend on a
- * script running after an optimizer has rewritten the page.
+ *   - The "#" hint is CSS generated content (`.heading-link::after` in
+ *     global.css), never a text node. An earlier permalink put a "#" inside
+ *     the heading, and every copy, reader mode view, crawler text and
+ *     Markdown copy of the page read "Roll back#".
+ *   - The heading is named by its text, once. The permalink that followed
+ *     was a separate, labelled link inside the heading, which needed extra
+ *     markup so screen readers did not read the heading name twice. With the
+ *     text inside the link there is one name and no extra markup.
+ *   - The heading text itself is the link. The separate permalink was a
+ *     small target that appeared only on hover, so readers who clicked the
+ *     heading text got nothing and took the "#" for a broken link.
  *
- * Runs after rehypeHeadingIds (listed before this plugin in astro.config), so
- * every heading already has the id the page's table of contents links to.
+ * Rendering it here instead of from a client script means the link is in the
+ * HTML as served: it works without JavaScript and does not depend on a script
+ * running after an optimizer has rewritten the page.
+ *
+ * Runs on every Markdown and MDX page (all content collections), after
+ * rehypeHeadingIds (listed before this plugin in astro.config), so every
+ * heading already has the id the page's table of contents links to.
  */
-
-import { fileURLToPath } from 'node:url';
-
-/** Content folders whose pages get heading permalinks. */
-const SCOPES = ['/src/content/docs/', '/src/content/how-it-works/'];
 
 const LEVELS = new Set(['h2', 'h3', 'h4']);
 
-/** @param {import('hast').Nodes} node @returns {string} */
-function text(node) {
-  if (node.type === 'text') return node.value;
-  return 'children' in node ? node.children.map(text).join('') : '';
-}
+/** The class of the link that wraps a heading's text. */
+export const HEADING_LINK_CLASS = 'heading-link';
 
 /** @param {import('hast').Nodes} node @param {(el: import('hast').Element) => void} fn */
 function eachElement(node, fn) {
@@ -48,54 +45,43 @@ function eachElement(node, fn) {
   if ('children' in node) for (const c of node.children) eachElement(c, fn);
 }
 
-/** @param {import('vfile').VFile} file */
-function inScope(file) {
-  const p = file.path || file.history?.[0] || '';
-  const abs = p.startsWith('file:') ? fileURLToPath(p) : p;
-  const norm = abs.replace(/\\/g, '/');
-  return SCOPES.some((s) => norm.includes(s));
+/** @param {import('hast').Nodes} node @returns {boolean} */
+function hasLink(node) {
+  if (node.type === 'element' && node.tagName === 'a') return true;
+  return 'children' in node && node.children.some(hasLink);
+}
+
+/** @param {import('hast').Nodes} node @returns {boolean} */
+function hasText(node) {
+  if (node.type === 'text') return node.value.trim() !== '';
+  return 'children' in node && node.children.some(hasText);
 }
 
 /**
- * Add the permalink to one heading element. Exported for the unit test.
+ * Wrap one heading's content in a link to the heading. Exported for the unit
+ * test. A heading without an id or text, or one that already holds a link
+ * (an author-written link, or a second run), is left as written.
  * @param {import('hast').Element} h
  */
-export function addAnchor(h) {
+export function linkHeading(h) {
   const id = h.properties?.id;
   if (typeof id !== 'string' || id === '') return;
-  if (h.children.some((c) => c.type === 'element' && hasClass(c, 'heading-anchor'))) return;
-  const label = text(h).replace(/\s+/g, ' ').trim();
-  if (label && h.properties.ariaLabelledBy == null && h.properties.ariaLabel == null) {
-    const textId = `${id}--text`;
-    h.children = [
-      { type: 'element', tagName: 'span', properties: { id: textId }, children: h.children },
-    ];
-    h.properties.ariaLabelledBy = [textId];
-  }
-  h.children.push({
-    type: 'element',
-    tagName: 'a',
-    properties: {
-      className: ['heading-anchor'],
-      href: `#${id}`,
-      ariaLabel: label ? `Link to “${label}”` : 'Link to this section',
+  if (!hasText(h) || hasLink(h)) return;
+  h.children = [
+    {
+      type: 'element',
+      tagName: 'a',
+      properties: { className: [HEADING_LINK_CLASS], href: `#${id}` },
+      children: h.children,
     },
-    children: [],
-  });
-}
-
-/** @param {import('hast').Element} el @param {string} cls */
-function hasClass(el, cls) {
-  const c = el.properties?.className;
-  return Array.isArray(c) ? c.includes(cls) : c === cls;
+  ];
 }
 
 export default function rehypeHeadingAnchors() {
-  /** @param {import('hast').Root} tree @param {import('vfile').VFile} file */
-  return (tree, file) => {
-    if (!inScope(file)) return;
+  /** @param {import('hast').Root} tree */
+  return (tree) => {
     eachElement(tree, (el) => {
-      if (LEVELS.has(el.tagName)) addAnchor(el);
+      if (LEVELS.has(el.tagName)) linkHeading(el);
     });
   };
 }

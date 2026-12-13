@@ -24,16 +24,22 @@
 // Frontmatter contract:
 //   - If a post sets `coverImage: /path/to/img.png` in frontmatter, the
 //     renderer uses that path verbatim and the generator skips it.
-//   - Otherwise the generator synthesizes /og-cards/{slug}.png and the
-//     renderer points at that file.
+//   - Otherwise the post is in src/lib/title-card-list.mjs, the generator
+//     synthesizes /og-cards/{slug}.png, and the post page points at it with
+//     the list's ?v= hash (ogCardPath).
 //
 // Page cards:
-//   PAGE_CARDS below lists the .astro pages that carry a card of their own
-//   (public/og-cards/{slug}.png, referenced by the page's ogImage prop).
-//   They have no source file to compare mtimes against, so they are always
-//   rendered and written only when the bytes differ: the output is
-//   deterministic for a given font set and script, so a build on a current
-//   tree leaves the directory clean.
+//   src/lib/title-card-list.mjs lists every page that carries a card
+//   of its own: the blog posts (flat og-cards/{slug}.png), the docs pages (og-cards/docs/), the filter topics
+//   (og-cards/filters/), the gallery examples (og-cards/examples/), the
+//   how-it-works explainers (og-cards/how-it-works/) and hand-listed static pages such as the guides and the alternatives
+//   (og-cards/pages/, plus five older flat files). Each page points at its
+//   card through its ogImage prop (ogCardPath in src/data/og-image.ts).
+//   Those five folders are not committed (.gitignore): this script fills
+//   them on every build (prebuild) and before the dev server starts (predev),
+//   and deletes any card there that no longer has a page, so a docs title
+//   change never needs a PNG commit. The blog cards, the five flat page cards
+//   and og-default.png stay committed.
 //
 // Determinism:
 //   - Every card is rendered on every run and written only when the bytes
@@ -60,12 +66,11 @@ import { Resvg } from '@resvg/resvg-js';
 // build time. wawoff2 is a thin WASM wrapper around Google's woff2 tool
 // and adds ~140KB of devDeps.
 import wawoff from 'wawoff2';
-import { PRODUCT_DISPLAY_NAME } from '../src/data/product-facts.mjs';
+import { DEFAULT_CARD, titleCards } from '../src/lib/title-card-list.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const websiteRoot = path.resolve(__dirname, '..');
-const blogDir = path.join(websiteRoot, 'src/content/blog');
 // satori's vendored opentype.js cannot parse variable-font fvar tables, so
 // we use static-weight Inter from @fontsource/inter (devDep) instead of
 // the variable woff2 the site ships at runtime. Plex Mono ships in this
@@ -79,6 +84,8 @@ const fontPaths = {
 };
 const outDir = path.join(websiteRoot, 'public/og-cards');
 const defaultCardPath = path.join(websiteRoot, 'public/og-default.png');
+// Folders under og-cards/ that hold generated (uncommitted) list cards only.
+const GENERATED_FOLDERS = ['docs', 'filters', 'examples', 'how-it-works', 'pages'];
 
 const WIDTH = 1200;
 const HEIGHT = 630;
@@ -95,82 +102,6 @@ const colors = {
   bitLit: '#5eb1c9', // --color-bit-lit
   bitClear: '#20242a', // --color-bit-clear
 };
-
-// Static pages with a card of their own: slug -> file name under og-cards/,
-// eyebrow and title as the card shows them. The eyebrow is the page's own
-// eyebrow and the title its H1.
-const PAGE_CARDS = [
-  {
-    slug: 'platform',
-    eyebrow: 'transform packs',
-    title: 'One interceptor, many packs',
-  },
-  {
-    slug: 'platform-consent',
-    eyebrow: 'planned · consent enforcement at the origin',
-    title: 'Does your site leak before consent?',
-  },
-  {
-    slug: 'platform-edge-seo',
-    eyebrow: 'edge SEO at the origin',
-    title: 'Technical SEO fixes at serve time, for sites that are not on a CDN',
-  },
-];
-
-// Minimal YAML frontmatter parser. The blog frontmatter shape is
-// deliberately simple — string/date scalars + a string array for tags. We
-// avoid pulling in `gray-matter` for one job.
-function parseFrontmatter(src) {
-  if (!src.startsWith('---')) return {};
-  const end = src.indexOf('\n---', 3);
-  if (end === -1) return {};
-  const block = src.slice(3, end).trim();
-  const data = {};
-  for (const rawLine of block.split('\n')) {
-    const line = rawLine.replace(/\s+$/, '');
-    if (!line || line.startsWith('#')) continue;
-    const colonIdx = line.indexOf(':');
-    if (colonIdx === -1) continue;
-    const key = line.slice(0, colonIdx).trim();
-    let value = line.slice(colonIdx + 1).trim();
-    if (!value) {
-      data[key] = '';
-      continue;
-    }
-    // Strip surrounding quotes.
-    if (
-      (value.startsWith("'") && value.endsWith("'")) ||
-      (value.startsWith('"') && value.endsWith('"'))
-    ) {
-      value = value.slice(1, -1);
-    }
-    data[key] = value;
-  }
-  return data;
-}
-
-function formatMonthYear(isoDate) {
-  // Frontmatter date is `YYYY-MM-DD`. Avoid TZ shenanigans by parsing
-  // components rather than passing through `new Date(string)`.
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate || '');
-  if (!m) return '';
-  const months = [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ];
-  const monthName = months[Number(m[2]) - 1] ?? '';
-  return monthName ? `${monthName} ${m[1]}` : '';
-}
 
 // The capability-register mark from public/logo.svg: 8 cells = a byte of the
 // 32-bit capability mask, lit to 0xC9 (a real documented mask value).
@@ -329,7 +260,14 @@ async function main() {
   // mtime to compare against). Returns true when the file changed.
   async function renderCardIfChanged(tree, outPath, label) {
     const svg = await satori(tree, { width: WIDTH, height: HEIGHT, fonts });
-    const png = new Resvg(svg, { fitTo: { mode: 'width', value: WIDTH } }).render().asPng();
+    // satori has already turned every glyph into a path, so resvg needs no
+    // fonts; skipping its system-font scan makes each card about 10x faster.
+    const png = new Resvg(svg, {
+      fitTo: { mode: 'width', value: WIDTH },
+      font: { loadSystemFonts: false },
+    })
+      .render()
+      .asPng();
     if (fs.existsSync(outPath) && Buffer.compare(fs.readFileSync(outPath), png) === 0) {
       console.log(`skipped (unchanged): ${label}`);
       return false;
@@ -352,8 +290,8 @@ async function main() {
   if (
     await renderCardIfChanged(
       buildTree({
-        eyebrow: PRODUCT_DISPLAY_NAME,
-        title: 'PageSpeed module for nginx and Apache',
+        eyebrow: DEFAULT_CARD.eyebrow,
+        title: DEFAULT_CARD.title,
       }),
       defaultCardPath,
       'og-default.png',
@@ -362,45 +300,31 @@ async function main() {
     generated++;
   else skipped++;
 
-  for (const card of PAGE_CARDS) {
-    const outPath = path.join(outDir, `${card.slug}.png`);
+  const cards = titleCards();
+  for (const card of cards) {
+    const outPath = path.join(outDir, `${card.name}.png`);
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
     const tree = buildTree({ title: card.title, eyebrow: card.eyebrow });
-    if (await renderCardIfChanged(tree, outPath, `og-cards/${card.slug}.png`)) generated++;
+    if (await renderCardIfChanged(tree, outPath, `og-cards/${card.name}.png`)) generated++;
     else skipped++;
   }
 
-  const entries = fs
-    .readdirSync(blogDir)
-    .filter((f) => f.endsWith('.md'))
-    .sort();
-
-  for (const filename of entries) {
-    const slug = filename.replace(/\.md$/, '');
-    const srcPath = path.join(blogDir, filename);
-    const outPath = path.join(outDir, `${slug}.png`);
-
-    const raw = fs.readFileSync(srcPath, 'utf8');
-    const fm = parseFrontmatter(raw);
-
-    // Posts with an explicit coverImage opt out — the operator wants that
-    // path used as-is.
-    if (fm.coverImage) {
-      console.log(`skipped (explicit coverImage): og-cards/${slug}.png`);
-      skipped++;
-      continue;
+  // The generated folders hold list cards only: drop a card whose page is
+  // gone or renamed, so it is not served from a stale working tree.
+  const listed = new Set(cards.map((c) => `${c.name}.png`));
+  for (const folder of GENERATED_FOLDERS) {
+    const dir = path.join(outDir, folder);
+    if (!fs.existsSync(dir)) continue;
+    for (const f of fs.readdirSync(dir)) {
+      if (!listed.has(`${folder}/${f}`)) {
+        fs.rmSync(path.join(dir, f), { recursive: true, force: true });
+        console.log(`removed (no page): og-cards/${folder}/${f}`);
+      }
     }
-
-    const tree = buildTree({
-      title: fm.title || slug,
-      eyebrow: ['blog', formatMonthYear(fm.date)].filter(Boolean).join(' · '),
-    });
-
-    if (await renderCardIfChanged(tree, outPath, `og-cards/${slug}.png`)) generated++;
-    else skipped++;
   }
 
   console.log(
-    `\ntitle cards: ${generated} generated, ${skipped} skipped, ${entries.length + PAGE_CARDS.length + 1} total`,
+    `\ntitle cards: ${generated} generated, ${skipped} skipped, ${cards.length + 1} total`,
   );
 }
 

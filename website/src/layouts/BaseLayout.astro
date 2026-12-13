@@ -9,6 +9,9 @@ import SiteHeader from './parts/SiteHeader.astro';
 import SiteFooter from './parts/SiteFooter.astro';
 import RelatedLinks from './parts/RelatedLinks.astro';
 import { searchTitle, searchWeight } from '../lib/search-index';
+import Breadcrumb from '../components/Breadcrumb.astro';
+import { breadcrumbTrail } from '../lib/breadcrumbs';
+import { twinPathFor } from '../lib/page-twin-markdown.mjs';
 
 // The page shell. The pieces live next to this file: parts/HeadMeta.astro
 // (document metadata), parts/SiteHeader.astro and parts/SiteFooter.astro
@@ -26,6 +29,9 @@ interface Props {
   title: string;
   description?: string;
   ogImage?: string;
+  // Alt text for ogImage. A listed title card or the default card supplies
+  // its own (the title it shows); pass this for any other image.
+  ogImageAlt?: string;
   // Single schema object, or an array when a page needs to emit multiple
   // top-level JSON-LD nodes (e.g. /1.1/ emits Product + FAQPage as separate
   // <script> tags so each is a first-class schema for Google's parsers and
@@ -50,6 +56,9 @@ interface Props {
   breadcrumbSkipSegments?: string[];
   // The page's Markdown twin (/docs/<slug>.md), advertised with
   // <link rel="alternate" type="text/markdown"> so agents can ask for the text.
+  // Pages without a Markdown source leave it out: an indexable page then gets
+  // the twin scripts/build-page-twins.mjs writes from its built HTML
+  // (/pricing/ -> /pricing.md).
   alternateMarkdown?: string;
   // Keep a noindex page in site search anyway (Pagefind is separate from
   // search-engine indexing): the thin filter topic pages use this.
@@ -68,15 +77,17 @@ interface Props {
   // navigation column (the docs sidebar) point it at their content column, so
   // the skip link lands past that navigation.
   skipTarget?: string;
-  // The wider 80rem header box, for the docs pages whose body is three
-  // columns at that width (see parts/SiteHeader.astro).
-  wideHeader?: boolean;
+  // Show the visible breadcrumb trail at the top of <main> (every page but
+  // home). It is the trail the BreadcrumbList JSON-LD carries. A page can put
+  // one control at the right end of that row with slot="breadcrumb-end".
+  breadcrumb?: boolean;
 }
 
 const {
   title,
   description = `${PRODUCT_DISPLAY_NAME} — automatic web performance optimization for Apache and nginx. ${LICENSE_CLAUSE_CAP}. Your servers, your rules.`,
   ogImage,
+  ogImageAlt,
   jsonLd,
   noindex = false,
   csp,
@@ -89,7 +100,7 @@ const {
   articleModified,
   canonical,
   skipTarget = 'main-content',
-  wideHeader = false,
+  breadcrumb = false,
 } = Astro.props;
 
 const is11Section = Astro.url.pathname.startsWith('/1.1/');
@@ -103,6 +114,7 @@ const bannerHref = '/docs/getting-started/';
 const bannerDismissKey = 'banner-dismissed:mps21-ga-2026a';
 
 const rawPath = Astro.url.pathname;
+const trail = breadcrumbTrail(rawPath, title, breadcrumbLeafName, breadcrumbSkipSegments);
 const pathSegments = rawPath
   .replace(/^\/|\/$/g, '')
   .split('/')
@@ -119,13 +131,24 @@ const searchExcluded =
   /^\/(api|go|buy|error|1\.0)(\/|$)/.test(rawPath) ||
   /^\/(404|500)\/?$/.test(rawPath);
 
+// Every indexable page has a Markdown twin. A page that renders its own
+// (docs, blog) passes it; for the rest the postbuild step writes one from the
+// built HTML, at the path advertised here. Noindex pages, pages whose
+// canonical is elsewhere (or absent) and the utility routes get none.
+const pageTwin =
+  alternateMarkdown ??
+  (noindex || canonical !== undefined || searchExcluded ? undefined : twinPathFor(rawPath));
+
 // Telemetry strip exclusion: the archived product sections, utility and error
 // routes, any noindex page that is not kept in site search, and the crawler
-// cost meter, whose own code must make no request after load (the strip issues
-// a HEAD).
+// cost meter itself (not its guides), whose own code must make no request
+// after load (the strip issues a HEAD). An excluded page still gets an empty
+// 32px bar in the strip's place, so the header sits at the same height on
+// every page.
 const telemetryExcluded =
   (noindex && !searchable) ||
-  /^\/(1\.1|1\.0|api|go|error|ai-crawler-cost)(\/|$)/.test(rawPath) ||
+  /^\/(1\.1|1\.0|api|go|error)(\/|$)/.test(rawPath) ||
+  /^\/ai-crawler-cost\/?$/.test(rawPath) ||
   /^\/(404|500)(\/|$)/.test(rawPath);
 const sectionNames: Record<string, string> = {
   docs: 'Docs',
@@ -145,12 +168,13 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
       title={title}
       description={description}
       ogImage={ogImage}
+      ogImageAlt={ogImageAlt}
       jsonLd={jsonLd}
       noindex={noindex}
       csp={csp}
       breadcrumbLeafName={breadcrumbLeafName}
       breadcrumbSkipSegments={breadcrumbSkipSegments}
-      alternateMarkdown={alternateMarkdown}
+      alternateMarkdown={pageTwin ?? undefined}
       ogType={ogType}
       articlePublished={articlePublished}
       articleModified={articleModified}
@@ -171,6 +195,7 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
         --color-bg-recessed: #070809;
         --color-text-body: #e8eaed;
         --color-text-muted: #a7aeb6;
+        --color-text-prose: #c9ced4;
         --color-text-annotation: #8a9099;
         --color-interactive: #5eb1c9;
         --color-interactive-hover: #84c7db;
@@ -204,16 +229,6 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
       }
       [data-ui='telemetry-strip'] .telemetry-row {
         display: flex;
-      }
-      /* Scan interface variants: the pre-paint script sets data-scan-ui on
-         <html>; exactly one variant shows, before first paint. Without the
-         script (or with a v1 choice) only v1 shows. */
-      [data-scan-variant='v2'],
-      html[data-scan-ui='v2'] [data-scan-variant='v1'] {
-        display: none;
-      }
-      html[data-scan-ui='v2'] [data-scan-variant='v2'] {
-        display: block;
       }
     </style>
     <script is:inline define:vars={{ bannerDismissKey }}>
@@ -257,6 +272,11 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
         html:not([data-active-platform]) [data-platform] {
           display: block !important;
         }
+        /* The scan box and its results need JavaScript: without it they
+           are hidden, and the noscript form on the scan pages shows. */
+        [data-scan-needs-js] {
+          display: none;
+        }
       </style>
     </noscript>
     <style is:inline>
@@ -277,7 +297,11 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
     >
       Skip to main content
     </a>
-    {!telemetryExcluded && <TelemetryStrip path={rawPath} />}
+    {telemetryExcluded ? (
+      <div class="telemetry-placeholder" aria-hidden="true" />
+    ) : (
+      <TelemetryStrip path={rawPath} />
+    )}
     {bannerText && (
       <div
         id="coming-soon-banner"
@@ -309,7 +333,7 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
         </button>
       </div>
     )}
-    <SiteHeader wide={wideHeader} />
+    <SiteHeader />
     <main
       id="main-content"
       tabindex="-1"
@@ -319,6 +343,11 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
       data-pagefind-weight={searchExcluded ? undefined : searchWeight(rawPath)}
     >
       {searchTitle(rawPath) && <span hidden data-pagefind-meta={`title:${searchTitle(rawPath)}`} />}
+      {breadcrumb && trail.length >= 2 && (
+        <Breadcrumb items={trail}>
+          <slot name="breadcrumb-end" slot="end" />
+        </Breadcrumb>
+      )}
       <slot />
       <RelatedLinks />
     </main>
@@ -642,12 +671,12 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
               },
             );
           });
-          /* A term panel reserves its head row for the button, so the button
-             never covers the transcript; other code blocks keep the top-right
-             overlay inside the pre. The copied text is the pre's code either
-             way. */
-          var panel = pre.closest('.term-panel');
-          var head = panel ? panel.querySelector('.term-head') : null;
+          /* A term panel and a code block (.code-block, see
+             src/lib/code-block.mjs) reserve a head row for the button, so the
+             button never covers the code; any other pre keeps the top-right
+             overlay inside it. The copied text is the pre's code either way. */
+          var panel = pre.closest('.term-panel, .code-block');
+          var head = panel ? panel.querySelector(':scope > .term-head, :scope > .code-head') : null;
           (head || pre).appendChild(btn);
         }
 

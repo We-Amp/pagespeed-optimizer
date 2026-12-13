@@ -1,9 +1,10 @@
 ---
 title: 'Image filters'
+seoTitle: 'PageSpeed image optimization filters: WebP, AVIF, lazy load'
 description: 'Image filters in mod_pagespeed for Apache, nginx and IIS: recompression, WebP and opt-in AVIF conversion, resizing, lazy loading and responsive images.'
 order: 43
 group: 'Filters'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 ---
 
 ## Overview
@@ -227,7 +228,7 @@ Format conversion filters serve images in the most efficient format for each bro
 
 `convert_jpeg_to_webp` is the member of the family with the widest reach, because JPEG is where photographic weight usually sits. For a WebP-capable request, the filter encodes a WebP candidate at `WebpRecompressionQuality` (default 80) and keeps it when it is smaller than the original JPEG. WebP-capable requests (by `Accept: image/webp` or a known user agent) get HTML pointing at a `.webp` URL; others get the JPEG URL, so the HTML differs per browser; a CDN caching rewritten HTML must not share it across browsers. The filter runs in CoreFilters through `rewrite_images` and is listed in OptimizeForBandwidth, but in that level's in-place mode no WebP is selected.
 
-`convert_png_to_jpeg` turns a PNG into a JPEG only when the module's image analysis says the file is photographic, meaning not sensitive to compression noise, and it has no transparent pixels. The analysis is what protects flat graphics: a logo or a diagram analyzes as non-photographic and keeps its PNG. On a photographic PNG without transparency the filter authorizes lossy encoding, and the format that ships depends on the browser: when the request prefers WebP and `convert_jpeg_to_webp` is on, the file becomes WebP rather than JPEG; otherwise it is re-encoded as JPEG at the JPEG quality setting. A PNG with transparency is never made a JPEG. The analysis is a heuristic, and a large, smooth photo (soft sky, landscape, a photo re-saved as PNG) can be classified as a graphic. It then takes the lossless path of `convert_to_webp_lossless` and ships as lossless WebP, which is much larger than a lossy encode. For photographic images, serve the source as JPEG, which the analysis always treats as photographic, or keep the original URL (`ImagePreserveURLs on`, see [`ImagePreserveURLs`](/docs/configuration/#imagepreserveurls), or `data-pagespeed-no-transform` on a single `<img>`) so the optimizer worker negotiates AVIF or lossy WebP, which gives smaller files. The cost is that the module's image inlining, resizing and lazy loading no longer apply to those images; the format rule is described in [Image format and the Accept header](/docs/cdn-integration/#image-format-negotiation). The converted file is kept only when it is smaller (`ImageLimitOptimizedPercent`), and a PNG carrying a C2PA content-credentials manifest is left untouched so its provenance chain survives. The filter runs in CoreFilters through `rewrite_images`.
+`convert_png_to_jpeg` turns a PNG into a JPEG only when the module's image analysis says the file is photographic, meaning not sensitive to compression noise, and it has no transparent pixels. The analysis is what protects flat graphics: a logo or a diagram analyzes as non-photographic and keeps its PNG. On a photographic PNG without transparency the filter authorizes lossy encoding, and the format that ships depends on the browser: when the request prefers WebP and `convert_jpeg_to_webp` is on, the file becomes WebP rather than JPEG; otherwise it is re-encoded as JPEG at the JPEG quality setting. A PNG with transparency is never made a JPEG. The analysis is a heuristic, and a large, smooth photo (soft sky, landscape, a photo re-saved as PNG) can be classified as a graphic. It then takes the lossless path of `convert_to_webp_lossless` and ships as lossless WebP, which is much larger than a lossy encode. The [lossy fallback for large PNG graphics](#png_lossy_fallback), off by default, gives such an image a second look. For photographic images, serve the source as JPEG, which the analysis always treats as photographic, or keep the original URL (`ImagePreserveURLs on`, see [`ImagePreserveURLs`](/docs/configuration/#imagepreserveurls), or `data-pagespeed-no-transform` on a single `<img>`) so the optimizer worker negotiates AVIF or lossy WebP, which gives smaller files. The cost is that the module's image inlining, resizing and lazy loading no longer apply to those images; the format rule is described in [Image format and the Accept header](/docs/cdn-integration/#image-format-negotiation). The converted file is kept only when it is smaller (`ImageLimitOptimizedPercent`), and a PNG carrying a C2PA content-credentials manifest is left untouched so its provenance chain survives. The filter runs in CoreFilters through `rewrite_images`.
 
 `convert_gif_to_png` re-encodes a non-animated GIF as PNG. Without this filter, and without one of the animated-format conversions or the low-resolution preview path that need the same decode, a GIF that is not resized passes through the module untouched: no other filter re-encodes it. A resized GIF is decoded and resized as a PNG, so with this filter on it ships as PNG (or, if photographic and the lossy conversions apply, as JPEG or WebP); it never goes back out as a GIF. The conversion is lossless in intent (a GIF's at-most-256-color palette maps into PNG), and the result is kept only when it is smaller than the original GIF under `ImageLimitOptimizedPercent`. One non-obvious effect: the filter also unlocks lossy treatment of photographic GIFs, because the lossy decision path accepts a GIF only when it may first be treated as a PNG-style source. With the filter off, a photographic GIF is never turned into a JPEG or lossy WebP; it can still leave as lossless WebP or AVIF when those conversions are enabled, and otherwise stays a GIF. The filter runs in CoreFilters through `rewrite_images`.
 
@@ -265,10 +266,40 @@ pagespeed EnableFilters convert_to_webp_lossless;
 
 ### Risks
 
-- `convert_png_to_jpeg` drops the alpha channel on opaque PNGs. mod_pagespeed checks for alpha before converting, but semi-transparent pixels at the boundary may cause subtle edge artifacts.
 - `convert_jpeg_to_webp` decides per request, so the rewritten HTML names a `.webp` image for some browsers and a JPEG for others. A CDN or proxy that caches the HTML must not serve one browser's copy to another; test with your CDN configuration.
 - `convert_to_webp_animated` can produce large files for complex animations. Verify output sizes.
 - `convert_to_webp_lossless` applies to PNGs and GIFs the image analysis classes as graphics. A large, smooth photograph can be classed as a graphic and then served as lossless WebP, which can be much larger than a lossy encoding. Serve photographs as JPEG, or keep the original URL (`ImagePreserveURLs on`, or `data-pagespeed-no-transform`) so the optimizer worker negotiates a lossy format.
+
+### Lossy fallback for large PNG graphics (off by default) {#png_lossy_fallback}
+
+The image analysis behind `convert_png_to_jpeg` is a heuristic, and a large, smooth photo saved as PNG can be classed as a graphic. It is then stored as lossless WebP, which can be many times larger than a lossy file that looks the same. The `PngLossyFallbackMaxSizePercent` option adds a second look at those images. For a large opaque PNG classed as a graphic, the module tries a lossy WebP encode and serves it only when it is much smaller than the lossless WebP and passes a local quality check. Otherwise the lossless result stays.
+
+The option is off by default. A configuration that does not set it behaves as before. To turn it on, give the largest size the lossy file may have as a percentage of the lossless one:
+
+**Apache:**
+
+```apache
+ModPagespeedPngLossyFallbackMaxSizePercent 20
+```
+
+**nginx:**
+
+```nginx
+pagespeed PngLossyFallbackMaxSizePercent 20;
+```
+
+With 20, the lossy file must be at most 20 percent of the lossless one. The trial runs only when the first two hold; the lossy file is served only when the last two also hold:
+
+- the PNG is opaque and not animated, `convert_png_to_jpeg`, `convert_jpeg_to_webp` and `convert_to_webp_lossless` are on, the browser accepts lossless WebP, and `WebpRecompressionQuality` is at least 50;
+- the lossless WebP is at least 64 KiB and at least `PngLossyFallbackMinBytesPerMegapixel` (default 250000) per megapixel of the image as served, so text, UI and charts that merely look noisy stay lossless;
+- the lossy file is within the configured percentage of the lossless one;
+- no 32x32 tile of the decoded lossy image falls below 29.5 dB PSNR against the source pixels, which keeps out local damage such as small coloured text over a noisy backdrop.
+
+A failed or timed-out trial leaves the lossless output. AVIF output for these images stays lossless; when `convert_to_avif_lossless` is on and the browser accepts AVIF, the smaller of the lossless AVIF and the lossy WebP is served. GIF sources never take the fallback. With the `debug` filter on, the page names the outcome for each trial. The statistics `image_png_lossy_fallback_attempted`, `image_png_lossy_fallback_adopted` and `image_png_lossy_fallback_rejected_quality` count the trials.
+
+Per-image results depend on the picture. On the test images, a smooth 1200 px photo went from 776 KB to 27 KB, a 1200 px photo on a plain background from 310 KB to 8.9 KB, and a 1200 px star field from 572 KB to 45 KB. On misclassified photos the lossy file is typically 13 to 35 times smaller than the lossless one.
+
+**Caveat:** with the option on, a PNG that the debug filter describes as "sensitive to compression noise" can still be served as lossy WebP when the lossy output is much smaller and passes the quality check. Where lossy output is not acceptable, such as X-ray, microscopy or CAD images, or any image that must stay pixel-exact, set `PngLossyFallbackMaxSizePercent 0` in the server block, `location` or `<Directory>` that holds them, or put `data-pagespeed-no-transform` on the `<img>`. The option has directory scope, so a query parameter cannot switch it. Turning off `convert_png_to_jpeg` also disables the fallback, along with all other lossy PNG output.
 
 ## AVIF filters {#avif}
 
@@ -280,7 +311,7 @@ Full guides: [`convert_jpeg_to_avif`](/docs/filters/convert_jpeg_to_avif/), [`co
 
 Four filters transcode images to AVIF. Each one targets a different kind of source:
 
-- **`convert_jpeg_to_avif`** encodes photographic JPEG sources as AVIF.
+- **`convert_jpeg_to_avif`** encodes photographic sources as lossy AVIF: JPEGs, and PNG or GIF images the module classifies as photographic.
 - **`convert_to_avif_lossless`** encodes flat-palette and screenshot-style sources (PNG, GIF) as lossless AVIF.
 - **`convert_to_avif_animated`** encodes animated sources as AVIF.
 - **`recompress_avif`** re-encodes AVIF images you already serve.
@@ -292,6 +323,24 @@ All four are opt-in for the images the module rewrites in your HTML. They sit ou
 AVIF is served only when the request advertises `Accept: image/avif`. There is no User-Agent sniffing. A client that does not advertise AVIF falls through the existing format order unchanged. The cache key folds in the client's AVIF capability, so variants are stored and served per capability exactly as WebP variants are.
 
 The AV1 encoder is statically linked into the module. There is no separate package or codec library to install.
+
+### How each filter decides
+
+`convert_jpeg_to_avif` is the switch for lossy AVIF. For a JPEG it runs after the WebP candidate: when the request advertises AVIF, the module encodes an AVIF copy and keeps it when it is smaller than the WebP, or when no WebP was produced. JPEG recompression runs only when neither format was produced. Either way the result must still beat the original by [`ImageLimitOptimizedPercent`](/docs/configuration/#imagelimitoptimizedpercent). AVIF usually wins on photographic JPEGs; where it does not, the WebP ships and the AVIF encode is discarded. The same filter allows lossy AVIF for PNG and GIF sources that the image analysis classifies as photographic, the way `convert_jpeg_to_webp` allows lossy WebP for them.
+
+`convert_jpeg_to_avif` encodes at `AvifRecompressionQuality` (60 by default), at `AvifRecompressionQualityForSmallScreens` (50) for small-screen clients, and at `AvifQualityForSaveData` (45) when the request carries `Save-Data: on`. A JPEG that carries a C2PA content-credentials manifest is not converted to AVIF or WebP, because neither encoder carries the manifest; it goes on to plain JPEG recompression, which keeps it. The `image_avif_rewrites` statistic counts the AVIF files the module wrote. A still-image AV1 encode cannot be interrupted once it starts, so the module estimates its cost first and declines an encode that would not fit `AvifTimeoutMs`: `image_avif_conversion_jpeg_timeouts` counts those refusals, and `image_avif_conversion_jpeg_overruns` counts admitted encodes that finished but took longer than the budget. In the captured [demo](/examples/convert_jpeg_to_avif/), with `rewrite_images` also on, the page's four images went from 269,870 to 9,758 bytes, and the 1023x766 JPEG shown as a 256x192 thumbnail was resized and served as AVIF.
+
+`convert_to_avif_lossless` covers images that are not photographs: logos, icons, diagrams and screenshots in PNG or still GIF. Anything the image analysis classifies as a graphic is encoded as lossless AVIF, pixel for pixel, for a client that advertises AVIF. It is the AVIF counterpart of `convert_to_webp_lossless`, and it competes with what the module would otherwise send: the lossless AVIF is kept only when it is smaller than the lossless WebP or optimized PNG candidate, so a graphic can still leave as WebP or PNG.
+
+With `convert_to_avif_lossless` on (or `recompress_avif` or `convert_to_avif_animated`), the module also allows AVIF with transparency, so a photographic PNG with an alpha channel can leave as lossy AVIF when `convert_jpeg_to_avif` is on as well. When the [lossy fallback for large PNG graphics](#png_lossy_fallback) runs and `convert_to_avif_lossless` is on, the module compares the lossless AVIF with the lossy WebP and serves the smaller. A PNG that carries a C2PA manifest keeps its PNG format, and `convert_to_avif_lossless` tries no AVIF for it: by default the original file is served byte for byte, and with [`ImageProvenanceCarry`](/docs/configuration/#imageprovenancecarry) on the PNG is recompressed (when it is not resized) with the manifest carried through.
+
+`convert_to_avif_animated` re-encodes animated GIFs as animated AVIF for clients that advertise AVIF. It is the AVIF counterpart of `convert_to_webp_animated`. The frames are encoded at `AvifAnimatedRecompressionQuality` (50 by default), or at `AvifQualityForSaveData` when the request carries `Save-Data: on`. The animated AVIF is kept only when it is smaller than what the module would otherwise send, such as an animated WebP. Animated GIF is a poor format for video-like content, so the savings can be large: in the captured [demo](/examples/convert_to_avif_animated/), a 583,374-byte animated GIF was served as a 22,201-byte animated AVIF, under 4 percent of the original.
+
+`convert_to_avif_animated` encodes many frames, so animated sources are the ones most likely to reach `AvifTimeoutMs`. Two statistics on the admin console show whether that happens: `image_avif_conversion_gif_animated_timeouts` counts encodes abandoned without output, and `image_avif_conversion_gif_animated_overruns` counts encodes that finished but took longer than the budget. A timeout raises no error: the GIF, or the other format the module produced, keeps serving.
+
+`recompress_avif` decodes an AVIF image your page already references and encodes it again at the AVIF quality for the request: `AvifRecompressionQuality`, the small-screen value or the Save-Data value. It is the AVIF counterpart of `recompress_webp` and `recompress_jpeg`. The output stays AVIF, and the source's EXIF, ICC color profile and XMP data are carried through the transcode unless you [strip them](#strip_metadata). Use it when you publish AVIF at a high quality, for example straight from an export tool, and want the delivered file smaller.
+
+`recompress_avif` changes only the encoding: the module does not read AVIF dimensions yet, so the resizing filters leave an AVIF at its stored size. An AVIF that carries a C2PA manifest is left byte for byte as it is. As with every image rewrite, the recompressed file replaces the original only when it is smaller by the margin [`ImageLimitOptimizedPercent`](/docs/configuration/#imagelimitoptimizedpercent) sets; otherwise the original keeps serving. An encode whose estimated cost does not fit `AvifTimeoutMs` is declined before it starts and counted by `image_avif_conversion_avif_timeouts`; an admitted encode that runs past the budget still finishes and is counted by `image_avif_conversion_avif_overruns`.
 
 ### Caveat: `RewriteLevel AllFilters` enables all four
 
@@ -327,15 +376,17 @@ On IIS, use the same filter names in `pagespeed.config` without the trailing sem
 | `AvifRecompressionQualityForSmallScreens` | 50      | AVIF quality for small-screen clients; -1 uses `AvifRecompressionQuality`          |
 | `AvifAnimatedRecompressionQuality`        | 50      | Quality for animated AVIF output                                                   |
 | `AvifQualityForSaveData`                  | 45      | AVIF quality for clients sending `Save-Data: on`                                   |
-| `AvifTimeoutMs`                           | 5000    | Wall-clock budget for one AVIF encode; the encode is abandoned when it is exceeded |
+| `AvifTimeoutMs`                           | 5000    | Budget for one AVIF encode: a still image is declined up front when its estimated cost exceeds it; an animated encode is abandoned when it runs past it |
 
 These mirror the `Webp*` quality parameters: a value of -1 falls back to the more general
 setting, so you can set `ImageRecompressionQuality` alone and let AVIF follow it.
 
 `AvifTimeoutMs` exists because AV1 still-image encoding is materially slower than WebP. The
-budget stops one expensive image from occupying a rewrite slot indefinitely; when it is hit
-the AVIF candidate is abandoned and the existing WebP or optimized-original output is served,
-so a timeout costs CPU but never a broken image. Raise it if large photographic sources are
+budget stops one expensive image from occupying a rewrite slot indefinitely. A still-image
+encode cannot be interrupted, so the module estimates its cost from the pixel count and declines
+it before encoding when it would not fit; an animated encode is stopped between frames when it
+runs past the budget. Either way the existing WebP or optimized-original output is served, so a
+timeout never produces a broken image. Raise it if large photographic sources are
 being skipped, lower it if AVIF encodes are crowding out other rewrites.
 
 **Apache:**
@@ -451,9 +502,9 @@ pagespeed EnableFilters insert_image_dimensions;
 - **`dedup_inlined_images`** replaces repeated inline `data:` URIs on the same page with JavaScript references to the first occurrence, reducing HTML size.
 - **`resize_mobile_images`** serves smaller images to mobile devices based on the User-Agent header. Enabling it also enables `inline_preview_images`, which it depends on.
 
-`inline_preview_images` serves a low-quality preview first and the real image after. For each image the critical-images beacon has marked as above the fold, whose optimized size is between `MinImageSizeLowResolutionBytes` (default 3072 bytes) and `MaxImageSizeLowResolutionBytes` (default 1 MB), the optimizer encodes a tiny low-resolution version at quality 10, with profile, metadata and provenance stripped from the throwaway preview. The original `src` (and `srcset`, when present) is renamed to `data-pagespeed-high-res-src` (and `-srcset`). The preview is used only when it is small: it must fit `MaxLowResImageSizeBytes` (default: no cap) and be smaller than the full image under `MaxLowResToFullResImageSizePercentage` (default 100). On desktop the preview becomes the `src` and an `onload` handler on the image swaps in the full image; on mobile with aggressive rewriters on, the previews are injected as scripts after the last previewed image in the flush window, and a script at the end of the body swaps in the full images, on scroll when `LazyloadHighresImages` is enabled. The filter is beacon-driven: until the critical-images finder has data it does nothing, so a site's first views are unchanged. It stands down when the page's Content-Security-Policy forbids the inline scripts the swap relies on.
+`inline_preview_images` serves a low-quality preview first and the real image after. For each image the critical-images beacon has marked as above the fold, whose optimized size is between `MinImageSizeLowResolutionBytes` (default 3072 bytes) and `MaxImageSizeLowResolutionBytes` (default 1 MB), the optimizer encodes a tiny low-resolution version at quality 10, with profile, metadata and provenance stripped from the throwaway preview. The original `src` (and `srcset`, when present) is renamed to `data-pagespeed-high-res-src` (and `-srcset`). The preview is used only when it is small: it must fit `MaxLowResImageSizeBytes` (default: no cap) and be smaller than the full image under `MaxLowResToHighResImageSizePercentage` (default 100). On desktop the preview becomes the `src` and an `onload` handler on the image swaps in the full image; on mobile with aggressive rewriters on, the previews are injected as scripts after the last previewed image in the flush window, and a script at the end of the body swaps in the full images, on scroll when `EnableLazyLoadHighResImages` is enabled. The filter is beacon-driven: until the critical-images finder has data it does nothing, so a site's first views are unchanged. It stands down when the page's Content-Security-Policy forbids the inline scripts the swap relies on.
 
-`dedup_inlined_images` shrinks pages that repeat the same inlined image. When two or more references have become identical `data:` URIs, the first occurrence keeps its bytes and gets an `id`; every later occurrence of the same data URI loses its `src` and instead carries a one-line inline script that copies the first image's `src` back onto the element at run time. There is a floor below which dedup does not pay: a data URI must be longer than 185 bytes, roughly the size of the restoring snippet, or it is left as it is. The filter needs JavaScript, so it is disabled for user agents that cannot lazy-load images and for XMLHttpRequests, and it stands down inside `<noscript>` or when the page's Content-Security-Policy forbids inline scripts. The `num_dedup_inlined_images_candidates_found` and `num_dedup_inlined_images_candidates_replaced` statistics in the admin console show how much it found and how much it replaced.
+`dedup_inlined_images` shrinks pages that repeat the same inlined image. When two or more references have become identical `data:` URIs, the first occurrence keeps its bytes and gets an `id`; every later occurrence of the same data URI loses its `src` and instead carries a one-line inline script that copies the first image's `src` back onto the element at run time. There is a floor below which dedup does not pay: a data URI must be longer than 241 bytes, roughly the size of the restoring snippet, or it is left as it is. The filter needs JavaScript, so it is disabled for user agents that cannot lazy-load images and for XMLHttpRequests, and it stands down inside `<noscript>` or when the page's Content-Security-Policy forbids inline scripts. The `num_dedup_inlined_images_candidates_found` and `num_dedup_inlined_images_candidates_replaced` statistics in the admin console show how much it found and how much it replaced.
 
 ### Directives
 
@@ -781,7 +832,7 @@ pagespeed EnableFilters experiment_collect_mob_image_info;
 
 ### What it does
 
-`prioritize_critical_images` sets `fetchpriority="high"` on the images the critical-images beacon has reported above the fold, so the browser front-loads the fetches that most influence Largest Contentful Paint. It is beacon-driven: the page is instrumented, real browsers report which images render above the fold, and the attribute is applied on subsequent responses. It rewrites attributes only and injects no scripts. Enabling the filter also turns on critical-images beaconing.
+`prioritize_critical_images` sets `fetchpriority="high"` on the images the critical-images beacon has reported above the fold, at most two per page in document order, so the browser front-loads the fetches that most influence Largest Contentful Paint. It is beacon-driven: the page is instrumented, real browsers report which images render above the fold, and the attribute is applied on subsequent responses. It rewrites attributes only and injects no scripts. Enabling the filter also turns on critical-images beaconing.
 
 The filter is a strict no-op until beacon data is available — with no data it would have to guess, and a wrong guess would prioritize a below-the-fold image at the real LCP image's expense. An author-supplied `fetchpriority` always wins, so hand-tuned markup is left untouched.
 
@@ -815,7 +866,7 @@ pagespeed EnableFilters prioritize_critical_images;
 | `WebpRecompressionQuality`         | 80       | WebP quality level                                                          |
 | `WebpAnimatedRecompressionQuality` | 70       | Animated WebP quality level                                                 |
 | `ImageInlineMaxBytes`              | 3072     | Maximum image size in bytes to inline as a data: URI                        |
-| `ImageLimitOptimizedPercent`       | 100      | Only serve the optimized image if it is smaller by this percentage          |
+| `ImageLimitOptimizedPercent`       | 100      | Keep the optimized image only if it is below this percent of the original size (100 = any reduction) |
 | `ImageLimitResizeAreaPercent`      | 100      | Limit on resize area relative to original                                   |
 | `ImageResolutionLimitBytes`        | 33554432 | Maximum decoded image size in bytes (4 bytes per pixel); larger images are skipped |
 | `ImageMaxRewritesAtOnce`           | 8        | Server-wide limit on parallel image optimizations                           |
@@ -876,12 +927,12 @@ This summarizes a design decision from the original mod_pagespeed project (Googl
 
 The image filters above descend from a 2010 design for server-side image rewriting. Four invariants from that design still shape how `rewrite_images` works:
 
-1. **Fetch and cache the original bytes asynchronously.** A rewrite never blocks the response. On the first request the original image is served and the optimization runs in the background (bounded by `RewriteDeadlinePerFlushMs`); the optimized variant is served from cache on subsequent requests.
+1. **Fetch and cache the original bytes asynchronously.** The response never waits for a rewrite to finish. It waits at most the per-flush deadline, 10 ms by default and set with `RewriteDeadlinePerFlushMs`, and then goes out with the original image; the optimization finishes in the background, and the optimized variant is served from cache on subsequent requests.
 2. **Compare displayed dimensions to natural dimensions.** When the page uses an image smaller than the source, `resize_images` rescales it to the size actually rendered instead of shipping full-resolution pixels the browser will only shrink.
 3. **Recompress per format, and only keep a smaller result.** Each format has its own codec strategy (`recompress_jpeg`, `recompress_png`, `recompress_webp`). A conversion (`convert_jpeg_to_webp`, `convert_png_to_jpeg`, `convert_gif_to_png`) or recompression is kept only when the output is smaller, which is what `ImageLimitOptimizedPercent` enforces.
 4. **Cache the negative result too.** If no variant is meaningfully smaller, the original URL is kept, and mod_pagespeed remembers that so it does not re-attempt a losing rewrite on every request.
 
-The output formats have changed since 2010: the native module transcodes to WebP through `rewrite_images`, and to AVIF through [opt-in filters](#avif) enabled separately from it (direct requests for the original image URL are negotiated by the optimizer worker and need no AVIF filter, see [AVIF filters](#avif)). The mod_pagespeed optimizer worker adds SVG auto-vectorization and Jpegli through its own independent optimization engine. The four invariants above describe how the native module's `rewrite_images` pipeline works. For how this works in production, see [Automatic WebP/AVIF on nginx: One Decode, 37 Variants](/blog/viewport-aware-image-optimization/) and [Image optimization cost: self-hosted vs CDN](/blog/economics-of-image-optimization/).
+The output formats have changed since 2010: the native module transcodes to WebP through `rewrite_images`, and to AVIF through [opt-in filters](#avif) enabled separately from it (direct requests for the original image URL are negotiated by the optimizer worker and need no AVIF filter, see [AVIF filters](#avif)). The mod_pagespeed optimizer worker adds SVG auto-vectorization and Jpegli through its own independent optimization engine. The four invariants above describe how the native module's `rewrite_images` pipeline works. For how the optimizer worker decodes each image once and builds its variants, see [Automatic WebP/AVIF on nginx: One Decode, 37 Variants](/blog/viewport-aware-image-optimization/).
 
 _Adapted from the original mod_pagespeed image-rewriting design (Google, 2010), an open-source project now maintained by We-Amp B.V. Original material © Google Inc., released under the Apache License 2.0. mod_pagespeed and PageSpeed are trademarks of Google LLC. We-Amp B.V. is not affiliated with, endorsed by, or sponsored by Google, and maintains the open-source mod_pagespeed project independently._
 

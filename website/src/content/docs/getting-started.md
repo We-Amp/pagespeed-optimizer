@@ -5,7 +5,8 @@ seoTitle: 'Install mod_pagespeed: nginx, Apache, Docker, IIS'
 description: 'Pick an integration and get mod_pagespeed serving optimized pages: Apache or nginx module, Docker, IIS or ASP.NET Core, then run the same check.'
 order: 1
 group: 'Start here'
-lastUpdated: 2026-11-11
+menu: true
+lastUpdated: 2026-12-12
 faq:
   - q: 'Which mod_pagespeed integration should I pick?'
     a: 'The native module when you run Apache or nginx on Debian, Ubuntu or Enterprise Linux; the Docker reverse proxy when you are container-native or your origin is something else; the IIS module on Windows Server; the NuGet middleware inside an ASP.NET Core app. All four run the same optimization pipeline.'
@@ -20,7 +21,7 @@ faq:
 ---
 
 mod_pagespeed is one product in two parts: a module that runs inside your
-web server and an optimizer worker that does the heavy work beside it. Pick the
+web server and an optimizer worker that does its work in a separate process beside it. Pick the
 integration that matches how you serve pages, run the few lines under it, then
 check the result with the same two requests. Every path below is free to
 install and run; the software is licensed under the Apache License 2.0.
@@ -74,7 +75,7 @@ sudo systemctl restart apache2                 # httpd on Enterprise Linux
 sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx
 ```
 
-Apache optimizes immediately: the package enables the module, its default
+Apache starts optimizing from the first requests: the package enables the module, its default
 `pagespeed.conf`, and the configuration that points it at the worker. On nginx,
 the package loads the module itself (through `/etc/nginx/modules-enabled/` on
 Debian and Ubuntu, `/usr/share/nginx/modules/` on Enterprise Linux), so do not
@@ -83,7 +84,8 @@ add a `load_module` line: nginx refuses to load the module twice.
 shows the line the package added. Only a module you built or copied in by hand
 needs `load_module modules/ngx_pagespeed_module.so;` (on Enterprise Linux
 `load_module /usr/lib64/nginx/modules/ngx_pagespeed_module.so;`) at the top of
-`nginx.conf`. Then turn the module on in a `server` block, pointed at the
+`nginx.conf`; without it, nginx stops with
+[unknown directive "pagespeed"](/docs/nginx-unknown-directive-pagespeed/). Then turn the module on in a `server` block, pointed at the
 worker:
 
 ```nginx
@@ -96,16 +98,14 @@ pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;
 Restart nginx again
 (`sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx`),
 then
-[verify](#verify-it-works). Install the worker and the module as two separate
-commands, worker first, as above: the module package adds the nginx user to the
-worker's `pagespeed` group only if that group already exists. If the module
-went in first or in the same command, run
-`sudo usermod -a -G pagespeed www-data` (`nginx` on Enterprise Linux) and
-restart nginx. The
+[verify](#verify-it-works). The worker package adds the nginx user to its
+`pagespeed` group, so the install order does not matter. If nginx runs as
+another user, run `sudo usermod -a -G pagespeed <user>` and restart nginx. The
 [nginx install steps](/docs/installation-module/#native-nginx-module) are the
 full path: the shared settings for every server block, the admin console (nginx
 serves none until you set its path) and its access restriction, and the check
-that the worker is in use.
+that the worker is in use. Short per-server summaries: [Apache](/apache/),
+[nginx](/nginx/).
 
 ## Quickstart: Docker reverse proxy
 
@@ -113,13 +113,11 @@ that the worker is in use.
 docker run --rm -p 80:80 \
   --add-host=host.docker.internal:host-gateway \
   -e BACKEND_HOST=host.docker.internal -e BACKEND_PORT=8081 \
-  -e ACCEPT_EULA=Y \
   ghcr.io/we-amp/pagespeed-combined:latest
 ```
 
 Point `BACKEND_HOST` and `BACKEND_PORT` at your origin (`host.docker.internal`
-is the Docker host; the `--add-host` line defines it on Linux); `ACCEPT_EULA=Y`
-acknowledges the [Terms of Service](/terms/). The combined image runs nginx with
+is the Docker host; the `--add-host` line defines it on Linux). The combined image runs nginx with
 the module and the worker in one container, for evaluation and small single-host
 deployments. Then [verify](#verify-it-works) on port 80. For production, run the
 worker and nginx as separate services from the
@@ -138,6 +136,7 @@ directory. Then
 the two register the same handler. The [IIS install guide](/docs/install-iis/)
 has the requirements, IIS Express and the optional optimizer service. The IIS
 package ships as a signed installer on the mod_pagespeed GitHub release.
+Summary: [the IIS page](/iis/).
 
 ## Quickstart: ASP.NET Core
 
@@ -193,17 +192,18 @@ lists every marker and the first checks to run;
    originals from the shared cache, builds optimized variants (image
    transcoding, CSS and JavaScript minification, critical CSS) and writes them
    back.
-3. The **Cyclone cache** is the shared, memory-mapped file both of them open.
+3. The **Cyclone Cache** is the shared, memory-mapped file both of them open.
 
 The native nginx module optimizes on its own until you set
 `pagespeed DaemonSocketPath` and `pagespeed DaemonVolumePath`; the Apache
 packages install that wiring; the ASP.NET Core middleware starts the worker
 itself as a child process. [How it works](/how-it-works/) covers the mechanics.
 
-### Request flow (nginx integrations) {#request-flow-nginx-integrations}
+### Request flow (Docker reverse proxy and Helm) {#request-flow-nginx-integrations}
 
-1. nginx classifies the client's capabilities (image format support, viewport,
-   transfer encoding, Save-Data) into a 32-bit capability mask.
+1. The module in the bundled nginx classifies the client's capabilities (image
+   format support, viewport, accepted content encoding, Save-Data) into a 32-bit
+   capability mask.
 2. The cache is checked for an optimized variant matching that mask.
 3. **On a hit**, the variant is served from the memory-mapped cache file with
    `X-PageSpeed: HIT`: no copies, no origin round-trip.
@@ -227,6 +227,8 @@ recommended mode while you validate your setup. See
   flags and tuning options
 - [Run in production](/docs/deployment/): permissions, logging and cache sizing
   per deployment shape
+- [Configure the cache](/docs/cache-configuration/): the module's cache path and
+  size, memcached, Redis, flushing and purging
 - [Monitoring](/docs/monitoring/): health, metrics and what to alert on
 - [Troubleshooting](/docs/troubleshooting/): common issues and diagnostics
 

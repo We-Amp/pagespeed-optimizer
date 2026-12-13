@@ -46,11 +46,23 @@ inline constexpr uint32_t kMaxHostnameLength = 512;
 // the other end of the socket: this protocol has no version negotiation and
 // never will, so the ONLY safe response to a version byte that is not
 // kIpcVersion is to refuse the message whole.  A notification carrying any
-// other version — an older peer, or a NEWER one, which is the case that
-// actually arrives once modules ship out of tree on their own cadence — is
-// rejected without reading a single field past the version byte.  It is never
-// parsed best-effort, never partially applied, and never guessed at from its
-// length.
+// other version, from an older writer or a newer one, is rejected without
+// reading a single field past the version byte.  It is never parsed
+// best-effort, never partially applied, and never guessed at from its length.
+//
+// WHO WRITES THE FRAME.  The native module does not build frames itself: it
+// calls ps_notify_worker or ps_notify_worker_ex in libpagespeed.so, and that
+// library serializes the frame.  So the version byte is set by whichever
+// libpagespeed.so (pagespeed.dll on Windows) the module loads at run time,
+// not by the module.  When that is the worker's own library the two ends
+// agree by construction; a mismatch needs a writer built from a different
+// release than the worker reading the socket.
+//
+// The version byte is not the only compatibility surface.  The notification
+// flag bits 0x08 and 0x10 were added without a version bump (see
+// kNotifyFlagHtmlStored and kNotifyFlagMarkdownCompress): a reader that does
+// not know such a bit refuses only the frames that carry it, as malformed,
+// and still accepts every other frame.
 //
 // The cost of a refusal is bounded and known: the notification is dropped, so
 // the resource it named is not optimized this time round and the response is
@@ -76,14 +88,44 @@ inline constexpr size_t kSiteIdChars = 64;
 // True for exactly kSiteIdChars characters of [0-9a-f].  False for empty.
 bool IsSiteId(std::string_view site);
 
-// Notification flags byte (v6).  Bits 3-7 are reserved and must be zero.
+// Notification flags byte (v6).  Bits 5-7 are reserved and must be zero.
 inline constexpr uint8_t kNotifyFlagHostVouched = 0x01;
 inline constexpr uint8_t kNotifyFlagFromModule = 0x02;
 // Set only by libpagespeed, on a frame from a caller whose
 // ps_notify_params_t predates the site fields.
 inline constexpr uint8_t kNotifyFlagLegacyExCaller = 0x04;
+// The module's HTML store wrote the entry the frame names (C API 1.14).
+// Added without a version bump: a reader that does not know the bit rejects
+// only the frames that carry it, as a malformed frame.  Valid only on a frame
+// that is from the module, host-vouched, sited and for HTML
+// (HtmlStoredShapeValid); any other frame carrying it is malformed, on the
+// way out and on the way in.
+inline constexpr uint8_t kNotifyFlagHtmlStored = 0x08;
+// Compress the stored Markdown copy of the page the frame names (C API
+// 1.16): the front end served the plain copy because a coded copy was
+// missing or not bound.  Added without a version bump, as kNotifyFlagHtmlStored
+// was; an older reader rejects only the frames that carry it.  Valid only on
+// a frame of the stored-page shape that also carries kNotifyFlagHtmlStored
+// (MarkdownCompressShapeValid).
+inline constexpr uint8_t kNotifyFlagMarkdownCompress = 0x10;
 inline constexpr uint8_t kNotifyFlagsKnown =
-    kNotifyFlagHostVouched | kNotifyFlagFromModule | kNotifyFlagLegacyExCaller;
+    kNotifyFlagHostVouched | kNotifyFlagFromModule | kNotifyFlagLegacyExCaller |
+    kNotifyFlagHtmlStored | kNotifyFlagMarkdownCompress;
+
+// True unless `html_stored` is set on a frame that is not from the module,
+// not host-vouched, unsited, or not HTML.
+inline constexpr bool HtmlStoredShapeValid(bool html_stored, bool from_module,
+                                           bool host_vouched, bool sited,
+                                           bool is_html) {
+  return !html_stored || (from_module && host_vouched && sited && is_html);
+}
+
+// True unless `markdown_compress` is set on a frame without `html_stored`
+// (whose own shape HtmlStoredShapeValid checks).
+inline constexpr bool MarkdownCompressShapeValid(bool markdown_compress,
+                                                 bool html_stored) {
+  return !markdown_compress || html_stored;
+}
 
 // Why a notification was refused.  Deliberately distinguishes skew from
 // damage; see the kIpcVersion note above.
@@ -165,9 +207,13 @@ struct CacheNotification {
   //   from_module: the sender is the mod_pagespeed in-place arm.
   //   legacy_ex_caller: libpagespeed built this frame for a caller whose
   //     parameters predate the site fields.
+  //   html_stored: the module's HTML store wrote the entry this frame names.
+  //   markdown_compress: compress the stored Markdown copy of that entry.
   bool host_vouched = false;
   bool from_module = false;
   bool legacy_ex_caller = false;
+  bool html_stored = false;
+  bool markdown_compress = false;
 
   // Serialize to binary format (v6).
   // Returns empty vector if validation fails.

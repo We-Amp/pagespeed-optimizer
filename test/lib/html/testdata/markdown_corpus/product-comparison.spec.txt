@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+category: product
+url: https://corpus.example.test/best-espresso-grinders
+floor: kept
+title: The best espresso grinders under $300 | Brew Lab Reviews
+description: We tested six burr grinders for consistency, noise and retention.
+date: -
+include: We may earn a commission when you buy through links on this page.
+include: We pulled more than 400 shots across six grinders
+include: Millstone 48
+include: 48 mm flat
+include: Single dosing
+include: Conic Pro
+include: 40 mm conical
+include: Beginners
+include: Quiet One
+include: Early mornings
+include: The Millstone 48 gave the tightest shot times
+exclude: Check price
+exclude: Independent reviews since 2019.
+outline: # The best espresso grinders under $300
+outline: ## At a glance
+outline: ## Our verdict
+tables: 1
+code-fences: 0
+list-items: 0

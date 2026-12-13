@@ -19,7 +19,7 @@ test.describe('home page accessible names', () => {
     const [h1] = await axQuery(page, 'main', 'heading');
     // Chromium puts a space around the hidden (out-of-flow) full stop.
     expect(squash(h1.name)).toMatch(
-      /^mod_pagespeed, the PageSpeed module for nginx and Apache ?\. Lighthouse 56 to 90\. On your own servers\.$/,
+      /^mod_pagespeed, the PageSpeed module for nginx and Apache ?\. Lighthouse 56 to 90 on our demo store\. On your own servers\.$/,
     );
   });
 
@@ -54,12 +54,13 @@ test.describe('home page accessible names', () => {
   test('a few named regions, not one per section', async ({ page }) => {
     await gotoSettled(page, '/');
     const regions = (await axQuery(page, 'main', 'region')).map((r) => squash(r.name));
-    // Four sections keep a name; the fifth region is the scrollable headers
+    // Five sections keep a name (the agent section among them); the sixth region is the scrollable headers
     // terminal, which is named so its keyboard focus is announced.
     expect(regions).toEqual([
-      'Install. Configure. Verify.',
+      'Install it, turn on filters, check the headers',
       'Running on our own sites',
       'Captured response headers of the modpagespeed.com homepage',
+      'The second job, on the same server.',
       'Before it goes in front of production traffic.',
       'Free to install and run. Start today.',
     ]);
@@ -75,7 +76,8 @@ test.describe('home further-reading cards', () => {
       .locator(`${GRID} .card-stretch h3`)
       .evaluateAll((els) => els.map((el) => (el.textContent ?? '').replace(/\s+/g, ' ').trim()));
     expect(titles).toHaveLength(4);
-    const links = (await axQuery(page, GRID, 'link')).map((l) => squash(l.name));
+    // The cards' links; the section heading's own text links to the heading.
+    const links = (await axQuery(page, `${GRID} .grid`, 'link')).map((l) => squash(l.name));
     expect(links).toEqual(titles);
     const headings = (await axQuery(page, GRID, 'heading', undefined)).map((h) => squash(h.name));
     expect(headings).toEqual(expect.arrayContaining(titles));

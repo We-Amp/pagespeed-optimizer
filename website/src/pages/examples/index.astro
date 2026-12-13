@@ -1,9 +1,12 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import { EXAMPLES, CATEGORY_ORDER, CATEGORY_BLURB, DEMO_ORIGIN } from '../../data/examples';
 import examplesData from '../../data/examples-data.json';
-import { headlineMetric } from '../../lib/example-impact';
+import { cardLabel, headlineMetric } from '../../lib/example-impact';
+import { galleryDescription, galleryTitle } from '../../lib/example-seo';
+import { ogCardPath } from '../../data/og-image';
 
 const data = examplesData as {
   generated_at: string | null;
@@ -26,6 +29,15 @@ const byCategory = CATEGORY_ORDER.map((cat) => ({
 
 const total = EXAMPLES.length;
 
+// "Measured Nov 12, 2026." as one string, so no space can land before the stop.
+const measuredLine = data.generated_at
+  ? `Measured ${new Date(data.generated_at).toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    })}.`
+  : null;
+
 // ItemList structured data so search engines understand the hub → spoke
 // relationship between this index and the per-filter detail pages.
 const itemListJsonLd = {
@@ -42,16 +54,19 @@ const itemListJsonLd = {
 ---
 
 <BaseLayout
-  title="mod_pagespeed examples — every filter, shown live"
-  description="Every optimization the mod_pagespeed module performs, shown live: combine and minify CSS/JS, recompress images, inline critical CSS, extend cache."
+  breadcrumb
+  breadcrumbLeafName="Examples"
+  title={galleryTitle(total)}
+  description={galleryDescription(total)}
+  ogImage={ogCardPath('pages/examples')}
   jsonLd={itemListJsonLd}
 >
-  <PageHero id="examples" size="utility" eyebrow="Live gallery" title="Optimization examples">
+  <PageHero id="examples" eyebrow="Live gallery" title="Examples">
     <Fragment slot="lede">
-      Every optimization the mod_pagespeed module performs, shown live. Each of these {total}{' '}
-      examples is a small page served by the module — in-process in Apache, nginx and IIS. Open one
-      to see the original and the optimized output side by side, read exactly what changed in the
-      source, and see the bytes and requests it saved.
+      mod_pagespeed's filters at work on small live pages. Each of these {total} examples is served
+      by the module on an Apache demo host. Open one to compare the original and the optimized page
+      side by side, read exactly what changed in the source, and see the bytes and requests it
+      saved.
     </Fragment>
 
     {/* Which part these belong to — the module's per-filter control model. */}
@@ -59,10 +74,10 @@ const itemListJsonLd = {
       <p class="font-semibold text-text-body">These are the module's named filters.</p>
       <p class="mt-2 text-small text-text-muted">
         The module runs in-process in Apache, nginx and IIS, where you switch each optimization on
-        and off individually — so this gallery shows them one filter at a time. The optimizer worker
-        takes a different path: one always-on pipeline with no per-filter switches, nothing to tune
-        and nothing to break. Same optimization libraries underneath, a different control model — on
-        the worker, read these as what the pipeline does, not a list of toggles.
+        or off, so these examples show them one filter at a time. The optimizer worker works
+        differently: one always-on pipeline with no per-filter switches. The optimization libraries
+        are the same; on the worker, read these pages as what the pipeline does, not as a list of
+        toggles.
       </p>
       <p class="mt-3 text-small">
         <a class="font-medium text-interactive hover:underline" href="/docs/">
@@ -77,21 +92,10 @@ const itemListJsonLd = {
 
     <p class="mt-4 max-w-3xl text-xs text-text-annotation">
       Served live from <code class="font-mono">{DEMO_ORIGIN.replace('https://', '')}</code>. These
-      revive the classic open-source mod_pagespeed example showcase; mod_pagespeed was originally
-      developed at Google, and examples that name Google services (Analytics, AdSense, Fonts)
-      interoperate with them but imply no affiliation.
-      {data.generated_at && (
-        <>
-          {' '}
-          Measured{' '}
-          {new Date(data.generated_at).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-          })}
-          .
-        </>
-      )}
+      pages descend from the example set that shipped with the original open-source mod_pagespeed,
+      which was created at Google. Examples that name Google services (Google Fonts, and an image
+      hosted on gstatic.com) work with those services; We-Amp isn't affiliated with Google.
+      {measuredLine && ` ${measuredLine}`}
     </p>
   </PageHero>
 
@@ -115,14 +119,19 @@ const itemListJsonLd = {
 
       {/* Category sections */}
       {byCategory.map((g) => (
-        <section class="mt-14" id={g.cat.toLowerCase()}>
+        <section class="mt-14">
           <div class="border-b border-border pb-3">
-            <h2 class="h2-section text-text-body">{g.cat}</h2>
+            <SectionHeading id={g.cat.toLowerCase()} class="h2-section text-text-body">
+              {g.cat}
+            </SectionHeading>
             <p class="mt-1 text-sm text-text-annotation">{g.blurb}</p>
           </div>
           <ul class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {g.items.map((ex) => {
+              // A net saving of the whole page, or else a neutral label for
+              // how the effect shows (lib/example-impact.ts).
               const metric = headlineMetric(ex.slug);
+              const label = metric ? null : cardLabel(ex.slug);
               return (
                 <li>
                   <a
@@ -138,6 +147,7 @@ const itemListJsonLd = {
                           <span class="badge-interactive">{newLabel(ex.addedIn)}</span>
                         )}
                         {metric && <span class="badge-success">{metric}</span>}
+                        {label && <span class="badge-neutral">{label}</span>}
                       </div>
                     </div>
                     <p class="mt-2 text-body sm:text-sm text-text-muted">{ex.blurb}</p>

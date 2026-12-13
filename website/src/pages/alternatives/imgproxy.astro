@@ -1,10 +1,13 @@
 ---
-import { OG_DEFAULT_IMAGE_URL } from '../../data/og-image';
+import SectionHeading from '../../components/SectionHeading.astro';
+import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
 import CompareTable from '../../components/vs/CompareTable.astro';
-import { offerJsonLd } from '../../data/offer-jsonld';
-import { productJsonLd } from '../../data/software-jsonld';
+import { techArticleJsonLd } from '../../data/article-jsonld';
+import { articleLayoutProps, routeDates } from '../../lib/page-dates';
+import Button from '../../components/Button.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
 import {
   editionClause,
   FREE_TO_RUN_LINE,
@@ -43,7 +46,7 @@ const rows = [
   },
   {
     label: 'Caching',
-    mps: 'Cyclone cache, zero-copy mmap serving',
+    mps: 'Cyclone Cache, zero-copy mmap serving',
     other: 'Stateless; you bring the cache',
   },
   {
@@ -69,40 +72,38 @@ const rows = [
   },
 ];
 
+const dates = routeDates('/alternatives/imgproxy/');
+
 const jsonLd = [
-  await productJsonLd({
-    image: OG_DEFAULT_IMAGE_URL,
+  await techArticleJsonLd({
+    url: 'https://modpagespeed.com/alternatives/imgproxy/',
+    headline: 'mod_pagespeed vs imgproxy: image proxy vs full pipeline',
     description:
-      'mod_pagespeed includes image transcoding plus critical CSS, JS/CSS minification, and HTML rewriting in one worker — imgproxy is image-only.',
-    offers: offerJsonLd({ url: 'https://modpagespeed.com/pricing/' }),
+      'Both self-hosted; imgproxy is image-only while mod_pagespeed is a full HTML pipeline (images, CSS, JS, critical CSS). Where each tool actually shines.',
+    image: ogCardUrl('pages/alternatives-imgproxy'),
+    about: [{ '@type': 'Thing', name: 'imgproxy' }],
+    dates,
   }),
 ];
 ---
 
 <BaseLayout
+  breadcrumb
+  ogImage={ogCardPath('pages/alternatives-imgproxy')}
   title="mod_pagespeed vs imgproxy: image proxy vs full pipeline"
   description="Both self-hosted; imgproxy is image-only while mod_pagespeed is a full HTML pipeline (images, CSS, JS, critical CSS). Where each tool actually shines."
   jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
 >
-  <PageHero id="imgproxy-title" width="prose" class="max-w-3xl" title="mod_pagespeed vs imgproxy">
-    <nav slot="before" class="mb-6 text-small text-text-annotation" aria-label="Breadcrumb">
-      <a href="/" class="hover:text-text-body">
-        Home
-      </a>
-      <span class="mx-1">/</span>
-      <a href="/alternatives/" class="hover:text-text-body">
-        Alternatives
-      </a>
-      <span class="mx-1">/</span>
-      <span>vs imgproxy</span>
-    </nav>
-  </PageHero>
+  <PageHero eyebrow="Compare" id="imgproxy-title" width="prose" title="mod_pagespeed vs imgproxy" />
 
-  <article class="container-prose max-w-3xl pb-16">
+  <article class="reading-column pb-16">
     <!-- TL;DR -->
     <section>
-      <h2 class="h2-section text-text-body">TL;DR</h2>
-      <p class="mt-4 text-text-body">
+      <SectionHeading id="tldr" class="h2-section text-text-body">
+        TL;DR
+      </SectionHeading>
+      <p class="mt-4 text-prose">
         imgproxy is a focused, self-hosted image processing server. mod_pagespeed is a self-hosted
         optimization pipeline that includes image work plus critical CSS, JS/CSS minification, and
         HTML rewriting. If image transformations are all you need, imgproxy is a smaller, sharper
@@ -116,9 +117,9 @@ const jsonLd = [
 
     <!-- At a glance -->
     <section class="mt-12">
-      <h2 id="at-a-glance" class="h2-section text-text-body">
+      <SectionHeading id="at-a-glance" class="h2-section text-text-body">
         At a glance
-      </h2>
+      </SectionHeading>
       <div class="mt-4">
         <CompareTable competitor="imgproxy" rows={rows} labelledBy="at-a-glance" />
       </div>
@@ -126,7 +127,9 @@ const jsonLd = [
 
     <!-- When to choose imgproxy -->
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">When to choose imgproxy</h2>
+      <SectionHeading id="when-to-choose-imgproxy" class="h2-section text-text-body">
+        When to choose imgproxy
+      </SectionHeading>
       <ul class="mt-4 space-y-2 list-disc pl-6 text-text-body">
         <li>You only need image processing &mdash; resizing, format conversion, smart cropping.</li>
         <li>
@@ -144,7 +147,9 @@ const jsonLd = [
 
     <!-- When to choose mod_pagespeed -->
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">When to choose mod_pagespeed</h2>
+      <SectionHeading id="when-to-choose-mod-pagespeed" class="h2-section text-text-body">
+        When to choose mod_pagespeed
+      </SectionHeading>
       <ul class="mt-4 space-y-2 list-disc pl-6 text-text-body">
         <li>
           You want one process that handles images, CSS, JS, and HTML &mdash; the way mod_pagespeed
@@ -168,14 +173,17 @@ const jsonLd = [
 
     <!-- How they overlap -->
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">How they overlap</h2>
-      <p class="mt-4 text-text-body">
+      <SectionHeading id="how-they-overlap" class="h2-section text-text-body">
+        How they overlap
+      </SectionHeading>
+      <p class="mt-4 text-prose">
         Both tools convert source images to modern formats and produce resized variants; on the
         mod_pagespeed side that is WebP and AVIF. Both run on your servers with no third-party data
-        path. Both are pull-based: the image gets optimized when it's first requested, then served
-        from cache.
+        path. Both are pull-based: nothing is optimized until it is requested. imgproxy processes
+        the image while that request waits; mod_pagespeed serves the original and optimizes in the
+        background, so later requests get the optimized variant from cache.
       </p>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         The genuine overlap is image format conversion and responsive sizing. For everything outside
         images, the products don't compete &mdash; they solve different problems.
       </p>
@@ -183,20 +191,23 @@ const jsonLd = [
 
     <!-- Migrating -->
     <section class="mt-12">
-      <h2 id="migrating-from-imgproxy-to-modpagespeed" class="h2-section text-text-body">
+      <SectionHeading
+        id="migrating-from-imgproxy-to-modpagespeed"
+        class="h2-section text-text-body"
+      >
         Migrating from imgproxy to mod_pagespeed
-      </h2>
-      <p class="mt-4 text-text-body">
+      </SectionHeading>
+      <p class="mt-4 text-prose">
         Migration is reasonable if imgproxy was a partial solution and you ended up writing scripts
         to minify CSS, generate critical CSS, or rewrite HTML around it. mod_pagespeed collapses
         those layers into one process.
       </p>
-      <p class="mt-4 text-text-body">
+      <p class="mt-4 text-prose">
         If you're collapsing multiple optimization layers into one, mod_pagespeed handles the whole
         HTML response &mdash; images, CSS, JS, critical CSS &mdash; from a single worker, with
         decision-time format selection driven by the client's <code>Accept</code> header.
       </p>
-      <p class="mt-4 text-text-body">If you do migrate:</p>
+      <p class="mt-4 text-prose">If you do migrate:</p>
       <ol class="mt-3 space-y-2 list-decimal pl-6 text-text-body">
         <li>
           Identify the imgproxy URL patterns your templates emit. mod_pagespeed rewrites image URLs
@@ -223,40 +234,42 @@ const jsonLd = [
 
     <!-- Code & config -->
     <section class="mt-12">
-      <h2 class="h2-section text-text-body">Code &amp; config side-by-side</h2>
+      <SectionHeading id="code-config-side-by-side" class="h2-section text-text-body">
+        Code &amp; config side-by-side
+      </SectionHeading>
       <p id="config-1" class="mt-4 text-text-body">
         <strong>WebP conversion in imgproxy</strong> (URL-based):
       </p>
-      <pre
-        tabindex="0"
-        role="region"
-        aria-labelledby="config-1"
-        class="mt-3 overflow-x-auto rounded bg-bg-secondary p-4 text-sm sm:text-xs leading-snug text-text-body"
-      ><code>/insecure/rs:fit:800:600/f:webp/plain/https://example.com/photo.jpg</code></pre>
+      <CodeBlock
+        lang="text"
+        code={`/insecure/rs:fit:800:600/f:webp/plain/https://example.com/photo.jpg`}
+        labelledby="config-1"
+        class="mt-3"
+      />
       <p id="config-2" class="mt-4 text-text-body">
         <strong>WebP conversion in mod_pagespeed.</strong> Install the nginx module on
         {NGINX_APT_SHORT_NBSP} (amd64 + arm64), or AlmaLinux/RHEL/Rocky&nbsp;{NGINX_RPM_SHORT}:
       </p>
-      <pre
-        tabindex="0"
-        role="region"
-        aria-labelledby="config-2"
-        class="mt-3 overflow-x-auto rounded bg-bg-secondary p-4 text-sm sm:text-xs leading-snug text-text-body"
-      ><code>curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
-sudo apt install nginx-module-pagespeed   # or: sudo dnf install nginx-module-pagespeed</code></pre>
+      <CodeBlock
+        lang="bash"
+        code={`curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
+sudo apt install nginx-module-pagespeed   # or: sudo dnf install nginx-module-pagespeed`}
+        labelledby="config-2"
+        class="mt-3"
+      />
       <p id="config-3" class="mt-4 text-text-body">
         Then enable the filter (nginx config; it decides per-request from the client's
         <code>Accept</code> header):
       </p>
-      <pre
-        tabindex="0"
-        role="region"
-        aria-labelledby="config-3"
-        class="mt-3 overflow-x-auto rounded bg-bg-secondary p-4 text-sm sm:text-xs leading-snug text-text-body"
-      ><code>pagespeed on;
+      <CodeBlock
+        lang="nginx"
+        code={`pagespeed on;
 pagespeed EnableFilters convert_jpeg_to_webp;
-pagespeed FileCachePath /var/cache/pagespeed;</code></pre>
-      <p class="mt-4 text-text-body">
+pagespeed FileCachePath /var/cache/pagespeed;`}
+        labelledby="config-3"
+        class="mt-3"
+      />
+      <p class="mt-4 text-prose">
         The difference is where the decision lives. imgproxy requires per-URL parameters in
         templates or signed URLs. mod_pagespeed makes the decision at HTML-rewrite time based on the
         client's <code>Accept</code> header.
@@ -265,31 +278,35 @@ pagespeed FileCachePath /var/cache/pagespeed;</code></pre>
 
     <section class="mt-12">
       <div class="rounded-card border border-border bg-bg-secondary p-6 md:p-7">
-        <h2 class="h2-section text-text-body">Outgrowing an image-only layer</h2>
-        <p class="mt-3 text-text-body">
+        <SectionHeading id="outgrowing-an-image-only-layer" class="h2-section text-text-body">
+          Outgrowing an image-only layer
+        </SectionHeading>
+        <p class="mt-3 text-prose">
           If you ended up scripting CSS minification and critical CSS around imgproxy, one pipeline
           handles images plus CSS, JS, and HTML. On our own pages the full pipeline measures
           <span class="font-mono tabular-nums font-semibold text-success">&minus;68%</span> page
           size. Install and run it. {FREE_TO_RUN_LINE}
         </p>
         <div class="mt-5 flex flex-wrap gap-3">
-          <a href="/download/" class="btn-primary" data-umami-event="cta_vs_imgproxy_install">
+          <Button variant="primary" href="/download/" data-umami-event="cta_vs_imgproxy_install">
             Download &amp; run
-          </a>
-          <a
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
             href="/pricing/"
-            class="rounded-md border border-border-strong px-4 py-2 text-sm font-medium text-text-body hover:border-border-strong"
             data-umami-event="cta_vs_imgproxy_buy"
           >
             Support pricing
-          </a>
-          <a
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
             href="#migrating-from-imgproxy-to-modpagespeed"
-            class="rounded-md border border-border-strong px-4 py-2 text-sm font-medium text-text-body hover:border-border-strong"
             data-umami-event="cta_vs_imgproxy_migrate"
           >
             See the migration steps &rarr;
-          </a>
+          </Button>
         </div>
       </div>
     </section>

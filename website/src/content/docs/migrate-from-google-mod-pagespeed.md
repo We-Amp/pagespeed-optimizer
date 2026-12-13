@@ -3,13 +3,13 @@ title: 'Migrate from the archived Google module'
 description: 'Move from the archived mod_pagespeed or ngx_pagespeed binaries to the current mod_pagespeed: package swap, what maps to what, cache, rollback.'
 order: 15
 group: 'Upgrade and migrate'
-lastUpdated: 2026-11-15
+lastUpdated: 2026-12-12
 datePublished: 2026-10-08
 faq:
   - q: 'Is the current mod_pagespeed a drop-in replacement for the archived module?'
-    a: 'Yes. It continues the same codebase, keeps the `pagespeed` and `ModPagespeed` directive surface and the classic filter names, and loads in process on Apache and nginx. Your configuration, `.htaccess` directives included, carries over, with seven removed option names to delete on nginx (see the next answer).'
+    a: 'Yes. It continues the same codebase, keeps the `pagespeed` and `ModPagespeed` directive surface and the classic filter names, and loads in process on Apache and nginx. Your configuration, `.htaccess` directives included, carries over; seven removed option names log a warning on nginx and are best deleted (see the next answer).'
   - q: 'What do I lose?'
-    a: 'No working feature. A handful of long-inert filters and experimental options are accepted and ignored with a warning, and the old file cache is left in place while the new Cyclone cache warms up. One exception: on nginx, seven removed option names (`FileCacheInodeLimit`, `FileCacheCleanIntervalMs`, `MaxPrefetchJsElements`, `DistributeFetches` and the three `DistributedRewrite*` names) stop nginx from starting until you delete them; Apache only warns.'
+    a: 'No working feature. A handful of long-inert filters and experimental options are accepted and ignored with a warning, and the old file cache is left in place while the new Cyclone Cache warms up. The same goes for seven removed option names (`FileCacheInodeLimit`, `FileCacheCleanIntervalMs`, `MaxPrefetchJsElements`, `DistributeFetches` and the three `DistributedRewrite*` names): since mod_pagespeed 2.9.0, nginx logs a warning for each and keeps running, as Apache does. Releases before 2.9.0 fail `nginx -t` on them.'
 ---
 
 mod_pagespeed is an open-source project originally developed at Google. It was
@@ -19,7 +19,8 @@ binaries still install but have had no security fixes since. The current mod_pag
 developed by We-Amp B.V. and not affiliated with or endorsed by Google,
 continues that codebase: same
 directives, same filter names, built against current Apache and nginx, with
-ongoing security fixes. The move is a package swap and a restart.
+ongoing security fixes. The move is a package swap and a restart. The per-server
+pages, [Apache](/apache/) and [nginx](/nginx/), have the short install path.
 
 ## If apt or rpm already reports an error {#package-errors}
 
@@ -32,6 +33,13 @@ N: Updating from such a repository can't be done securely, and is therefore disa
 
 ```text
 W: The repository 'http://dl.google.com/linux/mod-pagespeed/deb stable Release' is not signed.
+```
+
+On Debian 13, the same condition reads:
+
+```text
+W: OpenPGP signature verification failed: http://dl.google.com/linux/mod-pagespeed/deb stable Release: Sub-process /usr/bin/sqv returned an error code (1), error message is: Missing key 78BD65473CB3BD13, which is needed to verify signature.
+E: The repository 'http://dl.google.com/linux/mod-pagespeed/deb stable Release' is not signed.
 ```
 
 ```text
@@ -105,7 +113,7 @@ whole. If a step stops, fix what it reports and run the remaining steps.
 - **Step 1, the archived apt source.** The archived package added its own
   source, `/etc/apt/sources.list.d/mod-pagespeed.list`. Its signing key no
   longer verifies, so while it is enabled every `apt-get update` fails with
-  `NO_PUBKEY 78BD65473CB3BD13` and "is not signed", and the install script in
+  `NO_PUBKEY 78BD65473CB3BD13` (`Missing key 78BD65473CB3BD13` on Debian 13) and "is not signed", and the install script in
   step 2 stops there. The archived package's daily cron job puts the source
   back while `/etc/default/mod-pagespeed` asks it to; an empty file turns that
   off. Newer versions of the install script do both for you.
@@ -191,7 +199,7 @@ sudo grep -Rns '^[[:space:]]*load_module.*pagespeed' /etc/nginx /usr/share/nginx
 sudo nginx -t && sudo systemctl restart nginx
 ```
 
-If `nginx -t` stops with `directive "..." not recognized` for one of `DistributeFetches`, `DistributedRewriteKey`, `DistributedRewriteServers`, `DistributedRewriteTimeoutMs`, `FileCacheCleanIntervalMs`, `FileCacheInodeLimit` and `MaxPrefetchJsElements`, delete that line: Apache warns about these names and carries on, but nginx refuses to start. None has a replacement.
+If `nginx -t` warns `pagespeed <Name> is deprecated and has no effect` for one of `DistributeFetches`, `DistributedRewriteKey`, `DistributedRewriteServers`, `DistributedRewriteTimeoutMs`, `FileCacheCleanIntervalMs`, `FileCacheInodeLimit` and `MaxPrefetchJsElements`, delete that line when convenient: since mod_pagespeed 2.9.0, nginx carries on with a warning, as Apache does. Releases before 2.9.0 stop with `not recognized` until the line is gone. None has a replacement.
 
 The package loads `ngx_pagespeed_module.so` itself, so the `sed` line removes
 the `load_module` line you added to `/etc/nginx/nginx.conf` for the old

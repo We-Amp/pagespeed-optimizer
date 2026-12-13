@@ -1,5 +1,6 @@
 ---
 title: 'HTTPS configuration'
+seoTitle: 'mod_pagespeed on HTTPS sites: fetch, map or load from disk'
 description: 'Fetch HTTPS resources on nginx, Apache and IIS with mod_pagespeed: FetchHttps with certificate checks, MapOriginDomain to HTTP, or LoadFromFile.'
 order: 26
 group: 'Configure'
@@ -12,7 +13,7 @@ Three approaches are available, from simplest to most flexible.
 
 ## Approach 1: FetchHttps
 
-The simplest option. mod_pagespeed fetches HTTPS resources directly using its built-in HTTP client. `FetchHttps` defaults to `enable`, so direct HTTPS fetching works out of the box; set it explicitly if you need one of the other keywords (`disable`, `allow_self_signed`, `allow_unknown_certificate_authority`, `allow_certificate_not_yet_valid`).
+The simplest option. mod_pagespeed fetches HTTPS resources directly using its built-in HTTP client. `FetchHttps` defaults to `enable`, so direct HTTPS fetching works out of the box; set it explicitly if you need one of the other keywords (`disable`, `allow_self_signed`, `allow_unknown_certificate_authority`, `allow_certificate_not_yet_valid`). With the default fetcher on Apache and nginx, `allow_self_signed` and `allow_unknown_certificate_authority` both turn off certificate-chain verification (the host name is still checked), and `allow_certificate_not_yet_valid` is honoured only by the nginx native fetcher.
 
 <!-- platform: nginx -->
 
@@ -43,6 +44,8 @@ pagespeed FetchHttps enable
 ```
 
 The IIS module uses WinHTTP for HTTPS fetching. SSL certificate verification uses the Windows certificate store automatically — no `SslCertDirectory` or `SslCertFile` directives are needed.
+
+On IIS only `allow_self_signed` is read. It turns off the certificate-authority, host name and expiry checks, so use it for test sites only. `disable` and the other keywords are not honoured on IIS.
 
 </div>
 
@@ -152,7 +155,7 @@ No network fetch occurs. mod_pagespeed reads the files from disk. This is the fa
 
 ## Mixed content
 
-mod_pagespeed rewrites resource URLs to match the scheme of the page. Pages served over HTTPS will have their optimized resources served over HTTPS as well. This prevents mixed-content warnings in browsers.
+mod_pagespeed keeps the scheme of each resource it rewrites. Relative and `https://` references on an HTTPS page stay HTTPS. It does not upgrade `http://` references, so fix those in the page to avoid mixed-content warnings in browsers.
 
 ## See also
 

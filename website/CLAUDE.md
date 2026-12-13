@@ -33,13 +33,18 @@ Run everything from `website/`.
 | `PRICING_ALLOW_STALE=1 npm run build` | Production build. The prebuild step fetches localized prices; without network or credentials it refuses unless this variable is set, in which case it builds from the committed `src/data/fastspring-pricing.json`. CI always sets it. |
 | `npm run format` / `npm run format:check` | Prettier over `src/`, `tests/`, `test/`, `scripts/` and the root configs (never the Markdown content). Run before staging; CI runs `format:check`. |
 | `npm run lint` | ESLint plus `astro check`. CI runs it; warnings and hints do not fail it, errors do. |
+| `npm run check:names` | Fails when a blog post or docs page names a module directive, worker flag or ASP.NET Core option the product does not have (see "Configuration names in content"). Needs no build; CI runs it. |
 | `npx vitest run` | Unit tests and the sync/content gates in `test/`. Fast; run this first. |
 | `npx playwright test` | Browser suite in `tests/`. Starts the dev server itself (`webServer` in `playwright.config.ts`); run `npx playwright install chromium` once. |
 | `npm run gen:llms` | Regenerate `public/llms.txt` and `public/llms-full.txt` from the docs collection, and `public/.well-known/ai-plugin.json` from its template (see "The agent files"). |
 | `MOD_PAGESPEED_SRC=<clone> npm run gen:references` | Regenerate `src/data/reference/*.json` from the mod_pagespeed clone at the tag in `source-pin.json` plus this tree's worker and thin-module sources, and re-render the generated regions of `configuration.md` and `worker-configuration.md`. |
 
-The prebuild step also regenerates the blog title cards (`public/og-cards/`) and
-the agent files, so a build never ships stale generated output.
+The prebuild step also regenerates the title cards (`public/og-cards/`: one per
+blog post, plus the docs, filter, how-it-works, guide and alternatives pages listed
+by `src/lib/title-card-list.mjs`) and the agent files, so a build never ships
+stale generated output. Commit a blog card a build writes or changes; the list
+cards (`og-cards/{docs,filters,how-it-works,pages}/`) are not committed, and
+`predev` renders them before `astro dev` starts.
 
 Astro 7 detects an AI-agent session and then starts `astro dev` as a background
 process (`npx astro dev status|logs|stop` manage it). Playwright's `webServer` sees
@@ -208,7 +213,11 @@ Wrap whole blocks only, headings included (a section that is new goes in the mar
 it keeps its anchor but stays out of "On this page", see `src/lib/rehype-next-release-headings.mjs`): a new sentence inside an existing paragraph
 moves into its own marker block after it, a changed table row goes back to its
 released text with the new row in a one-row table inside the marker, and text that
-replaced released text keeps the released text outside the marker. Frontmatter (a
+replaced released text keeps the released text outside the marker. On an `.astro`
+page the marker is the `<NextRelease after="X.Y.Z">` component
+(`src/components/release/NextRelease.astro`), which renders the same callout and
+expires the same way; a table cell, a FAQ answer, structured data or a comment
+cannot hold it and keeps the released wording until the release. Frontmatter (a
 FAQ answer) cannot hold a marker, so it keeps the released wording. For a generated
 reference entry, add it to `src/data/reference/next-release.json` (region, entry name,
 `after`) and run `node scripts/render-references.mjs`; the renderer wraps the entry's
@@ -220,11 +229,42 @@ every marker whose `after` is older than the released version, the newer of
 `src/data/product-facts.mjs`. So it fires on the release's own site update, which
 removes the markers (keep the content, drop the `:::` lines and the JSON entries).
 
+## Scan pages
+
+`/analyze/` and `/ai-readability/` share one scan interface: `src/components/scan/`
+(`ScanBox.astro`, `ResultsView.astro`, `NoscriptLead.astro`), the controller in
+`src/scripts/scan/` and the pure logic with its unit tests in `src/lib/scan/` (the gate
+predicates and the per-topic signal are in `demand.mjs`, tested in `demand.test.ts`).
+Each page wraps the scan box and the results in a `data-scan-needs-js` element; the
+layout's `<noscript>` style hides those, so a visitor without JavaScript sees the
+`NoscriptLead` form and the static content, never a form that cannot work. The browser
+specs are `tests/scan-ui*.spec.ts` and `tests/scan-noscript.spec.ts`.
+
+## Configuration names in content
+
+`npm run check:names` (`scripts/check-config-names.mjs`, rules in
+`scripts/lib/config-names.mjs`) reads every blog, docs and how-it-works source and
+compares the configuration names it finds with the product's own lists: module
+directives from `src/data/reference/module-directives.json`, thin-module directives
+and worker flags from their generated JSON, ASP.NET Core options from the classes in
+`samples/aspnetcore/src/WeAmp.PageSpeed.AspNetCore/Options/`. It only reads a name
+where its shape and position say what it is (`ModPagespeedX` in any case; `pagespeed X`
+and `pagespeed_x ...;` statements in code; flags in a command that runs the worker, or a
+lone inline flag of a worker flag family, where families other tools share such as
+`--enable-*` or `--max-*` count only on a line or in a section about the worker;
+`PageSpeed__A__B`, appsettings.json keys, `AddPageSpeed` lambda assignments and inline
+`options.Html.X` / `Html.X` paths), so a hit is worth reading. Fix the content; for an
+intentional mention of a name that does not exist (a placeholder, a migration table
+naming an old directive), add an entry with a reason to
+`scripts/config-names-allow.json`. An entry that matches nothing fails the check.
+
 ## Gates in `test/`
 
 `npx vitest run` runs them all; the two build-output gates skip themselves when
 `dist/` is absent and run for real after `npm run build`.
 
+- `config-names.test.ts`: the matcher behind `npm run check:names`, and the option
+  tables of `aspnet-configuration.md` against the ASP.NET Core option classes.
 - `content-accuracy.test.ts` — denylist of known-wrong product claims (phantom
   versions, wrong platform or edition claims) over content, pages, data, templates and
   the generated agent files; the canary fixtures prove every rule still fires.
@@ -234,8 +274,6 @@ removes the markers (keep the content, drop the `:::` lines and the JSON entries
   source, so it needs no build and always runs.
 - `release-notes-ids-gate.test.ts` — after a build: every id in
   `test/fixtures/release-notes-ids.txt` exists on the built `/docs/release-notes/` page.
-- `sync/airead-gate-sync.test.ts` — the gate predicates inlined into
-  `/ai-readability/` still match their golden contract.
 - `sync/console-facts-sync.test.ts` — the repo-root `shared/product-facts.mjs` (also
   consumed by the management console) and `src/data/product-facts.mjs` stay in lockstep.
 - `reference/source-parity.test.ts` — `worker-flags.json` and

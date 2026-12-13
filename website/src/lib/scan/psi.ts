@@ -48,9 +48,9 @@ export function markMappingFailed() {
 
 export const EDITION_BLURB: Record<Edition, string> = {
   '2.0':
-    'The optimizer worker: a separate process behind the module (or an nginx reverse proxy fronting any origin, or the ASP.NET Core middleware). It optimizes off the request path and caches HTML in shared memory, so slow origins serve from RAM on repeat visits.',
+    'The optimizer worker: a separate process behind the module (or an nginx reverse proxy fronting any origin, or the ASP.NET Core middleware). It does its work in its own process and caches HTML in shared memory, so slow origins serve from RAM on repeat visits.',
   '1.1':
-    'The module: in-process inside Apache, nginx or IIS. No extra hop, and the classic named filters on every server.',
+    'The module: in-process inside Apache, nginx or IIS, optimizing on background threads. No extra hop, and the classic named filters on every server.',
 };
 
 export const DOCS_HREF: Record<Edition, { href: string; label: string }> = {
@@ -88,7 +88,7 @@ export const FILTER_TO_2_0_ANCHOR: Record<string, string> = {
   resize_images: 'image-pipeline',
   resize_rendered_image_dimensions: 'image-pipeline',
   responsive_images: 'image-pipeline',
-  jpeg_sampling: 'image-pipeline',
+  jpeg_subsampling: 'image-pipeline',
   strip_image_meta_data: 'image-pipeline',
   // image dimensions (width/height hint injection)
   insert_image_dimensions: 'image-dimensions',
@@ -298,6 +298,45 @@ export function collectFlaggedAuditIds(mobile: PsiResult, desktop: PsiResult): S
   }
   return ids;
 }
+/** One flagged audit as PageSpeed Insights reported it: no product mapping. */
+export interface FlaggedAudit {
+  id: string;
+  title: string;
+  overallSavingsMs: number;
+  overallSavingsBytes: number;
+}
+
+/**
+ * Every flagged audit of the two runs, largest estimated time saving first,
+ * with the title PageSpeed Insights gave it and the larger of the two savings
+ * estimates.
+ */
+export function flaggedAudits(mobile: PsiResult, desktop: PsiResult): FlaggedAudit[] {
+  const mAudits = mobile.lighthouseResult?.audits ?? {};
+  const dAudits = desktop.lighthouseResult?.audits ?? {};
+  return [...collectFlaggedAuditIds(mobile, desktop)]
+    .map((id) => {
+      const m = mAudits[id];
+      const d = dAudits[id];
+      return {
+        id,
+        title: m?.title ?? d?.title ?? id,
+        overallSavingsMs: Math.max(
+          m?.details?.overallSavingsMs ?? 0,
+          d?.details?.overallSavingsMs ?? 0,
+        ),
+        overallSavingsBytes: Math.max(
+          m?.details?.overallSavingsBytes ?? 0,
+          d?.details?.overallSavingsBytes ?? 0,
+        ),
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.overallSavingsMs - a.overallSavingsMs || b.overallSavingsBytes - a.overallSavingsBytes,
+    );
+}
+
 /**
  * Filters fall into four buckets derived from token-name prefixes. The
  * grouping mirrors the human-friendly chip categorisation in the 1.1
@@ -358,7 +397,7 @@ export function buildConfigSnippet11(items: AggregatedAudit[]): string {
   if (filterTokens.size === 0) return '';
   // Bucket the tokens by category. One EnableFilters line per non-empty
   // bucket so the snippet reads vertically on a 360px viewport instead
-  // of horizontally-scrolling as one giant line (the v1 problem).
+  // of horizontally-scrolling as one giant line.
   const byCategory: Record<FilterCategory, string[]> = {
     image: [],
     css: [],
@@ -394,7 +433,7 @@ export function buildConfigSnippet11(items: AggregatedAudit[]): string {
 /**
  * The worker has no `EnableFilters` directive — image transcoding + CSS/JS
  * minification + critical CSS + content-hashed cache extension all run
- * from `pagespeed on;` plus a Cyclone cache file path. The only audit
+ * from `pagespeed on;` plus a Cyclone Cache file path. The only audit
  * that contributes a non-default directive is `document-latency-insight`
  * / `server-response-time` (set `pagespeed_html_max_age` to cache HTML
  * for some seconds when the origin sends no Cache-Control), or
@@ -456,7 +495,7 @@ export function buildConfigSnippet20(items: AggregatedAudit[]): string {
     '# launch the worker with the listed flags (or use the equivalent',
     '# appsettings.json keys in the ASP.NET Core middleware).',
     '',
-    '# nginx — master switch + Cyclone cache file (required).',
+    '# nginx — master switch + Cyclone Cache file (required).',
     'pagespeed on;',
     'pagespeed_cache_path /var/lib/pagespeed/cache.vol;',
   ];

@@ -1,9 +1,14 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { ogCardPath } from '../../data/og-image';
 import DocsSidebar from '../../components/docs/DocsSidebar.astro';
+import DocsMenu from '../../components/docs/DocsMenu.astro';
 import { FILTER_REFERENCE } from '../../lib/docs-nav';
 import { PRODUCT_DISPLAY_NAME } from '../../data/product-facts.mjs';
 import { productRef } from '../../data/software-jsonld';
+import CodeBlock from '../../components/CodeBlock.astro';
+import ReferralOrientation from '../../components/ReferralOrientation.astro';
 import {
   FILTERS,
   FILTER_SETS,
@@ -141,20 +146,22 @@ const tone = (f: Filter) =>
 ---
 
 <BaseLayout
+  breadcrumb
+  ogImage={ogCardPath('pages/docs-filters')}
   skipTarget="doc-content"
   title="PageSpeed filters: the complete reference"
   description={`What PageSpeed filters are, how to enable them, and all ${counts.shipped} mod_pagespeed filters with what each one changes.`}
   jsonLd={jsonLd}
   alternateMarkdown="/docs/filters.md"
-  wideHeader
 >
-  <div class="mx-auto max-w-6xl xl:max-w-7xl px-4 sm:px-6 lg:px-8 py-20">
-    <div class="lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-12">
-      <DocsSidebar current={FILTER_REFERENCE} />
-
-      <section id="doc-content" tabindex="-1" class="min-w-0 focus:outline-none">
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:flex-wrap">
-          <h1 class="h1-hero break-words text-text-body">PageSpeed filters</h1>
+  <DocsMenu slot="breadcrumb-end" current={FILTER_REFERENCE} />
+  <div class="docs-frame py-20">
+    <div class="page-grid">
+      <section id="doc-content" tabindex="-1" class="page-body focus:outline-none">
+        <ReferralOrientation />
+        <p class="eyebrow">Docs · Filters</p>
+        <div class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:flex-wrap">
+          <h1 class="h1-article break-words text-text-body">PageSpeed filters</h1>
           <a
             href="/docs/"
             class="text-sm font-medium text-interactive hover:text-interactive-hover inline-flex items-center gap-1 self-start sm:self-auto"
@@ -202,9 +209,9 @@ const tone = (f: Filter) =>
           .
         </p>
 
-        <h2 class="mt-10 text-xl font-semibold text-text-body" id="how-to-enable">
+        <SectionHeading class="mt-10 text-xl font-semibold text-text-body" id="how-to-enable">
           How to enable a filter
-        </h2>
+        </SectionHeading>
         <p class="mt-2 text-sm text-text-muted">
           <code class="text-sm bg-bg-elevated px-1.5 py-0.5 rounded font-mono">RewriteLevel</code>{' '}
           picks the baseline set: <strong>CoreFilters</strong> (the default) enables the{' '}
@@ -213,13 +220,14 @@ const tone = (f: Filter) =>
           <em>OFB</em> and leaves URLs unchanged, <strong>PassThrough</strong> enables none. Add or
           remove individual filters by name:
         </p>
-        <pre
-          tabindex="0"
-          class="mt-3 rounded-lg border border-border bg-bg-elevated p-4 text-sm font-mono overflow-x-auto"
-        ><code>pagespeed EnableFilters rewrite_images,lazyload_images;   # nginx
+        <CodeBlock
+          lang="nginx"
+          code={`pagespeed EnableFilters rewrite_images,lazyload_images;   # nginx
 pagespeed DisableFilters convert_jpeg_to_webp;
 ModPagespeedEnableFilters rewrite_images,lazyload_images   # Apache
-pagespeed EnableFilters rewrite_images,lazyload_images     # IIS (pagespeed.config)</code></pre>
+pagespeed EnableFilters rewrite_images,lazyload_images     # IIS (pagespeed.config)`}
+          class="mt-3"
+        />
         <p class="mt-2 text-sm text-text-muted">
           Scoping per virtual host and location,{' '}
           <code class="text-sm bg-bg-elevated px-1.5 py-0.5 rounded font-mono">ForbidFilters</code>{' '}
@@ -241,9 +249,9 @@ pagespeed EnableFilters rewrite_images,lazyload_images     # IIS (pagespeed.conf
           .
         </p>
 
-        <h2 class="mt-10 text-xl font-semibold text-text-body" id="all-filters">
+        <SectionHeading class="mt-10 text-xl font-semibold text-text-body" id="all-filters">
           The full list of PageSpeed filters
-        </h2>
+        </SectionHeading>
         <p class="mt-1 text-sm text-text-muted">
           Alphabetical. <em>Core</em> and <em>OFB</em>: enabled by RewriteLevel CoreFilters /
           OptimizeForBandwidth (<em>Part</em>: a compound name whose members are only partly in the
@@ -285,22 +293,12 @@ pagespeed EnableFilters rewrite_images,lazyload_images     # IIS (pagespeed.conf
                 <tr class={`border-b border-border/60 ${tone(f)}`} id={f.name}>
                   <td class="py-2 pr-4 align-top">
                     <a
-                      href={f.topic}
-                      class="inline-block py-1 font-mono text-interactive hover:text-interactive-hover break-all"
+                      href={f.link}
+                      class="inline-block py-1 font-mono text-interactive hover:text-interactive-hover whitespace-nowrap"
                       data-topic-link
                     >
                       {f.name}
                     </a>
-                    {!f.topicIndexable && (
-                      <a
-                        href={f.href}
-                        class="ml-1 inline-block px-1 py-1 text-xs text-text-annotation hover:text-interactive"
-                        data-section-link
-                        aria-label={`${f.name}: section in ${f.category} filters`}
-                      >
-                        (section)
-                      </a>
-                    )}
                     {f.alias && (
                       <span class="block text-xs text-text-annotation">
                         = {f.members.join(', ')}
@@ -347,9 +345,9 @@ pagespeed EnableFilters rewrite_images,lazyload_images     # IIS (pagespeed.conf
         </p>
 
         <div class="mt-12 border-t border-border pt-8">
-          <h2 class="text-xl font-semibold text-text-body" id="by-category">
+          <SectionHeading class="text-xl font-semibold text-text-body" id="by-category">
             Filters by category
-          </h2>
+          </SectionHeading>
           <p class="mt-1 text-sm text-text-muted">
             The group pages hold the entry for every filter: what it changes, when to use it, the
             directive to enable it, its risks and the live example.
@@ -377,9 +375,9 @@ pagespeed EnableFilters rewrite_images,lazyload_images     # IIS (pagespeed.conf
         </div>
 
         <div class="mt-12 border-t border-border pt-8">
-          <h2 class="text-xl font-semibold text-text-body" id="faq">
+          <SectionHeading class="text-xl font-semibold text-text-body" id="faq">
             Frequently asked questions
-          </h2>
+          </SectionHeading>
           <dl class="mt-4 space-y-5">
             {faq.map((item) => (
               <div>
@@ -391,7 +389,9 @@ pagespeed EnableFilters rewrite_images,lazyload_images     # IIS (pagespeed.conf
         </div>
 
         <div class="mt-12 border-t border-border pt-8">
-          <h2 class="eyebrow tracking-widest text-text-body mb-6">See also</h2>
+          <SectionHeading id="see-also" class="eyebrow tracking-widest text-text-body mb-6">
+            See also
+          </SectionHeading>
           <div class="space-y-3">
             <a
               href="/docs/filter-selection/"
@@ -426,6 +426,8 @@ pagespeed EnableFilters rewrite_images,lazyload_images     # IIS (pagespeed.conf
           </div>
         </div>
       </section>
+
+      <DocsSidebar current={FILTER_REFERENCE} />
     </div>
   </div>
 </BaseLayout>

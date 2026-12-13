@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright (c) 2024-2026 We-Amp B.V.
+     Markdown quality corpus (#1054): original fixture in the shape of the
+     project's blog posts (<article> with its own header, byline and <time>,
+     figure with caption, blockquote, related-posts aside, newsletter box).
+     All text written for this fixture. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Why we serve Markdown to crawlers | PageSpeed Optimizer blog</title>
+<meta name="description" content="Agents read text, not layout. A short note on what goes into the Markdown copy and what stays out.">
+<meta property="og:type" content="article">
+</head>
+<body>
+<header class="site"><a href="/">PageSpeed Optimizer</a><nav><a href="/blog/">All posts</a></nav></header>
+<main>
+<article>
+  <header>
+    <h1>Why we serve Markdown to crawlers</h1>
+    <p class="byline">By the optimizer team · <time datetime="2026-09-14T08:00:00Z">14 September 2026</time></p>
+  </header>
+  <p>An AI agent that fetches a product page spends most of its token budget on markup it throws away. A Markdown copy carries the same words in a fraction of the bytes.</p>
+  <figure><img src="/blog/img/bytes-chart.png" alt="Bar chart comparing HTML and Markdown sizes"><figcaption>Median page size before and after conversion.</figcaption></figure>
+  <h2>What stays in</h2>
+  <p>Headings, paragraphs, lists, tables and code keep their structure, so a reader can still cite a section.</p>
+  <blockquote><p>The copy should read like the page, minus the furniture.</p></blockquote>
+  <h2>What goes out</h2>
+  <p>Navigation, footers, cookie notices and anything the visitor cannot see.</p>
+  <aside class="related">
+    <h2>Related posts</h2>
+    <ul><li><a href="/blog/avif/">Notes from our AVIF rollout</a></li><li><a href="/blog/cache/">Inside the variant cache</a></li></ul>
+  </aside>
+  <div class="newsletter"><p>Get new posts by email.</p><button type="submit">Sign me up</button></div>
+</article>
+</main>
+<footer class="site"><p>Written in Amsterdam.</p></footer>
+</body>
+</html>

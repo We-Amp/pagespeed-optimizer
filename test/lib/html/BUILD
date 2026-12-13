@@ -167,7 +167,25 @@ gtest_test(
 
 gtest_test(
     name = "markdown_extractor_filter_test",
+    # The bounded-output and UTF-8 fuzz cases run for minutes under TSan on
+    # a busy host, past the short limit; moderate keeps every case in.
+    timeout = "moderate",
     deps = [
+        "//lib/html:html_keywords",
+        "//lib/html:markdown_extractor_filter",
+    ],
+)
+
+# Quality corpus for the Markdown copy (#1054): runs the static-path entry
+# point and the fidelity floor over every fixture in
+# testdata/markdown_corpus/, diffs the goldens, and enforces the GA bar
+# (README.md there). Regenerate goldens with
+# MARKDOWN_CORPUS_REGENERATE=1 bazel run //test/lib/html:markdown_corpus_test
+gtest_test(
+    name = "markdown_corpus_test",
+    data = glob(["testdata/markdown_corpus/**"]),
+    deps = [
+        "//lib/cache:html_withheld_marker",
         "//lib/html:html_keywords",
         "//lib/html:markdown_extractor_filter",
     ],

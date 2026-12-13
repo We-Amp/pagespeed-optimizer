@@ -16,6 +16,8 @@ typedef int pid_t;
 #include <string>
 #include <string_view>
 
+#include "src/worker/html_mode.h"
+
 namespace pagespeed {
 
 class MessageHandler;
@@ -94,12 +96,53 @@ inline constexpr int kSharedConfigVersion = 1;
 // inside the volume) or serve-stats layout changes (own namespace, own file).
 inline constexpr int kCacheDirGeneration = 3;
 
+// SharedConfig::markdown_codings for the worker's compression levels: a
+// level of 0 disables that coding.
+inline constexpr int MarkdownCodingsForLevels(int gzip_level,
+                                              int brotli_level) {
+  return (gzip_level > 0 ? 1 << 1 : 0) | (brotli_level > 0 ? 1 << 2 : 0);
+}
+
+// What the worker publishes: its codings only while it derives Markdown
+// copies of pages a module stores (WorkerDerivesModuleMarkdown: any
+// html_mode but off, with agent_optimize on), the condition under which it
+// accepts a compress demand; -1 (unpublished) otherwise.
+inline constexpr int PublishedMarkdownCodings(bool derives_markdown,
+                                              int gzip_level,
+                                              int brotli_level) {
+  return derives_markdown ? MarkdownCodingsForLevels(gzip_level, brotli_level)
+                          : -1;
+}
+
 // Keep in sync with inline SharedConfig in src/nginx/ngx_pagespeed_module.cc.
 struct SharedConfig {
   // Reader-side fallback when no shared config was read; matches the
   // daemon's compiled default (WorkerConfig::socket_path).
   std::string socket_path = "/run/pagespeed-optimizer/notify.sock";
-  bool disable_html = false;
+  // The worker's HTML mode.  On the wire as two keys: html_mode (optional,
+  // added without a schema bump, see kSharedConfigVersion) and the legacy
+  // disable_html, which the writer derives as "mode is off" so a reader that
+  // predates html_mode keeps working.  The parser applies the precedence rule
+  // of ResolveHtmlMode: a valid html_mode wins, whatever the line order;
+  // otherwise disable_html decides; with neither, full.
+  HtmlMode html_mode = kDefaultHtmlMode;
+  // The codings the worker writes compressed Markdown copies in, as a bit set
+  // (1 << MarkdownCoding): gzip when gzip_level > 0, brotli when
+  // brotli_level > 0.  On the wire as markdown_codings= with "gzip", "br" or
+  // both (comma-separated), or "none".  -1 means not published: a worker that
+  // predates the key, which writes no coded copies and refuses the
+  // compress-demand notification.  Added without a schema bump (an optional
+  // key, see kSharedConfigVersion).
+  int markdown_codings = -1;
+  // Whether the worker derives the Markdown copy of pages a web-server module
+  // stores (WorkerDerivesModuleMarkdown): 1 yes, 0 no, -1 not published (a
+  // worker that predates the key, which derives them only in a markdown-*
+  // html_mode).  The module gates its store-and-notify path on this instead
+  // of on html_mode, which governs only the nginx front's own HTML work.  On
+  // the wire as derives_module_markdown=true|false; any other value leaves it
+  // unpublished.  Added without a schema bump (an optional key, see
+  // kSharedConfigVersion).
+  int derives_module_markdown = -1;
   // agent_optimize: the SERVE-side toggle nginx reads to gate
   // the same-URL markdown variant.  Since 2.1 this is simply the
   // operator's agent_optimize flag — there is no token entitlement behind it.
@@ -126,6 +169,15 @@ struct SharedConfig {
   // against the warmed key store under each of these hosts.  Operator
   // config only — never derived from request data.
   std::string web_bot_auth_directory_hosts;
+  // The subset of web_bot_auth_directory_hosts on which MORE THAN ONE
+  // key-directory URL is configured (comma-separated).  Those directories
+  // share the host's store namespace, so the host name cannot say which of
+  // them a key came from: nginx counts such a host as more than one key
+  // source and does not accept it as a `keyid@host` qualifier.  Empty when
+  // every host has one directory; the key is written all the same, because
+  // nginx reads a MISSING key as "not stated" and then applies no entry that
+  // depends on the number of key sources.
+  std::string web_bot_auth_shared_directory_hosts;
   // Web Bot Auth opt-in counter (experimental): the mode nginx
   // reads to decide whether — and how — to expose the well-known counter
   // endpoint /.well-known/webbotauth-counter.  One of "off" (default;
@@ -145,6 +197,8 @@ struct SharedConfig {
   // the configured RSL key-directory URLs), used as the realm-"rsl" store-key
   // host namespace for enforcement key lookups.  Operator config only.
   std::string rsl_cap_directory_hosts;
+  // As web_bot_auth_shared_directory_hosts, for the RSL issuer directories.
+  std::string rsl_cap_shared_directory_hosts;
   // The license id and scope a token MUST grant to be authorized (empty fails
   // closed -> 402), and an optional issuer pin (empty = unbound).  Operator
   // config only — never derived from request data.

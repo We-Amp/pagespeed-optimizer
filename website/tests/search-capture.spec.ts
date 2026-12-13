@@ -17,24 +17,23 @@ const titles: Array<[string, string]> = [
   ['/analyze/', 'Free PageSpeed Insights test, with the fix attached'],
   [
     '/alternatives/google-pagespeed-module/',
-    'What is the Google PageSpeed module, and what replaced it',
+    'What is the Google PageSpeed module, and where does it run?',
   ],
   ['/core-web-vitals/cls/', 'How to fix Cumulative Layout Shift (CLS) in 2026'],
   ['/core-web-vitals/lcp/', 'How to fix Largest Contentful Paint (LCP) in 2026'],
-  ['/ai-readability/', 'AI readability checker: what AI crawlers read on your page'],
-  [
-    '/blog/economics-of-image-optimization/',
-    'Image CDN cost comparison: Cloudflare, Cloudinary, imgix',
-  ],
-  ['/blog/fix-lcp-wordpress-2026/', 'Improve LCP, FCP and TTFB on WordPress at the server (2026)'],
+  ['/ai-readability/', 'AI readability checker: can ChatGPT read your page? (free)'],
+  ['/ai-readability/hosted-builders/', 'AI readability on Wix, Squarespace and Shopify'],
+  ['/blog/economics-of-image-optimization/', 'Image CDN pricing vs self-hosted image optimization'],
+  ['/blog/fix-lcp-wordpress-2026/', 'How to improve LCP, FCP and TTFB on WordPress'],
+  ['/blog/fix-inp-wordpress-2026/', 'Fix INP on WordPress: plugin discipline and script deferral'],
   [
     '/blog/ssimulacra2-image-quality-verification/',
-    'SSIMULACRA2: how to verify image quality after compression',
+    'SSIMULACRA2 (ssimu2): what the scores mean, how to use it',
   ],
-  ['/blog/content-hash-urls/', 'Content-hash URLs: why .pagespeed. URLs carry a hash'],
+  ['/blog/content-hash-urls/', 'What is a content hash? Hashed URLs in mod_pagespeed'],
   ['/security/', 'Security policy and vulnerability reporting'],
   // A docs title without a seoTitle: the title plus the product-name suffix.
-  ['/docs/security/', 'Security hardening guide — mod_pagespeed'],
+  ['/docs/security/', 'Security hardening guide | mod_pagespeed'],
 ];
 
 test.describe('search capture: titles', () => {
@@ -56,7 +55,7 @@ test.describe('search capture: titles', () => {
   }) => {
     await page.goto('/alternatives/google-pagespeed-module/');
     await expect(page.locator('main h1').first()).toHaveText(
-      'What is the Google PageSpeed module, and what replaced it',
+      'What is the Google PageSpeed module?',
     );
     await expect(page.getByRole('heading', { name: 'Is it still available?' })).toBeVisible();
     const extension = page.getByRole('heading', {
@@ -91,6 +90,10 @@ const orientationPages = [
   '/docs/getting-started/',
   '/docs/installation-module/',
   '/docs/configuration/',
+  '/docs/filters/',
+  '/docs/filters/recompress_images/',
+  '/docs/css-filters/',
+  '/docs/worker-configuration/',
 ];
 
 test.describe('search capture: Google-referral orientation', () => {
@@ -122,11 +125,4 @@ test.describe('search capture: Google-referral orientation', () => {
       expect(events.filter((e) => e.name === 'referral_orientation_shown')).toHaveLength(0);
     });
   }
-
-  test('other docs pages do not carry the orientation', async ({ page }) => {
-    await page.goto('/docs/filters/', {
-      referer: 'https://developers.google.com/speed/pagespeed/module/',
-    });
-    await expect(page.locator('#referral-orientation')).toHaveCount(0);
-  });
 });

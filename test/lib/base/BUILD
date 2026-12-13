@@ -22,6 +22,14 @@ gtest_test(
 )
 
 gtest_test(
+    name = "authority_host_test",
+    data = ["//test/data/authority_host:authority-host-vectors.txt"],
+    deps = [
+        "//lib/base:authority_host",
+    ],
+)
+
+gtest_test(
     name = "string_util_test",
     deps = [
         "//lib/base",
@@ -57,6 +65,31 @@ gtest_test(
     ],
 )
 
+# The length bound on URL authorities against a reference implementation,
+# over the URL corpus and generated inputs.
+gtest_test(
+    name = "url_host_bound_test",
+    size = "medium",
+    data = ["//test/data/url:url-corpus-v2.tsv"],
+    deps = ["//lib/base:url_util"],
+)
+
+# UrlReferenceNamesNoHost against the parser, over the URL corpus: what the
+# scanner relies on to skip resolving a reference for a preconnect hint.
+gtest_test(
+    name = "url_reference_host_test",
+    size = "medium",
+    data = ["//test/data/url:url-corpus-v2.tsv"],
+    deps = ["//lib/base:url_util"],
+)
+
+gtest_test(
+    name = "url_util_fuzz_seeds_test",
+    deps = [
+        "//lib/base:url_util_fuzz_harness",
+    ],
+)
+
 gtest_test(
     name = "symbol_table_test",
     deps = [
@@ -72,5 +105,26 @@ gtest_test(
         "//lib/base:null_writer",
         "//lib/base:string_writer",
         "//lib/base:writer",
+    ],
+)
+
+gtest_test(
+    name = "url_corpus_checksum_test",
+    data = [
+        "//test/data/url:url-corpus-v2.tsv",
+        "//test/data/url:url-corpus-v2.tsv.sha256",
+    ],
+    deps = ["@cyclone"],
+)
+
+gtest_test(
+    name = "url_corpus_test",
+    data = [
+        "//test/data/url:url-corpus-v2.tsv",
+        "//test/data/url:url-corpus-v2.tsv.sha256",
+    ],
+    deps = [
+        "//lib/base:url_util",
+        "@cyclone",
     ],
 )

@@ -1,0 +1,1 @@
+Fixed: CSS minification no longer rewrites the value of a custom property that directly follows a preserved comment (`/*! ... */`, or a comment containing `@license` or `@preserve`). In `a{/*! note */--x:0.5}`, the value was minified as ordinary CSS and became `.5`; it is now kept as written, like any other custom-property value.

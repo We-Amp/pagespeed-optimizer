@@ -15,9 +15,10 @@ test.describe('Examples gallery index', () => {
   test('renders the hero and all category sections', async ({ page }) => {
     // Scope to the in-page h1 — the Astro dev toolbar injects its own h1 nodes
     // (outside <main>), so a bare `h1` locator is not strict-mode safe in dev.
-    await expect(page.locator('main h1')).toHaveText(/Optimization examples/);
+    await expect(page.locator('main h1')).toHaveText(/^\s*Examples\s*$/);
     for (const id of ['images', 'css', 'javascript', 'html', 'caching', 'resources']) {
-      await expect(page.locator(`section#${id}`)).toBeVisible();
+      // Each category heading carries the section's id and links to it.
+      await expect(page.locator(`section h2#${id}`)).toBeVisible();
     }
   });
 
@@ -60,13 +61,13 @@ test.describe('Example detail page', () => {
   });
 
   test('labels the frames Original and Optimized', async ({ page }) => {
-    await expect(page.locator('text=Original').first()).toBeVisible();
-    await expect(page.locator('text=Optimized').first()).toBeVisible();
+    await expect(page.locator('#frame-original-kind')).toHaveText('Original');
+    await expect(page.locator('#frame-optimized-kind')).toHaveText('Optimized');
   });
 
   test('states the measured result in words', async ({ page }) => {
     await expect(page.locator('[data-measured-text]')).toContainText('5 HTTP requests become 2');
-    await expect(page).toHaveTitle('Combine CSS live demo: before and after — mod_pagespeed');
+    await expect(page).toHaveTitle('Combine CSS example: mod_pagespeed before and after');
   });
 
   test('links to the relevant filter docs', async ({ page }) => {
@@ -88,10 +89,20 @@ test.describe('An example page follows its capture status', () => {
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
   });
 
-  test('a capture settled as a browser is indexable and says so', async ({ page }) => {
+  test('an example whose filter guide is noindex is noindex too', async ({ page }) => {
+    await page.goto('/examples/pedantic/');
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+    await expect(
+      page.locator('script[type="application/ld+json"]', { hasText: 'TechArticle' }),
+    ).toHaveCount(0);
+  });
+
+  test('a capture settled as a browser is indexable', async ({ page }) => {
     await page.goto('/examples/defer_javascript/');
     await expect(page.locator('[data-not-applied]')).toHaveCount(0);
-    await expect(page.locator('[data-browser-only]')).toContainText('as a browser');
+    // Every capture is now made as a browser, so none falls back to one and
+    // the "as a browser" note does not show (see issue #1103).
+    await expect(page.locator('[data-browser-only]')).toHaveCount(0);
     await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
   });
 });

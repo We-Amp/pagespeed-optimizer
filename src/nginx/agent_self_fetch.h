@@ -27,14 +27,18 @@
 // POST_READ; the ASP.NET Core middleware carries the same rule in C#
 // (samples/aspnetcore/src/WeAmp.PageSpeed.AspNetCore/Internal/AgentSelfFetch.cs).
 //
+// The address tested is the client address as realip settled it: the
+// nginx module applies the rule after realip, so a visitor that a proxy on
+// this host forwards keeps its own address whatever its User-Agent.  The
+// worker's fetch through such a proxy is still recognized when the proxy
+// reports it from loopback, from the arrival address, or from another
+// address of this host (AgentFetchSettledOnThisHost).
+//
 // Limitations: a fetch that leaves from another of the host's addresses than
 // the one it connects to (neither loopback nor the arrival address, as on a
 // server reached on a secondary address with a different source address
 // chosen by routing), or that reaches the front end through a proxy on
 // another host, is not recognized and keeps its address.
-// Behind a proxy on the same host every request arrives from this host, so
-// the peer test cannot tell the worker's fetch from a proxied client;
-// recognition there rests on the User-Agent alone.
 
 namespace pagespeed {
 
@@ -70,6 +74,24 @@ bool AgentFetchPeerIsThisServer(std::span<const unsigned char> peer,
 bool IsAgentSelfFetch(std::string_view user_agent,
                       std::span<const unsigned char> peer,
                       std::span<const unsigned char> local);
+
+// Whether `addr` (raw bytes, as above; an IPv4-mapped IPv6 address compares
+// equal to its IPv4 form) is one of `host_addresses`, the addresses
+// configured on this host's interfaces.
+bool AddressIsOneOf(
+    std::span<const unsigned char> addr,
+    std::span<const std::span<const unsigned char>> host_addresses);
+
+// Whether a marked request whose client address `settled` (as realip settled
+// it) is neither loopback nor its arrival address still comes from this
+// server: the connection's own peer `tcp_peer` is this server, and `settled`
+// is another address of this host, as a proxy on this host reports the
+// worker's fetch.
+bool AgentFetchSettledOnThisHost(
+    std::span<const unsigned char> tcp_peer,
+    std::span<const unsigned char> local,
+    std::span<const unsigned char> settled,
+    std::span<const std::span<const unsigned char>> host_addresses);
 
 }  // namespace pagespeed
 

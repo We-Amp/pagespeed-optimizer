@@ -17,6 +17,7 @@
 inline int chmod(const char*, int) { return 0; }
 #endif
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cerrno>
@@ -25,6 +26,7 @@ inline int chmod(const char*, int) { return 0; }
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -33,10 +35,12 @@ inline int chmod(const char*, int) { return 0; }
 #include <optional>
 #include <shared_mutex>
 #include <sstream>
+#include <string>
 #include <thread>
 #include <vector>
 
 #include "lib/base/message_handler.h"
+#include "lib/cache/site_purge_epoch.h"
 #include "lib/classify/option_context.h"
 // The storage layer's on-disk format major (VolumeHeader::kFormatVersionMajor)
 // is what the volume filename's fingerprint encodes, and the sweep below has
@@ -142,6 +146,59 @@ PageSpeedCache::~PageSpeedCache() {
   }
 }
 
+namespace {
+
+bool IsFingerprintSibling(const std::string& name, const std::string& stem,
+                          const std::string& ext);  // defined below
+
+}  // namespace
+
+// The storage layer resolves an unsized open to exactly one of the files
+// counted here.  An entry at the configured path counts whatever it is
+// (symlink included), so the storage layer's own verdict on it is kept.
+PageSpeedCache::UnsizedVolumeProbe PageSpeedCache::ProbeUnsizedVolume(
+    const std::string& volume_path, std::string* error_detail) {
+  namespace fs = std::filesystem;
+  const fs::path p(volume_path);
+  auto fail = [&](const fs::path& where, const std::error_code& ec) {
+    if (error_detail != nullptr) {
+      *error_detail = where.string() + ": " + ec.message();
+    }
+    return UnsizedVolumeProbe::kError;
+  };
+  std::error_code ec;
+  const fs::file_status st = fs::symlink_status(p, ec);
+  if (fs::exists(st)) {
+    return UnsizedVolumeProbe::kPresent;
+  }
+  // Only "no such file" means the path is simply not there yet.
+  if (ec && ec != std::errc::no_such_file_or_directory) {
+    return fail(p, ec);
+  }
+  const std::string stem = p.stem().string();
+  const std::string ext = p.extension().string();
+  const fs::path dir = p.has_parent_path() ? p.parent_path() : fs::path(".");
+  ec.clear();
+  fs::directory_iterator it(dir, ec);
+  if (ec) {
+    return fail(dir, ec);
+  }
+  for (const fs::directory_iterator end; it != end; it.increment(ec)) {
+    if (IsFingerprintSibling(it->path().filename().string(), stem, ext)) {
+      return UnsizedVolumeProbe::kPresent;
+    }
+  }
+  if (ec) {
+    return fail(dir, ec);
+  }
+  return UnsizedVolumeProbe::kAbsent;
+}
+
+bool PageSpeedCache::UnsizedVolumeExists(const std::string& volume_path) {
+  return ProbeUnsizedVolume(volume_path, nullptr) ==
+         UnsizedVolumeProbe::kPresent;
+}
+
 std::expected<std::unique_ptr<PageSpeedCache>, cyclone::CacheError>
 PageSpeedCache::Create(const PageSpeedCacheConfig& config) {
   auto ps_cache = std::unique_ptr<PageSpeedCache>(new PageSpeedCache());
@@ -162,6 +219,20 @@ PageSpeedCache::Create(const PageSpeedCacheConfig& config) {
   // copies these onto the volume config.
   cc.read_lease_duration = config.read_lease_duration;
   cc.lease_wrap_ceiling = config.lease_wrap_ceiling;
+
+  // An unsized open attaches to a volume someone else created; it must never
+  // create one.  The storage layer creates the file before it can learn the
+  // size, then fails because the size is 0, and leaves a 0-byte file at the
+  // volume's name.  The front ends that open unsized run as the web-server
+  // user, and a file of theirs at that name is one the optimizer refuses to
+  // start on.  So when there is nothing to attach to, fail here, with the
+  // error the storage layer itself would report, before any file is made.
+  // Residual: a volume removed between this check and the open (a purge
+  // racing a front end's first open) is still created and left behind by the
+  // storage layer; only the storage layer can close that window.
+  if (config.volume_size == 0 && !UnsizedVolumeExists(config.volume_path)) {
+    return std::unexpected(cyclone::CacheError::InvalidArgument);
+  }
 
   auto cache_result = cyclone::Cache::create(cc);
   if (!cache_result) {
@@ -232,7 +303,7 @@ cyclone::CacheKey PageSpeedCache::ComposeKey(std::string_view url,
 cyclone::CacheKey PageSpeedCache::ComposeKeyPreNormalized(
     std::string_view url, std::string_view normalized_hostname,
     std::string_view scheme) {
-  // Key format: "ks4:scheme://hostname/url" (url already starts with /).
+  // Key format: "ks5:scheme://hostname/url" (url already starts with /).
   // This produces distinct keys for http vs https.
   std::string combined;
   combined.reserve(scheme.size() + 3 + normalized_hostname.size() + url.size());
@@ -338,6 +409,43 @@ PageSpeedCache::ReadBestAlternateAgent(std::string_view url,
                                      mask, agent_request_entitled);
 }
 
+std::expected<cyclone::ReadHandle, cyclone::CacheError>
+PageSpeedCache::ReadAlternateSyncRetryingBusy(
+    const cyclone::CacheKey& key,
+    const cyclone::StorageAlternateSelector& selector,
+    const cyclone::AlternateSelectionContext& ctx) {
+  auto read_once =
+      [&]() -> std::expected<cyclone::ReadHandle, cyclone::CacheError> {
+    if (forced_busy_reads_for_testing_.load(std::memory_order_relaxed) > 0 &&
+        forced_busy_reads_for_testing_.fetch_sub(1, std::memory_order_relaxed) >
+            0) {
+      return std::unexpected(cyclone::CacheError::Busy);
+    }
+    return cache_->read_alternate_sync(key, selector, ctx);
+  };
+
+  auto result = read_once();
+  if (result || result.error() != cyclone::CacheError::Busy) {
+    return result;
+  }
+  // Busy means the reader gave up on a bucket a writer held for the whole
+  // read budget: the entry's presence is unknown, not absent.  One retry
+  // after a short pause usually finds the writer done.  Exactly one: a second
+  // Busy falls through to the caller, which treats it as a miss, so a stuck
+  // bucket costs a reader at most two read budgets and this pause.
+  busy_reads_.fetch_add(1, std::memory_order_relaxed);
+  std::this_thread::sleep_for(kBusyReadRetryPause);
+  result = read_once();
+  const bool retry_hit = result.has_value();
+  if (retry_hit) {
+    busy_retry_hits_.fetch_add(1, std::memory_order_relaxed);
+  }
+  if (busy_read_observer_) {
+    busy_read_observer_(retry_hit);
+  }
+  return result;
+}
+
 std::expected<ReadResult, cyclone::CacheError>
 PageSpeedCache::ReadBestAlternateByKey(const cyclone::CacheKey& key,
                                        const CapabilityMask& mask,
@@ -360,7 +468,7 @@ PageSpeedCache::ReadBestAlternateByKey(const cyclone::CacheKey& key,
   cyclone::AlternateSelectionContext ctx;
   ctx.request_metadata = mask_bytes;
 
-  auto result = cache_->read_alternate_sync(key, selector_, ctx);
+  auto result = ReadAlternateSyncRetryingBusy(key, selector_, ctx);
   if (!result) {
     return std::unexpected(result.error());
   }
@@ -435,7 +543,7 @@ PageSpeedCache::ReadAlternateByKey(const cyclone::CacheKey& key,
   ExactIdSelector selector(static_cast<cyclone::AlternateId>(id));
   cyclone::AlternateSelectionContext ctx;
 
-  auto result = cache_->read_alternate_sync(key, selector, ctx);
+  auto result = ReadAlternateSyncRetryingBusy(key, selector, ctx);
   if (!result) {
     return std::unexpected(result.error());
   }
@@ -452,7 +560,9 @@ PageSpeedCache::ReadAlternateByKey(const cyclone::CacheKey& key,
       ParseMetadataPrefix(result->content(), &rr.metadata);
   if (rr.metadata_prefix_size_ == 0 &&
       (!IsSentinel(id) ||
-       id == static_cast<AlternateId>(SentinelId::kAgentMarkdown))) {
+       id == static_cast<AlternateId>(SentinelId::kAgentMarkdown) ||
+       id == static_cast<AlternateId>(SentinelId::kAgentMarkdownBrotli) ||
+       id == static_cast<AlternateId>(SentinelId::kAgentMarkdownGzip))) {
     return std::unexpected(cyclone::CacheError::NotFound);
   }
   rr.handle = std::move(*result);
@@ -611,26 +721,52 @@ PageSpeedCache::WriteAgentAlternate(std::string_view url,
                                     uint64_t content_length,
                                     const AlternateMetadata& metadata,
                                     std::string_view site) {
+  // The agent_optimize markdown variant is a sentinel written WITH a
+  // metadata prefix: it is read back via the strict ReadBestAlternate path,
+  // which rejects a missing prefix as NotFound. WriteAlternate refuses
+  // sentinel ids and WriteSentinel writes no prefix, so this dedicated path
+  // is required. The id is hard-coded to kAgentMarkdown.
+  return WriteAgentFamilyAlternate(
+      url, hostname, scheme,
+      static_cast<AlternateId>(SentinelId::kAgentMarkdown), content_length,
+      metadata, site);
+}
+
+std::expected<WriteResult, cyclone::CacheError>
+PageSpeedCache::WriteAgentCodedAlternate(
+    std::string_view url, std::string_view hostname, std::string_view scheme,
+    uint8_t coding, uint64_t content_length, const AlternateMetadata& metadata,
+    std::string_view site) {
+  // The coding, never a free id: only the two coded copies are written here.
+  AlternateId id = 0;
+  if (coding == 1) {
+    id = static_cast<AlternateId>(SentinelId::kAgentMarkdownGzip);
+  } else if (coding == 2) {
+    id = static_cast<AlternateId>(SentinelId::kAgentMarkdownBrotli);
+  } else {
+    return std::unexpected(cyclone::CacheError::InvalidArgument);
+  }
+  return WriteAgentFamilyAlternate(url, hostname, scheme, id, content_length,
+                                   metadata, site);
+}
+
+std::expected<WriteResult, cyclone::CacheError>
+PageSpeedCache::WriteAgentFamilyAlternate(
+    std::string_view url, std::string_view hostname, std::string_view scheme,
+    AlternateId alt_id, uint64_t content_length,
+    const AlternateMetadata& metadata, std::string_view site) {
   std::shared_lock lock(reset_mutex_);
   if (!cache_) {
     return std::unexpected(cyclone::CacheError::NotInitialized);
   }
-  // The agent_optimize markdown variant is the ONE sentinel
-  // written WITH a metadata prefix: it is read back via the strict
-  // ReadBestAlternate path, which rejects a missing prefix as NotFound.
-  // WriteAlternate refuses sentinel ids and WriteSentinel writes no prefix, so
-  // this dedicated path is required. The id is hard-coded to kAgentMarkdown.
-  const auto id = static_cast<cyclone::AlternateId>(SentinelId::kAgentMarkdown);
+  const auto id = static_cast<cyclone::AlternateId>(alt_id);
 
-  // Hardening (consolidated review): the variant is keyed under the
-  // kAgentMarkdown sentinel, so its metadata MUST self-describe as
-  // kAgentMarkdown — otherwise the strict read path
-  // (ReadBestAlternateAgentByKey) rejects it as a non-agent variant, leaving an
-  // unreadable record. Fail fast on a mis-stamped mask rather than write it.
-  // The sole caller already sets this correctly; this guards the contract for
-  // future callers. (Mirrors the read-path comparison.)
-  if ((metadata.full_mask & 0xFF) !=
-      static_cast<uint32_t>(SentinelId::kAgentMarkdown)) {
+  // Hardening (consolidated review): the copy is keyed under its sentinel,
+  // so its metadata MUST self-describe as that id — otherwise the strict read
+  // path (ReadBestAlternateAgentByKey for the plain copy, the exact-id reader
+  // for a coded one) rejects it, leaving an unreadable record. Fail fast on a
+  // mis-stamped mask rather than write it.
+  if ((metadata.full_mask & 0xFF) != static_cast<uint32_t>(alt_id)) {
     return std::unexpected(cyclone::CacheError::InvalidArgument);
   }
 
@@ -796,6 +932,29 @@ PageSpeedCache::WriteOriginalAlternate(std::string_view url,
   UnlinkSupersededAlternate(key, static_cast<AlternateId>(id), url,
                             "Durable original", &originals_unlink_failed_);
 
+  // A re-store of the original clears the key's withheld marker in the same
+  // call.  (On a chain the storage layer retains across a wrap, removing one
+  // alternate can drop the whole entry; that only costs a re-store and is
+  // fail-closed.)  The marker records that the Markdown copy of ONE original was
+  // permanently refused; a new original — even one with the same bytes,
+  // since refusals such as a hash mismatch or a size cap are about the copy
+  // that was read, not about the page — gets a fresh derivation.  Removed
+  // here, before the new original exists, so no reader can see the new
+  // original beside the old marker.  A failed removal only costs the page
+  // its Markdown copy until the next store; it never serves anything.
+  {
+    const auto marker =
+        static_cast<cyclone::AlternateId>(SentinelId::kAgentMarkdownWithheld);
+    cache_->evict_from_ram_cache(key, marker);
+    auto removed = cache_->remove_alternate_sync(key, marker);
+    if (!removed.has_value() && UnlinkLeftEntryLinked(removed.error()) &&
+        handler_ != nullptr) {
+      handler_->Warning("Withheld marker removal failed for %.*s (%s)",
+                        static_cast<int>(url.size()), url.data(),
+                        make_error_code(removed.error()).message().c_str());
+    }
+  }
+
   uint64_t total_length = serialized.size() + content_length;
   auto result = cache_->write_alternate_sync(key, id, total_length);
   if (!result) {
@@ -937,7 +1096,20 @@ PageSpeedCache::WriteHeadersSidecar(std::string_view url,
                                     std::string_view hostname,
                                     std::string_view scheme,
                                     std::span<const HeaderField> headers,
-                                    std::string_view site) {
+                                    std::string_view site,
+                                    std::span<const std::byte> pairing_hash,
+                                    std::optional<uint64_t> policy_stamp) {
+  const bool paired = !pairing_hash.empty();
+  if (policy_stamp.has_value() && !paired) {
+    return std::unexpected(cyclone::CacheError::InvalidArgument);
+  }
+  if (paired) {
+    if (pairing_hash.size() != kHeadersSidecarPairingHashBytes ||
+        std::all_of(pairing_hash.begin(), pairing_hash.end(),
+                    [](std::byte b) { return b == std::byte{0}; })) {
+      return std::unexpected(cyclone::CacheError::InvalidArgument);
+    }
+  }
   std::shared_lock lock(reset_mutex_);
   if (!cache_) {
     return std::unexpected(cyclone::CacheError::NotInitialized);
@@ -973,11 +1145,35 @@ PageSpeedCache::WriteHeadersSidecar(std::string_view url,
     return outcome;
   }
 
-  if (classification.payload.empty()) {
+  if (classification.payload.empty() && !paired) {
     // Swap-eligible with nothing to carry: every header this response sent is
     // already reproduced by the entry metadata.  Not a fall-through, and not
-    // an entry.
+    // an entry.  (A paired write stores the empty block: the pairing is the
+    // fact being recorded.)
     return outcome;
+  }
+  if (policy_stamp.has_value()) {
+    auto policy_payload = PolicyHeadersSidecarPayload(
+        classification.payload, headers,
+        std::span<const std::byte, kHeadersSidecarPairingHashBytes>(
+            pairing_hash.data(), kHeadersSidecarPairingHashBytes),
+        *policy_stamp);
+    if (!policy_payload.has_value()) {
+      // The freshness lines did not fit beside the rest: served plain, like
+      // any block over the ceiling.
+      headers_sidecar_fall_through_.fetch_add(1, std::memory_order_relaxed);
+      outcome.verdict = SidecarVerdict::kFallThrough;
+      return outcome;
+    }
+    classification.payload = std::move(*policy_payload);
+    if (auto block = ParseHeadersSidecarBlock(classification.payload)) {
+      classification.fields = block->fields.size();
+    }
+  } else if (paired) {
+    classification.payload = PairHeadersSidecarPayload(
+        classification.payload,
+        std::span<const std::byte, kHeadersSidecarPairingHashBytes>(
+            pairing_hash.data(), kHeadersSidecarPairingHashBytes));
   }
 
   auto key = ComposeKey(url, hostname, scheme, site);
@@ -1102,7 +1298,7 @@ PageSpeedCache::ReadHeadersSidecarByKey(const cyclone::CacheKey& key) {
   // parse as this format is not this class — a peer speaking a version this
   // build does not have, or a slot someone else wrote — and the caller gets
   // the class or it gets nothing.
-  if (!ParseHeadersSidecar(HeadersSidecarPayload(*result)).has_value()) {
+  if (!ParseHeadersSidecarBlock(HeadersSidecarPayload(*result)).has_value()) {
     return std::unexpected(cyclone::CacheError::NotFound);
   }
   return result;
@@ -1119,6 +1315,83 @@ std::string_view PageSpeedCache::HeadersSidecarPayload(
   auto blob = result.handle.content();
   return std::string_view(reinterpret_cast<const char*>(blob.data()),
                           blob.size());
+}
+
+namespace {
+
+cyclone::CacheError FromEpochError(SitePurgeEpochError e) {
+  switch (e) {
+    case SitePurgeEpochError::kInvalidArgument:
+      return cyclone::CacheError::InvalidArgument;
+    case SitePurgeEpochError::kCorrupted:
+      return cyclone::CacheError::Corrupted;
+    case SitePurgeEpochError::kIo:
+    case SitePurgeEpochError::kLockTimeout:
+      break;
+  }
+  return cyclone::CacheError::IoError;
+}
+
+// The reason a warning gives for a failed read or write of an epoch file.
+std::string EpochErrorReason(SitePurgeEpochError e, const char* io_reason) {
+  switch (e) {
+    case SitePurgeEpochError::kInvalidArgument:
+      return "invalid site or a time in the future";
+    case SitePurgeEpochError::kCorrupted:
+      return "unparseable";
+    case SitePurgeEpochError::kLockTimeout:
+      return "lock not free within " +
+             std::to_string(std::chrono::duration_cast<std::chrono::seconds>(
+                                kSitePurgeEpochLockWait)
+                                .count()) +
+             " s";
+    case SitePurgeEpochError::kIo:
+      break;
+  }
+  return io_reason;
+}
+
+}  // namespace
+
+std::expected<uint64_t, cyclone::CacheError> PageSpeedCache::ReadSitePurgeEpoch(
+    std::string_view site) {
+  auto read = ReadSitePurgeEpochFile(config_.volume_path, site);
+  if (!read.has_value()) {
+    // Rate-limited: a caller may read on every tick, and one line a minute
+    // says as much as one per read.
+    static std::atomic<int64_t> last_warning_s{0};
+    const auto now_s = static_cast<int64_t>(std::time(nullptr));
+    int64_t last = last_warning_s.load(std::memory_order_relaxed);
+    if (handler_ != nullptr &&
+        read.error() != SitePurgeEpochError::kInvalidArgument &&
+        now_s - last >= 60 &&
+        last_warning_s.compare_exchange_strong(last, now_s,
+                                               std::memory_order_relaxed)) {
+      handler_->Warning(
+          "Purge epoch file for a site of %s could not be read (%s); every "
+          "entry of that site counts as purged until it can",
+          config_.volume_path.c_str(),
+          EpochErrorReason(read.error(), "I/O error").c_str());
+    }
+    return std::unexpected(FromEpochError(read.error()));
+  }
+  return *read;
+}
+
+std::expected<void, cyclone::CacheError> PageSpeedCache::WriteSitePurgeEpoch(
+    std::string_view site, uint64_t epoch_seconds, uint64_t now_seconds) {
+  auto written = WriteSitePurgeEpochFile(config_.volume_path, site,
+                                         epoch_seconds, now_seconds);
+  if (!written.has_value()) {
+    if (handler_ != nullptr) {
+      handler_->Warning(
+          "Purge epoch %" PRIu64 " not written for %s (%s)", epoch_seconds,
+          config_.volume_path.c_str(),
+          EpochErrorReason(written.error(), "file error").c_str());
+    }
+    return std::unexpected(FromEpochError(written.error()));
+  }
+  return {};
 }
 
 std::expected<void, cyclone::CacheError> PageSpeedCache::Remove(
@@ -1598,6 +1871,11 @@ std::expected<void, cyclone::CacheError> PageSpeedCache::ResetVolume(
   // there, so this process keeps serving.  One further attempt is made if the
   // first fails, so that a transient failure does not leave this object
   // without a cache.
+  //
+  // This reopen deliberately does not apply Create()'s unsized-open guard
+  // (UnsizedVolumeExists): a reset REMOVES the volume and must create a fresh
+  // one, so it only ever runs sized, in the optimizer that owns the volume.
+  // The front ends that open unsized never reset the volume.
   auto open_cache = [&]()
       -> std::expected<std::unique_ptr<cyclone::Cache>, cyclone::CacheError> {
     auto cache_result = cyclone::Cache::create(cyclone_config_);

@@ -1,14 +1,15 @@
 ---
 title: 'Install with Docker'
-description: 'Run mod_pagespeed with Docker Compose: the nginx module, the worker and a shared Cyclone cache. A one-container quick try, then a production stack.'
+description: 'Run mod_pagespeed with Docker Compose: the nginx module, the worker and a shared Cyclone Cache. A one-container quick try, then a production stack.'
 order: 4
 group: 'Install'
-lastUpdated: 2026-10-22
+menu: true
+lastUpdated: 2026-12-12
 ---
 
 Deploy mod_pagespeed with Docker Compose. You run three containers — nginx
 with the pagespeed module, the worker, and your origin server — sharing a
-Cyclone cache volume. To try it against your own site in seconds first, start
+Cyclone Cache volume. To try it against your own site in seconds first, start
 with the single combined container below.
 
 Machine-readable recipe for coding agents: [modpagespeed.com/recipes/docker.md](https://modpagespeed.com/recipes/docker.md) (see [Install with a coding agent](/docs/agent-install/)).
@@ -27,7 +28,6 @@ at your origin and publish port 80:
 docker run --rm -p 80:80 \
   --add-host=host.docker.internal:host-gateway \
   -e BACKEND_HOST=host.docker.internal -e BACKEND_PORT=8081 \
-  -e ACCEPT_EULA=Y \
   ghcr.io/we-amp/pagespeed-combined:latest
 ```
 
@@ -39,10 +39,6 @@ nginx as separate services (below) so you can scale and update them
 independently — see [Run in production](/docs/deployment/) for the hardened
 setup. `:latest` is published only on the combined image — the worker
 and nginx images ship immutable version tags (for example `:X.Y.Z`).
-
-`ACCEPT_EULA=Y` acknowledges the
-[Terms of Service](https://modpagespeed.com/terms/), which govern your use of the
-image. The container prints the terms URL on startup if you omit the flag.
 
 To confirm the image is optimizing, follow [Verify It Works](#verify-it-works)
 below — use port 80 in those commands, since the single container publishes on 80.
@@ -88,11 +84,9 @@ services:
 
   # Factory Worker — optimizes cached content
   worker:
-    image: ghcr.io/we-amp/pagespeed-worker:2.8.1
+    image: ghcr.io/we-amp/pagespeed-worker:2.12.0
     pid: 'service:pidns'
     environment:
-      # Acknowledges the Terms of Service: https://modpagespeed.com/terms/
-      ACCEPT_EULA: 'Y'
       # The image's entrypoint prepares this directory, then starts the
       # optimizer unprivileged (default /data)
       DATA_DIR: /shared
@@ -104,7 +98,7 @@ services:
 
   # Nginx with PageSpeed module
   nginx:
-    image: ghcr.io/we-amp/pagespeed-nginx:2.8.1
+    image: ghcr.io/we-amp/pagespeed-nginx:2.12.0
     pid: 'service:pidns'
     ports:
       - '8080:8080'
@@ -119,7 +113,7 @@ volumes:
   shared:
 ```
 
-The `shared` volume is where the Cyclone cache file and Unix socket live. Both
+The `shared` volume is where the Cyclone Cache file and Unix socket live. Both
 the nginx and worker containers mount it at `/shared`.
 
 **Every process that shares the cache volume must share one host, and should
@@ -187,7 +181,7 @@ http {
 The two `pagespeed_*` directives are all you need:
 
 - `pagespeed on` — enables the module for this server block
-- `pagespeed_cache_path` — path to the shared Cyclone cache file
+- `pagespeed_cache_path` — path to the shared Cyclone Cache file
 
 The worker socket path and other shared settings are read
 automatically from `pagespeed-shared.conf`, which the worker writes next to
@@ -224,7 +218,7 @@ runs as user `pagespeed` (UID 918) and creates its cache volume and sockets mode
 `0660`, its shared config `0640`, all owned by `pagespeed:pagespeed`; the shared
 directory is `2750` (setgid, group read and traverse). Nginx's worker processes
 are members of group 918, so they can map the volume read-write and connect to
-the sockets. Nothing on the volume is world-readable or world-writable.
+the sockets. Nothing on the volume is reachable from outside the group.
 
 The directory is deliberately **not** group-writable: the serving module only
 ever opens files the optimizer authored — it never creates the cache volume —
@@ -379,8 +373,9 @@ production are covered under [Monitoring](/docs/monitoring/).
 ## Cache size
 
 The images default to a 512 MB cache. Set `CACHE_SIZE` (in bytes) in the worker
-container's environment, as the production Compose file does; the image's
-entrypoint passes it to the worker. Sizing guidance is under
+container's environment, as the production Compose file does (it sets 1 GB
+unless you set `CACHE_SIZE` yourself); the image's entrypoint passes it to the
+worker. Sizing guidance is under
 [Run in production](/docs/deployment/#cache-sizing-recommendations).
 
 ## Stopping and restarting

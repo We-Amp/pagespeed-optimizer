@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+category: adversarial
+url: https://corpus.example.test/journal/cast-iron-care
+floor: kept
+title: Cast iron skillet care | Hearth & Pan
+description: Seasoning, cleaning and rescuing a rusty cast iron pan.
+date: -
+include: Cast iron rewards a little routine.
+include: Clean it while it is warm, dry it on the hob
+include: Scrub the rust off with steel wool
+include: bake a thin coat of oil on at 230 °C for an hour.
+exclude: Winter sale: 20% off all cookware with code WARM20
+exclude: Cookware
+exclude: Dutch ovens
+exclude: Griddles
+exclude: New: enamelled grill pan
+exclude: Chef's knives
+exclude: Sharpening
+exclude: Journal
+exclude: Recently viewed
+exclude: 10-inch skillet
+exclude: Pan scraper
+exclude: Customers also bought
+exclude: Seasoning oil
+exclude: Free returns · Gift cards
+outline: # How to care for a cast iron skillet
+outline: ## Rescuing a rusty pan
+tables: 0
+code-fences: 0
+list-items: 0

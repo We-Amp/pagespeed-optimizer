@@ -93,6 +93,10 @@ export function auditLinks(): LinkAudit {
       .replace(/[\s.…:→›»↗]+$/u, '')
       .trim();
     if (GENERIC.has(key)) genericLinks.push(`"${name}"`);
+    // A section heading's text is a link to that heading: its purpose is the
+    // heading it sits in (WCAG 2.4.4, link purpose in context), so it may
+    // share its name with a link to another page ("Configuration").
+    if (a.matches(':is(h2, h3, h4) > a.heading-link')) continue;
     // Two fragments of one page are one destination.
     const target = (a as HTMLAnchorElement).href.replace(/#.*$/, '');
     if (!byName.has(key)) byName.set(key, new Set());

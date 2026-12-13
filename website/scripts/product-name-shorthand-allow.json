@@ -13,11 +13,6 @@
       "why": "release notes: a record of what shipped, kept as published"
     },
     {
-      "file": "src/content/blog/ngx-pagespeed-wont-build-modern-nginx.md",
-      "line": "mod_pagespeed 2 is the maintained continuation of the open-source module — the same native, in-process nginx module, built for current distros and pinned to each distro's stock nginx. It serves from a signed apt and yum repository at `packages.modpagespeed.com`, amd64 and arm64.",
-      "why": "a dated blog post: it used the shorthand when it was published"
-    },
-    {
       "file": "src/content/blog/search-console-ai-performance-report-vs-page-speed.md",
       "line": "I'm an Apache PageSpeed committer: I helped build ngx_pagespeed, maintained mod_pagespeed and drove its Apache incubation, and now build its maintained continuation, mod_pagespeed 2, at We-Amp B.V., so the speed half is the half I work on. The visibility half is Google's new report, worth understanding on its own terms.",
       "why": "a dated blog post: it used the shorthand when it was published"
@@ -30,11 +25,6 @@
     {
       "file": "src/content/blog/fix-inp-nginx-2026.md",
       "line": "INP is a client-side metric — it measures the latency between a user input and the next paint — so nginx itself rarely _is_ the bottleneck. What nginx controls is _what JS gets served_ and _how fast the AJAX endpoints behind the interactive widgets respond_. **mod_pagespeed 2** (`ngx_pagespeed`) runs at the nginx layer to minify, combine, and defer that JS. If your origin already serves lean JS, mod_pagespeed adds little; if it serves a typical bundled-WordPress-or-similar mess, mod_pagespeed helps a lot. This is the CMS-agnostic guide for the in-between case where the stack is custom and you want to know where to push.",
-      "why": "a dated blog post: it used the shorthand when it was published"
-    },
-    {
-      "file": "src/content/blog/single-url-cache-purge-optimizing-proxy.md",
-      "line": "description: 'Purging one URL in mod_pagespeed 2 touches more than one cache entry: the fan-out problem, the 1.x lookup-time design, and why the worker deletes now.'",
       "why": "a dated blog post: it used the shorthand when it was published"
     },
     {
@@ -113,11 +103,6 @@
       "why": "a dated blog post: it used the shorthand when it was published"
     },
     {
-      "file": "src/content/blog/google-dl-ssl-mod-pagespeed-download.md",
-      "line": "mod_pagespeed 2 is the drop-in continuation. It optimizes out of the",
-      "why": "a dated blog post: it used the shorthand when it was published"
-    },
-    {
       "file": "src/content/blog/mod-pagespeed-alternatives.md",
       "line": "description: 'Google mod_pagespeed and ngx_pagespeed are no longer actively developed. mod_pagespeed 2 is the maintained continuation. Here is how the paths compare.'",
       "why": "a dated blog post: it used the shorthand when it was published"
@@ -134,12 +119,12 @@
     },
     {
       "file": "src/content/blog/mod-pagespeed-alternatives.md",
-      "line": "mod_pagespeed 2 runs inside Apache and nginx as a native in-process module, with no reverse-proxy hop and the heavy optimization work handed to a separate optimizer worker. If you are running the archived mod_pagespeed today and want the closest drop-in replacement, this is it.",
+      "line": "mod_pagespeed 2 runs inside Apache and nginx as a native in-process module, with no reverse-proxy hop. It optimizes on background threads, and a separate optimizer worker can take over in-place optimization of CSS, JavaScript and images. If you are running the archived mod_pagespeed today and want the closest drop-in replacement, this is it.",
       "why": "a dated blog post: it used the shorthand when it was published"
     },
     {
       "file": "src/content/blog/mod-pagespeed-alternatives.md",
-      "line": "**If you are running ngx_pagespeed** and you are tired of downloading the matching nginx source tree and recompiling the module on every upgrade, mod_pagespeed 2 ships a prebuilt, signed `nginx-module-pagespeed` for Debian 12 and 13 and Ubuntu 22.04 and 24.04, on both amd64 and arm64 — no compiling. AlmaLinux/RHEL/Rocky 9 (x86_64 + aarch64) and 10 (x86_64) are covered via the yum repo. Each module is pinned to its distro's stock nginx; if you run a different nginx version, [contact us](/contact/) for a matching build. See [/download/](/download/).",
+      "line": "**If you are running ngx_pagespeed** and you are tired of downloading the matching nginx source tree and recompiling the module on every upgrade, mod_pagespeed 2 ships a prebuilt, signed `nginx-module-pagespeed` for Debian 12 and 13 and Ubuntu 22.04 and 24.04, on both amd64 and arm64 — no compiling. AlmaLinux/RHEL/Rocky 9 (x86_64 + aarch64) and 10 (x86_64) are covered via the yum repo. Each module is pinned to its distro's stock nginx; if you run a different nginx version, [contact us](/contact/) for a matching build. [PageSpeed for nginx](/nginx/) has the install and configuration steps, and the [ngx_pagespeed alternative](/alternatives/ngx-pagespeed/) page compares the paths.",
       "why": "a dated blog post: it used the shorthand when it was published"
     },
     {

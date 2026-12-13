@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+category: faq
+url: https://corpus.example.test/help/delivery
+floor: kept
+title: Delivery questions | Greenbox Veg
+description: Delivery days, missed deliveries and returning the crate.
+date: -
+include: Which day will my box arrive?
+include: Boxes arrive on the same weekday each week, between 07:00 and 13:00
+include: What if I'm not home?
+include: The driver leaves the box in the safe place you named at sign-up
+include: Do I return the crate?
+include: Leave the empty crate out on your next delivery day
+outline: # Delivery questions
+outline: ### Which day will my box arrive?
+outline: ### What if I'm not home?
+outline: ### Do I return the crate?
+tables: 0
+code-fences: 0
+list-items: 0

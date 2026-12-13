@@ -3,7 +3,7 @@ title: 'API reference: IPC, sockets, and C API'
 description: 'mod_pagespeed internal interfaces: the module-to-worker IPC wire format, the health and management sockets, the capability mask and the ps_ C API.'
 order: 65
 group: 'Reference'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-10
 ---
 
 This page documents the internal protocols and interfaces of mod_pagespeed:
@@ -14,27 +14,54 @@ processor into other applications.
 
 ## IPC wire format
 
-The nginx module sends fire-and-forget notifications to the worker over
-a Unix socket. There is no response — the worker reads the notification,
-processes the content from the shared cache, and writes optimized variants back.
+The nginx module, or the C API on behalf of the native module, sends
+fire-and-forget notifications to the worker over a Unix socket. There is no
+response: the worker reads the notification, processes the content from the
+shared cache, and writes optimized variants back.
 
 ### Message structure
 
-Each message consists of a 4-byte length header followed by the payload:
+Each message consists of a 4-byte length header followed by the payload. The
+current wire version is 6:
 
 ```text
 [4 bytes: payload_length (big-endian uint32)]
+[1 byte: version (6)]
 [4 bytes: url_length (big-endian uint32)]
 [url_length bytes: URL string]
 [4 bytes: hostname_length (big-endian uint32)]
 [hostname_length bytes: hostname string]
 [1 byte: content_type]
 [4 bytes: capability_mask (big-endian uint32)]
+[1 byte: scheme (0x01 http, 0x02 https)]
+[1 byte: agent_request (0 or 1)]
+[4 bytes: option_context_length (big-endian uint32)]
+[option_context_length bytes: option context]
+[1 byte: option_signature_length (0 or 64)]
+[option_signature_length bytes: option signature, lowercase hex]
+[1 byte: site_length (0 or 64)]
+[site_length bytes: site id, lowercase hex]
+[1 byte: flags]
 ```
 
-The `payload_length` field does not include itself — it is the total size of
-everything after the first 4 bytes. The hostname is required for cache key
-computation (`SHA-256(URL, hostname)`).
+The `payload_length` field does not include itself. It is the total size of
+everything after the first 4 bytes. The scheme, hostname and site are part of
+the cache key (see [Cache key format](#cache-key-format)). The option context
+and its signature are both present or both empty. The flags byte carries
+bit 0 (host vouched), bit 1 (from the module), bit 2 (legacy caller), bit 3
+(HTML stored by the module) and bit 4 (compress the stored Markdown copy);
+bits 5 to 7 must be zero. Bits 3 and 4 were added in 2.11.0 without a version
+change.
+
+There is no version negotiation. The worker refuses a message whose version
+byte differs from its own, older or newer, without reading any field after it.
+It also refuses a message that sets a flag bit it does not know. A refused
+notification is dropped and logged, and the original response is served. Send
+and receive with components from the same release: in the Docker images that
+is the nginx image and the worker image. The native mod_pagespeed module does
+not write this frame. It calls the C API (`ps_notify_worker_ex`) in the library
+installed with the worker, so the frame always carries that package's wire
+version.
 
 ### Content type values
 
@@ -49,28 +76,43 @@ computation (`SHA-256(URL, hostname)`).
 ### Example
 
 For URL `/style.css` (10 bytes), hostname `localhost` (9 bytes), content type
-CSS (`0x01`), capability mask `0x00000008` (Desktop/Identity):
+CSS (`0x01`), capability mask `0x00000008` (Desktop/Identity), scheme https,
+no option context, no site and no flags:
 
 ```text
-00 00 00 20          # payload_length = 32 bytes
+00 00 00 2A          # payload_length = 42 bytes
+06                   # version = 6
 00 00 00 0A          # url_length = 10
 2F 73 74 79 6C 65 2E 63 73 73  # "/style.css"
 00 00 00 09          # hostname_length = 9
 6C 6F 63 61 6C 68 6F 73 74     # "localhost"
 01                   # content_type = CSS
 00 00 00 08          # capability_mask = 0x08
+02                   # scheme = https
+00                   # agent_request = 0
+00 00 00 00          # option_context_length = 0
+00                   # option_signature_length = 0
+00                   # site_length = 0
+00                   # flags = 0
 ```
 
 ### Connection lifecycle
 
-1. Nginx opens a new Unix socket connection for each notification.
-2. Nginx writes the serialized message.
-3. Nginx closes the connection (fire-and-forget).
-4. On connection failure (ECONNREFUSED, ENOENT), nginx retries with
-   exponential backoff: 2 retries, 10ms initial delay, 3x multiplier
-   (10ms, 30ms).
-5. If all retries fail, the notification is dropped. The cache serves the
-   original content. Subsequent requests for the same URL re-notify.
+1. Each nginx worker process opens one Unix socket connection to the worker
+   on its first notification and keeps it open for the ones that follow.
+2. Nginx writes the serialized message on that connection. Nothing is read
+   back (fire-and-forget).
+3. If the write or the connect fails (for example after a worker restart),
+   nginx closes the connection, reconnects once and writes again. There is no
+   backoff and no further retry.
+4. If that attempt also fails, the notification is dropped. The cache serves
+   the original content, and a later request for the same URL notifies again.
+
+This is the nginx module in the Docker images. Callers of the C API
+(`ps_notify_worker`, `ps_notify_worker_ex`), including the native mod_pagespeed
+module and the ASP.NET Core package, open a connection for each notification,
+write it and close it. They do not retry, and a failed notification is dropped
+the same way.
 
 ## Health endpoint
 
@@ -85,8 +127,11 @@ is `/var/lib/pagespeed/pagespeed.sock.health`.
 ### Response format
 
 ```text
-OK {active_connections}/{max_connections} notifs={N} variants={N} proactive={N} errors={N} cache_entries={N}\n
+OK {active_connections}/{max_connections} notifs={N} variants={N} proactive={N} errors={N} cache_entries={N} inflight={N}\n
 ```
+
+When the cache was configured but could not be opened, the line starts with
+`DEGRADED` instead of `OK` and ends with `cache=unavailable`.
 
 ### Fields
 
@@ -98,12 +143,13 @@ OK {active_connections}/{max_connections} notifs={N} variants={N} proactive={N} 
 | `variants`           | Total optimized variants written to cache            |
 | `proactive`          | Proactively generated sibling variants               |
 | `errors`             | Total processing errors                              |
-| `cache_entries`      | Current number of entries in the Cyclone cache       |
+| `cache_entries`      | Current number of entries in the Cyclone Cache       |
+| `inflight`           | Notifications queued or being processed right now    |
 
 ### Example
 
 ```text
-OK 3/128 notifs=4821 variants=2106 proactive=1580 errors=7 cache_entries=3412
+OK 3/128 notifs=4821 variants=2106 proactive=1580 errors=7 cache_entries=3412 inflight=2
 ```
 
 ### Usage
@@ -209,18 +255,18 @@ send both commands on the same connection.
 **Request:** `AUTH <your-token>\n` followed by `PURGE example.com /images/photo.jpg\n`
 
 **Response:** `OK\n` to the `AUTH`, then `OK N entries deleted\n` to the
-`PURGE`; when nothing matched, `OK 0 entries deleted (URL not found — may have
-been evicted or never cached)\n`. A `PURGE` without a preceding `AUTH` answers
+`PURGE`, where N is the number of cache keys removed. When nothing matched, the
+answer is `OK 0 entries deleted (URL not found — may have been evicted or never
+cached)\n`. A `PURGE` without a preceding `AUTH` answers
 `ERR authentication required\n`, or `ERR no purge token configured\n` when the
 worker has no purge token.
 
-The PURGE command iterates all possible capability mask combinations (image
-formats, viewports, pixel densities, Save-Data states, transfer encodings) and
-deletes every cache entry for the URL. It also deletes sentinel entries used
-for Early Hints (`0x1C`) and warmup (`0x2C`).
-
-The maximum number of entries deleted per URL is 192 (4 formats x 3 viewports
-x 2 densities x 2 Save-Data x 4 encodings) plus 2 sentinel entries = 194.
+A URL's variants (every image format, viewport, pixel density, Save-Data state
+and transfer encoding) and its sentinel entries for Early Hints (`0x1C`) and
+warmup (`0x2C`) are stored together under one cache key. PURGE removes that
+key, so all of them go at once. It does this for the `http` and `https` forms
+of the URL and for every site the worker knows. N is the number of keys
+removed: one for each place the URL was stored.
 
 The HTTP API offers the same operation as
 [`POST /v1/cache/purge`](/docs/http-api/#post-v1cachepurge); there the
@@ -234,8 +280,9 @@ the worker refuses a `PURGE` on a connection that has not sent a valid `AUTH`,
 and there is no unauthenticated mode. The token is the worker's
 `PAGESPEED_PURGE_TOKEN` environment variable. The packages generate one into
 `/etc/pagespeed-optimizer/daemon.env`; the container images generate one per
-container start and print it once in the container log when you did not set
-it.
+container start when you did not set it and write it to
+`/data/generated-tokens` (mode 0600). The container log names that file but
+not the value.
 
 **Request:** `AUTH <your-token>\n`
 
@@ -270,7 +317,7 @@ pagespeed_notifications_total 4821
 # HELP pagespeed_notifications_skipped_total Notifications skipped (dedup).
 # TYPE pagespeed_notifications_skipped_total counter
 pagespeed_notifications_skipped_total 1200
-# HELP pagespeed_variants_written_total Total variants written to cache.
+# HELP pagespeed_variants_written_total Total variants written.
 # TYPE pagespeed_variants_written_total counter
 pagespeed_variants_written_total 2106
 # HELP pagespeed_proactive_variants_total Proactively generated variants.
@@ -279,19 +326,19 @@ pagespeed_proactive_variants_total 1580
 # HELP pagespeed_errors_total Total processing errors.
 # TYPE pagespeed_errors_total counter
 pagespeed_errors_total 7
-# HELP pagespeed_processing_seconds_total Cumulative processing time in seconds.
+# HELP pagespeed_processing_seconds_total Processing time by type.
 # TYPE pagespeed_processing_seconds_total counter
-pagespeed_processing_seconds_total{type="html"} 0.450000
-pagespeed_processing_seconds_total{type="css"} 0.180000
-pagespeed_processing_seconds_total{type="js"} 0.150000
-pagespeed_processing_seconds_total{type="image"} 28.500000
+pagespeed_processing_seconds_total{type="html"} 0.45
+pagespeed_processing_seconds_total{type="css"} 0.18
+pagespeed_processing_seconds_total{type="js"} 0.15
+pagespeed_processing_seconds_total{type="image"} 28.5
 # HELP pagespeed_format_generated_total Variants generated by image format.
 # TYPE pagespeed_format_generated_total counter
 pagespeed_format_generated_total{format="webp"} 580
 pagespeed_format_generated_total{format="avif"} 490
 pagespeed_format_generated_total{format="jpeg"} 180
 pagespeed_format_generated_total{format="png"} 116
-# HELP pagespeed_cache_entries Current number of cache entries.
+# HELP pagespeed_cache_entries Cache entry count.
 # TYPE pagespeed_cache_entries gauge
 pagespeed_cache_entries 3412
 # HELP pagespeed_cache_bytes Current cache size in bytes.
@@ -435,16 +482,28 @@ header classification:
 | `0x4C`       | `PS_SENTINEL_SUBRESOURCE`     | Subresource metadata                     |
 | `0x5C`       | `PS_SENTINEL_BROWSER_PROFILE` | Browser analysis profile data            |
 | `0x6C`       | `PS_SENTINEL_HEADERS_SIDECAR` | Verbatim request-independent response headers |
+| `0xCC`       | `PS_SENTINEL_MARKDOWN_WITHHELD` | Marker that the Markdown copy of a page was refused for one stored original |
+| `0xDC`       | `PS_SENTINEL_MARKDOWN_BR`     | Brotli copy of a page's Markdown copy    |
+| `0xEC`       | `PS_SENTINEL_MARKDOWN_GZIP`   | Gzip copy of a page's Markdown copy      |
 
 `PS_SENTINEL_ORIGINAL` and `PS_SENTINEL_HEADERS_SIDECAR` are written with
 `ps_cache_write_original()` and `ps_cache_write_headers_sidecar()`, not with
 `ps_cache_write_sentinel()`, and neither is ever returned by selection — read
-them by id when you want them.
+them by id when you want them. The three Markdown ids are read by id with
+`ps_cache_read_alternate_site()` and are not writable through
+`ps_cache_write_sentinel()`.
+
+Every id whose viewport bits are `11` is a sentinel, so `0x7C`, `0x8C`, `0x9C`,
+`0xAC` and `0xBC` are also sentinels. They are owned by the optimizer, are not
+exported as constants, and `ps_cache_write_sentinel()` refuses them.
 
 ### Cache key format
 
-Cache entries are keyed by `SHA-256(URL, hostname)` using Cyclone's native key
-system. Multiple variants of the same URL are stored as alternates within this
+Cache entries are keyed by a SHA-256 digest of `scheme://hostname/url`, with
+the hostname normalized, using Cyclone's native key system. The string carries
+a key-namespace prefix and, when the request belongs to a configured site, a
+site scope, so the same URL in two sites, or over http and https, is two
+entries. Multiple variants of the same URL are stored as alternates within this
 key, each identified by an `AlternateId` (the low 8 bits of the capability
 mask). Per-alternate metadata carries the full 32-bit mask and content type.
 
@@ -480,7 +539,7 @@ types and C linkage, so it can be called from any language with a C FFI.
 
 ### Error handling
 
-All fallible functions return `ps_error_t` (marked `PS_NODISCARD`):
+Fallible functions return `ps_error_t`. Almost all are marked `PS_NODISCARD`; the exceptions are `ps_scan_element()` and `ps_scan_stylesheet()`, whose result you should check anyway:
 
 | Constant                     | Value | Description                       |
 | ---------------------------- | ----- | --------------------------------- |
@@ -524,6 +583,9 @@ if (err != PS_OK) {
 | `PS_CONTENT_IMAGE` | `3`   | `image/*`                |
 | `PS_CONTENT_OTHER` | `4`   | (other)                  |
 
+`ps_content_type_mime()` returns `image/jpeg` for `PS_CONTENT_IMAGE` and
+`application/octet-stream` for `PS_CONTENT_OTHER`.
+
 Use `ps_classify_content_type(header)` to map a `Content-Type` header string
 to a `ps_content_type_t`, and `ps_content_type_mime(type)` for the reverse.
 
@@ -538,6 +600,9 @@ to a `ps_content_type_t`, and `ps_content_type_mime(type)` for the reverse.
 | `PS_SENTINEL_SUBRESOURCE`     | `0x4C` | Subresource metadata              |
 | `PS_SENTINEL_BROWSER_PROFILE` | `0x5C` | Browser analysis profile data     |
 | `PS_SENTINEL_HEADERS_SIDECAR` | `0x6C` | Verbatim request-independent headers |
+| `PS_SENTINEL_MARKDOWN_WITHHELD` | `0xCC` | Markdown copy refused for a stored original |
+| `PS_SENTINEL_MARKDOWN_BR`     | `0xDC` | Brotli copy of the Markdown copy  |
+| `PS_SENTINEL_MARKDOWN_GZIP`   | `0xEC` | Gzip copy of the Markdown copy    |
 
 ### Cache functions
 
@@ -545,7 +610,7 @@ to a `ps_content_type_t`, and `ps_content_type_mime(type)` for the reverse.
 
 ```c
 ps_cache_config_t config;
-ps_cache_config_init(&config);            // zero-fills and sets struct_size
+ps_cache_config_init_sized(&config, sizeof(config));  // fills defaults, sets struct_size
 config.volume_path = "/data/cache.vol";
 config.volume_size = 1ULL << 30;          // 1 GB
 config.enable_checksum = 1;
@@ -561,7 +626,7 @@ ps_cache_close(cache);
 
 ```c
 ps_read_result_t* result = NULL;
-ps_error_t err = ps_cache_read_best(cache, url, hostname, mask, &result);
+ps_error_t err = ps_cache_read_best(cache, url, hostname, scheme, mask, &result);
 if (err == PS_OK) {
     const uint8_t* data;
     size_t len;
@@ -642,7 +707,7 @@ Write a sentinel entry (e.g., Early Hints):
 
 ```c
 ps_write_handle_t* wh = NULL;
-ps_cache_write_sentinel(cache, url, hostname,
+ps_cache_write_sentinel(cache, url, hostname, scheme,
                         PS_SENTINEL_EARLY_HINTS, hints_len, &wh);
 ps_write_data(wh, hints_data, hints_len);
 ps_write_close(wh);
@@ -816,16 +881,12 @@ nobody tests.
 | `ps_evaluate_freshness()`   | Fresh / serve-no-cache / revalidate, plus age and remaining TTL              |
 | `ps_freshness_config_init_sized()` | Default caps and per-content-type lifetimes (use `ps_freshness_config_init_auto`) |
 | `ps_build_cache_control()`  | Assemble the `Cache-Control` value to send with a hit                       |
-| `ps_vary_uncacheable()`     | Whether a response's `Vary` forbids storing it at all                       |
-| `ps_vary_varies_accept()`   | Whether the origin negotiates on `Accept` itself, so the stored entry must carry `PS_FLAG_ORIGIN_VARIES_ACCEPT` |
 | `ps_parse_cache_control()`  | Derive the `PS_CC_ORIGIN_*` flags from a `Cache-Control` header line         |
 
-:::next-release{after="2.8.2"}
 | Function                    | Description                                                                 |
 | --------------------------- | --------------------------------------------------------------------------- |
 | `ps_vary_uncacheable()`     | Whether a response's `Vary` forbids storing it at all: anything but `Accept-Encoding` does |
 | `ps_vary_varies_accept()`   | Whether the origin negotiates on `Accept` itself, so the stored entry must carry `PS_FLAG_ORIGIN_VARIES_ACCEPT`; such a response is now refused, so this returns 0 |
-:::
 
 `ps_parse_cache_control()` accumulates: call it once per `Cache-Control` header
 line, in order, against the same output — a response may carry several, and
@@ -864,12 +925,12 @@ int score = ps_score_alternate(client_mask, stored_mask);
 // Normalize a hostname for cache key computation
 char normalized[256];
 int len = ps_normalize_hostname("WWW.Example.COM:443", normalized, sizeof(normalized));
-// normalized = "example.com", len = 11
+// normalized = "www.example.com", len = 15
 ```
 
 | Function                  | Signature                                                                         | Description                                                                                                       |
 | ------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `ps_normalize_hostname()` | `int ps_normalize_hostname(const char* hostname, char* out_buf, size_t buf_size)` | Lowercases hostname, strips `www.` prefix and port suffix. Returns length of normalized string, or `-1` on error. |
+| `ps_normalize_hostname()` | `int ps_normalize_hostname(const char* hostname, char* out_buf, size_t buf_size)` | Lowercases hostname, strips a trailing dot and a default port (`:80` or `:443`); other ports are kept and `www.` is not removed. Returns the full length of the normalized string (even if `out_buf` truncated it), or `-1` on error. |
 
 ### HTML processing
 
@@ -1019,6 +1080,23 @@ content and set `*out_len` to its length. Return `NULL` if the URL cannot be
 resolved (counted as `unresolved`). The `user_data` pointer is passed through
 from `ps_css_flatten_imports()`.
 
+Each import is asked for by its URL as browsers resolve it against `css_url`
+(the WHATWG URL Standard: lowercase host, no default port, percent-encoded),
+without its fragment. Under an absolute `css_url`: first the absolute URL,
+then, for an import on css_url's own origin (scheme, host and port) that
+this does not find, its path and query (`/css/a.css?v=1`); a
+protocol-relative import is asked for with css_url's scheme. Under a
+`css_url` that is a path (`/css/style.css`): an import on that same host by
+its path and query only, a protocol-relative one as `//host/path`, an
+absolute one as its URL. An import whose target depends on the scheme
+(`https:x.css` is a path under https and a host under http) is not looked
+up. The path form names no host: a lookup that answers a path must answer it
+for css_url's host. An import whose URL browsers cannot parse is not looked
+up, and the stylesheet is returned unchanged. A `css_url` that is neither an
+absolute URL nor a path (`style.css`, empty) is no URL to resolve against:
+no import is looked up, and the stylesheet is returned unchanged. A lookup
+keyed by paths, or by absolute URLs in that form, needs no change.
+
 ### Worker notification
 
 ```c
@@ -1095,7 +1173,7 @@ be freed with `ps_free()`. Opaque result types have dedicated free functions
 
 ### Thread safety
 
-Cache operations are thread-safe (the underlying Cyclone cache uses lock-free
+Cache operations are thread-safe (the underlying Cyclone Cache uses lock-free
 reads and per-bucket write locks). `ps_html_result_t`, `ps_scan_result_t`,
 `ps_html_transform_t`, and write handles are not thread-safe — use one per
 thread.

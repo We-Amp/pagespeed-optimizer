@@ -11,7 +11,12 @@ namespace WeAmp.PageSpeed.AspNetCore.Internal;
 /// optimization. The optimizer worker renders pages for agents by fetching
 /// from the request's host name, so that work is kept to host names the
 /// application lists in <c>AllowedHosts</c>. A list that allows any host
-/// (<c>*</c>), or no list at all, names none.
+/// (<c>*</c>), or no list at all, names none. Exact names and leading
+/// <c>*.example.com</c> wildcards vouch; nothing else does (no trailing
+/// wildcard, no pattern). Only a host name that is exactly an authority
+/// (<see cref="AuthorityHost.IsAuthority"/>, the mirror of the nginx module's
+/// rule) is vouched for, so a name with a NUL, a delimiter or any other byte
+/// outside the allowlist never is.
 /// </summary>
 internal static class AgentHostVouch
 {
@@ -24,7 +29,7 @@ internal static class AgentHostVouch
     public static bool Vouches(IList<string>? allowedHosts, string? host)
     {
         if (allowedHosts is null || allowedHosts.Count == 0 ||
-            string.IsNullOrEmpty(host))
+            !AuthorityHost.IsAuthority(host))
         {
             return false;
         }

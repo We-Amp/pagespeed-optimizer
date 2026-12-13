@@ -3,22 +3,24 @@ title: 'Migrate from ngx_pagespeed'
 description: 'Replace an open-source ngx_pagespeed build, compiled in or from a third-party package, with the signed mod_pagespeed nginx module: what carries over.'
 order: 13
 group: 'Upgrade and migrate'
-lastUpdated: 2026-11-15
+menu: true
+lastUpdated: 2026-12-10
 datePublished: 2026-10-08
 faq:
   - q: 'Do my pagespeed directives carry over from ngx_pagespeed?'
-    a: 'Yes. The native nginx module keeps the `pagespeed` directive surface and the classic filter names. Every directive loads; a handful of long-inert filters and experimental options are accepted and ignored with a warning, and four directives are new. The exception is seven removed names that stop nginx from starting (listed under Configuration compatibility); remove them.'
+    a: 'Yes. The native nginx module keeps the `pagespeed` directive surface and the classic filter names. Every directive loads; a handful of long-inert filters and experimental options are accepted and ignored with a warning, and four directives are new. Seven removed names (listed under Configuration compatibility) are accepted with a deprecation warning since 2.9.0 and do nothing; earlier releases refuse to start with them. Delete them.'
   - q: 'Why does nginx refuse to load the new module?'
     a: 'Each module build is pinned to the exact nginx version your distribution ships. An nginx from another repository, including the one a third-party ngx_pagespeed package was built against, has a different version string and nginx refuses the module. Run the stock nginx, or contact us for a matching build.'
 ---
 
 The current mod_pagespeed continues the nginx port. If you run the open-source
-[`ngx_pagespeed`](https://ngxpagespeed.com/install/) today, whether you compiled it into nginx yourself or
+`ngx_pagespeed` today, whether you compiled it into nginx yourself or
 installed a third-party package build of it such as the GetPageSpeed packages,
 the move is a package swap: remove the old module, install the signed
 `nginx-module-pagespeed`, keep your `pagespeed` directives. The package loads
 the module itself, so after a restart the same configuration runs on a module
-built against current nginx and kept security-patched.
+built against current nginx and kept security-patched. For a fresh install
+rather than a move, start at [PageSpeed for nginx](/nginx/).
 
 ## Before you start
 
@@ -59,7 +61,9 @@ decide whether to move nginx back to the distribution package too; otherwise
    `ngx_pagespeed_module.so` itself; remove any `load_module` line that named
    the old build, so that
    `sudo grep -Rns '^[[:space:]]*load_module.*pagespeed' /etc/nginx /usr/share/nginx/modules`
-   shows exactly one line, the package's.
+   shows exactly one line, the package's. If `nginx -t` then reports
+   `unknown directive "pagespeed"`, no line loads the module; see
+   [nginx: unknown directive "pagespeed"](/docs/nginx-unknown-directive-pagespeed/).
 4. **Test and restart:** `sudo nginx -t && sudo systemctl restart nginx`.
 5. **Verify:** `curl -I http://localhost/ | grep X-Page-Speed`. The header
    is present and reads `on` by default; set the server-wide
@@ -76,7 +80,7 @@ repository and set two directives; see
 | Directives and filters                                                                                                                                                                                                                             | Status in the current mod_pagespeed                                                                                                   |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `pagespeed on/off`, `RewriteLevel`, `EnableFilters`, `DisableFilters`, `ForbidFilters`, `Domain`, `MapOriginDomain`, `MapRewriteDomain`, `MapProxyDomain`, `LoadFromFile`, the admin and statistics paths, `FetchHttps`, `UseNativeFetcher` and the rest of the [configuration reference](/docs/configuration/) | Carry over unchanged                                                                                                          |
-| `DistributeFetches`, `DistributedRewriteKey`, `DistributedRewriteServers`, `DistributedRewriteTimeoutMs`, `FileCacheCleanIntervalMs`, `FileCacheInodeLimit` and `MaxPrefetchJsElements` | Removed. Unlike Apache, which warns and carries on, nginx does not recognize these names: `nginx -t` fails with `directive "FileCacheInodeLimit" not recognized` and nginx will not start. Delete the lines; none has a replacement. The disk cache stays within `FileCacheSizeKb` |
+| `DistributeFetches`, `DistributedRewriteKey`, `DistributedRewriteServers`, `DistributedRewriteTimeoutMs`, `FileCacheCleanIntervalMs`, `FileCacheInodeLimit` and `MaxPrefetchJsElements` | Deprecated. From 2.9.0 on, nginx accepts these names and logs `pagespeed <Name> is deprecated and has no effect`, as Apache does. Earlier releases fail `nginx -t` with `not recognized`. Delete the lines; none has a replacement. The disk cache stays within `FileCacheSizeKb`. |
 | `FileCachePath`                                                                                                                                                                                                                                    | Accepted; the module keeps its Cyclone volume under it                                                                        |
 | `ShardDomain`                                                                                                                                                                                                                                      | Works, logs a deprecation warning: sharding hurts with HTTP/2 and HTTP/3. Remove it                                           |
 | `UseExperimentalJsMinifier`                                                                                                                                                                                                                        | Accepted and ignored; the tokenizer-based minifier is the only one, the legacy minifier was removed                           |
@@ -86,7 +90,7 @@ repository and set two directives; see
 | `insert_ga`, `AnalyticsID`                                                                                                                                                                                                                         | Deprecated with a warning: Universal Analytics stopped processing hits in 2023                                                |
 | `DaemonSocketPath`, `DaemonVolumePath`, `DaemonApiSocketPath`, `DaemonServeStoredEncodings`                                                                                                                                                        | New: hand in-place optimization to the optimizer worker                                                                       |
 
-Apart from the seven removed names above, no directive was renamed. Run `sudo nginx -t` before you restart: it prints every deprecation warning and stops at the first directive it rejects. The `.pagespeed.` resource URLs, the `X-Page-Speed`
+Two behaviours differ from ngx_pagespeed even where the directives carry over: a request's PageSpeed query parameters, headers and cookies enable core filters only unless you configure a `RequestOptionOverride` token or `AllowAllRequestOptions on` (so `?PageSpeedFilters=+debug` needs one of them; see [Request options](/docs/configuration/#request-options)), and the module answers its own URLs only for the request as the client sent it, not after an internal redirect (see [Module URLs, internal redirects and off](/docs/installation-module/#nginx-internal-redirects)). Apart from the seven deprecated names above, no directive was renamed. Run `sudo nginx -t` before you restart: it prints every deprecation warning and stops at the first directive it rejects. The `.pagespeed.` resource URLs, the `X-Page-Speed`
 header and the beacon paths are unchanged, so existing CDN rules keep working.
 
 ## The cache

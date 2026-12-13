@@ -1,19 +1,28 @@
 # mod_pagespeed
 
-> Self-hosted web performance optimization for Apache and nginx. Open source under the Apache License 2.0. The current mod_pagespeed converges the mod_pagespeed lineage and the engine from the 2.0 re-architecture into one product: a native web-server module with a separate optimizer worker.
+> Self-hosted web performance optimization for Apache, nginx and IIS: a native web-server module with a separate optimizer worker. Open source under the Apache License 2.0. It also ships experimental features for AI crawlers and agents, off by default: a Markdown variant of each page at the same URL, Web Bot Auth crawler verification and RSL license capability tokens, all on your own server.
 
-We-Amp B.V. develops mod_pagespeed, the converged continuation of the open-source mod_pagespeed project, originally developed at Google. It automatically optimizes web content (images, CSS, JavaScript, HTML): a native in-process module for Apache and nginx handles serving, and a separate optimizer worker does the heavy optimization work outside the web server. Drop-in compatible with the classic module: the same configuration directives and filters carry over, and no application code changes are required. The current mod_pagespeed converges the 1.15 module line (renumbered from 1.1, the forward-semver successor to the last upstream release, 1.14.36.1) with the ModPageSpeed 2.0 engine, which continues as the optimizer worker; both predecessor lines upgrade to it in place.
+We-Amp B.V. develops mod_pagespeed, the converged continuation of the open-source mod_pagespeed project, originally developed at Google. It automatically optimizes web content (images, CSS, JavaScript, HTML): a native in-process module for Apache and nginx serves and rewrites pages, and a separate optimizer worker does its work in a separate process. Both optimize images, CSS and JavaScript in the background and serve the original until the optimized variant is cached. Drop-in compatible with the classic module: the same configuration directives and filters carry over, and no application code changes are required. The current mod_pagespeed converges the 1.15 module line (renumbered from 1.1, the forward-semver successor to the last upstream release, 1.14.36.1) with the ModPageSpeed 2.0 line, which continues as the optimizer worker; both predecessor lines upgrade to it in place.
 
-Heritage: mod_pagespeed, the open-source optimization core this product continues, powers 231,341 live sites (per BuiltWith, May 2026; 1.9 million+ across its history). These are not We-Amp customers; they are the proof the optimization core works at scale.
+Heritage: mod_pagespeed, the open-source optimization core this product continues, powers 231,341 live sites (per BuiltWith, May 2026; 1.9 million+ across its history). Those sites run the open-source module.
 
 What it does:
 
 - Image optimization in the optimizer worker: WebP, AVIF and SVG transcoding, viewport-aware resizing, learned per-format quality prediction with SSIMULACRA2 verification, content-aware classification, up to 37 variants per image (36 raster plus one SVG)
 - CSS optimization: minification, heuristic critical-CSS extraction with an optional headless-browser pipeline, non-blocking stylesheet loading
 - JavaScript optimization: safe minification and browser-analysis-driven script deferral, no AST transforms
-- HTML optimization: critical CSS injection, 103 Early Hints, lazy-loading attributes, image dimensions, LCP image preload, font preloading, preconnect hints
-- Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served zero-copy from the shared Cyclone cache
+- HTML optimization: critical CSS injection, 103 Early Hints in the Docker nginx image, lazy-loading attributes, image dimensions, LCP image preload, font preloading, preconnect hints
+- Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served zero-copy from the shared Cyclone Cache
 - The module's classic filter set: CSS and JavaScript combining, image spriting, in-place resource optimization, domain mapping, and the built-in admin console
+- Rule packs: declarative rules for canonicals, titles, descriptions, hreflang and JSON-LD, applied in the HTML stream, report mode first; the edge-SEO pack is free
+
+For AI crawlers and agents (every item experimental and off by default; each is turned on with its own setting):
+
+- Markdown for agents: a request that prefers `text/markdown` gets a Markdown variant of the page at the same URL, produced by the optimizer worker; browsers and search engines keep getting HTML, and the response varies on `Accept`
+- HTML cache: Apache, nginx and IIS store anonymous, shareable pages and, with the optimizer worker, answer agent requests from that store; report-only mode counts and logs before anything is served
+- Web Bot Auth: verifies the RFC 9421 signatures AI crawlers attach and labels each request; observe-only, never blocks; runs in the nginx module or the optimizer worker
+- RSL license capability tokens: validates `Authorization: License` tokens and answers 401, 402 or pass; on nginx, a `content-signal` header can be sent with the Markdown variant
+- modpagespeed.com uses Markdown for agents on itself: a request for one of its pages that prefers `text/markdown` gets Markdown at the same URL. Every page answers from the first request, and is also served at its URL with a `.md` suffix (`/pricing/` at `/pricing.md`, the home page at `/index.md`). Its robots.txt states a Content Signals policy
 
 mod_pagespeed is open source under the Apache License 2.0: free to install and run, in development and in production, with free signed packages. What We-Amp sells is support, in three tiers; the software and its signed packages are the same for everyone, and security fixes reach every user at the same time:
 
@@ -36,7 +45,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 ## Install
 
 - [Install the module on Apache and nginx](https://modpagespeed.com/docs/installation-module/): Install the native mod_pagespeed module for Apache and nginx from the signed package repository: distributions, nginx compatibility, worker pairing.
-- [Install with Docker](https://modpagespeed.com/docs/installation-docker/): Run mod_pagespeed with Docker Compose: the nginx module, the worker and a shared Cyclone cache. A one-container quick try, then a production stack.
+- [Install with Docker](https://modpagespeed.com/docs/installation-docker/): Run mod_pagespeed with Docker Compose: the nginx module, the worker and a shared Cyclone Cache. A one-container quick try, then a production stack.
 - [Deploy with Helm](https://modpagespeed.com/docs/helm-deployment/): Install mod_pagespeed on Kubernetes with the official Helm chart: a two-container pod (module + optimizer worker), values, autoscaling and upgrades.
 - [cPanel / EasyApache 4](https://modpagespeed.com/docs/cpanel/): Install, uninstall and maintain mod_pagespeed on cPanel / EasyApache 4: the signed EA4 RPM, WHM setup, the cpanel/elevate runbook and ea-apache24 updates.
 - [Install on IIS](https://modpagespeed.com/docs/install-iis/): Install the mod_pagespeed IIS module on Windows Server: requirements, the signed MSI, IIS Express, the optional optimizer service and the first check.
@@ -50,17 +59,19 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Migrate from ModPageSpeed 2.0](https://modpagespeed.com/docs/migrating-to-2-1/): Move a ModPageSpeed 2.0 Docker Compose or Helm deployment to mod_pagespeed: unprivileged worker, loopback-bound API, configuration carries over.
 - [Migrate from mod_pagespeed 1.15](https://modpagespeed.com/docs/migrate-from-1-15/): Move a 1.15 install to the current mod_pagespeed in place: one package upgrade adds the optimizer worker, configuration carries over, the old cache stays.
 - [Migrate from ngx_pagespeed](https://modpagespeed.com/docs/migrate-from-ngx-pagespeed/): Replace an open-source ngx_pagespeed build, compiled in or from a third-party package, with the signed mod_pagespeed nginx module: what carries over.
-- [nginx: unknown directive pagespeed after Plesk 18.0.79](https://modpagespeed.com/docs/nginx-unknown-directive-pagespeed/): Plesk Obsidian 18.0.79 removed ngx_pagespeed from its nginx. How to get nginx starting again, and the options for PageSpeed afterwards.
+- [nginx: unknown directive pagespeed after Plesk 18.0.79](https://modpagespeed.com/docs/nginx-unknown-directive-pagespeed/): Why nginx reports unknown directive "pagespeed": a Plesk update removed ngx_pagespeed, or the module is not loaded. How to get nginx starting again.
 - [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/): Move an IISpeed install to the mod_pagespeed IIS module: save the configuration, uninstall IISpeed, run the MSI, keep the cache, verify, roll back.
 - [Migrate from the archived Google module](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/): Move from the archived mod_pagespeed or ngx_pagespeed binaries to the current mod_pagespeed: package swap, what maps to what, cache, rollback.
 - [Long-standing upstream issues resolved](https://modpagespeed.com/docs/upstream-issues-resolved/): Open issues in the archived mod_pagespeed and ngx_pagespeed trackers that current mod_pagespeed resolves, with each fix and the release that shipped it.
+- [End-of-life releases: 1.14.36.1 and earlier](https://modpagespeed.com/docs/end-of-life-releases/): Advisory for the archived mod_pagespeed and ngx_pagespeed releases, 1.14.36.1 and earlier: what is known, how to check a server, what to do.
 
 ## Configure
 
 - [Configuration reference: Apache and nginx directives](https://modpagespeed.com/docs/configuration/): Every mod_pagespeed directive for Apache, nginx and IIS, generated from the module source: syntax, default and context, and where the config file lives.
-- [Set Cache-Control headers](https://modpagespeed.com/docs/cache-control/): Which Cache-Control headers to set on your origin, by content type and by framework, for correct caching with mod_pagespeed.
+- [Set Cache-Control headers](https://modpagespeed.com/docs/cache-control/): no-cache vs no-store vs must-revalidate, quoted from RFC 9111, and which Cache-Control headers to set on your origin for mod_pagespeed.
 - [Worker and reverse-proxy configuration](https://modpagespeed.com/docs/worker-configuration/): Every optimizer worker flag and thin nginx module directive of mod_pagespeed (the Docker and reverse-proxy shape), generated from the source.
 - [Choose a cache mode: safe vs aggressive](https://modpagespeed.com/docs/cache-modes/): Safe or aggressive Cache-Control for optimized responses in mod_pagespeed, plus the module cache reference: Cyclone, memcached, Redis, purging, IPRO.
+- [Configure the cache: file, memcached and Redis](https://modpagespeed.com/docs/cache-configuration/): Set up the mod_pagespeed cache on Apache, nginx and IIS: cache path and size, shared memory, memcached, Redis, flushing, purging and sizing.
 - [Integrate with a CDN](https://modpagespeed.com/docs/cdn-integration/): Run mod_pagespeed behind Cloudflare, CloudFront or Fastly: how Vary headers affect edge caching, per-CDN cache-key settings and keeping hit rates high.
 - [Downstream caching with nginx proxy_cache and Varnish](https://modpagespeed.com/docs/downstream-caching/): Cache mod_pagespeed HTML in nginx proxy_cache or Varnish: key it on PS-CapabilityList, let the module purge stale pages, and keep beacons flowing.
 - [Domain configuration](https://modpagespeed.com/docs/domain-configuration/): Domain mapping in mod_pagespeed on nginx, Apache and IIS: Domain, MapOriginDomain, MapRewriteDomain, MapProxyDomain, ShardDomain and LoadFromFile.
@@ -82,17 +93,21 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Combine heads (combine_heads)](https://modpagespeed.com/docs/filters/combine_heads/): Merges multiple <head> elements.
 - [Combine JavaScript (combine_javascript)](https://modpagespeed.com/docs/filters/combine_javascript/): Combines multiple JS files into one.
 - [Convert GIF to PNG (convert_gif_to_png)](https://modpagespeed.com/docs/filters/convert_gif_to_png/): Converts GIF to PNG.
+- [Convert JPEG to AVIF (convert_jpeg_to_avif)](https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/): Converts photographic JPEG to AVIF for capable browsers.
 - [Convert JPEG to WebP (convert_jpeg_to_webp)](https://modpagespeed.com/docs/filters/convert_jpeg_to_webp/): Converts JPEG to WebP for capable browsers.
 - [Convert PNG to JPEG (convert_png_to_jpeg)](https://modpagespeed.com/docs/filters/convert_png_to_jpeg/): Converts opaque photographic PNGs to lossy WebP or JPEG.
+- [Animated AVIF (convert_to_avif_animated)](https://modpagespeed.com/docs/filters/convert_to_avif_animated/): Converts animated images to AVIF.
+- [Lossless AVIF (convert_to_avif_lossless)](https://modpagespeed.com/docs/filters/convert_to_avif_lossless/): Converts PNG/GIF to lossless AVIF.
 - [Lossless WebP (convert_to_webp_lossless)](https://modpagespeed.com/docs/filters/convert_to_webp_lossless/): Converts PNG/GIF graphics (not photos) to lossless WebP.
 - [Deduplicate inlined images (dedup_inlined_images)](https://modpagespeed.com/docs/filters/dedup_inlined_images/): Replaces repeated inlined images with JS reference.
 - [Defer JavaScript (defer_javascript)](https://modpagespeed.com/docs/filters/defer_javascript/): Defers JS execution until after page load.
-- [In-place browser optimization (in_place_optimize_for_browser)](https://modpagespeed.com/docs/filters/in_place_optimize_for_browser/): Browser-specific in-place optimization.
+- [In-place browser optimization (in_place_optimize_for_browser)](https://modpagespeed.com/docs/filters/in_place_optimize_for_browser/): Retired no-op.
 - [Inline CSS (inline_css)](https://modpagespeed.com/docs/filters/inline_css/): Inlines small external CSS into HTML.
+- [Inline Google Fonts CSS (inline_google_font_css)](https://modpagespeed.com/docs/filters/inline_google_font_css/): Inlines Google Fonts CSS.
 - [Inline images (inline_images)](https://modpagespeed.com/docs/filters/inline_images/): Inlines small images as data: URIs.
 - [Inline JavaScript (inline_javascript)](https://modpagespeed.com/docs/filters/inline_javascript/): Inlines small external JS into HTML.
 - [Inline preview images (inline_preview_images)](https://modpagespeed.com/docs/filters/inline_preview_images/): Inserts low-quality image placeholders.
-- [Insert DNS prefetch (insert_dns_prefetch)](https://modpagespeed.com/docs/filters/insert_dns_prefetch/): Adds <link rel=dns-prefetch> for third-party domains.
+- [Insert DNS prefetch (insert_dns_prefetch)](https://modpagespeed.com/docs/filters/insert_dns_prefetch/): Adds preconnect hints for the first two third-party domains, dns-prefetch for the rest.
 - [Insert image dimensions (insert_image_dimensions)](https://modpagespeed.com/docs/filters/insert_image_dimensions/): Adds width and height attributes to <img> tags.
 - [Insert speculation rules (insert_speculation_rules)](https://modpagespeed.com/docs/filters/insert_speculation_rules/): Injects a same-origin prefetch speculation-rules script.
 - [Lazy-load images (lazyload_images)](https://modpagespeed.com/docs/filters/lazyload_images/): Defers offscreen image loading.
@@ -102,7 +117,8 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Outline CSS (outline_css)](https://modpagespeed.com/docs/filters/outline_css/): Externalizes large inline CSS blocks.
 - [Outline JavaScript (outline_javascript)](https://modpagespeed.com/docs/filters/outline_javascript/): Externalizes large inline JS blocks.
 - [Prioritize critical CSS (prioritize_critical_css)](https://modpagespeed.com/docs/filters/prioritize_critical_css/): Inlines the CSS a page uses, loads the rest async.
-- [Prioritize critical images (prioritize_critical_images)](https://modpagespeed.com/docs/filters/prioritize_critical_images/): Sets fetchpriority=high on the LCP image.
+- [Prioritize critical images (prioritize_critical_images)](https://modpagespeed.com/docs/filters/prioritize_critical_images/): Sets fetchpriority=high on up to two beacon-reported above-the-fold images.
+- [Recompress AVIF (recompress_avif)](https://modpagespeed.com/docs/filters/recompress_avif/): AVIF-specific recompression.
 - [Recompress JPEG (recompress_jpeg)](https://modpagespeed.com/docs/filters/recompress_jpeg/): JPEG-specific recompression.
 - [Recompress PNG (recompress_png)](https://modpagespeed.com/docs/filters/recompress_png/): PNG-specific recompression.
 - [Recompress WebP (recompress_webp)](https://modpagespeed.com/docs/filters/recompress_webp/): WebP-specific recompression.
@@ -133,7 +149,8 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 
 ## Agents
 
-- [Serve Markdown to AI agents](https://modpagespeed.com/docs/agent-optimize/): Serve AI agents a rendered Markdown copy of your pages at the same URL, and synthesize an /llms.txt — off by default, nothing leaves your server.
+- [Serve Markdown to AI agents](https://modpagespeed.com/docs/agent-optimize/): Serve AI agents a Markdown variant of each page at the same URL (Accept: text/markdown) and an /llms.txt. Off by default; nothing leaves your server.
+- [HTML cache for AI agents](https://modpagespeed.com/docs/html-cache/): Operator guide to the experimental HTML cache: report-only first, then Markdown variants for agents, what is stored and served, purging and counters.
 - [Verify AI crawlers with Web Bot Auth](https://modpagespeed.com/docs/web-bot-auth/): Check RFC 9421 signatures from AI crawlers at your origin and label each request with a verified bot identity — observe-only, off by default.
 - [Validate RSL license capability tokens](https://modpagespeed.com/docs/rsl-cap/): Validate Authorization: License capability tokens at your origin and return 401/402/pass — experimental operator access control, off by default.
 
@@ -147,6 +164,10 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 
 ## Release notes by line
 
+- [Release notes: 2.12](https://modpagespeed.com/docs/release-notes-2-12/): mod_pagespeed 2.12 release notes: 2.12.0 has security fixes, a WHATWG-conformant URL parser and domain mappings applied all or nothing.
+- [Release notes: 2.11](https://modpagespeed.com/docs/release-notes-2-11/): mod_pagespeed 2.11 release notes: 2.11.0 has security fixes, much lower disk write load on recent Linux kernels and an experimental HTML cache.
+- [Release notes: 2.10](https://modpagespeed.com/docs/release-notes-2-10/): mod_pagespeed 2.10 release notes: 2.10.0 has security fixes and adds pagespeed lint for Apache configurations.
+- [Release notes: 2.9](https://modpagespeed.com/docs/release-notes-2-9/): mod_pagespeed 2.9 release notes: 2.9.2 updates the bundled nginx to 1.30.7 (security); 2.9.0 has security fixes and adds pagespeed-doctor.
 - [Release notes: 2.8](https://modpagespeed.com/docs/release-notes-2-8/): mod_pagespeed 2.8 release notes: 2.8.2, critical CSS and admin console fixes; 2.8.1, critical CSS, cache flush, IIS, sidecar fixes; 2.8.0, security fixes.
 - [Release notes: 2.7](https://modpagespeed.com/docs/release-notes-2-7/): mod_pagespeed 2.7.0 release notes: security fixes, including issues found by Anthropic's OSS Scanner, and no version in response headers by default.
 - [Release notes: 2.6](https://modpagespeed.com/docs/release-notes-2-6/): mod_pagespeed 2.6.0 release notes: security fixes for the nginx and Apache modules, and an optimizer service that can start after the web server.
@@ -162,14 +183,60 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 ## Tools
 
 - [Live demo](https://modpagespeed.com/demo/): Watch mod_pagespeed optimize real sites: measured CSS/JS minification and WebP/AVIF transcoding, with modeled load-time projections.
-- [Optimization examples](https://modpagespeed.com/examples/): Every optimization the module performs, shown live and before/after per filter.
+- [Examples](https://modpagespeed.com/examples/): Live before-and-after demos of the module's filters: the original and optimized page, the source diff and the measured result.
 - [Analyze a page](https://modpagespeed.com/analyze/): Score any URL with PageSpeed Insights and see which findings the product addresses.
-- [RenderPeek, the free AI-readability checker](https://modpagespeed.com/ai-readability/): Paste a URL and see what an AI agent reads on your page: the readable content with and without JavaScript, markup bloat, and how well the page is described for machines. No signup.
-- [AI crawler cost meter](https://modpagespeed.com/ai-crawler-cost/): Drop an access log and see requests, bytes and an estimated cost per AI crawler, and the visits AI assistants send back. Runs in your browser; nothing from the log is uploaded.
 - [Savings calculator](https://modpagespeed.com/calculator/): Estimate bandwidth and cost savings from automatic image optimization, CSS/JS minification, and variant-aware caching.
 - [How it works](https://modpagespeed.com/how-it-works/): How the module works inside: asynchronous rewriting, CSS parsing and the metadata cache.
 - [Rule packs](https://modpagespeed.com/packs/): The rule-pack catalogue: rules the module runs at the origin, starting with the free edge SEO pack.
 - [PageSpeed markers](https://modpagespeed.com/pagespeed-markers/): The response headers and URL markers that show the product is active on a page.
+- [PageSpeed optimization](https://modpagespeed.com/pagespeed-optimization/): What PageSpeed optimization involves, by resource type: which optimizations a web server module applies automatically, the filter for each, and what stays in application code.
+- [Speed up a slow WordPress site](https://modpagespeed.com/wordpress/speed/): Why WordPress is slow or unpredictable and how to fix it: server response time, page caching, PHP, plugins, images, CSS and JavaScript, and what mod_pagespeed does not fix.
+
+## Guides
+
+- [PageSpeed for nginx](https://modpagespeed.com/nginx/): The native nginx module (ngx_pagespeed port) from signed packages pinned to each distribution nginx: install, configure, migrate from ngx_pagespeed.
+- [PageSpeed for Apache](https://modpagespeed.com/apache/): The Apache 2.4 module from signed packages: install, where pagespeed.conf lives, cPanel, and the move from mod-pagespeed-stable.
+- [PageSpeed for IIS](https://modpagespeed.com/iis/): The native IIS module from a signed MSI: requirements, pagespeed.config, the optimizer service, and the move from IISpeed.
+- [Core Web Vitals](https://modpagespeed.com/core-web-vitals/): What LCP, CLS and INP measure, what a server can fix for each, and the per-platform fix guides.
+- [Fix Largest Contentful Paint (LCP)](https://modpagespeed.com/core-web-vitals/lcp/): LCP by phase: time to first byte, load delay, load duration and render delay, with the server-side and in-app fixes.
+- [Fix Cumulative Layout Shift (CLS)](https://modpagespeed.com/core-web-vitals/cls/): Reserve space with image dimensions and critical CSS set by the server, then handle fonts, iframes and injected content.
+- [Fix Interaction to Next Paint (INP)](https://modpagespeed.com/core-web-vitals/inp/): The three INP phases, the fixes that live in the application, and where a server optimizer cannot help.
+- [Fix Lighthouse and PageSpeed Insights audits](https://modpagespeed.com/pagespeed-insights/): Which Lighthouse and PageSpeed Insights audits mod_pagespeed fixes on the server and which stay in your code.
+- [Self-hosted image optimization](https://modpagespeed.com/self-hosted-image-optimization/): Resize, convert to WebP and AVIF, set dimensions and lazy-load images on your own server, with no per-transform fee.
+- [How optimization stays off the request path](https://modpagespeed.com/how-it-works/async-rewriting/): How the module and the worker optimize images, CSS and JavaScript without adding latency to the request.
+- [How CSS minification and URL rewriting work](https://modpagespeed.com/how-it-works/css-parsing/): Why mod_pagespeed parses CSS into a syntax tree to minify it, rewrite url() references and flatten @import safely.
+- [How the metadata cache avoids re-optimizing](https://modpagespeed.com/how-it-works/metadata-cache/): The cache that maps each resource to its optimized result, so a page is not optimized again on every request.
+- [PageSpeed Optimization Libraries (PSOL)](https://modpagespeed.com/psol/): What PSOL was, when its last open-source release shipped, and how the optimization core runs today.
+- [ASP.NET Core performance](https://modpagespeed.com/aspnet-core-performance/): Server-side optimization for ASP.NET Core and IIS: image transcoding, critical CSS and minification, as NuGet middleware or the IIS module.
+- [WordPress plugin](https://modpagespeed.com/wordpress/): The free WordPress plugin that marks anonymous pages cacheable so the server can cache full HTML, and purges that cache on publish.
+
+## AI agents and crawlers
+
+- [AI crawler and agent traffic at your origin](https://modpagespeed.com/ai-agent-traffic/): What training crawlers, answer engines and agentic browsers cost a server and need from it, and which experimental, off-by-default mod_pagespeed features address each.
+- [Platform: agents and packs](https://modpagespeed.com/platform/): What mod_pagespeed runs in the HTML stream: the agent features with their status, the free edge-SEO pack, and the proposed packs.
+- [AI crawler cost meter](https://modpagespeed.com/ai-crawler-cost/): Drop an access log and see requests, bytes and an estimated cost per AI crawler, and the visits AI assistants send back. Runs in your browser; nothing from the log is uploaded.
+- [AI readability on Wix, Squarespace and Shopify](https://modpagespeed.com/ai-readability/hosted-builders/): What the owner of a site on a hosted builder can and cannot change so that AI crawlers can read its pages, with links to each vendor’s documentation. mod_pagespeed cannot be installed on a hosted builder.
+- [robots.txt checker for AI crawlers](https://modpagespeed.com/ai-readability/robots-txt/): Reads the robots.txt of a site and lists, for each of 21 training, search and user-triggered AI crawlers, whether it may fetch the home page. Free, no signup.
+- [llms.txt checker](https://modpagespeed.com/ai-readability/llms-txt/): Checks whether a site answers at /llms.txt with a success status and whether a page returns Markdown for Accept: text/markdown. It does not read or validate the file. Free, no signup.
+- [JSON-LD checker for AI](https://modpagespeed.com/ai-readability/json-ld/): Shows which JSON-LD types on a page are in the HTML a crawler gets without JavaScript, which appear only after scripts run, and which blocks do not parse. Free, no signup.
+- [Markdown for AI agents checker](https://modpagespeed.com/ai-readability/markdown-negotiation/): Asks a page for Markdown with Accept: text/markdown and shows the status, Content-Type, Vary and Link headers of the answer. Free, no signup.
+- [The free AI readability checker](https://modpagespeed.com/ai-readability/): Paste a URL and see what an AI agent reads on your page: the readable content with and without JavaScript, markup bloat, and how well the page is described for machines. No signup.
+
+## Compare
+
+- [Alternatives and comparisons](https://modpagespeed.com/alternatives/): Structured comparisons for readers coming from mod_pagespeed, ngx_pagespeed, the Google PageSpeed module and IISpeed, and side-by-side comparisons with Cloudflare APO, Cloudinary, imgix, imgproxy, NitroPack, ShortPixel, Thumbor and WP Rocket.
+- [mod_pagespeed alternative](https://modpagespeed.com/alternatives/mod-pagespeed/): The archived Google module gets no more fixes; how to move to the maintained module and optimizer worker.
+- [The Google PageSpeed module](https://modpagespeed.com/alternatives/google-pagespeed-module/): What the original PageSpeed module was, its archived status, and where its maintained continuation runs.
+- [ngx_pagespeed alternative](https://modpagespeed.com/alternatives/ngx-pagespeed/): ngx_pagespeed no longer builds on current nginx; the maintained nginx module takes the same directives.
+- [IISpeed successor](https://modpagespeed.com/alternatives/iispeed/): IISpeed is end of life and gets no further fixes, including security fixes; its successor is the mod_pagespeed IIS module, and ASP.NET Core apps use the NuGet package.
+- [mod_pagespeed vs Cloudflare APO](https://modpagespeed.com/alternatives/cloudflare-apo/): Edge HTML caching for WordPress compared with optimization at your own origin on any stack.
+- [mod_pagespeed vs Cloudinary](https://modpagespeed.com/alternatives/cloudinary/): A managed image service compared with self-hosted image, CSS, JavaScript and HTML optimization.
+- [mod_pagespeed vs imgix](https://modpagespeed.com/alternatives/imgix/): An image CDN compared with a self-hosted optimizer for images, CSS, JavaScript and HTML.
+- [mod_pagespeed vs imgproxy](https://modpagespeed.com/alternatives/imgproxy/): Two self-hosted tools: an image proxy compared with a full HTML optimization pipeline.
+- [mod_pagespeed vs NitroPack](https://modpagespeed.com/alternatives/nitropack/): A managed optimization service compared with a self-hosted optimizer that keeps content on your origin.
+- [mod_pagespeed vs ShortPixel](https://modpagespeed.com/alternatives/shortpixel/): An image optimization service compared with self-hosted optimization of images and the whole page.
+- [mod_pagespeed vs Thumbor](https://modpagespeed.com/alternatives/thumbor/): An open-source image server compared with a pipeline that also optimizes CSS, JavaScript and HTML.
+- [mod_pagespeed vs WP Rocket](https://modpagespeed.com/alternatives/wp-rocket/): A WordPress optimization plugin compared with optimization at the web server layer on any CMS.
 
 ## Download, pricing and support
 
@@ -180,10 +247,10 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Pricing](https://modpagespeed.com/pricing/): What We-Amp sells: Standard support (a direct channel to the engineers who build the product, for one organization and one person at your organization who can open tickets; €490 a year; First response within 2 business days); Priority support (everything in Standard plus vulnerability notifications timed to the EU Cyber Resilience Act reporting windows, for one organization and up to 3 people at it who can open tickets, with faster first-response targets; €1,900 a year; First response next business day; severity 1 (production down) within 8 business hours); Enterprise (everything in Priority plus a named engineer, response targets per agreement, custom build targets and backports, for one organization and the people at it agreed in your order; from €7,500 a year; Severity 1 (production down) within 4 business hours; other severities per agreement). The software is free to run. Yearly prices per tier, Buy buttons for Standard and Priority, and a fixed-price agent-readiness audit.
 - [Software license](https://modpagespeed.com/license/): mod_pagespeed is open source under the Apache License 2.0: free to install and run, in development and in production.
 - [Security](https://modpagespeed.com/security/): Security policy: how to report a vulnerability, the threat model, supply-chain security and the safe harbor for researchers.
-- [Contact](https://modpagespeed.com/contact/): Setup help, support subscriptions, the hosting partner program, consulting and IISpeed license transfers; replies within one business day (CET). Security disclosure has its own channel.
+- [About We-Amp](https://modpagespeed.com/about/): The team and company behind mod_pagespeed, the project lineage, and how to get in touch.
+- [Contact](https://modpagespeed.com/contact/): Setup help, support subscriptions, the hosting partner program, consulting and IISpeed license transfers; usually replies within one business day (CET). Security disclosure has its own channel.
 - [Is mod_pagespeed still maintained?](https://modpagespeed.com/mod-pagespeed-still-maintained/): Yes: who maintains it, what shipped, and how the archived open-source module and ngx_pagespeed move to the current product.
 - [Blog](https://modpagespeed.com/blog/): Engineering posts and Core Web Vitals fix guides; each post keeps the version strings of its day.
-- [Alternatives and comparisons](https://modpagespeed.com/alternatives/): Structured comparisons for readers coming from mod_pagespeed, ngx_pagespeed, the Google PageSpeed module and IISpeed, and side-by-side comparisons with Cloudflare APO, Cloudinary, imgix, imgproxy, NitroPack, ShortPixel, Thumbor and WP Rocket.
 - [Terms](https://modpagespeed.com/terms/): Terms of service.
 - [Privacy](https://we-amp.com/privacy/): The one privacy notice for every We-Amp website, this one included.
 
@@ -202,8 +269,48 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Recipe: Helm](https://modpagespeed.com/recipes/helm.md): The pagespeed Helm chart in front of an origin Service; checks X-PageSpeed.
 - [Recipe: diagnose an installed module or worker](https://modpagespeed.com/recipes/diagnose.md): Read-only checks of an installed module or optimizer worker: the response header, the health socket, API reads, admin pages and logs.
 
+## Examples
+
+- [Optimize images example](https://modpagespeed.com/examples/rewrite_images/): Recompresses images, converts them to WebP for browsers that accept it, resizes them to their display size, and inlines small ones.
+- [Convert JPEG to AVIF example](https://modpagespeed.com/examples/convert_jpeg_to_avif/): Re-encodes photographic JPEGs as AVIF for browsers that accept it, when the AVIF comes out smaller.
+- [Convert animated GIF to AVIF example](https://modpagespeed.com/examples/convert_to_avif_animated/): Re-encodes animated GIFs as animated AVIF for browsers that accept it.
+- [Responsive images example](https://modpagespeed.com/examples/responsive_images/): Serves a srcset so each device downloads an image sized for its screen.
+- [Inline preview images example](https://modpagespeed.com/examples/inline_preview_images/): Shows an inlined low-quality placeholder until the full image loads.
+- [Lazy-load images example](https://modpagespeed.com/examples/lazyload_images/): Adds loading="lazy" to images so the browser fetches off-screen ones only as the visitor scrolls near them; older browsers get a small script instead.
+- [Sprite images example](https://modpagespeed.com/examples/sprite_images/): Combines PNG and GIF background images referenced in CSS into a single sprite.
+- [Deduplicate inlined images example](https://modpagespeed.com/examples/dedup_inlined_images/): Sends the data of a repeated inlined image once; the repeats reuse it through a short script.
+- [Minify CSS example](https://modpagespeed.com/examples/rewrite_css/): Strips whitespace and comments, then rewrites CSS to the smallest equivalent form.
+- [Combine CSS example](https://modpagespeed.com/examples/combine_css/): Combines multiple stylesheet files into one to cut HTTP requests.
+- [Inline CSS example](https://modpagespeed.com/examples/inline_css/): Inlines small external stylesheets (up to 2 KB by default) to remove a render-blocking request.
+- [Outline CSS example](https://modpagespeed.com/examples/outline_css/): Moves large inline <style> blocks (3,000 bytes or more by default) into external files the browser can cache.
+- [Move CSS to head example](https://modpagespeed.com/examples/move_css_to_head/): Moves stylesheets into the <head> so the browser finds them sooner.
+- [Move CSS above scripts example](https://modpagespeed.com/examples/move_css_above_scripts/): Reorders CSS ahead of scripts so styles are not blocked by JavaScript.
+- [Inline Google Fonts CSS example](https://modpagespeed.com/examples/inline_google_font_css/): Inlines the small font-loading CSS that the Google Fonts API serves.
+- [Prioritize critical CSS example](https://modpagespeed.com/examples/prioritize_critical_css/): Inlines above-the-fold CSS and loads the rest after first paint.
+- [Cache-extend images in CSS example](https://modpagespeed.com/examples/rewrite_css_extend_cache/): Rewrites image URLs inside CSS to content-hashed, cacheable URLs.
+- [Recompress images in CSS example](https://modpagespeed.com/examples/rewrite_css_rewrite_images/): Recompresses images referenced from inside stylesheets.
+- [Minify JavaScript example](https://modpagespeed.com/examples/rewrite_javascript/): Strips comments and whitespace from JavaScript.
+- [Combine JavaScript example](https://modpagespeed.com/examples/combine_javascript/): Combines multiple script files into one to cut HTTP requests.
+- [Inline JavaScript example](https://modpagespeed.com/examples/inline_javascript/): Inlines small external scripts to remove a request.
+- [Outline JavaScript example](https://modpagespeed.com/examples/outline_javascript/): Moves large inline <script> blocks (3,000 bytes or more by default) into external files the browser can cache.
+- [Defer JavaScript example](https://modpagespeed.com/examples/defer_javascript/): Defers script execution until the page has loaded.
+- [Collapse whitespace example](https://modpagespeed.com/examples/collapse_whitespace/): Removes redundant whitespace from the HTML.
+- [Remove comments example](https://modpagespeed.com/examples/remove_comments/): Strips HTML comments from the markup.
+- [Combine heads example](https://modpagespeed.com/examples/combine_heads/): Merges multiple <head> elements into one.
+- [Extend cache example](https://modpagespeed.com/examples/extend_cache/): Rewrites resource URLs to content-hashed names so they cache for a year.
+- [Optimize for bandwidth example](https://modpagespeed.com/examples/optimize_for_bandwidth/): Optimizes resources in place without changing their URLs, so the page stays safe behind any cache.
+- [Insert DNS prefetch example](https://modpagespeed.com/examples/insert_dns_prefetch/): Adds preconnect hints for the first two third-party hosts a page uses, and dns-prefetch hints for the rest.
+- [Insert speculation rules example](https://modpagespeed.com/examples/insert_speculation_rules/): Adds a speculation-rules block so supporting browsers prefetch a same-origin link as the visitor starts to interact with it.
+- [Trim URLs example](https://modpagespeed.com/examples/trim_urls/): Shortens resource URLs to relative form where it is safe to do so.
+- [Proxy external resources example](https://modpagespeed.com/examples/map_proxy_domain/): Fetches images from a trusted host that does not run mod_pagespeed, optimizes them, and serves them from your own domain.
+
 ## Blog
 
+- [mod_pagespeed and scoped CSS: shadow DOM, @scope](https://modpagespeed.com/blog/scoped-css-shadow-dom-at-scope/): 2026-12-06. Which mod_pagespeed filters move <style scoped>, shadow DOM styles and the CSS @scope rule, what changed, and the workaround for older versions.
+- [What AI crawlers cost your server, from your access log](https://modpagespeed.com/blog/ai-crawler-cost-from-your-access-log/): 2026-11-30. Bandwidth, requests and estimated cost per AI crawler, and the visits AI assistants send back, from your nginx, Apache or IIS log, read in your browser.
+- [How to benchmark a web server module's CPU cost: A/A first](https://modpagespeed.com/blog/measure-server-module-cpu-cost/): 2026-11-28. Before you judge what an nginx, Apache or IIS module, filter or upgrade costs in CPU, measure how much noise your benchmark has: run an A/A test first.
+- [PageSpeed for Envoy: what the proxy itself costs in CPU](https://modpagespeed.com/blog/envoy-cpu-series/): 2026-11-26. PageSpeed for Envoy runs inside Envoy, so every request also pays Envoy's own CPU. Findings from our Envoy CPU series and how to reproduce them.
+- [Why our releases have more gates now](https://modpagespeed.com/blog/why-our-releases-have-more-gates/): 2026-11-26. AI agents write, test and review the changes in every mod_pagespeed release. What a release must pass before it ships, and the release behind one gate.
 - [PageSpeed for Envoy: what a PGO and ThinLTO build means](https://modpagespeed.com/blog/envoy-filter-pgo-thinlto/): 2026-11-15. In our proxy benchmarks, PGO and ThinLTO cut stock Envoy's CPU per request by 20% to 40%. What that means for the experimental PageSpeed filter.
 - [mod_pagespeed 2.8.0: security fixes and nginx.org packages](https://modpagespeed.com/blog/mod-pagespeed-2-8-release/): 2026-11-05. mod_pagespeed 2.8.0 fixes a large number of security issues; update recommended. New nginx module packages for Ubuntu 26.04 and nginx.org's nginx.
 - [Long-standing upstream issues, resolved](https://modpagespeed.com/blog/long-standing-upstream-issues-resolved/): 2026-11-01. Dozens of open issues in the archived mod_pagespeed and ngx_pagespeed trackers are resolved in current mod_pagespeed. Each is listed with its fix.
@@ -224,13 +331,13 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [SSRF protection for headless rendering: pinned fetches](https://modpagespeed.com/blog/air-gapped-headless-fetch-ssrf-pinning/): 2026-06-14. SSRF protection for headless rendering: the optimizer worker forces Chrome offline and routes subresources via an IP-pinned fetch, checked per redirect.
 - [Stop cache fragmentation: strip tracking params from URLs](https://modpagespeed.com/blog/cache-key-url-normalization-tracking-params/): 2026-06-14. Strip tracking parameters to stop cache fragmentation: mod_pagespeed normalizes URLs before keying, drops UTM params, sorts the query, aliases hosts.
 - [Default cache TTL when the origin sends no Cache-Control](https://modpagespeed.com/blog/default-cache-ttl-heuristic-freshness/): 2026-06-14. Default cache TTL with no Cache-Control: per-content-type heuristic TTLs, RFC 9111 Age adjustment and the shared-vs-private split in mod_pagespeed.
-- [Headless LCP and CLS measurement to drive optimization](https://modpagespeed.com/blog/headless-lcp-cls-measurement/): 2026-06-14. Headless LCP and CLS measurement in mod_pagespeed: the optimizer worker's PerformanceObservers capture the LCP element and shifts to drive preloads.
+- [Headless LCP and CLS measurement to drive optimization](https://modpagespeed.com/blog/headless-lcp-cls-measurement/): 2026-06-14. Headless LCP and CLS measurement in mod_pagespeed: the optimizer worker's PerformanceObservers record the LCP element and shifts per template.
 - [Proactive variant generation: warming the cache for hot URLs](https://modpagespeed.com/blog/proactive-variant-generation-cache-warmup/): 2026-06-14. How the mod_pagespeed worker warms hot URLs: nginx flags a hot URL and the worker pre-builds the whole image variant matrix instead of one per request.
 - [Remove unused JavaScript with Chrome coverage data](https://modpagespeed.com/blog/remove-unused-javascript-chrome-coverage/): 2026-06-14. A headless Chrome V8 coverage pass measures which JavaScript runs before first paint, so the mod_pagespeed worker can defer the scripts that never run.
 - [Safe JavaScript minification: semicolon insertion, fail-safe](https://modpagespeed.com/blog/safe-javascript-minification-semicolon-insertion/): 2026-06-14. Safe JavaScript minification means parsing, not stripping whitespace: semicolon insertion, regex-vs-divide and a fail-safe that ships the original as is.
 - [Serving markdown to AI crawlers, and synthesizing /llms.txt](https://modpagespeed.com/blog/serve-markdown-to-ai-crawlers-llms-txt/): 2026-06-14. How to serve markdown to AI crawlers on the same URL via Accept: text/markdown, synthesize /llms.txt from the sitemap, and honor AI opt-out directives.
 - [Server-injected resource hints: Speculation Rules and more](https://modpagespeed.com/blog/server-injected-resource-hints-speculation-rules/): 2026-06-14. How a proxy generates server-injected resource hints: speculation-rules prefetch derived from real traffic, priority-bucketed preconnect, font preload.
-- [SSIMULACRA2: how to verify image quality after compression](https://modpagespeed.com/blog/ssimulacra2-image-quality-verification/): 2026-06-14. How mod_pagespeed scores encoded images against a SSIMULACRA2 target in the optimizer worker and re-encodes until the result clears tolerance.
+- [SSIMULACRA2: how to verify image quality after compression](https://modpagespeed.com/blog/ssimulacra2-image-quality-verification/): 2026-06-14. SSIMULACRA2 (ssimu2) is a perceptual image quality metric: 90 is visually lossless, 70 is high quality. What scores mean, the CLI, and a re-encode loop.
 - [Cache key derivation: host-scoped keys and variant fallback](https://modpagespeed.com/blog/cache-key-derivation-and-alternate-fallback/): 2026-06-13. How cache key derivation in mod_pagespeed hashes host plus URL into one key and scores stored variants in one selector pass instead of probing keys.
 - [Cache mode safety: must-revalidate vs aggressive TTLs](https://modpagespeed.com/blog/cache-mode-safety-must-revalidate-vs-aggressive/): 2026-06-13. Why must-revalidate, not max-age, is the real safety net in mod_pagespeed, and when aggressive TTLs with stale-if-error are the right call.
 - [304 revalidation vs PURGE: which invalidation is cheaper](https://modpagespeed.com/blog/conditional-revalidation-304-vs-active-purge/): 2026-06-13. When a 304 ETag round-trip beats PURGE and keeps optimized AVIF and WebP variants on an HTML-only deploy with no rebuild.
@@ -238,29 +345,29 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Chrome's Coverage API: inlining cached CSS for critical CSS](https://modpagespeed.com/blog/css-cache-inlining-for-coverage-api/): 2026-06-13. How mod_pagespeed feeds the Chrome Coverage API critical CSS: the worker inlines cached stylesheets into a network-blocked sandbox to see real usage.
 - [Fire-and-forget IPC: keep optimization off the request path](https://modpagespeed.com/blog/fire-and-forget-worker-ipc/): 2026-06-13. mod_pagespeed keeps optimization off the nginx request path: a small notification to the worker, no reply, so a cache miss stays cheap and none waits.
 - [Flattening CSS @imports: harder than concat](https://modpagespeed.com/blog/flatten-css-imports-edge-cases/): 2026-06-13. Why flattening CSS @import rules is harder than concatenation: media intersection, @charset aborts, url() rebasing, and the CssFlattenMaxBytes cap.
-- [Classify, denoise, then encode: content-aware image encoding](https://modpagespeed.com/blog/image-content-classification-and-denoise/): 2026-06-13. Content-aware image optimization classifies each image and denoises noisy sources before encoding, so photos, screenshots and logos get the right codec.
-- [The memory-mapped cache: zero-copy serving from nginx](https://modpagespeed.com/blog/memory-mapped-cache-zero-copy-serving/): 2026-06-13. How mod_pagespeed shares one memory-mapped cache between nginx and the worker: large hits zero-copy via sendfile, small ones with a single copy.
+- [Classify, then encode: content-aware image encoding](https://modpagespeed.com/blog/image-content-classification-and-denoise/): 2026-06-13. Content-aware image optimization classifies each image before encoding, so photos, screenshots and logos get the right codec.
+- [The memory-mapped cache: zero-copy serving from nginx](https://modpagespeed.com/blog/memory-mapped-cache-zero-copy-serving/): 2026-06-13. How mod_pagespeed shares one memory-mapped cache between nginx and the worker: hits zero-copy via sendfile, one copy only where the protocol needs it.
 - [mod_pagespeed and Content-Security-Policy (CSP)](https://modpagespeed.com/blog/mod-pagespeed-content-security-policy/): 2026-06-13. Does mod_pagespeed break a strict Content-Security-Policy? Where rewriting collides with a CSP, feature by feature, and how HonorCsp keeps pages compliant.
 - [Sentinel cache keys: alternate IDs for 103 Early Hints](https://modpagespeed.com/blog/sentinel-cache-keys-and-103-early-hints/): 2026-06-13. How the mod_pagespeed worker precomputes 103 Early Hints preloads that nginx serves from cache, stored under reserved sentinel keys beside each URL.
-- [Cache purge in an optimizing proxy: what one URL touches](https://modpagespeed.com/blog/single-url-cache-purge-optimizing-proxy/): 2026-06-13. Purging one URL in mod_pagespeed 2 touches more than one cache entry: the fan-out problem, the 1.x lookup-time design, and why the worker deletes now.
+- [Cache purge in an optimizing proxy: what one URL touches](https://modpagespeed.com/blog/single-url-cache-purge-optimizing-proxy/): 2026-06-13. Purging one URL reaches more than one cache entry. How the native module validates purges at lookup time, and why the optimizer worker deletes instead.
 - [Auto-vectorizing raster images to SVG: one variant for all](https://modpagespeed.com/blog/svg-auto-vectorization/): 2026-06-13. Raster to SVG auto-vectorization in mod_pagespeed: the optimizer worker traces logos and icons with VTracer, collapsing the variant matrix into one.
 - [Template hashing: compute critical CSS once, reuse it](https://modpagespeed.com/blog/template-hashing-critical-css-reuse/): 2026-06-13. How the mod_pagespeed worker hashes a page template so critical CSS is computed once and reused across every URL sharing it, with queue dedup.
-- [Visual-regression gating: reject CSS that changes the pixels](https://modpagespeed.com/blog/visual-regression-gating-optimizations/): 2026-06-13. The mod_pagespeed worker pixel-diffs the rendered above-fold before caching a headless critical-CSS variant; if it looks different, it is discarded.
+- [Visual-regression gating: reject CSS that changes the pixels](https://modpagespeed.com/blog/visual-regression-gating-optimizations/): 2026-06-13. The mod_pagespeed worker pixel-diffs the above-fold before deferring a stylesheet; if the fold looks different, the stylesheet stays render-blocking.
 - [A WordPress server-side page cache plugin: control plane](https://modpagespeed.com/blog/wordpress-server-side-page-cache-plugin/): 2026-06-13. How a WordPress server-side page cache plugin sets Cache-Control on anonymous pages and purges the mod_pagespeed cache on publish, not caching in PHP.
 - [Search Console's AI performance report is not about speed](https://modpagespeed.com/blog/search-console-ai-performance-report-vs-page-speed/): 2026-06-09. The Search Console AI performance report measures your visibility in AI Overviews and AI Mode, not how fast your pages load. The difference, explained.
 - [AVIF vs WebP in 2026: which to serve, and how to serve both](https://modpagespeed.com/blog/avif-vs-webp-2026/): 2026-06-06. AVIF beats WebP on size but is slower to encode. Serve AVIF, WebP or the original per request off the Accept header instead of one format for everyone.
 - [Learned image quality: a model predicts encoding parameters](https://modpagespeed.com/blog/learned-quality-prediction/): 2026-06-06. One perception-based quality knob: a trained model predicts JPEG, WebP and AVIF encoding parameters per image in microseconds. No per-codec tuning.
 - [nginx image optimization module: automatic WebP, opt-in AVIF](https://modpagespeed.com/blog/nginx-image-optimization-module/): 2026-06-06. A native nginx module that transcodes images to WebP and AVIF on serve, negotiates on Accept and caches the variant. Signed apt/yum packages, no compiling.
-- [ngx_pagespeed won't build on modern nginx: cause and fix](https://modpagespeed.com/blog/ngx-pagespeed-wont-build-modern-nginx/): 2026-06-06. Why upstream ngx_pagespeed won't compile on nginx 1.25+ (sys_siglist, glibc, OpenSSL 3, toolchain drift) — and the prebuilt module to install instead.
+- [ngx_pagespeed won't build on nginx 1.23+: errors and fix](https://modpagespeed.com/blog/ngx-pagespeed-wont-build-modern-nginx/): 2026-06-06. Why archived ngx_pagespeed fails to compile on nginx 1.23+ (header API change, sys_siglist, no arm64 PSOL), and the prebuilt module for apt or dnf.
 - [How to reduce TTFB: server-layer wins before a CDN](https://modpagespeed.com/blog/reduce-ttfb-server-layer-2026/): 2026-06-06. Reduce TTFB on nginx: split origin compute, network, and cache, then fix keep-alive, HTTP/2 or HTTP/3, TLS resumption, and variant-aware caching.
-- [Self-hosted image optimization vs image SaaS egress](https://modpagespeed.com/blog/self-hosted-image-optimization/): 2026-06-06. Image SaaS bills per transformation and per GB of egress. Self-hosted optimization transcodes WebP/AVIF on your servers: no per-transformation cost.
-- [Content-hash URLs: why .pagespeed. URLs carry a hash](https://modpagespeed.com/blog/content-hash-urls/): 2026-06-05. A content hash in a .pagespeed. URL gives year-long caching with automatic cache busting, years before webpack contenthash. Plus data-pagespeed-url-hash.
-- [Can AI read your website? We tested the top 1,000 sites](https://modpagespeed.com/blog/can-ai-read-your-website/): 2026-05-28. 40% of the top 1,000 sites serve almost nothing to non-JavaScript AI crawlers: ChatGPT, Perplexity and Claude see an empty page. The data, and the fix.
+- [Image SaaS bills vs self-hosting: where break-even sits](https://modpagespeed.com/blog/self-hosted-image-optimization/): 2026-06-06. Why image CDN bills grow with traffic, what self-hosting the optimization costs you (a server to run, no edge PoPs), and where the break-even sits.
+- [Content-hash URLs: why .pagespeed. URLs carry a hash](https://modpagespeed.com/blog/content-hash-urls/): 2026-06-05. A content hash is a hash of a file's bytes put in its URL, so the file can be cached for a year. Plus data-pagespeed-url-hash and what a wrong hash does.
+- [Can AI read your website? We tested the top 1,000 sites](https://modpagespeed.com/blog/can-ai-read-your-website/): 2026-05-28. Most AI crawlers read raw HTML and skip JavaScript. In the top 1,000 sites, 40% showed them a near-empty page. Test yours and fix it with server rendering.
 - [ASP.NET Core image optimization in C#: WebP and AVIF](https://modpagespeed.com/blog/aspnet-core-image-optimization-c-sharp/): 2026-05-20. Serve WebP and AVIF from ASP.NET Core with no controller or Razor changes: WeAmp.PageSpeed middleware negotiates on Accept, sizes images, preloads LCP.
 - [Fix INP on ASP.NET Core: Razor vs Blazor](https://modpagespeed.com/blog/fix-inp-aspnet-core-2026/): 2026-05-20. How to fix INP on ASP.NET Core: Razor + jQuery responds well to bundling and the WeAmp.PageSpeed middleware; Blazor Server INP is architectural (WASM).
 - [mod_pagespeed download: dl-ssl.google.com is frozen](https://modpagespeed.com/blog/google-dl-ssl-mod-pagespeed-download/): 2026-05-20. The dl-ssl.google.com mod_pagespeed .deb is the last stable build, 1.13.35.2 (2018), with years of unpatched CVEs. Get the maintained download instead.
 - [Is mod_pagespeed deprecated? (2026)](https://modpagespeed.com/blog/mod-pagespeed-deprecated-2026/): 2026-05-20. Yes, mod_pagespeed 1.13.35.2 is deprecated: the binaries run but have had no security updates in years. What to use on Apache, nginx, IIS and ASP.NET Core.
-- [Run ModPageSpeed 2.0 with Docker Compose](https://modpagespeed.com/blog/run-with-docker-compose/): 2026-05-20. A working docker-compose.yml for ModPageSpeed 2.0 on nginx: worker + interceptor + shared Cyclone cache volume. Verify with curl, done.
+- [Run mod_pagespeed with Docker Compose](https://modpagespeed.com/blog/run-with-docker-compose/): 2026-05-20. A working docker-compose.yml for mod_pagespeed on nginx: worker + interceptor + shared Cyclone cache volume. Verify with curl, done.
 - [Server-side critical CSS for nginx, any backend](https://modpagespeed.com/blog/server-side-critical-css-nginx/): 2026-05-20. Extract and inline critical CSS at the nginx layer for any backend: PHP, Rails, Django, ASP.NET, Go. No WordPress plugin, headless browser or Node build.
 - [Fix CLS on ASP.NET Core: pre-size async holes](https://modpagespeed.com/blog/fix-cls-aspnet-core-2026/): 2026-05-19. How to fix CLS on ASP.NET Core: pre-size async view components, persist image dimensions, reserve banner space, rewrite img tags via middleware.
 - [Fix LCP on ASP.NET Core: Razor vs Blazor](https://modpagespeed.com/blog/fix-lcp-aspnet-core-2026/): 2026-05-18. Fix LCP on ASP.NET Core: async view components, immutable cache headers, deferred JS and the WeAmp.PageSpeed middleware, for Razor Pages, MVC and Blazor.
@@ -274,14 +381,14 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Fix INP on WooCommerce: where the cost lives](https://modpagespeed.com/blog/fix-inp-woocommerce-2026/): 2026-04-23. How to fix INP on WooCommerce: server-layer JS minification reduces the parse cost, but cart and variation handlers are architectural.
 - [Fix CLS on WooCommerce: lock the gallery](https://modpagespeed.com/blog/fix-cls-woocommerce-2026/): 2026-04-21. How to fix CLS on WooCommerce: stop the gallery shift, lock variation swap dimensions, reserve cross-sell space, and rewrite img tags at the server.
 - [Fix LCP on WooCommerce: shrink the gallery first](https://modpagespeed.com/blog/fix-lcp-woocommerce-2026/): 2026-04-16. Fix LCP on WooCommerce: shrink the product gallery, drop cart-fragments on non-shop pages, and rewrite catalog images at the server with mod_pagespeed.
-- [Fix INP on WordPress: plugin discipline](https://modpagespeed.com/blog/fix-inp-wordpress-2026/): 2026-04-14. How to fix INP on WordPress: diagnose the responsible interaction, defer non-critical JS at the server layer, then trim plugin handlers and jQuery.
-- [Fix CLS on WordPress: dimensions at the server](https://modpagespeed.com/blog/fix-cls-wordpress-2026/): 2026-04-10. How to fix CLS on WordPress: diagnose the shifts, set width/height on every image at the server layer, lock down fonts, reserve banner space.
-- [Improve LCP, FCP and TTFB on WordPress at the server (2026)](https://modpagespeed.com/blog/fix-lcp-wordpress-2026/): 2026-04-08. How to fix LCP on WordPress: diagnose the hero, inline critical CSS at the server, convert JPEG to WebP, and verify in Search Console. Step-by-step, 2026.
+- [Fix INP on WordPress: plugin discipline and script deferral](https://modpagespeed.com/blog/fix-inp-wordpress-2026/): 2026-04-14. How to fix INP on WordPress: diagnose the responsible interaction, defer non-critical JS at the server layer, then trim plugin handlers and jQuery.
+- [How to fix CLS on WordPress: image sizes, fonts, banners](https://modpagespeed.com/blog/fix-cls-wordpress-2026/): 2026-04-10. Fix CLS on WordPress in five steps: find the shifting element, add image width and height, stop font-swap reflow, reserve banner and ad space, verify.
+- [How to improve LCP, FCP and TTFB on WordPress](https://modpagespeed.com/blog/fix-lcp-wordpress-2026/): 2026-04-08. Improve TTFB, FCP and LCP on WordPress in order: cache pages in front of PHP, inline critical CSS, then shrink and preload the hero. Steps and config.
 - [mod_pagespeed and ngx_pagespeed alternatives in 2026](https://modpagespeed.com/blog/mod-pagespeed-alternatives/): 2026-03-16. Google mod_pagespeed and ngx_pagespeed are no longer actively developed. mod_pagespeed 2 is the maintained continuation. Here is how the paths compare.
 - [mod_pagespeed for ASP.NET Core: middleware via NuGet](https://modpagespeed.com/blog/aspnet-core-middleware/): 2026-02-12. Run the mod_pagespeed optimization pipeline as ASP.NET Core middleware from NuGet: image transcoding, critical CSS and cache serving in 2 lines of C#.
 - [Migrate from mod_pagespeed 1.13 or ngx_pagespeed: 2.0 guide](https://modpagespeed.com/blog/migrating-from-1x/): 2026-02-10. Migrating from the archived mod_pagespeed 1.13.x or ngx_pagespeed: directive mapping, image-format checks, a verification checklist and the upgrade path.
 - [Critical CSS without a browser, or with headless Chrome](https://modpagespeed.com/blog/critical-css-heuristics/): 2026-02-08. How the mod_pagespeed optimizer worker inlines critical CSS two ways: static heuristics in under 5ms per page, or an optional headless-Chrome path.
-- [Image CDN cost comparison: Cloudflare, Cloudinary, imgix](https://modpagespeed.com/blog/economics-of-image-optimization/): 2026-02-07. Image CDNs run $35 to $3,500/mo as traffic grows; self-hosted mod_pagespeed stays flat. Break-even is ~100 to 170K requests/mo. The 2026 cost model.
+- [Image CDN pricing vs self-hosted image optimization](https://modpagespeed.com/blog/economics-of-image-optimization/): 2026-02-07. Image CDNs bill per GB, per transform, per stored image or by plan. Self-hosted mod_pagespeed costs a server, nothing per request. Worked example inside.
 - [Save-Data: lighter image variants for bandwidth-aware users](https://modpagespeed.com/blog/save-data-bandwidth/): 2026-02-06. How mod_pagespeed reads Save-Data to serve lighter image variants: a further 24-45% cut on top of format and viewport sizing, at the shipped defaults.
 - [Benchmarking ModPageSpeed 2.0: real numbers on real sites](https://modpagespeed.com/blog/benchmarking-real-numbers/): 2026-02-05. Measured ModPageSpeed 2.0 results on e-commerce, blog, news and portfolio sites: WebP/AVIF savings and LCP, FCP, CLS and Lighthouse gains, 3G to broadband.
 - [Automatic WebP/AVIF on nginx: one decode, 37 variants](https://modpagespeed.com/blog/viewport-aware-image-optimization/): 2026-02-03. Serve WebP and AVIF automatically on nginx, self-hosted. The mod_pagespeed worker decodes each image once and builds up to 37 responsive variants.
@@ -289,12 +396,12 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 
 ## Distribution
 
-- Signed apt and yum repository at https://packages.modpagespeed.com/ (GPG key https://packages.modpagespeed.com/pubkey.gpg; one-time setup `curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh`): `mod-pagespeed` (the Apache module), `nginx-module-pagespeed` (the nginx module, prebuilt and pinned to each distribution's stock nginx: Debian 12 bookworm (nginx 1.22.1), Debian 13 trixie (nginx 1.26.3), Ubuntu 22.04 jammy (nginx 1.18.0), Ubuntu 24.04 noble (nginx 1.24.0), Ubuntu 26.04 resolute (nginx 1.28.3), amd64 + arm64; AlmaLinux 9 via yum against stock nginx 1.20.1) and `pagespeed-optimizer` (the optimizer worker). Current release: mod_pagespeed 2.8.1 (2026-11-09); the module packages are 2.8.2, a module-only update, and `pagespeed-optimizer` stays 2.8.1. See [the apt/yum repository](https://modpagespeed.com/download/apt-yum/) and [Install the module on Apache and nginx](https://modpagespeed.com/docs/installation-module/).
-- Container images on GHCR: `ghcr.io/we-amp/pagespeed-nginx:2.8.1` (nginx with the module) and `ghcr.io/we-amp/pagespeed-worker:2.8.1` (the optimizer worker), on ubuntu:24.04. See [Install with Docker](https://modpagespeed.com/docs/installation-docker/).
-- Helm chart `pagespeed` from the repository `https://modpagespeed.com/charts` (`helm repo add weamp https://modpagespeed.com/charts`; index at https://modpagespeed.com/charts/index.yaml; application version 2.8.1; Kubernetes 1.28+, 1.29+, 1.30+; Helm 3.12+). See [Deploy with Helm](https://modpagespeed.com/docs/helm-deployment/).
-- IIS: the signed Windows installer, 2.8.2, on the module's GitHub release: https://github.com/We-Amp/mod_pagespeed/releases/download/module-v2.8.2/pagespeed-iis-2.8.2-win-x64.msi (Windows Server 2016 or later; IIS 10; x64). See [Install on IIS](https://modpagespeed.com/docs/install-iis/).
-- NuGet `WeAmp.PageSpeed.AspNetCore` 2.8.1, the ASP.NET Core middleware (net8.0, net10.0; linux-x64, linux-arm64, osx-arm64, win-x64): `dotnet add package WeAmp.PageSpeed.AspNetCore`. See [Install ASP.NET Core middleware](https://modpagespeed.com/docs/aspnet-getting-started/).
-- NuGet `WeAmp.PageSpeed.Sidecar` with `WeAmp.PageSpeed.Sidecar.NativeAssets.Linux`, 2.8.1, the module as an ASP.NET Core sidecar (linux-x64, linux-arm64; bundles nginx 1.30.6): `dotnet add package WeAmp.PageSpeed.Sidecar`.
+- Signed apt and yum repository at https://packages.modpagespeed.com/ (GPG key https://packages.modpagespeed.com/pubkey.gpg; one-time setup `curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh`): `mod-pagespeed` (the Apache module), `nginx-module-pagespeed` (the nginx module, prebuilt and pinned to each distribution's stock nginx: Debian 12 bookworm (nginx 1.22.1), Debian 13 trixie (nginx 1.26.3), Ubuntu 22.04 jammy (nginx 1.18.0), Ubuntu 24.04 noble (nginx 1.24.0), Ubuntu 26.04 resolute (nginx 1.28.3), amd64 + arm64; AlmaLinux 9 via yum against stock nginx 1.20.1) and `pagespeed-optimizer` (the optimizer worker). Current release: mod_pagespeed 2.12.0 (2026-12-11). See [the apt/yum repository](https://modpagespeed.com/download/apt-yum/) and [Install the module on Apache and nginx](https://modpagespeed.com/docs/installation-module/).
+- Container images on GHCR: `ghcr.io/we-amp/pagespeed-nginx:2.12.0` (nginx with the module) and `ghcr.io/we-amp/pagespeed-worker:2.12.0` (the optimizer worker), on ubuntu:24.04. See [Install with Docker](https://modpagespeed.com/docs/installation-docker/).
+- Helm chart `pagespeed` from the repository `https://modpagespeed.com/charts` (`helm repo add weamp https://modpagespeed.com/charts`; index at https://modpagespeed.com/charts/index.yaml; application version 2.12.0; Kubernetes 1.28+, 1.29+, 1.30+; Helm 3.12+). See [Deploy with Helm](https://modpagespeed.com/docs/helm-deployment/).
+- IIS: the signed Windows installer, 2.12.0, on the module's GitHub release: https://github.com/We-Amp/mod_pagespeed/releases/download/module-v2.12.0/pagespeed-iis-2.12.0-win-x64.msi (Windows Server 2016 or later; IIS 10; x64). See [Install on IIS](https://modpagespeed.com/docs/install-iis/).
+- NuGet `WeAmp.PageSpeed.AspNetCore` 2.12.0, the ASP.NET Core middleware (net8.0, net10.0; linux-x64, linux-arm64, osx-arm64, win-x64): `dotnet add package WeAmp.PageSpeed.AspNetCore`. See [Install ASP.NET Core middleware](https://modpagespeed.com/docs/aspnet-getting-started/).
+- NuGet `WeAmp.PageSpeed.Sidecar` with `WeAmp.PageSpeed.Sidecar.NativeAssets.Linux`, 2.12.0, the module as an ASP.NET Core sidecar (linux-x64, linux-arm64; bundles nginx 1.30.9): `dotnet add package WeAmp.PageSpeed.Sidecar`.
 - Worker packages (deb, rpm and Windows zip, with a checksum list) of every release: the [release listing](https://github.com/We-Amp/pagespeed-optimizer/releases/latest). The module packages install from the signed repositories above; see [Download](https://modpagespeed.com/download/).
 
 <!-- Generated by scripts/generate-llms.mjs from the docs collection, the release manifests and src/data/product-facts.mjs; regenerate with `npm run gen:llms`, never edit by hand. -->

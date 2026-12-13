@@ -3,9 +3,10 @@
 //
 // Pure row model for the Risk & SEO panel: for each of the four lenses, the
 // state chip, the one verdict sentence, and (only when the lens's gate fires)
-// the "what is planned" sentences with the link and its event name.
-// The verdict and card sentences of the first three lenses are the approved
-// wording of the v1 results page. The gate predicates come from demand.mjs.
+// the "what is planned" sentences with the link and its event name. On a
+// hosted platform no gate fires, so a row keeps its finding and offers nothing.
+// The verdict and card sentences of the first three lenses are approved
+// wording; change them only on purpose. The gate predicates come from demand.mjs.
 
 import {
   consentEnforcementCtaApplies,
@@ -14,6 +15,7 @@ import {
   responseFirewallCtaApplies,
   thirdPartyFreezeCtaApplies,
 } from './demand.mjs';
+import { platformName } from './fit';
 import { lifecycleSentence, parseVersion } from './lifecycle';
 import { plural } from './plural';
 import { RISK_LENSES, lensMeasured } from './status';
@@ -23,7 +25,7 @@ export type RowState = 'attention' | 'clean' | 'none';
 export interface RiskLink {
   href: string;
   label: string;
-  /** The umami event the link carries (names unchanged from v1). */
+  /** The umami event the link carries (the names are long-standing; do not rename them). */
   event: string;
 }
 
@@ -46,17 +48,17 @@ const DEFAULT_NOTE = 'Not measured: the site blocked the scanner.';
 const ERROR_NOTE = 'Not measured: the scanner could not complete this check.';
 
 const NAMES: Record<RiskRow['key'], string> = {
-  preConsentLeak: 'Pre-consent leak',
-  scriptInventory: 'Script inventory',
+  preConsentLeak: 'Trackers before consent',
+  scriptInventory: 'Scripts on the page',
   seoDefects: 'SEO defects',
-  responseExposure: 'Response exposure',
+  responseExposure: 'Errors and versions the server reveals',
 };
 
 // The lens objects are scanner output; every field is read defensively.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Lens = Record<string, any>;
 
-// ---- Pre-consent leak (v1 wording) -------------------------------------
+// ---- Pre-consent leak (approved wording) -------------------------------
 
 function pclVerdict(pcl: Lens): string {
   if (pcl.verdict === 'unknown') {
@@ -78,7 +80,7 @@ function pclVerdict(pcl: Lens): string {
   );
 }
 
-// ---- Script inventory (v1 wording) -------------------------------------
+// ---- Script inventory (approved wording) -------------------------------
 
 function siReasonText(si: Lens): string {
   const reasons: string[] = Array.isArray(si.reasons) ? si.reasons : [];
@@ -92,7 +94,34 @@ function siReasonText(si: Lens): string {
   return bits.length ? 'Flagged: ' + bits.join('; ') + '.' : '';
 }
 
-function siVerdict(si: Lens): string {
+/**
+ * The external scripts with the platform's own apart from third parties, or an
+ * empty string when the scan counted no platform scripts.
+ */
+export function siPlatformSplit(si: Lens, platformName: string): string {
+  const t = si.totals || {};
+  const platform = Number(t.platformExternal) || 0;
+  if (platform <= 0) return '';
+  const third = Number(t.thirdPartyExternal) || 0;
+  const first = Number(t.firstPartyExternal) || 0;
+  // The head is the sum of the parts it lists, so the sentence always adds up.
+  const external = platform + third + first;
+  const owner = platformName ? platformName + '’s' : 'the platform’s';
+  return (
+    plural(external, 'external script') +
+    ': ' +
+    platform +
+    ' from ' +
+    owner +
+    ' own hosts, ' +
+    third +
+    ' from third parties' +
+    (first > 0 ? ', ' + first + ' from this site’s own host' : '') +
+    '.'
+  );
+}
+
+function siVerdict(si: Lens, report?: Record<string, unknown>): string {
   if (si.verdict === 'unknown') {
     return 'We could not render this page, so we could not inventory its scripts.';
   }
@@ -100,10 +129,15 @@ function siVerdict(si: Lens): string {
     si.verdict === 'attention'
       ? 'Some scripts on this page need attention.'
       : 'No script issues flagged on this page.';
-  return head + ' Heuristic host list; not an assessment against any standard.';
+  const split = siPlatformSplit(si, platformName(report));
+  return (
+    head +
+    (split ? ' ' + split : '') +
+    ' Heuristic host list; not an assessment against any standard.'
+  );
 }
 
-// ---- SEO defects (v1 wording) ------------------------------------------
+// ---- SEO defects (approved wording) ------------------------------------
 
 const SD_GROUPS: [string, string][] = [
   ['canonical', 'canonical'],
@@ -174,7 +208,7 @@ const EOL_PRODUCT: Record<string, string> = {
 const MISSING_HEADER: Record<string, string> = {
   hsts: 'HSTS',
   nosniff: 'nosniff',
-  framing: 'framing',
+  framing: 'framing protection',
 };
 
 const MPS_PRODUCT = /^(mod[_-]?pagespeed|modpagespeed)$/i;
@@ -241,12 +275,13 @@ function rxVerdict(rx: Lens): string {
     .map((m: string) => MISSING_HEADER[m] || m)
     .join(', ');
   return (
-    plural(leaks, 'error-output pattern') +
-    ' · ' +
-    plural(tells, 'version tell') +
-    ' · end of life: ' +
+    'The scan found ' +
+    plural(leaks, 'kind') +
+    ' of error output in the page and ' +
+    plural(tells, 'software version') +
+    ' the server reveals. Software past its end of life: ' +
     (eol.length ? eol.join(', ') : 'none seen') +
-    ' · missing: ' +
+    '. Missing security headers: ' +
     (missing || 'none') +
     '.' +
     notChecked +
@@ -256,7 +291,7 @@ function rxVerdict(rx: Lens): string {
 }
 
 export const RX_BUILDING =
-  'A response-firewall pack for mod_pagespeed is planned. It would mask leaked stack traces, strip version tells and add missing security headers in the response, on your own server. No pack ships today.';
+  'A response-firewall add-on for mod_pagespeed is planned. It would hide leaked error messages, remove software version numbers and add missing security headers in the response, on your own server. It is not available today.';
 
 // ---- Rows ----------------------------------------------------------------
 
@@ -278,29 +313,30 @@ function notMeasuredRow(key: RiskRow['key'], lens: Lens): RiskRow {
 function buildingFor(
   key: RiskRow['key'],
   lens: Lens,
+  platform: unknown,
 ): { building: string[]; link: RiskLink | null } {
   switch (key) {
     case 'preConsentLeak':
-      return consentEnforcementCtaApplies(lens)
+      return consentEnforcementCtaApplies(lens, platform)
         ? {
             building: [
-              'Consent enforcement at the origin is planned: third-party tags would stay inert at the server until the consent cookie grants them.',
+              'Consent enforcement on your server is planned as an add-on for mod_pagespeed: third-party tags would stay inactive at the server until the consent cookie grants them.',
             ],
             link: {
               href: '/platform/consent/',
-              label: 'Consent enforcement at the origin →',
+              label: 'Consent enforcement on your server (planned) →',
               event: 'airead-cta-consent',
             },
           }
         : { building: [], link: null };
     case 'scriptInventory': {
       const building: string[] = [];
-      if (pageIntegrityCtaApplies(lens)) {
+      if (pageIntegrityCtaApplies(lens, platform)) {
         building.push(
-          'Payment-page script integrity, a pack that would enforce an allowlist of approved scripts at your origin, is planned.',
+          'Payment-page script integrity is planned as an add-on for mod_pagespeed: it would let only the scripts you approved run, enforced on your server.',
         );
       }
-      if (thirdPartyFreezeCtaApplies(lens)) {
+      if (thirdPartyFreezeCtaApplies(lens, platform)) {
         const unpinned = lens.totals.thirdPartyExternal - lens.totals.thirdPartyWithIntegrity;
         building.push(
           plural(unpinned, 'third-party script') +
@@ -308,8 +344,8 @@ function buildingFor(
               ? ' on this page loads without an integrity hash, so its content can change upstream without notice.'
               : ' on this page load without an integrity hash, so their content can change upstream without notice.') +
             (unpinned === 1
-              ? ' A third-party freeze pack is planned: it would serve that script at a version you approved until you accept the update.'
-              : ' A third-party freeze pack is planned: it would serve those scripts at a version you approved until you accept the update.'),
+              ? ' A third-party freeze add-on for mod_pagespeed is planned: it would serve that script at a version you approved until you accept the update.'
+              : ' A third-party freeze add-on for mod_pagespeed is planned: it would serve those scripts at a version you approved until you accept the update.'),
         );
       }
       return building.length
@@ -317,32 +353,32 @@ function buildingFor(
             building,
             link: {
               href: '/platform/',
-              label: 'Transform packs →',
+              label: 'Transform packs (add-ons for mod_pagespeed) →',
               event: 'airead-cta-page-integrity',
             },
           }
         : { building: [], link: null };
     }
     case 'seoDefects':
-      return edgeSeoCtaApplies(lens)
+      return edgeSeoCtaApplies(lens, platform)
         ? {
             building: [
-              'Issues like these are the kind a rule on the server can correct in the HTML it serves, without a CMS release. The free edge-SEO pack for mod_pagespeed is a template for writing those rules, starting in report mode.',
+              'Issues like these are the kind a rule on the server can correct in the HTML it serves, without a CMS release. The free edge-SEO add-on for mod_pagespeed is a template for writing those rules, starting in report mode.',
             ],
             link: {
               href: '/platform/edge-seo/',
-              label: 'Edge SEO at the origin →',
+              label: 'Edge SEO on your server →',
               event: 'airead-cta-edge-seo',
             },
           }
         : { building: [], link: null };
     case 'responseExposure':
-      return responseFirewallCtaApplies(lens)
+      return responseFirewallCtaApplies(lens, platform)
         ? {
             building: [RX_BUILDING],
             link: {
               href: '/platform/#pack-response-firewall',
-              label: 'Transform packs: tell me when it ships →',
+              label: 'Transform packs (add-ons for mod_pagespeed): tell me when it ships →',
               event: 'airead-cta-response-firewall',
             },
           }
@@ -350,7 +386,7 @@ function buildingFor(
   }
 }
 
-const VERDICT: Record<RiskRow['key'], (lens: Lens) => string> = {
+const VERDICT: Record<RiskRow['key'], (lens: Lens, report?: Record<string, unknown>) => string> = {
   preConsentLeak: pclVerdict,
   scriptInventory: siVerdict,
   seoDefects: sdVerdict,
@@ -387,13 +423,13 @@ export function riskRows(report: Record<string, unknown> | null | undefined): Ri
       continue;
     }
     const attention = lens.verdict === flagged;
-    const { building, link } = buildingFor(key, lens);
+    const { building, link } = buildingFor(key, lens, report.platform);
     rows.push({
       key,
       name: NAMES[key],
       state: attention ? 'attention' : 'clean',
       chip: attention ? 'Attention' : 'Nothing flagged',
-      sentence: VERDICT[key](lens),
+      sentence: VERDICT[key](lens, report),
       detail: attention && key === 'scriptInventory' ? siReasonText(lens) : '',
       building,
       link,

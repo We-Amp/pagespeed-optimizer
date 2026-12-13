@@ -195,6 +195,51 @@ public class ConfigurationTests
     }
 
     [Fact]
+    public void EnableScriptDeferral_IsObsoleteAndMarkedAsHavingNoEffect()
+    {
+        // Nothing reads the option: the middleware has no script deferral.
+        // It stays as a public property so existing code keeps compiling,
+        // and is marked obsolete so callers learn it does nothing.
+        var property = typeof(HtmlProcessingOptions).GetProperty(
+            "EnableScriptDeferral");
+
+        Assert.NotNull(property);
+        var obsolete = Assert.Single(property.GetCustomAttributes(
+            typeof(ObsoleteAttribute), inherit: false));
+        Assert.Contains("no effect", ((ObsoleteAttribute)obsolete).Message);
+    }
+
+    [Fact]
+    public void Binder_RetiredScriptDeferralKey_StillBindsAndIsIgnored()
+    {
+        // Existing appsettings may still set Html:EnableScriptDeferral. It
+        // must keep binding without error and must not disturb the keys
+        // around it; nothing else reads the bound value.
+        var cfg = new ConfigurationBuilder()
+            .AddJsonStream(new MemoryStream(Encoding.UTF8.GetBytes(
+                """
+                { "PageSpeed": { "Html": {
+                    "EnableScriptDeferral": false,
+                    "EnableLazyLoad": false } } }
+                """)))
+            .Build();
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(cfg);
+        services.AddOptions<PageSpeedOptions>()
+            .BindConfiguration(PageSpeedOptions.SectionName);
+        using var sp = services.BuildServiceProvider();
+
+        var options = sp.GetRequiredService<IOptions<PageSpeedOptions>>().Value;
+
+        // The default is true, so false proves the key itself bound.
+#pragma warning disable CS0618
+        Assert.False(options.Html.EnableScriptDeferral);
+#pragma warning restore CS0618
+        Assert.False(options.Html.EnableLazyLoad);
+        Assert.True(options.Html.EnableCriticalCss);
+    }
+
+    [Fact]
     public void PageSpeedCacheOptions_HasCorrectDefaults()
     {
         var options = new PageSpeedCacheOptions();

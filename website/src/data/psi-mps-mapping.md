@@ -117,11 +117,12 @@ fields hold edition-specific config syntax.
   handful of optional knobs (`pagespeed_cache_mode`, `pagespeed_disallow`,
   `pagespeed_html_max_age`, `pagespeed_trust_x_forwarded_proto`, the
   `pagespeed_*_max_age` family). All transforms run from the master switch
-  by default; each transform has a `--no-…` worker flag to turn it off.
+  by default; most transforms have a `--no-…` worker flag to turn them off.
   The `factory_worker` binary exposes the per-transform flags
   (`--no-lazy-load-images`, `--no-image-dimensions`, `--no-lcp-preload`,
-  `--no-preconnect-injection`, `--no-async-css`, `--no-script-deferral`,
-  `--no-css-import-flattening`). Image transcoding (WebP + AVIF + viewport
+  `--no-preconnect-injection`, `--no-async-css`,
+  `--no-css-import-flattening`). Script deferral has no flag; the config key
+  `disable_script_deferral` turns it off. Image transcoding (WebP + AVIF + viewport
   - Save-Data + density variants), CSS/JS minification, and content-hashed
     cache extension are always-on under `pagespeed on` — turn off only via
     top-level switches like `--disable-image`. Source of truth:
@@ -150,7 +151,7 @@ Each mapping was classified into one of three buckets:
 ### 2.0's HTML caching
 
 The load-bearing 1.15-vs-2.0 difference for sites with slow origin TTFB is
-that 2.0 caches HTML responses in the shared-memory Cyclone cache when the
+that 2.0 caches HTML responses in the shared-memory Cyclone Cache when the
 origin allows it (`Cache-Control: public, max-age=N, must-revalidate` on
 HTML, or set `pagespeed_html_max_age` for origins that send no
 Cache-Control). Cache HITs are served zero-copy from the memory-mapped
@@ -170,7 +171,7 @@ HTML caching.
 
 Most 1.15 filters don't have a separate 2.0 directive because the matching
 transform is always-on (and the snippet just emits `pagespeed on;` plus
-the Cyclone cache path). One audit (`efficient-animated-content`) is
+the Cyclone Cache path). One audit (`efficient-animated-content`) is
 declared 1.15-only — animated GIF → WebP transcoding doesn't have a
 documented 2.0 control surface in the configuration reference.
 

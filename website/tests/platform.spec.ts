@@ -10,25 +10,30 @@ import { stubUmami, trackedEvents } from './helpers/umami';
 // structured field, and fires umami <wedge> plus lead_submit on a successful
 // POST only. The word "wedge" is a form field, never visible copy.
 
+// Available packs first (edge SEO, write your own), then the proposed ones.
 const HUB_WEDGES = [
+  'edge-seo',
+  'rewriter-sdk',
   'page-integrity',
   'third-party-freeze',
   'consent-enforcement',
-  'edge-seo',
   'response-firewall',
-  'rewriter-sdk',
   'request-a-pack',
 ];
 
 test.describe('Transform packs interest forms', () => {
   test('/platform/ carries one form per direction and the status line', async ({ page }) => {
     await page.goto('/platform/');
-    await expect(page.locator('h1')).toHaveText('One interceptor, many packs');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Two jobs at your origin');
     await expect(page.locator('main')).toContainText(
       'The edge-SEO pack is free and available now.',
     );
     await expect(page.locator('main')).toContainText('The other packs are planned.');
     await expect(page.locator('main a[href="/packs/"]')).toBeVisible();
+    // The agent tier links to its docs and states its status.
+    await expect(page.locator('main a[href="/docs/agent-optimize/"]')).toBeVisible();
+    await expect(page.locator('main a[href="/ai-agent-traffic/"]')).toBeVisible();
+    await expect(page.locator('main')).toContainText('experimental and off by default');
     const wedges = await page
       .locator('form[data-platform-form]')
       .evaluateAll((forms) => forms.map((f) => (f as HTMLElement).dataset.wedge));
@@ -80,6 +85,37 @@ test.describe('Transform packs interest forms', () => {
         channel: 'platform',
         topic: 'platform',
         wedge: 'page-integrity',
+        intent: 'waitlist',
+        source_path: '/platform/',
+      },
+    });
+  });
+
+  test('a pack that ships links to it and asks a question', async ({ page }) => {
+    await page.route('**/ai-readability/api/contact', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+    });
+    await stubUmami(page);
+    await page.goto('/platform/');
+    const card = page.locator('article[aria-labelledby="pack-edge-seo"]');
+    await expect(card.getByRole('link', { name: 'Get the free pack' })).toHaveAttribute(
+      'href',
+      '/packs/#download',
+    );
+    const form = card.locator('form[data-platform-form]');
+    await expect(form.locator('textarea[name="message"]')).toHaveAttribute('required', '');
+    await form.locator('input[name="email"]').fill('grace@example.com');
+    await form.locator('textarea[name="message"]').fill('Does it handle hreflang clusters?');
+    await form.getByRole('button', { name: 'Ask about the edge-SEO pack' }).click();
+    await expect(form.locator('[data-status]')).toContainText('We will reply by email');
+    const events = await trackedEvents(page);
+    expect(events).toContainEqual({
+      name: 'lead_submit',
+      data: {
+        channel: 'platform',
+        topic: 'platform',
+        wedge: 'edge-seo',
+        intent: 'question',
         source_path: '/platform/',
       },
     });
@@ -93,6 +129,8 @@ test.describe('Transform packs interest forms', () => {
     await page.goto('/platform/');
     const form = page.locator('form[data-wedge="rewriter-sdk"]');
     await form.locator('input[name="email"]').fill('grace@example.com');
+    // A pack that ships asks a question, so the message is required.
+    await form.locator('textarea[name="message"]').fill('Rules for our product pages.');
     await form.locator('button[type="submit"]').click();
     await expect(form.locator('[data-status]')).toContainText('Could not send');
     expect(await trackedEvents(page)).toEqual([]);
@@ -102,7 +140,9 @@ test.describe('Transform packs interest forms', () => {
     page,
   }) => {
     await page.goto('/platform/consent/');
-    await expect(page.locator('h1')).toHaveText('Does your site leak before consent?');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Does your site leak before consent?',
+    );
     const forms = page.locator('form[data-platform-form]');
     await expect(forms).toHaveCount(1);
     await expect(forms.first()).toHaveAttribute('data-wedge', 'consent-enforcement');
@@ -121,23 +161,32 @@ test.describe('Transform packs interest forms', () => {
     await expect(form).toHaveCount(1);
     await expect(form).toHaveAttribute('data-wedge', 'edge-seo');
     await form.locator('input[name="email"]').fill('grace@example.com');
+    await expect(page.getByRole('link', { name: 'Get the free pack' })).toHaveAttribute(
+      'href',
+      '/packs/#download',
+    );
+    await expect(form.locator('textarea[name="message"]')).toHaveAttribute('required', '');
     await form.locator('input[name="sites"]').fill('40');
-    await form.locator('button[type="submit"]').click();
-    await expect(form.locator('[data-status]')).toContainText('Thanks');
+    await form.locator('textarea[name="message"]').fill('Can it set hreflang per path?');
+    await form.getByRole('button', { name: 'Ask about the edge-SEO pack' }).click();
+    await expect(form.locator('[data-status]')).toContainText('We will reply by email');
     expect(posted).toMatchObject({
       topic: 'platform',
       wedge: 'edge-seo',
       url: '/platform/edge-seo/',
-      message: 'Pack: Edge SEO at the origin\nSites managed: 40',
+      message: 'Pack: Edge SEO at the origin\nSites managed: 40\n\nCan it set hreflang per path?',
     });
     const events = await trackedEvents(page);
     expect(events.map((e) => e.name)).toEqual(['edge-seo', 'lead_submit']);
+    expect(events.find((e) => e.name === 'lead_submit')?.data).toMatchObject({
+      intent: 'question',
+    });
   });
 
   test('the footer links to the hub', async ({ page }) => {
     await page.goto('/');
     const link = page.locator('footer a[href="/platform/"]');
-    await expect(link).toHaveText('Transform packs');
+    await expect(link).toHaveText('Platform');
     await expect(link).toHaveAttribute('data-umami-event', 'nav-platform-footer');
   });
 });

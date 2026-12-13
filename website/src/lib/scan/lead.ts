@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2024-2026 We-Amp B.V.
 //
-// The one lead form: which topic chips a result offers, and how a selection
-// becomes lead POSTs. Pure: no DOM, no network (the caller passes `post`).
-// The endpoint takes one wedge per POST, so a selection of N chips is N
-// sequential POSTs; gated chips use the shared payload builder unchanged.
+// The one lead form: which topic chips a result offers, and how the form
+// becomes one request. Pure: no DOM, no network. A submission is one body that
+// lists every ticked topic and the topics the scan flagged. Topics are opt-in:
+// a chip whose check fired is offered and marked, never ticked for the visitor.
 
 import {
   agentPassCtaApplies,
-  buildLeadPayload,
   complianceFixCtaApplies,
   consentEnforcementCtaApplies,
   edgeSeoCtaApplies,
+  lensSignalFor,
   markdownOriginCtaApplies,
   pageIntegrityCtaApplies,
   responseFirewallCtaApplies,
@@ -19,10 +19,25 @@ import {
   tollboothCtaApplies,
 } from './demand.mjs';
 import { AUDIT_PRICE_EUR, formatEur } from '../../data/product-facts.mjs';
+import { serverOffersApply } from './fit';
 import type { TileState } from './status';
 
-/** The most topics one submission may carry (the endpoint allows five POSTs a minute). */
+/** The most topics a visitor may tick in one submission. */
 export const MAX_TOPICS = 4;
+/** The most topics one request lists, ticked and flagged together. */
+export const MAX_LISTED_TOPICS = 6;
+/** The endpoint's limit for one request body, in UTF-8 bytes. */
+export const MAX_BODY_BYTES = 8192;
+/** The endpoint keeps a signal only when its JSON has at most this many characters. */
+export const MAX_SIGNAL_CHARS = 2000;
+/** Text values inside a signal are cut to the first of these lengths that makes it fit. */
+export const SIGNAL_TEXT_CUTS = [200, 100, 50];
+/** The endpoint keeps this many characters of the scanned address. */
+export const MAX_URL_CHARS = 500;
+
+/** The endpoint's rule for an email address: something@something.tld, no spaces. */
+export const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+export const emailOk = (value: string): boolean => EMAIL_RE.test(value.trim());
 
 export interface Chip {
   /** The contact topic; for gated chips it is also the wedge. */
@@ -31,121 +46,157 @@ export interface Chip {
   /** The wedge posted; empty for the ungated chips. */
   wedge: string;
   gated: boolean;
+  /**
+   * True when the result itself shows a finding for this topic, so the chip
+   * may say it was flagged. A gated chip whose gate fired on a clean reading
+   * (the page is readable and nothing verifies crawlers; a third-party script
+   * without an integrity hash on a page whose Scripts row flags nothing) is
+   * an offer, not a finding, and carries no marker.
+   */
+  found: boolean;
   selected: boolean;
 }
 
-type Report = Record<string, unknown> & { url?: string; grade?: string; score?: number };
+export type Report = Record<string, unknown> & { url?: string; grade?: string; score?: number };
 
 interface ChipDef {
   id: string;
   label: string;
-  fires: (r: Report) => boolean;
-  /** False: offered when the gate fires, but never pre-selected. */
-  preselect?: boolean;
+  fires: (r: Report, platform: unknown) => boolean;
+  /** Whether the result shows a finding for the topic; see Chip.found. Defaults to true. */
+  found?: (r: Report) => boolean;
 }
 
 // Display order follows the panels: AI readability, Risk & SEO, then Speed.
 const GATED: ChipDef[] = [
   {
     id: 'tollbooth',
-    label: 'Origin controls (who reads / verifies)',
-    fires: (r) => tollboothCtaApplies(r.agentVerifiability),
+    label: 'Requiring a license token from AI crawlers (experimental)',
+    fires: (r, p) => tollboothCtaApplies(r.agentVerifiability, p),
+    // "Readable, and nothing checks who is asking" is what the AI readability
+    // panel reports on a good page too; it is an offer, never a defect.
+    found: () => false,
   },
   {
     id: 'agentpass',
-    label: 'Signed-agent verification (prove which agent is which)',
-    fires: (r) => agentPassCtaApplies(r.signedAgentVerification),
+    label: 'Checking that a crawler is who it says it is (experimental)',
+    fires: (r, p) => agentPassCtaApplies(r.signedAgentVerification, p),
+    // The server's own handling of signed requests is a reading, not a defect.
+    found: () => false,
   },
   {
     id: 'compliancefix',
-    label: 'Accessibility remediation',
-    fires: (r) => complianceFixCtaApplies(r.accessibility),
+    label: 'Accessibility issues found (not offered yet)',
+    fires: (r, p) => complianceFixCtaApplies(r.accessibility, p),
   },
   {
     id: 'consent-enforcement',
-    label: 'Consent enforcement',
-    fires: (r) => consentEnforcementCtaApplies(r.preConsentLeak),
+    label: 'Trackers that load before consent (planned)',
+    fires: (r, p) => consentEnforcementCtaApplies(r.preConsentLeak, p),
   },
   {
     id: 'page-integrity',
-    label: 'Script control',
-    fires: (r) => pageIntegrityCtaApplies(r.scriptInventory),
+    label: 'Allowing only approved scripts (planned)',
+    fires: (r, p) => pageIntegrityCtaApplies(r.scriptInventory, p),
   },
   {
     id: 'third-party-freeze',
-    label: 'Pinning third-party scripts',
-    fires: (r) => thirdPartyFreezeCtaApplies(r.scriptInventory),
+    label: 'Locking third-party scripts to an approved version (planned)',
+    fires: (r, p) => thirdPartyFreezeCtaApplies(r.scriptInventory, p),
+    // The gate fires on any unpinned third-party script; the Scripts row of
+    // the Risk & SEO panel flags only when its verdict is attention.
+    found: (r) => (r.scriptInventory as { verdict?: unknown } | undefined)?.verdict === 'attention',
   },
   {
     id: 'edge-seo',
-    label: 'SEO fixes at the server',
-    fires: (r) => edgeSeoCtaApplies(r.seoDefects),
+    label: 'Fixing the flagged SEO tags on the server',
+    fires: (r, p) => edgeSeoCtaApplies(r.seoDefects, p),
   },
   {
     id: 'response-firewall',
-    label: 'Leaked errors and outdated software',
-    fires: (r) => responseFirewallCtaApplies(r.responseExposure),
+    label: 'Leaked errors and outdated software (planned)',
+    fires: (r, p) => responseFirewallCtaApplies(r.responseExposure, p),
   },
   {
     id: 'markdown-origin',
-    label: 'Serving AI agents a Markdown copy at the origin',
-    fires: (r) => markdownOriginCtaApplies(r.agentSignals),
-    preselect: false,
+    label: 'Serving AI agents a Markdown version of the page (experimental)',
+    fires: (r, p) => markdownOriginCtaApplies(r.agentSignals, p),
   },
 ];
 
 export const CONSULTING = { id: 'consulting', label: 'Help applying the speed fixes' };
 export const AGENTS = { id: 'agents', label: 'AI agents and crawlers' };
+/** The topic of a request with nothing ticked. It has no chip. */
+export const GENERAL_TOPIC = 'general';
 export const AUDIT = {
   id: 'audit',
   label: `Agent-readiness audit (${formatEur(AUDIT_PRICE_EUR)} per site, excl. VAT)`,
 };
 
-/** Wedges whose lead carries the optional "sites you run" count. */
-export const SITES_WEDGES = ['edge-seo', 'response-firewall'];
+/** Shown under the chips when a label says a topic is planned, not offered yet or experimental. */
+export const STATUS_NOTE =
+  'Experimental features are off by default and may change. Planned and not offered yet mean not available today. We will tell you where each one stands.';
+/** Whether any of the chips carries one of those marks. */
+export function statusNoteApplies(chips: readonly Pick<Chip, 'label'>[]): boolean {
+  return chips.some((c) => /\((planned|not offered yet|experimental)\)$/.test(c.label));
+}
+
+/** Shown on a chip whose topic the result shows a finding for; part of its accessible name. */
+export const FOUND_MARKER = '(flagged by your scan)';
 
 /**
  * The chips for a result, in display order. Gated chips appear only when
- * their gate fires and are pre-selected up to the cap; the speed-help chip
- * appears once the speed result has settled (`speed` is null while it is still
- * checking) and is pre-selected only when Speed is Poor; the agents and audit chips
- * are always offered, unselected. With no report only the ungated chips remain.
- * On the /analyze/ surface a Poor speed result takes pre-selection priority
- * over the gated chips when the cap bites; display order is unchanged.
+ * their gate fires; they come first and are never pre-selected, on either
+ * page. The speed-help chip appears once the speed result has settled (`speed`
+ * is null while it is still checking) and is pre-selected only when Speed is
+ * Poor; the agents chip is always offered and the audit chip with every
+ * report, unselected. With no report only the ungated chips remain. A report
+ * for a hosted platform offers only the agents chip: the speed fixes and the
+ * gated topics need a server the visitor runs, and the audit is not offered
+ * there.
  */
 export function chipsFor(
   report: Report | null | undefined,
   speed: TileState | null | undefined,
-  surface: 'analyze' | 'airead' = 'airead',
 ): Chip[] {
   const chips: Chip[] = [];
+  // On a hosted platform nothing that needs the visitor's own server is offered.
+  const offers = serverOffersApply(report);
   if (report) {
     for (const def of GATED) {
-      if (def.fires(report)) {
+      if (def.fires(report, report.platform)) {
         chips.push({
           id: def.id,
           label: def.label,
           wedge: def.id,
           gated: true,
-          selected: def.preselect !== false,
+          found: def.found ? def.found(report) : true,
+          selected: false,
         });
       }
     }
   }
-  if (speed) {
-    chips.push({ ...CONSULTING, wedge: '', gated: false, selected: speed === 'poor' });
+  if (speed && offers) {
+    chips.push({
+      ...CONSULTING,
+      wedge: '',
+      gated: false,
+      found: false,
+      selected: speed === 'poor',
+    });
   }
-  chips.push({ ...AGENTS, wedge: '', gated: false, selected: false });
-  if (report) chips.push({ ...AUDIT, wedge: '', gated: false, selected: false });
-  let left = MAX_TOPICS;
-  const priority = surface === 'analyze' ? chips.filter((c) => c.id === CONSULTING.id) : [];
-  for (const chip of [...priority, ...chips.filter((c) => !priority.includes(c))]) {
-    if (chip.selected) {
-      if (left > 0) left -= 1;
-      else chip.selected = false;
-    }
-  }
+  chips.push({ ...AGENTS, wedge: '', gated: false, found: false, selected: false });
+  if (report && offers)
+    chips.push({ ...AUDIT, wedge: '', gated: false, found: false, selected: false });
   return chips;
+}
+
+/** One topic of a request: `chosen` is true when the visitor ticked it. */
+export interface Topic {
+  id: string;
+  /** The wedge of a chip whose check fired; null for the other chips. */
+  wedge: string | null;
+  chosen: boolean;
 }
 
 export interface LeadForm {
@@ -155,86 +206,174 @@ export interface LeadForm {
   note?: string;
   /** The scanned URL, used when the report has none (or no report exists). */
   url: string;
-  /** Speed scores for the speed-help lead, when measured. */
+  /** Speed scores, when measured. */
   mobile?: number | null;
   desktop?: number | null;
   /** The page-load time (ms since the epoch), so the handler can judge a too-fast submit. */
   t?: number;
+  /** One id per submit attempt; a retry of the same attempt sends it again. */
+  submissionId: string;
 }
 
-export interface Outcome {
-  chip: Chip;
-  ok: boolean;
-}
+/** The request body. */
+export type LeadPayload = Record<string, unknown> & {
+  topic: string;
+  wedge: string;
+  message: string;
+  topics: Topic[];
+  lensSignals: Record<string, unknown>;
+  facts: Record<string, string | number>;
+};
 
-/** One lead as sent to the endpoint. */
-export type LeadPayload = Record<string, unknown>;
-
-const SCORE = (n: number | null | undefined) => (typeof n === 'number' ? `${n}/100` : 'n/a');
-
-/** The note for one chip: the site count only for the wedges that use it. */
-export function noteFor(wedge: string, form: Pick<LeadForm, 'sites' | 'note'>): string {
-  const n = parseInt((form.sites ?? '').trim(), 10);
-  const text = (form.note ?? '').trim();
-  const sites = SITES_WEDGES.includes(wedge) && Number.isInteger(n) && n > 0 ? 'sites: ' + n : '';
-  return [sites, text].filter(Boolean).join('; ');
-}
-
-/** The POST body for one chip. Gated chips use the shared builder unchanged. */
-export function payloadFor(chip: Chip, form: LeadForm, report: Report | null): LeadPayload {
-  const payload = basePayloadFor(chip, form, report);
-  return form.t === undefined ? payload : { ...payload, t: form.t };
-}
-
-function basePayloadFor(chip: Chip, form: LeadForm, report: Report | null): LeadPayload {
-  const note = noteFor(chip.wedge, form);
-  if (chip.gated) {
-    return buildLeadPayload({
-      wedge: chip.wedge,
-      email: form.email,
-      name: '',
-      note,
-      report,
-    });
-  }
-  const url = (report && report.url) || form.url;
-  const facts =
-    chip.id === 'consulting'
-      ? `Speed: mobile ${SCORE(form.mobile)}, desktop ${SCORE(form.desktop)}`
-      : report && report.grade
-        ? `Grade: ${report.grade} (${SCORE(report.score)})`
-        : null;
-  const message = [
-    `[${chip.id}] request from the scan result`,
-    `Scanned: ${url}`,
-    facts,
-    note ? `Note: ${note}` : null,
-  ]
-    .filter(Boolean)
-    .join('\n');
-  return { topic: chip.id, email: form.email, name: '', url, wedge: '', message };
+/** A new submission id: 32 characters from [0-9a-f]. */
+export function newSubmissionId(): string {
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /**
- * Send one lead per selected chip, one after the other, and report each
- * outcome. A failed POST does not stop the rest, so the caller can retry only
- * the chips that failed.
+ * The topics of a request. First every ticked chip, in display order; with
+ * nothing ticked, the general topic takes that place. Then every chip whose
+ * check fired and that the visitor left unticked. The list holds at most
+ * MAX_LISTED_TOPICS entries, and a ticked chip is never the one left out.
  */
-export async function submitLeads(
-  selection: Chip[],
+export function topicsFor(chips: Chip[], ticked: readonly string[]): Topic[] {
+  const picked = chips.filter((c) => ticked.includes(c.id));
+  const chosen: Topic[] =
+    picked.length > 0
+      ? picked.map((c) => ({ id: c.id, wedge: c.gated ? c.wedge : null, chosen: true }))
+      : [{ id: GENERAL_TOPIC, wedge: null, chosen: true }];
+  const found: Topic[] = chips
+    .filter((c) => c.gated && !ticked.includes(c.id))
+    .map((c) => ({ id: c.id, wedge: c.wedge, chosen: false }));
+  return [...chosen, ...found.slice(0, Math.max(0, MAX_LISTED_TOPICS - chosen.length))];
+}
+
+const present = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
+
+/** Flat facts about the result; a value that is not known is left out. */
+export function factsFor(form: LeadForm, report: Report | null): Record<string, string | number> {
+  const facts: Record<string, string | number> = {};
+  if (report && present(report.grade)) facts.grade = report.grade;
+  if (report && typeof report.score === 'number') facts.score = report.score;
+  if (typeof form.mobile === 'number') facts.speedMobile = form.mobile;
+  if (typeof form.desktop === 'number') facts.speedDesktop = form.desktop;
+  const sites = parseInt((form.sites ?? '').trim(), 10);
+  if (Number.isInteger(sites) && sites > 0) facts.sites = sites;
+  // A cached or failed result may have no platform reading at all.
+  const platform = report?.platform as
+    | { id?: unknown; name?: unknown; originControl?: unknown; evidence?: unknown }
+    | null
+    | undefined;
+  if (platform && typeof platform === 'object') {
+    if (present(platform.id)) facts.platform = platform.id;
+    if (present(platform.name)) facts.platformName = platform.name;
+    if (present(platform.originControl) && platform.originControl !== 'unknown') {
+      facts.originControl = platform.originControl;
+    }
+    const evidence = Array.isArray(platform.evidence) ? platform.evidence : [];
+    const server = evidence
+      .map((e) => (e && typeof e === 'object' ? (e as { id?: unknown }).id : null))
+      .find((id): id is string => typeof id === 'string' && id.startsWith('server-'));
+    if (server && server.length > 'server-'.length) facts.server = server.slice('server-'.length);
+  }
+  const cdn = [report?.seoDefects, report?.responseExposure]
+    .map((lens) => (lens as { delivery?: { cdn?: unknown } } | null | undefined)?.delivery?.cdn)
+    .find((v): v is string => present(v) && v !== 'none');
+  if (cdn) facts.cdn = cdn;
+  return facts;
+}
+
+// Cut text without splitting a character pair.
+function cut(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const last = text.charCodeAt(max - 1);
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? max - 1 : max);
+}
+
+function shortenText(value: unknown, max: number): unknown {
+  if (typeof value === 'string') return cut(value, max);
+  if (Array.isArray(value)) return value.map((v) => shortenText(v, max));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, shortenText(v, max)]));
+  }
+  return value;
+}
+
+/**
+ * A signal as it may be sent: long text values inside it (a header echo, for
+ * one) are cut until it fits, and a signal the endpoint would still not keep
+ * (over MAX_SIGNAL_CHARS as JSON) is null.
+ */
+export function boundSignal(signal: unknown): unknown {
+  if (!signal || typeof signal !== 'object') return null;
+  for (const max of SIGNAL_TEXT_CUTS) {
+    const bounded = shortenText(signal, max);
+    if (JSON.stringify(bounded).length <= MAX_SIGNAL_CHARS) return bounded;
+  }
+  return null;
+}
+
+const encoder = new TextEncoder();
+/** The size of a request body as sent, in UTF-8 bytes. */
+export function bodyBytes(payload: unknown): number {
+  return encoder.encode(JSON.stringify(payload)).length;
+}
+
+/**
+ * The one request for a submission. `ticked` holds the ids of the ticked
+ * chips. The message is the visitor's note and nothing else. Signals are sent
+ * for the ticked topics that have one the endpoint will keep. A body over MAX_BODY_BYTES loses its
+ * signals, largest first, and then the unticked topics; the email address, the
+ * note and the ticked topics always stay.
+ */
+export function payloadForSubmission(
+  chips: Chip[],
+  ticked: readonly string[],
   form: LeadForm,
   report: Report | null,
-  post: (payload: LeadPayload) => Promise<boolean>,
-): Promise<Outcome[]> {
-  const outcomes: Outcome[] = [];
-  for (const chip of selection) {
-    let ok = false;
-    try {
-      ok = await post(payloadFor(chip, form, report));
-    } catch {
-      ok = false;
+): LeadPayload {
+  const topics = topicsFor(chips, ticked);
+  const first = topics[0];
+  const lensSignals: Record<string, unknown> = {};
+  if (report) {
+    for (const topic of topics) {
+      if (!topic.chosen || !topic.wedge) continue;
+      let signal: unknown = null;
+      try {
+        signal = boundSignal(lensSignalFor(topic.wedge, report));
+      } catch {
+        // The result lacks the part this signal is read from: send none.
+      }
+      if (signal) lensSignals[topic.wedge] = signal;
     }
-    outcomes.push({ chip, ok });
   }
-  return outcomes;
+  const payload: LeadPayload = {
+    email: form.email,
+    name: '',
+    url: cut(String((report && report.url) || form.url || ''), MAX_URL_CHARS),
+    ...(form.t === undefined ? {} : { t: form.t }),
+    origin: 'scan-result',
+    submissionId: form.submissionId,
+    topic: first.id,
+    wedge: first.wedge ?? '',
+    message: (form.note ?? '').trim(),
+    topics,
+    lensSignals,
+    facts: factsFor(form, report),
+  };
+  while (bodyBytes(payload) > MAX_BODY_BYTES) {
+    const largest = Object.keys(payload.lensSignals)
+      .map((wedge) => ({ wedge, size: bodyBytes(payload.lensSignals[wedge]) }))
+      .sort((a, b) => b.size - a.size)[0];
+    if (largest) {
+      delete payload.lensSignals[largest.wedge];
+    } else if (payload.topics.some((t) => !t.chosen)) {
+      payload.topics = payload.topics.filter((t) => t.chosen);
+    } else {
+      break;
+    }
+  }
+  return payload;
 }

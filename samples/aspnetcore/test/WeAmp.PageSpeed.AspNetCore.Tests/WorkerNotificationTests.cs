@@ -36,6 +36,27 @@ public class WorkerNotificationTests
         Assert.True(result);
     }
 
+    // A host name or URL with an embedded NUL is refused before it is
+    // queued, vouched or not, so the name sent is the name that was checked.
+    [Theory]
+    [InlineData("http://example.com/page.html", "example.com\0.other.test")]
+    [InlineData("http://example.com/page.html", "\0")]
+    [InlineData("http://example.com/pa\0ge.html", "example.com")]
+    public void TryNotify_RefusesAnEmbeddedNul(string url, string hostname)
+    {
+        var optionsMonitor = Substitute.For<IOptionsMonitor<PageSpeedOptions>>();
+        optionsMonitor.CurrentValue.Returns(new PageSpeedOptions());
+        var logger = Substitute.For<ILogger<WorkerNotificationService>>();
+        var service = new WorkerNotificationService(optionsMonitor, new InternalWorkerEndpoint(), logger);
+
+        Assert.False(service.TryNotify(
+            url, hostname, "https", PageSpeedContentType.Html, 0,
+            hostVouched: true));
+        Assert.False(service.TryNotify(
+            url, hostname, "https", PageSpeedContentType.Css, 0x08));
+        Assert.Equal(0, service.PendingCount);
+    }
+
     [Fact]
     public void TryNotify_ReturnsTrue_ForMultipleNotifications()
     {

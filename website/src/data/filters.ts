@@ -34,6 +34,11 @@ export interface Filter {
   topic: string;
   /** The topic page is indexable (not held back by the thin-content guard). */
   topicIndexable: boolean;
+  /**
+   * Where an in-site link to this filter goes: the topic page when it is
+   * indexable, the group-page section otherwise (the rule of topicHref()).
+   */
+  link: string;
   /** In the CoreFilters set (true), partly (an alias whose members differ) or not. */
   core: boolean | 'partial';
   /** In the OptimizeForBandwidth set. */
@@ -95,6 +100,7 @@ const single: Filter[] = data.filters.map((f) => {
     href: hrefFor(category, f.name),
     topic: topicPath(f.name),
     topicIndexable: INDEXABLE.has(f.name),
+    link: INDEXABLE.has(f.name) ? topicPath(f.name) : hrefFor(category, f.name),
     core: f.core,
     optimizeForBandwidth: f.optimizeForBandwidth,
     risk: f.risk,
@@ -117,6 +123,7 @@ const aliases: Filter[] = data.aliases.map((a) => {
     href: hrefFor(category, a.name),
     topic: topicPath(a.name),
     topicIndexable: INDEXABLE.has(a.name),
+    link: INDEXABLE.has(a.name) ? topicPath(a.name) : hrefFor(category, a.name),
     core: a.core as boolean | 'partial',
     optimizeForBandwidth: a.optimizeForBandwidth as boolean | 'partial',
     risk: a.risk,

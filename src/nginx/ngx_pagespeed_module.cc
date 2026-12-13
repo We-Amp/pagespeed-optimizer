@@ -16,6 +16,8 @@ extern "C" {
 #include <ngx_http.h>
 }
 
+#include <ifaddrs.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>  // dup()
 
@@ -47,6 +49,7 @@ extern "C" {
 #include "lib/cache/freshness.h"
 #include "lib/cache/headers_sidecar.h"
 #include "lib/cache/origin_cache_control.h"
+#include "lib/cache/route_index.h"
 #include "lib/cache/vary_emission.h"
 #include "lib/cache/vary_storability.h"
 #include "lib/classify/alternate_id.h"
@@ -62,6 +65,7 @@ extern "C" {
 #include "src/nginx/agent_self_fetch.h"
 #include "src/nginx/authz_cache_gate.h"
 #include "src/nginx/cache_generation_check.h"
+#include "src/nginx/cache_volume_wait.h"
 #include "src/nginx/cookie_cache_gate.h"
 #include "src/nginx/early_hints.h"
 #include "src/nginx/early_hints_util.h"
@@ -71,6 +75,7 @@ extern "C" {
 #include "src/nginx/headers_sidecar_replay.h"
 #include "src/nginx/host_vouch.h"
 #include "src/nginx/mime_util.h"
+#include "src/nginx/request_path_gate.h"
 #include "src/nginx/revalidation_storability.h"
 #include "src/nginx/site_identity.h"
 #include "src/nginx/zerocopy_barrier.h"
@@ -78,8 +83,10 @@ extern "C" {
 #include "src/proto/notification_sender.h"
 #include "src/proto/worker_ipc.h"
 #include "src/worker/async_css_loader.h"
+#include "src/worker/html_mode.h"
 #include "src/worker/serve_stats.h"
 
+using pagespeed::AcceptMarkdownPreference;
 using pagespeed::AlternateId;
 using pagespeed::AlternateMetadata;
 using pagespeed::BuildCacheControlHeader;
@@ -100,7 +107,6 @@ using pagespeed::ReadResult;
 using pagespeed::ResetPersistentConnection;
 using pagespeed::SendNotificationPersistent;
 using pagespeed::SentinelId;
-using pagespeed::WantsAgentMarkdown;
 
 // Saved next filters in the body/header filter chains
 static ngx_http_output_body_filter_pt ngx_http_next_body_filter;
@@ -128,6 +134,14 @@ static ngx_http_output_header_filter_pt ngx_http_next_header_filter;
 // outlive the deferred write no matter how many generation changes occur.
 static std::shared_ptr<PageSpeedCache> g_cache;
 static std::mutex g_cache_mutex;
+// The wait for the optimizer to create the cache volume (see
+// cache_volume_wait.h): checked at most once a second; the wait, or a
+// failure to look, is logged again every minute while it lasts.  Used under g_cache_mutex;
+// g_cache_volume_waiting mirrors reporting() for the request-path log sites,
+// which read it without the lock.
+static pagespeed::CacheVolumeWait g_cache_volume_wait(std::chrono::seconds(1),
+                                                      std::chrono::minutes(1));
+static std::atomic<bool> g_cache_volume_waiting{false};
 static uint64_t g_cache_generation = 0;
 static std::string g_cache_gen_path;
 // File descriptor for sendfile-based cache serving.  Opened once when
@@ -150,7 +164,10 @@ static constexpr time_t kGenerationCheckIntervalSec = 1;
 // Keep in sync with src/worker/shared_config.h — same fields and defaults.
 struct SharedConfig {
   std::string socket_path = "/run/pagespeed-optimizer/notify.sock";
-  bool disable_html = false;
+  // The worker's HTML mode, resolved from the html_mode and legacy
+  // disable_html keys by the same rule (ResolveHtmlMode) as the optimizer's
+  // own parser.
+  pagespeed::HtmlMode html_mode = pagespeed::kDefaultHtmlMode;
   // Serve-side markdown gate.  Since 2.1 this is
   // the operator's agent_optimize flag as published by the worker; the wire
   // key keeps its historical name.
@@ -162,6 +179,11 @@ struct SharedConfig {
   bool web_bot_auth = false;
   std::string web_bot_auth_verified_bots;
   std::string web_bot_auth_directory_hosts;
+  // The directory hosts that carry more than one key-directory URL, and
+  // whether the shared config stated them at all (an optimizer older than
+  // the key does not write it; an empty value is a statement).
+  std::string web_bot_auth_shared_directory_hosts;
+  bool web_bot_auth_shared_directory_hosts_stated = false;
   // Experimental: opt-in verified-crawl counter mode
   // (off/private/public; default off) gating /.well-known/webbotauth-counter.
   // NON-secret; the gating bearer token rides an env var, never shared config.
@@ -171,6 +193,8 @@ struct SharedConfig {
   // optional issuer pin, and the RSL issuer directory hosts (realm "rsl").
   bool rsl_cap_enforcement = false;
   std::string rsl_cap_directory_hosts;
+  std::string rsl_cap_shared_directory_hosts;
+  bool rsl_cap_shared_directory_hosts_stated = false;
   std::string rsl_cap_requested_license;
   std::string rsl_cap_requested_scope;
   std::string rsl_cap_issuer;
@@ -238,6 +262,7 @@ static std::vector<std::string> g_webbotauth_dir_hosts;
 static pagespeed::webbotauth::WarmedKeyStore g_rslcap_store;
 static time_t g_rslcap_keys_mtime = 0;
 static std::vector<std::string> g_rslcap_dir_hosts;
+static pagespeed::webbotauth::RslCapIssuerPin g_rslcap_issuer_pin;
 
 // Read pagespeed-shared.conf from disk (inline parser, no dependency on
 // //src/worker:shared_config).  Returns defaults on any error.
@@ -283,6 +308,8 @@ static SharedConfig ReadSharedConfig(std::string_view cache_path,
   // Parse key=value lines (same logic as ParseSharedConfig in
   // src/worker/shared_config.cc).
   int version = -1;
+  std::optional<pagespeed::HtmlMode> html_mode;
+  std::optional<bool> disable_html;
   std::string_view sv(content);
   size_t pos = 0;
   while (pos < sv.size()) {
@@ -333,7 +360,11 @@ static SharedConfig ReadSharedConfig(std::string_view cache_path,
         config.socket_path = std::string(value);
       }
     } else if (key == "disable_html") {
-      config.disable_html = (value == "true" || value == "1");
+      disable_html = (value == "true" || value == "1");
+    } else if (key == "html_mode") {
+      if (auto mode = pagespeed::ParseHtmlMode(value)) {
+        html_mode = mode;
+      }
     } else if (key == "agent_optimize_entitled") {
       config.agent_optimize_entitled = (value == "true" || value == "1");
     } else if (key == "agent_optimize_llms_txt_enabled") {
@@ -345,6 +376,12 @@ static SharedConfig ReadSharedConfig(std::string_view cache_path,
       config.web_bot_auth_verified_bots = std::string(value);
     } else if (key == "web_bot_auth_directory_hosts") {
       config.web_bot_auth_directory_hosts = std::string(value);
+    } else if (key == "web_bot_auth_shared_directory_hosts") {
+      config.web_bot_auth_shared_directory_hosts = std::string(value);
+      config.web_bot_auth_shared_directory_hosts_stated = true;
+    } else if (key == "rsl_cap_shared_directory_hosts") {
+      config.rsl_cap_shared_directory_hosts = std::string(value);
+      config.rsl_cap_shared_directory_hosts_stated = true;
     } else if (key == "web_bot_auth_public_counter") {
       if (value == "off" || value == "private" || value == "public") {
         config.web_bot_auth_public_counter = std::string(value);
@@ -386,15 +423,15 @@ static SharedConfig ReadSharedConfig(std::string_view cache_path,
     }
     // Unknown keys silently ignored.
   }
+  config.html_mode = pagespeed::ResolveHtmlMode(html_mode, disable_html);
 
-  ngx_log_error(
-      NGX_LOG_NOTICE, log, 0,
-      "pagespeed: shared config loaded from %s "
-      "(socket=%s, disable_html=%s, agent_optimize=%s, cache_mode=%s)",
-      conf_path.c_str(), config.socket_path.c_str(),
-      config.disable_html ? "true" : "false",
-      config.agent_optimize_entitled ? "true" : "false",
-      config.cache_mode.empty() ? "safe" : config.cache_mode.c_str());
+  ngx_log_error(NGX_LOG_NOTICE, log, 0,
+                "pagespeed: shared config loaded from %s "
+                "(socket=%s, html_mode=%s, agent_optimize=%s, cache_mode=%s)",
+                conf_path.c_str(), config.socket_path.c_str(),
+                std::string(pagespeed::HtmlModeName(config.html_mode)).c_str(),
+                config.agent_optimize_entitled ? "true" : "false",
+                config.cache_mode.empty() ? "safe" : config.cache_mode.c_str());
 
   return config;
 }
@@ -502,64 +539,117 @@ static std::string_view wba_trim(std::string_view sv) {
   return sv;
 }
 
+// Split a comma-separated list of hosts, trimming each; empty items are
+// dropped.
+static std::vector<std::string> wba_split_hosts(std::string_view sv) {
+  std::vector<std::string> hosts;
+  size_t pos = 0;
+  while (pos < sv.size()) {
+    size_t comma = sv.find(',', pos);
+    if (comma == std::string_view::npos) comma = sv.size();
+    std::string_view host = wba_trim(sv.substr(pos, comma - pos));
+    pos = comma + 1;
+    if (!host.empty()) {
+      hosts.emplace_back(host);
+    }
+  }
+  return hosts;
+}
+
+// The configuration text the last set of Web Bot Auth / RSL-CAP
+// configuration messages was logged for.  The shared config is re-read on
+// every change of the file, by every worker; the messages about a map or a
+// pin are logged again only when the text they are about has changed.  Set
+// at configuration time in the master, so workers inherit it.
+static std::string g_webbotauth_logged_for;
+static std::string g_rslcap_logged_for;
+
 // Rebuild the parsed verified-bot registry + directory host list
 // from a freshly loaded shared config.  Called wherever g_shared_config is
 // (re)read.  Both specs are operator config; entries are whitespace-trimmed
 // ("kid1=a, kid2=b" registers "kid2"), and pairs with an empty keyid or an
 // empty bot name are skipped with a notice so a typo'd registry is visible.
+// Each key directory is one key source.  A directory host names one when a
+// single directory URL is configured on it: an entry may then name the host
+// its key comes from ("keyid@host=name").  With more than one key directory,
+// an entry that does neither that nor use the key's thumbprint names no key,
+// which is logged as a warning.
 static void RebuildWebBotAuthConfig(const SharedConfig& sc, ngx_log_t* log) {
-  pagespeed::webbotauth::VerifiedBotRegistry registry;
-  {
-    std::string_view spec(sc.web_bot_auth_verified_bots);
-    size_t pos = 0;
-    while (pos < spec.size()) {
-      size_t comma = spec.find(',', pos);
-      if (comma == std::string_view::npos) comma = spec.size();
-      std::string_view pair = wba_trim(spec.substr(pos, comma - pos));
-      pos = comma + 1;
-      if (pair.empty()) continue;
-      size_t eq = pair.find('=');
-      std::string_view keyid = eq == std::string_view::npos
-                                   ? std::string_view{}
-                                   : wba_trim(pair.substr(0, eq));
-      std::string_view name = eq == std::string_view::npos
-                                  ? std::string_view{}
-                                  : wba_trim(pair.substr(eq + 1));
-      if (keyid.empty() || name.empty()) {
-        if (log != nullptr) {
-          ngx_log_error(NGX_LOG_NOTICE, log, 0,
-                        "pagespeed: web_bot_auth_verified_bots entry \"%*s\" "
-                        "is not keyid=name, skipped",
-                        pair.size(), pair.data());
-        }
-        continue;
-      }
-      registry.Register(keyid, name);
-    }
-  }
-  g_webbotauth_registry = std::move(registry);
-
-  std::vector<std::string> hosts;
-  {
-    std::string_view sv(sc.web_bot_auth_directory_hosts);
-    size_t pos = 0;
-    while (pos < sv.size()) {
-      size_t comma = sv.find(',', pos);
-      if (comma == std::string_view::npos) comma = sv.size();
-      std::string_view host = wba_trim(sv.substr(pos, comma - pos));
-      pos = comma + 1;
-      if (!host.empty()) {
-        hosts.emplace_back(host);
+  pagespeed::webbotauth::KeySources sources;
+  sources.names = wba_split_hosts(sc.web_bot_auth_directory_hosts);
+  const bool stated = sc.web_bot_auth_shared_directory_hosts_stated;
+  if (!stated) {
+    // The optimizer did not say which hosts carry several directories (it is
+    // older than that key).  Not knowing, treat every host as one that may:
+    // only an entry keyed by the key's thumbprint is applied.
+    sources.shared_names = sources.names;
+  } else {
+    // Only configured hosts can be shared ones.
+    for (std::string& host :
+         wba_split_hosts(sc.web_bot_auth_shared_directory_hosts)) {
+      if (sources.IsName(host)) {
+        sources.shared_names.push_back(std::move(host));
       }
     }
   }
-  if (sc.web_bot_auth && hosts.empty() && log != nullptr) {
+  if (sc.web_bot_auth && sources.names.empty() && log != nullptr) {
     ngx_log_error(NGX_LOG_WARN, log, 0,
                   "pagespeed: web_bot_auth is enabled but no key-directory "
                   "hosts are published — signed requests will classify as "
                   "unknown until the worker warms a directory");
   }
-  g_webbotauth_dir_hosts = std::move(hosts);
+
+  pagespeed::webbotauth::VerifiedBotRegistry registry;
+  pagespeed::webbotauth::VerifiedBotsMapDiagnostics diagnostics;
+  pagespeed::webbotauth::ParseVerifiedBotsMap(sc.web_bot_auth_verified_bots,
+                                              sources, &registry, &diagnostics);
+  std::string logged_for = sc.web_bot_auth_verified_bots + "\n" +
+                           sc.web_bot_auth_directory_hosts + "\n" +
+                           sc.web_bot_auth_shared_directory_hosts +
+                           (stated ? "\n" : "\nnot stated");
+  if (log != nullptr && logged_for != g_webbotauth_logged_for) {
+    g_webbotauth_logged_for = std::move(logged_for);
+    if (!stated && !sources.names.empty() && !registry.empty()) {
+      ngx_log_error(NGX_LOG_WARN, log, 0,
+                    "pagespeed: the optimizer's shared configuration does "
+                    "not say which key directory hosts carry more than one "
+                    "key directory (web_bot_auth_shared_directory_hosts is "
+                    "missing), so web_bot_auth_verified_bots entries are "
+                    "applied only when keyed by the key's JWK thumbprint; "
+                    "update the optimizer and this module to the same "
+                    "release");
+      // The per-entry messages below would blame the entries; say it once.
+      diagnostics.needs_source.clear();
+      diagnostics.shared_source.clear();
+      diagnostics.read_as_qualified.clear();
+    }
+    for (const std::string& entry : diagnostics.malformed) {
+      ngx_log_error(NGX_LOG_WARN, log, 0,
+                    "pagespeed: web_bot_auth_verified_bots entry \"%*s\" "
+                    "is not keyid=name, skipped",
+                    entry.size(), entry.data());
+    }
+    for (const std::string& keyid : diagnostics.needs_source) {
+      ngx_log_error(NGX_LOG_WARN, log, 0,
+                    "pagespeed: web_bot_auth_verified_bots entry \"%*s\": %s",
+                    keyid.size(), keyid.data(),
+                    pagespeed::webbotauth::kVerifiedBotNeedsSourceText);
+    }
+    for (const std::string& spec : diagnostics.shared_source) {
+      ngx_log_error(NGX_LOG_WARN, log, 0,
+                    "pagespeed: web_bot_auth_verified_bots entry \"%*s\": %s",
+                    spec.size(), spec.data(),
+                    pagespeed::webbotauth::kVerifiedBotSharedSourceText);
+    }
+    for (const std::string& spec : diagnostics.read_as_qualified) {
+      ngx_log_error(NGX_LOG_NOTICE, log, 0,
+                    "pagespeed: web_bot_auth_verified_bots entry \"%*s\": %s",
+                    spec.size(), spec.data(),
+                    pagespeed::webbotauth::kVerifiedBotReadAsQualifiedText);
+    }
+  }
+  g_webbotauth_registry = std::move(registry);
+  g_webbotauth_dir_hosts = std::move(sources.names);
 }
 
 // Re-read the worker-published warmed key file when its mtime
@@ -628,26 +718,64 @@ static void RefreshWebBotAuthKeysIfChanged(std::string_view cache_path,
 // "rsl") into the lookup-order list the enforcement handler resolves keyids
 // against.  Same comma-split shape as the observe-only host list.
 static void RebuildRslCapConfig(const SharedConfig& sc, ngx_log_t* log) {
-  std::vector<std::string> hosts;
-  std::string_view sv(sc.rsl_cap_directory_hosts);
-  size_t pos = 0;
-  while (pos < sv.size()) {
-    size_t comma = sv.find(',', pos);
-    if (comma == std::string_view::npos) comma = sv.size();
-    std::string_view host = wba_trim(sv.substr(pos, comma - pos));
-    pos = comma + 1;
-    if (!host.empty()) {
-      hosts.emplace_back(host);
+  pagespeed::webbotauth::KeySources sources;
+  sources.names = wba_split_hosts(sc.rsl_cap_directory_hosts);
+  const bool stated = sc.rsl_cap_shared_directory_hosts_stated;
+  if (!stated) {
+    // As for Web Bot Auth: not knowing which hosts carry several issuer
+    // directories, no pin can be bound to one.
+    sources.shared_names = sources.names;
+  } else {
+    for (std::string& host :
+         wba_split_hosts(sc.rsl_cap_shared_directory_hosts)) {
+      if (sources.IsName(host)) {
+        sources.shared_names.push_back(std::move(host));
+      }
     }
   }
-  if (sc.rsl_cap_enforcement && hosts.empty() && log != nullptr) {
+  if (sc.rsl_cap_enforcement && sources.names.empty() && log != nullptr) {
     ngx_log_error(NGX_LOG_WARN, log, 0,
                   "pagespeed: rsl_cap_enforcement is enabled but no key-"
                   "directory hosts are published — every token will be "
                   "rejected as an unknown issuer until the worker warms a "
                   "directory");
   }
-  g_rslcap_dir_hosts = std::move(hosts);
+  // The optional issuer pin, "issuer" or "issuer@host".  With more than one
+  // issuer key directory a pin that names no host, or a host that carries
+  // several directories, does not say whose keys the issuer's are, so it
+  // accepts no token.
+  pagespeed::webbotauth::RslCapIssuerPin pin =
+      pagespeed::webbotauth::ParseRslCapIssuerPin(sc.rsl_cap_issuer, sources);
+  std::string logged_for =
+      sc.rsl_cap_issuer + "\n" + sc.rsl_cap_directory_hosts + "\n" +
+      sc.rsl_cap_shared_directory_hosts + (stated ? "\n" : "\nnot stated");
+  if (sc.rsl_cap_enforcement && log != nullptr &&
+      logged_for != g_rslcap_logged_for) {
+    g_rslcap_logged_for = std::move(logged_for);
+    const char* text = nullptr;
+    ngx_uint_t level = NGX_LOG_WARN;
+    if (!stated && !pin.empty() && !sources.names.empty()) {
+      text =
+          "the optimizer's shared configuration does not say which issuer "
+          "key directory hosts carry more than one key directory "
+          "(rsl_cap_shared_directory_hosts is missing), so every token is "
+          "rejected as an unknown issuer; update the optimizer and this "
+          "module to the same release";
+    } else if (pin.needs_source()) {
+      text = pagespeed::webbotauth::kRslCapPinNeedsSourceText;
+    } else if (pin.shared_source) {
+      text = pagespeed::webbotauth::kRslCapPinSharedSourceText;
+    } else if (pin.read_as_qualified()) {
+      text = pagespeed::webbotauth::kRslCapPinReadAsQualifiedText;
+      level = NGX_LOG_NOTICE;
+    }
+    if (text != nullptr) {
+      ngx_log_error(level, log, 0, "pagespeed: rsl_cap_issuer \"%*s\": %s",
+                    pin.text.size(), pin.text.data(), text);
+    }
+  }
+  g_rslcap_issuer_pin = std::move(pin);
+  g_rslcap_dir_hosts = std::move(sources.names);
 }
 
 // Re-read the worker-published RSL-CAP key file when its mtime
@@ -855,6 +983,16 @@ static PageSpeedCacheConfig MakeNginxCacheConfig(std::string_view cache_path) {
 // handler) can anchor the instance to the request's lifetime, keeping the
 // mmap-backed ReadHandles valid across deferred (slow-client) writes even
 // if a later generation change replaces g_cache.
+// Carry the cache's Busy-read counts into the shared serve statistics, where
+// the worker's /v1/metrics reports them.  Installed on every instance before
+// it is published to g_cache; g_serve_stats is read at call time, so reads
+// before the worker has created the file simply go uncounted there.
+static void InstallBusyReadObserver(PageSpeedCache& cache) {
+  cache.SetBusyReadObserver([](bool retry_hit) {
+    pagespeed::RecordCacheBusyRead(g_serve_stats, retry_hit);
+  });
+}
+
 static std::shared_ptr<PageSpeedCache> GetCache(std::string_view cache_path,
                                                 ngx_log_t* log) {
   std::lock_guard<std::mutex> lock(g_cache_mutex);
@@ -866,6 +1004,47 @@ static std::shared_ptr<PageSpeedCache> GetCache(std::string_view cache_path,
   // create, or "recover") anything there.
   if (!g_cache_dir_gen.cache_enabled()) {
     return nullptr;
+  }
+
+  // No volume yet: the optimizer has not created it (fresh install, new cache
+  // directory, optimizer stopped).  This module only attaches to it and never
+  // creates it, so this is a wait, not a failure: look again at most once a
+  // second, skip the open attempts, the retry sleep and the recovery path,
+  // and say so once a minute.  Failing to look at all is a configuration
+  // problem and is said, differently, at the same cadence.
+  const auto now = pagespeed::CacheVolumeWait::Clock::now();
+  if (!g_cache_volume_wait.ShouldCheck(now)) {
+    return nullptr;
+  }
+  const std::string volume_path(cache_path);
+  std::string probe_error;
+  switch (PageSpeedCache::ProbeUnsizedVolume(volume_path, &probe_error)) {
+    case PageSpeedCache::UnsizedVolumeProbe::kPresent:
+      g_cache_volume_wait.NoteVolumePresent();
+      g_cache_volume_waiting.store(false, std::memory_order_relaxed);
+      break;
+    case PageSpeedCache::UnsizedVolumeProbe::kAbsent:
+      if (g_cache_volume_wait.NoteNoVolume(now)) {
+        ngx_log_error(NGX_LOG_WARN, log, 0,
+                      "pagespeed: waiting for the optimizer to create the "
+                      "cache volume at %*s; requests run without the cache "
+                      "until it exists",
+                      cache_path.size(), cache_path.data());
+      }
+      g_cache_volume_waiting.store(true, std::memory_order_relaxed);
+      return nullptr;
+    case PageSpeedCache::UnsizedVolumeProbe::kError:
+      if (g_cache_volume_wait.NoteCheckError(now)) {
+        ngx_log_error(NGX_LOG_ERR, log, 0,
+                      "pagespeed: cannot look for the cache volume at %*s "
+                      "(%s); requests run without the cache. Check that the "
+                      "web-server user is in the cache directory's group and "
+                      "that this path is the optimizer's cache path",
+                      cache_path.size(), cache_path.data(),
+                      probe_error.c_str());
+      }
+      g_cache_volume_waiting.store(true, std::memory_order_relaxed);
+      return nullptr;
   }
 
   PageSpeedCacheConfig config = MakeNginxCacheConfig(cache_path);
@@ -905,6 +1084,7 @@ static std::shared_ptr<PageSpeedCache> GetCache(std::string_view cache_path,
     }
   }
   if (result.has_value()) {
+    InstallBusyReadObserver(**result);
     g_cache = std::move(*result);
     g_cache_gen_path = std::string(cache_path) + ".gen";
     g_cache_generation = PageSpeedCache::ReadGenerationFile(g_cache_gen_path);
@@ -979,6 +1159,7 @@ static std::shared_ptr<PageSpeedCache> CheckGenerationAndGetCache(
     // (and its mmap mapped) as long as any in-flight request's ctx holds a
     // shared_ptr to it; the instance is destroyed when the last such
     // request completes.
+    InstallBusyReadObserver(**result);
     g_cache = std::move(*result);
     g_shared_config = ReadSharedConfig(cache_path, log);
     RebuildUrlNormConfig(cache_path, g_shared_config);
@@ -1123,10 +1304,18 @@ typedef struct {
 // And the block's site (src/nginx/site_identity.h): the cache keyspace every
 // entry it reads or records, and every notification it sends, is scoped to,
 // so each block keeps its own cache entries.
+//
+// And the block's own pagespeed_vouch_hosts entries (ngx_str_t, lowercased,
+// without a trailing dot, in the configuration pool): further names the
+// block vouches for (ngx_http_pagespeed_host_vouched).  Server context only
+// and never inherited, so an entry vouches only in the block that lists it.
+// They are not server names: they do not change which block nginx picks for
+// a request, nor the block's site.
 typedef struct {
   ngx_http_server_name_t* server_names;
   ngx_uint_t server_names_count;
   ngx_str_t site;  // kSiteIdChars lowercase hex, in the configuration pool
+  ngx_array_t* vouch_hosts;
 } ngx_http_pagespeed_srv_conf_t;
 
 // Maximum response body size to record to cache (10MB).  Responses
@@ -1252,13 +1441,28 @@ typedef struct {
   ngx_buf_t* aliased_buf;
   ngx_table_elt_t* saved_client_if_none_match;      // Client's original INM
   ngx_table_elt_t* saved_client_if_modified_since;  // Client's original IMS
+  // The key URL of the target the client sent (RequestTargetKeyUrl), in the
+  // request pool; empty until the handler has checked the request.
+  ngx_str_t key_url;
+  // What the key was chosen from: nginx's r->uri, r->args and content
+  // handler at that point.  The header filter compares them with the ones
+  // the response was produced for.
+  ngx_str_t key_routed_uri;
+  ngx_str_t key_routed_args;
+  ngx_http_handler_pt key_content_handler;
+  // The key carries the rewritten target (RewrittenRequestKeyUrl): recording
+  // under it first lists it in the route index under the client's plain key.
+  unsigned key_marked : 1;
   size_t recorded_bytes;   // Accumulated bytes buffered for recording
   unsigned recording : 1;  // Whether we're recording this response
   unsigned done : 1;       // Whether recording is complete
   unsigned waiting_for_worker : 1;
   unsigned served_from_cache : 1;  // Whether response was served from cache
   unsigned uncacheable : 1;        // no-store, private, or unsupported Vary
-  unsigned no_transform : 1;       // Cache-Control: no-transform
+  // The request's target (request_path_gate.h) or host does not stand for
+  // exactly one cache key: no read, store or drop under any key.
+  unsigned path_skips_cache : 1;
+  unsigned no_transform : 1;  // Cache-Control: no-transform
   // Origin Vary names Accept: the origin does its own content negotiation.
   // Stamped onto the stored original as kFlagOriginVariesAccept and, like
   // no_transform, keeps the entry out of the optimizer entirely.
@@ -1268,7 +1472,7 @@ typedef struct {
   unsigned serve_stale_body : 1;       // Body filter: serve cached content
   unsigned mask_valid : 1;             // Whether mask has been classified
   unsigned force_refresh : 1;          // Client sent force-refresh signal
-  unsigned agent_wants_markdown : 1;   // Accept: text/markdown
+  unsigned agent_wants_markdown : 1;   // Accept prefers text/markdown
   unsigned served_agent_markdown : 1;  // served the 0x7C variant
   // Issue #652: this request re-fetched expired origin content (stale
   // verdict full re-fetch, or conditional revalidation answered 200) while
@@ -1315,6 +1519,11 @@ typedef struct {
   // The stored lines include a Vary / an X-Content-Type-Options line.
   unsigned sidecar_carried_vary : 1;
   unsigned sidecar_carried_nosniff : 1;
+  // The session-cookie verdict (cookie_cache_gate.h, THE SESSION RULE),
+  // computed once per request and reused by the handler and the header
+  // filter: `session_cookie` is valid once `session_cookie_known` is set.
+  unsigned session_cookie_known : 1;
+  unsigned session_cookie : 1;
 } ngx_http_pagespeed_ctx_t;
 
 // One snapshotted origin header line (see ctx->origin_headers).
@@ -1365,6 +1574,60 @@ static char* ngx_http_pagespeed_disallow(ngx_conf_t* cf, ngx_command_t* cmd,
   return NGX_CONF_OK;
 }
 
+// nginx's directive-handler error sentinel. NGX_CONF_ERROR is defined as
+// ((void*)-1); directive handlers return it as char*.
+static char* ngx_http_pagespeed_conf_error() {
+  // NOLINTNEXTLINE(performance-no-int-to-ptr,bugprone-casting-through-void)
+  return static_cast<char*>(NGX_CONF_ERROR);
+}
+
+// Handler for pagespeed_vouch_hosts (server context): each argument is one
+// more name the block vouches for, an exact name or a leading-wildcard or dot
+// form (pagespeed::VouchHostEntryIsValid).  A regular expression, a trailing
+// wildcard, "_", "*", an empty name or anything that is not a host name fails
+// the configuration load.
+static char* ngx_http_pagespeed_vouch_hosts(ngx_conf_t* cf,
+                                            ngx_command_t* /*cmd*/,
+                                            void* conf_ptr) {
+  auto* conf = static_cast<ngx_http_pagespeed_srv_conf_t*>(conf_ptr);
+  auto* value = static_cast<ngx_str_t*>(cf->args->elts);
+  if (conf->vouch_hosts == nullptr) {
+    conf->vouch_hosts = ngx_array_create(cf->pool, 4, sizeof(ngx_str_t));
+    if (conf->vouch_hosts == nullptr) {
+      return ngx_http_pagespeed_conf_error();
+    }
+  }
+  for (ngx_uint_t i = 1; i < cf->args->nelts; ++i) {
+    const std::string_view entry(reinterpret_cast<const char*>(value[i].data),
+                                 value[i].len);
+    std::string why;
+    if (!pagespeed::VouchHostEntryIsValid(entry, &why)) {
+      ngx_conf_log_error(NGX_LOG_EMERG, cf, 0,
+                         PAGESPEED_VOUCH_HOSTS_DIRECTIVE
+                         " refuses \"%V\": %s; accepted are exact names, "
+                         "\"*.example.com\" and \".example.com\"",
+                         &value[i], why.c_str());
+      return ngx_http_pagespeed_conf_error();
+    }
+    std::string name(entry);
+    for (char& c : name) {
+      if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+    if (name.back() == '.') name.pop_back();
+    auto* stored = static_cast<ngx_str_t*>(ngx_array_push(conf->vouch_hosts));
+    if (stored == nullptr) {
+      return ngx_http_pagespeed_conf_error();
+    }
+    stored->data = static_cast<u_char*>(ngx_pnalloc(cf->pool, name.size()));
+    if (stored->data == nullptr) {
+      return ngx_http_pagespeed_conf_error();
+    }
+    ngx_memcpy(stored->data, name.data(), name.size());
+    stored->len = name.size();
+  }
+  return NGX_CONF_OK;
+}
+
 // Check if a URL matches any disallow pattern.
 // Pattern starting with '/' is a prefix match.
 // Pattern starting with '*' is a suffix match.
@@ -1399,6 +1662,12 @@ static ngx_conf_enum_t ngx_http_pagespeed_cache_mode_enum[] = {
     {ngx_null_string, 0}};
 
 // Module directives
+// The command table spells each directive name as a literal (the site's
+// reference generator reads the names from it); the vouch-hosts name is also
+// used by the startup warning and the configuration messages.
+static_assert(std::string_view("pagespeed_vouch_hosts") ==
+              pagespeed::kVouchHostsDirective);
+
 static ngx_command_t ngx_http_pagespeed_commands[] = {
     {ngx_string("pagespeed"),
      NGX_HTTP_MAIN_CONF | NGX_HTTP_SRV_CONF | NGX_HTTP_LOC_CONF | NGX_CONF_FLAG,
@@ -1496,6 +1765,9 @@ static ngx_command_t ngx_http_pagespeed_commands[] = {
          NGX_CONF_TAKE1,
      ngx_conf_set_str_slot, NGX_HTTP_LOC_CONF_OFFSET,
      offsetof(ngx_http_pagespeed_loc_conf_t, agent_content_signal), nullptr},
+
+    {ngx_string("pagespeed_vouch_hosts"), NGX_HTTP_SRV_CONF | NGX_CONF_1MORE,
+     ngx_http_pagespeed_vouch_hosts, NGX_HTTP_SRV_CONF_OFFSET, 0, nullptr},
 
     ngx_null_command};
 
@@ -1614,7 +1886,7 @@ static char* ngx_http_pagespeed_merge_srv_conf(ngx_conf_t* cf, void* parent,
       std::move(names), ngx_http_pagespeed_listen_addresses(cf, cscf));
   conf->site.data = static_cast<u_char*>(ngx_pnalloc(cf->pool, site.size()));
   if (conf->site.data == nullptr) {
-    return static_cast<char*>(NGX_CONF_ERROR);
+    return ngx_http_pagespeed_conf_error();
   }
   ngx_memcpy(conf->site.data, site.data(), site.size());
   conf->site.len = site.size();
@@ -1627,7 +1899,7 @@ static char* ngx_http_pagespeed_merge_srv_conf(ngx_conf_t* cf, void* parent,
   conf->server_names =
       static_cast<ngx_http_server_name_t*>(ngx_palloc(cf->pool, bytes));
   if (conf->server_names == nullptr) {
-    return static_cast<char*>(NGX_CONF_ERROR);
+    return ngx_http_pagespeed_conf_error();
   }
   ngx_memcpy(conf->server_names, cscf->server_names.elts, bytes);
   conf->server_names_count = cscf->server_names.nelts;
@@ -1704,7 +1976,7 @@ static char* ngx_http_pagespeed_merge_loc_conf(ngx_conf_t* cf, void* parent,
                          "1 to %uz bytes of printable ASCII on one line, or "
                          "\"off\"",
                          pagespeed::kMaxContentSignalBytes);
-      return static_cast<char*>(NGX_CONF_ERROR);
+      return ngx_http_pagespeed_conf_error();
     }
   }
   // Merge cache_mode before css/image max-age so we can select defaults
@@ -1805,6 +2077,34 @@ static ngx_str_t ngx_http_pagespeed_get_header(ngx_http_request_t* r,
   return value;
 }
 
+// Whether the request's Accept header lines, all of them in order, select the
+// agent_optimize Markdown copy (AcceptMarkdownPreference: explicit
+// `text/markdown` with a q above 0 and above the q `text/html` resolves to).
+static bool ngx_http_pagespeed_accept_prefers_markdown(ngx_http_request_t* r) {
+  static const ngx_str_t accept_name = ngx_string("Accept");
+  AcceptMarkdownPreference preference;
+  ngx_list_part_t* part = &r->headers_in.headers.part;
+  ngx_table_elt_t* h = static_cast<ngx_table_elt_t*>(part->elts);
+  for (ngx_uint_t i = 0;; i++) {
+    if (i >= part->nelts) {
+      if (part->next == nullptr) {
+        break;
+      }
+      part = part->next;
+      h = static_cast<ngx_table_elt_t*>(part->elts);
+      i = 0;
+    }
+    if (h[i].key.len == accept_name.len &&
+        ngx_strncasecmp(h[i].key.data, accept_name.data, accept_name.len) ==
+            0) {
+      preference.AddLine(std::string_view(
+          h[i].value.data ? reinterpret_cast<const char*>(h[i].value.data) : "",
+          h[i].value.data ? h[i].value.len : 0));
+    }
+  }
+  return preference.PrefersMarkdown();
+}
+
 // Determine ContentType from Content-Type response header
 static ContentType ngx_http_pagespeed_detect_content_type(
     ngx_http_request_t* r) {
@@ -1873,7 +2173,8 @@ static ngx_int_t ngx_http_pagespeed_classify(ngx_http_request_t* r,
   ctx->mask_valid = 1;
   // Does this request ask for the agent_optimize markdown variant?
   // ANDed with the serve-side entitlement (g_shared_config) at the cache read.
-  ctx->agent_wants_markdown = WantsAgentMarkdown(accept_sv) ? 1 : 0;
+  ctx->agent_wants_markdown =
+      ngx_http_pagespeed_accept_prefers_markdown(r) ? 1 : 0;
 
   // Observe-only Web Bot Auth classification.  Default off —
   // one bool check when the operator has not enabled it.  The verdict is a
@@ -2371,9 +2672,11 @@ static void ngx_http_pagespeed_webbotauth_classify(
   // Wire the HTTP fields the verifier may need as RFC 9421 covered field
   // components (raw wire bytes, EVERY field line; canonicalization happens
   // in the core).  The Web Bot Auth draft covers
-  // ("@authority" "signature-agent"); the Signature-Agent value is
-  // advisory-only here — it participates in the signature base but NEVER
-  // selects a key directory (directory hosts stay operator-configured).
+  // ("@authority" "signature-agent"); the Signature-Agent value takes part
+  // in the signature base and, when its host is one of the
+  // operator-configured directory hosts, limits the key lookup to that
+  // host.  It never adds a directory and never causes a fetch (directory
+  // hosts stay operator-configured, the lookup reads the warmed store only).
   // Allocation happens only on this signed-request path, never for plain
   // traffic.
   ngx_http_pagespeed_collect_header_fields(r, sig_agent_name, "signature-agent",
@@ -2382,7 +2685,9 @@ static void ngx_http_pagespeed_webbotauth_classify(
   ngx_http_pagespeed_collect_header_fields(r, user_agent_name, "user-agent",
                                            &req.fields);
   // req.directory_host stays empty: the provider resolves the keyid across
-  // every operator-configured directory host (never a request-derived one).
+  // the operator-configured directory hosts (never a request-derived one).
+  // A keyid that names different keys in two of them is unknown unless the
+  // Signature-Agent host says which one is meant.
 
   wba::MultiHostWarmedKeyDirectoryProvider provider(
       &g_webbotauth_store, /*realm=*/"wba", g_webbotauth_dir_hosts);
@@ -2414,13 +2719,16 @@ static void ngx_http_pagespeed_webbotauth_classify(
                         result.verdict == wba::Verdict::kVerifiedBot;
   pagespeed::RecordWebBotAuthSigned(g_serve_stats, verified);
   // Opt-in counter (experimental): on a VERIFIED verdict, also
-  // record the per-signer count (keyed by the crypto-bound result.keyid) and
-  // bucket the verify latency.  ALL verified keyids are recorded here,
+  // record the per-signer count and bucket the verify latency.  The count is
+  // keyed by result.counter_key: the registry entry that named the key, else
+  // the keyid, kept apart from the registry's entries when no entry named
+  // this key, so a signer is never counted under a name it was not given.
+  // ALL verified keyids are recorded here,
   // including our own probe key — probe-kid / first-party exclusion is an
   // AGGREGATOR-side concern; the engine stays neutral.  These counters are
   // published only when the operator has enabled a non-off counter mode.
   if (verified) {
-    pagespeed::RecordWebBotAuthVerifiedSigner(g_serve_stats, result.keyid,
+    pagespeed::RecordWebBotAuthVerifiedSigner(g_serve_stats, result.counter_key,
                                               verify_latency_us);
   }
 
@@ -2517,27 +2825,26 @@ static ngx_int_t ngx_http_pagespeed_rslcap_handler(ngx_http_request_t* r) {
 
     // Resolve issuer keys from the worker-warmed store under realm "rsl"
     // (distinct trust domain from the observe-only "wba" keys).  The provider
-    // tries every operator-configured directory host; the request-supplied host
-    // is ignored (plane-split).  A pure, synchronous, side-effect-free read —
+    // reads the operator-configured directory hosts only; nothing from the
+    // request selects one (plane-split).  A pin written issuer@host limits
+    // the lookup to that host.  A pure, synchronous, side-effect-free read —
     // never a fetch on the request path.
     wba::MultiHostWarmedKeyDirectoryProvider provider(
         &g_rslcap_store, /*realm=*/"rsl", g_rslcap_dir_hosts);
     wba::RslCapValidator validator(&provider);
     wba::RslCapToken token;
-    wba::RslCapStatus status = validator.Validate(
-        auth, g_shared_config.rsl_cap_requested_license,
-        g_shared_config.rsl_cap_requested_scope, /*directory_host=*/"",
-        static_cast<int64_t>(ngx_time()), &token);
+    wba::RslCapStatus status =
+        validator.Validate(auth, g_shared_config.rsl_cap_requested_license,
+                           g_shared_config.rsl_cap_requested_scope,
+                           /*directory_host=*/g_rslcap_issuer_pin.source,
+                           static_cast<int64_t>(ngx_time()), &token);
 
     // Issuer pin (hardening): when an issuer is configured, an otherwise-
-    // authorized token whose iss does not match is rejected as an unknown
-    // issuer (401).  The core parses iss but leaves it unbound; this binds it
+    // authorized token is rejected as an unknown issuer (401) unless its iss
+    // matches AND the key that verified it came from the pinned issuer's key
+    // directory.  The core parses iss but leaves it unbound; this binds it
     // at the policy layer.
-    const std::string& want_iss = g_shared_config.rsl_cap_issuer;
-    if (status == wba::RslCapStatus::kAuthorized && !want_iss.empty() &&
-        token.iss != want_iss) {
-      status = wba::RslCapStatus::kUnknownIssuer;
-    }
+    status = wba::ApplyRslCapIssuerPin(status, token, g_rslcap_issuer_pin);
 
     // The verdict->status mapping is a kernel free function (unit-tested
     // without nginx).  0 = allow (NGX_DECLINED); 402/401 are returned verbatim.
@@ -2565,19 +2872,45 @@ static ngx_int_t ngx_http_pagespeed_rslcap_handler(ngx_http_request_t* r) {
   return http_status == 0 ? NGX_DECLINED : http_status;
 }
 
-// Build the full request URL (path + query string) for cache key
-// construction.  Nginx splits the URI into r->uri (path) and r->args
-// (query string); both must be included so that distinct query
-// parameters produce distinct cache entries.
-// URL normalization (param stripping, extension-based stripping, sorting)
-// is applied so that semantically equivalent URLs share cache entries.
-static std::string ngx_http_pagespeed_cache_url(ngx_http_request_t* r) {
-  std::string url(reinterpret_cast<const char*>(r->uri.data), r->uri.len);
-  if (r->args.len > 0) {
-    url.push_back('?');
-    url.append(reinterpret_cast<const char*>(r->args.data), r->args.len);
+// The cache key URL of a request, which the handler stores in the request
+// context: the URL the client asked for (the decoded path and the query as
+// sent, RequestTargetKeyUrl), and for a request the server rewrote
+// internally also the target it was rewritten to (RewrittenRequestKeyUrl).
+// For a request that is not rewritten it is r->uri plus "?" r->args, as it
+// always was.  Both parts are included
+// so that distinct query parameters produce distinct cache entries.  URL
+// normalization (param stripping, extension-based stripping, sorting) is
+// applied so that semantically equivalent URLs share cache entries.  Empty
+// when the request has no key (no context, or the handler kept it out of
+// the cache); callers that can run then must not touch the cache.
+// A copy of `value` in the request pool.  False when the pool is exhausted.
+static bool ngx_http_pagespeed_pool_copy(ngx_http_request_t* r,
+                                         std::string_view value,
+                                         ngx_str_t* out) {
+  out->len = 0;
+  out->data = nullptr;
+  if (value.empty()) {
+    return true;
   }
-  return pagespeed::NormalizeCacheUrl(url, g_url_norm_config);
+  out->data = static_cast<u_char*>(ngx_pnalloc(r->pool, value.size()));
+  if (out->data == nullptr) {
+    return false;
+  }
+  ngx_memcpy(out->data, value.data(), value.size());
+  out->len = value.size();
+  return true;
+}
+
+static std::string ngx_http_pagespeed_cache_url(ngx_http_request_t* r) {
+  const auto* ctx = static_cast<const ngx_http_pagespeed_ctx_t*>(
+      ngx_http_get_module_ctx(r, ngx_http_pagespeed_module));
+  if (ctx == nullptr || ctx->key_url.len == 0) {
+    return {};
+  }
+  return pagespeed::NormalizeCacheUrl(
+      std::string_view(reinterpret_cast<const char*>(ctx->key_url.data),
+                       ctx->key_url.len),
+      g_url_norm_config);
 }
 
 // Normalize hostname for cache key operations.
@@ -2652,6 +2985,17 @@ class SiteScopedCache {
     return cache_.WriteAlternate(url, hostname, scheme, id, content_length,
                                  metadata, site_);
   }
+  Result<pagespeed::WriteResult> WriteSentinel(std::string_view url,
+                                               std::string_view hostname,
+                                               std::string_view scheme,
+                                               SentinelId sentinel,
+                                               uint64_t content_length) {
+    if (site_.empty()) {
+      return std::unexpected(cyclone::CacheError::InvalidKey);
+    }
+    return cache_.WriteSentinel(url, hostname, scheme, sentinel, content_length,
+                                site_);
+  }
   void EvictAlternateFromRamCache(std::string_view url,
                                   std::string_view hostname,
                                   std::string_view scheme, AlternateId id) {
@@ -2699,12 +3043,21 @@ static CacheNotification ngx_http_pagespeed_notification(
 
 // Whether the server block that received `r` stands behind `hostname` (the
 // normalized cache hostname, which is also where the worker fetches from for
-// the /llms.txt build and the agent render): one of the block's server names
-// (exact, wildcard or regex) names it, or the operator's host alias table
-// does.  A catch-all block ("_", "") vouches for nothing.
+// the /llms.txt build, the agent render and the stylesheet HEAD): an exact,
+// leading-wildcard or dot server name of the block names it, an entry of the
+// block's own pagespeed_vouch_hosts list does, or the operator's host alias
+// table does.  A regular-expression or trailing-wildcard server name never
+// vouches (it matches names under domains the operator does not control),
+// and neither does the catch-all name "_" or the empty name, so a catch-all
+// block vouches for nothing (src/nginx/host_vouch.h).
+//
+// Only a hostname that is exactly an authority (pagespeed::
+// HostnameIsAuthority: a registered name or bracketed IP literal, then an
+// optional port) is vouched for: the name matchers compare names, not
+// authorities, so the hostname must first be exactly an authority.
 static bool ngx_http_pagespeed_host_vouched(ngx_http_request_t* r,
                                             std::string_view hostname) {
-  if (hostname.empty()) {
+  if (!pagespeed::HostnameIsAuthority(hostname)) {
     return false;
   }
   if (pagespeed::HostAliasesName(g_url_norm_config.host_aliases, hostname)) {
@@ -2749,20 +3102,24 @@ static bool ngx_http_pagespeed_host_vouched(ngx_http_request_t* r,
   for (ngx_uint_t i = 0; i < sconf->server_names_count; ++i) {
 #if (NGX_PCRE)
     if (names[i].regex != nullptr) {
-      // Match only: no captures, so the request's $1.. stay untouched.
-      ngx_str_t subject;
-      subject.data = reinterpret_cast<u_char*>(host.data());
-      subject.len = host.size();
-      if (ngx_regex_exec(names[i].regex->regex, &subject, nullptr, 0) >= 0) {
-        return true;
-      }
-      continue;
+      continue;  // a regular expression never vouches
     }
 #endif
     std::string_view name(reinterpret_cast<const char*>(names[i].name.data),
                           names[i].name.len);
     if (pagespeed::ServerNameMatchesHost(name, host)) {
       return true;
+    }
+  }
+  if (sconf->vouch_hosts != nullptr) {
+    const auto* entries =
+        static_cast<const ngx_str_t*>(sconf->vouch_hosts->elts);
+    for (ngx_uint_t i = 0; i < sconf->vouch_hosts->nelts; ++i) {
+      std::string_view entry(reinterpret_cast<const char*>(entries[i].data),
+                             entries[i].len);
+      if (pagespeed::ServerNameMatchesHost(entry, host)) {
+        return true;
+      }
     }
   }
   return false;
@@ -2787,12 +3144,12 @@ static std::string_view ngx_http_pagespeed_scheme(
     ngx_http_request_t* r, ngx_http_pagespeed_loc_conf_t* lcf) {
   // Check X-Forwarded-Proto if trusted.
   if (lcf->trust_x_forwarded_proto) {
-    ngx_table_elt_t* h = NULL;
+    ngx_table_elt_t* h = nullptr;
     ngx_list_part_t* part = &r->headers_in.headers.part;
     ngx_table_elt_t* header = (ngx_table_elt_t*)part->elts;
     for (ngx_uint_t i = 0;; i++) {
       if (i >= part->nelts) {
-        if (part->next == NULL) break;
+        if (part->next == nullptr) break;
         part = part->next;
         header = (ngx_table_elt_t*)part->elts;
         i = 0;
@@ -2824,7 +3181,7 @@ static std::string_view ngx_http_pagespeed_scheme(
   // The guard is the condition under which nginx declares the field (a module
   // built with --with-compat has no NGX_HTTP_SSL).
 #if (NGX_SSL || NGX_COMPAT)
-  if (r->connection->ssl != NULL) {
+  if (r->connection->ssl != nullptr) {
     return "https";
   }
 #endif
@@ -2913,6 +3270,55 @@ static bool ngx_http_pagespeed_request_has_cookie(ngx_http_request_t* r) {
     }
   }
   return false;
+}
+
+// Does this request carry a session cookie (cookie_cache_gate.h, THE SESSION
+// RULE)?  Hands every Cookie line's value, and whether a Cookie2 line was
+// sent, to the pure gate, which reads them with the HTML cache policy's
+// session test in one linear pass.  Use the memoizing
+// ngx_http_pagespeed_session_cookie() below instead.
+static bool ngx_http_pagespeed_scan_session_cookie(ngx_http_request_t* r) {
+  std::vector<std::string_view> lines;
+  bool has_cookie2 = false;
+  ngx_list_part_t* part = &r->headers_in.headers.part;
+  auto* h = static_cast<ngx_table_elt_t*>(part->elts);
+  for (ngx_uint_t i = 0;; i++) {
+    if (i >= part->nelts) {
+      if (part->next == nullptr) {
+        break;
+      }
+      part = part->next;
+      h = static_cast<ngx_table_elt_t*>(part->elts);
+      i = 0;
+    }
+    if (h[i].key.len == 6 &&
+        ngx_strncasecmp(h[i].key.data, (u_char*)"Cookie", 6) == 0) {
+      lines.emplace_back(reinterpret_cast<const char*>(h[i].value.data),
+                         h[i].value.len);
+    } else if (h[i].key.len == 7 &&
+               ngx_strncasecmp(h[i].key.data, (u_char*)"Cookie2", 7) == 0) {
+      has_cookie2 = true;
+    }
+  }
+  return pagespeed::RequestCarriesSessionCookie(lines, has_cookie2);
+}
+
+// The session-cookie verdict, computed at most once per request and kept in
+// `ctx` (nullptr: computed without keeping it).  The record and HIT paths
+// call it only for a page-class response or entry.  The miss-path Early
+// Hints check calls it for any cookie-bearing miss before the HTML check, so
+// a static-asset miss with cookies still pays one linear scan.
+static bool ngx_http_pagespeed_session_cookie(ngx_http_request_t* r,
+                                              ngx_http_pagespeed_ctx_t* ctx) {
+  if (ctx != nullptr && ctx->session_cookie_known) {
+    return ctx->session_cookie;
+  }
+  const bool session = ngx_http_pagespeed_scan_session_cookie(r);
+  if (ctx != nullptr) {
+    ctx->session_cookie = session ? 1 : 0;
+    ctx->session_cookie_known = 1;
+  }
+  return session;
 }
 
 // Derive the origin's Cache-Control state from the response's header lines.
@@ -3215,6 +3621,9 @@ static void ngx_http_pagespeed_classify_origin_headers(
     return;
   }
   std::string url_str = ngx_http_pagespeed_cache_url(r);
+  if (url_str.empty()) {
+    return;
+  }
   std::string hostname = ngx_http_pagespeed_cache_hostname(r);
   CapabilityMask default_mask;
   const AlternateId identity_id =
@@ -3280,6 +3689,9 @@ static void ngx_http_pagespeed_drop_on_vary_refusal(ngx_http_request_t* r) {
     return;
   }
   std::string url_str = ngx_http_pagespeed_cache_url(r);
+  if (url_str.empty()) {
+    return;
+  }
   std::string hostname = ngx_http_pagespeed_cache_hostname(r);
   std::string_view scheme = ngx_http_pagespeed_scheme(r, conf);
   CapabilityMask default_mask;
@@ -3402,6 +3814,47 @@ static void ngx_http_pagespeed_replay_sidecar(ngx_http_request_t* r,
 }
 
 // Record completed response body to cache and notify worker
+// Lists `marked_url` (a normalized key that carries the rewritten target) in
+// the route index under the plain key of the client's URL.  True when it is
+// listed (already, or now); false when the index has no room or cannot be
+// written, and then nothing may be stored under `marked_url`.
+static bool ngx_http_pagespeed_list_route(
+    ngx_http_request_t* r, PageSpeedCache& cache, std::string_view marked_url,
+    std::string_view hostname, std::string_view scheme, std::string_view site) {
+  const std::string plain_url = pagespeed::StripRewrittenKeyParam(marked_url);
+  SiteScopedCache site_cache(cache, site);
+  const AlternateId index_id =
+      static_cast<AlternateId>(SentinelId::kRouteIndex);
+  std::optional<std::string> current;
+  auto read = site_cache.ReadAlternate(plain_url, hostname, scheme, index_id);
+  if (read.has_value()) {
+    auto bytes = read->content();
+    current.emplace(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+  }
+  std::string updated;
+  switch (pagespeed::AddToRouteIndex(current, marked_url, &updated)) {
+    case pagespeed::RouteIndexAdd::kListed:
+      return true;
+    case pagespeed::RouteIndexAdd::kFull:
+      ngx_log_error(NGX_LOG_INFO, r->connection->log, 0,
+                    "pagespeed: %V is rewritten to more targets than its "
+                    "route index holds; not caching this target",
+                    &r->unparsed_uri);
+      return false;
+    case pagespeed::RouteIndexAdd::kAdded:
+      break;
+  }
+  auto wh = site_cache.WriteSentinel(plain_url, hostname, scheme,
+                                     SentinelId::kRouteIndex, updated.size());
+  if (!wh.has_value() ||
+      !wh->write_sync(std::as_bytes(std::span(updated))).has_value() ||
+      !wh->close_sync().has_value()) {
+    return false;
+  }
+  site_cache.EvictAlternateFromRamCache(plain_url, hostname, scheme, index_id);
+  return true;
+}
+
 static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
                                                ngx_http_pagespeed_ctx_t* ctx) {
   ngx_http_pagespeed_loc_conf_t* conf =
@@ -3441,7 +3894,10 @@ static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
   if (!cache) {
     // A cache-directory generation mismatch detected while this response
     // was in flight is not an open failure: it was logged once already.
-    if (g_cache_dir_gen.cache_enabled()) {
+    // Nor is waiting for the optimizer to create the volume, or failing to
+    // look for it: GetCache reports those itself, rate-limited.
+    if (g_cache_dir_gen.cache_enabled() &&
+        !g_cache_volume_waiting.load(std::memory_order_relaxed)) {
       ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
                     "pagespeed: failed to open cache at %V", &conf->cache_path);
     }
@@ -3450,12 +3906,24 @@ static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
 
   // Write original content with default mask (0x08 = Desktop/Identity/Original).
   std::string url_str = ngx_http_pagespeed_cache_url(r);
+  if (url_str.empty()) {
+    return;
+  }
   std::string_view url(url_str);
   std::string hostname = ngx_http_pagespeed_cache_hostname(r);
   const std::string_view site = ngx_http_pagespeed_site(r);
   CapabilityMask default_mask;
   AlternateId id =
       MaskToAlternateId(static_cast<uint8_t>(default_mask.Encode() & 0xFF));
+
+  // A key that carries the rewritten target is listed in the route index
+  // under the client's plain key first, so purging that URL reaches it; when
+  // the index has no room, nothing is stored.
+  if (ctx->key_marked &&
+      !ngx_http_pagespeed_list_route(
+          r, *cache, url, hostname, ngx_http_pagespeed_scheme(r, conf), site)) {
+    return;
+  }
 
   ContentType ct = ngx_http_pagespeed_detect_content_type(r);
   AlternateMetadata meta;
@@ -3785,14 +4253,15 @@ static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
   // Skip for no-transform: original is cached but must not be optimized.
   // `origin_varies_accept` is never set now (a `Vary: Accept` response is not
   // stored at all); it stays in the condition for the marker's readers.
-  // Skip HTML notifications when disable_html is set in shared config.
+  // Skip HTML notifications when the worker's html_mode is off.
   // Skip for non-2xx responses: error pages (4xx/5xx) should not trigger
   // worker optimization.  Without this, bots hitting non-existent URLs
   // cause a flood of notifications for cached error pages (see Issue 1
   // in docs/staging-fixes-plan.md).
   bool skip_notification =
       ctx->no_transform || ctx->origin_varies_accept ||
-      (ct == ContentType::kHtml && g_shared_config.disable_html) ||
+      (ct == ContentType::kHtml &&
+       !pagespeed::HtmlModeNotifiesHtmlStore(g_shared_config.html_mode)) ||
       r->headers_out.status < 200 || r->headers_out.status >= 300 ||
       ngx_http_pagespeed_withhold_html_notify(ct, host_vouched);
   if (!g_shared_config.socket_path.empty() && !skip_notification) {
@@ -4171,6 +4640,19 @@ static ngx_int_t ngx_http_pagespeed_serve_stale_on_error(
 }
 
 // Header filter: adds X-PageSpeed: MISS on proxied (non-cached) responses
+// True when nginx still routes `r` as it did when the handler chose its
+// cache key: the same r->uri, r->args and content handler.
+static bool ngx_http_pagespeed_key_still_applies(
+    ngx_http_request_t* r, const ngx_http_pagespeed_ctx_t* ctx) {
+  auto same = [](const ngx_str_t& a, const ngx_str_t& b) {
+    return a.len == b.len &&
+           (a.len == 0 || ngx_memcmp(a.data, b.data, a.len) == 0);
+  };
+  return same(r->uri, ctx->key_routed_uri) &&
+         same(r->args, ctx->key_routed_args) &&
+         r->content_handler == ctx->key_content_handler;
+}
+
 static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
   // Guard: skip if headers were already sent (avoids "header already sent"
   // crash under high concurrency).
@@ -4184,6 +4666,18 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
 
   auto* ctx = static_cast<ngx_http_pagespeed_ctx_t*>(
       ngx_http_get_module_ctx(r, ngx_http_pagespeed_module));
+
+  // The response must be the one the key was chosen for.  A try_files match
+  // changes r->uri in place after the handler ran (try_files $uri.webp $uri
+  // serves another file for the same pass), and a handler can change; then
+  // the response belongs to another target than the key names, and nothing
+  // is stored, dropped or reported under it.
+  if (ctx != nullptr && ctx->key_url.len > 0 &&
+      !ngx_http_pagespeed_key_still_applies(r, ctx)) {
+    ctx->key_url.len = 0;
+    ctx->uncacheable = 1;
+    ctx->path_skips_cache = 1;
+  }
 
   // Response-header sidecar (issue #208): snapshot the ORIGIN's header lines
   // before this filter adds any of its own below.  Covers the MISS and the
@@ -4307,8 +4801,8 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
       if (!ev_cache) {
         ev_cache = GetCache(cache_path_ev, r->connection->log);
       }
-      if (ev_cache) {
-        std::string ev_url_str = ngx_http_pagespeed_cache_url(r);
+      std::string ev_url_str = ngx_http_pagespeed_cache_url(r);
+      if (ev_cache && !ev_url_str.empty()) {
         (void)SiteScopedCache(*ev_cache, ngx_http_pagespeed_site(r))
             .Remove(ev_url_str, ngx_http_pagespeed_cache_hostname(r),
                     ngx_http_pagespeed_scheme(r, conf));
@@ -4422,8 +4916,11 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
     std::vector<pagespeed::HeaderField> views_304;
     pagespeed::RestampSidecarPlan sidecar_plan;
 
-    if (cache) {
-      std::string url_str = ngx_http_pagespeed_cache_url(r);
+    // No key (the request changed target while it was served): nothing is
+    // restamped or dropped.
+    const std::string url_str =
+        cache ? ngx_http_pagespeed_cache_url(r) : std::string();
+    if (cache && !url_str.empty()) {
       std::string_view url(url_str);
       std::string hostname = ngx_http_pagespeed_cache_hostname(r);
       std::string_view scheme = ngx_http_pagespeed_scheme(r, conf);
@@ -4917,7 +5414,9 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
     // from the stored page, so it is covered by the same refusal.  Same
     // mechanism as the §3.5 gate above: uncacheable keeps the worker
     // un-notified.  The lifetime is read as the record path stores it:
-    // Expires counts only when no Cache-Control line was sent.
+    // Expires counts only when no Cache-Control line was sent.  A request
+    // with a session cookie never records a page, whatever its mark: the
+    // origin rendered it for a signed-in visitor.
     if (ngx_http_pagespeed_request_has_cookie(r)) {
       uint16_t cookie_cc_flags = parsed_cc.cc_flags;
       uint32_t cookie_max_age = parsed_cc.max_age;
@@ -4930,10 +5429,15 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
         }
       }
       const ngx_str_t& ct = r->headers_out.content_type;
+      const std::string_view ct_view(reinterpret_cast<const char*>(ct.data),
+                                     ct.len);
+      const bool session_cookie =
+          pagespeed::CookieShareClassForContentType(ct_view) ==
+              pagespeed::CookieShareClass::kPage &&
+          ngx_http_pagespeed_session_cookie(r, ctx);
       if (!pagespeed::CookieCacheGateAllowsStore(
-              true,
-              std::string_view(reinterpret_cast<const char*>(ct.data), ct.len),
-              cookie_cc_flags, cookie_max_age, parsed_cc.s_maxage)) {
+              true, session_cookie, ct_view, cookie_cc_flags, cookie_max_age,
+              parsed_cc.s_maxage)) {
         ctx->uncacheable = 1;
       }
     }
@@ -4958,7 +5462,11 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
         pagespeed::ClassifyVaryForStore(origin_vary);
     if (!vary_verdict.storable) {
       ctx->uncacheable = 1;
-      ngx_http_pagespeed_drop_on_vary_refusal(r);
+      // A request kept out of the cache by the handler's path and host check
+      // has no key of its own to drop entries under.
+      if (!ctx->path_skips_cache) {
+        ngx_http_pagespeed_drop_on_vary_refusal(r);
+      }
     }
     if (vary_verdict.varies_accept) {
       ctx->origin_varies_accept = 1;
@@ -5443,6 +5951,8 @@ std::string BuildCounterDoc(bool exact) {
   bool first_sig = true;
   for (const auto& sig : sigs) {
     std::string kid, name;
+    // `k` is the entry's key spec (keyid, or keyid@source); a slot carries
+    // that hash only when the entry named the key that was counted.
     g_webbotauth_registry.ForEach([&](std::string_view k, std::string_view nm) {
       if (pagespeed::HashWebBotAuthKeyid(k) == sig.hash) {
         kid.assign(k);
@@ -5521,10 +6031,14 @@ void RenderCounterDoc(bool exact, std::string* out) {
 // Is the page recorded under `key` (the default-mask entry the record path
 // writes) marked shareable for a cookie-bearing request?  For what the cache
 // derives from that page and stores without Cache-Control of its own: the
-// Markdown copy and the Early Hints set.  No recorded page: false (fail
-// closed).
+// Markdown copy and the Early Hints set.  No recorded page, or a request with
+// a session cookie: false (fail closed).
 static bool ngx_http_pagespeed_recorded_page_shared(
-    PageSpeedCache& cache, const cyclone::CacheKey& key) {
+    PageSpeedCache& cache, const cyclone::CacheKey& key,
+    bool request_has_session_cookie) {
+  if (request_has_session_cookie) {
+    return false;
+  }
   const AlternateId recorded_id =
       MaskToAlternateId(static_cast<uint8_t>(CapabilityMask().Encode() & 0xFF));
   auto recorded = cache.ReadAlternateByKey(key, recorded_id);
@@ -5532,7 +6046,7 @@ static bool ngx_http_pagespeed_recorded_page_shared(
     return false;
   }
   return pagespeed::CookieCacheGateAllowsServe(
-      true, pagespeed::CookieShareClass::kPage,
+      true, false, pagespeed::CookieShareClass::kPage,
       recorded->metadata.origin_cc_flags, recorded->metadata.origin_s_maxage);
 }
 
@@ -5747,9 +6261,38 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
     }
   }
 
-  // Check URL disallow patterns
+  // The URL the client asked for, from the request target as received
+  // (request_path_gate.h).  nginx keeps r->unparsed_uri across rewrites and
+  // internal redirects (it is $request_uri), so a request the server
+  // rewrites (try_files, rewrite, error_page, a named location) derives the
+  // same key on every pass of this handler; the request context does not
+  // survive an internal redirect, so it is derived again on each pass.
+  const auto* core_srv = static_cast<const ngx_http_core_srv_conf_t*>(
+      ngx_http_get_module_srv_conf(r, ngx_http_core_module));
+  const std::optional<std::string> key_url = pagespeed::RequestTargetKeyUrl(
+      std::string_view(reinterpret_cast<const char*>(r->unparsed_uri.data),
+                       r->unparsed_uri.len),
+      core_srv->merge_slashes != 0);
+  // The path the client asked for, which is what the URL disallow patterns
+  // and the key name (r->uri may be a rewritten one).
+  std::string_view client_path;
+  if (key_url.has_value()) {
+    client_path = std::string_view(*key_url).substr(0, key_url->find('?'));
+  }
+
+  // Check URL disallow patterns, against the path the request is routed on
+  // and the one the client asked for.
   if (ngx_http_pagespeed_url_disallowed(conf, &r->uri)) {
     return NGX_DECLINED;
+  }
+  if (!client_path.empty()) {
+    ngx_str_t client_path_str;
+    client_path_str.data =
+        reinterpret_cast<u_char*>(const_cast<char*>(client_path.data()));
+    client_path_str.len = client_path.size();
+    if (ngx_http_pagespeed_url_disallowed(conf, &client_path_str)) {
+      return NGX_DECLINED;
+    }
   }
 
   // Get or create request context.  Done up front so that the header filter
@@ -5820,6 +6363,129 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
   // Detect client force-refresh (Ctrl+F5).
   ctx->force_refresh = ngx_http_pagespeed_is_force_refresh(r) ? 1 : 0;
 
+  // A request without a key of its own is passed to the origin uncached,
+  // like a no-store response: checked before the key is first used, so
+  // nothing is looked up, and uncacheable keeps the filters from recording,
+  // dropping or notifying.  That is a request whose target has no key
+  // (request_path_gate.h); one that is not rewritten whose key path is not
+  // nginx's r->uri byte for byte; one that reaches this handler again after
+  // an upstream answered it (an X-Accel-Redirect, or an error_page after an
+  // intercepted upstream error), where what is served follows the
+  // application's decision for that request; one served through an
+  // error_page, whose answer depends on why the request failed (access
+  // rules, limits, an upstream's state) rather than on its URL; and one whose
+  // Host header names another host than the request line.
+  //
+  // A request the server rewrote (an internal redirect, a rewrite, or a
+  // changed $args) is keyed by the client's URL together with the target it
+  // was rewritten to (RewrittenRequestKeyUrl): a rewrite may depend on a
+  // request header, a cookie, the client address or a file on disk, and
+  // clients rewritten to different targets must not share an entry.  The
+  // worker is notified with that same key URL, so everything it reads and
+  // writes for the request stays under it.
+  {
+    // The key's host comes from the Host header, while an absolute-form
+    // request line names the host nginx chose the server block, $host and
+    // the proxied request by.  When the two differ, the response belongs to
+    // another host than the key would say.
+    bool host_differs = false;
+    if (r->headers_in.host != nullptr && r->headers_in.server.len > 0) {
+      const std::string header_host = pagespeed::AuthorityHost(std::string_view(
+          reinterpret_cast<const char*>(r->headers_in.host->value.data),
+          r->headers_in.host->value.len));
+      host_differs =
+          header_host != std::string_view(reinterpret_cast<const char*>(
+                                              r->headers_in.server.data),
+                                          r->headers_in.server.len);
+    }
+    const std::string_view routed_path(
+        reinterpret_cast<const char*>(r->uri.data), r->uri.len);
+    const std::string_view routed_args(
+        reinterpret_cast<const char*>(r->args.data), r->args.len);
+    std::string_view client_args;
+    if (key_url.has_value()) {
+      const size_t question = key_url->find('?');
+      if (question != std::string::npos) {
+        client_args = std::string_view(*key_url).substr(question + 1);
+      }
+    }
+    const bool rewritten =
+        r->internal || !r->valid_unparsed_uri || routed_args != client_args;
+    std::string request_key;
+    bool marked = false;
+    if (!key_url.has_value()) {
+      // No key: skipped below.
+    } else if (!rewritten) {
+      // Not rewritten: the client's URL, which is nginx's r->uri and r->args
+      // byte for byte (anything else is skipped).
+      if (client_path == routed_path) {
+        request_key = *key_url;
+      }
+    } else if (r->content_handler == nullptr) {
+      // Rewritten to a location without a content handler of its own: a
+      // static file (or directory index) the server serves for the target,
+      // whoever asked.  Keyed under the target as nginx routes it, as a
+      // direct request for that file is.  A target that does not read back
+      // as one key (a '?', '#' or '%' in the path, a '#' in the query, a
+      // control byte) is skipped.
+      bool clean = !routed_path.empty() && routed_path.front() == '/';
+      for (char c : routed_path) {
+        const auto byte = static_cast<unsigned char>(c);
+        if (c == '?' || c == '#' || c == '%' || byte < 0x20 || byte == 0x7F) {
+          clean = false;
+        }
+      }
+      for (char c : routed_args) {
+        const auto byte = static_cast<unsigned char>(c);
+        if (c == '#' || byte <= 0x20 || byte == 0x7F) clean = false;
+      }
+      if (clean) {
+        request_key = std::string(routed_path);
+        if (!routed_args.empty()) {
+          request_key.push_back('?');
+          request_key.append(routed_args);
+        }
+      }
+    } else {
+      // Rewritten to a location whose handler (an application, a proxy)
+      // answers it: the answer may depend on the URL the client asked for
+      // and on whatever chose the target (a request header, a cookie, the
+      // client address, a file on disk), so it is keyed by both.  The plain
+      // key of the client's URL lists this key (the route index) before
+      // anything is stored under it, so a purge of that URL reaches it.
+      request_key =
+          pagespeed::RewrittenRequestKeyUrl(*key_url, routed_path, routed_args);
+      marked = true;
+      // A key whose marker NormalizeCacheUrl would drop (an operator
+      // query-strip rule for the extension) would fall back to the client's
+      // key alone, so it gets no key.
+      if (pagespeed::NormalizeCacheUrl(request_key, g_url_norm_config)
+              .find(pagespeed::kRewrittenKeyParam) == std::string::npos) {
+        request_key.clear();
+      }
+    }
+    if (request_key.empty() || host_differs || r->upstream != nullptr ||
+        r->error_page) {
+      ctx->uncacheable = 1;
+      ctx->path_skips_cache = 1;
+      return NGX_DECLINED;
+    }
+    // The key and what it was chosen from.  Everything this request does
+    // with the cache is under this key; the header filter checks that what
+    // it was chosen from has not changed while the request was served (a
+    // try_files match changes r->uri in place, without a new pass here).
+    if (!ngx_http_pagespeed_pool_copy(r, request_key, &ctx->key_url) ||
+        !ngx_http_pagespeed_pool_copy(r, routed_path, &ctx->key_routed_uri) ||
+        !ngx_http_pagespeed_pool_copy(r, routed_args, &ctx->key_routed_args)) {
+      ctx->key_url.len = 0;
+      ctx->uncacheable = 1;
+      ctx->path_skips_cache = 1;
+      return NGX_DECLINED;
+    }
+    ctx->key_content_handler = r->content_handler;
+    ctx->key_marked = marked ? 1 : 0;
+  }
+
   // --- Cache lookup via Cyclone native alternates ---
 
   // Need a cache path to do lookups
@@ -5841,8 +6507,12 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
     cache = GetCache(cache_path_sv, r->connection->log);
   }
   if (!cache) {
-    ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
-                  "pagespeed: failed to open cache at %V", &conf->cache_path);
+    // Waiting for the optimizer to create the volume, or failing to look for
+    // it, is reported by GetCache itself, rate-limited.
+    if (!g_cache_volume_waiting.load(std::memory_order_relaxed)) {
+      ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
+                    "pagespeed: failed to open cache at %V", &conf->cache_path);
+    }
     return NGX_DECLINED;
   }
 
@@ -5899,6 +6569,7 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
     // pass through, the origin serves its own /llms.txt (or 404).
     if (!pagespeed::CookieCacheGateAllowsServe(
             ngx_http_pagespeed_request_has_cookie(r),
+            /*request_has_session_cookie=*/false,
             pagespeed::CookieShareClass::kPage, /*origin_cc_flags=*/0,
             /*origin_s_maxage=*/0)) {
       return NGX_DECLINED;
@@ -6078,8 +6749,9 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
   }
   // Cookie rule (src/nginx/cookie_cache_gate.h): a stored page is served to
   // a request carrying a Cookie header only when the stored entry is marked
-  // public or has an s-maxage above zero; static assets are served as
-  // before.  Gated here, with the same reach as the §3.5 bypass above: the
+  // public or has an s-maxage above zero, and never to a request carrying a
+  // session cookie (or a Cookie2 line, or a pair that does not parse);
+  // static assets are served as before.  Gated here, with the same reach as the §3.5 bypass above: the
   // conditional revalidation, stale-if-error and coalesced-stale serves only
   // ever use an entry this HIT path stashed.  The Markdown copy stores no
   // Cache-Control of its own; it is rendered from the recorded page, so the
@@ -6093,22 +6765,25 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
         (read_result->metadata.full_mask & 0xFF) ==
         static_cast<uint32_t>(SentinelId::kAgentMarkdown);
     if (selected_markdown) {
-      cookie_cache_bypass =
-          !ngx_http_pagespeed_recorded_page_shared(*cache, cache_key);
+      cookie_cache_bypass = !ngx_http_pagespeed_recorded_page_shared(
+          *cache, cache_key, ngx_http_pagespeed_session_cookie(r, ctx));
     } else {
-      cookie_cache_bypass = !pagespeed::CookieCacheGateAllowsServe(
-          true,
+      const pagespeed::CookieShareClass entry_class =
           pagespeed::StoredEntryCookieClass(
               read_result->metadata.origin_content_type,
-              read_result->metadata.content_type),
-          read_result->metadata.origin_cc_flags,
+              read_result->metadata.content_type);
+      cookie_cache_bypass = !pagespeed::CookieCacheGateAllowsServe(
+          true,
+          entry_class == pagespeed::CookieShareClass::kPage &&
+              ngx_http_pagespeed_session_cookie(r, ctx),
+          entry_class, read_result->metadata.origin_cc_flags,
           read_result->metadata.origin_s_maxage);
     }
     if (cookie_cache_bypass) {
       ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
-                     "pagespeed: request carries a cookie and the stored "
-                     "page is not marked public or s-maxage — bypassing "
-                     "cache for %V",
+                     "pagespeed: request carries a session cookie, or a "
+                     "cookie and the stored page is not marked public or "
+                     "s-maxage — bypassing cache for %V",
                      &r->uri);
     }
   }
@@ -6966,8 +7641,14 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
           ((meta.content_type == ContentType::kHtml ||
             meta.content_type == ContentType::kCss) &&
            (meta.flags & pagespeed::AlternateMetadata::kFlagNeedsRevalidation));
+      // Off never re-notifies for HTML; a markdown-* mode writes no HTML
+      // variant, so it re-notifies only for an agent request (the demand
+      // signal for the Markdown copy).
       bool html_disabled = (meta.content_type == ContentType::kHtml &&
-                            g_shared_config.disable_html);
+                            !pagespeed::HtmlModeRenotifiesHtmlHit(
+                                g_shared_config.html_mode,
+                                ctx->agent_wants_markdown &&
+                                    g_shared_config.agent_optimize_entitled));
       // The kAgentMarkdown variant is worker-written, terminal, and
       // intentionally never matches the client mask (0x7C carries sentinel
       // viewport bits), so it would otherwise spuriously fire a fallback re-
@@ -7107,7 +7788,8 @@ cache_miss:
   if (pagespeed::AuthzCacheGateAllows(request_has_authorization,
                                       /*no stored CC signal*/ 0) &&
       (!request_has_cookie ||
-       ngx_http_pagespeed_recorded_page_shared(*cache, cache_key))) {
+       ngx_http_pagespeed_recorded_page_shared(
+           *cache, cache_key, ngx_http_pagespeed_session_cookie(r, ctx)))) {
     // Key on the content type, not only the extension: a clean URL such as
     // "/about" has no extension, but its stored hint set (written for HTML
     // only) is still wanted when the client asks for HTML.
@@ -7160,6 +7842,47 @@ cache_miss:
   return NGX_DECLINED;
 }
 
+// Once per start or reload (and on `nginx -t`): a block with pagespeed on
+// whose server names are all regular expressions or trailing wildcards, and
+// that lists no pagespeed_vouch_hosts, vouches for no hostname.  It gets no
+// agent optimization (the /llms.txt index, Markdown copies, HTML sent to the
+// worker while agent optimization is on), and a stylesheet not recorded from
+// an anonymous request is not inlined or flattened in its pages, even with
+// agent optimization off.  Say so, and name the directive that fixes it.
+static void ngx_http_pagespeed_warn_nothing_vouched(
+    ngx_cycle_t* cycle, const ngx_http_core_srv_conf_t* cscf,
+    const ngx_http_pagespeed_srv_conf_t* sconf) {
+  if (sconf == nullptr || cscf == nullptr || cscf->ctx == nullptr) return;
+  if (sconf->vouch_hosts != nullptr && sconf->vouch_hosts->nelts > 0) return;
+  const auto* lconf = static_cast<const ngx_http_pagespeed_loc_conf_t*>(
+      cscf->ctx->loc_conf[ngx_http_pagespeed_module.ctx_index]);
+  if (lconf == nullptr || lconf->enable != 1) return;
+  std::string listed;
+  bool unvouching = false;
+  for (ngx_uint_t i = 0; i < sconf->server_names_count; ++i) {
+    std::string name(
+        reinterpret_cast<const char*>(sconf->server_names[i].name.data),
+        sconf->server_names[i].name.len);
+#if (NGX_PCRE)
+    if (sconf->server_names[i].regex != nullptr) name.insert(0, "~");
+#endif
+    if (pagespeed::ServerNameCanVouch(name)) return;
+    if (name.empty() || name == "_") continue;
+    unvouching = true;
+    if (!listed.empty()) listed.push_back(' ');
+    listed.append(name);
+  }
+  if (!unvouching) return;
+  ngx_log_error(
+      NGX_LOG_WARN, cycle->log, 0,
+      "pagespeed: server block \"%s\" has only regex or "
+      "trailing-wildcard server_names; no host is vouched, so it "
+      "gets no agent optimization, and stylesheets not recorded "
+      "from an anonymous request are not inlined or flattened. "
+      "List the hostnames to vouch with " PAGESPEED_VOUCH_HOSTS_DIRECTIVE,
+      listed.c_str());
+}
+
 // Runs once per configuration cycle (start and every reload) after the
 // configuration is read and the error log is open, before worker processes
 // are forked: writes the cache-directory generation line that
@@ -7187,6 +7910,7 @@ static ngx_int_t ngx_http_pagespeed_init_module(ngx_cycle_t* cycle) {
                       "pagespeed: server \"%V\" uses cache site %V",
                       &servers[i]->server_name, &sconf->site);
       }
+      ngx_http_pagespeed_warn_nothing_vouched(cycle, servers[i], sconf);
     }
   }
   return NGX_OK;
@@ -7200,7 +7924,7 @@ static ngx_int_t ngx_http_pagespeed_init_module(ngx_cycle_t* cycle) {
 // process last evaluated it (at start/reload, then on every shared-config
 // change).  Operators expose it where they want it: a log_format field, or a
 // restricted status location (`return 200 "$pagespeed_cache_generation\n";`).
-enum : uintptr_t {
+enum : uint8_t {
   kCacheGenVarState = 0,
   kCacheGenVarModule = 1,
   kCacheGenVarOptimizer = 2,
@@ -7356,18 +8080,16 @@ static void ngx_http_pagespeed_exit_process(ngx_cycle_t* cycle) {
 // (`allow 127.0.0.1`) would admit them whoever asked for the page being
 // rendered, and the restricted content could reach a remote client through
 // the agent markdown variant or /llms.txt.  POST_READ runs before every access
-// rule, and this handler runs before realip's (handlers of one phase run in
-// reverse order of registration, and this module's postconfiguration runs
-// after the built-in modules'), so a recognized agent fetch is presented as
-// the reserved address 224.0.0.0 to allow/deny, $remote_addr, the access log
-// and realip for the whole request, internal redirects included; the request
-// pool's cleanup puts the real address back for the connection's next
-// request.  Recognition takes both the worker's User-Agent marker and a peer
-// that is this server (loopback, or the address the connection arrived on),
-// so a remote client that connects directly keeps its own address whatever
-// User-Agent it sends.  Behind a proxy on the same host every request
-// arrives from this host, so the peer test cannot tell the worker's fetch
-// from a proxied client; recognition there rests on the User-Agent alone.
+// rule, and this handler runs last in POST_READ, after realip's, so a
+// recognized agent fetch is presented as the reserved address 224.0.0.0 to
+// allow/deny, $remote_addr and the access log for the whole request, internal
+// redirects included; the request pool's cleanup puts the address back for
+// the connection's next request.  Recognition takes both the worker's
+// User-Agent marker and a client address, as realip settled it, that is this
+// server: loopback, the address the connection arrived on, or (when the
+// connection's own peer is this server) another address of this host.  A
+// remote client that connects directly, and a visitor that a proxy on this
+// host forwards, keep their own address whatever User-Agent they send.
 // See src/nginx/agent_self_fetch.h.
 struct ngx_http_pagespeed_agent_relabel_t {
   struct sockaddr_in addr;
@@ -7407,6 +8129,46 @@ static void ngx_http_pagespeed_agent_relabel_restore(void* data) {
   rl->connection->addr_text = rl->saved_addr_text;
 }
 
+// The connection's own peer, which realip does not change, is this server,
+// and the client address realip settled on is another address of this host.
+static bool ngx_http_pagespeed_agent_fetch_settled_on_this_host(
+    ngx_connection_t* c, const struct sockaddr* local) {
+  if (c->fd == static_cast<ngx_socket_t>(-1)) {
+    return false;
+  }
+  struct sockaddr_storage tcp_peer;
+  socklen_t len = sizeof(tcp_peer);
+  if (getpeername(c->fd, reinterpret_cast<struct sockaddr*>(&tcp_peer), &len) !=
+      0) {
+    return false;
+  }
+  const std::span<const unsigned char> local_bytes =
+      ngx_http_pagespeed_addr_bytes(local);
+  const std::span<const unsigned char> peer_bytes =
+      ngx_http_pagespeed_addr_bytes(
+          reinterpret_cast<const struct sockaddr*>(&tcp_peer));
+  if (!pagespeed::AgentFetchPeerIsThisServer(peer_bytes, local_bytes)) {
+    return false;
+  }
+  struct ifaddrs* interfaces = nullptr;
+  if (getifaddrs(&interfaces) != 0) {
+    return false;
+  }
+  std::vector<std::span<const unsigned char>> host_addresses;
+  for (const struct ifaddrs* i = interfaces; i != nullptr; i = i->ifa_next) {
+    std::span<const unsigned char> own =
+        ngx_http_pagespeed_addr_bytes(i->ifa_addr);
+    if (!own.empty()) {
+      host_addresses.push_back(own);
+    }
+  }
+  const bool found = pagespeed::AgentFetchSettledOnThisHost(
+      peer_bytes, local_bytes, ngx_http_pagespeed_addr_bytes(c->sockaddr),
+      host_addresses);
+  freeifaddrs(interfaces);
+  return found;
+}
+
 static ngx_int_t ngx_http_pagespeed_agent_fetch_post_read_handler(
     ngx_http_request_t* r) {
   if (r != r->main || r->headers_in.user_agent == nullptr) {
@@ -7424,7 +8186,8 @@ static ngx_int_t ngx_http_pagespeed_agent_fetch_post_read_handler(
                                                              : nullptr;
   if (!pagespeed::AgentFetchPeerIsThisServer(
           ngx_http_pagespeed_addr_bytes(c->sockaddr),
-          ngx_http_pagespeed_addr_bytes(local))) {
+          ngx_http_pagespeed_addr_bytes(local)) &&
+      !ngx_http_pagespeed_agent_fetch_settled_on_this_host(c, local)) {
     return NGX_DECLINED;
   }
   ngx_pool_cleanup_t* cln =
@@ -7487,12 +8250,17 @@ static ngx_int_t ngx_http_pagespeed_init(ngx_conf_t* cf) {
 
   // The worker's agent fetches arriving from this server present as a
   // non-local client to every access rule; see
-  // ngx_http_pagespeed_agent_fetch_post_read_handler.
-  h = static_cast<ngx_http_handler_pt*>(
-      ngx_array_push(&cmcf->phases[NGX_HTTP_POST_READ_PHASE].handlers));
-  if (h == nullptr) {
+  // ngx_http_pagespeed_agent_fetch_post_read_handler.  nginx runs a phase's
+  // handlers from the last registered to the first, so the handler goes
+  // first in the list: it runs behind every other POST_READ handler,
+  // realip's included.
+  ngx_array_t* post_read = &cmcf->phases[NGX_HTTP_POST_READ_PHASE].handlers;
+  if (ngx_array_push(post_read) == nullptr) {
     return NGX_ERROR;
   }
+  h = static_cast<ngx_http_handler_pt*>(post_read->elts);
+  ngx_memmove(static_cast<void*>(h + 1), static_cast<const void*>(h),
+              (post_read->nelts - 1) * sizeof(*h));
   *h = ngx_http_pagespeed_agent_fetch_post_read_handler;
 
   // Install header filter (for X-PageSpeed: MISS on proxied responses)

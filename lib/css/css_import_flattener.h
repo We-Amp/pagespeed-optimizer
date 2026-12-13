@@ -42,9 +42,16 @@ std::vector<CssImport> ExtractImports(std::string_view css);
 // Resolve relative URLs in CSS url() references and string-form
 // @import URLs ("..."/'...') against a base URL. Given imported CSS
 // from import_url, rewrites relative URLs so they are correct
-// relative to parent_url's directory.
+// relative to parent_url's directory. `scheme`: the pages' scheme when the
+// URLs carry none (paths); without it a reference whose resource depends on
+// the scheme is left as written. `unrebasable`, when given, is set when a
+// URL must change but cannot be written for certain (a byte above 0x7F the
+// sheet spelled raw next to %XX escapes of such bytes); the result then
+// must not be used.
 std::string ResolveUrlsInCss(std::string_view css, std::string_view import_url,
-                             std::string_view parent_url);
+                             std::string_view parent_url,
+                             std::string_view scheme = {},
+                             bool* unrebasable = nullptr);
 
 // Callback: given a URL, returns CSS content if cached, nullopt if not.
 using CssLookupFn =
@@ -113,8 +120,13 @@ bool AppendMediaScopedCss(std::string_view scope, std::string_view css,
 // Flatten @import statements by reading imported CSS from cache.
 // lookup_fn: given a URL, returns CSS content if cached, nullopt if not.
 // max_depth: recursion limit (default 5).
+// scheme: the scheme of the page the sheet is on when `css_url` carries none
+// (a path, or "//host/path"): imports resolve under it, as the browser
+// resolves them. Without it an import whose resource depends on the scheme
+// ("https:x.css") is unresolvable, and the sheet is served as it is.
 FlattenResult FlattenImports(std::string_view css, std::string_view css_url,
-                             CssLookupFn lookup_fn, int max_depth = 5);
+                             CssLookupFn lookup_fn, int max_depth = 5,
+                             std::string_view scheme = {});
 
 }  // namespace css
 }  // namespace pagespeed

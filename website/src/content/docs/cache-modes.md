@@ -3,7 +3,9 @@ title: 'Choose a cache mode: safe vs aggressive'
 description: 'Safe or aggressive Cache-Control for optimized responses in mod_pagespeed, plus the module cache reference: Cyclone, memcached, Redis, purging, IPRO.'
 order: 23
 group: 'Configure'
-lastUpdated: 2026-11-15
+menu: true
+navLabel: 'Cache modes'
+lastUpdated: 2026-11-19
 ---
 
 mod_pagespeed transforms your origin's content — optimizing images, minifying
@@ -16,6 +18,10 @@ Cache modes control how quickly you can recover from that situation. For the
 reasoning behind the defaults — why `must-revalidate`, not `max-age`, is the
 real safety net — see [Cache mode safety: must-revalidate vs aggressive TTL](/blog/cache-mode-safety-must-revalidate-vs-aggressive/).
 
+Cache modes apply to the optimizer's nginx module and the ASP.NET Core
+middleware. The in-process module (Apache, nginx and IIS) has no cache mode: it
+serves `.pagespeed.` resources with a `max-age` of one year.
+
 ## Two modes
 
 |                   | Safe (default)                  | Aggressive (opt-in)                           |
@@ -26,6 +32,15 @@ real safety net — see [Cache mode safety: must-revalidate vs aggressive TTL](/
 | **Recovery time** | 5–30 minutes                    | Up to 24 hours (or CDN purge)                 |
 | **SWR synthesis** | Suppressed                      | Allowed                                       |
 | **`immutable`**   | Stripped                        | Stripped                                      |
+
+In the nginx module, the 300 and 1800 second lifetimes apply when the origin
+sends no `Cache-Control` header. When the origin sends one, its `max-age` is
+used, capped at `pagespeed_max_age` (default 86400), and an HTML response with
+an origin `Cache-Control` gets that `max-age` instead of `no-cache`. Safe mode
+always adds `must-revalidate`. Aggressive mode adds `public` only when the
+origin sent it, and adds `stale-while-revalidate` unless `pagespeed_synthesize_swr`
+is off. The ASP.NET Core middleware uses the fixed values in the table and does
+not synthesize `stale-while-revalidate`.
 
 Aggressive mode lets downstream caches serve optimized content without
 revalidation for the full TTL. This matches typical production CDN-backed
@@ -40,8 +55,8 @@ with the origin — they cannot serve stale content.
 
 This means:
 
-- Broken CSS self-corrects within 5 minutes.
-- Broken images self-correct within 30 minutes.
+- With the default lifetimes, broken CSS self-corrects within 5 minutes and
+  broken images within 30 minutes.
 - HTML is always fresh (revalidated on every request).
 - If the origin is unreachable after TTL expiry, caches return 504 rather than
   serving stale content. This is intentional — a visible error is better than
@@ -144,6 +159,9 @@ For CDN-specific guidance including Vary header recommendations, see
 
 ## Native module cache storage
 
+For a step-by-step setup of this cache (path, size, memcached, Redis, purging
+and sizing), see [Configure the cache](/docs/cache-configuration/).
+
 The in-process module (Apache, nginx, IIS) and the reverse-proxy worker both
 build on Cyclone Cache, the memory-mapped cache backend (open source:
 [cyclone-cache on GitHub](https://github.com/We-Amp/cyclone-cache)). The worker's own
@@ -166,7 +184,7 @@ and [multi-server scope](#multi-server-deployments)),
 
 Key properties:
 
-- **Fixed-size cache file** — the cache never grows beyond the configured size. When it fills, the least-recently-used entries are evicted automatically.
+- **Fixed-size cache file:** the cache never grows beyond the configured size. It is written as a ring, so when it is full the oldest entries are overwritten first.
 - **Lock-free reads** — concurrent requests read from the cache without blocking each other.
 - **Memory-mapped I/O** — the operating system manages which parts of the cache file are held in RAM. Frequently accessed entries stay in memory without a separate in-process cache layer.
 - **Shared across processes** — nginx worker processes and Apache prefork children all share the same cache file. No duplication, no coordination overhead.
@@ -208,9 +226,9 @@ pagespeed FileCachePath %ProgramData%\We-Amp\PageSpeed\Cache
 pagespeed FileCacheSizeKb 2097152
 ```
 
-The default cache path is `%ProgramData%\We-Amp\PageSpeed\Cache`. The IIS app pool identity must have write access to this directory. The installer configures permissions automatically.
+The installed `pagespeed.config` sets `C:\ProgramData\We-Amp\PageSpeed\cache`. The IIS app pool identity must have write access to this directory. The installer configures permissions automatically.
 
-On IIS, the cache file is shared across all worker processes in the same app pool. If multiple app pools serve different sites, each uses its own cache file within its configured `FileCachePath`.
+On IIS, a site that does not set its own `FileCachePath` gets its own directory below the configured one, `<FileCachePath>/<site id>`, so sites do not share a cache file. On IIS the shared-memory metadata cache lives inside each worker process, which is why its default size is smaller there (`DefaultSharedMemoryCacheKB` `5120`), and `LRUCacheKbPerProcess` defaults to `10240`.
 
 </div>
 
@@ -301,7 +319,7 @@ pagespeed CycloneRamCacheKb 8192
 
 ### Legacy LRU directives
 
-`LRUCacheKbPerProcess` and `LRUCacheByteLimit` are accepted for compatibility. With the Cyclone backend, `LRUCacheKbPerProcess` matters in two cases only: it sizes the RAM tier when `CycloneRamCacheKb` is `-1`, and it sizes the in-memory fallback cache when the Cyclone cache file cannot be created (for example, an unwritable cache directory). `LRUCacheByteLimit` has no effect with the Cyclone backend.
+`LRUCacheKbPerProcess` and `LRUCacheByteLimit` are accepted for compatibility. With the Cyclone backend, `LRUCacheKbPerProcess` matters in two cases only: it sizes the RAM tier when `CycloneRamCacheKb` is `-1`, and it sizes the in-memory fallback cache when the Cyclone Cache file cannot be created (for example, an unwritable cache directory). `LRUCacheByteLimit` has no effect with the Cyclone backend.
 
 ### Zero-copy serving
 
@@ -349,7 +367,7 @@ Not every response is eligible for the aliased serve. A response is served by re
 
 Three [statistics](/docs/admin-console/) make the behavior observable: `zerocopy_serve_aliased` (responses served by reference), `zerocopy_serve_copied_out` (aliased bytes safely copied out before reuse), and `zerocopy_serve_ineligible` (requests that fell back to copied serving). The first fallback also logs a one-time message explaining why; on Apache that message needs `LogLevel info`, while the statistic is always on.
 
-For the design background, see [zero-copy serving](/blog/memory-mapped-cache-zero-copy-serving/) and the [Cyclone vs. file-cache benchmark](/blog/cyclone-cache-vs-file-cache-benchmark/).
+For the design background, see [how the optimizer worker setup serves from the same memory-mapped cache](/blog/memory-mapped-cache-zero-copy-serving/) and the [Cyclone vs. file-cache benchmark](/blog/cyclone-cache-vs-file-cache-benchmark/).
 
 ### Shared memory metadata cache
 
@@ -357,7 +375,7 @@ The shared memory metadata cache allows all processes on a server to share small
 
 | Directive                    | Default |
 | ---------------------------- | ------: |
-| `DefaultSharedMemoryCacheKB` |   51200 |
+| `DefaultSharedMemoryCacheKB` |   51200 (5120 on IIS) |
 
 <!-- platform: nginx -->
 
@@ -389,7 +407,7 @@ pagespeed DefaultSharedMemoryCacheKB 100000
 
 </div>
 
-In v1.15.0+r17 and later, every entry stored in the shared memory cache is also written to the Cyclone cache on disk. Shared memory serves hot reads; Cyclone holds the durable copy. After a restart, mod_pagespeed reads the metadata back from disk, so the server comes back warm instead of re-optimizing everything. Entries remain subject to normal cache capacity and eviction. Earlier 1.15 revisions started with a cold shared memory cache after a restart. `ShmMetadataCacheCheckpointIntervalSec` is a no-op from this revision on, superseded by the write-through.
+In v1.15.0+r17 and later, every entry stored in the shared memory cache is also written to the Cyclone Cache on disk. Shared memory serves hot reads; Cyclone holds the durable copy. After a restart, mod_pagespeed reads the metadata back from disk, so the server comes back warm instead of re-optimizing everything. Entries remain subject to normal cache capacity and eviction. Earlier 1.15 revisions started with a cold shared memory cache after a restart. `ShmMetadataCacheCheckpointIntervalSec` is a no-op from this revision on, superseded by the write-through.
 
 Page properties — beacon-collected data such as critical image and selector information — get the same treatment in v1.15.0+r17 and later: they are written through to Cyclone as they are stored, so they survive restarts and do not have to be re-learned from live traffic.
 
@@ -401,7 +419,9 @@ Two virtual hosts that share the same `FileCachePath` also share the same shared
 
 The native module additionally supports memcached and Redis as external
 cache backends — useful when multiple servers need to share cached
-resources. **You cannot use both memcached and Redis for the same virtual
+resources. memcached support is built into the Linux packages for Apache and
+nginx only: the IIS module is built without it, so on IIS `MemcachedServers`
+has no effect. Use Redis on IIS. **You cannot use both memcached and Redis for the same virtual
 host.** Pick one.
 
 #### Memcached
@@ -430,38 +450,13 @@ ModPagespeedMemcachedTimeoutUs 500000
 
 </div>
 
-<!-- platform: iis -->
-
-<div data-platform="iis" data-platform-label="IIS">
-
-```text
-pagespeed MemcachedServers 127.0.0.1:11211
-pagespeed MemcachedTimeoutUs 500000
-```
-
-On Windows, install memcached as a Windows service:
-
-1. Download the 64-bit memcached binary for Windows
-2. Extract and open an elevated command prompt in the directory
-3. Run `memcached -d install` to install the service
-4. Run `net start memcached` to start the service
-
-The default memory pool is 64 MB. To increase it, modify the service's `ImagePath` in the registry at `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\memcached`:
-
-```text
-"C:\memcached\memcached.exe" -m 256 -d runservice
-```
-
-A file cache (`FileCachePath`) is still required alongside memcached — memcached has size limits per object, so the file cache handles larger resources and cache flushing.
-
-</div>
 
 | Directive            | Default |
 | -------------------- | ------: |
 | `MemcachedServers`   |  (none) |
 | `MemcachedTimeoutUs` |  500000 |
 
-Health checking: if a memcached server exceeds 4 timeouts within 30 seconds, mod_pagespeed stops performing optimization for 30 seconds rather than blocking requests on a slow cache.
+Health checking: if a memcached server fails four times within 30 seconds, mod_pagespeed stops performing optimization for 30 seconds rather than blocking requests on a slow cache.
 
 #### Redis
 
@@ -539,7 +534,7 @@ sudo touch /var/cache/mod_pagespeed/cache.flush
 
 mod_pagespeed checks the file's modification time every `CacheFlushPollIntervalSec` seconds (default 5). All entries cached before that time are treated as expired.
 
-This works only while `EnableCachePurge` is off (the default). With `EnableCachePurge on` the module keeps its purge records in `cache.purge` instead (or in the file `CacheFlushFilename` names) and reads no timestamp from `cache.flush`, so touching a file does nothing: purge everything through the [global admin page](#purge-via-admin-page) (`purge=*`).
+This works only while `EnableCachePurge` is off (the default). The `pagespeed.config` that the IIS installer writes sets `EnableCachePurge on`, so on a default IIS install touching `cache.flush` does nothing; purge through the admin page instead. With `EnableCachePurge on` the module keeps its purge records in `cache.purge` instead (or in the file `CacheFlushFilename` names) and reads no timestamp from `cache.flush`, so touching a file does nothing: purge everything through the [global admin page](#purge-via-admin-page) (`purge=*`).
 
 #### Purge via admin page
 
@@ -561,7 +556,7 @@ Releases up to and including 1.16.0 accepted a plain `GET` for these URLs. Scrip
 
 #### Purge via HTTP PURGE method
 
-When `EnableCachePurge` is on, mod_pagespeed accepts standard HTTP PURGE requests:
+When `EnableCachePurge` is on and `PurgeMethod` names the method (for example `PURGE`), mod_pagespeed purges the requested URL on a request with that method. `PurgeMethod` is empty by default, which leaves method purging off even with `EnableCachePurge on`. On Apache and nginx the module does not check who sends such a request, so allow the method only from trusted clients in the web server or firewall. On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
 
 <!-- platform: nginx -->
 
@@ -569,6 +564,7 @@ When `EnableCachePurge` is on, mod_pagespeed accepts standard HTTP PURGE request
 
 ```nginx
 pagespeed EnableCachePurge on;
+pagespeed PurgeMethod PURGE;
 ```
 
 </div>
@@ -579,6 +575,7 @@ pagespeed EnableCachePurge on;
 
 ```apache
 ModPagespeedEnableCachePurge on
+ModPagespeedPurgeMethod PURGE
 ```
 
 </div>
@@ -589,6 +586,7 @@ ModPagespeedEnableCachePurge on
 
 ```text
 pagespeed EnableCachePurge on
+pagespeed PurgeMethod PURGE
 ```
 
 </div>
@@ -605,11 +603,9 @@ Cache purge and flush operations apply only to the server that receives the requ
 
 ### Cache sizing
 
-Size the Cyclone Cache file at 3 to 4 times the total size of your original assets. mod_pagespeed stores variants alongside the originals, so the cache needs space for both.
+The cache holds the resources mod_pagespeed fetched as well as the optimized variants it built from them, so it needs space for both. How much depends on the site and the filters, so size it from measurements: start from the default and watch the [cache telemetry](/docs/admin-console/#cache-telemetry) on the admin console's Caches page. When **Current size bytes** stays at the configured size while **Evictions** keep climbing, raise `FileCacheSizeKb`.
 
-For example, if your site serves 500 MB of images, CSS, and JavaScript, set the cache to 1.5-2 GB.
-
-In v1.15.0+r18 and later, the default cache size is 1 GB (earlier revisions defaulted to 100 MB). Cache files are sparse, so the larger default raises the ceiling rather than reserving the space up front — disk grows only as content is cached, and Cyclone self-evicts at the target. On hosts where disk is tight, set an explicit lower `FileCacheSizeKb`.
+In v1.15.0+r18 and later, the default cache size is 1 GB (earlier revisions defaulted to 100 MB). Cache files are sparse on Linux and macOS, so there the larger default raises the ceiling rather than reserving the space up front: disk use grows only as content is cached, and Cyclone evicts at the target. On Windows (IIS) the cache file is not created sparse, so plan for its full configured size on disk. Where disk is tight, set a lower `FileCacheSizeKb`.
 
 This is the native module's own cache file; the reverse-proxy worker's Cyclone
 volume is sized separately — see [Sizing the Cache](/docs/worker-configuration/#sizing-the-cache)
@@ -661,13 +657,20 @@ pagespeed InPlaceSMaxAgeSec 10
 
 </div>
 
-`InPlaceSMaxAgeSec` controls how long the optimized resource is considered fresh before mod_pagespeed checks the origin again. Keep this low (the default of 10 seconds is appropriate for most sites) to ensure changes propagate quickly.
+`InPlaceSMaxAgeSec` (default 10) is the `s-maxage` the module adds to a resource it serves before the in-place optimization is ready, so shared caches fetch it again soon and pick up the optimized version. Keep it low (the default of 10 seconds is appropriate for most sites).
 
 Considerations when using IPRO:
 
 - Resources keep their original URLs, so they do not benefit from content-hash-based cache extension. Browser caches and CDNs follow the original `Cache-Control` headers.
 - IPRO cannot combine resources (CSS combining, JS combining) because each resource retains its own URL.
-- An origin that answers differently by `Referer` must send `Vary: Referer`; with `RespectVary on`, such responses are then not recorded.
+- In-place optimization does not record resources (stylesheets, scripts, images) whose responses carry `Vary: Referer` or any Vary beyond Accept-Encoding. An origin that answers differently by Referer must send `Vary: Referer`, so that such resources are not recorded.
+- A response that sets a cookie (`Set-Cookie`) is served as the origin sent it, not optimized in place. When the module proxies resources, for example through `MapProxyDomain`, such a response is fetched from the origin for every request.
+- On nginx and Apache, a stylesheet, script or image that states no cache lifetime and is requested with a cookie is not optimized in place. Give such resources a `max-age` or `Expires` to have them optimized for all visitors.
+- The `s-maxage` from `InPlaceSMaxAgeSec` is added only to a successful response that a shared cache may keep for other visitors under the origin's own caching headers. A resource optimized with options from the request's headers or cookies is served with `private`, for no longer than the implicit cache lifetime.
+- On Apache, a request answered with a local error page (`ErrorDocument`), a request that a rewrite or an internal redirect sends to another file or server, and a response to an HTTP/0.9 request are not optimized in place.
+- In-place optimization applies only when the request's `Host` header names the host the server builds the URL from. A request whose `Host` spells the host differently (upper-case letters, a trailing dot) is served as if in-place optimization were off; on IIS this includes a request without a `Host` header, and on Apache with `UseCanonicalName On` every name other than the `ServerName`, such as a `ServerAlias`.
+- A request with PageSpeed query parameters is answered from the in-place entry of the URL without them, but does not create that entry: the resource is optimized once its plain URL has been requested.
+- An in-place optimized resource expires with the file it was made from. After the origin replaces a stylesheet or script, the new file is optimized in its place once the old one has expired.
 
 ### Fetch and performance
 
@@ -677,6 +680,7 @@ These directives control how mod_pagespeed fetches resources from your origin an
 | --------------------------- | -------------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `FetcherTimeOutMs`          |           5000 | Maximum time to wait for a resource fetch from origin                                                                                                                                                                             |
 | `RewriteDeadlinePerFlushMs` |             10 | Time budget per flush window for rewriting. If rewrites take longer, the original resource is served and the optimized variant is cached for subsequent requests                                                                  |
+| `NegativeDeadlineFetchWaitMs` |           1000 | How long a request for a rewritten resource waits for its optimization when `RewriteDeadlinePerFlushMs` or `InPlaceRewriteDeadlineMs` is negative, before the original is served. Never more than `FetcherTimeOutMs`. Server or virtual host configuration only |
 | `ImplicitCacheTtlMs`        | 300000 (5 min) | Cache TTL applied to resources that do not have explicit `Cache-Control` headers                                                                                                                                                  |
 | `FetchWithGzip`             |            off | Fetch resources from origin using gzip `Accept-Encoding`. Turn this on if your origin supports gzip and the network between mod_pagespeed and the origin is a bottleneck                                                          |
 | `HttpCacheCompressionLevel` |              9 | Compression level (-1 to 9; 0 = off) for storing resources in the cache. Level 9 maximizes disk space savings at the cost of slightly more CPU during cache writes; out-of-range values fail configuration load since v1.15.0+r18 |
@@ -735,6 +739,21 @@ rate-limits background fetches; `RedisReconnectionDelayMs` (default: 1000)
 sets the Redis reconnection delay. `InPlaceRewriteDeadlineMs` (default: 10)
 sets the IPRO rewrite deadline per flush, alongside `InPlaceSMaxAgeSec`
 above.
+
+A negative `RewriteDeadlinePerFlushMs` or `InPlaceRewriteDeadlineMs` means
+"wait for the optimization". For a page that is rewritten, it waits without
+limit. For a request for a rewritten resource (a `.pagespeed.` URL or an
+in-place resource) the wait is bounded by `NegativeDeadlineFetchWaitMs`
+(default: 1000, never more than `FetcherTimeOutMs`). When it runs out, the
+original resource is served with `Cache-Control: private` and a lifetime of at
+most 5 minutes, and the optimization finishes in the background. Each
+stylesheet inside a combined stylesheet request is handled the same way. A
+combined script request is handled the same way too: after the same wait it is
+answered with the combination of the original scripts, with
+`Cache-Control: private` for at most 5 minutes and not stored, and the next
+request is served the optimized file. `NegativeDeadlineFetchWaitMs` can be set in the
+server or virtual host configuration only, not in `.htaccess`, per request, in
+an `ExperimentSpec` or in remote configuration.
 
 See the [configuration reference](/docs/configuration/) for the full list of native
 module directives and their defaults.

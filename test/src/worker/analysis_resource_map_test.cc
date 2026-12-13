@@ -67,6 +67,94 @@ TEST(BuildAnalysisResourceMap, RelativeSrcPathOnlyPageUrl) {
   EXPECT_EQ(std::string("console.log(1);").size(), stats.bytes_mapped);
 }
 
+// The map keys are the URLs Chrome requests, so the base href and srcs are
+// read as the URL parser reads them: <base href="\\static\\"> is /static/,
+// a tab in a src is dropped, and "/x/../js/b.js" is /js/b.js.
+TEST(BuildAnalysisResourceMap, BaseAndSrcsReadAsTheUrlParserDoes) {
+  RecordingLookup lookup;
+  lookup.entries["/static/a.js"] = "a";
+  lookup.entries["/js/b.js"] = "b";
+  auto map = BuildAnalysisResourceMap(
+      "<html><head><base href=\"\\static\\\">"
+      "<script src=\"a&#9;.js\"></script>"
+      "<script src=\"/x/../js/b.js\"></script></head></html>",
+      "/blog/post.html", "example.com", "https", lookup.fn(), NoNorm());
+  EXPECT_EQ(2u, map.size());
+  EXPECT_TRUE(map.contains("https://example.com/static/a.js"));
+  EXPECT_TRUE(map.contains("https://example.com/js/b.js"));
+}
+
+// A data: or javascript: <base href> is ignored, as in Chrome: srcs resolve
+// against the page URL.
+TEST(BuildAnalysisResourceMap, DataAndJavascriptBaseHrefsAreIgnored) {
+  for (const char* href : {"javascript:void(0)", "data:text/html,x"}) {
+    RecordingLookup lookup;
+    lookup.entries["/blog/js/app.js"] = "app";
+    auto map = BuildAnalysisResourceMap(
+        std::string("<html><head><base href=\"") + href +
+            "\"><script src=\"js/app.js\"></script></head></html>",
+        "/blog/post.html", "example.com", "https", lookup.fn(), NoNorm());
+    EXPECT_TRUE(map.contains("https://example.com/blog/js/app.js")) << href;
+  }
+}
+
+// A src whose front-end key is ambiguous ("/js/a%2Fb.js" decodes to the key
+// of another script, /js/a/b.js) is not looked up or mapped, and is not a
+// healable miss.
+TEST(BuildAnalysisResourceMap, AmbiguousFrontEndKeyIsNotMapped) {
+  RecordingLookup lookup;
+  lookup.entries["/js/a/b.js"] = "other";
+  AnalysisResourceMapStats stats;
+  auto map = BuildAnalysisResourceMap(
+      "<html><head><script src=\"/js/a%2Fb.js\"></script></head></html>",
+      "/blog/post.html", "example.com", "https", lookup.fn(), NoNorm(), &stats);
+  EXPECT_TRUE(map.empty());
+  EXPECT_TRUE(lookup.asked.empty());
+  EXPECT_EQ(0u, stats.scripts_uncached_same_origin);
+}
+
+// A "//" src is looked up under its decoded key with "//" kept, not the
+// merged one, and its miss is not a healable one (nginx never stores that
+// key). An encoded src is looked up only under its decoded key, never as
+// written.
+TEST(BuildAnalysisResourceMap, SrcsAreLookedUpUnderTheReadKeyOnly) {
+  RecordingLookup lookup;
+  lookup.entries["/js//a.js"] = "a";
+  lookup.entries["/js/c d.js"] = "c";
+  lookup.entries["/js/e%20f.js"] = "as written";
+  lookup.entries["/js/e.js"] = "merged";
+  AnalysisResourceMapStats stats;
+  auto map = BuildAnalysisResourceMap(
+      "<html><head><script src=\"/js//a.js\"></script>"
+      "<script src=\"/js/c%20d.js\"></script>"
+      "<script src=\"/js//e.js\"></script>"
+      "<script src=\"/js/e%20f.js\"></script></head></html>",
+      "/blog/post.html", "example.com", "https", lookup.fn(), NoNorm(), &stats);
+  EXPECT_EQ(2u, map.size());
+  EXPECT_EQ("a", map["https://example.com/js//a.js"]);
+  EXPECT_EQ("c", map["https://example.com/js/c%20d.js"]);
+  EXPECT_EQ((std::vector<std::string>{"/js//a.js", "/js/c d.js", "/js//e.js",
+                                      "/js/e f.js"}),
+            lookup.asked);
+  // Only "/js/e%20f.js" is a healable miss.
+  EXPECT_EQ(1u, stats.scripts_uncached_same_origin);
+}
+
+// A src whose dot segments leave a path that starts with "//" is a path on
+// the page's host, as the analysis browser requests it, not host x.
+TEST(BuildAnalysisResourceMap, DotSegmentsLeavingDoubleSlashStayOnThePage) {
+  RecordingLookup lookup;
+  lookup.entries["//x/y.js"] = "y";
+  auto map = BuildAnalysisResourceMap(
+      "<html><head><script src=\"/.//x/y.js\"></script>"
+      "<script src=\"//x/z.js\"></script></head></html>",
+      "/blog/post.html", "example.com", "https", lookup.fn(), NoNorm());
+  EXPECT_EQ(1u, map.size());
+  EXPECT_EQ("y", map["https://example.com//x/y.js"]);
+  // Control: "//x/z.js" names host x, a cross-origin script never looked up.
+  EXPECT_EQ((std::vector<std::string>{"//x/y.js"}), lookup.asked);
+}
+
 TEST(BuildAnalysisResourceMap, RootRelativeSrc) {
   RecordingLookup lookup;
   lookup.entries["/js/app.js"] = "x";
@@ -143,6 +231,19 @@ TEST(BuildAnalysisResourceMap, QueryVersionedSrcLookupNormalized) {
   EXPECT_EQ("/app.js", lookup.asked[0]);
   EXPECT_EQ(1u, stats.scripts_cached);
   EXPECT_EQ(0u, stats.scripts_uncached_same_origin);
+}
+
+// The lookup reads under the key's NormalizeCacheUrl form again; a key that
+// normalizes to another URL's key is not looked up.
+TEST(BuildAnalysisResourceMap, QueryEscapeThatWouldMoveTheKeyIsNotLookedUp) {
+  RecordingLookup lookup;
+  lookup.entries["/q.js?x=%41"] = "x";
+  lookup.entries["/q.js?x=A"] = "other";
+  auto map = BuildAnalysisResourceMap(
+      "<html><head><script src=\"/q.js?x=%%34%31\"></script></head></html>",
+      "/index.html", "example.com", "https", lookup.fn(), NoNorm());
+  EXPECT_TRUE(map.empty());
+  EXPECT_TRUE(lookup.asked.empty());
 }
 
 // Multi-param queries: the lookup sees the normalized (param-sorted) form,
@@ -309,6 +410,53 @@ TEST(BuildAnalysisResourceMap, HostCaseVariantIsSameOrigin) {
   EXPECT_TRUE(map.contains("https://example.com/a.js"));
   EXPECT_EQ(0u, stats.scripts_cross_origin);
   EXPECT_EQ(1u, stats.scripts_cached);
+}
+
+// With a host alias configured, a script named by an absolute URL on an alias
+// of the page's host is the page's own: it is looked up (under the page's
+// host, where the front end caches it) and keyed under the URL Chrome
+// requests.  A script on an unrelated host stays cross-origin.
+TEST(BuildAnalysisResourceMap, AbsoluteAliasHostSrcIsSameOrigin) {
+  UrlNormalizationConfig norm;
+  norm.host_aliases = {{"www.example.com", "example.com"}};
+  RecordingLookup lookup;
+  lookup.entries["/js/app.js"] = "x";
+  lookup.entries["/lib.js"] = "y";
+
+  AnalysisResourceMapStats stats;
+  auto map = BuildAnalysisResourceMap(
+      "<html><head>"
+      "<script src=\"https://www.example.com/js/app.js\"></script>"
+      "<script src=\"https://cdn.example.net/lib.js\"></script>"
+      "</head></html>",
+      "/index.html", "example.com", "https", lookup.fn(), norm, &stats);
+
+  ASSERT_EQ(1u, map.size());
+  EXPECT_EQ("x", map["https://www.example.com/js/app.js"]);
+  ASSERT_EQ(1u, lookup.asked.size());
+  EXPECT_EQ("/js/app.js", lookup.asked[0]);
+  EXPECT_EQ(1u, stats.scripts_cached);
+  EXPECT_EQ(1u, stats.scripts_cross_origin);
+}
+
+// Without an alias for it, a script on another host of the same site stays
+// cross-origin.
+TEST(BuildAnalysisResourceMap, UnaliasedOtherHostSrcStaysCrossOrigin) {
+  UrlNormalizationConfig norm;
+  norm.host_aliases = {{"static.example.com", "example.com"}};
+  RecordingLookup lookup;
+  lookup.entries["/js/app.js"] = "x";
+
+  AnalysisResourceMapStats stats;
+  auto map = BuildAnalysisResourceMap(
+      "<html><head>"
+      "<script src=\"https://www.example.com/js/app.js\"></script>"
+      "</head></html>",
+      "/index.html", "example.com", "https", lookup.fn(), norm, &stats);
+
+  EXPECT_TRUE(map.empty());
+  EXPECT_TRUE(lookup.asked.empty());
+  EXPECT_EQ(1u, stats.scripts_cross_origin);
 }
 
 // --- Misses, caps, dedup ---
@@ -509,6 +657,18 @@ TEST(InjectBaseHrefIfAbsent, InjectsAbsoluteBaseAtHeadStart) {
   EXPECT_EQ(std::string::npos, out.find(expected, pos + 1));
 }
 
+// A page stored under a rewritten-target key gets the URL the client asked
+// for as its base, never the key.
+TEST(InjectBaseHrefIfAbsent, RewrittenKeyBaseIsTheClientUrl) {
+  std::string html = "<html><head><script src=\"a.js\"></script></head></html>";
+  const std::string key =
+      RewrittenRequestKeyUrl("/blog/post?p=2", "/index.php", "p=2");
+  std::string out = InjectBaseHrefIfAbsent(html, key, "example.com", "https");
+  EXPECT_NE(std::string::npos,
+            out.find("<base href=\"https://example.com/blog/post?p=2\">"));
+  EXPECT_EQ(std::string::npos, out.find("ps-rewritten"));
+}
+
 TEST(InjectBaseHrefIfAbsent, AuthorBasePresentLeftUntouched) {
   std::string html =
       "<html><head><base href=\"/other/\">"
@@ -518,6 +678,48 @@ TEST(InjectBaseHrefIfAbsent, AuthorBasePresentLeftUntouched) {
   EXPECT_EQ(html, out);
 }
 
+// Browsers end the <noscript> at the "</noscript>" in the comment and then
+// use the author <base>; the parser passes that part through as text, so the
+// base is not known and nothing is injected (it would override the author's).
+TEST(InjectBaseHrefIfAbsent, PassedThroughBeforeAnyBaseLeftUntouched) {
+  std::string html =
+      "<html><head><noscript><!--</noscript>-->"
+      "<base href=\"/author/\"><script src=\"a.js\"></script></head></html>";
+  std::string out =
+      InjectBaseHrefIfAbsent(html, "/blog/post.html", "example.com", "https");
+  EXPECT_EQ(html, out);
+}
+
+// After a <table> or <select> start tag, browsers may move or drop the
+// author <base>, so which one is the page's is not known and nothing is
+// injected (it could override the author's).
+TEST(InjectBaseHrefIfAbsent, BaseAfterATableOrSelectLeftUntouched) {
+  for (const char* body : {"<table></table><base href=\"/author/\">",
+                           "<select><base href=\"/author/\"></select>"}) {
+    std::string html = std::string("<html><head></head><body>") + body +
+                       "<script src=\"a.js\"></script></body></html>";
+    std::string out =
+        InjectBaseHrefIfAbsent(html, "/blog/post.html", "example.com", "https");
+    EXPECT_EQ(html, out) << body;
+  }
+}
+
+// An empty author <base href> (valueless, "" or spaces) is the page URL in
+// browsers, so the page URL is injected before it and the analysis render
+// resolves against the page as the browser does.
+TEST(InjectBaseHrefIfAbsent, EmptyAuthorBaseHrefDoesNotSuppressInjection) {
+  for (const char* base :
+       {"<base href>", "<base href=\"\">", "<base href=\" \">"}) {
+    std::string html = std::string("<html><head>") + base +
+                       "<script src=\"a.js\"></script></head></html>";
+    std::string out =
+        InjectBaseHrefIfAbsent(html, "/p.html", "example.com", "https");
+    EXPECT_EQ(out.find("<head>") + 6,
+              out.find("<base href=\"https://example.com/p.html\">"))
+        << base;
+  }
+}
+
 TEST(InjectBaseHrefIfAbsent, HrefLessBaseDoesNotSuppressInjection) {
   std::string html =
       "<html><head><base target=\"_blank\"></head><body></body></html>";
@@ -525,6 +727,27 @@ TEST(InjectBaseHrefIfAbsent, HrefLessBaseDoesNotSuppressInjection) {
       InjectBaseHrefIfAbsent(html, "/p.html", "example.com", "https");
   EXPECT_NE(std::string::npos,
             out.find("<base href=\"https://example.com/p.html\">"));
+}
+
+// A <base> browsers ignore (inside a <template>, <noscript>, <noembed> or
+// <noframes>) does not stop the injection: the analysis browser would not use
+// it either.
+TEST(InjectBaseHrefIfAbsent, BaseBrowsersIgnoreDoesNotSuppressInjection) {
+  const char* const kIgnored[] = {
+      "<template><base href=\"https://other.example.org/\"></template>",
+      "<noscript><base href=\"https://other.example.org/\"></noscript>",
+      "<noembed><base href=\"https://other.example.org/\"></noembed>",
+      "<noframes><base href=\"https://other.example.org/\"></noframes>",
+  };
+  for (const char* ignored : kIgnored) {
+    std::string html = std::string("<html><head>") + ignored +
+                       "<script src=\"a.js\"></script></head></html>";
+    std::string out =
+        InjectBaseHrefIfAbsent(html, "/p.html", "example.com", "https");
+    EXPECT_EQ(out.find("<head>") + 6,
+              out.find("<base href=\"https://example.com/p.html\">"))
+        << ignored;
+  }
 }
 
 TEST(InjectBaseHrefIfAbsent, HeadWithAttributes) {
@@ -595,6 +818,94 @@ TEST(InjectBaseHrefIfAbsent, AbsolutePageUrlUsedVerbatim) {
                                            "example.com", "https");
   EXPECT_NE(std::string::npos,
             out.find("<base href=\"https://example.com/dir/page.html\">"));
+}
+
+// --- A hostname that is no authority of its own ---
+
+// An empty or non-authority hostname composes no base and maps nothing. A
+// request without a Host header (HTTP/1.0) reaches the worker with an empty
+// hostname.
+TEST(InjectBaseHrefIfAbsent, EmptyHostnameInjectsNoBase) {
+  const std::string html =
+      "<html><head><script src=\"/a.js\"></script></head></html>";
+  for (const char* path : {"/other.example/p", "//other.example/p", "/p"}) {
+    std::string out = InjectBaseHrefIfAbsent(html, path, "", "https");
+    EXPECT_EQ(html, out) << path;
+    EXPECT_EQ(std::string::npos, out.find("<base")) << path;
+  }
+}
+
+TEST(BuildAnalysisResourceMap, EmptyHostnameMapsNothing) {
+  for (const char* path : {"/other.example/p", "//other.example/p"}) {
+    RecordingLookup lookup;
+    lookup.entries["/a.js"] = "a";
+    lookup.entries["/other.example/b.js"] = "b";
+    AnalysisResourceMapStats stats;
+    auto map = BuildAnalysisResourceMap(
+        "<html><head><script src=\"/a.js\"></script>"
+        "<script src=\"b.js\"></script>"
+        "<script src=\"https://other.example/a.js\"></script></head></html>",
+        path, "", "https", lookup.fn(), NoNorm(), &stats);
+    EXPECT_TRUE(map.empty()) << path;
+    for (const auto& [url, body] : map) {
+      EXPECT_EQ(std::string::npos, url.find("other.example"))
+          << path << " " << url;
+    }
+    EXPECT_TRUE(lookup.asked.empty()) << path;
+    EXPECT_EQ(0u, stats.scripts_cached) << path;
+    EXPECT_EQ(0u, stats.scripts_uncached_same_origin) << path;
+  }
+}
+
+TEST(InjectBaseHrefIfAbsent, NonAuthorityHostInjectsNoBase) {
+  const std::string html = "<html><head></head></html>";
+  for (const char* host :
+       {"a.invalid?.example", "a.invalid#.example", "b.invalid@a.example",
+        "a.invalid\\.example", "a.invalid/.example", "a.invalid\t.example",
+        "a.invalid .example"}) {
+    EXPECT_EQ(html, InjectBaseHrefIfAbsent(html, "/p", host, "https")) << host;
+  }
+}
+
+TEST(BuildAnalysisResourceMap, NonAuthorityHostMapsNothing) {
+  for (const char* host : {"a.invalid?.example", "a.invalid#.example",
+                           "b.invalid@a.example", "a.invalid\\.example"}) {
+    RecordingLookup lookup;
+    lookup.entries["/a.js"] = "a";
+    auto map = BuildAnalysisResourceMap(
+        "<html><head><script src=\"/a.js\"></script></head></html>", "/p", host,
+        "https", lookup.fn(), NoNorm());
+    EXPECT_TRUE(map.empty()) << host;
+    EXPECT_TRUE(lookup.asked.empty()) << host;
+  }
+}
+
+// Controls: the same page paths on a known host stay paths on that host, an
+// IPv6 literal with a port is an authority, and an absolute page URL is used
+// as it is without a hostname.
+TEST(InjectBaseHrefIfAbsent, KnownHostKeepsDecodedPathOnThePage) {
+  const std::string html = "<html><head></head></html>";
+  EXPECT_NE(
+      std::string::npos,
+      InjectBaseHrefIfAbsent(html, "//other.example/p", "example.com", "https")
+          .find("<base href=\"https://example.com//other.example/p\">"));
+  EXPECT_NE(std::string::npos,
+            InjectBaseHrefIfAbsent(html, "/p", "[::1]:8080", "http")
+                .find("<base href=\"http://[::1]:8080/p\">"));
+  EXPECT_NE(std::string::npos,
+            InjectBaseHrefIfAbsent(html, "https://example.com/p", "", "https")
+                .find("<base href=\"https://example.com/p\">"));
+}
+
+TEST(PageHostnameIsAuthority, RejectsEmptyAndNonAuthorityHost) {
+  EXPECT_TRUE(PageHostnameIsAuthority("example.com"));
+  EXPECT_TRUE(PageHostnameIsAuthority("example.com:8080"));
+  EXPECT_TRUE(PageHostnameIsAuthority("[::1]:8080"));
+  EXPECT_FALSE(PageHostnameIsAuthority(""));
+  for (const char* host :
+       {"a/b", "a\\b", "a?b", "a#b", "a@b", "a b", "a\tb", "a\177b"}) {
+    EXPECT_FALSE(PageHostnameIsAuthority(host)) << host;
+  }
 }
 
 }  // namespace

@@ -15,8 +15,11 @@
 
 #include "src/crypto/webbotauth/verifier.h"
 
+#include <cstring>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "absl/strings/str_cat.h"
 #include "ed25519.h"  // NOLINT(build/include_subdir)
@@ -27,6 +30,7 @@
 #include "src/crypto/webbotauth/jwks.h"
 #include "src/crypto/webbotauth/key_directory.h"
 #include "src/crypto/webbotauth/signature_base.h"
+#include "src/crypto/webbotauth/static_key_directory.h"
 
 namespace pagespeed {
 namespace webbotauth {
@@ -599,6 +603,133 @@ TEST_F(VerifierTest, KeyNotFoundIsUnknown) {
   VerifiedBotRegistry registry;
   VerifyResult r = VerifyAndClassify(req, &provider, registry, now_);
   EXPECT_EQ(Verdict::kUnknown, r.verdict) << "reason=" << r.reason;
+}
+
+// A directory with two keys and no `kid` members: a request signed by either
+// key with keyid = that key's RFC 7638 thumbprint verifies, from the
+// operator-local file and from the warmed store alike, and the thumbprint
+// works as a verified-bot registry key. A keyid that matches no thumbprint
+// and no kid stays unknown.
+TEST_F(VerifierTest, KidlessDirectoryKeysVerifyByThumbprint) {
+  unsigned char seed2[32];
+  for (int i = 0; i < 32; ++i) seed2[i] = static_cast<unsigned char>(200 - i);
+  unsigned char pub2[32];
+  unsigned char priv2[64];
+  ed25519_create_keypair(pub2, priv2, seed2);
+
+  const std::string x1 = Base64UrlEncodeNoPad(pub_);
+  const std::string x2 = Base64UrlEncodeNoPad(
+      std::string_view(reinterpret_cast<const char*>(pub2), 32));
+  const std::string doc = absl::StrCat(
+      "{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"", x1,
+      "\"},{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"", x2, "\"}]}");
+  StaticKeyDirectory file_dir(doc);
+  WarmedKeyStore store;
+  ASSERT_GT(WarmKeyDirectoryCache(&store, "wba", kTestHost, doc, now_, 3600),
+            0);
+  WarmedKeyDirectoryProvider warmed(&store, "wba");
+
+  const std::string tp1 = Ed25519JwkThumbprint(x1);
+  const std::string tp2 = Ed25519JwkThumbprint(x2);
+  VerifiedBotRegistry registry;
+  registry.Register(tp2, "MappedBot");
+
+  struct Signer {
+    const unsigned char* pub;
+    const unsigned char* priv;
+    std::string keyid;
+    Verdict expected;
+  };
+  unsigned char saved_pub[32];
+  unsigned char saved_priv[64];
+  memcpy(saved_pub, public_key_, 32);
+  memcpy(saved_priv, private_key_, 64);
+  const Signer signers[] = {
+      {saved_pub, saved_priv, tp1, Verdict::kSignedAgent},
+      {pub2, priv2, tp2, Verdict::kVerifiedBot},
+      {saved_pub, saved_priv, "not-a-thumbprint", Verdict::kUnknown},
+  };
+  for (const Signer& signer : signers) {
+    memcpy(public_key_, signer.pub, 32);
+    memcpy(private_key_, signer.priv, 64);
+    for (KeyDirectoryProvider* provider :
+         {static_cast<KeyDirectoryProvider*>(&file_dir),
+          static_cast<KeyDirectoryProvider*>(&warmed)}) {
+      RequestView req;
+      std::string si, s;
+      BuildCustomSignedRequest(
+          {"@method", "@authority", "@path"},
+          {IntParam("created", now_), StrParam("keyid", signer.keyid),
+           StrParam("alg", "ed25519"), StrParam("tag", kWebBotAuthTag)},
+          &req, &si, &s);
+      VerifyResult r = VerifyAndClassify(req, provider, registry, now_);
+      EXPECT_EQ(signer.expected, r.verdict)
+          << "keyid=" << signer.keyid << " reason=" << r.reason;
+    }
+    memcpy(public_key_, saved_pub, 32);
+    memcpy(private_key_, saved_priv, 64);
+  }
+}
+
+// A key whose kid is another key's thumbprint is not matched by that kid: a
+// keyid in thumbprint form resolves only to the key it is the thumbprint of.
+TEST_F(VerifierTest, ThumbprintKeyidMatchesOnlyItsOwnKey) {
+  unsigned char seed2[32];
+  for (int i = 0; i < 32; ++i) seed2[i] = static_cast<unsigned char>(100 + i);
+  unsigned char pub2[32];
+  unsigned char priv2[64];
+  ed25519_create_keypair(pub2, priv2, seed2);
+  const std::string x1 = Base64UrlEncodeNoPad(pub_);
+  const std::string x2 = Base64UrlEncodeNoPad(
+      std::string_view(reinterpret_cast<const char*>(pub2), 32));
+  const std::string tp2 = Ed25519JwkThumbprint(x2);
+
+  // This key's kid is another key's thumbprint.
+  WarmedKeyStore store;
+  WarmKeyDirectoryCache(
+      &store, "wba", "a.example",
+      absl::StrCat("{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"",
+                   tp2, "\",\"x\":\"", x1, "\"}]}"),
+      now_, 3600);
+  WarmKeyDirectoryCache(
+      &store, "wba", "b.example",
+      absl::StrCat("{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"",
+                   x2, "\"}]}"),
+      now_, 3600);
+  const std::vector<std::string> hosts = {"a.example", "b.example"};
+  MultiHostWarmedKeyDirectoryProvider provider(&store, "wba", hosts);
+  VerifiedBotRegistry registry;
+  registry.Register(tp2, "MappedBot");
+
+  auto verify = [&](std::string_view keyid) {
+    RequestView req;
+    std::string si, s;
+    BuildCustomSignedRequest(
+        {"@method", "@authority", "@path"},
+        {IntParam("created", now_), StrParam("keyid", keyid),
+         StrParam("alg", "ed25519"), StrParam("tag", kWebBotAuthTag)},
+        &req, &si, &s);
+    return VerifyAndClassify(req, &provider, registry, now_);
+  };
+
+  // Signed by the key whose kid is the other key's thumbprint, with that
+  // thumbprint as keyid.
+  VerifyResult r1 = verify(tp2);
+  EXPECT_EQ(Verdict::kUnknown, r1.verdict) << "reason=" << r1.reason;
+  EXPECT_NE("MappedBot", r1.bot_name);
+
+  // Signed by the key the thumbprint belongs to.
+  unsigned char saved_pub[32];
+  unsigned char saved_priv[64];
+  memcpy(saved_pub, public_key_, 32);
+  memcpy(saved_priv, private_key_, 64);
+  memcpy(public_key_, pub2, 32);
+  memcpy(private_key_, priv2, 64);
+  VerifyResult r2 = verify(tp2);
+  memcpy(public_key_, saved_pub, 32);
+  memcpy(private_key_, saved_priv, 64);
+  EXPECT_EQ(Verdict::kVerifiedBot, r2.verdict) << "reason=" << r2.reason;
+  EXPECT_EQ("MappedBot", r2.bot_name);
 }
 
 // --- Covered-components / tag-filtering follow-up ---
@@ -1175,12 +1306,569 @@ TEST(JwksTest, ExtractsEd25519Key) {
   EXPECT_FALSE(ExtractEd25519Key(doc, "nope", &out2));
 }
 
+// RFC 8037 Appendix A.3: the RFC 7638 JWK SHA-256 thumbprint of the
+// Appendix A.2 Ed25519 public key.
+TEST(JwksTest, Ed25519ThumbprintKnownAnswer) {
+  EXPECT_EQ(
+      "kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k",
+      Ed25519JwkThumbprint("11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"));
+}
+
+TEST(Base64Test, UrlEncodeUnpaddedRoundTrips) {
+  EXPECT_EQ("", Base64UrlEncodeUnpadded(""));
+  EXPECT_EQ("QQ", Base64UrlEncodeUnpadded("A"));
+  EXPECT_EQ("QUI", Base64UrlEncodeUnpadded("AB"));
+  EXPECT_EQ("QUJD", Base64UrlEncodeUnpadded("ABC"));
+  EXPECT_EQ("-_8", Base64UrlEncodeUnpadded("\xfb\xff"));
+  std::string raw32(32, '\x07');
+  std::string back;
+  ASSERT_TRUE(Base64UrlDecode(Base64UrlEncodeUnpadded(raw32), &back));
+  EXPECT_EQ(raw32, back);
+}
+
+// A key directory whose keys carry no `kid` (as several published directories
+// do): the signature's keyid is the key's RFC 7638 thumbprint, and the key is
+// found by it.
+TEST(JwksTest, KidlessKeysResolveByThumbprint) {
+  const char kRfcX[] = "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo";
+  std::string raw2(32, '\x07');
+  std::string x2 = Base64UrlEncodeNoPad(raw2);
+  std::string doc = absl::StrCat(
+      "{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"", kRfcX,
+      "\"},{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"", x2, "\"}]}");
+  std::string out;
+  ASSERT_TRUE(ExtractEd25519Key(
+      doc, "kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k", &out));
+  std::string expected;
+  ASSERT_TRUE(Base64UrlDecode(kRfcX, &expected));
+  EXPECT_EQ(expected, out);
+  ASSERT_TRUE(ExtractEd25519Key(doc, Ed25519JwkThumbprint(x2), &out));
+  EXPECT_EQ(raw2, out);
+  // A keyid that is neither a kid nor a thumbprint finds nothing.
+  EXPECT_FALSE(ExtractEd25519Key(doc, "some-unknown-kid", &out));
+}
+
+// A key that has a kid is found by its thumbprint as well. A thumbprint takes
+// precedence over a kid, and a kid in thumbprint form that is not the key's
+// own thumbprint is ignored.
+TEST(JwksTest, ThumbprintWinsOverKid) {
+  std::string raw_a(32, '\x01');
+  std::string raw_b(32, '\x02');
+  std::string x_a = Base64UrlEncodeNoPad(raw_a);
+  std::string x_b = Base64UrlEncodeNoPad(raw_b);
+  const std::string tp_a = Ed25519JwkThumbprint(x_a);
+  // Key B carries key A's thumbprint as its kid.
+  std::string doc = absl::StrCat(
+      "{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"a\",\"x\":\"",
+      x_a, "\"},{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"", tp_a,
+      "\",\"x\":\"", x_b, "\"}]}");
+  std::string out;
+  ASSERT_TRUE(ExtractEd25519Key(doc, "a", &out));
+  EXPECT_EQ(raw_a, out);
+  ASSERT_TRUE(ExtractEd25519Key(doc, tp_a, &out));
+  EXPECT_EQ(raw_a, out);
+  ASSERT_TRUE(ExtractEd25519Key(doc, Ed25519JwkThumbprint(x_b), &out));
+  EXPECT_EQ(raw_b, out);
+  // Same order when the thumbprint-form kid comes first in the document.
+  std::string rev = absl::StrCat(
+      "{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"", tp_a,
+      "\",\"x\":\"", x_b, "\"},{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"",
+      x_a, "\"}]}");
+  ASSERT_TRUE(ExtractEd25519Key(rev, tp_a, &out));
+  EXPECT_EQ(raw_a, out);
+}
+
+// The thumbprint is computed over the canonical encoding of the decoded key:
+// a padded `x`, or one whose unused trailing bits are set, yields the same
+// thumbprint as the canonical `x`.
+TEST(JwksTest, ThumbprintIsCanonical) {
+  const char kCanon[] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+  const char kPadded[] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+  const char kTrailingBits[] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB";
+  for (const char* x : {kCanon, kPadded, kTrailingBits}) {
+    std::vector<DirectoryKey> keys;
+    ASSERT_EQ(
+        1u, ParseEd25519Keys(
+                absl::StrCat("{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"", x,
+                             "\"}"),
+                &keys))
+        << x;
+    EXPECT_EQ(Ed25519JwkThumbprint(kCanon), keys[0].thumbprint) << x;
+  }
+}
+
+// A single JWK without a kid does not stand in for a keyid in thumbprint form
+// other than its own thumbprint.
+TEST(JwksTest, SingleKidlessJwkMatchesOnlyItsOwnThumbprintForm) {
+  std::string raw(32, '\x03');
+  std::string x = Base64UrlEncodeNoPad(raw);
+  std::string doc =
+      absl::StrCat("{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"", x, "\"}");
+  std::string out;
+  EXPECT_TRUE(ExtractEd25519Key(doc, "any-label", &out));
+  EXPECT_TRUE(ExtractEd25519Key(doc, Ed25519JwkThumbprint(x), &out));
+  EXPECT_FALSE(ExtractEd25519Key(
+      doc, Ed25519JwkThumbprint(Base64UrlEncodeNoPad(std::string(32, '\x04'))),
+      &out));
+  StaticKeyDirectory dir(doc);
+  EXPECT_EQ(KeyLookupResult::kFound, dir.GetKey("h", "any-label", 0).status);
+  EXPECT_EQ(KeyLookupResult::kNotFound,
+            dir.GetKey("h",
+                       Ed25519JwkThumbprint(
+                           Base64UrlEncodeNoPad(std::string(32, '\x04'))),
+                       0)
+                .status);
+}
+
 // VerdictToken stability (used by the server variable surface).
 TEST(ClassifierTest, VerdictTokens) {
   EXPECT_STREQ("human", VerdictToken(Verdict::kHuman));
   EXPECT_STREQ("signed-agent", VerdictToken(Verdict::kSignedAgent));
   EXPECT_STREQ("verified-bot", VerdictToken(Verdict::kVerifiedBot));
   EXPECT_STREQ("unknown", VerdictToken(Verdict::kUnknown));
+}
+
+// ---- Verified-bot map: entries, key sources, promotion ----------------------
+
+// A 43-character base64url string: the form of an RFC 7638 thumbprint.
+const char kThumbprintShaped[] = "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";
+
+TEST(VerifiedBotsMapTest, ParsesPlainAndSourceQualifiedEntries) {
+  const std::vector<std::string> sources = {"crawler.example.com",
+                                            "other.example.com"};
+  VerifiedBotRegistry registry;
+  VerifiedBotsMapDiagnostics diagnostics;
+  ParseVerifiedBotsMap(
+      absl::StrCat(" ", kThumbprintShaped, " = ThumbBot ,",
+                   "examplebot-2026@Crawler.Example.Com=ExampleBot,",
+                   "plain-kid=PlainBot,", "mail@elsewhere.example=MailBot,",
+                   "a@other.example.com@other.example.com=AtBot,", ",  ,",
+                   "=NoKeyid,", "nokid-name=,", "noequals,",
+                   "@other.example.com=NoKeyidBeforeSource"),
+      sources, &registry, &diagnostics);
+  EXPECT_EQ(2u, registry.key_source_count());
+
+  std::string name;
+  std::string spec;
+  // Unqualified entries: the whole key spec is the keyid.
+  EXPECT_TRUE(registry.Lookup(kThumbprintShaped, &name));
+  EXPECT_EQ("ThumbBot", name);
+  EXPECT_TRUE(registry.Lookup("plain-kid", &name));
+  EXPECT_EQ("PlainBot", name);
+  // "elsewhere.example" is not a configured source, so the "@" is part of
+  // the keyid.
+  EXPECT_TRUE(registry.Lookup("mail@elsewhere.example", &name));
+  EXPECT_EQ("MailBot", name);
+  EXPECT_FALSE(registry.HasKeyid("mail"));
+
+  // Qualified entries: the keyid is the text before the last "@".
+  EXPECT_FALSE(registry.Lookup("examplebot-2026", &name));
+  EXPECT_TRUE(registry.HasKeyid("examplebot-2026"));
+  EXPECT_TRUE(registry.LookupForSource("examplebot-2026", "crawler.example.com",
+                                       nullptr, &name, &spec));
+  EXPECT_EQ("ExampleBot", name);
+  EXPECT_EQ("examplebot-2026@Crawler.Example.Com", spec);  // as written
+  EXPECT_FALSE(registry.LookupForSource("examplebot-2026", "other.example.com",
+                                        nullptr, &name, &spec));
+  EXPECT_FALSE(
+      registry.LookupForSource("examplebot-2026", "", nullptr, &name, &spec));
+  const std::vector<std::string> others = {"CRAWLER.example.com"};
+  EXPECT_TRUE(registry.LookupForSource("examplebot-2026", "other.example.com",
+                                       &others, &name, &spec));
+  // A keyid that ends in "@<source>" is written with the source twice.
+  EXPECT_TRUE(registry.LookupForSource(
+      "a@other.example.com", "other.example.com", nullptr, &name, &spec));
+  EXPECT_EQ("AtBot", name);
+  EXPECT_TRUE(
+      registry.IsQualifiedKeySpec("examplebot-2026@crawler.example.com"));
+  EXPECT_FALSE(registry.IsQualifiedKeySpec("plain-kid"));
+  EXPECT_FALSE(registry.IsQualifiedKeySpec("mail@elsewhere.example"));
+
+  // What could not be used.
+  const std::vector<std::string> malformed = {
+      "=NoKeyid", "nokid-name=", "noequals",
+      "@other.example.com=NoKeyidBeforeSource"};
+  EXPECT_EQ(malformed, diagnostics.malformed);
+  // With two sources, an unqualified entry that is not in thumbprint form
+  // names no key; the thumbprint entry and the qualified ones are fine.
+  const std::vector<std::string> needs_source = {"plain-kid",
+                                                 "mail@elsewhere.example"};
+  EXPECT_EQ(needs_source, diagnostics.needs_source);
+  // The entries that were read as keyid@source, for the record.
+  const std::vector<std::string> read_as_qualified = {
+      "examplebot-2026@Crawler.Example.Com",
+      "a@other.example.com@other.example.com"};
+  EXPECT_EQ(read_as_qualified, diagnostics.read_as_qualified);
+  EXPECT_TRUE(diagnostics.shared_source.empty());
+
+  // ForEach yields each entry's key spec as written.
+  std::vector<std::string> specs;
+  registry.ForEach([&](std::string_view k, std::string_view /*name*/) {
+    specs.emplace_back(k);
+  });
+  const std::vector<std::string> want_specs = {
+      "a@other.example.com@other.example.com",
+      "examplebot-2026@Crawler.Example.Com", "mail@elsewhere.example",
+      "plain-kid", kThumbprintShaped};
+  EXPECT_EQ(want_specs, specs);
+}
+
+TEST(VerifiedBotsMapTest, OneSourceNeedsNoQualifier) {
+  VerifiedBotRegistry registry;
+  VerifiedBotsMapDiagnostics diagnostics;
+  ParseVerifiedBotsMap("kid1=a, kid1=b, kid2@keys.example.com=c",
+                       {"keys.example.com"}, &registry, &diagnostics);
+  EXPECT_EQ(1u, registry.key_source_count());
+  EXPECT_TRUE(diagnostics.malformed.empty());
+  EXPECT_TRUE(diagnostics.needs_source.empty());
+  std::string name;
+  EXPECT_TRUE(registry.Lookup("kid1", &name));
+  EXPECT_EQ("b", name);  // the later entry replaces the earlier one
+  EXPECT_TRUE(registry.LookupForSource("kid2", "keys.example.com", nullptr,
+                                       &name, nullptr));
+  // No sources at all: every "@" is part of the keyid.
+  VerifiedBotRegistry none;
+  ParseVerifiedBotsMap("kid2@keys.example.com=c", std::vector<std::string>(),
+                       &none, nullptr);
+  EXPECT_TRUE(none.Lookup("kid2@keys.example.com", &name));
+}
+
+// With exactly one key source, an entry whose keyid ends in "@<that source>"
+// keeps naming that keyid: both readings are registered, and neither can
+// name another source's key because there is none.
+TEST(VerifiedBotsMapTest, OneSourceKeepsKeyidsThatEndInTheSourceName) {
+  const std::vector<std::string> one = {"keys.example.com"};
+  VerifiedBotRegistry registry;
+  VerifiedBotsMapDiagnostics diagnostics;
+  ParseVerifiedBotsMap("crawler@keys.example.com=CrawlerBot", one, &registry,
+                       &diagnostics);
+  EXPECT_TRUE(diagnostics.needs_source.empty());
+
+  auto classify = [&](std::string_view keyid) {
+    VerifiedKey k;
+    k.keyid = keyid;
+    k.source = "keys.example.com";
+    return ClassifyVerified(k, registry);
+  };
+  // The keyid as it was written before source names existed.
+  Classification literal = classify("crawler@keys.example.com");
+  EXPECT_EQ(Verdict::kVerifiedBot, literal.verdict);
+  EXPECT_EQ("CrawlerBot", literal.bot_name);
+  EXPECT_EQ("crawler@keys.example.com", literal.counter_key);
+  // The keyid with the source read off it.
+  Classification qualified = classify("crawler");
+  EXPECT_EQ(Verdict::kVerifiedBot, qualified.verdict);
+  EXPECT_EQ("CrawlerBot", qualified.bot_name);
+  EXPECT_EQ("crawler@keys.example.com", qualified.counter_key);
+  EXPECT_EQ(Verdict::kSignedAgent, classify("someone-else").verdict);
+
+  // With a second source the entry is the qualified one only: the whole
+  // text is not a keyid any more (and would not be applied if it were).
+  const std::vector<std::string> two = {"keys.example.com",
+                                        "other.example.com"};
+  VerifiedBotRegistry registry_two;
+  ParseVerifiedBotsMap("crawler@keys.example.com=CrawlerBot", two,
+                       &registry_two, nullptr);
+  std::string name;
+  EXPECT_FALSE(registry_two.Lookup("crawler@keys.example.com", &name));
+  EXPECT_TRUE(registry_two.LookupForSource("crawler", "keys.example.com",
+                                           nullptr, &name, nullptr));
+}
+
+// A source name that stands for several key directories cannot qualify an
+// entry, and makes every plain-kid entry need the thumbprint.
+TEST(VerifiedBotsMapTest, NameSharedBySeveralDirectoriesCannotQualify) {
+  KeySources sources;
+  sources.names = {"keys.example.com", "other.example.com"};
+  sources.shared_names = {"Keys.Example.Com"};
+  EXPECT_FALSE(sources.single());
+  EXPECT_TRUE(sources.IsSharedName("keys.example.com"));
+  EXPECT_FALSE(sources.IsSharedName("other.example.com"));
+
+  VerifiedBotRegistry registry;
+  VerifiedBotsMapDiagnostics diagnostics;
+  ParseVerifiedBotsMap(
+      absl::StrCat("a@keys.example.com=SharedHostBot,",
+                   "b@other.example.com=OtherBot,plain=PlainBot,",
+                   kThumbprintShaped, "=ThumbBot"),
+      sources, &registry, &diagnostics);
+  EXPECT_EQ(std::vector<std::string>{"a@keys.example.com"},
+            diagnostics.shared_source);
+  EXPECT_EQ(std::vector<std::string>{"plain"}, diagnostics.needs_source);
+  EXPECT_EQ(std::vector<std::string>{"b@other.example.com"},
+            diagnostics.read_as_qualified);
+  // The entry qualified with the shared name is not registered in any form.
+  EXPECT_FALSE(registry.HasKeyid("a"));
+  EXPECT_FALSE(registry.HasKeyid("a@keys.example.com"));
+  std::string name;
+  EXPECT_TRUE(registry.LookupForSource("b", "other.example.com", nullptr, &name,
+                                       nullptr));
+  EXPECT_NE(1u, registry.key_source_count());
+
+  // One host, two directories on it: still not a single source.
+  KeySources one_host;
+  one_host.names = {"keys.example.com"};
+  one_host.shared_names = {"keys.example.com"};
+  EXPECT_FALSE(one_host.single());
+  VerifiedBotRegistry registry_one_host;
+  VerifiedBotsMapDiagnostics diagnostics_one_host;
+  ParseVerifiedBotsMap("plain=PlainBot,a@keys.example.com=SharedHostBot",
+                       one_host, &registry_one_host, &diagnostics_one_host);
+  EXPECT_EQ(std::vector<std::string>{"plain"},
+            diagnostics_one_host.needs_source);
+  EXPECT_EQ(std::vector<std::string>{"a@keys.example.com"},
+            diagnostics_one_host.shared_source);
+  VerifiedKey k;
+  k.keyid = "plain";
+  k.source = "keys.example.com";
+  EXPECT_EQ(Verdict::kSignedAgent,
+            ClassifyVerified(k, registry_one_host).verdict);
+  k.keyid = "a";
+  EXPECT_EQ(Verdict::kSignedAgent,
+            ClassifyVerified(k, registry_one_host).verdict);
+}
+
+TEST(VerifiedBotsMapTest, TrimsSpaceTabCrAndLf) {
+  EXPECT_EQ("a b", TrimMapWhitespace(" \t\r\na b\n\r\t "));
+  EXPECT_EQ("", TrimMapWhitespace(" \n"));
+  EXPECT_EQ("\va\f", TrimMapWhitespace("\va\f"));
+  VerifiedBotRegistry registry;
+  ParseVerifiedBotsMap("\n kid1 \t=\r Bot \n,", {"keys.example.com"}, &registry,
+                       nullptr);
+  std::string name;
+  EXPECT_TRUE(registry.Lookup("kid1", &name));
+  EXPECT_EQ("Bot", name);
+}
+
+// The thumbprint of the verifying key is only needed when it can decide.
+TEST(ClassifierTest, ThumbprintIsNeededOnlyWhenItCanDecide) {
+  const std::vector<std::string> one = {"a.example"};
+  const std::vector<std::string> two = {"a.example", "b.example"};
+  const std::string map = absl::StrCat(kThumbprintShaped, "=ThumbBot,kid=K");
+  VerifiedBotRegistry single;
+  ParseVerifiedBotsMap(map, one, &single, nullptr);
+  VerifiedBotRegistry several;
+  ParseVerifiedBotsMap(map, two, &several, nullptr);
+  EXPECT_FALSE(NeedsKeyThumbprint(kThumbprintShaped, single));
+  EXPECT_TRUE(NeedsKeyThumbprint(kThumbprintShaped, several));
+  EXPECT_FALSE(NeedsKeyThumbprint("kid", several));
+  EXPECT_FALSE(NeedsKeyThumbprint("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                                  several));
+}
+
+// The promotion rule, entry by entry.
+TEST(ClassifierTest, EntryMustBeBoundToTheKeyThatVerified) {
+  const std::vector<std::string> sources = {"a.example", "b.example"};
+  const std::string thumbprint = kThumbprintShaped;
+  const std::string other_thumbprint =
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+  auto key = [&](std::string_view keyid, std::string_view source) {
+    VerifiedKey k;
+    k.keyid = keyid;
+    k.thumbprint = thumbprint;
+    k.source = source;
+    return k;
+  };
+
+  VerifiedBotRegistry two;
+  ParseVerifiedBotsMap(
+      absl::StrCat("kid=KidBot,pinned@b.example=PinnedBot,", thumbprint,
+                   "=ThumbBot,", other_thumbprint, "=OtherThumbBot,",
+                   "both=Unqualified,both@a.example=FromA"),
+      sources, &two, nullptr);
+
+  // Unqualified kid entry, two sources: not applied, from either source.
+  for (const char* source : {"a.example", "b.example", ""}) {
+    Classification c = ClassifyVerified(key("kid", source), two);
+    EXPECT_EQ(Verdict::kSignedAgent, c.verdict) << source;
+    EXPECT_TRUE(c.bot_name.empty());
+    // Counted apart from the entry it did not get.
+    EXPECT_EQ(absl::StrCat(source, "\nkid"), c.counter_key);
+  }
+  // Qualified entry: only the key from that source.
+  Classification pinned = ClassifyVerified(key("pinned", "B.Example"), two);
+  EXPECT_EQ(Verdict::kVerifiedBot, pinned.verdict);
+  EXPECT_EQ("PinnedBot", pinned.bot_name);
+  EXPECT_EQ("pinned@b.example", pinned.counter_key);
+  Classification not_pinned = ClassifyVerified(key("pinned", "a.example"), two);
+  EXPECT_EQ(Verdict::kSignedAgent, not_pinned.verdict);
+  EXPECT_TRUE(not_pinned.bot_name.empty());
+  EXPECT_EQ("a.example\npinned", not_pinned.counter_key);
+  // The same key bytes are also published by the pinned source.
+  const std::vector<std::string> also_b = {"b.example"};
+  VerifiedKey shared = key("pinned", "a.example");
+  shared.other_sources = &also_b;
+  EXPECT_EQ(Verdict::kVerifiedBot, ClassifyVerified(shared, two).verdict);
+  // Thumbprint entry: the keyid must be the thumbprint of the key that
+  // verified, from any source.
+  Classification thumb = ClassifyVerified(key(thumbprint, "a.example"), two);
+  EXPECT_EQ(Verdict::kVerifiedBot, thumb.verdict);
+  EXPECT_EQ("ThumbBot", thumb.bot_name);
+  EXPECT_EQ(thumbprint, thumb.counter_key);
+  // A thumbprint-shaped keyid that is not this key's thumbprint is like any
+  // other keyid: not applied with two sources.
+  EXPECT_EQ(Verdict::kSignedAgent,
+            ClassifyVerified(key(other_thumbprint, "a.example"), two).verdict);
+  // A qualified entry is checked first; the unqualified one for the same
+  // keyid stays subject to its own rule.
+  Classification from_a = ClassifyVerified(key("both", "a.example"), two);
+  EXPECT_EQ(Verdict::kVerifiedBot, from_a.verdict);
+  EXPECT_EQ("FromA", from_a.bot_name);
+  EXPECT_EQ(Verdict::kSignedAgent,
+            ClassifyVerified(key("both", "b.example"), two).verdict);
+  // A keyid that is not in the map is counted under the keyid, unless it
+  // reads as the key spec of a qualified entry.
+  Classification unlisted = ClassifyVerified(key("unlisted", "a.example"), two);
+  EXPECT_EQ(Verdict::kSignedAgent, unlisted.verdict);
+  EXPECT_EQ("unlisted", unlisted.counter_key);
+  Classification spec_shaped =
+      ClassifyVerified(key("pinned@b.example", "a.example"), two);
+  EXPECT_EQ(Verdict::kSignedAgent, spec_shaped.verdict);
+  EXPECT_EQ("a.example\npinned@b.example", spec_shaped.counter_key);
+
+  // One source: an unqualified kid entry is applied, as before; a qualified
+  // entry still only names a key from its source.
+  VerifiedBotRegistry one;
+  ParseVerifiedBotsMap("kid=KidBot,pinned@a.example=PinnedBot", {"a.example"},
+                       &one, nullptr);
+  Classification kid = ClassifyVerified(key("kid", "a.example"), one);
+  EXPECT_EQ(Verdict::kVerifiedBot, kid.verdict);
+  EXPECT_EQ("KidBot", kid.bot_name);
+  EXPECT_EQ("kid", kid.counter_key);
+  EXPECT_EQ(Verdict::kVerifiedBot,
+            ClassifyVerified(key("pinned", "a.example"), one).verdict);
+  EXPECT_EQ(Verdict::kSignedAgent,
+            ClassifyVerified(key("pinned", ""), one).verdict);
+}
+
+// No per-signer counter key of a key that was not given a name equals the
+// key spec of any map entry, so the counter documents never show a name next
+// to a signer the map did not name.
+TEST(ClassifierTest, CounterKeyNeverEqualsAnEntryThatDidNotNameTheKey) {
+  const std::vector<std::string> sources = {"a.example", "b.example"};
+  VerifiedBotRegistry registry;
+  ParseVerifiedBotsMap("kid=KidBot,pinned@b.example=PinnedBot,x@y=Odd", sources,
+                       &registry, nullptr);
+  std::vector<std::string> specs;
+  registry.ForEach([&](std::string_view k, std::string_view /*name*/) {
+    specs.emplace_back(k);
+  });
+  ASSERT_EQ(3u, specs.size());
+  for (const char* keyid :
+       {"kid", "pinned", "pinned@b.example", "x@y", "x", "unlisted"}) {
+    for (const char* source : {"a.example", "b.example"}) {
+      VerifiedKey k;
+      k.keyid = keyid;
+      k.thumbprint = kThumbprintShaped;
+      k.source = source;
+      Classification c = ClassifyVerified(k, registry);
+      if (c.verdict == Verdict::kVerifiedBot) continue;
+      for (const std::string& spec : specs) {
+        EXPECT_NE(spec, c.counter_key) << keyid << " from " << source;
+      }
+    }
+  }
+}
+
+TEST(SignatureAgentHostTest, ReadsTheHostOfAnHttpsUrl) {
+  auto host = [](std::string_view value) {
+    return SignatureAgentHost({{"Signature-Agent", value}});
+  };
+  EXPECT_EQ("directory.example", host("\"https://directory.example/.well-known/"
+                                      "http-message-signatures-directory\""));
+  EXPECT_EQ("directory.example", host("\"https://Directory.Example\""));
+  EXPECT_EQ("directory.example", host("\"HTTPS://directory.example:443/x\""));
+  EXPECT_EQ("directory.example", host("\"https://directory.example?x=1\""));
+  // The dictionary form.
+  EXPECT_EQ("directory.example", host("agent1=\"https://directory.example\""));
+  // Nothing usable.
+  EXPECT_EQ("", host(""));
+  EXPECT_EQ("", host("directory.example"));
+  EXPECT_EQ("", host("\"directory.example\""));
+  EXPECT_EQ("", host("\"http://directory.example\""));
+  EXPECT_EQ("", host("\"https://\""));
+  EXPECT_EQ("", host("\"https://user@directory.example\""));
+  EXPECT_EQ("", host("\"https://[::1]/\""));
+  EXPECT_EQ("", host("\"https://directory.example:port/\""));
+  EXPECT_EQ("", host("\"https://directory.example\\\"\""));
+  EXPECT_EQ("", host("\"https://directory.example"));
+  EXPECT_EQ("", host("\"https://a.example\", \"https://b.example\""));
+  EXPECT_EQ("a.example",
+            host("\"https://a.example/1\", \"https://A.example/2\""));
+  // Several field lines must agree; other fields are not read.
+  EXPECT_EQ("",
+            SignatureAgentHost({{"signature-agent", "\"https://a.example\""},
+                                {"signature-agent", "\"https://b.example\""}}));
+  EXPECT_EQ("a.example",
+            SignatureAgentHost({{"user-agent", "\"https://b.example\""},
+                                {"SIGNATURE-AGENT", "\"https://a.example\""}}));
+  EXPECT_EQ("", SignatureAgentHost({}));
+}
+
+// The result of a verified request names the key source and the counter key.
+TEST_F(VerifierTest, VerifiedResultCarriesKeySourceAndCounterKey) {
+  WarmedKeyStore store;
+  store.Put(WarmedKeyStore::StoreKey("wba", "a.example", kTestKeyId), pub_,
+            now_ + 3600);
+  const std::vector<std::string> hosts = {"a.example", "b.example"};
+  MultiHostWarmedKeyDirectoryProvider provider(&store, "wba", hosts);
+
+  RequestView req;
+  std::string si, s;
+  BuildSignedRequest(now_, &req, &si, &s);
+  req.directory_host = {};
+
+  VerifiedBotRegistry registry;
+  ParseVerifiedBotsMap(absl::StrCat(kTestKeyId, "=ExampleBot"), hosts,
+                       &registry, nullptr);
+  VerifyResult plain = VerifyAndClassify(req, &provider, registry, now_);
+  EXPECT_EQ(Verdict::kSignedAgent, plain.verdict) << "reason=" << plain.reason;
+  EXPECT_EQ("a.example", plain.key_source);
+  EXPECT_EQ(absl::StrCat("a.example\n", kTestKeyId), plain.counter_key);
+
+  VerifiedBotRegistry qualified;
+  ParseVerifiedBotsMap(absl::StrCat(kTestKeyId, "@a.example=ExampleBot"), hosts,
+                       &qualified, nullptr);
+  VerifyResult named = VerifyAndClassify(req, &provider, qualified, now_);
+  EXPECT_EQ(Verdict::kVerifiedBot, named.verdict) << "reason=" << named.reason;
+  EXPECT_EQ("ExampleBot", named.bot_name);
+  EXPECT_EQ(absl::StrCat(kTestKeyId, "@a.example"), named.counter_key);
+
+  VerifiedBotRegistry elsewhere;
+  ParseVerifiedBotsMap(absl::StrCat(kTestKeyId, "@b.example=ExampleBot"), hosts,
+                       &elsewhere, nullptr);
+  VerifyResult unnamed = VerifyAndClassify(req, &provider, elsewhere, now_);
+  EXPECT_EQ(Verdict::kSignedAgent, unnamed.verdict);
+  EXPECT_TRUE(unnamed.bot_name.empty());
+
+  // A request that does not verify carries neither.
+  req.directory_host = {};
+  const std::vector<std::string> none = {"c.example"};
+  MultiHostWarmedKeyDirectoryProvider empty(&store, "wba", none);
+  VerifyResult unknown = VerifyAndClassify(req, &empty, registry, now_);
+  EXPECT_EQ(Verdict::kUnknown, unknown.verdict);
+  EXPECT_TRUE(unknown.key_source.empty());
+  EXPECT_TRUE(unknown.counter_key.empty());
+}
+
+// A `kid` written with JSON escapes names the same key as its literal form.
+TEST(JwksTest, EscapedKidMatchesItsLiteralForm) {
+  const char kX[] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+  const std::string doc =
+      absl::StrCat("{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",",
+                   "\"kid\":\"\\u0062ot-\\u0031\",\"x\":\"", kX, "\"}]}");
+  std::string raw;
+  EXPECT_TRUE(ExtractEd25519Key(doc, "bot-1", &raw));
+  EXPECT_EQ(32u, raw.size());
+  // A key whose kid holds a control character is not loaded at all, not
+  // even under its thumbprint.
+  const std::string control =
+      absl::StrCat("{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",",
+                   "\"kid\":\"bot-1\\u0000\",\"x\":\"", kX, "\"}]}");
+  EXPECT_FALSE(ExtractEd25519Key(control, "bot-1", &raw));
+  EXPECT_FALSE(ExtractEd25519Key(control, Ed25519JwkThumbprint(kX), &raw));
+  std::vector<std::pair<std::string, std::string>> all;
+  EXPECT_EQ(0u, ExtractAllEd25519Keys(control, &all));
 }
 
 }  // namespace

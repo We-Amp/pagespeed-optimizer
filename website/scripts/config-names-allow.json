@@ -1,0 +1,11 @@
+{
+  "_comment": "Intentional mentions of configuration names the product does not have, for scripts/check-config-names.mjs. One entry per file, kind (module, thin, flag, aspnet) and name; it covers every mention of that name in that file. Each needs a reason. An entry that matches nothing fails the check: delete it.",
+  "entries": [
+    {
+      "file": "src/content/docs/configuration.md",
+      "kind": "module",
+      "name": "Name",
+      "reason": "Placeholder in the syntax explanation (`ModPagespeedName value`, `pagespeed Name value;`), not a directive."
+    }
+  ]
+}

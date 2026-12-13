@@ -64,6 +64,23 @@
  *   canonical            exactly one <link rel="canonical"> with an absolute
  *                        https://modpagespeed.com URL ending in "/" or a file
  *                        extension (indexable pages)
+ *   heading-link         every h2, h3 and h4 with an id inside <main> has its
+ *                        text wrapped in exactly one link, to "#<its id>",
+ *                        with no text outside that link; and no element
+ *                        anywhere carries the retired `heading-anchor`
+ *                        class (every page). Readers click a section
+ *                        heading's text to link to it; the markup comes from
+ *                        src/lib/rehype-heading-anchors.mjs (Markdown) and
+ *                        src/components/SectionHeading.astro (templates).
+ *                        An h2 in <main> without an id fails as well,
+ *                        unless it titles a card or listing (inside an
+ *                        <a>, holding a link elsewhere, or marked
+ *                        data-heading-card). Heading ids must be unique.
+ *                        Headings deliberately left unlinked are listed in
+ *                        heading-link-allow.json as {urlPath: {id: reason}}
+ *                        ("text:<text>" for an id-less one, "*" for a page);
+ *                        an entry that matches no unlinked heading is an
+ *                        error, so the list cannot go stale.
  *
  * Scope: dist/client/1.0/ is the frozen archive of the old site and is
  * skipped, like the other build-output gates skip it. Pages marked
@@ -118,6 +135,7 @@ export const RULES = {
   // downgraded to warnings by retired-label-pending.json (see the header).
   'retired-product-label': { level: 'error', indexableOnly: false },
   canonical: { level: 'error', indexableOnly: true },
+  'heading-link': { level: 'error', indexableOnly: false },
 };
 
 const NAMED_ENTITIES = {
@@ -511,6 +529,155 @@ export function labelSurfaces(html) {
   return surfaces;
 }
 
+const SECTION_HEADINGS = new Set(['h2', 'h3', 'h4']);
+const RETIRED_ANCHOR_CLASS = /(?:^|\s)heading-anchor(?:\s|$)/;
+const HEADING_LINK_CLASS = /(?:^|\s)heading-link(?:\s|$)/;
+/** Elements that never have a close tag, so they never go on the open stack. */
+const VOID_ELEMENTS = new Set([
+  'area',
+  'base',
+  'br',
+  'col',
+  'embed',
+  'hr',
+  'img',
+  'input',
+  'link',
+  'meta',
+  'source',
+  'track',
+  'wbr',
+]);
+/** A heading link must not sit inside one of these (nested interactive content). */
+const INTERACTIVE_ANCESTORS = new Set(['a', 'button', 'summary', 'label']);
+/** ...and must not hold one of these. */
+const INTERACTIVE_DESCENDANTS = new Set(['a', 'button', 'input', 'select', 'textarea']);
+
+/** Markup removed, entities decoded, whitespace collapsed. */
+const plainText = (html) =>
+  collapseWhitespace(decodeEntities(html.replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>/g, ' ')));
+
+/**
+ * Section headings that are not links to themselves, as {id, text, message}.
+ *
+ *   - Every h2/h3/h4 with an id inside <main> holds exactly one link: class
+ *     heading-link, href "#<id>", with text, wrapping all of the heading's
+ *     text, holding no other interactive element, and not itself inside an
+ *     <a>, <button>, <summary> or <label>. Its id is unique on the page.
+ *   - An h2 inside <main> without an id fails too, unless it is the title of
+ *     a card or listing: inside an <a>, holding a link to somewhere else (the
+ *     title already links to what it names), or marked data-heading-card on
+ *     itself or an ancestor.
+ *   - No element anywhere carries the retired heading-anchor class (id '').
+ *
+ * The contents of raw-text elements such as <noscript> are not scanned.
+ */
+export function headingLinkProblems(html) {
+  const tk = tokens(html);
+  const problems = [];
+  const idCount = new Map();
+  for (const t of tk) {
+    if (t.kind !== 'open') continue;
+    const id = attrValue(t.attrs, 'id');
+    if (id) idCount.set(id, (idCount.get(id) ?? 0) + 1);
+  }
+  /** @type {{name: string, attrs: string}[]} */
+  const stack = [];
+  for (let i = 0; i < tk.length; i++) {
+    const t = tk[i];
+    if (t.kind === 'open' && RETIRED_ANCHOR_CLASS.test(attrValue(t.attrs, 'class'))) {
+      problems.push({
+        id: '',
+        text: '',
+        message: `<${t.name}> at offset ${t.start} has the retired heading-anchor class`,
+      });
+    }
+    if (t.kind === 'close') {
+      const at = stack.map((e) => e.name).lastIndexOf(t.name);
+      if (at >= 0) stack.length = at;
+      continue;
+    }
+    if (t.kind !== 'open') continue;
+    const selfClosing = VOID_ELEMENTS.has(t.name) || /\/\s*$/.test(t.attrs);
+    const ancestors = stack.slice();
+    if (!selfClosing) stack.push({ name: t.name, attrs: t.attrs });
+    if (!SECTION_HEADINGS.has(t.name) || !ancestors.some((e) => e.name === 'main')) continue;
+
+    let j = i + 1;
+    while (j < tk.length && !(tk[j].kind === 'close' && tk[j].name === t.name)) j++;
+    const close = tk[j];
+    const inner = tk.slice(i + 1, j);
+    // Links directly in the heading; a link inside one of them is reported as
+    // an interactive descendant below.
+    const links = [];
+    let aDepth = 0;
+    for (const x of inner) {
+      if (x.name !== 'a') continue;
+      if (x.kind === 'open' && aDepth++ === 0) links.push(x);
+      else if (x.kind === 'close') aDepth = Math.max(0, aDepth - 1);
+    }
+    const text = plainText(html.slice(t.end, close ? close.start : html.length));
+    const id = attrValue(t.attrs, 'id');
+    const fail = (message) =>
+      problems.push({
+        id,
+        text,
+        message: `<${t.name}${id ? ` id="${id}"` : ''}> "${text.slice(0, 60)}": ${message}`,
+      });
+
+    if (!id) {
+      if (t.name !== 'h2') continue;
+      const card =
+        /\bdata-heading-card\b/.test(t.attrs) ||
+        ancestors.some((e) => e.name === 'a' || /\bdata-heading-card\b/.test(e.attrs)) ||
+        links.some((a) => !attrValue(a.attrs, 'href').startsWith('#'));
+      if (!card) {
+        fail(
+          'a section heading without an id; give it one and link its text (SectionHeading), or mark a card title data-heading-card',
+        );
+      }
+      continue;
+    }
+
+    if ((idCount.get(id) ?? 0) > 1)
+      fail(`the id "${id}" is used ${idCount.get(id)} times on the page`);
+    const wrapper = ancestors.find((e) => INTERACTIVE_ANCESTORS.has(e.name));
+    if (wrapper)
+      fail(
+        `the heading sits inside <${wrapper.name}>; a heading link there is nested interactive content`,
+      );
+    if (links.length !== 1) {
+      fail(
+        `${links.length === 0 ? 'no link' : `${links.length} links`}; the heading text must be one link to #${id}`,
+      );
+      continue;
+    }
+    const a = links[0];
+    const href = attrValue(a.attrs, 'href');
+    let k = inner.indexOf(a) + 1;
+    let depth = 0;
+    for (; k < inner.length; k++) {
+      if (inner[k].name !== 'a') continue;
+      if (inner[k].kind === 'open') depth++;
+      else if (depth-- === 0) break;
+    }
+    const aClose = inner[k];
+    const linkTokens = inner.slice(inner.indexOf(a) + 1, k);
+    const outside = plainText(
+      html.slice(t.end, a.start) + ' ' + (aClose ? html.slice(aClose.end, close.start) : ''),
+    );
+    const linkText = aClose ? plainText(html.slice(a.end, aClose.start)) : '';
+    if (href !== `#${id}`) fail(`its link goes to "${href}", not "#${id}"`);
+    if (!HEADING_LINK_CLASS.test(attrValue(a.attrs, 'class')))
+      fail('its link lacks class="heading-link"');
+    if (!aClose || linkText === '') fail('its link has no text');
+    if (outside !== '') fail(`text outside the heading link: "${outside.slice(0, 60)}"`);
+    const nested = linkTokens.find((x) => x.kind === 'open' && INTERACTIVE_DESCENDANTS.has(x.name));
+    if (nested) fail(`the heading link holds a <${nested.name}>`);
+  }
+  return problems;
+}
+
 /** A ~100-char window around the match, so the failure names the copy. */
 function around(text, match) {
   const start = Math.max(0, match.index - 45);
@@ -609,6 +776,11 @@ export function lintPage(html) {
     });
   }
 
+  for (const { id, text, message } of headingLinkProblems(html)) {
+    // An id-less heading is allowlisted by its text.
+    failures.push({ rule: 'heading-link', heading: id || (text ? `text:${text}` : ''), message });
+  }
+
   if (indexable) {
     const hrefs = canonicalHrefs(html);
     if (hrefs.length !== 1) {
@@ -627,13 +799,17 @@ export function lintPage(html) {
 
 /**
  * Lint a whole build. pages: [{url, html}]; allowlist:
- * {urlPath: {rule: reason}} — only the named rule is skipped on that page.
+ * {urlPath: {rule: reason}}: only the named rule is skipped on that page;
+ * headingAllow: {urlPath: {headingId: reason}}: that one heading may stay
+ * unlinked (heading-link-allow.json); an id-less heading is keyed
+ * "text:<its text>", and "*" exempts every heading of the page.
  * Returns {failures: [{url, rule, level, message}], warnings: [...]}.
  */
-export function lintPages(pages, allowlist = {}, pending = {}) {
+export function lintPages(pages, allowlist = {}, pending = {}, headingAllow = {}) {
   const failures = [];
   const warnings = [];
   const stillPending = new Set();
+  const usedHeadingAllow = new Set();
 
   const known = new Set(pages.map((p) => p.url));
   for (const url of Object.keys(allowlist)) {
@@ -650,7 +826,16 @@ export function lintPages(pages, allowlist = {}, pending = {}) {
   const byDescription = new Map();
   for (const page of pages) {
     const exempt = allowlist[page.url] ?? {};
-    for (const { rule, message, count } of lintPage(page.html)) {
+    for (const { rule, message, count, heading } of lintPage(page.html)) {
+      if (rule === 'heading-link') {
+        const allow = headingAllow[page.url] ?? {};
+        const key =
+          heading && allow[heading] !== undefined ? heading : allow['*'] !== undefined ? '*' : null;
+        if (key) {
+          usedHeadingAllow.add(`${page.url}#${key}`);
+          continue;
+        }
+      }
       if (exempt[rule] !== undefined) {
         warnings.push({
           url: page.url,
@@ -707,6 +892,20 @@ export function lintPages(pages, allowlist = {}, pending = {}) {
         ? 'no longer carries the retired label: remove it from scripts/retired-label-pending.json'
         : 'retired-label-pending.json entry matches no built page',
     });
+  }
+
+  for (const [url, headings] of Object.entries(headingAllow)) {
+    for (const id of Object.keys(headings)) {
+      if (usedHeadingAllow.has(`${url}#${id}`)) continue;
+      failures.push({
+        url,
+        rule: 'heading-link',
+        level: 'error',
+        message: known.has(url)
+          ? `heading-link-allow.json entry "${id}" matches no unlinked heading: remove it`
+          : `heading-link-allow.json entry matches no built page`,
+      });
+    }
   }
 
   for (const [d, urls] of byDescription) {
@@ -780,6 +979,29 @@ export function loadAllowlist(file) {
 }
 
 /**
+ * Headings deliberately left unlinked: scripts/heading-link-allow.json,
+ * {urlPath: {headingId: reason}}. A missing file means none.
+ */
+export function loadHeadingAllow(file) {
+  if (!existsSync(file)) return {};
+  const parsed = JSON.parse(readFileSync(file, 'utf8'));
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error(`${file}: expected a JSON object of {urlPath: {headingId: reason}}`);
+  }
+  for (const [url, headings] of Object.entries(parsed)) {
+    if (typeof headings !== 'object' || headings === null || Array.isArray(headings)) {
+      throw new Error(`${file}: ${url}: expected {headingId: reason}`);
+    }
+    for (const [id, reason] of Object.entries(headings)) {
+      if (typeof reason !== 'string' || reason.trim() === '') {
+        throw new Error(`${file}: ${url}: ${id}: reason must be a non-empty string`);
+      }
+    }
+  }
+  return parsed;
+}
+
+/**
  * The pages the retired-label rename has not reached yet: the `pages` map
  * {urlPath: count} of scripts/retired-label-pending.json (its `sources` half
  * is read by test/content-accuracy.test.ts). A missing file means nothing is
@@ -842,7 +1064,8 @@ async function main() {
   }));
 
   const pending = loadPending(join(WEBSITE_ROOT, 'scripts', 'retired-label-pending.json'));
-  const { failures, warnings } = lintPages(pages, allowlist, pending);
+  const headingAllow = loadHeadingAllow(join(WEBSITE_ROOT, 'scripts', 'heading-link-allow.json'));
+  const { failures, warnings } = lintPages(pages, allowlist, pending, headingAllow);
 
   const print = (f) => console.log(`  ${f.url}  ${f.rule}  ${f.message}`);
   if (warnings.length) {

@@ -53,7 +53,8 @@ docker run --rm \
 
     # Generate compile_commands.json (requires network for first run).
     # //:refresh_all (root BUILD) wraps the hedron default with explicit
-    # entries for the `manual`-tagged fuzz harnesses, which `//...` excludes.
+    # entries for the `manual`-tagged targets (fuzz harnesses, the URL bench,
+    # the nginx module), which `//...` excludes.
     echo "Generating compile_commands.json..."
     bazel run //:refresh_all \
       --config=docker > /tmp/compdb.log 2>&1 || { cat /tmp/compdb.log; exit 1; }

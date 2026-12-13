@@ -157,6 +157,9 @@ configuration.
 Settable in the `http` block only. The native fetcher handles HTTP and HTTPS
 fetches.
 
+IIS accepts `pagespeed UseNativeFetcher on|off` in `pagespeed.config`, but it
+has no effect there: IIS always fetches with its WinHTTP fetcher.
+
 ## WebBotAuthBotDetection
 
 Opt-in: a cryptographically verified Web Bot Auth signature (RFC 9421)
@@ -196,3 +199,14 @@ for one site. See [Admin console access control](/docs/admin-console/#access-con
 
 Turning it on serves these pages to anyone who reaches the site through that
 proxy or tunnel; prefer the `*Domains` allowlists.
+
+## WebpTimeoutMs
+
+The longest a WebP conversion of one image may take, in milliseconds. An image
+whose conversion takes longer is served in its own format. A negative value
+turns the timeout off. See also [Changed defaults](/docs/upgrade/#changed-defaults).
+
+## BeaconUrl
+
+The default above is the Apache and IIS value. nginx defaults to
+`/ngx_pagespeed_beacon` and Envoy to `/envoy_pagespeed_beacon`.

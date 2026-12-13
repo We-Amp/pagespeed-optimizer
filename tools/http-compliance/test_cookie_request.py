@@ -9,7 +9,11 @@ above zero), and a stored page is served to a cookie-bearing request only
 when the stored page carries the same mark.  "Page" is every response that
 is not a stylesheet, script or image: XHTML, JSON and unknown types
 included.  A stylesheet, script or image fetched with a cookie is stored
-only when the origin stated its lifetime.  Responses fetched without a
+only when the origin stated its lifetime.  A request with a session cookie
+(WordPress, WooCommerce, PHP and the other names on the policy's session
+list), a cookie pair that does not parse, or a Cookie2 header is never
+served a stored page and never records one, whatever the mark; analytics
+cookies do not count.  Responses fetched without a
 cookie are stored and served as before.  The rule is the HTML cache
 policy's (lib/cache/html_cache_policy.h, THE COOKIE RULE), applied in the
 nginx port through src/nginx/cookie_cache_gate.h.
@@ -31,6 +35,13 @@ import requests
 
 ALICE = {"Cookie": "visitor=alice"}
 BOB = {"Cookie": "visitor=bob"}
+# A signed-in WordPress visitor and a WooCommerce shopper (session cookies),
+# and a visitor that carries analytics cookies only.
+BOB_LOGGED_IN = {
+    "Cookie": "_ga=GA1.2.3.4; wordpress_logged_in_0123abcd=bob%7C1; visitor=bob"
+}
+BOB_SHOPPER = {"Cookie": "visitor=bob; woocommerce_items_in_cart=1"}
+ANALYTICS_ONLY = {"Cookie": "_ga=GA1.2.3.4; _gid=GA1.2.5.6"}
 AUTH = {"Authorization": "Basic dXNlcjpwYXNz"}  # user:pass
 
 
@@ -228,6 +239,82 @@ class TestCookieRequestServe:
         r = client.get(path, headers=BOB)
         client.assert_hit(r)
         assert r.content == stored.content
+
+
+class TestSessionCookie:
+    """A request with a session cookie never gets a stored page, even one
+    marked public, and never records one; analytics cookies do not count."""
+
+    def test_logged_in_cookie_bypasses_a_stored_public_page(self, client):
+        path = _fresh("public")
+        stored = client.poll_for_hit(path)
+        client.assert_hit(stored)
+        assert "visitor:nobody" in stored.text
+
+        for headers in (BOB_LOGGED_IN, BOB_SHOPPER):
+            r = client.get(path, headers=headers)
+            assert r.status_code == 200
+            assert r.headers.get("X-PageSpeed") != "HIT", (
+                "a stored public page was served to a request with a "
+                f"session cookie ({headers['Cookie']})"
+            )
+            assert "visitor:bob" in r.text
+
+        # The signed-in response did not replace the stored page.
+        after = client.get(path)
+        client.assert_hit(after)
+        assert "visitor:bob" not in after.text
+
+    def test_logged_in_cookie_bypasses_a_stored_s_maxage_page(self, client):
+        path = _fresh("s-maxage")
+        stored = client.poll_for_hit(path)
+        client.assert_hit(stored)
+        r = client.get(path, headers=BOB_LOGGED_IN)
+        assert r.headers.get("X-PageSpeed") != "HIT"
+        assert "visitor:bob" in r.text
+
+    def test_cookie2_alone_bypasses_a_stored_public_page(self, client):
+        path = _fresh("public")
+        stored = client.poll_for_hit(path)
+        client.assert_hit(stored)
+        r = client.get(path, headers={"Cookie2": '$Version="1"'})
+        assert r.headers.get("X-PageSpeed") != "HIT"
+
+    def test_malformed_cookie_bypasses_a_stored_public_page(self, client):
+        path = _fresh("public")
+        stored = client.poll_for_hit(path)
+        client.assert_hit(stored)
+        r = client.get(path, headers={"Cookie": "visitor=bob, PHPSESSID=abc"})
+        assert r.headers.get("X-PageSpeed") != "HIT"
+
+    def test_analytics_only_cookie_gets_a_stored_public_page(self, client):
+        path = _fresh("public")
+        stored = client.poll_for_hit(path)
+        client.assert_hit(stored)
+        r = client.get(path, headers=ANALYTICS_ONLY)
+        client.assert_hit(r)
+        assert r.content == stored.content
+
+    def test_public_page_fetched_with_a_session_cookie_is_not_stored(self, client):
+        path = _fresh("public")
+        first = client.get(path, headers=BOB_LOGGED_IN)
+        assert "visitor:bob" in first.text
+        for r in _requests_over(client, path):
+            assert "visitor:bob" not in r.text, (
+                "a page fetched for a signed-in visitor was served to a "
+                f"visitor without that cookie (X-PageSpeed: "
+                f"{r.headers.get('X-PageSpeed')})"
+            )
+
+    def test_session_cookie_and_authorization_pass_both(self, client):
+        # `public` is a permit for Authorization alone; the session cookie
+        # still refuses the stored page.
+        path = _fresh("public")
+        stored = client.poll_for_hit(path)
+        client.assert_hit(stored)
+        r = client.get(path, headers={**AUTH, **BOB_LOGGED_IN})
+        assert r.headers.get("X-PageSpeed") != "HIT"
+        assert "visitor:bob" in r.text
 
 
 class TestCookieRequestStaleServes:

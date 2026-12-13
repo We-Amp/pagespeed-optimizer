@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2024-2026 We-Amp B.V.
 //
-// Scan controller for the v2 interface. Loaded lazily, only when v2 is
-// active. For now it starts the three requests at once (scanner, PageSpeed
-// Insights mobile, PageSpeed Insights desktop) and sets each tile's state;
-// the drill-down panels stay empty.
+// Scan controller for the scan pages. Loaded lazily by the results view. It
+// starts the three requests at once (scanner, PageSpeed Insights mobile,
+// PageSpeed Insights desktop), sets each tile's state as its source settles
+// and hands the results to the drill-down panels and the lead form.
 
 import {
   CHECKING,
   NOT_MEASURED,
+  aireadHeadline,
   aireadStatus,
   healthLine,
   riskStatus,
@@ -17,6 +18,7 @@ import {
 } from '../../lib/scan/status';
 import { renderAireadPanel } from './panels/airead';
 import { initLeadForm } from './lead-form';
+import { INSTALL_ROUTES, installRouteFor } from '../../lib/scan/install-route';
 import { renderRisk } from './panels/risk';
 import {
   classifyError,
@@ -27,8 +29,19 @@ import {
   reloadError,
 } from '../../lib/scan/psi';
 import { resolveApiBase } from '../../lib/scan/api-base';
+import { fitFor, type Fit } from '../../lib/scan/fit';
+import {
+  emptyLine,
+  nextSteps,
+  showLabel,
+  type Step,
+  type StepPillar,
+} from '../../lib/scan/next-steps';
 import { proxyErrorText, scanErrorCopy } from '../../lib/scan/scan-errors';
+import { csrGapValue, resultAnnouncement } from '../../lib/scan/result-words';
 import { renderSpeedPanel } from './panels/speed';
+import { renderLens, renderLensError, renderLensPending } from './panels/lens';
+import { isTool } from '../../lib/scan/lens';
 
 type Pillar = 'speed' | 'airead' | 'risk';
 type Strategy = 'mobile' | 'desktop';
@@ -54,6 +67,12 @@ const TONE: Record<TileStatus['state'], string> = {
 
 const SCAN_TIMEOUT_REASON = 'The scanner did not answer in time.';
 const PSI_TIMEOUT_REASON = 'PageSpeed Insights did not answer within a minute.';
+// The one wait-time figure; the scan box states the same duration.
+const WAIT_HINT = 'Usually takes 20 to 40 seconds.';
+// How long after the results section is shown its live region is first filled.
+const ANNOUNCE_DELAY_MS = 100;
+// The origin-control readings a scan can report.
+const ORIGIN_CONTROL = ['none', 'limited', 'full', 'unknown'];
 
 export interface PsiBody {
   lighthouseResult?: { categories?: { performance?: { score?: number | null } } };
@@ -228,6 +247,19 @@ const perfScore = (r: PsiBody): number | null => {
   return typeof s === 'number' ? Math.round(s * 100) : null;
 };
 
+/**
+ * A page that shows a result is not a page of this site: keep it out of
+ * search indexes. The results view adds the same tag on load when the address
+ * names a URL; this covers a scan started from the form.
+ */
+export function markNoindex(doc: Document = document) {
+  if (doc.querySelector('meta[name="robots"]')) return;
+  const meta = doc.createElement('meta');
+  meta.name = 'robots';
+  meta.content = 'noindex,follow';
+  doc.head.append(meta);
+}
+
 function track(name: string, data?: Record<string, unknown>) {
   try {
     (window as unknown as { umami?: { track: (n: string, d?: unknown) => void } }).umami?.track(
@@ -244,6 +276,13 @@ export function init() {
   const form = document.querySelector<HTMLFormElement>('form[data-scan-box]');
   if (!root || !form) return;
   const surface = form.dataset.scanSurface === 'airead' ? 'airead' : 'analyze';
+  // The tool page the form sits on; the checker itself and /analyze/ have none.
+  const isAiread = surface === 'airead';
+  const tool = /^[a-z0-9-]{1,40}$/.test(form.dataset.scanTool ?? '')
+    ? form.dataset.scanTool!
+    : surface === 'airead'
+      ? 'checker'
+      : 'analyze';
   const input = form.querySelector<HTMLInputElement>('input[name="url"]')!;
   const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
   const submitLabel = form.querySelector<HTMLElement>('[data-scan-submit-label]')!;
@@ -253,6 +292,20 @@ export function init() {
   const hostEl = root.querySelector<HTMLElement>('[data-scan-host]')!;
   const healthEl = root.querySelector<HTMLElement>('[data-scan-health]')!;
   const hintEl = root.querySelector<HTMLElement>('[data-scan-hint]');
+  const fitLine = root.querySelector<HTMLElement>('[data-scan-fit-line]');
+  const fitText = root.querySelector<HTMLElement>('[data-scan-fit-text]');
+  const fitLinks = root.querySelector<HTMLElement>('[data-scan-fit-links]');
+  const elapsedEl = root.querySelector<HTMLElement>('[data-scan-elapsed]');
+  const stepsEl = root.querySelector<HTMLElement>('[data-scan-steps]');
+  const stepsList = root.querySelector<HTMLElement>('[data-scan-steps-list]');
+  const stepsNone = root.querySelector<HTMLElement>('[data-scan-steps-none]');
+  const readableEl = root.querySelector<HTMLElement>('[data-scan-readable]');
+  const readableText = root.querySelector<HTMLElement>('[data-scan-readable-text]');
+  const readableGuide = root.querySelector<HTMLElement>('[data-scan-readable-guide-slot]');
+  const fitGuide = root.querySelector<HTMLElement>('[data-scan-fit-guide-row]');
+  const alsoCheck = root.querySelector<HTMLElement>('[data-scan-also-check]');
+  const lensEl = root.querySelector<HTMLElement>('[data-scan-lens]');
+  const lensTool = isTool(lensEl?.dataset.scanLens) ? lensEl!.dataset.scanLens : null;
   const tiles = new Map<Pillar, HTMLButtonElement>();
   const panels = new Map<Pillar, HTMLElement>();
   for (const p of PILLARS) {
@@ -266,11 +319,192 @@ export function init() {
     risk: CHECKING,
   };
   let runId = 0;
+  let trackedRun = 0;
   let running = false;
   let announcedFirst = false;
+  let elapsedTimer = 0;
 
   function announce(text: string) {
     live.textContent = text;
+  }
+
+  // The line under the heading: for a hosted platform a notice with what the
+  // owner can do there, otherwise one muted line. `data-server-offers` on the
+  // section decides what is shown of everything that needs the visitor's own
+  // server: "on" shows it, "off" (a hosted platform) hides it, and "pending"
+  // (null: a scan is on its way) keeps it out of sight until the result says
+  // which of the two it is.
+  function paintFit(fit: Fit | null) {
+    root!.dataset.serverOffers = !fit ? 'pending' : fit.offers ? 'on' : 'off';
+    if (fitLine) fitLine.textContent = fit && fit.offers ? fit.text : '';
+    if (fitText) fitText.textContent = fit && !fit.offers ? fit.text : '';
+    if (fitLinks) {
+      fitLinks.replaceChildren();
+      const links = fit && !fit.offers ? fit.links : [];
+      if (links.length) fitLinks.append(fit!.linksLead);
+      links.forEach((link, i) => {
+        const a = document.createElement('a');
+        a.className = 'font-medium text-interactive underline';
+        a.href = link.href;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = link.label;
+        a.setAttribute('aria-label', `${link.label} (opens in new tab)`);
+        a.title = `${link.label} (opens in new tab)`;
+        fitLinks.append(i === 0 ? ' ' : ', ', a);
+      });
+      if (links.length) fitLinks.append('.');
+      fitLinks.hidden = links.length === 0;
+    }
+    if (fitGuide) {
+      fitGuide.replaceChildren();
+      const hosted = !!fit && !fit.offers;
+      if (hosted && guideHref) fitGuide.append(guideLink('scanFitGuide'));
+      fitGuide.hidden = fitGuide.childElementCount === 0;
+    }
+  }
+
+  // The link to the guide for sites on a hosted builder, when this build has that page.
+  const guideHref = root.dataset.hostedGuide ?? '';
+  function guideLink(marker: 'scanFitGuide' | 'scanReadableGuide'): HTMLAnchorElement {
+    const a = document.createElement('a');
+    a.className = 'font-medium text-interactive underline';
+    a.href = guideHref;
+    a.dataset[marker] = '';
+    a.textContent = 'What you can change on a hosted builder';
+    return a;
+  }
+
+  function speedScores() {
+    const psi = state.lastPsi;
+    if (!psi || statuses.speed.state === 'checking') return null;
+    return {
+      mobile: psi.mobile ? perfScore(psi.mobile) : null,
+      desktop: psi.desktop ? perfScore(psi.desktop) : null,
+    };
+  }
+
+  // Open a step's panel and put focus on the row the step is about (the panel
+  // itself when the row is not there).
+  function showStep(step: Step) {
+    // One event per action: a step that opens its panel counts as a step, not
+    // as a tile opened by hand, and a panel that is already open stays as it is.
+    const panel = panels.get(step.pillar)!;
+    if (panel.hidden) setOpen(step.pillar, false);
+    const row = (step.target && panel.querySelector<HTMLElement>(step.target)) || panel;
+    row.tabIndex = -1;
+    row.focus({ preventScroll: true });
+    // A row is centred; a whole panel is shown from its top.
+    row.scrollIntoView({
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      block: row === panel ? 'start' : 'center',
+    });
+    track('scan-step-open', { step: step.id });
+  }
+
+  // The steps list follows the results as they land: it is rewritten in place
+  // and never takes focus or speaks.
+  let paintedSteps = '';
+  let lastSteps = { total: 0, shown: 0, unreadable: false };
+  function paintSteps(): typeof lastSteps {
+    const scanPending = statuses.airead.state === 'checking';
+    // The pages that answer one question look at the AI readability result only.
+    const counted: Pillar[] = isAiread ? ['airead'] : PILLARS;
+    const anyPending = counted.some((p) => statuses[p].state === 'checking');
+    const { steps, total, unreadable, readable, readableLine } = nextSteps(
+      scanPending ? null : state.lastReport,
+      isAiread ? null : speedScores(),
+      { aireadOnly: isAiread },
+    );
+    lastSteps = { total, shown: steps.length, unreadable };
+    if (!stepsEl || !stepsList || !stepsNone) return lastSteps;
+    const attention = counted.filter((p) =>
+      ['needs-work', 'poor', 'flagged'].includes(statuses[p].state),
+    ) as StepPillar[];
+    const none =
+      steps.length > 0
+        ? ''
+        : anyPending
+          ? 'pending'
+          : emptyLine(
+              attention,
+              // One area is the whole answer there: measured is all of it or none.
+              isAiread
+                ? statuses.airead.state === 'none'
+                  ? 0
+                  : 3
+                : counted.filter((p) => statuses[p].state !== 'none').length,
+            );
+    // A known server: the install step for it closes the list.
+    const route = scanPending ? INSTALL_ROUTES.download : installRouteFor(state.lastReport);
+    const key = JSON.stringify([steps, none, readableLine, anyPending, route.id]);
+    if (key === paintedSteps) return lastSteps;
+    paintedSteps = key;
+    stepsEl.dataset.state = anyPending ? 'pending' : steps.length ? 'steps' : 'none';
+    root!.dataset.readable = String(readable);
+    if (readableEl && readableText) {
+      readableText.textContent = readableLine;
+      readableEl.hidden = !readable;
+      // On a hosted result the guide follows the statement.
+      readableGuide?.replaceChildren();
+      if (readable && guideHref && root!.dataset.serverOffers === 'off') {
+        readableGuide?.append(' ', guideLink('scanReadableGuide'));
+      }
+    }
+    stepsList.replaceChildren();
+    for (const step of steps) {
+      const li = document.createElement('li');
+      li.dataset.scanStep = step.id;
+      const text = document.createElement('span');
+      text.textContent = step.text;
+      const tag = document.createElement('span');
+      tag.className = 'scan-step-tag';
+      tag.dataset.scanStepTag = '';
+      tag.textContent = step.tag;
+      const show = document.createElement('button');
+      show.type = 'button';
+      show.className = 'scan-step-show';
+      show.dataset.scanStepShow = step.pillar;
+      show.textContent = showLabel(step.pillar);
+      show.addEventListener('click', () => showStep(step));
+      li.append(text, ' ', tag, ' ', show);
+      stepsList.append(li);
+    }
+    if (steps.length > 0 && route.id !== 'download') {
+      const li = document.createElement('li');
+      li.dataset.scanInstallStep = '';
+      const link = document.createElement('a');
+      link.className = 'font-medium text-interactive underline';
+      link.href = route.href;
+      link.textContent = `${route.label} \u2192`;
+      link.dataset.scanStepInstall = route.id;
+      link.dataset.umamiEvent =
+        surface === 'airead' ? 'airead-cta-optimize' : 'psi-result-install-cta';
+      link.dataset.umamiEventRoute = route.id;
+      link.dataset.umamiEventPosition = 'steps';
+      li.append(link);
+      stepsList.append(li);
+    }
+    stepsList.hidden = steps.length === 0;
+    stepsNone.hidden = steps.length > 0;
+    if (none === 'pending') {
+      const bar = document.createElement('span');
+      bar.className = 'scan-skeleton';
+      bar.setAttribute('aria-hidden', 'true');
+      stepsNone.replaceChildren(bar);
+    } else {
+      stepsNone.textContent = none;
+    }
+    return lastSteps;
+  }
+
+  // The hosted-platform sentence is read out once, with the last of the two
+  // results to land, so a later result never replaces it unread.
+  let heldNote = '';
+  function withNote(text: string): string {
+    const note = heldNote;
+    heldNote = '';
+    return note ? `${text} ${note}` : text;
   }
 
   // The tile value stays one line in every state, so a failing source never
@@ -300,7 +534,19 @@ export function init() {
       value.textContent = status.value || '—';
       value.removeAttribute('title');
     }
-    healthEl.textContent = healthLine(PILLARS.map((p) => statuses[p]));
+    const painted = paintSteps();
+    const headlineOpts = {
+      shown: painted.shown,
+      unreadable: painted.unreadable,
+      fullResult: !!lensEl,
+    };
+    healthEl.textContent = isAiread
+      ? aireadHeadline(statuses.airead, painted.total, headlineOpts)
+      : healthLine(
+          PILLARS.map((p) => statuses[p]),
+          painted.total,
+          headlineOpts,
+        );
   }
 
   // Paint the tile, then hand the panel to the pillar's renderer.
@@ -323,29 +569,51 @@ export function init() {
     });
   }
 
-  function setOpen(open: Pillar | null) {
+  // On the pages that answer one question the panels open and close on their
+  // own: the AI readability panel stays open while a secondary row is read.
+  function setPanel(p: Pillar, isOpen: boolean) {
+    tiles.get(p)!.setAttribute('aria-expanded', String(isOpen));
+    panels.get(p)!.hidden = !isOpen;
+  }
+
+  function setOpen(open: Pillar | null, tracked = true) {
+    if (isAiread) {
+      if (open) setPanel(open, true);
+      else for (const p of PILLARS) setPanel(p, false);
+      if (open && tracked) track('scan-tile-open', { pillar: open });
+      return;
+    }
     for (const p of PILLARS) {
       const isOpen = p === open;
       const tile = tiles.get(p)!;
       tile.setAttribute('aria-expanded', String(isOpen));
-      tile.setAttribute('aria-label', `${isOpen ? 'Hide' : 'Show'} ${PILLAR_NAME[p]} details`);
       panels.get(p)!.hidden = !isOpen;
     }
-    if (open) track('scan-tile-open', { pillar: open });
+    if (open && tracked) track('scan-tile-open', { pillar: open });
   }
 
   for (const p of PILLARS) {
     tiles.get(p)!.addEventListener('click', () => {
       const wasOpen = tiles.get(p)!.getAttribute('aria-expanded') === 'true';
+      if (isAiread) {
+        setPanel(p, !wasOpen);
+        if (!wasOpen) track('scan-tile-open', { pillar: p });
+        return;
+      }
       setOpen(wasOpen ? null : p);
     });
   }
 
+  // A result landed: say so. Focus went to the heading when the scan started;
+  // by now the visitor may be reading a panel, typing in the form or back on
+  // the scan button, so the first result moves focus to the heading only when
+  // focus is on nothing.
   function arrival(text: string) {
     announce(text);
     if (!announcedFirst) {
       announcedFirst = true;
-      heading.focus({ preventScroll: true });
+      const active = document.activeElement;
+      if (!active || active === document.body) heading.focus({ preventScroll: true });
     }
   }
 
@@ -355,7 +623,7 @@ export function init() {
     const { title } = classifyError(reloadError());
     state.lastPsi = null;
     settle('speed', NOT_MEASURED, title);
-    arrival(`Speed not measured. ${title}`);
+    arrival(withNote(`Speed not measured. ${title}`));
   }
 
   async function runSpeed(id: number, url: string) {
@@ -402,10 +670,10 @@ export function init() {
       const err = state.lastPsi.errors.mobile ?? state.lastPsi.errors.desktop;
       const reason = err ? describePsiError(err).title : 'No result.';
       settle('speed', status, reason);
-      arrival(`Speed not measured. ${reason}`);
+      arrival(withNote(`Speed not measured. ${reason}`));
     } else {
       settle('speed', status);
-      arrival(`Speed ready: ${status.word.toLowerCase()}. ${status.value}.`);
+      arrival(withNote(`Speed ready: ${status.word.toLowerCase()}. ${status.value}.`));
     }
   }
 
@@ -446,26 +714,67 @@ export function init() {
     if (!report && !reason) reason = 'The scanner returned no result.';
     state.lastReport = report;
     state.lastScan = { report, error, reason: report ? '' : reason, permalink };
-    if (report) {
+    const fit = fitFor(report);
+    paintFit(fit);
+    // One ai-scan per run: a "Try again" on a tile re-runs the scan under the
+    // same run id and is not counted again once a result was counted.
+    if (report && trackedRun !== id) {
+      trackedRun = id;
+      const platform = report.platform as { id?: unknown; originControl?: unknown } | undefined;
+      const platformId = platform?.id;
+      const control = platform?.originControl;
       track('ai-scan', {
+        // One page per run; a domain scan would say 'domain'.
+        mode: 'page',
+        // Which page the run started on (the checker, a tool page or /analyze/).
+        source_path: location.pathname,
+        // The install route the result points to (the next-steps link).
+        route: installRouteFor(report).id,
+        tool,
         domain: hostOf(url),
         grade: report.grade,
         score: report.score,
-        csr_gap:
-          (report.categories as Record<string, { flag?: string }> | undefined)?.['Content fidelity']
-            ?.flag === 'csr-gap',
+        // true, false, or 'not-measured' when the render was not reliable.
+        csr_gap: csrGapValue(report),
+        // Only a short id and the known words leave the page.
+        platform:
+          typeof platformId === 'string' && /^[a-z0-9-]{1,40}$/.test(platformId)
+            ? platformId
+            : 'unknown',
+        origin_control:
+          typeof control === 'string' && ORIGIN_CONTROL.includes(control) ? control : 'unknown',
       });
+    }
+    if (lensEl && isTool(lensTool)) {
+      if (report) renderLens(lensEl, lensTool, report);
+      else renderLensError(lensEl, reason || 'The scanner returned no result.');
     }
     const ai = report ? aireadStatus(report) : NOT_MEASURED;
     const risk = report ? riskStatus(report) : NOT_MEASURED;
     if (ai.state === 'none' && !reason) reason = 'The scanner returned no result.';
     settle('airead', ai, ai.state === 'none' ? reason : '');
+    // The wait hint is about this scan. Once its result is in, "usually takes
+    // 20 to 40 seconds" is no longer true of what is left (PageSpeed, on the
+    // checker pages that still wait for it), so it goes. /analyze/ keeps it
+    // until the whole run is done: there the slow part is what it describes.
+    if (isAiread && hintEl) hintEl.textContent = '';
     settle('risk', risk, risk.state === 'none' ? reason : '');
-    arrival(
-      ai.state === 'none'
-        ? `AI readability not measured. ${reason}`
-        : `AI readability ready: grade ${report!.grade}, ${report!.score} of 100.`,
-    );
+    paintAlsoCheck(report !== null);
+    // While Speed is still on its way the sentence waits for it.
+    heldNote = fit.spoken;
+    const text =
+      ai.state === 'none' ? `AI readability not measured. ${reason}` : resultAnnouncement(report!);
+    arrival(statuses.speed.state === 'checking' ? text : withNote(text));
+  }
+
+  // "Also check": the other focused checks, with the checked address carried over.
+  function paintAlsoCheck(show: boolean) {
+    if (!alsoCheck) return;
+    for (const a of alsoCheck.querySelectorAll<HTMLAnchorElement>('a[data-scan-also-link]')) {
+      const base = a.getAttribute('href')!.split('?')[0];
+      a.setAttribute('href', `${base}?${new URLSearchParams({ url: state.url }).toString()}`);
+    }
+    alsoCheck.hidden = !show;
   }
 
   function hostOf(url: string) {
@@ -492,7 +801,18 @@ export function init() {
     // The line keeps its height (CSS min-height) so its text coming and going
     // never moves what is below it.
     if (hintEl) {
-      hintEl.textContent = busy ? 'Usually takes 20 to 40 seconds.' : '';
+      hintEl.textContent = busy ? WAIT_HINT : '';
+    }
+    // A plain count of the seconds waited, next to the "Checking" line. It is
+    // text, so it also shows with reduced motion, and it sits outside the live
+    // region, so it is not read out each second.
+    clearInterval(elapsedTimer);
+    if (elapsedEl) elapsedEl.textContent = busy ? '0 s' : '';
+    if (busy && elapsedEl) {
+      const since = Date.now();
+      elapsedTimer = window.setInterval(() => {
+        elapsedEl.textContent = `${Math.round((Date.now() - since) / 1000)} s`;
+      }, 1000);
     }
   }
 
@@ -504,18 +824,33 @@ export function init() {
 
   function start(url: string) {
     const id = ++runId;
+    markNoindex();
     announcedFirst = false;
     setBusy(true);
     hostEl.textContent = hostOf(url);
     root!.hidden = false;
+    // The results are now on the page: put focus on their heading and say
+    // what is happening, so the wait is not silent for a screen reader.
+    heading.focus({ preventScroll: true });
+    // The live region may have been hidden until this moment, and a region
+    // that appears already filled is often not read out. Empty it now and
+    // fill it a moment later, unless a result got there first.
+    announce('');
+    setTimeout(() => {
+      if (id === runId && !announcedFirst) announce(`Checking ${hostOf(url)}. ${WAIT_HINT}`);
+    }, ANNOUNCE_DELAY_MS);
     state.url = url;
     state.lastPsi = null;
     state.lastScan = null;
     state.lastReport = null;
+    heldNote = '';
+    paintFit(null);
     for (const p of PILLARS) {
       paintTile(p, CHECKING);
       panels.get(p)!.replaceChildren();
     }
+    if (lensEl) renderLensPending(lensEl);
+    paintAlsoCheck(false);
     setOpen(null);
     track('psi-analyze-submit');
     const done = Promise.allSettled([runSpeed(id, url), runScan(id, url)]);
@@ -532,6 +867,10 @@ export function init() {
     rerun(pillar) {
       if (!state.url) return;
       const redo: Pillar[] = pillar === 'speed' ? ['speed'] : ['airead', 'risk'];
+      if (pillar !== 'speed') {
+        paintFit(null);
+        if (lensEl) renderLensPending(lensEl);
+      }
       for (const p of redo) {
         paintTile(p, CHECKING);
         panels.get(p)!.replaceChildren();
@@ -541,6 +880,18 @@ export function init() {
   };
 
   initLeadForm(state);
+
+  // "Check another site" under the result: back to an empty field.
+  root.querySelector<HTMLButtonElement>('[data-scan-again]')?.addEventListener('click', () => {
+    if (running) return;
+    input.value = '';
+    showError(null);
+    form.scrollIntoView({
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      block: 'center',
+    });
+    input.focus({ preventScroll: true });
+  });
 
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
@@ -570,6 +921,21 @@ export function init() {
     const preset = presetParams.get('url') ?? '';
     input.value = preset;
     const result = normalizeUrl(preset);
+    // ?src=bm: the run was started from the bookmarklet. It is counted once
+    // and taken out of the address, so a copied link does not count again.
+    if (presetParams.get('src') === 'bm') {
+      if (result.ok) track('airead-bookmarklet', { tool });
+      try {
+        presetParams.delete('src');
+        history.replaceState(
+          null,
+          '',
+          `${location.pathname}?${presetParams.toString()}${location.hash}`,
+        );
+      } catch {
+        /* a blocked history API must not stop the run */
+      }
+    }
     if (result.ok) start(result.url);
     else showError(result.reason);
   }

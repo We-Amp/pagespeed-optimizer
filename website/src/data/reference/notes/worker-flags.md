@@ -26,8 +26,10 @@ factory_worker --cache-dir /var/cache/pagespeed-optimizer/v3
 ```
 
 The `v3` in the default is the compiled-in cache-directory generation. The
-directory must exist, be writable by the worker, and contain only files owned by
-the worker's user; otherwise the worker refuses to start and names the cause.
+directory must exist, be writable by the worker, and the volume files and
+shared configuration there must be owned by the worker's user and a per-site
+record must be a regular file; otherwise the worker refuses to start and names the
+cause. Other files in the directory are ignored.
 The packaged tmpfiles.d drop-in creates the default as 3770
 `pagespeed:pagespeed` (setgid so the group is inherited, sticky so one group
 member cannot remove another's files).
@@ -48,8 +50,8 @@ back to it.
 factory_worker --cache-size 536870912  # 512 MB
 ```
 
-Total size of the Cyclone cache volume. The cache evicts least recently used
-entries when full. See [Sizing the cache](#sizing-the-cache).
+Total size of the Cyclone Cache volume. The volume is written as a ring: when it
+is full, the oldest entries are overwritten first. See [Sizing the cache](#sizing-the-cache).
 
 ## --ram-cache-size
 
@@ -119,6 +121,36 @@ factory_worker --shutdown-timeout 10000  # 10 seconds
 On SIGTERM or SIGINT the worker stops accepting new connections and waits up to
 this long for active connections to drain before force-closing them.
 
+## --html-mode
+
+`off` ignores HTML notifications, like `--disable-html`. `full` is today's
+behaviour: optimized HTML variants, plus the Markdown copy for agents when
+`--agent-optimize` is on. `markdown-static` and `markdown-rendered` write no
+optimized HTML variant; the Markdown copy for agents is the only output derived
+from a page. On pages the nginx front stores, the two `markdown-*` modes
+currently build the agent copy the same way. HTML variants stored under `full`
+keep being served after a switch until the page changes or is refreshed; purge
+after switching to drop them at once. When both `--html-mode` and `--disable-html` are given,
+`--html-mode` wins. The same setting is `html_mode` in `pagespeed.json` and
+`PATCH /v1/config`, where the legacy `disable_html` (`true` = `off`, `false` =
+`full`) is still accepted and still reported. Restoring a configuration saved by
+an older console, which carries only `disable_html`, therefore sets `off` or
+`full`; set `--html-mode` again after restoring one.
+
+For pages a web-server module stores itself, both `markdown-*` modes derive the
+Markdown copy from the stored page alone, with `--agent-optimize` on: no browser
+runs and no request leaves the worker. From 2.12.0,
+`full` derives those copies too. With `--agent-optimize` on, a page a web-server
+module stores gets its Markdown copy in every mode but `off`, and nothing else
+runs for it: no optimized HTML variant, no browser, no request. `--html-mode`
+then governs only the pages the nginx front stores, so a worker that serves both
+can stay in `full`. The worker publishes this in its shared config
+(`derives_module_markdown`), and a module that reads it no longer asks for a
+Markdown mode.
+
+When upgrading, restart the optimizer before reloading the web server: an older
+optimizer refuses the module's notifications for stored pages.
+
 ## --disable-html
 
 HTML notifications from nginx are ignored: no critical-CSS inlining, no HTML
@@ -138,9 +170,10 @@ Image notifications are ignored.
 
 ## --proactive-image-variants
 
-Without this flag the worker produces only the single format the notification
-asked for (for example only WebP). With it, one decode yields WebP, AVIF and an
-optimized original. See [Proactive variant generation](#proactive-variant-generation).
+Without this flag the worker writes WebP, AVIF and an optimized original for
+the one client profile (viewport, pixel density and Save-Data) the notification
+asked for. With it, the same decode also covers the other viewports, densities
+and Save-Data states. See [Proactive variant generation](#proactive-variant-generation).
 
 ## --no-proactive-viewport-variants
 
@@ -208,16 +241,21 @@ See [CSS import flattening](#css-import-flattening).
 ## --mobile-width
 
 Images wider than the target are downscaled, preserving aspect ratio; images
-already smaller are not resized. `0` disables resizing for the viewport. See
+already smaller are not resized. In the config file (`pagespeed.json`,
+`PATCH /v1/config`), `0` disables resizing for the viewport. The command-line
+flag currently accepts only 160-10000. See
 [Viewport resize widths](#viewport-resize-widths).
 
 ## --tablet-width
 
-See [Viewport resize widths](#viewport-resize-widths).
+In the config file, `0` disables resizing for the viewport; the command-line
+flag currently accepts only 160-10000. See [Viewport resize widths](#viewport-resize-widths).
 
 ## --desktop-width
 
-The default `0` means desktop images are not resized. See
+The default `0` means desktop images are not resized. Only the config file
+accepts `0` explicitly; the command-line flag currently accepts only 160-10000.
+See
 [Viewport resize widths](#viewport-resize-widths).
 
 ## --jpeg-quality
@@ -263,7 +301,8 @@ See [Learned quality prediction](#learned-quality-prediction).
 
 ## --savedata-score-reduction
 
-SSIMULACRA2 points subtracted from the target for Save-Data variants.
+SSIMULACRA2 points subtracted from the target for Save-Data variants. Range
+0-50; a value outside it makes the worker refuse to start.
 
 ## --target-ssimulacra2
 
@@ -271,7 +310,8 @@ Range 0-100. See [SSIMULACRA2 quality tuning](#ssimulacra2-quality-tuning).
 
 ## --ssimulacra2-tolerance
 
-The band is asymmetric: `[target - 0.6 * tolerance, target + 1.6 * tolerance]`.
+Range 0-50; a value outside it makes the worker refuse to start. The band is
+asymmetric: `[target - 0.6 * tolerance, target + 1.6 * tolerance]`.
 See [SSIMULACRA2 quality tuning](#ssimulacra2-quality-tuning).
 
 ## --no-quality-verify
@@ -410,6 +450,21 @@ above this threshold; elsewhere only page-count recycling applies.
 
 Keeps the heuristic critical-CSS extraction even when browser analysis runs.
 
+## --no-browser-lazy-loading
+
+Accepted for compatibility, but it currently has no effect: no optimization
+reads this setting.
+
+## --no-browser-lcp-preload
+
+Accepted for compatibility, but it currently has no effect: no optimization
+reads this setting.
+
+## --no-browser-image-sizing
+
+Accepted for compatibility, but it currently has no effect: no optimization
+reads this setting.
+
 ## --browser-profile-ttl
 
 Optimization profiles expire after this many seconds and are re-analyzed.
@@ -422,10 +477,11 @@ has to analyze sites on private networks.
 ## --strip-query-extensions
 
 ```bash
-factory_worker --strip-query-extensions css,js,png,jpg,webp
+factory_worker --strip-query-extensions .css,.js,.png,.jpg,.webp
 ```
 
-Consolidates cache entries for static assets that differ only by a cache-busting
+Each entry needs its leading dot and is matched against the lowercased
+extension of the URL path, so write entries in lowercase. Consolidates cache entries for static assets that differ only by a cache-busting
 query string. The whole query string is dropped for every listed extension, on
 every site the worker serves, so list an extension only when no site's server
 returns different content for it depending on the query string. See
@@ -472,7 +528,8 @@ the stored SVGs, then `auto` to serve them. See
 
 Enabled by default because SVG render cost (path tessellation in the browser)
 can regress LCP for hero images. Set it to `false` when your LCP images are
-simple graphics that benefit from vectorization.
+simple graphics that benefit from vectorization. On the command line only `true`
+or `1` turn it on; any other value is read as `false`.
 
 ## --svg-preset
 

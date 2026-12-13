@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+category: adversarial
+url: https://corpus.example.test/renew-fishing-licence
+floor: kept
+title: Renew a fishing licence - Example Gov
+description: Renew a rod fishing licence online, by phone or at a post office.
+date: -
+include: Your licence runs for 12 months from the start date you choose.
+include: You can renew up to 60 days before it ends.
+include: Renewing online takes about 5 minutes.
+include: You need your licence number and a debit or credit card.
+include: Call the licensing line Monday to Friday, 8am to 6pm.
+exclude: Skip to main content
+exclude: Outdoors and recreation
+exclude: Contents
+exclude: Print this page
+exclude: Back to top
+exclude: Was this page useful?
+exclude: Report a problem with this page
+outline: # Renew a fishing licence
+outline: ## Renew online
+outline: ## Renew by phone
+tables: 0
+code-fences: 0
+list-items: 0

@@ -24,7 +24,7 @@
 // 0.600em advance, 6.6px per ch at 11px) is not in effect and fallback
 // fonts render wider than the ch unit — measured at ~7px per glyph on
 // Linux. The wire field shows from 480px up and the wide fields (decoded,
-// vary, ttfb) from 1024px up; below those widths a field does not render at
+// vary, ttfb) from 1152px up; below those widths a field does not render at
 // all rather than clip. There is no separate "what these headers mean" link:
 // the state label is the link to /pagespeed-markers/ at every width, which
 // frees its ~100px for the fields. The state label reserves the longer of its
@@ -32,15 +32,15 @@
 // non-2xx form "this view · HTTP 405", 20ch), so the live upgrade never moves
 // the fields sideways.
 //
-// The vary value is three headers ("Save-Data,Accept-Encoding,User-Agent",
-// 36 glyphs, 41 with the dt colon and gap), so its field reserves 45ch.
-// Budget at 7px per glyph (container 1088px, 1024px of content at >=1152px
-// viewports; 960px at 1024): LED 13px + state 21ch + 8px row gap + five
-// fields (26 + 14 + 18.5 + 45 + 12 = 115.5ch, each plus 0.375rem) + four 8px
-// gaps = ~984px: that fits 1024px of content; at 960px the row shrinks the
-// fields by ~24px, which the slack in the x-mod-pagespeed reserve (26ch, its
-// value is ~5 glyphs) and the other reserves absorbs (checked at 7px per
-// glyph at 1024, 1100, 1152, 1280 and 1440px).
+// The vary value is four headers ("User-Agent,Accept-Encoding,Save-Data,Accept",
+// 43 glyphs, 48 with the dt), so its field reserves 50ch: at 7px per glyph
+// the value gets ~315px for its ~301px. The x-mod-pagespeed reserve is 24ch
+// (16-glyph dt plus a ~6-glyph value). Budget at 7px per glyph (1088px of
+// row content from 1152px viewports up): LED 13px + state 21ch + 8px row gap
+// + five fields (24 + 14 + 18.5 + 50 + 12 = 118.5ch, each plus 0.375rem) +
+// four 8px gaps = ~1060px, inside 1088px; at 6.6px per ch (the self-hosted
+// font) it is ~1004px. Below 1152px the row content is narrower than that,
+// so the wide fields do not render there rather than ellipsize.
 
 import { formatBytes } from '../../lib/instrument';
 import capture from '../../data/telemetry-capture.json';
@@ -76,7 +76,7 @@ const fields = [
   {
     term: 'x-mod-pagespeed:',
     value: header('x-mod-pagespeed'),
-    width: '26ch',
+    width: '24ch',
     wide: false,
     mid: false,
     t: 'xmps',
@@ -97,7 +97,7 @@ const fields = [
     mid: false,
     t: 'decoded',
   },
-  { term: 'vary:', value: header('vary'), width: '45ch', wide: true, mid: false, t: 'vary' },
+  { term: 'vary:', value: header('vary'), width: '50ch', wide: true, mid: false, t: 'vary' },
   {
     term: 'ttfb',
     value: entry?.ttfbMs != null ? `${entry.ttfbMs} ms` : '—',
@@ -213,7 +213,7 @@ const fields = [
     display: flex;
     flex-wrap: nowrap;
     /* 8px between fields keeps the state label and all five fields inside
-       the 1088px container from 1024px up. */
+       the 1088px of row content from 1152px up. */
     gap: 0.25rem 0.5rem;
     margin: 0;
     min-inline-size: 0;
@@ -246,7 +246,7 @@ const fields = [
      label and the header field, so it does not render at all. The LED makes
      room instead: it is decoration (the state text says the same in words),
      and without its 13px the header value would ellipsize in wider fallback
-     fonts at 360px. The wide fields follow from 1024px, where the row can
+     fonts at 360px. The wide fields follow from 1152px, where the row can
      hold them in full. */
   @media (max-width: 479px) {
     .t-led {
@@ -256,7 +256,7 @@ const fields = [
       display: none;
     }
   }
-  @media (max-width: 1023px) {
+  @media (max-width: 1151px) {
     .t-wide {
       display: none;
     }

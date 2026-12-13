@@ -78,6 +78,13 @@ export const COMMERCIAL_EMAIL = 'info@we-amp.com';
 //   cta         where the tier's button goes: a hosted checkout page for
 //               Standard and Priority, the contact form for Enterprise;
 //               offer is the umami cta_commercial offer value
+// Each tier's first-response target: the `firstResponse` field, also the last
+// entry of its `includes` (what the tier card shows).
+const STANDARD_FIRST_RESPONSE = 'First response within 2 business days';
+const PRIORITY_FIRST_RESPONSE =
+  'First response next business day; severity 1 (production down) within 8 business hours';
+const ENTERPRISE_FIRST_RESPONSE =
+  'Severity 1 (production down) within 4 business hours; other severities per agreement';
 export const SUPPORT_TIERS = [
   {
     id: 'standard',
@@ -98,8 +105,9 @@ export const SUPPORT_TIERS = [
       'Configuration, upgrade and incident help',
       'Advance notice of security releases',
       'One onboarding configuration review',
-      'First response within 2 business days',
+      STANDARD_FIRST_RESPONSE,
     ],
+    firstResponse: STANDARD_FIRST_RESPONSE,
   },
   {
     id: 'priority',
@@ -121,8 +129,9 @@ export const SUPPORT_TIERS = [
       'Up to 3 people at your organization who can open tickets',
       'Upgrade rehearsal on request',
       'Quarterly review call',
-      'First response next business day; severity 1 (production down) within 8 business hours',
+      PRIORITY_FIRST_RESPONSE,
     ],
+    firstResponse: PRIORITY_FIRST_RESPONSE,
   },
   {
     id: 'enterprise',
@@ -146,19 +155,32 @@ export const SUPPORT_TIERS = [
       'Backports, published for everyone',
       'Master agreement, purchase order and invoice',
       'Roadmap input and consulting days',
-      'Severity 1 (production down) within 4 business hours; other severities per agreement',
+      ENTERPRISE_FIRST_RESPONSE,
     ],
+    firstResponse: ENTERPRISE_FIRST_RESPONSE,
   },
 ];
 // The line under the tier cards: what is signed and attested is not a tier
 // feature; security fixes reach everyone at the same time.
 export const SAME_SOFTWARE_LINE =
   'We sell support; the software and its signed packages are the same for everyone, with or without a subscription, on every server. Security fixes reach every user at the same time. A build or backport made for an Enterprise customer is published for everyone when it is delivered.';
+// What the hosting partner program covers, said the same way on /pricing/
+// and /hosting-partners/. The partner rate stays unpublished.
+export const PARTNER_PROGRAM_SCOPE =
+  'Priority-level support for your second- and third-line team, plus cPanel/EA4 and distribution-channel upkeep. Unlimited hosted domains.';
+export const PARTNER_TERMS_LINE = 'Partner terms are agreed per fleet.';
 // The pricing terms, said the same way everywhere they are said.
 export const PRICING_TERMS_LINE = 'Prices are per year, billed annually, excl. VAT.';
 export const PRICE_HOLD_LINE =
   'The price you sign at holds for one year. Existing customers keep their current rate; nobody is repriced mid-term.';
 export const PRICING_LINE = `${PRICING_TERMS_LINE} ${PRICE_HOLD_LINE}`;
+// How Standard and Priority are paid for, and how Enterprise is ordered. The
+// /pricing/ FAQ ("How do I buy?") says both; the line under the tier cards says
+// the first (the Enterprise card already names the agreement and purchase order).
+export const CHECKOUT_LINE =
+  'Standard and Priority are bought at checkout. FastSpring, our reseller and merchant of record, takes the payment, charges the VAT that applies and issues the invoice.';
+export const ENTERPRISE_ORDER_LINE =
+  'Enterprise runs on a master agreement with purchase order and invoice.';
 export const RESPONSE_TARGETS_LINE =
   'Response targets are first-response times. Support runs on CET business days, and business hours are CET.';
 // The fixed-price agent-readiness audit (one site, one report, one review call).
@@ -234,10 +256,10 @@ export const ARTIFACT_ACCESS = {
 // The support ladder as markdown bullets and one line, with each tier's yearly
 // price (pure helpers — see the purity rule below).
 const tierPrice = (t) => `${t.prices.from ? 'from ' : ''}${formatEur(t.prices.annualEur)} a year`;
-// A tier's first-response target: by convention the last entry of `includes`,
-// which is what the tier cards show. Pages that state the target outside the
-// cards (the terms of service) read it through this helper.
-export const tierTarget = (t) => t.includes[t.includes.length - 1];
+// A tier's first-response target (its `firstResponse` field, which the tier
+// card shows as its last entry). Pages that state the target outside the cards
+// (the terms of service) read it through this helper.
+export const tierTarget = (t) => t.firstResponse;
 const ladderMd = (rows) =>
   rows.map((t) => `- ${t.name} — ${t.note}; ${tierPrice(t)}; ${tierTarget(t)}`).join('\n');
 const ladderLine = (rows) =>
@@ -442,7 +464,7 @@ export const IMAGE_FORMATS = /* @__PURE__ */ formatsFor(CURRENT_LINE);
 // table. Ports are listed only where the product source states them.
 export const CAPABILITY_SUPPORT = [
   {
-    // Zero-copy serving from the Cyclone cache, opt-in via CycloneZeroCopy /
+    // Zero-copy serving from the Cyclone Cache, opt-in via CycloneZeroCopy /
     // CycloneZeroCopyServe; on the 1.15 line as of v1.15.0+r19.
     capability: 'zero-copy-serving',
     editions: {
@@ -494,7 +516,7 @@ export const PKG_OPTIMIZER = 'pagespeed-optimizer'; // the optimizer worker
 // (X-Mod-Pagespeed on Apache, X-Page-Speed on nginx), which is what the
 // homepage quick-start shows. Bump it when new module packages are published;
 // test/sync/module-package-version.test.ts compares it with the live index.
-export const MODULE_PACKAGE_VERSION = '2.8.2';
+export const MODULE_PACKAGE_VERSION = '2.12.0';
 
 // --- NuGet packages ---------------------------------------------------------
 export const PKG_ASPNETCORE = 'WeAmp.PageSpeed.AspNetCore'; // the ASP.NET Core middleware
@@ -504,11 +526,11 @@ export const PKG_SIDECAR_NATIVE = 'WeAmp.PageSpeed.Sidecar.NativeAssets.Linux';
 // every full release (release-notes-2-6.mdx, release-notes-2-8.mdx), so the
 // package version is the release version in the release manifest.
 // Its own literal: a module-only release moves MODULE_PACKAGE_VERSION but not the NuGet packages.
-export const SIDECAR_VERSION = '2.8.1'; // WeAmp.PageSpeed.Sidecar package version on nuget.org
+export const SIDECAR_VERSION = '2.12.0'; // WeAmp.PageSpeed.Sidecar package version on nuget.org
 // nginx bundled in the sidecar native pair: the bundled nginx of the release,
-// docker/nginx-version.txt (release-notes-2-5.mdx: 1.30.6 covers the
-// container images and the sidecar native pair).
-export const SIDECAR_NGINX_VERSION = '1.30.6';
+// docker/nginx-version.txt (2.12.0: 1.30.9 covers the container images and
+// the sidecar native pair; sidecar-pair.json of module-v2.12.0 records it).
+export const SIDECAR_NGINX_VERSION = '1.30.9';
 export const SIDECAR_RIDS = ['linux-x64', 'linux-arm64'];
 export const ASPNETCORE_RIDS = ['linux-x64', 'linux-arm64', 'osx-arm64', 'win-x64'];
 // Target frameworks the ASP.NET Core middleware ships for.
@@ -643,7 +665,7 @@ const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 export const LICENSE_CLAUSE_CAP = /* @__PURE__ */ capitalize(LICENSE_CLAUSE);
 // The one-line CTA footer most pages carry. Derived, so the publication flip
 // reaches every page at once.
-const freeToRun = (cap) => `${cap} — free in development and in production.`;
+const freeToRun = (cap) => `${cap}, free in development and in production.`;
 export const FREE_TO_RUN_LINE = /* @__PURE__ */ freeToRun(LICENSE_CLAUSE_CAP);
 
 /**

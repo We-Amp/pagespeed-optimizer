@@ -17,7 +17,7 @@ specific language governing permissions and limitations
 under the License.
 -->
 
-<html>
+<html lang="en">
   <head>
     <link rel="canonical" href="https://modpagespeed.com/1.0/doc/experiment" />
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -26,7 +26,7 @@ under the License.
   </head>
   <body>
 <div id="archive-banner" style="background-color:#e1f5fe;padding:12px 24px;text-align:center;font-family:sans-serif;font-size:14px;line-height:1.6;position:relative;border-bottom:1px solid #b3e5fc;">
-  <span>This is the archived documentation for mod_pagespeed 1.0. Looking for ModPageSpeed 2.0? Visit <a href="https://modpagespeed.com" style="color:#0277bd;font-weight:bold;">modpagespeed.com</a></span>
+  <span style="display:inline-block;padding:0 20px 0 0;">This is the archived documentation for the original mod_pagespeed releases, 1.14.36.1 and earlier. Those releases receive no security fixes: see the <a href="/docs/end-of-life-releases/" style="color:#0277bd;font-weight:bold;">end-of-life advisory</a>. The current mod_pagespeed is at <a href="https://modpagespeed.com" style="color:#0277bd;font-weight:bold;">modpagespeed.com</a>.</span>
   <button onclick="this.parentElement.style.display='none'" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;font-size:18px;cursor:pointer;color:#0277bd;padding:0 4px;" aria-label="Dismiss">&times;</button>
 </div>
 
@@ -97,7 +97,7 @@ Query parameters take the form of <code>name=value</code>
 and parameters are separated by an ampersand (&amp;). For example:
 </p>
 <pre>
-  <a href="http://modpagespeed.com/rewrite_css.html?PageSpeed=on&PageSpeedFilters=rewrite_css">http://modpagespeed.com/rewrite_css.html?PageSpeed=on&PageSpeedFilters=rewrite_css</a>
+  <a href="https://modpagespeed.com/examples/rewrite_css/?PageSpeed=on&PageSpeedFilters=rewrite_css">http://modpagespeed.com/rewrite_css.html?PageSpeed=on&PageSpeedFilters=rewrite_css</a>
 </pre>
 
 <p>
@@ -176,7 +176,7 @@ the PageSpeed configuration.
 The request must specify the token in a query parameter,
 for example:
 <pre>
-<a href="http://modpagespeed.com/rewrite_css.html?PageSpeedStickyQueryParameters=example_token&PageSpeedFilters=+remove_comments">http://modpagespeed.com/rewrite_css.html?PageSpeedStickyQueryParameters=example_token&PageSpeedFilters=+remove_comments</a></pre>
+<a href="https://modpagespeed.com/examples/rewrite_css/?PageSpeedStickyQueryParameters=example_token&PageSpeedFilters=+remove_comments">http://modpagespeed.com/rewrite_css.html?PageSpeedStickyQueryParameters=example_token&PageSpeedFilters=+remove_comments</a></pre>
 <p>
 A request with the proper sticky query parameter token will cause the server to
 respond with a <code>Set-Cookie</code> in the response.
@@ -407,7 +407,7 @@ The order of the name-value pairs does not matter. The supported options are:
   The request must specify the token in a query parameter or header,
   for example:
   <pre>
-  <a href="http://modpagespeed.com/rewrite_css.html?PageSpeed=on&PageSpeedFilters=rewrite_css&PageSpeedRequestOptionOverride=example_token">http://modpagespeed.com/rewrite_css.html?PageSpeed=on&PageSpeedFilters=rewrite_css&PageSpeedRequestOptionOverride=example_token</a></pre>
+  <a href="https://modpagespeed.com/examples/rewrite_css/?PageSpeed=on&PageSpeedFilters=rewrite_css&PageSpeedRequestOptionOverride=example_token">http://modpagespeed.com/rewrite_css.html?PageSpeed=on&PageSpeedFilters=rewrite_css&PageSpeedRequestOptionOverride=example_token</a></pre>
   <p>
   Any request not containing the correct <code>RequestOptionOverride</code>
   token or not containing a <code>RequestOptionOverride</code> token will ignore

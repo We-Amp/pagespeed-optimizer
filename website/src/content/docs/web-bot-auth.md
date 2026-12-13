@@ -3,7 +3,7 @@ title: 'Verify AI crawlers with Web Bot Auth'
 description: 'Check RFC 9421 signatures from AI crawlers at your origin and label each request with a verified bot identity — observe-only, off by default.'
 order: 61
 group: 'Agents'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-12
 faq:
   - q: 'Does it ever block a request?'
     a: 'No. The verifier is observe-only: it labels signature-bearing requests with an x-verified-bot response header and counts verdicts in /v1/metrics. It never changes how a request is served — no blocking, no cache variation, no redirect.'
@@ -16,7 +16,7 @@ faq:
   - q: 'Does the module verify Web Bot Auth signatures too?'
     a: 'Yes. The module ships the same verifier core for nginx, configured with pagespeed directives and exposing the verdict as the $x_verified_bot nginx variable. The optimizer worker configures it via environment variables and emits the verdict as a response header.'
   - q: 'What does the nginx WebBotAuthBotDetection directive do?'
-    a: "A Web Bot Auth signature can inform whether a request is treated as an automated client, behind the opt-in WebBotAuthBotDetection directive (server configuration, default off). With it on, a request carrying a cryptographically valid Web Bot Auth signature (RFC 9421) is treated as an automated client whatever identifier it presents — so an agent that identifies honestly is classified correctly even when it sends a browser's user-agent string, which no identifier list can detect. Only a signature that verifies counts; an absent or failed signature changes nothing. Requires WebBotAuth, the existing directive that turns signature verification on. Off by default, so Web Bot Auth stays observe-only for every existing deployment: with the new directive off, a verification result still only labels the request — it populates the $x_verified_bot nginx variable, which you can log or pass to your own configuration, and the opt-in verified-request statistics."
+    a: "A Web Bot Auth signature can inform whether a request is treated as an automated client, behind the opt-in WebBotAuthBotDetection directive (server configuration, default off). With it on, a request carrying a cryptographically valid Web Bot Auth signature (RFC 9421) is treated as an automated client whatever identifier it presents — so an agent that identifies honestly is classified correctly even when it sends a browser's user-agent string, which no identifier list can detect. Only a signature that verifies counts; an absent or failed signature changes nothing. Requires WebBotAuth, the existing directive that turns signature verification on. Off by default, so Web Bot Auth stays observe-only for every existing deployment: with the new directive off, a verification result still only labels the request, except that with DaemonHtmlCache serve-cached-html a valid signature also counts the request as an agent for DaemonHtmlCacheServeScope agents — it populates the $x_verified_bot nginx variable, which you can log or pass to your own configuration, and the opt-in verified-request statistics."
   - q: 'What does "invalid" include?'
     a: 'Everything that carried signature material but fail-closed: tampered or expired Web Bot Auth signatures, signatures referencing keys you have not configured, and unparseable signature headers from other ecosystems (for example bare draft-cavage Signature headers used by some webhook and fediverse deliveries). Parseable RFC 9421 material that is simply not Web Bot Auth is counted separately as "other" and treated as unsigned.'
 ---
@@ -65,19 +65,22 @@ as unsigned.
 
 ## Enabling it
 
-Three environment variables on the worker container (Docker and Helm deploys
-alike). Changing them requires a worker restart.
+Three environment variables on the worker container, set in Docker Compose or
+with `docker run -e`. Changing them requires a worker restart. The Helm chart
+has no setting for them yet: its `worker.extraArgs` value does not reach the
+worker ([issue 1200](https://github.com/We-Amp/pagespeed-optimizer/issues/1200)),
+so with Helm you have to add the variables to the worker Deployment yourself.
 
 ```yaml
 services:
   worker:
-    image: ghcr.io/we-amp/pagespeed-worker:2.8.1
+    image: ghcr.io/we-amp/pagespeed-worker:2.12.0
     environment:
       - PAGESPEED_WEB_BOT_AUTH=true
       # Comma-separated HTTPS JWKS key-directory URLs (no spaces).
       - PAGESPEED_WEB_BOT_AUTH_KEY_DIRECTORIES=https://example-bot.com/.well-known/http-message-signatures-directory
-      # Optional: promote key ids to readable bot names ("keyid=name,...").
-      - PAGESPEED_WEB_BOT_AUTH_VERIFIED_BOTS=NFcWBUXB-example-key-id=examplebot
+      # Optional: name verified bots ("keyid=name,..."), keyed by each key's JWK thumbprint.
+      - PAGESPEED_WEB_BOT_AUTH_VERIFIED_BOTS=kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k=examplebot
 ```
 
 The matching worker command-line flags are `--web-bot-auth`,
@@ -92,6 +95,67 @@ The matching worker command-line flags are `--web-bot-auth`,
   key id you have mapped renders as `<name>, ed25519-verified`; a valid
   signature from an unmapped key still verifies, but renders as the generic
   `signed-agent`.
+- **Key ids** are matched two ways. A signature's `keyid` names a directory
+  key when it equals the key's `kid`, or when it equals the key's
+  [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638.html) JWK SHA-256
+  thumbprint, which is the key id the Web Bot Auth drafts specify. Several
+  published directories carry no `kid` at all; their keys verify by
+  thumbprint. The thumbprint is computed from the decoded key bytes, a
+  thumbprint takes precedence over a `kid`, and a `keyid` in thumbprint form
+  only ever matches the key it is the thumbprint of. A `keyid` that matches
+  neither stays `unknown`. The verified-bots map accepts either form,
+  so a key without a `kid` is mapped by its thumbprint. Thumbprint matching
+  is in 2.12.0 and later; earlier releases match `kid` only. The nginx
+  module's `WebBotAuthVerifiedBots` and key-directory directives work the
+  same way.
+
+## Naming verified bots
+
+**Key each verified-bots entry by the `keyid` the signer sends, and prefer
+signers' JWK thumbprints.** An entry applies to signatures whose `keyid`
+equals it. The Web Bot Auth drafts specify the thumbprint as the `keyid`, a
+thumbprint names exactly one key, and a thumbprint entry needs no qualifier
+when you configure more than one key source. For a signer that sends a `kid`
+label as its `keyid` instead, map that `kid` (qualified with its source when
+you have more than one, see below). To list the thumbprints of the Ed25519
+keys in a directory:
+
+```sh
+curl -fsS https://example-bot.com/.well-known/http-message-signatures-directory |
+  jq -r '.keys[] | select(.kty == "OKP" and .crv == "Ed25519") | .x' |
+  while read -r x; do
+    printf '{"crv":"Ed25519","kty":"OKP","x":"%s"}' "${x%%=*}" |
+      openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '='
+    echo
+  done
+```
+
+Each output line is a key id you can map, for example
+`PAGESPEED_WEB_BOT_AUTH_VERIFIED_BOTS=<thumbprint>=examplebot`.
+
+**More than one key source.** In 2.12.0 and later, when more than one key
+source is configured, an entry that names a key by its `kid` alone is not
+applied: a valid signature from that key is labelled `signed-agent`, and a
+warning is logged when the configuration is loaded. Use the thumbprint, or
+qualify the entry with the source the key comes from:
+
+- **Worker**, with more than one `PAGESPEED_WEB_BOT_AUTH_KEY_DIRECTORIES`
+  URL: `keyid@host=name`, where `host` is the host of the key directory URL
+  that publishes the key. Two directory URLs on the same host cannot be told
+  apart by host, so for those use the thumbprint.
+- **mod_pagespeed nginx module**, with both `WebBotAuthKeyDirectoryFile` and
+  `WebBotAuthKeyDirectoryUrl`: `keyid@file=name` for a key from the local
+  file, or `keyid@<WebBotAuthDirectoryHost>=name` for a key from the fetched
+  directory.
+
+With a single key source, `keyid=name` entries work as before. The
+pagespeed-optimizer nginx module follows the worker's configuration; upgrade
+it and the worker together: a 2.12.0 module next to an older worker applies
+only thumbprint entries, and logs a warning saying so.
+
+## How long a signature is accepted {#signature-freshness}
+
+A signature is accepted while it is fresh: until the `expires` time the signer set (plus up to five minutes of clock difference), if it has one, otherwise for up to one hour after its `created` time; a `created` time up to five minutes in the future is also accepted. The module does not keep track of individual signed requests, so a signature is accepted again for as long as it is fresh. A signature must cover the host (`@authority`); unless it also covers the method and path, it is accepted for any request to that host. A verified label tells you which agent signed the request; it does not authorize the request. Use it to recognise agents, not as access control.
 
 ## Reading the results
 
@@ -139,14 +203,31 @@ services:
       - PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN=<a long random secret>
 ```
 
-The matching worker flag is `--web-bot-auth-public-counter <off|private|public>`.
+The mode is set by the worker flag `--web-bot-auth-public-counter
+<off|private|public>`. In the 2.12.0 and earlier Docker images the
+`PAGESPEED_WEB_BOT_AUTH_PUBLIC_COUNTER` variable has no effect and the mode
+stays `off`
+([issue 1198](https://github.com/We-Amp/pagespeed-optimizer/issues/1198)).
+
+nginx starts its worker processes with an empty environment, so the token
+variable only reaches the module if your `nginx.conf` names it in the main
+context:
+
+```nginx
+env PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN;
+```
+
+If you use your own `nginx.conf`, add that line. The `nginx.conf.template`
+shipped in the Docker images does not have it yet
+([issue 1199](https://github.com/We-Amp/pagespeed-optimizer/issues/1199)), so
+without it the token is never loaded.
 
 Behavior by mode:
 
 | Mode            | No / invalid token                 | Valid bearer token |
 | --------------- | ---------------------------------- | ------------------ |
-| `off` (default) | endpoint returns `404` (invisible) | `404`              |
-| `private`       | `404` (existence hidden)           | **exact** document |
+| `off` (default) | request passed to your origin      | origin's answer    |
+| `private`       | request passed to your origin      | **exact** document |
 | `public`        | **coarse** document (bucketed)     | **exact** document |
 
 - The **exact** document reports the counting-start date, an instance
@@ -197,3 +278,6 @@ blocks. If you need to gate a surface on a signed capability token, see the
 experimental [RSL-CAP token validation](/docs/rsl-cap/) layer, which validates
 `Authorization: License` tokens and returns `401`/`402`/pass. It uses a separate,
 isolated key trust domain from this verifier.
+
+To see which AI crawlers a site's `robots.txt` blocks by name, use the
+[robots.txt checker for AI crawlers](/ai-readability/robots-txt/).

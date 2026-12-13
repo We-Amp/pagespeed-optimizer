@@ -15,7 +15,9 @@
 // behaviour has shipped.
 //
 // It also covers the generated references: src/data/reference/next-release.json
-// marks entries render-references.mjs wraps in the same marker.
+// marks entries render-references.mjs wraps in the same marker, and the .astro
+// pages and components, where the marker is the <NextRelease after="X.Y.Z">
+// component (src/components/release/NextRelease.astro).
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -28,6 +30,7 @@ import { compareVersions } from './lib/version-rules';
 
 const websiteRoot = fileURLToPath(new URL('..', import.meta.url));
 const SCAN_DIRS = ['src/content', 'src/data/reference/notes'];
+const ASTRO_SCAN_DIRS = ['src/pages', 'src/components', 'src/layouts'];
 const NEXT_RELEASE_JSON = 'src/data/reference/next-release.json';
 const SEMVER = /^\d+\.\d+\.\d+$/;
 
@@ -75,7 +78,7 @@ function markerProblems(markers: Marker[], released: string): string[] {
     } else if (compareVersions(after, released) < 0) {
       problems.push(
         `${where}: after="${after}", but ${released} is released, so this text describes the released product. ` +
-          'Remove the marker and keep its content (unwrap it); for a next-release.json entry, delete the entry and run `node scripts/render-references.mjs`.',
+          'Remove the marker and keep its content (unwrap it; on an .astro page, drop the <NextRelease> tags and the import); for a next-release.json entry, delete the entry and run `node scripts/render-references.mjs`.',
       );
     } else if (compareVersions(after, released) > 0) {
       problems.push(
@@ -86,14 +89,29 @@ function markerProblems(markers: Marker[], released: string): string[] {
   return problems;
 }
 
-function markdownFiles(dir: string): string[] {
+/** The <NextRelease> components of one .astro source. */
+function findAstroMarkers(source: string, file: string): Marker[] {
+  const out: Marker[] = [];
+  for (const m of source.matchAll(/<NextRelease\b([^>]*)>/g)) {
+    const line = source.slice(0, m.index).split('\n').length;
+    const after = m[1].match(/\bafter="([^"]*)"/)?.[1] ?? null;
+    out.push({ where: `${file}:${line}`, after });
+  }
+  return out;
+}
+
+function filesMatching(dir: string, pattern: RegExp): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...markdownFiles(full));
-    else if (/\.mdx?$/.test(entry.name)) out.push(full);
+    if (entry.isDirectory()) out.push(...filesMatching(full, pattern));
+    else if (pattern.test(entry.name)) out.push(full);
   }
   return out;
+}
+
+function markdownFiles(dir: string): string[] {
+  return filesMatching(dir, /\.mdx?$/);
 }
 
 function allMarkers(): Marker[] {
@@ -101,6 +119,11 @@ function allMarkers(): Marker[] {
   for (const dir of SCAN_DIRS) {
     for (const file of markdownFiles(join(websiteRoot, dir))) {
       markers.push(...findMarkers(readFileSync(file, 'utf8'), relative(websiteRoot, file)));
+    }
+  }
+  for (const dir of ASTRO_SCAN_DIRS) {
+    for (const file of filesMatching(join(websiteRoot, dir), /\.astro$/)) {
+      markers.push(...findAstroMarkers(readFileSync(file, 'utf8'), relative(websiteRoot, file)));
     }
   }
   const json = JSON.parse(readFileSync(join(websiteRoot, NEXT_RELEASE_JSON), 'utf8')) as Record<
@@ -176,6 +199,40 @@ describe('the marker rules', () => {
       0,
     );
     expect(compareVersions(releasedVersion, MODULE_PACKAGE_VERSION)).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('the .astro marker', () => {
+  const src = [
+    '<p>Text.</p>',
+    '<NextRelease after="2.8.2">',
+    '  <p>New.</p>',
+    '</NextRelease>',
+    '<NextRelease title="Soon" after="2.8.1"><p>x</p></NextRelease>',
+    '<NextRelease>',
+    '</NextRelease>',
+  ].join('\n');
+
+  it('finds each component with its after and line', () => {
+    expect(findAstroMarkers(src, 'page.astro')).toEqual([
+      { where: 'page.astro:2', after: '2.8.2' },
+      { where: 'page.astro:5', after: '2.8.1' },
+      { where: 'page.astro:6', after: null },
+    ]);
+  });
+
+  it('does not count the component definition or its import', () => {
+    expect(
+      findAstroMarkers(
+        'import NextRelease from \'./NextRelease.astro\';\n<aside class="callout"></aside>',
+        'x.astro',
+      ),
+    ).toEqual([]);
+  });
+
+  it('expires like the Markdown marker', () => {
+    const [problem] = markerProblems(findAstroMarkers(src, 'page.astro').slice(0, 1), '2.9.0');
+    expect(problem).toMatch(/^page\.astro:2: after="2\.8\.2", but 2\.9\.0 is released/);
   });
 });
 

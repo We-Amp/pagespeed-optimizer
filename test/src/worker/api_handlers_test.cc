@@ -66,7 +66,7 @@ class ApiHandlersIntegrationTest : public ::testing::Test {
     cfg->webp_quality = 75;
     cfg->avif_quality = 60;
     // A per-test cache path: PATCH /v1/config persists pagespeed.json (and,
-    // when disable_html or cache_mode change, pagespeed-shared.conf) into
+    // when html_mode or cache_mode change, pagespeed-shared.conf) into
     // parent_path(cache_path), with an fsync.  Sharing one fixed /tmp path
     // let one test's fsync'd write collide with the next test's read of
     // the same file; with a fresh directory each case writes only its own.
@@ -370,7 +370,7 @@ TEST_F(ApiHandlersIntegrationTest,
             std::string::npos);
   EXPECT_FALSE(j["applied"].contains("license_key"));
   EXPECT_TRUE(j["applied"].contains("disable_html"));
-  EXPECT_TRUE(config()->disable_html);
+  EXPECT_EQ(config()->html_mode, HtmlMode::kOff);
 
   // The shared config this PATCH rewrote carries no license key of any kind.
   std::ifstream f(SharedConfigFilePath(config()->cache_path));
@@ -478,6 +478,7 @@ TEST_F(ApiHandlersIntegrationTest, StatsEndpoint) {
   stats_.image_savedata_refused.store(7);
   stats_.image_budget_rescued_webp.store(2);
   stats_.image_budget_rescued_avif.store(1);
+  stats_.learned_quality_savedata_held.store(9);
 
   std::string resp =
       SendRequest("GET /v1/stats HTTP/1.1\r\nHost: localhost\r\n\r\n");
@@ -502,6 +503,7 @@ TEST_F(ApiHandlersIntegrationTest, StatsEndpoint) {
   EXPECT_EQ(j["image_savedata_refused"], 7);
   EXPECT_EQ(j["image_budget_rescued"]["webp"], 2);
   EXPECT_EQ(j["image_budget_rescued"]["avif"], 1);
+  EXPECT_EQ(j["learned_quality"]["savedata_held"], 9);
 
   // SVG auto-vectorization stats
   EXPECT_TRUE(j.contains("svg"));
@@ -631,6 +633,7 @@ TEST_F(ApiHandlersIntegrationTest,
 TEST_F(ApiHandlersIntegrationTest, MetricsEndpoint) {
   stats_.notifications_received.store(42);
   stats_.image_savedata_refused.store(7);
+  stats_.learned_quality_savedata_held.store(9);
   stats_.webp_generated.store(10);
 
   std::string resp =
@@ -650,6 +653,8 @@ TEST_F(ApiHandlersIntegrationTest, MetricsEndpoint) {
   EXPECT_NE(resp.find("pagespeed_image_size_refused_webp_total"),
             std::string::npos);
   EXPECT_NE(resp.find("pagespeed_image_savedata_refused_total 7"),
+            std::string::npos);
+  EXPECT_NE(resp.find("pagespeed_learned_quality_savedata_held_total 9"),
             std::string::npos);
   EXPECT_NE(resp.find("pagespeed_image_budget_rescued_avif_total"),
             std::string::npos);
@@ -672,6 +677,7 @@ TEST_F(ApiHandlersIntegrationTest, ConfigGetEndpoint) {
   EXPECT_EQ(j["webp_quality"], 75);
   EXPECT_EQ(j["avif_quality"], 60);
   EXPECT_EQ(j["disable_html"], false);
+  EXPECT_EQ(j["html_mode"], "full");
 }
 
 TEST_F(ApiHandlersIntegrationTest, ConfigPatchAppliesFields) {
@@ -809,7 +815,7 @@ TEST_F(ApiHandlersIntegrationTest, ConfigPatchPreservesWebBotAuthSharedFields) {
   ASSERT_TRUE(j["applied"].contains("disable_html"));
 
   SharedConfig out = ReadSharedConfigFile(shared_path);
-  EXPECT_TRUE(out.disable_html);  // the PATCH took effect
+  EXPECT_EQ(out.html_mode, HtmlMode::kOff);  // the PATCH took effect
   // ... and the fields this handler does not own survived.
   EXPECT_TRUE(out.web_bot_auth);
   EXPECT_EQ(out.web_bot_auth_verified_bots, "kid1=crawler");
@@ -1267,6 +1273,24 @@ TEST_F(ApiHandlersIntegrationTest, MetricsExposesZerocopyAndSwrCounters) {
             std::string::npos);
 }
 
+// The busy-read counters are exported on /v1/metrics.
+TEST_F(ApiHandlersIntegrationTest, MetricsExposesCacheBusyReadCounters) {
+  ServeStats ss{};
+  ss.magic = ServeStats::kMagic;
+  ss.version = ServeStats::kVersion;
+  ss.cache_busy_reads = 9;
+  ss.cache_busy_retry_hits = 8;
+  ctx_->serve_stats = &ss;
+
+  std::string resp =
+      SendRequest("GET /v1/metrics HTTP/1.1\r\nHost: localhost\r\n\r\n");
+  EXPECT_NE(resp.find("# TYPE pagespeed_cache_busy_reads_total counter"),
+            std::string::npos);
+  EXPECT_NE(resp.find("pagespeed_cache_busy_reads_total 9"), std::string::npos);
+  EXPECT_NE(resp.find("pagespeed_cache_busy_retry_hits_total 8"),
+            std::string::npos);
+}
+
 // The v11 response-header sidecar counters are exported on /v1/metrics.
 TEST_F(ApiHandlersIntegrationTest, MetricsExposesHeadersSidecarCounters) {
   ServeStats ss{};
@@ -1317,6 +1341,98 @@ TEST_F(ApiHandlersIntegrationTest, StatsJsonExposesZerocopyAndSwrCounters) {
   ASSERT_TRUE(j.contains("stale_serves"));
   EXPECT_EQ(j["stale_serves"]["swr_coalesced"], 6);
   EXPECT_EQ(j["stale_serves"]["stale_if_error"], 2);
+}
+
+// The per-signer series resolves a name by the registry entry's key spec
+// ("keyid" or "keyid@source", trimmed), which is what a slot is keyed on when
+// that entry named the key. A signer counted under any other key is listed
+// by hash, never under a registry name.
+TEST_F(ApiHandlersIntegrationTest, SignerMetricsResolveNamesByKeySpec) {
+  ServeStats ss{};
+  ss.magic = ServeStats::kMagic;
+  ss.version = ServeStats::kVersion;
+  // Named by the unqualified entry, by the source-qualified entry, and a
+  // signer that used the keyid "pinned" with a key no entry named.
+  RecordWebBotAuthVerifiedSigner(&ss, "plain", 10);
+  RecordWebBotAuthVerifiedSigner(&ss, "pinned@keys.example.com", 10);
+  RecordWebBotAuthVerifiedSigner(&ss, "pinned@keys.example.com", 10);
+  RecordWebBotAuthVerifiedSigner(&ss, "other.example.com\npinned", 10);
+
+  PrometheusMetricsInputs in{
+      .stats = stats_,
+      .cache_entries = 0,
+      .cache_bytes = 0,
+      .active_connections = 0,
+      .max_connections = 1,
+      .in_flight_work = 0,
+      .serve_stats = &ss,
+      .web_bot_auth_verified_bots =
+          " plain = PlainBot , pinned@keys.example.com = PinnedBot",
+  };
+  const std::string m = BuildPrometheusMetricsText(in);
+  EXPECT_NE(
+      m.find("pagespeed_webbotauth_verified_signer_total{signer=\"PlainBot\"} "
+             "1\n"),
+      std::string::npos)
+      << m;
+  EXPECT_NE(
+      m.find("pagespeed_webbotauth_verified_signer_total{signer=\"PinnedBot\"} "
+             "2\n"),
+      std::string::npos)
+      << m;
+  // The third signer appears once, by hash.
+  size_t hashed = 0;
+  for (size_t pos = m.find("verified_signer_total{signer=\"hash:");
+       pos != std::string::npos;
+       pos = m.find("verified_signer_total{signer=\"hash:", pos + 1)) {
+    ++hashed;
+  }
+  EXPECT_EQ(1u, hashed) << m;
+}
+
+// The metrics read the registry with the configured key sources, as nginx
+// does: an entry qualified with a host that carries several directories is
+// not registered there, so its key spec resolves no name here either.
+TEST_F(ApiHandlersIntegrationTest, SignerMetricsSkipEntriesNginxCannotApply) {
+  ServeStats ss{};
+  ss.magic = ServeStats::kMagic;
+  ss.version = ServeStats::kVersion;
+  // A signer whose keyid literally reads like the entry's key spec.
+  RecordWebBotAuthVerifiedSigner(&ss, "pinned@keys.example.com", 10);
+  RecordWebBotAuthVerifiedSigner(&ss, "other@other.example.com", 10);
+
+  PrometheusMetricsInputs in{
+      .stats = stats_,
+      .cache_entries = 0,
+      .cache_bytes = 0,
+      .active_connections = 0,
+      .max_connections = 1,
+      .in_flight_work = 0,
+      .serve_stats = &ss,
+      .web_bot_auth_verified_bots =
+          "pinned@keys.example.com=PinnedBot,other@other.example.com=OtherBot",
+      .web_bot_auth_directory_hosts = {"keys.example.com", "other.example.com"},
+      .web_bot_auth_shared_directory_hosts = {"keys.example.com"},
+  };
+  const std::string m = BuildPrometheusMetricsText(in);
+  EXPECT_EQ(m.find("signer=\"PinnedBot\""), std::string::npos) << m;
+  EXPECT_NE(
+      m.find("pagespeed_webbotauth_verified_signer_total{signer=\"OtherBot\"} "
+             "1\n"),
+      std::string::npos)
+      << m;
+  EXPECT_NE(m.find("verified_signer_total{signer=\"hash:"), std::string::npos)
+      << m;
+
+  // With one directory on that host the same entry resolves its name.
+  in.web_bot_auth_shared_directory_hosts.clear();
+  const std::string m2 = BuildPrometheusMetricsText(in);
+  EXPECT_NE(
+      m2.find(
+          "pagespeed_webbotauth_verified_signer_total{signer=\"PinnedBot\"} "
+          "1\n"),
+      std::string::npos)
+      << m2;
 }
 
 // The HTTP and management-socket metrics surfaces share one builder
@@ -1784,8 +1900,103 @@ TEST_F(ApiHandlersPersisterTest, ConfigPatchSavesBothFilesBeforeAnswering) {
   ASSERT_TRUE(f.is_open());
   json saved = json::parse(f);
   EXPECT_EQ(saved["jpeg_quality"], 77);
-  EXPECT_TRUE(
-      ReadSharedConfigFile(SharedConfigFilePath(cache_path)).disable_html);
+  EXPECT_EQ(ReadSharedConfigFile(SharedConfigFilePath(cache_path)).html_mode,
+            HtmlMode::kOff);
+}
+
+TEST_F(ApiHandlersPersisterTest, ConfigPatchHtmlModeRoundTrip) {
+  pagespeed::test::TempDir tmp;
+  const std::string cache_path = tmp.path() + "/cache.vol";
+  MutateConfig([&](WorkerConfig& c) { c.cache_path = cache_path; });
+  auto read_shared_raw = [&]() {
+    std::ifstream f(SharedConfigFilePath(cache_path));
+    return std::string((std::istreambuf_iterator<char>(f)),
+                       std::istreambuf_iterator<char>());
+  };
+
+  // html_mode applies, persists to both files, and GET reports it with the
+  // derived disable_html.
+  std::string resp =
+      SendRequest(PatchRequest(R"({"html_mode": "markdown-static"})"));
+  EXPECT_NE(resp.find("200 OK"), std::string::npos) << resp;
+  json j = ParseJsonBody(resp);
+  EXPECT_EQ(j["applied"]["html_mode"], "markdown-static") << resp;
+  EXPECT_EQ(j["config"]["html_mode"], "markdown-static") << resp;
+  EXPECT_EQ(j["config"]["disable_html"], false) << resp;
+  EXPECT_EQ(config()->html_mode, HtmlMode::kMarkdownStatic);
+  {
+    std::ifstream f(ConfigFilePath(cache_path));
+    ASSERT_TRUE(f.is_open());
+    json saved = json::parse(f);
+    EXPECT_EQ(saved["html_mode"], "markdown-static");
+    EXPECT_EQ(saved["disable_html"], false);
+  }
+  std::string raw = read_shared_raw();
+  EXPECT_NE(raw.find("\nhtml_mode=markdown-static\n"), std::string::npos)
+      << raw;
+  EXPECT_NE(raw.find("\ndisable_html=false\n"), std::string::npos) << raw;
+  json got = ParseJsonBody(
+      SendRequest("GET /v1/config HTTP/1.1\r\nHost: localhost\r\n\r\n"));
+  EXPECT_EQ(got["html_mode"], "markdown-static");
+  EXPECT_EQ(got["disable_html"], false);
+
+  // An unknown value is rejected and changes nothing.
+  resp = SendRequest(PatchRequest(R"({"html_mode": "markdown"})"));
+  EXPECT_NE(resp.find("200 OK"), std::string::npos) << resp;
+  j = ParseJsonBody(resp);
+  EXPECT_TRUE(j["rejected"].contains("html_mode")) << resp;
+  EXPECT_EQ(config()->html_mode, HtmlMode::kMarkdownStatic);
+
+  // The legacy key still works and rewrites the shared file: true is off.
+  resp = SendRequest(PatchRequest(R"({"disable_html": true})"));
+  EXPECT_NE(resp.find("200 OK"), std::string::npos) << resp;
+  EXPECT_EQ(config()->html_mode, HtmlMode::kOff);
+  raw = read_shared_raw();
+  EXPECT_NE(raw.find("\nhtml_mode=off\n"), std::string::npos) << raw;
+  EXPECT_NE(raw.find("\ndisable_html=true\n"), std::string::npos) << raw;
+
+  // Both in one body, disagreeing: html_mode wins, with a warning.
+  resp = SendRequest(
+      PatchRequest(R"({"disable_html": true, "html_mode": "full"})"));
+  EXPECT_NE(resp.find("200 OK"), std::string::npos) << resp;
+  j = ParseJsonBody(resp);
+  EXPECT_EQ(config()->html_mode, HtmlMode::kFull);
+  EXPECT_FALSE(j["warnings"].empty()) << resp;
+  EXPECT_EQ(ReadSharedConfigFile(SharedConfigFilePath(cache_path)).html_mode,
+            HtmlMode::kFull);
+}
+
+// The module gates its store-and-notify path on derives_module_markdown, not
+// on html_mode: with agent optimization on, a PATCH to full publishes it as
+// true (with the codings, so a compress demand is welcome), and off as false.
+// With agent optimization off (a startup flag) every mode publishes false and
+// no codings.
+TEST_F(ApiHandlersPersisterTest, ConfigPatchHtmlModePublishesModuleMarkdown) {
+  pagespeed::test::TempDir tmp;
+  const std::string cache_path = tmp.path() + "/cache.vol";
+  struct Case {
+    const char* body;
+    int derives;
+  };
+  for (bool agent_optimize : {true, false}) {
+    SCOPED_TRACE(agent_optimize ? "agent_optimize on" : "agent_optimize off");
+    MutateConfig([&](WorkerConfig& c) {
+      c.cache_path = cache_path;
+      c.browser_analysis.agent_optimize = agent_optimize;
+    });
+    const int on = agent_optimize ? 1 : 0;
+    for (const Case& c : {Case{R"({"html_mode": "markdown-static"})", on},
+                          Case{R"({"html_mode": "full"})", on},
+                          Case{R"({"html_mode": "off"})", 0},
+                          Case{R"({"html_mode": "markdown-rendered"})", on}}) {
+      std::string resp = SendRequest(PatchRequest(c.body));
+      EXPECT_NE(resp.find("200 OK"), std::string::npos) << resp;
+      const SharedConfig shared =
+          ReadSharedConfigFile(SharedConfigFilePath(cache_path));
+      EXPECT_EQ(shared.derives_module_markdown, c.derives) << c.body;
+      EXPECT_EQ(shared.markdown_codings >= 0, c.derives == 1) << c.body;
+    }
+  }
 }
 
 TEST_F(ApiHandlersPersisterTest, ConfigPatchWithNothingAppliedDoesNoDiskWork) {

@@ -12,12 +12,13 @@ import remarkCustomHeadingId from 'remark-custom-heading-id';
 import remarkDirective from 'remark-directive';
 import remarkCallouts from './src/lib/remark-callouts.mjs';
 import rehypeDirectiveBlocks from './src/lib/rehype-directive-blocks.mjs';
+import rehypeCodeBlocks from './src/lib/code-block.mjs';
 import rehypeHeadingAnchors from './src/lib/rehype-heading-anchors.mjs';
 import rehypeNextReleaseHeadings from './src/lib/rehype-next-release-headings.mjs';
 import remarkLiteralTextDirectives from './src/lib/remark-literal-text-directives.mjs';
 import { gitFileHistory, gitLastModified } from './src/lib/git-date';
 import { EXAMPLES } from './src/data/examples';
-import { exampleImpact } from './src/lib/example-impact';
+import { exampleIndexable } from './src/lib/example-seo';
 import {
   exampleLastmods,
   routeFamilyLastmods,
@@ -127,12 +128,11 @@ for (const t of filterTopics) {
   if (iso) lastmodMap.set(t.path, iso);
 }
 
-// Slugs of /examples/<slug>/ pages search engines may index: settled
-// before/after data from a filter that acted. The rest are noindex (see
-// examples/[slug].astro) and are kept out of the sitemap until the generator
-// captures them applied — self-healing on next build.
+// Slugs of /examples/<slug>/ pages search engines may index (the rule is in
+// src/lib/example-seo.ts). The rest are noindex (see examples/[slug].astro)
+// and are kept out of the sitemap until they qualify, on the next build.
 const examplesWithData = new Set(
-  EXAMPLES.filter((ex) => exampleImpact(ex.slug)?.indexable).map((ex) => ex.slug),
+  EXAMPLES.filter((ex) => exampleIndexable(ex.slug)).map((ex) => ex.slug),
 );
 
 /** True when the last path segment has no file extension. */
@@ -252,10 +252,10 @@ export default defineConfig({
     // leaves every page without that region untouched.
     // rehypeNextReleaseHeadings records the ids of headings inside a
     // `:::next-release` marker, which the docs page leaves out of "On this page".
-    // rehypeHeadingAnchors renders the "#" permalink into docs and
-    // how-it-works headings at build time; it needs the heading ids, so
-    // rehypeHeadingIds runs first (Astro runs it again at the end, which keeps
-    // the ids already set).
+    // rehypeHeadingAnchors makes the text of every h2-h4 a link to its own
+    // heading at build time, on every Markdown page; it needs the heading ids,
+    // so rehypeHeadingIds runs first (Astro runs it again at the end, which
+    // keeps the ids already set).
     processor: unified({
       remarkPlugins: [
         remarkCustomHeadingId,
@@ -268,6 +268,9 @@ export default defineConfig({
         rehypeHeadingIds,
         rehypeNextReleaseHeadings,
         rehypeHeadingAnchors,
+        // Wraps each highlighted code block in the shared code-block figure
+        // (language label + copy-button row); see src/lib/code-block.mjs.
+        rehypeCodeBlocks,
       ],
     }),
     // Dual-theme Shiki. `defaultColor: false` emits CSS variables instead of
@@ -306,6 +309,8 @@ export default defineConfig({
           page.includes('/go/') ||
           page.includes('/error/') ||
           page.endsWith('/contact/thanks/') ||
+          // The blog tag pages are noindex filtered views of /blog/.
+          page.includes('/blog/tag/') ||
           // /privacy/ points at the one privacy notice on we-amp.com (production
           // answers it with a 301); the canonical page is there.
           page.endsWith('/privacy/')

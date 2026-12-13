@@ -124,11 +124,7 @@ test.describe('Pricing page', () => {
       .evaluate((el) => el.getBoundingClientRect().bottom + window.scrollY);
     expect(await top('[data-pricing-terms]')).toBeLessThan(cardsTop);
     const summary = page.locator('#tiers [data-pricing-what]');
-    await expect(summary).toContainText('What we sell is support:');
-    await expect(summary).toContainText(
-      'No tier changes the software or comes with extra software.',
-    );
-    await expect(summary).toContainText('The rest of what we sell is expertise');
+    await expect(summary).toContainText('Beyond support, we sell expertise');
     expect(await top('#tiers [data-pricing-what]')).toBeGreaterThan(cardsBottom);
   });
 
@@ -203,7 +199,7 @@ test.describe('Pricing page', () => {
       'data-umami-event-offer',
       'audit',
     );
-    await expect(page.locator('#hosting-strip a')).toHaveAttribute(
+    await expect(page.locator('#hosting-strip a:not(.heading-link)')).toHaveAttribute(
       'data-umami-event-offer',
       'hosting',
     );
@@ -243,10 +239,13 @@ test.describe('Pricing page', () => {
     expect(faq.mainEntity.map((q: { name: string }) => q.name)).toEqual(
       visible.map((v) => v.trim()),
     );
-    // The shared product node is typed ['Product', 'SoftwareApplication'].
-    const app = graph.find((n: { '@type': string | string[] }) =>
-      [n['@type']].flat().includes('SoftwareApplication'),
-    );
+    // The offers are an OfferCatalog: the free software (the product, by
+    // reference to the home page's node) first, then one Offer per tier.
+    const catalog = graph.find((n: { '@type': string }) => n['@type'] === 'OfferCatalog');
+    expect(JSON.stringify(graph)).not.toMatch(/"SoftwareApplication"/);
+    const app = { offers: catalog.itemListElement };
+    expect(app.offers[0].itemOffered).toEqual({ '@id': 'https://modpagespeed.com/#software' });
+    for (const o of app.offers.slice(1)) expect(o.itemOffered['@type']).toBe('Service');
     const offers: Array<{
       price?: number;
       priceCurrency?: string;

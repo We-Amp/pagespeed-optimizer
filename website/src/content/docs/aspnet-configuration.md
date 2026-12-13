@@ -3,7 +3,7 @@ title: 'ASP.NET Core settings'
 description: 'Configuration reference for the mod_pagespeed ASP.NET Core middleware: appsettings.json PageSpeed options, cache and worker settings, and hot reload.'
 order: 28
 group: 'Configure'
-lastUpdated: 2026-11-15
+lastUpdated: 2026-12-10
 ---
 
 The mod_pagespeed ASP.NET Core middleware (`WeAmp.PageSpeed.AspNetCore`) is
@@ -44,8 +44,8 @@ Add a `PageSpeed` section to your appsettings.json:
 ## Options
 
 The middleware binds to a `PageSpeedOptions` instance with four nested sections:
-`Cache`, `Html`, `Worker`, and `Console`. All options support hot reload via
-`IOptionsMonitor<PageSpeedOptions>`.
+`Cache`, `Html`, `Worker`, and `Console`. Most options support hot reload via
+`IOptionsMonitor<PageSpeedOptions>`; `Cache.*` and `Worker.*` take effect at the next application start.
 
 ### Top-level (`PageSpeed`)
 
@@ -60,6 +60,7 @@ The middleware binds to a `PageSpeedOptions` instance with four nested sections:
 | `MaxAssetCacheBytes`     | int      | `10485760` (10 MB)                                    | Max asset (image/CSS/JS) size to cache. Larger assets pass through without caching or worker notification.                                                                                                   |
 | `ExcludePaths`           | string[] | `["/api/", "/signalr/", "/_blazor/", "/_framework/"]` | URL path prefixes the middleware skips entirely. Override to add your own prefixes.                                                                                                                          |
 | `EnableAgentOptimize`    | bool     | `false`                                               | Serve the page's Markdown copy to a request that asks for it (`Accept: text/markdown`), when the worker runs with `--agent-optimize`. See [Agent responses](#agent-responses). |
+| `RecordResponses`        | bool     | `true`                                                | On a cache miss whose response would be stored, the middleware requests the same URL once more as an anonymous request to record it. Set to `false` for an app whose GET handlers have side effects. |
 | `AgentContentSignal`     | string   | none                                                  | Value of the `content-signal` header sent with the Markdown copy, for example `search=yes, ai-input=yes, ai-train=no`. Unset: no header. Printable ASCII on one line, at most 512 characters; any other value fails validation at startup. |
 
 #### Agent responses
@@ -88,7 +89,7 @@ The cache is a single mmap'd Cyclone volume file — not a directory of fragment
 
 | Option                 | Type   | Default                           | Description                                                             |
 | ---------------------- | ------ | --------------------------------- | ----------------------------------------------------------------------- |
-| `VolumePath`           | string | `/var/cache/pagespeed/volume.dat` | Required. Path to the Cyclone cache volume file. Created the first time `Enabled` is true. |
+| `VolumePath`           | string | `/var/cache/pagespeed/volume.dat` | Required. Path to the Cyclone Cache volume file. Created the first time `Enabled` is true. |
 | `VolumeSizeBytes`      | ulong  | `1073741824` (1 GiB)              | Volume size in bytes.                                                   |
 | `EnableChecksum`       | bool   | `true`                            | Verify checksums on cache reads.                                        |
 | `RamCacheSizeBytes`    | long   | `67108864` (64 MiB)               | In-process RAM cache size in bytes. Set to `0` to disable.              |
@@ -108,14 +109,13 @@ the in-process .NET middleware does not default async-CSS on.
 
 | Option                   | Type | Default          | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ------------------------ | ---- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EnableCriticalCss`      | bool | `true`           | Extract above-the-fold CSS and inline it; defer the rest.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `EnableCriticalCss`      | bool | `true`           | Extract above-the-fold CSS and inline it. The full stylesheet is deferred only with `EnableAsyncCss`.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `EnableLazyLoad`         | bool | `true`           | Add `loading="lazy"` to below-the-fold images. "Below the fold" is by DOM source order, not CSS layout, and how many leading body images are exempt depends on LCP detection. When a valid LCP candidate is found, that image gets `fetchpriority="high"` and body images #1–#3 are exempt as an above-fold safety guard (lazy starts at the 4th image). When there is no LCP candidate, only the first body image is protected (it gets `fetchpriority="high"`) and lazy-loading starts at the 2nd image. |
 | `EnableImageDimensions`  | bool | `true`           | Add explicit `width`/`height` to images that omit them.                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `EnableLcpPreload`       | bool | `true`           | Emit a `<link rel="preload">` hint for the detected LCP image.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `EnablePreconnect`       | bool | `true`           | Emit `<link rel="preconnect">` hints for referenced third-party origins.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `EnableSpeculationRules` | bool | `false`          | Emit a speculation-rules script for in-page prefetching.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `EnableAsyncCss`         | bool | `false`          | Defer render-blocking stylesheets via a content-hashed async loader. Defaults `false` (opt-in), because the host must also serve the loader path. The middleware emits the loader only when this is `true` **and** critical-CSS inlining produced inlined rules for the page — both conditions are required. (The nginx/worker front-end is a separate code path with its own, stricter condition: it defers only for a page whose above-the-fold appearance it has confirmed unchanged against the stylesheet being served. The in-process middleware has no browser and so cannot make that confirmation; its byte-based check plus this opt-in flag are what gate it.)                                                  |
-| `EnableScriptDeferral`   | bool | `true`           | Defer scripts based on browser-coverage analysis. See [Browser analysis](/docs/browser-analysis/).                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `Viewport`               | enum | `Desktop`        | Viewport class used for capability-mask classification. `Mobile`, `Tablet`, or `Desktop`.                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `MaxHtmlSizeBytes`       | int  | `5242880` (5 MB) | Max HTML size to process. Larger documents pass through.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `MaxCssSizeBytes`        | int  | `2097152` (2 MB) | Max CSS size to process. Larger stylesheets pass through.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -332,9 +332,9 @@ There are two reasons to set `SocketPath` explicitly:
   where the worker lives in its own container or unit). The path is used
   verbatim.
 - **`null` or an empty string** disables worker coordination entirely. The
-  middleware still optimizes inline, but no out-of-process variants
-  (image transcoding, critical-CSS extraction) are built, and the Dashboard
-  stays at zero. The worker logs a startup warning so this state is never
+  middleware still optimizes inline, critical-CSS inlining included, but no
+  out-of-process variants (image transcoding) are built, and the Dashboard
+  stays at zero. The application logs a startup warning so this state is never
   silent. Only set this if you specifically want inline-only behavior.
 
 To run the worker as a fully separate process, pair a concrete `SocketPath`
@@ -361,8 +361,8 @@ required.
 
 This includes toggling the master switch, flipping any `Html.Enable*` toggle,
 adjusting cache TTLs, and switching cache modes. Cache contents are preserved
-across configuration changes. Worker-process options (`AutoStart`, `SocketPath`,
-`ApiPort`) apply at the next worker (re)start. The first time the master switch
+across configuration changes. `Cache.*` and the worker options (`AutoStart`, `SocketPath`,
+`ApiPort`) are read once and apply at the next application start; the worker is not restarted while the application runs. The first time the master switch
 is on, at startup or through a reload, PageSpeed opens the cache volume and
 launches the worker; switching it off later leaves both in place, so switching
 it on again needs no restart either.
@@ -440,7 +440,7 @@ defined by `Cache.VolumePath`. By default the volume lives at
 }
 ```
 
-The parent directory must exist and be writable by the application process. The
+The parent directory is created if it is missing, so the application process needs permission to create it, or it must already exist and be writable. The
 volume file is created on first run and grown to `VolumeSizeBytes`. Reusing the
 same file across restarts preserves the cache; pointing at a fresh path starts
 cold.
@@ -497,8 +497,7 @@ minification untouched:
       "EnableCriticalCss": false,
       "EnableLcpPreload": false,
       "EnableAsyncCss": false,
-      "EnableSpeculationRules": false,
-      "EnableScriptDeferral": false
+      "EnableSpeculationRules": false
     }
   }
 }

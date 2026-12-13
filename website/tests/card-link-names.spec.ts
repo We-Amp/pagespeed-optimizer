@@ -22,7 +22,8 @@ test('integration card links are named by the card title alone', async ({ page }
     .evaluateAll((els) => els.map((el) => el.getAttribute('href')));
   expect(cardLinks).toHaveLength(titles.length);
 
-  const links = (await axQuery(page, '#integrations', 'link')).map((l) => l.name);
+  // The cards' links; the section heading's own text links to the heading.
+  const links = (await axQuery(page, '#integrations .grid', 'link')).map((l) => l.name);
   for (const title of titles) expect(links).toContain(title);
   // No link in the grid reads the card body any more.
   for (const name of links) expect(name.split(/\s+/).length).toBeLessThan(6);

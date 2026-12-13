@@ -54,6 +54,11 @@ tracks strings, comments, and `url()` contexts. Five sequential phases:
    comments are still removed. The module's CSS filter must keep the same trigger
    set. The token-stream oracle accepts exactly the appended `*/` that closes such
    a comment.
+   Phases 2-5 take the sentinel as a parameter, and the property-name scans
+   (`AtCustomPropertyColon`, `IsValueGroupBrace`) treat it, and only it, as a
+   separator at the edges of a name and as the end of a name inside it, as the
+   comment separates tokens: `a{/*! c */--x:0.5}`
+   declares the custom property `--x`, whose value stays verbatim (#1142).
 2. **Phase 2** -- Remove whitespace around operators (`{`, `}`, `;`, `,`, combinators).
    Preserves spaces around `+` and `-` inside CSS math functions (the full
    CSS Values 4 set: `calc`/`min`/`max`/`clamp`/`round`/`mod`/`rem`/`abs`/

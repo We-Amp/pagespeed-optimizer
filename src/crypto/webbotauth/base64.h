@@ -5,7 +5,7 @@
 // @ 8e15a19ce (2026-07-02). Keep logic in sync manually; the RFC 9421/8941
 // core is standards-frozen.
 //
-// Self-contained, dependency-free base64 decoders for the Web-Bot-Auth
+// Self-contained, dependency-free base64 decoders (and a base64url encoder) for the Web-Bot-Auth
 // verifier.  This is plain RFC 4648 encoding (NOT cryptography -- the Ed25519
 // primitive is reused from @ed25519, see verifier.cc).  We implement it here
 // to keep the hermetic unit-test dependency closure minimal and to have an
@@ -31,6 +31,10 @@ bool Base64Decode(std::string_view in, std::string* out);
 // Decode URL-safe base64url (alphabet '-' '_'), padding optional (JWK style).
 // Returns true on success, false on any invalid character.
 bool Base64UrlDecode(std::string_view in, std::string* out);
+
+// Encode raw bytes as URL-safe base64url without padding (the JWK and RFC
+// 7638 thumbprint form).
+std::string Base64UrlEncodeUnpadded(std::string_view in);
 
 }  // namespace webbotauth
 }  // namespace pagespeed

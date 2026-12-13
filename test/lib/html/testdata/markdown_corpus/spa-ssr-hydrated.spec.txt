@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+category: spa
+url: https://corpus.example.test/routes/lake-loop
+floor: kept
+title: Trailhead – Lake Loop hike
+description: A 9 km loop around Lake Varden with one steep climb.
+date: -
+include: 9.2 km
+include: 310 m ascent
+include: A clockwise loop around Lake Varden on forest tracks
+include: Start at the car park by the boathouse
+include: the path climbs steeply for 800 metres to the viewpoint
+include: Bus 41 stops at the boathouse every hour on weekends.
+exclude: ☰
+exclude: Trailhead app · Download for your phone
+hidden: STATE-BLOB-MARKER
+outline: # Lake Loop
+outline: ## Route description
+outline: ## Getting there
+tables: 0
+code-fences: 0
+list-items: 0

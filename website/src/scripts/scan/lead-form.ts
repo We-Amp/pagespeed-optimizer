@@ -1,23 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2024-2026 We-Amp B.V.
 //
-// The one lead form of the v2 interface, plus the next-steps row and the
+// The one lead form of the scan interface, plus the next-steps row and the
 // share row under it. The shell renders the static form; this module fills
 // the topic chips once the scan result is in, adds the speed-help chip when
-// the speed result settles, and sends one lead per selected chip. Messages go
-// through the shell's single live region.
+// the speed result settles, and sends the whole form as one request (a general
+// question when no topic is ticked). Messages go through the shell's single
+// live region.
 
 import { resolveApiBase } from '../../lib/scan/api-base';
 import { speedStatus, type TileState } from '../../lib/scan/status';
 import {
+  CONSULTING,
+  FOUND_MARKER,
   MAX_TOPICS,
-  SITES_WEDGES,
+  STATUS_NOTE,
   chipsFor,
-  submitLeads,
+  emailOk,
+  newSubmissionId,
+  payloadForSubmission,
+  statusNoteApplies,
   type Chip,
   type LeadPayload,
 } from '../../lib/scan/lead';
 import { buildReportMarkdown } from '../../lib/scan/report';
+import { INSTALL_ROUTES, installRouteFor, type InstallRoute } from '../../lib/scan/install-route';
 import type { PsiBody, PsiResults, ScanOutcome, ScanReport } from './app';
 
 interface ScanState {
@@ -55,16 +62,14 @@ export function initLeadForm(state: ScanState) {
   const form: HTMLFormElement = found;
   const surface = box?.dataset.scanSurface === 'airead' ? 'airead' : 'analyze';
   const live = root.querySelector<HTMLElement>('[data-scan-live]')!;
-  const topicsEl = form.querySelector<HTMLElement>('[data-scan-topics]')!;
   const chipsEl = form.querySelector<HTMLElement>('[data-scan-chips]')!;
+  const topicsNote = form.querySelector<HTMLElement>('[data-scan-topics-note]');
   const emailEl = form.querySelector<HTMLInputElement>('input[name="email"]')!;
+  const emailErr = form.querySelector<HTMLElement>('[data-scan-lead-email-error]')!;
   const sitesEl = form.querySelector<HTMLInputElement>('[data-scan-sites]')!;
-  const sitesLabel = form.querySelector<HTMLElement>(`label[for="${sitesEl.id}"]`)!;
   const noteEl = form.querySelector<HTMLTextAreaElement>('textarea[name="note"]')!;
   const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
   const msgEl = form.querySelector<HTMLElement>('[data-scan-lead-msg]')!;
-  const preselectedEl = form.querySelector<HTMLElement>('[data-scan-preselected]')!;
-  const fallbackEl = form.querySelector<HTMLElement>('[data-scan-fallback]')!;
   const auditEl = root.querySelector<HTMLElement>('[data-scan-audit]')!;
   const nextRow = root.querySelector<HTMLElement>('[data-scan-next]')!;
   const shareRow = root.querySelector<HTMLElement>('[data-scan-share]')!;
@@ -83,10 +88,10 @@ export function initLeadForm(state: ScanState) {
   let pending = false;
   let permalink = '';
   let thanks: HTMLElement | null = null;
-  const sent = new Map<string, string>();
-  const fired = new Set<string>();
   // True once the visitor has changed a topic by hand: their choices are then left alone.
   let touched = false;
+  // The id of the submit attempt in progress; a retry after a failure reuses it.
+  let submissionId = '';
 
   function announce(text: string) {
     live.textContent = '';
@@ -94,11 +99,17 @@ export function initLeadForm(state: ScanState) {
   }
   function message(text: string, spoken = true) {
     msgEl.textContent = text;
-    const invalid = text ? 'true' : 'false';
-    emailEl.setAttribute('aria-invalid', invalid);
-    topicsEl.setAttribute('aria-invalid', invalid);
     if (spoken && text) announce(text);
   }
+  // The email error stays under the field until the address is valid.
+  function emailError(text: string) {
+    emailErr.textContent = text;
+    emailErr.hidden = !text;
+    emailEl.setAttribute('aria-invalid', text ? 'true' : 'false');
+  }
+  emailEl.addEventListener('input', () => {
+    if (!emailErr.hidden && emailOk(emailEl.value)) emailError('');
+  });
 
   function setPermalink(value: string) {
     let url: URL;
@@ -132,6 +143,15 @@ export function initLeadForm(state: ScanState) {
     const text = document.createElement('span');
     text.textContent = chip.label;
     label.append(input, text);
+    // A chip whose finding the result shows says so; the text is inside the label, so it
+    // is part of the checkbox's accessible name.
+    if (chip.found) {
+      const found = document.createElement('span');
+      found.className = 'text-xs text-text-muted';
+      found.dataset.scanChipFound = '';
+      found.textContent = FOUND_MARKER;
+      label.append(' ', found);
+    }
     // Keep display order when a chip arrives late.
     const at = chips.findIndex((c) => c.id === chip.id);
     const next = chips
@@ -146,24 +166,17 @@ export function initLeadForm(state: ScanState) {
   }
 
   function selected(): Chip[] {
-    return chips.filter((c) => inputOf(c.id)?.checked && !sent.has(c.id));
+    return chips.filter((c) => inputOf(c.id)?.checked);
   }
 
   function onTopicsChange() {
-    const picked = selected();
-    fallbackEl.hidden = picked.length > 0 || !preselectedEl.hidden;
-    const wantsSites = picked.some((c) => SITES_WEDGES.includes(c.wedge));
-    sitesEl.hidden = !wantsSites;
-    sitesLabel.hidden = !wantsSites;
-    if (picked.length > MAX_TOPICS) message('Pick up to four topics.');
+    if (topicsNote) {
+      const show = statusNoteApplies(chips);
+      topicsNote.textContent = show ? STATUS_NOTE : '';
+      topicsNote.hidden = !show;
+    }
+    if (selected().length > MAX_TOPICS) message('Pick up to four topics.');
     else if (msgEl.textContent === 'Pick up to four topics.') message('', false);
-  }
-
-  // The second lead sentence is true only while a chip is pre-selected.
-  function syncPreselectedNote() {
-    const any = chips.some((c) => inputOf(c.id)?.checked);
-    preselectedEl.hidden = !any;
-    fallbackEl.hidden = any;
   }
 
   function psiNumbers() {
@@ -186,21 +199,17 @@ export function initLeadForm(state: ScanState) {
     rendered = null;
     renderedSpeed = null;
     chips = [];
-    sent.clear();
-    fired.clear();
     permalink = '';
     touched = false;
+    submissionId = '';
     pending = true;
-    preselectedEl.hidden = true;
-    fallbackEl.hidden = true;
     auditEl.classList.add('invisible');
     downloadBtn.hidden = true;
     const bar = document.createElement('span');
     bar.className = 'scan-skeleton';
     bar.setAttribute('aria-hidden', 'true');
     chipsEl.replaceChildren(bar);
-    sitesEl.hidden = true;
-    sitesLabel.hidden = true;
+    if (topicsNote) topicsNote.hidden = true;
     form.hidden = false;
     nextRow.hidden = false;
     shareRow.hidden = false;
@@ -210,7 +219,8 @@ export function initLeadForm(state: ScanState) {
     thanks = null;
     message('', false);
     submitBtn.disabled = true;
-    busy = false;
+    setBusy(false);
+    showRoute(INSTALL_ROUTES.download);
   }
 
   function sync() {
@@ -229,13 +239,13 @@ export function initLeadForm(state: ScanState) {
       pending = false;
       thanks?.remove();
       thanks = null;
-      sent.clear();
-      fired.clear();
       touched = false;
+      submissionId = '';
+      message('', false);
       chipsEl.replaceChildren();
-      chips = chipsFor(scan.report, speed, surface);
+      chips = chipsFor(scan.report, speed);
       chips.forEach(addChip);
-      syncPreselectedNote();
+      showRoute(installRouteFor(scan.report));
       auditEl.classList.toggle('invisible', !scan.report);
       form.hidden = false;
       submitBtn.disabled = false;
@@ -245,24 +255,23 @@ export function initLeadForm(state: ScanState) {
     if (speed !== renderedSpeed && !thanks) {
       renderedSpeed = speed;
       // Add the speed-help chip without touching the visitor's choices.
-      const next = chipsFor(scan.report, speed, surface);
-      // Until the visitor touches a topic, the pre-selection follows the
-      // newest result (a Poor speed result can take a slot from the others).
+      const next = chipsFor(scan.report, speed);
+      // Until the visitor touches a topic, the speed-help chip follows the
+      // newest speed result. No other chip is ever ticked for the visitor.
       if (!touched) {
-        for (const c of next) {
-          const input = inputOf(c.id);
-          if (input) input.checked = c.selected;
-        }
+        const input = inputOf(CONSULTING.id);
+        const chip = next.find((c) => c.id === CONSULTING.id);
+        if (input && chip) input.checked = chip.selected;
       }
       for (const chip of next) {
         if (!chips.some((c) => c.id === chip.id)) {
-          // A late chip is pre-selected only while there is room under the cap.
-          if (chip.selected && selected().length >= MAX_TOPICS) chip.selected = false;
+          // A late speed-help chip is pre-selected only while the visitor has
+          // not touched the topics (and there is room under the cap).
+          if (chip.selected && (touched || selected().length >= MAX_TOPICS)) chip.selected = false;
           chips = next.map((c) => chips.find((o) => o.id === c.id) ?? c);
           addChip(chip);
         }
       }
-      syncPreselectedNote();
       onTopicsChange();
     }
   }
@@ -275,100 +284,118 @@ export function initLeadForm(state: ScanState) {
   });
 
   const apiBase = () => resolveApiBase(location.search, location.hostname);
-  async function post(payload: LeadPayload): Promise<boolean> {
+  // The HTTP status of the answer; 0 when the request did not get one.
+  async function post(payload: LeadPayload): Promise<number> {
     try {
       const res = await fetch(`${apiBase()}/contact`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      return res.ok;
+      return res.status;
     } catch {
-      return false;
+      return 0;
+    }
+  }
+
+  // While a request is on its way the button says so but stays focusable, so
+  // focus is still on it when the answer comes back.
+  function setBusy(on: boolean) {
+    busy = on;
+    if (on) {
+      submitBtn.setAttribute('aria-disabled', 'true');
+      submitBtn.setAttribute('aria-busy', 'true');
+    } else {
+      submitBtn.removeAttribute('aria-disabled');
+      submitBtn.removeAttribute('aria-busy');
     }
   }
 
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
+    // A second click while the request is on its way sends nothing.
     if (busy) return;
-    const picked = selected();
-    if (picked.length === 0) {
-      message('Pick at least one topic.');
-      return;
-    }
-    if (picked.length > MAX_TOPICS) {
+    const ticked = selected();
+    if (ticked.length > MAX_TOPICS) {
       message('Pick up to four topics.');
       return;
     }
-    if (!emailEl.reportValidity()) return;
-    message('', false);
-    busy = true;
-    submitBtn.disabled = true;
-    submitBtn.setAttribute('aria-busy', 'true');
-    for (const chip of picked) {
-      if (chip.gated && !fired.has(chip.wedge)) {
-        fired.add(chip.wedge);
-        track(`airead-next-${chip.wedge}`);
-      }
+    const email = emailEl.value.trim();
+    if (!emailOk(email)) {
+      const text = email
+        ? 'Enter a valid email address, like name@example.com.'
+        : 'Enter your email address.';
+      emailError(text);
+      // Moving focus to the field reads its error out. When focus is already
+      // there (Enter in the field) nothing moves, so the error is announced.
+      if (document.activeElement === emailEl) announce(text);
+      else emailEl.focus();
+      return;
     }
+    emailError('');
+    message('', false);
+    setBusy(true);
+    submissionId ||= newSubmissionId();
     const { mobile, desktop } = psiNumbers();
-    const outcomes = await submitLeads(
-      picked,
+    const payload = payloadForSubmission(
+      chips,
+      ticked.map((c) => c.id),
       {
-        email: emailEl.value.trim(),
-        sites: sitesEl.hidden ? '' : sitesEl.value.trim(),
+        email,
+        sites: sitesEl.value.trim(),
         note: noteEl.value,
         url: state.url,
         mobile,
         desktop,
         t: loadedAt,
+        submissionId,
       },
       (state.lastScan?.report as ScanReport | null) ?? null,
-      post,
     );
-    busy = false;
-    submitBtn.disabled = false;
-    submitBtn.removeAttribute('aria-busy');
-    for (const { chip, ok } of outcomes) {
-      if (!ok) continue;
-      track('lead_submit', {
-        channel: 'scan',
-        topic: chip.id,
-        wedge: chip.wedge,
-        source_path: location.pathname,
-      });
-      sent.set(chip.id, chip.label);
-      const input = inputOf(chip.id);
-      if (input) {
-        input.checked = false;
-        input.disabled = true;
-      }
-    }
-    const failed = outcomes.filter((o) => !o.ok).map((o) => o.chip.label);
-    if (failed.length) {
-      const done = [...sent.values()];
+    const status = await post(payload);
+    setBusy(false);
+    if (status < 200 || status > 299) {
+      // Everything the visitor filled in stays as it is, ready to send again.
       message(
-        (done.length ? `Sent: ${done.join(', ')}. ` : '') +
-          `We could not send: ${failed.join(', ')}. Try again.`,
+        status === 400
+          ? 'We could not send your request. Check the email address and try again.'
+          : status === 429
+            ? 'Too many requests from this connection. Try again in a minute.'
+            : 'We could not send your request. Try again.',
       );
-      onTopicsChange();
       return;
     }
-    showThanks();
+    submissionId = '';
+    const chosen = payload.topics.filter((t) => t.chosen);
+    track('lead_submit', {
+      channel: 'scan',
+      topic: payload.topic,
+      wedge: payload.wedge,
+      source_path: location.pathname,
+      topics_n: chosen.length,
+    });
+    for (const topic of chosen) {
+      if (topic.wedge) track(`airead-next-${topic.wedge}`);
+    }
+    showThanks(
+      email,
+      ticked.map((c) => c.label),
+    );
   });
 
-  function showThanks() {
+  function showThanks(email: string, labels: string[]) {
     form.hidden = true;
     thanks = document.createElement('div');
     thanks.className = 'mt-8 rounded-2xl border border-border bg-bg-elevated p-5 sm:p-6';
     thanks.tabIndex = -1;
     const line = document.createElement('p');
-    line.className = 'text-text-body';
-    line.textContent =
-      'Thanks, your message is in. An engineer replies within one business day (CET).';
+    line.className = 'text-text-body [overflow-wrap:anywhere]';
+    line.textContent = `Sent. We usually reply to ${email} within one business day (CET).`;
     const topics = document.createElement('p');
     topics.className = 'mt-1 text-sm text-text-muted';
-    topics.textContent = `Topics sent: ${[...sent.values()].join(', ')}.`;
+    // A general question names no topic: the visitor ticked none.
+    topics.textContent =
+      labels.length === 0 ? 'Your question was sent.' : `Topics sent: ${labels.join(', ')}.`;
     thanks.append(line, topics);
     form.after(thanks);
     announce(`${line.textContent} ${topics.textContent}`);
@@ -381,9 +408,26 @@ export function initLeadForm(state: ScanState) {
   root
     .querySelector<HTMLElement>('[data-scan-cta="audit"]')
     ?.setAttribute('data-umami-event-surface', surface);
+  // The install button goes to the page for the web server the scan saw; the
+  // event keeps its name and carries the destination as a property.
+  const reasonEl = nextRow.querySelector<HTMLElement>('[data-scan-route-reason]');
+  function showRoute(route: InstallRoute) {
+    if (reasonEl) {
+      reasonEl.textContent = route.reason;
+      reasonEl.hidden = !route.reason;
+    }
+    if (!download) return;
+    download.setAttribute('href', route.href);
+    download.textContent = `${route.label} \u2192`;
+    download.setAttribute('data-umami-event-route', route.id);
+  }
+  showRoute(INSTALL_ROUTES.download);
   if (surface === 'airead') {
     download?.setAttribute('data-umami-event', 'airead-cta-optimize');
-    support?.setAttribute('data-umami-event', 'airead-cta-buy');
+    support?.setAttribute('data-umami-event', 'cta_commercial');
+    support?.setAttribute('data-umami-event-offer', 'support');
+    support?.setAttribute('data-umami-event-surface', 'airead');
+    support?.setAttribute('data-umami-event-position', 'scan_result');
   } else {
     download?.setAttribute('data-umami-event', 'psi-result-install-cta');
     support?.setAttribute('data-umami-event', 'cta_commercial');

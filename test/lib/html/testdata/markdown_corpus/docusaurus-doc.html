@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright (c) 2024-2026 We-Amp B.V.
+     Markdown quality corpus (#1054): original fixture in the shape a
+     React-based docs generator renders server-side (navbar, doc sidebar
+     menu, breadcrumbs nav, article > div.markdown with hash-link anchors
+     whose text is a zero-width space, admonition, tabbed code blocks with
+     hidden inactive panels, copy buttons, a doc footer "Edit this page" and
+     "Last updated", pagination nav, and a right-hand table of contents
+     inside main). Text invented. -->
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<title>Configuring retries | Courier SDK</title>
+<meta name="description" content="Set retry limits, backoff and which errors count as retryable.">
+</head>
+<body class="navigation-with-keyboard">
+<div id="__docusaurus">
+<nav aria-label="Main" class="navbar navbar--fixed-top"><div class="navbar__inner"><a class="navbar__brand" href="/">Courier SDK</a><a class="navbar__item" href="/docs/intro">Docs</a><a class="navbar__item" href="/api">API</a></div></nav>
+<div class="main-wrapper docs-wrapper">
+<aside class="theme-doc-sidebar-container"><nav aria-label="Docs sidebar" class="menu"><ul class="menu__list"><li><a href="/docs/intro">Introduction</a></li><li><a href="/docs/retries" aria-current="page">Configuring retries</a></li></ul></nav></aside>
+<main class="docMainContainer"><div class="container"><div class="row">
+  <div class="col docItemCol">
+    <nav class="theme-doc-breadcrumbs" aria-label="Breadcrumbs"><ul class="breadcrumbs"><li><a href="/">Home</a></li><li><span>Configuring retries</span></li></ul></nav>
+    <article><div class="theme-doc-markdown markdown">
+      <header><h1>Configuring retries</h1></header>
+      <p>The client retries idempotent requests by default. You can change how many times and how long it waits.</p>
+      <h2 class="anchor" id="limits">Limits<a href="#limits" class="hash-link" aria-label="Direct link to Limits" title="Direct link to Limits">&#8203;</a></h2>
+      <p>Set <code>maxRetries</code> to 0 to turn retries off.</p>
+      <div class="theme-admonition theme-admonition-warning alert alert--warning"><div class="admonitionHeading"><span class="admonitionIcon"><svg viewBox="0 0 16 16"><path d="M0 0"/></svg></span>warning</div><div class="admonitionContent"><p>Non-idempotent requests are never retried, whatever the limit.</p></div></div>
+      <h2 class="anchor" id="backoff">Backoff<a href="#backoff" class="hash-link" aria-label="Direct link to Backoff" title="Direct link to Backoff">&#8203;</a></h2>
+      <div class="tabs-container"><ul role="tablist" class="tabs"><li role="tab" aria-selected="true" class="tabs__item">JavaScript</li><li role="tab" aria-selected="false" class="tabs__item">Python</li></ul>
+        <div class="margin-top--md">
+          <div role="tabpanel"><div class="codeBlockContainer"><pre class="prism-code language-js"><code class="codeBlockLines"><span class="token-line">const client = new Courier({ maxRetries: 3, backoff: "exponential" });</span></code></pre><button type="button" aria-label="Copy code to clipboard" class="clean-btn">Copy</button></div></div>
+          <div role="tabpanel" hidden><div class="codeBlockContainer"><pre class="prism-code language-python"><code class="codeBlockLines"><span class="token-line">client = Courier(max_retries=3, backoff="exponential")</span></code></pre></div></div>
+        </div></div>
+    </div>
+    <footer class="theme-doc-footer docusaurus-mt-lg"><div class="row"><div class="col"><a href="https://git.example.test/edit/main/docs/retries.md" class="theme-edit-this-page">Edit this page</a></div><div class="col lastUpdated"><span class="theme-last-updated">Last updated on <b><time datetime="2026-08-30T12:00:00.000Z">Aug 30, 2026</time></b></span></div></div></footer>
+    </article>
+    <nav class="pagination-nav docusaurus-mt-lg" aria-label="Docs pages"><a class="pagination-nav__link pagination-nav__link--prev" href="/docs/intro"><div class="pagination-nav__sublabel">Previous</div><div class="pagination-nav__label">Introduction</div></a></nav>
+  </div>
+  <div class="col col--3"><div class="tableOfContents thin-scrollbar theme-doc-toc-desktop"><ul class="table-of-contents"><li><a href="#limits" class="table-of-contents__link toc-highlight">Limits</a></li><li><a href="#backoff" class="table-of-contents__link toc-highlight">Backoff</a></li></ul></div></div>
+</div></div></main>
+</div>
+<footer class="footer footer--dark"><div class="footer__copyright">Copyright © 2026 Courier SDK contributors.</div></footer>
+</div>
+</body>
+</html>

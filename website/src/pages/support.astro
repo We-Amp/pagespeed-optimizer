@@ -15,12 +15,15 @@
 // (there is no private or subscriber repository), and nothing here claims a
 // provenance on packages.
 
+import SectionHeading from '../components/SectionHeading.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import SupportTiers from '../components/SupportTiers.astro';
 import PageHero from '../components/PageHero.astro';
 import Icon from '../components/Icon.astro';
 import { faqSupport } from '../data/faq-support';
 import { stripHtml } from '../data/faq-shared';
+import Button from '../components/Button.astro';
+import CodeBlock from '../components/CodeBlock.astro';
 import {
   PRODUCT_NAME,
   COMMERCIAL_EMAIL,
@@ -35,6 +38,8 @@ import {
   formatFingerprint,
   RESPONSE_TARGETS_LINE,
   SOURCE_PUBLICATION,
+  AUDIT_PRICE_EUR,
+  formatEur,
 } from '../data/product-facts.mjs';
 
 const PRODUCT = `${PRODUCT_NAME}`;
@@ -109,6 +114,8 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
 ---
 
 <BaseLayout
+  breadcrumb
+  breadcrumbLeafName="Support"
   title={`${PRODUCT} support from the people who build it`}
   description="Support subscriptions for mod_pagespeed: a direct line to its engineers, response targets, advance notice of security releases."
   jsonLd={jsonLd}
@@ -124,9 +131,9 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
       who answers when something breaks.
     </Fragment>
     <div class="mt-8 flex flex-wrap gap-3">
-      <a
+      <Button
+        variant="primary"
         href="#tiers"
-        class="btn-primary"
         data-umami-event="cta_commercial"
         data-umami-event-offer="support"
         data-umami-event-surface="support"
@@ -135,17 +142,17 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
         <span>
           See prices <span aria-hidden="true">&rarr;</span>
         </span>
-      </a>
-      <a
+      </Button>
+      <Button
+        variant="secondary"
         href="/contact/?topic=support"
-        class="btn-secondary"
         data-umami-event="cta_commercial"
         data-umami-event-offer="support"
         data-umami-event-surface="support"
         data-umami-event-position="hero_contact"
       >
         Talk to an engineer
-      </a>
+      </Button>
     </div>
   </PageHero>
 
@@ -153,7 +160,9 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
 
   {/* What a subscription buys */}
   <section id="what-you-get" class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 section">
-    <h2 class="h2-section text-text-body">What a subscription buys</h2>
+    <SectionHeading id="what-a-subscription-buys" class="h2-section text-text-body">
+      What a subscription buys
+    </SectionHeading>
     <dl class="mt-8 readout-plate divide-y divide-border">
       {buys.map((row) => (
         <div class="grid grid-cols-1 gap-1 px-5 py-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
@@ -165,7 +174,7 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
         </div>
       ))}
     </dl>
-    <p class="mt-6 text-body text-text-muted max-w-3xl">
+    <p class="mt-6 text-prose max-w-[47.5rem]">
       Subscriptions are governed by the{' '}
       <a href={LICENSING_TERMS_URL} class="text-interactive hover:text-interactive-hover underline">
         support terms
@@ -180,10 +189,12 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
 
   {/* Tiers */}
   <section id="tiers" class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 section">
-    <h2 class="h2-section text-text-body">Three tiers</h2>
-    <p class="mt-4 text-text-muted max-w-3xl">
-      Tiers differ in fleet size, response targets and what each adds. The software, and everything
-      signed and attested, is the same in all three.
+    <SectionHeading id="three-tiers" class="h2-section text-text-body">
+      Three tiers
+    </SectionHeading>
+    <p class="mt-4 text-prose max-w-[47.5rem]">
+      Tiers differ in how many people can open tickets, in response targets and in what each adds.
+      The software, and everything signed and attested, is the same in all three.
     </p>
     <div class="mt-10">
       <SupportTiers surface="support" />
@@ -198,8 +209,10 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
   <section id="hardened-builds" class="border-t border-border bg-bg-secondary section">
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
       <p class="eyebrow">For your security team</p>
-      <h2 class="mt-3 h2-section text-text-body">Signed packages and images</h2>
-      <p class="mt-4 text-text-muted max-w-3xl">
+      <SectionHeading id="signed-packages-and-images" class="mt-3 h2-section text-text-body">
+        Signed packages and images
+      </SectionHeading>
+      <p class="mt-4 text-prose max-w-[47.5rem]">
         Every install of {PRODUCT} runs the same software from the same source, whatever the support
         tier. Here is what is signed today, for everyone.
       </p>
@@ -298,32 +311,30 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
             Everything is the same software under the {SOURCE_PUBLICATION.license}. A subscription
             adds support, not a different license.
           </p>
-          <a
+          <Button
+            variant="secondary"
             href="/contact/?topic=support"
-            class="btn-secondary mt-6"
+            class="mt-6"
             data-umami-event="cta_commercial"
             data-umami-event-offer="support"
             data-umami-event-surface="support"
             data-umami-event-position="hardened_builds"
           >
             Ask about support
-          </a>
+          </Button>
         </div>
       </div>
 
       <div id="verify" class="mt-10">
         <h3 class="font-semibold text-text-body">Verify what you install today</h3>
-        <p class="mt-2 text-body text-text-muted max-w-3xl">
+        <p class="mt-2 text-prose max-w-[47.5rem]">
           Two keys for two jobs. For the repositories: fetch the repository key, check its
           fingerprint and pin apt to it. For files downloaded from a mod_pagespeed GitHub release:
           fetch the release signing key, check its fingerprint, verify the signature on{' '}
           <code>SHA256SUMS</code> against a keyring that holds only that key, then check the files
           against it.
         </p>
-        <pre
-          tabindex="0"
-          class="mt-4 overflow-x-auto rounded-lg bg-bg-recessed p-4 text-xs text-text-body"
-        ><code>{verifyRecipe}</code></pre>
+        <CodeBlock lang="bash" code={verifyRecipe} class="mt-4" />
         <p class="mt-3 text-small text-text-annotation">
           On dnf, the{' '}
           <a
@@ -348,15 +359,18 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
   <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 section">
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <div id="hosting-partners" class="card flex flex-col">
-        <h2 class="text-xl font-semibold text-text-body">Hosting partner program</h2>
+        <h2 data-heading-card class="text-xl font-semibold text-text-body">
+          Hosting partner program
+        </h2>
         <p class="mt-3 flex-1 text-body text-text-muted">
           For providers running {PRODUCT} across a multi-tenant fleet: Priority-level support for
           your second- and third-line team, plus cPanel/EA4 and distribution-channel upkeep. One
           agreement per provider, unlimited hosted domains.
         </p>
-        <a
+        <Button
+          variant="secondary"
           href="/hosting-partners/"
-          class="btn-secondary mt-6 self-start"
+          class="mt-6 self-start"
           data-umami-event="cta_commercial"
           data-umami-event-offer="hosting"
           data-umami-event-surface="support"
@@ -365,19 +379,27 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
           <span>
             The partner program <span aria-hidden="true">&rarr;</span>
           </span>
-        </a>
+        </Button>
       </div>
       <div id="consulting" class="card flex flex-col">
-        <h2 class="text-xl font-semibold text-text-body">Consulting and integration</h2>
+        <h2 data-heading-card class="text-xl font-semibold text-text-body">
+          Consulting and integration
+        </h2>
         <p class="mt-3 flex-1 text-body text-text-muted">
           When the question is your site rather than the software, We-Amp's consulting practice
           takes over: a fixed-price performance and configuration audit delivered as a written
           report, integration into your stack, rules written for your own sites, and longer
-          engagements on caching and reverse-proxy infrastructure.
+          engagements on caching and reverse-proxy infrastructure. For AI-agent readability there is
+          a separate{' '}
+          <a href="/pricing/#audit" class="text-interactive hover:text-interactive-hover underline">
+            agent-readiness audit
+          </a>{' '}
+          at {formatEur(AUDIT_PRICE_EUR)} per site.
         </p>
-        <a
+        <Button
+          variant="secondary"
           href={CONSULTING_URL}
-          class="btn-secondary mt-6 self-start"
+          class="mt-6 self-start"
           data-umami-event="cta_commercial"
           data-umami-event-offer="consulting"
           data-umami-event-surface="support"
@@ -386,7 +408,7 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
           <span>
             Consulting at we-amp.com <span aria-hidden="true">&rarr;</span>
           </span>
-        </a>
+        </Button>
       </div>
     </div>
   </section>
@@ -395,7 +417,9 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
   <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pb-16">
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <div id="existing-customers" class="rounded-lg border border-border bg-bg-secondary p-6">
-        <h2 class="text-xl font-semibold text-text-body">Already a customer?</h2>
+        <h2 data-heading-card class="text-xl font-semibold text-text-body">
+          Already a customer?
+        </h2>
         <p class="mt-3 text-body text-text-muted">
           IISpeed and mod_pagespeed 1.x license holders move to {PRODUCT} at no cost, and paid terms
           are honored to expiry. To transfer a license or renew into a support subscription, use the{' '}
@@ -414,7 +438,9 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
         </p>
       </div>
       <div id="reach-us" class="rounded-lg border border-border bg-bg-secondary p-6">
-        <h2 class="text-xl font-semibold text-text-body">How to reach us</h2>
+        <h2 data-heading-card class="text-xl font-semibold text-text-body">
+          How to reach us
+        </h2>
         <p class="mt-3 text-body text-text-muted">
           The{' '}
           <a href="/contact/" class="text-interactive hover:text-interactive-hover underline">
@@ -427,7 +453,8 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
           >
             {COMMERCIAL_EMAIL}
           </a>
-          . We reply within one business day (CET). Vulnerability reports go to{' '}
+          . We usually reply within one business day (CET); a committed first-response time comes
+          with a support subscription. Vulnerability reports go to{' '}
           <a
             href="mailto:security@modpagespeed.com"
             class="text-interactive hover:text-interactive-hover underline"
@@ -446,9 +473,11 @@ const buys: Array<{ key: string; value: string; detail: string }> = [
 
   {/* FAQ */}
   <section id="faq" class="border-t border-border section">
-    <div class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
-      <h2 class="h2-section text-center text-text-body">Support questions</h2>
-      <div class="mt-8 space-y-3">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <SectionHeading id="support-questions" class="h2-section text-text-body">
+        Support questions
+      </SectionHeading>
+      <div class="mt-8 max-w-[47.5rem] space-y-3">
         {faqSupport.map((entry) => (
           <details class="group rounded-lg border border-border bg-bg-elevated">
             <summary class="flex items-center justify-between gap-3 cursor-pointer list-none px-4 py-3 text-body font-semibold text-text-body">

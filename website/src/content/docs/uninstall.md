@@ -3,11 +3,11 @@ title: 'Uninstall and rollback'
 description: 'Remove mod_pagespeed per shape (apt, dnf, cPanel, Docker, Helm, IIS, NuGet), what each leaves behind, cache cleanup, and rolling back a release.'
 order: 56
 group: 'Operate'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-12
 datePublished: 2026-10-08
 faq:
   - q: 'Does removing the packages delete the cache?'
-    a: 'Not on `remove`. On Debian and Ubuntu, `apt-get purge` also deletes the worker cache at its default location, `/var/cache/pagespeed-optimizer`; a relocated cache directory and the module cache under `FileCachePath` are yours to delete, on every distribution.'
+    a: 'On Debian and Ubuntu, not on `remove`; `apt-get purge` deletes the worker cache at its default location, `/var/cache/pagespeed-optimizer`. On the Red Hat family, which has no purge step, `dnf remove` keeps it from 2.13.0 (earlier releases deleted it); delete it by hand. A relocated cache directory and the module cache under `FileCachePath` are yours to delete, on every distribution.'
   - q: 'Can I roll back to the previous release?'
     a: 'Yes. Roll the module and the `pagespeed-optimizer` worker back together, optimizer first. After a release that changed the cache format the previous release files are still on disk, so the rollback starts with a warm cache.'
 ---
@@ -48,11 +48,11 @@ manager counts it as unused once the module is gone. `dnf remove` without
 `apt-get remove` or `purge` on its own leaves the web server installed.
 :::
 
-What stays after `remove`:
+What stays after `remove` on Debian and Ubuntu (`purge` deletes the
+configuration and the default cache):
 
 - The module configuration: `pagespeed.conf` and `pagespeed_daemon.conf` under
-  `/etc/apache2/` (Debian and Ubuntu) or `/etc/httpd/conf.d/` (Red Hat family),
-  and your own nginx `pagespeed` directives.
+  `/etc/apache2/`, and your own nginx `pagespeed` directives.
 - The worker's host overrides, `/etc/default/pagespeed-optimizer`, and
   `/etc/pagespeed-optimizer/daemon.env`.
 - The worker cache at `/var/cache/pagespeed-optimizer`. `purge` removes only
@@ -65,9 +65,20 @@ What stays after `remove`:
   `/etc/pki/rpm-gpg/RPM-GPG-KEY-modpagespeed`. Delete them to stop the
   repository from being offered.
 
+On the Red Hat family, rpm has no purge step. From 2.13.0, `dnf remove` keeps
+the worker cache at `/var/cache/pagespeed-optimizer` and
+`/etc/pagespeed-optimizer/daemon.env` (the generated tokens), and a reinstall
+uses the same tokens; earlier releases deleted both. To delete them:
+`sudo rm -rf /etc/pagespeed-optimizer /var/cache/pagespeed-optimizer`. The
+configuration files follow rpm's own rule: one you did not edit
+(`/etc/httpd/conf.d/pagespeed.conf`, `pagespeed_daemon.conf` and
+`/etc/default/pagespeed-optimizer`) is deleted, and one you edited stays,
+renamed with a `.rpmsave` suffix. The repository files stay, as above.
+
 On cPanel / EasyApache 4: `sudo dnf remove ea-apache24-mod_pagespeed`. The
 package's uninstall script reloads EA4 Apache, so the module is gone at once;
-`/etc/apache2/conf.d/pagespeed.conf` stays on disk. See
+`/etc/apache2/conf.d/pagespeed.conf` is a `%config(noreplace)` file in the
+package, so rpm keeps it as `pagespeed.conf.rpmsave` only if you edited it. See
 [cPanel / EasyApache 4](/docs/cpanel/#uninstall).
 
 ## Docker
@@ -129,16 +140,61 @@ Roll the module and the `pagespeed-optimizer` worker back together: they are a
 matched pair, and a module and a worker on different cache formats do not
 share a cache. Start the optimizer first, then the web server.
 
-**Packages.** If the repository still offers the previous version, pin it:
+**Packages.** If the repository still offers the previous version, pin both
+packages. The module and the worker have different version strings: the module
+carries a release suffix (`2.11.0-r1` on Debian and Ubuntu, `2.11.0-1` on
+AlmaLinux, RHEL and Rocky), the worker does not (`2.11.0`). Each module package
+requires one exact worker version, and the package manager does not pick an
+older worker for you, so naming only the module fails or leaves the newer
+worker in place. The worker version is not always the module version without
+its suffix, so read it from the module's dependency instead of guessing:
 
 ```bash
-# Debian / Ubuntu: list the versions on offer, then pin both
-apt-cache policy mod-pagespeed pagespeed-optimizer
-sudo apt-get install mod-pagespeed=<version> pagespeed-optimizer=<version>
+# Debian / Ubuntu: list the module versions, then read the worker it requires
+apt-cache policy mod-pagespeed
+apt-cache show mod-pagespeed=2.11.0-r1 | grep ^Depends
+#   Depends: ..., pagespeed-optimizer (= 2.11.0)
+sudo apt-get install mod-pagespeed=2.11.0-r1 pagespeed-optimizer=2.11.0
+
 # AlmaLinux / RHEL / Rocky
-dnf --showduplicates list mod-pagespeed pagespeed-optimizer
-sudo dnf downgrade mod-pagespeed-<version> pagespeed-optimizer-<version>
+dnf --showduplicates list mod-pagespeed
+dnf repoquery --requires mod-pagespeed-2.11.0-1 | grep pagespeed-optimizer
+#   pagespeed-optimizer = 2.11.0
+sudo dnf downgrade mod-pagespeed-2.11.0-1 pagespeed-optimizer-2.11.0-1
+
 sudo systemctl restart pagespeed-optimizer && sudo systemctl restart apache2   # or nginx
+```
+
+Replace `2.11.0` with the release you are rolling back to. Add
+`--allow-downgrades` to `apt-get install` if you pass `-y` or run it from a
+script. On nginx, the module package is `nginx-module-pagespeed`
+(`2.11.0-r1~<codename>` on Debian and Ubuntu, `2.11.0-1.el9` on AlmaLinux,
+RHEL and Rocky). Pin it in place of `mod-pagespeed`, together with the worker
+version it recommends. The nginx packages only recommend the worker, they do
+not require it, so read the `Recommends` line, not `Depends`:
+
+```bash
+apt-cache show nginx-module-pagespeed=2.11.0-r1~noble | grep ^Recommends
+sudo apt-get install nginx-module-pagespeed=2.11.0-r1~noble pagespeed-optimizer=2.11.0
+
+dnf repoquery --recommends nginx-module-pagespeed-2.11.0-1.el9 | grep pagespeed-optimizer
+sudo dnf downgrade nginx-module-pagespeed-2.11.0-1.el9 pagespeed-optimizer-2.11.0-1
+```
+
+Releases 2.8.2 and earlier of the nginx packages have no `Recommends` line.
+Module 2.8.2 pairs with worker 2.8.1, because there is no worker 2.8.2; earlier
+releases use the same version number as the module.
+
+The `nginx-module-pagespeed-nginxorg` package, for nginx.org's nginx, is built
+against one exact nginx release (2.11.0 needs nginx 1.30.8). Rolling it back
+therefore also pins nginx to the version in its `Depends`. Copy the module's
+version string from `apt-cache madison nginx-module-pagespeed-nginxorg`, then
+read what it needs:
+
+```bash
+apt-cache show nginx-module-pagespeed-nginxorg=<module version> | grep -E '^(Depends|Recommends)'
+sudo apt-get install nginx-module-pagespeed-nginxorg=<module version> \
+  nginx=<nginx version from Depends, e.g. 1.30.8-1~noble> pagespeed-optimizer=2.11.0
 ```
 
 Otherwise install the `.deb` or `.rpm` files you kept from the previous

@@ -13,7 +13,9 @@
 //                                                           tables and sets
 //     pagespeed/system/system_rewrite_options.cc            server-level options
 //     pagespeed/system/system_rewrite_driver_factory.cc     process-level directives
+//     pagespeed/system/system_process_options.cc            (2.10.0 and later)
 //     pagespeed/apache/apache_config.cc, mod_instaweb.cc    Apache-only options,
+//     pagespeed/apache/apache_directive_table.h             (the command table, 2.10.0 and later)
 //                                                           the static command table
 //     pagespeed/nginx/ngx_rewrite_options.cc                nginx-only options
 //     pagespeed/iis/iis_rewrite_options.cpp                 IIS-only options
@@ -52,11 +54,14 @@ import {
   parseDeprecatedProperties,
   parseApacheCommandTable,
   parseStringArray,
+  parseIisHandledDirectives,
   parseNamedStrings,
+  parseProcessOptionNames,
   parseAcceptedValues,
   parseFilterNames,
   parseFilterVector,
   parseFilterSet,
+  parseDeprecatedFilterNotes,
   parseFilterAliases,
   stripComments,
   literalString,
@@ -108,6 +113,13 @@ export const CONTEXT_BY_SCOPE = {
     query: false,
   },
   process: { apache: ['server config'], nginx: ['http'], query: false },
+  // The fetch directives (MapOriginDomain and friends): directory scope, but
+  // Apache refuses them in .htaccess (RSRC_CONF | ACCESS_CONF).
+  'directory-no-htaccess': {
+    apache: ['server config', 'virtual host', 'directory'],
+    nginx: ['http', 'server', 'location'],
+    query: false,
+  },
 };
 
 // IIS reads every directive from pagespeed.config; IisConfiguration refuses a
@@ -255,6 +267,21 @@ const IIS_ONLY_DIRECTIVES = [
   },
 ];
 
+// Directives IisRewriteOptions::ParseAndSetOptions handles by name that are
+// shared with other ports: they set a field of the IIS process settings
+// (global_settings, iis_configuration.h) that the IIS driver factory applies,
+// so they work on IIS. IIS is marked on the existing entry.
+const IIS_HANDLED_SHARED = ['MessageBufferSize', 'NumRewriteThreads', 'NumExpensiveRewriteThreads'];
+// Names the same handler accepts that change nothing on IIS, so they are not
+// marked as IIS directives: two log that they have no effect, and
+// UseNativeFetcher selects between two branches of
+// IisRewriteDriverFactory::AllocateFetcher that build the same WinHTTP fetcher.
+const IIS_HANDLED_NO_EFFECT = [
+  'UsePerVHostStatistics',
+  'CreateSharedMemoryMetadataCache',
+  'UseNativeFetcher',
+];
+
 // An Apache help string that is only an argument-shape hint ("name size_kb",
 // "<Allow|Disallow> domain_wildcard"), not a sentence.
 function isSyntaxHint(help) {
@@ -279,7 +306,7 @@ const AREA_RULES = [
   ],
   [
     'Request handling and policy',
-    /^(AddOptionsToUrls|AllowOptionsToBeSetByCookies|OptionCookiesDurationMs|RequestOptionOverride|UrlSigningKey|AcceptInvalidSignatures|HonorCsp|RespectVary|DisableRewriteOnNoTransform|ModifyCachingHeaders|XHeaderValue|SupportNoScriptEnabled|RespectXForwardedProto|ObliviousPagespeedUrls|AgentOptimize|AccessControlAllowOrigins|ServeXhrAccessControlHeaders|RejectBlacklisted|RejectBlacklistedStatusCode|StickyQueryParameters|PreserveSubresourceHints|InlineResourcesWithoutExplicitAuthorization|CombineAcrossPaths|TrackOriginalContentLength|DisableBackgroundFetchesForBots|HideRefererUsingMeta|ServeStaleIfFetchError|ServeStaleWhileRevalidateThresholdSec|AllowLoggingUrlsInLogRecord|ProxyAuth|ForceBuffering|ExperimentalProxyAllRequests|AddResourceHeader)$/,
+    /^(AddOptionsToUrls|AllowAllRequestOptions|AllowOptionsToBeSetByCookies|OptionCookiesDurationMs|RequestOptionOverride|UrlSigningKey|AcceptInvalidSignatures|HonorCsp|RespectVary|DisableRewriteOnNoTransform|ModifyCachingHeaders|XHeaderValue|SupportNoScriptEnabled|RespectXForwardedProto|ObliviousPagespeedUrls|AgentOptimize|AccessControlAllowOrigins|ServeXhrAccessControlHeaders|RejectBlacklisted|RejectBlacklistedStatusCode|StickyQueryParameters|PreserveSubresourceHints|InlineResourcesWithoutExplicitAuthorization|CombineAcrossPaths|TrackOriginalContentLength|DisableBackgroundFetchesForBots|HideRefererUsingMeta|ServeStaleIfFetchError|ServeStaleWhileRevalidateThresholdSec|AllowLoggingUrlsInLogRecord|ProxyAuth|ForceBuffering|ExperimentalProxyAllRequests|AddResourceHeader)$/,
   ],
   [
     'In-place resource optimization',
@@ -404,6 +431,14 @@ export function buildModuleDirectives(moduleSrc, warnings) {
   const factoryCc = p('pagespeed/system/system_rewrite_driver_factory.cc');
   const apacheCc = p('pagespeed/apache/apache_config.cc');
   const modInstawebCc = p('pagespeed/apache/mod_instaweb.cc');
+  // From mod_pagespeed 2.10.0 the Apache command table and the process-scope
+  // option names live in their own files; earlier trees have neither.
+  const pIfPresent = (rel) => (existsSync(join(moduleSrc, rel)) ? { rel, src: p(rel) } : null);
+  const directiveTable = pIfPresent('pagespeed/apache/apache_directive_table.h') ?? {
+    rel: 'pagespeed/apache/mod_instaweb.cc',
+    src: modInstawebCc,
+  };
+  const processOptions = pIfPresent('pagespeed/system/system_process_options.cc');
   const ngxCc = p('pagespeed/nginx/ngx_rewrite_options.cc');
   const iisCc = p('pagespeed/iis/iis_rewrite_options.cpp');
   const overlay = loadOverlay('directives-overlay.json', 'directives');
@@ -414,6 +449,7 @@ export function buildModuleDirectives(moduleSrc, warnings) {
     systemCc,
     systemH,
     factoryCc,
+    ...(processOptions ? [processOptions.src] : []),
     apacheCc,
     ngxCc,
     p('pagespeed/kernel/base/timer.h'),
@@ -544,7 +580,7 @@ export function buildModuleDirectives(moduleSrc, warnings) {
       description:
         d.origin === 'apache'
           ? 'Removed option; the name is still accepted and ignored.'
-          : 'Removed option. Apache still accepts the name and ignores it, with a warning. nginx does not recognize it: `nginx -t` fails and nginx will not start until you remove the line. It has no replacement.',
+          : 'Removed option. All three servers still accept the name and ignore it, with a warning that it has no effect; remove the line. It has no replacement.',
       descriptionSource: 'generator',
       descriptionByPlatform: {},
       platforms: d.origin === 'apache' ? ['apache'] : ['apache', 'nginx'],
@@ -628,11 +664,29 @@ export function buildModuleDirectives(moduleSrc, warnings) {
     'option',
   );
 
+  // From 2.10.0 the factory hands these names to SystemProcessOptions.
+  if (processOptions) {
+    for (const name of parseProcessOptionNames(processOptions.src)) handledShared.add(name);
+  }
+
   // Process-level factory directives: the factory parser refuses (or warns
   // and ignores) them outside the top-level configuration.
   const factoryNames = new Set(
-    [...parseNamedStrings(factoryCc).values()].filter((v) => handledShared.has(v)),
+    [
+      ...parseNamedStrings(factoryCc).values(),
+      ...(processOptions ? parseNamedStrings(processOptions.src).values() : []),
+    ].filter((v) => handledShared.has(v)),
   );
+  requireEntries(
+    [...factoryNames],
+    processOptions?.rel ?? 'pagespeed/system/system_rewrite_driver_factory.cc',
+    'process-scope directive names',
+  );
+
+  const tableProblems = [];
+  const apacheCommands = parseApacheCommandTable(directiveTable.src, tableProblems);
+  requireNoProblems(tableProblems, directiveTable.rel);
+  requireEntries(apacheCommands, directiveTable.rel, 'Apache command-table entries');
 
   // GetOptionScope compares these lists case-insensitively (the list spells
   // FetcherTimeoutMs, the option is FetcherTimeOutMs).
@@ -640,10 +694,19 @@ export function buildModuleDirectives(moduleSrc, warnings) {
   const serverOnly = lower(parseStringArray(ngxCc, 'server_only_options'));
   const mainOnly = lower(parseStringArray(ngxCc, 'main_only_options'));
   const inList = (set, name) => set.has(name.toLowerCase());
+  // IisRewriteOptions::GetOptionScope consults the same two kinds of list
+  // (iis_rewrite_options.cpp) before the option's own scope.
+  const iisServerOnly = lower(parseStringArray(iisCc, 'server_only_options'));
+  const iisMainOnly = lower(parseStringArray(iisCc, 'main_only_options'));
+  requireEntries(
+    [...iisServerOnly],
+    'pagespeed/iis/iis_rewrite_options.cpp',
+    'IIS server_only_options',
+  );
   const nginxScopeFor = (name) =>
     inList(mainOnly, name) ? 'process' : inList(serverOnly, name) ? 'server' : 'directory';
 
-  for (const cmd of parseApacheCommandTable(modInstawebCc)) {
+  for (const cmd of apacheCommands) {
     const name = cmd.name;
     if (name === 'If') {
       byName.set('If', {
@@ -677,7 +740,7 @@ export function buildModuleDirectives(moduleSrc, warnings) {
         args: (enabledValues ?? ['on', 'off']).join('|'),
         default: null,
         description:
-          'The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). unplugged can only be set at the top level or in a virtual host. nginx needs an explicit pagespeed on; in the server block.',
+          'The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). On nginx, pagespeed off; (or unplugged) also works in a location block. On Apache, unplugged takes full effect only in the server config or a virtual host; in a directory it is accepted but acts like off. nginx needs an explicit pagespeed on; in the server block.',
         descriptionSource: 'generator',
         descriptionByPlatform: {},
         platforms: ['apache', 'nginx'],
@@ -724,6 +787,8 @@ export function buildModuleDirectives(moduleSrc, warnings) {
       origin: factory ? 'factory' : shared ? 'rewrite_options' : 'apache',
       id: null,
       scope: factory ? 'process' : cmd.directoryOk ? 'directory' : 'server',
+      apacheScope:
+        !factory && cmd.directoryOk && !cmd.htaccessOk ? 'directory-no-htaccess' : undefined,
       scopeNginx: factory ? 'process' : nginxScopeFor(name),
       valueType: null,
       args: DIRECTIVE_ARGS[name] ?? (cmd.arity === 1 ? 'value' : null),
@@ -759,14 +824,28 @@ export function buildModuleDirectives(moduleSrc, warnings) {
     });
   }
 
-  // IIS-only options and directives. Only names no other port accepts are
-  // added: the reference does not mark IIS on the options it shares with
-  // Apache and nginx (the IIS module reads the same directives).
+  // IIS-only options and directives. A name no other port accepts is added;
+  // a name that IisRewriteOptions registers and another port registers too
+  // gets IIS marked on it. Options shared through RewriteOptions and
+  // SystemRewriteOptions are marked further down.
   for (const r of parsePropertyCalls(iisCc, 'add_iis_option', 'iis')) {
     const name = resolveName(r.nameTok);
-    if (!name || byName.has(name)) continue;
+    if (!name) continue;
     const scope = SCOPE_BY_TOKEN[r.scopeTok?.trim().replace(/^(?:\w+::)+/, '')] ?? null;
     if (!scope) warnings.push(`unresolved scope ${r.scopeTok} for ${name}`);
+    // A name another port also registers (AdminPath, StatisticsPath,
+    // DaemonSocketPath ...) is the same directive: mark IIS on it, with the
+    // scope IisRewriteOptions registers it under.
+    const shared = byName.get(name);
+    if (shared) {
+      if (!shared.platforms.includes('iis')) shared.platforms.push('iis');
+      shared.scopeIis = scope;
+      const { value: iisDef } = resolveDefaultTok(r.defaultTok, iisCc);
+      if (iisDef !== null && JSON.stringify(iisDef) !== JSON.stringify(shared.default)) {
+        shared.defaultIis = iisDef;
+      }
+      continue;
+    }
     const { value: def, type } = resolveDefaultTok(r.defaultTok, iisCc);
     if (def === null) warnings.push(`unresolved default for ${name}: ${r.defaultTok}`);
     const help = normalizeHelp(r.help);
@@ -788,6 +867,23 @@ export function buildModuleDirectives(moduleSrc, warnings) {
     });
   }
   const iisClean = stripComments(iisCc);
+  const iisHandled = parseIisHandledDirectives(iisCc);
+  for (const name of IIS_HANDLED_SHARED) {
+    const shared = byName.get(name);
+    if (!iisHandled.includes(name) || !shared) {
+      warnings.push(`IIS directive ${name} is no longer handled in iis_rewrite_options.cpp`);
+      continue;
+    }
+    if (!shared.platforms.includes('iis')) shared.platforms.push('iis');
+  }
+  const iisKnown = new Set([
+    ...IIS_HANDLED_SHARED,
+    ...IIS_HANDLED_NO_EFFECT,
+    ...IIS_ONLY_DIRECTIVES.map((d) => d.name),
+  ]);
+  for (const name of iisHandled) {
+    if (!iisKnown.has(name)) warnings.push(`IIS handles directive ${name} by name; classify it`);
+  }
   for (const d of IIS_ONLY_DIRECTIVES) {
     if (byName.has(d.name)) continue;
     if (!iisClean.includes(`IsDirective(directive, "${d.name}")`)) {
@@ -887,7 +983,12 @@ export function buildModuleDirectives(moduleSrc, warnings) {
         query: base.query,
       };
       if (d.platforms.includes('iis')) {
-        context.iis = d.contextIis ?? IIS_CONTEXT_BY_SCOPE[d.scope] ?? null;
+        const iisScope = inList(iisMainOnly, d.name)
+          ? 'process'
+          : inList(iisServerOnly, d.name)
+            ? 'server'
+            : (d.scopeIis ?? d.scope);
+        context.iis = d.contextIis ?? IIS_CONTEXT_BY_SCOPE[iisScope] ?? null;
       }
       const syntax = syntaxFor(d.name, d.args, d.platforms, d.master === true);
       if (d.apacheName) syntax.apache = `${d.apacheName} ${d.args}>`;
@@ -898,6 +999,7 @@ export function buildModuleDirectives(moduleSrc, warnings) {
         platforms: [...d.platforms].sort(),
         syntax,
         default: d.default,
+        defaultIis: d.defaultIis,
         context,
         since: null,
         description: d.description,
@@ -943,6 +1045,11 @@ export function buildFilters(moduleSrc, warnings) {
     dangerous: new Set(parseFilterSet(rewriteOptionsCc, 'kDangerousFilterSet')),
   };
   const aliasesRaw = parseFilterAliases(rewriteOptionsCc);
+  // Filters the module itself lists as deprecated no-ops (kDeprecatedFilterNotes).
+  const deprecatedList = parseDeprecatedFilterNotes(rewriteOptionsCc);
+  if (deprecatedList.length === 0)
+    warnings.push('kDeprecatedFilterNotes not found in rewrite_options.cc');
+  const deprecatedNotes = new Set(deprecatedList);
   const overlay = loadOverlay('filters-overlay.json', 'filters');
   const examples = parseExamples(read(resolve(WEBSITE_ROOT, 'src/data/examples.ts')));
 
@@ -974,7 +1081,8 @@ export function buildFilters(moduleSrc, warnings) {
     const o = overlay[n.name] ?? {};
     if (!o.category) warnings.push(`filters-overlay.json has no category for ${n.name}`);
     const dangerous = sets.dangerous.has(n.enumTok);
-    const deprecated = /Deprecated$/.test(n.enumTok) || v?.label === 'Deprecated.';
+    const deprecated =
+      /Deprecated$/.test(n.enumTok) || v?.label === 'Deprecated.' || deprecatedNotes.has(n.enumTok);
     return {
       name: n.name,
       enum: n.enumTok,
@@ -1103,6 +1211,50 @@ export function generate({ moduleSrc, tag }) {
   return { files, warnings };
 }
 
+/**
+ * Throws when a registration source yields nothing: the module moved its
+ * registrations to a layout the parsers do not read, and the reference would
+ * silently lose every entry that file used to provide.
+ */
+export function requireEntries(entries, file, what) {
+  if (entries.length > 0) return;
+  throw new Error(
+    `no ${what} parsed from ${file}: the module source layout changed; ` +
+      'teach scripts/lib/reference-parsers.mjs to read it',
+  );
+}
+
+/**
+ * Throws when a registration table had rows the parser could not read (an
+ * unknown kind or a name that does not resolve): each one would otherwise drop
+ * a directive from the reference without a word.
+ */
+export function requireNoProblems(problems, file) {
+  if (problems.length === 0) return;
+  throw new Error(
+    `${problems.length} unreadable row(s) in ${file}: ${problems.join('; ')}; ` +
+      'teach scripts/lib/reference-parsers.mjs to read them',
+  );
+}
+
+/** Generating fewer than this share of the committed directives is refused. */
+export const MIN_DIRECTIVE_SHARE = 0.9;
+
+/**
+ * Throws when a generation yields sharply fewer module directives than the
+ * committed reference. `committed` is null when there is no committed file.
+ */
+export function checkDirectiveCount(generated, committed) {
+  if (committed === null || committed === undefined) return;
+  if (generated >= committed * MIN_DIRECTIVE_SHARE) return;
+  throw new Error(
+    `generated ${generated} module directives, the committed reference has ${committed}: ` +
+      'a drop this large means registrations moved to a source file the generator does not ' +
+      'read (see the file list at the top of scripts/generate-references.mjs). ' +
+      'If the drop is real, rerun with --allow-shrink.',
+  );
+}
+
 export function serialize(obj) {
   return `${JSON.stringify(obj, null, 2)}\n`;
 }
@@ -1121,16 +1273,40 @@ function main(argv) {
   const moduleSrc = args.get('--module-src');
   if (typeof moduleSrc !== 'string') {
     console.error(
-      'usage: generate-references.mjs --module-src DIR [--out DIR] [--tag vX.Y.Z] [--check]',
+      'usage: generate-references.mjs --module-src DIR [--out DIR] [--tag vX.Y.Z] [--check] [--allow-shrink]',
     );
     process.exit(2);
   }
   const outDir = resolve(typeof args.get('--out') === 'string' ? args.get('--out') : REFERENCE_DIR);
-  const { files, warnings } = generate({
-    moduleSrc: resolve(moduleSrc),
-    tag: typeof args.get('--tag') === 'string' ? args.get('--tag') : undefined,
-  });
+  // Every guard reports the same way: one `error:` line and exit 1.
+  let generated;
+  try {
+    generated = generate({
+      moduleSrc: resolve(moduleSrc),
+      tag: typeof args.get('--tag') === 'string' ? args.get('--tag') : undefined,
+    });
+  } catch (e) {
+    console.error(`error: ${e.message}`);
+    process.exit(1);
+  }
+  const { files, warnings } = generated;
   for (const w of warnings) console.error(`warning: ${w}`);
+
+  if (!args.get('--allow-shrink')) {
+    const committedPath = join(REFERENCE_DIR, 'module-directives.json');
+    if (!existsSync(committedPath)) {
+      console.error(`warning: no committed ${committedPath}; the directive count is not checked`);
+    }
+    const committed = existsSync(committedPath)
+      ? JSON.parse(read(committedPath)).directives.length
+      : null;
+    try {
+      checkDirectiveCount(files['module-directives.json'].directives.length, committed);
+    } catch (e) {
+      console.error(`error: ${e.message}`);
+      process.exit(1);
+    }
+  }
 
   if (args.get('--check')) {
     let stale = 0;

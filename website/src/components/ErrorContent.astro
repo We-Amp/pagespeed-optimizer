@@ -15,6 +15,7 @@
 // SearchDialog.astro) and a short row of the pages most people were after.
 // Its readout is two lines of status, not something to paste: no copy button.
 import TermPanel from './instrument/TermPanel.astro';
+import Button from './Button.astro';
 
 interface Props {
   code: string;
@@ -65,14 +66,14 @@ const statusLine = isPrerenderedCopy && code === '500' ? '5xx' : code;
     })();
   </script>
   <div class="mt-10 flex flex-wrap items-center justify-center gap-4">
-    <a href="/" class="btn-primary">
+    <Button variant="primary" href="/">
       {' '}
       Go home{' '}
-    </a>
+    </Button>
     {notFound ? (
-      <button
+      <Button
+        variant="secondary"
         type="button"
-        class="btn-secondary"
         data-search-open
         data-search-prefill-path
         data-umami-event="error_404_search"
@@ -80,7 +81,7 @@ const statusLine = isPrerenderedCopy && code === '500' ? '5xx' : code;
         aria-controls="site-search"
       >
         Search the site
-      </button>
+      </Button>
     ) : (
       linkHref &&
       linkLabel && (

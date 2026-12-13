@@ -1,11 +1,11 @@
 ---
 title: 'nginx: unknown directive pagespeed after Plesk 18.0.79'
-seoTitle: 'nginx: unknown directive "pagespeed" after a Plesk update'
-description: 'Plesk Obsidian 18.0.79 removed ngx_pagespeed from its nginx. How to get nginx starting again, and the options for PageSpeed afterwards.'
+seoTitle: 'nginx unknown directive "pagespeed": causes and fixes'
+description: 'Why nginx reports unknown directive "pagespeed": a Plesk update removed ngx_pagespeed, or the module is not loaded. How to get nginx starting again.'
 order: 13.5
 group: 'Upgrade and migrate'
 datePublished: 2026-11-15
-lastUpdated: 2026-11-15
+lastUpdated: 2026-12-09
 faq:
   - q: 'Why does nginx report unknown directive "pagespeed" after updating Plesk?'
     a: 'Plesk Obsidian 18.0.79 (23 June 2026) removed the ngx_pagespeed module from its nginx. nginx stops with an unknown directive error when a configuration still contains pagespeed lines and the module that defines them is gone. Remove or comment out those lines.'
@@ -15,7 +15,8 @@ faq:
 
 If nginx stopped starting or reloading after a Plesk update, with a message like
 `unknown directive "pagespeed"`, this page explains what changed and how to get
-nginx running again.
+nginx running again. The same message has other causes outside Plesk; see
+[Other causes](#other-causes).
 
 ## What changed
 
@@ -73,6 +74,28 @@ the sites that used PageSpeed.
 
 Your sites serve normally again, without PageSpeed optimization.
 
+## Other causes {#other-causes}
+
+nginx reports `unknown directive "pagespeed"` whenever it reads a `pagespeed`
+directive while the module that defines it is not loaded. Outside Plesk, the
+usual causes are:
+
+- **The module package was removed.** The package takes its `load_module`
+  line with it, but the `pagespeed` lines in your own configuration stay.
+  Remove them as in the steps above, or install the package again.
+- **nginx.org's nginx does not read the module directory.** Its `nginx.conf`
+  needs an include of the module directory at the top; see
+  [nginx.org's nginx](/docs/installation-module/#nginxorgs-nginx-and-the-nginx-docker-image).
+- **A module you built or copied in by hand** needs its own `load_module` line
+  at the top of `nginx.conf`, outside the `http` block. The packages load the
+  module themselves and need no such line.
+
+This command shows which `load_module` line, if any, loads the module:
+
+```bash
+sudo grep -Rns '^[[:space:]]*load_module.*pagespeed' /etc/nginx /usr/share/nginx/modules
+```
+
 ## Options going forward
 
 These are independent choices. None of them is required to get nginx running.
@@ -91,7 +114,7 @@ it as unverified and test on a staging domain first. We would like to hear how i
 [nginx module](/docs/installation-module/#native-nginx-module) loads into the
 nginx that your distribution ships. For nginx.org's stable nginx there is a
 separate package, `nginx-module-pagespeed-nginxorg`, built for one nginx
-version at a time (currently 1.30.6), for amd64 on Debian 13, Ubuntu 24.04 and
+version at a time (currently 1.30.9), for amd64 on Debian 13, Ubuntu 24.04 and
 Enterprise Linux 9. It cannot be installed together with the distribution
 package. The module does not load into a different nginx build, and we have
 not documented or tested it for the `sw-nginx` package. We make no claim that
@@ -102,8 +125,9 @@ upgrades.
 If you are replacing another ngx_pagespeed build, see
 [Migrate from ngx_pagespeed](/docs/migrate-from-ngx-pagespeed/): your
 `pagespeed` directives carry over to the maintained module, except seven
-deprecated names: 2.8.2 refuses them, so delete them before you install it. The
-next release accepts them with a deprecation warning.
+deprecated names. From 2.9.0 on, nginx accepts these names and logs
+`pagespeed <Name> is deprecated and has no effect`, as Apache does. Earlier
+releases fail `nginx -t` with `not recognized`.
 
 Plesk is a trademark of its owner. This page is not affiliated with or endorsed
 by Plesk.

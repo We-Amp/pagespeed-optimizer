@@ -133,4 +133,4 @@ That is what keeps a page from accumulating five stale speculation blocks and a 
 If you want to see the speculation block on your own traffic, run the worker with `--enable-speculation-rules`, let it observe a few page loads to populate the hot-URL tracker, and inspect the bottom of an assembled page for the `<script type="speculationrules">` block. The [download](/download/) is licensed under Apache-2.0 and free to run, so you can validate the behavior on your own traffic. The [configuration reference](/docs/configuration/) lists every `--no-*` and `--enable-*` toggle that controls hint injection.
 
 ---
-*mod_pagespeed and PageSpeed are trademarks of Google LLC; We-Amp B.V. is not affiliated with, endorsed by, or sponsored by Google, and maintains the open-source mod_pagespeed project independently.*
+*mod_pagespeed is an open-source project originally developed at Google; the current mod_pagespeed is developed by We-Amp B.V. and is not affiliated with or endorsed by Google.*

@@ -13,20 +13,26 @@ exports_files([
 # compile_commands.json generation for clang-tidy / clangd. Wraps hedron's
 # default refresh_all (@hedron_compile_commands//:refresh_all is
 # refresh_compile_commands with no targets, i.e. {"@//...": ""}) because
-# targets tagged `manual` — the fuzz harnesses — are excluded from the
-# `//...` wildcard in `bazel aquery`, so their TUs never reach
-# compile_commands.json. The lint lane's scoped mode then selects 0 TUs for
-# a PR touching only such a file and trips the #1094 fail-closed guard.
+# targets tagged `manual` (the fuzz harnesses and the URL resolution bench)
+# are excluded from the `//...` wildcard in `bazel aquery`, so their TUs
+# never reach compile_commands.json. The lint lane's scoped mode then selects
+# 0 TUs for a PR touching only such a file and trips the #1094 fail-closed
+# guard.
 # Explicit labels are NOT affected by the manual-tag wildcard exclusion, so
-# listing them here puts their compile actions back in the database.
+# listing them here puts their compile actions back in the database. The nginx
+# module library brings in its own TUs and early_hints (NGINX_PATH comes from
+# the dev image the lint image builds on).
 # Maintenance: add future `manual`-tagged cc targets to this dict.
 refresh_compile_commands(
     name = "refresh_all",
     targets = {
         "@//...": "",
+        "//lib/base:url_util_fuzz": "",
         "//lib/cache:html_cache_policy_fuzz": "",
         "//lib/css:css_minify_fuzz": "",
         "//lib/html:html_fuzz": "",
+        "//src/nginx:pagespeed_module": "",
+        "//test/src/worker:url_resolution_bench": "",
     },
 )
 

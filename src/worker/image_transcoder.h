@@ -235,6 +235,9 @@ struct MultiTranscodeResult {
   // Learned quality prediction tracking.
   bool used_learned_quality = false;  // At least one format used ML prediction
   uint8_t learned_quality_fallbacks = 0;  // Formats that fell back to heuristic
+  // Save-Data predictions lowered because they were above the normal tier's
+  // prediction scaled by the Save-Data quality ratio (#482).
+  uint8_t savedata_quality_held = 0;
 
   // SSIMULACRA2 quality verification results (per format, -1=N/A).
   // The unprefixed pair is the ORIGINAL-FORMAT arm: a JPEG re-encode,

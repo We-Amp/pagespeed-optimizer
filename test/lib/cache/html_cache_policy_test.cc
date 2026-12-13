@@ -305,16 +305,23 @@ TEST(HtmlCachePolicyTest, CookieRequestNeedsExplicitSharing) {
   no_cc.Add("ETag", "\"v1\"");
   ExpectRefused(no_cc, HtmlStoreReason::kCookieRequest);
 
+  // An explicitly shareable response is stored for a blocking cookie only
+  // under the explicit-public policy, and never as anonymous.
   StoreInput pub;
   pub.request.has_cookie = true;
   pub.SetCacheControl("public, max-age=60");
+  ExpectRefused(pub, HtmlStoreReason::kCookieRequest);
+  pub.request.explicit_public = true;
   const HtmlStoreVerdict v = pub.Run();
   EXPECT_EQ(v.action, HtmlStoreAction::kStore);
   EXPECT_TRUE(v.explicit_shared);
+  EXPECT_FALSE(v.request_anonymous);
 
   StoreInput smax;
   smax.request.has_cookie = true;
   smax.SetCacheControl("s-maxage=60");
+  ExpectRefused(smax, HtmlStoreReason::kCookieRequest);
+  smax.request.explicit_public = true;
   const HtmlStoreVerdict s = smax.Run();
   EXPECT_EQ(s.action, HtmlStoreAction::kStore);
   EXPECT_TRUE(s.explicit_shared);
@@ -1057,7 +1064,9 @@ TEST(HtmlCachePolicyTest, NamesAreAClosedSet) {
                                        "url",
                                        "personalisation_signal",
                                        "no_transform",
-                                       "mode"};
+                                       "mode",
+                                       "request_header",
+                                       "path"};
   ASSERT_EQ(sizeof(store_reasons) / sizeof(store_reasons[0]),
             size_t{kHtmlStoreReasonCount});
   for (uint8_t i = 0; i < kHtmlStoreReasonCount; ++i) {
@@ -1068,14 +1077,34 @@ TEST(HtmlCachePolicyTest, NamesAreAClosedSet) {
       HtmlStoreReasonName(static_cast<HtmlStoreReason>(kHtmlStoreReasonCount)),
       "unknown");
 
-  const char* const serve_reasons[] = {
-      "fresh",           "mode",
-      "auth_request",    "cookie_request",
-      "client_no_cache", "needs_validation",
-      "stale",           "headers_not_reproducible",
-      "sidecar_missing", "purged",
-      "absent",          "binding_stale",
-      "parent_stale"};
+  const char* const serve_reasons[] = {"fresh",
+                                       "mode",
+                                       "auth_request",
+                                       "cookie_request",
+                                       "client_no_cache",
+                                       "needs_validation",
+                                       "stale",
+                                       "headers_not_reproducible",
+                                       "sidecar_missing",
+                                       "purged",
+                                       "absent",
+                                       "binding_stale",
+                                       "parent_stale",
+                                       "method",
+                                       "range",
+                                       "cors",
+                                       "no_transform",
+                                       "withheld",
+                                       "skew",
+                                       "scope",
+                                       "capped",
+                                       "conditional",
+                                       "credentialed",
+                                       "legacy_entry",
+                                       "policy_mismatch",
+                                       "request_header",
+                                       "path",
+                                       "no_acceptable_encoding"};
   ASSERT_EQ(sizeof(serve_reasons) / sizeof(serve_reasons[0]),
             size_t{kHtmlServeReasonCount});
   for (uint8_t i = 0; i < kHtmlServeReasonCount; ++i) {
@@ -1111,13 +1140,18 @@ constexpr HtmlCacheMode kAllModes[] = {
 
 constexpr uint32_t kStoredAt = 1000;
 
+// Scope `all`, so the serve rules below are about the entry and the request
+// rather than about who asks; the scope has tests of its own.
 HtmlServeRequest Req(HtmlCacheMode mode, uint32_t age = 10) {
   HtmlServeRequest r;
   r.mode = mode;
   r.now_seconds = kStoredAt + age;
+  r.scope = HtmlServeScope::kAll;
   return r;
 }
 
+// An entry recorded under the policy from an anonymous request, with no
+// policy stamp on either side.
 StoredHtmlFacts Fresh() {
   StoredHtmlFacts f;
   f.present = true;
@@ -1125,6 +1159,8 @@ StoredHtmlFacts Fresh() {
   f.lifetime_s = 100;
   f.variant_present = true;
   f.binding_live = true;
+  f.store_v2 = true;
+  f.anonymous_recorded = true;
   return f;
 }
 
@@ -1200,8 +1236,14 @@ TEST(HtmlCachePolicyTest, ServeCookieNeedsAnExplicitlySharedEntry) {
   shared.explicit_shared = true;
   ExpectServe(Req(HtmlCacheMode::kServeCachedHtml), shared,
               HtmlServeAction::kServeHtml, HtmlServeReason::kFresh);
+  // A shared entry answers a blocking cookie only under the explicit-public
+  // policy.
+  ExpectFallThroughInEveryMode(r, shared, HtmlServeReason::kCookieRequest);
   r.mode = HtmlCacheMode::kServeCachedHtml;
+  r.explicit_public = true;
   ExpectServe(r, shared, HtmlServeAction::kServeHtml, HtmlServeReason::kFresh);
+  ExpectServe(r, Fresh(), HtmlServeAction::kFallThrough,
+              HtmlServeReason::kCookieRequest);
 }
 
 TEST(HtmlCachePolicyTest, ServeClientNoCache) {
@@ -1448,14 +1490,20 @@ TEST(HtmlCachePolicyTest, ServeAgeArithmetic) {
   EXPECT_EQ(v.age_s, 100u);
   EXPECT_EQ(v.action, HtmlServeAction::kValidate);
 
-  // A clock that stepped back is not negative age.
+  // A clock that stepped back a little is not negative age.
   HtmlServeRequest back = Req(HtmlCacheMode::kServeCachedHtml);
-  back.now_seconds = kStoredAt - 500;
+  back.now_seconds = kStoredAt - kHtmlServeSkewSeconds;
   v = ClassifyHtmlForServe(back, Fresh());
   EXPECT_EQ(v.age_s, 0u);
   EXPECT_EQ(v.action, HtmlServeAction::kServeHtml);
   v = ClassifyHtmlForServe(back, f);
   EXPECT_EQ(v.age_s, 40u);
+  // Further than the skew bound, the entry's age cannot be known and it is
+  // not served.
+  back.now_seconds = kStoredAt - 500;
+  v = ClassifyHtmlForServe(back, Fresh());
+  EXPECT_EQ(v.action, HtmlServeAction::kFallThrough);
+  EXPECT_EQ(v.reason, HtmlServeReason::kSkew);
 
   // Saturates rather than wrapping.
   StoredHtmlFacts huge = Fresh();
@@ -1809,6 +1857,7 @@ TEST(HtmlCachePolicyTest, MalformedSMaxageIsNotAShareableAssertion) {
     in.Add("ETag", "\"a\"");
     in.SetCacheControl(line);
     in.request.has_cookie = true;
+    in.request.explicit_public = true;
     const HtmlStoreVerdict v = in.Run();
     EXPECT_TRUE(v.explicit_shared) << line;
     EXPECT_TRUE(v.stores()) << line;
@@ -2058,6 +2107,158 @@ TEST(HtmlCachePolicyTest, StoredFieldsAgreeWithTheStoreVerdict) {
     EXPECT_EQ(v.explicit_shared, HtmlExplicitlyShared(cc.cc_flags, cc.s_maxage))
         << line;
   }
+}
+
+// ---- C API 1.14 serve rules -----------------------------------------------
+
+HtmlServeRequest FreshMarkdownRequest() {
+  HtmlServeRequest r;
+  r.mode = HtmlCacheMode::kServeVariants;
+  r.wants_markdown = true;
+  r.now_seconds = 1000;
+  return r;
+}
+
+StoredHtmlFacts LiveCopy() {
+  StoredHtmlFacts f;
+  f.present = true;
+  f.stored_at = 900;
+  f.lifetime_s = 300;
+  f.variant_present = true;
+  f.binding_live = true;
+  f.store_v2 = true;
+  f.anonymous_recorded = true;
+  return f;
+}
+
+TEST(HtmlServePolicy113Test, RequestShapeFallsThroughBeforeTheEntry) {
+  StoredHtmlFacts absent;
+  HtmlServeRequest r = FreshMarkdownRequest();
+  r.method_cacheable = false;
+  EXPECT_EQ(ClassifyHtmlForServe(r, absent).reason, HtmlServeReason::kMethod);
+  r = FreshMarkdownRequest();
+  r.has_range = true;
+  EXPECT_EQ(ClassifyHtmlForServe(r, LiveCopy()).reason,
+            HtmlServeReason::kRange);
+  r = FreshMarkdownRequest();
+  r.has_origin = true;
+  EXPECT_EQ(ClassifyHtmlForServe(r, LiveCopy()).reason, HtmlServeReason::kCors);
+  // In a mode that does not serve, the mode is the reason.
+  r.mode = HtmlCacheMode::kReportOnly;
+  EXPECT_EQ(ClassifyHtmlForServe(r, LiveCopy()).reason, HtmlServeReason::kMode);
+}
+
+// Rule 9a (C API 1.16): the coding of the copy, chosen only after the copy
+// itself is admitted.
+TEST(HtmlServePolicy116Test, TheCodingNeverChangesWhetherTheCopyIsServed) {
+  for (MarkdownCoding coding :
+       {MarkdownCoding::kGzip, MarkdownCoding::kBrotli}) {
+    SCOPED_TRACE(std::string(MarkdownCodingName(coding)));
+    HtmlServeRequest r = FreshMarkdownRequest();
+    r.markdown_coding = coding;
+    StoredHtmlFacts f = LiveCopy();
+    // Not bound: no_acceptable_encoding, or the plain copy with identity_ok.
+    HtmlServeVerdict v = ClassifyHtmlForServe(r, f);
+    EXPECT_EQ(v.reason, HtmlServeReason::kNoAcceptableEncoding);
+    EXPECT_EQ(v.action, HtmlServeAction::kFallThrough);
+    r.identity_ok = true;
+    v = ClassifyHtmlForServe(r, f);
+    EXPECT_EQ(v.action, HtmlServeAction::kServeMarkdown);
+    EXPECT_EQ(v.markdown_coding, MarkdownCoding::kIdentity);
+    // Bound: that coding.
+    (coding == MarkdownCoding::kGzip ? f.gzip_copy_bound
+                                     : f.brotli_copy_bound) = true;
+    v = ClassifyHtmlForServe(r, f);
+    EXPECT_EQ(v.action, HtmlServeAction::kServeMarkdown);
+    EXPECT_EQ(v.markdown_coding, coding);
+    // The other coding's bit does not serve this one.
+    StoredHtmlFacts other = LiveCopy();
+    (coding == MarkdownCoding::kGzip ? other.brotli_copy_bound
+                                     : other.gzip_copy_bound) = true;
+    r.identity_ok = false;
+    EXPECT_EQ(ClassifyHtmlForServe(r, other).reason,
+              HtmlServeReason::kNoAcceptableEncoding);
+    // A copy refused for any earlier reason keeps that reason.
+    f.binding_live = false;
+    EXPECT_EQ(ClassifyHtmlForServe(r, f).reason,
+              HtmlServeReason::kBindingStale);
+  }
+  HtmlServeRequest none = FreshMarkdownRequest();
+  none.no_acceptable_coding = true;
+  none.identity_ok = true;
+  EXPECT_EQ(ClassifyHtmlForServe(none, LiveCopy()).reason,
+            HtmlServeReason::kNoAcceptableEncoding);
+  // Identity asked for is identity accepted, whatever the coded bits say.
+  StoredHtmlFacts bound = LiveCopy();
+  bound.brotli_copy_bound = true;
+  const HtmlServeVerdict v =
+      ClassifyHtmlForServe(FreshMarkdownRequest(), bound);
+  EXPECT_EQ(v.action, HtmlServeAction::kServeMarkdown);
+  EXPECT_EQ(v.markdown_coding, MarkdownCoding::kIdentity);
+}
+
+TEST(HtmlServePolicy113Test, FutureDatedEntryIsSkew) {
+  StoredHtmlFacts f = LiveCopy();
+  f.stored_at = 1000 + kHtmlServeSkewSeconds + 1;
+  EXPECT_EQ(ClassifyHtmlForServe(FreshMarkdownRequest(), f).reason,
+            HtmlServeReason::kSkew);
+  f.stored_at = 1000 + kHtmlServeSkewSeconds;
+  EXPECT_EQ(ClassifyHtmlForServe(FreshMarkdownRequest(), f).action,
+            HtmlServeAction::kServeMarkdown);
+}
+
+TEST(HtmlServePolicy113Test, NoTransformAndWithheldNeverServeTheCopy) {
+  StoredHtmlFacts f = LiveCopy();
+  f.no_transform = true;
+  EXPECT_EQ(ClassifyHtmlForServe(FreshMarkdownRequest(), f).reason,
+            HtmlServeReason::kNoTransform);
+  f = LiveCopy();
+  f.withheld = true;
+  EXPECT_EQ(ClassifyHtmlForServe(FreshMarkdownRequest(), f).reason,
+            HtmlServeReason::kWithheld);
+  // A request that asks for no transformation is not given the copy.
+  HtmlServeRequest no_transform = FreshMarkdownRequest();
+  ApplyHtmlRequestCacheControl("No-Transform", &no_transform);
+  EXPECT_TRUE(no_transform.request_no_transform);
+  EXPECT_EQ(ClassifyHtmlForServe(no_transform, LiveCopy()).reason,
+            HtmlServeReason::kNoTransform);
+  // Neither touches HTML serving.
+  HtmlServeRequest html = FreshMarkdownRequest();
+  html.wants_markdown = false;
+  html.mode = HtmlCacheMode::kServeCachedHtml;
+  html.scope = HtmlServeScope::kAll;
+  f.no_transform = true;
+  EXPECT_EQ(ClassifyHtmlForServe(html, f).action, HtmlServeAction::kServeHtml);
+}
+
+TEST(HtmlServePolicy113Test, RequestCacheControlParsing) {
+  const auto parse = [](std::string_view cc) {
+    HtmlServeRequest r;
+    ApplyHtmlRequestCacheControl(cc, &r);
+    return r;
+  };
+  HtmlServeRequest r = parse("No-Cache");
+  EXPECT_TRUE(r.has_cache_control);
+  EXPECT_TRUE(r.cache_control_no_cache);
+  r = parse("max-age=60, min-fresh=\"10\"");
+  EXPECT_EQ(r.max_age, 60);
+  EXPECT_EQ(r.min_fresh, 10);
+  EXPECT_FALSE(r.cache_control_no_cache);
+  r = parse("max-age=60, max-age=30");
+  EXPECT_EQ(r.max_age, 30);
+  r = parse("max-age=abc");
+  EXPECT_EQ(r.max_age, 0);
+  r = parse("min-fresh=");
+  EXPECT_EQ(r.max_age, 0);
+  r = parse("max-age=99999999999999999999");
+  EXPECT_EQ(r.max_age, INT32_MAX);
+  r = parse("max-stale=100, no-store");
+  EXPECT_EQ(r.max_age, -1);
+  EXPECT_EQ(r.min_fresh, -1);
+  EXPECT_TRUE(r.has_cache_control);
+  r = parse("");
+  EXPECT_TRUE(r.has_cache_control);
+  EXPECT_FALSE(r.cache_control_no_cache);
 }
 
 }  // namespace

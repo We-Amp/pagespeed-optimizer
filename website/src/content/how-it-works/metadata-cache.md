@@ -3,7 +3,7 @@ title: 'How the metadata cache avoids re-optimizing'
 description: "How mod_pagespeed avoids re-optimizing on every request: a metadata cache keyed by the output URL maps to the answer and skips rewrites that don't shrink."
 order: 20
 datePublished: 2026-06-13
-lastUpdated: 2026-10-22
+lastUpdated: 2026-11-29
 ---
 
 A web optimizer faces an awkward bootstrapping problem. To rewrite a `<link>` or `<img>` tag, it has to know the optimized resource's URL. But that URL carries a [content hash](/blog/content-hash-urls/) computed from the optimized bytes — and you cannot compute those bytes without doing the full optimization. So on the surface, every page load looks like it requires re-optimizing every asset just to learn where the optimized version lives.
@@ -54,13 +54,13 @@ The metadata entry solves this by carrying a small key/value store. When a filte
 
 Both parts split caching into a metadata tier and a data tier, but the process model differs, and the difference is worth getting right.
 
-**The optimizer worker** optimizes in a [separate process](/how-it-works/async-rewriting/) behind nginx. Both nginx and the worker open one [Cyclone cache](/docs/cache-modes/) volume file with memory-mapped sharing, so a write from the worker is immediately visible to nginx. On a request, nginx classifies the client into a 32-bit capability mask — image format support, viewport, pixel density, and a few other signals — and uses it as part of the cache key to find the right optimized variant. That mask is the modern, generalized form of "remembered dimensions": instead of one cached output per resource, the cache holds the variant matched to each class of client, and nginx serves it directly from the memory-mapped file with an `X-PageSpeed: HIT` header. No origin round-trip, no copy. The first request to a fresh page returns `X-PageSpeed: MISS` while the worker optimizes in the background; subsequent requests get the cached variant.
+**The optimizer worker** optimizes in a [separate process](/how-it-works/async-rewriting/) behind nginx. Both nginx and the worker open one [Cyclone Cache](/docs/cache-modes/) volume file with memory-mapped sharing, so a write from the worker is immediately visible to nginx. On a request, nginx classifies the client into a 32-bit capability mask — image format support, viewport, pixel density, and a few other signals — and uses it as part of the cache key to find the right optimized variant. That mask is the modern, generalized form of "remembered dimensions": instead of one cached output per resource, the cache holds the variant matched to each class of client, and nginx serves it directly from the memory-mapped file with an `X-PageSpeed: HIT` header. No origin round-trip, no copy. The first request to a fresh page returns `X-PageSpeed: MISS` while the worker optimizes in the background; subsequent requests get the cached variant.
 
 **The module** runs in-process inside the web server. It uses [Cyclone Cache](/docs/cache-modes/#native-module-cache-storage) as its data tier by default, fronted by a shared-memory metadata cache that all server processes share, plus a small per-process LRU for the hottest small entries. The split is the same idea — small lookup data kept close, large optimized bytes kept in the backing store — implemented for an in-process module rather than a separate worker. In v1.15.0+r17 and later, the shared-memory tier also writes through to Cyclone, so metadata and page properties survive a restart.
 
 For how the Cyclone data tier compares to the classic file-per-entry cache it replaced — measured across concurrency, latency tails, and eviction on fast and realistic storage — see the [Cyclone vs. the file cache benchmark](/blog/cyclone-cache-vs-file-cache-benchmark/).
 
-In both cases the metadata tier is the small, hot lookup this page has described, and the data tier holds the actual optimized bytes behind their content-hashed URLs. The deadline that governs the first request — serve the original now, finish optimizing, cache the result for next time — is `RewriteDeadlinePerFlushMs` in the module; the optimizer worker gets the same effect by optimizing off the request path entirely. Either way, the metadata cache is what makes "next time" fast.
+In both cases the metadata tier is the small, hot lookup this page has described, and the data tier holds the actual optimized bytes behind their content-hashed URLs. Neither part makes a page wait for a resource optimization to finish. In the module, `RewriteDeadlinePerFlushMs` (10 ms by default) caps how long a flush waits for a rewrite; if the rewrite is still running then, the page goes out with the original URL and the rewrite finishes in the background, cached for next time. The optimizer worker serves the original and optimizes in its own process. Either way, the metadata cache is what makes "next time" fast.
 
 ## The shape of a second request
 
@@ -72,7 +72,7 @@ Put together, here is what the second load of a page costs:
 4. If the optimizable bit says a resource was not worth rewriting, it is left alone with no codec work.
 5. The browser later requests the content-hashed URL, and the data tier serves the optimized bytes.
 
-The expensive part — minifying, transcoding, decoding, measuring — happened once, on the first request. Everything after that is table lookups against entries measured in bytes.
+The expensive part — minifying, transcoding, decoding, measuring — happened once, in the background after the first request. Everything after that is table lookups against entries measured in bytes.
 
 ## Where the design came from
 

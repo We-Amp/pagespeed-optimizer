@@ -53,6 +53,26 @@
 
 namespace net_instaweb {
 
+namespace {
+
+// Whether event writes no bytes: empty text, the end of an element closed
+// without an end tag, or either event of an invisible element.
+bool WritesNoBytes(HtmlEvent* event) {
+  HtmlCharactersNode* characters = event->GetCharactersNode();
+  if (characters != nullptr) {
+    return characters->contents().empty();
+  }
+  HtmlElement* element = event->GetElementIfEndEvent();
+  if (element != nullptr) {
+    return element->style() != HtmlElement::EXPLICIT_CLOSE &&
+           element->style() != HtmlElement::BRIEF_CLOSE;
+  }
+  element = event->GetElementIfStartEvent();
+  return element != nullptr && element->style() == HtmlElement::INVISIBLE;
+}
+
+}  // namespace
+
 HtmlParse::HtmlParse(MessageHandler* message_handler)
     : lexer_(std::make_unique<HtmlLexer>(this)),
       current_(queue_.end()),
@@ -65,6 +85,7 @@ HtmlParse::HtmlParse(MessageHandler* message_handler)
       need_sanity_check_(false),
       coalesce_characters_(true),
       need_coalesce_characters_(false),
+      flushed_text_ends_with_lt_(false),
       url_valid_(false),
       log_rewrite_timing_(false),
       running_filters_(false),
@@ -261,6 +282,7 @@ bool HtmlParse::StartParseId(const StringPiece& url, const StringPiece& id,
   current_filter_ = nullptr;
   DCHECK(deferred_deleted_nodes_.empty());
   deferred_deleted_nodes_.clear();
+  flushed_text_ends_with_lt_ = false;
 
   if (dynamically_disabled_filter_list_ != nullptr) {
     dynamically_disabled_filter_list_->clear();
@@ -595,6 +617,12 @@ void HtmlParse::ClearEvents() {
   for (current_ = queue_.begin(); current_ != queue_.end(); ++current_) {
     HtmlEvent* event = *current_;
     line_number_ = event->line_number();
+    HtmlCharactersNode* characters = event->GetCharactersNode();
+    if (characters != nullptr && !characters->contents().empty()) {
+      flushed_text_ends_with_lt_ = characters->contents().back() == '<';
+    } else if (!WritesNoBytes(event)) {
+      flushed_text_ends_with_lt_ = false;
+    }
     HtmlElement* element = event->GetElementIfStartEvent();
     if (element != nullptr) {
       element->set_begin(queue_.end());
@@ -793,6 +821,25 @@ bool HtmlParse::MoveCurrentInto(HtmlElement* new_parent) {
     LOG(DFATAL) << "MoveCurrentInto() called at queue_.end()";
   } else if (new_parent->live()) {
     HtmlNode* current_node = (*current_)->GetNode();
+    const HtmlElement* new_template =
+        new_parent->keyword() == HtmlName::kTemplate
+            ? new_parent
+            : NearestTemplateAncestor(new_parent);
+    if (NearestTemplateAncestor(current_node) != new_template) {
+      // Never move a node into, out of or across a <template>: a template's
+      // content is inert or (a declarative shadow root) a separate tree, so
+      // moving it changes what runs and what is styled.
+      return false;
+    }
+    const HtmlElement* new_literal =
+        IsSometimesLiteralElement(new_parent)
+            ? new_parent
+            : NearestSometimesLiteralAncestor(new_parent);
+    if (NearestSometimesLiteralAncestor(current_node) != new_literal) {
+      // Likewise never move a node into, out of or across a <noscript>,
+      // <noembed> or <noframes>, whose content browsers may read as text.
+      return false;
+    }
     if (MoveCurrentBeforeEvent(new_parent->end())) {
       current_node->set_parent(new_parent);
       moved = true;
@@ -809,6 +856,18 @@ bool HtmlParse::MoveCurrentBefore(HtmlNode* element) {
     LOG(DFATAL) << "MoveCurrentBefore() called at queue_.end()";
   } else if (element->live()) {
     HtmlNode* current_node = (*current_)->GetNode();
+    if (NearestTemplateAncestor(current_node) !=
+        NearestTemplateAncestor(element)) {
+      // Never move a node into, out of or across a <template> (see
+      // MoveCurrentInto).
+      return false;
+    }
+    if (NearestSometimesLiteralAncestor(current_node) !=
+        NearestSometimesLiteralAncestor(element)) {
+      // Nor across a <noscript>, <noembed> or <noframes> (see
+      // MoveCurrentInto).
+      return false;
+    }
     if (MoveCurrentBeforeEvent(element->begin())) {
       current_node->set_parent(element->parent());
       moved = true;
@@ -833,6 +892,7 @@ bool HtmlParse::MoveCurrentBeforeEvent(const HtmlEventListIterator& move_to) {
     if (current_ == end && IsInEventWindow(begin) && IsInEventWindow(end) &&
         IsInEventWindow(move_to) &&
         !IsDescendantOf(move_to_node, current_node)) {
+      KeepTextApartBefore(current_node);
       ++end;  // splice is non-inclusive for the 'end' iterator.
 
       // Manipulate current_ so that when Flush() iterates it lands
@@ -885,9 +945,31 @@ bool HtmlParse::IsDescendantOf(const HtmlNode* possible_child,
   return false;
 }
 
+bool HtmlParse::TextBeforeEndsInLt(HtmlEventListIterator event) const {
+  HtmlEventListIterator p = event;
+  while (p != queue_.begin()) {
+    --p;
+    HtmlCharactersNode* characters = (*p)->GetCharactersNode();
+    if (characters != nullptr && !characters->contents().empty()) {
+      return characters->contents().back() == '<';
+    }
+    if (!WritesNoBytes(*p)) {
+      return false;
+    }
+  }
+  return flushed_text_ends_with_lt_;
+}
+
+void HtmlParse::KeepTextApartBefore(HtmlNode* node) {
+  if (TextBeforeEndsInLt(node->begin())) {
+    InsertNodeBeforeNode(node, NewCommentNode(node->parent(), ""));
+  }
+}
+
 bool HtmlParse::DeleteNode(HtmlNode* node) {
   bool deleted = false;
   if (IsRewritable(node)) {
+    KeepTextApartBefore(node);
     bool done = false;
     // If node is an HtmlLeafNode, then begin() and end() might be the same.
     for (HtmlEventListIterator p = node->begin(); !done;) {
@@ -931,6 +1013,7 @@ bool HtmlParse::DeleteNode(HtmlNode* node) {
     HtmlEvent* event = *current_;
     if ((event->GetNode() == node) && (event->GetElementIfEndEvent() ==
                                        nullptr)) {  // leaf or StartElement OK
+      KeepTextApartBefore(node);
       DeferCurrentNode();
       deferred_deleted_nodes_.insert(node);
       deleted = true;
@@ -947,6 +1030,9 @@ bool HtmlParse::DeleteSavingChildren(HtmlElement* element) {
     ++first;
     HtmlEventListIterator last = element->end();
     if (first != last) {
+      // Without the tags, the first child follows the text before the
+      // element.
+      KeepTextApartBefore(element);
       --last;
       FixParents(first, last, new_parent);
       // Ensure the event queue is modified in a sensible way. If we are
@@ -957,6 +1043,11 @@ bool HtmlParse::DeleteSavingChildren(HtmlElement* element) {
       // as we won't be moving events relative to the current_ pointer.
       bool at_end = (current_ == queue_.end());
       if (!at_end && (*current_)->GetElementIfStartEvent() == element) {
+        // The children go after the element, so the text after the element
+        // follows the last child.
+        if (TextBeforeEndsInLt(element->end())) {
+          InsertNodeAfterNode(element, NewCommentNode(new_parent, ""));
+        }
         queue_.splice(++element->end(), queue_, first, element->end());
       } else {
         queue_.splice(element->begin(), queue_, first, element->end());
@@ -1263,6 +1354,10 @@ void HtmlParse::set_pass_through_after(int64 x) {
 }
 
 bool HtmlParse::passing_through() const { return lexer_->passing_through(); }
+
+bool HtmlParse::hidden_end_tag_seen() const {
+  return lexer_->hidden_end_tag_seen();
+}
 
 bool HtmlParse::InsertComment(StringPiece unescaped) {
   HtmlElement* parent = nullptr;

@@ -1,14 +1,18 @@
 ---
+import SectionHeading from '../../components/SectionHeading.astro';
+import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHero from '../../components/PageHero.astro';
-import { offerJsonLd } from '../../data/offer-jsonld';
+import { techArticleJsonLd } from '../../data/article-jsonld';
+import { articleLayoutProps, routeDates } from '../../lib/page-dates';
 import NugetCmd from '../../components/release/NugetCmd.astro';
 import { COMMERCIAL_EMAIL, FREE_TO_RUN_LINE, LICENSE_CLAUSE } from '../../data/product-facts.mjs';
+import Button from '../../components/Button.astro';
 
 const faq = [
   {
     q: 'Is IISpeed still supported?',
-    a: 'Existing IISpeed installations keep working with ongoing support, but IISpeed itself no longer receives updates: its IIS integration lives on in the mod_pagespeed IIS module. New IIS deployments should use mod_pagespeed for IIS, and ASP.NET Core deployments the WeAmp.PageSpeed.AspNetCore NuGet package.',
+    a: 'No. IISpeed is end of life and gets no further fixes, including security fixes. Installed copies keep running, but they stay unpatched. Existing customers get a free license transfer to mod_pagespeed: the mod_pagespeed IIS module for IIS, and the WeAmp.PageSpeed.AspNetCore NuGet package for ASP.NET Core.',
   },
   {
     q: 'I hold an IISpeed license. What do I need to do?',
@@ -28,40 +32,20 @@ const faq = [
   },
 ];
 
+const dates = routeDates('/alternatives/iispeed/');
+
+// The IIS module and the ASP.NET Core package are both forms of the one
+// product, so the article is about the product node (by @id) and IISpeed.
 const jsonLd = [
-  {
-    '@context': 'https://schema.org',
-    '@type': 'SoftwareApplication',
-    name: 'mod_pagespeed for IIS',
-    applicationCategory: 'DeveloperApplication',
-    applicationSubCategory: 'IIS module',
-    operatingSystem: ['Windows'],
+  await techArticleJsonLd({
+    url: 'https://modpagespeed.com/alternatives/iispeed/',
+    headline: 'IISpeed successor: the mod_pagespeed IIS module (2026)',
     description:
-      'Native IIS module that continues the IISpeed lineage. Same web.config surface, plus security patches, current toolchain, and Cyclone Cache.',
-    publisher: {
-      '@type': 'Organization',
-      name: 'We-Amp B.V.',
-      url: 'https://we-amp.com/',
-    },
-    offers: offerJsonLd({ url: 'https://modpagespeed.com/pricing/' }),
-  },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'SoftwareApplication',
-    name: 'WeAmp.PageSpeed.AspNetCore (ASP.NET Core middleware)',
-    applicationCategory: 'DeveloperApplication',
-    operatingSystem: ['Linux', 'macOS', 'Windows'],
-    softwareRequirements: '.NET 8 or .NET 10',
-    description:
-      'ASP.NET Core middleware that runs inside your app: image optimization, CSS/JS minification and critical CSS, with no separate reverse proxy.',
-    sameAs: 'https://www.nuget.org/packages/WeAmp.PageSpeed.AspNetCore',
-    publisher: {
-      '@type': 'Organization',
-      name: 'We-Amp B.V.',
-      url: 'https://we-amp.com/',
-    },
-    offers: offerJsonLd({ url: 'https://modpagespeed.com/pricing/' }),
-  },
+      'IISpeed is end of life, with no further fixes, including security fixes. Move to the mod_pagespeed IIS module with a free license transfer.',
+    image: ogCardUrl('pages/alternatives-iispeed'),
+    about: [{ '@type': 'Thing', name: 'IISpeed' }],
+    dates,
+  }),
   {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -75,51 +59,64 @@ const jsonLd = [
 ---
 
 <BaseLayout
-  title="IISpeed successor: PageSpeed for IIS (2026)"
-  description="IISpeed is deprecated. Its successor is the mod_pagespeed IIS module, with a free license transfer; ASP.NET Core apps use the AspNetCore NuGet package."
+  breadcrumb
+  ogImage={ogCardPath('pages/alternatives-iispeed')}
+  title="IISpeed successor: the mod_pagespeed IIS module (2026)"
+  description="IISpeed is end of life, with no further fixes, including security fixes. Move to the mod_pagespeed IIS module with a free license transfer."
   jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
 >
-  <PageHero id="iispeed-title" width="prose" class="max-w-3xl" title="IISpeed alternative">
+  <PageHero eyebrow="Compare" id="iispeed-title" width="prose" title="IISpeed alternative">
     <Fragment slot="lede">
       <p>
-        IISpeed is deprecated because We-Amp consolidated two IIS code paths into one (mod_pagespeed
-        1.15). Existing customers get a free license transfer. IISpeed was We-Amp's native IIS port
-        of mod_pagespeed, first released in 2012 &mdash; image optimization, CSS/JS minification,
-        and critical CSS injection on the IIS pipeline for Windows-hosted sites.
+        IISpeed is end of life and gets no further fixes, including security fixes. We-Amp
+        consolidated two IIS code paths into one (mod_pagespeed 1.15), and existing customers get a
+        free license transfer. IISpeed was We-Amp's native IIS port of mod_pagespeed, first released
+        in 2012 &mdash; image optimization, CSS/JS minification, and critical CSS injection on the
+        IIS pipeline for Windows-hosted sites. Its successor is{' '}
+        <a href="/iis/" class="text-interactive hover:text-interactive-hover underline">
+          PageSpeed for IIS
+        </a>
+        , the mod_pagespeed IIS module.
       </p>
     </Fragment>
     <div class="mt-6 flex flex-wrap gap-3">
-      <a href="/download/" class="btn-primary" data-umami-event="cta_alternatives_iispeed_install">
-        Download &amp; run mod_pagespeed for IIS
-      </a>
-      <a
+      <Button
+        variant="primary"
+        href="/iis/#install"
+        data-umami-event="cta_alternatives_iispeed_install"
+      >
+        Install on IIS
+      </Button>
+      <Button
+        size="sm"
+        variant="secondary"
         href="/pricing/"
-        class="rounded-md border border-border-strong px-4 py-2 text-sm font-medium text-text-body hover:border-border-strong"
-        data-umami-event="cta_alternatives_iispeed_pricing"
+        data-umami-event="cta_commercial"
+        data-umami-event-offer="pricing"
+        data-umami-event-surface="alternatives"
+        data-umami-event-position="hero"
       >
         Support pricing
-      </a>
-      <a
-        href="/contact/?topic=iispeed-transfer"
-        class="rounded-md border border-border-strong px-4 py-2 text-sm font-medium text-text-body hover:border-border-strong"
-      >
+      </Button>
+      <Button size="sm" variant="secondary" href="/contact/?topic=iispeed-transfer">
         Transfer my IISpeed license
-      </a>
+      </Button>
     </div>
     <p class="mt-3 text-small text-text-annotation">{FREE_TO_RUN_LINE}</p>
   </PageHero>
 
-  <article class="container-prose max-w-3xl pb-16">
+  <article class="reading-column pb-16">
     <div class="prose prose-stone max-w-none prose-headings:font-semibold prose-a:text-interactive dark:prose-invert">
       <p>
-        IISpeed is now deprecated. Existing customers get a free license transfer to either
+        IISpeed is end of life. Existing customers get a free license transfer to either
         mod_pagespeed (native IIS port) or to the WeAmp.PageSpeed.AspNetCore NuGet package for
-        ASP.NET Core. Existing installations keep working with ongoing support, but IISpeed itself
-        no longer receives updates: its IIS integration lives on in the mod_pagespeed IIS module.
+        ASP.NET Core. IISpeed itself receives no further fixes, including security fixes: its IIS
+        integration lives on in the mod_pagespeed IIS module.
       </p>
       <p>This page explains both forward paths.</p>
 
-      <h2>What IISpeed was</h2>
+      <SectionHeading id="what-iispeed-was">What IISpeed was</SectionHeading>
       <p>
         IISpeed wrapped the mod_pagespeed optimization libraries in an IIS module (
         <code>IISpeedModule.dll</code>) that registered against the IIS request pipeline.
@@ -132,11 +129,10 @@ const jsonLd = [
         compatible across those releases.
       </p>
 
-      <h2>Why it's deprecated</h2>
+      <SectionHeading id="why-its-end-of-life">Why it's end of life</SectionHeading>
       <ul>
         <li>
-          The .NET 4 and IIS 7-era toolchain is increasingly painful to build and test against
-          modern Windows.
+          IISpeed targets the .NET 4 and IIS 7-era platform, which modern Windows has moved past.
         </li>
         <li>
           The current image pipeline (WebP variants), Core Web Vitals signals, and the newer variant
@@ -152,7 +148,9 @@ const jsonLd = [
         </li>
       </ul>
 
-      <h2>Path 1 &mdash; mod_pagespeed for IIS</h2>
+      <SectionHeading id="path-1-mod-pagespeed-for-iis">
+        Path 1 &mdash; mod_pagespeed for IIS
+      </SectionHeading>
       <p>
         If you have an IIS deployment and want a drop-in replacement, mod_pagespeed for IIS is a
         native IIS port with the same module surface IISpeed offered. Same <code>web.config</code>
@@ -172,17 +170,19 @@ const jsonLd = [
 
       <p>
         The MSI installer from the
-        <a href="/download/">downloads page</a> registers the module, creates the cache directory,
-        and warm-starts the worker.
+        <a href="/download/#iis">downloads page</a> registers the module, creates the cache
+        directory, and warm-starts the worker.
       </p>
 
       <p>
         <a href="/docs/">mod_pagespeed docs</a> &middot;
-        <a href="/mod-pagespeed-still-maintained/">IIS migration guide</a> &middot;
-        <a href="/download/">Download the MSI</a>
+        <a href="/docs/migrate-from-iispeed/">IIS migration guide</a> &middot;
+        <a href="/download/#iis">Download the MSI</a>
       </p>
 
-      <h2>Path 2 &mdash; WeAmp.PageSpeed.AspNetCore NuGet package for ASP.NET Core</h2>
+      <SectionHeading id="path-2-weamppagespeedaspnetcore-nuget-package-for-aspnet-core">
+        Path 2 &mdash; WeAmp.PageSpeed.AspNetCore NuGet package for ASP.NET Core
+      </SectionHeading>
       <p>
         If your stack is ASP.NET Core, IIS is no longer the natural integration point. The
         <code>WeAmp.PageSpeed.AspNetCore</code> NuGet package is ASP.NET Core middleware: it runs
@@ -211,7 +211,7 @@ app.Run();`}</code></pre>
         <a href="/go/nuget/?pkg=aspnetcore&from=alternatives-iispeed-inline">NuGet package</a>
       </p>
 
-      <h2>Which path fits</h2>
+      <SectionHeading id="which-path-fits">Which path fits</SectionHeading>
       <table>
         <thead>
           <tr>
@@ -225,7 +225,7 @@ app.Run();`}</code></pre>
             <td>mod_pagespeed for IIS</td>
           </tr>
           <tr>
-            <td>Existing IISpeed install you want to keep running with security patches</td>
+            <td>Existing IISpeed install that needs security fixes (IISpeed gets none)</td>
             <td>mod_pagespeed for IIS</td>
           </tr>
           <tr>
@@ -253,7 +253,7 @@ app.Run();`}</code></pre>
         </tbody>
       </table>
 
-      <h2>License transfer</h2>
+      <SectionHeading id="license-transfer">License transfer</SectionHeading>
       <p>
         If you hold an IISpeed license, request the transfer through the
         <a href="/contact/?topic=iispeed-transfer">license-transfer form</a>, with your order number
@@ -268,15 +268,15 @@ app.Run();`}</code></pre>
         .
       </p>
 
-      <h2>Frequently asked questions</h2>
+      <SectionHeading id="frequently-asked-questions">Frequently asked questions</SectionHeading>
       {faq.map((entry) => (
         <>
-          <h3>{entry.q}</h3>
+          <SectionHeading level={3}>{entry.q}</SectionHeading>
           <p>{entry.a}</p>
         </>
       ))}
 
-      <h2>Install and run</h2>
+      <SectionHeading id="install-and-run">Install and run</SectionHeading>
       <p>
         Install either path and it optimizes right away. mod_pagespeed is {LICENSE_CLAUSE} &mdash;
         free in development and in production.
@@ -285,8 +285,8 @@ app.Run();`}</code></pre>
       <ul>
         <li>
           <strong>mod_pagespeed for IIS</strong> &mdash;
-          <a href="/download/">Download the MSI</a> &middot; <a href="/pricing/">Support pricing</a>{' '}
-          &middot;
+          <a href="/download/#iis">Download the MSI</a> &middot;{' '}
+          <a href="/pricing/">Support pricing</a> &middot;
           <a href="/docs/iis-configuration/">IIS docs</a>
         </li>
         <li>
@@ -299,7 +299,7 @@ app.Run();`}</code></pre>
         </li>
       </ul>
 
-      <h2>Related</h2>
+      <SectionHeading id="related">Related</SectionHeading>
       <ul>
         <li>
           <a href="/alternatives/mod-pagespeed/">mod_pagespeed alternative</a>

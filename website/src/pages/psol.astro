@@ -1,16 +1,21 @@
 ---
-import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
+import SectionHeading from '../components/SectionHeading.astro';
+import { articleDateFields, articleLayoutProps, routeDates } from '../lib/page-dates';
+import { ogCardPath, ogCardUrl } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/PageHero.astro';
+
+const dates = routeDates('/psol/');
 
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'TechArticle',
+  ...articleDateFields(dates),
   headline: 'PageSpeed Optimization Libraries (PSOL)',
   description:
     "PSOL was Google's server-independent C++ optimization core inside mod_pagespeed. The original project's last open-source release shipped in 2020. The same engine is maintained today and runs in your web server, in front of any origin, or inside ASP.NET Core.",
   about: 'PageSpeed Optimization Libraries',
-  image: OG_DEFAULT_IMAGE_URL,
+  image: ogCardUrl('pages/psol'),
   author: { '@type': 'Organization', name: 'We-Amp B.V.' },
   publisher: {
     '@type': 'Organization',
@@ -25,28 +30,48 @@ const jsonLd = {
 ---
 
 <BaseLayout
-  title="PageSpeed Optimization Libraries (PSOL) — mod_pagespeed"
+  breadcrumb
+  ogImage={ogCardPath('pages/psol')}
+  title="PSOL, the PageSpeed Optimization Libraries, in mod_pagespeed"
   description="PSOL was Google's C++ optimization core inside mod_pagespeed. Its last open-source release shipped in 2020. The engine is maintained — run it today."
   jsonLd={jsonLd}
+  {...articleLayoutProps(dates)}
 >
-  <PageHero title="PageSpeed Optimization Libraries (PSOL)" size="utility" width="prose">
+  <PageHero
+    eyebrow="Project history"
+    title="PageSpeed Optimization Libraries (PSOL)"
+    size="utility"
+    width="prose"
+  >
     <Fragment slot="lede">
-      PSOL was Google's server-independent C++ optimization engine &mdash; the core inside
+      PSOL was Google's set of server-independent C++ optimization libraries, the core inside
       mod_pagespeed that rewrote HTML, CSS, JavaScript, and images. The original project's last
-      open-source release shipped in 2020, under the Apache incubator. The engine kept working, and
+      open-source release shipped in 2020, under the Apache incubator. The code kept working, and
       it's still maintained. Here's how to run it today.
     </Fragment>
   </PageHero>
 
-  <section class="container-prose pb-16">
+  <section class="reading-column pb-16">
     <div class="space-y-10">
       <!-- What PSOL was -->
       <div>
-        <h2 class="h2-section text-text-body">What PSOL was</h2>
-        <p class="mt-4 text-text-muted">
+        <SectionHeading id="what-psol-was" class="h2-section text-text-body">
+          What PSOL was
+        </SectionHeading>
+        <p class="mt-4 text-prose">
           A set of C++ classes that optimized web pages and the resources they load, independent of
           any one web server. The same core powered mod_pagespeed on Apache and ngx_pagespeed on
           nginx. It ran on Linux, and building it meant building mod_pagespeed first.
+        </p>
+        <p class="mt-4 text-text-body">
+          PSOL is the engine behind{' '}
+          <a
+            href="/pagespeed-optimization/"
+            class="font-medium text-interactive hover:text-interactive-hover underline"
+          >
+            automatic PageSpeed optimization
+          </a>
+          : the work a web server can do on a page with no change to the application.
         </p>
       </div>
 
@@ -54,11 +79,13 @@ const jsonLd = {
 
       <!-- What happened to it -->
       <div>
-        <h2 class="h2-section text-text-body">What happened to it</h2>
-        <p class="mt-4 text-text-muted">
+        <SectionHeading id="what-happened-to-it" class="h2-section text-text-body">
+          What happened to it
+        </SectionHeading>
+        <p class="mt-4 text-prose">
           Google open-sourced mod_pagespeed in 2010. Its last Google release was 1.13.35.2 in 2018;
-          the final open-source release came in 2020 under the Apache incubator. Development
-          continued at
+          the final open-source release came in 2020 under the Apache incubator. After a dormant
+          period in 2024 and 2025, development resumed in January 2026 at
           <a
             href="https://we-amp.com/"
             class="text-interactive hover:text-interactive-hover underline"
@@ -76,12 +103,14 @@ const jsonLd = {
 
       <!-- Run the engine today -->
       <div>
-        <h2 class="h2-section text-text-body">Run the optimization engine today</h2>
-        <p class="mt-4 text-text-muted">
+        <SectionHeading id="run-the-optimization-core-today" class="h2-section text-text-body">
+          Run the optimization core today
+        </SectionHeading>
+        <p class="mt-4 text-prose">
           PSOL is no longer a standalone build target, but the optimizations it pioneered are
           unchanged &mdash;{' '}
           <a href="/how-it-works/" class="text-interactive hover:text-interactive-hover underline">
-            how the engine rewrites a page
+            how the optimization core rewrites a page
           </a>{' '}
           works the way it always has. The same core now ships three ways. Pick the one that matches
           where your HTML lives.
@@ -164,12 +193,14 @@ const jsonLd = {
 
       <!-- Old API docs -->
       <div>
-        <h2 class="h2-section text-text-body">Where the old PSOL API docs went</h2>
-        <p class="mt-4 text-text-muted">
+        <SectionHeading id="where-the-old-psol-api-docs-went" class="h2-section text-text-body">
+          Where the old PSOL API docs went
+        </SectionHeading>
+        <p class="mt-4 text-prose">
           The Doxygen class reference that lived at{' '}
           <code class="rounded bg-bg-elevated px-1.5 py-0.5 text-sm">/psol/hierarchy.html</code> is
           gone, and we don't publish PSOL as a standalone library to link against. If you came here
-          for programmatic access to the optimization engine, the optimizer worker HTTP API is the
+          for programmatic access to the optimization core, the optimizer worker HTTP API is the
           maintained equivalent &mdash; every endpoint the web console uses is open to your own
           scripts.
         </p>

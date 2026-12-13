@@ -13,9 +13,10 @@
  *
  * A single client script (deduplicated by Astro even when the component is
  * used twice on a page) adds scroll-spy highlighting, a progressive
- * enhancement; the plain anchor links work without it. The "#" permalink on
- * each heading is rendered at build time (src/lib/rehype-heading-anchors.mjs)
- * and styled in global.css.
+ * enhancement; the plain anchor links work without it. Each heading's text
+ * is itself a link to the heading, rendered at build time
+ * (src/lib/rehype-heading-anchors.mjs) and styled in global.css
+ * (`.heading-link`).
  */
 import Icon from './Icon.astro';
 

@@ -2,7 +2,7 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 //
 // title-brand-gate.test.ts — a page title names the product once. The
-// collection templates add a ` — mod_pagespeed` suffix (brandedTitle), which
+// collection templates add a ` | mod_pagespeed` suffix (brandedTitle), which
 // must not repeat a product name the title already carries. Runs after
 // `npm run build` and skips itself otherwise (like anchor-gate.test.ts):
 // no built page outside the /1.0/ archive has a <title> that contains the

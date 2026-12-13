@@ -87,5 +87,6 @@ cc_library(
     deps = [
         ":hostname",
         "//lib/base:string_util",
+        "//lib/base:url_util",
     ],
 )

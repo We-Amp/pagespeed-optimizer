@@ -245,3 +245,29 @@ export function materialSignature(examples) {
     ),
   );
 }
+
+// Statuses that mean the filter visibly did something on the demo host: a
+// body change, a hint header, or the beacon instrumentation of a first visit.
+const APPLIED = new Set(["settled", "header", "beacon"]);
+
+/**
+ * The examples that applied in `prev` and do not in `next` (a not-applied or
+ * unsettled status, or an error). Only slugs present in both are compared, so
+ * an example added to or dropped from the catalog is never a regression.
+ *
+ * @param {Record<string, object>} prev  examples of the committed file
+ * @param {Record<string, object>} next  examples captured in this run
+ * @returns {{ slug: string, was: string, now: string }[]}
+ */
+export function findRegressions(prev = {}, next = {}) {
+  const state = (e) => (e?.error ? "error" : (e?.status ?? legacyStatus(e)));
+  const out = [];
+  for (const [slug, now] of Object.entries(next)) {
+    const was = prev[slug];
+    if (!was) continue;
+    const w = state(was);
+    const n = state(now);
+    if (APPLIED.has(w) && !APPLIED.has(n)) out.push({ slug, was: w, now: n });
+  }
+  return out.sort((a, b) => a.slug.localeCompare(b.slug));
+}
