@@ -481,6 +481,37 @@ std::optional<std::string> DocumentUrl(std::string_view url,
   return kept;
 }
 
+// Whether `url` starts with a special scheme (http, https, ws, wss, ftp,
+// file) that is not followed by two slashes: "https:img.png" reads as a path
+// against a base of that scheme and as a host otherwise, so what it names
+// depends on the base it is read against. As the URL parser reads it: tabs
+// and newlines removed, leading C0 controls and spaces stripped, the scheme
+// case-insensitive, '\\' a slash.
+bool SpecialSchemeWithoutSlashes(std::string_view url) {
+  if (url.find(':') == std::string_view::npos) return false;
+  std::string text;
+  text.reserve(url.size());
+  for (const char c : url) {
+    if (c != '\t' && c != '\n' && c != '\r') text.push_back(c);
+  }
+  size_t begin = 0;
+  while (begin < text.size() &&
+         static_cast<unsigned char>(text[begin]) <= 0x20) {
+    ++begin;
+  }
+  const size_t colon = text.find(':', begin);
+  if (colon == std::string::npos) return false;
+  std::string scheme = text.substr(begin, colon - begin);
+  for (char& c : scheme) c = net_instaweb::LowerChar(c);
+  if (scheme != "http" && scheme != "https" && scheme != "ws" &&
+      scheme != "wss" && scheme != "ftp" && scheme != "file") {
+    return false;
+  }
+  const auto slash = [](char c) { return c == '/' || c == '\\'; };
+  return !(colon + 2 < text.size() && slash(text[colon + 1]) &&
+           slash(text[colon + 2]));
+}
+
 // Maximum flattened output size (1MB). Prevents runaway expansion from
 // deeply nested or diamond import patterns.
 constexpr size_t kMaxFlattenedSize = static_cast<size_t>(1024 * 1024);
@@ -1086,6 +1117,10 @@ std::string RewriteUrls(std::string_view css, std::string_view import_url,
   }
 
   const auto rebase = [&](std::string_view url) -> std::optional<std::string> {
+    if (SpecialSchemeWithoutSlashes(url)) {
+      *unrebasable = true;
+      return std::nullopt;
+    }
     return for_document ? DocumentUrl(url, import_url, import_resolver,
                                       document_origin, unrebasable)
                         : RebasedUrl(url, import_url, import_resolver,
@@ -1132,6 +1167,34 @@ std::string RewriteUrls(std::string_view css, std::string_view import_url,
       // and let the general scanner handle what follows.
       result.append(css.substr(stmt_start, 7));
       pos = stmt_start + 7;
+      continue;
+    }
+
+    // image-set() (and -webkit-image-set()) reads its bare strings as URLs,
+    // which are not rewritten here.
+    if (net_instaweb::LowerChar(css[pos]) == 'i' &&
+        StartsWithCi(css.substr(pos), "image-set(")) {
+      *unrebasable = true;
+    }
+
+    // An ident with an escape in it, copied as written. One that names a
+    // function ("u\72l(", "\75rl(") may be url(), which is not rewritten.
+    if (css[pos] == '\\' && IsValidEscape(css, pos)) {
+      size_t end = pos;
+      std::string name;
+      while (end < css.size()) {
+        if (css[end] == '\\') {
+          if (!IsValidEscape(css, end)) break;
+          ConsumeEscape(css, end, name);
+        } else if (IsIdentContinue(css[end])) {
+          ++end;
+        } else {
+          break;
+        }
+      }
+      if (end < css.size() && css[end] == '(') *unrebasable = true;
+      result.append(css.substr(pos, end - pos));
+      pos = end;
       continue;
     }
 

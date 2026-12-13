@@ -46,8 +46,11 @@ std::vector<CssImport> ExtractImports(std::string_view css);
 // URLs carry none (paths); without it a reference whose resource depends on
 // the scheme is left as written. `unrebasable`, when given, is set when a
 // URL must change but cannot be written for certain (a byte above 0x7F the
-// sheet spelled raw next to %XX escapes of such bytes); the result then
-// must not be used.
+// sheet spelled raw next to %XX escapes of such bytes), and for references
+// this does not rewrite: an image-set() (its bare strings are URLs), a
+// function name spelled with an escape ("u\72l(" is url()), or a special
+// scheme without "//" ("https:img.png", which reads against the base); the
+// result then must not be used.
 std::string ResolveUrlsInCss(std::string_view css, std::string_view import_url,
                              std::string_view parent_url,
                              std::string_view scheme = {},

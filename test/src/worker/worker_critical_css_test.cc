@@ -2336,6 +2336,12 @@ TEST_F(WorkerTest, CombinedCssRewritesSheetRelativeUrlsForTheDocument) {
                 hostname);
   CacheOriginal(worker.cache(), "https://example.com/css/raw.css",
                 ".u{background:url(../img/\xC3\xBC%20.png)}", hostname);
+  CacheOriginal(worker.cache(), "https://example.com/css/set.css",
+                ".s{background-image:image-set(\"s.png\" 1x)}", hostname);
+  CacheOriginal(worker.cache(), "https://example.com/css/esc.css",
+                ".e{background:u\\72l(e.png)}", hostname);
+  CacheOriginal(worker.cache(), "https://example.com/css/scheme.css",
+                ".h{background:url(https:h.png)}", hostname);
 
   auto gather = [&](const std::string& html) {
     HtmlScanner scanner;
@@ -2376,6 +2382,14 @@ TEST_F(WorkerTest, CombinedCssRewritesSheetRelativeUrlsForTheDocument) {
       gather(page("<link rel=\"stylesheet\" href=\"/css/raw.css\">"));
   EXPECT_TRUE(raw.external_css_missing);
   EXPECT_EQ("", raw.css);
+  // image-set(), a url() spelled with an escape and a scheme without "//"
+  // are not rewritten: missing.
+  for (const char* href : {"/css/set.css", "/css/esc.css", "/css/scheme.css"}) {
+    BrowserAnalysisManager::CombinedCss unrewritten = gather(
+        page(absl::StrCat("<link rel=\"stylesheet\" href=\"", href, "\">")));
+    EXPECT_TRUE(unrewritten.external_css_missing) << href;
+    EXPECT_EQ("", unrewritten.css) << href;
+  }
 
   // The base is not known (a <base> after a <table>). On the page's own host
   // every base reads the rewritten sheet alike: it is gathered.

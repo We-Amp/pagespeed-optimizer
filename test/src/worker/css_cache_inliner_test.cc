@@ -1139,5 +1139,36 @@ TEST(InlineCachedStylesheets, UnrebasableSheetKeepsItsLink) {
             result.find(".b{background:url(\"/img/bg.png\")}"));
 }
 
+// A sheet holding image-set(), a url() spelled with an escape or a scheme
+// without "//" is not rewritten for the page: its <link> stays.
+TEST(InlineCachedStylesheets, SheetWithUnrewrittenUrlFormKeepsItsLink) {
+  auto lookup = MakeLookup(
+      {{"/css/set.css", ".s{background-image:image-set(\"s.png\" 1x)}"},
+       {"/css/esc.css", ".e{background:\\75rl(e.png)}"},
+       {"/css/scheme.css", ".h{background:url(http:h.png)}"},
+       {"/css/ok.css", ".o{background:url(o.png)}"}});
+  for (const char* href : {"/css/set.css", "/css/esc.css", "/css/scheme.css"}) {
+    CssInliningStats stats;
+    std::string result = InlineCachedStylesheets(
+        absl::StrCat("<html><head><link rel=\"stylesheet\" href=\"", href,
+                     "\"></head><body></body></html>"),
+        "http://example.com/a/b/page.html", lookup, &stats);
+    EXPECT_EQ(0u, stats.stylesheets_cached) << href;
+    EXPECT_NE(std::string::npos,
+              result.find(absl::StrCat("href=\"", href, "\"")))
+        << href;
+    EXPECT_EQ(std::string::npos, result.find("data-pagespeed-inlined")) << href;
+  }
+  // Control: an ordinary relative url() is rewritten and inlined.
+  CssInliningStats stats;
+  std::string result = InlineCachedStylesheets(
+      "<html><head><link rel=\"stylesheet\" href=\"/css/ok.css\">"
+      "</head><body></body></html>",
+      "http://example.com/a/b/page.html", lookup, &stats);
+  EXPECT_EQ(1u, stats.stylesheets_cached);
+  EXPECT_NE(std::string::npos,
+            result.find(".o{background:url(\"/css/o.png\")}"));
+}
+
 }  // namespace
 }  // namespace pagespeed
