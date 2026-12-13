@@ -50,6 +50,13 @@ are at `/pagespeed_admin`, `/pagespeed_statistics`, `/pagespeed_global_admin`
 and `/pagespeed_global_statistics`; with `admin_auth` enabled they require the
 bearer token and an allowed source address.
 
+To get a blocking rewrite, set `blocking_rewrite_key` in the filter's
+configuration and send that key in the `X-PSA-Blocking-Rewrite` request header.
+The response then waits for the rewrites to finish, so the first response is
+already optimized. A request without the header, or with a different value,
+is served without waiting. With no `blocking_rewrite_key` set, the header has no
+effect.
+
 ## Verify it runs
 
 ```bash
@@ -71,8 +78,6 @@ then shows a placeholder). The health endpoint answers at
 Envoy is event-driven and the filter brings its own fetcher; both show in a few
 places:
 
-- `X-PSA-Blocking-Rewrite` is not supported: there is no blocking rewrite. Poll
-  for the optimized result instead.
 - Outbound HTTPS uses the system CA store through BoringSSL and libcurl, not
   Envoy's TLS configuration.
 - In-place resource optimization returns the upstream `max-age` minus the time
