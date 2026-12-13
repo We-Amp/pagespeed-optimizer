@@ -131,11 +131,11 @@ to check for one itself.
 of its own.
 
 **The admission decision is the library's, not the caller's.** It takes the
-response's complete header set and decides what may be stored, because the
-thing being decided — whether a header's value depends on the request — is not
-safe to re-decide per consumer. An embedder cannot widen it, and a future
-version narrowing what it accepts is not a signature change but IS a behaviour
-change a caller can observe, so it is treated as part of the documented interface.
+response's complete header set and decides what may be stored, because the thing
+being decided — whether a header's value depends on the request — is not safe to
+re-decide per consumer. An embedder cannot widen it, and a future version
+narrowing what it accepts is not a signature change but IS a behaviour change a
+caller can observe, so it is treated as part of the documented interface.
 
 **Replacement is scoped to a single writer per URL, and the scope is stated
 because it can only ever be widened.** A read always returns the most recent
@@ -251,24 +251,23 @@ needs a block then falls through. Pairing-aware readers use
 
 The HTML cacheability report entry points (`ps_html_store_classify`,
 `ps_html_decision_format`, `ps_html_store_reason_name`, PS_API 1.12) are pure
-functions of their arguments, and that is part of the documented behaviour: they take no
-cache handle, perform no I/O, read no clock (the caller passes the time), keep
-no state, and never touch the last-error message. No struct crosses the
-boundary, so there is no layout to pin: inputs are scalars and the same
+functions of their arguments, and that is part of the documented behaviour: they
+take no cache handle, perform no I/O, read no clock (the caller passes the
+time), keep no state, and never touch the last-error message. No struct crosses
+the boundary, so there is no layout to pin: inputs are scalars and the same
 parallel `names`/`values` arrays the sidecar takes, outputs are out-parameters
-and caller buffers. They decide and report; nothing in this API writes or
-serves cached HTML.
+and caller buffers. They decide and report; nothing in this API writes or serves
+cached HTML.
 
-**The numeric values are part of the interface.** The action returned (0 refuse, 3 would
-store, 4 would store without notify; 1 and 2 are reserved, so no value means
-"store"), the reason integers (the closed name set returned by
-`ps_html_store_reason_name`), the flag bits, and the mode values 0 and 1 are
-all part of the ABI, so they never change: a caller compiled against them
-reads the same values. A new
-reason is appended at the end of its set and is a MINOR change; a caller must
-treat a reason it does not know as "refused", which is how the library itself
-treats an out-of-range value it is handed (`NULL` from the name function).
-Reordering or renumbering is a MAJOR change.
+**The numeric values are part of the interface.** The action returned (0 refuse,
+3 would store, 4 would store without notify; 1 and 2 are reserved, so no value
+means "store"), the reason integers (the closed name set returned by
+`ps_html_store_reason_name`), the flag bits, and the mode values 0 and 1 are all
+part of the ABI: a caller compiled against them keeps the values it was built
+with. A new reason is appended at the end of its set and is a MINOR change; a
+caller must treat a reason it does not know as "refused", which is how the
+library itself treats an out-of-range value it is handed (`NULL` from the name
+function). Reordering or renumbering is a MAJOR change.
 
 **The policy's strictness is the library's, not the caller's.** A page would be
 stored only on an explicit lifetime or a validator, never on a heuristic one; a
@@ -283,15 +282,16 @@ per-client marker is refused with that reason in every mode; two `max-age` (or t
 (1 has authorization, 2 authenticated user, 4 has a blocking cookie, 8
 request no-store, 16 explicit-public policy). None of that is configurable per call, for the reason the sidecar's
 allowlist is not: what makes a page personal is not safe to re-decide per
-consumer. Narrowing it later is observable and is treated as an incompatible change.
+consumer. Narrowing it later is observable and is treated as an incompatible
+change.
 
-**The decision line's grammar is part of the interface too.** `ps_html_decision_format`
-takes a closed key set and, per key, a closed value grammar (names, counts,
-RFC 9110 tokens for a header name or Vary token; the header documents the
-table) and refuses anything else with -2, so the line never carries a header value or a
-cookie whatever it was handed. Widening a
-grammar (a new action or reason name) is a MINOR change; narrowing one is
-observable and is treated as an incompatible change.
+**The decision line's grammar is part of the interface too.**
+`ps_html_decision_format` takes a closed key set and, per key, a closed value
+grammar (names, counts, RFC 9110 tokens for a header name or Vary token; the
+header documents the table) and refuses anything else with -2, so the line never
+carries a header value or a cookie whatever it was handed. Widening a grammar (a
+new action or reason name) is a MINOR change; narrowing one is observable and is
+treated as an incompatible change.
 
 The HTML serve policy (PS_API 1.14: `ps_html_serve_classify`,
 `ps_html_serve_reason_name`, `ps_html_store_write_params`,
@@ -447,12 +447,11 @@ that the coding is not smaller than the plain copy.
 
 The ids were free sentinel slots, which `ps_cache_write_sentinel` documented as
 available to an embedder. Claiming them narrows that documented behaviour on
-both sides: the call now
-refuses both, and an exact-id read of either (`ps_cache_read_alternate`,
-`ps_cache_read_alternate_site`) returns not-found for an entry without entry
-metadata. Data an embedder stored there under an earlier library is therefore
-no longer readable, is never read as a Markdown copy, and may be replaced by
-the optimizer. No other free id changes.
+both sides: the call now refuses both, and an exact-id read of either
+(`ps_cache_read_alternate`, `ps_cache_read_alternate_site`) returns not-found
+for an entry without entry metadata. Data an embedder stored there under an
+earlier library is therefore no longer readable, is never read as a Markdown
+copy, and may be replaced by the optimizer. No other free id changes.
 
 The serve request names the coding asked for in the word 1.15 reserved,
 renamed `markdown_encoding` (both names stay, as an anonymous union, so the
