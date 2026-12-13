@@ -1048,5 +1048,79 @@ TEST(InlineCachedStylesheets, BaseDependentSheetIsNotInlinedWhenBaseIsUnknown) {
   EXPECT_NE(std::string::npos, result.find("color: blue"));
 }
 
+// The inlined copy of a sheet in another directory is read against the
+// page: its relative url()s (and those of a sheet it imports) are rewritten
+// to name what they name in the sheet; data:, fragment-only, absolute and
+// root-relative URLs are left as written.
+TEST(InlineCachedStylesheets, SheetRelativeUrlsAreRewrittenForThePage) {
+  const std::string html =
+      "<html><head>"
+      "<link rel=\"stylesheet\" href=\"/css/site.css\">"
+      "</head><body></body></html>";
+  auto lookup = MakeLookup(
+      {{"/css/site.css",
+        "@import \"parts/base.css\";"
+        "body{background:url(../img/bg.png)}"
+        "@font-face{font-family:X;src:url(fonts/x.woff2)}"
+        ".d{background:url(data:image/gif;base64,R0lGOD==)}"
+        ".f{filter:url(#blur)}"
+        ".a{background:url(https://cdn.example.com/a.png)}"
+        ".r{background:url(/root/r.png)}"},
+       {"/css/parts/base.css", ".hero{background:url('hero.png')}"}});
+
+  CssInliningStats stats;
+  const std::string result = InlineCachedStylesheets(
+      html, "http://example.com/a/b/page.html", lookup, &stats);
+  EXPECT_EQ(1u, stats.stylesheets_cached);
+  for (std::string_view rule :
+       {"body{background:url(\"http://example.com/img/bg.png\")}",
+        "src:url(\"http://example.com/css/fonts/x.woff2\")",
+        ".hero{background:url(\"http://example.com/css/parts/hero.png\")}",
+        ".d{background:url(data:image/gif;base64,R0lGOD==)}",
+        ".f{filter:url(#blur)}",
+        ".a{background:url(https://cdn.example.com/a.png)}",
+        ".r{background:url(/root/r.png)}"}) {
+    EXPECT_NE(std::string::npos, result.find(rule)) << rule << "\n" << result;
+  }
+  EXPECT_EQ(std::string::npos, result.find("href=\"/css/site.css\""));
+
+  // Under a path page URL (the worker's), a root-relative URL.
+  const std::string path_result = InlineCachedStylesheets(
+      html, "/a/b/page.html", lookup, nullptr, "example.com", "http");
+  EXPECT_NE(std::string::npos,
+            path_result.find("body{background:url(\"/img/bg.png\")}"))
+      << path_result;
+}
+
+// A sheet whose url()s cannot be rewritten for certain for the page, or whose
+// relative url()s depend on a base that is not known, is not inlined: its
+// <link> stays.
+TEST(InlineCachedStylesheets, UnrebasableSheetKeepsItsLink) {
+  auto lookup = MakeLookup(
+      {{"/css/raw.css", ".u{background:url(../img/\xC3\xBC%20.png)}"},
+       {"/css/rel.css", ".b{background:url(../img/bg.png)}"},
+       {"/css/abs.css", ".r{background:url(/root/r.png)}"}});
+
+  CssInliningStats stats;
+  std::string result = InlineCachedStylesheets(
+      "<html><head><link rel=\"stylesheet\" href=\"/css/raw.css\">"
+      "</head><body></body></html>",
+      "http://example.com/a/b/page.html", lookup, &stats);
+  EXPECT_EQ(0u, stats.stylesheets_cached);
+  EXPECT_NE(std::string::npos, result.find("href=\"/css/raw.css\""));
+  EXPECT_EQ(std::string::npos, result.find("data-pagespeed-inlined"));
+
+  // The base is not known (a <base> after a <table>).
+  result = InlineCachedStylesheets(
+      "<html><head><link rel=\"stylesheet\" href=\"/css/rel.css\">"
+      "<link rel=\"stylesheet\" href=\"/css/abs.css\">"
+      "</head><body><table></table><base href=\"/x/y/\"></body></html>",
+      "http://example.com/a/b/page.html", lookup, &stats);
+  EXPECT_EQ(1u, stats.stylesheets_cached);
+  EXPECT_NE(std::string::npos, result.find("href=\"/css/rel.css\""));
+  EXPECT_EQ(std::string::npos, result.find("href=\"/css/abs.css\""));
+  EXPECT_NE(std::string::npos, result.find(".r{background:url(/root/r.png)}"));
+}
+
 }  // namespace
 }  // namespace pagespeed

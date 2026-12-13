@@ -2306,6 +2306,89 @@ TEST_F(WorkerTest, CombinedCssLeavesOutBaseDependentSheetsWhenBaseIsUnknown) {
   EXPECT_EQ(".cdn{color:blue}\n.abs{margin:0}", known.css);
 }
 
+// The combined sheet is read against the document base: a sheet's relative
+// url()s are rewritten to name what they name in the sheet, other forms are
+// left as written, and a sheet that cannot be rewritten for certain (a
+// reference that cannot be written, or a base that is not known when a
+// reference depends on it) is left out and counts as missing.
+TEST_F(WorkerTest, CombinedCssRewritesSheetRelativeUrlsForTheDocument) {
+  WorkerConfig config = BrowserProfileConfig();
+  config.ram_cache_size = 0;  // single-process test; see the sibling tests.
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+  ASSERT_NE(worker.TestBrowserManager(), nullptr);
+  const auto& builder = worker.TestBrowserManager()->TestCombinedCssBuilder();
+  ASSERT_TRUE(builder);
+
+  const std::string hostname = "example.com";
+  CacheOriginal(worker.cache(), "https://example.com/css/site.css",
+                "@import \"parts/base.css\";"
+                "body{background:url(../img/bg.png)}"
+                "@font-face{font-family:X;src:url(fonts/x.woff2)}",
+                hostname);
+  CacheOriginal(worker.cache(), "https://example.com/css/parts/base.css",
+                ".hero{background:url('hero.png')}", hostname);
+  CacheOriginal(worker.cache(), "https://example.com/css/forms.css",
+                ".d{background:url(data:image/gif;base64,R0lGOD==)}"
+                ".f{filter:url(#blur)}"
+                ".a{background:url(https://cdn.example.com/a.png)}"
+                ".r{background:url(/root/r.png)}",
+                hostname);
+  CacheOriginal(worker.cache(), "https://example.com/css/raw.css",
+                ".u{background:url(../img/\xC3\xBC%20.png)}", hostname);
+
+  auto gather = [&](const std::string& html) {
+    HtmlScanner scanner;
+    HtmlScanResult scan = scanner.Scan("/a/b/page.html", html);
+    EXPECT_TRUE(scan.success) << html;
+    return builder(scan, "/a/b/page.html", hostname, "https", /*site=*/"",
+                   /*host_vouched=*/false, /*from_module=*/false);
+  };
+  const auto page = [](std::string_view head, std::string_view body = {}) {
+    return absl::StrCat("<html><head>", head, "</head><body>", body,
+                        "</body></html>");
+  };
+
+  BrowserAnalysisManager::CombinedCss nested =
+      gather(page("<link rel=\"stylesheet\" href=\"/css/site.css\">"));
+  EXPECT_FALSE(nested.external_css_missing);
+  for (std::string_view rule :
+       {".hero{background:url(\"/css/parts/hero.png\")}",
+        "body{background:url(\"/img/bg.png\")}",
+        "@font-face{font-family:X;src:url(\"/css/fonts/x.woff2\")}"}) {
+    EXPECT_NE(std::string::npos, nested.css.find(rule)) << nested.css;
+  }
+
+  // data:, fragment-only, absolute and root-relative URLs are left as
+  // written.
+  BrowserAnalysisManager::CombinedCss forms =
+      gather(page("<link rel=\"stylesheet\" href=\"/css/forms.css\">"));
+  EXPECT_FALSE(forms.external_css_missing);
+  EXPECT_EQ(
+      ".d{background:url(data:image/gif;base64,R0lGOD==)}"
+      ".f{filter:url(#blur)}"
+      ".a{background:url(https://cdn.example.com/a.png)}"
+      ".r{background:url(/root/r.png)}",
+      forms.css);
+
+  // A reference that cannot be written for certain: missing.
+  BrowserAnalysisManager::CombinedCss raw =
+      gather(page("<link rel=\"stylesheet\" href=\"/css/raw.css\">"));
+  EXPECT_TRUE(raw.external_css_missing);
+  EXPECT_EQ("", raw.css);
+
+  // The base is not known (a <base> after a <table>): the sheet is the same
+  // under every base, but its relative url()s are not; it is missing. A sheet
+  // whose references every base reads alike is still gathered.
+  const std::string late_base = "<table></table><base href=\"/x/y/\">";
+  BrowserAnalysisManager::CombinedCss unknown_base =
+      gather(page("<link rel=\"stylesheet\" href=\"/css/site.css\">"
+                  "<link rel=\"stylesheet\" href=\"/css/forms.css\">",
+                  late_base));
+  EXPECT_TRUE(unknown_base.external_css_missing);
+  EXPECT_EQ(forms.css, unknown_base.css);
+}
+
 // A stylesheet href that names the page's own URL (spaces only, query- or
 // fragment-only) is not read, so the page's HTML cached there never becomes
 // CSS; it counts as missing (a query-only URL may serve CSS the browser

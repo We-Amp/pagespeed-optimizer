@@ -543,6 +543,19 @@ std::string ResolveAgainstBase(const DocumentBase& base, std::string_view href);
 std::optional<std::string> ResolveUnderEveryBase(
     const std::vector<DocumentBase>& bases, std::string_view href);
 
+// `css`, the text of the sheet at `sheet_url` (resolved against bases.front()),
+// rewritten for the document (css::ResolveUrlsInCss): each relative url() and
+// string-form @import is written so that, read against the document base, it
+// names the resource it names in the sheet. Absolute, root-relative, data:
+// and fragment-only references are left as written. Nullopt when that cannot
+// be done for certain: a reference cannot be written (ResolveUrlsInCss's
+// `unrebasable`), or the base is not known (more than one of `bases`, from
+// PossibleDocumentBases) and a reference in the sheet resolves differently
+// under one of them than in the sheet.
+std::optional<std::string> RebaseSheetForDocument(
+    const std::vector<DocumentBase>& bases, std::string_view css,
+    std::string_view sheet_url);
+
 // The URL a browser reads from a URL attribute's raw (escaped) value:
 // character references decoded as browsers decode them in an attribute
 // (named ones through the parser's tables, a named one without its ';'

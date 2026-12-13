@@ -2409,6 +2409,28 @@ std::optional<std::string> ResolveUnderEveryBase(
   return resolved;
 }
 
+std::optional<std::string> RebaseSheetForDocument(
+    const std::vector<DocumentBase>& bases, std::string_view css,
+    std::string_view sheet_url) {
+  if (bases.empty()) return std::nullopt;
+  bool unrebasable = false;
+  std::string rebased = css::ResolveUrlsInCss(
+      css, sheet_url, bases.front().url, bases.front().scheme, &unrebasable);
+  if (unrebasable) return std::nullopt;
+  if (bases.size() == 1) return rebased;
+  // The base is not known: only a sheet none of whose references changes
+  // under any of the bases reads the same wherever the browser resolves it.
+  if (rebased != css) return std::nullopt;
+  for (size_t i = 1; i < bases.size(); ++i) {
+    if (css::ResolveUrlsInCss(css, sheet_url, bases[i].url, bases[i].scheme,
+                              &unrebasable) != css ||
+        unrebasable) {
+      return std::nullopt;
+    }
+  }
+  return rebased;
+}
+
 std::string ResolveAgainstBase(const DocumentBase& base,
                                std::string_view href) {
   std::optional<std::string> resolved =
