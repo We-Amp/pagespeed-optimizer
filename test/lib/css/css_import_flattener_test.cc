@@ -357,6 +357,31 @@ TEST(ResolveUrlsForDocumentTest, EscapedFunctionNameIsUnrebasable) {
   EXPECT_TRUE(UnrebasableInDocument(".a{background:ur\\l(\"a.png\")}"));
 }
 
+// An at-keyword spelled with an escape may be @import, which is not
+// rewritten in that spelling.
+TEST(ResolveUrlsForDocumentTest, EscapedAtKeywordIsUnrebasable) {
+  EXPECT_TRUE(UnrebasableInDocument("@\\69mport \"rel.css\";"));
+  EXPECT_TRUE(UnrebasableInDocument("@\\69mport url(rel.css);"));
+  EXPECT_TRUE(UnrebasableInDocument("@i\\6dport \"rel.css\";"));
+  bool unrebasable = false;
+  ResolveUrlsInCss("@\\69mport \"rel.css\";", "/css/sub/x.css", "/css/site.css",
+                   "https", &unrebasable);
+  EXPECT_TRUE(unrebasable);
+}
+
+// Control: plain at-rules are unaffected.
+TEST(ResolveUrlsForDocumentTest, PlainAtRulesStayRebasable) {
+  bool unrebasable = false;
+  EXPECT_EQ(
+      "@import \"/css/rel.css\";"
+      "@media (min-width:1px){.a{background:url(\"/css/a.png\")}}",
+      ResolveUrlsForDocument("@import \"rel.css\";@media "
+                             "(min-width:1px){.a{background:url(a.png)}}",
+                             "/css/site.css", "/a/b/page.html", "https",
+                             &unrebasable));
+  EXPECT_FALSE(unrebasable);
+}
+
 // A special scheme without "//" reads as a path against a base of that
 // scheme ("https:img.png" in an https sheet is the sheet's img.png) and as a
 // host otherwise, so its meaning depends on the base: unrebasable.

@@ -1178,8 +1178,15 @@ std::string RewriteUrls(std::string_view css, std::string_view import_url,
     }
 
     // An ident with an escape in it, copied as written. One that names a
-    // function ("u\72l(", "\75rl(") may be url(), which is not rewritten.
+    // function ("u\72l(", "\75rl(") may be url(), and one in an at-keyword
+    // ("@\69mport") may be @import; neither is rewritten.
     if (css[pos] == '\\' && IsValidEscape(css, pos)) {
+      size_t start = pos;
+      while (start > 0 && css[start - 1] != '\\' &&
+             IsIdentContinue(css[start - 1])) {
+        --start;
+      }
+      if (start > 0 && css[start - 1] == '@') *unrebasable = true;
       size_t end = pos;
       std::string name;
       while (end < css.size()) {
