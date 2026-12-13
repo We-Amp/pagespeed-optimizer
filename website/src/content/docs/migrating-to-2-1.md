@@ -136,7 +136,7 @@ What to review is operational defaults, not directives:
 | Browser analysis | Sandbox required                                                            | Your runtime's seccomp profile blocks user namespaces: allow them, or opt out deliberately           |
 | Helm pod         | `seccompProfile.type: RuntimeDefault`                                       | A workload needs blocked syscalls: set `seccompProfile: null`                                        |
 | Worker identity  | `pagespeed` (UID/GID 918)                                                   | You set an explicit `user:`, bind-mount the cache, or share it with a third container                |
-| Package paths    | Worker cache directory `/var/cache/pagespeed-optimizer/v3`; module `DaemonVolumePath` `/var/cache/pagespeed-optimizer/v3/cache`; socket `/run/pagespeed-optimizer/notify.sock` | Your web-server config points at explicitly configured worker paths: repoint all three; `DaemonVolumePath` ends in `/cache`, not the directory itself |
+| Package paths    | Worker cache directory `/var/cache/pagespeed-optimizer/v3`; module `DaemonVolumePath` `/var/cache/pagespeed-optimizer/v3/cache`; socket `/run/pagespeed-optimizer/notify.sock` | Your web-server config names the worker's paths by hand: set `DaemonVolumePath` to the worker cache directory followed by `/cache` (not the directory itself) and `DaemonSocketPath` to the socket |
 
 :::note
 If every request is a cache MISS after upgrading, the usual cause is a path
