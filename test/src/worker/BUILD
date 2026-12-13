@@ -425,6 +425,7 @@ gtest_test(
         "//lib/base:message_handler",
         "//src/product_version:version",
         "//src/worker:api_handlers",
+        "//src/worker:browser_analysis_manager",
         "//src/worker:config_file",
         "//src/worker:config_persister",
         "//src/worker:serve_stats",

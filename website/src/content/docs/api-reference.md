@@ -539,7 +539,7 @@ types and C linkage, so it can be called from any language with a C FFI.
 
 ### Error handling
 
-Fallible functions return `ps_error_t`. Almost all are marked `PS_NODISCARD`; the exceptions are `ps_scan_element()` and `ps_scan_stylesheet()`, whose result you should check anyway:
+Fallible functions return `ps_error_t` and are marked `PS_NODISCARD`, so a compiler that supports it warns when a result is ignored:
 
 | Constant                     | Value | Description                       |
 | ---------------------------- | ----- | --------------------------------- |

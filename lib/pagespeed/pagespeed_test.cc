@@ -877,7 +877,8 @@ TEST(PageSpeedCApi, HtmlScanElementClasses) {
   // Find the div element.
   for (size_t i = 0; i < count; ++i) {
     const char* tag = nullptr;
-    ps_scan_element(result, i, &tag, nullptr, nullptr, nullptr);
+    ASSERT_EQ(ps_scan_element(result, i, &tag, nullptr, nullptr, nullptr),
+              PS_OK);
     if (std::strcmp(tag, "div") == 0) {
       const char** classes = nullptr;
       size_t nclasses = ps_scan_element_classes(result, i, &classes);
