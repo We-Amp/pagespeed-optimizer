@@ -1,1 +1,1 @@
-Fixed: with `--max-html-size` raised above 10 MB, a page containing a single token over the parser's 10 MB limit no longer gets a Markdown copy that stops at that token. No copy is stored, and agents are served the page itself.
+Fixed: with `--max-html-size` raised above 10 MB, a page containing a single token over the parser's 10 MB limit no longer gets a Markdown copy that stops at that token. No copy is stored, and agents are served the page itself. The page is recorded as too large, not as too short.

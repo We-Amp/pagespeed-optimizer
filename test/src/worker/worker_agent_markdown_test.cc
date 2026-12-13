@@ -1655,6 +1655,28 @@ TEST_F(ModuleHtmlTest, PermanentRefusalsWriteAMarkerAndAreNotRepeated) {
   }
 }
 
+// A page with one token past the parser's 10 MB limit (possible once
+// max_html_size is raised above it) would get a copy that stops at that
+// token.  It is withheld as too large instead, not stored and not counted as
+// a copy that was too short.
+TEST_F(ModuleHtmlTest, ACopyCutShortAtTheTokenLimitIsWithheldAsTooLarge) {
+  const std::string page = std::string(kModuleRichPage) + "<script>" +
+                           std::string(10u * 1024 * 1024 + 1, 'x') +
+                           "</script><p>After the script.</p>";
+  WorkerConfig config = Config();
+  config.cache_size_bytes = static_cast<uint64_t>(128) * 1024 * 1024;
+  config.max_html_size = static_cast<size_t>(32) * 1024 * 1024;
+  ASSERT_NO_FATAL_FAILURE(Start(config));
+  ASSERT_NO_FATAL_FAILURE(Store(page));
+  ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
+  ExpectWithheld(page, HtmlWithheldReason::kTooLarge);
+  EXPECT_EQ(Marker()->size_cap, config.max_html_size);
+  EXPECT_EQ(stats().module_markdown_withheld.load(), 1u);
+  EXPECT_EQ(stats().agent_markdown_below_floor.load(), 0u)
+      << "counted as a copy that was too short";
+  EXPECT_EQ(stats().module_markdown_derived.load(), 0u);
+}
+
 // A marker from an older deriver is not obeyed: the page is derived and the
 // marker goes, so the serve side stops withholding the copy.
 TEST_F(ModuleHtmlTest, AMarkerFromAnOlderDeriverIsIgnored) {

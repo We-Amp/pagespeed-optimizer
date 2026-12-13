@@ -1228,6 +1228,16 @@ TEST_F(MarkdownExtractorFilterTest, PageWithTokenPastTheSizeLimitHasNoCopy) {
   const std::string html = "<h1>Title</h1><p>Before the script.</p><script>" +
                            huge + "</script><p>After the script.</p>";
   EXPECT_EQ(Md(html), "");
+  // The caller can tell this from an empty page.
+  bool exceeded = false;
+  EXPECT_EQ(ExtractAgentMarkdown(html, "http://test.com/page.html", &exceeded),
+            "");
+  EXPECT_TRUE(exceeded);
+  bool empty_exceeded = true;
+  EXPECT_EQ(
+      ExtractAgentMarkdown("", "http://test.com/page.html", &empty_exceeded),
+      "");
+  EXPECT_FALSE(empty_exceeded);
 }
 
 // Control: the same page with a large script under the limit still gets its

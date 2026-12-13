@@ -5546,9 +5546,10 @@ void Worker::HandleModuleHtmlNotification(const CacheNotification& notification,
 
   // Extraction from the stored bytes alone: no request leaves this process.
   std::string markdown;
+  bool token_limit_exceeded = false;
   try {
-    markdown =
-        net_instaweb::ExtractAgentMarkdown(html, ModulePageUrl(notification));
+    markdown = net_instaweb::ExtractAgentMarkdown(
+        html, ModulePageUrl(notification), &token_limit_exceeded);
   } catch (const std::bad_alloc&) {
     // Memory pressure says nothing about the page: no marker, a later
     // request tries again.
@@ -5558,6 +5559,12 @@ void Worker::HandleModuleHtmlNotification(const CacheNotification& notification,
   } catch (const std::exception& e) {
     LogWarning("Markdown extraction failed for %s: %s", url.c_str(), e.what());
     withhold(HtmlWithheldReason::kExtractFailed);
+    return;
+  }
+  // A token past the parser's limit cut the copy short: the page is too
+  // large to derive, not too short.
+  if (token_limit_exceeded) {
+    withhold(HtmlWithheldReason::kTooLarge);
     return;
   }
   if (MarkdownBelowFidelityFloor(markdown)) {
