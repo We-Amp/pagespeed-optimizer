@@ -441,6 +441,18 @@ pagespeed EnableCachePurge on;
 pagespeed PurgeMethod PURGE;
 ```
 
+Restrict the purge method in the web server, in every `location` that can answer the request. This allows `PURGE` from this machine only. `limit_except` applies to every method not listed, so add any other method your site accepts:
+
+```nginx
+location / {
+    limit_except GET HEAD POST {
+        allow 127.0.0.1;
+        allow ::1;
+        deny all;
+    }
+}
+```
+
 </div>
 
 <!-- platform: apache -->
@@ -450,6 +462,16 @@ pagespeed PurgeMethod PURGE;
 ```apache
 ModPagespeedEnableCachePurge on
 ModPagespeedPurgeMethod PURGE
+```
+
+Restrict the purge method in the web server. This allows `PURGE` from this machine only. `LimitExcept` applies to every method not listed, so add any other method your site accepts:
+
+```apache
+<Location "/">
+    <LimitExcept GET HEAD POST OPTIONS>
+        Require ip 127.0.0.1 ::1
+    </LimitExcept>
+</Location>
 ```
 
 </div>
@@ -469,9 +491,7 @@ pagespeed PurgeMethod PURGE
 curl -X PURGE http://example.com/style.css
 ```
 
-A URL ending in `*` purges the whole cache. On Apache and nginx the module does
-not check who sends a request with that method, so allow it only
-from trusted addresses, in the web server or the firewall in front of it. On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
+The purge method is not covered by the admin access settings (`StrictAdminAccess`, `AdminDomains` and the other `*Domains` options, `InfoUrlsLocalOnly`) on Apache and nginx: a request with that method is answered whatever those settings say, so web-server rules must restrict it, as in the examples above. A URL ending in `*` purges the whole cache shared by those virtual hosts. On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
 
 ### Several servers
 
