@@ -1975,7 +1975,7 @@ worker:
 
 | Value             | Default | Description         |
 | ----------------- | ------- | ------------------- |
-| `cache.sizeLimit` | `1Gi`   | emptyDir size limit |
+| `cache.sizeLimit` | `1536Mi` | emptyDir size limit |
 
 The `sizeLimit` caps the disk space the emptyDir volume can consume. Set this
 higher than `worker.cacheSize` to account for Unix socket files and any
