@@ -2437,6 +2437,38 @@ TEST_F(HttpServerTest, KeepAliveMultipleRequestsOnSameConnection) {
   EXPECT_EQ(request_count.load(), 3);
 }
 
+TEST_F(HttpServerTest, IdleKeepAliveConnectionClosesQuietly) {
+  server_->Stop();
+  uv_run(loop_, UV_RUN_NOWAIT);
+  server_.reset();
+  config_.request_timeout_ms = 200;
+  server_ = std::make_unique<HttpServer>(loop_, config_, handler_.get());
+  server_->AddRoute("GET", "/v1/ping", [](const HttpRequest&) {
+    return HttpResponse().Json("{\"ok\":true}");
+  });
+  ASSERT_TRUE(server_->Start());
+  StartLoopThread();
+
+  int sock = test::ConnectTcp(server_->bound_port(), 2);
+  ASSERT_GE(sock, 0);
+  std::string req = "GET /v1/ping HTTP/1.1\r\nHost: localhost\r\n\r\n";
+  test::SocketWrite(sock, req.data(), req.size());
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  char buf[4096];
+  ssize_t n = test::SocketRead(sock, buf, sizeof(buf));
+  ASSERT_GT(n, 0);
+  EXPECT_NE(std::string(buf, n).find("200 OK"), std::string::npos);
+
+  // Stay idle past the request timeout: the server closes without a response.
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  std::string extra;
+  while ((n = test::SocketRead(sock, buf, sizeof(buf))) > 0) {
+    extra.append(buf, n);
+  }
+  test::CloseSocket(sock);
+  EXPECT_TRUE(extra.empty()) << "unsolicited bytes: " << extra;
+}
+
 TEST_F(HttpServerTest, ConnectionCloseHeaderDisablesKeepAlive) {
   server_->AddRoute("GET", "/v1/ping", [](const HttpRequest&) {
     return HttpResponse().Json("{\"ok\":true}");
