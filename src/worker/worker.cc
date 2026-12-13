@@ -9256,12 +9256,33 @@ bool Worker::ShouldLogJsParseError(const std::string& url,
 // reference is not evidence of a drop.
 void Worker::PurgeDroppedLeftovers(const CacheNotification& notification) {
   if (notification.content_type == ContentType::kImage) return;
-  const auto cfg = live_config_.load();
-  const PristineOriginRead pristine =
-      ReadPristineOrigin(cache_.get(), notification.url, notification.hostname,
-                         notification.scheme, notification.site,
-                         cfg->read_lease_duration_ms > 0, stats_, handler_);
-  if (pristine.found) return;
+  // Is a pristine origin reference left?  The same two slots
+  // ReadPristineOrigin considers (the durable original, or an identity entry
+  // without the worker's mark), but only their presence and metadata: no
+  // body is copied or hashed on this rate-limited path.  RAM copies are
+  // evicted first so the on-disk state another process just left is read.
+  {
+    const AlternateId identity_id = MaskToId(CapabilityMask());
+    cache_->EvictAlternateFromRamCache(
+        notification.url, notification.hostname, notification.scheme,
+        static_cast<AlternateId>(SentinelId::kOriginalContent),
+        notification.site);
+    cache_->EvictAlternateFromRamCache(notification.url, notification.hostname,
+                                       notification.scheme, identity_id,
+                                       notification.site);
+    auto durable =
+        cache_->ReadOriginalAlternate(notification.url, notification.hostname,
+                                      notification.scheme, notification.site);
+    if (durable.has_value() && durable->is_valid()) return;
+    auto identity = cache_->ReadAlternate(
+        notification.url, notification.hostname, notification.scheme,
+        identity_id, notification.site);
+    if (identity.has_value() && identity->is_valid() &&
+        (identity->metadata.flags & AlternateMetadata::kFlagWorkerProcessed) ==
+            0) {
+      return;
+    }
+  }
   std::expected<size_t, cyclone::CacheError> purged = 0;
   {
     const std::string key =

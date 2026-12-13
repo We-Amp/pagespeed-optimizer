@@ -33,6 +33,7 @@ import struct
 import subprocess
 import threading
 import time
+import uuid
 
 import pytest
 
@@ -717,3 +718,52 @@ def requests_get(client, path: str):
     import requests
 
     return requests.get(client.base_url + path, headers=IDENTITY, timeout=15)
+
+
+def worker_saw_origin_refresh(name: str, timeout: float = 10.0) -> bool:
+    """Whether the worker logged handling an origin-refreshed notice for a
+    URL whose path contains `name`."""
+    deadline = time.time() + timeout
+    while True:
+        out = subprocess.run(
+            ["docker", "compose", "-f", COMPOSE_FILE, "logs", "--no-color", "worker"],
+            capture_output=True,
+            check=False,
+        )
+        if out.returncode != 0:
+            pytest.skip(
+                "worker log not readable: " + out.stderr.decode(errors="replace")[:200]
+            )
+        text = out.stdout.decode(errors="replace")
+        if any("Origin refresh" in line and name in line for line in text.splitlines()):
+            return True
+        if time.time() >= deadline:
+            return False
+        time.sleep(0.5)
+
+
+class TestDroppedOnRevalidation:
+    """A 304 can drop the stored entry instead of refreshing it: when the
+    stored response headers no longer apply (the 304 adds a header a cache
+    hit cannot reproduce), or when the refreshed response may no longer be
+    stored at all (`no-store`).  Either way the next request is a MISS, and
+    the optimizer is told, so a copy it is writing at that moment does not
+    bring the entry back."""
+
+    @pytest.mark.parametrize("on304", ["custom", "nostore"])
+    def test_next_request_after_the_drop_is_a_miss(self, client, on304):
+        name = uuid.uuid4().hex
+        path = f"/drop304/{name}.css?on304={on304}"
+        client.get(path)
+        client.assert_hit(client.poll_for_hit(path, timeout=2.5))
+        assert not worker_saw_origin_refresh(name, timeout=0)
+        time.sleep(4)  # max-age=3: the next request revalidates
+        revalidated = client.get(path)
+        assert revalidated.status_code == 200
+        after = client.get(path)
+        assert after.status_code == 200
+        assert x_pagespeed(after) == "MISS", (
+            x_pagespeed(revalidated),
+            x_pagespeed(after),
+        )
+        assert worker_saw_origin_refresh(name), "the optimizer was not told of the drop"
