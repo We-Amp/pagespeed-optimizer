@@ -191,7 +191,11 @@ A page is stored only when all of these hold:
   an exact `ServerAlias`; nginx an exact `server_name`). Wildcard aliases and
   requests that reach the default host are not stored.
 - The origin gave it an explicit lifetime (`max-age`, `s-maxage` or
-  `Expires`). A page without one, and a `no-cache` page, is not stored.
+  `Expires`). A page without one, and a `no-cache` page, is refused as
+  `no_lifetime`, unless it has an `ETag` or `Last-Modified`: then it is stored
+  but never served, and it still counts in `daemon_html_would_store`.
+  `DaemonHtmlCacheAgentDefaultMaxAge` (default off) gives a page with no
+  caching headers a lifetime.
   On nginx, an `add_header Cache-Control` beside the origin's own line leaves
   the page with no lifetime (see [nginx](#nginx) below).
 - Its headers allow a shared cache to keep it: no `Set-Cookie`,

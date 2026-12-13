@@ -18,6 +18,10 @@ Cache modes control how quickly you can recover from that situation. For the
 reasoning behind the defaults — why `must-revalidate`, not `max-age`, is the
 real safety net — see [Cache mode safety: must-revalidate vs aggressive TTL](/blog/cache-mode-safety-must-revalidate-vs-aggressive/).
 
+Cache modes apply to the optimizer's nginx module and the ASP.NET Core
+middleware. The in-process module (Apache, nginx and IIS) has no cache mode: it
+serves `.pagespeed.` resources with a `max-age` of one year.
+
 ## Two modes
 
 |                   | Safe (default)                  | Aggressive (opt-in)                           |
@@ -28,6 +32,15 @@ real safety net — see [Cache mode safety: must-revalidate vs aggressive TTL](/
 | **Recovery time** | 5–30 minutes                    | Up to 24 hours (or CDN purge)                 |
 | **SWR synthesis** | Suppressed                      | Allowed                                       |
 | **`immutable`**   | Stripped                        | Stripped                                      |
+
+In the nginx module, the 300 and 1800 second lifetimes apply when the origin
+sends no `Cache-Control` header. When the origin sends one, its `max-age` is
+used, capped at `pagespeed_max_age` (default 86400), and an HTML response with
+an origin `Cache-Control` gets that `max-age` instead of `no-cache`. Safe mode
+always adds `must-revalidate`. Aggressive mode adds `public` only when the
+origin sent it, and adds `stale-while-revalidate` unless `pagespeed_synthesize_swr`
+is off. The ASP.NET Core middleware uses the fixed values in the table and does
+not synthesize `stale-while-revalidate`.
 
 Aggressive mode lets downstream caches serve optimized content without
 revalidation for the full TTL. This matches typical production CDN-backed
@@ -42,8 +55,8 @@ with the origin — they cannot serve stale content.
 
 This means:
 
-- Broken CSS self-corrects within 5 minutes.
-- Broken images self-correct within 30 minutes.
+- With the default lifetimes, broken CSS self-corrects within 5 minutes and
+  broken images within 30 minutes.
 - HTML is always fresh (revalidated on every request).
 - If the origin is unreachable after TTL expiry, caches return 504 rather than
   serving stale content. This is intentional — a visible error is better than
@@ -443,7 +456,7 @@ ModPagespeedMemcachedTimeoutUs 500000
 | `MemcachedServers`   |  (none) |
 | `MemcachedTimeoutUs` |  500000 |
 
-Health checking: if a memcached server exceeds 4 timeouts within 30 seconds, mod_pagespeed stops performing optimization for 30 seconds rather than blocking requests on a slow cache.
+Health checking: if a memcached server fails four times within 30 seconds, mod_pagespeed stops performing optimization for 30 seconds rather than blocking requests on a slow cache.
 
 #### Redis
 
@@ -543,7 +556,7 @@ Releases up to and including 1.16.0 accepted a plain `GET` for these URLs. Scrip
 
 #### Purge via HTTP PURGE method
 
-When `EnableCachePurge` is on and `PurgeMethod` names the method (for example `PURGE`), mod_pagespeed purges the requested URL on a request with that method. `PurgeMethod` is empty by default, which leaves method purging off even with `EnableCachePurge on`. The module does not check who sends such a request, so allow the method only from trusted clients in the web server or firewall:
+When `EnableCachePurge` is on and `PurgeMethod` names the method (for example `PURGE`), mod_pagespeed purges the requested URL on a request with that method. `PurgeMethod` is empty by default, which leaves method purging off even with `EnableCachePurge on`. On Apache and nginx the module does not check who sends such a request, so allow the method only from trusted clients in the web server or firewall. On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
 
 <!-- platform: nginx -->
 
@@ -644,7 +657,7 @@ pagespeed InPlaceSMaxAgeSec 10
 
 </div>
 
-`InPlaceSMaxAgeSec` controls how long the optimized resource is considered fresh before mod_pagespeed checks the origin again. Keep this low (the default of 10 seconds is appropriate for most sites) to ensure changes propagate quickly.
+`InPlaceSMaxAgeSec` (default 10) is the `s-maxage` the module adds to a resource it serves before the in-place optimization is ready, so shared caches fetch it again soon and pick up the optimized version. Keep it low (the default of 10 seconds is appropriate for most sites).
 
 Considerations when using IPRO:
 

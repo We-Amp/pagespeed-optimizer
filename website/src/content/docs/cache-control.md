@@ -16,10 +16,11 @@ Your origin's `Cache-Control` headers directly control how mod_pagespeed caches
 and serves your content. Getting these right prevents stale content and cuts
 unnecessary origin traffic.
 
-When your origin sends no `Cache-Control` header, mod_pagespeed applies
-configurable defaults (HTML: `no-cache`, CSS/JS: 300s, images: 1800s in
+When your origin sends no `Cache-Control` header, the optimizer's nginx module
+applies configurable defaults (HTML: `no-cache`, CSS/JS: 300s, images: 1800s in
 [safe mode](/docs/cache-modes/)) and logs
-a warning. Explicit headers are better than relying on
+a warning. The in-process module on Apache, nginx and IIS has no such defaults
+or warning. Explicit headers are better than relying on
 [these fallback TTLs](/blog/default-cache-ttl-heuristic-freshness/).
 
 ## no-cache vs no-store vs must-revalidate (RFC 9111) {#no-cache-no-store-must-revalidate}
@@ -144,8 +145,9 @@ for when each is the right invalidation strategy.
 
 ## Cache mode
 
-The `pagespeed_cache_mode` directive controls how mod_pagespeed assembles
-Cache-Control headers on optimized responses. Safe mode (the default) adds
+The `pagespeed_cache_mode` directive of the optimizer's nginx module controls
+how mod_pagespeed assembles Cache-Control headers on optimized responses. The
+in-process module on Apache, nginx and IIS does not have it. Safe mode (the default) adds
 `must-revalidate` and uses short TTLs for quick recovery from
 misconfigurations. Aggressive mode uses long TTLs with `public` for maximum
 cache efficiency. See [Cache Modes](/docs/cache-modes/) for full details, or
@@ -154,13 +156,15 @@ for how each mode trades freshness against origin load.
 
 ## mod_pagespeed directives {#modpagespeed-directives}
 
-These directives control the default max-age values applied when origin
-responses lack a `Cache-Control` header. They do not override explicit
-origin headers.
+These directives belong to the optimizer's nginx module (see
+[worker configuration](/docs/worker-configuration/)); the in-process module on
+Apache, nginx and IIS does not have them. They control the default max-age
+values applied when origin responses lack a `Cache-Control` header. They do not
+override explicit origin headers.
 
 ```nginx
 pagespeed_html_max_age 0;      # Default for HTML (seconds, default: 0 = no-cache)
-pagespeed_css_max_age 300;     # Default for CSS/JS (seconds, default: 300)
+pagespeed_css_max_age 300;     # Default for CSS/JS (seconds, safe: 300, aggressive: 86400)
 pagespeed_image_max_age 1800;  # Default for images (seconds, safe: 1800, aggressive: 86400)
 ```
 
@@ -187,7 +191,8 @@ pagespeed_force_refresh off;       # default: off
 ```
 
 When a user performs a force-refresh (Ctrl+F5 or Shift+Reload), the browser sends
-`Cache-Control: no-cache` or `Pragma: no-cache`. mod_pagespeed detects these signals
+`Cache-Control: no-cache` or `max-age=0` (or, when the request has no
+`Cache-Control` header, `Pragma: no-cache`). mod_pagespeed detects these signals
 and forces revalidation against your origin, even if the cached entry is fresh.
 
 For HTML, this is enabled by default — users expect force-refresh to fetch the latest
