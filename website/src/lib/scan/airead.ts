@@ -785,7 +785,7 @@ export function alsoFoundSentences(r: Report): AireadModel['alsoFound'] {
 
 /** The warning ids the site knows; any other id in `report.warnings` is ignored. */
 export const WARNING_LABEL = {
-  'csr-gap': 'Text that needs JavaScript',
+  'csr-gap': 'Text added by JavaScript',
   'search-crawlers-blocked': 'Search crawlers blocked',
 } as const;
 
@@ -802,24 +802,28 @@ function renderGapVerdict(r: Report): string {
 function csrGapWarning(r: Report, detail: Record<string, unknown>): UngradedWarning | null {
   // A render the scan doubts says nothing about what JavaScript adds.
   if (isRenderUnreliable(r)) return null;
+  // The graded "Text in the raw HTML" row already says this when it carries
+  // the flag; do not state it twice.
+  const row = r.categories?.[CONTENT];
+  if (!isUngraded(r) && row && measured(row) && row.flag === 'csr-gap') return null;
   const verdict = renderGapVerdict(r);
-  // These verdicts say a crawler fetch did carry the content (or that the
-  // browser fetch did): the page does not need JavaScript to be read.
-  if (verdict === 'no-gap' || verdict === 'served-to-crawler' || verdict === 'crawler-differs')
-    return null;
+  // These verdicts say a crawler got the content: the page can be read without
+  // JavaScript. ('crawler-differs' is not one of them: a crawler fetch showed
+  // the gap there.)
+  if (verdict === 'no-gap' || verdict === 'served-to-crawler') return null;
   const share = num(detail.share);
   if (share === null || share < 0 || share >= CSR_GAP_WARNING_THRESHOLD) return null;
-  const pct = Math.min(39, Math.round(share * 100));
+  // The scanner's own rounding: down.
+  const pct = Math.floor(share * 100 + 1e-9);
   const shown = pct < 1 ? 'less than 1%' : 'about ' + pct + '%';
-  // Only a confirmed gap (a crawler fetch showed it too) is stated as fact.
+  // A gap a crawler fetch showed too (gap, crawler-differs) is stated as fact.
+  const confirmed = verdict === 'gap' || verdict === 'crawler-differs';
   const text =
-    verdict === 'gap'
-      ? 'The raw HTML holds ' +
-        shown +
-        ' of the rendered text, so AI crawlers that don’t run JavaScript see only part of the content.'
-      : 'The raw HTML holds ' +
-        shown +
-        ' of the rendered text, so AI crawlers that don’t run JavaScript may see only part of the content.';
+    'The raw HTML holds ' +
+    shown +
+    ' of the rendered text, so AI crawlers that don’t run JavaScript ' +
+    (confirmed ? 'see' : 'may see') +
+    ' only part of the content.';
   return { id: 'csr-gap', label: WARNING_LABEL['csr-gap'], text };
 }
 
@@ -839,7 +843,10 @@ function searchCrawlersWarning(detail: Record<string, unknown>): UngradedWarning
   return {
     id: 'search-crawlers-blocked',
     label: WARNING_LABEL['search-crawlers-blocked'],
-    text: lead + unique.join(', ') + '. Answer engines may not show this page.',
+    text:
+      lead +
+      unique.join(', ') +
+      '. The answer engines behind these crawlers may not show this page.',
   };
 }
 

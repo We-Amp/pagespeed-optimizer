@@ -237,7 +237,7 @@ export function renderAireadPanel(panel: HTMLElement, ctx: PanelContext) {
       item.setAttribute('data-scan-warning', w.id);
       const head = el('p', 'flex flex-wrap items-center gap-2 text-sm font-medium text-text-body');
       head.append(el('span', 'badge-neutral', 'Not graded'), w.label);
-      item.append(head, el('p', 'mt-1 text-sm text-text-muted', w.text));
+      item.append(head, el('p', 'mt-1 pl-5 text-sm text-text-muted', w.text));
       ungradedGroup.append(item);
     }
     panel.append(ungradedGroup);

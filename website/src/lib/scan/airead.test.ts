@@ -803,8 +803,16 @@ describe('ungraded warnings', () => {
     reason: 'x',
     detail: { path: '/', blocked, blockedCount: 0, total },
   });
+  // The report with the graded content row's flag removed, so the warning is
+  // not a repeat of it (see the duplicate tests below).
+  const unflagged = (r: any) => {
+    const c = { ...r.categories };
+    if (c['Content fidelity'])
+      c['Content fidelity'] = { ...c['Content fidelity'], flag: undefined };
+    return { ...r, categories: c };
+  };
   const withW = (name: string, warnings: unknown, extra: Record<string, unknown> = {}) => ({
-    ...fixture(name),
+    ...unflagged(fixture(name)),
     warnings,
     ...extra,
   });
@@ -813,7 +821,7 @@ describe('ungraded warnings', () => {
     const [w] = ungradedWarnings(withW('full', [robots(['OAI-SearchBot', 'PerplexityBot'])]));
     expect(w.id).toBe('search-crawlers-blocked');
     expect(w.text).toBe(
-      'robots.txt blocks 2 search-index crawlers for this page: OAI-SearchBot, PerplexityBot. Answer engines may not show this page.',
+      'robots.txt blocks 2 search-index crawlers for this page: OAI-SearchBot, PerplexityBot. The answer engines behind these crawlers may not show this page.',
     );
   });
 
@@ -821,7 +829,7 @@ describe('ungraded warnings', () => {
     const r = withW('ungraded', [robots(['Claude-SearchBot'])]);
     const [w] = ungradedWarnings(r);
     expect(w.text).toBe(
-      'robots.txt blocks 1 search-index crawler for this page: Claude-SearchBot. Answer engines may not show this page.',
+      'robots.txt blocks 1 search-index crawler for this page: Claude-SearchBot. The answer engines behind these crawlers may not show this page.',
     );
     expect(w.text.toLowerCase()).not.toMatch(/grade|score/);
     expect(formatAiread(r).grade).toBeNull();
@@ -852,7 +860,32 @@ describe('ungraded warnings', () => {
     },
   );
 
-  it.each(['no-gap', 'served-to-crawler', 'crawler-differs'])(
+  it('states the csr gap as fact when a crawler fetch showed the gap (crawler-differs)', () => {
+    const r = withW('full', [csr(0.38)], { renderGap: { verdict: 'crawler-differs' } });
+    expect(ungradedWarnings(r)[0].text).toContain('JavaScript see only part of the content');
+  });
+
+  it('is not shown when the graded content row already flags the gap', () => {
+    const base = fixture('full');
+    expect(base.categories['Content fidelity'].flag).toBe('csr-gap');
+    const r = {
+      ...base,
+      warnings: [csr(0.38), robots(['OAI-SearchBot'])],
+      renderGap: { verdict: 'gap' },
+    };
+    expect(ungradedWarnings(r).map((w) => w.id)).toEqual(['search-crawlers-blocked']);
+  });
+
+  it('is shown when the graded row is absent or not flagged', () => {
+    const base = fixture('full');
+    const w = { warnings: [csr(0.38)], renderGap: { verdict: 'gap' } };
+    expect(ungradedWarnings({ ...unflagged(base), ...w })).toHaveLength(1);
+    const { categories, ...noRows } = base;
+    void categories;
+    expect(ungradedWarnings({ ...noRows, ...w })).toHaveLength(1);
+  });
+
+  it.each(['no-gap', 'served-to-crawler'])(
     'drops the csr gap when the render gap verdict is %s',
     (verdict) => {
       expect(ungradedWarnings(withW('full', [csr(0.38)], { renderGap: { verdict } }))).toEqual([]);
@@ -865,10 +898,12 @@ describe('ungraded warnings', () => {
     ).toEqual([]);
   });
 
-  it('keeps the share under 40% and handles tiny shares', () => {
+  it('rounds the share down, as the scanner does', () => {
     const g = { renderGap: { verdict: 'gap' } };
     expect(ungradedWarnings(withW('full', [csr(0.399)], g))[0].text).toContain('about 39%');
-    expect(ungradedWarnings(withW('full', [csr(0.004)], g))[0].text).toContain('less than 1%');
+    expect(ungradedWarnings(withW('full', [csr(0.389)], g))[0].text).toContain('about 38%');
+    expect(ungradedWarnings(withW('full', [csr(0.29)], g))[0].text).toContain('about 29%');
+    expect(ungradedWarnings(withW('full', [csr(0.009)], g))[0].text).toContain('less than 1%');
     expect(ungradedWarnings(withW('full', [csr(0.4)], g))).toEqual([]);
   });
 
