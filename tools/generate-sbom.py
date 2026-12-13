@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
@@ -167,7 +168,8 @@ CPE_EXEMPT = {
     "cyclone": "first-party library, scanned in its own repository",
 }
 
-# Components the product ships that the Bazel build does not declare: the nginx dynamic modules the image Dockerfiles build from source
+# Components the product ships that the Bazel build does not declare: the
+# nginx dynamic modules the image Dockerfiles build from source
 # (docker/Dockerfile.nginx*, docker/Dockerfile.combined.prebuilt), the brotli
 # copy ngx_brotli builds them with (its deps/brotli submodule), and the Rust
 # standard library, which rustc links statically into the daemon through the
@@ -182,7 +184,10 @@ CPE_EXEMPT = {
 # whose version follows another component's pin (brotli inside ngx_brotli),
 # the (component, pin) the version was verified for. `scan` says what covers
 # a component with no CPE. `toolchain_of` is the (bazel_dep, version) whose
-# default toolchain a version was verified for.
+# default toolchain a version was verified for. `purl_qualifiers` are added
+# to the purl, so a copy of a library the Bazel build also declares (brotli)
+# keeps a purl of its own: no two packages share one, and a VEX statement
+# names exactly one copy.
 IMAGE_COMPONENTS = [
     {
         "name": "ngx_brotli",
@@ -209,6 +214,10 @@ IMAGE_COMPONENTS = [
         "cpe": ["google:brotli"],
         # ngx_brotli 53e0fb55's deps/brotli submodule is db24a98, the v1.2.1 tag.
         "pin_of": ("ngx_brotli", "53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1"),
+        "purl_qualifiers": {
+            "download_url": "https://github.com/google/ngx_brotli/tree/"
+            "53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1/deps/brotli",
+        },
     },
     {
         "name": "ngx_http_geoip2_module",
@@ -1056,7 +1065,11 @@ def generate_sbom(doc_name=DEFAULT_NAME, version=None):
             comp["holder"],
             comp.get("download")
             or f"https://github.com/{repo}/tree/{'v' if '.' in version else ''}{version}",
-            purl=comp.get("purl") or f"pkg:github/{repo}@{version}",
+            purl=(comp.get("purl") or f"pkg:github/{repo}@{version}")
+            + "".join(
+                f"{'?' if i == 0 else '&'}{k}={urllib.parse.quote(v, safe='')}"
+                for i, (k, v) in enumerate(sorted(comp.get("purl_qualifiers", {}).items()))
+            ),
             cpes=[f"cpe:2.3:a:{product}:{version}:*:*:*:*:*:*:*" for product in comp["cpe"]],
         )
         if comp.get("spdx_suffix"):

@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "mod_pagespeed-2.1",
-  "documentNamespace": "https://spdx.org/spdxdocs/mod_pagespeed-2.1-2026-12-13T20:01:34Z",
+  "documentNamespace": "https://spdx.org/spdxdocs/mod_pagespeed-2.1-2026-12-13T20:39:44Z",
   "creationInfo": {
-    "created": "2026-12-13T20:01:34Z",
+    "created": "2026-12-13T20:39:44Z",
     "creators": [
       "Tool: generate-sbom.py-1.0",
       "Organization: We-Amp B.V."
@@ -656,7 +656,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:github/google/brotli@1.2.1"
+          "referenceLocator": "pkg:github/google/brotli@1.2.1?download_url=https%3A%2F%2Fgithub.com%2Fgoogle%2Fngx_brotli%2Ftree%2F53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1%2Fdeps%2Fbrotli"
         },
         {
           "referenceCategory": "SECURITY",

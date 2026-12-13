@@ -13,10 +13,18 @@ source of truth and fails when they disagree:
     repository, and the `git checkout` in the same RUN instruction names
     exactly the listed version (a clone with no checkout fails: it would
     build whatever the default branch holds);
+  * every archive a Dockerfile downloads (`curl`/`wget` of a .tar.*, .tgz or
+    .zip URL, a `curl`/`wget` piped into `tar` or `unzip`, and every `ADD` of
+    a URL) is acknowledged in ARCHIVE_FETCHES below, keyed by file and URL as
+    written, with the reason it is not an image component; an entry that no
+    longer matches a fetch is stale;
   * every listed component with a repository is cloned somewhere (else the
     entry is stale), unless its version follows another component's pin
     (`pin_of`), in which case that component's version must still be the pin
     the version was verified for;
+  * no two packages of the committed SBOM share a purl: a VEX statement
+    then names exactly one package (the image's brotli copy carries a
+    download_url qualifier for that reason);
   * the rustc release THIRD-PARTY-NOTICES names (`rust-std X` and every
     `rustc X`) is the rust-std version, and the rules_rust bazel_dep in
     MODULE.bazel is still the one whose default toolchain that release was
@@ -32,6 +40,7 @@ Python standard library only.
 import argparse
 import copy
 import importlib.util
+import json
 import os
 import re
 import subprocess
@@ -42,10 +51,29 @@ REPO_ROOT = os.path.dirname(os.path.dirname(HERE))
 GENERATOR = os.path.join(REPO_ROOT, "tools", "generate-sbom.py")
 NOTICES = os.path.join(REPO_ROOT, "THIRD-PARTY-NOTICES")
 MODULE_BAZEL = os.path.join(REPO_ROOT, "MODULE.bazel")
+SBOM = os.path.join(REPO_ROOT, "sbom", "mod_pagespeed-2.1.spdx.json")
 
 CLONE_RE = re.compile(r"\bgit\s+clone\b([^;&|]*)")
 CHECKOUT_RE = re.compile(r"\bgit\s+checkout\s+(?:--\S+\s+)*([^\s;&|]+)")
 GITHUB_RE = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
+URL_RE = re.compile(r"""["']?((?:https?|ftp)://[^\s"';|&)]+)""")
+ARCHIVE_RE = re.compile(r"\.(tar(\.(gz|xz|bz2|zst))?|tgz|zip)$")
+FETCH_RE = re.compile(r"\b(curl|wget)\b")
+EXTRACT_PIPE_RE = re.compile(r"\|\s*(tar|bsdtar|unzip)\b")
+ADD_RE = re.compile(r"\s*ADD\s+(?:--\S+\s+)*(.+)$", re.I | re.S)
+
+# Archive downloads in Dockerfiles that are not image components, keyed by
+# (file, URL as written), each with the reason. A new download of source or a
+# binary into an image must either become an IMAGE_COMPONENTS entry or be
+# listed here.
+ARCHIVE_FETCHES = {
+    ("docker/Dockerfile.nginx", "https://nginx.org/download/nginx-1.30.9.tar.gz"):
+        "nginx source the dynamic modules are compiled against (sha256-checked); "
+        "the image runs the distribution's nginx, not this build",
+    ("tools/e2e/Dockerfile.e2e", "https://nginx.org/download/nginx-${NGINX_VERSION}.tar.gz"):
+        "test image: nginx source matching the runtime nginx, to build the "
+        "modules under test against",
+}
 
 
 def load_generator():
@@ -118,8 +146,61 @@ def clones(texts):
     return found
 
 
-def check(components, docker_texts, notices_text, module_text):
+def duplicate_purls(doc):
+    """Errors for every purl more than one SBOM package carries."""
+    owners = {}
+    for pkg in doc.get("packages", []):
+        for ref in pkg.get("externalRefs", []):
+            if ref.get("referenceType") == "purl":
+                owners.setdefault(ref.get("referenceLocator"), []).append(pkg.get("SPDXID"))
+    return [
+        f"purl {purl} is carried by {', '.join(ids)}: a VEX statement would cover "
+        "all of them. Give each copy its own purl (a qualifier, see "
+        "purl_qualifiers in tools/generate-sbom.py)."
+        for purl, ids in sorted(owners.items()) if len(ids) > 1
+    ]
+
+
+def archive_fetches(texts):
+    """[(path, line, URL)] for every archive download and ADD of a URL."""
+    found = []
+    for path, text in sorted(texts.items()):
+        for line, instr in instructions(text):
+            add = ADD_RE.match(instr)
+            if add:
+                for word in add.group(1).split()[:-1]:
+                    if re.match(r"(https?|ftp|git)(://|@)", word.strip("\"'[],")):
+                        found.append((path, line, word.strip("\"'[],")))
+                continue
+            # A command, then the next one: `&&`, `;`, `||` end a command, a
+            # pipe does not (curl ... | tar).
+            for cmd in re.split(r"&&|;|\|\|", instr):
+                if not FETCH_RE.search(cmd):
+                    continue
+                piped = bool(EXTRACT_PIPE_RE.search(cmd))
+                for url in URL_RE.findall(cmd):
+                    if piped or ARCHIVE_RE.search(url):
+                        found.append((path, line, url))
+    return found
+
+
+def check(components, docker_texts, notices_text, module_text,
+          acknowledged=None):
     errors = []
+    acknowledged = ARCHIVE_FETCHES if acknowledged is None else acknowledged
+    seen_fetches = set()
+    for path, line, url in archive_fetches(docker_texts):
+        if (path, url) in acknowledged:
+            seen_fetches.add((path, url))
+            continue
+        errors.append(
+            f"{path}:{line}: downloads {url}, which is neither an IMAGE_COMPONENTS "
+            "entry in tools/generate-sbom.py nor acknowledged in ARCHIVE_FETCHES in "
+            "tools/sbom/check-image-components.py. List it as a component (pinned, "
+            "with its license) or acknowledge it with the reason."
+        )
+    for key in sorted(set(acknowledged) - seen_fetches):
+        errors.append(f"ARCHIVE_FETCHES entry {key} matches no download (stale). Prune it.")
     by_repo = {c["repo"].lower(): c for c in components if c.get("repo") and not c.get("pin_of")}
     by_name = {c["name"]: c for c in components}
     cloned = set()
@@ -258,6 +339,39 @@ def self_test(components, docker_texts, notices_text, module_text):
     )
     no_rust = [c for c in components if c["name"] != "rust-std"]
     expect_fail("no rust-std entry", comps=no_rust)
+    probe = "docker/Dockerfile.probe"
+    expect_fail("an unlisted curl | tar", texts={**docker_texts, probe:
+                "RUN curl -fsSL https://example.com/src | tar xz -C /src\n"})
+    expect_fail("an unlisted wget of a tarball", texts={**docker_texts, probe:
+                "RUN cd /s \\\n    && wget -q https://example.com/x-1.0.tar.gz\n"})
+    expect_fail("an ADD of a URL", texts={**docker_texts, probe:
+                "ADD https://example.com/x.tar.gz /src/\n"})
+    expect_fail("an ADD of a git URL", texts={**docker_texts, probe:
+                "ADD --keep-git-dir=true https://github.com/example/x.git#v1 /x\n"})
+    if not check(components, docker_texts, notices_text, module_text,
+                 acknowledged={**ARCHIVE_FETCHES,
+                               ("docker/Dockerfile.gone", "https://example.com/x.tgz"): "x"}):
+        failures.append("passed when it should fail: a stale ARCHIVE_FETCHES entry")
+    # Not archive downloads: a script, a key, a data file into gunzip, a
+    # COPY, and commented lines.
+    if check(components, {**docker_texts, probe:
+                          "RUN curl -fsSL https://example.com/install.sh -o /i.sh\n"
+                          "RUN wget -qO /k.asc https://example.com/key.asc\n"
+                          "RUN curl -fsSL https://example.com/db.mmdb.gz | gunzip > /db\n"
+                          "COPY https.txt /x\n"
+                          "# RUN curl https://example.com/a.tar.gz | tar xz\n"
+                          "# ADD https://example.com/x.tar.gz /x\n"},
+             notices_text, module_text):
+        failures.append("a download that is not an archive was reported")
+    one = {"SPDXID": "SPDXRef-a", "externalRefs": [
+        {"referenceType": "purl", "referenceLocator": "pkg:github/google/brotli@1.2.1"}]}
+    if not duplicate_purls({"packages": [one, dict(one, SPDXID="SPDXRef-b")]}):
+        failures.append("passed when it should fail: two packages with one purl")
+    two = copy.deepcopy(one)
+    two["SPDXID"] = "SPDXRef-b"
+    two["externalRefs"][0]["referenceLocator"] += "?download_url=x"
+    if duplicate_purls({"packages": [one, two]}):
+        failures.append("a qualifier did not make the purls distinct")
     # A clone in a comment is not a clone.
     if check(components, {**docker_texts, "docker/Dockerfile.probe":
                           "# RUN git clone https://github.com/example/mod.git\n"},
@@ -285,6 +399,8 @@ def main():
         print("check-image-components self-test: OK")
         return
     errors = check(components, texts, notices, module)
+    with open(SBOM) as f:
+        errors += duplicate_purls(json.load(f))
     for msg in errors:
         print(f"ERROR: {msg}", file=sys.stderr)
     if errors:

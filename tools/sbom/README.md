@@ -201,7 +201,9 @@ not declare (`IMAGE_COMPONENTS` in `tools/generate-sbom.py`):
   nginx image, `docker/Dockerfile.nginx`);
 - the brotli copy `ngx_brotli` builds them with (its `deps/brotli`
   submodule; v1.2.1 at the pinned `ngx_brotli` commit), with the
-  `google:brotli` CPE, separate from the brotli the Bazel build declares;
+  `google:brotli` CPE, separate from the brotli the Bazel build declares.
+  Its purl carries a `download_url` qualifier pointing into `ngx_brotli`, so
+  the two copies have different purls and a VEX statement names exactly one;
 - the Rust standard library (`rust-std`, the `rust-lang:rust` CPE at the
   rustc release), which rustc links into the daemon through the VTracer FFI.
 
@@ -216,6 +218,17 @@ release. The rustc release is the `rules_rust` default toolchain, so the
 check also fails when the `rules_rust` version moves (`toolchain_of`) or
 `rust.toolchain()` sets explicit versions. Moving a pin means moving the
 entry with it.
+
+The check also fails when two SBOM packages share a purl, and on any archive
+a Dockerfile downloads that is not a component: a `curl` or `wget` of a
+`.tar.*`, `.tgz` or `.zip` URL, a `curl` or `wget` piped into `tar` or
+`unzip`, and every `ADD` of a URL. Such a download must become an
+`IMAGE_COMPONENTS` entry or be acknowledged in `ARCHIVE_FETCHES` in the
+check, keyed by file and URL with the reason; today that is the nginx source
+the modules are compiled against (the image runs the distribution's nginx)
+and the same source in the end-to-end test image. Installer scripts, signing
+keys and data files (the GeoIP database) are not archives of code and are
+not checked; neither are packages from the distribution's repositories.
 
 `ngx_brotli` and `ngx_http_geoip2_module` have no NVD CPE, so the curated
 grype scan cannot match them; their upstream changes are reviewed when the pin
