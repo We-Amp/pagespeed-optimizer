@@ -16,6 +16,8 @@
 #include "test/src/worker/worker_test_fixture.h"
 // clang-format on
 
+#include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -29,6 +31,7 @@
 #include "lib/base/message_handler.h"
 #include "lib/cache/cache.h"
 #include "lib/classify/alternate_id.h"
+#include "lib/classify/alternate_metadata.h"
 #include "lib/classify/capability_mask.h"
 #include "src/proto/worker_ipc.h"
 #include "src/worker/browser_analysis_manager.h"
@@ -1340,6 +1343,127 @@ TEST_F(WorkerTest, AdvUnminifiableJsRepaysTheLadderOnEveryNotification) {
               << " variants=" << worker.stats().variants_written.load()
               << " alts=[" << ids << "]" << '\n';
   }
+}
+
+// --- The optimized copy overwritten by a fresh origin recording ---
+//
+// The nginx front end records the origin's bytes in the identity slot (0x08),
+// and the worker writes its optimized copy of a stylesheet or script over that
+// same slot.  When the cached response expires and the origin answers the
+// refetch with a full 200, nginx records the origin's bytes in 0x08 again and
+// sends the origin-refreshed notice.  The bytes are unchanged, so the worker
+// keeps the compressed copies (it restamps them) -- but 0x08 now holds the
+// unoptimized origin copy, served to every client that does not accept a
+// compressed response.  The next notification for the URL must build the
+// optimized copy again rather than be dropped as already processed.
+class WorkerRawRerecordTest : public WorkerTest {
+ protected:
+  void ExpectRebuiltAfterRawRerecord(
+      const std::string& url, const std::string& body, const std::string& mime,
+      ContentType type, std::atomic<uint64_t> WorkerStats::* processed_stat) {
+    WorkerConfig config;
+    config.socket_path = socket_path_;
+    config.cache_path = cache_path_;
+    config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+
+    NullMessageHandler handler;
+    Worker worker(config, &handler);
+    ASSERT_TRUE(worker.Initialize());
+    const std::atomic<uint64_t>& processed = worker.stats().*processed_stat;
+
+    // The front end's recording: the origin's bytes, flag-clear, in 0x08.
+    const auto now_sec = static_cast<uint32_t>(
+        std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch())
+            .count());
+    AlternateMetadata recorded;
+    recorded.content_type = type;
+    recorded.origin_content_type = mime;
+    recorded.cache_inserted_at = now_sec;
+    recorded.origin_max_age = 5;
+    recorded.origin_cc_flags = AlternateMetadata::kCCOriginHeaderPresent |
+                               AlternateMetadata::kCCOriginPublic;
+    CacheOriginalWithMeta(worker.cache(), url, body, recorded);
+
+    std::thread worker_thread([&worker]() { worker.Run(); });
+    WorkerStopper stopper(worker, worker_thread);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+    CacheNotification notification;
+    notification.url = url;
+    notification.scheme = "https";
+    notification.content_type = type;
+    notification.capability_mask = CapabilityMask().Encode();
+
+    SendNotification(notification);
+    for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      if (processed.load() >= 1) break;
+    }
+    ASSERT_EQ(1u, processed.load()) << "the first pass must optimize the URL";
+    WaitForWorkerIdle(worker);
+
+    const CapabilityMask identity;
+    auto optimized = ReadVariantWithMeta(worker.cache(), url, identity);
+    ASSERT_TRUE(optimized.has_value());
+    ASSERT_NE(
+        0, optimized->metadata.flags & AlternateMetadata::kFlagWorkerProcessed)
+        << "the optimized copy is written over the front end's recording";
+    ASSERT_LT(optimized->content.size(), body.size());
+
+    // The cached response expired and the origin answered the refetch with
+    // a full 200: the same bytes are recorded in 0x08 again, flag-clear, and
+    // the origin-refreshed notice follows.  The worker restamps the
+    // compressed copies.
+    recorded.cache_inserted_at = now_sec + 1;
+    CacheOriginalWithMeta(worker.cache(), url, body, recorded);
+    CacheNotification refresh = notification;
+    refresh.capability_mask = kOriginRefreshedSentinel;
+    SendNotification(refresh);
+    for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      if (worker.stats().origin_refresh_unchanged.load() >= 1) break;
+    }
+    ASSERT_EQ(1u, worker.stats().origin_refresh_unchanged.load())
+        << "the refresh must take the unchanged (restamp) path";
+    WaitForWorkerIdle(worker);
+    auto raw = ReadVariantWithMeta(worker.cache(), url, identity);
+    ASSERT_TRUE(raw.has_value());
+    ASSERT_EQ(raw->content, body) << "0x08 now holds the origin's bytes";
+
+    // The next notification for the URL (a client served that copy) must
+    // optimize the URL again.
+    const uint64_t skipped_before =
+        worker.stats().notifications_skipped_dedup.load();
+    SendNotification(notification);
+    for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      if (processed.load() >= 2 ||
+          worker.stats().notifications_skipped_dedup.load() > skipped_before) {
+        break;
+      }
+    }
+    WaitForWorkerIdle(worker);
+    EXPECT_EQ(2u, processed.load())
+        << "the URL was dropped as already processed while 0x08 holds the "
+           "unoptimized origin copy";
+    auto rebuilt = ReadVariantWithMeta(worker.cache(), url, identity);
+    ASSERT_TRUE(rebuilt.has_value());
+    EXPECT_NE(
+        0, rebuilt->metadata.flags & AlternateMetadata::kFlagWorkerProcessed);
+    EXPECT_EQ(rebuilt->content, optimized->content)
+        << "0x08 must hold the optimized copy again";
+    EXPECT_EQ(1u, worker.stats().notifications_missing_copy_healed.load());
+  }
+};
+
+TEST_F(WorkerRawRerecordTest, AStylesheetRecordedAgainIsOptimizedAgain) {
+  ExpectRebuiltAfterRawRerecord(
+      "http://example.com/raw-rerecord.css",
+      "/* a stylesheet with room to minify */\n"
+      "body   {   color :  green ;   margin : 0px ;  }\n"
+      "h1     {   color :  blue  ;   padding : 0px ;  }\n",
+      "text/css", ContentType::kCss, &WorkerStats::css_processed);
 }
 
 }  // namespace

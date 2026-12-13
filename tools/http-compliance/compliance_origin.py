@@ -961,6 +961,32 @@ class ComplianceHandler(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(content)
             return True
 
+        # Expiry refetch routes (test_refetch_variant.py): a stylesheet
+        # with room to minify that expires after `ma` seconds (default 4)
+        # and is answered with a full 200 on every fetch.  With `etag=1` it
+        # carries a strong ETag but still never answers a 304, the way an
+        # origin that ignores If-None-Match behaves.  Each test uses its own
+        # path, so the bodies (which name the path) differ per test.
+        if path.startswith("/refetch/") and path.endswith(".css"):
+            query = self.path.split("?", 1)[1] if "?" in self.path else ""
+            params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
+            max_age = int(params.get("ma", "4"))
+            content = (
+                f"/* {path}: a stylesheet with room to minify */\n"
+                + "body   {   color :  green ;   margin : 0px ;  }\n" * 12
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/css")
+            self.send_header("Content-Length", str(len(content)))
+            self.send_header("Cache-Control", f"public, max-age={max_age}")
+            if params.get("etag") == "1":
+                self.send_header("ETag", etag_for(content))
+            self.send_header("Date", formatdate(usegmt=True))
+            self.end_headers()
+            if send_body:
+                self.wfile.write(content)
+            return True
+
         # Echo route for POST/PUT/DELETE methods
         if path == "/echo":
             return False  # Handled by do_POST, do_PUT, do_DELETE
