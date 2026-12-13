@@ -15,6 +15,8 @@ export interface ToolEntry {
   path: string;
   /** The tool's name, as a link text and the WebApplication name. */
   name: string;
+  /** The short name used in the "Also check" row. */
+  short: string;
   /** One line for a list of the tools. */
   blurb: string;
   /** The bookmarklet's link text: the bookmark's name. */
@@ -24,6 +26,7 @@ export interface ToolEntry {
 export const AI_READABILITY_TOOLS: readonly ToolEntry[] = [
   {
     tool: 'robots-txt',
+    short: 'robots.txt',
     path: '/ai-readability/robots-txt/',
     name: 'robots.txt checker for AI crawlers',
     blurb: 'which AI crawlers the robots.txt of a site lets fetch its home page.',
@@ -31,6 +34,7 @@ export const AI_READABILITY_TOOLS: readonly ToolEntry[] = [
   },
   {
     tool: 'llms-txt',
+    short: 'llms.txt',
     path: '/ai-readability/llms-txt/',
     name: 'llms.txt checker',
     blurb: 'whether a site answers at /llms.txt.',
@@ -38,6 +42,7 @@ export const AI_READABILITY_TOOLS: readonly ToolEntry[] = [
   },
   {
     tool: 'json-ld',
+    short: 'JSON-LD',
     path: '/ai-readability/json-ld/',
     name: 'JSON-LD checker for AI',
     blurb: 'which JSON-LD types are in the HTML and which appear only after JavaScript.',
@@ -45,6 +50,7 @@ export const AI_READABILITY_TOOLS: readonly ToolEntry[] = [
   },
   {
     tool: 'markdown-negotiation',
+    short: 'Markdown',
     path: '/ai-readability/markdown-negotiation/',
     name: 'Markdown for AI agents checker',
     blurb: 'whether a page returns Markdown when asked with Accept: text/markdown.',

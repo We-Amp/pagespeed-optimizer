@@ -60,7 +60,7 @@ test.describe('scan result: attribution, bookmarklet, noindex', () => {
 
   test('the ai-scan event names the mode, the page, the route and the tool', async ({ page }) => {
     await mockScan(page, 'full');
-    await startScan(page);
+    await startScan(page, true, '/ai-readability/');
     const scan = (await trackedEvents(page)).find((e) => e.name === 'ai-scan');
     expect(scan).toBeTruthy();
     expect(scan!.data).toMatchObject({

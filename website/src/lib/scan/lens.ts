@@ -102,7 +102,7 @@ function robotsLens(r: Report): Omit<LensModel, 'tool' | 'heading' | 'limits'> {
     const a = count('answer');
     rows.push(
       {
-        label: 'Training crawlers blocked',
+        label: 'AI training crawlers blocked',
         value: `${t.blocked} of ${t.total}`,
         state: t.blocked ? 'attention' : 'good',
       },

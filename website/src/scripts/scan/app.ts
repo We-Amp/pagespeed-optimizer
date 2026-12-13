@@ -9,6 +9,7 @@
 import {
   CHECKING,
   NOT_MEASURED,
+  aireadHeadline,
   aireadStatus,
   healthLine,
   riskStatus,
@@ -276,6 +277,7 @@ export function init() {
   if (!root || !form) return;
   const surface = form.dataset.scanSurface === 'airead' ? 'airead' : 'analyze';
   // The tool page the form sits on; the checker itself and /analyze/ have none.
+  const isAiread = surface === 'airead';
   const tool = /^[a-z0-9-]{1,40}$/.test(form.dataset.scanTool ?? '')
     ? form.dataset.scanTool!
     : surface === 'airead'
@@ -301,6 +303,7 @@ export function init() {
   const readableText = root.querySelector<HTMLElement>('[data-scan-readable-text]');
   const readableGuide = root.querySelector<HTMLElement>('[data-scan-readable-guide-slot]');
   const fitGuide = root.querySelector<HTMLElement>('[data-scan-fit-guide-row]');
+  const alsoCheck = root.querySelector<HTMLElement>('[data-scan-also-check]');
   const lensEl = root.querySelector<HTMLElement>('[data-scan-lens]');
   const lensTool = isTool(lensEl?.dataset.scanLens) ? lensEl!.dataset.scanLens : null;
   const tiles = new Map<Pillar, HTMLButtonElement>();
@@ -405,14 +408,17 @@ export function init() {
   let lastSteps = { total: 0, shown: 0, unreadable: false };
   function paintSteps(): typeof lastSteps {
     const scanPending = statuses.airead.state === 'checking';
-    const anyPending = PILLARS.some((p) => statuses[p].state === 'checking');
+    // The pages that answer one question look at the AI readability result only.
+    const counted: Pillar[] = isAiread ? ['airead'] : PILLARS;
+    const anyPending = counted.some((p) => statuses[p].state === 'checking');
     const { steps, total, unreadable, readable, readableLine } = nextSteps(
       scanPending ? null : state.lastReport,
-      speedScores(),
+      isAiread ? null : speedScores(),
+      { aireadOnly: isAiread },
     );
     lastSteps = { total, shown: steps.length, unreadable };
     if (!stepsEl || !stepsList || !stepsNone) return lastSteps;
-    const attention = PILLARS.filter((p) =>
+    const attention = counted.filter((p) =>
       ['needs-work', 'poor', 'flagged'].includes(statuses[p].state),
     ) as StepPillar[];
     const none =
@@ -420,7 +426,15 @@ export function init() {
         ? ''
         : anyPending
           ? 'pending'
-          : emptyLine(attention, PILLARS.filter((p) => statuses[p].state !== 'none').length);
+          : emptyLine(
+              attention,
+              // One area is the whole answer there: measured is all of it or none.
+              isAiread
+                ? statuses.airead.state === 'none'
+                  ? 0
+                  : 3
+                : counted.filter((p) => statuses[p].state !== 'none').length,
+            );
     // A known server: the install step for it closes the list.
     const route = scanPending ? INSTALL_ROUTES.download : installRouteFor(state.lastReport);
     const key = JSON.stringify([steps, none, readableLine, anyPending, route.id]);
@@ -521,14 +535,18 @@ export function init() {
       value.removeAttribute('title');
     }
     const painted = paintSteps();
-    healthEl.textContent = healthLine(
-      PILLARS.map((p) => statuses[p]),
-      painted.total,
-      {
-        shown: painted.shown,
-        unreadable: painted.unreadable,
-      },
-    );
+    const headlineOpts = {
+      shown: painted.shown,
+      unreadable: painted.unreadable,
+      fullResult: !!lensEl,
+    };
+    healthEl.textContent = isAiread
+      ? aireadHeadline(statuses.airead, painted.total, headlineOpts)
+      : healthLine(
+          PILLARS.map((p) => statuses[p]),
+          painted.total,
+          headlineOpts,
+        );
   }
 
   // Paint the tile, then hand the panel to the pillar's renderer.
@@ -551,7 +569,20 @@ export function init() {
     });
   }
 
+  // On the pages that answer one question the panels open and close on their
+  // own: the AI readability panel stays open while a secondary row is read.
+  function setPanel(p: Pillar, isOpen: boolean) {
+    tiles.get(p)!.setAttribute('aria-expanded', String(isOpen));
+    panels.get(p)!.hidden = !isOpen;
+  }
+
   function setOpen(open: Pillar | null, tracked = true) {
+    if (isAiread) {
+      if (open) setPanel(open, true);
+      else for (const p of PILLARS) setPanel(p, false);
+      if (open && tracked) track('scan-tile-open', { pillar: open });
+      return;
+    }
     for (const p of PILLARS) {
       const isOpen = p === open;
       const tile = tiles.get(p)!;
@@ -564,6 +595,11 @@ export function init() {
   for (const p of PILLARS) {
     tiles.get(p)!.addEventListener('click', () => {
       const wasOpen = tiles.get(p)!.getAttribute('aria-expanded') === 'true';
+      if (isAiread) {
+        setPanel(p, !wasOpen);
+        if (!wasOpen) track('scan-tile-open', { pillar: p });
+        return;
+      }
       setOpen(wasOpen ? null : p);
     });
   }
@@ -718,11 +754,22 @@ export function init() {
     if (ai.state === 'none' && !reason) reason = 'The scanner returned no result.';
     settle('airead', ai, ai.state === 'none' ? reason : '');
     settle('risk', risk, risk.state === 'none' ? reason : '');
+    paintAlsoCheck(report !== null);
     // While Speed is still on its way the sentence waits for it.
     heldNote = fit.spoken;
     const text =
       ai.state === 'none' ? `AI readability not measured. ${reason}` : resultAnnouncement(report!);
     arrival(statuses.speed.state === 'checking' ? text : withNote(text));
+  }
+
+  // "Also check": the other focused checks, with the checked address carried over.
+  function paintAlsoCheck(show: boolean) {
+    if (!alsoCheck) return;
+    for (const a of alsoCheck.querySelectorAll<HTMLAnchorElement>('a[data-scan-also-link]')) {
+      const base = a.getAttribute('href')!.split('?')[0];
+      a.setAttribute('href', `${base}?${new URLSearchParams({ url: state.url }).toString()}`);
+    }
+    alsoCheck.hidden = !show;
   }
 
   function hostOf(url: string) {
@@ -798,6 +845,7 @@ export function init() {
       panels.get(p)!.replaceChildren();
     }
     if (lensEl) renderLensPending(lensEl);
+    paintAlsoCheck(false);
     setOpen(null);
     track('psi-analyze-submit');
     const done = Promise.allSettled([runSpeed(id, url), runScan(id, url)]);
