@@ -128,19 +128,23 @@ GITHUB_OWNERS = {
 # CPE_EXEMPT below.
 CPE_PRODUCTS = {
     "abseil-cpp": ["abseil:common_libraries"],
-    "libjpeg_turbo": ["libjpeg-turbo:libjpeg-turbo"],
-    "libpng": ["libpng:libpng"],
+    "libjpeg_turbo": ["libjpeg-turbo:libjpeg-turbo", "d.r.commander:libjpeg-turbo"],
+    "libpng": ["libpng:libpng", "greg_roelofs:libpng", "png_reference_library:libpng"],
     "libwebp": ["webmproject:libwebp"],
     "zlib": ["zlib:zlib"],
     "brotli": ["google:brotli"],
     "giflib": ["giflib_project:giflib"],
-    "optipng": ["optipng_project:optipng"],
-    "libuv": ["libuv:libuv"],
+    "optipng": ["optipng_project:optipng", "optipng:optipng"],
+    "libuv": ["libuv:libuv", "libuv_project:libuv"],
     "llhttp": ["llhttp:llhttp"],
-    # Not aomedia:aomedia: NVD's older libaom records use that name with
-    # commit dates for versions, which never compare with a release number.
-    "libaom": ["aomedia:libaom"],
+    # Most libaom records are filed under aomedia:aomedia, some only there.
+    # Three of them (from 2021) give commit dates rather than release numbers
+    # as versions, so they match every release; sbom/*.vex.json covers those
+    # at the pinned version.
+    "libaom": ["aomedia:libaom", "aomedia:aomedia"],
     "libavif": ["aomedia:libavif"],
+    # NVD lists this name but has no vulnerability records under it yet, so
+    # the CPE gives no coverage today; it is the name a first record would use.
     "nlohmann_json": ["nlohmann:json"],
     "nanosvg": ["nanosvg_project:nanosvg"],
     # vendor:product as NVD names a project hosted on GitHub: the owner

@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "mod_pagespeed-2.1",
-  "documentNamespace": "https://spdx.org/spdxdocs/mod_pagespeed-2.1-2026-12-13T12:03:21Z",
+  "documentNamespace": "https://spdx.org/spdxdocs/mod_pagespeed-2.1-2026-12-13T12:23:25Z",
   "creationInfo": {
-    "created": "2026-12-13T12:03:21Z",
+    "created": "2026-12-13T12:23:25Z",
     "creators": [
       "Tool: generate-sbom.py-1.0",
       "Organization: We-Amp B.V."
@@ -110,6 +110,11 @@
           "referenceCategory": "SECURITY",
           "referenceType": "cpe23Type",
           "referenceLocator": "cpe:2.3:a:libjpeg-turbo:libjpeg-turbo:2.1.5.1:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:d.r.commander:libjpeg-turbo:2.1.5.1:*:*:*:*:*:*:*"
         }
       ],
       "checksums": [
@@ -163,6 +168,16 @@
           "referenceCategory": "SECURITY",
           "referenceType": "cpe23Type",
           "referenceLocator": "cpe:2.3:a:libpng:libpng:1.6.59:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:greg_roelofs:libpng:1.6.59:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:png_reference_library:libpng:1.6.59:*:*:*:*:*:*:*"
         }
       ],
       "checksums": [
@@ -308,6 +323,11 @@
           "referenceCategory": "SECURITY",
           "referenceType": "cpe23Type",
           "referenceLocator": "cpe:2.3:a:optipng_project:optipng:0.7.8:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:optipng:optipng:0.7.8:*:*:*:*:*:*:*"
         }
       ],
       "checksums": [
@@ -337,6 +357,11 @@
           "referenceCategory": "SECURITY",
           "referenceType": "cpe23Type",
           "referenceLocator": "cpe:2.3:a:libuv:libuv:1.52.0:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:libuv_project:libuv:1.52.0:*:*:*:*:*:*:*"
         }
       ],
       "checksums": [
@@ -395,6 +420,11 @@
           "referenceCategory": "SECURITY",
           "referenceType": "cpe23Type",
           "referenceLocator": "cpe:2.3:a:aomedia:libaom:3.13.3:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:aomedia:aomedia:3.13.3:*:*:*:*:*:*:*"
         }
       ],
       "checksums": [

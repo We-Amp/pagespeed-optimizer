@@ -76,6 +76,48 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_present",
       "impact_statement": "Fixed upstream in ccdb199 (2021), an ancestor of the pinned commit 5cefd98. The NVD record has no version range, so it matches every nanosvg commit."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2021-30473"
+      },
+      "timestamp": "2026-12-13T10:00:00Z",
+      "products": [
+        {
+          "@id": "pkg:generic/libaom@3.13.3"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Fixed upstream in 2021, before the pinned release."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2021-30474"
+      },
+      "timestamp": "2026-12-13T10:00:00Z",
+      "products": [
+        {
+          "@id": "pkg:generic/libaom@3.13.3"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Fixed upstream in 2021, before the pinned release."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2021-30475"
+      },
+      "timestamp": "2026-12-13T10:00:00Z",
+      "products": [
+        {
+          "@id": "pkg:generic/libaom@3.13.3"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Fixed upstream in 2021, before the pinned release."
     }
   ]
 }
