@@ -135,6 +135,11 @@ struct BrowserStats {
   std::atomic<uint64_t> analysis_errors{0};
   std::atomic<uint64_t> chrome_restarts{0};
   std::atomic<uint64_t> chrome_crashes{0};
+  // The subset of chrome_crashes where the browser process was killed by
+  // SIGKILL that the daemon did not send itself -- in practice the kernel OOM
+  // killer.  Under the packaged unit's OOMPolicy=continue such a kill no
+  // longer shows in the unit's result, so this is where it is counted.
+  std::atomic<uint64_t> chrome_sigkills{0};
   // Exits in a row within kChromeHealthyUptimeMs of a launch — a browser that
   // cannot run in this environment rather than one that crashed on a page.
   // Drives the restart back-off; reported by /v1/health.

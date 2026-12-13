@@ -502,6 +502,13 @@ std::string ChromeExitReason(int64_t exit_status, int term_signal) {
   }
 }
 
+bool IsUnrequestedSigkill(int term_signal, bool stop_requested) {
+  // 9 is SIGKILL on every platform Chrome runs under the daemon; spelled as
+  // a number because the Windows CRT does not define SIGKILL.
+  constexpr int kSigKill = 9;
+  return term_signal == kSigKill && !stop_requested;
+}
+
 }  // namespace browser_internal
 
 // Bring browser_internal names into local scope for existing callers.
@@ -511,6 +518,7 @@ using browser_internal::BuildReanalysisItem;
 using browser_internal::ChromeExitReason;
 using browser_internal::GetViewportProfile;
 using browser_internal::IndexToViewport;
+using browser_internal::IsUnrequestedSigkill;
 using browser_internal::LooksLikeDegradedProfile;
 using browser_internal::MayRunAgentRender;
 using browser_internal::ViewportToIndex;
@@ -856,6 +864,9 @@ void BrowserAnalysisManager::OnChromeExit(int64_t exit_status,
   if (chrome_) retired_chrome_.push_back(std::move(chrome_));
 
   stats_.chrome_crashes.fetch_add(1, std::memory_order_relaxed);
+  if (IsUnrequestedSigkill(term_signal, stop_requested)) {
+    stats_.chrome_sigkills.fetch_add(1, std::memory_order_relaxed);
+  }
 
   // Cancel in-progress analysis.
   if (analysis_in_progress_) {
@@ -2372,6 +2383,8 @@ std::string BrowserAnalysisManager::StatusJson() const {
       ",\"chrome_restarts\":",
       s.chrome_restarts.load(std::memory_order_relaxed),
       ",\"chrome_crashes\":", s.chrome_crashes.load(std::memory_order_relaxed),
+      ",\"chrome_sigkills\":",
+      s.chrome_sigkills.load(std::memory_order_relaxed),
       ",\"chrome_consecutive_failures\":",
       s.chrome_consecutive_failures.load(std::memory_order_relaxed),
       ",\"chrome_restart_delay_ms\":",

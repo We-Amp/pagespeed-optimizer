@@ -121,6 +121,7 @@ TEST_F(BrowserAnalysisManagerTest, StatsInitiallyZero) {
   EXPECT_EQ(0u, s.analysis_errors.load());
   EXPECT_EQ(0u, s.chrome_restarts.load());
   EXPECT_EQ(0u, s.chrome_crashes.load());
+  EXPECT_EQ(0u, s.chrome_sigkills.load());
   EXPECT_EQ(0u, s.queue_enqueued.load());
   EXPECT_EQ(0u, s.queue_dropped.load());
   EXPECT_EQ(0u, s.queue_processed.load());
@@ -458,6 +459,7 @@ TEST_F(BrowserAnalysisManagerTest, StatusJsonContainsRequiredFields) {
   EXPECT_NE(std::string::npos, json.find("\"analysis_errors\":0"));
   EXPECT_NE(std::string::npos, json.find("\"chrome_restarts\":"));
   EXPECT_NE(std::string::npos, json.find("\"chrome_crashes\":"));
+  EXPECT_NE(std::string::npos, json.find("\"chrome_sigkills\":0"));
   EXPECT_NE(std::string::npos, json.find("\"queue_enqueued\":0"));
   EXPECT_NE(std::string::npos, json.find("\"queue_dropped\":0"));
   EXPECT_NE(std::string::npos, json.find("\"queue_processed\":0"));
@@ -1193,6 +1195,18 @@ TEST(ChromeExitReasonTest, UnknownStatusAndSignalsHaveNoReason) {
   EXPECT_TRUE(browser_internal::ChromeExitReason(1, 0).empty());
   EXPECT_TRUE(browser_internal::ChromeExitReason(21, 9).empty());
   EXPECT_TRUE(browser_internal::ChromeExitReason(0, 5).empty());
+}
+
+TEST(IsUnrequestedSigkillTest, CountsOnlyAKillTheDaemonDidNotSend) {
+  // The kernel OOM killer (or anyone else) sending SIGKILL.
+  EXPECT_TRUE(browser_internal::IsUnrequestedSigkill(9, false));
+  // The daemon's own stop escalating to SIGKILL after its grace period.
+  EXPECT_FALSE(browser_internal::IsUnrequestedSigkill(9, true));
+  // Other signals and plain exits are crashes, not kills.
+  EXPECT_FALSE(browser_internal::IsUnrequestedSigkill(0, false));
+  EXPECT_FALSE(browser_internal::IsUnrequestedSigkill(15, false));
+  EXPECT_FALSE(browser_internal::IsUnrequestedSigkill(31, false));
+  EXPECT_FALSE(browser_internal::IsUnrequestedSigkill(6, false));
 }
 
 TEST(ViewportToIndexTest, MobileReturnsZero) {

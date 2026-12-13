@@ -1078,6 +1078,11 @@ jobs:
             bash -c "tools/packaging/build-optimizer-deb.sh --self-test && \
               tools/packaging/build-optimizer-rpm.sh --self-test"
 
+      # The package-install rig boots systemd 252 and newer; the oldest
+      # systemd a package target ships is Ubuntu 22.04's 249.
+      - name: Verify the unit on the oldest packaged systemd (Ubuntu 22.04)
+        run: bash tools/packaging/verify-unit-oldest-systemd.sh
+
   # ---------------------------------------------------------------------
   # Fleet legs. Each runs on the fleet for same-repo events and on a hosted
   # runner for fork or Dependabot pull requests, or while FLEET_ENABLED is

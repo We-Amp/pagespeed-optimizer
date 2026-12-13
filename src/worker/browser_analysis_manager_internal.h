@@ -38,6 +38,11 @@ namespace browser_internal {
 // Chrome instance (see ChromeProcess::ReconcileSingletonLock).
 std::string ChromeExitReason(int64_t exit_status, int term_signal);
 
+// True when a Chrome exit was a SIGKILL the daemon did not send: the daemon
+// escalates its own stop (RSS cap, recycle, shutdown) to SIGKILL after a
+// grace period, and that kill is not counted.
+bool IsUnrequestedSigkill(int term_signal, bool stop_requested);
+
 // Map viewport enum to array index (0=Mobile, 1=Tablet, 2=Desktop).
 int ViewportToIndex(CapabilityMask::Viewport vp);
 

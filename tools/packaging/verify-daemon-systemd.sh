@@ -309,6 +309,82 @@ check "no world-writable entry under the cache root" "0" \
 
 leg_end
 
+# --------------------------------------------------- memory ceiling ----
+# The unit's MemoryMax=75% is a percentage systemd resolves against the
+# host's RAM, or against the container's own limit where one is set.  The
+# directive being in the file (h6-unit-hardening) is not the same as the
+# limit being in force: assert the value systemd computed AND the value the
+# kernel holds for the service's cgroup.  A container rig whose memory
+# controller is not delegated to the service has no such cgroup file; that is
+# reported as unavailable, never as a pass or a failure.
+leg_begin memory-ceiling \
+  "MemoryMax=75% resolves to 0.75 x the host's (or container's) memory and is applied to the service's cgroup; OOMPolicy=continue is in force"
+# Echoes the first argument when it is a finite byte count, nothing otherwise
+# ("max", "infinity", v1's near-2^63 "unlimited" sentinel, unreadable).
+finite_bytes() {
+  [[ "${1:-}" =~ ^[0-9]+$ ]] && [[ "${#1}" -lt 19 ]] && echo "$1" || true
+}
+# The memory limit of the cgroup systemd treats as its root (PID 1's cgroup
+# without the init.scope leaf), on v2 or v1 -- what systemd caps the
+# percentage base with inside a container.  Empty when there is none.
+root_memory_limit() {
+  local cg v1cg
+  v1cg="$(awk -F: '$2 ~ /(^|,)memory(,|$)/ {print $3}' /proc/1/cgroup)"
+  if [[ -n "$v1cg" ]]; then
+    v1cg="${v1cg%/init.scope}"
+    finite_bytes "$(cat "/sys/fs/cgroup/memory${v1cg%/}/memory.limit_in_bytes" 2>/dev/null)"
+    return 0
+  fi
+  cg="$(awk -F: '$1 == "0" {print $3}' /proc/1/cgroup)"
+  cg="${cg%/init.scope}"
+  finite_bytes "$(cat "/sys/fs/cgroup${cg%/}/memory.max" 2>/dev/null)"
+}
+# The cgroup file holding the service's effective limit: v1's memory
+# controller when the host mounts it (legacy or hybrid layout), else v2.
+service_limit_file() { # pid
+  local cg
+  cg="$(awk -F: '$2 ~ /(^|,)memory(,|$)/ {print $3}' "/proc/$1/cgroup" 2>/dev/null)"
+  if [[ -n "$cg" ]]; then
+    echo "/sys/fs/cgroup/memory${cg}/memory.limit_in_bytes"
+    return 0
+  fi
+  cg="$(awk -F: '$1 == "0" {print $3}' "/proc/$1/cgroup" 2>/dev/null)"
+  [[ -n "$cg" ]] && echo "/sys/fs/cgroup${cg}/memory.max"
+}
+within_half_percent() { # actual expected -> 1 when |a - e| <= e / 200; 0 for a non-number
+  python3 -c 'import sys; a, e = int(sys.argv[1]), int(sys.argv[2]); print(1 if abs(a - e) * 200 <= e else 0)' "$1" "$2" 2>/dev/null || echo 0
+}
+MEM_TOTAL=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) * 1024 ))
+MEM_BASE="$MEM_TOTAL"
+MEM_ROOT_LIMIT="$(root_memory_limit)"
+if [[ -n "$MEM_ROOT_LIMIT" && "$MEM_ROOT_LIMIT" -lt "$MEM_TOTAL" ]]; then
+  MEM_BASE="$MEM_ROOT_LIMIT"
+fi
+MEM_EXPECTED=$(( MEM_BASE * 3 / 4 ))
+MEM_SHOWN="$(show MemoryMax)"
+check "systemd resolves MemoryMax to a byte count" "1" \
+  "$([[ -n "$(finite_bytes "$MEM_SHOWN")" ]] && echo 1 || echo 0)"
+check "systemd's MemoryMax is 0.75 x ${MEM_BASE} within 0.5% (got ${MEM_SHOWN})" "1" \
+  "$(within_half_percent "$MEM_SHOWN" "$MEM_EXPECTED")"
+check "systemd applies OOMPolicy=continue" "continue" "$(show OOMPolicy)"
+MEM_FILE="$(service_limit_file "$(show MainPID)")"
+MEM_APPLIED="$(cat "$MEM_FILE" 2>/dev/null || true)"
+if [[ -z "$MEM_FILE" || -z "$MEM_APPLIED" ]]; then
+  MEM_STATUS=SKIP
+  MEM_NOTE="effective limit unavailable: no memory controller for the service's cgroup (${MEM_FILE:-no cgroup path}) -- the container does not delegate it"
+else
+  check "the service's cgroup holds the limit (${MEM_FILE})" "1" \
+    "$(within_half_percent "$MEM_APPLIED" "$MEM_EXPECTED")"
+  MEM_STATUS=PASS
+  MEM_NOTE="effective limit ${MEM_APPLIED} bytes in ${MEM_FILE}"
+fi
+LEG_NOTE="MemTotal ${MEM_TOTAL}, container limit ${MEM_ROOT_LIMIT:-none}, expected ${MEM_EXPECTED}, systemd ${MEM_SHOWN}; ${MEM_NOTE}; OOMPolicy=$(show OOMPolicy)"
+if [[ "$fails" -gt "$LEG_FAILS" ]]; then
+  leg_end
+else
+  echo "RIG-RESULT: ${LEG_NAME}|${MEM_STATUS}|${LEG_NOTE}"
+fi
+
 # ------------------------------------------------- restart-backoff latch ----
 leg_begin restart-backoff \
   "a permanent refusal latches failed (start-limit-hit) instead of looping"
@@ -506,6 +582,7 @@ for d in "ProtectKernelTunables=yes" "ProtectKernelModules=yes" \
          "ProtectClock=yes" "ProtectHostname=yes" "ProtectProc=invisible" \
          "RestrictSUIDSGID=yes" "RestrictRealtime=yes" "LockPersonality=yes" \
          "SystemCallArchitectures=native" "LimitCORE=0" "MemoryMax=75%" \
+         "OOMPolicy=continue" \
          "RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6" \
          "SystemCallFilter=@system-service mincore" \
          "SystemCallFilter=~@privileged @resources" \
@@ -1163,6 +1240,171 @@ import json,sys; print(str(json.load(sys.stdin).get("browser",{}).get("chrome_ru
   rm -f "$DROPIN_DIR"/*.conf; systemctl daemon-reload
   restart_and_wait || true
   LEG_NOTE="$(chrome_version="$("$CHROME_BIN" --version 2>/dev/null | head -1)"; echo "${chrome_version:-chromium}; ${ENFORCE_NOTE}; ${OPTOUT_NOTE} (kills = delta of kernel SIGSYS records for Chrome processes across the leg's own cycle)")"
+  leg_end
+fi
+
+# ------------------------------------------- leg: browser kill recovery ----
+# The unit sets OOMPolicy=continue so that a kernel OOM kill of the browser
+# costs a browser restart, not a daemon restart.  This leg drives the
+# recovery path that policy relies on, under the shipped unit: SIGKILL
+# Chrome's renderers mid-render, then the browser process itself, and assert
+# that the unit never restarts (same main pid, same NRestarts), that the
+# daemon counts the browser kill in pagespeed_browser_chrome_sigkills_total,
+# and that the next render succeeds.  A SIGKILL sent from here is not an OOM
+# event, so systemd's OOMPolicy itself is asserted in the memory-ceiling leg;
+# what this pins is that nothing else in the unit or the daemon turns a dead
+# browser into a dead service.
+leg_begin browser-kill-recovery \
+  "SIGKILL of the Chrome renderers and then of the browser process leaves the unit active, is counted, and the next render succeeds"
+if [[ ! -x "$CHROME_BIN" ]]; then
+  LEG_NOTE="SKIP: no Chromium at $CHROME_BIN in this rig image ($(. /etc/os-release && echo "$PRETTY_NAME") -- the base repos ship none), so browser-kill recovery is not verified on this distro"
+  echo "RIG-RESULT: ${LEG_NAME}|SKIP|${LEG_NOTE}"
+else
+  # One fast page, and one whose script keeps its renderer busy for 20 s, so
+  # the page's own renderer is certainly alive while that render is in
+  # flight.
+  mkdir -p "$WORK/kill-www"
+  cat > "$WORK/kill-www/server.py" <<'PYEOF'
+import http.server
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = (b'<!doctype html><title>k</title><h1>browser-kill-recovery</h1>'
+                + (b'<script>const t=Date.now();while(Date.now()-t<20000){}</script>'
+                   if self.path.startswith("/slow") else b''))
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers(); self.wfile.write(body)
+    def log_message(self, *a): pass
+http.server.ThreadingHTTPServer(("127.0.0.1", 8098), H).serve_forever()
+PYEOF
+  python3 "$WORK/kill-www/server.py" >/dev/null 2>&1 &
+  KILL_WWW_PID=$!
+  install -D -m 0644 /dev/stdin "$DROPIN_DIR/00-rig-api.conf" <<EOF
+[Service]
+Environment="OPTIMIZER_OPTS=--api-socket --enable-browser-analysis --allow-private-urls"
+EOF
+  browser_profile_on
+  restart_and_wait || true
+  wait_for_api || true
+  wait_for_browser
+  sleep 5
+
+  sigkills() {
+    api_get /v1/metrics | awk '$1 == "pagespeed_browser_chrome_sigkills_total" {print $2}'
+  }
+  chrome_running() {
+    api_get /v1/health | python3 -c '
+import json,sys
+try: print(str(json.load(sys.stdin).get("browser",{}).get("chrome_running")).lower())
+except Exception: print("")' 2>/dev/null || true
+  }
+  # The processes matching a pattern in this service's cgroup, space
+  # separated, so nothing else in the container can be picked.
+  unit_pids() { # pgrep-pattern
+    local p out=""
+    for p in $(pgrep -f -- "$1" 2>/dev/null || true); do
+      if grep -q "/$PKG.service" "/proc/$p/cgroup" 2>/dev/null; then
+        out="${out:+$out }$p"
+      fi
+    done
+    echo "$out"
+  }
+  # The browser process: the daemon's direct child running Chrome, not one
+  # of Chrome's own --type= children.
+  browser_pid() { # main-pid
+    local p
+    for p in $(pgrep -P "$1" 2>/dev/null || true); do
+      if [[ "$(readlink "/proc/$p/exe" 2>/dev/null)" == *chrom* ]] \
+         && [[ "$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null)" != *--type=* ]]; then
+        echo "$p"; return 0
+      fi
+    done
+    return 0
+  }
+  render() { # url outfile -> http code
+    curl -s -o "$2" -w '%{http_code}' --max-time 90 \
+      --unix-socket "$RUN_DIR/api.sock" -H 'Content-Type: application/json' \
+      -H 'X-Requested-With: XMLHttpRequest' -X POST \
+      http://localhost/v1/capture/screenshot -d "{\"url\":\"$1\"}" 2>/dev/null || echo 000
+  }
+
+  K_MAIN0="$(show MainPID)"; K_NR0="$(show NRestarts)"; K_S0="$(sigkills)"
+  check "the sigkill counter is exported" "1" \
+    "$([[ "$K_S0" =~ ^[0-9]+$ ]] && echo 1 || echo 0)"
+  check "a render succeeds before any kill" "200" \
+    "$(render "http://127.0.0.1:8098/fast?n=0" "$WORK/kill-0.json")"
+
+  # 1. The renderers, mid-render.  All of them: Chrome may keep a spare
+  # renderer next to the one loading the page, and the leg must not depend
+  # on telling them apart.
+  render "http://127.0.0.1:8098/slow" "$WORK/kill-slow.json" > "$WORK/kill-slow.code" &
+  K_RENDER_JOB=$!
+  K_RENDERER=""
+  sleep 2
+  for _ in $(seq 1 40); do
+    K_RENDERER="$(unit_pids '--type=renderer')"
+    [[ -n "$K_RENDERER" ]] && break
+    sleep 0.25
+  done
+  check "a renderer is running in the service during the render" "1" \
+    "$([[ -n "$K_RENDERER" ]] && echo 1 || echo 0)"
+  # shellcheck disable=SC2086 # a pid list
+  if [[ -n "$K_RENDERER" ]]; then kill -KILL $K_RENDERER 2>/dev/null || true; fi
+  wait "$K_RENDER_JOB" 2>/dev/null || true
+  echo "diag: the render whose renderer was killed -> $(cat "$WORK/kill-slow.code" 2>/dev/null)"
+  sleep 2
+  check "renderer kill: the unit is still active" "active" "$(systemctl is-active "$PKG.service")"
+  check "renderer kill: same main pid" "$K_MAIN0" "$(show MainPID)"
+  check "renderer kill: the browser process kept running" "true" "$(chrome_running)"
+  K_REN_CODE="$(render "http://127.0.0.1:8098/fast?n=1" "$WORK/kill-1.json")"
+  if [[ "$K_REN_CODE" != 200 ]]; then
+    # One retry, as for the browser kill below: right after its renderers
+    # die, Chromium can refuse the first new target (measured on Debian 12:
+    # a fast "createTarget failed" 504).
+    echo "diag: first render after the renderer kill -> ${K_REN_CODE}: $(error_message "$WORK/kill-1.json")"
+    sleep 3
+    K_REN_CODE="${K_REN_CODE}->$(render "http://127.0.0.1:8098/fast?n=1b" "$WORK/kill-1.json")"
+  fi
+  check "renderer kill: the next render succeeds (one retry allowed)" "200" "${K_REN_CODE##*->}"
+
+  # 2. The browser process.
+  K_BROWSER="$(browser_pid "$K_MAIN0")"
+  check "the browser process is the daemon's child" "1" \
+    "$([[ -n "$K_BROWSER" ]] && echo 1 || echo 0)"
+  if [[ -n "$K_BROWSER" ]]; then kill -KILL "$K_BROWSER" 2>/dev/null || true; fi
+  # The daemon starts a new browser after its restart delay (2 s for one
+  # that had been up a while); wait for that, bounded.
+  K_BACK=0
+  for _ in $(seq 1 60); do
+    sleep 0.5
+    K_NOW="$(browser_pid "$K_MAIN0")"
+    if [[ -n "$K_NOW" && "$K_NOW" != "$K_BROWSER" && "$(chrome_running)" == true ]]; then
+      K_BACK=1; break
+    fi
+  done
+  check "browser kill: the unit is still active" "active" "$(systemctl is-active "$PKG.service")"
+  check "browser kill: same main pid" "$K_MAIN0" "$(show MainPID)"
+  check "browser kill: systemd did not restart the unit" "$K_NR0" "$(show NRestarts)"
+  check "browser kill: the daemon started a new browser" "1" "$K_BACK"
+  K_S1="$(sigkills)"
+  check "browser kill: counted once in pagespeed_browser_chrome_sigkills_total" "1" \
+    "$(( ${K_S1:-0} - ${K_S0:-0} ))"
+  sleep 3
+  K_CODE="$(render "http://127.0.0.1:8098/fast?n=2" "$WORK/kill-2.json")"
+  if [[ "$K_CODE" != 200 ]]; then
+    # One retry: the first render can race the new browser's first target.
+    sleep 3
+    K_CODE="${K_CODE}->$(render "http://127.0.0.1:8098/fast?n=3" "$WORK/kill-2.json")"
+  fi
+  check "browser kill: the next render succeeds (one retry allowed)" "200" "${K_CODE##*->}"
+  check "browser kill: the render returns image data" "1" \
+    "$(grep -c '"data":"iVBOR' "$WORK/kill-2.json" 2>/dev/null || true)"
+
+  kill "$KILL_WWW_PID" 2>/dev/null || true
+  rm -f "$DROPIN_DIR"/*.conf; systemctl daemon-reload
+  restart_and_wait || true
+  LEG_NOTE="renderer pid(s) ${K_RENDERER:-none} killed (the render in flight -> $(cat "$WORK/kill-slow.code" 2>/dev/null), next render ${K_REN_CODE}); browser pid ${K_BROWSER:-none} killed (sigkills ${K_S0:-?} -> ${K_S1:-?}, next render ${K_CODE}); main pid ${K_MAIN0} throughout, NRestarts ${K_NR0}"
   leg_end
 fi
 

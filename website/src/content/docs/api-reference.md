@@ -385,6 +385,7 @@ enabled, returns `{"enabled":false}`.
   "analysis_errors": 3,
   "chrome_restarts": 1,
   "chrome_crashes": 0,
+  "chrome_sigkills": 0,
   "queue_enqueued": 120,
   "queue_dropped": 5,
   "queue_processed": 113,
@@ -411,6 +412,7 @@ enabled, returns `{"enabled":false}`.
 | `analysis_errors`                                      | Total analysis failures                                |
 | `chrome_restarts`                                      | Times Chrome was restarted (planned)                   |
 | `chrome_crashes`                                       | Times Chrome crashed unexpectedly                      |
+| `chrome_sigkills`                                      | Of those, browser-process kills by `SIGKILL` the worker did not send (usually out of memory) |
 | `queue_enqueued` / `queue_dropped` / `queue_processed` | Queue lifecycle counters                               |
 | `css_inlining_*`                                       | Critical CSS inlining statistics                       |
 | `reanalyses_scheduled`                                 | Pages queued for re-analysis (e.g., after CSS changes) |
