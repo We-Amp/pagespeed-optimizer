@@ -556,7 +556,7 @@ Releases up to and including 1.16.0 accepted a plain `GET` for these URLs. Scrip
 
 #### Purge via HTTP PURGE method
 
-When `EnableCachePurge` is on and `PurgeMethod` names the method (for example `PURGE`), mod_pagespeed purges the requested URL on a request with that method. `PurgeMethod` is empty by default, which leaves method purging off even with `EnableCachePurge on`. The purge method is not covered by the admin access settings (`StrictAdminAccess`, `AdminDomains` and the other `*Domains` options, `InfoUrlsLocalOnly`) on Apache and nginx: a request with that method is answered whatever those settings say, so web-server rules must restrict it, as in the examples below. A URL ending in `*` purges the whole cache shared by those virtual hosts. On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
+When `EnableCachePurge` is on and `PurgeMethod` names the method (for example `PURGE`), mod_pagespeed purges the requested URL on a request with that method. `PurgeMethod` is empty by default, which leaves method purging off even with `EnableCachePurge on`. The purge method is not covered by the admin access settings (`StrictAdminAccess`, `AdminDomains` and the other `*Domains` options) on Apache and nginx: a request with that method is answered whatever those settings say, so web-server rules must restrict it, as in the examples below. A URL ending in `*` purges the whole cache, for every virtual host that uses the same `FileCachePath`. On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
 
 <!-- platform: nginx -->
 
@@ -590,14 +590,12 @@ ModPagespeedEnableCachePurge on
 ModPagespeedPurgeMethod PURGE
 ```
 
-Restrict the purge method in the web server. This allows `PURGE` from this machine only. `LimitExcept` applies to every method not listed, so add any other method your site accepts:
+Restrict the purge method in the web server. This refuses the purge method from every address except this machine and leaves the access rules for all other methods as they are. Use the same method name as `PurgeMethod`:
 
 ```apache
-<Location "/">
-    <LimitExcept GET HEAD POST OPTIONS>
-        Require ip 127.0.0.1 ::1
-    </LimitExcept>
-</Location>
+<If "%{REQUEST_METHOD} == 'PURGE' && ! -R '127.0.0.1' && ! -R '::1'">
+    Require all denied
+</If>
 ```
 
 </div>
