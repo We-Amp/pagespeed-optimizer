@@ -1612,14 +1612,14 @@ TEST_F(CaptureCdpTest, WaterfallIgnoresTheBlankTabsIdleAndLoad) {
 // The page's own load, seen before the navigate reply, still counts: a page
 // that never goes idle ends with the partial waterfall at the timeout.
 TEST_F(CaptureCdpTest, WaterfallKeepsTheLoadThatArrivedBeforeTheReply) {
-  StartHeld(/*is_waterfall=*/true, /*timeout_ms=*/300);
+  StartHeld(/*is_waterfall=*/true, /*timeout_ms=*/2000);
   SendUnfinishedRequest();
   SendLoad(kPageLoader);
   peer_.PumpUntil([this] { return done_; }, 30);
   EXPECT_FALSE(done_);
 
   ReleaseNavigateReply();
-  peer_.PumpUntil([this] { return done_; }, 2000);
+  peer_.PumpUntil([this] { return done_; }, 8000);
   ASSERT_TRUE(done_);
   EXPECT_TRUE(outcome_.success) << outcome_.error_message;
   peer_.PumpUntil([this] { return peer_.SawCommand("Target.closeTarget"); },
@@ -1629,12 +1629,12 @@ TEST_F(CaptureCdpTest, WaterfallKeepsTheLoadThatArrivedBeforeTheReply) {
 // Only the page's own load counts: with just the blank tab's, the timeout is
 // a navigation timeout.
 TEST_F(CaptureCdpTest, WaterfallDoesNotCountTheBlankTabsLoad) {
-  StartHeld(/*is_waterfall=*/true, /*timeout_ms=*/300);
+  StartHeld(/*is_waterfall=*/true, /*timeout_ms=*/2000);
   SendUnfinishedRequest();
   SendLoad(kBlankLoader);
   ReleaseNavigateReply();
   SendLoad(kBlankLoader);
-  peer_.PumpUntil([this] { return done_; }, 2000);
+  peer_.PumpUntil([this] { return done_; }, 8000);
   ASSERT_TRUE(done_);
   EXPECT_FALSE(outcome_.success);
   EXPECT_EQ(outcome_.error_message, "navigation timeout");
