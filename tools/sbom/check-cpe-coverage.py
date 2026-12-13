@@ -62,10 +62,14 @@ NOT_BUNDLED = {
     "nginx": "headers of the host nginx the dynamic module builds against; nginx is not bundled",
 }
 
-DECL_RE = re.compile(
-    r'\b(bazel_dep|http_file|\w*_archive|\w*_repository)\(\s*name\s*=\s*"([^"]+)"'
-)
-USE_REPO_RE = re.compile(r"\buse_repo\(([^)]*)\)")
+# A call of a repository rule: bazel_dep, http_file, or any rule named
+# *_archive / *_repository (http_archive, new_git_repository, ...), and
+# maybe(), which calls the rule given as its first argument.
+RULE_NAME = r"(?:bazel_dep|http_file|\w*_archive|\w*_repository)"
+CALL_RE = re.compile(r"\b(" + RULE_NAME + r"|maybe)\s*\(")
+BINDING_RE = re.compile(r"^[ \t]*(\w+)\s*=\s*(?:use_repo_rule|repository_rule)\s*\(", re.M)
+LOAD_RE = re.compile(r"\bload\s*\(")
+USE_REPO_RE = re.compile(r"\buse_repo\s*\(")
 
 
 def load_generator():
@@ -75,40 +79,131 @@ def load_generator():
     return mod
 
 
-def strip_comments(text):
-    """Remove Starlark # comments, leaving # inside string literals alone."""
-    out = []
-    for line in text.splitlines():
-        quote = None
-        i = 0
-        while i < len(line):
-            c = line[i]
-            if quote:
-                if c == "\\":
+def mask(text):
+    """Blank out comments and the contents of string literals (quotes kept),
+    so offsets still line up with `text` and nothing inside a string or a
+    comment is read as code. Handles ' " and triple-quoted strings."""
+    out = list(text)
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if c == "#":
+            while i < n and text[i] != "\n":
+                out[i] = " "
+                i += 1
+            continue
+        if c in "\"'":
+            q = text[i : i + 3] if text[i : i + 3] in ('"""', "'''") else c
+            i += len(q)
+            while i < n and not text.startswith(q, i):
+                if text[i] == "\\":
+                    out[i] = " "
                     i += 1
-                elif c == quote:
-                    quote = None
-            elif c in "\"'":
-                quote = c
-            elif c == "#":
-                line = line[:i]
-                break
-            i += 1
-        out.append(line)
-    return "\n".join(out)
+                if i < n and text[i] != "\n":
+                    out[i] = " "
+                i += 1
+            i += len(q)
+            continue
+        i += 1
+    return "".join(out)
+
+
+def call_span(masked, open_paren):
+    """(start, end) of the argument text of the call whose "(" is at
+    open_paren, or None when the parentheses do not balance."""
+    depth = 0
+    for k in range(open_paren, len(masked)):
+        if masked[k] in "([{":
+            depth += 1
+        elif masked[k] in ")]}":
+            depth -= 1
+            if depth == 0:
+                return open_paren + 1, k
+    return None
+
+
+def top_level_kwargs(text, masked, start, end):
+    """{keyword: value text} of the call arguments in [start, end)."""
+    kwargs = {}
+    depth = 0
+    arg_start = start
+    for k in range(start, end + 1):
+        ch = masked[k] if k < end else ","
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            m = re.match(r"\s*(\w+)\s*=(?!=)", masked[arg_start:k])
+            if m:
+                kwargs[m.group(1)] = text[arg_start + m.end() : k].strip()
+            arg_start = k + 1
+    return kwargs
+
+
+def string_literal(value):
+    """The string a value text holds, or None when it is not one literal."""
+    m = re.fullmatch(r"(\"|')([^\"'\\]*)\1", value)
+    return m.group(2) if m else None
 
 
 def declared_repos(texts):
-    """Names of every external repository the given build files declare."""
+    """(names, errors): every external repository the given build files
+    declare, and every construct the parser could not read. The parser fails
+    closed: a rule call whose name it cannot read is an error, not a skip."""
     names = set()
-    for text in texts:
-        text = strip_comments(text)
-        names.update(m.group(2) for m in DECL_RE.finditer(text))
-        for m in USE_REPO_RE.finditer(text):
-            # use_repo(ext, "a", "b", alias = "c"): the quoted names after the
-            # extension argument.
-            names.update(re.findall(r'"([^"]+)"', m.group(1)))
-    return names
+    errors = []
+    for idx, text in enumerate(texts):
+        masked = mask(text)
+        where = f"build file {idx}"
+        for m in CALL_RE.finditer(masked):
+            line_start = masked.rfind("\n", 0, m.start()) + 1
+            if re.match(r"\s*def\s", masked[line_start : m.start()] + " "):
+                continue  # a function definition, not a call
+            span = call_span(masked, m.end() - 1)
+            line = text.count("\n", 0, m.start()) + 1
+            if span is None:
+                errors.append(f"{where}:{line}: unbalanced {m.group(1)}(")
+                continue
+            kwargs = top_level_kwargs(text, masked, *span)
+            if "name" not in kwargs:
+                errors.append(f"{where}:{line}: {m.group(1)}() with no name = argument")
+                continue
+            value = string_literal(kwargs["name"])
+            if value is None:
+                errors.append(
+                    f"{where}:{line}: {m.group(1)}() name is not a string literal "
+                    f"({kwargs['name']}); the check cannot tell what it declares"
+                )
+                continue
+            names.add(value)
+        for m in BINDING_RE.finditer(masked):
+            if not re.fullmatch(RULE_NAME, m.group(1)):
+                line = text.count("\n", 0, m.start()) + 1
+                errors.append(
+                    f"{where}:{line}: repository rule bound to '{m.group(1)}'; "
+                    "name it *_archive or *_repository so its calls are checked"
+                )
+        for m in LOAD_RE.finditer(masked):
+            span = call_span(masked, m.end() - 1)
+            if span is None:
+                continue
+            for key, value in top_level_kwargs(text, masked, *span).items():
+                target = string_literal(value) or ""
+                if re.fullmatch(RULE_NAME + "|maybe", target) and key != target:
+                    line = text.count("\n", 0, m.start()) + 1
+                    errors.append(
+                        f"{where}:{line}: load() renames {target} to '{key}'; "
+                        "its calls would not be checked"
+                    )
+        for m in USE_REPO_RE.finditer(masked):
+            span = call_span(masked, m.end() - 1)
+            if span is None:
+                continue
+            # use_repo(ext, "a", "b", alias = "c"): the string arguments.
+            for dq, sq in re.findall(r'"([^"]*)"|\'([^\']*)\'', text[span[0] : span[1]]):
+                names.add(dq or sq)
+    return names, errors
 
 
 def build_texts(root):
@@ -136,8 +231,10 @@ def cpe_ok(cpe, version):
     return re.fullmatch(pattern, cpe or "") is not None
 
 
-def check(doc, declared, exempt, not_bundled=NOT_BUNDLED):
-    errors = []
+def check(doc, decl, exempt, not_bundled=NOT_BUNDLED):
+    """decl is declared_repos()'s (names, parse errors)."""
+    declared, parse_errors = decl
+    errors = list(parse_errors)
     by_name = {p["name"]: p for p in doc.get("packages", [])}
     bundled = declared - set(not_bundled)
     for name in sorted(bundled):
@@ -187,11 +284,12 @@ def check(doc, declared, exempt, not_bundled=NOT_BUNDLED):
 
 def self_test(doc, texts, exempt):
     failures = []
-    declared = declared_repos(texts)
-    if check(doc, declared, exempt):
+    decl = declared_repos(texts)
+    declared = decl[0]
+    if check(doc, decl, exempt):
         failures.append("the committed SBOM does not pass, so the self-test cannot run")
 
-    def expect_fail(label, d=doc, decl=declared, e=exempt, nb=NOT_BUNDLED):
+    def expect_fail(label, d=doc, decl=decl, e=exempt, nb=NOT_BUNDLED):
         if not check(d, decl, e, nb):
             failures.append(f"passed when it should fail: {label}")
 
@@ -244,8 +342,42 @@ def self_test(doc, texts, exempt):
     expect_fail("a new bazel_dep not in the SBOM", decl=declared_repos(fake_dep))
     fake_repo = texts + ['new_git_repository(name = "fakegit", remote = "x")\n']
     expect_fail("a new new_git_repository not in the SBOM", decl=declared_repos(fake_repo))
-    if "fake_commented" in declared_repos(texts + ['# http_archive(name = "fake_commented")\n']):
+    if "fake_commented" in declared_repos(texts + ['# http_archive(name = "fake_commented")\n'])[0]:
         failures.append("a commented-out http_archive was counted as declared")
+    if "fake_in_string" in declared_repos(
+        texts + ['x = ["bazel_dep(name = \\"fake_in_string\\")"]\n']
+    )[0]:
+        failures.append("a bazel_dep( inside a string literal was counted as declared")
+
+    # Forms the parser must read (the fake name is then missing from the SBOM).
+    for label, snippet, fake in (
+        ("name not the first argument",
+         'http_archive(\n    urls = ["x"],\n    name = "fake_late",\n)\n', "fake_late"),
+        ("a single-quoted name", "bazel_dep(name = 'fake_sq', version = '1')\n", "fake_sq"),
+        ("maybe(http_archive, name = ...)",
+         'maybe(\n    http_archive,\n    name = "fake_maybe",\n    urls = ["x"],\n)\n',
+         "fake_maybe"),
+    ):
+        d = declared_repos(texts + [snippet])
+        if fake not in d[0]:
+            failures.append(f"parser did not read the name: {label}")
+        expect_fail(f"a new repository declared with {label}", decl=d)
+
+    # Forms the parser cannot read must fail loudly, not be skipped.
+    for label, snippet in (
+        ("name = VARIABLE", 'http_archive(name = LIB_NAME, urls = ["x"])\n'),
+        ("a rule call with no name", 'http_archive(urls = ["x"])\n'),
+        ("maybe() with name = VARIABLE", "maybe(http_archive, name = LIB_NAME)\n"),
+        ("a repository rule bound to another name",
+         'fetch = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")\n'),
+        ("a load() that renames http_archive",
+         'load("@bazel_tools//tools/build_defs/repo:http.bzl", fetch = "http_archive")\n'),
+        ("unbalanced parentheses", 'http_archive(name = "fake_open",\n'),
+    ):
+        d = declared_repos(texts + [snippet])
+        if not d[1]:
+            failures.append(f"parser did not report: {label}")
+        expect_fail(f"a build file with {label}", decl=d)
 
     expect_fail("an exemption for a library that has a CPE", e={**exempt, victim: "x"})
     expect_fail("an exemption for a library that is not bundled", e={**exempt, "nope": "x"})
@@ -278,8 +410,9 @@ def main():
         print("check-cpe-coverage self-test: OK")
         return
 
-    declared = declared_repos(texts)
-    errors = check(doc, declared, exempt)
+    decl = declared_repos(texts)
+    declared = decl[0]
+    errors = check(doc, decl, exempt)
     for msg in errors:
         print(f"ERROR: {msg}", file=sys.stderr)
     if errors:
