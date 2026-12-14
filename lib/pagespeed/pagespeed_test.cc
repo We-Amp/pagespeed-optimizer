@@ -8005,6 +8005,43 @@ TEST(PageSpeedCApi, HtmlDecisionFormatRoundTrip) {
   EXPECT_EQ(len, expected.size());
 }
 
+// PS_API 1.19: the rule key and the rule_off and rule_noncanonical reasons,
+// on a report-only line (the C API's store-side gate) and a serving line.
+TEST(PageSpeedCApi, HtmlDecisionFormatTakesTheRuleKey) {
+  EXPECT_GE(ps_version_minor(), 19);
+  const char* keys[] = {"rule", "reason", "action", "mode"};
+  char buf[256];
+  size_t len = 0;
+  for (const char* reason : {"rule_off", "rule_noncanonical"}) {
+    const char* report[] = {"63:0a1b2c3d", reason, "refuse", "report-only"};
+    ASSERT_EQ(ps_html_decision_format(keys, report, 4, buf, sizeof(buf), &len),
+              0)
+        << reason;
+    EXPECT_EQ(std::string(buf),
+              std::string("{\"mode\":\"report-only\",\"action\":\"refuse\","
+                          "\"reason\":\"") +
+                  reason + "\",\"rule\":\"63:0a1b2c3d\"}");
+    const char* serve[] = {"0:ffffffff", reason, "fall_through",
+                           "serve-cached-html"};
+    EXPECT_EQ(ps_html_decision_format(keys, serve, 4, buf, sizeof(buf), &len),
+              0)
+        << reason;
+  }
+  const char* removal[] = {"1:00000000", "rule_off", "invalidated",
+                           "serve-variants"};
+  EXPECT_EQ(ps_html_decision_format(keys, removal, 4, buf, sizeof(buf), &len),
+            0);
+  for (const char* bad : {"64:0a1b2c3d", "-1:0a1b2c3d", "x:0a1b2c3d",
+                          "1:0A1B2C3D", "1:0a1b2c3", "1:0a1b:2c3d", "/cart*"}) {
+    const char* values[] = {bad, "rule_off", "refuse", "report-only"};
+    len = 99;
+    EXPECT_EQ(ps_html_decision_format(keys, values, 4, buf, sizeof(buf), &len),
+              -2)
+        << bad;
+    EXPECT_EQ(len, 0u) << bad;
+  }
+}
+
 TEST(PageSpeedCApi, HtmlDecisionFormatErrorDirections) {
   const char* keys[] = {"host", "path"};
   const char* values[] = {"a.example", "/p"};
