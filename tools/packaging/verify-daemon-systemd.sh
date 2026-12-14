@@ -505,7 +505,7 @@ for d in "ProtectKernelTunables=yes" "ProtectKernelModules=yes" \
          "ProtectKernelLogs=yes" "ProtectControlGroups=yes" \
          "ProtectClock=yes" "ProtectHostname=yes" "ProtectProc=invisible" \
          "RestrictSUIDSGID=yes" "RestrictRealtime=yes" "LockPersonality=yes" \
-         "SystemCallArchitectures=native" "LimitCORE=0" \
+         "SystemCallArchitectures=native" "LimitCORE=0" "MemoryMax=75%" \
          "RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6" \
          "SystemCallFilter=@system-service mincore" \
          "SystemCallFilter=~@privileged @resources" \

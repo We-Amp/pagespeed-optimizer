@@ -1180,7 +1180,7 @@ thread.
 
 ## Next steps
 
-- [Configuration Reference](/docs/configuration/) — Worker flags including
+- [Worker configuration](/docs/worker-configuration/) — Worker flags including
   management socket and proactive variant options
 - [HTTP API Reference](/docs/http-api/) — REST and WebSocket endpoints for
   the worker's HTTP API

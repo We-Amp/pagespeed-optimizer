@@ -776,6 +776,11 @@ self_test() {
     "$(printf '%s' "$unit" | grep -c "^ProtectProc=invisible\$")"
   check "unit disables core dumps" "1" \
     "$(printf '%s' "$unit" | grep -c "^LimitCORE=0\$")"
+  # Memory backstop: a share of host RAM, never MemoryHigh= throttling.
+  check "unit caps memory at a share of host RAM" "1" \
+    "$(printf '%s' "$unit" | grep -c "^MemoryMax=75%\$")"
+  check "unit does not throttle memory below the cap" "0" \
+    "$(printf '%s' "$unit" | grep -c "^MemoryHigh=" || true)"
   check "unit does not set PrivateUsers" "0" \
     "$(printf '%s' "$unit" | grep -c "^PrivateUsers=" || true)"
   # The daemon needs no namespace of its own; the browser-analysis drop-in
