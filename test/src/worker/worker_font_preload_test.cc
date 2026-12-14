@@ -288,8 +288,9 @@ TEST_F(WorkerFontPreloadTest, SheetRelativeSourceOfAnAbsoluteSheetLink) {
   EXPECT_EQ(dropped, 0u);
 }
 
-// A protocol-relative source in a sheet names another origin: its rebased
-// URL is off the page's origin, so it is not preloaded.
+// A protocol-relative source in a sheet names another origin. The candidate
+// is the same-origin URL a path-relative reading of that source would give,
+// so the page's CSS check is what must refuse it: it is not preloaded.
 TEST_F(WorkerFontPreloadTest, OffOriginSheetSourceIsNotPreloaded) {
   page_html_ = PageLinking("/css/site.css");
   css_url_ = "http://example.com/css/site.css";
@@ -300,8 +301,8 @@ TEST_F(WorkerFontPreloadTest, OffOriginSheetSourceIsNotPreloaded) {
   uint64_t injected = 0;
   uint64_t dropped = 0;
   const std::string variant =
-      Run(true, {"https://cdn.example.net/fonts/body.woff2"}, &ran, &injected,
-          &dropped);
+      Run(true, {"https://example.com/css/cdn.example.net/fonts/body.woff2"},
+          &ran, &injected, &dropped);
   ASSERT_TRUE(ran);
   EXPECT_EQ(variant.find("as=\"font\""), std::string::npos) << variant;
   EXPECT_EQ(injected, 0u);

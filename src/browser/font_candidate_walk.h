@@ -333,8 +333,8 @@ inline constexpr std::string_view kFontCandidateWalkScript = R"JS(function() {
     } catch (e) {}
   }
 
-  // 4. The first src entry: a woff2 url(), absolute or root-relative (a sheet-relative
-  // source was rebased for the document before the analysis).
+  // 4. The first src entry: a woff2 url(), absolute or root-relative (a
+  // sheet-relative source was rebased for the document before the analysis).
   function firstSource(src) {
     src = String(src || '').trim();
     if (src.slice(0, 4).toLowerCase() !== 'url(') return null;
