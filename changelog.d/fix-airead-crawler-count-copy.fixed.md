@@ -1,1 +1,1 @@
-Fixed: on the AI readability result, the search-crawler warning now says its count is a subset of the search and user-triggered crawlers counted in the crawler row, so the two numbers no longer read as a mismatch.
+Fixed: on the AI readability result, the search-crawler warning now says it leaves out user-triggered fetchers, so its count no longer looks like it contradicts the crawler count.
