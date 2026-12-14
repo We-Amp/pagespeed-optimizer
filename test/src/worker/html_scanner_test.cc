@@ -3756,8 +3756,9 @@ TEST(HtmlScannerTest, TokenOverTheParserLimitFailsTheScan) {
 TEST(HtmlScannerTest, TokenUnderTheParserLimitScansTheWholePage) {
   std::string page = "<html><body><script>var a = \"";
   page.append(size_t{1} * 1024 * 1024, 'A');
-  page += "\";</script><link rel=\"stylesheet\" href=\"late.css\">"
-          "</body></html>";
+  page +=
+      "\";</script><link rel=\"stylesheet\" href=\"late.css\">"
+      "</body></html>";
   HtmlScanner scanner;
   HtmlScanResult scan = scanner.Scan("http://example.com/p.html", page);
   ASSERT_TRUE(scan.success) << scan.error_message;
