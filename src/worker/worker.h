@@ -1166,11 +1166,6 @@ class Worker {
   void HandleNotification(const CacheNotification& notification,
                           const PurgeDispatchGen& purge_gen = {});
 
-  // On a rate-limited origin-refreshed notice: when the URL has no pristine
-  // origin reference left (the front end dropped it), remove the worker's
-  // leftover copies.  See the definition.
-  void PurgeDroppedLeftovers(const CacheNotification& notification);
-
   // The stylesheet bytes a page is optimized and judged against, plus the two
   // "a declared sheet was not gathered" flags the callers gate on.
   struct CombinedCssResult {
@@ -1572,6 +1567,9 @@ class Worker {
   // Origin-refreshed sentinels turned away by the in-flight guard, one per
   // in-flight key, dispatched from OnNotificationDone.  Event loop only.
   std::unordered_map<std::string, CacheNotification> pending_origin_refresh_;
+  // Entry-dropped notices held the same way, one per URL, dispatched before
+  // a held origin-refreshed notice.
+  std::unordered_map<std::string, CacheNotification> pending_entry_dropped_;
   // The same for a stored-page notification from the module: a store frame
   // is often followed within milliseconds by the agent request that wants
   // its copy, and dropping that one would leave the copy unbuilt until the
@@ -1906,6 +1904,9 @@ class Worker {
   // sending the sentinel), clear dedup, then rebuild the variant set
   // inline from the preserved fresh identity.  Rate-limited per URL.
   void HandleOriginRefreshed(const CacheNotification& notification);
+  // Handle the kEntryDroppedSentinel notification: the front end dropped the
+  // URL's entries; fence and remove whatever the worker holds for it.
+  void HandleEntryDropped(const CacheNotification& notification);
 
   // Image incomplete-matrix retry tracking: allows re-processing when not all
   // variants were written, with a cap to prevent infinite retries.

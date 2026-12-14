@@ -3639,25 +3639,28 @@ static void ngx_http_pagespeed_classify_origin_headers(
   }
 }
 
-// The URL's stored entries were just removed because its origin's answer may
-// no longer be shared (a `Vary` the cache does not key on).  Tell the worker,
-// with the same origin-refreshed sentinel a freshness re-fetch sends: it
-// purges whatever it still holds for the URL and clears its record of having
-// processed it, so once the origin stops varying the re-recorded original is
-// optimized again rather than skipped as already done.  Fire-and-forget.
+// The URL's stored entries were just removed and nothing was recorded in
+// their place: its origin's answer may no longer be shared (a `Vary` the cache
+// does not key on), or a 304 left the stored entry unusable (its stored
+// headers no longer apply, or the response may no longer be stored).  Tell
+// the worker with the entry-dropped notice: it fences and removes whatever it
+// still holds for the URL, including a copy it was writing as the entries
+// were dropped, and clears its record of having processed it, so the next
+// recording is optimized again rather than skipped as already done.
+// Fire-and-forget.
 static void ngx_http_pagespeed_notify_url_dropped(
     ngx_http_request_t* r, std::string_view url, std::string_view hostname,
     std::string_view scheme, std::string_view site, ContentType ct) {
   if (g_shared_config.socket_path.empty()) {
     return;
   }
-  CacheNotification refresh =
+  CacheNotification dropped =
       ngx_http_pagespeed_notification(url, hostname, scheme, site);
-  refresh.content_type = ct;
-  refresh.capability_mask = pagespeed::kOriginRefreshedSentinel;
-  refresh.host_vouched = ngx_http_pagespeed_host_vouched(r, hostname);
+  dropped.content_type = ct;
+  dropped.capability_mask = pagespeed::kEntryDroppedSentinel;
+  dropped.host_vouched = ngx_http_pagespeed_host_vouched(r, hostname);
   auto send_result = SendNotificationPersistent(
-      std::string_view(g_shared_config.socket_path), refresh);
+      std::string_view(g_shared_config.socket_path), dropped);
   if (!send_result.success) {
     ngx_log_error(NGX_LOG_WARN, r->connection->log, 0,
                   "pagespeed: dropped-entry notify failed: %s",

@@ -3431,6 +3431,10 @@ void Worker::DispatchNotification(const CacheNotification& notification) {
       // still not allowed to run beside the item in flight.
       if (normalized.capability_mask == kOriginRefreshedSentinel) {
         pending_origin_refresh_[dedup_key] = std::move(normalized);
+      } else if (normalized.capability_mask == kEntryDroppedSentinel) {
+        // Held the same way, in its own slot: a drop notice must not be
+        // replaced by a later refresh, and is dispatched first.
+        pending_entry_dropped_[dedup_key] = std::move(normalized);
       } else if (normalized.from_module &&
                  normalized.content_type == ContentType::kHtml) {
         // Held, not dropped: see pending_module_html_.  A held agent request
@@ -3498,10 +3502,16 @@ void Worker::OnNotificationDone(uv_work_t* req, int status) {
   }
 
   Worker* worker = ctx->worker;
+  std::optional<CacheNotification> held_dropped;
   std::optional<CacheNotification> held_refresh;
   std::optional<CacheNotification> held_module_html;
   if (!ctx->dedup_key.empty()) {
     worker->in_flight_urls_.erase(ctx->dedup_key);
+    auto dropped = worker->pending_entry_dropped_.find(ctx->dedup_key);
+    if (dropped != worker->pending_entry_dropped_.end()) {
+      held_dropped = std::move(dropped->second);
+      worker->pending_entry_dropped_.erase(dropped);
+    }
     auto held = worker->pending_origin_refresh_.find(ctx->dedup_key);
     if (held != worker->pending_origin_refresh_.end()) {
       held_refresh = std::move(held->second);
@@ -3517,6 +3527,9 @@ void Worker::OnNotificationDone(uv_work_t* req, int status) {
 
   // Dispatch before releasing this item's in-flight count so the worker is
   // never observed idle between the two.
+  if (held_dropped) {
+    worker->DispatchNotification(*held_dropped);
+  }
   if (held_refresh) {
     worker->DispatchNotification(*held_refresh);
   }
@@ -6118,7 +6131,8 @@ void Worker::HandleNotification(const CacheNotification& notification,
     uint8_t viewport_bits = (notification.capability_mask >> 2) & 0x03;
     if (viewport_bits == 3 && notification.capability_mask != kWarmupSentinel &&
         notification.capability_mask != kLlmsTxtSentinel &&
-        notification.capability_mask != kOriginRefreshedSentinel) {
+        notification.capability_mask != kOriginRefreshedSentinel &&
+        notification.capability_mask != kEntryDroppedSentinel) {
       const auto sentinel_id =
           static_cast<AlternateId>(notification.capability_mask & 0xFF);
       const std::string_view sentinel_name = SentinelName(sentinel_id);
@@ -6202,6 +6216,10 @@ void Worker::HandleNotification(const CacheNotification& notification,
   // other sentinels do.
   if (notification.capability_mask == kOriginRefreshedSentinel) {
     HandleOriginRefreshed(notification);
+    return;
+  }
+  if (notification.capability_mask == kEntryDroppedSentinel) {
+    HandleEntryDropped(notification);
     return;
   }
 
@@ -9244,45 +9262,21 @@ bool Worker::ShouldLogJsParseError(const std::string& url,
   return true;
 }
 
-// The front end dropped this URL's entries (it sends the origin-refreshed
-// notice for that too) and recorded nothing: no pristine origin reference is
-// left, only what the worker may have written while the drop landed.  That
-// copy carries the dropped response's freshness and must not outlive it, so
-// it is removed whatever the refresh rate limit says: the limit bounds
-// re-optimization, and this is neither a re-optimization nor a rebuild.  The
-// purge generation is bumped with the removal, fencing any write of this
-// URL still in flight.  A refresh (a pristine reference is present) is left
-// to the rate-limited path as before.  Images are left alone: one front end
-// sends the notice before it re-records an image, so an image without a
-// reference is not evidence of a drop.
-void Worker::PurgeDroppedLeftovers(const CacheNotification& notification) {
-  if (notification.content_type == ContentType::kImage) return;
-  // Is a pristine origin reference left?  The same two slots
-  // ReadPristineOrigin considers (the durable original, or an identity entry
-  // without the worker's mark), but only their presence and metadata: no
-  // body is copied or hashed on this rate-limited path.  RAM copies are
-  // evicted first so the on-disk state another process just left is read.
-  {
-    const AlternateId identity_id = MaskToId(CapabilityMask());
-    cache_->EvictAlternateFromRamCache(
-        notification.url, notification.hostname, notification.scheme,
-        static_cast<AlternateId>(SentinelId::kOriginalContent),
-        notification.site);
-    cache_->EvictAlternateFromRamCache(notification.url, notification.hostname,
-                                       notification.scheme, identity_id,
-                                       notification.site);
-    auto durable =
-        cache_->ReadOriginalAlternate(notification.url, notification.hostname,
-                                      notification.scheme, notification.site);
-    if (durable.has_value() && durable->is_valid()) return;
-    auto identity = cache_->ReadAlternate(
-        notification.url, notification.hostname, notification.scheme,
-        identity_id, notification.site);
-    if (identity.has_value() && identity->is_valid() &&
-        (identity->metadata.flags & AlternateMetadata::kFlagWorkerProcessed) ==
-            0) {
-      return;
-    }
+// The front end dropped this URL's entries and recorded nothing in their
+// place (kEntryDroppedSentinel).  Whatever the worker still holds for the URL
+// belongs to the dropped response: a copy it was writing as the entries were
+// dropped would otherwise stay servable with that response's freshness and
+// headers.  Bump the URL's purge generation and remove everything, together
+// under purge_gen_mutex_, so a write still in flight is fenced; then clear
+// the URL's processing state, so the next recording is optimized again
+// rather than skipped as already done.  Every notice is acted on, for every
+// content type: there is no rate limit in front of the fence.  The notice is
+// rare (one per drop) and the removal is one directory operation.
+void Worker::HandleEntryDropped(const CacheNotification& notification) {
+  if (!cache_) {
+    LogWarning("Entry-dropped: cache not initialized, skipping %s",
+               notification.url.c_str());
+    return;
   }
   std::expected<size_t, cyclone::CacheError> purged = 0;
   {
@@ -9295,18 +9289,16 @@ void Worker::PurgeDroppedLeftovers(const CacheNotification& notification) {
         notification.url, notification.hostname, notification.scheme, {},
         notification.site);
   }
+  ClearUrlProcessingState(notification.url, notification.hostname,
+                          notification.scheme, notification.site);
   if (!purged.has_value()) {
-    LogWarning("Dropped-entry purge for %s failed (%s)",
+    LogWarning("Entry dropped for %s: removing the worker's copies failed (%s)",
                notification.url.c_str(),
                make_error_code(purged.error()).message().c_str());
     return;
   }
-  if (*purged > 0) {
-    LogInfo(
-        "Origin refresh for %s: entries were dropped; removed %zu "
-        "leftover worker copies",
-        notification.url.c_str(), *purged);
-  }
+  LogInfo("Entry dropped for %s: removed %zu remaining entries",
+          notification.url.c_str(), *purged);
 }
 
 void Worker::HandleOriginRefreshed(const CacheNotification& notification) {
@@ -9323,51 +9315,41 @@ void Worker::HandleOriginRefreshed(const CacheNotification& notification) {
   // sentinel is dropped — serving correctness is unaffected (the stale
   // verdict already forces a re-fetch per request); only re-optimization
   // is deferred.
-  //
-  // A front end also sends this notice when it DROPS a URL's entries and
-  // records nothing in their place.  A copy the worker was writing while
-  // the drop landed then sits alone under the key, carrying the dropped
-  // response's freshness.  Removing that is not re-optimization and is not
-  // rate limited: see PurgeDroppedLeftovers.
   {
     std::string key =
         ComposeInternalKey(notification.url, notification.hostname,
                            notification.scheme, notification.site);
     auto now = std::chrono::steady_clock::now();
-    bool rate_limited = false;
-    {
-      std::lock_guard<std::mutex> lock(purge_gen_mutex_);
-      auto it = origin_refresh_last_purge_.find(key);
-      if (it != origin_refresh_last_purge_.end() &&
-          now - it->second <
-              std::chrono::seconds(kOriginRefreshMinIntervalSecs)) {
-        rate_limited = true;
-      } else if (origin_refresh_last_purge_.size() >=
-                 kMaxOriginRefreshEntries) {
-        // Overflow: sweep only EXPIRED entries (issue #652 review — a
-        // wholesale clear() erased the timestamps of URLs still inside
-        // their window, so under sustained churn with >1024 distinct stale
-        // URLs the limiter degraded to a no-op exactly in the scenario it
-        // was added to bound).  Expired entries are dead weight by
-        // definition; live windows always survive.
-        std::erase_if(origin_refresh_last_purge_, [now](const auto& kv) {
-          return now - kv.second >=
-                 std::chrono::seconds(kOriginRefreshMinIntervalSecs);
-        });
-        // Every tracked URL still in-window: we cannot track this one
-        // without dropping a live window.  Treat the sentinel as
-        // rate-limited (purge deferred) instead of clearing.
-        rate_limited =
-            origin_refresh_last_purge_.size() >= kMaxOriginRefreshEntries;
-      }
-      if (!rate_limited) origin_refresh_last_purge_[key] = now;
-    }
-    if (rate_limited) {
+    std::lock_guard<std::mutex> lock(purge_gen_mutex_);
+    auto it = origin_refresh_last_purge_.find(key);
+    if (it != origin_refresh_last_purge_.end() &&
+        now - it->second <
+            std::chrono::seconds(kOriginRefreshMinIntervalSecs)) {
       stats_.origin_refresh_rate_limited.fetch_add(1,
                                                    std::memory_order_relaxed);
-      PurgeDroppedLeftovers(notification);
       return;
     }
+    if (origin_refresh_last_purge_.size() >= kMaxOriginRefreshEntries) {
+      // Overflow: sweep only EXPIRED entries (issue #652 review — a
+      // wholesale clear() erased the timestamps of URLs still inside
+      // their window, so under sustained churn with >1024 distinct stale
+      // URLs the limiter degraded to a no-op exactly in the scenario it
+      // was added to bound).  Expired entries are dead weight by
+      // definition; live windows always survive.
+      std::erase_if(origin_refresh_last_purge_, [now](const auto& kv) {
+        return now - kv.second >=
+               std::chrono::seconds(kOriginRefreshMinIntervalSecs);
+      });
+      if (origin_refresh_last_purge_.size() >= kMaxOriginRefreshEntries) {
+        // Every tracked URL is in-window: we cannot track this one
+        // without dropping a live window.  Treat the sentinel as
+        // rate-limited (purge deferred) instead of clearing.
+        stats_.origin_refresh_rate_limited.fetch_add(1,
+                                                     std::memory_order_relaxed);
+        return;
+      }
+    }
+    origin_refresh_last_purge_[key] = now;
   }
 
   // -------------------------------------------------------------------
