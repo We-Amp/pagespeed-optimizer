@@ -16,9 +16,6 @@ Walks the given directory for ``*.vex.json`` files. For each file:
     OpenVEX 0.2 enum (or an ``impact_statement``) — a bare not_affected
     is an unsupported claim, not an assessment.
   * ``affected`` statements must carry an ``action_statement``.
-  * Every product of a ``not_affected`` statement must name a version
-    (``pkg:type/name@version``): an unversioned product suppresses the
-    finding at every future version too, so it would outlive the evidence.
   * A ``not_affected`` statement whose ``impact_statement`` carries an
     ``Expires: YYYY-MM-DD`` marker is time-boxed: once that date is in the
     past the file fails validation, so a suppression nobody re-evaluates
@@ -35,7 +32,6 @@ annotation pointing at the offending file.
 
 Usage:
     tools/ci/validate-vex.py sbom/
-    tools/ci/validate-vex.py --self-test
 """
 
 import datetime
@@ -67,14 +63,6 @@ TIMESTAMP_RE = re.compile(
 # "Expires: 2026-12-02. Surface: ...". Word-bounded so prose such as
 # "expires" elsewhere in the statement cannot accidentally arm it.
 EXPIRES_RE = re.compile(r"\bExpires:\s*(\d{4}-\d{2}-\d{2})\b")
-
-
-def has_version(pid: str) -> bool:
-    """True when a product id names a version: `...name@version` in its last
-    path segment (purl qualifiers and subpath are ignored)."""
-    last = pid.split("?", 1)[0].split("#", 1)[0].rsplit("/", 1)[-1]
-    name, sep, version = last.partition("@")
-    return bool(name) and bool(sep) and bool(version.strip())
 
 
 def fail(path: str, msg: str) -> None:
@@ -188,16 +176,6 @@ def validate(path: str, today: "datetime.date | None" = None) -> bool:
                     f"of {sorted(OPENVEX_JUSTIFICATIONS)}",
                 )
                 return False
-            for j, prod in enumerate(products):
-                pid = prod.get("@id") if isinstance(prod, dict) else prod
-                if not has_version(pid):
-                    fail(
-                        path,
-                        f"statements[{i}].products[{j}] ({pid}) has no "
-                        "@version: a not_affected statement must name the "
-                        "exact version it was assessed at",
-                    )
-                    return False
             try:
                 expires = expiry_of(stmt)
             except ValueError:
@@ -227,79 +205,7 @@ def validate(path: str, today: "datetime.date | None" = None) -> bool:
     return True
 
 
-def self_test() -> int:
-    """Prove the checks reject broken statements; return a process exit code."""
-    import copy
-    import tempfile
-
-    good = {
-        "@context": "https://openvex.dev/ns/v0.2.0",
-        "author": "self-test",
-        "timestamp": "2026-01-01T00:00:00Z",
-        "statements": [
-            {
-                "vulnerability": {"name": "CVE-0000-0001"},
-                "products": [{"@id": "pkg:generic/example@1.2.3"}],
-                "status": "not_affected",
-                "justification": "vulnerable_code_not_present",
-                "impact_statement": "self-test",
-            }
-        ],
-    }
-
-    def variant(edit):
-        doc = copy.deepcopy(good)
-        edit(doc["statements"][0])
-        return doc
-
-    cases = [
-        ("a valid statement", good, True),
-        ("a product with a namespace and qualifiers",
-         variant(lambda s: s["products"].__setitem__(
-             0, {"@id": "pkg:github/o/r@abc123?x=y"})), True),
-        ("a not_affected product without @version",
-         variant(lambda s: s["products"].__setitem__(
-             0, {"@id": "pkg:generic/example"})), False),
-        ("a not_affected product with an empty @version",
-         variant(lambda s: s["products"].__setitem__(
-             0, {"@id": "pkg:generic/example@"})), False),
-        ("a not_affected product whose only @ is in the namespace",
-         variant(lambda s: s["products"].__setitem__(
-             0, {"@id": "pkg:npm/@scope/example"})), False),
-        ("a product with no @id",
-         variant(lambda s: s["products"].__setitem__(0, {})), False),
-        ("a bad justification",
-         variant(lambda s: s.__setitem__("justification", "trust me")), False),
-        ("an expired statement",
-         variant(lambda s: s.__setitem__(
-             "impact_statement", "Expires: 2000-01-01. x")), False),
-    ]
-    failures = 0
-    with tempfile.TemporaryDirectory() as tmp:
-        path = os.path.join(tmp, "t.vex.json")
-        for label, doc, want in cases:
-            with open(path, "w") as f:
-                json.dump(doc, f)
-            with open(os.devnull, "w") as null:
-                saved_out, saved_err = sys.stdout, sys.stderr
-                sys.stdout = sys.stderr = null
-                try:
-                    got = validate(path)
-                finally:
-                    sys.stdout, sys.stderr = saved_out, saved_err
-            if got != want:
-                failures += 1
-                print(f"SELF-TEST FAIL: {label}: expected "
-                      f"{'pass' if want else 'fail'}", file=sys.stderr)
-    if failures:
-        return 1
-    print("validate-vex self-test: OK")
-    return 0
-
-
 def main() -> int:
-    if sys.argv[1:] == ["--self-test"]:
-        return self_test()
     if len(sys.argv) != 2:
         print("usage: validate-vex.py <dir>", file=sys.stderr)
         return 2

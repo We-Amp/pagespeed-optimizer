@@ -541,12 +541,7 @@ BrowserAnalysisManager::BrowserAnalysisManager(uv_loop_t* loop,
       handler_(handler),
       queue_(config_.browser_queue_size) {}
 
-BrowserAnalysisManager::~BrowserAnalysisManager() {
-  Shutdown();
-  for (auto& chrome : retired_chrome_) {
-    ChromeProcess::DeleteWhenClosed(std::move(chrome));
-  }
-}
+BrowserAnalysisManager::~BrowserAnalysisManager() { Shutdown(); }
 
 bool BrowserAnalysisManager::Initialize() {
   // Init uv_async_t for cross-thread signaling.
@@ -595,10 +590,9 @@ void BrowserAnalysisManager::Shutdown() {
   validation_gate_.reset();
   if (chrome_) {
     chrome_->Stop();
-    RetireChrome();
+    chrome_.reset();
   }
-  std::erase_if(retired_chrome_,
-                [](const auto& chrome) { return chrome->handles_closed(); });
+  retired_chrome_.clear();
   css_extractor_.reset();
   page_analyzer_.reset();
 
@@ -667,9 +661,8 @@ std::string ResolveChromeUserDataDir(std::string_view runtime_directory_env,
 
 void BrowserAnalysisManager::StartChrome() {
   if (shutting_down_) return;
-  // See retired_chrome_: free the ones whose close callbacks have run.
-  std::erase_if(retired_chrome_,
-                [](const auto& chrome) { return chrome->handles_closed(); });
+  // See retired_chrome_: safe to free now, their close callbacks have run.
+  retired_chrome_.clear();
 
   ChromeProcessConfig chrome_config;
   chrome_config.chrome_path = config_.chrome_binary;
@@ -780,23 +773,10 @@ void BrowserAnalysisManager::StartChrome() {
   auto status = chrome_->Start();
   if (!status.ok()) {
     if (handler_ != nullptr) {
-      // A warning per attempt up to the one that reaches
-      // kEarlyExitWarnThreshold, which also logs the one-time UNAVAILABLE
-      // warning; the later retries (one per back-off step, indefinitely when
-      // no browser is installed) are routine.
-      const bool routine =
-          stats_.chrome_consecutive_failures.load(std::memory_order_relaxed) >=
-          kEarlyExitWarnThreshold;
-      const std::string reason(status.message());
-      if (routine) {
-        handler_->Info("Chrome failed to start: %s", reason.c_str());
-      } else {
-        handler_->Warning("Chrome failed to start: %s", reason.c_str());
-      }
+      handler_->Warning("Chrome failed to start: %s",
+                        std::string(status.message()).c_str());
     }
-    RetireChrome();
-    ScheduleChromeRestart(/*early_failure=*/true,
-                          std::string(status.message()));
+    chrome_.reset();
     return;
   }
 
@@ -894,17 +874,8 @@ void BrowserAnalysisManager::OnChromeExit(int64_t exit_status,
           ? now - chrome_started_at_ms_
           : 0;
   chrome_started_at_ms_ = 0;
-  stats_.chrome_restarts.fetch_add(1, std::memory_order_relaxed);
-  ScheduleChromeRestart(
-      /*early_failure=*/!stop_requested && uptime_ms < kChromeHealthyUptimeMs,
-      exit_reason);
-}
-
-void BrowserAnalysisManager::ScheduleChromeRestart(
-    bool early_failure, const std::string& exit_reason) {
-  if (shutting_down_ || !restart_timer_initialized_) return;
   uint64_t failures = 0;
-  if (!early_failure) {
+  if (stop_requested || uptime_ms >= kChromeHealthyUptimeMs) {
     stats_.chrome_consecutive_failures.store(0, std::memory_order_relaxed);
   } else {
     failures = stats_.chrome_consecutive_failures.fetch_add(
@@ -920,9 +891,8 @@ void BrowserAnalysisManager::ScheduleChromeRestart(
   stats_.chrome_restart_delay_ms.store(delay_ms, std::memory_order_relaxed);
   if (failures == kEarlyExitWarnThreshold && handler_ != nullptr) {
     handler_->Warning(
-        "Browser analysis is UNAVAILABLE: Chrome (%s) has failed to start or "
-        "exited %llu times in a row within %llu s of being started%s%s, so it "
-        "cannot run in this "
+        "Browser analysis is UNAVAILABLE: Chrome (%s) has exited %llu times in "
+        "a row within %llu s of being started%s%s, so it cannot run in this "
         "environment (check that the binary starts as the daemon's user and "
         "that its profile directory %s is writable by that user). Restart "
         "attempts now back off, up to one every %llu s; /v1/health reports "
@@ -938,6 +908,7 @@ void BrowserAnalysisManager::ScheduleChromeRestart(
   }
 
   // Schedule restart after delay (timer was init'd once in Initialize).
+  stats_.chrome_restarts.fetch_add(1, std::memory_order_relaxed);
   uv_timer_start(
       &restart_timer_,
       [](uv_timer_t* timer) {
@@ -947,12 +918,6 @@ void BrowserAnalysisManager::ScheduleChromeRestart(
       },
       delay_ms, 0);
   restart_timer_active_ = true;
-}
-
-void BrowserAnalysisManager::RetireChrome() {
-  if (!chrome_) return;
-  chrome_->CloseHandles();
-  retired_chrome_.push_back(std::move(chrome_));
 }
 
 std::function<std::optional<std::string>(std::string_view)>

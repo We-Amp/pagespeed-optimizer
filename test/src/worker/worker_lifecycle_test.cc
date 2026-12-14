@@ -130,33 +130,31 @@ TEST_F(WorkerTest, RapidFireNotificationsAllProcessed) {
   SendNotification(n2);
   SendNotification(n3);
 
-  // Poll until all 3 variants at Desktop/Identity (normalized) are minified.
-  // The original is cached in that same slot, so a non-empty read only means
-  // the original is there; the variant counts as processed once the worker
-  // has replaced it with something strictly smaller than the original.
+  // Poll until all 3 variants appear at Desktop/Identity (normalized).
   CapabilityMask mask;
   std::string v1, v2, v3;
-  auto minified = [](const std::string& variant, const std::string& original) {
-    return !variant.empty() && variant.size() < original.size();
-  };
   for (int i = 0; i < 40 * kSanitizerBudgetScale; ++i) {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    if (!minified(v1, css1)) v1 = ReadVariant(worker.cache(), url1, mask);
-    if (!minified(v2, css2)) v2 = ReadVariant(worker.cache(), url2, mask);
-    if (!minified(v3, css3)) v3 = ReadVariant(worker.cache(), url3, mask);
-    if (minified(v1, css1) && minified(v2, css2) && minified(v3, css3)) break;
+    if (v1.empty()) v1 = ReadVariant(worker.cache(), url1, mask);
+    if (v2.empty()) v2 = ReadVariant(worker.cache(), url2, mask);
+    if (v3.empty()) v3 = ReadVariant(worker.cache(), url3, mask);
+    if (!v1.empty() && !v2.empty() && !v3.empty()) break;
   }
 
-  // Each variant must be present and smaller than its original.
-  EXPECT_TRUE(minified(v1, css1))
-      << "CSS a.css variant not minified: " << v1.size() << " bytes vs "
-      << css1.size() << " original" << (v1.empty() ? " (missing)" : "");
-  EXPECT_TRUE(minified(v2, css2))
-      << "CSS b.css variant not minified: " << v2.size() << " bytes vs "
-      << css2.size() << " original" << (v2.empty() ? " (missing)" : "");
-  EXPECT_TRUE(minified(v3, css3))
-      << "CSS c.css variant not minified: " << v3.size() << " bytes vs "
-      << css3.size() << " original" << (v3.empty() ? " (missing)" : "");
+  EXPECT_FALSE(v1.empty()) << "CSS a.css variant missing";
+  EXPECT_FALSE(v2.empty()) << "CSS b.css variant missing";
+  EXPECT_FALSE(v3.empty()) << "CSS c.css variant missing";
+
+  // Each minified variant should be smaller than its original
+  if (!v1.empty()) {
+    EXPECT_LT(v1.size(), css1.size());
+  }
+  if (!v2.empty()) {
+    EXPECT_LT(v2.size(), css2.size());
+  }
+  if (!v3.empty()) {
+    EXPECT_LT(v3.size(), css3.size());
+  }
 
   worker.Shutdown();
   worker_thread.join();

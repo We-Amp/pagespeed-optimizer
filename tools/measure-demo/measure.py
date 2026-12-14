@@ -19,8 +19,6 @@ repository (We-Amp/pagespeed-optimizer, website/). Default: <repo root>/website.
 clear message when that directory does not exist.
 """
 
-from __future__ import annotations
-
 import argparse
 import json
 import os
@@ -29,7 +27,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import requests
@@ -714,7 +712,7 @@ def main():
 
     # Write output
     output = {
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "sites": results,
     }
 

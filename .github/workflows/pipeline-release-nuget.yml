@@ -373,7 +373,7 @@ jobs:
         with:
           ref: ${{ needs.ref-guard.outputs.sha }}
 
-      # generate-sbom.py runs on Python 3.9+; CI pins 3.12.
+      # generate-sbom.py needs Python 3.11+ (datetime.UTC).
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"

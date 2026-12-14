@@ -1,8 +1,8 @@
 ---
 title: 'Server-injected resource hints: Speculation Rules and more'
-description: "How a proxy generates server-injected resource hints: speculation-rules prefetch derived from real traffic and priority-bucketed preconnect."
+description: "How a proxy generates server-injected resource hints: speculation-rules prefetch derived from real traffic, priority-bucketed preconnect, font preload."
 date: 2026-06-14
-lastUpdated: 2026-12-13
+lastUpdated: 2026-10-22
 author: 'Otto van der Schaaf'
 tags: ["performance","core-web-vitals","nginx","deep-dive"]
 draft: false
@@ -11,7 +11,7 @@ product: "2.0"
 
 The browser already knows how to prefetch the next page, preconnect to a font CDN, and preload an LCP image. The problem is that someone has to write those `<link>` and `<script>` tags into the HTML, keep them in sync with what the page actually references, and not break anything when a third-party origin moves. Most sites never do it.
 
-Server-injected resource hints push that work to the optimizing layer. On the cache-miss path — [the same server-side pass that shapes TTFB](/blog/reduce-ttfb-server-layer-2026/) — the mod_pagespeed optimizer worker parses the HTML once to collect facts, then writes a second pass that injects two kinds of hint: a `<script type="speculationrules">` block whose prefetch list is derived from real traffic, and `<link rel="preconnect">` for cross-origin hosts ranked by how render-critical they are. A third, `<link rel="preload" as="font">` for woff2 faces, is built into the engine but not yet switched on. This post walks through how each one is built, with the constants and exclusions taken straight from the worker source so you know exactly what ships and what is off by default.
+Server-injected resource hints push that work to the optimizing layer. On the cache-miss path — [the same server-side pass that shapes TTFB](/blog/reduce-ttfb-server-layer-2026/) — the mod_pagespeed optimizer worker parses the HTML once to collect facts, then writes a second pass that injects three kinds of hint: a `<script type="speculationrules">` block whose prefetch list is derived from real traffic, `<link rel="preconnect">` for cross-origin hosts ranked by how render-critical they are, and `<link rel="preload" as="font">` for woff2 faces. This post walks through how each one is built, with the constants and exclusions taken straight from the worker source so you know exactly what ships and what is off by default.
 
 ## Speculation rules from a real-traffic hot-URL tracker
 
@@ -93,7 +93,7 @@ A `stable_sort` keeps document order within a bucket, then the top 4 survive. So
 
 ## Font preload and the woff2 extractor
 
-The third hint, `<link rel="preload" as="font">`, is built into the engine but not switched on in the shipped worker (status below). Its extractor, `font_url_extractor.cc`, walks `@font-face` blocks in the page's CSS and pulls the best URL out of each `src:` value, with a strong preference for woff2:
+The third hint is `<link rel="preload" as="font">`. `font_url_extractor.cc` walks `@font-face` blocks in the page's CSS and pulls the best URL out of each `src:` value, with a strong preference for woff2:
 
 ```cpp
 bool is_woff2 = format_woff2 || LooksLikeWoff2(url);
@@ -108,7 +108,7 @@ Be precise about the status here, because the code can mislead at a glance. Font
 
 ## Idempotency: regenerating server-injected resource hints
 
-All the injectors share a property that matters more than it looks. The worker re-optimizes pages it has already optimized, so every injected element carries a marker — `data-pagespeed-hint` on links and scripts, `data-pagespeed-critical` on injected style. On the next pass `StartElement` deletes any element carrying that marker before re-injecting:
+All three injectors share a property that matters more than it looks. The worker re-optimizes pages it has already optimized, so every injected element carries a marker — `data-pagespeed-hint` on links and scripts, `data-pagespeed-critical` on injected style. On the next pass `StartElement` deletes any element carrying that marker before re-injecting:
 
 ```cpp
 if ((keyword == HtmlName::kLink || keyword == HtmlName::kScript) &&

@@ -25,7 +25,6 @@
 #include "lib/image/read_image.h"
 #include "lib/image/scanline_interface.h"
 #include "lib/image/scanline_utils.h"
-#include "test/lib/image/oversized_image_stubs.h"
 
 // DO NOT INCLUDE LIBJPEG HEADERS HERE. Doing so causes build errors
 // on Windows. If you need to call out to libjpeg, please add helper
@@ -41,7 +40,6 @@ using pagespeed::image_compression::JpegLossyOptions;
 using pagespeed::image_compression::JpegReader;
 using pagespeed::image_compression::JpegScanlineReader;
 using pagespeed::image_compression::JpegUtils;
-using pagespeed::image_compression::kMaxDecodedImageBytes;
 using pagespeed::image_compression::kScanlineMaxDimension;
 using pagespeed::image_compression::OptimizeJpeg;
 using pagespeed::image_compression::OptimizeJpegWithOptions;
@@ -1405,135 +1403,6 @@ TEST_F(JpegOptimizerTest, OversizedDimensionsRejectedByLosslessPath) {
   std::string dest_data;
   EXPECT_FALSE(OptimizeJpeg(src_data, &dest_data, &message_handler_));
   EXPECT_TRUE(dest_data.empty());
-}
-
-// Both the lossy (default) and the lossless recompress hold buffers sized by
-// the dimensions in the header.  A header declaring a huge image, with no
-// scan data behind it, must be refused from the header alone: quickly, and
-// without memory in proportion to the declared size.  Baseline and
-// progressive headers both.
-TEST_F(JpegOptimizerTest, HugeDeclaredDimensionsRefusedFromHeader) {
-  namespace stubs = pagespeed::image_compression::test_stubs;
-  for (const bool progressive : {false, true}) {
-    const std::string src_data =
-        stubs::MakeHeaderOnlyJpeg(65500, 65500, progressive);
-    for (const bool lossy : {true, false}) {
-      SCOPED_TRACE(testing::Message()
-                   << "progressive=" << progressive << " lossy=" << lossy);
-      JpegCompressionOptions options;
-      options.lossy = lossy;
-      options.progressive = true;
-      std::string dest_data;
-      bool optimized = true;
-      const stubs::CallCost cost = stubs::MeasureCall([&] {
-        optimized = OptimizeJpegWithOptions(src_data, &dest_data, options,
-                                            &message_handler_);
-      });
-      EXPECT_FALSE(optimized);
-      EXPECT_LT(cost.seconds, stubs::kHeaderRefusalSeconds);
-      EXPECT_LT(cost.peak_resident_growth, kMaxDecodedImageBytes);
-    }
-  }
-}
-
-// Non-vacuity for the test above: the same stub at a small size is a JPEG
-// the codec accepts, so the refusal comes from the declared size alone.
-TEST_F(JpegOptimizerTest, SmallHeaderOnlyStubStillOptimizes) {
-  namespace stubs = pagespeed::image_compression::test_stubs;
-  for (const bool progressive : {false, true}) {
-    SCOPED_TRACE(testing::Message() << "progressive=" << progressive);
-    const std::string src_data = stubs::MakeHeaderOnlyJpeg(64, 48, progressive);
-    JpegCompressionOptions options;
-    options.lossy = true;
-    std::string dest_data;
-    EXPECT_TRUE(OptimizeJpegWithOptions(src_data, &dest_data, options,
-                                        &message_handler_));
-  }
-}
-
-// Within the dimension caps, decode work still grows with the declared
-// area.  Above the decode budget, an input implausibly small for its area
-// is refused from the header: a header-only stub just inside the pixel cap,
-// baseline and progressive, with the default (lossy) recompress.
-TEST_F(JpegOptimizerTest, AtCapHeaderOnlyStubRefusedAsImplausible) {
-  namespace stubs = pagespeed::image_compression::test_stubs;
-  for (const bool progressive : {false, true}) {
-    SCOPED_TRACE(testing::Message() << "progressive=" << progressive);
-    const std::string src_data =
-        stubs::MakeHeaderOnlyJpeg(10240, 10240, progressive);
-    JpegCompressionOptions options;
-    options.lossy = true;
-    std::string dest_data;
-    bool optimized = true;
-    const stubs::CallCost cost = stubs::MeasureCall([&] {
-      optimized = OptimizeJpegWithOptions(src_data, &dest_data, options,
-                                          &message_handler_);
-    });
-    EXPECT_FALSE(optimized);
-    EXPECT_LT(cost.seconds, stubs::kHeaderRefusalSeconds);
-    EXPECT_LT(cost.peak_resident_growth, kMaxDecodedImageBytes);
-  }
-}
-
-// The other side of the plausibility check: the densest legitimate
-// encodings (a flat colour at low quality, 4:2:0, baseline and progressive)
-// stay at least ten times inside the limit.  Their decoded-to-input ratio
-// hardly depends on size, so it is measured on an image small enough to
-// encode quickly, then applied to an image above the decode budget.
-TEST_F(JpegOptimizerTest, FlatColourEncodingsArePlausibleAboveBudget) {
-  using pagespeed::image_compression::JpegInputSizeIsPlausible;
-  using pagespeed::image_compression::kMaxJpegDecodedBytesPerInputByte;
-  constexpr size_t kSide = 1024;
-  for (const bool progressive : {false, true}) {
-    SCOPED_TRACE(testing::Message() << "progressive=" << progressive);
-    std::string src_data;
-    {
-      jmp_buf env;
-      JpegScanlineWriter writer(&message_handler_);
-      if (setjmp(env)) {
-        writer.AbortWrite();
-        FAIL() << "writing the test image failed";
-      }
-      writer.SetJmpBufEnv(&env);
-      ASSERT_TRUE(writer
-                      .InitWithStatus(kSide, kSide,
-                                      pagespeed::image_compression::RGB_888)
-                      .Success());
-      JpegCompressionOptions options;
-      options.lossy = true;
-      options.lossy_options.quality = 50;
-      options.lossy_options.color_sampling = ColorSampling::YUV420;
-      options.progressive = progressive;
-      ASSERT_TRUE(
-          writer.InitializeWriteWithStatus(&options, &src_data).Success());
-      std::vector<unsigned char> row(kSide * 3);
-      for (size_t x = 0; x < kSide; ++x) {
-        row[x * 3] = 200;
-        row[(x * 3) + 1] = 120;
-        row[(x * 3) + 2] = 40;
-      }
-      for (size_t y = 0; y < kSide; ++y) {
-        ASSERT_TRUE(writer.WriteNextScanlineWithStatus(row.data()).Success());
-      }
-      ASSERT_TRUE(writer.FinalizeWriteWithStatus().Success());
-    }
-    ASSERT_FALSE(src_data.empty());
-    const uint64_t ratio = uint64_t{kSide} * kSide * 3 / src_data.size();
-    EXPECT_LE(ratio * 10, kMaxJpegDecodedBytesPerInputByte) << ratio;
-
-    // An image just past the budget, and one at the pixel cap, encoded as
-    // densely as this one, are plausible.
-    for (const uint32_t side : {4200u, 10240u}) {
-      const uint64_t decoded = uint64_t{side} * side * 3;
-      ASSERT_GT(decoded, kMaxDecodedImageBytes);
-      EXPECT_TRUE(JpegInputSizeIsPlausible(side, side, 3, decoded / ratio))
-          << side;
-    }
-  }
-  // Below the budget the size is never questioned.
-  EXPECT_TRUE(JpegInputSizeIsPlausible(4000, 4000, 3, 1));
-  // A header with no scan data at the pixel cap is not plausible.
-  EXPECT_FALSE(JpegInputSizeIsPlausible(10240, 10240, 3, 200));
 }
 
 }  // namespace

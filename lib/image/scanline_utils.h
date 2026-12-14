@@ -35,20 +35,6 @@ inline constexpr uint32_t kScanlineMaxDimension = 16384;
 // Total pixel cap.
 inline constexpr uint64_t kScanlineMaxImagePixels = 100ull << 20;
 
-// Decode budget: the most bytes of decoded pixels one image may need when a
-// path holds its whole raster (or a whole canvas) in memory.  Every such
-// path checks the dimensions declared in the header against this budget
-// before it allocates, so an image is refused the same way whichever format
-// it arrives in and whichever code path handles it.
-inline constexpr size_t kMaxDecodedImageBytes = size_t{50} * 1024 * 1024;
-
-// Animation budget: the most canvas bytes (canvas width x height x 4, summed
-// over every frame) an animated image may make the encoder process.  An
-// animation encoder works on the full canvas for each frame, so the cost of
-// a conversion grows with frames x canvas size, not with the input size.
-inline constexpr uint64_t kMaxAnimationCanvasBytes =
-    uint64_t{20} * kMaxDecodedImageBytes;
-
 // Return the number of channels, including color channels and alpha channel,
 // for the input pixel format.
 //   GRAY_8:    1

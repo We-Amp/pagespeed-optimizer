@@ -494,12 +494,6 @@ for t in threads:
 for t in threads:
     t.join()
 ok = sum(1 for r in results if r == 'ok')
-failed = [r for r in results if r != 'ok']
-classes = {{}}
-for r in failed:
-    key = r[:64]
-    classes[key] = classes.get(key, 0) + 1
-print(f'failures:{{json.dumps(classes, sort_keys=True)}}')
 print(f'ok:{{ok}}')
 """
         result = docker_exec("worker", ["python3", "-c", script])
@@ -508,10 +502,7 @@ print(f'ok:{{ok}}')
             ok_match = result.stdout.strip().split("ok:")
             if len(ok_match) > 1:
                 ok_count = int(ok_match[-1])
-                assert ok_count >= 50, (
-                    f"Only {ok_count}/100 STATS queries succeeded; "
-                    f"stdout: {result.stdout.strip()}"
-                )
+                assert ok_count >= 50, f"Only {ok_count}/100 STATS queries succeeded"
 
     def test_purge_during_processing(self, stress_services):
         """PURGE while worker is generating variants."""

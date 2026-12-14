@@ -25,7 +25,7 @@ a specific change are left out, even where they probably no longer occur.
 
 Release numbers are module releases: 1.1.0 (May 2026, the first
 general-availability release), the 1.15 line (1.15.0 to 1.15.0+r22), and 2.1.0
-onward (2.1.0 to 2.4.0 shipped as packages 1.16.0 to 1.19.0). See [the release notes](/docs/release-notes/) for the full
+onward. See [the release notes](/docs/release-notes/) for the full
 history.
 
 If you still hit one of these on a current release, open an issue in

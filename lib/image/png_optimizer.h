@@ -343,13 +343,12 @@ class PngScanlineReaderRaw : public net_instaweb::ScanlineReaderInterface {
   size_t GetImageWidth() override { return width_; }
   bool IsProgressive() override { return is_progressive_; }
 
-  // Maximum total decoded image size (in bytes) this reader will allocate:
-  // the shared decode budget.  It bounds the up-front allocation an
-  // interlaced PNG triggers (it buffers the whole image), so an image within
-  // libpng's own (1M x 1M) dimension limits cannot drive a multi-terabyte
-  // allocation.
-  static constexpr size_t kMaxDecodedImageBytes =
-      ::pagespeed::image_compression::kMaxDecodedImageBytes;
+  // Maximum total decoded image size (in bytes) this reader will allocate.
+  // Mirrors the pipeline's downstream decoded-size cap and bounds the up-front
+  // allocation an interlaced PNG triggers (it buffers the whole image), so a
+  // malicious image within libpng's own (1M x 1M) dimension limits cannot
+  // drive a multi-terabyte allocation.
+  static constexpr size_t kMaxDecodedImageBytes = 50 * 1024 * 1024;
 
   // Validates that an image of the given dimensions can be decoded without
   // integer overflow or exceeding kMaxDecodedImageBytes. Exposed for testing.

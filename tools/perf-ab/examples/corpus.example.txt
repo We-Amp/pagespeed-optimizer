@@ -1,5 +1,0 @@
-# One page per line; anything after the URL is a note. Lines starting
-# with # are comments. Paths are resolved against each arm's base_url.
-# Keep real corpora out of the tree (*.local.txt is git-ignored).
-/index.html          home
-/blog/post.html      long article, web fonts

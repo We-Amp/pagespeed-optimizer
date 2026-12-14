@@ -112,15 +112,6 @@ else
   ps_check_api_port() { :; }
   ps_exec_worker() { exec "$@"; }
 fi
-# Shared env -> flag mapping (also used by entrypoint-combined.sh).  Required:
-# an image that copies this entrypoint must copy the library beside it.
-_PS_ENV_LIB="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib-worker-env.sh"
-if [ ! -f "$_PS_ENV_LIB" ]; then
-  echo "ERROR: lib-worker-env.sh is missing beside $0; copy it into the image." >&2
-  exit 1
-fi
-# shellcheck source=docker/lib-worker-env.sh
-. "$_PS_ENV_LIB"
 mkdir -p "$DATA_DIR"
 ps_prepare_data_dir "$DATA_DIR" "$DATA_DIR/cache.vol"
 ps_check_api_port "${PAGESPEED_API_PORT:-}"
@@ -227,12 +218,55 @@ fi
 [ -n "${PAGESPEED_API_TOKEN:-}" ] && export PAGESPEED_API_TOKEN
 export PAGESPEED_PURGE_TOKEN
 
-# Everything else (read-open, console, browser analysis, agent optimize, Web
-# Bot Auth, RSL-CAP, async CSS, image/SVG) comes from the mapping shared with
-# docker/entrypoint-combined.sh.
-ps_worker_env_args
-if [ "${#PS_ENV_ARGS[@]}" -gt 0 ]; then
-  ARGS+=("${PS_ENV_ARGS[@]}")
+[ "${PAGESPEED_API_READ_OPEN:-false}" = "true" ] && ARGS+=(--api-read-open)
+[ -n "${PAGESPEED_CONSOLE_DIR:-}" ] && ARGS+=(--console-dir "$PAGESPEED_CONSOLE_DIR")
+
+# Browser analysis.
+[ "${PAGESPEED_ENABLE_BROWSER_ANALYSIS:-false}" = "true" ] && ARGS+=(--enable-browser-analysis)
+[ "${PAGESPEED_ALLOW_PRIVATE_URLS:-false}" = "true" ] && ARGS+=(--allow-private-urls)
+
+# Agent optimize: markdown content-negotiation render + /llms.txt index.
+# Gated additionally by --enable-browser-analysis; the operator flags alone enable it.
+[ "${PAGESPEED_AGENT_OPTIMIZE:-false}" = "true" ] && ARGS+=(--agent-optimize)
+[ "${PAGESPEED_AGENT_OPTIMIZE_LLMS_TXT:-false}" = "true" ] && ARGS+=(--agent-optimize-llms-txt)
+[ -n "${PAGESPEED_AGENT_RENDER_PRIVATE_ORIGINS:-}" ] && ARGS+=(--agent-render-private-origins "$PAGESPEED_AGENT_RENDER_PRIVATE_ORIGINS")
+
+# Web Bot Auth: observe-only RFC 9421 crawler verification.
+# The worker rejects non-https key-directory URLs at startup.
+[ "${PAGESPEED_WEB_BOT_AUTH:-false}" = "true" ] && ARGS+=(--web-bot-auth)
+if [ -n "${PAGESPEED_WEB_BOT_AUTH_KEY_DIRECTORIES:-}" ]; then
+  IFS=',' read -r -a WBA_DIRS <<< "$PAGESPEED_WEB_BOT_AUTH_KEY_DIRECTORIES"
+  for wba_dir in "${WBA_DIRS[@]}"; do
+    if [ -n "$wba_dir" ]; then
+      ARGS+=(--web-bot-auth-key-directory "$wba_dir")
+    fi
+  done
 fi
+[ -n "${PAGESPEED_WEB_BOT_AUTH_VERIFIED_BOTS:-}" ] && ARGS+=(--web-bot-auth-verified-bots "$PAGESPEED_WEB_BOT_AUTH_VERIFIED_BOTS")
+
+# RSL-CAP enforcement (experimental): validate Authorization:License
+# capability tokens and return 401/402/pass (status codes only).  Off by
+# default.  The worker rejects non-https key-directory URLs at startup.
+[ "${PAGESPEED_RSL_CAP_ENFORCEMENT:-false}" = "true" ] && ARGS+=(--rsl-cap-enforcement)
+if [ -n "${PAGESPEED_RSL_CAP_KEY_DIRECTORIES:-}" ]; then
+  IFS=',' read -r -a RSL_DIRS <<< "$PAGESPEED_RSL_CAP_KEY_DIRECTORIES"
+  for rsl_dir in "${RSL_DIRS[@]}"; do
+    if [ -n "$rsl_dir" ]; then
+      ARGS+=(--rsl-cap-key-directory "$rsl_dir")
+    fi
+  done
+fi
+[ -n "${PAGESPEED_RSL_CAP_REQUESTED_LICENSE:-}" ] && ARGS+=(--rsl-cap-requested-license "$PAGESPEED_RSL_CAP_REQUESTED_LICENSE")
+[ -n "${PAGESPEED_RSL_CAP_REQUESTED_SCOPE:-}" ] && ARGS+=(--rsl-cap-requested-scope "$PAGESPEED_RSL_CAP_REQUESTED_SCOPE")
+[ -n "${PAGESPEED_RSL_CAP_ISSUER:-}" ] && ARGS+=(--rsl-cap-issuer "$PAGESPEED_RSL_CAP_ISSUER")
+
+# Async CSS / FOUC sufficiency gate.
+[ "${PAGESPEED_NO_ASYNC_CSS:-false}" = "true" ] && ARGS+=(--no-async-css)
+[ -n "${PAGESPEED_ASYNC_CSS_MIN_COVERAGE:-}" ] && ARGS+=(--async-css-min-coverage "$PAGESPEED_ASYNC_CSS_MIN_COVERAGE")
+[ -n "${PAGESPEED_ASYNC_CSS_MIN_DEFERRED_BYTES:-}" ] && ARGS+=(--async-css-min-deferred-bytes "$PAGESPEED_ASYNC_CSS_MIN_DEFERRED_BYTES")
+
+# Image/SVG processing.
+[ "${PAGESPEED_PROACTIVE_IMAGE_VARIANTS:-false}" = "true" ] && ARGS+=(--proactive-image-variants)
+[ -n "${PAGESPEED_SVG_MODE:-}" ] && ARGS+=(--svg-mode "$PAGESPEED_SVG_MODE")
 
 ps_exec_worker factory_worker "${ARGS[@]}"

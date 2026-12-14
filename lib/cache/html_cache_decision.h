@@ -49,10 +49,7 @@ namespace pagespeed {
 //                                            sidecar_write_failed,
 //                                            invalidated, purge_race, budget,
 //                                            sidecar_unpaired, url_disagree,
-//                                            transport_conflict,
-//                                            cookie_echo, grace_refresh,
-//                                            removed_stale, swap_refused,
-//                                            error_page, or
+//                                            transport_conflict, or
 //                                            `headers:<name>`
 //                                            / `vary:<token>` with an RFC 9110
 //                                            token of at most 128 bytes
@@ -93,13 +90,9 @@ namespace pagespeed {
 //                                            request header a refusal is
 //                                            about: an RFC 9110 token of at
 //                                            most 128 bytes, never a value
-//   origin_status                            the origin's HTTP status, three
-//                                            digits from 100 to 599 (written
-//                                            as a number)
 //
-// scope, agent_class and detail (C API 1.15) and origin_status (C API 1.18)
-// are admitted only on a line whose mode is serve-variants or
-// serve-cached-html.
+// scope, agent_class and detail (C API 1.15) are admitted only on a line
+// whose mode is serve-variants or serve-cached-html.
 //
 // Every value is non-empty (a fact that is absent is an absent key, which is
 // how the line says "null") and carries no control byte.  A caller therefore
@@ -119,7 +112,7 @@ struct HtmlCacheDecisionField {
 // The closed key set, in canonical output order:
 //   ts_ms, host, path, mode, action, reason, status, size, lifetime_s,
 //   validators, cc, vary, sidecar, request, personalisation, before, variant,
-//   binding, age_s, vhost_added, scope, agent_class, detail, origin_status
+//   binding, age_s, vhost_added, scope, agent_class, detail
 std::span<const std::string_view> HtmlCacheDecisionKeys();
 
 // Longest `path` value the formatter accepts, in bytes.  The caller truncates.

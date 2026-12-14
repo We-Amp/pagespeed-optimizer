@@ -53,19 +53,6 @@ gtest_test(
 )
 
 gtest_test(
-    name = "abi_html_grace_test",
-    size = "medium",
-    deps = [
-        "//lib/cache:pagespeed_cache",
-        "//lib/classify:alternate_id",
-        "//lib/classify:alternate_metadata",
-        "//lib/pagespeed:pagespeed_api",
-        "//test/test_util:temp_dir",
-        "@cyclone",
-    ],
-)
-
-gtest_test(
     name = "abi_markdown_coding_test",
     size = "medium",
     deps = [

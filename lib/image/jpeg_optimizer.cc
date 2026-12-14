@@ -45,22 +45,6 @@ using pagespeed::image_compression::YUV444;
 
 namespace {
 
-// A coarse memory backstop, enforced by the codec's memory manager, not a
-// per-image bound.  It applies to EACH libjpeg struct separately, so one
-// recompress (a decompress and a compress struct) may reach about twice
-// this.  It is sized generously from the largest image the dimension check
-// admits (kScanlineMaxImagePixels, at 16 bytes per pixel) so that no image
-// within the caps ever hits it; the dimension and plausibility checks in
-// DoCreateOptimizedJpeg are what bound the work.  It stays below 2 GiB so
-// it fits the API's long on every platform, including the 32-bit long of
-// Windows.
-constexpr uint64_t kJpegCodecMemoryLimitBytes = kScanlineMaxImagePixels * 16;
-static_assert(kJpegCodecMemoryLimitBytes <= 0x7fffffffu,
-              "the libjpeg memory limit is a long");
-constexpr auto kJpegCodecMemoryLimit =
-    static_cast<decltype(jpeg_memory_mgr::max_memory_to_use)>(
-        kJpegCodecMemoryLimitBytes);
-
 // Wraps a libjpeg compress operation in a local jmp_buf guard when no outer
 // guard exists (client_data is null). When an outer guard is already installed,
 // the operation runs unguarded — errors longjmp directly to the outer caller.
@@ -503,8 +487,21 @@ bool JpegOptimizer::OptimizeLossless(jpeg_decompress_struct* jpeg_decompress,
     return false;
   }
 
-  // The decode caps were checked against the header in
-  // DoCreateOptimizedJpeg, before this coefficient read.
+  // Unlike the scanline paths, which hold one row at a time,
+  // jpeg_read_coefficients buffers the DCT coefficients of the whole image,
+  // an allocation proportional to the dimensions declared in the header.
+  // Refuse anything beyond the decode caps before that allocation happens.
+  if (jpeg_decompress->image_width > kScanlineMaxDimension ||
+      jpeg_decompress->image_height > kScanlineMaxDimension ||
+      static_cast<uint64_t>(jpeg_decompress->image_width) *
+              jpeg_decompress->image_height >
+          kScanlineMaxImagePixels) {
+    PS_LOG_INFO(message_handler_,
+                "Image dimensions %ux%u exceed the supported maximum.",
+                jpeg_decompress->image_width, jpeg_decompress->image_height);
+    return false;
+  }
+
   jvirt_barray_ptr* coefficients = jpeg_read_coefficients(jpeg_decompress);
   bool valid_jpeg = (coefficients != nullptr);
 
@@ -576,42 +573,8 @@ bool JpegOptimizer::DoCreateOptimizedJpeg(
     jpeg_save_markers(jpeg_decompress, kC2paMarker, kMaxSegmentSize);
   }
 
-  // Backstop for the codec's own allocations, on both structs: the
-  // dimension check below is the gate, this bounds anything it does not
-  // foresee.
-  jpeg_decompress->mem->max_memory_to_use = kJpegCodecMemoryLimit;
-  jpeg_compress_.mem->max_memory_to_use = kJpegCodecMemoryLimit;
-
   // Read jpeg data into the decompression struct.
   jpeg_read_header(jpeg_decompress, TRUE);
-
-  // Both branches below hold buffers proportional to the dimensions declared
-  // in the header, not to the bytes actually present: the lossless branch
-  // reads the coefficients of the whole image, and the lossy branch decodes
-  // and re-encodes the whole image, with whole-image coefficient buffers for
-  // progressive or Huffman-optimized output.  Refuse anything beyond the
-  // decode caps before either allocates.
-  if (jpeg_decompress->image_width > kScanlineMaxDimension ||
-      jpeg_decompress->image_height > kScanlineMaxDimension ||
-      static_cast<uint64_t>(jpeg_decompress->image_width) *
-              jpeg_decompress->image_height >
-          kScanlineMaxImagePixels) {
-    PS_LOG_INFO(message_handler_,
-                "Image dimensions %ux%u exceed the supported maximum.",
-                jpeg_decompress->image_width, jpeg_decompress->image_height);
-    return false;
-  }
-
-  // Within the caps, the work still grows with the declared area.  Above
-  // the decode budget, refuse an input implausibly small for that area.
-  if (!pagespeed::image_compression::JpegInputSizeIsPlausible(
-          jpeg_decompress->image_width, jpeg_decompress->image_height,
-          jpeg_decompress->num_components, original.size())) {
-    PS_LOG_INFO(message_handler_,
-                "Image of %ux%u is implausibly small for its dimensions.",
-                jpeg_decompress->image_width, jpeg_decompress->image_height);
-    return false;
-  }
 
   // EXIF orientation (issue #1005): production strips metadata, which would
   // drop a portrait image's Orientation tag while leaving its pixels stored
@@ -669,15 +632,6 @@ bool JpegOptimizer::CreateOptimizedJpeg(const std::string& original,
 }  // namespace
 
 namespace pagespeed::image_compression {
-
-bool JpegInputSizeIsPlausible(uint32_t width, uint32_t height, int components,
-                              size_t input_size) {
-  const uint64_t decoded_bytes =
-      static_cast<uint64_t>(width) * height *
-      static_cast<uint64_t>(components > 0 ? components : 1);
-  return decoded_bytes <= kMaxDecodedImageBytes ||
-         decoded_bytes / kMaxJpegDecodedBytesPerInputByte < input_size;
-}
 
 using ::net_instaweb::SCANLINE_JPEGWRITER;
 using ::net_instaweb::SCANLINE_STATUS_INTERNAL_ERROR;

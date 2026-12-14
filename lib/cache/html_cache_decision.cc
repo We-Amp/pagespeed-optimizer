@@ -18,24 +18,22 @@ namespace {
 
 // Append only: a new key goes at the end so every line that does not carry
 // it stays byte-identical.
-constexpr std::array<std::string_view, 24> kKeys = {
-    "ts_ms",  "host",        "path",    "mode",         "action",
-    "reason", "status",      "size",    "lifetime_s",   "validators",
-    "cc",     "vary",        "sidecar", "request",      "personalisation",
-    "before", "variant",     "binding", "age_s",        "vhost_added",
-    "scope",  "agent_class", "detail",  "origin_status"};
+constexpr std::array<std::string_view, 23> kKeys = {
+    "ts_ms",  "host",        "path",    "mode",       "action",
+    "reason", "status",      "size",    "lifetime_s", "validators",
+    "cc",     "vary",        "sidecar", "request",    "personalisation",
+    "before", "variant",     "binding", "age_s",      "vhost_added",
+    "scope",  "agent_class", "detail"};
 
-// The keys only a serve-side line may carry (C API 1.15; origin_status 1.18).
+// The keys only a serve-side line may carry (C API 1.15).
 bool IsServeOnlyKey(std::string_view key) {
-  return key == "scope" || key == "agent_class" || key == "detail" ||
-         key == "origin_status";
+  return key == "scope" || key == "agent_class" || key == "detail";
 }
 
 // Keys whose value is a count, written as a JSON number.
 bool IsNumericKey(std::string_view key) {
   return key == "ts_ms" || key == "status" || key == "size" ||
-         key == "lifetime_s" || key == "age_s" || key == "agent_class" ||
-         key == "origin_status";
+         key == "lifetime_s" || key == "age_s" || key == "agent_class";
 }
 
 // Digits only, no leading zero, at most 20 digits (a uint64_t fits).
@@ -159,17 +157,11 @@ bool IsReportOnlyAction(std::string_view v) {
 // engine owns.
 // cookie_echo (C API 1.15) is the engine's store refusal for an ignore-listed
 // cookie value found in the page it would store.
-// grace_refresh, removed_stale, swap_refused and error_page (C API 1.18) are
-// the engine's grace and stale-if-error outcomes: a request let through to
-// refresh an entry in its grace window, a stale entry removed on a revoking
-// answer, a stale answer to an origin error that was refused, and an origin
-// error page passed through.
-constexpr std::array<std::string_view, 14> kFrontEndReasons = {
+constexpr std::array<std::string_view, 10> kFrontEndReasons = {
     "validated",        "validation_failed", "sidecar_write_failed",
     "invalidated",      "purge_race",        "budget",
     "sidecar_unpaired", "url_disagree",      "transport_conflict",
-    "cookie_echo",      "grace_refresh",     "removed_stale",
-    "swap_refused",     "error_page"};
+    "cookie_echo"};
 
 // The front-end reasons a store-side line may carry: the ones that refuse or
 // fail a store.
@@ -299,12 +291,6 @@ bool ValueFits(std::string_view key, std::string_view value) {
   if (key == "agent_class") {
     return value.size() == 1 && value[0] >= '0' &&
            value[0] <= static_cast<char>('0' + kHtmlMaxAgentClass);
-  }
-  // An HTTP status the origin answered: three digits, 100 to 599.
-  if (key == "origin_status") {
-    return value.size() == 3 && value[0] >= '1' && value[0] <= '5' &&
-           value[1] >= '0' && value[1] <= '9' && value[2] >= '0' &&
-           value[2] <= '9';
   }
   if (IsNumericKey(key)) return IsCanonicalInteger(value);
   if (key == "host") return IsHost(value);
@@ -457,8 +443,7 @@ std::optional<std::string> FormatHtmlCacheDecisionLine(
   // The 1.15 keys describe a serve-side decision only.
   const bool serve_side = mode.has_value() && (*mode == "serve-variants" ||
                                                *mode == "serve-cached-html");
-  for (std::string_view key :
-       {"scope", "agent_class", "detail", "origin_status"}) {
+  for (std::string_view key : {"scope", "agent_class", "detail"}) {
     if (slots[KeyIndex(key)].has_value() && !serve_side) return std::nullopt;
   }
 

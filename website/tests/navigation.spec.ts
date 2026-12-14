@@ -699,14 +699,7 @@ test.describe('Navigation', () => {
 
   test('the open mobile menu is modal: page behind is inert, scroll is locked, Tab stays inside', async ({
     page,
-    browserName,
   }) => {
-    // WebKit on macOS does not Tab to links (Safari needs Option+Tab), so
-    // focus walks out of the menu there; Linux WebKit tabs like the others.
-    test.skip(
-      browserName === 'webkit' && process.platform === 'darwin',
-      'macOS WebKit does not Tab to links',
-    );
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto('/');
     const btn = page.locator('#mobile-menu-btn');

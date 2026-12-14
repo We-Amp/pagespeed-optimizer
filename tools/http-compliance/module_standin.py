@@ -191,8 +191,6 @@ class ServeRequest(ctypes.Structure):
         ("html_max_lifetime_s", ctypes.c_uint32),
         ("_encoding", _ServeRequestEncoding),
         ("policy_stamp", ctypes.c_uint64),
-        ("grace_s", ctypes.c_uint32),
-        ("stale_if_error_s", ctypes.c_uint32),
     ]
 
 
@@ -208,10 +206,6 @@ class StoredFacts(ctypes.Structure):
         ("binding_hash", ctypes.c_uint8 * 32),
         ("markdown_hash", ctypes.c_uint8 * 32),
         ("entry_policy_stamp", ctypes.c_uint64),
-        ("origin_swr_s", ctypes.c_uint32),
-        ("origin_sie_s", ctypes.c_uint32),
-        ("stale_flags", ctypes.c_uint32),
-        ("reserved_1_18", ctypes.c_uint32),
     ]
 
 
@@ -227,8 +221,6 @@ class ServeVerdict(ctypes.Structure):
         ("etag", ctypes.c_char * 32),
         ("markdown_encoding", ctypes.c_int),
         ("reserved_1_16", ctypes.c_int),
-        ("serve_flags", ctypes.c_uint32),
-        ("stale_s", ctypes.c_uint32),
     ]
 
 

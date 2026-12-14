@@ -23,7 +23,6 @@
 #include "lib/base/message_handler.h"
 #include "lib/classify/capability_mask.h"
 #include "lib/image/content_analyzer.h"
-#include "lib/image/scanline_utils.h"
 
 namespace pagespeed {
 
@@ -197,10 +196,6 @@ struct DecodedImage {
   uint32_t height = 0;
   int bytes_per_pixel = 3;  // 3=RGB, 4=RGBA, 1=Gray
   bool has_alpha = false;
-  // Set when the decode was refused because the image exceeds the decode
-  // budget (kMaxDecodedPixels), as opposed to failing for another reason.
-  // No other path may then decode or re-encode the full image either.
-  bool too_large = false;
 };
 
 // Result of multi-format transcoding from a single decode pass.
@@ -832,9 +827,8 @@ class ImageTranscoder {
     return decode_count_.load(std::memory_order_relaxed);
   }
 
-  // Maximum decoded pixel buffer size in bytes: the shared decode budget.
-  static constexpr size_t kMaxDecodedPixels =
-      image_compression::kMaxDecodedImageBytes;
+  // Maximum decoded pixel buffer size (default 50MB).
+  static constexpr size_t kMaxDecodedPixels = 50 * 1024 * 1024;
 
  private:
   // Decode AVIF to raw pixels via libavif. The scanline-reader framework

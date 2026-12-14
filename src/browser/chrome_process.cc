@@ -49,35 +49,16 @@ namespace pagespeed {
 namespace {
 constexpr int kRssCheckIntervalMs = 5000;  // Check RSS every 5s.
 constexpr int kKillTimeoutMs = 5000;       // SIGKILL after 5s.
-
-// True if `target` is on `loop`'s handle list (initialized and not yet fully
-// closed).
-bool IsOnLoop(uv_loop_t* loop, const uv_handle_t* target) {
-  struct Probe {
-    const uv_handle_t* target;
-    bool found;
-  } probe{target, false};
-  uv_walk(
-      loop,
-      [](uv_handle_t* h, void* arg) {
-        auto* p = static_cast<Probe*>(arg);
-        if (h == p->target) p->found = true;
-      },
-      &probe);
-  return probe.found;
-}
 }  // namespace
 
 ChromeProcess::ChromeProcess(uv_loop_t* loop, ChromeProcessConfig config)
     : loop_(loop), config_(std::move(config)) {}
 
 ChromeProcess::~ChromeProcess() {
-  // Destroy this object only after handles_closed() (CloseHandles() and
-  // DeleteWhenClosed() arrange that); by then every flag below is false and
-  // this body does nothing.  It cannot make an early destruction safe: a
-  // handle closed here is still touched by libuv after the object is gone.
-  // The uv_is_closing checks only avoid closing a handle twice when the
-  // worker's shutdown walk got to it first.
+  // All handles should have been closed by Stop()/CleanupProcess() or
+  // by Worker's uv_walk cleanup.  Guard against handles that uv_walk
+  // closed (setting running_/active_ flags stale) by checking
+  // uv_is_closing before touching any handle.
   if (running_) {
     if (!IsClosing(&process_)) {
       uv_process_kill(&process_, SIGKILL);
@@ -255,9 +236,6 @@ absl::Status ChromeProcess::Start() {
   if (running_) {
     return absl::FailedPreconditionError("Chrome already running");
   }
-  if (!handles_closed()) {
-    return absl::FailedPreconditionError("previous Chrome handles still open");
-  }
 
   // Check binary exists before uv_spawn. On some libuv versions, uv_spawn's
   // error path asserts when cleaning up pre-initialized pipe handles.
@@ -275,14 +253,12 @@ absl::Status ChromeProcess::Start() {
     return absl::InternalError(
         absl::StrCat("uv_pipe_init (read) failed: ", uv_strerror(rc)));
   }
-  TrackOpen(read_pipe_open_);
   rc = uv_pipe_init(loop_, &write_pipe_, 0);
   if (rc != 0) {
-    CloseOwned(reinterpret_cast<uv_handle_t*>(&read_pipe_), read_pipe_open_);
+    uv_close(reinterpret_cast<uv_handle_t*>(&read_pipe_), nullptr);
     return absl::InternalError(
         absl::StrCat("uv_pipe_init (write) failed: ", uv_strerror(rc)));
   }
-  TrackOpen(write_pipe_open_);
   pipes_initialized_ = true;
 
   // Set up stdio: stdin=ignore, stdout=ignore, stderr=ignore,
@@ -334,22 +310,11 @@ absl::Status ChromeProcess::Start() {
   process_.data = this;
 
   rc = uv_spawn(loop_, &process_, &options);
-  // A failed uv_spawn can leave the process handle on the loop (for example
-  // when exec fails), and then it must be closed like any other handle.
-  if (rc == 0 || IsOnLoop(loop_, reinterpret_cast<uv_handle_t*>(&process_))) {
-    TrackOpen(process_open_);
-  } else if (uv_is_active(reinterpret_cast<uv_handle_t*>(&process_))) {
-    // The child was started but a stdio stream could not be opened: libuv
-    // took the handle off the loop's list (so it must not be closed) yet
-    // still reports the child's exit to it.  Kill the child and keep this
-    // object until that report arrives (see OnProcessExit).
-    stop_requested_ = true;
-    uv_process_kill(&process_, SIGKILL);
-    process_awaiting_exit_ = true;
-    ++open_handles_;
-  }
   if (rc != 0) {
-    CleanupProcess();
+    // Close pipe handles that were initialized.
+    SafeClose(&read_pipe_);
+    SafeClose(&write_pipe_);
+    pipes_initialized_ = false;
     return absl::InternalError(
         absl::StrCat("Failed to spawn Chrome: ", uv_strerror(rc)));
   }
@@ -361,7 +326,10 @@ absl::Status ChromeProcess::Start() {
   auto status = cdp_client_->AttachPipes(&read_pipe_, &write_pipe_);
   if (!status.ok()) {
     uv_process_kill(&process_, SIGKILL);
-    CleanupProcess();
+    SafeClose(&read_pipe_);
+    SafeClose(&write_pipe_);
+    pipes_initialized_ = false;
+    running_ = false;
     return status;
   }
 
@@ -369,14 +337,10 @@ absl::Status ChromeProcess::Start() {
   // fails — Chrome just won't be RSS-monitored).
   rc = uv_timer_init(loop_, &rss_timer_);
   if (rc == 0) {
-    TrackOpen(rss_timer_open_);
     rss_timer_.data = this;
     rc = uv_timer_start(&rss_timer_, OnRssCheck, kRssCheckIntervalMs,
                         kRssCheckIntervalMs);
     rss_timer_active_ = (rc == 0);
-    if (rc != 0) {
-      CloseOwned(reinterpret_cast<uv_handle_t*>(&rss_timer_), rss_timer_open_);
-    }
   }
 
   return absl::OkStatus();
@@ -389,8 +353,9 @@ void ChromeProcess::Stop() {
 
   // Stop RSS monitoring.
   if (rss_timer_active_) {
+    uv_timer_stop(&rss_timer_);
     rss_timer_active_ = false;
-    CloseOwned(reinterpret_cast<uv_handle_t*>(&rss_timer_), rss_timer_open_);
+    uv_close(reinterpret_cast<uv_handle_t*>(&rss_timer_), nullptr);
   }
 
   // Cancel all pending CDP commands.
@@ -404,61 +369,19 @@ void ChromeProcess::Stop() {
   // Start kill timeout — SIGKILL if Chrome doesn't exit.
   int rc = uv_timer_init(loop_, &kill_timer_);
   if (rc == 0) {
-    TrackOpen(kill_timer_open_);
     kill_timer_.data = this;
     rc = uv_timer_start(&kill_timer_, OnKillTimeout, kKillTimeoutMs, 0);
     if (rc == 0) {
       kill_timer_active_ = true;
     } else {
       // Timer failed — kill immediately.
-      CloseOwned(reinterpret_cast<uv_handle_t*>(&kill_timer_),
-                 kill_timer_open_);
+      uv_close(reinterpret_cast<uv_handle_t*>(&kill_timer_), nullptr);
       uv_process_kill(&process_, SIGKILL);
     }
   } else {
     // Timer init failed — kill immediately.
     uv_process_kill(&process_, SIGKILL);
   }
-}
-
-void ChromeProcess::CloseHandles() {
-  if (running_ && process_open_) {
-    stop_requested_ = true;
-    uv_process_kill(&process_, SIGKILL);
-  }
-  CleanupProcess();
-}
-
-// static
-void ChromeProcess::DeleteWhenClosed(std::unique_ptr<ChromeProcess> chrome) {
-  if (!chrome) return;
-  chrome->CloseHandles();
-  if (chrome->handles_closed()) return;  // Nothing pending: delete now.
-  chrome->delete_when_closed_ = true;
-  chrome.release();  // OnHandleClosed deletes it after the last close.
-}
-
-void ChromeProcess::TrackOpen(bool& open) {
-  open = true;
-  ++open_handles_;
-}
-
-void ChromeProcess::CloseOwned(uv_handle_t* handle, bool& open) {
-  if (!open) return;
-  open = false;
-  // Already closing means someone else closed it (the worker's forced
-  // shutdown walk) without our callback: never counted down, so this object
-  // is kept rather than freed under libuv.
-  if (uv_is_closing(handle)) return;
-  handle->data = this;
-  uv_close(handle, OnHandleClosed);
-}
-
-// static
-void ChromeProcess::OnHandleClosed(uv_handle_t* handle) {
-  auto* self = static_cast<ChromeProcess*>(handle->data);
-  if (self == nullptr) return;
-  if (--self->open_handles_ == 0 && self->delete_when_closed_) delete self;
 }
 
 void ChromeProcess::SetExitCallback(ExitCallback callback) {
@@ -476,13 +399,6 @@ void ChromeProcess::OnProcessExit(uv_process_t* process, int64_t exit_status,
                                   int term_signal) {
   if (!process->data) return;
   auto* self = static_cast<ChromeProcess*>(process->data);
-  if (self->process_awaiting_exit_) {
-    // The exit of a child whose launch already failed (see Start()): the
-    // owner was told then, so only release the object.
-    self->process_awaiting_exit_ = false;
-    if (--self->open_handles_ == 0 && self->delete_when_closed_) delete self;
-    return;
-  }
   self->CleanupProcess();
 
   if (self->exit_callback_) {
@@ -512,8 +428,7 @@ void ChromeProcess::OnKillTimeout(uv_timer_t* timer) {
     uv_process_kill(&self->process_, SIGKILL);
   }
   self->kill_timer_active_ = false;
-  self->CloseOwned(reinterpret_cast<uv_handle_t*>(timer),
-                   self->kill_timer_open_);
+  SafeClose(timer);
 }
 
 void ChromeProcess::UpdateRss() {
@@ -548,15 +463,27 @@ void ChromeProcess::CleanupProcess() {
     cdp_client_->CancelAll(absl::UnavailableError("Chrome exited"));
   }
 
-  // Close every handle this object opened (closing a timer also stops it).
-  CloseOwned(reinterpret_cast<uv_handle_t*>(&read_pipe_), read_pipe_open_);
-  CloseOwned(reinterpret_cast<uv_handle_t*>(&write_pipe_), write_pipe_open_);
-  pipes_initialized_ = false;
-  CloseOwned(reinterpret_cast<uv_handle_t*>(&rss_timer_), rss_timer_open_);
-  rss_timer_active_ = false;
-  CloseOwned(reinterpret_cast<uv_handle_t*>(&kill_timer_), kill_timer_open_);
-  kill_timer_active_ = false;
-  CloseOwned(reinterpret_cast<uv_handle_t*>(&process_), process_open_);
+  // Close pipe handles.
+  if (pipes_initialized_) {
+    SafeClose(&read_pipe_);
+    SafeClose(&write_pipe_);
+    pipes_initialized_ = false;
+  }
+
+  // Stop RSS timer (may already be closed by Stop()).
+  if (rss_timer_active_) {
+    SafeTimerClose(&rss_timer_);
+    rss_timer_active_ = false;
+  }
+
+  // Stop kill timer if active.
+  if (kill_timer_active_) {
+    SafeTimerClose(&kill_timer_);
+    kill_timer_active_ = false;
+  }
+
+  // Close process handle.
+  SafeClose(&process_);
 }
 
 }  // namespace pagespeed

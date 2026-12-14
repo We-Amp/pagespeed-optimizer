@@ -144,9 +144,9 @@ RUST DEPENDENCIES (VTracer FFI + transitive)
 For dual-licensed crates (MIT OR Apache-2.0), MIT is used. The Apache-2.0
 alternative is available at https://www.apache.org/licenses/LICENSE-2.0.
 
-rust-std 1.93.1 (the Rust standard library: libstd / libcore / liballoc,
-                statically linked into the optimizer daemon through the
-                VTracer FFI static library; rustc 1.93.1)
+Rust standard library (libstd / libcore / liballoc, statically linked into
+                       the optimizer daemon through the VTracer FFI static
+                       library; rustc 1.93.1)
   License: MIT (or Apache-2.0)
   Copyright (c) The Rust Project Contributors
   https://github.com/rust-lang/rust/blob/master/COPYRIGHT
@@ -484,17 +484,12 @@ nginx 1.30.9
   Copyright (c) 2011-2026 Nginx, Inc.
   https://github.com/nginx/nginx/blob/release-1.30.9/LICENSE
 
-ngx_brotli 53e0fb5
+ngx_brotli a71f931
   License: BSD-2-Clause
   Copyright (c) 2002-2015 Igor Sysoev
   Copyright (c) 2011-2015 Nginx, Inc.
   Copyright (c) 2015-2019 Google Inc.
-  https://github.com/google/ngx_brotli/blob/53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1/LICENSE
-
-ngx_http_geoip2_module cbaa354
-  License: BSD-2-Clause
-  Copyright (c) 2014, Lee Valentine
-  https://github.com/leev/ngx_http_geoip2_module/blob/cbaa35461c62a99d2577e6bae3273492502d8769/LICENSE
+  https://github.com/google/ngx_brotli/blob/a71f9312c2deb28875acc7bacfdd5695a111aa53/LICENSE
 
 OpenSSL 3.0 (libssl3 on the Ubuntu 24.04 runtime base; the nginx.org nginx
   package the runtime images install links against it)

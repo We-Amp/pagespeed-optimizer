@@ -44,7 +44,7 @@ Rules that follow from the shape:
 | Full | `pipeline-full.yml`, called by `ci.yml` and `nightly.yml` (job `full` in both) | push to `main` (unless `FULL_TIER_TRIGGER` is `nightly`), `workflow_dispatch` with `full: true`, a pull request labelled `ci:full`, the scheduled nightly, or a nightly `workflow_dispatch` with `full_tier: true` | its own vendor and Linux x64 build; sanitizers (ASan, TSan); package smokes (Linux x64, Linux arm64, Windows, with a Windows build of the two shipped binaries to feed it); the daemon privilege rigs (three distros on the fleet, one on hosted arm64); HTTP compliance; the async CSS probe markup check; container cache sharing; the Linux arm64 build and unit tests; the whole-tree lint (`lint-full`, for `ci:full` pull requests, dispatches with `full: true` and the nightly, not on a push). See "When the full tier runs" |
 | Nightly | `pipeline-nightly.yml`, called by `nightly.yml` (which also calls the full tier as `full`) | `nightly.yml`: daily at 04:17 UTC and on dispatch | the macOS build, unit tests and package smoke; the periodic vendor and optimized builds (x64 on the fleet, arm64 hosted); the stress, production, real-world and end-to-end lanes on both architectures; the Test::Nginx suite (`t/`, x64); the .NET tests (x64); the x64 privilege-rig soak; the rendered async CSS probe; CSS fuzzing (nightly, and a manual shadow lane); URL fuzzing on x64 (fleet) and arm64 (hosted), `url_fuzz_seconds` per architecture on 4 workers (default 600; a dispatch with 3600 is 4 CPU-hours on each), reported in one `url-fuzz-finding` issue that closes after three consecutive clean nights, with the evidence (units and logs) uploaded only encrypted with age to the maintainers' key in `tools/ci/fuzz-evidence-recipient.txt` and the corpus cached only after `tools/ci/scrub-fuzz-corpus.sh` has moved every input that fails (exit code or sanitizer report) into the encrypted evidence; the nightly image leg of the dependency scan; the URL corpus check (`url-corpus-check`: regenerates `test/data/url/url-corpus-v2.tsv` from fresh, SHA-256-verified downloads of the pinned sources with `tools/url-corpus/generate.py --check` and fails unless every byte matches) |
 | Sweep | `pipeline-sweep.yml` | `sweep-queued.yml`: hourly and on dispatch | cancels runs that wait for a runner nobody serves (see "The queued-run sweep") |
-| Infra classify | `pipeline-infra-classify.yml` and `pipeline-infra-rerun.yml` | `infra-classify.yml`: every `CI` run that completes with `failure` (`workflow_run`) | records failed jobs whose build runner was lost; one rerun of such a pull request run only while `INFRA_RERUN` is `on` (see "Infrastructure failure classification") |
+| Infra classify | `pipeline-infra-classify.yml` | `infra-classify.yml`: every `CI` run that completes with `failure` (`workflow_run`) | records failed jobs whose build runner was lost; one rerun of such a pull request run only while `INFRA_RERUN` is `on` (see "Infrastructure failure classification") |
 
 The `ci:full` label is read when a pull request run starts (open, push,
 reopen). After adding the label, push or re-run the workflow to get the
@@ -204,13 +204,8 @@ hosted), and the job lists `changes` in its `needs` so it reads the route
 directly:
 
 ```yaml
-runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-latest' || (github.event_name == 'merge_group' && 'fleet-heavy-mq' || 'fleet-heavy') }}
+runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-latest' || 'fleet-heavy' }}
 ```
-
-In a merge group, a `fleet-heavy` job takes the priority label `fleet-heavy-mq`
-instead. Every build runner that carries `fleet-heavy` also carries `fleet-heavy-mq`,
-and a subset of them carries only `fleet-heavy-mq`, so merge-queue runs are not
-held up by the pull request tiers.
 
 Such a job carries no `if:` guard (it always runs, on one side or the other),
 except a path filter alone (`needs.changes.outputs.<name> == 'true'`) or, on
@@ -283,18 +278,6 @@ set the job runs slower, never fails for that reason. In `pipeline-pr.yml`:
   `vendor/` passes to the consumer jobs through `actions/cache`, keyed on the
   vendor manifest (`MODULE.bazel`, `.bazelversion`, `bazel/**`,
   `third_party/**`); a dependency bump re-vendors once.
-- **JS fuzz smoke** is short, needs only `changes` and no host-specific
-  facility, so it runs on a hosted runner (`ubuntu-24.04`) in every run; its
-  `runs-on` is the plain hosted label and does not read the route.
-- **Kernel differentials** are short too and run on a hosted runner the same
-  way. They still `need` `vendor`, which saves `vendor/` to `actions/cache` on
-  a miss on every channel (on the hub channel it only looks the key up,
-  downloads nothing, vendors fresh and publishes the tarball as before). A
-  hosted job restores the tree under the manifest key (`fail-on-cache-miss`)
-  while a job on a build runner keeps using the hub channel
-  (`runner.environment` tells the two apart). When the entry is missing (for
-  example evicted before a re-run of the failed jobs) the hosted job fails;
-  re-run the whole workflow then.
 - **Linux Build** and **Linux Unit Tests** use the remote Bazel cache only
   when `BAZEL_CACHE_HOST` is set (`--config=ci`); otherwise they build with
   `--config=docker` and no cache. The build bundle always goes to
@@ -497,8 +480,7 @@ goes red all the same.
 `infra-classify.yml` runs on `workflow_run` when a `CI` run completes with
 conclusion `failure`. GitHub starts a `workflow_run` workflow from the
 default branch only, so a pull request cannot change what runs. It calls
-`pipeline-infra-classify.yml@main` (and, in live mode,
-`pipeline-infra-rerun.yml@main`), which run `tools/ci/infra_classify.py`
+`pipeline-infra-classify.yml@main`, which runs `tools/ci/infra_classify.py`
 on a hosted runner. The script reads the run, the jobs of the completed
 attempt and their annotations through the API; it never checks out or runs
 the pull request's code. The same script, with the same rules, runs in
@@ -526,10 +508,7 @@ mod_pagespeed; each repository's job names are a profile in the script.
   `would-rerun`.
 - **Live mode.** With the repository variable `INFRA_RERUN` set to `on`, an
   eligible run also gets the `rerun` job, the only one that holds `actions:
-  write`. It is a separate reusable workflow, `pipeline-infra-rerun.yml`:
-  GitHub checks every job of a called workflow against the caller job's
-  permissions at startup, so the read-only `classify` call cannot share a
-  file with it. It classifies again and, if the run is still eligible, calls
+  write`. It classifies again and, if the run is still eligible, calls
   "re-run failed jobs" once. Then it lists the branch's runs again: a newer
   run that is now cancelled may have been cancelled by the rerun (the PR
   tier's concurrency group cancels in progress), which is recorded as a
@@ -680,13 +659,9 @@ full tier run as before.
   subject without a number or a failed lookup counts as no proof, and the full
   tier runs. A change to the PR tier: any path under
   `.github/actions/` or `tools/ci/`, or `.github/workflows/pipeline-pr.yml` or
-  `.github/workflows/ci.yml`, or any input of the vendored-tree cache key
-  (`MODULE.bazel`, `.bazelversion`, `bazel/`, `third_party/`), in the pushed
-  commit; a commit without a parent counts as one. The key paths are there so
-  that a push which changes them always runs `vendor`, which saves the new tree
-  to `actions/cache` on the default branch, where the hosted jobs of later pull
-  requests can restore it. The callers grant `checks: read` to the `pr` job for
-  the lookup; the pull request lookup uses the `pull-requests: read` the `changes`
+  `.github/workflows/ci.yml`, in the pushed commit; a commit without a parent
+  counts as one. The callers grant `checks: read` to the `pr` job for the
+  lookup; the pull request lookup uses the `pull-requests: read` the `changes`
   job already has.
 - **Log lines.** The script writes one line
   `fleet scope: event=<event> scope=<level> fleet=<bool> heavy=<bool> reason=<text>`
@@ -1045,8 +1020,7 @@ We-Amp/pagespeed-optimizer/.github/workflows/pipeline-release-nuget.yml@refs/hea
 We-Amp/pagespeed-optimizer/.github/workflows/pipeline-pr.yml@refs/heads/ci-dev
 ```
 
-`pipeline-release-smoke.yml`, `pipeline-infra-classify.yml` and
-`pipeline-infra-rerun.yml` run on hosted
+`pipeline-release-smoke.yml` and `pipeline-infra-classify.yml` run on hosted
 runners only and need no entry. Callers (`ci.yml`, `nightly.yml`,
 `ci-dev.yml`, `release.yml`, `release-smoke.yml`, `infra-classify.yml`) never
 get one. Add an entry in the same change that

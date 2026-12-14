@@ -22,7 +22,6 @@ import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
   parseWorkerUsage,
-  parseConfigKeys,
   parseThinModuleDirectives,
 } from '../../scripts/lib/reference-parsers.mjs';
 import { releaseManifest } from '../lib/release-manifest';
@@ -135,43 +134,5 @@ describe('the module data carries its provenance', () => {
     expect(new Set(names).size).toBe(names.length);
     expect(names.length).toBeGreaterThanOrEqual(96);
     for (const a of filters.aliases) expect(a.members.length).toBeGreaterThan(0);
-  });
-});
-
-describe('config-keys.json equals a fresh parse of src/worker/config_file.cc', () => {
-  const committed = readJson('config-keys.json');
-  const parsed = parseConfigKeys(
-    readFileSync(resolve(REPO_ROOT, 'src/worker/config_file.cc'), 'utf8'),
-    readFileSync(resolve(REPO_ROOT, 'src/worker/worker.h'), 'utf8'),
-  );
-
-  it('matches key for key (run `npm run gen:references` after changing the config keys)', () => {
-    expect(committed.source.path).toBe('src/worker/config_file.cc');
-    expect(committed.keys).toEqual(parsed);
-  });
-
-  it('lists avif_speed with its range and default', () => {
-    expect(parsed.find((k: { key: string }) => k.key === 'avif_speed')).toEqual({
-      key: 'avif_speed',
-      type: 'integer',
-      accepts: '0 to 10 (out-of-range values are clamped)',
-      default: '6',
-      deprecated: false,
-    });
-  });
-
-  it('names every key the source accepts on the worker configuration page', () => {
-    const src = readFileSync(resolve(REPO_ROOT, 'src/worker/config_file.cc'), 'utf8');
-    const page = readFileSync(
-      resolve(WEBSITE_ROOT, 'src/content/docs/worker-configuration.md'),
-      'utf8',
-    );
-    // Only ApplyConfigJson accepts keys; the retired licensing keys are
-    // rejected there, not accepted.
-    const body = src.slice(src.indexOf('ConfigApplyResult ApplyConfigJson('));
-    const names = new Set([...body.matchAll(/key == "(\w+)"/g)].map((m) => m[1]));
-    expect(names.size).toBeGreaterThan(60);
-    const missing = [...names].filter((n) => !page.includes(`| \`${n}\``));
-    expect(missing).toEqual([]);
   });
 });

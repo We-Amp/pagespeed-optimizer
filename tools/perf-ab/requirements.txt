@@ -1,2 +1,0 @@
-# Pinned: bump deliberately, then re-run the tests (README.md).
-playwright==1.60.0

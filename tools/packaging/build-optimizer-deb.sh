@@ -642,11 +642,6 @@ self_test() {
     "$(printf '%s' "$unit" | grep -c "^ProtectProc=invisible\$")"
   check "unit disables core dumps" "1" \
     "$(printf '%s' "$unit" | grep -c "^LimitCORE=0\$")"
-  # Memory backstop: a share of host RAM, never MemoryHigh= throttling.
-  check "unit caps memory at a share of host RAM" "1" \
-    "$(printf '%s' "$unit" | grep -c "^MemoryMax=75%\$")"
-  check "unit does not throttle memory below the cap" "0" \
-    "$(printf '%s' "$unit" | grep -c "^MemoryHigh=" || true)"
   # PrivateUsers= would kill the headless-Chrome sandbox (H4); the comment
   # in the unit says so, and this keeps it true.
   check "unit does not set PrivateUsers" "0" \

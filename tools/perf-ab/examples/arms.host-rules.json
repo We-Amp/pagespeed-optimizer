@@ -1,9 +1,0 @@
-{
-  "option": "disable_lcp_preload",
-  "mode": "instances",
-  "ignore_https_errors": true,
-  "arms": {
-    "on": {"host_resolver_rules": "MAP www.example.test 127.0.0.1:8443"},
-    "off": {"host_resolver_rules": "MAP www.example.test 127.0.0.1:9443"}
-  }
-}

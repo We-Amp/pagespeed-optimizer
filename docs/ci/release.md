@@ -8,7 +8,7 @@ one of two lanes, each a reusable workflow pinned to `main`:
 
 | Tag | Lane | Publishes |
 |---|---|---|
-| `optimizer-v<version>` | `pipeline-release-optimizer.yml` | a GitHub release with the host packages (deb and rpm for amd64 and arm64, a Windows x64 zip), the SBOM and VEX file, `SHA256SUMS`, `SHA256SUMS.asc`, `SHA256SUMS.sigstore.json`, one `<file>.sigstore.json` for each file `SHA256SUMS` lists, and the SLSA provenance `multiple.intoto.jsonl`: eighteen assets, with build provenance and SBOM attestations |
+| `optimizer-v<version>` | `pipeline-release-optimizer.yml` | a GitHub release with the host packages (deb and rpm for amd64 and arm64, a Windows x64 zip), the SBOM and VEX file, `SHA256SUMS`, `SHA256SUMS.asc`, `SHA256SUMS.sigstore.json` and the SLSA provenance `multiple.intoto.jsonl`: eleven assets, with build provenance and SBOM attestations |
 | `v<version>` | `pipeline-release-nuget.yml` | seven NuGet packages on nuget.org (WeAmp.PageSpeed, WeAmp.PageSpeed.AspNetCore, WeAmp.PageSpeed.NativeAssets.Linux / .Windows / .macOS, and the sidecar packages WeAmp.PageSpeed.Sidecar / WeAmp.PageSpeed.Sidecar.NativeAssets.Linux) and a draft GitHub release with the packages, SBOM, VEX, `SHA256SUMS`, `SHA256SUMS.asc` and the SLSA provenance `multiple.intoto.jsonl` |
 
 `optimizer-v*` never matches `v*`. `release-smoke.yml` runs
@@ -264,18 +264,14 @@ keyrings are removed) uses the GitHub OIDC token of the run:
   for each of the five packages, the SBOM and the VEX file;
 - `actions/attest-sbom` binds the SBOM to each of the five packages;
 - `cosign sign-blob` signs `SHA256SUMS` into one bundle,
-  `SHA256SUMS.sigstore.json`, which covers every file `SHA256SUMS` lists, as
-  the `.asc` does;
-- `cosign sign-blob` also signs each file `SHA256SUMS` lists (the five
-  packages, the SBOM and the VEX file) into its own bundle,
-  `<file>.sigstore.json`, so a single downloaded file can be verified
-  offline without `SHA256SUMS`.
-
-All the bundles are uploaded as release assets.
+  `SHA256SUMS.sigstore.json`, which is uploaded as a release asset. One
+  bundle covers every file `SHA256SUMS` lists, as the `.asc` does; the
+  per-file signatures are the attestations, which `gh attestation download`
+  retrieves.
 
 The signing identity is the lane's workflow on `main`
 (`pipeline-release-optimizer.yml@refs/heads/main`, called by `release.yml`),
-not a person or a key. The job verifies every bundle and one attestation with
+not a person or a key. The job verifies the bundle and one attestation with
 the identity below before anything is published. The caller (`release.yml`)
 grants `id-token: write` and `attestations: write` to the `optimizer` job
 for this. A dry run signs and attests nothing, so unreleased binaries never
@@ -293,11 +289,6 @@ cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-github-workflow-ref refs/tags/optimizer-v<version>
 sha256sum --check --ignore-missing SHA256SUMS
-# or, for one file without SHA256SUMS:
-cosign verify-blob <file> --bundle <file>.sigstore.json \
-  --certificate-identity 'https://github.com/We-Amp/pagespeed-optimizer/.github/workflows/pipeline-release-optimizer.yml@refs/heads/main' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-github-workflow-ref refs/tags/optimizer-v<version>
 gh attestation verify <package file> --repo We-Amp/pagespeed-optimizer \
   --cert-identity 'https://github.com/We-Amp/pagespeed-optimizer/.github/workflows/pipeline-release-optimizer.yml@refs/heads/main' \
   --source-ref refs/tags/optimizer-v<version>
@@ -630,5 +621,5 @@ runners. Jobs pass files only as workflow artifacts:
 | `release-signature-<sha>` | `sign-checksums` | `attach-signature` |
 | `release-sbom-vex` | optimizer `security-gates` | optimizer `manifest` |
 | `optimizer-*`, `optimizer-release-dist` | optimizer builds, `manifest` | `manifest`, `sign-checksums`, `release` |
-| `optimizer-release-signature` (`SHA256SUMS.asc`, `SHA256SUMS.sigstore.json`, `<file>.sigstore.json`) | `sign-checksums` | `release` |
+| `optimizer-release-signature` (`SHA256SUMS.asc`, `SHA256SUMS.sigstore.json`) | `sign-checksums` | `release` |
 | `multiple.intoto.jsonl` (real run, both lanes) | `provenance` (the SLSA generator) | optimizer `release`, NuGet `attach-signature` |

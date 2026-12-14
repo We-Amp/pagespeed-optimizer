@@ -20,7 +20,6 @@ use IO::Socket::UNIX;
 use Fcntl qw(:flock);
 use Time::HiRes qw(sleep);
 use Digest::SHA qw(sha256_hex);
-use POSIX ();
 
 open(my $sc, '<', 'src/worker/shared_config.h') or die "shared_config.h: $!";
 our $gen;
@@ -71,18 +70,13 @@ unlink "$dir/worker.sock";
 our $listener_pid = fork();
 die "fork: $!" unless defined $listener_pid;
 if ($listener_pid == 0) {
-    # Children of this file's own forks must not run any END block (Test::Nginx
-    # stops the nginx named by servroot's pid file there), so they flag
-    # themselves as subprocesses and leave through POSIX::_exit.
-    $Test::Nginx::Util::InSubprocess = 1;
     $SIG{CHLD} = 'IGNORE';
     my $srv = IO::Socket::UNIX->new(
         Type => SOCK_STREAM(), Local => "$dir/worker.sock", Listen => 16)
-        or do { print STDERR "listen: $!\n"; POSIX::_exit(1) };
+        or die "listen: $!";
     while (my $conn = $srv->accept()) {
         my $pid = fork();
         next if !defined $pid || $pid != 0;
-        $Test::Nginx::Util::InSubprocess = 1;
         close($srv);
         while (1) {
             my $hdr = '';
@@ -103,15 +97,15 @@ if ($listener_pid == 0) {
             my $sl = ord(substr($p, $o, 1)); $o += 1;
             my $site = $sl ? substr($p, $o, $sl) : '-';
             my $flags = ord(substr($p, -1, 1));
-            open(my $out, '>>', $frames) or POSIX::_exit(1);
+            open(my $out, '>>', $frames) or exit 1;
             flock($out, LOCK_EX);
             printf $out "url=%s host=%s mask=%08x site=%s flags=%d\n",
                 $url, $host, $mask, $site, $flags;
             close($out);
         }
-        POSIX::_exit(0);
+        exit 0;
     }
-    POSIX::_exit(0);
+    exit 0;
 }
 END {
     kill 'TERM', $listener_pid if $listener_pid;

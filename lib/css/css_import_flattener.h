@@ -46,32 +46,12 @@ std::vector<CssImport> ExtractImports(std::string_view css);
 // URLs carry none (paths); without it a reference whose resource depends on
 // the scheme is left as written. `unrebasable`, when given, is set when a
 // URL must change but cannot be written for certain (a byte above 0x7F the
-// sheet spelled raw next to %XX escapes of such bytes), and for references
-// this does not rewrite: an image-set() (its bare strings are URLs), a
-// function name spelled with an escape ("u\72l(" is url()), or a special
-// scheme without "//" ("https:img.png", which reads against the base); the
-// result then must not be used.
+// sheet spelled raw next to %XX escapes of such bytes); the result then
+// must not be used.
 std::string ResolveUrlsInCss(std::string_view css, std::string_view import_url,
                              std::string_view parent_url,
                              std::string_view scheme = {},
                              bool* unrebasable = nullptr);
-
-// ResolveUrlsInCss for a sheet whose text is read in a document (inlined in
-// a <style>): every reference that does not carry a scheme (relative,
-// root-relative, protocol-relative, string-form @import) is written in its
-// resolved form against `sheet_url`, a root-relative path when it is on the
-// host of `document_url` (the document's base URL) and the absolute URL
-// otherwise, so the output depends on the sheet and the document's origin
-// only, never on the document's directory. A root-relative URL is left as
-// written only when the sheet is on the document's host. Absolute, data: and
-// fragment-only references, and @namespace URLs, are left as written.
-// `unrebasable` as for ResolveUrlsInCss; also set when the sheet URL is a
-// path (on the page's own host) and the document's base names a host.
-std::string ResolveUrlsForDocument(std::string_view css,
-                                   std::string_view sheet_url,
-                                   std::string_view document_url,
-                                   std::string_view scheme = {},
-                                   bool* unrebasable = nullptr);
 
 // Callback: given a URL, returns CSS content if cached, nullopt if not.
 using CssLookupFn =

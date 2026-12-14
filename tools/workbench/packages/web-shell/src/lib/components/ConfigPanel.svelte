@@ -946,7 +946,7 @@
           <div class="advanced-group">
             <h3 class="toggle-group-heading">Browser Analysis</h3>
             <p class="reserved-note">
-              Browser analysis uses headless Chrome for critical CSS extraction, LCP detection, and lazy loading decisions. These settings are set at startup (<code>--enable-browser-analysis</code>, etc.), cannot be changed at runtime via the config API, and are not reported by it, so they are shown here as read-only.
+              Browser analysis uses headless Chrome for critical CSS extraction, LCP detection, and lazy loading decisions. These settings are CLI-only (<code>--enable-browser-analysis</code>, etc.) and cannot be changed at runtime via the config API.
             </p>
             {#each BROWSER_FEATURE_TOGGLES as field}
               <FeatureToggle
@@ -954,7 +954,7 @@
                 description={field.description}
                 checked={getToggleValue(config, field.key, field.invertDisplay)}
                 changed={isFieldChanged(field.key)}
-                disabled={true}
+                disabled={!connected}
                 onchange={() => {
                   const current = getToggleValue(config, field.key, field.invertDisplay);
                   setToggleValue(field.key, !current, field.invertDisplay);
@@ -981,7 +981,7 @@
                       min={field.min}
                       max={field.max}
                       step={field.step}
-                      disabled={true}
+                      disabled={!connected}
                       aria-label={field.label}
                       onchange={handleSliderChange}
                     />

@@ -167,7 +167,7 @@ Fixed (IIS): the installer's permission grants on the cache and logs directories
 
 Fixed: option response headers such as `PageSpeed: off` no longer reach the client on Apache (when they switch optimization off for a response) and on nginx. They are a server-side control channel.
 
-Fixed: a resource fetch that times out, cannot connect or is answered with a 5xx is remembered for ten seconds, not five minutes. Before, one stalled origin fetch could turn into a five-minute 404 for that `.pagespeed.` resource. A 404 or 410 the origin actually sent is still remembered for five minutes.
+Fixed: a resource fetch that times out, cannot connect or is answered with a 5xx is remembered for ten seconds, not five minutes. Before, one stalled origin fetch could turn into a five-minute 404 for that `.pagespeed.` resource. A 404 or 410 the origin actually sent is still remembered for `MetadataInputErrorsCacheTtlMs` (five minutes by default).
 
 Fixed: remote configuration is applied only from a successful response. A `RemoteConfigurationUrl` answered with a status other than 200 (or a 304 revalidating the cached copy) is no longer applied, even when its body is a valid configuration. And once the cached configuration expires, a refetch that fails no longer drops it: the last good copy keeps applying for up to one day past its expiry, until a refetch succeeds. `ServeStaleIfFetchError off` turns the second behaviour off.
 

@@ -180,8 +180,6 @@ const char* HttpStatusText(int status_code) {
       return "Too Many Requests";
     case 500:
       return "Internal Server Error";
-    case 502:
-      return "Bad Gateway";
     case 503:
       return "Service Unavailable";
     case 504:
@@ -365,9 +363,6 @@ struct HttpConnection {
   uint64_t id = 0;  // Unique per connection; keys HttpServer::live_conns_.
   bool closing = false;
   bool response_sent = false;  // Guard against double SendResponse.
-  // True from the end of a keep-alive response until the first byte of the
-  // next request arrives: the connection is idle between requests.
-  bool idle_between_requests = false;
   bool async_pending = false;  // An async route owes this request a response.
   uint64_t deadline_ms = 0;    // Absolute uv_now() deadline for the request.
   bool keep_alive = false;     // Keep connection open after response.
@@ -704,8 +699,6 @@ void HttpServer::OnRead(uv_stream_t* stream, ssize_t nread,
     return;
   }
 
-  conn->idle_between_requests = false;
-
   // Check body size limit (safe arithmetic to avoid overflow).
   size_t body_limit = self->config_.max_request_body;
   if (body_limit <= SIZE_MAX - 4096) body_limit += 4096;
@@ -787,7 +780,6 @@ void HttpServer::OnWriteDone(uv_write_t* req, int status) {
   conn->deadline_ms = uv_now(self->loop_) + self->config_.request_timeout_ms;
   uv_timer_start(&conn->timeout, OnTimeout, self->config_.request_timeout_ms,
                  0);
-  conn->idle_between_requests = conn->pending_data.empty();
 
   // Replay any pipelined data before starting socket reads, so that
   // bytes arrive in order and uv_read_start is only called if no
@@ -851,13 +843,6 @@ void HttpServer::OnClose(uv_handle_t* handle) {
 
 void HttpServer::OnTimeout(uv_timer_t* timer) {
   auto* conn = static_cast<HttpConnection*>(timer->data);
-  // An idle keep-alive connection that never started another request closes
-  // quietly; there is no request to answer with a timeout.
-  if (conn->idle_between_requests && !conn->response_sent &&
-      !conn->async_pending) {
-    conn->server->CloseConnection(conn);
-    return;
-  }
   // A timed-out async request gets its 504 and then the connection closes:
   // the late Responder must never find the connection reused for a new request.
   if (conn->async_pending) conn->keep_alive = false;

@@ -31,7 +31,6 @@ COPY --from=builder /workspace/bazel-bin/src/worker/factory_worker \
      /usr/local/bin/factory_worker
 
 COPY docker/entrypoint-worker.sh /docker/entrypoint-worker.sh
-COPY docker/lib-worker-env.sh /docker/lib-worker-env.sh
 COPY tools/production-tests/entrypoint-worker.sh /entrypoint-worker.sh
 RUN chmod +x /docker/entrypoint-worker.sh /entrypoint-worker.sh
 

@@ -41,11 +41,9 @@ RUN apt-get update && apt-get install -y \
     && rm -f /tmp/runtime-nginx
 
 # Clone ngx_brotli with bundled brotli encoder/decoder source.
-# Pin to 53e0fb55 (2026-10-22, brotli submodule at v1.2.1) for reproducible
-# builds; `git submodule update` puts deps/brotli at the pin's commit.
+# Pin to a71f9312 (2023-10-09, latest master) for reproducible builds.
 RUN git clone --recurse-submodules https://github.com/google/ngx_brotli.git /ngx_brotli \
-    && cd /ngx_brotli && git checkout 53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1 \
-    && git submodule update --init
+    && cd /ngx_brotli && git checkout a71f9312c2deb28875acc7bacfdd5695a111aa53
 
 # Build bundled brotli static library (needed by ngx_brotli dynamic module).
 RUN cd /ngx_brotli/deps/brotli \
@@ -116,7 +114,6 @@ COPY --from=builder /tmp/ngx_http_brotli_filter_module.so \
 COPY tools/e2e/testdata/ /var/www/html/
 COPY tools/e2e/nginx-e2e.conf /etc/nginx/nginx.conf
 COPY docker/entrypoint-worker.sh /docker/entrypoint-worker.sh
-COPY docker/lib-worker-env.sh /docker/lib-worker-env.sh
 COPY tools/e2e/entrypoint-worker.sh /entrypoint-worker.sh
 RUN chmod +x /docker/entrypoint-worker.sh /entrypoint-worker.sh
 

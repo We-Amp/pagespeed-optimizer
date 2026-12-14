@@ -1,6 +1,0 @@
-# Measurement output and local corpora/arms never belong in the tree:
-# corpus URLs and host names are deployment-specific.
-results/
-*.local.json
-*.local.txt
-.venv/

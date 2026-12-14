@@ -225,7 +225,7 @@ jobs:
         run: |
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # generate-sbom.py runs on Python 3.9+; CI pins 3.12.
+      # generate-sbom.py needs Python 3.11+ (datetime.UTC).
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -353,11 +353,6 @@ jobs:
       - name: Entrypoint management-API posture - check
         run: bash tools/ci/check-entrypoint-api-posture.sh
 
-      # The worker and quick-start (combined) entrypoints must honor the same
-      # PAGESPEED_* variables; both source docker/lib-worker-env.sh.
-      - name: Entrypoint environment parity
-        run: bash tools/ci/check-entrypoint-env-parity.sh
-
       # Self-test for tools/ci/extract-vendor-tarball.sh, the single hardened
       # path every consumer job uses to fetch, verify and extract the vendor
       # tarball. Hermetic: it shims ssh and rsync, so the hub is a local
@@ -402,6 +397,9 @@ jobs:
       - name: Slot-budget helper - self-test
         run: bash tools/ci/test_slot_budget.sh
 
+      - name: Runner conformance gate - self-test
+        run: bash tools/ci/test_check_runner_conformance.sh
+
       - name: Remote-cache container flags helper - self-test
         run: bash tools/ci/test_remote_cache_docker_args.sh
 
@@ -411,15 +409,10 @@ jobs:
       - name: Merge-queue fork guard - self-test
         run: bash tools/ci/test_queue_fork_guard.sh
 
-      - name: Infrastructure failure classifier - self-test
-        run: python3 -I tools/ci/infra_classify.py --self-test
-
       - name: PR tier fleet scope - self-test
         run: bash tools/ci/test_pr_tier_scope.sh
       - name: Docs lane classifier - self-test
         run: bash tools/ci/test_docs_only.sh
-      - name: Serving-path classifier (shadow) - self-test
-        run: bash tools/ci/test_serving_path.sh
 
       - name: Lint scope expander - self-test
         run: bash tools/ci/test_lint_scope_expand.sh
@@ -429,24 +422,6 @@ jobs:
 
       - name: SBOM drift -- generate-sbom.py --verify
         run: python3 tools/generate-sbom.py --verify
-
-      # The grype scan below finds a C/C++ library's advisories only through a
-      # CPE (or a purl with an advisory feed). Fail when a bundled library has
-      # neither and is not exempted with a reason; the self-test proves the
-      # check fails on broken copies.
-      - name: SBOM C/C++ CPE coverage -- check-cpe-coverage.py
-        run: |
-          python3 tools/sbom/check-cpe-coverage.py --self-test
-          python3 tools/sbom/check-cpe-coverage.py
-
-      # The SBOM lists what the images ship outside the Bazel build (the
-      # nginx modules the Dockerfiles build, their brotli copy, the Rust
-      # standard library) by hand. Fail when a Dockerfile pin or the rustc
-      # release in THIRD-PARTY-NOTICES moves without the SBOM entry.
-      - name: SBOM image components -- check-image-components.py
-        run: |
-          python3 tools/sbom/check-image-components.py --self-test
-          python3 tools/sbom/check-image-components.py
 
       # THIRD-PARTY-NOTICES ships in every package, so its entry versions
       # must agree with the SBOM the step above just verified. The link check
@@ -466,38 +441,6 @@ jobs:
           python3 tools/sbom/check-ada-pin.py --self-test
           python3 tools/sbom/check-ada-pin.py
 
-      # Bundled C/C++ CVE matcher. grype matches C/C++ components by CPE only;
-      # this matcher also reads NVD by CPE (with NVD's affected ranges) and
-      # OSV.dev by pinned commit, offline, against the committed
-      # tools/dependency/nvd-snapshot.json, which nvd-snapshot-refresh.yml
-      # rebuilds on a schedule. The matcher is shared byte for byte with
-      # mod_pagespeed: engine-pin.json records the source commit and hashes.
-      # --verify-source fetches the files from mod_pagespeed at that commit
-      # and checks the commit is on its default branch, so editing a file and
-      # its recorded hash together fails too; a network or API failure fails
-      # the step (a rerun retries it). validate-deps fails when a
-      # bundled dependency has no cpe-map.yaml entry or an ignore entry is
-      # stale. The scan fails closed on a finding at medium or above, on a
-      # dependency it cannot evaluate (a pin bumped without a snapshot
-      # rebuild) and on a snapshot older than 30 days.
-      - name: Shared CVE matcher -- check-engine-pin.py
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          python3 tools/dependency/check-engine-pin.py --self-test
-          python3 tools/dependency/check-engine-pin.py --verify-source
-      - name: CVE matcher data -- validate-deps.py and unit tests
-        run: |
-          python3 tools/dependency/validate-deps.py
-          python3 test/tools/dependency/cve_scan_test.py -v
-      - name: Bundled C/C++ CVE scan (offline snapshot, fail on medium and above)
-        run: |
-          python3 tools/dependency/cve_scan.py \
-            --snapshot tools/dependency/nvd-snapshot.json \
-            --severity medium \
-            --json "${RUNNER_TEMP}/cve-report.json" \
-            --fail-on medium
-
       - name: Example rule pack parses as JSON
         run: python3 -c "import json; json.load(open('packs/edge-seo/pack.example.json'))"
 
@@ -505,7 +448,6 @@ jobs:
         id: vex
         run: |
           set -euo pipefail
-          python3 tools/ci/validate-vex.py --self-test
           python3 tools/ci/validate-vex.py sbom/
           shopt -s nullglob
           vex_files=(sbom/*.vex.json)
@@ -557,10 +499,6 @@ jobs:
         run: tools/ci/check-workflow-shape.sh
       - name: Workflow-shape gate fixtures
         run: tools/ci/test_check_workflow_shape.sh
-      - name: Reusable-workflow permission gate
-        run: python3 -I tools/ci/check_reusable_permissions.py
-      - name: Reusable-workflow permission gate fixtures
-        run: tools/ci/test_check_reusable_permissions.sh
       - name: CI rot gate (self-test steps fail the job, compose project names)
         run: python3 tools/ci/check_ci_rot.py
       - name: CI rot gate fixtures
@@ -747,7 +685,6 @@ jobs:
         id: diff
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-          FLEET: ${{ steps.scope.outputs.fleet }}
         run: |
           css=false
           js=false
@@ -792,21 +729,6 @@ jobs:
             if grep -qE '^(website/|shared/product-facts\.mjs$|\.github/workflows/website\.yml$|src/worker/main\.cc$|src/nginx/ngx_pagespeed_module\.cc$|src/browser/chrome_process\.cc$|samples/aspnetcore/src/WeAmp\.PageSpeed\.AspNetCore/Options/|docker/nginx-version\.txt$)' "${changed}"; then
               website=true
             fi
-          elif [ "${GITHUB_EVENT_NAME}" = "push" ]; then
-            # A push to the default branch is the backstop for every lane the
-            # pull request or the merge queue may have skipped by path, so
-            # every path-filtered lane is on whenever the fleet runs. With
-            # CI_SCOPE=push a push the queue already proved skips the fleet
-            # (fleet=false), and then no lane starts: the lanes fire only on
-            # unproved pushes and pipeline changes. The CSS and JS smokes
-            # need no Linux build, so they follow the fleet scope here. The
-            # website gate keeps its own push trigger (website.yml) and stays
-            # off.
-            etag=true
-            tnginx=true
-            dotnet=true
-            css="${FLEET:-false}"
-            js="${FLEET:-false}"
           elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
             # A dispatch runs the whole PR tier, so the ETag subset, the
             # Test::Nginx suite and the .NET tests run too (the CSS and JS
@@ -1136,7 +1058,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.fleet == 'true' }}
     # pinned to 24.04: ubuntu-latest is 26.04 since 2026-11-07; migrate via https://github.com/We-Amp/pagespeed-optimizer/issues/687
-    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || (github.event_name == 'merge_group' && 'fleet-heavy-mq' || 'fleet-heavy') }}
+    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || 'fleet-heavy' }}
     timeout-minutes: 45
     outputs:
       short_sha: ${{ steps.stamp.outputs.short_sha }}
@@ -1148,6 +1070,15 @@ jobs:
         run: |
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --bazel
 
       - name: Detect runner environment
         id: renv
@@ -1174,18 +1105,14 @@ jobs:
           }
           bazel --version
 
-      # Every channel saves vendor/ to actions/cache when the key is missing, so a
-      # job on a hosted runner can restore it even when the hub channel carries
-      # the tree to the build runners. The hub channel only looks the key up
-      # (nothing is downloaded) and always vendors fresh.
-      # vendor/ is keyed on the vendor manifest, so a dependency bump re-vendors exactly once.
-      - name: Vendored-tree cache (restore; look up only on the hub channel)
+      # Cache channel (hosted, or a fleet runner without hub configuration):
+      # vendor/ rides actions/cache between jobs, keyed on the vendor
+      # manifest so a dependency bump re-vendors exactly once.
+      - name: Restore vendored dependencies (cache channel)
+        if: steps.renv.outputs.channel == 'cache'
         id: vendor-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          # On the hub channel nothing is downloaded: the tree is vendored
-          # fresh and the post step saves it only when the key is missing.
-          lookup-only: ${{ steps.renv.outputs.channel == 'hub' }}
           path: vendor
           key: optimizer-vendor-${{ hashFiles('MODULE.bazel', '.bazelversion', 'bazel/**', 'third_party/**') }}
 
@@ -1199,7 +1126,7 @@ jobs:
             optimizer-repo-cache-
 
       - name: Vendor all dependencies
-        if: steps.vendor-cache.outputs.cache-hit != 'true' || steps.renv.outputs.channel == 'hub'
+        if: steps.vendor-cache.outputs.cache-hit != 'true'
         run: |
           bazel vendor --vendor_dir=vendor "--repository_cache=${HOME}/.cache/optimizer-bazel-repo" //...
           if [ -d vendor/cyclone ]; then
@@ -1328,7 +1255,7 @@ jobs:
     name: Linux Build
     needs: [changes, vendor]
     # pinned to 24.04: ubuntu-latest is 26.04 since 2026-11-07; migrate via https://github.com/We-Amp/pagespeed-optimizer/issues/687
-    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || (github.event_name == 'merge_group' && 'fleet-heavy-mq' || 'fleet-heavy') }}
+    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || 'fleet-heavy' }}
     timeout-minutes: 90
     env:
       DEV_IMAGE: pagespeed2-dev:ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
@@ -1339,6 +1266,15 @@ jobs:
         run: |
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
       - name: Restore vendored dependencies (cache channel)
         if: needs.vendor.outputs.channel == 'cache'
@@ -1577,7 +1513,7 @@ jobs:
     name: Linux Unit Tests
     needs: [changes, vendor, linux-build]
     # pinned to 24.04: ubuntu-latest is 26.04 since 2026-11-07; migrate via https://github.com/We-Amp/pagespeed-optimizer/issues/687
-    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || (github.event_name == 'merge_group' && 'fleet-heavy-mq' || 'fleet-heavy') }}
+    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || 'fleet-heavy' }}
     timeout-minutes: 120
     env:
       DEV_IMAGE: pagespeed2-dev:ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
@@ -1588,6 +1524,15 @@ jobs:
         run: |
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
       - name: Restore vendored dependencies (cache channel)
         if: needs.vendor.outputs.channel == 'cache'
@@ -1680,7 +1625,7 @@ jobs:
     name: Production readiness (ETag subset)
     needs: [changes, linux-build]
     # pinned to 24.04: ubuntu-latest is 26.04 since 2026-11-07; migrate via https://github.com/We-Amp/pagespeed-optimizer/issues/687
-    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || (github.event_name == 'merge_group' && 'fleet-heavy-mq' || 'fleet-heavy') }}
+    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || 'fleet-heavy' }}
     if: ${{ needs.changes.outputs.etag == 'true' }}
     timeout-minutes: 30
     steps:
@@ -1690,6 +1635,15 @@ jobs:
         run: |
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
       # Several runner slots share one host and every stack publishes fixed
       # host ports; move this job's ports by a per-runner offset.
@@ -1800,7 +1754,7 @@ jobs:
     name: nginx integration (Test::Nginx t/)
     needs: [changes, linux-build]
     # pinned to 24.04: ubuntu-latest is 26.04 since 2026-11-07; migrate via https://github.com/We-Amp/pagespeed-optimizer/issues/687
-    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || (github.event_name == 'merge_group' && 'fleet-heavy-mq' || 'fleet-heavy') }}
+    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || 'fleet-heavy' }}
     if: ${{ needs.changes.outputs.tnginx == 'true' }}
     timeout-minutes: 30
     env:
@@ -1812,6 +1766,15 @@ jobs:
         run: |
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
       - name: Docker preflight
         run: tools/ci/docker-preflight.sh
@@ -1914,6 +1877,15 @@ jobs:
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class light --docker
+
       - name: Docker preflight
         run: tools/ci/docker-preflight.sh
 
@@ -1956,7 +1928,7 @@ jobs:
     name: Lint (clang-tidy + clang-format)
     needs: [changes, vendor]
     # pinned to 24.04: ubuntu-latest is 26.04 since 2026-11-07; migrate via https://github.com/We-Amp/pagespeed-optimizer/issues/687
-    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || (github.event_name == 'merge_group' && 'fleet-heavy-mq' || 'fleet-heavy') }}
+    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || 'fleet-heavy' }}
     # A scoped lint finishes in a minute or two; a FULL-tree lint (every .cc
     # touched, e.g. a header sweep) takes tens of minutes, longer on a cold
     # lint cache or a hosted runner (which also builds the image first).
@@ -1973,6 +1945,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
       - name: Restore vendored dependencies (cache channel)
         if: needs.vendor.outputs.channel == 'cache'
@@ -2304,7 +2285,7 @@ jobs:
     name: JS Kernel Differential (vendored goldens)
     needs: [changes, vendor]
     # pinned to 24.04: ubuntu-latest is 26.04 since 2026-11-07; migrate via https://github.com/We-Amp/pagespeed-optimizer/issues/687
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || 'fleet-heavy' }}
     timeout-minutes: 30
     env:
       DEV_IMAGE: pagespeed2-dev:ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
@@ -2316,8 +2297,17 @@ jobs:
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
+
       - name: Restore vendored dependencies (cache channel)
-        if: needs.vendor.outputs.channel == 'cache' || runner.environment == 'github-hosted'
+        if: needs.vendor.outputs.channel == 'cache'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: vendor
@@ -2325,7 +2315,7 @@ jobs:
           fail-on-cache-miss: true
 
       - name: Extract the vendored workspace (hub channel)
-        if: needs.vendor.outputs.channel == 'hub' && runner.environment != 'github-hosted'
+        if: needs.vendor.outputs.channel == 'hub'
         run: |
           args=(--sha "${{ needs.vendor.outputs.short_sha }}" --dest "${GITHUB_WORKSPACE}" --prefix pagespeed-optimizer)
           if [ -n "${CI_VENDOR_DIR:-}" ]; then
@@ -2334,7 +2324,7 @@ jobs:
           bash tools/ci/extract-vendor-tarball.sh "${args[@]}"
 
       - name: Verify GIT_COMMIT stamp (hub channel)
-        if: needs.vendor.outputs.channel == 'hub' && runner.environment != 'github-hosted'
+        if: needs.vendor.outputs.channel == 'hub'
         run: bash tools/ci/verify-artifacts.sh "$GITHUB_SHA" "stamp:${GITHUB_WORKSPACE}/GIT_COMMIT"
 
       - name: Docker preflight
@@ -2444,7 +2434,7 @@ jobs:
     name: HTML Parse Differential (vendored goldens)
     needs: [changes, vendor]
     # pinned to 24.04: ubuntu-latest is 26.04 since 2026-11-07; migrate via https://github.com/We-Amp/pagespeed-optimizer/issues/687
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || 'fleet-heavy' }}
     timeout-minutes: 30
     env:
       DEV_IMAGE: pagespeed2-dev:ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
@@ -2456,8 +2446,17 @@ jobs:
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
+
       - name: Restore vendored dependencies (cache channel)
-        if: needs.vendor.outputs.channel == 'cache' || runner.environment == 'github-hosted'
+        if: needs.vendor.outputs.channel == 'cache'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: vendor
@@ -2465,7 +2464,7 @@ jobs:
           fail-on-cache-miss: true
 
       - name: Extract the vendored workspace (hub channel)
-        if: needs.vendor.outputs.channel == 'hub' && runner.environment != 'github-hosted'
+        if: needs.vendor.outputs.channel == 'hub'
         run: |
           args=(--sha "${{ needs.vendor.outputs.short_sha }}" --dest "${GITHUB_WORKSPACE}" --prefix pagespeed-optimizer)
           if [ -n "${CI_VENDOR_DIR:-}" ]; then
@@ -2474,7 +2473,7 @@ jobs:
           bash tools/ci/extract-vendor-tarball.sh "${args[@]}"
 
       - name: Verify GIT_COMMIT stamp (hub channel)
-        if: needs.vendor.outputs.channel == 'hub' && runner.environment != 'github-hosted'
+        if: needs.vendor.outputs.channel == 'hub'
         run: bash tools/ci/verify-artifacts.sh "$GITHUB_SHA" "stamp:${GITHUB_WORKSPACE}/GIT_COMMIT"
 
       - name: Docker preflight
@@ -2589,7 +2588,7 @@ jobs:
     name: Release-config test compile
     needs: [changes, vendor]
     # pinned to 24.04: ubuntu-latest is 26.04 since 2026-11-07; migrate via https://github.com/We-Amp/pagespeed-optimizer/issues/687
-    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || (github.event_name == 'merge_group' && 'fleet-heavy-mq' || 'fleet-heavy') }}
+    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || 'fleet-heavy' }}
     timeout-minutes: 90
     env:
       DEV_IMAGE: pagespeed2-dev:ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
@@ -2600,6 +2599,15 @@ jobs:
         run: |
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
       - name: Restore vendored dependencies (cache channel)
         if: needs.vendor.outputs.channel == 'cache'
@@ -2685,7 +2693,7 @@ jobs:
     name: CSS fuzz smoke (deterministic oracle replay)
     needs: changes
     # pinned to 24.04: ubuntu-latest is 26.04 since 2026-11-07; migrate via https://github.com/We-Amp/pagespeed-optimizer/issues/687
-    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || (github.event_name == 'merge_group' && 'fleet-heavy-mq' || 'fleet-heavy') }}
+    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || 'fleet-heavy' }}
     if: ${{ needs.changes.outputs.css == 'true' }}
     timeout-minutes: 20
     env:
@@ -2697,6 +2705,15 @@ jobs:
         run: |
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
       - name: Docker preflight
         run: tools/ci/docker-preflight.sh
@@ -2793,7 +2810,7 @@ jobs:
     name: JS fuzz smoke (deterministic oracle replay)
     needs: changes
     # pinned to 24.04: ubuntu-latest is 26.04 since 2026-11-07; migrate via https://github.com/We-Amp/pagespeed-optimizer/issues/687
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || 'fleet-heavy' }}
     if: ${{ needs.changes.outputs.js == 'true' }}
     timeout-minutes: 20
     env:
@@ -2805,6 +2822,15 @@ jobs:
         run: |
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: bash
+        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
       - name: Docker preflight
         run: tools/ci/docker-preflight.sh
@@ -2902,6 +2928,17 @@ jobs:
           if (Test-Path -LiteralPath $s) { & $s -Workspace $env:GITHUB_WORKSPACE } else { Write-Host 'no previous checkout' }
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$($env:GITHUB_WORKSPACE)\tools\ci\Check-RunnerConformance.ps1" -Class build
+          exit $LASTEXITCODE
 
       - name: Provision the toolchain (hosted runner)
         if: runner.environment == 'github-hosted'
@@ -3175,6 +3212,17 @@ jobs:
           if (Test-Path -LiteralPath $s) { & $s -Workspace $env:GITHUB_WORKSPACE } else { Write-Host 'no previous checkout' }
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Fail fast, as an infrastructure failure, on a build runner whose tools
+      # or environment drifted from docs/ci/runner-environment.md.
+      - name: Runner conformance
+        if: runner.environment != 'github-hosted'
+        env:
+          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$($env:GITHUB_WORKSPACE)\tools\ci\Check-RunnerConformance.ps1" -Class build
+          exit $LASTEXITCODE
 
       - name: Provision the toolchain (hosted runner)
         if: runner.environment == 'github-hosted'

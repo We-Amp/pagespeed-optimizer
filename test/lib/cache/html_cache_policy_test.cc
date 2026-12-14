@@ -1104,9 +1104,7 @@ TEST(HtmlCachePolicyTest, NamesAreAClosedSet) {
                                        "policy_mismatch",
                                        "request_header",
                                        "path",
-                                       "no_acceptable_encoding",
-                                       "stale_grace",
-                                       "stale_if_error"};
+                                       "no_acceptable_encoding"};
   ASSERT_EQ(sizeof(serve_reasons) / sizeof(serve_reasons[0]),
             size_t{kHtmlServeReasonCount});
   for (uint8_t i = 0; i < kHtmlServeReasonCount; ++i) {

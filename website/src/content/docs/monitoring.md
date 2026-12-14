@@ -208,47 +208,6 @@ module's cache (for the file cache: empty its directory while the server is
 stopped). Servers of the old and the new version that share a cache do not read
 each other's entries.
 
-:::next-release{after="2.12.0"}
-## Agent traffic {#agent-traffic}
-
-Apache, nginx, IIS and Envoy count how much of a site's page traffic comes
-from AI agents. The count is on by default (`AgentClassCounters
-on`), needs no optimizer, and does not depend on the HTML cache
-(`DaemonHtmlCache`, an explicit `off` included).
-
-- **What is counted.** Each client request counts once, for a `200` HTML page
-  response or a `200` Markdown answer from the HTML cache, never for a `HEAD`,
-  and only where PageSpeed is on for the request. A `304` answer, HTML or
-  Markdown, is not counted, and neither are images, stylesheets, scripts,
-  errors and redirects.
-- **The classes.** `daemon_html_agent_class_c1` counts a signed agent (nginx
-  with [Web Bot Auth](/docs/web-bot-auth/) only), `daemon_html_agent_class_c3`
-  a `User-Agent` that names one of the built-in AI agent tokens, and
-  `daemon_html_agent_class_c4` everything else, search engine crawlers such
-  as Googlebot included. They are on the Statistics
-  page, and the console's Overview page shows the counts and shares in its
-  **Agent traffic** card.
-- **What it costs.** Measured cost: about 0.55 microseconds per HTML page
-  uncontended, mostly resolving the agent class from the `User-Agent`, plus
-  one or two shared-memory counter increments per page. Under heavy
-  concurrency the shared counters can raise that to about 4 microseconds per
-  page in a synthetic worst case (8 threads doing nothing but counting).
-  Counting copies no response and writes no log. Responses that are not
-  counted are not classified.
-- **On IIS** the counts are per worker process and start again from zero
-  when the application pool recycles. IIS counts
-  only `GET` and `POST` requests.
-- **After upgrading** from a release where `DaemonHtmlCache` was on, these
-  counters counted every request the module handled. They now count HTML
-  pages and Markdown answers only, so their totals drop and the shares move
-  toward page traffic.
-- **Turning it off.** `ModPagespeedAgentClassCounters off` on Apache,
-  `pagespeed AgentClassCounters off;` on nginx,
-  `pagespeed AgentClassCounters off` in the IIS configuration file, and
-  `AgentClassCounters: "off"` in a virtual host's `custom_options` in the
-  Envoy filter configuration.
-:::
-
 ## Worker health
 
 Two probes, both answered by the worker itself.

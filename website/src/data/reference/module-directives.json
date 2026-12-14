@@ -2402,7 +2402,7 @@
         "nginx": "pagespeed DaemonHtmlCacheCredentialed value;",
         "iis": "pagespeed DaemonHtmlCacheCredentialed value"
       },
-      "default": "anonymous-only",
+      "default": null,
       "context": {
         "apache": [
           "server config",
@@ -2421,7 +2421,7 @@
       "description": "Whether DaemonHtmlCache (experimental) stores and serves a page for a request with a cookie: anonymous-only (default) or explicit-public. Needs optimizer C API 1.15.",
       "descriptionSource": "source",
       "scope": "server",
-      "valueType": "enum",
+      "valueType": null,
       "id": "dhccr",
       "origin": "rewrite_options",
       "deprecated": false,
@@ -2558,7 +2558,7 @@
         "nginx": "pagespeed DaemonHtmlCacheServeScope value;",
         "iis": "pagespeed DaemonHtmlCacheServeScope value"
       },
-      "default": "agents",
+      "default": null,
       "context": {
         "apache": [
           "server config",
@@ -2577,7 +2577,7 @@
       "description": "Which requests DaemonHtmlCache serve-cached-html (experimental) serves a stored page to: agents (default) or all. Applies to the stored-page answer, which Apache and nginx give.",
       "descriptionSource": "source",
       "scope": "server",
-      "valueType": "enum",
+      "valueType": null,
       "id": "dhcss",
       "origin": "rewrite_options",
       "deprecated": false,
@@ -5131,7 +5131,7 @@
         "apache": "ModPagespeedForceCaching on|off",
         "nginx": "pagespeed ForceCaching on|off;"
       },
-      "default": "off",
+      "default": null,
       "context": {
         "apache": [
           "server config"
@@ -6876,7 +6876,7 @@
         "apache": "ModPagespeedInstallCrashHandler on|off",
         "nginx": "pagespeed InstallCrashHandler on|off;"
       },
-      "default": "off",
+      "default": null,
       "context": {
         "apache": [
           "server config"
@@ -7459,7 +7459,7 @@
         "apache": "ModPagespeedListOutstandingUrlsOnError on|off",
         "nginx": "pagespeed ListOutstandingUrlsOnError on|off;"
       },
-      "default": "off",
+      "default": null,
       "context": {
         "apache": [
           "server config"
@@ -8787,8 +8787,7 @@
         "nginx": "pagespeed MessageBufferSize bytes;",
         "iis": "pagespeed MessageBufferSize bytes"
       },
-      "default": "0",
-      "defaultIis": "131072",
+      "default": null,
       "context": {
         "apache": [
           "server config"
@@ -9103,7 +9102,7 @@
         "apache": null,
         "nginx": "pagespeed NativeFetcherMaxKeepaliveRequests number;"
       },
-      "default": "100",
+      "default": null,
       "context": {
         "apache": null,
         "nginx": [
@@ -9297,7 +9296,7 @@
         "nginx": "pagespeed NumExpensiveRewriteThreads auto|number;",
         "iis": "pagespeed NumExpensiveRewriteThreads auto|number"
       },
-      "default": "auto",
+      "default": null,
       "context": {
         "apache": [
           "server config"
@@ -9335,7 +9334,7 @@
         "nginx": "pagespeed NumRewriteThreads auto|number;",
         "iis": "pagespeed NumRewriteThreads auto|number"
       },
-      "default": "auto",
+      "default": null,
       "context": {
         "apache": [
           "server config"
@@ -9895,7 +9894,7 @@
         "apache": null,
         "nginx": "pagespeed ProcessScriptVariables on|off|all;"
       },
-      "default": "off",
+      "default": null,
       "context": {
         "apache": null,
         "nginx": [
@@ -12158,7 +12157,7 @@
         "apache": "ModPagespeedStaticAssetPrefix url_prefix",
         "nginx": "pagespeed StaticAssetPrefix url_prefix;"
       },
-      "default": "/pagespeed_static/",
+      "default": null,
       "context": {
         "apache": [
           "server config"
@@ -12778,7 +12777,7 @@
         "apache": "ModPagespeedTrackOriginalContentLength on|off",
         "nginx": "pagespeed TrackOriginalContentLength on|off;"
       },
-      "default": "off",
+      "default": null,
       "context": {
         "apache": [
           "server config"
@@ -13122,7 +13121,7 @@
         "apache": null,
         "nginx": "pagespeed UseNativeFetcher on|off;"
       },
-      "default": "off",
+      "default": null,
       "context": {
         "apache": null,
         "nginx": [
@@ -13152,8 +13151,7 @@
         "apache": "ModPagespeedUsePerVHostStatistics on|off",
         "nginx": "pagespeed UsePerVHostStatistics on|off;"
       },
-      "default": "on",
-      "defaultApache": "off",
+      "default": null,
       "context": {
         "apache": [
           "server config"

@@ -241,21 +241,21 @@ See [CSS import flattening](#css-import-flattening).
 ## --mobile-width
 
 Images wider than the target are downscaled, preserving aspect ratio; images
-already smaller are not resized. `0` disables resizing for the
-viewport; any other value must be 160-10000. This holds on the command line, in
-the config file (`pagespeed.json`) and for `PATCH /v1/config`. See
+already smaller are not resized. In the config file (`pagespeed.json`,
+`PATCH /v1/config`), `0` disables resizing for the viewport. The command-line
+flag currently accepts only 160-10000. See
 [Viewport resize widths](#viewport-resize-widths).
 
 ## --tablet-width
 
-`0` disables resizing for the viewport; any other value must be 160-10000, on
-the command line and in the config file. See
-[Viewport resize widths](#viewport-resize-widths).
+In the config file, `0` disables resizing for the viewport; the command-line
+flag currently accepts only 160-10000. See [Viewport resize widths](#viewport-resize-widths).
 
 ## --desktop-width
 
-The default `0` means desktop images are not resized. `0` is accepted on the
-command line and in the config file; any other value must be 160-10000. See
+The default `0` means desktop images are not resized. Only the config file
+accepts `0` explicitly; the command-line flag currently accepts only 160-10000.
+See
 [Viewport resize widths](#viewport-resize-widths).
 
 ## --jpeg-quality

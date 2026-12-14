@@ -441,77 +441,6 @@ std::optional<std::string> RebasedUrl(std::string_view url,
   return written;
 }
 
-// `url`, a reference in the sheet at `import_url`, written for a document
-// whose base URL has origin `document_origin` (empty when the base is a path,
-// on the page's own host): its resolved form, a root-relative path when it is
-// on the document's host and the absolute URL otherwise. The result depends
-// on the sheet and the document's origin only, never on the document's
-// directory, so every page of one site reads one sheet as the same bytes.
-// Nothing when it may stay as written: it carries a scheme (an absolute or
-// data: URL), is fragment-only, is no URL, or its resolved form is how it is
-// written already (a root-relative URL in a sheet on the document's host).
-// Sets `*unrebasable` when it must change but cannot be written for certain:
-// KeepRawBytes, or a path on the page's own host for a document whose base
-// names a host (the page's own host is not known here).
-std::optional<std::string> DocumentUrl(std::string_view url,
-                                       std::string_view import_url,
-                                       const UrlResolver& import_resolver,
-                                       std::string_view document_origin,
-                                       bool* unrebasable) {
-  if (url.empty() || url.front() == '#') return std::nullopt;
-  if (!pagespeed::UrlScheme(url).empty()) return std::nullopt;
-  std::optional<std::string> resolved = import_resolver.Resolve(url);
-  if (!resolved.has_value()) return std::nullopt;
-  std::string written = std::move(*resolved);
-  const bool hostless = written.starts_with('/') && !written.starts_with("//");
-  if (hostless) {
-    if (!document_origin.empty()) {
-      *unrebasable = true;
-      return std::nullopt;
-    }
-  } else if (!document_origin.empty() && written.starts_with(document_origin) &&
-             written.size() > document_origin.size() &&
-             written[document_origin.size()] == '/') {
-    written.erase(0, document_origin.size());
-  }
-  if (written == url) return std::nullopt;
-  std::optional<std::string> kept =
-      KeepRawBytes(url, import_url, std::move(written));
-  if (!kept.has_value()) *unrebasable = true;
-  return kept;
-}
-
-// Whether `url` starts with a special scheme (http, https, ws, wss, ftp,
-// file) that is not followed by two slashes: "https:img.png" reads as a path
-// against a base of that scheme and as a host otherwise, so what it names
-// depends on the base it is read against. As the URL parser reads it: tabs
-// and newlines removed, leading C0 controls and spaces stripped, the scheme
-// case-insensitive, '\\' a slash.
-bool SpecialSchemeWithoutSlashes(std::string_view url) {
-  if (url.find(':') == std::string_view::npos) return false;
-  std::string text;
-  text.reserve(url.size());
-  for (const char c : url) {
-    if (c != '\t' && c != '\n' && c != '\r') text.push_back(c);
-  }
-  size_t begin = 0;
-  while (begin < text.size() &&
-         static_cast<unsigned char>(text[begin]) <= 0x20) {
-    ++begin;
-  }
-  const size_t colon = text.find(':', begin);
-  if (colon == std::string::npos) return false;
-  std::string scheme = text.substr(begin, colon - begin);
-  for (char& c : scheme) c = net_instaweb::LowerChar(c);
-  if (scheme != "http" && scheme != "https" && scheme != "ws" &&
-      scheme != "wss" && scheme != "ftp" && scheme != "file") {
-    return false;
-  }
-  const auto slash = [](char c) { return c == '/' || c == '\\'; };
-  return !(colon + 2 < text.size() && slash(text[colon + 1]) &&
-           slash(text[colon + 2]));
-}
-
 // Maximum flattened output size (1MB). Prevents runaway expansion from
 // deeply nested or diamond import patterns.
 constexpr size_t kMaxFlattenedSize = static_cast<size_t>(1024 * 1024);
@@ -1094,12 +1023,9 @@ std::vector<CssImport> ExtractImports(std::string_view css) {
   return imports;
 }
 
-namespace {
-
-// ResolveUrlsInCss, or ResolveUrlsForDocument when `for_document`.
-std::string RewriteUrls(std::string_view css, std::string_view import_url,
-                        std::string_view parent_url, std::string_view scheme,
-                        bool* unrebasable, bool for_document) {
+std::string ResolveUrlsInCss(std::string_view css, std::string_view import_url,
+                             std::string_view parent_url,
+                             std::string_view scheme, bool* unrebasable) {
   bool ignored = false;
   if (unrebasable == nullptr) unrebasable = &ignored;
   // Both URLs parsed once for the sheet, not once per url() in it.
@@ -1107,41 +1033,17 @@ std::string RewriteUrls(std::string_view css, std::string_view import_url,
   const UrlResolver parent_resolver(parent_url, scheme);
   const std::string_view import_dir = UrlDirectory(import_url);
   const std::string_view parent_dir = UrlDirectory(parent_url);
-  const std::string document_origin =
-      for_document ? pagespeed::UrlOrigin(parent_url) : std::string();
 
-  // If directories are the same, no rewriting needed. Not for a document:
-  // its output must not depend on the document's directory.
-  if (!for_document && import_dir == parent_dir) {
+  // If directories are the same, no rewriting needed.
+  if (import_dir == parent_dir) {
     return std::string(css);
   }
-
-  const auto rebase = [&](std::string_view url) -> std::optional<std::string> {
-    if (SpecialSchemeWithoutSlashes(url)) {
-      *unrebasable = true;
-      return std::nullopt;
-    }
-    return for_document ? DocumentUrl(url, import_url, import_resolver,
-                                      document_origin, unrebasable)
-                        : RebasedUrl(url, import_url, import_resolver,
-                                     parent_resolver, parent_dir, unrebasable);
-  };
 
   std::string result;
   result.reserve(css.size());
   size_t pos = 0;
 
   while (pos < css.size()) {
-    // A namespace URL is a name, not a resource: copied as written.
-    if (for_document && css[pos] == '@' &&
-        MatchesAtKeyword(css.substr(pos), "@namespace")) {
-      const AtStatementScan scan = ScanAtStatement(css, pos + 10);
-      const size_t end =
-          scan.semi == std::string_view::npos ? css.size() : scan.semi + 1;
-      result.append(css.substr(pos, end - pos));
-      pos = end;
-      continue;
-    }
     // String-form @import ("..."/'...') — needs the same rebase as the
     // url() form below: a kept child-relative URL would resolve against
     // the wrong base once the sheet is embedded in the parent's context.
@@ -1154,7 +1056,10 @@ std::string RewriteUrls(std::string_view css, std::string_view import_url,
         char quote = css[after];
         size_t str_pos = after;
         auto url = ExtractQuotedString(css, str_pos);
-        std::optional<std::string> rebased = url ? rebase(*url) : std::nullopt;
+        std::optional<std::string> rebased =
+            url ? RebasedUrl(*url, import_url, import_resolver, parent_resolver,
+                             parent_dir, unrebasable)
+                : std::nullopt;
         if (rebased.has_value()) {
           // "@import" plus any whitespace/comments, verbatim.
           result.append(css.substr(stmt_start, after - stmt_start));
@@ -1170,41 +1075,6 @@ std::string RewriteUrls(std::string_view css, std::string_view import_url,
       continue;
     }
 
-    // image-set() (and -webkit-image-set()) reads its bare strings as URLs,
-    // which are not rewritten here.
-    if (net_instaweb::LowerChar(css[pos]) == 'i' &&
-        StartsWithCi(css.substr(pos), "image-set(")) {
-      *unrebasable = true;
-    }
-
-    // An ident with an escape in it, copied as written. One that names a
-    // function ("u\72l(", "\75rl(") may be url(), and one in an at-keyword
-    // ("@\69mport") may be @import; neither is rewritten.
-    if (css[pos] == '\\' && IsValidEscape(css, pos)) {
-      size_t start = pos;
-      while (start > 0 && css[start - 1] != '\\' &&
-             IsIdentContinue(css[start - 1])) {
-        --start;
-      }
-      if (start > 0 && css[start - 1] == '@') *unrebasable = true;
-      size_t end = pos;
-      std::string name;
-      while (end < css.size()) {
-        if (css[end] == '\\') {
-          if (!IsValidEscape(css, end)) break;
-          ConsumeEscape(css, end, name);
-        } else if (IsIdentContinue(css[end])) {
-          ++end;
-        } else {
-          break;
-        }
-      }
-      if (end < css.size() && css[end] == '(') *unrebasable = true;
-      result.append(css.substr(pos, end - pos));
-      pos = end;
-      continue;
-    }
-
     // Look for url( -- case insensitive.
     if (pos + 3 < css.size() && net_instaweb::LowerChar(css[pos]) == 'u' &&
         net_instaweb::LowerChar(css[pos + 1]) == 'r' &&
@@ -1212,7 +1082,10 @@ std::string RewriteUrls(std::string_view css, std::string_view import_url,
       size_t url_start = pos;
       auto url = ExtractUrlFunction(css, pos);
 
-      std::optional<std::string> rebased = url ? rebase(*url) : std::nullopt;
+      std::optional<std::string> rebased =
+          url ? RebasedUrl(*url, import_url, import_resolver, parent_resolver,
+                           parent_dir, unrebasable)
+              : std::nullopt;
       if (rebased.has_value()) {
         // Emit the rewritten URL in the quoted form, escaped once.
         result.append("url(");
@@ -1263,23 +1136,6 @@ std::string RewriteUrls(std::string_view css, std::string_view import_url,
   }
 
   return result;
-}
-
-}  // namespace
-
-std::string ResolveUrlsInCss(std::string_view css, std::string_view import_url,
-                             std::string_view parent_url,
-                             std::string_view scheme, bool* unrebasable) {
-  return RewriteUrls(css, import_url, parent_url, scheme, unrebasable,
-                     /*for_document=*/false);
-}
-
-std::string ResolveUrlsForDocument(std::string_view css,
-                                   std::string_view sheet_url,
-                                   std::string_view document_url,
-                                   std::string_view scheme, bool* unrebasable) {
-  return RewriteUrls(css, sheet_url, document_url, scheme, unrebasable,
-                     /*for_document=*/true);
 }
 
 FlattenResult FlattenImports(std::string_view css, std::string_view css_url,

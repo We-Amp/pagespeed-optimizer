@@ -532,9 +532,7 @@ TEST_F(LogHandlersTest, ConcurrentAppendsWhileReading) {
     bool first = true;
     for (const auto& e : j["entries"]) {
       const uint64_t seq = e.at("seq").get<uint64_t>();
-      if (!first) {
-        EXPECT_EQ(seq, prev + 1) << req;  // contiguous, ascending
-      }
+      if (!first) EXPECT_EQ(seq, prev + 1) << req;  // contiguous, ascending
       // One appender and nothing shed, so a seq names its message (seqs
       // start at 1: fill i carries seq i + 1).
       EXPECT_EQ(e.at("message").get<std::string>(),

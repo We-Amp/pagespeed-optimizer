@@ -6,7 +6,7 @@ author: 'Otto van der Schaaf'
 tags: ['core-web-vitals', 'lcp', 'nginx']
 draft: false
 product: '1.1'
-lastUpdated: 2026-12-13
+lastUpdated: 2026-10-22
 howTo:
   name: How to fix LCP on nginx
   description: Diagnose the nginx transport layer, route image and critical-CSS work through the ngx_pagespeed (mod_pagespeed 2) module, tune HTTP/2 and pre-compressed assets, then confirm the LCP win.
@@ -29,8 +29,6 @@ howTo:
     text: Re-run PSI and confirm the LCP element shows smaller resource load duration and delay. Use curl --http2 to confirm the hero serves as image/webp over HTTP/2, open the page with ?PageSpeedFilters=+debug to verify the hero is in the rewritten (non-lazy) set, then watch Search Console Core Web Vitals field data over the following weeks.
 
 ---
-
-> **Update, 2026-12-13:** Corrected what `hint_preload_subresources` does. It does not preload the hero image: it adds `Link: rel=preload` headers for the stylesheets, scripts and up to four fonts the module recorded from earlier views of the page. To raise the priority of the hero image, use `prioritize_critical_images`, which marks up to two images from the first view `fetchpriority="high"` (it stays off for Save-Data requests). The optimizer worker preloads the detected LCP image by default.
 
 Three nginx-side LCP failures keep showing up, and none is a content problem: HTML on the slow path while cacheable images wait behind it, on-the-fly gzip burning CPU on every response, and HTTP/1.1 head-of-line blocking that queues the LCP image behind CSS. The fix is to get the transport layer out of the way (HTTP/2, pre-compressed assets, TLS resumption), then route image and CSS work through **mod_pagespeed 2** (the `ngx_pagespeed` module) so the same recipe applies regardless of what backend nginx is fronting.
 
@@ -69,7 +67,7 @@ mod_pagespeed loads as an nginx module (`ngx_pagespeed`). It rewrites HTML on th
 - `recompress_images` + `convert_jpeg_to_webp` — re-encodes hero images at a configured quality and transcodes to WebP for browsers that advertise support.
 - `inline_preview_images` — ships a small low-quality placeholder inline in the HTML for the hero, so the first paint shows something during the network wait.
 - `prioritize_critical_css` — extracts above-the-fold rules and inlines them into the document `<head>`, defers the rest. Kills the multi-stylesheet `<head>` chain that backend-emitted HTML usually carries.
-- `hint_preload_subresources` — emits `Link: rel=preload` response headers for the stylesheets, scripts and up to four fonts the rewriter recorded from earlier views of the page. The browser starts fetching them before the document body parses. It does not preload the hero image. To raise its priority, `prioritize_critical_images` marks up to two first-view images `fetchpriority="high"` (off for Save-Data requests), and the optimizer worker preloads the detected LCP image by default. See [server-injected resource hints](/blog/server-injected-resource-hints-speculation-rules/) for how the rewriter picks what to preload.
+- `hint_preload_subresources` — emits `Link: rel=preload` response headers for resources the rewriter has identified as needed for above-the-fold rendering. The browser starts fetching them before the document body parses. See [server-injected resource hints](/blog/server-injected-resource-hints-speculation-rules/) for how the rewriter picks what to preload.
 - `lazyload_images` — defers offscreen image loading; this is marked "Test first" in the [filters reference](/docs/filters/) and changes load order. Enable it for image-heavy pages, but keep the LCP image out of the lazy set — the rewriter's beacon-based detection identifies above-the-fold images automatically; verify with `?PageSpeedFilters=+debug`.
 
 Minimal nginx config:

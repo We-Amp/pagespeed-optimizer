@@ -516,30 +516,6 @@ class ScopedSitePurgeEpochLockWait {
   std::chrono::milliseconds before_;
 };
 
-// Writes one purge epoch, retrying a write that did not get the lock within
-// the wait (reported as IoError): on a very slow host (a sanitizer build
-// sharing a busy machine) one racing writer can outlast the other's flush.
-// The test checks the max-merge, not the wait.  A write that still fails
-// after the retries reports its error code.
-::testing::AssertionResult WriteEpochWithRetry(PageSpeedCache* c,
-                                               uint64_t value) {
-  constexpr int kAttempts = 5;
-  cyclone::CacheError last{};
-  for (int attempt = 0; attempt < kAttempts; ++attempt) {
-    auto r = c->WriteSitePurgeEpoch(kSiteA, value, kNow);
-    if (r.has_value()) {
-      return ::testing::AssertionSuccess();
-    }
-    last = r.error();
-    if (last != cyclone::CacheError::IoError) {
-      break;
-    }
-  }
-  return ::testing::AssertionFailure()
-         << "write of " << value
-         << " failed, CacheError=" << static_cast<int>(last);
-}
-
 TEST_F(SiteHtmlStoreTest, RacingThreadsOnSeparateHandlesLeaveTheLarger) {
   ScopedSitePurgeEpochLockWait lock_wait(kProcessTestLockWait);
   // Values 32 s apart: the pair a slot-per-residue design would lose.
@@ -555,7 +531,7 @@ TEST_F(SiteHtmlStoreTest, RacingThreadsOnSeparateHandlesLeaveTheLarger) {
       ready.fetch_add(1);
       while (ready.load() < 2) {
       }
-      EXPECT_TRUE(WriteEpochWithRetry(c, value));
+      EXPECT_TRUE(c->WriteSitePurgeEpoch(kSiteA, value, kNow).has_value());
     };
     std::thread t1(run, low, base);
     std::thread t2(run, high, base + 32);

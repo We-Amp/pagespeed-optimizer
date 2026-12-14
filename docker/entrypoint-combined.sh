@@ -20,10 +20,6 @@ _PS_LIB="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib-cache-perms.sh"
 [ -f "$_PS_LIB" ] || _PS_LIB=/docker/lib-cache-perms.sh
 # shellcheck source=docker/lib-cache-perms.sh
 . "$_PS_LIB"
-_PS_ENV_LIB="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib-worker-env.sh"
-[ -f "$_PS_ENV_LIB" ] || _PS_ENV_LIB=/docker/lib-worker-env.sh
-# shellcheck source=docker/lib-worker-env.sh
-. "$_PS_ENV_LIB"
 mkdir -p "$DATA_DIR"
 ps_prepare_data_dir "$DATA_DIR" "$DATA_DIR/cache.vol"
 ps_check_api_port "${PAGESPEED_API_PORT:-}"
@@ -119,13 +115,10 @@ else
 fi
 [ -n "${PAGESPEED_API_TOKEN:-}" ] && export PAGESPEED_API_TOKEN
 export PAGESPEED_PURGE_TOKEN
-# Everything else (read-open, console, browser analysis, agent optimize, Web
-# Bot Auth, RSL-CAP, async CSS, image/SVG) comes from the mapping shared with
-# docker/entrypoint-worker.sh.
-ps_worker_env_args
-if [ "${#PS_ENV_ARGS[@]}" -gt 0 ]; then
-  WARGS+=("${PS_ENV_ARGS[@]}")
-fi
+[ "${PAGESPEED_API_READ_OPEN:-false}" = "true" ] && WARGS+=(--api-read-open)
+[ -n "${PAGESPEED_CONSOLE_DIR:-}" ] && WARGS+=(--console-dir "$PAGESPEED_CONSOLE_DIR")
+[ "${PAGESPEED_ENABLE_BROWSER_ANALYSIS:-false}" = "true" ] && WARGS+=(--enable-browser-analysis)
+[ "${PAGESPEED_ALLOW_PRIVATE_URLS:-false}" = "true" ] && WARGS+=(--allow-private-urls)
 
 # nginx's master keeps root (it binds :80/:443 and drops its own workers to
 # `nginx`, which is in group `pagespeed`); only the optimizer drops here.

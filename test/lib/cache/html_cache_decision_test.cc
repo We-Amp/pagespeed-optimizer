@@ -38,11 +38,11 @@ std::optional<std::string> Format(const Fields& fields) {
 
 TEST(HtmlCacheDecisionTest, KeysAreTheClosedCanonicalSet) {
   const std::vector<std::string_view> expected = {
-      "ts_ms",  "host",        "path",    "mode",         "action",
-      "reason", "status",      "size",    "lifetime_s",   "validators",
-      "cc",     "vary",        "sidecar", "request",      "personalisation",
-      "before", "variant",     "binding", "age_s",        "vhost_added",
-      "scope",  "agent_class", "detail",  "origin_status"};
+      "ts_ms",  "host",        "path",    "mode",       "action",
+      "reason", "status",      "size",    "lifetime_s", "validators",
+      "cc",     "vary",        "sidecar", "request",    "personalisation",
+      "before", "variant",     "binding", "age_s",      "vhost_added",
+      "scope",  "agent_class", "detail"};
   const auto keys = HtmlCacheDecisionKeys();
   ASSERT_EQ(keys.size(), expected.size());
   for (size_t i = 0; i < expected.size(); ++i) EXPECT_EQ(keys[i], expected[i]);
@@ -120,8 +120,7 @@ TEST(HtmlCacheDecisionTest, EveryKeyRoundTrips) {
                       {"vhost_added", "x-frame-options"},
                       {"scope", "agents"},
                       {"agent_class", "3"},
-                      {"detail", "X-Forwarded-Host"},
-                      {"origin_status", "503"}};
+                      {"detail", "X-Forwarded-Host"}};
   ASSERT_EQ(all.size(), HtmlCacheDecisionKeys().size());
   const std::string line = Format(all).value();
   EXPECT_EQ(line.front(), '{');

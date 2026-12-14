@@ -98,12 +98,8 @@ bazel test //test/lib/cache/...
 - The HTML policy is deliberately narrower than RFC 9111. There is NO heuristic
   lifetime (section 4.2.2 is not applied: a response with no `max-age`, `s-maxage`
   or `Expires` is stored only if it has a validator, and is then always
-  revalidated), a stale entry is NEVER served except inside the grace window
-  (serve rule 8g, C API 1.18: the operator's grace, capped by the origin's
-  `stale-while-revalidate`, one day and the operator's maximum age, and off
-  under `must-revalidate`, `proxy-revalidate`, `s-maxage` without
-  `stale-while-revalidate`, or a client `max-age`/`min-fresh`; `max-stale` is
-  not consulted), and
+  revalidated), a stale entry is NEVER served (`stale-while-revalidate`,
+  `stale-if-error`, `max-stale` and `must-revalidate` are not consulted), and
   `Accept-Encoding` is the ONLY admitted `Vary` token (`VaryUncacheable` now
   admits only that token too, but keeps its own decision). Do not call
   `EvaluateFreshness` or `VaryUncacheable` from it: their per-class defaults

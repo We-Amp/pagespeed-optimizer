@@ -14,7 +14,6 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "absl/strings/ascii.h"
@@ -26,7 +25,6 @@
 #include "src/browser/browser_sandbox.h"
 #include "src/product_version/build_commit.h"
 #include "src/product_version/version.h"
-#include "src/worker/agent_optimize_flags.h"
 #include "src/worker/cache_dir.h"
 #include "src/worker/config_file.h"
 #include "src/worker/cpu_budget.h"
@@ -211,9 +209,8 @@ void PrintUsage(const char* program) {
       << kServiceUsage
       << "  --api-socket [PATH]        Serve the management API over a "
          "unix socket, mode 0660\n"
-      << "                             (default: off; a bare --api-socket "
-         "uses\n"
-         "                             /run/pagespeed-optimizer/api.sock)\n"
+      << "                             (default path: "
+         "/run/pagespeed-optimizer/api.sock)\n"
       << "  --api-port PORT            HTTP management API TCP port "
          "(default: 0=disabled)\n"
       << "  --api-bind ADDRESS         API bind address "
@@ -304,18 +301,12 @@ void PrintUsage(const char* program) {
          "agents\n"
          "                             (Accept: text/markdown). Behavior may "
          "change.\n"
-      << "  --agent-optimize-paths LIST   Comma-separated path prefixes;\n"
-         "                             only sitemap URLs under them are "
-         "listed in\n"
-         "                             /llms.txt (default: all). Does not "
-         "limit which\n"
-         "                             pages get the markdown variant\n"
+      << "  --agent-optimize-paths LIST   Comma-separated path prefixes to "
+         "enable\n"
       << "  --agent-optimize-llms-txt  Publish a synthesized /llms.txt site "
          "index\n"
          "                             (requires --agent-optimize)\n"
-      << "  --agent-optimize-sitemap-url PATH  Sitemap to build /llms.txt\n"
-         "                             from, an own-origin path\n"
-         "                             (default: /sitemap.xml)\n"
+      << "  --agent-optimize-sitemap-url URL  Sitemap to build /llms.txt from\n"
       << "  --[no-]agent-optimize-respect-ai-directives  Honor robots AI rules "
          "(default: on)\n"
       << "  --agent-optimize-llms-summary-fetch-cap N  Max summary fetches "
@@ -363,24 +354,15 @@ void PrintUsage(const char* program) {
          "thumbprints\n"
       << "  --web-bot-auth-public-counter MODE  opt-in verified-crawl counter "
          "(experimental):\n"
-         "                             off | private | public "
-         "(default: off).\n"
-         "                             Enabling a non-off mode publishes a "
-         "discoverable\n"
-         "                             marker at "
-         "/.well-known/webbotauth-counter.  The\n"
-         "                             exact doc is gated by a bearer token "
-         "that nginx\n"
-         "                             reads from "
-         "PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN\n"
-         "                             (set it for nginx, not for the "
-         "worker), and add\n"
-         "                             env "
-         "PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN; "
-         "to the\n"
-         "                             main context of nginx.conf so nginx "
-         "passes it\n"
-         "                             to its worker processes.\n"
+         "                             off (default) | private | public.  "
+         "Enabling a\n"
+         "                             non-off mode publishes a discoverable "
+         "marker at\n"
+         "                             /.well-known/webbotauth-counter.  The "
+         "exact doc is\n"
+         "                             gated by the "
+         "PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN env\n"
+         "                             bearer token.\n"
       << "\n"
       << "RSL-CAP Enforcement (EXPERIMENTAL — off by default):\n"
       << "  --rsl-cap-enforcement      Validate Authorization: License "
@@ -901,23 +883,20 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
         config.disable_css_import_flattening = true;
       } else if (arg == "--mobile-width" && i + 1 < argc) {
         config.mobile_width = static_cast<uint32_t>(std::stoul(argv[++i]));
-        if (config.mobile_width != 0 &&
-            (config.mobile_width < 160 || config.mobile_width > 10000)) {
-          std::cerr << "Error: --mobile-width must be 0 or 160-10000\n";
+        if (config.mobile_width < 160 || config.mobile_width > 10000) {
+          std::cerr << "Error: --mobile-width must be 160-10000\n";
           return 1;
         }
       } else if (arg == "--tablet-width" && i + 1 < argc) {
         config.tablet_width = static_cast<uint32_t>(std::stoul(argv[++i]));
-        if (config.tablet_width != 0 &&
-            (config.tablet_width < 160 || config.tablet_width > 10000)) {
-          std::cerr << "Error: --tablet-width must be 0 or 160-10000\n";
+        if (config.tablet_width < 160 || config.tablet_width > 10000) {
+          std::cerr << "Error: --tablet-width must be 160-10000\n";
           return 1;
         }
       } else if (arg == "--desktop-width" && i + 1 < argc) {
         config.desktop_width = static_cast<uint32_t>(std::stoul(argv[++i]));
-        if (config.desktop_width != 0 &&
-            (config.desktop_width < 160 || config.desktop_width > 10000)) {
-          std::cerr << "Error: --desktop-width must be 0 or 160-10000\n";
+        if (config.desktop_width < 160 || config.desktop_width > 10000) {
+          std::cerr << "Error: --desktop-width must be 160-10000\n";
           return 1;
         }
       } else if (arg == "--jpeg-quality" && i + 1 < argc) {
@@ -1256,18 +1235,6 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
   // so no --log-level can hide it.
   if (config.unsafe_force_async_css) {
     std::cerr << pagespeed::kUnsafeForceAsyncCssWarning << "\n";
-  }
-
-  // An agent-optimize sub-flag does nothing without --agent-optimize (for
-  // example --agent-optimize-llms-txt alone serves no /llms.txt); say so.
-  if (!config.browser_analysis.agent_optimize) {
-    const std::vector<std::string_view> all_args(argv + 1, argv + argc);
-    const std::string_view subflag =
-        pagespeed::FindAgentOptimizeSubflagWithoutParent(all_args);
-    if (!subflag.empty()) {
-      std::cerr << "Warning: " << subflag
-                << " has no effect without --agent-optimize\n";
-    }
   }
 
   // Create message handler based on format

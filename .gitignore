@@ -100,6 +100,3 @@ rat-report.txt
 
 # Local tool caches
 /.cache/
-
-# CVE matcher cache (tools/dependency/cve_scan.py)
-tools/dependency/.cve-cache/

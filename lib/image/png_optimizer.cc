@@ -20,7 +20,6 @@
 #include "lib/image/png_optimizer.h"
 
 #include <cassert>
-#include <cinttypes>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -331,82 +330,6 @@ bool PngOptimizer::OptimizePngBestCompression(const PngReaderInterface& reader,
   return o.CreateOptimizedPng(reader, in, out, handler);
 }
 
-namespace {
-
-// Upper bound on the bytes png_read_png allocates for the rows of |body|
-// once |transforms| are applied, read from the IHDR alone (no libpng state).
-// Returns false when the header cannot be read or a side exceeds the decode
-// caps; libpng refuses such a stream as well.
-bool PngRowBytesUpperBound(const PngReader& reader, const std::string& body,
-                           int transforms, uint64_t* total_bytes) {
-  int width = 0;
-  int height = 0;
-  int bit_depth = 0;
-  int color_type = 0;
-  if (!reader.GetAttributes(body, &width, &height, &bit_depth, &color_type) ||
-      width <= 0 || height <= 0 ||
-      static_cast<uint32_t>(width) > kScanlineMaxDimension ||
-      static_cast<uint32_t>(height) > kScanlineMaxDimension) {
-    return false;
-  }
-  uint64_t channels = 1;  // Gray, or a palette index.
-  if (color_type == PNG_COLOR_TYPE_GRAY_ALPHA) {
-    channels = 2;
-  } else if (color_type == PNG_COLOR_TYPE_RGB) {
-    channels = 3;
-  } else if (color_type == PNG_COLOR_TYPE_RGB_ALPHA) {
-    channels = 4;
-  }
-  uint64_t bits = bit_depth > 16 ? 16 : static_cast<uint64_t>(bit_depth);
-  if ((transforms & PNG_TRANSFORM_EXPAND) != 0) {
-    // Palette to RGBA, low bit depths to 8 bits, and a tRNS chunk (which may
-    // be present) to an alpha channel.
-    if (color_type == PNG_COLOR_TYPE_PALETTE) {
-      channels = 4;
-    } else if (channels == 1 || channels == 3) {
-      ++channels;
-    }
-    bits = bits < 8 ? 8 : bits;
-  }
-  if ((transforms & PNG_TRANSFORM_GRAY_TO_RGB) != 0 && channels <= 2) {
-    channels += 2;
-  }
-  if ((transforms & PNG_TRANSFORM_PACKING) != 0 && bits < 8) {
-    bits = 8;
-  }
-  if ((transforms & PNG_TRANSFORM_EXPAND_16) != 0) {
-    bits = 16;
-  } else if ((transforms & PNG_TRANSFORM_STRIP_16) != 0 && bits == 16) {
-    bits = 8;
-  }
-  const uint64_t row_bytes =
-      (static_cast<uint64_t>(width) * channels * bits + 7) / 8;
-  *total_bytes = row_bytes * static_cast<uint64_t>(height);
-  return true;
-}
-
-// png_read_png allocates every row of the image up front, an allocation
-// driven by the IHDR rather than by the bytes actually present.  Refuse a
-// stream whose rows would exceed the decode budget before libpng sees it.
-bool PngRowsFitDecodeBudget(const PngReader& reader, const std::string& body,
-                            int transforms, MessageHandler* handler) {
-  uint64_t total_bytes = 0;
-  if (!PngRowBytesUpperBound(reader, body, transforms, &total_bytes)) {
-    PS_LOG_INFO(handler, "PNG header unreadable or dimensions too large.");
-    return false;
-  }
-  if (total_bytes > kMaxDecodedImageBytes) {
-    PS_LOG_INFO(handler,
-                "Decoded PNG would need %" PRIu64
-                " bytes, above the decode budget.",
-                total_bytes);
-    return false;
-  }
-  return true;
-}
-
-}  // namespace
-
 PngReader::PngReader(MessageHandler* handler) : message_handler_(handler) {}
 
 PngReader::~PngReader() = default;
@@ -414,10 +337,6 @@ PngReader::~PngReader() = default;
 bool PngReader::ReadPng(const std::string& body, png_structp png_ptr,
                         png_infop info_ptr, int transforms,
                         bool require_opaque) const {
-  if (!PngRowsFitDecodeBudget(*this, body, transforms, message_handler_)) {
-    return false;
-  }
-
   ScanlineStreamInput input(message_handler_);
   input.Initialize(body);
 
@@ -426,9 +345,9 @@ bool PngReader::ReadPng(const std::string& body, png_structp png_ptr,
   }
   png_set_read_fn(png_ptr, &input, &ReadPngFromStream);
   // png_read_png buffers every row of the image, an allocation driven by
-  // the IHDR dimensions rather than by the bytes actually present.  The
-  // budget check above bounds that allocation; also give libpng the same
-  // per-side cap the scanline readers enforce.
+  // the IHDR dimensions rather than by the bytes actually present, so give
+  // libpng the same per-side cap the scanline readers enforce. A stream
+  // beyond it errors out in png_read_info, before any row is allocated.
   png_set_user_limits(png_ptr, kScanlineMaxDimension, kScanlineMaxDimension);
   png_read_png(png_ptr, info_ptr, transforms, nullptr);
 
@@ -1385,13 +1304,6 @@ ScanlineStatus PngScanlineWriter::FinalizeWriteWithStatus() {
 bool PngScanlineWriter::DoBestCompression() {
   std::string* png_image =
       static_cast<std::string*>(png_get_io_ptr(png_struct_->png_ptr()));
-  // The re-read below buffers the whole image again; hold it to the same
-  // decode budget as every other read.
-  if (!PngRowsFitDecodeBudget(PngReader(message_handler_), *png_image,
-                              PNG_TRANSFORM_IDENTITY, message_handler_)) {
-    Reset();
-    return false;
-  }
   ScanlineStreamInput png_input(message_handler_);
   png_input.Initialize(*png_image);
   ScopedPngStruct png_read(ScopedPngStruct::READ, message_handler_);
