@@ -57,6 +57,7 @@ SIDECAR_SERVE = {
     "delay": 0.0,
     "fail": False,
     "fail_status": 500,
+    "fail_inm": "",
     "rp": "no-referrer",
     "vary304": "",
 }
@@ -880,12 +881,16 @@ class ComplianceHandler(http.server.BaseHTTPRequestHandler):
         #   /sidecar/flaky.css   max-age=1 (or ?max_age=N), an error
         #                        (fail_status, default 500) with its own
         #                        policy headers and validators while
-        #                        SIDECAR_SERVE["fail"] is set
+        #                        SIDECAR_SERVE["fail"] is set; ?validators=1
+        #                        adds an ETag and Last-Modified to its 200
         #   /sidecar/reval.css   max-age=1 + ETag: revalidated with a 304
         #                        that carries the current Referrer-Policy
         # Controlled through
         # /sidecar/serve-control?delay=&fail=&fail_status=&rp=&vary304=
-        # (vary304 adds a Vary line to the 304 of /sidecar/reval.css).
+        # (vary304 adds a Vary line to the 304 of /sidecar/reval.css).  Its
+        # answer carries X-Last-Fail-INM: the If-None-Match of the last
+        # failed /sidecar/flaky.css request (empty when it sent none); a fail=
+        # resets it.
         if path == "/sidecar/serve-control":
             query = self.path.split("?", 1)[1] if "?" in self.path else ""
             params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
@@ -893,6 +898,7 @@ class ComplianceHandler(http.server.BaseHTTPRequestHandler):
                 SIDECAR_SERVE["delay"] = float(params["delay"])
             if "fail" in params:
                 SIDECAR_SERVE["fail"] = params["fail"] in ("1", "on", "true")
+                SIDECAR_SERVE["fail_inm"] = ""
             if "fail_status" in params:
                 SIDECAR_SERVE["fail_status"] = int(params["fail_status"])
             if "rp" in params:
@@ -903,6 +909,7 @@ class ComplianceHandler(http.server.BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/plain")
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-Last-Fail-INM", SIDECAR_SERVE["fail_inm"])
             self.send_header("Cache-Control", "no-store")
             self.send_header("Date", formatdate(usegmt=True))
             self.end_headers()
@@ -938,6 +945,7 @@ class ComplianceHandler(http.server.BaseHTTPRequestHandler):
             if path == "/sidecar/slow.css" and SIDECAR_SERVE["delay"] > 0:
                 time.sleep(SIDECAR_SERVE["delay"])
             if path == "/sidecar/flaky.css" and SIDECAR_SERVE["fail"]:
+                SIDECAR_SERVE["fail_inm"] = self.headers.get("If-None-Match") or ""
                 err = b"origin down"
                 self.send_response(SIDECAR_SERVE["fail_status"])
                 self.send_header("Content-Type", "text/plain")
@@ -978,6 +986,9 @@ class ComplianceHandler(http.server.BaseHTTPRequestHandler):
                 except ValueError:
                     max_age = 1
                 self.send_header("Cache-Control", f"public, max-age={max_age}")
+                if params.get("validators") == "1":
+                    self.send_header("ETag", tag)
+                    self.send_header("Last-Modified", "Sun, 01 Jan 2023 00:00:00 GMT")
             elif path == "/sidecar/reval.css":
                 self.send_header("Cache-Control", "public, max-age=1")
             elif path == "/sidecar/slow.css":
