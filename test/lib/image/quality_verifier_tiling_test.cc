@@ -511,6 +511,9 @@ void ExpectComparisonPeakWithin(uint32_t width, uint32_t height, int bpp,
             << cost.peak_resident_growth / kMiB << " MiB, estimate "
             << VerifyEstimate(width, height) / kMiB << " MiB\n";
   if (!cost.peak_reset) {
+    if (stubs::kPeakResetExpected) {
+      FAIL() << "the child could not reset its peak (/proc/self/clear_refs)";
+    }
     GTEST_SKIP() << "the child could not reset its peak";
   }
   EXPECT_LT(cost.peak_resident_growth, bound)

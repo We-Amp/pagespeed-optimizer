@@ -11168,7 +11168,11 @@ TEST(ImageTranscoderVerifyMemoryTest, AtBudgetRgbJobPeakIsBounded) {
             << cost.peak_resident_growth / kMiB << " MiB, estimate "
             << ImageTranscoder::EstimateJobPeakBytes(jpeg, true) / kMiB
             << " MiB\n";
-  if (!cost.memory_measured || !cost.peak_reset) {
+  if (!cost.memory_measured) GTEST_SKIP() << "memory not measured here";
+  if (!cost.peak_reset) {
+    if (stubs::kPeakResetExpected) {
+      FAIL() << "the child could not reset its peak (/proc/self/clear_refs)";
+    }
     GTEST_SKIP() << "the call's own peak is not measured here";
   }
   EXPECT_LT(cost.peak_resident_growth, 600 * kMiB)
@@ -11210,7 +11214,11 @@ TEST(ImageTranscoderVerifyMemoryTest, JobEstimateCoversMeasuredPeak) {
     std::cout << c.name << " job peak growth "
               << cost.peak_resident_growth / kMiB << " MiB, estimate "
               << estimate / kMiB << " MiB\n";
-    if (!cost.memory_measured || !cost.peak_reset) {
+    if (!cost.memory_measured) GTEST_SKIP() << "memory not measured here";
+    if (!cost.peak_reset) {
+      if (stubs::kPeakResetExpected) {
+        FAIL() << "the child could not reset its peak (/proc/self/clear_refs)";
+      }
       GTEST_SKIP() << "the call's own peak is not measured here";
     }
     EXPECT_LE(cost.peak_resident_growth, estimate);

@@ -71,6 +71,15 @@ inline constexpr bool kMemoryMeasurable = true;
 inline constexpr bool kMemoryMeasurable = false;
 #endif
 
+// True where MeasureInChild must be able to reset the child's inherited
+// peak (Linux, through /proc/self/clear_refs).  A failed reset there is an
+// error in the test environment, not a reason to skip a memory bound.
+#if defined(__linux__)
+inline constexpr bool kPeakResetExpected = true;
+#else
+inline constexpr bool kPeakResetExpected = false;
+#endif
+
 // A generous wall-time bound for a refusal that reads only a header, loose
 // enough for sanitizer and emulated builds.
 inline constexpr double kHeaderRefusalSeconds = 5.0;

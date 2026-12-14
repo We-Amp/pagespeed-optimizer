@@ -73,12 +73,14 @@ struct VerifyTile {
 // pixels: one tile when the image has at most that many, otherwise bands
 // across the full width, split into columns of at most 8192 pixels in wider
 // images, and narrower ones where a short image cannot be cut into shorter
-// bands.  No tile has more than |tile_pixels| pixels, unless the minimum
-// tile of 256 x 256 does.  Tile origins are multiples of 32, so the metric's 2x2 pyramid
-// sees the same pixel grid at every scale as it does on the whole image,
-// and every tile is at least 256 pixels in each dimension it does not span,
-// so it yields as many scales as the whole image.  Tiles cover the image
-// exactly once, in row-major order.
+// bands.  No tile has more than |tile_pixels| pixels, unless |tile_pixels|
+// is below what the shortest runs allow (runs keep at least 8 units of 32
+// pixels and can reach 15, so a tile can be up to 480 x 480); at the
+// default size every tile fits.  Tile origins are multiples of 32, so the
+// metric's 2x2 pyramid sees the same pixel grid at every scale as it does
+// on the whole image, and every tile is at least 256 pixels in each
+// dimension it does not span, so it yields as many scales as the whole
+// image.  Tiles cover the image exactly once, in row-major order.
 std::vector<VerifyTile> PlanVerifyTiles(uint32_t width, uint32_t height,
                                         uint64_t tile_pixels);
 
