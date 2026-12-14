@@ -4438,9 +4438,13 @@ extern "C" ps_error_t ps_html_transform_run(ps_html_transform_t* transform,
     parser.ParseText(std::string_view(html, html_len));
     parser.FinishParse();
 
-    transform->last_modified = filter.modified();
+    // A token past the parser's size cap stops the parse there, so the
+    // output lacks the rest of the page: report the page as unchanged and
+    // let the caller serve the original.
+    transform->last_modified =
+        filter.modified() && !parser.size_limit_exceeded();
 
-    if (!filter.modified()) {
+    if (!transform->last_modified) {
       return PS_OK;
     }
 
@@ -4715,8 +4719,12 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
     parser.StartParse(url);
     parser.ParseText(std::string_view(html, html_len));
     parser.FinishParse();
+    // A token past the parser's size cap stops the parse there, so the
+    // output lacks the rest of the page: the page is reported unchanged and
+    // the caller serves the original.
+    const bool parse_complete = !parser.size_limit_exceeded();
 
-    critical_css_injected = filter.critical_css_injected();
+    critical_css_injected = parse_complete && filter.critical_css_injected();
 
     // Step 6: Build early hints.
     // Sanitize values: strip CR/LF to prevent header injection since early
@@ -4762,10 +4770,10 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
 
     // Step 7: Package result.
     auto* r = new ps_html_result();
-    r->modified = filter.modified();
+    r->modified = parse_complete && filter.modified();
     r->critical_css_injected = critical_css_injected;
     r->needs_revalidation = revalidatable_css_missing;
-    if (filter.modified()) {
+    if (r->modified) {
       r->output_html = std::move(output);
     }
     if (!early_hints.empty()) {

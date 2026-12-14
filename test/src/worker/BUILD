@@ -170,6 +170,13 @@ gtest_test(
 )
 
 gtest_test(
+    name = "agent_optimize_flags_test",
+    deps = [
+        "//src/worker:agent_optimize_flags",
+    ],
+)
+
+gtest_test(
     name = "unsafe_force_async_css_test",
     deps = [
         "//src/worker:unsafe_force_async_css",

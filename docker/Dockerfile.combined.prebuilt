@@ -156,6 +156,7 @@ RUN groupadd -r -g 918 pagespeed \
     && mkdir -p /data && chown 918:918 /data && chmod 2750 /data
 
 COPY docker/lib-cache-perms.sh /docker/lib-cache-perms.sh
+COPY docker/lib-worker-env.sh /docker/lib-worker-env.sh
 COPY deploy/nginx.conf.example /etc/nginx/nginx.conf.template
 COPY docker/entrypoint-combined.sh /entrypoint-combined.sh
 RUN chmod +x /entrypoint-combined.sh

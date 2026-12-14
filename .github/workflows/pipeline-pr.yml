@@ -225,7 +225,7 @@ jobs:
         run: |
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # generate-sbom.py needs Python 3.11+ (datetime.UTC).
+      # generate-sbom.py runs on Python 3.9+; CI pins 3.12.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -353,6 +353,11 @@ jobs:
       - name: Entrypoint management-API posture - check
         run: bash tools/ci/check-entrypoint-api-posture.sh
 
+      # The worker and quick-start (combined) entrypoints must honor the same
+      # PAGESPEED_* variables; both source docker/lib-worker-env.sh.
+      - name: Entrypoint environment parity
+        run: bash tools/ci/check-entrypoint-env-parity.sh
+
       # Self-test for tools/ci/extract-vendor-tarball.sh, the single hardened
       # path every consumer job uses to fetch, verify and extract the vendor
       # tarball. Hermetic: it shims ssh and rsync, so the hub is a local
@@ -434,6 +439,15 @@ jobs:
           python3 tools/sbom/check-cpe-coverage.py --self-test
           python3 tools/sbom/check-cpe-coverage.py
 
+      # The SBOM lists what the images ship outside the Bazel build (the
+      # nginx modules the Dockerfiles build, their brotli copy, the Rust
+      # standard library) by hand. Fail when a Dockerfile pin or the rustc
+      # release in THIRD-PARTY-NOTICES moves without the SBOM entry.
+      - name: SBOM image components -- check-image-components.py
+        run: |
+          python3 tools/sbom/check-image-components.py --self-test
+          python3 tools/sbom/check-image-components.py
+
       # THIRD-PARTY-NOTICES ships in every package, so its entry versions
       # must agree with the SBOM the step above just verified. The link check
       # (--links) needs the network and runs from the release checklist.
@@ -451,6 +465,38 @@ jobs:
         run: |
           python3 tools/sbom/check-ada-pin.py --self-test
           python3 tools/sbom/check-ada-pin.py
+
+      # Bundled C/C++ CVE matcher. grype matches C/C++ components by CPE only;
+      # this matcher also reads NVD by CPE (with NVD's affected ranges) and
+      # OSV.dev by pinned commit, offline, against the committed
+      # tools/dependency/nvd-snapshot.json, which nvd-snapshot-refresh.yml
+      # rebuilds on a schedule. The matcher is shared byte for byte with
+      # mod_pagespeed: engine-pin.json records the source commit and hashes.
+      # --verify-source fetches the files from mod_pagespeed at that commit
+      # and checks the commit is on its default branch, so editing a file and
+      # its recorded hash together fails too; a network or API failure fails
+      # the step (a rerun retries it). validate-deps fails when a
+      # bundled dependency has no cpe-map.yaml entry or an ignore entry is
+      # stale. The scan fails closed on a finding at medium or above, on a
+      # dependency it cannot evaluate (a pin bumped without a snapshot
+      # rebuild) and on a snapshot older than 30 days.
+      - name: Shared CVE matcher -- check-engine-pin.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/dependency/check-engine-pin.py --self-test
+          python3 tools/dependency/check-engine-pin.py --verify-source
+      - name: CVE matcher data -- validate-deps.py and unit tests
+        run: |
+          python3 tools/dependency/validate-deps.py
+          python3 test/tools/dependency/cve_scan_test.py -v
+      - name: Bundled C/C++ CVE scan (offline snapshot, fail on medium and above)
+        run: |
+          python3 tools/dependency/cve_scan.py \
+            --snapshot tools/dependency/nvd-snapshot.json \
+            --severity medium \
+            --json "${RUNNER_TEMP}/cve-report.json" \
+            --fail-on medium
 
       - name: Example rule pack parses as JSON
         run: python3 -c "import json; json.load(open('packs/edge-seo/pack.example.json'))"
