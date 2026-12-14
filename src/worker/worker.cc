@@ -81,6 +81,7 @@
 #include "src/worker/cache_handlers.h"
 #include "src/worker/capture_handlers.h"
 #include "src/worker/critical_css_extractor.h"
+#include "src/worker/font_preload.h"
 #include "src/worker/host_aliases.h"
 #include "src/worker/html_css_injector.h"
 #include "src/worker/html_scanner.h"
@@ -6901,6 +6902,9 @@ void Worker::HandleNotification(const CacheNotification& notification,
 
       // Scan HTML to collect elements, stylesheet links, inline CSS.
       HtmlScanner scanner;
+      // The font preload checks' inputs cost a pass over the page's text:
+      // only when the option is on.
+      scanner.set_collect_font_preload_inputs(cfg->enable_font_preload);
       // The page's URL is the one the client asked for (the rewritten-target
       // parameter is part of the cache key only).
       HtmlScanResult scan_result =
@@ -6938,6 +6942,9 @@ void Worker::HandleNotification(const CacheNotification& notification,
       uint64_t template_hash = 0;
       std::optional<OptimizationProfile> browser_profile;
       if (browser_manager_) {
+        // The live option decides whether the next analysis measures font
+        // preload candidates (off: the walk does not run).
+        browser_manager_->set_collect_font_candidates(cfg->enable_font_preload);
         template_hash = TemplateDetector::HashStructure(scan_result);
         browser_profile =
             browser_manager_->LookupProfile(template_hash, notification.site);
@@ -7558,9 +7565,47 @@ void Worker::HandleNotification(const CacheNotification& notification,
         has_speculation = !speculation_urls.empty();
       }
 
+      // Font preload: the analysis's ranked candidates for this viewport,
+      // checked against the page being served (font_preload.h). The filter
+      // applies the CSP, preload-URL and gate checks and the per-page cap.
+      std::vector<std::string> font_preload_urls;
+      if (cfg->enable_font_preload && browser_profile) {
+        CapabilityMask m = CapabilityMask::Decode(notification.capability_mask);
+        const ViewportProfile* vp = nullptr;
+        switch (m.viewport()) {
+          case CapabilityMask::Viewport::kMobile:
+            vp = &browser_profile->mobile;
+            break;
+          case CapabilityMask::Viewport::kTablet:
+            vp = &browser_profile->tablet;
+            break;
+          case CapabilityMask::Viewport::kDesktop:
+            vp = &browser_profile->desktop;
+            break;
+        }
+        if (vp != nullptr && !vp->font_preload_candidates.empty()) {
+          const FontPreloadPage page = FontPreloadPageFor(
+              scan_result, StripRewrittenKeyParam(notification.url),
+              notification.hostname, notification.scheme, combined_css,
+              external_css_missing || combined.layer_order.import_missing);
+          FontPreloadSelection selection =
+              SelectFontPreloadCandidates(vp->font_preload_candidates, page);
+          for (const FontPreloadDropped& d : selection.dropped) {
+            LogInfo("Font preload candidate %s for %s dropped: %s",
+                    FontPreloadUrlForLog(d.url).c_str(),
+                    notification.url.c_str(),
+                    std::string(FontPreloadDropName(d.reason)).c_str());
+          }
+          stats_.font_preload_dropped.fetch_add(selection.dropped.size(),
+                                                std::memory_order_relaxed);
+          font_preload_urls = std::move(selection.urls);
+        }
+      }
+      const bool has_font_preload = !font_preload_urls.empty();
+
       if (!has_critical_css && !has_lazy_load && !has_image_dims &&
           !has_lcp_preload && !has_preconnect && !has_speculation &&
-          !has_async_css && !has_script_deferral &&
+          !has_async_css && !has_script_deferral && !has_font_preload &&
           !worker_processed_identity) {
         stats_.html_assembly_skipped.fetch_add(1, std::memory_order_relaxed);
         LogInfo("No HTML transformations applicable for %s%s",
@@ -7602,11 +7647,15 @@ void Worker::HandleNotification(const CacheNotification& notification,
       transform_config.enable_speculation_rules = has_speculation;
       transform_config.enable_async_css = has_async_css;
       transform_config.enable_script_deferral = has_script_deferral;
+      transform_config.enable_font_preload = has_font_preload;
 
       HtmlTransformFilter transform_filter(
           &transform_parser, transform_config, critical_css, cache_.get(),
           notification.hostname, notification.scheme, scan_result.lcp_candidate,
-          scan_result.third_party_origins, speculation_urls, defer_scripts);
+          scan_result.third_party_origins, speculation_urls, defer_scripts,
+          font_preload_urls);
+      transform_filter.set_font_preload_page({},
+                                             scan_result.font_preload_count);
       transform_filter.set_cascade_layer_order(combined.layer_order);
       // The page is text/html only when the origin said so: an XHTML page
       // (application/xhtml+xml, also filed under kHtml) or one stored without
@@ -7619,9 +7668,11 @@ void Worker::HandleNotification(const CacheNotification& notification,
           MayRequestHostFetches(notification) && notification.host_vouched);
       // The origin's header CSP (headers sidecar) gates inline injections
       // like a <meta> CSP does. No sidecar (older entries) -> no change.
+      bool header_csps_known = false;
       transform_filter.set_header_csps(HtmlTransformFilter::ReadHeaderCsps(
           cache_.get(), notification.url, notification.hostname,
-          notification.scheme, notification.site));
+          notification.scheme, notification.site, &header_csps_known));
+      transform_filter.set_header_csps_known(header_csps_known);
       transform_parser.AddFilter(&transform_filter);
 
       std::string output_html;
@@ -7653,6 +7704,21 @@ void Worker::HandleNotification(const CacheNotification& notification,
             notification.url.c_str());
         finish_unchanged();
         return;
+      }
+
+      if (has_font_preload) {
+        for (const FontPreloadDropped& d :
+             transform_filter.font_preload_drops()) {
+          LogInfo("Font preload candidate %s for %s dropped: %s",
+                  FontPreloadUrlForLog(d.url).c_str(), notification.url.c_str(),
+                  std::string(FontPreloadDropName(d.reason)).c_str());
+        }
+        stats_.font_preload_dropped.fetch_add(
+            transform_filter.font_preload_drops().size(),
+            std::memory_order_relaxed);
+        stats_.font_preload_injected.fetch_add(
+            transform_filter.font_preloads_injected(),
+            std::memory_order_relaxed);
       }
 
       if (!transform_filter.modified()) {

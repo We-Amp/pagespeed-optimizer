@@ -360,6 +360,11 @@ struct WorkerStats {
   std::atomic<uint64_t> policy_computed{0};
   std::atomic<uint64_t> policy_async_css_enabled{0};
   std::atomic<uint64_t> policy_script_deferral_enabled{0};
+  // Font preload (enable_font_preload): <link rel="preload" as="font">
+  // inserted, and analysis candidates the serve-side checks dropped (each
+  // drop's reason is logged).
+  std::atomic<uint64_t> font_preload_injected{0};
+  std::atomic<uint64_t> font_preload_dropped{0};
   // FOUC sufficiency gate: incremented when async-CSS deferral is suppressed
   // because the critical CSS is too thin to bridge first paint (the sheet is
   // kept render-blocking instead).
@@ -641,7 +646,11 @@ struct WorkerConfig {
   bool disable_lcp_preload = false;           // --no-lcp-preload
   bool disable_preconnect_injection = false;  // --no-preconnect-injection
   bool enable_speculation_rules = false;      // --enable-speculation-rules
-  bool disable_async_css = false;             // --no-async-css
+  // Preload up to two web fonts that visible text above the fold is set in,
+  // from the browser analysis's per-viewport candidates (font_preload.h).
+  // Config file only (enable_font_preload); off by default.
+  bool enable_font_preload = false;
+  bool disable_async_css = false;  // --no-async-css
   // FOUC guard: the minimum critical/total CSS byte coverage required to DEFER
   // the full stylesheet (the async-CSS rel="preload" swap). Below this floor the
   // inlined critical block cannot bridge first paint (e.g. ~830 B of dark-color

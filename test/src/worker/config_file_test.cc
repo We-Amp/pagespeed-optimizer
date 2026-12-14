@@ -870,6 +870,7 @@ TEST_F(ConfigFileTest, FullRoundTrip) {
   original.disable_lcp_preload = true;
   original.disable_preconnect_injection = true;
   original.enable_speculation_rules = true;
+  original.enable_font_preload = true;
   original.disable_css_import_flattening = true;
 
   // SVG settings (defaults: kDetect, 50, 65536, 1, 0, 4, 500, 262144,
@@ -906,7 +907,7 @@ TEST_F(ConfigFileTest, FullRoundTrip) {
 
   // Guard: if a new field is added to ConfigToJsonPersistable without updating
   // this test, this assertion will fail.
-  EXPECT_EQ(persistable.size(), 60u);
+  EXPECT_EQ(persistable.size(), 61u);
 
   std::string path = (tmp_dir_ / "pagespeed.json").string();
   ASSERT_TRUE(WriteConfigFile(path, persistable));
@@ -977,6 +978,7 @@ TEST_F(ConfigFileTest, FullRoundTrip) {
   EXPECT_EQ(restored.disable_lcp_preload, true);
   EXPECT_EQ(restored.disable_preconnect_injection, true);
   EXPECT_EQ(restored.enable_speculation_rules, true);
+  EXPECT_EQ(restored.enable_font_preload, true);
   EXPECT_EQ(restored.disable_css_import_flattening, true);
 
   // SVG settings
@@ -1631,6 +1633,21 @@ TEST_F(ConfigFileTest, ApplyEnableSpeculationRules) {
   json body = {{"enable_speculation_rules", true}};
   auto result = ApplyConfigJson(body, &config);
   EXPECT_TRUE(config.enable_speculation_rules);
+}
+
+TEST_F(ConfigFileTest, EnableFontPreloadIsOffByDefaultAndReloadable) {
+  WorkerConfig config;
+  EXPECT_FALSE(config.enable_font_preload);
+  EXPECT_FALSE(IsNonReloadable("enable_font_preload"));
+  json body = {{"enable_font_preload", true}};
+  auto result = ApplyConfigJson(body, &config);
+  EXPECT_TRUE(config.enable_font_preload);
+  ASSERT_TRUE(result.applied.contains("enable_font_preload"))
+      << result.applied.dump();
+  EXPECT_TRUE(result.rejected.empty()) << result.rejected.dump();
+  body = {{"enable_font_preload", false}};
+  ApplyConfigJson(body, &config);
+  EXPECT_FALSE(config.enable_font_preload);
 }
 
 TEST_F(ConfigFileTest, ApplyDisableCssImportFlattening) {

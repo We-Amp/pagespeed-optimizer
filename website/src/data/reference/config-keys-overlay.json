@@ -124,6 +124,10 @@
       "flag": "--no-preconnect-injection",
       "description": "Turn off preconnect hint injection."
     },
+    "enable_font_preload": {
+      "flag": null,
+      "description": "Preload the web fonts visible text above the fold uses (experimental; see [Font preload](#font-preload)). Config file only; there is no command-line flag."
+    },
     "enable_speculation_rules": {
       "flag": "--enable-speculation-rules",
       "description": "Inject speculation rules."
