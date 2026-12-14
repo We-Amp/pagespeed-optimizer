@@ -43,6 +43,13 @@ printf '#include "lib/b/leaf.h"\n' > src/six.cc
 printf '#include "lib/a/pair.h"\n' > src/seven.cc
 printf '#include "lib/a/pair.h"\n' > src/eight.cc
 
+# shadow.h is included directly only by the carved-out Windows TU; the .cc
+# that matters reaches it through shadow_wrap.h.
+: > lib/a/shadow.h
+printf '#include "lib/a/leaf.h"\n#include "lib/a/shadow.h"\n' > src/proto/notification_sender_win.cc
+printf '#include "lib/a/shadow.h"\n' > lib/a/shadow_wrap.h
+printf '#include "lib/a/shadow_wrap.h"\n' > src/shadow_user.cc
+
 # An include cycle (cyc_a.h <-> cyc_b.h) must terminate.
 printf '#include "lib/a/cyc_b.h"\n' > lib/a/cyc_a.h
 printf '#include "lib/a/cyc_a.h"\n' > lib/a/cyc_b.h
@@ -85,7 +92,7 @@ run_case() {
   if [ "${got}" = "${want}" ]; then pass "${name}"; else
     fail "${name}: want [${want}] got [${got}]"
   fi
-  if printf '%s' "${got}" | grep -q '^[[:space:]]*$' && [ -n "${got}" ]; then
+  if grep -q '^[[:space:]]*$' <<< "${got}" && [ -n "${got}" ]; then
     fail "${name}: blank line emitted"
   fi
 }
@@ -107,6 +114,9 @@ run_case "mid header: direct includer, not the includer above top.h" "" $'lib/a/
 
 run_case "header reached only through another header falls back to transitive" "" \
   $'lib/a/deep.h\n' "src/deep_user.cc"
+
+run_case "header whose direct includers are all carved out falls back to transitive" "" \
+  $'lib/a/shadow.h\n' "src/shadow_user.cc"
 
 run_case "header with no includers" "" $'lib/a/orphan.h\n' ""
 

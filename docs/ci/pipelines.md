@@ -315,14 +315,16 @@ set the job runs slower, never fails for that reason. In `pipeline-pr.yml`:
   log and skipped. When the changed files reach no translation unit clang-tidy
   is skipped with a log line, and when no C/C++ file changed at all the job
   skips the vendor extract, the image and both containers and still reports
-  success. Nothing falls back silently: a diff that cannot be computed, a
+  success. Nothing falls back silently: a diff that cannot be computed (or an
+  empty base commit, or an output file that cannot be written, which fails the
+  step), a
   `workflow_dispatch` or an unknown event lints the whole tree, and so does a
   change to the clang-tidy configuration (`.clang-tidy`, `test/.clang-tidy`,
   `lib/image/generated/.clang-tidy`), the lint image (`docker/Dockerfile`,
   `docker/Dockerfile.lint`), the compile-database recipe
   (`tools/ci/lint-compile-commands.sh`, the root `BUILD`), the two scope
-  scripts, `MODULE.bazel` or `.bazelrc` (clang-tidy), or to `.clang-format`
-  (clang-format), because only the whole tree can show the effect of such a
+  scripts, `MODULE.bazel` or `.bazelrc` (clang-tidy), or to `.clang-format`, `docker/Dockerfile`
+  or `docker/Dockerfile.lint` (clang-format; the lint image pins the formatter), because only the whole tree can show the effect of such a
   change. The path lists are `LINT_TRIGGER_PATHS` and `FORMAT_TRIGGER_PATHS` in
   the selection script. A push to `main` lints no clang-tidy scope (the merge
   queue linted the change) and checks clang-format over the whole tree. The
