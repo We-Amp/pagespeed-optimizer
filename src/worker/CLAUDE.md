@@ -659,6 +659,12 @@ nginx re-fetched expired origin content and re-recorded the fresh body at
 the identity id; the worker purges the stale NON-identity variants,
 preserves the fresh identity, clears dedup, and rebuilds the variant set
 inline; rate-limited per URL),
+`kEntryDroppedSentinel = 0xFFFFFFEF` (capability_mask.h — nginx DROPPED
+the URL's entries and recorded nothing: an unstorable `Vary`, or a 304
+after which the stored headers no longer apply or the response may no
+longer be stored; the worker bumps the purge generation, removes every
+entry for the URL and clears dedup, for every content type, never rate
+limited; held while the URL is in flight, like the refresh sentinel),
 `SentinelId::kEarlyHints` (alternate_id.h),
 `SentinelId::kBrowserProfile` (alternate_id.h).
 

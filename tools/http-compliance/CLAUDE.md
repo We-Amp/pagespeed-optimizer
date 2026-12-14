@@ -59,6 +59,7 @@ Set `COMPLIANCE_NO_LIFECYCLE=1` to skip Docker build/up/down (for CI or external
 | `test_error_passthrough.py` | 4xx/5xx origin error forwarding |
 | `test_method_handling.py` | POST/PUT/DELETE bypass caching |
 | `test_range_requests.py` | Range request handling |
+| `test_refetch_variant.py` | An expired stylesheet refetched with a full 200 (no validator, or an ETag the origin answers with a 200): a client without Accept-Encoding gets the optimized copy back within the optimizer's retry window |
 | `test_transfer_encoding.py` | Transfer-Encoding correctness |
 | `test_host_forwarding.py` | Host header forwarding to origin |
 | `test_pagespeed_specific.py` | PageSpeed-specific behaviors (X-PageSpeed header, etc.) |
