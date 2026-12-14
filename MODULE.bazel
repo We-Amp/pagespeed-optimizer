@@ -706,10 +706,7 @@ http_archive(
     build_file = "//third_party:optipng.BUILD",
     sha256 = "25a3bd68481f21502ccaa0f4c13f84dcf6b20338e4c4e8c51f2cefbd8513398c",
     strip_prefix = "optipng-0.7.8",
-    urls = [
-        "https://prdownloads.sourceforge.net/optipng/optipng-0.7.8.tar.gz?download",
-        "https://distfiles.macports.org/optipng/optipng-0.7.8.tar.gz",
-    ],
+    urls = ["https://prdownloads.sourceforge.net/optipng/optipng-0.7.8.tar.gz?download", "https://distfiles.macports.org/optipng/optipng-0.7.8.tar.gz"],
     type = "tar.gz",
 )
 
