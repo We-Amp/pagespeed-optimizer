@@ -614,7 +614,7 @@ new_git_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:git.bzl"
 # volume file; with no file to attach to it fails as before.  Directory
 # lookups carry ThreadSanitizer annotations, which compile to nothing in
 # this build.  No on-disk format change, no new source file, define or link
-# flag, so //third_party:cyclone.BUILD is unchanged.  The other 4 commits
+# flag, so //third_party:cyclone.BUILD is unchanged.  The other 5 commits
 # are documentation and CI only.
 #
 # mod_pagespeed 1.1 vendors its own copy of Cyclone and must move to the
