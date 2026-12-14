@@ -8505,6 +8505,25 @@ TEST_F(HtmlParseTest, TokenSizeLimitPassesThroughHugeAttribute) {
   EXPECT_TRUE(output_ == input);
 }
 
+// The token crosses the cap in the second of two ParseText chunks: the
+// bytes of the first chunk still come out, as do the rest of the second.
+TEST_F(HtmlParseTest, TokenSizeLimitAcrossTwoChunks) {
+  std::string first = "<div><!--";
+  first.append(kTestMaxTokenSize / 2, 'A');
+  std::string second(kTestMaxTokenSize / 2 + 2, 'A');
+  second += "--><p id=\"marker\">tail</p></div>";
+
+  output_.clear();
+  html_parse_->StartParse("http://test.com/");
+  html_parse_->ParseText(first);
+  html_parse_->ParseText(second);
+  html_parse_->FinishParse();
+
+  EXPECT_TRUE(html_parse_->passing_through());
+  EXPECT_FALSE(html_parse_->size_limit_exceeded());
+  EXPECT_TRUE(output_ == first + second);
+}
+
 TEST_F(HtmlParseTest, TokenSizeLimitNotTriggeredUnderLimit) {
   // A comment just under the limit should parse normally.
   std::string normal_comment = "<!-- short comment -->after";

@@ -1331,6 +1331,41 @@ TEST(PageSpeedCApi, HtmlProcessTokenOverParserCapKeepsItsTail) {
   ps_html_result_free(result);
 }
 
+// A second pass over the first pass's output (a revalidation of the stored
+// page) is byte-stable: what the first pass injected sits before the big
+// script, and the passed-through rest comes out as it went in.
+TEST(PageSpeedCApi, HtmlProcessTokenOverParserCapSecondPassIsStable) {
+  ps_html_config_t config;
+  ps_html_config_init(&config);
+  config.max_html_size = size_t{16} << 20;
+  const std::string html = PageWithInlineScript(size_t{11} << 20);
+
+  ps_html_result_t* first = nullptr;
+  ASSERT_EQ(ps_html_process(html.data(), html.size(), "http://example.com/page",
+                            nullptr, &config, nullptr, &first),
+            PS_OK);
+  ASSERT_NE(first, nullptr);
+  ASSERT_EQ(ps_html_result_modified(first), 1);
+  size_t first_len = 0;
+  const char* first_out = ps_html_result_output(first, &first_len);
+  ASSERT_NE(first_out, nullptr);
+  const std::string once(first_out, first_len);
+  ps_html_result_free(first);
+
+  ps_html_result_t* second = nullptr;
+  ASSERT_EQ(ps_html_process(once.data(), once.size(), "http://example.com/page",
+                            nullptr, &config, nullptr, &second),
+            PS_OK);
+  ASSERT_NE(second, nullptr);
+  if (ps_html_result_modified(second) != 0) {
+    size_t second_len = 0;
+    const char* second_out = ps_html_result_output(second, &second_len);
+    ASSERT_NE(second_out, nullptr);
+    EXPECT_TRUE(std::string_view(second_out, second_len) == once);
+  }
+  ps_html_result_free(second);
+}
+
 TEST(PageSpeedCApi, HtmlTransformTokenOverParserCapKeepsItsTail) {
   const std::string small = PageWithInlineScript(0);
   const std::string html = PageWithInlineScript(size_t{11} << 20);

@@ -7701,8 +7701,8 @@ void Worker::HandleNotification(const CacheNotification& notification,
       if (transform_parser.size_limit_exceeded()) {
         stats_.html_assembly_skipped.fetch_add(1, std::memory_order_relaxed);
         LogInfo(
-            "HTML transform left %s unchanged: a token exceeds the "
-            "parser's size limit",
+            "HTML transform left %s unchanged: the parse-size limit was "
+            "exceeded",
             notification.url.c_str());
         finish_unchanged();
         return;
