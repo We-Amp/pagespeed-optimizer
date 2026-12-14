@@ -304,7 +304,7 @@ lightweight built-in charting library.
   endpoints the console uses
 - [Browser Analysis](/docs/browser-analysis/) — How headless Chrome powers the
   waterfall viewer, visual diff, and critical CSS extraction
-- [Configuration Reference](/docs/configuration/) — All worker flags and tuning
+- [Worker configuration](/docs/worker-configuration/) — All worker flags and tuning
   options available through the config panel
 - [Production Deployment](/docs/production-deployment/) — Put the worker and
   console behind nginx and lock the API port down for production

@@ -168,10 +168,13 @@ serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns 
 1. Install the optimizer and restart it before you reload the web server. A
    worker from an earlier release refuses the module's notifications.
 2. Start the worker with `--html-mode markdown-static` (or `markdown-rendered`)
-   and `--agent-optimize`. The Docker images set the second flag with
-   `PAGESPEED_AGENT_OPTIMIZE=true` but have no variable for the HTML mode
-   and do not pass arguments through; set the mode with the `html_mode` key in
-   `pagespeed.json`, which the worker reads at start from the directory that
+   and `--agent-optimize`. The Docker images set these with
+   `PAGESPEED_HTML_MODE=markdown-static` and `PAGESPEED_AGENT_OPTIMIZE=true`,
+   or you can pass the flags as container arguments (`docker run IMAGE
+   --html-mode markdown-static --agent-optimize`, or `worker.extraArgs` in the
+   Helm chart). In 2.12.0 and earlier the images have no HTML-mode variable and
+   do not pass arguments through; there, set the mode with the `html_mode` key
+   in `pagespeed.json`, which the worker reads at start from the directory that
    holds its cache volume (`/data` by default in the images), or with
    `PATCH /v1/config` on the worker's API, with the management API enabled
    (`PAGESPEED_API_PORT` or `PAGESPEED_API_SOCKET`). The mode applies to the

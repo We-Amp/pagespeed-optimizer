@@ -433,6 +433,7 @@ gtest_test(
         "//lib/base:message_handler",
         "//src/product_version:version",
         "//src/worker:api_handlers",
+        "//src/worker:browser_analysis_manager",
         "//src/worker:config_file",
         "//src/worker:config_persister",
         "//src/worker:serve_stats",
@@ -530,6 +531,7 @@ gtest_test(
     shard_count = 16,
     deps = [
         "//lib/base:message_handler",
+        "//lib/base:url_util",
         "//lib/cache:freshness",
         "//lib/cache:html_withheld_marker",
         "//lib/cache:markdown_coding",
