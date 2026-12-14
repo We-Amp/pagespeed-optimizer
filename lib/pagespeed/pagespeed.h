@@ -113,7 +113,11 @@ extern "C" {
  * 1.18 structures also carry stale-if-error fields, which are reserved and
  * have no effect in this release. A caller sends grace_s only to a library
  * whose ps_version_minor() is 18 or more. A front end or library built before
- * 1.18 serves fresh pages only, as before.
+ * 1.18 serves fresh pages only, as before. 1.18 also adds
+ * PS_CC_ORIGIN_NO_CACHE_VERIFIED: ps_parse_cache_control sets it for a
+ * `no-cache` that names only Set-Cookie, and ps_evaluate_freshness and the
+ * stored-facts fillers then treat such an entry as reusable while fresh
+ * (still never stale).
  *
  * A published constant is ABI surface too (see ABI.md), so a minor that adds
  * only one still moves the number: it is what a consumer compiles against to
@@ -412,6 +416,13 @@ PS_EXPORT int ps_normalize_hostname(const char* hostname, char* out_buf,
 /* More than one s-maxage directive was seen (the value kept is the last).
  * Such a response is not treated as explicitly shareable. */
 #define PS_CC_ORIGIN_S_MAXAGE_REPEATED 0x4000u
+/* Set with PS_CC_ORIGIN_NO_CACHE_QUALIFIED when every `no-cache` on a line
+ * named only Set-Cookie or Set-Cookie2. Any other qualified `no-cache` sets
+ * PS_CC_ORIGIN_NO_CACHE_BARE instead. The response's `no-cache` is blanket
+ * unless NO_CACHE_QUALIFIED and NO_CACHE_VERIFIED are both set and
+ * NO_CACHE_BARE is clear; only then may it be reused while fresh, never with
+ * a Set-Cookie. Flags written before 1.18 never carry it. */
+#define PS_CC_ORIGIN_NO_CACHE_VERIFIED 0x8000u
 
 /* ---------- cache ---------- */
 

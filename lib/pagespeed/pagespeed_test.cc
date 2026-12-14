@@ -6121,7 +6121,8 @@ const BitTable kCcBits = {
     {"private_bare", PS_CC_ORIGIN_PRIVATE_BARE},
     {"no_cache_qualified", PS_CC_ORIGIN_NO_CACHE_QUALIFIED},
     {"no_cache_bare", PS_CC_ORIGIN_NO_CACHE_BARE},
-    {"s_maxage_repeated", PS_CC_ORIGIN_S_MAXAGE_REPEATED}};
+    {"s_maxage_repeated", PS_CC_ORIGIN_S_MAXAGE_REPEATED},
+    {"no_cache_verified", PS_CC_ORIGIN_NO_CACHE_VERIFIED}};
 const BitTable kNotifyBits = {{"host_vouched", PS_NOTIFY_FLAG_HOST_VOUCHED},
                               {"from_module", PS_NOTIFY_FLAG_FROM_MODULE},
                               {"html_stored", PS_NOTIFY_FLAG_HTML_STORED}};

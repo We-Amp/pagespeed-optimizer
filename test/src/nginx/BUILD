@@ -101,6 +101,9 @@ gtest_test(
 gtest_test(
     name = "restamp_apply_test",
     deps = [
+        "//lib/cache:cache_control_header",
+        "//lib/cache:freshness",
+        "//lib/cache:origin_cache_control",
         "//lib/cache:pagespeed_cache",
         "//lib/classify:alternate_id",
         "//lib/classify:alternate_metadata",
