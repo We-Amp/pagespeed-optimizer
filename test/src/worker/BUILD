@@ -245,6 +245,7 @@ gtest_test(
         "//lib/image:quality_verifier",
         "//lib/image:read_image",
         "//src/worker:image_transcoder",
+        "//test/lib/image:oversized_image_stubs",
         "@libavif",
         "@libwebp//:webp_encode",
     ],
@@ -541,6 +542,7 @@ gtest_test(
     shard_count = 16,
     deps = [
         "//lib/base:message_handler",
+        "//lib/base:url_util",
         "//lib/cache:freshness",
         "//lib/cache:headers_sidecar",
         "//lib/cache:html_withheld_marker",

@@ -375,6 +375,20 @@ TranscodeResult ImageTranscoder::ConvertToWebp(std::string_view input_data) {
     return {false, {}, {}, "Failed to create scanline reader"};
   }
 
+  // The WebP writer holds the whole picture, so apply the decode budget
+  // DecodeToPixels applies, before anything is allocated.
+  const uint64_t decoded_size64 =
+      static_cast<uint64_t>(reader->GetImageWidth()) *
+      reader->GetImageHeight() *
+      image_compression::GetNumChannelsFromPixelFormat(reader->GetPixelFormat(),
+                                                       handler_);
+  if (decoded_size64 > kMaxDecodedPixels) {
+    return {false,
+            {},
+            {},
+            "ConvertToWebp: decoded image too large for WebP conversion"};
+  }
+
   // Configure WebP output. Sources here are JPEG/PNG stills: encode
   // lossy so webp_quality controls fidelity (WebpConfiguration defaults
   // to lossless, under which photos either exceed the size gate below
@@ -649,7 +663,9 @@ DecodedImage ImageTranscoder::DecodeToPixels(std::string_view input_data) {
       handler_->Warning("Decoded image too large (%" PRIu64 " > %zu bytes)",
                         buffer_size64, kMaxDecodedPixels);
     }
-    return {};
+    DecodedImage refused;
+    refused.too_large = true;
+    return refused;
   }
   auto buffer_size = static_cast<size_t>(buffer_size64);
 
@@ -672,6 +688,11 @@ DecodedImage ImageTranscoder::DecodeAvifToPixels(std::string_view input_data) {
   if (decoder == nullptr) {
     return {};
   }
+  // Let libavif refuse, while parsing, an image the decode budget below
+  // would refuse anyway: the RGB conversion needs at least 3 bytes per
+  // pixel, and no side may exceed the scanline readers' cap.
+  decoder->imageSizeLimit = static_cast<uint32_t>(kMaxDecodedPixels / 3);
+  decoder->imageDimensionLimit = image_compression::kScanlineMaxDimension;
   avifResult result = avifDecoderSetIOMemory(
       decoder, reinterpret_cast<const uint8_t*>(input_data.data()),
       input_data.size());
@@ -679,6 +700,21 @@ DecodedImage ImageTranscoder::DecodeAvifToPixels(std::string_view input_data) {
     result = avifDecoderParse(decoder);
   }
   if (result == AVIF_RESULT_OK) {
+    // Parse has read the dimensions; check the budget before the frame is
+    // decoded, not after.
+    const uint64_t parsed_rgb_size64 =
+        static_cast<uint64_t>(decoder->image->width) * decoder->image->height *
+        (decoder->alphaPresent != AVIF_FALSE ? 4 : 3);
+    if (parsed_rgb_size64 > kMaxDecodedPixels) {
+      if (handler_ != nullptr) {
+        handler_->Warning("Decoded AVIF too large (%" PRIu64 " > %zu bytes)",
+                          parsed_rgb_size64, kMaxDecodedPixels);
+      }
+      avifDecoderDestroy(decoder);
+      DecodedImage refused;
+      refused.too_large = true;
+      return refused;
+    }
     result = avifDecoderNextImage(decoder);
   }
   if (result != AVIF_RESULT_OK) {
@@ -719,7 +755,9 @@ DecodedImage ImageTranscoder::DecodeAvifToPixels(std::string_view input_data) {
                         rgb_buffer_size64, kMaxDecodedPixels);
     }
     avifDecoderDestroy(decoder);
-    return {};
+    DecodedImage refused;
+    refused.too_large = true;
+    return refused;
   }
   auto buffer_size = static_cast<size_t>(static_cast<uint64_t>(image->width) *
                                          image->height * bytes_per_pixel);
@@ -1339,7 +1377,23 @@ MultiTranscodeResult ImageTranscoder::TranscodeMulti(
             "Multi-transcode: pixel decode failed, "
             "falling back to individual paths");
       }
+      const bool too_large = decoded->too_large;
       for (auto fmt : formats) {
+        // An image refused for the decode budget gets no WebP or AVIF: the
+        // per-format paths would decode the same full image the budget just
+        // refused, and on failure fall through to re-encoding the original,
+        // which the original-format slot below already does once.
+        if (too_large && (fmt == CapabilityMask::ImageFormat::kWebP ||
+                          fmt == CapabilityMask::ImageFormat::kAvif)) {
+          TranscodeResult refused = {
+              false, {}, {}, "decoded image exceeds the decode budget"};
+          if (fmt == CapabilityMask::ImageFormat::kWebP) {
+            result.webp = std::move(refused);
+          } else {
+            result.avif = std::move(refused);
+          }
+          continue;
+        }
         CapabilityMask mask;
         mask.set_image_format(fmt);
         auto single = Transcode(input_data, mask);

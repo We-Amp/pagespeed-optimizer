@@ -271,6 +271,7 @@ cc_library(
         "//lib/image:quality_predictor",
         "//lib/image:quality_verifier",
         "//lib/image:read_image",
+        "//lib/image:scanline_utils",
         "//lib/image:webp",
         "@libavif",
     ],
