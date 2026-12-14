@@ -330,7 +330,9 @@ set the job runs slower, never fails for that reason. In `pipeline-pr.yml`:
   header that no `.cc` file includes directly is followed through the headers
   that include it until the `.cc` files are found, so a changed header always
   reaches at least one translation unit. clang-format checks only the changed
-  C/C++ files. A changed `.cc` file with no compilation-database entry fails
+  C/C++ files, selected by `tools/ci/lint-format-select.sh` (self-test
+  `tools/ci/test_lint_format_select.sh`): an empty changed list checks nothing
+  and a missing list fails the step. A changed `.cc` file with no compilation-database entry fails
   the job; a dependant of a header that is not in the database is listed in the
   log and skipped. When the changed files reach no translation unit clang-tidy
   is skipped with a log line, and when no C/C++ file changed at all the job
