@@ -245,6 +245,7 @@ cc_library(
         ":font_url_extractor",
         ":html_scanner",
         "//src/browser:optimization_profile",
+        "@com_google_absl//absl/container:flat_hash_map",
         "@com_google_absl//absl/strings",
     ],
 )

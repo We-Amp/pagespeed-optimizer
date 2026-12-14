@@ -13,6 +13,7 @@
 #include <string_view>
 #include <vector>
 
+#include "absl/container/flat_hash_map.h"
 #include "absl/strings/ascii.h"
 #include "absl/strings/match.h"
 #include "absl/strings/numbers.h"
@@ -193,6 +194,8 @@ FontPreloadPage FontPreloadPageFor(const HtmlScanResult& scan,
     const std::vector<std::string> sources =
         ExtractFontUrls(combined_css, kMaxCssFontSources);
     if (sources.size() >= kMaxCssFontSources) page.css_complete = false;
+    absl::flat_hash_map<std::string, size_t> index_of;
+    index_of.reserve(sources.size());
     for (const std::string& source : sources) {
       const bool root_relative = IsRootRelative(source);
       if (!root_relative && !IsAbsoluteHttp(source)) continue;
@@ -208,13 +211,14 @@ FontPreloadPage FontPreloadPageFor(const HtmlScanResult& scan,
         // The resolved path, as the browser requests it on any host.
         font.href = font.absolute.substr(page.origin.size());
       }
-      auto same = std::find_if(
-          page.css_fonts.begin(), page.css_fonts.end(),
-          [&](const auto& f) { return f.absolute == font.absolute; });
-      if (same == page.css_fonts.end()) {
+      // First seen keeps its place; the index holds its own copy of each
+      // key, since css_fonts moves its strings as it grows.
+      const auto [it, inserted] =
+          index_of.try_emplace(font.absolute, page.css_fonts.size());
+      if (inserted) {
         page.css_fonts.push_back(std::move(font));
-      } else if (same->href != font.href) {
-        same->href.clear();  // written both ways
+      } else if (page.css_fonts[it->second].href != font.href) {
+        page.css_fonts[it->second].href.clear();  // written both ways
       }
     }
   }

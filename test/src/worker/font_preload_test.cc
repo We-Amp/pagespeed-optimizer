@@ -3,6 +3,7 @@
 
 #include "src/worker/font_preload.h"
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -134,6 +135,37 @@ TEST(FontPreloadPageTest, AnUnknownSchemeChecksNothing) {
   EXPECT_TRUE(
       SelectFontPreloadCandidates({{"https://example.com/f/a.woff2", ""}}, page)
           .urls.empty());
+}
+
+// Thousands of long font URLs that share a prefix and differ only at the
+// end, some written both root-relative and absolute: each font is listed once,
+// in first-seen order, and one written both ways has no preload href.
+TEST(FontPreloadPageTest, ManyNearIdenticalSourcesAreListedOnceInOrder) {
+  constexpr int kFonts = 3800;
+  const std::string prefix = "/fonts/" + std::string(200, 'a') + "/";
+  auto path = [&](int i) { return prefix + std::to_string(i) + ".woff2"; };
+  std::string css;
+  int written = 0;
+  auto face = [&](const std::string& url) {
+    css += "@font-face{font-family:F;src:url(" + url + ")}";
+    ++written;
+  };
+  for (int i = 0; i < kFonts; ++i) {
+    if (i % 100 == 50) face(std::string(kOrigin) + path(i));
+    face(path(i));
+    if (i % 100 == 0) face(std::string(kOrigin) + path(i));
+  }
+  ASSERT_LT(static_cast<size_t>(written), kMaxCssFontSources);
+  const HtmlScanResult scan = ScanPage(kPageHtml);
+  const FontPreloadPage page = PageFor(scan, css);
+  EXPECT_TRUE(page.css_complete);
+  ASSERT_EQ(page.css_fonts.size(), static_cast<size_t>(kFonts));
+  for (int i = 0; i < kFonts; ++i) {
+    SCOPED_TRACE(i);
+    const auto& font = page.css_fonts[static_cast<size_t>(i)];
+    EXPECT_EQ(font.absolute, std::string(kOrigin) + path(i));
+    EXPECT_EQ(font.href, i % 50 == 0 ? std::string() : path(i));
+  }
 }
 
 TEST(FontPreloadPageTest, AScanWithoutTheInputsChecksNothing) {
