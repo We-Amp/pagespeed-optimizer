@@ -1605,12 +1605,25 @@ class WorkerHealAcrossDropTest : public WorkerTest {
   void Drop(Worker& worker, const std::string& path,
             const CacheNotification& notification) {
     (void)worker.cache()->Remove(path, "", "https");
+    drop_received_target_.store(worker.stats().notifications_received.load() +
+                                1);
     SendNotification(DropNotice(notification));
   }
 
-  // Waits for the notice to have emptied the key, then asserts it is empty.
+  // Waits until the worker has received the last drop notice and finished
+  // the work in hand (a notice held behind the URL's running item is
+  // handled before that item retires), then asserts the key is empty.
+  // Waiting for the key alone is not enough: the front end's removal
+  // empties it before the notice is handled.
   void ExpectKeyEmptied(Worker& worker, const std::string& path,
                         bool with_sidecar) {
+    EXPECT_TRUE(WaitFor([&]() {
+      return worker.stats().notifications_received.load() >=
+             drop_received_target_.load();
+    })) << "the drop notice never arrived";
+    // Counted on arrival, a few statements before it is queued.
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    WaitForWorkerIdle(worker);
     const bool emptied = WaitFor([&]() { return KeyEmpty(worker, path); });
     WaitForWorkerIdle(worker);
     auto family = worker.cache()->ListAlternates(path, "", "https");
@@ -1623,6 +1636,8 @@ class WorkerHealAcrossDropTest : public WorkerTest {
           worker.cache()->ReadHeadersSidecar(path, "", "https").has_value());
     }
   }
+
+  std::atomic<uint64_t> drop_received_target_{0};
 
   // `earlier_drop`: the URL is dropped once (and re-recorded) shortly before
   // the drop the heal straddles.
