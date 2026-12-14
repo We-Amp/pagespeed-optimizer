@@ -222,13 +222,19 @@ void DownsampleInPlace(std::array<std::vector<float>, 3>& planes,
 // The whole image, converted to linear light and downsampled |levels|
 // times as the metric does it, as a float linear-sRGB PackedPixelFile:
 // given to the metric, its scales are the whole image's scales |levels|
-// and up.  Built a band of rows at a time, so the image is never held at
-// full resolution in float.
+// and up.  Built a block of rows and columns at a time, at most
+// |tile_pixels| pixels, so the image is never held at full resolution in
+// float.  Like the metric, which reads only the colour channels
+// (ConvertPackedPixelFileToImage3F), it ignores alpha.
 bool BuildDownsampledPPF(const uint8_t* pixels, uint32_t width, uint32_t height,
-                         int bpp, int levels,
+                         int bpp, int levels, uint64_t tile_pixels,
                          jxl::extras::PackedPixelFile* ppf) {
-  // A multiple of 2^levels, so that interior bands halve evenly.
-  constexpr uint32_t kBandRows = 32;
+  // Multiples of 2^levels, so that interior blocks halve evenly; only the
+  // last block in each direction holds the image's own edge.
+  constexpr uint32_t kBlockRows = 32;
+  const auto block_columns = static_cast<uint32_t>(std::min<uint64_t>(
+      width, std::max<uint64_t>(kTileAlign, tile_pixels / kBlockRows /
+                                                kTileAlign * kTileAlign)));
   const uint64_t out_w = Halved(width, levels);
   const uint64_t out_h = Halved(height, levels);
 
@@ -244,35 +250,39 @@ bool BuildDownsampledPPF(const uint8_t* pixels, uint32_t width, uint32_t height,
 
   const std::array<float, 256>& linear = SrgbToLinear();
   const size_t stride = static_cast<size_t>(width) * bpp;
-  std::array<std::vector<float>, 3> band;
-  for (std::vector<float>& plane : band) {
-    plane.resize(static_cast<size_t>(width) * kBandRows);
+  std::array<std::vector<float>, 3> block;
+  for (std::vector<float>& plane : block) {
+    plane.resize(static_cast<size_t>(block_columns) * kBlockRows);
   }
-  uint64_t out_row = 0;
-  for (uint32_t y0 = 0; y0 < height; y0 += kBandRows) {
-    const uint32_t rows = std::min(kBandRows, height - y0);
-    for (uint32_t y = 0; y < rows; ++y) {
-      const uint8_t* src = pixels + ((static_cast<size_t>(y0) + y) * stride);
-      for (uint32_t x = 0; x < width; ++x) {
-        const size_t at = (static_cast<size_t>(y) * width) + x;
-        const uint8_t* px = src + (static_cast<size_t>(x) * bpp);
-        for (size_t c = 0; c < 3; ++c) {
-          band[c][at] = linear[px[bpp == 1 ? 0 : c]];
+  for (uint32_t y0 = 0; y0 < height; y0 += kBlockRows) {
+    const uint32_t rows = std::min(kBlockRows, height - y0);
+    const uint64_t out_y0 = Halved(y0, levels);
+    for (uint32_t x0 = 0; x0 < width; x0 += block_columns) {
+      const uint32_t columns = std::min(block_columns, width - x0);
+      for (uint32_t y = 0; y < rows; ++y) {
+        const uint8_t* src = pixels + ((static_cast<size_t>(y0) + y) * stride) +
+                             (static_cast<size_t>(x0) * bpp);
+        for (uint32_t x = 0; x < columns; ++x) {
+          const size_t at = (static_cast<size_t>(y) * columns) + x;
+          const uint8_t* px = src + (static_cast<size_t>(x) * bpp);
+          for (size_t c = 0; c < 3; ++c) {
+            block[c][at] = linear[px[bpp == 1 ? 0 : c]];
+          }
+        }
+      }
+      uint64_t w = columns;
+      uint64_t h = rows;
+      for (int i = 0; i < levels; ++i) DownsampleInPlace(block, &w, &h);
+      const uint64_t out_x0 = Halved(x0, levels);
+      for (uint64_t y = 0; y < h; ++y) {
+        float* dst = out + ((((out_y0 + y) * out_w) + out_x0) * 3);
+        for (uint64_t x = 0; x < w; ++x) {
+          for (size_t c = 0; c < 3; ++c) {
+            dst[(x * 3) + c] = block[c][(y * w) + x];
+          }
         }
       }
     }
-    uint64_t w = width;
-    uint64_t h = rows;
-    for (int i = 0; i < levels; ++i) DownsampleInPlace(band, &w, &h);
-    for (uint64_t y = 0; y < h && out_row + y < out_h; ++y) {
-      float* dst = out + ((out_row + y) * out_w * 3);
-      for (uint64_t x = 0; x < w; ++x) {
-        for (size_t c = 0; c < 3; ++c) {
-          dst[(x * 3) + c] = band[c][(y * w) + x];
-        }
-      }
-    }
-    out_row += h;
   }
 
   memset(&ppf->info, 0, sizeof(ppf->info));
@@ -410,16 +420,31 @@ std::vector<VerifyTile> PlanVerifyTiles(uint32_t width, uint32_t height,
     return {{0, 0, width, height}};
   }
   // Columns only where a band of the minimum height would exceed the tile
-  // size: 8192 pixels wide at the default size.
-  const uint64_t max_column_units = std::max<uint64_t>(
+  // size: 8192 pixels wide at the default size.  A short image whose bands
+  // cannot be made shorter (every band keeps at least 8 units) gets
+  // narrower columns instead, until every tile fits.
+  uint64_t max_column_units = std::max<uint64_t>(
       kMinTileUnits,
       tile_pixels / (uint64_t{kMinTileUnits} * kTileAlign) / kTileAlign);
-  const auto columns = SplitExtent(width, max_column_units);
-  uint32_t widest = 0;
-  for (const auto& c : columns) widest = std::max(widest, c.second);
-  const uint64_t max_row_units =
-      std::max<uint64_t>(kMinTileUnits, tile_pixels / widest / kTileAlign);
-  const auto rows = SplitExtent(height, max_row_units);
+  std::vector<std::pair<uint32_t, uint32_t>> columns;
+  std::vector<std::pair<uint32_t, uint32_t>> rows;
+  while (true) {
+    columns = SplitExtent(width, max_column_units);
+    uint32_t widest = 0;
+    for (const auto& c : columns) widest = std::max(widest, c.second);
+    const uint64_t max_row_units =
+        std::max<uint64_t>(kMinTileUnits, tile_pixels / widest / kTileAlign);
+    rows = SplitExtent(height, max_row_units);
+    uint32_t tallest = 0;
+    for (const auto& r : rows) tallest = std::max(tallest, r.second);
+    if (uint64_t{widest} * tallest <= tile_pixels ||
+        max_column_units <= kMinTileUnits) {
+      break;
+    }
+    max_column_units = std::max<uint64_t>(
+        kMinTileUnits,
+        std::min(max_column_units - 1, tile_pixels / tallest / kTileAlign));
+  }
 
   std::vector<VerifyTile> tiles;
   tiles.reserve(columns.size() * rows.size());
@@ -477,8 +502,10 @@ std::optional<float> ComputeSSIMULACRA2Tiled(const uint8_t* original,
       combined.scales.size() == static_cast<size_t>(levels)) {
     jxl::extras::PackedPixelFile orig_ppf;
     jxl::extras::PackedPixelFile dist_ppf;
-    if (!BuildDownsampledPPF(original, width, height, bpp, levels, &orig_ppf) ||
-        !BuildDownsampledPPF(encoded, width, height, bpp, levels, &dist_ppf)) {
+    if (!BuildDownsampledPPF(original, width, height, bpp, levels, tile_pixels,
+                             &orig_ppf) ||
+        !BuildDownsampledPPF(encoded, width, height, bpp, levels, tile_pixels,
+                             &dist_ppf)) {
       if (handler != nullptr) {
         handler->Warning("SSIMULACRA2: failed to build downsampled PPF");
       }

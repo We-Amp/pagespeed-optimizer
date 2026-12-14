@@ -11168,7 +11168,9 @@ TEST(ImageTranscoderVerifyMemoryTest, AtBudgetRgbJobPeakIsBounded) {
             << cost.peak_resident_growth / kMiB << " MiB, estimate "
             << ImageTranscoder::EstimateJobPeakBytes(jpeg, true) / kMiB
             << " MiB\n";
-  if (!cost.memory_measured) GTEST_SKIP() << "memory not measured here";
+  if (!cost.memory_measured || !cost.peak_reset) {
+    GTEST_SKIP() << "the call's own peak is not measured here";
+  }
   EXPECT_LT(cost.peak_resident_growth, 600 * kMiB)
       << "the maximum means the conversion failed or did not score";
   EXPECT_LE(cost.peak_resident_growth,
@@ -11193,6 +11195,8 @@ TEST(ImageTranscoderVerifyMemoryTest, JobEstimateCoversMeasuredPeak) {
       {"1 MP", MakePhotoJpeg(1024, 1024), true},
       {"2 MP", MakePhotoJpeg(2048, 1024), true},
       {"8 MP", MakePhotoJpeg(3264, 2448), true},
+      // Wide and short: the check narrows its columns to stay in a tile.
+      {"8192x480", MakePhotoJpeg(8192, 480), true},
       // A gray candidate decodes back as RGB, over the budget at this size,
       // so the check declines without scoring; the estimate still counts it.
       {"at-budget gray", MakeTexturedGrayJpeg(7232, 7232), false},
@@ -11206,7 +11210,9 @@ TEST(ImageTranscoderVerifyMemoryTest, JobEstimateCoversMeasuredPeak) {
     std::cout << c.name << " job peak growth "
               << cost.peak_resident_growth / kMiB << " MiB, estimate "
               << estimate / kMiB << " MiB\n";
-    if (!cost.memory_measured) GTEST_SKIP() << "memory not measured here";
+    if (!cost.memory_measured || !cost.peak_reset) {
+      GTEST_SKIP() << "the call's own peak is not measured here";
+    }
     EXPECT_LE(cost.peak_resident_growth, estimate);
   }
 }

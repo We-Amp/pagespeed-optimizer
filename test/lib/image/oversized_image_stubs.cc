@@ -224,20 +224,22 @@ namespace {
 
 // In a freshly forked child: returns heap the parent freed but still holds
 // to the system, so that the call cannot reuse it unseen, and restarts the
-// peak resident size from what the child now holds.  Best effort: where
-// either is unavailable the growth reported can only be lower.
-void ForgetInheritedPeak() {
+// peak resident size from what the child now holds.  Returns false where
+// the peak could not be restarted; the growth reported can then be lower
+// than the call's own.
+bool ForgetInheritedPeak() {
 #if defined(__GLIBC__)
   malloc_trim(0);
 #endif
 #if defined(__linux__)
   const int fd = open("/proc/self/clear_refs", O_WRONLY | O_CLOEXEC);
-  if (fd >= 0) {
-    // "5" resets the peak resident size to the current one.
-    const ssize_t ignored = write(fd, "5", 1);
-    (void)ignored;
-    close(fd);
-  }
+  if (fd < 0) return false;
+  // "5" resets the peak resident size to the current one.
+  const bool reset = write(fd, "5", 1) == 1;
+  close(fd);
+  return reset;
+#else
+  return false;
 #endif
 }
 
@@ -252,7 +254,7 @@ CallCost MeasureInChild(const std::function<void()>& fn) {
     const pid_t pid = fork();
     if (pid == 0) {
       close(fds[0]);
-      ForgetInheritedPeak();
+      const bool peak_reset = ForgetInheritedPeak();
       const uint64_t peak_before = PeakResidentBytes();
       const auto start = std::chrono::steady_clock::now();
       fn();
@@ -264,6 +266,7 @@ CallCost MeasureInChild(const std::function<void()>& fn) {
       child.peak_resident_growth =
           peak_after > peak_before ? peak_after - peak_before : 0;
       child.memory_measured = true;
+      child.peak_reset = peak_reset;
       const ssize_t written = write(fds[1], &child, sizeof(child));
       _exit(written == static_cast<ssize_t>(sizeof(child)) ? 0 : 1);
     }
@@ -281,6 +284,7 @@ CallCost MeasureInChild(const std::function<void()>& fn) {
       cost.seconds = std::numeric_limits<double>::infinity();
       cost.peak_resident_growth = std::numeric_limits<uint64_t>::max();
       cost.memory_measured = true;
+      cost.peak_reset = true;  // The maximum must fail the bounds.
       return cost;
     }
     close(fds[0]);

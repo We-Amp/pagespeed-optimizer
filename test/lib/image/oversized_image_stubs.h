@@ -43,6 +43,9 @@ struct CallCost {
   // False where the platform cannot measure memory in a child process
   // (peak_resident_growth is then 0 and says nothing).
   bool memory_measured = false;
+  // True where the child could drop the heap and peak it inherited, so
+  // that peak_resident_growth is the call's own and not an underestimate.
+  bool peak_reset = false;
 };
 
 // True in a build whose sanitizer inflates resident memory (shadow memory,

@@ -13,6 +13,7 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -72,13 +73,10 @@ void ExpectValidPlan(uint32_t width, uint32_t height, uint64_t tile_pixels) {
     // Each dimension spans the image or is long enough for all six scales.
     EXPECT_TRUE(t.width == width || t.width >= 225) << t.width;
     EXPECT_TRUE(t.height == height || t.height >= 225) << t.height;
-    // Within the cap, except where a run had to be kept at the minimum
-    // length (fewer than 16 units of 32 pixels) rather than split.
-    if (tiles.size() > 1) {
-      EXPECT_TRUE(uint64_t{t.width} * t.height <= tile_pixels ||
-                  t.width < 512 || t.height < 512)
-          << t.width << "x" << t.height;
-    }
+    // Within the cap.
+    EXPECT_LE(uint64_t{t.width} * t.height,
+              std::max<uint64_t>(tile_pixels, uint64_t{width} * height))
+        << t.width << "x" << t.height;
     for (uint32_t y = t.y; y < t.y + t.height; ++y) {
       for (uint32_t x = t.x; x < t.x + t.width; ++x) {
         ++covered[(static_cast<size_t>(y) * width) + x];
@@ -93,7 +91,8 @@ TEST(VerifyTilePlanTest, CoversEveryImageExactlyOnce) {
   const uint32_t sizes[][2] = {
       {4800, 3640}, {7232, 7232}, {65500, 800}, {9000, 200}, {2049, 1024},
       {1920, 1080}, {8448, 288},  {2304, 1536}, {300, 9000}, {8, 8},
-      {8193, 4000}, {16384, 300}, {1448, 1449},
+      {8193, 4000}, {16384, 300}, {1448, 1449}, {8192, 480}, {65535, 480},
+      {12000, 400}, {9000, 260},
   };
   for (const auto& s : sizes) {
     ExpectValidPlan(s[0], s[1], kVerifyTilePixels);
@@ -132,12 +131,19 @@ TEST(VerifyTilePlanTest, LargeImagesAreFullWidthBands) {
 }
 
 TEST(VerifyTilePlanTest, WideImagesAreSplitIntoColumns) {
-  // Columns of at most 8192, in bands of at least 256 rows.
-  const auto wide = PlanVerifyTiles(65500, 800, kVerifyTilePixels);
-  ASSERT_EQ(24u, wide.size());
-  for (const VerifyTile& t : wide) {
-    EXPECT_LE(t.width, 8192u);
-    EXPECT_GE(t.height, 256u);
+  // Columns of at most 8192, bands of at least 256 rows, no tile over the
+  // cap: a band that cannot be made shorter gets narrower columns.
+  for (const auto& size :
+       std::vector<std::pair<uint32_t, uint32_t>>{{65500, 800}, {8192, 480}}) {
+    const auto tiles =
+        PlanVerifyTiles(size.first, size.second, kVerifyTilePixels);
+    ASSERT_GT(tiles.size(), 1u);
+    for (const VerifyTile& t : tiles) {
+      EXPECT_LE(t.width, 8192u);
+      EXPECT_GE(t.width, 256u);
+      EXPECT_GE(t.height, 256u);
+      EXPECT_LE(uint64_t{t.width} * t.height, kVerifyTilePixels);
+    }
   }
   // A short image is one band of columns.
   const auto strip = PlanVerifyTiles(8448, 288, kVerifyTilePixels);
@@ -173,10 +179,12 @@ uint8_t Clamp(float v) {
 }
 
 // A photo-like image: smooth gradients, soft shapes with hard edges, fine
-// periodic texture and grain.  |bpp| is 1 (gray) or 3 (RGB).
+// periodic texture and grain.  |bpp| is 1 (gray), 3 (RGB) or 4 (RGBA, with
+// an alpha gradient).
 std::vector<uint8_t> MakePhotoLike(uint32_t width, uint32_t height, int bpp,
                                    uint32_t seed) {
-  std::vector<uint8_t> out(static_cast<size_t>(width) * height * bpp);
+  const auto channels = static_cast<size_t>(bpp);
+  std::vector<uint8_t> out(static_cast<size_t>(width) * height * channels);
   Lcg rng(seed);
   for (uint32_t y = 0; y < height; ++y) {
     const float fy = static_cast<float>(y) / static_cast<float>(height);
@@ -194,7 +202,7 @@ std::vector<uint8_t> MakePhotoLike(uint32_t width, uint32_t height, int bpp,
           50.0f + (130.0f * fx) + (in_disc ? 60.0f : 0.0f),
           70.0f + (110.0f * fy) - (in_bar ? 40.0f : 0.0f),
           150.0f - (70.0f * fx * fy) + (in_bar ? 30.0f : 0.0f)};
-      uint8_t* p = &out[((static_cast<size_t>(y) * width) + x) * bpp];
+      uint8_t* p = &out[((static_cast<size_t>(y) * width) + x) * channels];
       if (bpp == 1) {
         p[0] = Clamp((0.3f * base[0]) + (0.5f * base[1]) + (0.2f * base[2]) +
                      texture + (4.0f * rng.Gaussian()));
@@ -202,6 +210,7 @@ std::vector<uint8_t> MakePhotoLike(uint32_t width, uint32_t height, int bpp,
         for (int c = 0; c < 3; ++c) {
           p[c] = Clamp(base[c] + texture + (4.0f * rng.Gaussian()));
         }
+        if (bpp == 4) p[3] = Clamp(255.0f * fx);
       }
     }
   }
@@ -216,7 +225,9 @@ std::vector<uint8_t> Distort(const std::vector<uint8_t>& img, uint32_t width,
                              int strength) {
   std::vector<uint8_t> out = img;
   const auto at = [&](uint32_t x, uint32_t y, int c) {
-    return ((static_cast<size_t>(y) * width) + x) * bpp + c;
+    return (
+        (((static_cast<size_t>(y) * width) + x) * static_cast<size_t>(bpp)) +
+        static_cast<size_t>(c));
   };
   switch (kind) {
     case Distortion::kBlur: {
@@ -380,12 +391,22 @@ TEST(QualityVerifierTilingTest, GrayBandsMatchWholeImage) {
                           kVerifyTilePixels);
 }
 
+// RGBA input: the metric reads only the colour channels, in the tiles and
+// in the downsampled whole image alike.
+TEST(QualityVerifierTilingTest, RgbaBandsMatchWholeImage) {
+  const uint32_t w = 2304;
+  const uint32_t h = 1536;
+  ExpectTiledMatchesWhole(MakePhotoLike(w, h, 4, 7), w, h, 4,
+                          kVerifyTilePixels);
+}
+
 // |src| repeated, mirrored at every edge so that the content stays
 // continuous, to fill |width| x |height|.
 std::vector<uint8_t> MirrorTile(const std::vector<uint8_t>& src,
                                 uint32_t src_width, uint32_t src_height,
                                 int bpp, uint32_t width, uint32_t height) {
-  std::vector<uint8_t> out(static_cast<size_t>(width) * height * bpp);
+  const auto channels = static_cast<size_t>(bpp);
+  std::vector<uint8_t> out(static_cast<size_t>(width) * height * channels);
   const auto fold = [](uint32_t v, uint32_t n) {
     const uint32_t m = v % (2 * n);
     return m < n ? m : (2 * n) - 1 - m;
@@ -394,8 +415,9 @@ std::vector<uint8_t> MirrorTile(const std::vector<uint8_t>& src,
     const uint32_t sy = fold(y, src_height);
     for (uint32_t x = 0; x < width; ++x) {
       const uint32_t sx = fold(x, src_width);
-      std::copy_n(&src[((static_cast<size_t>(sy) * src_width) + sx) * bpp], bpp,
-                  &out[((static_cast<size_t>(y) * width) + x) * bpp]);
+      std::copy_n(&src[((static_cast<size_t>(sy) * src_width) + sx) * channels],
+                  channels,
+                  &out[((static_cast<size_t>(y) * width) + x) * channels]);
     }
   }
   return out;
@@ -460,53 +482,65 @@ constexpr uint64_t kMiB = uint64_t{1} << 20;
 // child process.  The child exits non-zero, which MeasureInChild reports as
 // the maximum cost, when the comparison produces no score, so a bound
 // cannot be met by not comparing.
-uint64_t MeasureComparisonPeak(const std::vector<uint8_t>& ref,
-                               const std::vector<uint8_t>& dist, uint32_t width,
-                               uint32_t height, int bpp) {
-  const stubs::CallCost cost = stubs::MeasureInChild([&] {
+stubs::CallCost MeasureComparison(const std::vector<uint8_t>& ref,
+                                  const std::vector<uint8_t>& dist,
+                                  uint32_t width, uint32_t height, int bpp) {
+  return stubs::MeasureInChild([&] {
     NullMessageHandler handler;
     const std::optional<float> score = ComputeSSIMULACRA2(
         ref.data(), dist.data(), width, height, bpp, &handler);
     if (!score.has_value()) std::_Exit(3);
   });
-  return cost.memory_measured ? cost.peak_resident_growth : 0;
+}
+
+// The check's share of a job's memory estimate.
+uint64_t VerifyEstimate(uint32_t width, uint32_t height) {
+  return kVerifyBytesPerPixel *
+         std::min<uint64_t>(uint64_t{width} * height, kVerifyTilePixels);
+}
+
+// Compares a photo-like |width| x |height| pair in a child and checks its
+// peak against |bound| and the check's memory estimate.
+void ExpectComparisonPeakWithin(uint32_t width, uint32_t height, int bpp,
+                                uint64_t bound) {
+  SCOPED_TRACE(testing::Message() << width << "x" << height << " bpp " << bpp);
+  const auto ref = MakePhotoLike(width, height, bpp, width + height);
+  const auto dist = Distort(ref, width, height, bpp, Distortion::kNoise, 1);
+  const stubs::CallCost cost = MeasureComparison(ref, dist, width, height, bpp);
+  std::cout << width << "x" << height << " bpp " << bpp << " peak growth "
+            << cost.peak_resident_growth / kMiB << " MiB, estimate "
+            << VerifyEstimate(width, height) / kMiB << " MiB\n";
+  if (!cost.peak_reset) {
+    GTEST_SKIP() << "the child could not reset its peak";
+  }
+  EXPECT_LT(cost.peak_resident_growth, bound)
+      << "the maximum means the comparison failed";
+  EXPECT_LE(cost.peak_resident_growth, VerifyEstimate(width, height));
+}
+
+bool MemoryTestsApply() {
+  return !stubs::kResidentMemoryInflated && stubs::kMemoryMeasurable;
 }
 
 // The largest RGB image the decode budget admits (about 17.5 MP).
 TEST(QualityVerifierMemoryTest, LargeRgbPeakIsBounded) {
-  if (stubs::kResidentMemoryInflated) {
-    GTEST_SKIP() << "resident memory is inflated by the sanitizer";
-  }
-  if (!stubs::kMemoryMeasurable) {
-    GTEST_SKIP() << "memory is not measured on this platform";
-  }
-  const uint32_t w = 4800;
-  const uint32_t h = 3640;
-  const auto ref = MakePhotoLike(w, h, 3, 5);
-  const auto dist = Distort(ref, w, h, 3, Distortion::kNoise, 1);
-  const uint64_t peak = MeasureComparisonPeak(ref, dist, w, h, 3);
-  std::cout << "RGB " << w << "x" << h << " peak growth " << peak / kMiB
-            << " MiB\n";
-  EXPECT_LT(peak, 400 * kMiB);
+  if (!MemoryTestsApply()) GTEST_SKIP() << "memory is not measured here";
+  ExpectComparisonPeakWithin(4800, 3640, 3, 400 * kMiB);
 }
 
 // The largest gray image the decode budget admits (about 52 MP): gray is
 // compared as RGB, so per byte of input it is the costliest case.
 TEST(QualityVerifierMemoryTest, LargeGrayPeakIsBounded) {
-  if (stubs::kResidentMemoryInflated) {
-    GTEST_SKIP() << "resident memory is inflated by the sanitizer";
-  }
-  if (!stubs::kMemoryMeasurable) {
-    GTEST_SKIP() << "memory is not measured on this platform";
-  }
-  const uint32_t w = 7232;
-  const uint32_t h = 7232;
-  const auto ref = MakePhotoLike(w, h, 1, 6);
-  const auto dist = Distort(ref, w, h, 1, Distortion::kNoise, 1);
-  const uint64_t peak = MeasureComparisonPeak(ref, dist, w, h, 1);
-  std::cout << "gray " << w << "x" << h << " peak growth " << peak / kMiB
-            << " MiB\n";
-  EXPECT_LT(peak, 400 * kMiB);
+  if (!MemoryTestsApply()) GTEST_SKIP() << "memory is not measured here";
+  ExpectComparisonPeakWithin(7232, 7232, 1, 400 * kMiB);
+}
+
+// Wide, short images, whose bands cannot be cut shorter: the columns are
+// narrowed instead, so no part exceeds the tile size.
+TEST(QualityVerifierMemoryTest, WideShortPeaksAreBounded) {
+  if (!MemoryTestsApply()) GTEST_SKIP() << "memory is not measured here";
+  ExpectComparisonPeakWithin(8192, 480, 3, 400 * kMiB);
+  ExpectComparisonPeakWithin(65500, 800, 3, 400 * kMiB);
 }
 
 }  // namespace

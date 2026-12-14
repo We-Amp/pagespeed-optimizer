@@ -71,8 +71,10 @@ struct VerifyTile {
 
 // Splits a |width| x |height| image into tiles of about |tile_pixels|
 // pixels: one tile when the image has at most that many, otherwise bands
-// across the full width (split into columns of at most 8192 pixels in wider
-// images).  Tile origins are multiples of 32, so the metric's 2x2 pyramid
+// across the full width, split into columns of at most 8192 pixels in wider
+// images, and narrower ones where a short image cannot be cut into shorter
+// bands.  No tile has more than |tile_pixels| pixels, unless the minimum
+// tile of 256 x 256 does.  Tile origins are multiples of 32, so the metric's 2x2 pyramid
 // sees the same pixel grid at every scale as it does on the whole image,
 // and every tile is at least 256 pixels in each dimension it does not span,
 // so it yields as many scales as the whole image.  Tiles cover the image
