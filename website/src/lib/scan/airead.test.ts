@@ -821,7 +821,7 @@ describe('ungraded warnings', () => {
     const [w] = ungradedWarnings(withW('full', [robots(['OAI-SearchBot', 'PerplexityBot'])]));
     expect(w.id).toBe('search-crawlers-blocked');
     expect(w.text).toBe(
-      'robots.txt blocks 2 search-index crawlers for this page: OAI-SearchBot, PerplexityBot. The answer engines behind these crawlers may not show this page.',
+      'robots.txt blocks 2 search-index crawlers for this page, a subset of the search and user-triggered crawlers counted above: OAI-SearchBot, PerplexityBot. The answer engines behind these crawlers may not show this page.',
     );
   });
 
@@ -839,7 +839,7 @@ describe('ungraded warnings', () => {
   it('says all when every crawler is blocked', () => {
     const all = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
     expect(ungradedWarnings(withW('full', [robots(all)]))[0].text).toMatch(
-      /^robots\.txt blocks all 7 search-index crawlers we check/,
+      /^robots\.txt blocks all 7 search-index crawlers we check for this page, a subset of the search and user-triggered crawlers counted above: /,
     );
   });
 

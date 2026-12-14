@@ -431,7 +431,7 @@ test.describe('ungraded warnings', () => {
       );
       const robots = group.locator('[data-scan-warning="search-crawlers-blocked"]');
       await expect(robots).toContainText(
-        'robots.txt blocks 2 search-index crawlers for this page: OAI-SearchBot, PerplexityBot. The answer engines behind these crawlers may not show this page.',
+        'robots.txt blocks 2 search-index crawlers for this page, a subset of the search and user-triggered crawlers counted above: OAI-SearchBot, PerplexityBot. The answer engines behind these crawlers may not show this page.',
       );
       // The grade is the one the report earns without the warnings.
       await expect(page.locator('[data-scan-tile="airead"] [data-scan-value]')).toHaveText(
