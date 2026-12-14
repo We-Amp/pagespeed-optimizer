@@ -64,15 +64,16 @@ fleet=true
 heavy=true
 reason="event ${event:-none}"
 
-# The vendor cache key's inputs count as the pipeline too: a push that changes
-# one re-vendors and seeds the default branch's actions/cache entry, which
-# hosted jobs of later pull requests restore.
 # pipeline_change: the push touches the PR tier's own definition, or there is
 # no sound range to compare. With BEFORE_SHA set (a push carries up to a few
 # squashed commits), the range is BEFORE_SHA..HEAD; an all-zero or unreachable
 # BEFORE_SHA is a change. Without it, the range is HEAD^..HEAD. Renames are not
 # detected: git lists only the destination of a rename by default, which would
 # hide a move out of a pipeline path.
+#
+# The vendor cache key's inputs count as the pipeline too: a push that changes
+# one re-vendors and seeds the default branch's actions/cache entry, which
+# hosted jobs of later pull requests restore.
 pipeline_change() {
   local changed base
   git rev-parse -q --verify "HEAD^{commit}" >/dev/null 2>&1 || return 0
