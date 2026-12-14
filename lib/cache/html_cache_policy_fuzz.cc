@@ -94,7 +94,11 @@
 //     classifier's (LegacyClassifyHtmlForServe117, kept as an oracle) for
 //     every input; every stale serve is inside L' + G, below the cap, below
 //     86400 s past L', on an entry and a request no veto covers, and the
-//     same input with the entry's age at 0 serves too, with the same action.
+//     same input with the entry's age at 0 serves too, with the same action;
+//   * (1.19) the formatter takes a `rule` value exactly when an independent
+//     reading of `<index>:<id8>` does (index 0 to 63 without a leading zero,
+//     8 lowercase hex digits), so a header line named `rule` never puts other
+//     text on the line.
 
 #include "lib/cache/html_cache_policy_fuzz.h"
 
@@ -113,6 +117,7 @@
 #include <utility>
 #include <vector>
 
+#include "lib/cache/cache_control_header.h"
 #include "lib/cache/headers_sidecar.h"
 #include "lib/cache/html_cache_decision.h"
 #include "lib/cache/html_cache_policy.h"
@@ -905,7 +910,10 @@ void CheckGrace(const ParsedBlob& parsed, const HtmlStoreVerdict& v) {
   facts.store_v2 = true;
   facts.anonymous_recorded = v.request_anonymous;
   facts.stale_evaluated = true;
-  facts.no_stale = d.must_revalidate || d.proxy_revalidate;
+  // As the C API's fillers set it: any no-cache, the Set-Cookie-only form
+  // included, rules out a stale serve.
+  facts.no_stale = d.must_revalidate || d.proxy_revalidate ||
+                   (v.cc_flags & AlternateMetadata::kCCOriginNoCache) != 0;
   facts.s_maxage = d.s_maxage;
   facts.origin_swr_present = d.swr_present;
   facts.origin_swr_s = d.swr_s;
@@ -1103,6 +1111,94 @@ void CheckLine(const std::optional<std::string>& line) {
   }
 }
 
+// The qualified no-cache oracle, written without the parser's tokenizer: a
+// raw scan for every `no-cache` that starts the line or follows a comma and
+// optional whitespace, quoted or not (so `ext="x, no-cache=Link"` is found
+// too), reading what follows it.  When the parsed flags say the response's no-cache is NOT blanket,
+// every such occurrence must carry an argument, and every name in it must be
+// Set-Cookie or Set-Cookie2.  The parser may be stricter than this (it reads
+// more lines as blanket), never looser.
+bool LowerEquals(std::string_view s, std::string_view lower) {
+  return NameIs(s, lower);
+}
+
+std::string_view TrimSpaces(std::string_view s) {
+  while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) {
+    s.remove_prefix(1);
+  }
+  while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) {
+    s.remove_suffix(1);
+  }
+  return s;
+}
+
+bool OnlyCookieNames(std::string_view list) {
+  bool any = false;
+  while (true) {
+    const size_t comma = list.find(',');
+    const std::string_view name = TrimSpaces(list.substr(0, comma));
+    if (!LowerEquals(name, "set-cookie") && !LowerEquals(name, "set-cookie2")) {
+      return false;
+    }
+    any = true;
+    if (comma == std::string_view::npos) break;
+    list.remove_prefix(comma + 1);
+  }
+  return any;
+}
+
+void CheckNoCacheVerified(const ParsedBlob& parsed) {
+  OriginCacheControl cc;
+  std::vector<std::string_view> lines;
+  for (const auto& [name, value] : parsed.headers) {
+    if (!NameIs(name, "cache-control")) continue;
+    AccumulateOriginCacheControl(value, &cc);
+    lines.emplace_back(value);
+  }
+  const uint16_t f = cc.cc_flags;
+  if ((f & AlternateMetadata::kCCOriginNoCacheVerified) != 0 &&
+      (f & AlternateMetadata::kCCOriginNoCacheQualified) == 0) {
+    Violation("no-cache verified without a qualified no-cache");
+  }
+  if ((f & AlternateMetadata::kCCOriginNoCache) == 0 || NoCacheIsBlanket(f)) {
+    return;
+  }
+  constexpr std::string_view kNoCache = "no-cache";
+  for (std::string_view line : lines) {
+    for (size_t at = 0; at + kNoCache.size() <= line.size(); ++at) {
+      if (!LowerEquals(line.substr(at, kNoCache.size()), kNoCache)) continue;
+      size_t before = at;
+      while (before > 0 &&
+             (line[before - 1] == ' ' || line[before - 1] == '\t')) {
+        --before;
+      }
+      if (before > 0 && line[before - 1] != ',') continue;
+      std::string_view rest = line.substr(at + kNoCache.size());
+      while (!rest.empty() && (rest.front() == ' ' || rest.front() == '\t')) {
+        rest.remove_prefix(1);
+      }
+      if (rest.empty() || rest.front() == ',') {
+        Violation("a bare no-cache read as not blanket");
+      }
+      if (rest.front() != '=') continue;  // not this directive (`no-cachex`)
+      rest.remove_prefix(1);
+      while (!rest.empty() && (rest.front() == ' ' || rest.front() == '\t')) {
+        rest.remove_prefix(1);
+      }
+      std::string_view names;
+      if (!rest.empty() && rest.front() == '"') {
+        rest.remove_prefix(1);
+        names = rest.substr(0, rest.find('"'));
+      } else {
+        names = rest.substr(0, rest.find(','));
+      }
+      if (!OnlyCookieNames(names)) {
+        Violation("a no-cache naming another field read as not blanket");
+      }
+    }
+  }
+}
+
 // The directive names a verdict's Cache-Control bits stand for, as the
 // decision line's `cc` grammar takes them.
 std::string CacheControlNames(uint16_t flags) {
@@ -1130,12 +1226,49 @@ std::string CacheControlNames(uint16_t flags) {
   return out;
 }
 
+// The `rule` grammar (C API 1.19) read a second way, by shape: one or two
+// decimal digits (no leading zero, at most 63), a colon, then exactly eight
+// lowercase hex digits.
+bool RuleRefByShape(std::string_view v) {
+  const auto hex = [](char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+  };
+  const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+  if (v.size() == 10) {
+    if (!digit(v[0]) || v[1] != ':') return false;
+  } else if (v.size() == 11) {
+    if (!digit(v[0]) || !digit(v[1]) || v[2] != ':') return false;
+    if (v[0] == '0' || (v[0] - '0') * 10 + (v[1] - '0') > 63) return false;
+  } else {
+    return false;
+  }
+  return std::all_of(v.end() - 8, v.end(), hex);
+}
+
+void CheckRuleValue(std::string_view value) {
+  if (HtmlCacheDecisionValueFits("rule", value) != RuleRefByShape(value)) {
+    Violation("the rule grammar disagrees with its shape");
+  }
+  const std::vector<HtmlCacheDecisionField> fields = {
+      {"mode", "report-only"}, {"reason", "rule_off"}, {"rule", value}};
+  const std::optional<std::string> line = FormatHtmlCacheDecisionLine(fields);
+  if (line.has_value() != RuleRefByShape(value)) {
+    Violation("a rule line formatted outside the rule grammar");
+  }
+  if (line.has_value() && !HtmlCacheDecisionCApiAdmits(fields)) {
+    Violation("the C API gate refused a report-only rule line");
+  }
+}
+
 void FormatOne(const ParsedBlob& parsed, const HtmlStoreVerdict& v) {
   // The header lines as key/value pairs: mostly unknown keys, and values
   // outside every grammar, which must be refused cleanly.
   std::vector<HtmlCacheDecisionField> raw;
   raw.reserve(parsed.headers.size());
-  for (const auto& [name, value] : parsed.headers) raw.push_back({name, value});
+  for (const auto& [name, value] : parsed.headers) {
+    raw.push_back({name, value});
+    if (name == "rule") CheckRuleValue(value);
+  }
   CheckLine(FormatHtmlCacheDecisionLine(raw));
   (void)HtmlCacheDecisionDedupKey(raw);
 
@@ -1307,6 +1440,22 @@ std::vector<std::string> BuildSeeds() {
       Blob({kType, kAge, "Link: </a.css>; rel=preload; nonce=r4nd0m"}));
   seeds.push_back(Blob({kType}));
   seeds.push_back(Blob({kType, "Cache-Control: no-cache"}));
+  // Qualified no-cache: Set-Cookie only is reusable while fresh, any other
+  // name (or a list the comma split reads differently) is blanket.
+  seeds.push_back(
+      Blob({kType, "Cache-Control: max-age=60, no-cache=\"Set-Cookie\""}));
+  seeds.push_back(Blob({":grace: 3600", kType,
+                        "Cache-Control: max-age=60, no-cache=Set-Cookie2"}));
+  seeds.push_back(Blob({kType, kAge, "Set-Cookie: sid=1",
+                        "Cache-Control: max-age=60, no-cache=\"Set-Cookie\""}));
+  seeds.push_back(Blob({kType, "ETag: \"v\"",
+                        "Cache-Control: max-age=60, no-cache=\"Set-Cookie\", "
+                        "ext=\"x, no-cache=Link\""}));
+  seeds.push_back(
+      Blob({kType, "ETag: \"v\"", "Cache-Control: no-cache=\"Set-Cookie\"",
+            "Cache-Control: no-cache=\"X-Foo\", max-age=60"}));
+  seeds.push_back(Blob(
+      {kType, "ETag: \"v\"", "Cache-Control: no-cache=\"x, max-age=99999\""}));
   seeds.push_back(Blob({":body-bytes: 99999999999", kType, kAge}));
   // Lifetime sources.
   seeds.push_back(Blob({kType, "Date: Sun, 06 Nov 1994 08:49:37 GMT",
@@ -1415,6 +1564,11 @@ std::vector<std::string> BuildSeeds() {
   seeds.push_back(
       Blob({":grace: 90000", ":cookie-line: sid=1", ":explicit-public: 1",
             kType, "Cache-Control: public, max-age=60"}));
+  // C API 1.19: the rule key, in and out of its grammar.
+  seeds.push_back(Blob({kType, kAge, "rule: 63:0a1b2c3d"}));
+  seeds.push_back(Blob({kType, kAge, "rule: 64:0a1b2c3d"}));
+  seeds.push_back(Blob({kType, kAge, "rule: 01:0A1B2C3D"}));
+  seeds.push_back(Blob({kType, kAge, "rule: /cart*"}));
   return seeds;
 }
 
@@ -1438,6 +1592,7 @@ void HtmlCachePolicyFuzzOne(std::string_view blob) {
   }
   CheckServe(parsed, verdict);
   CheckGrace(parsed, verdict);
+  CheckNoCacheVerified(parsed);
   FormatOne(parsed, verdict);
   FormatServeLines(parsed, ServeRequestVerdicts(parsed));
   for (const auto& [name, value] : parsed.headers) {

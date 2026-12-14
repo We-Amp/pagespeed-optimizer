@@ -6,6 +6,10 @@ worker_processes auto;
 error_log /var/log/nginx/error.log warn;
 pid /var/run/nginx.pid;
 
+# nginx starts its workers with an empty environment; name the variables the
+# module reads.  The bearer token for the Web Bot Auth counter document.
+env PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN;
+
 load_module /usr/lib/nginx/modules/ngx_http_brotli_filter_module.so;
 load_module /usr/lib/nginx/modules/ngx_pagespeed_module.so;
 

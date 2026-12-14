@@ -95,6 +95,16 @@ TEST(FontUrlExtractorTest, CapsAtTen) {
   EXPECT_EQ(urls.size(), 10u);
 }
 
+TEST(FontUrlExtractorTest, CallerChoosesTheCap) {
+  std::string css;
+  for (int i = 0; i < 15; ++i) {
+    css += "@font-face { src: url('/font" + std::to_string(i) +
+           ".woff2') format('woff2'); }\n";
+  }
+  EXPECT_EQ(ExtractFontUrls(css, 1000).size(), 15u);
+  EXPECT_EQ(ExtractFontUrls(css, 3).size(), 3u);
+}
+
 TEST(FontUrlExtractorTest, NoFontFace) {
   std::string css = "body { font-family: sans-serif; }";
   auto urls = ExtractFontUrls(css);

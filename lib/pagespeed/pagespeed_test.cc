@@ -877,7 +877,8 @@ TEST(PageSpeedCApi, HtmlScanElementClasses) {
   // Find the div element.
   for (size_t i = 0; i < count; ++i) {
     const char* tag = nullptr;
-    ps_scan_element(result, i, &tag, nullptr, nullptr, nullptr);
+    ASSERT_EQ(ps_scan_element(result, i, &tag, nullptr, nullptr, nullptr),
+              PS_OK);
     if (std::strcmp(tag, "div") == 0) {
       const char** classes = nullptr;
       size_t nclasses = ps_scan_element_classes(result, i, &classes);
@@ -6120,7 +6121,8 @@ const BitTable kCcBits = {
     {"private_bare", PS_CC_ORIGIN_PRIVATE_BARE},
     {"no_cache_qualified", PS_CC_ORIGIN_NO_CACHE_QUALIFIED},
     {"no_cache_bare", PS_CC_ORIGIN_NO_CACHE_BARE},
-    {"s_maxage_repeated", PS_CC_ORIGIN_S_MAXAGE_REPEATED}};
+    {"s_maxage_repeated", PS_CC_ORIGIN_S_MAXAGE_REPEATED},
+    {"no_cache_verified", PS_CC_ORIGIN_NO_CACHE_VERIFIED}};
 const BitTable kNotifyBits = {{"host_vouched", PS_NOTIFY_FLAG_HOST_VOUCHED},
                               {"from_module", PS_NOTIFY_FLAG_FROM_MODULE},
                               {"html_stored", PS_NOTIFY_FLAG_HTML_STORED}};
@@ -8001,6 +8003,43 @@ TEST(PageSpeedCApi, HtmlDecisionFormatRoundTrip) {
       "\"reason\":\"vary:accept\"}";
   EXPECT_EQ(std::string(buf), expected);
   EXPECT_EQ(len, expected.size());
+}
+
+// PS_API 1.19: the rule key and the rule_off and rule_noncanonical reasons,
+// on a report-only line (the C API's store-side gate) and a serving line.
+TEST(PageSpeedCApi, HtmlDecisionFormatTakesTheRuleKey) {
+  EXPECT_GE(ps_version_minor(), 19);
+  const char* keys[] = {"rule", "reason", "action", "mode"};
+  char buf[256];
+  size_t len = 0;
+  for (const char* reason : {"rule_off", "rule_noncanonical"}) {
+    const char* report[] = {"63:0a1b2c3d", reason, "refuse", "report-only"};
+    ASSERT_EQ(ps_html_decision_format(keys, report, 4, buf, sizeof(buf), &len),
+              0)
+        << reason;
+    EXPECT_EQ(std::string(buf),
+              std::string("{\"mode\":\"report-only\",\"action\":\"refuse\","
+                          "\"reason\":\"") +
+                  reason + "\",\"rule\":\"63:0a1b2c3d\"}");
+    const char* serve[] = {"0:ffffffff", reason, "fall_through",
+                           "serve-cached-html"};
+    EXPECT_EQ(ps_html_decision_format(keys, serve, 4, buf, sizeof(buf), &len),
+              0)
+        << reason;
+  }
+  const char* removal[] = {"1:00000000", "rule_off", "invalidated",
+                           "serve-variants"};
+  EXPECT_EQ(ps_html_decision_format(keys, removal, 4, buf, sizeof(buf), &len),
+            0);
+  for (const char* bad : {"64:0a1b2c3d", "-1:0a1b2c3d", "x:0a1b2c3d",
+                          "1:0A1B2C3D", "1:0a1b2c3", "1:0a1b:2c3d", "/cart*"}) {
+    const char* values[] = {bad, "rule_off", "refuse", "report-only"};
+    len = 99;
+    EXPECT_EQ(ps_html_decision_format(keys, values, 4, buf, sizeof(buf), &len),
+              -2)
+        << bad;
+    EXPECT_EQ(len, 0u) << bad;
+  }
 }
 
 TEST(PageSpeedCApi, HtmlDecisionFormatErrorDirections) {

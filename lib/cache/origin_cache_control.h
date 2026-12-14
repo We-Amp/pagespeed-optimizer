@@ -35,7 +35,11 @@ struct OriginCacheControl {
 // RFC 9111 §5.2.2.7, which restricts only the named fields, and a consumer
 // that acts destructively on the directive must not treat it as blanket.
 // The test is the presence of `=`, not a non-empty argument, because the
-// grammar permits an empty field-name list.  A second `s-maxage` (in the same
+// grammar permits an empty field-name list.  A qualified `no-cache` that
+// names only Set-Cookie / Set-Cookie2 also sets kCCOriginNoCacheVerified,
+// when a strict quote-aware reading of the line agrees on every `no-cache`
+// in it; any other qualified `no-cache` also sets kCCOriginNoCacheBare (see
+// NoCacheIsBlanket).  A second `s-maxage` (in the same
 // line or a later one) also sets kCCOriginSMaxageRepeated; the value kept is
 // still the last one.
 //

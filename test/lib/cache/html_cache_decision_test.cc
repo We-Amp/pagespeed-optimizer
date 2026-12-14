@@ -19,6 +19,7 @@
 #include "lib/cache/html_cache_decision.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -38,11 +39,11 @@ std::optional<std::string> Format(const Fields& fields) {
 
 TEST(HtmlCacheDecisionTest, KeysAreTheClosedCanonicalSet) {
   const std::vector<std::string_view> expected = {
-      "ts_ms",  "host",        "path",    "mode",         "action",
-      "reason", "status",      "size",    "lifetime_s",   "validators",
-      "cc",     "vary",        "sidecar", "request",      "personalisation",
-      "before", "variant",     "binding", "age_s",        "vhost_added",
-      "scope",  "agent_class", "detail",  "origin_status"};
+      "ts_ms",  "host",        "path",    "mode",          "action",
+      "reason", "status",      "size",    "lifetime_s",    "validators",
+      "cc",     "vary",        "sidecar", "request",       "personalisation",
+      "before", "variant",     "binding", "age_s",         "vhost_added",
+      "scope",  "agent_class", "detail",  "origin_status", "rule"};
   const auto keys = HtmlCacheDecisionKeys();
   ASSERT_EQ(keys.size(), expected.size());
   for (size_t i = 0; i < expected.size(); ++i) EXPECT_EQ(keys[i], expected[i]);
@@ -121,7 +122,8 @@ TEST(HtmlCacheDecisionTest, EveryKeyRoundTrips) {
                       {"scope", "agents"},
                       {"agent_class", "3"},
                       {"detail", "X-Forwarded-Host"},
-                      {"origin_status", "503"}};
+                      {"origin_status", "503"},
+                      {"rule", "3:0a1b2c3d"}};
   ASSERT_EQ(all.size(), HtmlCacheDecisionKeys().size());
   const std::string line = Format(all).value();
   EXPECT_EQ(line.front(), '{');
@@ -650,6 +652,175 @@ TEST(HtmlCacheDecisionTest, CApiGateAdmitsServeLinesAndKeepsReportLinesNarrow) {
   // The C++ store-side gate itself is unchanged.
   EXPECT_FALSE(
       HtmlCacheDecisionIsStoreSide(Fields{{"request", "accept_markdown"}}));
+}
+
+// C API 1.19: `rule` names the per-path rule that matched, as
+// `<index>:<id8>`, and nothing else.
+TEST(HtmlCacheDecisionTest, RuleIsAnIndexAndAnId) {
+  for (std::string_view v :
+       {"0:00000000", "7:0a1b2c3d", "10:ffffffff", "63:deadbeef"}) {
+    EXPECT_TRUE(HtmlCacheDecisionValueFits("rule", v)) << v;
+  }
+  for (std::string_view v :
+       {// Index out of range, signed, padded or not a number.
+        "64:0a1b2c3d", "99:0a1b2c3d", "100:0a1b2c3d", "999:0a1b2c3d",
+        "-1:0a1b2c3d", "+1:0a1b2c3d", "01:0a1b2c3d", "00:0a1b2c3d",
+        "0063:0a1b2c3d", "a:0a1b2c3d", " 1:0a1b2c3d", "1 :0a1b2c3d",
+        ":0a1b2c3d",
+        // Id of the wrong length, case or alphabet.
+        "1:", "1:0a1b2c3", "1:0a1b2c3d4", "1:0A1B2C3D", "1:0a1b2c3g",
+        "1:0x1b2c3d", "1: a1b2c3d", "1:0a1b2c3 ",
+        // Extra or missing separators.
+        "1", "0a1b2c3d", "1:0a1b:2c3d", "1:0a1b2c3d:", "1::0a1b2c3d",
+        "1:2:0a1b2c3d",
+        // Configuration text: a pattern, keys, a path.
+        "/cart*", "/blog/*", "1:/cart*", "/cart*:0a1b2c3d", "off",
+        "default-max-age=600,grace=86400", "1:0a1b2c3d /cart*",
+        "1:0a1b2c3d,2:0a1b2c3d", "1:0a1b2c3d\n", "1:0a1b2c3d\x01", ""}) {
+    EXPECT_FALSE(HtmlCacheDecisionValueFits("rule", v)) << v;
+    const Fields f = {{"mode", "serve-cached-html"}, {"rule", v}};
+    EXPECT_FALSE(Format(f).has_value()) << v;
+  }
+}
+
+TEST(HtmlCacheDecisionTest, RuleRoundTripsOnEverySideAndComesLast) {
+  for (std::string_view mode :
+       {"off", "report-only", "serve-variants", "serve-cached-html"}) {
+    const Fields f = {{"rule", "12:0a1b2c3d"},
+                      {"reason", "rule_off"},
+                      {"origin_status", "503"},
+                      {"mode", mode},
+                      {"host", "h.example"}};
+    const bool serve = mode == "serve-variants" || mode == "serve-cached-html";
+    // origin_status is serve-side only; leave it out elsewhere.
+    const Fields line_fields = serve ? f : Fields{f[0], f[1], f[3], f[4]};
+    const std::optional<std::string> line = Format(line_fields);
+    ASSERT_TRUE(line.has_value()) << mode;
+    const std::string tail =
+        std::string(serve ? ",\"origin_status\":503" : "") +
+        ",\"rule\":\"12:0a1b2c3d\"}";
+    EXPECT_EQ(line->substr(line->size() - tail.size()), tail) << mode;
+    EXPECT_NE(line->find("\"reason\":\"rule_off\""), std::string::npos);
+    EXPECT_TRUE(HtmlCacheDecisionCApiAdmits(line_fields)) << mode;
+  }
+  // A line without the key is byte-identical to the 1.18 line.
+  EXPECT_EQ(Format({{"host", "h.example"}, {"reason", "budget"}}).value(),
+            "{\"host\":\"h.example\",\"reason\":\"budget\"}");
+  EXPECT_FALSE(
+      Format({{"rule", "1:0a1b2c3d"}, {"rule", "1:0a1b2c3d"}}).has_value());
+}
+
+TEST(HtmlCacheDecisionTest, RuleReasonsAreFrontEndReasonsOnBothSides) {
+  for (std::string_view reason : {"rule_off", "rule_noncanonical"}) {
+    EXPECT_TRUE(HtmlCacheDecisionValueFits("reason", reason)) << reason;
+    // A report-only store refusal passes the C API gate.
+    const Fields report = {{"mode", "report-only"},
+                           {"action", "refuse"},
+                           {"reason", reason},
+                           {"rule", "0:0a1b2c3d"}};
+    EXPECT_TRUE(Format(report).has_value()) << reason;
+    EXPECT_TRUE(HtmlCacheDecisionCApiAdmits(report)) << reason;
+    const Fields off = {{"mode", "off"}, {"reason", reason}};
+    EXPECT_TRUE(HtmlCacheDecisionCApiAdmits(off)) << reason;
+    // A lookup fall-through on a serving mode.
+    const Fields lookup = {{"mode", "serve-cached-html"},
+                           {"action", "fall_through"},
+                           {"reason", reason},
+                           {"rule", "5:0a1b2c3d"}};
+    EXPECT_TRUE(Format(lookup).has_value()) << reason;
+    EXPECT_TRUE(HtmlCacheDecisionCApiAdmits(lookup)) << reason;
+    // Not a verdict name of the policy's own enumerations.
+    for (uint8_t i = 0; i < kHtmlStoreReasonCount; ++i) {
+      EXPECT_NE(HtmlStoreReasonName(static_cast<HtmlStoreReason>(i)), reason);
+    }
+    for (uint8_t i = 0; i < kHtmlServeReasonCount; ++i) {
+      EXPECT_NE(HtmlServeReasonName(static_cast<HtmlServeReason>(i)), reason);
+    }
+    // No detail form.
+    EXPECT_FALSE(
+        HtmlCacheDecisionValueFits("reason", std::string(reason) + ":x"));
+  }
+  // The removal of a stored page on an `off` path.
+  const Fields removal = {{"mode", "serve-cached-html"},
+                          {"action", "invalidated"},
+                          {"reason", "rule_off"},
+                          {"rule", "0:0a1b2c3d"}};
+  EXPECT_TRUE(Format(removal).has_value());
+  EXPECT_TRUE(HtmlCacheDecisionCApiAdmits(removal));
+  EXPECT_EQ(Format(removal).value(),
+            "{\"mode\":\"serve-cached-html\",\"action\":\"invalidated\","
+            "\"reason\":\"rule_off\",\"rule\":\"0:0a1b2c3d\"}");
+  // Report-only still has no serve outcome, rule or not.
+  EXPECT_FALSE(Format({{"mode", "report-only"},
+                       {"action", "invalidated"},
+                       {"reason", "rule_off"}})
+                   .has_value());
+}
+
+TEST(HtmlCacheDecisionTest, RuleIsNotADedupComponent) {
+  const Fields a = {
+      {"host", "h"}, {"reason", "rule_off"}, {"rule", "1:0a1b2c3d"}};
+  const Fields b = {
+      {"host", "h"}, {"reason", "rule_off"}, {"rule", "2:ffffffff"}};
+  EXPECT_EQ(HtmlCacheDecisionDedupKey(a), HtmlCacheDecisionDedupKey(b));
+}
+
+// The longest line the grammar admits with an ASCII path, every key at its
+// bound, still fits a 4096-byte line buffer with `rule`, which adds 21 bytes.
+TEST(HtmlCacheDecisionTest, LongestAsciiLineFitsA4096ByteBuffer) {
+  const std::string n20(20, '9');
+  const std::string cc =
+      "immutable,max-age=" + n20 +
+      ",must-revalidate,no-cache,no-store,no-transform,private,"
+      "proxy-revalidate,public,s-maxage=" +
+      n20 + ",stale-if-error=" + n20 + ",stale-while-revalidate=" + n20;
+  std::string_view signal;
+  for (std::string_view s : HtmlPersonalisationSignalNames()) {
+    if (s.size() > signal.size()) signal = s;
+  }
+  const std::string host(255, 'h');
+  const std::string path =
+      "/" + std::string(kMaxHtmlCacheDecisionPathBytes - 1, 'p');
+  const std::string reason =
+      "headers:" + std::string(kMaxHtmlStoreDetailBytes, 'r');
+  const std::string list(kMaxHtmlCacheDecisionVaryBytes, 'v');
+  const std::string sidecar =
+      "fall_through:" + std::string(kMaxHtmlStoreDetailBytes, 's');
+  const std::string detail(kMaxHtmlStoreDetailBytes, 'd');
+  // A field holds a string_view: every value must outlive `f`.
+  const std::string before(20, 'f');
+  Fields f = {{"ts_ms", n20},
+              {"host", host},
+              {"path", path},
+              {"mode", "serve-cached-html"},
+              {"action", "would_store_no_notify"},
+              {"reason", reason},
+              {"status", n20},
+              {"size", n20},
+              {"lifetime_s", n20},
+              {"validators", "etag,last_modified"},
+              {"cc", cc},
+              {"vary", list},
+              {"sidecar", sidecar},
+              {"request", "authorization,cookie,no_cache,accept_markdown"},
+              {"personalisation", signal},
+              {"before", before},
+              {"variant", "markdown"},
+              {"binding", "stale"},
+              {"age_s", n20},
+              {"vhost_added", list},
+              {"scope", "agents"},
+              {"agent_class", "3"},
+              {"detail", detail},
+              {"origin_status", "599"}};
+  const std::optional<std::string> without = Format(f);
+  ASSERT_TRUE(without.has_value());
+  f.push_back({"rule", "63:ffffffff"});
+  ASSERT_EQ(f.size(), HtmlCacheDecisionKeys().size());
+  const std::optional<std::string> with = Format(f);
+  ASSERT_TRUE(with.has_value());
+  EXPECT_EQ(with->size(), without->size() + 21);
+  EXPECT_LT(with->size(), 4096u);
 }
 
 }  // namespace

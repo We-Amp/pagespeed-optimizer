@@ -9444,6 +9444,7 @@ Startup-only settings (socket path, cache path and size, thread count, connectio
 | `disable_lcp_preload`           | boolean | true or false                                           | `false`    | `--no-lcp-preload`                 | Turn off the LCP image preload hint.                                                                                                                                            |
 | `disable_preconnect_injection`  | boolean | true or false                                           | `false`    | `--no-preconnect-injection`        | Turn off preconnect hint injection.                                                                                                                                             |
 | `enable_speculation_rules`      | boolean | true or false                                           | `false`    | `--enable-speculation-rules`       | Inject speculation rules.                                                                                                                                                       |
+| `enable_font_preload`           | boolean | true or false                                           | `false`    | none                               | Preload the web fonts visible text above the fold uses (experimental; see [Font preload](https://modpagespeed.com/docs/worker-configuration/#font-preload)). Config file only; there is no command-line flag.                      |
 | `disable_async_css`             | boolean | true or false                                           | `false`    | `--no-async-css`                   | Keep stylesheets render-blocking and inline no above-the-fold CSS.                                                                                                              |
 | `disable_script_deferral`       | boolean | true or false                                           | `false`    | none                               | Turn script deferral off. Config file only; there is no command-line flag.                                                                                                      |
 | `disable_css_import_flattening` | boolean | true or false                                           | `false`    | `--no-css-import-flattening`       | Turn CSS `@import` flattening off.                                                                                                                                              |
@@ -10985,6 +10986,54 @@ browser script analysis has identified as safe to defer. Scripts already marked
 with `async`, `defer`, or `type="module"` are left unchanged. The worker uses
 path-boundary suffix matching to map analysis results to script URLs across
 pages.
+
+### Font preload (experimental)
+
+Font preload is experimental and off by default, and has no flag. Turn it on
+with `"enable_font_preload": true` in `pagespeed.json` or through
+`PATCH /v1/config`. The setting takes effect without a restart. It needs
+browser analysis
+([`--enable-browser-analysis`](https://modpagespeed.com/docs/worker-configuration/#--enable-browser-analysis)). While it is off,
+browser analysis does not measure fonts, so a page analyzed then gets font
+preloads only after its next analysis.
+
+For each viewport (mobile, tablet, desktop), browser analysis records the web
+fonts that visible text above the fold is set in, as the browser requested
+them while it rendered the page. The worker then adds at most two
+`<link rel="preload" as="font" type="font/woff2" crossorigin>` tags to the
+page, before its first stylesheet. A font is preloaded only when all of these
+hold:
+
+- It is a WOFF2 font on the page's own origin.
+- It is named in an `@font-face` rule of the page's current stylesheets,
+  and those stylesheets were all available to the worker.
+- The page has text in the font's `unicode-range`.
+- The page's Content-Security-Policy allows it (`font-src`, else
+  `default-src`, with no `sandbox` that leaves out `allow-same-origin`), and
+  the page's response headers were recorded, so a CSP header cannot be
+  missed.
+- The preload can name the font in the same form the stylesheet does. A
+  root-relative `src` gets a root-relative preload, so it resolves against
+  whichever host (including a host alias) serves the page. This needs a
+  page without `<base href>` whose stylesheets are linked by relative or
+  root-relative URLs; otherwise such a font is not preloaded. An absolute
+  `src` gets the same absolute URL.
+- The page does not preload it already.
+
+Preloads the page already has for fonts count toward the limit of two. A page
+with two or more of its own adds none.
+
+A page already optimized keeps its font preloads until it is processed again,
+after the option is turned off or the stylesheet changes. Until then a
+visitor may fetch at most two fonts the page no longer uses.
+
+Browser analysis reads fonts from the stylesheets the worker gathers for the
+page. Fonts that only stylesheets loaded by scripts declare, `@font-face`
+rules in a page's own `<style>` elements, and text in pseudo-elements are not
+measured. Text is matched as written, without `text-transform`: where a
+`unicode-range` subset is needed only for transformed text, the preload can
+name a font the browser does not use. Such a preload only costs a download;
+it does not change how the page renders.
 
 ## Transforms
 
@@ -21941,10 +21990,13 @@ serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns 
 1. Install the optimizer and restart it before you reload the web server. A
    worker from an earlier release refuses the module's notifications.
 2. Start the worker with `--html-mode markdown-static` (or `markdown-rendered`)
-   and `--agent-optimize`. The Docker images set the second flag with
-   `PAGESPEED_AGENT_OPTIMIZE=true` but have no variable for the HTML mode
-   and do not pass arguments through; set the mode with the `html_mode` key in
-   `pagespeed.json`, which the worker reads at start from the directory that
+   and `--agent-optimize`. The Docker images set these with
+   `PAGESPEED_HTML_MODE=markdown-static` and `PAGESPEED_AGENT_OPTIMIZE=true`,
+   or you can pass the flags as container arguments (`docker run IMAGE
+   --html-mode markdown-static --agent-optimize`, or `worker.extraArgs` in the
+   Helm chart). In 2.12.0 and earlier the images have no HTML-mode variable and
+   do not pass arguments through; there, set the mode with the `html_mode` key
+   in `pagespeed.json`, which the worker reads at start from the directory that
    holds its cache volume (`/data` by default in the images), or with
    `PATCH /v1/config` on the worker's API, with the management API enabled
    (`PAGESPEED_API_PORT` or `PAGESPEED_API_SOCKET`). The mode applies to the
@@ -22433,13 +22485,16 @@ module and the worker have to agree:
   `markdown-rendered`) and `--agent-optimize`. `html_mode` is a setting of the
   whole worker, not of one site. The worker derives the copy from the stored
   page alone: no browser runs and no request leaves the worker.
-  The Docker images set `--agent-optimize` with `PAGESPEED_AGENT_OPTIMIZE=true`
-  but have no variable for the HTML mode, and they do not pass arguments
-  through. Set the mode with the `html_mode` key in `pagespeed.json`, which the
-  worker reads at start from the directory that holds its cache volume (the
-  data directory, `/data` by default, in the images), or with
-  `PATCH /v1/config` on the worker's management API (enabled with
-  `PAGESPEED_API_PORT` or `PAGESPEED_API_SOCKET` in the images).
+  The Docker images set the two with `PAGESPEED_HTML_MODE=markdown-static` and
+  `PAGESPEED_AGENT_OPTIMIZE=true`, or take them as container arguments
+  (`docker run IMAGE --html-mode markdown-static --agent-optimize`, or
+  `worker.extraArgs` in the Helm chart). In 2.12.0 and earlier the images have
+  no HTML-mode variable and do not pass arguments through; there, set the mode
+  with the `html_mode` key in `pagespeed.json`, which the worker reads at start
+  from the directory that holds its cache volume (the data directory, `/data`
+  by default, in the images), or with `PATCH /v1/config` on the worker's
+  management API (enabled with `PAGESPEED_API_PORT` or `PAGESPEED_API_SOCKET`
+  in the images).
 - The module needs `AgentOptimize on` and `DaemonHtmlCache serve-variants`.
 - A `LogDir` is needed for the decision log (below).
 - nginx must be 1.13.10 or later.
@@ -23066,7 +23121,7 @@ services:
 The mode is set by the worker flag `--web-bot-auth-public-counter
 <off|private|public>`. In the 2.12.0 and earlier Docker images the
 `PAGESPEED_WEB_BOT_AUTH_PUBLIC_COUNTER` variable has no effect and the mode
-stays `off`
+stays `off`; this is fixed in 2.13.0
 ([issue 1198](https://github.com/We-Amp/pagespeed-optimizer/issues/1198)).
 
 nginx starts its worker processes with an empty environment, so the token
@@ -23078,9 +23133,9 @@ env PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN;
 ```
 
 If you use your own `nginx.conf`, add that line. The `nginx.conf.template`
-shipped in the Docker images does not have it yet
-([issue 1199](https://github.com/We-Amp/pagespeed-optimizer/issues/1199)), so
-without it the token is never loaded.
+shipped in the Docker images has it from 2.13.0
+([issue 1199](https://github.com/We-Amp/pagespeed-optimizer/issues/1199)); in
+2.12.0 and earlier images the token is never loaded without it.
 
 Behavior by mode:
 
@@ -23237,11 +23292,12 @@ pagespeed_rslcap_requests_total{verdict="denied_402"}
 ## Enabling it
 
 Environment variables on the worker container, set in Docker Compose or with
-`docker run -e`. Changing them requires a worker restart. The Helm chart has no
-setting for them yet: its `worker.extraArgs` value does not reach the worker
+`docker run -e`. Changing them requires a worker restart. With Helm, set the
+flags in `worker.extraArgs` from 2.13.0 (in 2.12.0 and earlier that value did
+not reach the worker
 ([issue 1200](https://github.com/We-Amp/pagespeed-optimizer/issues/1200)), so
-with Helm you have to add the variables to the worker Deployment yourself. RSL-CAP enforcement is available in
-releases after 2.0.35.
+the variables had to be added to the worker Deployment). RSL-CAP enforcement is
+available in releases after 2.0.35.
 
 > **Enforcement answers 401 to requests without a token**
 >
@@ -23887,7 +23943,7 @@ types and C linkage, so it can be called from any language with a C FFI.
 
 ### Error handling
 
-Fallible functions return `ps_error_t`. Almost all are marked `PS_NODISCARD`; the exceptions are `ps_scan_element()` and `ps_scan_stylesheet()`, whose result you should check anyway:
+Fallible functions return `ps_error_t` and are marked `PS_NODISCARD`, so a compiler that supports it warns when a result is ignored:
 
 | Constant                     | Value | Description                       |
 | ---------------------------- | ----- | --------------------------------- |
@@ -24954,6 +25010,7 @@ Key fields:
 | `learned_quality.fallbacks`      | Times ML prediction was overridden by binary search           |
 | `learned_quality.savedata_held`  | Save-Data quality predictions lowered so the Save-Data image stays smaller than the same image without Save-Data |
 | `svg.bytes_saved`                | Cumulative bytes saved by SVG vectorization                   |
+| `browser`                        | Present only when browser analysis is on: `enabled`, `chrome_running`, `profiles_generated`, `profiles_used`, `analysis_errors`, `chrome_crashes`, `queue_depth`, the `css_inlining_*` counters, `reanalyses_scheduled`, `scripts_analyzed` and `scripts_deferrable`. Absent when browser analysis is off |
 | `policy.computed`                | Optimization policies computed from browser profiles          |
 | `policy.async_css_enabled`       | Times async CSS was enabled by policy                         |
 | `policy.script_deferral_enabled` | Times script deferral was enabled by policy                   |
@@ -25023,8 +25080,9 @@ pagespeed_cache_entries 3412
 
 Most counters and gauges from `/v1/stats` are exposed as Prometheus metrics,
 including SVG stats, learned quality and content analysis. Browser analysis
-counters (`pagespeed_browser_*`) are in `/v1/metrics` only; `/v1/stats` has no
-`browser` block, and `/v1/health` reports Chrome's state. These blocks are in `/v1/stats` only: `serve_classes`,
+counters (`pagespeed_browser_*`) are in `/v1/metrics`, and `/v1/stats` carries
+them in its `browser` block when browser analysis is on; `/v1/health` reports
+Chrome's state. These blocks are in `/v1/stats` only: `serve_classes`,
 `known_sites`, `subresource_refusals`, `agent_markdown`, the `by_encoding`
 split of `serve_savings`, and the `rejected_empty_site`, `rejected_hostname`,
 `rejected_module_render` and `legacy_ex_caller` notification counters.
