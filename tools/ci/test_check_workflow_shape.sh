@@ -91,6 +91,8 @@ expect_bad bad-write-single-quoted 'rule f'
 expect_bad bad-write-flow 'rule f'
 expect_bad bad-multiline-runson 'multi-line runs-on'
 expect_good good-queue-guard
+expect_good good-queue-route-merge-group
+expect_bad bad-queue-route-merge-group-bare 'neither a hosted label'
 expect_bad bad-queue-guard-from-tree 'queue-guard-reads-default-branch'
 expect_bad bad-queue-guard-extra-command 'queue-guard-reads-default-branch'
 expect_bad bad-queue-guard-trailing-text 'queue-guard-reads-default-branch'
