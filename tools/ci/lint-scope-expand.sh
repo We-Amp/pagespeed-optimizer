@@ -6,23 +6,9 @@
 # lint.
 #
 # A changed .cc is its own TU. A changed header is not a TU at all, so it is
-# resolved to the .cc files that include it DIRECTLY (a quoted or angle-bracket
-# include of its repo-relative path).
-#
-# Trade-off: the dependants of a changed header's own includers are not linted.
-# A change to H can only be wrong in a dependant that sees H through another
-# header M (M includes H, a .cc includes only M) if H's contract changed in a
-# way the compiler accepts but clang-tidy would flag, and that .cc is not
-# edited. The build and test jobs still compile and run every dependant, and
-# the whole-tree clang-tidy in the nightly and the full tier is the backstop.
-# Following M transitively pulled in dozens of heavy test translation units
-# (one of them alone took up to half an hour), which is what made a small
-# header edit cost a full lint.
-#
-# Fail-safe for a header that NO .cc includes directly (it is reached only
-# through other headers): that header alone is expanded transitively, through
-# the headers that include it, until the .cc files are found. A changed header
-# is therefore always linted through at least one translation unit.
+# resolved to the .cc files that include it, transitively, since a header may
+# reach a .cc only through other headers. Without the transitive step a change
+# to a widely-included base header would lint almost nothing.
 #
 # Run inside the lint container with cwd = the source tree. Prints one path per
 # line on stdout, sorted and de-duplicated; prints nothing when the scope is
@@ -65,105 +51,65 @@ includers() {
   grep -rlF --include="$2" -e "\"$1\"" -e "<$1>" ${ROOTS} 2>/dev/null || true
 }
 
-# The compilation database, when given: a TU absent from it would lint nothing
-# and exit 0, a false green, so it is dropped (and listed on stderr).
-: > "${WORK}/dropped"
-if [ -n "${COMPDB}" ] && [ -s "${COMPDB}" ]; then
-  # Workspace-relative "file" values; tolerate a ./ or /workspace/ prefix.
-  grep -oE '"file": *"[^"]+"' "${COMPDB}" 2>/dev/null \
-    | sed -E 's/^"file": *"//; s/"$//; s#^\./##; s#^/workspace/##' \
-    | sort -u > "${WORK}/compdb-files" || true
-  if ! grep -qE '^(lib|src|test)/' "${WORK}/compdb-files"; then
-    echo "lint-scope-expand: ${COMPDB} has no lib/, src/ or test/ entries" >&2
-    exit 2
-  fi
-elif [ -n "${COMPDB}" ]; then
-  echo "lint-scope-expand: ${COMPDB} is missing or empty" >&2
-  exit 2
-fi
+: > "${WORK}/closure"
+: > "${WORK}/frontier"
+[ -s "${HDR_LIST}" ] && sort -u "${HDR_LIST}" > "${WORK}/frontier"
 
-# A header with no direct .cc includer: follow it transitively through the
-# headers that include it (fixpoint, cycle-safe) and print the .cc files that
-# include any header in that closure.
-transitive_includers() {
-  : > "${WORK}/t_closure"
-  printf '%s\n' "$1" > "${WORK}/t_frontier"
-  while [ -s "${WORK}/t_frontier" ]; do
-    : > "${WORK}/t_next"
-    while read -r h; do
-      [ -z "${h}" ] && continue
-      grep -qxF "${h}" "${WORK}/t_closure" 2>/dev/null && continue
-      printf '%s\n' "${h}" >> "${WORK}/t_closure"
-      includers "${h}" "*.h"   >> "${WORK}/t_next"
-      includers "${h}" "*.hpp" >> "${WORK}/t_next"
-      includers "${h}" "*.cc"
-    done < "${WORK}/t_frontier"
-    sort -u "${WORK}/t_next" -o "${WORK}/t_next"
-    mv "${WORK}/t_next" "${WORK}/t_frontier"
-  done
-}
+# Fixpoint over headers: a changed header pulls in the headers that include it,
+# which pull in theirs, until nothing new appears. Bounded by the header count.
+while [ -s "${WORK}/frontier" ]; do
+  : > "${WORK}/next"
+  while read -r hdr; do
+    [ -z "${hdr}" ] && continue
+    grep -qxF "${hdr}" "${WORK}/closure" 2>/dev/null && continue
+    printf '%s\n' "${hdr}" >> "${WORK}/closure"
+    includers "${hdr}" "*.h"   >> "${WORK}/next"
+    includers "${hdr}" "*.hpp" >> "${WORK}/next"
+  done < "${WORK}/frontier"
+  sort -u "${WORK}/next" -o "${WORK}/next"
+  mv "${WORK}/next" "${WORK}/frontier"
+done
 
-# The compilation database, when given: a TU absent from it would lint nothing
-# and exit 0, a false green, so it is dropped (and listed on stderr).
-: > "${WORK}/dropped"
-if [ -n "${COMPDB}" ] && [ -s "${COMPDB}" ]; then
-  # Workspace-relative "file" values; tolerate a ./ or /workspace/ prefix.
-  grep -oE '"file": *"[^"]+"' "${COMPDB}" 2>/dev/null \
-    | sed -E 's/^"file": *"//; s/"$//; s#^\./##; s#^/workspace/##' \
-    | sort -u > "${WORK}/compdb-files" || true
-  if ! grep -qE '^(lib|src|test)/' "${WORK}/compdb-files"; then
-    echo "lint-scope-expand: ${COMPDB} has no lib/, src/ or test/ entries" >&2
-    exit 2
-  fi
-elif [ -n "${COMPDB}" ]; then
-  echo "lint-scope-expand: ${COMPDB} is missing or empty" >&2
-  exit 2
-fi
+# Seed with the changed .cc files (each is its own TU), then add every .cc that
+# includes any header in the closure.
+: > "${WORK}/targets"
+[ -s "${CC_LIST}" ] && cat "${CC_LIST}" >> "${WORK}/targets"
+while read -r hdr; do
+  [ -z "${hdr}" ] && continue
+  includers "${hdr}" "*.cc" >> "${WORK}/targets"
+done < "${WORK}/closure"
 
 # Carve-outs that mirror the lint job's changed-.cc filter: the vendored 1.15
 # JS and HTML kernel TUs are style-lint exceptions and are never tidied, and
 # the Windows-only TU never reaches the Linux compilation database.
-# Keep this list in lockstep with lint-select-scope.sh.
+# Keep this list in lockstep with the "Compute lint scope" step.
 #
 # An empty scope must emit NOTHING, not a blank line: a blank line would reach
 # clang-tidy as an empty path argument and silently widen the lint.
-# filter_tus reads TU paths on stdin and prints those that may be linted.
-filter_tus() {
-  grep -v '^[[:space:]]*$' 2>/dev/null \
+grep -v '^[[:space:]]*$' "${WORK}/targets" 2>/dev/null \
   | grep -vE '^lib/js/(js_[a-z_0-9]+\.(h|cc)|source_map\.h|corpus/)' \
   | grep -vE '^lib/html/(content_type|doctype|empty_html_filter|html_element|html_event|html_filter|html_keywords|html_lexer|html_name|html_node|html_parse|html_parse_probe|html_parse_recorder|html_writer_filter)\.(h|cc|gperf)$' \
   | grep -vE '^src/proto/notification_sender_win\.cc$' \
-  | sort -u > "${WORK}/f_in" || true
-  if [ -n "${COMPDB}" ]; then
-    comm -23 "${WORK}/f_in" "${WORK}/compdb-files" >> "${WORK}/dropped" || true
-    comm -12 "${WORK}/f_in" "${WORK}/compdb-files" || true
-  else
-    cat "${WORK}/f_in"
+  | sort -u > "${WORK}/candidates" || true
+
+if [ -n "${COMPDB}" ] && [ -s "${COMPDB}" ]; then
+  # Workspace-relative "file" values; tolerate a ./ or /workspace/ prefix.
+  grep -oE '"file": *"[^"]+"' "${COMPDB}" 2>/dev/null \
+    | sed -E 's/^"file": *"//; s/"$//; s#^\./##; s#^/workspace/##' \
+    | sort -u > "${WORK}/compdb-files" || true
+  if ! grep -qE '^(lib|src|test)/' "${WORK}/compdb-files"; then
+    echo "lint-scope-expand: ${COMPDB} has no lib/, src/ or test/ entries" >&2
+    exit 2
   fi
-}
-
-# Seed with the changed .cc files (each is its own TU), then add the .cc files
-# that include each changed header directly. "Has a direct includer" is decided
-# AFTER the carve-out and database filter, so a header whose direct includers
-# are all dropped still gets the transitive fallback.
-: > "${WORK}/targets"
-[ -s "${CC_LIST}" ] && filter_tus < "${CC_LIST}" >> "${WORK}/targets"
-if [ -s "${HDR_LIST}" ]; then
-  sort -u "${HDR_LIST}" > "${WORK}/headers"
-  while read -r hdr; do
-    [ -z "${hdr}" ] && continue
-    includers "${hdr}" "*.cc" | filter_tus > "${WORK}/direct"
-    if [ -s "${WORK}/direct" ]; then
-      cat "${WORK}/direct" >> "${WORK}/targets"
-    else
-      transitive_includers "${hdr}" | filter_tus >> "${WORK}/targets"
-    fi
-  done < "${WORK}/headers"
+  comm -23 "${WORK}/candidates" "${WORK}/compdb-files" > "${WORK}/dropped" || true
+  if [ -s "${WORK}/dropped" ]; then
+    echo "lint-scope-expand: $(wc -l < "${WORK}/dropped" | tr -d ' ') TU(s) not in the compilation database, not linted:" >&2
+    sed 's/^/  /' "${WORK}/dropped" >&2
+  fi
+  comm -12 "${WORK}/candidates" "${WORK}/compdb-files" || true
+elif [ -n "${COMPDB}" ]; then
+  echo "lint-scope-expand: ${COMPDB} is missing or empty" >&2
+  exit 2
+else
+  cat "${WORK}/candidates"
 fi
-
-if [ -s "${WORK}/dropped" ]; then
-  sort -u "${WORK}/dropped" -o "${WORK}/dropped"
-  echo "lint-scope-expand: $(wc -l < "${WORK}/dropped" | tr -d ' ') TU(s) not in the compilation database, not linted:" >&2
-  sed 's/^/  /' "${WORK}/dropped" >&2
-fi
-sort -u "${WORK}/targets"
