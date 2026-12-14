@@ -52,7 +52,7 @@ function makeConfig(
     disable_preconnect_injection: false,
     enable_speculation_rules: false,
     disable_css_import_flattening: false,
-    svg_preset: 'default',
+    svg_preset: 1,
     svg_fidelity_threshold: 70,
     svg_timeout_ms: 5000,
     svg_candidacy_threshold: 50,

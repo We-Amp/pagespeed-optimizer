@@ -18,6 +18,25 @@ Every pull request runs it offline against the committed `nvd-snapshot.json` (se
 
 The engine's own documentation, including the matching rules and the snapshot format, is in mod_pagespeed's [`tools/dependency/README.md`](https://github.com/We-Amp/mod_pagespeed/blob/master/tools/dependency/README.md).
 
+## Libraries without a CPE
+
+Six bundled libraries have no CPE in NVD and none in the SBOM, so neither the NVD half of this scan nor grype's SBOM scan can match them. They are listed in `CPE_EXEMPT` in `tools/generate-sbom.py` and have `cpe: "N/A"` in `cpe-map.yaml`. (Two other `N/A` entries are not in this group: ada, whose SBOM entry carries a CPE so a future NVD record matches, and Cyclone, which is scanned in its own repository.)
+
+| Library | Pin | What the build compiles | Used by |
+|---|---|---|---|
+| jpegli | commit | `lib/jpegli` (the libjpeg-compatible encoder and decoder), `lib/cms`, six files of `lib/extras` (image buffers, colour transforms, memory manager), and `tools/ssimulacra2`. Not the `lib/extras/dec` decoders (EXR, GIF, PNM and others) and not the command-line tools | `lib/image`: JPEG encode and decode, and the SSIMULACRA2 quality check |
+| skcms | commit | `skcms.cc` and its three transform variants | jpegli's colour management (`lib/cms`) |
+| highway | release 1.3.0 | the `hwy` core: `abort`, `aligned_allocator`, `per_target`, `print`, `targets` | jpegli |
+| libyuv | commit | `source/*.cc` except the MJPEG decoder (`convert_jpeg.cc`, `mjpeg_decoder.cc`, `mjpeg_validate.cc`) | libavif's RGB and YUV conversion |
+| ed25519 (orlp) | commit | `src/*.c` (key, sign and verify primitives) | `src/crypto/webbotauth`: signature verification |
+| re2 | BCR release | the `re2` library | `lib/js` |
+
+What covers them:
+
+- **OSV by commit.** `cve_scan.py` resolves each pin to a commit in the library's own repository (`osv_git` in `cpe-map.yaml`) and reports every OSV.dev record that lists that commit as affected. The weekly refresh stores the records in `nvd-snapshot.json`, and the per-PR scan fails when the snapshot has no entry for the current pin.
+- **That coverage is thin.** OSV only knows what has been filed against these repositories, and few advisories are. Fixes for jpegli in particular are often published against the project it was split from, not against the jpegli repository, so an empty OSV result does not mean there is nothing to fix.
+- **Review when the pin moves.** The pull request that moves one of these pins reviews the upstream commits between the old and the new pin for security fixes, and says in its description what it found. Nothing else watches these libraries between pin moves, which is why each one is pinned to an exact commit or release.
+
 ## The shared engine
 
 `cve_scan.py` and `check_snapshot_refresh.py` are byte-for-byte copies of the files with the same paths in We-Amp/mod_pagespeed. Do not edit them here.
