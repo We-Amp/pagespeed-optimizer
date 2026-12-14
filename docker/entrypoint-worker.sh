@@ -75,6 +75,11 @@
 #   PAGESPEED_RSL_CAP_ISSUER          - Optional issuer pin (reject tokens with other iss)
 #   PAGESPEED_WEB_BOT_AUTH_VERIFIED_BOTS - "keyid=name,keyid2=name2" operator-curated
 #                                       map promoting verified key ids to bot names
+#   PAGESPEED_WEB_BOT_AUTH_PUBLIC_COUNTER - Verified-crawl counter mode: off|private|public
+#                                       (default: off)
+#   PAGESPEED_HTML_MODE               - What the worker does with HTML:
+#                                       off|markdown-static|markdown-rendered|full
+#                                       (default: full)
 #   PAGESPEED_ALLOW_PRIVATE_URLS      - Allow RFC 1918 URLs (default: false)
 #   PAGESPEED_NO_ASYNC_CSS            - Disable async CSS loading (default: false)
 #   PAGESPEED_ASYNC_CSS_MIN_COVERAGE  - Min critical/total CSS coverage to defer a
@@ -235,4 +240,6 @@ if [ "${#PS_ENV_ARGS[@]}" -gt 0 ]; then
   ARGS+=("${PS_ENV_ARGS[@]}")
 fi
 
-ps_exec_worker factory_worker "${ARGS[@]}"
+# Arguments given to the container (`docker run IMAGE --flag`, the Helm chart's
+# worker.extraArgs) come last, so they override the environment above.
+ps_exec_worker factory_worker "${ARGS[@]}" "$@"

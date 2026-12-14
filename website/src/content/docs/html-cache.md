@@ -111,13 +111,16 @@ module and the worker have to agree:
   `markdown-rendered`) and `--agent-optimize`. `html_mode` is a setting of the
   whole worker, not of one site. The worker derives the copy from the stored
   page alone: no browser runs and no request leaves the worker.
-  The Docker images set `--agent-optimize` with `PAGESPEED_AGENT_OPTIMIZE=true`
-  but have no variable for the HTML mode, and they do not pass arguments
-  through. Set the mode with the `html_mode` key in `pagespeed.json`, which the
-  worker reads at start from the directory that holds its cache volume (the
-  data directory, `/data` by default, in the images), or with
-  `PATCH /v1/config` on the worker's management API (enabled with
-  `PAGESPEED_API_PORT` or `PAGESPEED_API_SOCKET` in the images).
+  The Docker images set the two with `PAGESPEED_HTML_MODE=markdown-static` and
+  `PAGESPEED_AGENT_OPTIMIZE=true`, or take them as container arguments
+  (`docker run IMAGE --html-mode markdown-static --agent-optimize`, or
+  `worker.extraArgs` in the Helm chart). In 2.12.0 and earlier the images have
+  no HTML-mode variable and do not pass arguments through; there, set the mode
+  with the `html_mode` key in `pagespeed.json`, which the worker reads at start
+  from the directory that holds its cache volume (the data directory, `/data`
+  by default, in the images), or with `PATCH /v1/config` on the worker's
+  management API (enabled with `PAGESPEED_API_PORT` or `PAGESPEED_API_SOCKET`
+  in the images).
 - The module needs `AgentOptimize on` and `DaemonHtmlCache serve-variants`.
 - A `LogDir` is needed for the decision log (below).
 - nginx must be 1.13.10 or later.
