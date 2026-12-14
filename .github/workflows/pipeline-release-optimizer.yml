@@ -19,6 +19,8 @@
 #   SHA256SUMS                                 (lists the seven files above)
 #   SHA256SUMS.asc   (real runs; the release signing key, see docs/ci/release.md)
 #   SHA256SUMS.sigstore.json   (real runs; keyless cosign bundle on SHA256SUMS)
+#   <file>.sigstore.json       (real runs; one keyless cosign bundle for each
+#                               of the seven files above)
 #   multiple.intoto.jsonl      (real runs; SLSA provenance of the seven files
 #                               and SHA256SUMS, by the SLSA generator)
 # Real runs also record a build provenance attestation for the five packages,
@@ -1090,6 +1092,19 @@ jobs:
       - name: Sign SHA256SUMS with cosign (keyless bundle)
         run: cosign sign-blob --yes --bundle signature/SHA256SUMS.sigstore.json dist/SHA256SUMS
 
+      # One bundle per file SHA256SUMS lists (the five packages, the SBOM and
+      # the VEX file), so a single downloaded file verifies on its own.
+      - name: Sign each release file with cosign (one keyless bundle per file)
+        run: |
+          set -euo pipefail
+          n=0
+          while read -r _ f; do
+            [[ "$f" =~ ^[A-Za-z0-9._+~][A-Za-z0-9._+~-]*$ ]] || { echo "::error::unexpected file name in SHA256SUMS: $f"; exit 1; }
+            cosign sign-blob --yes --bundle "signature/${f}.sigstore.json" "dist/${f}" < /dev/null
+            n=$((n + 1))
+          done < dist/SHA256SUMS
+          [ "$n" -eq 7 ] || { echo "::error::signed $n files != 7"; exit 1; }
+
       - name: Verify the Sigstore signature and one attestation, as a consumer would
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1104,6 +1119,12 @@ jobs:
             --certificate-identity "$IDENTITY" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             --certificate-github-workflow-ref "refs/tags/${TAG}"
+          while read -r _ f; do
+            cosign verify-blob "dist/${f}" --bundle "signature/${f}.sigstore.json" \
+              --certificate-identity "$IDENTITY" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-github-workflow-ref "refs/tags/${TAG}" < /dev/null
+          done < dist/SHA256SUMS
           gh attestation verify "dist/pagespeed-optimizer_${UPSTREAM}_amd64.deb" --repo We-Amp/pagespeed-optimizer \
             --cert-identity "$IDENTITY" --source-ref "refs/tags/${TAG}"
           gh attestation verify "dist/pagespeed-optimizer_${UPSTREAM}_amd64.deb" --repo We-Amp/pagespeed-optimizer \
@@ -1117,7 +1138,7 @@ jobs:
           name: optimizer-release-signature
           path: |
             signature/SHA256SUMS.asc
-            signature/SHA256SUMS.sigstore.json
+            signature/*.sigstore.json
           if-no-files-found: error
 
   # Real runs only, inside the protected `release` environment (required
@@ -1220,6 +1241,9 @@ jobs:
           ( cd dist && sha256sum -c SHA256SUMS )
           [ -s dist/SHA256SUMS.asc ] || { echo "::error::SHA256SUMS.asc is missing"; exit 1; }
           [ -s dist/SHA256SUMS.sigstore.json ] || { echo "::error::SHA256SUMS.sigstore.json is missing"; exit 1; }
+          while read -r _ f; do
+            [ -s "dist/${f}.sigstore.json" ] || { echo "::error::${f}.sigstore.json is missing"; exit 1; }
+          done < dist/SHA256SUMS
           python3 -I provenance-tool/tools/ci/check_slsa_provenance.py verify provenance/multiple.intoto.jsonl dist --exact
           cp provenance/multiple.intoto.jsonl dist/multiple.intoto.jsonl
 
@@ -1251,6 +1275,16 @@ jobs:
                 --certificate-identity 'https://github.com/We-Amp/pagespeed-optimizer/.github/workflows/pipeline-release-optimizer.yml@refs/heads/main' \\
                 --certificate-oidc-issuer https://token.actions.githubusercontent.com \\
                 --certificate-github-workflow-ref refs/tags/optimizer-v<version>
+
+          Each package, the SBOM and the VEX file also has its own Sigstore bundle (<file>.sigstore.json), so a single download verifies on its own:
+
+              cosign verify-blob <file> --bundle <file>.sigstore.json \\
+                --certificate-identity 'https://github.com/We-Amp/pagespeed-optimizer/.github/workflows/pipeline-release-optimizer.yml@refs/heads/main' \\
+                --certificate-oidc-issuer https://token.actions.githubusercontent.com \\
+                --certificate-github-workflow-ref refs/tags/optimizer-v<version>
+
+          The attestations of a package:
+
               gh attestation verify <package file> --repo We-Amp/pagespeed-optimizer \\
                 --cert-identity 'https://github.com/We-Amp/pagespeed-optimizer/.github/workflows/pipeline-release-optimizer.yml@refs/heads/main' \\
                 --source-ref refs/tags/optimizer-v<version>
