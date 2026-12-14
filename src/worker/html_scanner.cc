@@ -2995,23 +2995,16 @@ HtmlScanResult HtmlScanner::Scan(std::string_view url, std::string_view html,
   parser->ParseText(html);
   parser->FinishParse();
 
-  // A token over the parser's limit stops the parse there: nothing after it
-  // was scanned, so the scan fails rather than report part of the page as
-  // all of it.
-  if (parser->size_limit_exceeded()) {
-    result.success = false;
-    result.error_message =
-        "the parse stopped at a token over the parser's size limit";
-    return result;
-  }
-
   // Past the point where the parser passed the rest through as text no tag
   // was scanned: sweep the document's text for the SRI references and
   // <base> tags it may hold (see HtmlScanResult::passed_through). The sweep
   // runs before the checks below, so a scan that fails on them still pins
   // the references in that text.
-  result.passed_through =
-      parser->passing_through() || parser->hidden_end_tag_seen();
+  // A token over the parser's limit stops the parse there, which leaves the
+  // rest unscanned in the same way.
+  result.passed_through = parser->passing_through() ||
+                          parser->hidden_end_tag_seen() ||
+                          parser->size_limit_exceeded();
   // Text past that point was not read.
   if (result.passed_through && result.font_preload_inputs_collected) {
     result.body_code_points.MarkUncertain();
