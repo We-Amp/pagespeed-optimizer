@@ -897,6 +897,25 @@ class Worker {
     return PurgeUrlAndBumpGeneration(url, host, scheme, site);
   }
 
+  // TEST-ONLY seams, never set in production.  The heal-claim hook runs
+  // right after a notification has claimed its URL's heal window and before
+  // the cache reads that decide whether to heal.  The variant-write hook
+  // runs after a stylesheet, script or image has been read and optimized and
+  // before its copies are written.
+  void SetHealClaimHookForTesting(std::function<void()> hook) {
+    heal_claim_hook_for_test_ = std::move(hook);
+  }
+  void SetVariantWriteHookForTesting(std::function<void()> hook) {
+    variant_write_hook_for_test_ = std::move(hook);
+  }
+
+  // TEST-ONLY: handle one notification on the calling thread.  It bypasses
+  // the event loop's in-flight guard, so a test can run two notifications
+  // for one URL at the same time.
+  void HandleNotificationForTesting(const CacheNotification& notification) {
+    HandleNotification(notification);
+  }
+
   // What a demand for the compressed copies of one key's Markdown copy did.
   enum class MarkdownCompressDemand : uint8_t {
     kQueued,        // a task was queued
@@ -1548,6 +1567,9 @@ class Worker {
   // Origin-refreshed sentinels turned away by the in-flight guard, one per
   // in-flight key, dispatched from OnNotificationDone.  Event loop only.
   std::unordered_map<std::string, CacheNotification> pending_origin_refresh_;
+  // Entry-dropped notices held the same way, one per URL, dispatched before
+  // a held origin-refreshed notice.
+  std::unordered_map<std::string, CacheNotification> pending_entry_dropped_;
   // The same for a stored-page notification from the module: a store frame
   // is often followed within milliseconds by the agent request that wants
   // its copy, and dropping that one would leave the copy unbuilt until the
@@ -1764,6 +1786,9 @@ class Worker {
   mutable std::mutex dedup_heal_mutex_;
   std::unordered_map<std::string, std::chrono::steady_clock::time_point>
       dedup_heal_last_;
+  // Test-only hooks; see SetHealClaimHookForTesting.
+  std::function<void()> heal_claim_hook_for_test_;
+  std::function<void()> variant_write_hook_for_test_;
   // Per-URL window for the recorded-original recheck (RecheckRecordedOriginal):
   // at most one restamp-or-decide per URL per kDedupHealMinIntervalSecs, so a
   // front end that re-records on every request cannot make every request a
@@ -1879,6 +1904,9 @@ class Worker {
   // sending the sentinel), clear dedup, then rebuild the variant set
   // inline from the preserved fresh identity.  Rate-limited per URL.
   void HandleOriginRefreshed(const CacheNotification& notification);
+  // Handle the kEntryDroppedSentinel notification: the front end dropped the
+  // URL's entries; fence and remove whatever the worker holds for it.
+  void HandleEntryDropped(const CacheNotification& notification);
 
   // Image incomplete-matrix retry tracking: allows re-processing when not all
   // variants were written, with a cap to prevent infinite retries.

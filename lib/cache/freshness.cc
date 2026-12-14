@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <limits>
 
+#include "lib/cache/cache_control_header.h"
 #include "lib/classify/alternate_metadata.h"
 
 namespace pagespeed {
@@ -96,8 +97,10 @@ FreshnessResult EvaluateFreshness(const FreshnessInput& input,
     effective_max_age = std::min(shared_max_age, config.max_age_cap);
   }
 
-  // 5. no-cache means "revalidate before each use" (RFC 9111 S5.2.2.4).
-  bool is_no_cache = (cc & AM::kCCOriginNoCache) != 0;
+  // 5. no-cache means "revalidate before each use" (RFC 9111 S5.2.2.4).  A
+  // qualified no-cache verified to name only Set-Cookie restricts a field
+  // that is never stored, so it leaves the rest reusable while fresh.
+  bool is_no_cache = NoCacheIsBlanket(cc);
 
   // For no-cache: always stale (every request must revalidate).  Otherwise a
   // response is fresh only while its age is below its lifetime (RFC 9111

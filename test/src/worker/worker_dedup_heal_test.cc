@@ -16,8 +16,11 @@
 #include "test/src/worker/worker_test_fixture.h"
 // clang-format on
 
+#include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <iostream>
 #include <span>
 #include <string>
@@ -28,7 +31,9 @@
 #include "gtest/gtest.h"
 #include "lib/base/message_handler.h"
 #include "lib/cache/cache.h"
+#include "lib/cache/headers_sidecar.h"
 #include "lib/classify/alternate_id.h"
+#include "lib/classify/alternate_metadata.h"
 #include "lib/classify/capability_mask.h"
 #include "src/proto/worker_ipc.h"
 #include "src/worker/browser_analysis_manager.h"
@@ -1340,6 +1345,457 @@ TEST_F(WorkerTest, AdvUnminifiableJsRepaysTheLadderOnEveryNotification) {
               << " variants=" << worker.stats().variants_written.load()
               << " alts=[" << ids << "]" << '\n';
   }
+}
+
+// --- The optimized copy overwritten by a fresh origin recording ---
+//
+// The nginx front end records the origin's bytes in the identity slot (0x08),
+// and the worker writes its optimized copy of a stylesheet or script over that
+// same slot.  When the cached response expires and the origin answers the
+// refetch with a full 200, nginx records the origin's bytes in 0x08 again and
+// sends the origin-refreshed notice.  The bytes are unchanged, so the worker
+// keeps the compressed copies (it restamps them) -- but 0x08 now holds the
+// unoptimized origin copy, served to every client that does not accept a
+// compressed response.  The next notification for the URL must build the
+// optimized copy again rather than be dropped as already processed.
+class WorkerRawRerecordTest : public WorkerTest {
+ protected:
+  void ExpectRebuiltAfterRawRerecord(
+      const std::string& url, const std::string& body, const std::string& mime,
+      ContentType type, std::atomic<uint64_t> WorkerStats::* processed_stat) {
+    WorkerConfig config;
+    config.socket_path = socket_path_;
+    config.cache_path = cache_path_;
+    config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+
+    NullMessageHandler handler;
+    Worker worker(config, &handler);
+    ASSERT_TRUE(worker.Initialize());
+    const std::atomic<uint64_t>& processed = worker.stats().*processed_stat;
+
+    // The front end's recording: the origin's bytes, flag-clear, in 0x08.
+    const auto now_sec = static_cast<uint32_t>(
+        std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch())
+            .count());
+    AlternateMetadata recorded;
+    recorded.content_type = type;
+    recorded.origin_content_type = mime;
+    recorded.cache_inserted_at = now_sec;
+    recorded.origin_max_age = 5;
+    recorded.origin_cc_flags = AlternateMetadata::kCCOriginHeaderPresent |
+                               AlternateMetadata::kCCOriginPublic;
+    CacheOriginalWithMeta(worker.cache(), url, body, recorded);
+
+    std::thread worker_thread([&worker]() { worker.Run(); });
+    WorkerStopper stopper(worker, worker_thread);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+    CacheNotification notification;
+    notification.url = url;
+    notification.scheme = "https";
+    notification.content_type = type;
+    notification.capability_mask = CapabilityMask().Encode();
+
+    SendNotification(notification);
+    for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      if (processed.load() >= 1) break;
+    }
+    ASSERT_EQ(1u, processed.load()) << "the first pass must optimize the URL";
+    WaitForWorkerIdle(worker);
+
+    const CapabilityMask identity;
+    auto optimized = ReadVariantWithMeta(worker.cache(), url, identity);
+    ASSERT_TRUE(optimized.has_value());
+    ASSERT_NE(
+        0, optimized->metadata.flags & AlternateMetadata::kFlagWorkerProcessed)
+        << "the optimized copy is written over the front end's recording";
+    ASSERT_LT(optimized->content.size(), body.size());
+
+    // The cached response expired and the origin answered the refetch with
+    // a full 200: the same bytes are recorded in 0x08 again, flag-clear, and
+    // the origin-refreshed notice follows.  The worker restamps the
+    // compressed copies.
+    recorded.cache_inserted_at = now_sec + 1;
+    CacheOriginalWithMeta(worker.cache(), url, body, recorded);
+    CacheNotification refresh = notification;
+    refresh.capability_mask = kOriginRefreshedSentinel;
+    SendNotification(refresh);
+    for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      if (worker.stats().origin_refresh_unchanged.load() >= 1) break;
+    }
+    ASSERT_EQ(1u, worker.stats().origin_refresh_unchanged.load())
+        << "the refresh must take the unchanged (restamp) path";
+    WaitForWorkerIdle(worker);
+    auto raw = ReadVariantWithMeta(worker.cache(), url, identity);
+    ASSERT_TRUE(raw.has_value());
+    ASSERT_EQ(raw->content, body) << "0x08 now holds the origin's bytes";
+
+    // The next notification for the URL (a client served that copy) must
+    // optimize the URL again.
+    const uint64_t skipped_before =
+        worker.stats().notifications_skipped_dedup.load();
+    SendNotification(notification);
+    for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      if (processed.load() >= 2 ||
+          worker.stats().notifications_skipped_dedup.load() > skipped_before) {
+        break;
+      }
+    }
+    WaitForWorkerIdle(worker);
+    EXPECT_EQ(2u, processed.load())
+        << "the URL was dropped as already processed while 0x08 holds the "
+           "unoptimized origin copy";
+    auto rebuilt = ReadVariantWithMeta(worker.cache(), url, identity);
+    ASSERT_TRUE(rebuilt.has_value());
+    EXPECT_NE(
+        0, rebuilt->metadata.flags & AlternateMetadata::kFlagWorkerProcessed);
+    EXPECT_EQ(rebuilt->content, optimized->content)
+        << "0x08 must hold the optimized copy again";
+    EXPECT_EQ(1u, worker.stats().notifications_missing_copy_healed.load());
+  }
+};
+
+TEST_F(WorkerRawRerecordTest, AStylesheetRecordedAgainIsOptimizedAgain) {
+  ExpectRebuiltAfterRawRerecord(
+      "http://example.com/raw-rerecord.css",
+      "/* a stylesheet with room to minify */\n"
+      "body   {   color :  green ;   margin : 0px ;  }\n"
+      "h1     {   color :  blue  ;   padding : 0px ;  }\n",
+      "text/css", ContentType::kCss, &WorkerStats::css_processed);
+}
+
+TEST_F(WorkerRawRerecordTest, AScriptRecordedAgainIsOptimizedAgain) {
+  ExpectRebuiltAfterRawRerecord("http://example.com/raw-rerecord.js",
+                                "// a script with room to minify\n"
+                                "function  hello( name )  {\n"
+                                "  var  greeting  =  'Hello, '  +  name;\n"
+                                "  return  greeting;\n"
+                                "}\n",
+                                "application/javascript", ContentType::kJs,
+                                &WorkerStats::js_processed);
+}
+
+TEST_F(WorkerTest, TwoConcurrentNotificationsHealAUrlOnce) {
+  // The per-URL heal window is claimed before the cache reads that decide
+  // the heal, so two notifications for one URL that arrive together heal it
+  // once: the second finds the window taken and is deferred.
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string url = "http://example.com/heal-once.css";
+  const std::string css =
+      "/* a stylesheet with room to minify */\n"
+      "body   {   color :  green ;   margin : 0px ;  }\n";
+  AlternateMetadata recorded;
+  recorded.content_type = ContentType::kCss;
+  recorded.origin_content_type = "text/css";
+  recorded.cache_inserted_at = static_cast<uint32_t>(
+      std::chrono::duration_cast<std::chrono::seconds>(
+          std::chrono::system_clock::now().time_since_epoch())
+          .count());
+  recorded.origin_max_age = 300;
+  recorded.origin_cc_flags = AlternateMetadata::kCCOriginHeaderPresent |
+                             AlternateMetadata::kCCOriginPublic;
+  CacheOriginalWithMeta(worker.cache(), url, css, recorded);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.content_type = ContentType::kCss;
+  notification.capability_mask = CapabilityMask().Encode();
+  SendNotification(notification);
+  for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    if (worker.stats().css_processed.load() >= 1) break;
+  }
+  ASSERT_EQ(1u, worker.stats().css_processed.load());
+  WaitForWorkerIdle(worker);
+
+  // The front end records the origin's bytes over the optimized copy.
+  CacheOriginalWithMeta(worker.cache(), url, css, recorded);
+
+  // Hold the first notification just after its claim until the second has
+  // either reached the same point (both claimed: the race) or returned.
+  std::atomic<int> claimed{0};
+  std::atomic<bool> second_done{false};
+  worker.SetHealClaimHookForTesting([&]() {
+    claimed.fetch_add(1);
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (claimed.load() < 2 && !second_done.load() &&
+           std::chrono::steady_clock::now() < deadline) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+  });
+
+  CacheNotification direct = notification;
+  direct.url = StripSchemeAuthority(url);
+  std::thread first([&]() { worker.HandleNotificationForTesting(direct); });
+  for (int i = 0; i < 1000 && claimed.load() < 1; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  ASSERT_EQ(1, claimed.load()) << "the first notification never claimed";
+  std::thread second([&]() {
+    worker.HandleNotificationForTesting(direct);
+    second_done.store(true);
+  });
+  second.join();
+  first.join();
+  worker.SetHealClaimHookForTesting(nullptr);
+  WaitForWorkerIdle(worker);
+
+  EXPECT_EQ(1, claimed.load()) << "both notifications claimed the window";
+  EXPECT_EQ(1u, worker.stats().notifications_missing_copy_healed.load());
+  EXPECT_GE(worker.stats().notifications_dedup_heal_rate_limited.load(), 1u);
+  EXPECT_EQ(2u, worker.stats().css_processed.load())
+      << "the URL must be optimized again exactly once";
+}
+
+// =============================================================================
+// A front end that drops a URL's entries (a 304 whose stored headers no longer
+// apply, or a response that may no longer be stored) tells the worker with the
+// entry-dropped notice.  A write that lands just after such a drop -- a heal of
+// a stylesheet, or an image's variants -- must not bring the dropped entry
+// back with the old response's freshness and headers: the notice removes what
+// the worker wrote, every time, with no rate limit.
+// =============================================================================
+
+class WorkerHealAcrossDropTest : public WorkerTest {
+ protected:
+  enum class Shape : std::uint8_t {
+    kStoredHeaders,  // the entry carries a headers record (dropped on a 304)
+    kPlain,          // a plain entry (evicted on a 304 marking it unstorable)
+  };
+
+  static bool WaitFor(const std::function<bool()>& done) {
+    for (int i = 0; i < 100 * kSanitizerBudgetScale; ++i) {
+      if (done()) return true;
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    return done();
+  }
+
+  // Whether the worker holds no entry at all for `path`.
+  static bool KeyEmpty(Worker& worker, const std::string& path) {
+    auto family = worker.cache()->ListAlternates(path, "", "https");
+    return !family.has_value() || family->empty();
+  }
+
+  static CacheNotification DropNotice(const CacheNotification& n) {
+    CacheNotification dropped = n;
+    dropped.capability_mask = kEntryDroppedSentinel;
+    return dropped;
+  }
+
+  // The front end's drop: the whole key, then the notice.
+  void Drop(Worker& worker, const std::string& path,
+            const CacheNotification& notification) {
+    (void)worker.cache()->Remove(path, "", "https");
+    drop_received_target_.store(worker.stats().notifications_received.load() +
+                                1);
+    SendNotification(DropNotice(notification));
+  }
+
+  // Waits until the worker has received the last drop notice and finished
+  // the work in hand (a notice held behind the URL's running item is
+  // handled before that item retires), then asserts the key is empty.
+  // Waiting for the key alone is not enough: the front end's removal
+  // empties it before the notice is handled.
+  void ExpectKeyEmptied(Worker& worker, const std::string& path,
+                        bool with_sidecar) {
+    EXPECT_TRUE(WaitFor([&]() {
+      return worker.stats().notifications_received.load() >=
+             drop_received_target_.load();
+    })) << "the drop notice never arrived";
+    // Counted on arrival, a few statements before it is queued.
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    WaitForWorkerIdle(worker);
+    const bool emptied = WaitFor([&]() { return KeyEmpty(worker, path); });
+    WaitForWorkerIdle(worker);
+    auto family = worker.cache()->ListAlternates(path, "", "https");
+    EXPECT_TRUE(emptied && KeyEmpty(worker, path))
+        << (family.has_value() ? family->size() : 0)
+        << " entries outlived the drop (notices rejected as unknown: "
+        << worker.stats().notifications_rejected_sentinel.load() << ")";
+    if (with_sidecar) {
+      EXPECT_FALSE(
+          worker.cache()->ReadHeadersSidecar(path, "", "https").has_value());
+    }
+  }
+
+  std::atomic<uint64_t> drop_received_target_{0};
+
+  // `earlier_drop`: the URL is dropped once (and re-recorded) shortly before
+  // the drop the heal straddles.
+  void ExpectDropNotUndoneByHeal(const std::string& url, Shape shape,
+                                 bool earlier_drop) {
+    WorkerConfig config;
+    config.socket_path = socket_path_;
+    config.cache_path = cache_path_;
+    config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+
+    NullMessageHandler handler;
+    Worker worker(config, &handler);
+    ASSERT_TRUE(worker.Initialize());
+    const std::string path = StripSchemeAuthority(url);
+    const std::string css =
+        "/* a stylesheet with room to minify */\n"
+        "body   {   color :  green ;   margin : 0px ;  }\n"
+        "h1     {   color :  blue  ;   padding : 0px ;  }\n";
+
+    auto now_sec = static_cast<uint32_t>(
+        std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch())
+            .count());
+    AlternateMetadata recorded;
+    recorded.content_type = ContentType::kCss;
+    recorded.origin_content_type = "text/css";
+    recorded.origin_max_age = 300;
+    recorded.origin_cc_flags = AlternateMetadata::kCCOriginHeaderPresent |
+                               AlternateMetadata::kCCOriginPublic;
+    if (shape == Shape::kStoredHeaders) {
+      recorded.flags |= AlternateMetadata::kFlagHeadersClassified |
+                        AlternateMetadata::kFlagHeadersSidecarRequired;
+    }
+    // The front end's recording: the origin's bytes in 0x08, plus the
+    // headers record for the stored-headers shape.
+    auto record = [&]() {
+      recorded.cache_inserted_at = ++now_sec;
+      CacheOriginalWithMeta(worker.cache(), url, css, recorded);
+      if (shape == Shape::kStoredHeaders) {
+        const std::vector<HeaderField> fields = {
+            {"X-Content-Type-Options", "nosniff"}};
+        auto written =
+            worker.cache()->WriteHeadersSidecar(path, "", "https", fields);
+        ASSERT_TRUE(written.has_value() && written->stored);
+      }
+    };
+    CacheNotification notification;
+    notification.url = url;
+    notification.scheme = "https";
+    notification.content_type = ContentType::kCss;
+    notification.capability_mask = CapabilityMask().Encode();
+    const auto& stats = worker.stats();
+    auto optimize = [&](uint64_t processed) {
+      SendNotification(notification);
+      ASSERT_TRUE(
+          WaitFor([&]() { return stats.css_processed.load() >= processed; }));
+      WaitForWorkerIdle(worker);
+    };
+
+    std::thread worker_thread([&worker]() { worker.Run(); });
+    WorkerStopper stopper(worker, worker_thread);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+    record();
+    uint64_t processed = 1;
+    optimize(processed);
+    if (earlier_drop) {
+      Drop(worker, path, notification);
+      ExpectKeyEmptied(worker, path, shape == Shape::kStoredHeaders);
+      record();  // the next request records the URL again
+      optimize(++processed);
+    }
+
+    // The origin's bytes are recorded over the optimized copy again, so the
+    // next notification heals.  The heal reads them; the drop lands before
+    // its write.
+    record();
+    std::atomic<bool> dropped_once{false};
+    worker.SetVariantWriteHookForTesting([&]() {
+      if (!dropped_once.exchange(true)) Drop(worker, path, notification);
+    });
+    SendNotification(notification);
+    ASSERT_TRUE(WaitFor([&]() { return dropped_once.load(); }))
+        << "the heal never reached its write";
+    ASSERT_TRUE(
+        WaitFor([&]() { return stats.css_processed.load() > processed; }));
+    ExpectKeyEmptied(worker, path, shape == Shape::kStoredHeaders);
+    worker.SetVariantWriteHookForTesting(nullptr);
+    EXPECT_EQ(1u, stats.notifications_missing_copy_healed.load());
+    EXPECT_EQ(processed + 1, stats.css_processed.load())
+        << "the heal must have written its copy after the drop";
+  }
+};
+
+TEST_F(WorkerHealAcrossDropTest, StoredHeadersDroppedDuringAHeal) {
+  ExpectDropNotUndoneByHeal("http://example.com/drop-headers.css",
+                            Shape::kStoredHeaders, /*earlier_drop=*/false);
+}
+
+TEST_F(WorkerHealAcrossDropTest, EvictedEntryDuringAHeal) {
+  ExpectDropNotUndoneByHeal("http://example.com/drop-evicted.css",
+                            Shape::kPlain, /*earlier_drop=*/false);
+}
+
+TEST_F(WorkerHealAcrossDropTest, SecondDropWithinTheRefreshLimit) {
+  ExpectDropNotUndoneByHeal("http://example.com/drop-twice.css",
+                            Shape::kStoredHeaders, /*earlier_drop=*/true);
+}
+
+TEST_F(WorkerHealAcrossDropTest, ImageDroppedWhileItsVariantsAreWritten) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  config.proactive_image_variants = false;
+  config.proactive_viewport_variants = false;
+  config.proactive_savedata_variants = false;
+  config.proactive_density_variants = false;
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string url = "http://example.com/drop-image.jpg";
+  const std::string path = StripSchemeAuthority(url);
+  const std::string image_data = ReadTestFile("jpeg/quality100.jpg");
+  ASSERT_FALSE(image_data.empty()) << "Test image not found";
+  CacheOriginal(worker.cache(), url, image_data);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.content_type = ContentType::kImage;
+  notification.capability_mask =
+      CapabilityMask(CapabilityMask::ImageFormat::kWebP,
+                     CapabilityMask::Viewport::kDesktop,
+                     CapabilityMask::PixelDensity::k1x,
+                     CapabilityMask::SaveData::kOff,
+                     CapabilityMask::TransferEncoding::kIdentity)
+          .Encode();
+
+  // The image is read and transcoded; the drop lands before its variants
+  // are written.
+  std::atomic<bool> dropped_once{false};
+  worker.SetVariantWriteHookForTesting([&]() {
+    if (!dropped_once.exchange(true)) Drop(worker, path, notification);
+  });
+  SendNotification(notification);
+  ASSERT_TRUE(WaitFor([&]() { return dropped_once.load(); }))
+      << "the image never reached its write";
+  ASSERT_TRUE(
+      WaitFor([&]() { return worker.stats().images_processed.load() >= 1; }));
+  ExpectKeyEmptied(worker, path, /*with_sidecar=*/false);
+  worker.SetVariantWriteHookForTesting(nullptr);
 }
 
 }  // namespace
