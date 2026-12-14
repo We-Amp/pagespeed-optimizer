@@ -217,6 +217,37 @@ TEST(OriginCacheControl, MalformedLineStillReadsEveryCommaSeparatedPart) {
   EXPECT_EQ(cc.max_age, 0u);
 }
 
+TEST(OriginCacheControl, DirectivesInsideAQuotedArgumentAreText) {
+  // The RFC reading: an origin cannot mean a directive it put inside a
+  // quoted value, so none of these sets the directive's bit.
+  EXPECT_EQ(Parse("ext=\"a, no-store\"").cc_flags & AM::kCCOriginNoStore, 0);
+  EXPECT_EQ(Parse("ext=\"a, no-store, b\"").cc_flags & AM::kCCOriginNoStore, 0);
+  EXPECT_EQ(Parse("ext=\"a, must-revalidate, b\"").cc_flags &
+                AM::kCCOriginMustRevalidate,
+            0);
+  const OriginCacheControl p = Parse("private=\"A, private, B\"");
+  EXPECT_TRUE(p.cc_flags & AM::kCCOriginPrivateQualified);
+  EXPECT_FALSE(p.cc_flags & AM::kCCOriginPrivateBare);
+}
+
+TEST(OriginCacheControl, QuotedLifetimeWithACommaIsNotANumber) {
+  EXPECT_EQ(Parse("max-age=\"600, x\"").max_age, 0u);
+  const OriginCacheControl s = Parse("s-maxage=\"60, x\"");
+  EXPECT_EQ(s.s_maxage, 0u);
+  EXPECT_NE(s.cc_flags & AM::kCCOriginSMaxagePresent, 0);
+}
+
+TEST(OriginCacheControl, EscapedBackslashClosesTheQuotedArgument) {
+  // `a="x\\"`: the escaped backslash leaves the next quote to close it.
+  EXPECT_NE(Parse("a=\"x\\\\\", no-store").cc_flags & AM::kCCOriginNoStore, 0);
+}
+
+TEST(OriginCacheControl, FallbackStillReadsLifetimes) {
+  // Pins the historical reading of a malformed line (unterminated quote):
+  // every comma splits, and the last max-age wins.
+  EXPECT_EQ(Parse("max-age=600, ext=\"a, max-age=99999").max_age, 99999u);
+}
+
 TEST(SplitCacheControlDirectives, SplitsOnCommasOutsideQuotes) {
   using V = std::vector<std::string_view>;
   EXPECT_EQ(SplitCacheControlDirectives(""), V{});
@@ -234,6 +265,37 @@ TEST(SplitCacheControlDirectives, SplitsOnCommasOutsideQuotes) {
   EXPECT_EQ(SplitCacheControlDirectives("a=, b"), (V{"a=", "b"}));
   EXPECT_EQ(SplitCacheControlDirectives("@x, b=\"1, 2\""),
             (V{"@x", "b=\"1", "2\""}));
+  // Elements keep their quotes and escapes, undecoded.
+  EXPECT_EQ(SplitCacheControlDirectives("a=\"x\\\\\", no-store"),
+            (V{"a=\"x\\\\\"", "no-store"}));
+  // A backslash as the last byte: malformed, every comma splits.
+  EXPECT_EQ(SplitCacheControlDirectives("b, a=\"x\\"), (V{"b", "a=\"x\\"}));
+  EXPECT_EQ(SplitCacheControlDirectives("a=\"x\\, no-store"),
+            (V{"a=\"x\\", "no-store"}));
+  // Optional whitespace, tab included, around `=` before a quoted-string.
+  EXPECT_EQ(SplitCacheControlDirectives("a \t=\t \"x, y\", b"),
+            (V{"a \t=\t \"x, y\"", "b"}));
+  // A token argument with a non-token character reverts the whole line.
+  EXPECT_EQ(SplitCacheControlDirectives("a=b;c, d=\"1, 2\""),
+            (V{"a=b;c", "d=\"1", "2\""}));
+  EXPECT_EQ(SplitCacheControlDirectives("a=b=c, d=\"1, 2\""),
+            (V{"a=b=c", "d=\"1", "2\""}));
+  EXPECT_EQ(SplitCacheControlDirectives("a b, d=\"1, 2\""),
+            (V{"a b", "d=\"1", "2\""}));
+}
+
+TEST(CacheControlDirectiveSplitter, ReportsWhichReadingApplies) {
+  EXPECT_TRUE(CacheControlDirectiveSplitter("a=\"x, y\", b").well_formed());
+  EXPECT_TRUE(CacheControlDirectiveSplitter("").well_formed());
+  EXPECT_FALSE(CacheControlDirectiveSplitter("a=\"x, y").well_formed());
+  CacheControlDirectiveSplitter split(" , public ,, max-age=1 ");
+  std::string_view e;
+  ASSERT_TRUE(split.Next(&e));
+  EXPECT_EQ(e, "public");
+  ASSERT_TRUE(split.Next(&e));
+  EXPECT_EQ(e, "max-age=1");
+  EXPECT_FALSE(split.Next(&e));
+  EXPECT_FALSE(split.Next(&e));
 }
 
 TEST(OriginCacheControl, NoCacheHasTheSameTwoForms) {
@@ -424,6 +486,9 @@ void ParseInline(std::string_view header_value, OriginCacheControl* result) {
 
 TEST(OriginCacheControlEquivalence,
      AgreesWithThePreConsolidationImplementation) {
+  // No piece puts a directive between commas inside a quoted-string on a
+  // well-formed line: that is where the quote-aware split deliberately
+  // differs from this oracle, and the tests above pin it.
   const std::vector<std::string> pieces = {
       "",
       " ",
@@ -604,6 +669,18 @@ TEST(OriginCacheControlNoCacheField, LinesCombineAndBareWins) {
       Blanket(ParseLines({"no-cache=\"Set-Cookie\"", "max-age=60, public"})));
   EXPECT_FALSE(Blanket(
       ParseLines({"no-cache=\"Set-Cookie\"", "no-cache=\"Set-Cookie2\""})));
+}
+
+TEST(OriginCacheControlNoCacheField, QuotedNoCacheOnAnotherLineIsText) {
+  // On a line of its own, a well-formed quoted argument holding `no-cache`
+  // is text: the response's only no-cache is the Set-Cookie one.
+  for (std::string_view other :
+       {"ext=\"x, no-cache=Link\"", "ext=\"x, no-cache, y\""}) {
+    const uint16_t f = ParseLines({"no-cache=\"Set-Cookie\"", other});
+    EXPECT_NE(f & AM::kCCOriginNoCacheVerified, 0) << other;
+    EXPECT_EQ(f & AM::kCCOriginNoCacheBare, 0) << other;
+    EXPECT_FALSE(Blanket(f)) << other;
+  }
 }
 
 TEST(OriginCacheControlNoCacheField, NoNoCacheIsNotBlanketAndNotVerified) {

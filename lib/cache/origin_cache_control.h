@@ -4,6 +4,7 @@
 #ifndef PAGESPEED_LIB_CACHE_ORIGIN_CACHE_CONTROL_H_
 #define PAGESPEED_LIB_CACHE_ORIGIN_CACHE_CONTROL_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 #include <vector>
@@ -64,17 +65,51 @@ struct OriginCacheControl {
 void AccumulateOriginCacheControl(std::string_view header_value,
                                   OriginCacheControl* out);
 
-// Split one Cache-Control field line into its list elements, each trimmed of
-// optional whitespace, with empty elements dropped.  A comma inside a
-// quoted-string argument (RFC 9110 section 5.6.4, backslash escapes included)
-// belongs to its element, so `ext="a, max-age=0"` is one element and its
-// contents are never read as a directive.
+// Walks the list elements of one Cache-Control field line, without
+// allocating.  Each element is trimmed of optional whitespace; empty elements
+// are skipped.
 //
-// That reading applies when the whole line parses as a list of
-// `token [OWS "=" OWS (token / quoted-string)]` elements.  A line that does
-// not (an unterminated quote, text after a closing quote, an element that
-// does not start with a token) is split at every comma instead, as before,
-// so a directive after the malformed part is still read.
+// When the whole line is a well-formed list of
+// `token [OWS "=" OWS (token / quoted-string)]` elements, a quoted-string
+// argument (RFC 9110 section 5.6.4, backslash escapes included) belongs to
+// its element, so `ext="a, max-age=0"` is one element and its contents are
+// never read as a directive.  The grammar is lenient in two places: optional
+// whitespace (space or tab) is accepted around `=`, and any byte is accepted
+// inside a quoted-string.
+//
+// Any of the following makes the line malformed: an element that does not
+// start with a token, two tokens without a comma between them, `=` with no
+// argument, a token argument holding a non-token character (`a=b;c`,
+// `a=x/y`, `a=b=c`), an unterminated quoted-string, a backslash as the last
+// byte, or text after a closing quote.  One malformed element reverts the
+// WHOLE line to the historical reading: split at every comma, quotes or not.
+// That keeps a restrictive directive after the malformed part (`no-store`)
+// readable, and it reads lifetimes too: `max-age=600, ext="a, max-age=99999`
+// ends with a max-age of 99999, as it always has.
+//
+// The elements are views into `line`, which must outlive the splitter and
+// the views.  Quotes and escapes are kept as they appear in the line, not
+// decoded.
+class CacheControlDirectiveSplitter {
+ public:
+  explicit CacheControlDirectiveSplitter(std::string_view line);
+
+  // True when the quote-aware reading applies (see above).
+  [[nodiscard]] bool well_formed() const { return well_formed_; }
+
+  // Stores the next element in `*element` and returns true, or returns false
+  // when the line has no more elements.
+  bool Next(std::string_view* element);
+
+ private:
+  std::string_view line_;
+  size_t pos_ = 0;
+  bool well_formed_ = false;
+};
+
+// The elements CacheControlDirectiveSplitter yields for `line`, collected
+// into a vector (views into `line`).  A convenience for callers that can
+// allocate; the parser above uses the splitter directly.
 std::vector<std::string_view> SplitCacheControlDirectives(
     std::string_view line);
 
