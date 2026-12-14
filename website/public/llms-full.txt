@@ -13794,6 +13794,30 @@ pagespeed MapRewriteDomain cdn.example.com www.example.com
 
 The URLs of resources the module optimizes are written with `cdn.example.com` in the HTML output. To move the URLs of other resources too, enable the `rewrite_domains` filter. The target domain (`cdn.example.com`) must serve the same optimized resources — typically by proxying back to the mod_pagespeed server or by using `MapOriginDomain` on the CDN's origin.
 
+### JavaScript module scripts
+
+With `rewrite_domains` on, the URL of a `<script type="module">` moves to the target domain like any other script. Two things then need attention.
+
+**The target domain must send CORS headers.** Browsers fetch module scripts, and every module they import, in CORS mode. A module from another host loads only if its response carries an `Access-Control-Allow-Origin` header that allows your page; without it, the browser blocks the script and the code in it does not run. Add the header to JavaScript files on the server the CDN pulls from (or in the CDN's own settings), then purge the copies the CDN already holds so it serves the header:
+
+```nginx
+# nginx
+location ~* \.m?js$ {
+    add_header Access-Control-Allow-Origin "*";
+}
+```
+
+```apache
+# Apache, with mod_headers
+<FilesMatch "\.m?js$">
+    Header set Access-Control-Allow-Origin "*"
+</FilesMatch>
+```
+
+`*` suits public script files. To allow only your own site, send its origin instead, for example `https://www.example.com`.
+
+**Keep the entry script under one URL.** Browsers keep one copy of a module per URL, so the same file reached through two hosts is loaded and run twice, once from each host, and an app built from it starts twice. Inside the module files, import other modules with relative URLs such as `./index.js`: they resolve against the importing file's own address, so they follow it to the target domain. An absolute URL on the origin host, such as `https://www.example.com/assets/index.js`, does not move, so the browser loads that module from the origin host as well. An inline module or an import map in the page resolves its URLs against the page's address, so even a relative URL there names the origin host. If one of them imports the entry script, keep that script on the origin host with [`Disallow`](https://modpagespeed.com/docs/configuration/#disallow), for example `pagespeed Disallow */assets/index.js;` (Apache: `ModPagespeedDisallow */assets/index.js`).
+
 ## ShardDomain
 
 Distributes optimized resource URLs across multiple domains. Browsers enforce a per-domain connection limit under HTTP/1.1, so spreading resources across shards increases parallel downloads. `ShardDomain` is deprecated: the module logs a warning asking you to remove it, because sharding hurts performance with HTTP/2 and HTTP/3, which multiplex requests over a single connection.
