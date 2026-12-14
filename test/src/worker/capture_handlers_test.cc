@@ -13,6 +13,7 @@
 #include "src/worker/capture_handlers.h"
 
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <string>
 #include <thread>
@@ -1525,11 +1526,12 @@ class CaptureCdpTest : public ::testing::Test {
 
   // Starts a capture whose Page.navigate reply is held back until
   // ReleaseNavigateReply().
-  void StartHeld(bool is_waterfall, int timeout_ms = 30000) {
+  void StartHeld(bool is_waterfall) {
     hold_navigate_reply_ = true;
-    capture_internal::StartCaptureForTest(
+    expire_ = capture_internal::StartCaptureForTest(
         peer_.client(), "https://example.com/", 1280, 800, is_waterfall,
-        timeout_ms, [this](const capture_internal::CaptureOutcome& outcome) {
+        /*timeout_ms=*/30000,
+        [this](const capture_internal::CaptureOutcome& outcome) {
           outcome_ = outcome;
           done_ = true;
         });
@@ -1547,6 +1549,8 @@ class CaptureCdpTest : public ::testing::Test {
   bool done_ = false;
   bool hold_navigate_reply_ = false;
   int held_navigate_id_ = 0;
+  // Runs the capture's navigation timeout now (see StartHeld).
+  std::function<void()> expire_;
 };
 
 // The tab starts at about:blank and enabling lifecycle events replays that
@@ -1612,14 +1616,18 @@ TEST_F(CaptureCdpTest, WaterfallIgnoresTheBlankTabsIdleAndLoad) {
 // The page's own load, seen before the navigate reply, still counts: a page
 // that never goes idle ends with the partial waterfall at the timeout.
 TEST_F(CaptureCdpTest, WaterfallKeepsTheLoadThatArrivedBeforeTheReply) {
-  StartHeld(/*is_waterfall=*/true, /*timeout_ms=*/2000);
+  StartHeld(/*is_waterfall=*/true);
   SendUnfinishedRequest();
   SendLoad(kPageLoader);
   peer_.PumpUntil([this] { return done_; }, 30);
   EXPECT_FALSE(done_);
 
+  // With a request still open the waterfall keeps waiting after the reply.
   ReleaseNavigateReply();
-  peer_.PumpUntil([this] { return done_; }, 8000);
+  peer_.PumpUntil([this] { return done_; }, 30);
+  EXPECT_FALSE(done_);
+
+  expire_();
   ASSERT_TRUE(done_);
   EXPECT_TRUE(outcome_.success) << outcome_.error_message;
   peer_.PumpUntil([this] { return peer_.SawCommand("Target.closeTarget"); },
@@ -1629,12 +1637,15 @@ TEST_F(CaptureCdpTest, WaterfallKeepsTheLoadThatArrivedBeforeTheReply) {
 // Only the page's own load counts: with just the blank tab's, the timeout is
 // a navigation timeout.
 TEST_F(CaptureCdpTest, WaterfallDoesNotCountTheBlankTabsLoad) {
-  StartHeld(/*is_waterfall=*/true, /*timeout_ms=*/2000);
+  StartHeld(/*is_waterfall=*/true);
   SendUnfinishedRequest();
   SendLoad(kBlankLoader);
   ReleaseNavigateReply();
   SendLoad(kBlankLoader);
-  peer_.PumpUntil([this] { return done_; }, 8000);
+  peer_.PumpUntil([this] { return done_; }, 30);
+  EXPECT_FALSE(done_);
+
+  expire_();
   ASSERT_TRUE(done_);
   EXPECT_FALSE(outcome_.success);
   EXPECT_EQ(outcome_.error_message, "navigation timeout");

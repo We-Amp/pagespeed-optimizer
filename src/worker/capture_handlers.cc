@@ -449,15 +449,7 @@ struct CaptureState : public std::enable_shared_from_this<CaptureState> {
           auto s = wp->lock();
           delete wp;
           t->data = nullptr;
-          if (s) {
-            // For waterfall, a timeout after load event is fine --
-            // return what we have.
-            if (s->is_waterfall && s->got_load_event) {
-              s->FinishWaterfall();
-            } else {
-              s->FinishError("navigation timeout");  // 504
-            }
-          }
+          if (s) s->OnTimeout();
           uv_close(reinterpret_cast<uv_handle_t*>(t),
                    [](uv_handle_t* h) { delete (uv_timer_t*)h; });
         },
@@ -471,6 +463,18 @@ struct CaptureState : public std::enable_shared_from_this<CaptureState> {
       uv_close(reinterpret_cast<uv_handle_t*>(timeout_timer),
                [](uv_handle_t* h) { delete (uv_timer_t*)h; });
       timeout_timer = nullptr;
+    }
+  }
+
+  // The navigation deadline passed.
+  void OnTimeout() {
+    if (completed) return;
+    // For waterfall, a timeout after load event is fine -- return what we
+    // have.
+    if (is_waterfall && got_load_event) {
+      FinishWaterfall();
+    } else {
+      FinishError("navigation timeout");  // 504
     }
   }
 
@@ -966,10 +970,10 @@ void RunCapture(std::shared_ptr<CaptureState> state) {
 
 namespace capture_internal {
 
-void StartCaptureForTest(CdpClient* client, std::string url,
-                         uint32_t viewport_width, uint32_t viewport_height,
-                         bool is_waterfall, int timeout_ms,
-                         std::function<void(const CaptureOutcome&)> done) {
+std::function<void()> StartCaptureForTest(
+    CdpClient* client, std::string url, uint32_t viewport_width,
+    uint32_t viewport_height, bool is_waterfall, int timeout_ms,
+    std::function<void(const CaptureOutcome&)> done) {
   auto state = std::make_shared<CaptureState>();
   state->client = client;
   state->url = std::move(url);
@@ -991,6 +995,9 @@ void StartCaptureForTest(CdpClient* client, std::string url,
     done(outcome);
   };
   StartCdpSession(state);
+  return [weak] {
+    if (auto s = weak.lock()) s->OnTimeout();
+  };
 }
 
 }  // namespace capture_internal
