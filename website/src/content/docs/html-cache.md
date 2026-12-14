@@ -88,6 +88,13 @@ On IIS, in the configuration file: `pagespeed DaemonHtmlCache report-only`.
 - **Serving** (`serve-variants`, `serve-cached-html`) needs an optimizer
   library with C API minor version 15 or later; see [What you need](#what-you-need) below.
 
+:::next-release{after="2.12.0"}
+The `daemon_html_agent_class_*` counters are no longer part of the HTML
+cache's work. They count only `200` HTML pages and Markdown answers, on
+every server, with or without an optimizer library and whatever
+`DaemonHtmlCache` says. See [Agent traffic](/docs/monitoring/#agent-traffic).
+:::
+
 ## What you need
 
 The module alone does not produce the Markdown copy. A worker does, and the

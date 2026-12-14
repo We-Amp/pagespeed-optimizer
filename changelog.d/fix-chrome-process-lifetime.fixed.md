@@ -1,0 +1,1 @@
+Fixed: with browser analysis on, the optimizer worker could crash when the browser failed to start, or while shutting down. A browser that fails to start is now retried with the same back-off as one that exits right after starting, instead of staying off until the worker restarts.

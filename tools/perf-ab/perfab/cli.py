@@ -24,7 +24,7 @@ from .runner import PROFILES
 
 
 def _now() -> str:
-    return datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
 
 
 def _load_profiles(names: str, path: str | None) -> dict[str, dict]:
