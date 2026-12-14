@@ -1240,6 +1240,27 @@ TEST_F(MarkdownExtractorFilterTest, PageWithTokenPastTheSizeLimitHasNoCopy) {
   EXPECT_FALSE(empty_exceeded);
 }
 
+// Once the first pass stops at the token limit, the fail-open pass would stop
+// at the same token: it is not run.
+TEST_F(MarkdownExtractorFilterTest, TokenPastTheSizeLimitRunsOnePassOnly) {
+  const std::string huge(10u * 1024 * 1024 + 1, 'x');
+  const std::string html = "<h1>Title</h1><p>Before the script.</p><script>" +
+                           huge + "</script><p>After the script.</p>";
+  size_t before = MarkdownExtractorRunsForTest();
+  bool exceeded = false;
+  EXPECT_EQ(ExtractAgentMarkdown(html, "http://test.com/page.html", &exceeded),
+            "");
+  EXPECT_TRUE(exceeded);
+  EXPECT_EQ(MarkdownExtractorRunsForTest() - before, 1u);
+  // Control: a page whose content sits in chrome only does get the fail-open
+  // pass, so the count does see a second pass.
+  before = MarkdownExtractorRunsForTest();
+  const std::string md = ExtractAgentMarkdown(
+      "<nav><p>Only in the chrome.</p></nav>", "http://test.com/page.html");
+  EXPECT_NE(md.find("Only in the chrome."), std::string::npos);
+  EXPECT_EQ(MarkdownExtractorRunsForTest() - before, 2u);
+}
+
 // Control: the same page with a large script under the limit still gets its
 // whole copy, including the text after the script.
 TEST_F(MarkdownExtractorFilterTest, PageWithLargeTokenUnderTheLimitKeepsCopy) {

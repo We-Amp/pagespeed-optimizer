@@ -217,6 +217,10 @@ class MarkdownExtractorFilter : public EmptyHtmlFilter {
 std::string ExtractAgentMarkdown(std::string_view html, std::string_view url,
                                  bool* token_limit_exceeded = nullptr);
 
+// How many extraction passes ExtractAgentMarkdown has run on this thread, for
+// a test that counts the work.
+size_t MarkdownExtractorRunsForTest();
+
 }  // namespace net_instaweb
 
 #endif  // PAGESPEED_LIB_HTML_MARKDOWN_EXTRACTOR_FILTER_H_
