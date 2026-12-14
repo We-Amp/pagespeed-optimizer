@@ -119,6 +119,8 @@ expect_bad bad-queue-guard-bash-env-top 'queue-guard-reads-default-branch'
 expect_bad bad-queue-guard-git-config-job 'queue-guard-reads-default-branch'
 # merge-queue route: queue-aware switch expression, `changes` in needs, pinned route step and output.
 expect_bad bad-queue-route-old-switch 'queue switch expression'
+# The long-job runner subset is not a pull request tier class.
+expect_bad bad-queue-route-fast-class 'rule d'
 expect_bad bad-queue-route-no-changes-need "must list 'changes'"
 expect_bad bad-queue-route-term-eq 'rule d'
 expect_bad bad-queue-route-guard 'switch-routed job'

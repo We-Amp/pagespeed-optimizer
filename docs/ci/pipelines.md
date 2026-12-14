@@ -180,8 +180,11 @@ job:
 runs-on: ${{ (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]')) && 'ubuntu-latest' || 'fleet-heavy' }}
 ```
 
-The fleet class is one of `fleet-heavy`, `fleet-light`, `fleet-windows`,
-`fleet-iis`. Windows jobs use `windows-2022` as the hosted side.
+The fleet class is one of `fleet-heavy`, `fleet-heavy-fast`, `fleet-light`,
+`fleet-windows`, `fleet-iis`. Windows jobs use `windows-2022` as the hosted side.
+`fleet-heavy-fast` is a subset of the heavy runners that also carries
+`fleet-heavy`; the long sanitizer jobs of the full tier (`linux-asan`,
+`linux-tsan`) run there, and the pull request tier does not use it.
 
 ### The kill switch
 
