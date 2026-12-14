@@ -303,6 +303,34 @@ bool ImageConverter::ConvertGifToWebp(const std::string& in,
     return false;
   }
 
+  // The WebP writer holds and encodes the full canvas (4 bytes per pixel)
+  // for every frame, however small the frames in the file are.  Refuse a
+  // canvas beyond the decode budget, and an animation whose frames x canvas
+  // exceed the animation budget, before anything is allocated.
+  ImageSpec image_spec;
+  if (!gif_reader->GetImageSpec(&image_spec, &status)) {
+    return false;
+  }
+  const uint64_t canvas_bytes =
+      static_cast<uint64_t>(image_spec.width) * image_spec.height * 4;
+  if (canvas_bytes > kMaxDecodedImageBytes) {
+    PS_LOG_INFO(handler, "GIF canvas %ux%u exceeds the decode budget.",
+                static_cast<unsigned>(image_spec.width),
+                static_cast<unsigned>(image_spec.height));
+    return false;
+  }
+  const uint64_t frames = image_spec.num_frames > 0 ? image_spec.num_frames : 1;
+  if (frames >
+      kMaxAnimationCanvasBytes / (canvas_bytes > 0 ? canvas_bytes : 1)) {
+    PS_LOG_INFO(handler,
+                "GIF with %u frames on a %ux%u canvas exceeds the animation "
+                "budget.",
+                static_cast<unsigned>(frames),
+                static_cast<unsigned>(image_spec.width),
+                static_cast<unsigned>(image_spec.height));
+    return false;
+  }
+
   // Create the WebP frame writer.
   std::unique_ptr<MultipleFrameWriter> webp_writer(
       CreateImageFrameWriter(pagespeed::image_compression::IMAGE_WEBP,

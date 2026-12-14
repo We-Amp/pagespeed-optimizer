@@ -33,6 +33,7 @@
 #include "lib/image/read_image.h"
 #include "src/webp/encode.h"
 #include "test/lib/image/jpeg_scan_script.h"
+#include "test/lib/image/oversized_image_stubs.h"
 
 namespace {
 
@@ -10837,3 +10838,216 @@ TEST(ImageQualityReferenceTest, CleanPhotoKeepsItsVariants) {
   EXPECT_LT(result.webp.output_data.size(), jpeg.size());
   EXPECT_LT(result.avif.output_data.size(), jpeg.size());
 }
+
+// ================================================================
+// Decode budget on every format and code path
+// ================================================================
+
+namespace decode_budget {
+
+namespace stubs = pagespeed::image_compression::test_stubs;
+
+constexpr size_t kBudget = ImageTranscoder::kMaxDecodedPixels;
+
+const std::vector<CapabilityMask::ImageFormat> kAllSlots = {
+    CapabilityMask::ImageFormat::kOriginal, CapabilityMask::ImageFormat::kWebP,
+    CapabilityMask::ImageFormat::kAvif};
+
+// A small RGBA AVIF whose 'ispe' properties (shared by the colour and alpha
+// items) are patched to declare |width| x |height|.
+std::string MakeAlphaAvifDeclaring(uint32_t width, uint32_t height) {
+  constexpr int kSide = 16;
+  avifImage* image = avifImageCreate(kSide, kSide, 8, AVIF_PIXEL_FORMAT_YUV420);
+  if (image == nullptr) return {};
+  if (avifImageAllocatePlanes(image, AVIF_PLANES_ALL) != AVIF_RESULT_OK) {
+    avifImageDestroy(image);
+    return {};
+  }
+  std::string rgba(static_cast<size_t>(kSide) * kSide * 4, '\x80');
+  avifRGBImage rgb;
+  avifRGBImageSetDefaults(&rgb, image);
+  rgb.depth = 8;
+  rgb.format = AVIF_RGB_FORMAT_RGBA;
+  rgb.pixels = reinterpret_cast<uint8_t*>(rgba.data());
+  rgb.rowBytes = kSide * 4;
+  avifEncoder* encoder = nullptr;
+  avifRWData out = AVIF_DATA_EMPTY;
+  avifResult r = avifImageRGBToYUV(image, &rgb);
+  if (r == AVIF_RESULT_OK) {
+    encoder = avifEncoderCreate();
+    r = encoder != nullptr ? AVIF_RESULT_OK : AVIF_RESULT_OUT_OF_MEMORY;
+  }
+  if (r == AVIF_RESULT_OK) {
+    encoder->speed = 10;
+    r = avifEncoderWrite(encoder, image, &out);
+  }
+  if (encoder != nullptr) avifEncoderDestroy(encoder);
+  avifImageDestroy(image);
+  std::string bytes;
+  if (r == AVIF_RESULT_OK) {
+    bytes.assign(reinterpret_cast<const char*>(out.data), out.size);
+  }
+  avifRWDataFree(&out);
+
+  // ispe: size(4) 'ispe'(4) version+flags(4) width(4) height(4).
+  int patched = 0;
+  for (size_t at = bytes.find("ispe"); at != std::string::npos;
+       at = bytes.find("ispe", at + 4)) {
+    if (at + 16 > bytes.size()) break;
+    for (int i = 0; i < 4; ++i) {
+      bytes[at + 8 + i] = static_cast<char>((width >> (24 - 8 * i)) & 0xff);
+      bytes[at + 12 + i] = static_cast<char>((height >> (24 - 8 * i)) & 0xff);
+    }
+    ++patched;
+  }
+  return patched > 0 ? bytes : std::string();
+}
+
+// The worker's per-image call on a JPEG header declaring a huge image: the
+// pixel decode refuses it, and so must every per-format path behind it,
+// each from the header alone.
+TEST_F(ImageTranscoderTest, HugeJpegHeaderRefusedOnEveryPath) {
+  for (const bool progressive : {false, true}) {
+    SCOPED_TRACE(progressive);
+    const std::string jpeg =
+        stubs::MakeHeaderOnlyJpeg(65500, 65500, progressive);
+    MultiTranscodeResult result;
+    const stubs::CallCost cost = stubs::MeasureCall([&] {
+      result = transcoder_.TranscodeMultiResized(
+          jpeg, kAllSlots, CapabilityMask::Viewport::kDesktop);
+    });
+    EXPECT_FALSE(result.optimized_original.success);
+    EXPECT_FALSE(result.webp.success);
+    EXPECT_FALSE(result.avif.success);
+    EXPECT_LT(cost.seconds, stubs::kHeaderRefusalSeconds);
+    EXPECT_LT(cost.peak_resident_growth, kBudget);
+  }
+}
+
+// A header-only stub just inside the JPEG pixel cap, with the original
+// format requested: refused from the header as implausibly small for its
+// area, instead of being decoded and re-encoded in full.
+TEST_F(ImageTranscoderTest, AtCapJpegHeaderRefusedForOriginalFormat) {
+  CapabilityMask mask;
+  mask.set_image_format(CapabilityMask::ImageFormat::kOriginal);
+  for (const bool progressive : {false, true}) {
+    SCOPED_TRACE(progressive);
+    const std::string jpeg =
+        stubs::MakeHeaderOnlyJpeg(10240, 10240, progressive);
+    TranscodeResult result;
+    const stubs::CallCost cost =
+        stubs::MeasureCall([&] { result = transcoder_.Transcode(jpeg, mask); });
+    EXPECT_FALSE(result.success);
+    EXPECT_LT(cost.seconds, stubs::kHeaderRefusalSeconds);
+    EXPECT_LT(cost.peak_resident_growth, kBudget);
+  }
+}
+
+// An image the pixel decode refuses for size gets no WebP or AVIF through
+// the per-format fallback either: those paths would decode the same image
+// in full.  Only WebP and AVIF are requested here, so the conversion slots
+// are the whole of the call.
+TEST_F(ImageTranscoderTest, FallbackSkipsConversionsForImagesBeyondBudget) {
+  const std::string jpeg = stubs::MakeHeaderOnlyJpeg(8000, 8000, false);
+  ASSERT_TRUE(transcoder_.DecodeToPixels(jpeg).too_large);
+  MultiTranscodeResult result;
+  const stubs::CallCost cost = stubs::MeasureCall([&] {
+    result =
+        transcoder_.TranscodeMulti(jpeg, {CapabilityMask::ImageFormat::kWebP,
+                                          CapabilityMask::ImageFormat::kAvif});
+  });
+  EXPECT_FALSE(result.webp.success);
+  EXPECT_FALSE(result.avif.success);
+  EXPECT_NE(std::string::npos, result.webp.error_message.find("budget"))
+      << result.webp.error_message;
+  EXPECT_NE(std::string::npos, result.avif.error_message.find("budget"))
+      << result.avif.error_message;
+  EXPECT_LT(cost.seconds, stubs::kHeaderRefusalSeconds);
+  EXPECT_LT(cost.peak_resident_growth, kBudget);
+}
+
+// The single-format WebP conversion applies the same budget as the pixel
+// decode.  The fall-through to the original format then refuses from the
+// header as well (beyond the JPEG recompress caps).
+TEST_F(ImageTranscoderTest, SingleFormatWebpRefusesImagesBeyondBudget) {
+  const std::string jpeg = stubs::MakeHeaderOnlyJpeg(16000, 16000, false);
+  CapabilityMask mask;
+  mask.set_image_format(CapabilityMask::ImageFormat::kWebP);
+  TranscodeResult result;
+  const stubs::CallCost cost =
+      stubs::MeasureCall([&] { result = transcoder_.Transcode(jpeg, mask); });
+  EXPECT_FALSE(result.success);
+  EXPECT_LT(cost.seconds, stubs::kHeaderRefusalSeconds);
+  EXPECT_LT(cost.peak_resident_growth, kBudget);
+}
+
+// GIF to WebP skips the pixel decode, so it applies the budget itself: a
+// canvas beyond it, and an animation whose frames x canvas exceed the
+// animation budget, keep the original GIF.
+TEST_F(ImageTranscoderTest, GifToWebpRefusesCanvasAndAnimationBeyondBudget) {
+  const std::string big_canvas = stubs::MakeTinyFrameGif(16383, 6400, 1);
+  const std::string many_frames = stubs::MakeTinyFrameGif(2048, 1536, 200);
+  for (const std::string* gif : {&big_canvas, &many_frames}) {
+    MultiTranscodeResult multi;
+    TranscodeResult single;
+    CapabilityMask mask;
+    mask.set_image_format(CapabilityMask::ImageFormat::kWebP);
+    const stubs::CallCost cost = stubs::MeasureCall([&] {
+      multi = transcoder_.TranscodeMulti(
+          *gif, {CapabilityMask::ImageFormat::kOriginal,
+                 CapabilityMask::ImageFormat::kWebP});
+      single = transcoder_.Transcode(*gif, mask);
+    });
+    EXPECT_FALSE(multi.webp.success);
+    EXPECT_TRUE(multi.optimized_original.success);
+    EXPECT_EQ("image/gif", single.output_mime_type);
+    EXPECT_LT(cost.seconds, stubs::kHeaderRefusalSeconds);
+    EXPECT_LT(cost.peak_resident_growth, kBudget);
+  }
+}
+
+// The original-format PNG recompress holds every row; rows beyond the
+// decode budget are refused before they are allocated, on every slot.
+TEST_F(ImageTranscoderTest, PngRowsBeyondBudgetRefusedOnEveryPath) {
+  const std::string png = stubs::MakeZeroFilledPng(4096, 4096, 16, 6);
+  ASSERT_FALSE(png.empty());
+  MultiTranscodeResult result;
+  const stubs::CallCost cost = stubs::MeasureCall([&] {
+    result = transcoder_.TranscodeMultiResized(
+        png, kAllSlots, CapabilityMask::Viewport::kDesktop);
+  });
+  EXPECT_FALSE(result.optimized_original.success);
+  EXPECT_FALSE(result.webp.success);
+  EXPECT_FALSE(result.avif.success);
+  EXPECT_LT(cost.seconds, stubs::kHeaderRefusalSeconds);
+  EXPECT_LT(cost.peak_resident_growth, kBudget);
+}
+
+// The AVIF origin decode refuses from the parsed dimensions, before the
+// frame is decoded: beyond libavif's limits (set from the budget) at parse
+// time, and within them but beyond the budget once the alpha channel is
+// counted.
+TEST_F(ImageTranscoderTest, AvifBeyondBudgetRefusedBeforeFrameDecode) {
+  const std::string beyond_limits = MakeAlphaAvifDeclaring(16384, 16384);
+  const std::string beyond_budget = MakeAlphaAvifDeclaring(4000, 4000);
+  ASSERT_FALSE(beyond_limits.empty());
+  ASSERT_FALSE(beyond_budget.empty());
+  DecodedImage limits_result;
+  DecodedImage budget_result;
+  const stubs::CallCost cost = stubs::MeasureCall([&] {
+    limits_result = transcoder_.DecodeToPixels(beyond_limits);
+    budget_result = transcoder_.DecodeToPixels(beyond_budget);
+  });
+  EXPECT_TRUE(limits_result.pixel_buffer.empty());
+  EXPECT_TRUE(budget_result.pixel_buffer.empty());
+  EXPECT_TRUE(budget_result.too_large);
+  EXPECT_LT(cost.seconds, stubs::kHeaderRefusalSeconds);
+  EXPECT_LT(cost.peak_resident_growth, kBudget);
+
+  // Non-vacuity: the unpatched construction decodes.
+  const std::string small = MakeAlphaAvifDeclaring(16, 16);
+  ASSERT_FALSE(small.empty());
+  EXPECT_FALSE(transcoder_.DecodeToPixels(small).pixel_buffer.empty());
+}
+
+}  // namespace decode_budget

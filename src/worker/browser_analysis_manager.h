@@ -388,6 +388,12 @@ class BrowserAnalysisManager {
   // Chrome lifecycle.
   void StartChrome();
   void OnChromeExit(int64_t exit_status, int term_signal);
+  // Arm restart_timer_ with the back-off; `early_failure` (a failed launch or
+  // an exit within kChromeHealthyUptimeMs) extends the failure series.
+  void ScheduleChromeRestart(bool early_failure,
+                             const std::string& exit_reason);
+  // Close chrome_'s handles and move it to retired_chrome_.
+  void RetireChrome();
 
   // Analysis pipeline (all on event loop).
   static void OnAnalysisReady(uv_async_t* handle);
@@ -470,8 +476,10 @@ class BrowserAnalysisManager {
   // iteration ends.  Deleting the object there frees memory libuv is about to
   // walk -- a use-after-free that surfaces as a crash in uv_run once the heap
   // reuses the block (issue #1467 found it via the repeated-launch-failure
-  // path).  Retired objects are freed on the next StartChrome and in Shutdown,
-  // both well after the close callbacks have run.
+  // path).  A failed launch and Shutdown retire the object the same way.  An
+  // object is freed only once handles_closed() says its last close callback
+  // has run: pruned on the next StartChrome and in Shutdown, and handed to
+  // ChromeProcess::DeleteWhenClosed by the destructor.
   std::vector<std::unique_ptr<ChromeProcess>> retired_chrome_;
   std::unique_ptr<BrowserCssExtractor> css_extractor_;
   std::unique_ptr<PageAnalyzer> page_analyzer_;

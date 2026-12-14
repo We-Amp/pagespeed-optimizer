@@ -170,6 +170,13 @@ gtest_test(
 )
 
 gtest_test(
+    name = "agent_optimize_flags_test",
+    deps = [
+        "//src/worker:agent_optimize_flags",
+    ],
+)
+
+gtest_test(
     name = "unsafe_force_async_css_test",
     deps = [
         "//src/worker:unsafe_force_async_css",
@@ -228,6 +235,7 @@ gtest_test(
         "//lib/image:read_image",
         "//src/worker:image_transcoder",
         "//test/lib/image:jpeg_scan_script",
+        "//test/lib/image:oversized_image_stubs",
         "@libavif",
         "@libwebp//:webp_encode",
     ],
