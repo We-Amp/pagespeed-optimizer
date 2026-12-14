@@ -435,13 +435,16 @@ class TestHeadersSidecarReplay:
     ):
         """An expired URL whose origin now answers 500 is served stale with
         the cached copy's lines, and none of the error page's."""
-        path = "/sidecar/flaky.css"
+        # A URL of its own with a lifetime long enough for the optimized
+        # variant to be written while the entry is fresh (see the validator
+        # case below).
+        path = f"/sidecar/flaky.css?max_age=5&v={uuid.uuid4().hex}"
         miss = client.get(path, headers=IDENTITY)
         expected = carried(miss)
         hit = wait_for_optimized_hit(client, path, miss)
         try:
             serve_control(origin_client, fail="on")
-            time.sleep(2.5)  # past max-age=1, ages are whole seconds
+            time.sleep(6.5)  # past max-age=5, ages are whole seconds
             stale = client.get(path, headers=IDENTITY)
             assert x_pagespeed(stale) == "STALE", stale.headers
             assert stale.headers.get("X-PageSpeed-Stale") == "if-error"
@@ -467,8 +470,7 @@ class TestHeadersSidecarReplay:
         # A URL of its own, with a lifetime long enough for the optimized
         # variant to be written while the entry is fresh.  Once a URL with
         # no validator expires, every request re-records it and waiting for
-        # its optimized HIT is a race (see TestRevalidatedStatusLine); the
-        # case above leaves /sidecar/flaky.css itself in that state.  The
+        # its optimized HIT is a race (see TestRevalidatedStatusLine).  The
         # origin routes on the path, so the query only changes the cache key
         # and the lifetime.
         path = f"/sidecar/flaky.css?max_age=5&v={uuid.uuid4().hex}"

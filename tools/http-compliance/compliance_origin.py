@@ -973,7 +973,10 @@ class ComplianceHandler(http.server.BaseHTTPRequestHandler):
             if path == "/sidecar/flaky.css":
                 query = self.path.split("?", 1)[1] if "?" in self.path else ""
                 params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
-                max_age = int(params.get("max_age", "1"))
+                try:
+                    max_age = int(params.get("max_age", "1"))
+                except ValueError:
+                    max_age = 1
                 self.send_header("Cache-Control", f"public, max-age={max_age}")
             elif path == "/sidecar/reval.css":
                 self.send_header("Cache-Control", "public, max-age=1")
