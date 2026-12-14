@@ -3738,18 +3738,22 @@ TEST(HtmlScannerTest, ResolveUnderEveryBaseNeedsOneResult) {
 }
 
 // A token over the parser's 10 MB limit stops the parse there: nothing after
-// it is scanned, so the scan fails rather than report part of the page as
-// all of it.
-TEST(HtmlScannerTest, TokenOverTheParserLimitFailsTheScan) {
+// it is scanned. The scan says so through passed_through, as for a parse that
+// passed the rest through, and a text sweep still pins the SRI references
+// after that token.
+TEST(HtmlScannerTest, TokenOverTheParserLimitMarksTheScanPassedThrough) {
   std::string page = "<html><body><script>var a = \"";
   page.append(size_t{10} * 1024 * 1024 + 2, 'A');
   page +=
       "\";</script><link rel=\"stylesheet\" href=\"late.css\">"
-      "<img src=\"late.png\"></body></html>";
+      "<script src=\"/late.js\" integrity=\"sha384-a\"></script>"
+      "</body></html>";
   HtmlScanner scanner;
   HtmlScanResult scan = scanner.Scan("http://example.com/p.html", page);
-  EXPECT_FALSE(scan.success);
-  EXPECT_FALSE(scan.error_message.empty());
+  ASSERT_TRUE(scan.success) << scan.error_message;
+  EXPECT_TRUE(scan.passed_through);
+  EXPECT_FALSE(scan.base_known());
+  EXPECT_EQ(std::vector<std::string>{"/late.js"}, scan.integrity_pinned_urls);
 }
 
 // Just under the limit the whole page is scanned.
@@ -3762,6 +3766,7 @@ TEST(HtmlScannerTest, TokenUnderTheParserLimitScansTheWholePage) {
   HtmlScanner scanner;
   HtmlScanResult scan = scanner.Scan("http://example.com/p.html", page);
   ASSERT_TRUE(scan.success) << scan.error_message;
+  EXPECT_FALSE(scan.passed_through);
   EXPECT_EQ(1u, scan.stylesheets.size());
 }
 
