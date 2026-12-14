@@ -286,6 +286,13 @@ set the job runs slower, never fails for that reason. In `pipeline-pr.yml`:
 - **JS fuzz smoke** is short, needs only `changes` and no host-specific
   facility, so it runs on a hosted runner (`ubuntu-24.04`) in every run; its
   `runs-on` is the plain hosted label and does not read the route.
+- **Kernel differentials** are short too and run on a hosted runner the same
+  way. They still `need` `vendor`, which restores `vendor/` from, and saves it
+  to, `actions/cache` on every channel, so a hosted job always finds the tree
+  under the manifest key (`fail-on-cache-miss`) while a job on a build runner
+  keeps using the hub channel (`runner.environment` tells the two apart). A run
+  re-started long after `vendor` finished can find the entry evicted; re-run
+  the whole workflow then.
 - **Linux Build** and **Linux Unit Tests** use the remote Bazel cache only
   when `BAZEL_CACHE_HOST` is set (`--config=ci`); otherwise they build with
   `--config=docker` and no cache. The build bundle always goes to
