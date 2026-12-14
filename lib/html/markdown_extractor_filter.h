@@ -210,7 +210,9 @@ class MarkdownExtractorFilter : public EmptyHtmlFilter {
 // markdown. `url` only satisfies the parser (relative-link resolution); the
 // extractor emits sanitized href/src verbatim-ish. Two-pass fail-open: if the
 // boilerplate-stripped pass drops a content root or yields nothing, re-extract
-// keeping chrome. Returns "" on an unusable url / empty input.
+// keeping chrome. Returns "" on an unusable url / empty input, and when one
+// token exceeds the parser's size cap (the copy would lack the rest of the
+// page).
 std::string ExtractAgentMarkdown(std::string_view html, std::string_view url);
 
 }  // namespace net_instaweb

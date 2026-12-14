@@ -1421,7 +1421,7 @@ std::string RunExtractorOnce(std::string_view html,
                              const std::string& parse_url,
                              bool strip_soft_chrome, bool content_root_only,
                              const HtmlMetadata& meta, size_t fine_from,
-                             size_t* switch_at) {
+                             size_t* switch_at, bool* size_limited) {
   MarkdownExtractorFilter filter(strip_soft_chrome, content_root_only);
   filter.SetFrontMatter(meta.title, meta.meta_description, meta.canonical);
   NullMessageHandler message_handler;
@@ -1442,6 +1442,13 @@ std::string RunExtractorOnce(std::string_view html,
     pos += n;
   }
   parser.FinishParse();
+  // A token past the parser's size cap stops the parse there, so the copy
+  // would lack the rest of the page: return none, as the HTML path leaves
+  // such a page unchanged.
+  if (parser.size_limit_exceeded()) {
+    *size_limited = true;
+    return std::string();
+  }
   // dropped_content_root signals a fail-open re-extract is needed; encode it by
   // returning empty so the caller re-runs (only meaningful on the strip pass).
   if (strip_soft_chrome && filter.dropped_content_root()) return std::string();
@@ -1450,15 +1457,15 @@ std::string RunExtractorOnce(std::string_view html,
 
 std::string RunExtractor(std::string_view html, const std::string& parse_url,
                          bool strip_soft_chrome, bool content_root_only,
-                         const HtmlMetadata& meta) {
+                         const HtmlMetadata& meta, bool* size_limited) {
   size_t switch_at = std::string_view::npos;
   std::string md = RunExtractorOnce(
       html, parse_url, strip_soft_chrome, content_root_only, meta,
-      /*fine_from=*/std::string_view::npos, &switch_at);
+      /*fine_from=*/std::string_view::npos, &switch_at, size_limited);
   if (switch_at == std::string_view::npos) return md;
   size_t unused;
   return RunExtractorOnce(html, parse_url, strip_soft_chrome, content_root_only,
-                          meta, switch_at, &unused);
+                          meta, switch_at, &unused, size_limited);
 }
 }  // namespace
 
@@ -1475,15 +1482,16 @@ std::string ExtractAgentMarkdown(std::string_view html, std::string_view url) {
   // Pass 1: strip boilerplate chrome (and, when a content root exists, emit only
   // its subtree). RunExtractor returns "" if it dropped a <main>/<article>
   // content root into the soft-chrome strip (kill-guard).
+  bool size_limited = false;
   std::string md = RunExtractor(html, parse_url, /*strip_soft_chrome=*/true,
-                                content_root_only, meta);
-  if (!md.empty()) return md;
+                                content_root_only, meta, &size_limited);
+  if (!md.empty() || size_limited) return md;
   // Pass 2 (fail-open): keep chrome AND drop content-root-only so content nested
   // in nav/header/footer — or a page whose entire content sits in chrome — is
   // still extracted (content-complete, boilerplate-included; P2's Readability
   // pass refines precision).
   return RunExtractor(html, parse_url, /*strip_soft_chrome=*/false,
-                      /*content_root_only=*/false, meta);
+                      /*content_root_only=*/false, meta, &size_limited);
 }
 
 }  // namespace net_instaweb

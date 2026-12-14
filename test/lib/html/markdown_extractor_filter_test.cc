@@ -366,6 +366,26 @@ TEST_F(MarkdownExtractorFilterTest, GiantInlineCodeBounded) {
   EXPECT_LT(md.size(), static_cast<size_t>(9u << 20));
 }
 
+// One token larger than the parser's 10 MB token cap stops the parse there.
+// The page then yields no copy at all, the same as the HTML path leaving such
+// a page unchanged, never a copy that silently lacks the rest of the page.
+TEST_F(MarkdownExtractorFilterTest, TokenOverParserCapYieldsNoCopy) {
+  auto page = [](size_t script_bytes) {
+    std::string html =
+        "<html><head><title>T</title></head><body><main><h1>Head</h1>"
+        "<p>Before the script.</p><script>var s=\"";
+    html.append(script_bytes, 'x');
+    html += "\";</script><p>The tail paragraph.</p></main></body></html>";
+    return html;
+  };
+  // Control: with a small script the whole page is extracted.
+  const std::string small = Md(page(16));
+  EXPECT_NE(small.find("Before the script."), std::string::npos);
+  EXPECT_NE(small.find("The tail paragraph."), std::string::npos);
+
+  EXPECT_EQ(Md(page(size_t{11} << 20)), "");
+}
+
 // ---- Issue F: citation-readiness -----------------------------------------
 
 // (1) Entity decode: body-text entities must be decoded so the agent reads the

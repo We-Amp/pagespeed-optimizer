@@ -1,0 +1,1 @@
+Fixed: the Markdown copy served to AI agents is no longer made for an HTML page containing a single item larger than 10 MB (for example a very large inline script, style block or data: URI). Before, such a page could get a Markdown copy that silently lacked everything after that item. This only affected sites that raised `max_html_size` above 10 MB.
