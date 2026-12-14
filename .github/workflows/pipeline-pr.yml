@@ -612,7 +612,7 @@ jobs:
         working-directory: tools/perf-ab
         run: |
           python3 -m pip install -q -r requirements-dev.txt
-          python3 -m pytest -q -p no:cacheprovider tests/test_stats.py tests/test_gate.py tests/test_arms.py
+          python3 -m pytest -q -p no:cacheprovider tests/test_stats.py tests/test_gate.py tests/test_arms.py tests/test_runner.py
 
   # Path filters for the fuzz smokes: a hosted job diffs the pull request's
   # files and publishes one boolean per filter. A fleet job that needs a

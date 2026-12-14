@@ -131,7 +131,8 @@ So a measurement costs one browser in instances mode and at least two in
 reload mode (three with the example's `warm.requests: 1`).
 
 Budget per measurement: browser launch (about 0.5 s) + throttled page load +
-`--settle-ms` (4.5 s), plus in reload mode the unthrottled warm-up loads and
+`--settle-ms` (4.5 s) + the CPU throttling check (0.4 s, on profiles with a
+CPU slowdown), plus in reload mode the unthrottled warm-up loads and
 `warm.delay_ms` each. Total measurements = pages x runs x 2 arms x profiles:
 a 20-page corpus with the defaults is 20 x 15 x 2 x 2 = 1,200 measurements.
 At about 8 s each on the mobile profile and 6 s on desktop that is roughly
@@ -150,11 +151,14 @@ They follow the Lighthouse mobile ("Slow 4G", 4x CPU) and desktop presets.
 
 Network throttling is checked on every run: the run records the CDP-timed
 response of the document request, and when that is far below the emulated
-latency the run is flagged `throttle_suspect`. Such runs count as errors in
-the `data_complete` gate rule by default, so they fail the gate. **CPU
-throttling is requested (`Emulation.setCPUThrottlingRate`) but not
-verified**: Chrome accepts the call, and nothing measures that it took
-effect.
+latency the run is flagged `throttle_suspect`. CPU throttling is checked
+too, on every profile with a CPU slowdown: after the metrics are read, the
+run times the same busy work on the loaded page throttled and then
+unthrottled (0.2 s each) and records the measured slowdown as
+`nav.cpu_slowdown_measured`. A slowdown below the midpoint between 1x and the
+requested rate (2.5x for the mobile profile's 4x) also flags the run
+`throttle_suspect`, with `cpu_throttle_suspect` set. Such runs count as
+errors in the `data_complete` gate rule by default, so they fail the gate.
 
 ## Gate specs
 
