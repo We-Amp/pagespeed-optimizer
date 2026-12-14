@@ -3737,6 +3737,33 @@ TEST(HtmlScannerTest, ResolveUnderEveryBaseNeedsOneResult) {
             ResolveUnderEveryBase(PossibleDocumentBases(page, known), "a.css"));
 }
 
+// A token over the parser's 10 MB limit stops the parse there: nothing after
+// it is scanned, so the scan fails rather than report part of the page as
+// all of it.
+TEST(HtmlScannerTest, TokenOverTheParserLimitFailsTheScan) {
+  std::string page = "<html><body><script>var a = \"";
+  page.append(size_t{10} * 1024 * 1024 + 2, 'A');
+  page +=
+      "\";</script><link rel=\"stylesheet\" href=\"late.css\">"
+      "<img src=\"late.png\"></body></html>";
+  HtmlScanner scanner;
+  HtmlScanResult scan = scanner.Scan("http://example.com/p.html", page);
+  EXPECT_FALSE(scan.success);
+  EXPECT_FALSE(scan.error_message.empty());
+}
+
+// Just under the limit the whole page is scanned.
+TEST(HtmlScannerTest, TokenUnderTheParserLimitScansTheWholePage) {
+  std::string page = "<html><body><script>var a = \"";
+  page.append(size_t{1} * 1024 * 1024, 'A');
+  page += "\";</script><link rel=\"stylesheet\" href=\"late.css\">"
+          "</body></html>";
+  HtmlScanner scanner;
+  HtmlScanResult scan = scanner.Scan("http://example.com/p.html", page);
+  ASSERT_TRUE(scan.success) << scan.error_message;
+  EXPECT_EQ(1u, scan.stylesheets.size());
+}
+
 // Text the parser passes through may hold a <frameset> start tag, which may
 // drop the page's <base>: the base is then not known, and the SRI reference
 // after it is pinned under the page URL and the page's <base>. The scan
