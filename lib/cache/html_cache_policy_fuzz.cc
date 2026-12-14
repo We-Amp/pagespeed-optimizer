@@ -113,6 +113,7 @@
 #include <utility>
 #include <vector>
 
+#include "lib/cache/cache_control_header.h"
 #include "lib/cache/headers_sidecar.h"
 #include "lib/cache/html_cache_decision.h"
 #include "lib/cache/html_cache_policy.h"
@@ -905,7 +906,10 @@ void CheckGrace(const ParsedBlob& parsed, const HtmlStoreVerdict& v) {
   facts.store_v2 = true;
   facts.anonymous_recorded = v.request_anonymous;
   facts.stale_evaluated = true;
-  facts.no_stale = d.must_revalidate || d.proxy_revalidate;
+  // As the C API's fillers set it: any no-cache, the Set-Cookie-only form
+  // included, rules out a stale serve.
+  facts.no_stale = d.must_revalidate || d.proxy_revalidate ||
+                   (v.cc_flags & AlternateMetadata::kCCOriginNoCache) != 0;
   facts.s_maxage = d.s_maxage;
   facts.origin_swr_present = d.swr_present;
   facts.origin_swr_s = d.swr_s;
@@ -1100,6 +1104,94 @@ void CheckLine(const std::optional<std::string>& line) {
   }
   if (line->find_first_of("\r\n") != std::string::npos) {
     Violation("decision line contains a line break");
+  }
+}
+
+// The qualified no-cache oracle, written without the parser's tokenizer: a
+// raw scan for every `no-cache` that starts the line or follows a comma and
+// optional whitespace, quoted or not (so `ext="x, no-cache=Link"` is found
+// too), reading what follows it.  When the parsed flags say the response's no-cache is NOT blanket,
+// every such occurrence must carry an argument, and every name in it must be
+// Set-Cookie or Set-Cookie2.  The parser may be stricter than this (it reads
+// more lines as blanket), never looser.
+bool LowerEquals(std::string_view s, std::string_view lower) {
+  return NameIs(s, lower);
+}
+
+std::string_view TrimSpaces(std::string_view s) {
+  while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) {
+    s.remove_prefix(1);
+  }
+  while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) {
+    s.remove_suffix(1);
+  }
+  return s;
+}
+
+bool OnlyCookieNames(std::string_view list) {
+  bool any = false;
+  while (true) {
+    const size_t comma = list.find(',');
+    const std::string_view name = TrimSpaces(list.substr(0, comma));
+    if (!LowerEquals(name, "set-cookie") && !LowerEquals(name, "set-cookie2")) {
+      return false;
+    }
+    any = true;
+    if (comma == std::string_view::npos) break;
+    list.remove_prefix(comma + 1);
+  }
+  return any;
+}
+
+void CheckNoCacheVerified(const ParsedBlob& parsed) {
+  OriginCacheControl cc;
+  std::vector<std::string_view> lines;
+  for (const auto& [name, value] : parsed.headers) {
+    if (!NameIs(name, "cache-control")) continue;
+    AccumulateOriginCacheControl(value, &cc);
+    lines.emplace_back(value);
+  }
+  const uint16_t f = cc.cc_flags;
+  if ((f & AlternateMetadata::kCCOriginNoCacheVerified) != 0 &&
+      (f & AlternateMetadata::kCCOriginNoCacheQualified) == 0) {
+    Violation("no-cache verified without a qualified no-cache");
+  }
+  if ((f & AlternateMetadata::kCCOriginNoCache) == 0 || NoCacheIsBlanket(f)) {
+    return;
+  }
+  constexpr std::string_view kNoCache = "no-cache";
+  for (std::string_view line : lines) {
+    for (size_t at = 0; at + kNoCache.size() <= line.size(); ++at) {
+      if (!LowerEquals(line.substr(at, kNoCache.size()), kNoCache)) continue;
+      size_t before = at;
+      while (before > 0 &&
+             (line[before - 1] == ' ' || line[before - 1] == '\t')) {
+        --before;
+      }
+      if (before > 0 && line[before - 1] != ',') continue;
+      std::string_view rest = line.substr(at + kNoCache.size());
+      while (!rest.empty() && (rest.front() == ' ' || rest.front() == '\t')) {
+        rest.remove_prefix(1);
+      }
+      if (rest.empty() || rest.front() == ',') {
+        Violation("a bare no-cache read as not blanket");
+      }
+      if (rest.front() != '=') continue;  // not this directive (`no-cachex`)
+      rest.remove_prefix(1);
+      while (!rest.empty() && (rest.front() == ' ' || rest.front() == '\t')) {
+        rest.remove_prefix(1);
+      }
+      std::string_view names;
+      if (!rest.empty() && rest.front() == '"') {
+        rest.remove_prefix(1);
+        names = rest.substr(0, rest.find('"'));
+      } else {
+        names = rest.substr(0, rest.find(','));
+      }
+      if (!OnlyCookieNames(names)) {
+        Violation("a no-cache naming another field read as not blanket");
+      }
+    }
   }
 }
 
@@ -1307,6 +1399,22 @@ std::vector<std::string> BuildSeeds() {
       Blob({kType, kAge, "Link: </a.css>; rel=preload; nonce=r4nd0m"}));
   seeds.push_back(Blob({kType}));
   seeds.push_back(Blob({kType, "Cache-Control: no-cache"}));
+  // Qualified no-cache: Set-Cookie only is reusable while fresh, any other
+  // name (or a list the comma split reads differently) is blanket.
+  seeds.push_back(
+      Blob({kType, "Cache-Control: max-age=60, no-cache=\"Set-Cookie\""}));
+  seeds.push_back(Blob({":grace: 3600", kType,
+                        "Cache-Control: max-age=60, no-cache=Set-Cookie2"}));
+  seeds.push_back(Blob({kType, kAge, "Set-Cookie: sid=1",
+                        "Cache-Control: max-age=60, no-cache=\"Set-Cookie\""}));
+  seeds.push_back(Blob({kType, "ETag: \"v\"",
+                        "Cache-Control: max-age=60, no-cache=\"Set-Cookie\", "
+                        "ext=\"x, no-cache=Link\""}));
+  seeds.push_back(
+      Blob({kType, "ETag: \"v\"", "Cache-Control: no-cache=\"Set-Cookie\"",
+            "Cache-Control: no-cache=\"X-Foo\", max-age=60"}));
+  seeds.push_back(Blob(
+      {kType, "ETag: \"v\"", "Cache-Control: no-cache=\"x, max-age=99999\""}));
   seeds.push_back(Blob({":body-bytes: 99999999999", kType, kAge}));
   // Lifetime sources.
   seeds.push_back(Blob({kType, "Date: Sun, 06 Nov 1994 08:49:37 GMT",
@@ -1438,6 +1546,7 @@ void HtmlCachePolicyFuzzOne(std::string_view blob) {
   }
   CheckServe(parsed, verdict);
   CheckGrace(parsed, verdict);
+  CheckNoCacheVerified(parsed);
   FormatOne(parsed, verdict);
   FormatServeLines(parsed, ServeRequestVerdicts(parsed));
   for (const auto& [name, value] : parsed.headers) {

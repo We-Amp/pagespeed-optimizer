@@ -918,5 +918,94 @@ TEST(FreshnessInputFromMetadataTest, VerdictsAgreeWithTheOracles) {
   }
 }
 
+// --- qualified no-cache (RFC 9111 section 5.2.2.4) ---
+//
+// The flag shapes AccumulateOriginCacheControl produces: Verified only for a
+// no-cache that names nothing but Set-Cookie; an unsafe qualified form also
+// carries Bare.  Qualified without Verified is what entries written before
+// the Verified bit carry.
+
+constexpr uint16_t kBareNoCache = AM::kCCOriginHeaderPresent |
+                                  AM::kCCOriginNoCache |
+                                  AM::kCCOriginNoCacheBare;
+constexpr uint16_t kVerifiedNoCache =
+    AM::kCCOriginHeaderPresent | AM::kCCOriginNoCache |
+    AM::kCCOriginNoCacheQualified | AM::kCCOriginNoCacheVerified;
+constexpr uint16_t kLegacyQualifiedNoCache = AM::kCCOriginHeaderPresent |
+                                             AM::kCCOriginNoCache |
+                                             AM::kCCOriginNoCacheQualified;
+
+TEST_F(CacheFreshnessTest, QualifiedNoCacheTable) {
+  struct Row {
+    const char* name;
+    uint16_t flags;
+    FreshnessVerdict verdict;
+  };
+  const Row rows[] = {
+      {"bare", kBareNoCache, FreshnessVerdict::kRevalidate},
+      {"verified", kVerifiedNoCache, FreshnessVerdict::kFresh},
+      {"legacy qualified", kLegacyQualifiedNoCache,
+       FreshnessVerdict::kRevalidate},
+      {"verified and bare", kVerifiedNoCache | AM::kCCOriginNoCacheBare,
+       FreshnessVerdict::kRevalidate},
+  };
+  for (const Row& row : rows) {
+    auto input = MakeInput();
+    input.cache_inserted_at = kTestNow - 10;
+    input.origin_max_age = 3600;
+    input.origin_cc_flags = row.flags;
+    const auto result = EvaluateFreshness(input, config_);
+    EXPECT_EQ(result.verdict, row.verdict) << row.name;
+    // A no-cache that still applies is never an age expiry.
+    EXPECT_FALSE(result.expired_by_age) << row.name;
+    if (row.verdict == FreshnessVerdict::kFresh) {
+      EXPECT_EQ(result.remaining_ttl, 3590u) << row.name;
+      EXPECT_FALSE(result.is_stale) << row.name;
+    }
+  }
+}
+
+TEST_F(CacheFreshnessTest, VerifiedNoCacheExpiresByAge) {
+  auto input = MakeInput();
+  input.cache_inserted_at = kTestNow - 120;
+  input.origin_max_age = 60;
+  input.origin_cc_flags = kVerifiedNoCache;
+  const auto result = EvaluateFreshness(input, config_);
+  EXPECT_EQ(result.verdict, FreshnessVerdict::kRevalidate);
+  EXPECT_TRUE(result.expired_by_age);
+}
+
+TEST_F(CacheFreshnessTest, VerifiedNoCacheWithSMaxage) {
+  // `max-age=600, s-maxage=120, no-cache="Set-Cookie"`: a shared cache uses
+  // s-maxage, a private one max-age.
+  auto input = MakeInput();
+  input.origin_max_age = 600;
+  input.origin_s_maxage = 120;
+  input.origin_cc_flags = kVerifiedNoCache | AM::kCCOriginSMaxagePresent;
+  input.cache_inserted_at = kTestNow - 100;
+  EXPECT_EQ(EvaluateFreshness(input, config_).verdict,
+            FreshnessVerdict::kFresh);
+  input.cache_inserted_at = kTestNow - 130;
+  const auto shared = EvaluateFreshness(input, config_);
+  EXPECT_EQ(shared.verdict, FreshnessVerdict::kRevalidate);
+  EXPECT_TRUE(shared.expired_by_age);
+  input.is_shared_cache = false;
+  EXPECT_EQ(EvaluateFreshness(input, config_).verdict,
+            FreshnessVerdict::kFresh);
+}
+
+TEST_F(CacheFreshnessTest, VerifiedNoCacheWithExpiresOnlyHasNoAssetLifetime) {
+  // An asset takes its lifetime from Expires only when no Cache-Control line
+  // exists, so `Expires` plus `no-cache="Set-Cookie"` stores lifetime 0 and
+  // is validated on every use (the HTML path differs; see
+  // html_cache_policy_test).
+  auto input = MakeInput();
+  input.origin_max_age = 0;
+  input.origin_cc_flags = kVerifiedNoCache;
+  const auto result = EvaluateFreshness(input, config_);
+  EXPECT_EQ(result.verdict, FreshnessVerdict::kRevalidate);
+  EXPECT_EQ(result.effective_max_age, 0u);
+}
+
 }  // namespace
 }  // namespace pagespeed

@@ -79,7 +79,8 @@ ViewportProfile* GetViewportProfile(OptimizationProfile& profile, int index) {
 }
 
 void PopulateViewportFromPageAnalysis(PageAnalysisResult& result,
-                                      ViewportProfile& vp) {
+                                      ViewportProfile& vp,
+                                      std::vector<std::string>* dropped_fonts) {
   vp.lcp_selector = std::move(result.lcp.selector);
   vp.lcp_url = std::move(result.lcp.url);
 
@@ -124,6 +125,22 @@ void PopulateViewportFromPageAnalysis(PageAnalysisResult& result,
     for (const std::string& cls : el.classes) {
       if (!cls.empty()) add_token(absl::StrCat(".", cls));
     }
+  }
+
+  // Font preload candidates: only URLs this render requested as fonts.
+  const absl::flat_hash_set<std::string> requested(result.font_requests.begin(),
+                                                   result.font_requests.end());
+  for (FontCandidate& font : result.font_candidates) {
+    if (vp.font_preload_candidates.size() >=
+        ViewportProfile::kMaxFontPreloadCandidates) {
+      break;
+    }
+    if (!requested.contains(font.url)) {
+      if (dropped_fonts != nullptr) dropped_fonts->push_back(font.url);
+      continue;
+    }
+    vp.font_preload_candidates.push_back(FontPreloadCandidate{
+        std::move(font.url), std::move(font.unicode_range)});
   }
 }
 
@@ -1658,6 +1675,7 @@ void BrowserAnalysisManager::RunPageAnalysisForViewport() {
   // offline render — turning agent_optimize on must never change the perf
   // treatment (LCP/lazy-load/image-sizing) served to ordinary browsers, and the
   // viewport-independent markdown is rendered once, not 3x.
+  page_analyzer_->set_collect_font_candidates(collect_font_candidates());
   page_analyzer_->Analyze(
       current_analysis_->html_content, resources, width, height,
       [this](absl::StatusOr<PageAnalysisResult> result) {
@@ -1690,7 +1708,20 @@ void BrowserAnalysisManager::OnPageAnalysisDone(
           AnalysisContext::kViewportWidths[idx],
           AnalysisContext::kViewportHeights[idx]);
     }
-    browser_internal::PopulateViewportFromPageAnalysis(*result, *vp);
+    std::vector<std::string> dropped_fonts;
+    browser_internal::PopulateViewportFromPageAnalysis(*result, *vp,
+                                                       &dropped_fonts);
+    if (!dropped_fonts.empty() && handler_ != nullptr) {
+      for (const std::string& font : dropped_fonts) {
+        handler_->Info(
+            "Font preload candidate %s for %s at %ux%u dropped: the render "
+            "did not request it",
+            FontPreloadUrlForLog(font).c_str(),
+            current_analysis_->item.url.c_str(),
+            AnalysisContext::kViewportWidths[idx],
+            AnalysisContext::kViewportHeights[idx]);
+      }
+    }
   } else {
     if (handler_) {
       handler_->Warning("Page analysis failed: %s",
@@ -1970,6 +2001,8 @@ void BrowserAnalysisManager::RunAgentRender() {
     OnAnalysisComplete();
     return;
   }
+  // The agent render's result feeds no profile's font candidates.
+  page_analyzer_->set_collect_font_candidates(false);
   page_analyzer_->Analyze(
       current_analysis_->agent_html, resources, 1440, 900,
       [this](absl::StatusOr<PageAnalysisResult> result) {
