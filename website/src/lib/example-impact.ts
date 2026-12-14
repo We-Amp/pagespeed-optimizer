@@ -52,8 +52,8 @@ export interface ExampleImpact {
   /** ...and its status is 'settled': a stable before/after of the filter's work. */
   hasData: boolean;
   /**
-   * Settled only when the measurement asked for the page as a browser: the
-   * filter applies to browsers mod_pagespeed recognizes as supporting it.
+   * A settled example of a filter that acts only for browsers mod_pagespeed
+   * recognizes as supporting it; the measurement asked for the page as one.
    */
   browserOnly: boolean;
   /** The response hint header a 'header' entry gained, verbatim. */
@@ -134,10 +134,10 @@ export function exampleImpact(slug: string): ExampleImpact | null {
   const diff: { t: string; s: string }[] | undefined = hasData ? measured.diff : undefined;
   const savings = hasData ? (measured.savings ?? undefined) : undefined;
   const evidence = present ? measured.statusEvidence : undefined;
-  const browserOnly =
-    hasData &&
-    evidence?.userAgent === 'browser' &&
-    !!evidence?.userAgentsTried?.includes('default');
+  // The capture requests every page as a browser first, so the evidence no
+  // longer shows which entries needed one. The filters that act only for
+  // browsers are the ones the gallery lists under the 'browser' mechanism.
+  const browserOnly = hasData && mechanism === 'browser' && evidence?.userAgent === 'browser';
   const hintHeader =
     status === 'header' && typeof evidence?.hintHeader === 'string' ? evidence.hintHeader : null;
 
@@ -288,14 +288,13 @@ export function browserOnlyNote(impact: ExampleImpact): string | null {
 /**
  * "the page makes 6 HTTP requests instead of 5" when the optimized page makes
  * more requests, or null. Shared by the growth line and the trade-off clause
- * so both say it the same way. Left out when the original page loads a
- * stylesheet through @import, which the capture does not count, so the
- * original's request count is too low to compare.
+ * so both say it the same way. The capture counts stylesheets loaded through
+ * @import, so the two counts are comparable on every page.
  */
 function requestRise(measured: any): string | null {
   const b = measured?.before;
   const a = measured?.after;
-  if (!(a?.requestCount > b?.requestCount) || /@import\b/i.test(b.html ?? '')) return null;
+  if (!(a?.requestCount > b?.requestCount)) return null;
   return `the page makes ${a.requestCount} HTTP requests instead of ${b.requestCount}`;
 }
 
@@ -303,9 +302,8 @@ function requestRise(measured: any): string | null {
  * "the total weight (HTML plus the files it loads) rises from X to Y, P%
  * larger" when the page as a whole got heavier, or null. Shared by the growth
  * line and the trade-off clause. Stated only when the capture measured every
- * resource on both sides, the page loads at least one (otherwise the total is
- * the HTML figure again), and the original loads no stylesheet through
- * @import, which the capture does not count.
+ * resource on both sides and the page loads at least one (otherwise the total
+ * is the HTML figure again).
  */
 function totalRise(measured: any, savings: any): string | null {
   const b = measured?.before;
@@ -315,7 +313,6 @@ function totalRise(measured: any, savings: any): string | null {
     return null;
   }
   if (!(b.resourceCount > 0 || a.resourceCount > 0)) return null;
-  if (/@import\b/i.test(b.html ?? '')) return null;
   return `the total weight (HTML plus the files it loads) rises from ${formatBytes(b.htmlBytes + b.resourceBytes)} to ${formatBytes(a.htmlBytes + a.resourceBytes)}, ${-savings.totalBytesPct}% larger`;
 }
 

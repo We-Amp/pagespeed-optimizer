@@ -1,0 +1,20 @@
+{
+  "option": "disable_lcp_preload",
+  "mode": "instances",
+  "api_token_env": "PAGESPEED_API_TOKEN",
+  "warm": {"requests": 2, "delay_ms": 500, "max_attempts": 10},
+  "arms": {
+    "on": {
+      "base_url": "http://127.0.0.1:8080",
+      "api": "http://127.0.0.1:9881",
+      "config": {"disable_lcp_preload": false},
+      "html_regex": "<link[^>]+rel=.?preload[^>]+as=.?image"
+    },
+    "off": {
+      "base_url": "http://127.0.0.1:8090",
+      "api": "http://127.0.0.1:9891",
+      "config": {"disable_lcp_preload": true},
+      "html_no_regex": "<link[^>]+rel=.?preload[^>]+as=.?image"
+    }
+  }
+}

@@ -10,6 +10,9 @@ directives. Also verifies caching semantics (no-store prevents caching).
 RFC 9111: HTTP Caching.
 """
 
+import time
+import uuid
+
 
 class TestCacheControlForwarding:
     """Cache-Control directives forwarded from origin."""
@@ -346,3 +349,111 @@ class TestPragmaCompat:
         # Pragma may be stripped by the proxy; at minimum, check
         # response is successful and body is correct
         assert len(r.content) > 0
+
+
+class TestQualifiedNoCache:
+    """`no-cache="Set-Cookie"` (RFC 9111 section 5.2.2.4).
+
+    The qualified form restricts only the named field.  When that field is
+    Set-Cookie, which is never stored and never replayed, the response is
+    reused while fresh; any other field name keeps it revalidated on every
+    use.  The origin counts its fetches per path, 304s included, so "served
+    without revalidation" is checked against the origin, not inferred.
+    """
+
+    @staticmethod
+    def _path(kind: str) -> str:
+        return f"/nocache-field/{kind}/{uuid.uuid4().hex}"
+
+    @staticmethod
+    def _fetches(origin_client, path: str) -> int:
+        r = origin_client.get("/nocache-field-count" + path)
+        assert r.status_code == 200
+        return int(r.text.strip())
+
+    def test_set_cookie_field_is_served_fresh_without_the_cookie(
+        self, client, origin_client
+    ):
+        path = self._path("set-cookie")
+        client.get(path)
+        hit = client.poll_for_hit(path)
+        client.assert_hit(hit)
+        before = self._fetches(origin_client, path)
+        for _ in range(3):
+            r = client.get(path)
+            client.assert_hit(r)
+            assert "Set-Cookie" not in r.headers, r.headers
+            assert "no-cache" not in r.headers.get("Cache-Control", ""), r.headers
+        assert self._fetches(origin_client, path) == before, (
+            "a fresh no-cache=\"Set-Cookie\" entry went back to the origin"
+        )
+
+    def test_response_that_sets_a_cookie_is_never_served_from_cache(
+        self, client
+    ):
+        path = self._path("with-cookie")
+        seen = []
+        for _ in range(6):
+            r = client.get(path)
+            assert r.status_code == 200
+            seen.append(r.headers.get("X-PageSpeed", "<absent>"))
+            if "Set-Cookie" in r.headers:
+                assert r.headers.get("X-PageSpeed") == "MISS", r.headers
+            time.sleep(0.3)
+        assert "HIT" not in seen, seen
+
+    def test_other_field_name_revalidates_and_is_relayed_bare(
+        self, client, origin_client
+    ):
+        path = self._path("other-field")
+        client.get(path)
+        time.sleep(0.5)
+        seen = []
+        for _ in range(4):
+            r = client.get(path)
+            assert r.status_code == 200
+            seen.append(r.headers.get("X-PageSpeed", "<absent>"))
+            if r.headers.get("X-PageSpeed") == "REVALIDATED":
+                cc = [v.strip() for v in r.headers.get("Cache-Control", "").split(",")]
+                assert "no-cache" in cc, r.headers
+            time.sleep(0.3)
+        assert "HIT" not in seen, seen
+        assert self._fetches(origin_client, path) >= 5
+
+    def test_qualified_form_survives_a_304_without_cache_control(
+        self, client, origin_client
+    ):
+        # The 304 carries no Cache-Control, so the stored flags stand: a HIT
+        # right after the revalidation means the stored entry still reads as
+        # Set-Cookie-only.
+        path = self._path("reval")
+        client.get(path)
+        client.assert_hit(client.poll_for_hit(path))
+        time.sleep(2.5)  # past max-age=1, ages are whole seconds
+        revalidated = client.get(path)
+        assert revalidated.headers.get("X-PageSpeed") == "REVALIDATED", (
+            revalidated.headers
+        )
+        hit = client.get(path)
+        client.assert_hit(hit)
+        assert "Set-Cookie" not in hit.headers
+
+    def test_bare_no_cache_on_a_304_makes_the_entry_blanket(
+        self, client, origin_client
+    ):
+        path = self._path("reval-bare")
+        client.get(path)
+        client.assert_hit(client.poll_for_hit(path))
+        time.sleep(2.5)
+        revalidated = client.get(path)
+        assert revalidated.headers.get("X-PageSpeed") == "REVALIDATED", (
+            revalidated.headers
+        )
+        before = self._fetches(origin_client, path)
+        seen = []
+        for _ in range(3):
+            r = client.get(path)
+            seen.append(r.headers.get("X-PageSpeed", "<absent>"))
+            time.sleep(0.3)
+        assert "HIT" not in seen, seen
+        assert self._fetches(origin_client, path) == before + 3

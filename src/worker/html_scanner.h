@@ -11,6 +11,7 @@
 #define PAGESPEED_SRC_WORKER_HTML_SCANNER_H_
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -285,6 +286,39 @@ struct PreconnectOrigin {
   bool crossorigin = false;
 };
 
+// A bounded set of Unicode code points: every Basic Multilingual Plane code
+// point in a bit set (allocated on first use), and up to kMaxAstral above it.
+// Past that, or when a caller cannot read some text exactly, the set is
+// `uncertain`: it may hold more than it says, so a "does the page use any
+// of these?" question answers yes.
+class CodePointSet {
+ public:
+  static constexpr size_t kMaxAstral = 256;
+
+  void Add(uint32_t code_point);
+  void MarkUncertain() { uncertain_ = true; }
+  [[nodiscard]] bool uncertain() const { return uncertain_; }
+  [[nodiscard]] bool empty() const { return count_ == 0; }
+  [[nodiscard]] size_t size() const { return count_; }
+  [[nodiscard]] bool Contains(uint32_t code_point) const;
+  // Whether the set may hold a code point in [lo, hi]: true when it holds
+  // one, and always when it is uncertain.
+  [[nodiscard]] bool MayIntersect(uint32_t lo, uint32_t hi) const;
+
+ private:
+  std::vector<uint64_t> bmp_;  // 1024 words once anything below U+10000 is in
+  std::vector<uint32_t> astral_;
+  size_t count_ = 0;
+  bool uncertain_ = false;
+};
+
+// Adds the code points of a text node's raw (escaped) contents to `set`, as
+// browsers read them: character references decoded (the same tables as
+// PercentEncodedUrlAttribute; a named one neither table knows makes the set
+// uncertain), the bytes read as UTF-8 (bytes that are not makes it
+// uncertain), ASCII whitespace and controls left out.
+void AddTextCodePoints(std::string_view escaped, CodePointSet* set);
+
 // Result of scanning HTML
 struct HtmlScanResult {
   bool success = false;
@@ -366,6 +400,28 @@ struct HtmlScanResult {
   // <template>, <noembed> or <noframes>. Salts the validation binding
   // (ValidationBindingFor), so such a page is validated again once.
   bool noscript_affects_render = false;
+
+  // The code points of the text a browser running scripts renders in the
+  // page: every text node outside <head>, <script>, <style>, <noscript>,
+  // <template>, <noembed> and <noframes>, references decoded
+  // (AddTextCodePoints). Bounded; uncertain past its bounds, past
+  // kMaxBodyTextBytes of text, and when the parse passed through.
+  static constexpr size_t kMaxBodyTextBytes = size_t{4} * 1024 * 1024;
+  CodePointSet body_code_points;
+  // Whether this scan collected body_code_points, font_preload_hrefs and
+  // font_preload_count (HtmlScanner::set_collect_font_preload_inputs).
+  // Without them there is nothing to check a font preload against.
+  bool font_preload_inputs_collected = false;
+
+  // The author's font preloads: the href (as the browser reads it,
+  // PercentEncodedUrlAttribute, unresolved) of each <link> whose rel tokens
+  // include "preload" (ASCII case-insensitive) with as="font", outside
+  // <noscript>, <template>, <noembed>, <noframes>, <svg> and <math>, and not
+  // one the worker injected (data-pagespeed-hint). In document order, at most
+  // kMaxFontPreloadHrefs; font_preload_count counts them all.
+  static constexpr size_t kMaxFontPreloadHrefs = 16;
+  std::vector<std::string> font_preload_hrefs;
+  size_t font_preload_count = 0;
 
   // True when the document carries an author <base href> — the analysis
   // pipeline must not inject a second base element.
@@ -543,6 +599,20 @@ std::string ResolveAgainstBase(const DocumentBase& base, std::string_view href);
 std::optional<std::string> ResolveUnderEveryBase(
     const std::vector<DocumentBase>& bases, std::string_view href);
 
+// `css`, the text of the sheet at `sheet_url` (resolved against bases.front()),
+// rewritten for the document (css::ResolveUrlsForDocument): each reference
+// without a scheme is written in its resolved form, root-relative when it is
+// on the document's host and absolute otherwise, so every page of a site
+// reads one sheet as the same bytes whatever its directory. Absolute, data:
+// and fragment-only references are left as written, and a root-relative one
+// only when the sheet is on the document's host. Nullopt when that cannot be
+// done for certain: a reference cannot be written (ResolveUrlsForDocument's
+// `unrebasable`), or the base is not known (more than one of `bases`, from
+// PossibleDocumentBases) and the rewritten sheet differs under one of them.
+std::optional<std::string> RebaseSheetForDocument(
+    const std::vector<DocumentBase>& bases, std::string_view css,
+    std::string_view sheet_url);
+
 // The URL a browser reads from a URL attribute's raw (escaped) value:
 // character references decoded as browsers decode them in an attribute
 // (named ones through the parser's tables, a named one without its ';'
@@ -605,6 +675,17 @@ class HtmlScanner {
   HtmlScanResult Scan(std::string_view url, std::string_view html,
                       std::string_view page_scheme = {},
                       std::string_view page_host = {});
+
+  // Whether Scan collects the inputs of the font preload checks
+  // (HtmlScanResult::body_code_points, font_preload_hrefs and
+  // font_preload_count). Off by default: only the worker's serve-path scan
+  // sets it, and only with enable_font_preload on.
+  void set_collect_font_preload_inputs(bool collect) {
+    collect_font_preload_inputs_ = collect;
+  }
+
+ private:
+  bool collect_font_preload_inputs_ = false;
 };
 
 }  // namespace pagespeed

@@ -91,6 +91,8 @@ expect_bad bad-write-single-quoted 'rule f'
 expect_bad bad-write-flow 'rule f'
 expect_bad bad-multiline-runson 'multi-line runs-on'
 expect_good good-queue-guard
+expect_good good-queue-route-merge-group
+expect_bad bad-queue-route-merge-group-bare 'neither a hosted label'
 expect_bad bad-queue-guard-from-tree 'queue-guard-reads-default-branch'
 expect_bad bad-queue-guard-extra-command 'queue-guard-reads-default-branch'
 expect_bad bad-queue-guard-trailing-text 'queue-guard-reads-default-branch'
@@ -119,6 +121,9 @@ expect_bad bad-queue-guard-bash-env-top 'queue-guard-reads-default-branch'
 expect_bad bad-queue-guard-git-config-job 'queue-guard-reads-default-branch'
 # merge-queue route: queue-aware switch expression, `changes` in needs, pinned route step and output.
 expect_bad bad-queue-route-old-switch 'queue switch expression'
+# The long-job runner subset is not a pull request tier class.
+expect_bad bad-queue-route-fast-class 'pipeline-pr.yml may not use'
+expect_bad bad-queue-route-fast-class-fleet-only 'pipeline-pr.yml may not use'
 expect_bad bad-queue-route-no-changes-need "must list 'changes'"
 expect_bad bad-queue-route-term-eq 'rule d'
 expect_bad bad-queue-route-guard 'switch-routed job'

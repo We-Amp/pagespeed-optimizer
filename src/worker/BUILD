@@ -96,6 +96,13 @@ cc_library(
     ],
 )
 
+# Agent-optimize sub-flags that need --agent-optimize (startup warning)
+cc_library(
+    name = "agent_optimize_flags",
+    hdrs = ["agent_optimize_flags.h"],
+    visibility = ["//visibility:public"],
+)
+
 # Diagnostic-only async-CSS force switch (CLI-only; see the header)
 cc_library(
     name = "unsafe_force_async_css",
@@ -227,6 +234,22 @@ cc_library(
     ],
 )
 
+# Font preload selection: the serve-side checks on the analysis's font
+# preload candidates (enable_font_preload).
+cc_library(
+    name = "font_preload",
+    srcs = ["font_preload.cc"],
+    hdrs = ["font_preload.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":font_url_extractor",
+        ":html_scanner",
+        "//src/browser:optimization_profile",
+        "@com_google_absl//absl/container:flat_hash_map",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
 # Image Transcoder - format conversion based on capability mask
 cc_library(
     name = "image_transcoder",
@@ -248,6 +271,7 @@ cc_library(
         "//lib/image:quality_predictor",
         "//lib/image:quality_verifier",
         "//lib/image:read_image",
+        "//lib/image:scanline_utils",
         "//lib/image:webp",
         "@libavif",
     ],
@@ -295,6 +319,7 @@ cc_library(
     deps = [
         ":async_css_loader",
         ":cascade_layer_order",
+        ":font_preload",
         ":html_css_injector",
         ":html_scanner",
         ":subresource_gate",
@@ -309,6 +334,7 @@ cc_library(
         "//lib/html:html_node",
         "//lib/html:html_parse",
         "//lib/image:image_dimensions",
+        "@com_google_absl//absl/strings",
     ],
 )
 
@@ -749,6 +775,7 @@ cc_library(
         ":cascade_layer_order",
         ":config_persister",
         ":critical_css_extractor",
+        ":font_preload",
         ":font_url_extractor",
         ":host_aliases",
         ":html_css_injector",
@@ -845,6 +872,7 @@ cc_binary(
     # The test that runs this binary as a child process.
     visibility = ["//test/src/worker:__pkg__"],
     deps = [
+        ":agent_optimize_flags",
         ":cache_dir",
         ":config_file",
         ":cpu_budget",
