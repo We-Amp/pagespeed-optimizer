@@ -94,8 +94,6 @@ export const FILTER_TO_2_0_ANCHOR: Record<string, string> = {
   insert_image_dimensions: 'image-dimensions',
   // lazy-loading
   lazyload_images: 'lazy-load-images',
-  // LCP preload hints
-  hint_preload_subresources: 'lcp-preload',
   // DNS preconnect / dns-prefetch hint injection
   insert_dns_prefetch: 'preconnect-injection',
   // critical-CSS pipeline (inline above-the-fold CSS).

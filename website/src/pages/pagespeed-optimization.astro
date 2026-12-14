@@ -215,7 +215,7 @@ const groups: { id: string; name: string; rows: Row[] }[] = [
         improves: 'FCP, LCP',
         coverage: 'partly',
         filters: ['hint_preload_subresources'],
-        yours: 'Font preloads and the choice of what is critical.',
+        yours: 'Which of your own resources matter most to the first view.',
       },
     ],
   },
@@ -839,8 +839,10 @@ const badgeBase =
         </a>{' '}
         is opt-in and rated &ldquo;test first&rdquo;. It learns which rules a page uses from
         visitors&rsquo; browsers, so it takes effect after a few page loads, and it does not run on
-        Envoy. The font filter only inlines the Google Fonts stylesheet. No filter removes CSS that
-        your pages never use.
+        Envoy. The font filter only inlines the Google Fonts stylesheet and adds{' '}
+        <code>display=swap</code>
+        to it when the link has no <code>display</code> value. No filter removes CSS that your pages
+        never use.
       </p>
 
       <SectionHeading level={3} class="mt-10 text-xl font-semibold text-text-body">
@@ -868,8 +870,11 @@ const badgeBase =
         <a href={filter('prioritize_critical_images').href} class={link}>
           <code set:html={withBreaks('prioritize_critical_images')} />
         </a>{' '}
-        depend on reports from real visits and do nothing until they have them. Font preloads stay
-        manual.
+        learn from earlier page views and do nothing until they have seen one. The preload filter
+        works from the server&rsquo;s own record of a page&rsquo;s stylesheets, scripts and fonts,
+        and once it is on it adds up to four font preloads per page by itself. The image filter
+        works from reports sent by visitors&rsquo; browsers and marks up to two of the images they
+        showed in the first view as high priority. It stays off for Save-Data requests.
       </p>
 
       <SectionHeading level={3} class="mt-10 text-xl font-semibold text-text-body">
