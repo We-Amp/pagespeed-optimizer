@@ -3639,25 +3639,28 @@ static void ngx_http_pagespeed_classify_origin_headers(
   }
 }
 
-// The URL's stored entries were just removed because its origin's answer may
-// no longer be shared (a `Vary` the cache does not key on).  Tell the worker,
-// with the same origin-refreshed sentinel a freshness re-fetch sends: it
-// purges whatever it still holds for the URL and clears its record of having
-// processed it, so once the origin stops varying the re-recorded original is
-// optimized again rather than skipped as already done.  Fire-and-forget.
+// The URL's stored entries were just removed and nothing was recorded in
+// their place: its origin's answer may no longer be shared (a `Vary` the cache
+// does not key on), or a 304 left the stored entry unusable (its stored
+// headers no longer apply, or the response may no longer be stored).  Tell
+// the worker with the entry-dropped notice: it fences and removes whatever it
+// still holds for the URL, including a copy it was writing as the entries
+// were dropped, and clears its record of having processed it, so the next
+// recording is optimized again rather than skipped as already done.
+// Fire-and-forget.
 static void ngx_http_pagespeed_notify_url_dropped(
     ngx_http_request_t* r, std::string_view url, std::string_view hostname,
     std::string_view scheme, std::string_view site, ContentType ct) {
   if (g_shared_config.socket_path.empty()) {
     return;
   }
-  CacheNotification refresh =
+  CacheNotification dropped =
       ngx_http_pagespeed_notification(url, hostname, scheme, site);
-  refresh.content_type = ct;
-  refresh.capability_mask = pagespeed::kOriginRefreshedSentinel;
-  refresh.host_vouched = ngx_http_pagespeed_host_vouched(r, hostname);
+  dropped.content_type = ct;
+  dropped.capability_mask = pagespeed::kEntryDroppedSentinel;
+  dropped.host_vouched = ngx_http_pagespeed_host_vouched(r, hostname);
   auto send_result = SendNotificationPersistent(
-      std::string_view(g_shared_config.socket_path), refresh);
+      std::string_view(g_shared_config.socket_path), dropped);
   if (!send_result.success) {
     ngx_log_error(NGX_LOG_WARN, r->connection->log, 0,
                   "pagespeed: dropped-entry notify failed: %s",
@@ -4993,6 +4996,13 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
             // restamp below is skipped: there is nothing left to restamp.
             (void)site_cache.Remove(url, hostname, scheme);
             sidecar_removed = true;
+            // Tell the worker, as every drop does: a copy it is writing
+            // for this URL would otherwise outlive the entries removed here.
+            // The unstorable path below sends its own notice.
+            if (!unstorable_after_304) {
+              ngx_http_pagespeed_notify_url_dropped(
+                  r, url, hostname, scheme, site, updated_meta.content_type);
+            }
             ngx_log_error(NGX_LOG_INFO, r->connection->log, 0,
                           "pagespeed: 304 for %V changed what a cache hit has "
                           "to carry (or its stored headers are gone) — "
@@ -5080,6 +5090,10 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
 
         switch (action) {
           case pagespeed::RestampAction::kEvicted:
+            // As for every drop: a copy the worker is writing for this URL
+            // must not outlive the entry evicted here.
+            ngx_http_pagespeed_notify_url_dropped(
+                r, url, hostname, scheme, site, updated_meta.content_type);
             ngx_log_error(NGX_LOG_WARN, r->connection->log, 0,
                           "pagespeed: 304 for %V is no longer storable in a "
                           "shared cache (no-store/private) — evicted instead "

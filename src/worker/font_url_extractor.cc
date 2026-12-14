@@ -18,8 +18,6 @@ namespace pagespeed {
 
 namespace {
 
-constexpr size_t kMaxFontUrls = 10;
-
 // Skip whitespace at pos, return new pos.
 size_t SkipWs(std::string_view s, size_t pos) {
   while (pos < s.size() &&
@@ -27,6 +25,52 @@ size_t SkipWs(std::string_view s, size_t pos) {
     ++pos;
   }
   return pos;
+}
+
+// Return the position just past the quoted string that starts at pos
+// (s[pos] is the opening quote). A backslash escapes the next character. An
+// unterminated string runs to the end of s.
+size_t SkipString(std::string_view s, size_t pos) {
+  char quote = s[pos++];
+  while (pos < s.size() && s[pos] != quote) {
+    pos += (s[pos] == '\\' && pos + 1 < s.size()) ? 2 : 1;
+  }
+  return pos < s.size() ? pos + 1 : s.size();
+}
+
+// Find the first character of s at or after pos that is one of chars and is
+// not inside a quoted string. Returns npos if there is none.
+size_t FindOutsideStrings(std::string_view s, size_t pos,
+                          std::string_view chars) {
+  while (pos < s.size()) {
+    char c = s[pos];
+    if (c == '"' || c == '\'') {
+      pos = SkipString(s, pos);
+    } else if (chars.find(c) != std::string_view::npos) {
+      return pos;
+    } else {
+      ++pos;
+    }
+  }
+  return std::string_view::npos;
+}
+
+// Copy css with every /* ... */ comment outside a quoted string replaced by
+// spaces, so offsets are unchanged. An unterminated comment runs to the end.
+std::string BlankComments(std::string_view css) {
+  std::string out(css);
+  size_t pos = 0;
+  while ((pos = FindOutsideStrings(out, pos, "/")) != std::string::npos) {
+    if (pos + 1 >= out.size() || out[pos + 1] != '*') {
+      ++pos;
+      continue;
+    }
+    size_t end = out.find("*/", pos + 2);
+    end = (end == std::string::npos) ? out.size() : end + 2;
+    out.replace(pos, end - pos, end - pos, ' ');
+    pos = end;
+  }
+  return out;
 }
 
 // Extract a URL from url(...) at pos. Advances pos past ')'. Returns empty
@@ -140,17 +184,27 @@ std::string ParseFontSrcValue(std::string_view src_value) {
 
 }  // namespace
 
-std::vector<std::string> ExtractFontUrls(std::string_view css) {
+std::vector<std::string> ExtractFontUrls(std::string_view css,
+                                         size_t max_urls) {
   std::vector<std::string> urls;
   std::unordered_set<std::string> seen;
   if (css.empty()) return urls;
 
+  // Commented-out rules and declarations must not be extracted, so scan a
+  // copy with the comments blanked out.
+  std::string blanked;
+  if (css.find("/*") != std::string_view::npos) {
+    blanked = BlankComments(css);
+    css = blanked;
+  }
+
   size_t pos = 0;
-  while (pos < css.size() && urls.size() < kMaxFontUrls) {
+  while (pos < css.size() && urls.size() < max_urls) {
     // Find @font-face (case-insensitive) by searching for '@' first.
     size_t ff_pos = std::string_view::npos;
-    for (size_t at = css.find('@', pos); at != std::string_view::npos;
-         at = css.find('@', at + 1)) {
+    for (size_t at = FindOutsideStrings(css, pos, "@");
+         at != std::string_view::npos;
+         at = FindOutsideStrings(css, at + 1, "@")) {
       if (at + 10 <= css.size() &&
           absl::StartsWithIgnoreCase(css.substr(at, 10), "@font-face")) {
         ff_pos = at;
@@ -160,11 +214,12 @@ std::vector<std::string> ExtractFontUrls(std::string_view css) {
     if (ff_pos == std::string_view::npos) break;
 
     // Find the opening brace.
-    size_t brace_start = css.find('{', ff_pos + 10);
+    size_t brace_start = FindOutsideStrings(css, ff_pos + 10, "{");
     if (brace_start == std::string_view::npos) break;
 
-    // Find the matching closing brace (simple: no nesting in @font-face).
-    size_t brace_end = css.find('}', brace_start + 1);
+    // Find the matching closing brace (no nesting in @font-face). A brace
+    // inside a quoted string does not end the block.
+    size_t brace_end = FindOutsideStrings(css, brace_start + 1, "}");
     if (brace_end == std::string_view::npos) break;
 
     std::string_view block =
@@ -177,6 +232,10 @@ std::vector<std::string> ExtractFontUrls(std::string_view css) {
       // Search for 's'/'S' first to avoid per-char StartsWithIgnoreCase.
       size_t si = std::string_view::npos;
       for (size_t i = src_pos; i + 3 <= block.size(); ++i) {
+        if (block[i] == '"' || block[i] == '\'') {
+          i = SkipString(block, i) - 1;  // Text in a string is not a property.
+          continue;
+        }
         char c = net_instaweb::LowerChar(block[i]);
         if (c == 's' && absl::StartsWithIgnoreCase(block.substr(i, 3), "src") &&
             (i == 0 ||
@@ -193,7 +252,7 @@ std::vector<std::string> ExtractFontUrls(std::string_view css) {
       if (after_src < block.size() && block[after_src] == ':') {
         ++after_src;
         // Find value end (semicolon or end of block).
-        size_t val_end = block.find(';', after_src);
+        size_t val_end = FindOutsideStrings(block, after_src, ";");
         if (val_end == std::string_view::npos) val_end = block.size();
         std::string_view src_value =
             block.substr(after_src, val_end - after_src);

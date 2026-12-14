@@ -23,6 +23,9 @@
 
 #include "gtest/gtest.h"
 #include "lib/cache/cache.h"
+#include "lib/cache/cache_control_header.h"
+#include "lib/cache/freshness.h"
+#include "lib/cache/origin_cache_control.h"
 #include "lib/classify/alternate_id.h"
 #include "lib/classify/alternate_metadata.h"
 #include "src/nginx/revalidation_storability.h"
@@ -223,6 +226,110 @@ TEST_F(RestampApplyTest, EvictOnAnAlreadyGoneEntryIsNotAnError) {
   EXPECT_EQ(RestampAction::kEvicted, Apply(RestampVerdict::kEvict, 0x01,
                                            RestampedMeta(0x01, 2000), kBody));
   EXPECT_FALSE(Exists(0x01));
+}
+
+// --- no-cache="Set-Cookie" through a write, a read and a restamp ---------
+//
+// The Verified bit (1 << 15) is the last bit of the stored uint16_t.  It
+// must come back from the metadata codec and survive the 304 write-back,
+// which carries the stashed flags when the 304 has no Cache-Control and the
+// 304's own flags when it has one.
+
+uint16_t ParsedFlags(std::string_view cache_control) {
+  OriginCacheControl cc;
+  AccumulateOriginCacheControl(cache_control, &cc);
+  return cc.cc_flags;
+}
+
+TEST_F(RestampApplyTest, VerifiedNoCacheSurvivesWriteReadAndRestamp) {
+  const uint16_t verified = ParsedFlags("max-age=600, no-cache=\"Set-Cookie\"");
+  ASSERT_NE(verified & AlternateMetadata::kCCOriginNoCacheVerified, 0);
+  ASSERT_FALSE(NoCacheIsBlanket(verified));
+
+  AlternateMetadata stored = RestampedMeta(0x01, 1000);
+  stored.origin_max_age = 600;
+  stored.origin_cc_flags = verified;
+  auto wh =
+      cache_->WriteAlternate(kUrl, "", "", Id(0x01), kBody.size(), stored);
+  ASSERT_TRUE(wh.has_value());
+  ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(kBody))).has_value());
+  ASSERT_TRUE(wh->close_sync().has_value());
+
+  auto first = cache_->ReadAlternate(kUrl, "", "", Id(0x01));
+  ASSERT_TRUE(first.has_value());
+  EXPECT_EQ(first->metadata.origin_cc_flags, verified);
+  AlternateMetadata updated = first->metadata;
+  first->release();
+
+  // A 304 without Cache-Control: the stored flags stand.
+  updated.cache_inserted_at = 2000;
+  RestampStorabilityInputs in;
+  in.refreshed_cc_flags = verified;
+  EXPECT_EQ(RestampVerdict::kRestamp, EvaluateRestampStorability(in));
+  EXPECT_EQ(RestampAction::kWrittenBack,
+            Apply(RestampVerdict::kRestamp, 0x01, updated, kBody));
+
+  auto read = cache_->ReadAlternate(kUrl, "", "", Id(0x01));
+  ASSERT_TRUE(read.has_value());
+  EXPECT_EQ(read->metadata.cache_inserted_at, 2000u);
+  EXPECT_EQ(read->metadata.origin_cc_flags, verified);
+  FreshnessInput fi;
+  fi.now_seconds = 2010;
+  fi.cache_inserted_at = read->metadata.cache_inserted_at;
+  fi.origin_max_age = read->metadata.origin_max_age;
+  fi.origin_cc_flags = read->metadata.origin_cc_flags;
+  fi.content_type = ContentType::kHtml;
+  fi.is_shared_cache = true;
+  EXPECT_EQ(EvaluateFreshness(fi, FreshnessConfig{}).verdict,
+            FreshnessVerdict::kFresh);
+}
+
+TEST_F(RestampApplyTest, BareNoCacheOnA304MakesTheEntryBlanket) {
+  AlternateMetadata stored = RestampedMeta(0x01, 1000);
+  stored.origin_max_age = 600;
+  stored.origin_cc_flags = ParsedFlags("max-age=600, no-cache=\"Set-Cookie\"");
+  auto wh =
+      cache_->WriteAlternate(kUrl, "", "", Id(0x01), kBody.size(), stored);
+  ASSERT_TRUE(wh.has_value());
+  ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(kBody))).has_value());
+  ASSERT_TRUE(wh->close_sync().has_value());
+
+  auto stale = cache_->ReadAlternate(kUrl, "", "", Id(0x01));
+  ASSERT_TRUE(stale.has_value());
+  AlternateMetadata updated = stale->metadata;
+  stale->release();
+  // The 304's Cache-Control replaces the stored set, as the revalidation
+  // path does when the 304 carries one.
+  const OriginCacheControl refreshed = [] {
+    OriginCacheControl cc;
+    AccumulateOriginCacheControl("no-cache, max-age=600", &cc);
+    return cc;
+  }();
+  updated.origin_cc_flags = refreshed.cc_flags;
+  updated.origin_max_age = refreshed.max_age;
+  updated.cache_inserted_at = 2000;
+  EXPECT_EQ(RestampAction::kWrittenBack,
+            Apply(RestampVerdict::kRestamp, 0x01, updated, kBody));
+
+  auto read = cache_->ReadAlternate(kUrl, "", "", Id(0x01));
+  ASSERT_TRUE(read.has_value());
+  EXPECT_TRUE(NoCacheIsBlanket(read->metadata.origin_cc_flags));
+  FreshnessInput fi;
+  fi.now_seconds = 2010;
+  fi.cache_inserted_at = read->metadata.cache_inserted_at;
+  fi.origin_max_age = read->metadata.origin_max_age;
+  fi.origin_cc_flags = read->metadata.origin_cc_flags;
+  fi.content_type = ContentType::kHtml;
+  fi.is_shared_cache = true;
+  EXPECT_EQ(EvaluateFreshness(fi, FreshnessConfig{}).verdict,
+            FreshnessVerdict::kRevalidate);
+}
+
+TEST_F(RestampApplyTest, SetCookieOnA304OfAVerifiedEntrySkipsTheRestamp) {
+  RestampStorabilityInputs in;
+  in.refreshed_cc_flags = ParsedFlags("max-age=600, no-cache=\"Set-Cookie\"");
+  in.response_has_set_cookie = true;
+  EXPECT_EQ(RestampVerdict::kSkipRestamp, EvaluateRestampStorability(in));
 }
 
 }  // namespace

@@ -3,7 +3,7 @@ title: 'mod_pagespeed admin console'
 description: 'mod_pagespeed admin console: alerts, statistics, cache inspection, message history and config, with setup and access control for nginx, Apache and IIS.'
 order: 52
 group: 'Operate'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-13
 ---
 
 :::tip[Live console]
@@ -232,7 +232,7 @@ The console opens on the Overview page. It answers three questions at a glance: 
 
 A one-line health summary sits at the top: "No findings", or a count such as "2 findings · 1 needs action" in a color that follows the worst finding currently active. Below it are two cards:
 
-- **Module**: bytes saved by optimization (and the percentage of the original size), how much was served from the optimizer's cache (of the in-place requests it handled), and resource fetch failures (linked to the [Logs page](#message-history) filtered to warnings and worse). Before any traffic has been optimized, the card says so instead of showing zeros.
+- **Module**: bytes saved at rewrite time (and the percentage of the original size; see [Savings statistics](#savings-statistics)), how much was served from the optimizer's cache (of the in-place requests it handled), and resource fetch failures (linked to the [Logs page](#message-history) filtered to warnings and worse). Before any traffic has been optimized, the card says so instead of showing zeros.
 - **Optimizer** (the optimizer worker): its state (Running, Not configured, Not answering, Outdated, or Checking; see [Optimizer status page](#optimizer-daemon-panels) for what each one means), version, uptime, and bytes saved on responses it served (with the percentage of the original size). A note appears when all of its worker threads are busy, when its version is older than this console supports, or when its version does not report the statistics needed for savings and alerts.
 
 Both cards link to their detail page (All statistics, Optimizer status).
@@ -328,6 +328,46 @@ On IIS every site always has its own statistics; `UsePerVHostStatistics` has no 
 </div>
 
 `UsePerVHostStatistics` enables per-virtual-host stats while still exposing aggregates at the global admin path.
+
+## Savings statistics {#savings-statistics}
+
+Since 2.11.0 the statistics page (`/pagespeed_admin/statistics`) and the Statistics and Savings pages of the console report byte savings for images, CSS and JavaScript as two kinds of numbers. They answer different questions and are never added together.
+
+**Saved at rewrite time** grows once per resource, when it is optimized. Serving the optimized file afterwards, a thousand times or from the cache after a restart, adds nothing, so on a site with a warm cache these figures stand still. They measure optimization work, not what visitors received.
+
+| Variable | Counts |
+| --- | --- |
+| `image_rewrite_total_bytes_saved`, `image_rewrite_total_original_bytes` | images |
+| `css_filter_total_bytes_saved`, `css_filter_total_original_bytes` | stylesheets |
+| `javascript_total_bytes_saved`, `javascript_total_original_bytes` | script files |
+
+Inline scripts have their own pair, `javascript_inline_total_bytes_saved` and `javascript_inline_total_original_bytes`. An inline script is minified each time its page is rewritten, so that pair grows with every page view.
+
+**Delivered savings** grow each time an optimized response is sent, from the cache as well. Each type has a pair: the size of the originals behind the responses sent, and the size sent. The saving is the first minus the second.
+
+| Variable | Counts |
+| --- | --- |
+| `image_served_original_bytes`, `image_served_optimized_bytes` | images optimized by the web server |
+| `css_served_original_bytes`, `css_served_optimized_bytes` | stylesheets optimized by the web server |
+| `javascript_served_original_bytes`, `javascript_served_optimized_bytes` | scripts minified by the web server |
+| `ipro_daemon_served_image_original_bytes`, `ipro_daemon_served_image_optimized_bytes` | images answered from the optimizer cache |
+| `ipro_daemon_served_css_original_bytes`, `ipro_daemon_served_css_optimized_bytes` | stylesheets answered from the optimizer cache |
+| `ipro_daemon_served_js_original_bytes`, `ipro_daemon_served_js_optimized_bytes` | scripts answered from the optimizer cache |
+
+A response is answered either by the web server's own rewriting or from the optimizer cache, never both. The first family is measured before compression. The second is measured against the original in the same encoding as the response, so with `DaemonServeStoredEncodings` on and a stored compressed copy sent, both sizes are sizes after compression. Envoy does not answer from the optimizer cache, so the second family stays at zero there.
+
+What is counted: a `GET` answered with status 200 and the whole optimized body. Not counted:
+
+- other methods, responses that are not a 200 (such as a 304), and requests with a `Range` header;
+- the module's own fetches of a resource it loads to optimize it;
+- responses that fall back to the unoptimized resource, because the optimized version was not ready or could not be made smaller;
+- combinations of files that were not optimized first, and inlined resources or resources whose URL was only rewritten for longer caching: these save requests, not bytes.
+
+An optimized response that is larger than its original is counted as it is, so a type can show a negative saving. A response answered by a browser cache or a CDN never reaches these counters, so they are a lower bound on what visitors saved.
+
+Every statistics variable starts again from zero when the web server restarts or reloads. The **Delivered savings** card on the Savings page says since when it counts, and shows "warming up" for the first 15 minutes. To keep a history across restarts, set `StatisticsLogging on` and a writable `LogDir`; the card then also shows the same figures over the recorded history. The rewrite-time numbers are in their own card, **Saved at rewrite time**.
+
+Upgrading to 2.11.0 starts the caches cold once: entries stored by earlier versions are not used, in the module's cache and in the optimizer's cache, so every resource is fetched and optimized again the first time it is needed. Nothing needs to be done; update the optimizer and the web server module together.
 
 ## Cache telemetry
 

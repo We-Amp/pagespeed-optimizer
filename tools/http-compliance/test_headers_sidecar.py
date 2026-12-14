@@ -543,9 +543,11 @@ class TestRevalidatedStatusLine:
     rewrite the origin's answer (issue #216)."""
 
     def test_stale_if_error_status_line_is_200(self, client, origin_client):
-        # No optimized variant is awaited here: this URL has no validator, so
-        # every expiry re-records it and the variant is a race.  The cached
-        # body itself is asserted by the stale-if-error replay case above.
+        # No optimized variant is awaited here: this URL has no validator and
+        # expires every second, so each expiry records the origin's bytes
+        # again and the optimized copy comes back only within the optimizer's
+        # retry window (see test_refetch_variant.py).  The cached body itself
+        # is asserted by the stale-if-error replay case above.
         path = "/sidecar/flaky.css"
         client.get(path, headers=IDENTITY)
         try:
@@ -656,9 +658,7 @@ class TestRevalidatedUnstorable:
         try:
             serve_control(origin_client, rp="no-referrer", vary304="")
             # The URL lives one second, so a poll can land on a revalidation
-            # as well as a hit.  Any cached copy will do: the worker records
-            # the optimized variant of a URL once, so a second run of this
-            # test finds the original bytes cached, and the assertion below
+            # as well as a hit.  Any cached copy will do: the assertion below
             # is that the stored bytes are what gets served.
             client.get(path, headers=IDENTITY)
             hit = None
@@ -677,7 +677,24 @@ class TestRevalidatedUnstorable:
             assert status_line == "HTTP/1.1 200 OK", status_line
             assert raw_header(header_lines, "X-PageSpeed") == ["REVALIDATED"]
             assert raw_header(header_lines, "Vary")
-            assert body == hit.content
+            # The optimizer may replace a freshly recorded original with its
+            # optimized copy between the two requests (at most once per URL
+            # per retry window); that shows as a different validator.
+            etag = raw_header(header_lines, "ETag")
+            assert etag, header_lines
+            assert hit.headers.get("ETag"), hit.headers
+            if etag == [hit.headers.get("ETag")]:
+                assert body == hit.content
+            else:
+                # A different validator is either copy of the same origin
+                # bytes: the recorded original, or the optimizer's smaller
+                # copy of it.
+                origin_body = origin_client.get(path).content
+                assert body == origin_body or len(body) < len(origin_body), (
+                    len(body),
+                    len(hit.content),
+                    len(origin_body),
+                )
             assert int(raw_header(header_lines, "Content-Length")[0]) == len(body)
             assert raw_header(header_lines, "Referrer-Policy") == ["same-origin"]
             # The entry was dropped and not written again: with the origin
@@ -695,21 +712,32 @@ class TestRevalidatedUnstorable:
         path = self.PATH
         try:
             serve_control(origin_client, rp="no-referrer", vary304="*")
-            client.get(path, headers=IDENTITY)  # records the entry
-            time.sleep(2.5)
-            # The 200 served from the unstorable revalidation: the validator
-            # a client would hold.
-            status_line, header_lines, _ = raw_get(path)
-            assert status_line == "HTTP/1.1 200 OK", status_line
-            etag = raw_header(header_lines, "ETag")
-            assert etag, header_lines
-            client.get(path, headers=IDENTITY)  # records the entry again
-            time.sleep(2.5)
-            status_line, header_lines, body = raw_get(
-                path, {"If-None-Match": etag[0]}
-            )
-            assert status_line == "HTTP/1.1 304 Not Modified", status_line
-            assert raw_header(header_lines, "ETag") == [etag[0]]
+            # Every revalidation here drops the entry and the next request
+            # records it again, as the origin's bytes; the optimizer replaces
+            # such a recording with its optimized copy (bounded per URL), so
+            # the stored copy alternates between the two.  The client sends
+            # every validator it has been served from an unstorable
+            # revalidation: a 200 is right only for a copy it has not seen,
+            # and its validator joins the list.
+            seen = []
+            for _ in range(5):
+                client.get(path, headers=IDENTITY)  # records the entry
+                time.sleep(2.5)
+                status_line, header_lines, body = raw_get(
+                    path, {"If-None-Match": ", ".join(seen)} if seen else None
+                )
+                if seen and status_line == "HTTP/1.1 304 Not Modified":
+                    break
+                assert status_line == "HTTP/1.1 200 OK", status_line
+                etag = raw_header(header_lines, "ETag")
+                assert etag, header_lines
+                assert etag[0] not in seen, (
+                    "a client whose validator matches got a 200",
+                    seen,
+                )
+                seen.append(etag[0])
+            assert status_line == "HTTP/1.1 304 Not Modified", (status_line, seen)
+            assert raw_header(header_lines, "ETag")[0] in seen
             assert raw_header(header_lines, "X-PageSpeed") == ["REVALIDATED"]
             assert body == b""
         finally:
@@ -722,3 +750,52 @@ def requests_get(client, path: str):
     import requests
 
     return requests.get(client.base_url + path, headers=IDENTITY, timeout=15)
+
+
+def worker_saw_drop_notice(name: str, timeout: float = 10.0) -> bool:
+    """Whether the worker logged handling the entry-dropped notice for a URL
+    whose path contains `name`."""
+    deadline = time.time() + timeout
+    while True:
+        out = subprocess.run(
+            ["docker", "compose", "-f", COMPOSE_FILE, "logs", "--no-color", "worker"],
+            capture_output=True,
+            check=False,
+        )
+        if out.returncode != 0:
+            pytest.skip(
+                "worker log not readable: " + out.stderr.decode(errors="replace")[:200]
+            )
+        text = out.stdout.decode(errors="replace")
+        if any("Entry dropped for" in line and name in line for line in text.splitlines()):
+            return True
+        if time.time() >= deadline:
+            return False
+        time.sleep(0.5)
+
+
+class TestDroppedOnRevalidation:
+    """A 304 can drop the stored entry instead of refreshing it: when the
+    stored response headers no longer apply (the 304 adds a header a cache
+    hit cannot reproduce), or when the refreshed response may no longer be
+    stored at all (`no-store`).  Either way the next request is a MISS, and
+    the optimizer is told, so a copy it is writing at that moment does not
+    bring the entry back."""
+
+    @pytest.mark.parametrize("on304", ["custom", "nostore"])
+    def test_next_request_after_the_drop_is_a_miss(self, client, on304):
+        name = uuid.uuid4().hex
+        path = f"/drop304/{name}.css?on304={on304}"
+        client.get(path)
+        client.assert_hit(client.poll_for_hit(path, timeout=2.5))
+        assert not worker_saw_drop_notice(name, timeout=0)
+        time.sleep(4)  # max-age=3: the next request revalidates
+        revalidated = client.get(path)
+        assert revalidated.status_code == 200
+        after = client.get(path)
+        assert after.status_code == 200
+        assert x_pagespeed(after) == "MISS", (
+            x_pagespeed(revalidated),
+            x_pagespeed(after),
+        )
+        assert worker_saw_drop_notice(name), "the optimizer was not told of the drop"

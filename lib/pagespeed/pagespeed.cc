@@ -2156,9 +2156,14 @@ int StoredFactsFromReads(
       facts.age_at_store = 0;  // the insert time is already Age-adjusted
       facts.lifetime_s = meta->origin_max_age;
       const uint16_t cc = meta->origin_cc_flags;
-      if (facts.lifetime_s == 0 ||
-          (cc & (PS_CC_ORIGIN_NO_CACHE | PS_CC_ORIGIN_NO_CACHE_BARE |
-                 PS_CC_ORIGIN_NO_CACHE_QUALIFIED)) != 0) {
+      // A verified Set-Cookie-only `no-cache` does not need validation; any
+      // other `no-cache` does.  Flags carrying a form bit without the base
+      // bit (built by hand rather than by ps_parse_cache_control) keep their
+      // earlier reading.
+      if (facts.lifetime_s == 0 || pagespeed::NoCacheIsBlanket(cc) ||
+          ((cc & PS_CC_ORIGIN_NO_CACHE) == 0 &&
+           (cc & (PS_CC_ORIGIN_NO_CACHE_BARE |
+                  PS_CC_ORIGIN_NO_CACHE_QUALIFIED)) != 0)) {
         flags |= PS_HTML_FACTS_NEEDS_VALIDATION;
       }
       if (pagespeed::HtmlExplicitlyShared(cc, meta->origin_s_maxage)) {
@@ -2185,9 +2190,12 @@ int StoredFactsFromReads(
       if (stale.evaluated) {
         const pagespeed::HtmlStaleDirectives& d = stale.directives;
         uint32_t sf = PS_HTML_STALE_EVALUATED;
+        // Any `no-cache`, the verified qualified form included, keeps the
+        // entry out of grace and stale serving: only fresh reuse widens.
         if (d.must_revalidate || d.proxy_revalidate ||
             (cc & (PS_CC_ORIGIN_MUST_REVALIDATE |
-                   PS_CC_ORIGIN_PROXY_REVALIDATE)) != 0 ||
+                   PS_CC_ORIGIN_PROXY_REVALIDATE | PS_CC_ORIGIN_NO_CACHE)) !=
+                0 ||
             (flags & PS_HTML_FACTS_NEEDS_VALIDATION) != 0) {
           sf |= PS_HTML_STALE_NO_STALE;
         }
@@ -3264,6 +3272,8 @@ static_assert(PS_CC_ORIGIN_NO_CACHE_BARE ==
               AlternateMetadata::kCCOriginNoCacheBare);
 static_assert(PS_CC_ORIGIN_S_MAXAGE_REPEATED ==
               AlternateMetadata::kCCOriginSMaxageRepeated);
+static_assert(PS_CC_ORIGIN_NO_CACHE_VERIFIED ==
+              AlternateMetadata::kCCOriginNoCacheVerified);
 static_assert(PS_FLAG_NEEDS_REVALIDATION ==
               AlternateMetadata::kFlagNeedsRevalidation);
 static_assert(PS_FLAG_WORKER_PROCESSED ==
@@ -4438,9 +4448,13 @@ extern "C" ps_error_t ps_html_transform_run(ps_html_transform_t* transform,
     parser.ParseText(std::string_view(html, html_len));
     parser.FinishParse();
 
-    transform->last_modified = filter.modified();
+    // A token past the parser's size cap stops the parse there, so the
+    // output lacks the rest of the page: report the page as unchanged and
+    // let the caller serve the original.
+    transform->last_modified =
+        filter.modified() && !parser.size_limit_exceeded();
 
-    if (!filter.modified()) {
+    if (!transform->last_modified) {
       return PS_OK;
     }
 
@@ -4715,8 +4729,12 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
     parser.StartParse(url);
     parser.ParseText(std::string_view(html, html_len));
     parser.FinishParse();
+    // A token past the parser's size cap stops the parse there, so the
+    // output lacks the rest of the page: the page is reported unchanged and
+    // the caller serves the original.
+    const bool parse_complete = !parser.size_limit_exceeded();
 
-    critical_css_injected = filter.critical_css_injected();
+    critical_css_injected = parse_complete && filter.critical_css_injected();
 
     // Step 6: Build early hints.
     // Sanitize values: strip CR/LF to prevent header injection since early
@@ -4762,10 +4780,10 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
 
     // Step 7: Package result.
     auto* r = new ps_html_result();
-    r->modified = filter.modified();
+    r->modified = parse_complete && filter.modified();
     r->critical_css_injected = critical_css_injected;
     r->needs_revalidation = revalidatable_css_missing;
-    if (filter.modified()) {
+    if (r->modified) {
       r->output_html = std::move(output);
     }
     if (!early_hints.empty()) {

@@ -40,8 +40,8 @@ extern "C" {
 #define DGifCloseFile(a, b) DGifCloseFile(a)
 #endif
 
+using pagespeed::image_compression::kMaxDecodedImageBytes;
 using pagespeed::image_compression::kScanlineMaxDimension;
-using pagespeed::image_compression::kScanlineMaxImagePixels;
 using pagespeed::image_compression::PngProtectedCall;
 using pagespeed::image_compression::ScopedPngStruct;
 
@@ -62,6 +62,18 @@ constexpr size_t kMaxGifFrames = 10000;
 // Flag used to indicate that a gif extension contains transparency
 // information.
 static const unsigned char kTransparentFlag = 0x01;
+
+// Every GIF path sizes buffers from the declared screen (or frame) area: the
+// whole-image reader's rows, the frame reader's canvas and the encoders that
+// consume it, at up to 4 bytes per pixel.  An area is accepted only when
+// each side is within the per-side cap and the area at 4 bytes per pixel is
+// within the shared decode budget, checked before anything is allocated.
+constexpr uint64_t kGifBytesPerCanvasPixel = 4;
+
+bool GifAreaFitsDecodeBudget(uint64_t width, uint64_t height) {
+  return width <= kScanlineMaxDimension && height <= kScanlineMaxDimension &&
+         width * height * kGifBytesPerCanvasPixel <= kMaxDecodedImageBytes;
+}
 
 int ReadGifFromStream(GifFileType* gif_file, GifByteType* data, int length) {
   auto* input = static_cast<pagespeed::image_compression::ScanlineStreamInput*>(
@@ -333,12 +345,11 @@ bool ReadGifToPng(GifFileType* gif_file, png_structp png_ptr,
                   png_infop info_ptr, bool expand_colormap, bool strip_alpha,
                   bool require_opaque, pagespeed::MessageHandler* handler) {
   // The rows below are allocated from the logical-screen dimensions before
-  // any frame data is looked at, so refuse a screen beyond the decode caps
+  // any frame data is looked at, so refuse a screen beyond the decode budget
   // up front (this also subsumes the old row-pointer overflow check).
-  if (static_cast<uint32_t>(gif_file->SWidth) > kScanlineMaxDimension ||
-      static_cast<uint32_t>(gif_file->SHeight) > kScanlineMaxDimension ||
-      static_cast<uint64_t>(gif_file->SWidth) * gif_file->SHeight >
-          kScanlineMaxImagePixels) {
+  if (gif_file->SWidth < 0 || gif_file->SHeight < 0 ||
+      !GifAreaFitsDecodeBudget(static_cast<uint64_t>(gif_file->SWidth),
+                               static_cast<uint64_t>(gif_file->SHeight))) {
     PS_DLOG_INFO(handler, "GIF image is too big to process.");
     return false;
   }
@@ -869,12 +880,9 @@ ScanlineStatus GifFrameReader::GetImageData() {
 
   // Buffers proportional to the screen area (the whole-image reader's rows,
   // the interlaced frame index) are driven by these dimensions, not by the
-  // bytes actually present, so refuse a screen beyond the decode caps before
+  // bytes actually present, so refuse a screen beyond the decode budget before
   // any frame is prepared.
-  if (image_spec_.width > kScanlineMaxDimension ||
-      image_spec_.height > kScanlineMaxDimension ||
-      static_cast<uint64_t>(image_spec_.width) * image_spec_.height >
-          kScanlineMaxImagePixels) {
+  if (!GifAreaFitsDecodeBudget(image_spec_.width, image_spec_.height)) {
     return PS_LOGGED_STATUS(PS_LOG_INFO, message_handler(),
                             SCANLINE_STATUS_UNSUPPORTED_FORMAT, FRAME_GIFREADER,
                             "Image dimensions %ux%u exceed the supported "
@@ -957,10 +965,7 @@ ScanlineStatus GifFrameReader::GetImageData() {
   // after the checks above ran on the declared screen, so recheck the
   // final dimensions before the spec is published: consumers size output
   // buffers from GetImageSpec() ahead of any per-frame check.
-  if (image_spec_.width > kScanlineMaxDimension ||
-      image_spec_.height > kScanlineMaxDimension ||
-      static_cast<uint64_t>(image_spec_.width) * image_spec_.height >
-          kScanlineMaxImagePixels) {
+  if (!GifAreaFitsDecodeBudget(image_spec_.width, image_spec_.height)) {
     return PS_LOGGED_STATUS(PS_LOG_INFO, message_handler(),
                             SCANLINE_STATUS_UNSUPPORTED_FORMAT, FRAME_GIFREADER,
                             "Image dimensions %ux%u exceed the supported "
@@ -1241,11 +1246,8 @@ ScanlineStatus GifFrameReader::PrepareNextFrame() {
 
   // A frame may declare dimensions beyond the logical screen, and the
   // buffers below are proportional to width * height, so apply the same
-  // decode caps per frame as the image-level check applies to the screen.
-  if (frame_spec_.width > kScanlineMaxDimension ||
-      frame_spec_.height > kScanlineMaxDimension ||
-      static_cast<uint64_t>(frame_spec_.width) * frame_spec_.height >
-          kScanlineMaxImagePixels) {
+  // decode budget per frame as the image-level check applies to the screen.
+  if (!GifAreaFitsDecodeBudget(frame_spec_.width, frame_spec_.height)) {
     Reset();
     return PS_LOGGED_STATUS(PS_LOG_INFO, message_handler(),
                             SCANLINE_STATUS_UNSUPPORTED_FORMAT, FRAME_GIFREADER,

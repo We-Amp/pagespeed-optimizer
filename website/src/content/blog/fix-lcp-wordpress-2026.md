@@ -2,7 +2,7 @@
 title: 'How to improve LCP, FCP and TTFB on WordPress'
 description: 'Improve TTFB, FCP and LCP on WordPress in order: cache pages in front of PHP, inline critical CSS, then shrink and preload the hero. Steps and config.'
 date: 2026-04-08
-lastUpdated: 2026-11-30
+lastUpdated: 2026-12-13
 author: 'Otto van der Schaaf'
 tags: ['core-web-vitals', 'lcp', 'wordpress', 'critical-css']
 draft: false
@@ -27,7 +27,7 @@ howTo:
   - name: Inline critical CSS at the server
     text: Enable mod_pagespeed's prioritize_critical_css filter (nginx or Apache module) to inline above-the-fold CSS into the head and defer the rest, eliminating the multi-stylesheet render-blocking chain that delays paint on a typical WordPress install.
   - name: Optimize the hero image server-side
-    text: Enable recompress_images and convert_jpeg_to_webp to shrink the hero JPEG and transcode it to WebP for supporting browsers, served from cache at HIT speed; add inline_preview_images and hint_preload_subresources to surface a placeholder fast and preload the hero.
+    text: Enable recompress_images and convert_jpeg_to_webp to shrink the hero JPEG and transcode it to WebP for supporting browsers, served from cache at HIT speed; add inline_preview_images to surface a placeholder fast and prioritize_critical_images to mark up to two first-view images fetchpriority="high".
   - name: Stack WordPress-side preload adjustments
     text: In the theme, add an explicit preload link with fetchpriority="high" for the known hero URL, set loading="eager" on the LCP image and lazy on the rest, and dequeue unused plugin stylesheets (such as WooCommerce on non-shop pages) in functions.php.
   - name: Verify the LCP moved
@@ -45,6 +45,8 @@ faq:
   a: Often, yes. Optimization plugins such as WP Rocket, LiteSpeed Cache or Autoptimize can handle caching, CSS and image work from inside WordPress, and for many sites that is enough. mod_pagespeed works at the nginx or Apache layer instead, so the same rewrites apply to every URL the server sends, including pages published later and images from page builders.
 
 ---
+
+> **Update, 2026-12-13:** Corrected what `hint_preload_subresources` does. It does not preload the hero image: it adds `Link: rel=preload` headers for the stylesheets, scripts and up to four fonts the module recorded from earlier views of the page. To raise the priority of the hero image, use `prioritize_critical_images`, which marks up to two images from the first view `fetchpriority="high"` (it stays off for Save-Data requests). The optimizer worker preloads the detected LCP image by default.
 
 To improve LCP, FCP and TTFB on WordPress, work in the order the browser does. Each metric waits for the one before it:
 
@@ -117,6 +119,7 @@ pagespeed EnableFilters recompress_images;
 pagespeed EnableFilters convert_jpeg_to_webp;
 pagespeed EnableFilters inline_preview_images;
 pagespeed EnableFilters hint_preload_subresources;
+pagespeed EnableFilters prioritize_critical_images;
 ```
 
 After enabling, re-run PSI. The LCP attribution should change — the element render delay drops as critical CSS inlines, and the resource load duration drops as the WebP variant is served. If attribution stays on the same image, see the "When this doesn't work" section.
@@ -127,6 +130,8 @@ What you can do inside WordPress to stack additional wins without mod_pagespeed:
 
 - In `functions.php`, dequeue WooCommerce styles on non-shop pages: `if ( ! is_woocommerce() ) wp_dequeue_style( 'woocommerce-general' );`. Same pattern for Yoast SEO assets on non-content templates.
 - Add an explicit `<link rel="preload" as="image" fetchpriority="high" href="<hero-url>">` in the theme's `header.php` for known hero URLs. Page builders usually expose a hook for the hero image URL.
+
+  With mod_pagespeed rewriting images, the module removes this hand-written image preload by default, because it would make the browser fetch the original as well as the optimized file. Rely on `prioritize_critical_images` instead, or set `PreserveSubresourceHints on` to keep it.
 - Set `loading="eager"` on the LCP image and `loading="lazy"` on everything else. WordPress's auto-detection gets this wrong on some templates, page-builder heroes especially; fix it in the theme.
 - On Elementor: test with "Improved Asset Loading" toggled both ways. Counter-intuitively it sometimes bundles CSS in a way that defers above-the-fold rules; the right setting depends on your template.
 - Use a blocks-based theme (Twenty Twenty-Five) where you can. Page-builder wrapper divs add layout passes that block paint compared to native block markup.
@@ -154,6 +159,7 @@ pagespeed EnableFilters recompress_images;
 pagespeed EnableFilters convert_jpeg_to_webp;
 pagespeed EnableFilters inline_preview_images;
 pagespeed EnableFilters hint_preload_subresources;
+pagespeed EnableFilters prioritize_critical_images;
 # Tuning: recompression quality for photographic content
 pagespeed ImageRecompressionQuality 82;
 ```
@@ -169,6 +175,7 @@ ModPagespeedEnableFilters recompress_images
 ModPagespeedEnableFilters convert_jpeg_to_webp
 ModPagespeedEnableFilters inline_preview_images
 ModPagespeedEnableFilters hint_preload_subresources
+ModPagespeedEnableFilters prioritize_critical_images
 ModPagespeedImageRecompressionQuality 82
 ```
 

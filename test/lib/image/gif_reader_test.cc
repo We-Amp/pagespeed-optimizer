@@ -28,6 +28,7 @@
 #include "lib/image/read_image.h"
 #include "lib/image/scanline_interface_frame_adapter.h"
 #include "lib/image/scanline_utils.h"
+#include "test/lib/image/oversized_image_stubs.h"
 #include "test/lib/image/test_utils.h"
 
 extern "C" {
@@ -4704,6 +4705,124 @@ TEST(GifFrameReaderErrorPaths, FrameCountLimitEnforced) {
     EXPECT_TRUE(hit_limit) << "Should have hit frame count limit";
   }
   // Either way: no crash, and the limit was enforced.
+}
+
+// =============================================================================
+// Decode budget for the declared GIF screen
+// =============================================================================
+
+namespace stubs = pagespeed::image_compression::test_stubs;
+using pagespeed::image_compression::kMaxDecodedImageBytes;
+using pagespeed::image_compression::QuirksMode;
+
+// Screens whose area at 4 bytes per pixel is just over the decode budget,
+// and well over it while still within the per-side and total-pixel caps.
+constexpr uint16_t kJustOverBudgetSide = 3621;   // 3621^2 * 4 > 50 MiB.
+constexpr uint16_t kJustUnderBudgetSide = 3620;  // 3620^2 * 4 <= 50 MiB.
+constexpr uint16_t kWellOverBudgetSide = 8192;
+
+// A refusal reads the header only; allow a small, fixed amount of memory.
+constexpr uint64_t kRefusalPeakGrowthBytes = kMaxDecodedImageBytes / 8;
+
+struct PngTransform {
+  int transforms;
+  bool require_opaque;
+};
+
+constexpr PngTransform kPngTransforms[] = {
+    {PNG_TRANSFORM_IDENTITY, false},
+    {PNG_TRANSFORM_EXPAND, false},
+    {PNG_TRANSFORM_EXPAND | PNG_TRANSFORM_STRIP_ALPHA, false},
+};
+
+constexpr QuirksMode kQuirksModes[] = {QUIRKS_NONE, QUIRKS_CHROME,
+                                       QUIRKS_FIREFOX};
+
+bool ReadGifAsPng(const std::string& gif, const PngTransform& t) {
+  NullMessageHandler handler;
+  GifReader reader(&handler);
+  ScopedPngStruct read(ScopedPngStruct::READ, &handler);
+  return reader.ReadPng(gif, read.png_ptr(), read.info_ptr(), t.transforms,
+                        t.require_opaque);
+}
+
+// Opens |gif| as a frame reader and reads every frame; true when it all
+// succeeds.  |spec| receives the image spec.
+bool ReadGifFrames(const std::string& gif, QuirksMode quirks, ImageSpec* spec) {
+  NullMessageHandler handler;
+  ScanlineStatus status;
+  std::unique_ptr<MultipleFrameReader> reader(CreateImageFrameReader(
+      IMAGE_GIF, gif.data(), gif.size(), quirks, &handler, &status));
+  if (reader == nullptr || !status.Success() ||
+      !reader->GetImageSpec(spec, &status)) {
+    return false;
+  }
+  // Firefox quirks mode empties a first frame that does not cover the
+  // screen, which the reader then refuses whatever the screen size; the
+  // budget applies when the reader is opened, so stop there for it.
+  if (quirks == QUIRKS_FIREFOX) return true;
+  while (reader->HasMoreFrames()) {
+    if (!reader->PrepareNextFrame(&status)) return false;
+    while (reader->HasMoreScanlines()) {
+      const void* scanline = nullptr;
+      if (!reader->ReadNextScanline(&scanline, &status)) return false;
+    }
+  }
+  return true;
+}
+
+TEST(GifScreenDecodeBudget, ScreenOverTheBudgetIsRefusedByTheWholeImageRead) {
+  for (const uint16_t side : {kJustOverBudgetSide, kWellOverBudgetSide}) {
+    const std::string gif = stubs::MakeTinyFrameGif(side, side, 1);
+    for (const PngTransform& t : kPngTransforms) {
+      SCOPED_TRACE(testing::Message()
+                   << side << " transforms=" << t.transforms);
+      bool read = true;
+      const stubs::CallCost cost =
+          stubs::MeasureCall([&] { read = ReadGifAsPng(gif, t); });
+      EXPECT_FALSE(read);
+      EXPECT_LT(cost.seconds, stubs::kHeaderRefusalSeconds);
+      EXPECT_LT(cost.peak_resident_growth, kRefusalPeakGrowthBytes);
+    }
+  }
+}
+
+TEST(GifScreenDecodeBudget, ScreenOverTheBudgetIsRefusedByTheFrameReader) {
+  for (const uint16_t side : {kJustOverBudgetSide, kWellOverBudgetSide}) {
+    const std::string gif = stubs::MakeTinyFrameGif(side, side, 2);
+    for (const QuirksMode quirks : kQuirksModes) {
+      SCOPED_TRACE(testing::Message()
+                   << side << " quirks=" << static_cast<int>(quirks));
+      bool read = true;
+      const stubs::CallCost cost = stubs::MeasureCall([&] {
+        ImageSpec spec;
+        read = ReadGifFrames(gif, quirks, &spec);
+      });
+      EXPECT_FALSE(read);
+      EXPECT_LT(cost.seconds, stubs::kHeaderRefusalSeconds);
+      EXPECT_LT(cost.peak_resident_growth, kRefusalPeakGrowthBytes);
+    }
+  }
+}
+
+// The control for both tests above: the same construction with a screen
+// just within the budget decodes on every path.
+TEST(GifScreenDecodeBudget, ScreenJustWithinTheBudgetDecodes) {
+  const std::string single =
+      stubs::MakeTinyFrameGif(kJustUnderBudgetSide, kJustUnderBudgetSide, 1);
+  for (const PngTransform& t : kPngTransforms) {
+    SCOPED_TRACE(t.transforms);
+    EXPECT_TRUE(ReadGifAsPng(single, t));
+  }
+  const std::string animated =
+      stubs::MakeTinyFrameGif(kJustUnderBudgetSide, kJustUnderBudgetSide, 2);
+  for (const QuirksMode quirks : kQuirksModes) {
+    SCOPED_TRACE(static_cast<int>(quirks));
+    ImageSpec spec;
+    EXPECT_TRUE(ReadGifFrames(animated, quirks, &spec));
+    EXPECT_EQ(spec.width, kJustUnderBudgetSide);
+    EXPECT_EQ(spec.height, kJustUnderBudgetSide);
+  }
 }
 
 }  // namespace

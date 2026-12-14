@@ -40,6 +40,10 @@ VARY_FLIP = {"flip": False, "flip-etag": False, "etag-rev": "1"}
 # send a header a cache hit cannot reproduce.
 SIDECAR_FLIP = {"custom": False}
 
+# Qualified no-cache routes (test_cache_control.py): fetches seen per path,
+# 200s and 304s alike, read back through /nocache-field-count/<path>.
+NOCACHE_FIELD_FETCHES: dict[str, int] = {}
+
 # Cookie-request stale controls (test_cookie_request.py): paths that answer
 # 500 ("fail") or wait 2.5 s ("slow"), set through /cookie-control.
 COOKIE_CONTROL = {"fail": set(), "slow": set()}
@@ -390,6 +394,68 @@ class ComplianceHandler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(content)))
             self.send_header("Cache-Control", authz_cc[path])
             self.send_header("ETag", etag_for(content))
+            self.send_header("Date", formatdate(usegmt=True))
+            self.end_headers()
+            if send_body:
+                self.wfile.write(content)
+            return True
+        # Qualified no-cache routes (RFC 9111 section 5.2.2.4):
+        # /nocache-field/<kind>/<anything>, so each test can use a fresh
+        # cache key.  Every kind sends a fixed ETag and answers a matching
+        # If-None-Match with a 304.  <kind> picks the Cache-Control, whether
+        # the 200 sets a cookie, and the Cache-Control the 304 carries (None:
+        # the 200's; "": no Cache-Control line, so the stored one stands).
+        nocache_field_kinds = {
+            "set-cookie": ('max-age=60, no-cache="Set-Cookie"', False, None),
+            "with-cookie": ('max-age=60, no-cache="Set-Cookie"', True, None),
+            "other-field": ('max-age=60, no-cache="Link"', False, None),
+            "reval": ('max-age=1, no-cache="Set-Cookie"', False, ""),
+            "reval-bare": (
+                'max-age=1, no-cache="Set-Cookie"',
+                False,
+                "no-cache, max-age=60",
+            ),
+        }
+        if path.startswith("/nocache-field-count/"):
+            counted = path[len("/nocache-field-count") :]
+            body = f"{NOCACHE_FIELD_FETCHES.get(counted, 0)}\n".encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Date", formatdate(usegmt=True))
+            self.end_headers()
+            if send_body:
+                self.wfile.write(body)
+            return True
+        nocache_parts = path.split("/")
+        if (
+            len(nocache_parts) == 4
+            and nocache_parts[1] == "nocache-field"
+            and nocache_parts[2] in nocache_field_kinds
+        ):
+            cc, sets_cookie, cc_304 = nocache_field_kinds[nocache_parts[2]]
+            NOCACHE_FIELD_FETCHES[path] = NOCACHE_FIELD_FETCHES.get(path, 0) + 1
+            content = f"<html><body>nocache-field {path}</body></html>".encode()
+            tag = etag_for(content)
+            inm = self.headers.get("If-None-Match")
+            if inm and tag in inm:
+                self.send_response(304)
+                self.send_header("ETag", tag)
+                if cc_304 is None:
+                    self.send_header("Cache-Control", cc)
+                elif cc_304:
+                    self.send_header("Cache-Control", cc_304)
+                self.send_header("Date", formatdate(usegmt=True))
+                self.end_headers()
+                return True
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(content)))
+            self.send_header("Cache-Control", cc)
+            self.send_header("ETag", tag)
+            if sets_cookie:
+                self.send_header("Set-Cookie", "sid=s3cr3t; Path=/; HttpOnly")
             self.send_header("Date", formatdate(usegmt=True))
             self.end_headers()
             if send_body:
@@ -975,6 +1041,69 @@ class ComplianceHandler(http.server.BaseHTTPRequestHandler):
                 self.send_header("Vary", "Origin")
             if path == "/sidecar/flip.css" and SIDECAR_FLIP["custom"]:
                 self.send_header("X-Custom-Foo", "bar")
+            self.send_header("Date", formatdate(usegmt=True))
+            self.end_headers()
+            if send_body:
+                self.wfile.write(content)
+            return True
+
+        # Expiry refetch routes (test_refetch_variant.py): a stylesheet
+        # with room to minify that expires after `ma` seconds (default 4)
+        # and is answered with a full 200 on every fetch.  With `etag=1` it
+        # carries a strong ETag but still never answers a 304, the way an
+        # origin that ignores If-None-Match behaves.  Each test uses its own
+        # path, so the bodies (which name the path) differ per test.
+        if path.startswith("/refetch/") and path.endswith(".css"):
+            query = self.path.split("?", 1)[1] if "?" in self.path else ""
+            params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
+            max_age = int(params.get("ma", "4"))
+            content = (
+                f"/* {path}: a stylesheet with room to minify */\n"
+                + "body   {   color :  green ;   margin : 0px ;  }\n" * 12
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/css")
+            self.send_header("Content-Length", str(len(content)))
+            self.send_header("Cache-Control", f"public, max-age={max_age}")
+            if params.get("etag") == "1":
+                self.send_header("ETag", etag_for(content))
+            self.send_header("Date", formatdate(usegmt=True))
+            self.end_headers()
+            if send_body:
+                self.wfile.write(content)
+            return True
+
+        # Revalidation drop routes (test_headers_sidecar.py): a stylesheet
+        # with three seconds of freshness and a strong ETag, revalidated with a
+        # 304.  `on304=custom` adds a header a cache hit cannot reproduce to
+        # the 304 (the stored headers no longer apply); `on304=nostore`
+        # answers the 304 with `Cache-Control: no-store`.
+        if path.startswith("/drop304/") and path.endswith(".css"):
+            query = self.path.split("?", 1)[1] if "?" in self.path else ""
+            params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
+            content = (
+                f"/* {path}: a stylesheet with room to minify */\n"
+                + "body   {   color :  green ;   margin : 0px ;  }\n" * 12
+            ).encode()
+            tag = etag_for(content)
+            inm = self.headers.get("If-None-Match")
+            if inm and tag in inm:
+                self.send_response(304)
+                self.send_header("ETag", tag)
+                if params.get("on304") == "nostore":
+                    self.send_header("Cache-Control", "no-store")
+                else:
+                    self.send_header("Cache-Control", "public, max-age=3")
+                if params.get("on304") == "custom":
+                    self.send_header("X-Custom-Foo", "bar")
+                self.send_header("Date", formatdate(usegmt=True))
+                self.end_headers()
+                return True
+            self.send_response(200)
+            self.send_header("Content-Type", "text/css")
+            self.send_header("Content-Length", str(len(content)))
+            self.send_header("Cache-Control", "public, max-age=3")
+            self.send_header("ETag", tag)
             self.send_header("Date", formatdate(usegmt=True))
             self.end_headers()
             if send_body:

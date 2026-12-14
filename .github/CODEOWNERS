@@ -4,6 +4,8 @@
 # touching any path listed here as a stop and wait for the owner.
 /sbom/ @oschaaf
 /tools/sbom/grype-db-pin.json @oschaaf
+/tools/dependency/ @oschaaf
+/.github/workflows/nvd-snapshot-refresh.yml @oschaaf
 /.github/workflows/release.yml @oschaaf
 /.github/workflows/pipeline-release-optimizer.yml @oschaaf
 /.github/workflows/pipeline-release-nuget.yml @oschaaf
