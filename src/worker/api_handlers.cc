@@ -339,7 +339,30 @@ json BuildStatsJson(ApiContext& ctx) {
        {{"queued", s.agent_markdown_compress_tasks_queued.load()},
         {"deduplicated", s.agent_markdown_compress_tasks_deduplicated.load()},
         {"dropped", s.agent_markdown_compress_tasks_dropped.load()},
-        {"done", s.agent_markdown_compress_tasks_done.load()}}}};
+        {"done", s.agent_markdown_compress_tasks_done.load()}}},
+      // Background derivation of the copy for stored pages (warming).
+      // Aggregate only: no URL, host or site.
+      {"warm",
+       {{"queued", s.markdown_warm_queued.load()},
+        {"derived", s.markdown_warm_derived.load()},
+        {"dropped_queue_full", s.markdown_warm_dropped_queue_full.load()},
+        {"dequeue_mismatch", s.markdown_warm_dequeue_mismatch.load()},
+        {"skipped_not_anonymous", s.markdown_warm_skipped_not_anonymous.load()},
+        {"skipped_legacy", s.markdown_warm_skipped_legacy.load()},
+        {"skipped_withheld", s.markdown_warm_skipped_withheld.load()},
+        {"skipped_no_demand", s.markdown_warm_skipped_no_demand.load()},
+        {"floor_skipped", s.markdown_warm_floor_skipped.load()},
+        {"backoff_skipped", s.markdown_warm_backoff_skipped.load()},
+        {"trailing_scheduled", s.markdown_warm_trailing_scheduled.load()},
+        {"trailing_dropped", s.markdown_warm_trailing_dropped.load()},
+        {"rate_waits", s.markdown_warm_rate_waits.load()},
+        {"extract_failed", s.markdown_warm_extract_failed.load()},
+        {"queue_depth", s.markdown_warm_queue_depth.load()},
+        {"derive_ms_total", s.markdown_warm_derive_ms_total.load()},
+        {"dropped_budget", s.markdown_warm_dropped_budget.load()},
+        {"skipped_too_large", s.markdown_warm_skipped_too_large.load()},
+        {"skipped_retained", s.markdown_warm_skipped_retained.load()},
+        {"bytes_written", s.markdown_warm_bytes_written.load()}}}};
   j["selector_invocations"] = s.selector_invocations.load();
   j["source_reads_from_durable_original"] =
       s.source_reads_from_durable_original.load();

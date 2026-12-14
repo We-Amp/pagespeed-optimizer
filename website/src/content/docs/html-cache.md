@@ -184,7 +184,11 @@ Do the steps in this order.
    The first `GET` for a page gets HTML: it stores the page, and the worker then
    derives the copy. Repeat the request after a few seconds; it then gets
    `Content-Type: text/markdown`. A `HEAD` request never stores a page, so do
-   not use `curl -I` for this check.
+   not use `curl -I` for this check. A page that ordinary visits have already
+   stored usually has its copy before the first Markdown request: the worker
+   builds it in the background (`markdown_warm_on_store` in the
+   [worker configuration](/docs/worker-configuration/)). After the page
+   changes, one Markdown request may get HTML while the copy is rebuilt.
 
 `DaemonHtmlMaxBytes` (default 5 MiB) is the largest HTML body that is stored.
 To switch back, set `DaemonHtmlCache report-only` and reload, or `off` (the
