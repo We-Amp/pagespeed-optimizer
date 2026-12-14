@@ -100,9 +100,11 @@ test.describe('An example page follows its capture status', () => {
   test('a capture settled as a browser is indexable', async ({ page }) => {
     await page.goto('/examples/defer_javascript/');
     await expect(page.locator('[data-not-applied]')).toHaveCount(0);
-    // Every capture is now made as a browser, so none falls back to one and
-    // the "as a browser" note does not show (see issue #1103).
-    await expect(page.locator('[data-browser-only]')).toHaveCount(0);
+    // The filter acts only for browsers mod_pagespeed recognizes, so the page
+    // says the measurement requested it as one.
+    await expect(page.locator('[data-browser-only]')).toContainText(
+      'only for browsers it recognizes',
+    );
     await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
   });
 });

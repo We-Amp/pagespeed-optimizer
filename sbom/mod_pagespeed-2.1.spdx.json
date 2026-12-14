@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "mod_pagespeed-2.1",
-  "documentNamespace": "https://spdx.org/spdxdocs/mod_pagespeed-2.1-2026-12-12T09:53:59Z",
+  "documentNamespace": "https://spdx.org/spdxdocs/mod_pagespeed-2.1-2026-12-13T20:39:44Z",
   "creationInfo": {
-    "created": "2026-12-12T09:53:59Z",
+    "created": "2026-12-13T20:39:44Z",
     "creators": [
       "Tool: generate-sbom.py-1.0",
       "Organization: We-Amp B.V."
@@ -40,6 +40,11 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:github/abseil/abseil-cpp@20260107.1"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:abseil:common_libraries:20260107.1:*:*:*:*:*:*:*"
         }
       ]
     },
@@ -100,6 +105,16 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:github/libjpeg-turbo/libjpeg-turbo@2.1.5.1"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:libjpeg-turbo:libjpeg-turbo:2.1.5.1:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:d.r.commander:libjpeg-turbo:2.1.5.1:*:*:*:*:*:*:*"
         }
       ],
       "checksums": [
@@ -148,6 +163,21 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:github/glennrp/libpng@1.6.59"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:libpng:libpng:1.6.59:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:greg_roelofs:libpng:1.6.59:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:png_reference_library:libpng:1.6.59:*:*:*:*:*:*:*"
         }
       ],
       "checksums": [
@@ -172,6 +202,11 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:github/webmproject/libwebp@1.6.0"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:webmproject:libwebp:1.6.0:*:*:*:*:*:*:*"
         }
       ],
       "checksums": [
@@ -196,6 +231,11 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:github/madler/zlib@1.4"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:zlib:zlib:1.4:*:*:*:*:*:*:*"
         }
       ],
       "checksums": [
@@ -220,6 +260,11 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:github/google/brotli@1.2.1"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:google:brotli:1.2.1:*:*:*:*:*:*:*"
         }
       ],
       "checksums": [
@@ -239,7 +284,18 @@
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
       "copyrightText": "Copyright Eric S. Raymond",
-      "externalRefs": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/giflib@5.2.2"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:giflib_project:giflib:5.2.2:*:*:*:*:*:*:*"
+        }
+      ],
       "checksums": [
         {
           "algorithm": "SHA256",
@@ -257,7 +313,23 @@
       "licenseConcluded": "Zlib",
       "licenseDeclared": "Zlib",
       "copyrightText": "Copyright Cosmin Truta",
-      "externalRefs": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/optipng@0.7.8"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:optipng_project:optipng:0.7.8:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:optipng:optipng:0.7.8:*:*:*:*:*:*:*"
+        }
+      ],
       "checksums": [
         {
           "algorithm": "SHA256",
@@ -280,6 +352,16 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:github/libuv/libuv@1.52.0"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:libuv:libuv:1.52.0:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:libuv_project:libuv:1.52.0:*:*:*:*:*:*:*"
         }
       ],
       "checksums": [
@@ -304,6 +386,11 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:github/nodejs/llhttp@9.3.1"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:llhttp:llhttp:9.3.1:*:*:*:*:*:*:*"
         }
       ],
       "checksums": [
@@ -323,7 +410,23 @@
       "licenseConcluded": "BSD-2-Clause",
       "licenseDeclared": "BSD-2-Clause",
       "copyrightText": "Copyright Alliance for Open Media",
-      "externalRefs": [],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/libaom@3.13.3"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:aomedia:libaom:3.13.3:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:aomedia:aomedia:3.13.3:*:*:*:*:*:*:*"
+        }
+      ],
       "checksums": [
         {
           "algorithm": "SHA256",
@@ -346,6 +449,11 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:github/AOMediaCodec/libavif@1.3.0"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:aomedia:libavif:1.3.0:*:*:*:*:*:*:*"
         }
       ],
       "checksums": [
@@ -394,6 +502,11 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:github/nlohmann/json@3.12.0"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:nlohmann:json:3.12.0:*:*:*:*:*:*:*"
         }
       ],
       "checksums": [
@@ -448,6 +561,11 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:github/memononen/nanosvg@5cefd9847949af6df13f65027fd43af5a7513633"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:nanosvg_project:nanosvg:5cefd9847949af6df13f65027fd43af5a7513633:*:*:*:*:*:*:*"
         }
       ],
       "checksums": [
@@ -467,7 +585,13 @@
       "licenseConcluded": "BSD-3-Clause",
       "licenseDeclared": "BSD-3-Clause",
       "copyrightText": "Copyright The Chromium Authors",
-      "externalRefs": []
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/libyuv@d23308a2a7442be8e559b1b471862fd7588d6a57"
+        }
+      ]
     },
     {
       "SPDXID": "SPDXRef-Package-skcms",
@@ -479,7 +603,13 @@
       "licenseConcluded": "BSD-3-Clause",
       "licenseDeclared": "BSD-3-Clause",
       "copyrightText": "Copyright Google LLC",
-      "externalRefs": []
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/skcms@bf2d52b98a420c59d991ced59fef8b4243b7dc13"
+        }
+      ]
     },
     {
       "SPDXID": "SPDXRef-Package-cyclone",
@@ -492,6 +622,92 @@
       "licenseDeclared": "Apache-2.0",
       "copyrightText": "Copyright We-Amp B.V.",
       "externalRefs": []
+    },
+    {
+      "SPDXID": "SPDXRef-Package-ngx-brotli",
+      "name": "ngx_brotli",
+      "versionInfo": "53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1",
+      "supplier": "Organization: Google Inc.",
+      "downloadLocation": "https://github.com/google/ngx_brotli/tree/53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-2-Clause",
+      "licenseDeclared": "BSD-2-Clause",
+      "copyrightText": "Copyright 2002-2015 Igor Sysoev, 2011-2015 Nginx, Inc., 2015-2019 Google Inc.",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:github/google/ngx_brotli@53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1"
+        }
+      ],
+      "comment": "nginx dynamic module, built from source in the nginx and combined images."
+    },
+    {
+      "SPDXID": "SPDXRef-Package-brotli-ngx-brotli",
+      "name": "brotli",
+      "versionInfo": "1.2.1",
+      "supplier": "Organization: Google Inc.",
+      "downloadLocation": "https://github.com/google/brotli/tree/v1.2.1",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright Google Inc.",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:github/google/brotli@1.2.1?download_url=https%3A%2F%2Fgithub.com%2Fgoogle%2Fngx_brotli%2Ftree%2F53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1%2Fdeps%2Fbrotli"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:google:brotli:1.2.1:*:*:*:*:*:*:*"
+        }
+      ],
+      "comment": "The copy ngx_brotli builds into its nginx module (its deps/brotli submodule), in the nginx and combined images; separate from the brotli the Bazel build declares."
+    },
+    {
+      "SPDXID": "SPDXRef-Package-ngx-http-geoip2-module",
+      "name": "ngx_http_geoip2_module",
+      "versionInfo": "cbaa35461c62a99d2577e6bae3273492502d8769",
+      "supplier": "Person: Lee Valentine",
+      "downloadLocation": "https://github.com/leev/ngx_http_geoip2_module/tree/cbaa35461c62a99d2577e6bae3273492502d8769",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-2-Clause",
+      "licenseDeclared": "BSD-2-Clause",
+      "copyrightText": "Copyright 2014, Lee Valentine",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:github/leev/ngx_http_geoip2_module@cbaa35461c62a99d2577e6bae3273492502d8769"
+        }
+      ],
+      "comment": "nginx dynamic module, built from source in the nginx image (docker/Dockerfile.nginx); not loaded by the default configuration."
+    },
+    {
+      "SPDXID": "SPDXRef-Package-rust-std",
+      "name": "rust-std",
+      "versionInfo": "1.93.1",
+      "supplier": "Organization: The Rust Project Contributors",
+      "downloadLocation": "https://github.com/rust-lang/rust/tree/1.93.1/library",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "copyrightText": "Copyright The Rust Project Contributors",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/rust-std@1.93.1"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:rust-lang:rust:1.93.1:*:*:*:*:*:*:*"
+        }
+      ],
+      "comment": "Linked statically into the optimizer daemon through the VTracer FFI static library; comes with the Rust toolchain, not as a declared dependency."
     },
     {
       "SPDXID": "SPDXRef-Package-vtracer",
@@ -1545,6 +1761,26 @@
       "spdxElementId": "SPDXRef-Package-mod-pagespeed-2.1",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-cyclone"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-mod-pagespeed-2.1",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-ngx-brotli"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-mod-pagespeed-2.1",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-brotli-ngx-brotli"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-mod-pagespeed-2.1",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-ngx-http-geoip2-module"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-mod-pagespeed-2.1",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-rust-std"
     },
     {
       "spdxElementId": "SPDXRef-Package-mod-pagespeed-2.1",

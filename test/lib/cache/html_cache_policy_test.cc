@@ -554,14 +554,112 @@ TEST(HtmlCachePolicyTest, NoCacheNeedsAValidator) {
   EXPECT_TRUE(v.has_validators);
   EXPECT_EQ(v.lifetime_s, 600u);
 
-  // The qualified form is treated as the bare directive.
+  // A qualified form naming any field but Set-Cookie is treated as the bare
+  // directive.
   StoreInput qualified;
-  qualified.SetCacheControl("no-cache=\"Set-Cookie\", max-age=600");
+  qualified.SetCacheControl("no-cache=\"Link\", max-age=600");
   ExpectRefused(qualified, HtmlStoreReason::kNoLifetime);
   qualified.Add("Last-Modified", kMinus60);
   const HtmlStoreVerdict q = qualified.Run();
   EXPECT_EQ(q.action, HtmlStoreAction::kStore);
   EXPECT_TRUE(q.needs_validation);
+}
+
+TEST(HtmlCachePolicyTest, NoCacheNamingSetCookieIsFreshForItsLifetime) {
+  // RFC 9111 section 5.2.2.4: `no-cache="Set-Cookie"` restricts only that
+  // field, which this cache never stores (rule 6), so the page is reusable
+  // while fresh and needs no validator.
+  StoreInput in;
+  in.SetCacheControl("no-cache=\"Set-Cookie\", max-age=600");
+  const HtmlStoreVerdict v = in.Run();
+  EXPECT_EQ(v.action, HtmlStoreAction::kStore) << v.reason_code();
+  EXPECT_FALSE(v.needs_validation);
+  EXPECT_FALSE(v.has_validators);
+  EXPECT_EQ(v.lifetime_s, 600u);
+  EXPECT_NE(v.cc_flags & Meta::kCCOriginNoCacheVerified, 0);
+  EXPECT_NE(v.cc_flags & Meta::kCCOriginNoCache, 0);
+
+  // The same response setting a cookie is never stored.
+  StoreInput cookie = in;
+  cookie.Add("Set-Cookie", "sid=1; HttpOnly");
+  ExpectRefused(cookie, HtmlStoreReason::kSetCookie);
+  StoreInput cookie2 = in;
+  cookie2.Add("Set-Cookie2", "sid=1");
+  ExpectRefused(cookie2, HtmlStoreReason::kSetCookie);
+
+  // A stored entry with these facts is served fresh, and once its lifetime
+  // has run out it is never served stale (no grace for any no-cache).
+  StoredHtmlFacts facts;
+  facts.present = true;
+  facts.stored_at = kNow;
+  facts.lifetime_s = v.lifetime_s;
+  facts.needs_validation = v.needs_validation;
+  facts.variant_present = true;
+  facts.binding_live = true;
+  facts.store_v2 = true;
+  facts.anonymous_recorded = true;
+  facts.stale_evaluated = true;
+  facts.no_stale = true;  // what the C API's fillers set for any no-cache
+  HtmlServeRequest request;
+  request.mode = HtmlCacheMode::kServeCachedHtml;
+  request.scope = HtmlServeScope::kAll;
+  request.fresh_only = true;
+  request.now_seconds = kNow + 10;
+  request.grace_s = 3600;
+  const HtmlServeVerdict fresh = ClassifyHtmlForServe(request, facts);
+  EXPECT_EQ(fresh.action, HtmlServeAction::kServeHtml)
+      << HtmlServeReasonName(fresh.reason);
+  EXPECT_EQ(HtmlServeReasonName(fresh.reason), "fresh");
+  EXPECT_EQ(HtmlGraceWindowSeconds(request, facts), 0u);
+  // A client's `Pragma: no-cache` without Cache-Control still bypasses it.
+  HtmlServeRequest pragma = request;
+  pragma.pragma_no_cache = true;
+  EXPECT_EQ(HtmlServeReasonName(ClassifyHtmlForServe(pragma, facts).reason),
+            "client_no_cache");
+  request.now_seconds = kNow + 700;
+  const HtmlServeVerdict stale = ClassifyHtmlForServe(request, facts);
+  EXPECT_NE(stale.action, HtmlServeAction::kServeHtml);
+  EXPECT_FALSE(stale.stale);
+
+  // An origin `Pragma: no-cache` is a header a hit cannot reproduce, so the
+  // page is not stored.
+  StoreInput origin_pragma = in;
+  origin_pragma.Add("Pragma", "no-cache");
+  EXPECT_FALSE(origin_pragma.Run().stores());
+}
+
+TEST(HtmlCachePolicyTest, NoCacheNamingSetCookieWithExpiresOnly) {
+  // The HTML path takes Expires when Cache-Control has no max-age, so a
+  // verified qualified no-cache with Expires is fresh until Expires.
+  StoreInput in;
+  in.SetCacheControl("no-cache=\"Set-Cookie\"");
+  in.Add("Date", kNowDate);
+  in.Add("Expires", kPlus60);
+  const HtmlStoreVerdict v = in.Run();
+  EXPECT_EQ(v.action, HtmlStoreAction::kStore) << v.reason_code();
+  EXPECT_EQ(v.lifetime_s, 60u);
+  EXPECT_FALSE(v.needs_validation);
+}
+
+TEST(HtmlCachePolicyTest, UnsafeQualifiedNoCacheStillNeedsValidation) {
+  for (std::string_view cc :
+       {"no-cache=\"Set-Cookie, Link\", max-age=600",
+        "no-cache=\"\", max-age=600",
+        "no-cache=\"Set-Cookie\", ext=\"x, no-cache=Link\", max-age=600",
+        "no-cache=\"x, max-age=99999\"",
+        "no-cache=\"Set-Cookie\"junk, max-age=600"}) {
+    StoreInput in;
+    in.SetCacheControl(cc);
+    in.Add("ETag", "\"v1\"");
+    const HtmlStoreVerdict v = in.Run();
+    EXPECT_TRUE(v.needs_validation) << cc;
+  }
+  // Two lines: one safe, one not.
+  StoreInput two;
+  two.SetCacheControl("no-cache=\"Set-Cookie\", max-age=600");
+  two.Add("Cache-Control", "no-cache=\"X-Foo\"");
+  two.Add("ETag", "\"v1\"");
+  EXPECT_TRUE(two.Run().needs_validation);
 }
 
 TEST(HtmlCachePolicyTest, RequestNoStoreIsNeverStored) {
@@ -1104,7 +1202,9 @@ TEST(HtmlCachePolicyTest, NamesAreAClosedSet) {
                                        "policy_mismatch",
                                        "request_header",
                                        "path",
-                                       "no_acceptable_encoding"};
+                                       "no_acceptable_encoding",
+                                       "stale_grace",
+                                       "stale_if_error"};
   ASSERT_EQ(sizeof(serve_reasons) / sizeof(serve_reasons[0]),
             size_t{kHtmlServeReasonCount});
   for (uint8_t i = 0; i < kHtmlServeReasonCount; ++i) {

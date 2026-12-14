@@ -38,7 +38,8 @@
 // ClassifyHtmlCookies; a blocking one sets the cookie fact), `:ignore-cookie`
 // (an operator addition), `:explicit-public`, `:scope` (agents or all),
 // `:agent-class`, `:cap`, `:fresh-only`, `:html-fallback`, `:conditional` and
-// `:stamp` (the request's policy stamp; entries are stamped 0).
+// `:stamp` (the request's policy stamp; entries are stamped 0).  C API 1.18:
+// `:grace` (the operator's grace window, in seconds).
 //
 // WHAT RUNS.  (1) ClassifyHtmlForStore over the parsed request, headers and
 // body prefix.  (2) FormatHtmlCacheDecisionLine over the header lines taken
@@ -71,7 +72,8 @@
 //   * no formatted line contains a line break, and a canonical field set
 //     always formats (a fact the grammar cannot carry is left out, never
 //     bent to fit);
-//   * a stale entry is never served, in any mode, an entry that cannot meet
+//   * a stale entry is never served, in any mode, except inside the grace
+//     window (see the 1.18 oracles below), an entry that cannot meet
 //     the request's min-fresh is never served, and report-only never
 //     enforces, never returns a storing action and never returns a serve
 //     action;
@@ -87,10 +89,16 @@
 //     the cap, to a conditional request, under scope agents to an unknown
 //     client without the fallback, or in serve-variants; a cookie verdict's
 //     spans lie inside the lines, a blocking one hands out no values, and an
-//     accepted addition never covers a session name; the stamp is never 0.
+//     accepted addition never covers a session name; the stamp is never 0;
+//   * (1.18) with no grace window the serve verdict equals the 1.17
+//     classifier's (LegacyClassifyHtmlForServe117, kept as an oracle) for
+//     every input; every stale serve is inside L' + G, below the cap, below
+//     86400 s past L', on an entry and a request no veto covers, and the
+//     same input with the entry's age at 0 serves too, with the same action.
 
 #include "lib/cache/html_cache_policy_fuzz.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -105,6 +113,7 @@
 #include <utility>
 #include <vector>
 
+#include "lib/cache/cache_control_header.h"
 #include "lib/cache/headers_sidecar.h"
 #include "lib/cache/html_cache_decision.h"
 #include "lib/cache/html_cache_policy.h"
@@ -115,6 +124,208 @@
 #include "lib/classify/capability_mask.h"
 
 namespace pagespeed::fuzz {
+
+namespace {
+
+uint32_t LegacySaturateU32(int64_t v) {
+  if (v <= 0) return 0;
+  if (v > static_cast<int64_t>(UINT32_MAX)) return UINT32_MAX;
+  return static_cast<uint32_t>(v);
+}
+
+}  // namespace
+
+// The serve classifier exactly as C API 1.17 shipped it, before the grace
+// window: the oracle for property (a).  Do not edit it to follow a change of
+// ClassifyHtmlForServe; a change that should alter verdicts without grace
+// must say so by changing this oracle in the same commit, deliberately.
+HtmlServeVerdict LegacyClassifyHtmlForServe117(const HtmlServeRequest& request,
+                                               const StoredHtmlFacts& stored) {
+  HtmlServeVerdict v;
+  v.enforce = request.mode == HtmlCacheMode::kServeVariants ||
+              request.mode == HtmlCacheMode::kServeCachedHtml;
+  auto done = [&v](HtmlServeAction action, HtmlServeReason reason) {
+    v.action = action;
+    v.reason = reason;
+    return v;
+  };
+  constexpr HtmlServeAction kFall = HtmlServeAction::kFallThrough;
+
+  // 1. Mode.  Nothing is stored in report-only, so it has no serve verdict.
+  if (request.mode == HtmlCacheMode::kOff ||
+      request.mode == HtmlCacheMode::kReportOnly) {
+    return done(kFall, HtmlServeReason::kMode);
+  }
+  const bool cached_html = request.mode == HtmlCacheMode::kServeCachedHtml;
+  // The path this request takes: the HTML one in kServeCachedHtml for a
+  // request without a Markdown preference, or one asking again after a
+  // Markdown fall-through; the Markdown one for every other preference.
+  const bool html_path =
+      cached_html && (!request.wants_markdown || request.html_fallback);
+  const bool markdown_path = request.wants_markdown && !html_path;
+
+  // 1a. Request shape.
+  if (!request.method_cacheable) return done(kFall, HtmlServeReason::kMethod);
+  if (request.has_range) return done(kFall, HtmlServeReason::kRange);
+  if (request.has_origin) return done(kFall, HtmlServeReason::kCors);
+
+  // 2. Absent entry.
+  if (!stored.present) return done(kFall, HtmlServeReason::kAbsent);
+
+  // 2a. Skew.
+  if (static_cast<int64_t>(stored.stored_at) >
+      static_cast<int64_t>(request.now_seconds) + kHtmlServeSkewSeconds) {
+    return done(kFall, HtmlServeReason::kSkew);
+  }
+
+  const int64_t elapsed =
+      std::max<int64_t>(0, static_cast<int64_t>(request.now_seconds) -
+                               static_cast<int64_t>(stored.stored_at));
+  v.age_s =
+      LegacySaturateU32(static_cast<int64_t>(stored.age_at_store) + elapsed);
+  const int64_t age = v.age_s;
+
+  // 3. Credentials.
+  if (request.has_authorization || request.authenticated_user) {
+    return done(kFall, HtmlServeReason::kAuthRequest);
+  }
+  // 4. Cookie request: a blocking cookie is answered only under the
+  // explicit-public policy, and only from an explicitly shareable entry.
+  if (request.has_cookie &&
+      !(request.explicit_public &&
+        HtmlCookieRequestMayShare(request.has_cookie,
+                                  stored.explicit_shared))) {
+    return done(kFall, HtmlServeReason::kCookieRequest);
+  }
+  // 5. Client no-cache.
+  if (request.cache_control_no_cache ||
+      (request.pragma_no_cache && !request.has_cache_control)) {
+    return done(kFall, HtmlServeReason::kClientNoCache);
+  }
+  // 6. Purged.
+  if (stored.purged) return done(kFall, HtmlServeReason::kPurged);
+  // 7. Header replay.
+  if (stored.headers_not_reproducible) {
+    return done(kFall, HtmlServeReason::kHeadersNotReproducible);
+  }
+  if (stored.sidecar_required && !stored.sidecar_present) {
+    return done(kFall, HtmlServeReason::kSidecarMissing);
+  }
+
+  // 7a. The entry's own record, the same for both bodies.
+  if (!stored.store_v2) return done(kFall, HtmlServeReason::kLegacyEntry);
+  if (stored.entry_policy_stamp != request.policy_stamp) {
+    return done(kFall, HtmlServeReason::kPolicyMismatch);
+  }
+  if (!stored.anonymous_recorded &&
+      !(request.explicit_public && stored.explicit_shared)) {
+    return done(kFall, HtmlServeReason::kCredentialed);
+  }
+
+  // 7b. Serve scope, on the HTML path.  An agent class outside the known
+  // range is unknown.
+  if (html_path) {
+    const bool known_agent =
+        request.agent_class >= 1 && request.agent_class <= kHtmlMaxAgentClass;
+    const bool admitted = request.scope == HtmlServeScope::kAll ||
+                          known_agent ||
+                          (request.html_fallback && request.wants_markdown);
+    if (!admitted) return done(kFall, HtmlServeReason::kScope);
+  }
+
+  // 8. Freshness.  Stale entries are never served.
+  const bool must_validate = stored.needs_validation || stored.lifetime_s == 0;
+  const int64_t lifetime = static_cast<int64_t>(stored.lifetime_s);
+  bool fresh = !must_validate && age < lifetime;
+  if (request.max_age >= 0 && age > request.max_age) fresh = false;
+  if (request.min_fresh >= 0) {
+    // RFC 9111 section 5.2.1.3: the entry must still be fresh min_fresh
+    // seconds from now, i.e. age + min_fresh <= lifetime, written without a
+    // sum that can overflow.
+    if (request.min_fresh > lifetime || age > lifetime - request.min_fresh) {
+      fresh = false;
+    }
+  }
+  // A 304 the origin answered just now counts only in kServeCachedHtml with
+  // its validation step; kServeVariants and fresh-only serving have none, so
+  // the flag is not consulted there.
+  const bool validates = cached_html && !request.fresh_only;
+  const bool validated = validates && stored.validated_this_request;
+  if (!fresh && !validated) {
+    const HtmlServeAction action =
+        validates ? HtmlServeAction::kValidate : kFall;
+    if (markdown_path) return done(action, HtmlServeReason::kParentStale);
+    // With a validation step, a lifetime of 0 is the same condition as
+    // no-cache.  Without one (fresh-only), only an entry that itself asks to
+    // be validated says so; one whose lifetime has run out, 0 included, is
+    // stale.
+    const bool needs =
+        request.fresh_only ? stored.needs_validation : must_validate;
+    return done(action, needs ? HtmlServeReason::kNeedsValidation
+                              : HtmlServeReason::kStale);
+  }
+  // The operator's cap, on the HTML path only: it shortens the origin's
+  // lifetime and never extends it (an entry past its lifetime is stale
+  // above, whatever the cap).
+  if (html_path && request.html_max_lifetime_s != 0 &&
+      age >= static_cast<int64_t>(request.html_max_lifetime_s)) {
+    return done(kFall, HtmlServeReason::kCapped);
+  }
+
+  // 9. Markdown.  The copy is served only while age < min(lifetime,
+  // render_ttl_s).  An entry the origin confirmed this request drops the
+  // parent-lifetime term (the parent was just confirmed) and keeps the
+  // render bound, so a copy older than its own lifetime is still refused.
+  if (markdown_path) {
+    if (stored.no_transform || request.request_no_transform) {
+      return done(kFall, HtmlServeReason::kNoTransform);
+    }
+    if (stored.withheld) return done(kFall, HtmlServeReason::kWithheld);
+    if (!stored.variant_present) return done(kFall, HtmlServeReason::kAbsent);
+    if (!stored.binding_live)
+      return done(kFall, HtmlServeReason::kBindingStale);
+    const int64_t bound =
+        validated ? static_cast<int64_t>(stored.render_ttl_s)
+                  : std::min<int64_t>(lifetime, stored.render_ttl_s);
+    if (age >= bound) return done(kFall, HtmlServeReason::kParentStale);
+    // 9a. The coding.  The requested coding when its copy is bound to this
+    // page and to the plain copy; else the plain copy when the request
+    // accepts identity; else nothing this request accepts exists.  Asking
+    // for identity is accepting it.  A coding never changes which
+    // representation is sent, only how its bytes are coded.
+    if (request.no_acceptable_coding) {
+      return done(kFall, HtmlServeReason::kNoAcceptableEncoding);
+    }
+    const bool coded_bound =
+        (request.markdown_coding == MarkdownCoding::kGzip &&
+         stored.gzip_copy_bound) ||
+        (request.markdown_coding == MarkdownCoding::kBrotli &&
+         stored.brotli_copy_bound);
+    if (request.markdown_coding == MarkdownCoding::kIdentity) {
+      v.markdown_coding = MarkdownCoding::kIdentity;
+    } else if (coded_bound) {
+      v.markdown_coding = request.markdown_coding;
+    } else if (request.identity_ok) {
+      v.markdown_coding = MarkdownCoding::kIdentity;
+    } else {
+      return done(kFall, HtmlServeReason::kNoAcceptableEncoding);
+    }
+    return done(HtmlServeAction::kServeMarkdown, HtmlServeReason::kFresh);
+  }
+
+  // 10. HTML.  A stored no-transform does not refuse: the stored page goes
+  // through the same rewriter as a miss, which honours it.  A request that
+  // forbids transformation, or that is conditional, goes to the origin.
+  if (html_path) {
+    if (request.request_no_transform) {
+      return done(kFall, HtmlServeReason::kNoTransform);
+    }
+    if (request.conditional) return done(kFall, HtmlServeReason::kConditional);
+    return done(HtmlServeAction::kServeHtml, HtmlServeReason::kFresh);
+  }
+  return done(kFall, HtmlServeReason::kMode);
+}
+
 namespace {
 
 // ASCII case-insensitive header-name match.
@@ -168,6 +379,8 @@ struct ParsedBlob {
   bool html_fallback = false;
   bool conditional = false;
   uint64_t stamp = 0;
+  // C API 1.18.
+  uint32_t grace = 0;
 };
 
 uint64_t ParseUnsigned(std::string_view v) {
@@ -271,6 +484,9 @@ ParsedBlob ParseBlob(std::string_view blob) {
       parsed.conditional = true;
     } else if (name == ":stamp") {
       parsed.stamp = ParseUnsigned(value);
+    } else if (name == ":grace") {
+      parsed.grace = static_cast<uint32_t>(
+          std::min<uint64_t>(ParseUnsigned(value), UINT32_MAX));
     }
   }
   return parsed;
@@ -604,6 +820,142 @@ void CheckServe(const ParsedBlob& parsed, const HtmlStoreVerdict& v) {
   }
 }
 
+bool SameVerdict(const HtmlServeVerdict& a, const HtmlServeVerdict& b) {
+  return a.action == b.action && a.reason == b.reason &&
+         a.enforce == b.enforce && a.age_s == b.age_s &&
+         a.markdown_coding == b.markdown_coding && a.stale == b.stale &&
+         a.stale_s == b.stale_s;
+}
+
+bool Serves(const HtmlServeVerdict& v) {
+  return v.action == HtmlServeAction::kServeHtml ||
+         v.action == HtmlServeAction::kServeMarkdown;
+}
+
+// Property (a): no grace window means the 1.17 verdict.
+void CheckMatchesLegacy(const HtmlServeRequest& request,
+                        const StoredHtmlFacts& facts) {
+  HtmlServeRequest no_grace = request;
+  no_grace.grace_s = 0;
+  if (!SameVerdict(ClassifyHtmlForServe(no_grace, facts),
+                   LegacyClassifyHtmlForServe117(no_grace, facts))) {
+    Violation("without grace the verdict differs from the 1.17 verdict");
+  }
+}
+
+// Property (b) and the window's bounds, for one request and entry.
+void CheckGraceVerdict(const HtmlServeRequest& request,
+                       const StoredHtmlFacts& facts) {
+  CheckMatchesLegacy(request, facts);
+  const HtmlServeVerdict v = ClassifyHtmlForServe(request, facts);
+  if (v.stale != (v.reason == HtmlServeReason::kStaleGrace)) {
+    Violation("the stale flag and the reason disagree");
+  }
+  if (v.reason == HtmlServeReason::kStaleIfError) {
+    Violation("a reserved reason was returned");
+  }
+  if (!v.stale) {
+    if (v.stale_s != 0) Violation("stale_s on a verdict that is not stale");
+    return;
+  }
+  if (!Serves(v)) Violation("a stale verdict that does not serve");
+  const uint32_t g = HtmlGraceWindowSeconds(request, facts);
+  if (g == 0 || g > kHtmlMaxGraceSeconds || g > request.grace_s) {
+    Violation("served stale outside any grace window");
+  }
+  if (!facts.stale_evaluated || facts.no_stale || facts.needs_validation ||
+      facts.lifetime_s == 0 || request.has_cookie || request.max_age >= 0 ||
+      request.min_fresh >= 0 || (facts.s_maxage && !facts.origin_swr_present)) {
+    Violation("served stale past a veto");
+  }
+  if (facts.origin_swr_present && g > facts.origin_swr_s) {
+    Violation("grace beyond the origin's stale-while-revalidate");
+  }
+  if (request.html_max_lifetime_s != 0 &&
+      v.age_s >= request.html_max_lifetime_s) {
+    Violation("served stale at or past the cap");
+  }
+  if (v.stale_s >= g) Violation("served stale past the grace window");
+  if (v.age_s < v.stale_s) Violation("stale_s exceeds the age");
+  // (b): the same input with the entry's age at 0 serves, the same way.
+  StoredHtmlFacts young = facts;
+  young.age_at_store = 0;
+  young.stored_at = request.now_seconds;
+  const HtmlServeVerdict y = ClassifyHtmlForServe(request, young);
+  if (y.action != v.action || y.stale) {
+    Violation("a stale serve that a fresh entry would not get");
+  }
+}
+
+// The grace window swept around its edges: the lifetime, the window's end
+// and the cap, one second either side, on both paths, over facts derived
+// from the store verdict and the response's own Cache-Control lines.
+void CheckGrace(const ParsedBlob& parsed, const HtmlStoreVerdict& v) {
+  std::vector<std::string_view> cc_lines;
+  for (const auto& [name, value] : parsed.headers) {
+    if (NameIs(name, "cache-control")) cc_lines.emplace_back(value);
+  }
+  const HtmlStaleDirectives d = ParseHtmlStaleDirectives(cc_lines);
+  StoredHtmlFacts facts;
+  facts.present = true;
+  facts.lifetime_s = v.lifetime_s;
+  facts.needs_validation = v.needs_validation;
+  facts.explicit_shared = v.explicit_shared;
+  facts.variant_present = true;
+  facts.binding_live = true;
+  facts.store_v2 = true;
+  facts.anonymous_recorded = v.request_anonymous;
+  facts.stale_evaluated = true;
+  // As the C API's fillers set it: any no-cache, the Set-Cookie-only form
+  // included, rules out a stale serve.
+  facts.no_stale = d.must_revalidate || d.proxy_revalidate ||
+                   (v.cc_flags & AlternateMetadata::kCCOriginNoCache) != 0;
+  facts.s_maxage = d.s_maxage;
+  facts.origin_swr_present = d.swr_present;
+  facts.origin_swr_s = d.swr_s;
+  facts.render_ttl_s = 86400;
+  const uint32_t grace = parsed.grace != 0 ? parsed.grace : 600;
+  const int64_t l = v.lifetime_s;
+  const int64_t c = parsed.cap;
+  std::vector<int64_t> ages;
+  for (int64_t edge : {int64_t{0}, l, l + grace, c, int64_t{86400}}) {
+    for (int64_t d2 : {int64_t{-1}, int64_t{0}, int64_t{1}}) {
+      if (edge + d2 >= 0 && edge + d2 <= INT32_MAX) ages.push_back(edge + d2);
+    }
+  }
+  for (HtmlCacheMode mode :
+       {HtmlCacheMode::kServeVariants, HtmlCacheMode::kServeCachedHtml}) {
+    for (bool markdown : {false, true}) {
+      for (bool evaluated : {true, false}) {
+        HtmlServeRequest request;
+        request.mode = mode;
+        request.wants_markdown = markdown;
+        request.scope = HtmlServeScope::kAll;
+        request.fresh_only = true;
+        request.grace_s = grace;
+        request.html_max_lifetime_s = parsed.cap;
+        request.has_cookie = BlockingCookie(parsed);
+        request.explicit_public = parsed.explicit_public;
+        if (parsed.req_cache_control.has_value()) {
+          ApplyHtmlRequestCacheControl(*parsed.req_cache_control, &request);
+        }
+        request.now_seconds = 2000000000u;
+        StoredHtmlFacts f = facts;
+        f.stale_evaluated = evaluated;
+        for (int64_t age : ages) {
+          f.stored_at = request.now_seconds;
+          f.age_at_store = static_cast<uint32_t>(age);
+          CheckGraceVerdict(request, f);
+          const HtmlServeVerdict out = ClassifyHtmlForServe(request, f);
+          if (!evaluated && out.stale) {
+            Violation("served stale from facts that were not evaluated");
+          }
+        }
+      }
+    }
+  }
+}
+
 void CheckLine(const std::optional<std::string>& line);
 
 // The serve verdicts for the blob's own serve request: against a live copy,
@@ -630,6 +982,7 @@ std::vector<HtmlServeVerdict> ServeRequestVerdicts(const ParsedBlob& parsed) {
   request.fresh_only = parsed.fresh_only;
   request.conditional = parsed.conditional;
   request.policy_stamp = parsed.stamp;
+  request.grace_s = parsed.grace;
   StoredHtmlFacts live;
   live.present = true;
   live.stored_at = parsed.now;
@@ -654,7 +1007,12 @@ std::vector<HtmlServeVerdict> ServeRequestVerdicts(const ParsedBlob& parsed) {
         if (shape == 5) facts.age_at_store = facts.lifetime_s;
         // Fresh, but two minutes old: a cap below that refuses it.
         if (shape == 6) facts.age_at_store = 120;
+        // The shapes carry no evaluated stale facts, so grace never applies
+        // to them: every verdict is the 1.17 one.
         const HtmlServeVerdict v = ClassifyHtmlForServe(request, facts);
+        CheckGraceVerdict(request, facts);
+        if (v.stale)
+          Violation("served stale from facts that were not evaluated");
         const bool served = v.action == HtmlServeAction::kServeHtml ||
                             v.action == HtmlServeAction::kServeMarkdown;
         if (served && (request.has_range || request.has_origin ||
@@ -746,6 +1104,94 @@ void CheckLine(const std::optional<std::string>& line) {
   }
   if (line->find_first_of("\r\n") != std::string::npos) {
     Violation("decision line contains a line break");
+  }
+}
+
+// The qualified no-cache oracle, written without the parser's tokenizer: a
+// raw scan for every `no-cache` that starts the line or follows a comma and
+// optional whitespace, quoted or not (so `ext="x, no-cache=Link"` is found
+// too), reading what follows it.  When the parsed flags say the response's no-cache is NOT blanket,
+// every such occurrence must carry an argument, and every name in it must be
+// Set-Cookie or Set-Cookie2.  The parser may be stricter than this (it reads
+// more lines as blanket), never looser.
+bool LowerEquals(std::string_view s, std::string_view lower) {
+  return NameIs(s, lower);
+}
+
+std::string_view TrimSpaces(std::string_view s) {
+  while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) {
+    s.remove_prefix(1);
+  }
+  while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) {
+    s.remove_suffix(1);
+  }
+  return s;
+}
+
+bool OnlyCookieNames(std::string_view list) {
+  bool any = false;
+  while (true) {
+    const size_t comma = list.find(',');
+    const std::string_view name = TrimSpaces(list.substr(0, comma));
+    if (!LowerEquals(name, "set-cookie") && !LowerEquals(name, "set-cookie2")) {
+      return false;
+    }
+    any = true;
+    if (comma == std::string_view::npos) break;
+    list.remove_prefix(comma + 1);
+  }
+  return any;
+}
+
+void CheckNoCacheVerified(const ParsedBlob& parsed) {
+  OriginCacheControl cc;
+  std::vector<std::string_view> lines;
+  for (const auto& [name, value] : parsed.headers) {
+    if (!NameIs(name, "cache-control")) continue;
+    AccumulateOriginCacheControl(value, &cc);
+    lines.emplace_back(value);
+  }
+  const uint16_t f = cc.cc_flags;
+  if ((f & AlternateMetadata::kCCOriginNoCacheVerified) != 0 &&
+      (f & AlternateMetadata::kCCOriginNoCacheQualified) == 0) {
+    Violation("no-cache verified without a qualified no-cache");
+  }
+  if ((f & AlternateMetadata::kCCOriginNoCache) == 0 || NoCacheIsBlanket(f)) {
+    return;
+  }
+  constexpr std::string_view kNoCache = "no-cache";
+  for (std::string_view line : lines) {
+    for (size_t at = 0; at + kNoCache.size() <= line.size(); ++at) {
+      if (!LowerEquals(line.substr(at, kNoCache.size()), kNoCache)) continue;
+      size_t before = at;
+      while (before > 0 &&
+             (line[before - 1] == ' ' || line[before - 1] == '\t')) {
+        --before;
+      }
+      if (before > 0 && line[before - 1] != ',') continue;
+      std::string_view rest = line.substr(at + kNoCache.size());
+      while (!rest.empty() && (rest.front() == ' ' || rest.front() == '\t')) {
+        rest.remove_prefix(1);
+      }
+      if (rest.empty() || rest.front() == ',') {
+        Violation("a bare no-cache read as not blanket");
+      }
+      if (rest.front() != '=') continue;  // not this directive (`no-cachex`)
+      rest.remove_prefix(1);
+      while (!rest.empty() && (rest.front() == ' ' || rest.front() == '\t')) {
+        rest.remove_prefix(1);
+      }
+      std::string_view names;
+      if (!rest.empty() && rest.front() == '"') {
+        rest.remove_prefix(1);
+        names = rest.substr(0, rest.find('"'));
+      } else {
+        names = rest.substr(0, rest.find(','));
+      }
+      if (!OnlyCookieNames(names)) {
+        Violation("a no-cache naming another field read as not blanket");
+      }
+    }
   }
 }
 
@@ -953,6 +1399,22 @@ std::vector<std::string> BuildSeeds() {
       Blob({kType, kAge, "Link: </a.css>; rel=preload; nonce=r4nd0m"}));
   seeds.push_back(Blob({kType}));
   seeds.push_back(Blob({kType, "Cache-Control: no-cache"}));
+  // Qualified no-cache: Set-Cookie only is reusable while fresh, any other
+  // name (or a list the comma split reads differently) is blanket.
+  seeds.push_back(
+      Blob({kType, "Cache-Control: max-age=60, no-cache=\"Set-Cookie\""}));
+  seeds.push_back(Blob({":grace: 3600", kType,
+                        "Cache-Control: max-age=60, no-cache=Set-Cookie2"}));
+  seeds.push_back(Blob({kType, kAge, "Set-Cookie: sid=1",
+                        "Cache-Control: max-age=60, no-cache=\"Set-Cookie\""}));
+  seeds.push_back(Blob({kType, "ETag: \"v\"",
+                        "Cache-Control: max-age=60, no-cache=\"Set-Cookie\", "
+                        "ext=\"x, no-cache=Link\""}));
+  seeds.push_back(
+      Blob({kType, "ETag: \"v\"", "Cache-Control: no-cache=\"Set-Cookie\"",
+            "Cache-Control: no-cache=\"X-Foo\", max-age=60"}));
+  seeds.push_back(Blob(
+      {kType, "ETag: \"v\"", "Cache-Control: no-cache=\"x, max-age=99999\""}));
   seeds.push_back(Blob({":body-bytes: 99999999999", kType, kAge}));
   // Lifetime sources.
   seeds.push_back(Blob({kType, "Date: Sun, 06 Nov 1994 08:49:37 GMT",
@@ -1035,6 +1497,32 @@ std::vector<std::string> BuildSeeds() {
                         ":agent-class: 9", ":conditional: 1", kType, kAge}));
   seeds.push_back(Blob({":req-accept: text/markdown", ":html-fallback: 1",
                         ":fresh-only: 1", ":stamp: 7", kType, kAge}));
+  // C API 1.18: the grace window and every stored-side veto.
+  seeds.push_back(Blob({":req-accept: text/html", ":scope: all", ":grace: 3600",
+                        ":cap: 7200", kType, "Cache-Control: max-age=60"}));
+  seeds.push_back(
+      Blob({":req-accept: text/markdown", ":grace: 3600", kType,
+            "Cache-Control: max-age=60, stale-while-revalidate=30"}));
+  seeds.push_back(Blob(
+      {":grace: 3600", kType, "Cache-Control: max-age=60, must-revalidate"}));
+  seeds.push_back(Blob(
+      {":grace: 3600", kType, "Cache-Control: max-age=60, proxy-revalidate"}));
+  seeds.push_back(
+      Blob({":grace: 3600", kType, "Cache-Control: public, s-maxage=60"}));
+  seeds.push_back(
+      Blob({":grace: 3600", kType,
+            "Cache-Control: s-maxage=60, stale-while-revalidate=120"}));
+  seeds.push_back(Blob({":grace: 3600", kType,
+                        "Cache-Control: max-age=60, stale-while-revalidate=x",
+                        "Cache-Control: stale-if-error=5, stale-if-error=6"}));
+  seeds.push_back(Blob({":grace: 3600", kType,
+                        "Cache-Control: max-age=60, community=\"x, "
+                        "stale-while-revalidate=30"}));
+  seeds.push_back(Blob({":grace: 3600", ":req-cache-control: max-age=7200",
+                        kType, "Cache-Control: max-age=60"}));
+  seeds.push_back(
+      Blob({":grace: 90000", ":cookie-line: sid=1", ":explicit-public: 1",
+            kType, "Cache-Control: public, max-age=60"}));
   return seeds;
 }
 
@@ -1057,6 +1545,8 @@ void HtmlCachePolicyFuzzOne(std::string_view blob) {
     Violation("stored a response to a no-store request");
   }
   CheckServe(parsed, verdict);
+  CheckGrace(parsed, verdict);
+  CheckNoCacheVerified(parsed);
   FormatOne(parsed, verdict);
   FormatServeLines(parsed, ServeRequestVerdicts(parsed));
   for (const auto& [name, value] : parsed.headers) {

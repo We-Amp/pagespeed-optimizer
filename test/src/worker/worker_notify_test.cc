@@ -1184,6 +1184,11 @@ TEST_F(WorkerTest, SentinelShapedNotifyDroppedAndLoggedRegardlessOfRegistry) {
   const Case cases[] = {
       {"registered-0x0C", 0x0C, true},
       {"unregistered-0xFC", 0xFC, false},
+      // A whole-mask value no build has assigned.  This is how a worker that
+      // predates a whole-mask notice (kEntryDroppedSentinel, 0xFFFFFFEF, is
+      // the latest) treats it: rejected and logged, nothing written, never
+      // processed as an ordinary mask.
+      {"unassigned-0xFFFFFFDF", 0xFFFFFFDF, false},
   };
   for (const auto& c : cases) {
     ASSERT_TRUE(IsSentinel(static_cast<AlternateId>(c.mask))) << c.label;

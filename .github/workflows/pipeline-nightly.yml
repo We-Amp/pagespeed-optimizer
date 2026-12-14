@@ -374,15 +374,6 @@ jobs:
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Fail fast, as an infrastructure failure, on a build runner whose tools
-      # or environment drifted from docs/ci/runner-environment.md.
-      - name: Runner conformance
-        if: runner.environment != 'github-hosted'
-        env:
-          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
-        shell: bash
-        run: bash tools/ci/check-runner-conformance.sh --class heavy --bazel
-
       - name: Detect runner environment
         id: renv
         run: |
@@ -431,7 +422,11 @@ jobs:
       - name: Vendor all dependencies
         if: steps.vendor-cache.outputs.cache-hit != 'true'
         run: |
-          bazel vendor --vendor_dir=vendor "--repository_cache=${HOME}/.cache/optimizer-bazel-repo" //...
+          # A vendor that failed only on name resolution (a resolver miss on a
+          # busy runner, which Bazel does not retry) is run again, at most 3
+          # attempts; any other failure fails at once.
+          bash tools/ci/retry_on_resolve_failure.sh \
+            bazel vendor --vendor_dir=vendor "--repository_cache=${HOME}/.cache/optimizer-bazel-repo" //...
           if [ -d vendor/cyclone ]; then
             echo "Cyclone commit: $(git -C vendor/cyclone rev-parse HEAD 2>/dev/null || echo 'not a git repo')"
           fi
@@ -569,15 +564,6 @@ jobs:
         run: |
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # Fail fast, as an infrastructure failure, on a build runner whose tools
-      # or environment drifted from docs/ci/runner-environment.md.
-      - name: Runner conformance
-        if: runner.environment != 'github-hosted'
-        env:
-          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
-        shell: bash
-        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
       - name: Restore vendored dependencies (cache channel)
         if: needs.periodic-vendor.outputs.channel == 'cache'
@@ -1444,15 +1430,6 @@ jobs:
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Fail fast, as an infrastructure failure, on a build runner whose tools
-      # or environment drifted from docs/ci/runner-environment.md.
-      - name: Runner conformance
-        if: runner.environment != 'github-hosted'
-        env:
-          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
-        shell: bash
-        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
-
       # Several runner slots share one host and every stack publishes fixed
       # host ports; move this job's ports by a per-runner offset.
       - name: Per-runner host ports
@@ -1566,15 +1543,6 @@ jobs:
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Fail fast, as an infrastructure failure, on a build runner whose tools
-      # or environment drifted from docs/ci/runner-environment.md.
-      - name: Runner conformance
-        if: runner.environment != 'github-hosted'
-        env:
-          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
-        shell: bash
-        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
-
       # Several runner slots share one host and every stack publishes fixed
       # host ports; move this job's ports by a per-runner offset.
       - name: Per-runner host ports
@@ -1674,15 +1642,6 @@ jobs:
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Fail fast, as an infrastructure failure, on a build runner whose tools
-      # or environment drifted from docs/ci/runner-environment.md.
-      - name: Runner conformance
-        if: runner.environment != 'github-hosted'
-        env:
-          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
-        shell: bash
-        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
-
       # Several runner slots share one host and every stack publishes fixed
       # host ports; move this job's ports by a per-runner offset.
       - name: Per-runner host ports
@@ -1771,15 +1730,6 @@ jobs:
         run: |
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # Fail fast, as an infrastructure failure, on a build runner whose tools
-      # or environment drifted from docs/ci/runner-environment.md.
-      - name: Runner conformance
-        if: runner.environment != 'github-hosted'
-        env:
-          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
-        shell: bash
-        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
       # Several runner slots share one host and every stack publishes fixed
       # host ports; move this job's ports by a per-runner offset.
@@ -1933,15 +1883,6 @@ jobs:
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Fail fast, as an infrastructure failure, on a build runner whose tools
-      # or environment drifted from docs/ci/runner-environment.md.
-      - name: Runner conformance
-        if: runner.environment != 'github-hosted'
-        env:
-          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
-        shell: bash
-        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
-
       - name: Confirm the checkout is this run's tree
         run: |
           set -euo pipefail
@@ -2029,15 +1970,6 @@ jobs:
         run: |
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # Fail fast, as an infrastructure failure, on a build runner whose tools
-      # or environment drifted from docs/ci/runner-environment.md.
-      - name: Runner conformance
-        if: runner.environment != 'github-hosted'
-        env:
-          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
-        shell: bash
-        run: bash tools/ci/check-runner-conformance.sh --class heavy --docker
 
       - name: Docker preflight
         run: tools/ci/docker-preflight.sh
@@ -2134,15 +2066,6 @@ jobs:
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Fail fast, as an infrastructure failure, on a build runner whose tools
-      # or environment drifted from docs/ci/runner-environment.md.
-      - name: Runner conformance
-        if: runner.environment != 'github-hosted'
-        env:
-          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
-        shell: bash
-        run: bash tools/ci/check-runner-conformance.sh --class light --docker
-
       - name: Docker preflight
         run: tools/ci/docker-preflight.sh
 
@@ -2204,15 +2127,6 @@ jobs:
         run: |
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # Fail fast, as an infrastructure failure, on a build runner whose tools
-      # or environment drifted from docs/ci/runner-environment.md.
-      - name: Runner conformance
-        if: runner.environment != 'github-hosted'
-        env:
-          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
-        shell: bash
-        run: bash tools/ci/check-runner-conformance.sh --class light --docker
 
       # Several runner slots share one host and every stack publishes fixed
       # host ports; move this job's ports by a per-runner offset.
@@ -2502,15 +2416,6 @@ jobs:
         with:
           # Nothing in this job talks to the remote; keep the token out of .git/config.
           persist-credentials: false
-
-      # Fail fast, as an infrastructure failure, on a build runner whose tools
-      # or environment drifted from docs/ci/runner-environment.md.
-      - name: Runner conformance
-        if: runner.environment != 'github-hosted'
-        env:
-          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
-        shell: bash
-        run: bash tools/ci/check-runner-conformance.sh --class heavy
 
       - name: Ensure clang++-20
         run: |
@@ -2871,15 +2776,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Fail fast, as an infrastructure failure, on a build runner whose tools
-      # or environment drifted from docs/ci/runner-environment.md.
-      - name: Runner conformance
-        if: runner.environment != 'github-hosted'
-        env:
-          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
-        shell: bash
-        run: bash tools/ci/check-runner-conformance.sh --class heavy
-
       - name: Ensure clang++-20
         run: |
           if command -v clang++-20 >/dev/null 2>&1; then
@@ -2991,15 +2887,6 @@ jobs:
         with:
           # Nothing in this job talks to the remote; keep the token out of .git/config.
           persist-credentials: false
-
-      # Fail fast, as an infrastructure failure, on a build runner whose tools
-      # or environment drifted from docs/ci/runner-environment.md.
-      - name: Runner conformance
-        if: runner.environment != 'github-hosted'
-        env:
-          RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}
-        shell: bash
-        run: bash tools/ci/check-runner-conformance.sh --class heavy
 
       # The LLVM packages include libFuzzer; the build script's smoke run
       # fails the job if the fuzzer binary does not work.

@@ -95,6 +95,16 @@ TEST(FontUrlExtractorTest, CapsAtTen) {
   EXPECT_EQ(urls.size(), 10u);
 }
 
+TEST(FontUrlExtractorTest, CallerChoosesTheCap) {
+  std::string css;
+  for (int i = 0; i < 15; ++i) {
+    css += "@font-face { src: url('/font" + std::to_string(i) +
+           ".woff2') format('woff2'); }\n";
+  }
+  EXPECT_EQ(ExtractFontUrls(css, 1000).size(), 15u);
+  EXPECT_EQ(ExtractFontUrls(css, 3).size(), 3u);
+}
+
 TEST(FontUrlExtractorTest, NoFontFace) {
   std::string css = "body { font-family: sans-serif; }";
   auto urls = ExtractFontUrls(css);
@@ -208,6 +218,72 @@ TEST(FontUrlExtractorTest, QueryStringPreserved) {
   auto urls = ExtractFontUrls(css);
   ASSERT_EQ(urls.size(), 1u);
   EXPECT_EQ(urls[0], "/fonts/inter.woff2?v=3");
+}
+
+TEST(FontUrlExtractorTest, CommentedOutSrcIgnored) {
+  std::string css =
+      "@font-face {\n"
+      "  font-family: 'Inter';\n"
+      "  /* src: url('/fonts/old.woff2') format('woff2'); */\n"
+      "  src: url('/fonts/inter.woff2') format('woff2');\n"
+      "}";
+
+  auto urls = ExtractFontUrls(css);
+  ASSERT_EQ(urls.size(), 1u);
+  EXPECT_EQ(urls[0], "/fonts/inter.woff2");
+}
+
+TEST(FontUrlExtractorTest, CommentedOutFontFaceIgnored) {
+  std::string css =
+      "/* @font-face { src: url('/fonts/old.woff2'); } */\n"
+      "@font-face {\n"
+      "  src: url('/fonts/inter.woff2') /* format('woff') */ "
+      "format('woff2');\n"
+      "}";
+
+  auto urls = ExtractFontUrls(css);
+  ASSERT_EQ(urls.size(), 1u);
+  EXPECT_EQ(urls[0], "/fonts/inter.woff2");
+}
+
+TEST(FontUrlExtractorTest, CommentWithBraceDoesNotEndBlock) {
+  std::string css =
+      "@font-face {\n"
+      "  font-family: 'Inter'; /* } */\n"
+      "  src: url('/fonts/inter.woff2') format('woff2');\n"
+      "}";
+
+  auto urls = ExtractFontUrls(css);
+  ASSERT_EQ(urls.size(), 1u);
+  EXPECT_EQ(urls[0], "/fonts/inter.woff2");
+}
+
+TEST(FontUrlExtractorTest, BraceInQuotedFamilyKeepsBlockWhole) {
+  std::string css =
+      "@font-face {\n"
+      "  font-family: \"Odd } Name; src: url(/fonts/fake.woff2)\";\n"
+      "  src: url('/fonts/odd.woff2') format('woff2');\n"
+      "}";
+
+  auto urls = ExtractFontUrls(css);
+  ASSERT_EQ(urls.size(), 1u);
+  EXPECT_EQ(urls[0], "/fonts/odd.woff2");
+}
+
+TEST(FontUrlExtractorTest, EscapedQuotesInFamily) {
+  std::string css =
+      "@font-face {\n"
+      "  font-family: 'It\\'s } here', \"Say \\\"}\\\" /*\";\n"
+      "  src: url('/fonts/esc.woff2') format('woff2');\n"
+      "}\n"
+      "@font-face {\n"
+      "  src: url(\"/fonts/next.woff2\");\n"
+      "}";
+
+  auto urls = ExtractFontUrls(css);
+  ASSERT_EQ(urls.size(), 2u);
+  EXPECT_EQ(urls[0], "/fonts/esc.woff2");
+  EXPECT_EQ(urls[1], "/fonts/next.woff2");
 }
 
 }  // namespace

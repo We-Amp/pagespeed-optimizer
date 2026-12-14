@@ -87,11 +87,9 @@ CacheControlOutput BuildCacheControlHeader(const CacheControlInput& input,
   // every `no-cache, max-age=N` response — converting a
   // revalidate-every-time resource into one freely reusable for max-age.
   if (input.relay_origin_no_cache || input.forward_origin_restrictions) {
-    const bool no_cache_is_blanket =
-        ((flags & AM::kCCOriginNoCache) != 0) &&
-        (((flags & AM::kCCOriginNoCacheBare) != 0) ||
-         ((flags & AM::kCCOriginNoCacheQualified) == 0));
-    if (no_cache_is_blanket && fits(8)) {
+    // A qualified no-cache is relayed as the plain directive unless it was
+    // verified to name only Set-Cookie, which no cache hit ever carries.
+    if (NoCacheIsBlanket(flags) && fits(8)) {
       append_comma();
       int n = snprintf(p, remaining(), "no-cache");
       if (n > 0) p += std::min(static_cast<size_t>(n), remaining());

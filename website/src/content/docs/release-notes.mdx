@@ -196,7 +196,7 @@ mod_pagespeed 2.1.0, 2.2.0, 2.3.0, 2.4.0, 2.5.0, 2.5.2, 2.6.0, 2.7.0, 2.8.0, 2.8
 </div>
 
 <div class="rn-entry" id="v2-0-37">
-<p class="rn-summary-line"><span class="rn-ver"><a href="/docs/release-notes-2-0/#v2-0-37">2.0.37</a></span> <span class="rn-date">2026-07-11</span> <span class="rn-badge rn-badge-opt">optimizer worker</span> <span class="rn-lede">Security: runtime-image rebuild and admin-console hardening, plus cache fixes. Update recommended.</span></p>
+<p class="rn-summary-line"><span class="rn-ver"><a href="/docs/release-notes-2-0/#v2-0-37">2.0.37</a></span> <span class="rn-date">2026-07-12</span> <span class="rn-badge rn-badge-opt">optimizer worker</span> <span class="rn-lede">Security: runtime-image rebuild and admin-console hardening, plus cache fixes. Update recommended.</span></p>
 </div>
 
 <span id="v1150r18--2026-07-11" class="rn-alias" aria-hidden="true"></span>
@@ -597,13 +597,11 @@ what the three lists below are for.
   is still at `/pagespeed_admin/`.
 - The module still runs in process, inside Apache and nginx, on the server you
   already operate.
-- The Debian and Ubuntu package name is unchanged — `mod-pagespeed-stable` —
-  so the `.deb` paths in your configuration management carry over.
 
 **Changed**
 
 - **The dependency graph was rebased off its 2018-vintage pins.** libwebp
-  moved from 1.1.0 to 1.5.0, which clears CVE-2023-4863; libpng, giflib and
+  moved from 0.6.1 to 1.5.0, which clears CVE-2023-4863; libpng, giflib and
   libjpeg-turbo were brought to current upstream versions; curl moved to the
   8.x line, with the HTTP fetcher rewritten on top of it; and zlib was
   replaced by zlib-ng.
@@ -620,10 +618,14 @@ what the three lists below are for.
   built per distribution with a runtime compatibility guard, so a
   distribution's own nginx patch does not leave you with a module that will
   not load.
-- **Apache 2.4 and later, and one `X-Page-Speed` header.** The `_ap24` suffix
-  is gone from the package name, and the `X-Page-Speed` response header is
-  now the same across every port — no port-specific override and no special
-  expired-state header to special-case in monitoring.
+- **Apache 2.4 and later.** The `_ap24` suffix is gone from the package name.
+  The response header is `X-Mod-Pagespeed` on Apache and `X-Page-Speed` on
+  nginx, IIS and Envoy, with no special expired-state header to special-case
+  in monitoring.
+- **The Debian and Ubuntu package is now `mod-pagespeed`.** It replaces
+  `mod-pagespeed-stable` and `mod-pagespeed-beta`, so configuration management
+  that names the old package needs the new name. See
+  [Migrate from the archived Google module](/docs/migrate-from-google-mod-pagespeed/).
 - **The admin console was rebuilt** as a single-page application, bundled into
   one file so it ships inside the module itself with no extra static-asset
   deployment step. It is the operator UI for cache configuration and filter

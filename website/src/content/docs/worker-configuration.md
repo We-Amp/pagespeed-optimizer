@@ -430,6 +430,83 @@ a fire-and-forget notification to the worker. If the socket is not available
 (worker not running, socket not yet created), the notification is silently
 dropped. The original content continues to be served from the cache.
 
+## Configuration file keys {#config-file-keys}
+
+Settings that can change while the worker runs are stored in `pagespeed.json`, in the directory that holds the cache directory (the parent of `--cache-path`). The same keys are read and written by `GET /v1/config` and `PATCH /v1/config` (see the [HTTP API](/docs/http-api/)). Most keys have a matching [worker flag](#worker-flags). A few keys, such as `avif_speed`, have no flag and are set in the file or through the API only.
+
+Startup-only settings (socket path, cache path and size, thread count, connection limits, query-string stripping, host aliases and the Web Bot Auth and RSL-CAP settings) are not keys: a `PATCH` that names one is answered with "Cannot change at runtime" and the setting is left as it was. A value outside its accepted range is rejected or clamped, as the table says, and `PATCH` reports each outcome in `applied`, `rejected` and `warnings`. Where a flag starts with `--no-` or `--disable-`, the key is its positive or `disable_` counterpart, so `--no-lazy-load-images` is `"disable_lazy_load": true` and `--no-content-analysis` is `"content_analysis": false`.
+
+<!-- generated:begin config-keys -->
+
+| Key                             | Type    | Accepted values                                         | Default    | Worker flag                        | Description                                                                                                                                                                     |
+| ------------------------------- | ------- | ------------------------------------------------------- | ---------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `jpeg_quality`                  | integer | 1 to 100 (out-of-range values are clamped)              | `85`       | `--jpeg-quality`                   | JPEG output quality.                                                                                                                                                            |
+| `webp_quality`                  | integer | 0 to 100 (out-of-range values are clamped)              | `75`       | `--webp-quality`                   | WebP output quality.                                                                                                                                                            |
+| `avif_quality`                  | integer | 0 to 100 (out-of-range values are clamped)              | `60`       | `--avif-quality`                   | AVIF output quality.                                                                                                                                                            |
+| `avif_speed`                    | integer | 0 to 10 (out-of-range values are clamped)               | `6`        | none                               | AVIF encoder speed. 0 is the slowest setting with the best compression, 10 the fastest. Set in `pagespeed.json` or with `PATCH /v1/config` only; there is no command-line flag. |
+| `savedata_jpeg_quality`         | integer | 1 to 100 (out-of-range values are clamped)              | `60`       | `--savedata-jpeg-quality`          | JPEG quality for visitors who send the Save-Data header.                                                                                                                        |
+| `savedata_webp_quality`         | integer | 0 to 100 (out-of-range values are clamped)              | `50`       | `--savedata-webp-quality`          | WebP quality for Save-Data visitors.                                                                                                                                            |
+| `savedata_avif_quality`         | integer | 0 to 100 (out-of-range values are clamped)              | `45`       | `--savedata-avif-quality`          | AVIF quality for Save-Data visitors.                                                                                                                                            |
+| `mobile_width`                  | integer | 0 or 160-10000                                          | `480`      | `--mobile-width`                   | Width in pixels that images are resized to for mobile viewports. 0 turns the mobile size off.                                                                                   |
+| `tablet_width`                  | integer | 0 or 160-10000                                          | `768`      | `--tablet-width`                   | Width in pixels that images are resized to for tablet viewports. 0 turns the tablet size off.                                                                                   |
+| `desktop_width`                 | integer | 0 or 160-10000                                          | `0`        | `--desktop-width`                  | Width in pixels that images are resized to for desktop viewports. 0 means no resize.                                                                                            |
+| `proactive_image_variants`      | boolean | true or false                                           | `false`    | `--proactive-image-variants`       | Generate the other image formats ahead of the first request for them.                                                                                                           |
+| `proactive_viewport_variants`   | boolean | true or false                                           | `true`     | `--no-proactive-viewport-variants` | Generate the other viewport sizes ahead of the first request. `false` is the same as the flag.                                                                                  |
+| `proactive_savedata_variants`   | boolean | true or false                                           | `true`     | `--no-proactive-savedata-variants` | Generate the Save-Data variants ahead of the first request. `false` is the same as the flag.                                                                                    |
+| `proactive_density_variants`    | boolean | true or false                                           | `true`     | `--no-proactive-density-variants`  | Generate the pixel-density variants ahead of the first request. `false` is the same as the flag.                                                                                |
+| `content_analysis`              | boolean | true or false                                           | `true`     | `--no-content-analysis`            | Choose quality presets from the content of each image. `false` is the same as the flag.                                                                                         |
+| `quality_verify`                | boolean | true or false                                           | `true`     | `--no-quality-verify`              | Check each encoded image against the SSIMULACRA2 target. `false` is the same as the flag.                                                                                       |
+| `learned_quality`               | boolean | true or false                                           | `true`     | `--no-learned-quality`             | Predict the quality setting with the learned model. `false` is the same as the flag.                                                                                            |
+| `learned_quality_jpeg`          | boolean | true or false                                           | `true`     | `--no-learned-quality-jpeg`        | Use the learned model for JPEG. `false` is the same as the flag.                                                                                                                |
+| `learned_quality_webp`          | boolean | true or false                                           | `true`     | `--no-learned-quality-webp`        | Use the learned model for WebP. `false` is the same as the flag.                                                                                                                |
+| `learned_quality_avif`          | boolean | true or false                                           | `true`     | `--no-learned-quality-avif`        | Use the learned model for AVIF. `false` is the same as the flag.                                                                                                                |
+| `cache_mode`                    | string  | 'safe' or 'aggressive'                                  | `safe`     | none                               | Cache behavior the module uses when no `pagespeed_cache_mode` directive sets one. Config file only; there is no command-line flag.                                              |
+| `html_mode`                     | string  | `off`, `markdown-static`, `markdown-rendered` or `full` | `full`     | `--html-mode`                      | What the worker does with HTML: `off`, `markdown-static`, `markdown-rendered` or `full`. Wins over `disable_html` when both are given.                                          |
+| `disable_html`                  | boolean | true or false                                           | `false`    | `--disable-html`                   | Legacy form of `html_mode`: `true` is `off`, `false` is `full`. The worker still writes it for older readers.                                                                   |
+| `disable_css`                   | boolean | true or false                                           | `false`    | `--disable-css`                    | Turn CSS minification off.                                                                                                                                                      |
+| `disable_js`                    | boolean | true or false                                           | `false`    | `--disable-js`                     | Turn JavaScript minification off.                                                                                                                                               |
+| `disable_image`                 | boolean | true or false                                           | `false`    | `--disable-image`                  | Turn image transcoding off.                                                                                                                                                     |
+| `disable_lazy_load`             | boolean | true or false                                           | `false`    | `--no-lazy-load-images`            | Turn off `loading="lazy"` injection.                                                                                                                                            |
+| `disable_image_dimensions`      | boolean | true or false                                           | `false`    | `--no-image-dimensions`            | Turn off width and height injection on images.                                                                                                                                  |
+| `disable_lcp_preload`           | boolean | true or false                                           | `false`    | `--no-lcp-preload`                 | Turn off the LCP image preload hint.                                                                                                                                            |
+| `disable_preconnect_injection`  | boolean | true or false                                           | `false`    | `--no-preconnect-injection`        | Turn off preconnect hint injection.                                                                                                                                             |
+| `enable_speculation_rules`      | boolean | true or false                                           | `false`    | `--enable-speculation-rules`       | Inject speculation rules.                                                                                                                                                       |
+| `enable_font_preload`           | boolean | true or false                                           | `false`    | none                               | Preload the web fonts visible text above the fold uses (experimental; see [Font preload](#font-preload)). Config file only; there is no command-line flag.                      |
+| `disable_async_css`             | boolean | true or false                                           | `false`    | `--no-async-css`                   | Keep stylesheets render-blocking and inline no above-the-fold CSS.                                                                                                              |
+| `disable_script_deferral`       | boolean | true or false                                           | `false`    | none                               | Turn script deferral off. Config file only; there is no command-line flag.                                                                                                      |
+| `disable_css_import_flattening` | boolean | true or false                                           | `false`    | `--no-css-import-flattening`       | Turn CSS `@import` flattening off.                                                                                                                                              |
+| `async_css_min_coverage`        | number  | 0.0-1.0                                                 | `0.10`     | `--async-css-min-coverage`         | Minimum share of a stylesheet that is critical before it is deferred. 0 turns the check off.                                                                                    |
+| `async_css_min_deferred_bytes`  | integer | >= 0                                                    | `15000`    | `--async-css-min-deferred-bytes`   | Stylesheets smaller than this many bytes are always deferred, whatever their coverage.                                                                                          |
+| `target_ssimulacra2`            | number  | 0-100                                                   | `70.0`     | `--target-ssimulacra2`             | Target SSIMULACRA2 score.                                                                                                                                                       |
+| `denoise_threshold`             | any     | -                                                       | -          | `--denoise-threshold`              | Deprecated and ignored. Accepted so an existing file keeps loading; a warning is returned.                                                                                      |
+| `denoise_sigma_spatial`         | any     | -                                                       | -          | `--denoise-sigma-spatial`          | Deprecated and ignored. Accepted so an existing file keeps loading; a warning is returned.                                                                                      |
+| `denoise_sigma_range`           | any     | -                                                       | -          | `--denoise-sigma-range`            | Deprecated and ignored. Accepted so an existing file keeps loading; a warning is returned.                                                                                      |
+| `savedata_score_reduction`      | number  | 0-50                                                    | `15.0`     | `--savedata-score-reduction`       | How far the SSIMULACRA2 target drops for Save-Data visitors.                                                                                                                    |
+| `enable_warmup`                 | boolean | true or false                                           | `false`    | `--enable-warmup`                  | Warm up variants of frequently requested URLs.                                                                                                                                  |
+| `ssimulacra2_tolerance`         | number  | 0-50                                                    | `5.0`      | `--ssimulacra2-tolerance`          | Accepted deviation from the SSIMULACRA2 target.                                                                                                                                 |
+| `gzip_level`                    | integer | 0 to 9 (out-of-range values are clamped)                | `6`        | `--gzip-level`                     | Gzip compression level. 0 turns gzip off.                                                                                                                                       |
+| `brotli_level`                  | integer | 0 to 11 (out-of-range values are clamped)               | `6`        | `--brotli-level`                   | Brotli compression level. 0 turns Brotli off.                                                                                                                                   |
+| `svg_mode`                      | string  | detect, preview, or auto                                | `detect`   | `--svg-mode`                       | SVG auto-vectorization mode.                                                                                                                                                    |
+| `svg_candidacy_threshold`       | integer | 0 to 100 (out-of-range values are clamped)              | `50`       | `--svg-candidacy-threshold`        | Candidacy score threshold for vectorization.                                                                                                                                    |
+| `svg_max_pixels`                | integer | 1-16777216                                              | `65536`    | `--svg-max-pixels`                 | Maximum decoded size, in pixels, of an image considered for vectorization.                                                                                                      |
+| `svg_preset`                    | integer | 0-2                                                     | `1`        | `--svg-preset`                     | Vectorizer preset: 0 black and white, 1 poster, 2 photo. Reserved.                                                                                                              |
+| `svg_color_precision`           | integer | 0-8                                                     | `0`        | `--svg-color-precision`            | Color precision: 0 adaptive, 1 to 8 fixed.                                                                                                                                      |
+| `svg_filter_speckle`            | integer | 0-1000                                                  | `4`        | `--svg-filter-speckle`             | Minimum cluster area kept.                                                                                                                                                      |
+| `svg_max_paths`                 | integer | 1-100000                                                | `500`      | `--svg-max-paths`                  | Maximum number of `<path>` elements in a generated SVG.                                                                                                                         |
+| `svg_max_svg_bytes`             | integer | 1KB-16MB                                                | `262144`   | `--svg-max-svg-bytes`              | Maximum uncompressed size, in bytes, of a generated SVG.                                                                                                                        |
+| `svg_fidelity_threshold`        | number  | 0-100                                                   | `55.0`     | `--svg-fidelity-threshold`         | Minimum SSIMULACRA2 score for a vectorized result. Reserved.                                                                                                                    |
+| `svg_exclude_lcp`               | boolean | true or false                                           | `true`     | `--svg-exclude-lcp`                | Skip LCP images.                                                                                                                                                                |
+| `svg_timeout_ms`                | integer | 10-60000                                                | `500`      | `--svg-timeout-ms`                 | Vectorization time limit in milliseconds. Reserved.                                                                                                                             |
+| `quality_cap_margin`            | integer | 0 to 50 (out-of-range values are clamped)               | `10`       | none                               | Deprecated and ignored: it no longer changes the quality cap. Use `no_quality_cap`.                                                                                             |
+| `no_quality_cap`                | boolean | true or false                                           | `false`    | none                               | Turn off the cap that keeps a same-format JPEG re-encode at the detected source quality. Config file only; there is no command-line flag.                                       |
+| `max_url_length`                | integer | 64-65536                                                | `8192`     | `--max-url-length`                 | Maximum URL length, in bytes.                                                                                                                                                   |
+| `max_html_size`                 | integer | 1KB-64MB                                                | `5242880`  | `--max-html-size`                  | Maximum HTML size, in bytes.                                                                                                                                                    |
+| `max_css_size`                  | integer | 1KB-64MB                                                | `2097152`  | `--max-css-size`                   | Maximum CSS size, in bytes.                                                                                                                                                     |
+| `max_js_size`                   | integer | 1KB-64MB                                                | `2097152`  | `--max-js-size`                    | Maximum JavaScript size, in bytes.                                                                                                                                              |
+| `max_image_size`                | integer | 1KB-256MB                                               | `10485760` | `--max-image-size`                 | Maximum image size, in bytes.                                                                                                                                                   |
+
+<!-- generated:end config-keys -->
+
 ## Worker flags
 
 The `factory_worker` binary accepts the flags below. The blocks are generated
@@ -991,9 +1068,9 @@ See [CSS import flattening](#css-import-flattening).
 Mobile viewport resize width (default: 480, 0=disable)
 
 Images wider than the target are downscaled, preserving aspect ratio; images
-already smaller are not resized. In the config file (`pagespeed.json`,
-`PATCH /v1/config`), `0` disables resizing for the viewport. The command-line
-flag currently accepts only 160-10000. See
+already smaller are not resized. `0` disables resizing for the
+viewport; any other value must be 160-10000. This holds on the command line, in
+the config file (`pagespeed.json`) and for `PATCH /v1/config`. See
 [Viewport resize widths](#viewport-resize-widths).
 
 #### --tablet-width {#--tablet-width}
@@ -1003,8 +1080,9 @@ flag currently accepts only 160-10000. See
 
 Tablet viewport resize width (default: 768, 0=disable)
 
-In the config file, `0` disables resizing for the viewport; the command-line
-flag currently accepts only 160-10000. See [Viewport resize widths](#viewport-resize-widths).
+`0` disables resizing for the viewport; any other value must be 160-10000, on
+the command line and in the config file. See
+[Viewport resize widths](#viewport-resize-widths).
 
 #### --desktop-width {#--desktop-width}
 
@@ -1013,9 +1091,8 @@ flag currently accepts only 160-10000. See [Viewport resize widths](#viewport-re
 
 Desktop viewport resize width (default: 0=no resize)
 
-The default `0` means desktop images are not resized. Only the config file
-accepts `0` explicitly; the command-line flag currently accepts only 160-10000.
-See
+The default `0` means desktop images are not resized. `0` is accepted on the
+command line and in the config file; any other value must be 160-10000. See
 [Viewport resize widths](#viewport-resize-widths).
 
 #### --jpeg-quality {#--jpeg-quality}
@@ -1140,9 +1217,9 @@ with log aggregation.
 #### --api-socket {#--api-socket}
 
 - **Syntax:** `--api-socket [PATH]`
-- **Default:** `/run/pagespeed-optimizer/api.sock`
+- **Default:** `off`
 
-Serve the management API over a unix socket, mode 0660 (default path: /run/pagespeed-optimizer/api.sock)
+Serve the management API over a unix socket, mode 0660 (default: off; a bare --api-socket uses /run/pagespeed-optimizer/api.sock)
 
 The recommended local transport: filesystem permission (group `pagespeed`) is
 the credential, the worker binds no TCP port, and no bearer token is asked for
@@ -1592,9 +1669,9 @@ Experimental; behavior may change between releases. See
 #### --agent-optimize-paths {#--agent-optimize-paths}
 
 - **Syntax:** `--agent-optimize-paths LIST`
-- **Default:** —
+- **Default:** `all`
 
-Comma-separated path prefixes to enable
+Comma-separated path prefixes; only sitemap URLs under them are listed in /llms.txt (default: all). Does not limit which pages get the markdown variant
 
 #### --agent-optimize-llms-txt {#--agent-optimize-llms-txt}
 
@@ -1605,10 +1682,10 @@ Publish a synthesized /llms.txt site index (requires --agent-optimize)
 
 #### --agent-optimize-sitemap-url {#--agent-optimize-sitemap-url}
 
-- **Syntax:** `--agent-optimize-sitemap-url URL`
-- **Default:** —
+- **Syntax:** `--agent-optimize-sitemap-url PATH`
+- **Default:** `/sitemap.xml`
 
-Sitemap to build /llms.txt from
+Sitemap to build /llms.txt from, an own-origin path (default: /sitemap.xml)
 
 #### --[no-]agent-optimize-respect-ai-directives {#--no-agent-optimize-respect-ai-directives}
 
@@ -1676,9 +1753,9 @@ keyid=name pairs (comma-separated) promoting a verified signature to a named bot
 #### --web-bot-auth-public-counter {#--web-bot-auth-public-counter}
 
 - **Syntax:** `--web-bot-auth-public-counter MODE`
-- **Default:** —
+- **Default:** `off`
 
-opt-in verified-crawl counter (experimental): off (default) | private | public. Enabling a non-off mode publishes a discoverable marker at /.well-known/webbotauth-counter. The exact doc is gated by the PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN env bearer token.
+opt-in verified-crawl counter (experimental): off | private | public (default: off). Enabling a non-off mode publishes a discoverable marker at /.well-known/webbotauth-counter. The exact doc is gated by a bearer token that nginx reads from PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN (set it for nginx, not for the worker), and add env PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN; to the main context of nginx.conf so nginx passes it to its worker processes.
 
 ### RSL-CAP enforcement (experimental, off by default) {#flags-rsl-cap-enforcement-experimental-off-by-default}
 
@@ -1764,10 +1841,9 @@ are skipped, so the actual number of new writes is typically much smaller.
 [`--mobile-width`](#--mobile-width), [`--tablet-width`](#--tablet-width) and
 [`--desktop-width`](#--desktop-width) set the target width for viewport-based
 image resizing. Images wider than the target are downscaled (preserving aspect
-ratio). Images already smaller than the target are not resized. In the config
-file (`pagespeed.json` or `PATCH /v1/config`) each key also accepts `0`, which
-turns resizing off for that viewport class. The command-line flags currently
-accept only 160-10000.
+ratio). Images already smaller than the target are not resized. Each flag, and
+each key in the config file (`pagespeed.json` or `PATCH /v1/config`), accepts `0`,
+which turns resizing off for that viewport class, or a value from 160 to 10000.
 
 ```bash
 factory_worker --mobile-width 480 --tablet-width 768
@@ -1938,6 +2014,54 @@ with `async`, `defer`, or `type="module"` are left unchanged. The worker uses
 path-boundary suffix matching to map analysis results to script URLs across
 pages.
 
+### Font preload (experimental) {#font-preload}
+
+Font preload is experimental and off by default, and has no flag. Turn it on
+with `"enable_font_preload": true` in `pagespeed.json` or through
+`PATCH /v1/config`. The setting takes effect without a restart. It needs
+browser analysis
+([`--enable-browser-analysis`](#--enable-browser-analysis)). While it is off,
+browser analysis does not measure fonts, so a page analyzed then gets font
+preloads only after its next analysis.
+
+For each viewport (mobile, tablet, desktop), browser analysis records the web
+fonts that visible text above the fold is set in, as the browser requested
+them while it rendered the page. The worker then adds at most two
+`<link rel="preload" as="font" type="font/woff2" crossorigin>` tags to the
+page, before its first stylesheet. A font is preloaded only when all of these
+hold:
+
+- It is a WOFF2 font on the page's own origin.
+- It is named in an `@font-face` rule of the page's current stylesheets,
+  and those stylesheets were all available to the worker.
+- The page has text in the font's `unicode-range`.
+- The page's Content-Security-Policy allows it (`font-src`, else
+  `default-src`, with no `sandbox` that leaves out `allow-same-origin`), and
+  the page's response headers were recorded, so a CSP header cannot be
+  missed.
+- The preload can name the font in the same form the stylesheet does. A
+  root-relative `src` gets a root-relative preload, so it resolves against
+  whichever host (including a host alias) serves the page. This needs a
+  page without `<base href>` whose stylesheets are linked by relative or
+  root-relative URLs; otherwise such a font is not preloaded. An absolute
+  `src` gets the same absolute URL.
+- The page does not preload it already.
+
+Preloads the page already has for fonts count toward the limit of two. A page
+with two or more of its own adds none.
+
+A page already optimized keeps its font preloads until it is processed again,
+after the option is turned off or the stylesheet changes. Until then a
+visitor may fetch at most two fonts the page no longer uses.
+
+Browser analysis reads fonts from the stylesheets the worker gathers for the
+page. Fonts that only stylesheets loaded by scripts declare, `@font-face`
+rules in a page's own `<style>` elements, and text in pseudo-elements are not
+measured. Text is matched as written, without `text-transform`: where a
+`unicode-range` subset is needed only for transformed text, the preload can
+name a font the browser does not use. Such a preload only costs a download;
+it does not change how the page renders.
+
 ## Transforms
 
 Per-transform reference. Each entry names the optimizer worker's control
@@ -1994,8 +2118,9 @@ Injects `<link rel="preload" as="image" fetchpriority="high">` in
 `<head>` for the predicted LCP image and writes the URL to the Early
 Hints cache sentinel, so nginx can emit `103 Early Hints` or `Link`
 response headers on subsequent requests. Toggleable via
-[`--no-lcp-preload`](#--no-lcp-preload). (module equivalent:
-`hint_preload_subresources`.)
+[`--no-lcp-preload`](#--no-lcp-preload). (The nearest module filter is
+`prioritize_critical_images`, which raises the image's fetch priority but
+does not preload it.)
 
 ### Preconnect injection {#preconnect-injection}
 

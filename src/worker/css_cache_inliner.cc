@@ -245,8 +245,16 @@ std::string InlineCachedStylesheets(std::string_view html,
     auto flat = css::FlattenImports(*content, resolved, any_key_lookup,
                                     /*max_depth=*/5, page_scheme);
 
+    // The inlined copy is read against the document base: its relative
+    // url()s are rewritten to name what they name in the sheet
+    // (RebaseSheetForDocument). Where that cannot be done for certain the
+    // <link> stays.
+    std::optional<std::string> rebased =
+        RebaseSheetForDocument(bases, flat.css, resolved);
+    if (!rebased.has_value()) continue;
+
     // XSS sanitize: strip null bytes.
-    std::string sanitized = SanitizeCss(flat.css);
+    std::string sanitized = SanitizeCss(*rebased);
 
     // Wrap in @media if media attribute is non-empty and not "all".
     // Validate the media value to prevent CSS injection via crafted

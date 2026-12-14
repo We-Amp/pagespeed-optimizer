@@ -877,7 +877,8 @@ TEST(PageSpeedCApi, HtmlScanElementClasses) {
   // Find the div element.
   for (size_t i = 0; i < count; ++i) {
     const char* tag = nullptr;
-    ps_scan_element(result, i, &tag, nullptr, nullptr, nullptr);
+    ASSERT_EQ(ps_scan_element(result, i, &tag, nullptr, nullptr, nullptr),
+              PS_OK);
     if (std::strcmp(tag, "div") == 0) {
       const char** classes = nullptr;
       size_t nclasses = ps_scan_element_classes(result, i, &classes);
@@ -1266,6 +1267,101 @@ TEST(PageSpeedCApi, HtmlProcessPastThePageLimitKeepsItsTail) {
       << output.substr(output.size() > 300 ? output.size() - 300 : 0);
 
   ps_html_result_free(result);
+}
+
+namespace {
+
+// A page with an image run up front, so the default transforms change it.
+// With `script_bytes` > 0 an inline script of that size follows, then a tail.
+std::string PageWithInlineScript(size_t script_bytes) {
+  std::string html =
+      "<html><head><title>t</title></head><body>"
+      "<img src=\"/p1.jpg\"><img src=\"/p2.jpg\"><img src=\"/p3.jpg\">"
+      "<img src=\"/p4.jpg\"><img src=\"/p5.jpg\">";
+  if (script_bytes > 0) {
+    html += "<script>var s=\"";
+    html.append(script_bytes, 'x');
+    html += "\";</script>";
+  }
+  html += "<p>tail</p></body></html>";
+  return html;
+}
+
+}  // namespace
+
+// One token larger than the parser's 10 MB token cap stops the parse there.
+// The page must come back unchanged, so the caller serves the original
+// bytes, never a copy cut off after the first 10 MB.
+TEST(PageSpeedCApi, HtmlProcessTokenOverParserCapIsUnchanged) {
+  ps_html_config_t config;
+  ps_html_config_init(&config);
+  config.max_html_size = size_t{16} << 20;
+
+  // Control: the same page without the big script is changed.
+  const std::string small = PageWithInlineScript(0);
+  ps_html_result_t* result = nullptr;
+  ASSERT_EQ(
+      ps_html_process(small.data(), small.size(), "http://example.com/page",
+                      nullptr, &config, nullptr, &result),
+      PS_OK);
+  ASSERT_NE(result, nullptr);
+  ASSERT_EQ(ps_html_result_modified(result), 1);
+  ps_html_result_free(result);
+
+  const std::string html = PageWithInlineScript(size_t{11} << 20);
+  ASSERT_LE(html.size(), config.max_html_size);
+  result = nullptr;
+  ASSERT_EQ(ps_html_process(html.data(), html.size(), "http://example.com/page",
+                            nullptr, &config, nullptr, &result),
+            PS_OK);
+  ASSERT_NE(result, nullptr);
+  EXPECT_EQ(ps_html_result_modified(result), 0);
+  EXPECT_EQ(ps_html_result_has_critical_css(result), 0);
+  size_t out_len = 1;
+  EXPECT_EQ(ps_html_result_output(result, &out_len), nullptr);
+  EXPECT_EQ(out_len, 0u);
+  ps_html_result_free(result);
+}
+
+TEST(PageSpeedCApi, HtmlTransformTokenOverParserCapIsUnchanged) {
+  const std::string small = PageWithInlineScript(0);
+  const std::string html = PageWithInlineScript(size_t{11} << 20);
+
+  ps_scan_result_t* scan = nullptr;
+  ASSERT_EQ(
+      ps_html_scan(small.data(), small.size(), "http://example.com/", &scan),
+      PS_OK);
+  ps_html_config_t config;
+  ps_html_config_init(&config);
+  config.enable_critical_css = 0;
+  config.enable_lazy_load = 1;
+  ps_html_transform_t* transform = nullptr;
+  ASSERT_EQ(ps_html_transform_create(scan, &config, nullptr, 0, nullptr,
+                                     nullptr, nullptr, 0, &transform),
+            PS_OK);
+
+  // Control: the same page without the big script is changed.
+  char* out_html = nullptr;
+  size_t out_len = 0;
+  ASSERT_EQ(ps_html_transform_run(transform, small.data(), small.size(),
+                                  "http://example.com/", &out_html, &out_len),
+            PS_OK);
+  ASSERT_EQ(ps_html_transform_modified(transform), 1);
+  ASSERT_NE(out_html, nullptr);
+  ps_free(out_html);
+
+  out_html = nullptr;
+  out_len = 0;
+  ASSERT_EQ(ps_html_transform_run(transform, html.data(), html.size(),
+                                  "http://example.com/", &out_html, &out_len),
+            PS_OK);
+  EXPECT_EQ(ps_html_transform_modified(transform), 0);
+  EXPECT_EQ(out_html, nullptr);
+  EXPECT_EQ(out_len, 0u);
+  if (out_html != nullptr) ps_free(out_html);
+
+  ps_html_transform_free(transform);
+  ps_scan_result_free(scan);
 }
 
 TEST(PageSpeedCApi, HtmlProcessNull) {
@@ -6025,7 +6121,8 @@ const BitTable kCcBits = {
     {"private_bare", PS_CC_ORIGIN_PRIVATE_BARE},
     {"no_cache_qualified", PS_CC_ORIGIN_NO_CACHE_QUALIFIED},
     {"no_cache_bare", PS_CC_ORIGIN_NO_CACHE_BARE},
-    {"s_maxage_repeated", PS_CC_ORIGIN_S_MAXAGE_REPEATED}};
+    {"s_maxage_repeated", PS_CC_ORIGIN_S_MAXAGE_REPEATED},
+    {"no_cache_verified", PS_CC_ORIGIN_NO_CACHE_VERIFIED}};
 const BitTable kNotifyBits = {{"host_vouched", PS_NOTIFY_FLAG_HOST_VOUCHED},
                               {"from_module", PS_NOTIFY_FLAG_FROM_MODULE},
                               {"html_stored", PS_NOTIFY_FLAG_HTML_STORED}};
@@ -7367,7 +7464,9 @@ TEST(PageSpeedCApiPolicy, ServeReasonNamesAreAClosedSet) {
       "scope", "capped", "conditional", "credentialed", "legacy_entry",
       "policy_mismatch", "request_header", "path",
       // PS_API 1.16.
-      "no_acceptable_encoding"};
+      "no_acceptable_encoding",
+      // PS_API 1.18.
+      "stale_grace", "stale_if_error"};
   for (int i = 0; i < static_cast<int>(std::size(names)); ++i) {
     EXPECT_STREQ(ps_html_serve_reason_name(i), names[i]) << i;
   }

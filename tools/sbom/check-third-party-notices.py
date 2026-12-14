@@ -69,8 +69,9 @@ def normalize_name(name):
 def parse_notices(text):
     """Return [(name, [versions], line_number, bundled)] for every entry.
 
-    `bundled` is True when the entry's text says the component comes in through
-    the Rust standard library, so it is not the release the SBOM lists.
+    `bundled` is True when the entry's text says the component is "bundled
+    through the standard library" (of Rust), so it is not the release the SBOM
+    lists. The standard library's own entry (rust-std) is compared as usual.
 
     An entry is a non-indented line followed (after optional continuation
     lines) by an indented block that carries a "License:" line. The name is
@@ -100,7 +101,9 @@ def parse_notices(text):
             j += 1
         if not has_license:
             continue
-        bundled = "standard library" in " ".join(lines[i:j]).lower()
+        bundled = "bundled through the standard library" in re.sub(
+            r"\s+", " ", " ".join(lines[i:j]).lower()
+        )
         head = line.split("(", 1)[0].split()
         name_tokens = []
         versions = []
