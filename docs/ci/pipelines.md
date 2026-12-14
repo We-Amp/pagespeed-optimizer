@@ -204,8 +204,13 @@ hosted), and the job lists `changes` in its `needs` so it reads the route
 directly:
 
 ```yaml
-runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-latest' || 'fleet-heavy' }}
+runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-latest' || (github.event_name == 'merge_group' && 'fleet-heavy-mq' || 'fleet-heavy') }}
 ```
+
+In a merge group, a `fleet-heavy` job takes the priority label `fleet-heavy-mq`
+instead. Every build runner that carries `fleet-heavy` also carries `fleet-heavy-mq`,
+and a subset of them carries only `fleet-heavy-mq`, so merge-queue runs are not
+held up by the pull request tiers.
 
 Such a job carries no `if:` guard (it always runs, on one side or the other),
 except a path filter alone (`needs.changes.outputs.<name> == 'true'`) or, on

@@ -440,7 +440,7 @@ this file automatically).
 - [Run in production](/docs/deployment/) — Hardened multi-service setup,
   permissions, image verification and sizing
 - [Upgrade](/docs/upgrade/) — Moving to a new image tag
-- [Configuration Reference](/docs/configuration/) — Tune cache size, worker
+- [Worker configuration](/docs/worker-configuration/) — Tune cache size, worker
   threads, and other options
 - [Helm Deployment](/docs/helm-deployment/) — Deploy on Kubernetes with the
   official Helm chart

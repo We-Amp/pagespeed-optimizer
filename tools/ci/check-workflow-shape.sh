@@ -314,6 +314,12 @@ is_fleet_queue_route() {
     for f in fleet-heavy fleet-light fleet-windows; do
       want="\${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && '${h}' || '${f}' }}"
       [ "${v}" = "${want}" ] && return 0
+      # fleet-heavy may also name its priority label for merge-group runs.
+      if [ "${f}" = "fleet-heavy" ]; then
+        tail="|| 'fleet-heavy' }}"
+        want="${want%"${tail}"}|| (github.event_name == 'merge_group' && 'fleet-heavy-mq' || 'fleet-heavy') }}"
+        [ "${v}" = "${want}" ] && return 0
+      fi
     done
   done
   return 1

@@ -533,7 +533,8 @@ curl http://localhost:9880/v1/config
 
 Startup-only settings, such as the socket path, cache path, thread count and
 API flags, are not included. See the
-[Configuration Reference](/docs/configuration/) for field descriptions.
+[worker configuration reference](/docs/worker-configuration/) for the settings and their
+keys in `pagespeed.json`.
 
 ### PATCH /v1/config
 
@@ -1423,8 +1424,9 @@ a response, so there is no status code for it.
 
 - [Web Console](/docs/workbench/) -- The console is built on this API — see it
   in action
-- [Configuration Reference](/docs/configuration/) -- Worker flags and nginx
-  directives
+- [Worker configuration](/docs/worker-configuration/) -- Worker flags and
+  `pagespeed.json` keys
+- [Configuration reference](/docs/configuration/) -- Apache and nginx directives
 - [API reference](/docs/api-reference/) -- IPC wire format, management socket,
   capability mask encoding, and C API
 - [Browser Analysis](/docs/browser-analysis/) -- How the capture endpoints
