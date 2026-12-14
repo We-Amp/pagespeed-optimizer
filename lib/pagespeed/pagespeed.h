@@ -3179,10 +3179,9 @@ PS_EXPORT PS_NODISCARD ps_error_t ps_html_scan(const char* html,
 
 PS_EXPORT size_t ps_scan_element_count(const ps_scan_result_t* result);
 
-PS_EXPORT ps_error_t ps_scan_element(const ps_scan_result_t* result,
-                                     size_t index, const char** out_tag,
-                                     const char** out_id, int* out_depth,
-                                     int* out_element_index);
+PS_EXPORT PS_NODISCARD ps_error_t ps_scan_element(
+    const ps_scan_result_t* result, size_t index, const char** out_tag,
+    const char** out_id, int* out_depth, int* out_element_index);
 
 PS_EXPORT size_t ps_scan_element_classes(const ps_scan_result_t* result,
                                          size_t index,
@@ -3190,9 +3189,9 @@ PS_EXPORT size_t ps_scan_element_classes(const ps_scan_result_t* result,
 
 PS_EXPORT size_t ps_scan_stylesheet_count(const ps_scan_result_t* result);
 
-PS_EXPORT ps_error_t ps_scan_stylesheet(const ps_scan_result_t* result,
-                                        size_t index, const char** out_href,
-                                        const char** out_media);
+PS_EXPORT PS_NODISCARD ps_error_t
+ps_scan_stylesheet(const ps_scan_result_t* result, size_t index,
+                   const char** out_href, const char** out_media);
 
 PS_EXPORT const char* ps_scan_inline_css(const ps_scan_result_t* result,
                                          size_t* out_len);
