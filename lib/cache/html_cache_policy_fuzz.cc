@@ -1111,13 +1111,15 @@ void CheckLine(const std::optional<std::string>& line) {
   }
 }
 
-// The qualified no-cache oracle, written without the parser's tokenizer: a
-// raw scan for every `no-cache` that starts the line or follows a comma and
-// optional whitespace, quoted or not (so `ext="x, no-cache=Link"` is found
-// too), reading what follows it.  When the parsed flags say the response's no-cache is NOT blanket,
-// every such occurrence must carry an argument, and every name in it must be
+// The qualified no-cache oracle.  It reads every `no-cache` element of every
+// Cache-Control line, as CacheControlDirectiveSplitter splits the line (so a
+// `no-cache` inside a quoted argument of a well-formed line, such as
+// `ext="x, no-cache=Link"`, is text, not a directive), and reads its argument
+// itself.  When the parsed flags say the response's no-cache is NOT blanket,
+// every such element must carry an argument, and every name in it must be
 // Set-Cookie or Set-Cookie2.  The parser may be stricter than this (it reads
-// more lines as blanket), never looser.
+// more lines as blanket, e.g. a quoted comma anywhere on a line), never
+// looser.
 bool LowerEquals(std::string_view s, std::string_view lower) {
   return NameIs(s, lower);
 }
@@ -1163,34 +1165,23 @@ void CheckNoCacheVerified(const ParsedBlob& parsed) {
   if ((f & AlternateMetadata::kCCOriginNoCache) == 0 || NoCacheIsBlanket(f)) {
     return;
   }
-  constexpr std::string_view kNoCache = "no-cache";
   for (std::string_view line : lines) {
-    for (size_t at = 0; at + kNoCache.size() <= line.size(); ++at) {
-      if (!LowerEquals(line.substr(at, kNoCache.size()), kNoCache)) continue;
-      size_t before = at;
-      while (before > 0 &&
-             (line[before - 1] == ' ' || line[before - 1] == '\t')) {
-        --before;
+    CacheControlDirectiveSplitter split(line);
+    for (std::string_view element; split.Next(&element);) {
+      const size_t eq = element.find('=');
+      if (!LowerEquals(TrimSpaces(element.substr(0, eq)), "no-cache")) {
+        continue;
       }
-      if (before > 0 && line[before - 1] != ',') continue;
-      std::string_view rest = line.substr(at + kNoCache.size());
-      while (!rest.empty() && (rest.front() == ' ' || rest.front() == '\t')) {
-        rest.remove_prefix(1);
-      }
-      if (rest.empty() || rest.front() == ',') {
+      if (eq == std::string_view::npos) {
         Violation("a bare no-cache read as not blanket");
       }
-      if (rest.front() != '=') continue;  // not this directive (`no-cachex`)
-      rest.remove_prefix(1);
-      while (!rest.empty() && (rest.front() == ' ' || rest.front() == '\t')) {
-        rest.remove_prefix(1);
-      }
+      std::string_view rest = TrimSpaces(element.substr(eq + 1));
       std::string_view names;
       if (!rest.empty() && rest.front() == '"') {
         rest.remove_prefix(1);
         names = rest.substr(0, rest.find('"'));
       } else {
-        names = rest.substr(0, rest.find(','));
+        names = rest;
       }
       if (!OnlyCookieNames(names)) {
         Violation("a no-cache naming another field read as not blanket");
@@ -1454,6 +1445,14 @@ std::vector<std::string> BuildSeeds() {
   seeds.push_back(
       Blob({kType, "ETag: \"v\"", "Cache-Control: no-cache=\"Set-Cookie\"",
             "Cache-Control: no-cache=\"X-Foo\", max-age=60"}));
+  // A no-cache inside a quoted argument on a line of its own is text, not a
+  // second no-cache.
+  seeds.push_back(Blob({kType, "ETag: \"v\"",
+                        "Cache-Control: max-age=60, no-cache=\"Set-Cookie\"",
+                        "Cache-Control: ext=\"x, no-cache=Link\""}));
+  seeds.push_back(Blob({kType, "ETag: \"v\"",
+                        "Cache-Control: max-age=60, no-cache=\"Set-Cookie\"",
+                        "Cache-Control: ext=\"x, no-cache, y\""}));
   seeds.push_back(Blob(
       {kType, "ETag: \"v\"", "Cache-Control: no-cache=\"x, max-age=99999\""}));
   seeds.push_back(Blob({":body-bytes: 99999999999", kType, kAge}));
