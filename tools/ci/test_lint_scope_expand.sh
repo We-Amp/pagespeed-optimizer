@@ -50,6 +50,11 @@ printf '#include "lib/a/cyc_a.h"\n' > src/cyc_user.cc
 # A vendored html kernel TU is carved out even though it includes the header.
 mkdir -p lib/html
 printf '#include "lib/a/leaf.h"\n' > lib/html/html_name.cc
+# deep.h is included by no .cc, only by deep_wrap.h, which src/deep_user.cc
+# includes: the header-only chain that needs the transitive fallback.
+: > lib/a/deep.h
+printf '#include "lib/a/deep.h"\n' > lib/a/deep_wrap.h
+printf '#include "lib/a/deep_wrap.h"\n' > src/deep_user.cc
 
 CC="${WORK}/cc.txt"
 HDR="${WORK}/hdr.txt"
@@ -92,27 +97,33 @@ run_case "leaf header with two includers" "" $'lib/a/pair.h\n' $'src/eight.cc\ns
 run_case "same-named header elsewhere is not confused" "" $'lib/b/leaf.h\n' "src/six.cc"
 
 # notification_sender_win.cc and lib/js/js_vendored.cc include leaf.h too; the
-# carve-outs drop them.
-run_case "leaf header: direct includers plus the chain above it" "" $'lib/a/leaf.h\n' \
-  $'lib/a/one.cc\nsrc/three.cc\nsrc/two.cc\ntest/four.cc'
+# carve-outs drop them. four.cc reaches leaf.h only through top.h and mid.h, so
+# a header change does not lint it (direct includers only).
+run_case "leaf header: direct includers only" "" $'lib/a/leaf.h\n' $'lib/a/one.cc\nsrc/two.cc'
 
-run_case "transitive chain from the top header only" "" $'lib/a/top.h\n' "test/four.cc"
+run_case "top header: its direct includer" "" $'lib/a/top.h\n' "test/four.cc"
 
-run_case "mid header reaches the top header's includer" "" $'lib/a/mid.h\n' $'src/three.cc\ntest/four.cc'
+run_case "mid header: direct includer, not the includer above top.h" "" $'lib/a/mid.h\n' "src/three.cc"
+
+run_case "header reached only through another header falls back to transitive" "" \
+  $'lib/a/deep.h\n' "src/deep_user.cc"
 
 run_case "header with no includers" "" $'lib/a/orphan.h\n' ""
 
 run_case "angle-bracket include of a repo header" "" $'lib/a/angle.h\n' "test/five.cc"
 
 run_case "changed .cc plus header are merged" $'src/six.cc\n' $'lib/a/mid.h\n' \
-  $'src/six.cc\nsrc/three.cc\ntest/four.cc'
+  $'src/six.cc\nsrc/three.cc'
 
-run_case "TU outside the compile database is dropped" "" $'lib/a/leaf.h\n' \
-  $'lib/a/one.cc\nsrc/three.cc\nsrc/two.cc\ntest/four.cc' "${DB}"
+run_case "TU outside the compile database is dropped" "" $'lib/a/deep.h\n' "" "${DB}"
+
+run_case "TUs in the compile database are kept" "" $'lib/a/leaf.h\n' $'lib/a/one.cc\nsrc/two.cc' "${DB}"
 
 run_case "changed .cc absent from the database is dropped" $'src/not_in_db.cc\n' "" "" "${DB}"
 
 run_case "include cycle terminates" "" $'lib/a/cyc_a.h\n' "src/cyc_user.cc"
+
+run_case "include cycle terminates in the transitive fallback" "" $'lib/a/cyc_b.h\n' "src/cyc_user.cc"
 
 run_case "vendored lib/html stem is carved out" $'lib/html/html_name.cc\n' "" ""
 
