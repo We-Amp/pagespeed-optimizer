@@ -1,0 +1,3 @@
+# Test-only dependencies, pinned. Install with requirements.txt for the
+# smoke test; the unit tests need only this file.
+pytest==9.1.1
