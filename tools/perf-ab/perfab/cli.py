@@ -243,7 +243,8 @@ def cmd_analyze(a: argparse.Namespace) -> int:
     if meta["throttle_suspect_runs"]:
         print(
             f"warning: {meta['throttle_suspect_runs']} run(s) show a TTFB far below the "
-            "emulated latency; throttling may not have applied",
+            "emulated latency or a CPU slowdown below the requested one; "
+            "throttling may not have applied",
             file=sys.stderr,
         )
     if gate_result:
