@@ -829,7 +829,7 @@ describe('ungraded warnings', () => {
     const r = withW('ungraded', [robots(['Claude-SearchBot'])]);
     const [w] = ungradedWarnings(r);
     expect(w.text).toBe(
-      'robots.txt blocks 1 search-index crawler for this page: Claude-SearchBot. The answer engines behind these crawlers may not show this page.',
+      'robots.txt blocks 1 search-index crawler for this page, a subset of the search and user-triggered crawlers counted above: Claude-SearchBot. The answer engines behind these crawlers may not show this page.',
     );
     expect(w.text.toLowerCase()).not.toMatch(/grade|score/);
     expect(formatAiread(r).grade).toBeNull();
