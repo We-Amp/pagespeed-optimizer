@@ -98,6 +98,9 @@ run_case "the selection script lints the whole tree" "${PR}" 0 "M${T}tools/ci/li
 run_case ".clang-format change formats the whole tree" "${PR}" 0 "M${T}.clang-format"$'\n' \
   "none full false" "" "" ""
 
+run_case "the format selector formats the whole tree" "${PR}" 0 "M${T}tools/ci/lint-format-select.sh"$'\n' \
+  "none full false" "" "" ""
+
 # The image is also a clang-tidy trigger here (LINT_TRIGGER_PATHS).
 run_case "Dockerfile change lints and formats the whole tree" "${PR}" 0 "M${T}docker/Dockerfile"$'\n' \
   "full full false" "" "" ""
