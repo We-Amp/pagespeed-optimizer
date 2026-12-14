@@ -7693,9 +7693,11 @@ void Worker::HandleNotification(const CacheNotification& notification,
       transform_parser.ParseText(html_content);
       transform_parser.FinishParse();
 
-      // A token past the parser's size cap stops the parse there, so the
-      // output lacks the rest of the page: never store it, keep serving the
-      // original.
+      // A token past the parser's 10 MB token cap does not stop the parse:
+      // the page is optimized up to that token, and the token and the rest
+      // of the page are passed through unchanged. Only a parse-size limit
+      // sets size_limit_exceeded() and drops the rest of the page; then
+      // never store the output, keep serving the original.
       if (transform_parser.size_limit_exceeded()) {
         stats_.html_assembly_skipped.fetch_add(1, std::memory_order_relaxed);
         LogInfo(
