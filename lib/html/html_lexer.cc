@@ -1445,16 +1445,21 @@ void HtmlLexer::FinishParse() {
   // were open where that text began, not at the end of the input: their end
   // tags, if any, are in that text, and what is open at its end is not known.
   // They close with UNCLOSED, so no end tag is written for them, whatever a
-  // filter adds after the text.
+  // filter adds after the text. That holds when the size limit was exceeded
+  // too: closing the element that the passed-through text began in set
+  // skip_parsing_, but the text still holds the rest of the input. A switch
+  // that was only asked for (pass_through_after_token_) when the size limit
+  // stopped the parse passed nothing through: the rest of the input was
+  // dropped, as on any size-limit stop, so the elements get end tags.
   while (static_cast<int>(element_stack_.size()) > kStartStack) {
     // Chosen for each element: once the size limit is exceeded,
     // CloseElement() sets skip_parsing_, and the elements after that close
     // with EXPLICIT_CLOSE.
     HtmlElement::Style style = HtmlElement::UNCLOSED_AT_EOF;
-    if (skip_parsing_) {
-      style = HtmlElement::EXPLICIT_CLOSE;
-    } else if (passing_through_ || pass_through_after_token_) {
+    if (passing_through_ || (!skip_parsing_ && pass_through_after_token_)) {
       style = HtmlElement::UNCLOSED;
+    } else if (skip_parsing_) {
+      style = HtmlElement::EXPLICIT_CLOSE;
     }
     HtmlElement* element = PopElement();
     element->set_end_line_number(line_);
@@ -1756,10 +1761,17 @@ void HtmlLexer::Parse(const char* text, int size) {
     // tag name, multi-GB <textarea>).  This ceiling is unconditional --
     // it applies even when no size_limit_ is configured.  10MB is
     // generous; legitimate HTML tokens are rarely larger than a few KB.
+    // Past it, the token read so far and the rest of the document are
+    // passed through as text, so the page is served whole, unoptimized
+    // from that token on.
     if (token_.size() > kMaxTokenSize || attr_value_.size() > kMaxTokenSize ||
         literal_.size() > kMaxTokenSize || attr_name_.size() > kMaxTokenSize) {
-      size_limit_exceeded_ = true;
-      skip_parsing_ = true;
+      html_parse_->Warning(id_.c_str(), line_,
+                           "HTML from a token over %zu bytes is served "
+                           "unoptimized",
+                           kMaxTokenSize);
+      PassThroughFromMidToken();
+      PassThrough(text + i, size - i);
       return;
     }
 
@@ -2268,6 +2280,13 @@ void HtmlLexer::NoteTextElementsAfterEndTag(StringPiece name) {
 }
 
 void HtmlLexer::PassThroughFromHiddenEndTag() {
+  PassThroughFromMidToken();
+  html_parse_->Info(id_.c_str(), line_,
+                    "HTML is served unoptimized from a noscript, noembed or "
+                    "noframes end tag inside other markup");
+}
+
+void HtmlLexer::PassThroughFromMidToken() {
   passing_through_ = true;
   if (!pending_literal_close_.empty()) {
     // In the attributes of a literal element's end tag: that end tag goes
@@ -2299,9 +2318,6 @@ void HtmlLexer::PassThroughFromHiddenEndTag() {
   discard_until_start_state_for_error_recovery_ = false;
   script_escape_state_ = HtmlCommentEscapeState::kNone;
   state_ = START;
-  html_parse_->Info(id_.c_str(), line_,
-                    "HTML is served unoptimized from a noscript, noembed or "
-                    "noframes end tag inside other markup");
 }
 
 bool HtmlLexer::FormStartTagIgnored() const {

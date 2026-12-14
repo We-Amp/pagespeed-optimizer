@@ -8445,46 +8445,64 @@ TEST_F(HtmlParseTest, BogusCommentAfterSlash) {
 }
 
 // =============================================================================
-// Coverage: html_lexer.cc kMaxTokenSize guard (lines 1080-1088).
-// An unclosed comment causes unbounded token_ accumulation. The kMaxTokenSize
-// guard (10MB) sets size_limit_exceeded_ and skip_parsing_ to prevent OOM.
+// Coverage: html_lexer.cc kMaxTokenSize guard.
+// An unclosed comment causes unbounded token_ accumulation. Once a buffer
+// crosses the kMaxTokenSize ceiling (10MB), the token read so far and the
+// rest of the document are passed through as text, so the output is the
+// input and nothing is dropped.
 // =============================================================================
 
-TEST_F(HtmlParseTest, TokenSizeLimitAbortsOnHugeUnclosedComment) {
-  // kMaxTokenSize in html_lexer.cc is 10 * 1024 * 1024 (10MB).
-  // Build an unclosed comment whose token_ exceeds that limit.
-  // We need kMaxTokenSize + 2 characters because the guard checks
-  // token_.size() > kMaxTokenSize BEFORE appending each character.
-  constexpr size_t kMaxTokenSize = static_cast<const size_t>(10 * 1024 * 1024);
+// kMaxTokenSize in html_lexer.cc is 10 * 1024 * 1024 (10MB). The tests use
+// kMaxTokenSize + 2 characters because the guard checks the buffer sizes
+// before appending each character.
+constexpr size_t kTestMaxTokenSize = size_t{10} * 1024 * 1024;
+
+TEST_F(HtmlParseTest, TokenSizeLimitPassesThroughUnclosedComment) {
   std::string huge_comment = "<!--";
-  huge_comment.append(kMaxTokenSize + 2, 'A');
-  // Do NOT close the comment — this forces token_ to grow unboundedly.
+  huge_comment.append(kTestMaxTokenSize + 2, 'A');
+  // Do NOT close the comment: this forces token_ to grow unboundedly.
 
-  output_.clear();
-  html_parse_->StartParse("http://test.com/");
-  html_parse_->ParseText(huge_comment);
-  html_parse_->FinishParse();
+  Parse(huge_comment);
 
-  // The guard should have fired: size_limit_exceeded_ = true.
-  EXPECT_TRUE(html_parse_->size_limit_exceeded());
+  EXPECT_TRUE(html_parse_->passing_through());
+  EXPECT_FALSE(html_parse_->size_limit_exceeded());
+  EXPECT_TRUE(output_ == huge_comment);
 }
 
-TEST_F(HtmlParseTest, TokenSizeLimitStopsProcessingRemainingInput) {
-  // After the token size guard fires, subsequent input is ignored.
-  constexpr size_t kMaxTokenSize = static_cast<const size_t>(10 * 1024 * 1024);
-  std::string huge_comment = "<!--";
-  huge_comment.append(kMaxTokenSize + 1, 'A');
-  // Close the comment, then add a marker tag that should be skipped.
-  huge_comment += "--><div id=\"marker\">visible</div>";
+TEST_F(HtmlParseTest, TokenSizeLimitKeepsRemainingInput) {
+  std::string input = "<div><!--";
+  input.append(kTestMaxTokenSize + 1, 'A');
+  // Close the comment, then add markup that must still be served.
+  input += "--><div id=\"marker\">visible</div></div><p>tail";
 
-  output_.clear();
-  html_parse_->StartParse("http://test.com/");
-  html_parse_->ParseText(huge_comment);
-  html_parse_->FinishParse();
+  Parse(input);
 
-  EXPECT_TRUE(html_parse_->size_limit_exceeded());
-  // The marker tag should NOT appear in output — parsing was aborted.
-  EXPECT_EQ(std::string::npos, output_.find("marker"));
+  EXPECT_TRUE(html_parse_->passing_through());
+  // Nothing is dropped, and no end tag is added for the open elements.
+  EXPECT_TRUE(output_ == input);
+}
+
+TEST_F(HtmlParseTest, TokenSizeLimitPassesThroughHugeScript) {
+  std::string input = "<html><body><script>var a = \"";
+  input.append(kTestMaxTokenSize + 2, 'A');
+  input += "\";</script><div id=\"marker\">visible</div></body></html>";
+
+  Parse(input);
+
+  EXPECT_TRUE(html_parse_->passing_through());
+  EXPECT_TRUE(output_ == input);
+}
+
+TEST_F(HtmlParseTest, TokenSizeLimitPassesThroughHugeAttribute) {
+  std::string input =
+      "<html><body><p>before</p><img src=\"data:image/png;base64,";
+  input.append(kTestMaxTokenSize + 2, 'A');
+  input += "\" alt=\"x\"><div id=\"marker\">visible</div></body></html>";
+
+  Parse(input);
+
+  EXPECT_TRUE(html_parse_->passing_through());
+  EXPECT_TRUE(output_ == input);
 }
 
 TEST_F(HtmlParseTest, TokenSizeLimitNotTriggeredUnderLimit) {

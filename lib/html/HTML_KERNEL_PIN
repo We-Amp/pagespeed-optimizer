@@ -14,5 +14,5 @@
 # floor — for changes arriving via PR, the floor only moves forward.
 # Convention: on a routine pin bump, move the floor to the new pin in the
 # same commit. See lib/html/CLAUDE.md.
-a5b45ef07e2dc920d8fd88599aeaf49559f0a4cc  Release 2.11.0 landing (#1071)
-floor a5b45ef07e2dc920d8fd88599aeaf49559f0a4cc
+520d7b80e4b4894d3083b54754c8213bcdf444fc  build(docker): drop Java and the Closure Compiler from the dev and scanner images (#1246)
+floor 520d7b80e4b4894d3083b54754c8213bcdf444fc
