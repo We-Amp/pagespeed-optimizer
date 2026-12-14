@@ -157,7 +157,9 @@ CPE_PRODUCTS = {
 
 # Bundled C/C++ deps with no CPE and no scanner-matchable purl, each with the
 # reason. A dep listed here is followed by hand: its upstream releases and
-# security advisories are reviewed when the pin moves.
+# security advisories are reviewed when the pin moves. tools/dependency/README.md
+# ("Libraries without a CPE") lists what each one compiles, what covers it
+# (OSV by commit) and how that review is done.
 CPE_EXEMPT = {
     "re2": "NVD has no CPE for re2 and no advisory database covers it by purl",
     "highway": "NVD has no CPE for highway and no advisory database covers it by purl",
