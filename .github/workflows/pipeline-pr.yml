@@ -600,6 +600,14 @@ jobs:
         run: tools/ci/test_failing_targets.sh
       - name: Nightly red report self-test
         run: tools/ci/test_nightly_red_report.sh
+      # Perf A/B harness unit tests (tools/perf-ab/): about a second, stdlib
+      # plus the pinned pytest, no browser. The browser smoke test
+      # (tests/test_smoke.py) needs Chromium and stays a local check.
+      - name: Perf A/B harness unit tests
+        working-directory: tools/perf-ab
+        run: |
+          python3 -m pip install -q -r requirements-dev.txt
+          python3 -m pytest -q -p no:cacheprovider tests/test_stats.py tests/test_gate.py tests/test_arms.py
 
   # Path filters for the fuzz smokes: a hosted job diffs the pull request's
   # files and publishes one boolean per filter. A fleet job that needs a
