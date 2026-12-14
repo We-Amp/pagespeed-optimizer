@@ -697,6 +697,8 @@ http_archive(
     urls = [
         "https://downloads.sourceforge.net/project/giflib/giflib-6.x/giflib-6.1.3.tar.gz",
         "https://sourceforge.net/projects/giflib/files/giflib-6.x/giflib-6.1.3.tar.gz/download",
+        "https://deb.debian.org/debian/pool/main/g/giflib/giflib_6.1.3.orig.tar.gz",
+        "https://sources.buildroot.net/giflib/giflib-6.1.3.tar.gz",
     ],
 )
 
