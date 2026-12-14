@@ -3092,10 +3092,14 @@ TEST_F(WorkerTest, ProvenLayerOrderNarrowsTheServedMobileBlock) {
     notification.content_type = ContentType::kHtml;
     notification.capability_mask = mask.Encode();
     SendNotification(notification);
+    // CacheOriginal stored the page under the default (desktop) mask's
+    // id, so until the worker writes the desktop variant a desktop read
+    // returns the original page: wait for the worker's write, not for any
+    // entry.
     for (int i = 0; i < 60 * kSanitizerBudgetScale; ++i) {
       std::this_thread::sleep_for(std::chrono::milliseconds(100));
       out.variant = ReadVariant(worker.cache(), url, mask);
-      if (!out.variant.empty()) break;
+      if (!out.variant.empty() && out.variant != html) break;
     }
     out.block_at = out.variant.find("<style data-pagespeed-critical");
     if (out.block_at != std::string::npos) {
