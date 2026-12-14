@@ -2789,7 +2789,7 @@ jobs:
     name: JS fuzz smoke (deterministic oracle replay)
     needs: changes
     # pinned to 24.04: ubuntu-latest is 26.04 since 2026-11-07; migrate via https://github.com/We-Amp/pagespeed-optimizer/issues/687
-    runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-24.04' || (github.event_name == 'merge_group' && 'fleet-heavy-mq' || 'fleet-heavy') }}
+    runs-on: ubuntu-24.04
     if: ${{ needs.changes.outputs.js == 'true' }}
     timeout-minutes: 20
     env:

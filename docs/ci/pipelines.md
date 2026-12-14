@@ -283,6 +283,9 @@ set the job runs slower, never fails for that reason. In `pipeline-pr.yml`:
   `vendor/` passes to the consumer jobs through `actions/cache`, keyed on the
   vendor manifest (`MODULE.bazel`, `.bazelversion`, `bazel/**`,
   `third_party/**`); a dependency bump re-vendors once.
+- **JS fuzz smoke** is short, needs only `changes` and no host-specific
+  facility, so it runs on a hosted runner (`ubuntu-24.04`) in every run; its
+  `runs-on` is the plain hosted label and does not read the route.
 - **Linux Build** and **Linux Unit Tests** use the remote Bazel cache only
   when `BAZEL_CACHE_HOST` is set (`--config=ci`); otherwise they build with
   `--config=docker` and no cache. The build bundle always goes to
