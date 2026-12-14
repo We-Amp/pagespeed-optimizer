@@ -238,6 +238,7 @@ image_codec_test(
         "testdata/pngsuite/gif/*",
     ],
     deps = [
+        ":oversized_image_stubs",
         ":test_utils",
         "//lib/base:basictypes",
         "//lib/base:message_handler",
