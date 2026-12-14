@@ -101,6 +101,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Lossless WebP (convert_to_webp_lossless)](https://modpagespeed.com/docs/filters/convert_to_webp_lossless/): Converts PNG/GIF graphics (not photos) to lossless WebP.
 - [Deduplicate inlined images (dedup_inlined_images)](https://modpagespeed.com/docs/filters/dedup_inlined_images/): Replaces repeated inlined images with JS reference.
 - [Defer JavaScript (defer_javascript)](https://modpagespeed.com/docs/filters/defer_javascript/): Defers JS execution until after page load.
+- [Preload subresources (hint_preload_subresources)](https://modpagespeed.com/docs/filters/hint_preload_subresources/): Adds Link: rel=preload headers.
 - [In-place browser optimization (in_place_optimize_for_browser)](https://modpagespeed.com/docs/filters/in_place_optimize_for_browser/): Retired no-op.
 - [Inline CSS (inline_css)](https://modpagespeed.com/docs/filters/inline_css/): Inlines small external CSS into HTML.
 - [Inline Google Fonts CSS (inline_google_font_css)](https://modpagespeed.com/docs/filters/inline_google_font_css/): Inlines Google Fonts CSS.
@@ -613,8 +614,9 @@ recommended mode while you validate your setup. See
 ## Next steps
 
 - [Is it working?](https://modpagespeed.com/docs/is-it-working/): the header table and the first checks
-- [Configuration reference](https://modpagespeed.com/docs/configuration/): all directives, worker
-  flags and tuning options
+- [Worker configuration](https://modpagespeed.com/docs/worker-configuration/): all worker flags and
+  tuning options
+- [Configuration reference](https://modpagespeed.com/docs/configuration/): Apache and nginx directives
 - [Run in production](https://modpagespeed.com/docs/deployment/): permissions, logging and cache sizing
   per deployment shape
 - [Configure the cache](https://modpagespeed.com/docs/cache-configuration/): the module's cache path and
@@ -1814,7 +1816,7 @@ this file automatically).
 - [Run in production](https://modpagespeed.com/docs/deployment/) — Hardened multi-service setup,
   permissions, image verification and sizing
 - [Upgrade](https://modpagespeed.com/docs/upgrade/) — Moving to a new image tag
-- [Configuration Reference](https://modpagespeed.com/docs/configuration/) — Tune cache size, worker
+- [Worker configuration](https://modpagespeed.com/docs/worker-configuration/) — Tune cache size, worker
   threads, and other options
 - [Helm Deployment](https://modpagespeed.com/docs/helm-deployment/) — Deploy on Kubernetes with the
   official Helm chart
@@ -2117,8 +2119,8 @@ kill %%
 
 ## Next steps
 
-- [Configuration Reference](https://modpagespeed.com/docs/configuration/) -- All worker flags and nginx
-  directives
+- [Worker configuration](https://modpagespeed.com/docs/worker-configuration/) -- All worker flags
+- [Configuration reference](https://modpagespeed.com/docs/configuration/) -- Apache and nginx directives
 - [License](https://modpagespeed.com/docs/license/) -- Apache License 2.0, support subscriptions
 - [Deployment Guide](https://modpagespeed.com/docs/deployment/) -- Docker Compose, systemd, and
   production operations
@@ -9401,6 +9403,82 @@ a fire-and-forget notification to the worker. If the socket is not available
 (worker not running, socket not yet created), the notification is silently
 dropped. The original content continues to be served from the cache.
 
+## Configuration file keys
+
+Settings that can change while the worker runs are stored in `pagespeed.json`, in the directory that holds the cache directory (the parent of `--cache-path`). The same keys are read and written by `GET /v1/config` and `PATCH /v1/config` (see the [HTTP API](https://modpagespeed.com/docs/http-api/)). Most keys have a matching [worker flag](https://modpagespeed.com/docs/worker-configuration/#worker-flags). A few keys, such as `avif_speed`, have no flag and are set in the file or through the API only.
+
+Startup-only settings (socket path, cache path and size, thread count, connection limits, query-string stripping, host aliases and the Web Bot Auth and RSL-CAP settings) are not keys: a `PATCH` that names one is answered with "Cannot change at runtime" and the setting is left as it was. A value outside its accepted range is rejected or clamped, as the table says, and `PATCH` reports each outcome in `applied`, `rejected` and `warnings`. Where a flag starts with `--no-` or `--disable-`, the key is its positive or `disable_` counterpart, so `--no-lazy-load-images` is `"disable_lazy_load": true` and `--no-content-analysis` is `"content_analysis": false`.
+
+<!-- generated:begin config-keys -->
+
+| Key                             | Type    | Accepted values                                         | Default    | Worker flag                        | Description                                                                                                                                                                     |
+| ------------------------------- | ------- | ------------------------------------------------------- | ---------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `jpeg_quality`                  | integer | 1 to 100 (out-of-range values are clamped)              | `85`       | `--jpeg-quality`                   | JPEG output quality.                                                                                                                                                            |
+| `webp_quality`                  | integer | 0 to 100 (out-of-range values are clamped)              | `75`       | `--webp-quality`                   | WebP output quality.                                                                                                                                                            |
+| `avif_quality`                  | integer | 0 to 100 (out-of-range values are clamped)              | `60`       | `--avif-quality`                   | AVIF output quality.                                                                                                                                                            |
+| `avif_speed`                    | integer | 0 to 10 (out-of-range values are clamped)               | `6`        | none                               | AVIF encoder speed. 0 is the slowest setting with the best compression, 10 the fastest. Set in `pagespeed.json` or with `PATCH /v1/config` only; there is no command-line flag. |
+| `savedata_jpeg_quality`         | integer | 1 to 100 (out-of-range values are clamped)              | `60`       | `--savedata-jpeg-quality`          | JPEG quality for visitors who send the Save-Data header.                                                                                                                        |
+| `savedata_webp_quality`         | integer | 0 to 100 (out-of-range values are clamped)              | `50`       | `--savedata-webp-quality`          | WebP quality for Save-Data visitors.                                                                                                                                            |
+| `savedata_avif_quality`         | integer | 0 to 100 (out-of-range values are clamped)              | `45`       | `--savedata-avif-quality`          | AVIF quality for Save-Data visitors.                                                                                                                                            |
+| `mobile_width`                  | integer | 0 or 160-10000                                          | `480`      | `--mobile-width`                   | Width in pixels that images are resized to for mobile viewports. 0 turns the mobile size off.                                                                                   |
+| `tablet_width`                  | integer | 0 or 160-10000                                          | `768`      | `--tablet-width`                   | Width in pixels that images are resized to for tablet viewports. 0 turns the tablet size off.                                                                                   |
+| `desktop_width`                 | integer | 0 or 160-10000                                          | `0`        | `--desktop-width`                  | Width in pixels that images are resized to for desktop viewports. 0 means no resize.                                                                                            |
+| `proactive_image_variants`      | boolean | true or false                                           | `false`    | `--proactive-image-variants`       | Generate the other image formats ahead of the first request for them.                                                                                                           |
+| `proactive_viewport_variants`   | boolean | true or false                                           | `true`     | `--no-proactive-viewport-variants` | Generate the other viewport sizes ahead of the first request. `false` is the same as the flag.                                                                                  |
+| `proactive_savedata_variants`   | boolean | true or false                                           | `true`     | `--no-proactive-savedata-variants` | Generate the Save-Data variants ahead of the first request. `false` is the same as the flag.                                                                                    |
+| `proactive_density_variants`    | boolean | true or false                                           | `true`     | `--no-proactive-density-variants`  | Generate the pixel-density variants ahead of the first request. `false` is the same as the flag.                                                                                |
+| `content_analysis`              | boolean | true or false                                           | `true`     | `--no-content-analysis`            | Choose quality presets from the content of each image. `false` is the same as the flag.                                                                                         |
+| `quality_verify`                | boolean | true or false                                           | `true`     | `--no-quality-verify`              | Check each encoded image against the SSIMULACRA2 target. `false` is the same as the flag.                                                                                       |
+| `learned_quality`               | boolean | true or false                                           | `true`     | `--no-learned-quality`             | Predict the quality setting with the learned model. `false` is the same as the flag.                                                                                            |
+| `learned_quality_jpeg`          | boolean | true or false                                           | `true`     | `--no-learned-quality-jpeg`        | Use the learned model for JPEG. `false` is the same as the flag.                                                                                                                |
+| `learned_quality_webp`          | boolean | true or false                                           | `true`     | `--no-learned-quality-webp`        | Use the learned model for WebP. `false` is the same as the flag.                                                                                                                |
+| `learned_quality_avif`          | boolean | true or false                                           | `true`     | `--no-learned-quality-avif`        | Use the learned model for AVIF. `false` is the same as the flag.                                                                                                                |
+| `cache_mode`                    | string  | 'safe' or 'aggressive'                                  | `safe`     | none                               | Cache behavior the module uses when no `pagespeed_cache_mode` directive sets one. Config file only; there is no command-line flag.                                              |
+| `html_mode`                     | string  | `off`, `markdown-static`, `markdown-rendered` or `full` | `full`     | `--html-mode`                      | What the worker does with HTML: `off`, `markdown-static`, `markdown-rendered` or `full`. Wins over `disable_html` when both are given.                                          |
+| `disable_html`                  | boolean | true or false                                           | `false`    | `--disable-html`                   | Legacy form of `html_mode`: `true` is `off`, `false` is `full`. The worker still writes it for older readers.                                                                   |
+| `disable_css`                   | boolean | true or false                                           | `false`    | `--disable-css`                    | Turn CSS minification off.                                                                                                                                                      |
+| `disable_js`                    | boolean | true or false                                           | `false`    | `--disable-js`                     | Turn JavaScript minification off.                                                                                                                                               |
+| `disable_image`                 | boolean | true or false                                           | `false`    | `--disable-image`                  | Turn image transcoding off.                                                                                                                                                     |
+| `disable_lazy_load`             | boolean | true or false                                           | `false`    | `--no-lazy-load-images`            | Turn off `loading="lazy"` injection.                                                                                                                                            |
+| `disable_image_dimensions`      | boolean | true or false                                           | `false`    | `--no-image-dimensions`            | Turn off width and height injection on images.                                                                                                                                  |
+| `disable_lcp_preload`           | boolean | true or false                                           | `false`    | `--no-lcp-preload`                 | Turn off the LCP image preload hint.                                                                                                                                            |
+| `disable_preconnect_injection`  | boolean | true or false                                           | `false`    | `--no-preconnect-injection`        | Turn off preconnect hint injection.                                                                                                                                             |
+| `enable_speculation_rules`      | boolean | true or false                                           | `false`    | `--enable-speculation-rules`       | Inject speculation rules.                                                                                                                                                       |
+| `disable_async_css`             | boolean | true or false                                           | `false`    | `--no-async-css`                   | Keep stylesheets render-blocking and inline no above-the-fold CSS.                                                                                                              |
+| `disable_script_deferral`       | boolean | true or false                                           | `false`    | none                               | Turn script deferral off. Config file only; there is no command-line flag.                                                                                                      |
+| `disable_css_import_flattening` | boolean | true or false                                           | `false`    | `--no-css-import-flattening`       | Turn CSS `@import` flattening off.                                                                                                                                              |
+| `async_css_min_coverage`        | number  | 0.0-1.0                                                 | `0.10`     | `--async-css-min-coverage`         | Minimum share of a stylesheet that is critical before it is deferred. 0 turns the check off.                                                                                    |
+| `async_css_min_deferred_bytes`  | integer | >= 0                                                    | `15000`    | `--async-css-min-deferred-bytes`   | Stylesheets smaller than this many bytes are always deferred, whatever their coverage.                                                                                          |
+| `target_ssimulacra2`            | number  | 0-100                                                   | `70.0`     | `--target-ssimulacra2`             | Target SSIMULACRA2 score.                                                                                                                                                       |
+| `denoise_threshold`             | any     | -                                                       | -          | `--denoise-threshold`              | Deprecated and ignored. Accepted so an existing file keeps loading; a warning is returned.                                                                                      |
+| `denoise_sigma_spatial`         | any     | -                                                       | -          | `--denoise-sigma-spatial`          | Deprecated and ignored. Accepted so an existing file keeps loading; a warning is returned.                                                                                      |
+| `denoise_sigma_range`           | any     | -                                                       | -          | `--denoise-sigma-range`            | Deprecated and ignored. Accepted so an existing file keeps loading; a warning is returned.                                                                                      |
+| `savedata_score_reduction`      | number  | 0-50                                                    | `15.0`     | `--savedata-score-reduction`       | How far the SSIMULACRA2 target drops for Save-Data visitors.                                                                                                                    |
+| `enable_warmup`                 | boolean | true or false                                           | `false`    | `--enable-warmup`                  | Warm up variants of frequently requested URLs.                                                                                                                                  |
+| `ssimulacra2_tolerance`         | number  | 0-50                                                    | `5.0`      | `--ssimulacra2-tolerance`          | Accepted deviation from the SSIMULACRA2 target.                                                                                                                                 |
+| `gzip_level`                    | integer | 0 to 9 (out-of-range values are clamped)                | `6`        | `--gzip-level`                     | Gzip compression level. 0 turns gzip off.                                                                                                                                       |
+| `brotli_level`                  | integer | 0 to 11 (out-of-range values are clamped)               | `6`        | `--brotli-level`                   | Brotli compression level. 0 turns Brotli off.                                                                                                                                   |
+| `svg_mode`                      | string  | detect, preview, or auto                                | `detect`   | `--svg-mode`                       | SVG auto-vectorization mode.                                                                                                                                                    |
+| `svg_candidacy_threshold`       | integer | 0 to 100 (out-of-range values are clamped)              | `50`       | `--svg-candidacy-threshold`        | Candidacy score threshold for vectorization.                                                                                                                                    |
+| `svg_max_pixels`                | integer | 1-16777216                                              | `65536`    | `--svg-max-pixels`                 | Maximum decoded size, in pixels, of an image considered for vectorization.                                                                                                      |
+| `svg_preset`                    | integer | 0-2                                                     | `1`        | `--svg-preset`                     | Vectorizer preset: 0 black and white, 1 poster, 2 photo. Reserved.                                                                                                              |
+| `svg_color_precision`           | integer | 0-8                                                     | `0`        | `--svg-color-precision`            | Color precision: 0 adaptive, 1 to 8 fixed.                                                                                                                                      |
+| `svg_filter_speckle`            | integer | 0-1000                                                  | `4`        | `--svg-filter-speckle`             | Minimum cluster area kept.                                                                                                                                                      |
+| `svg_max_paths`                 | integer | 1-100000                                                | `500`      | `--svg-max-paths`                  | Maximum number of `<path>` elements in a generated SVG.                                                                                                                         |
+| `svg_max_svg_bytes`             | integer | 1KB-16MB                                                | `262144`   | `--svg-max-svg-bytes`              | Maximum uncompressed size, in bytes, of a generated SVG.                                                                                                                        |
+| `svg_fidelity_threshold`        | number  | 0-100                                                   | `55.0`     | `--svg-fidelity-threshold`         | Minimum SSIMULACRA2 score for a vectorized result. Reserved.                                                                                                                    |
+| `svg_exclude_lcp`               | boolean | true or false                                           | `true`     | `--svg-exclude-lcp`                | Skip LCP images.                                                                                                                                                                |
+| `svg_timeout_ms`                | integer | 10-60000                                                | `500`      | `--svg-timeout-ms`                 | Vectorization time limit in milliseconds. Reserved.                                                                                                                             |
+| `quality_cap_margin`            | integer | 0 to 50 (out-of-range values are clamped)               | `10`       | none                               | Deprecated and ignored: it no longer changes the quality cap. Use `no_quality_cap`.                                                                                             |
+| `no_quality_cap`                | boolean | true or false                                           | `false`    | none                               | Turn off the cap that keeps a same-format JPEG re-encode at the detected source quality. Config file only; there is no command-line flag.                                       |
+| `max_url_length`                | integer | 64-65536                                                | `8192`     | `--max-url-length`                 | Maximum URL length, in bytes.                                                                                                                                                   |
+| `max_html_size`                 | integer | 1KB-64MB                                                | `5242880`  | `--max-html-size`                  | Maximum HTML size, in bytes.                                                                                                                                                    |
+| `max_css_size`                  | integer | 1KB-64MB                                                | `2097152`  | `--max-css-size`                   | Maximum CSS size, in bytes.                                                                                                                                                     |
+| `max_js_size`                   | integer | 1KB-64MB                                                | `2097152`  | `--max-js-size`                    | Maximum JavaScript size, in bytes.                                                                                                                                              |
+| `max_image_size`                | integer | 1KB-256MB                                               | `10485760` | `--max-image-size`                 | Maximum image size, in bytes.                                                                                                                                                   |
+
+<!-- generated:end config-keys -->
+
 ## Worker flags
 
 The `factory_worker` binary accepts the flags below. The blocks are generated
@@ -10964,8 +11042,9 @@ Injects `<link rel="preload" as="image" fetchpriority="high">` in
 `<head>` for the predicted LCP image and writes the URL to the Early
 Hints cache sentinel, so nginx can emit `103 Early Hints` or `Link`
 response headers on subsequent requests. Toggleable via
-[`--no-lcp-preload`](https://modpagespeed.com/docs/worker-configuration/#--no-lcp-preload). (module equivalent:
-`hint_preload_subresources`.)
+[`--no-lcp-preload`](https://modpagespeed.com/docs/worker-configuration/#--no-lcp-preload). (The nearest module filter is
+`prioritize_critical_images`, which raises the image's fetch priority but
+does not preload it.)
 
 ### Preconnect injection
 
@@ -12355,7 +12434,7 @@ Releases up to and including 1.16.0 accepted a plain `GET` for these URLs. Scrip
 
 #### Purge via HTTP PURGE method
 
-When `EnableCachePurge` is on and `PurgeMethod` names the method (for example `PURGE`), mod_pagespeed purges the requested URL on a request with that method. `PurgeMethod` is empty by default, which leaves method purging off even with `EnableCachePurge on`. On Apache and nginx the module does not check who sends such a request, so allow the method only from trusted clients in the web server or firewall. On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
+When `EnableCachePurge` is on and `PurgeMethod` names the method (for example `PURGE`), mod_pagespeed purges the requested URL on a request with that method. `PurgeMethod` is empty by default, which leaves method purging off even with `EnableCachePurge on`. The purge method is not covered by the admin access settings (`StrictAdminAccess`, `AdminDomains` and the other `*Domains` options) on Apache and nginx: a request with that method is answered whatever those settings say, so web-server rules must restrict it, as in the examples below. A URL ending in `*` purges the whole cache, for every virtual host that uses the same `FileCachePath`. On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
 
 <!-- platform: nginx -->
 
@@ -12366,6 +12445,18 @@ pagespeed EnableCachePurge on;
 pagespeed PurgeMethod PURGE;
 ```
 
+Restrict the purge method in the web server, in every `location` that can answer the request. This allows `PURGE` from this machine only. `limit_except` applies to every method not listed, so add any other method your site accepts:
+
+```nginx
+location / {
+    limit_except GET HEAD POST {
+        allow 127.0.0.1;
+        allow ::1;
+        deny all;
+    }
+}
+```
+
 <!-- platform: apache -->
 
 **Apache**
@@ -12373,6 +12464,14 @@ pagespeed PurgeMethod PURGE;
 ```apache
 ModPagespeedEnableCachePurge on
 ModPagespeedPurgeMethod PURGE
+```
+
+Restrict the purge method in the web server. This refuses the purge method from every address except the loopback addresses (127.0.0.1 and ::1) and leaves the access rules for all other methods as they are. Use the same method name as `PurgeMethod`:
+
+```apache
+<If "%{REQUEST_METHOD} == 'PURGE' && ! -R '127.0.0.1' && ! -R '::1'">
+    Require all denied
+</If>
 ```
 
 <!-- platform: iis -->
@@ -12949,6 +13048,18 @@ pagespeed EnableCachePurge on;
 pagespeed PurgeMethod PURGE;
 ```
 
+Restrict the purge method in the web server, in every `location` that can answer the request. This allows `PURGE` from this machine only. `limit_except` applies to every method not listed, so add any other method your site accepts:
+
+```nginx
+location / {
+    limit_except GET HEAD POST {
+        allow 127.0.0.1;
+        allow ::1;
+        deny all;
+    }
+}
+```
+
 <!-- platform: apache -->
 
 **Apache**
@@ -12956,6 +13067,14 @@ pagespeed PurgeMethod PURGE;
 ```apache
 ModPagespeedEnableCachePurge on
 ModPagespeedPurgeMethod PURGE
+```
+
+Restrict the purge method in the web server. This refuses the purge method from every address except the loopback addresses (127.0.0.1 and ::1) and leaves the access rules for all other methods as they are. Use the same method name as `PurgeMethod`:
+
+```apache
+<If "%{REQUEST_METHOD} == 'PURGE' && ! -R '127.0.0.1' && ! -R '::1'">
+    Require all denied
+</If>
 ```
 
 <!-- platform: iis -->
@@ -12971,9 +13090,7 @@ pagespeed PurgeMethod PURGE
 curl -X PURGE http://example.com/style.css
 ```
 
-A URL ending in `*` purges the whole cache. On Apache and nginx the module does
-not check who sends a request with that method, so allow it only
-from trusted addresses, in the web server or the firewall in front of it. On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
+The purge method is not covered by the admin access settings (`StrictAdminAccess`, `AdminDomains` and the other `*Domains` options) on Apache and nginx: a request with that method is answered whatever those settings say, so web-server rules must restrict it, as in the examples above. A URL ending in `*` purges the whole cache, for every virtual host that uses the same `FileCachePath`. On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
 
 ### Several servers
 
@@ -17348,6 +17465,8 @@ Adds `Link: rel=preload` HTTP headers for CSS and JavaScript files discovered on
 
 Since v1.15.0+r21, `<script type="module">` subresources are hinted with `rel=modulepreload` in the `Link` response header instead of `rel=preload`; modules carrying `integrity` or `crossorigin="use-credentials"` are left unhinted.
 
+By default the module also removes `<link rel="preload">` hints that your own pages carry for scripts, stylesheets and images it can rewrite, because a hint for the original URL would make the browser fetch the original file in addition to the optimized one. A hand-written preload for the LCP image therefore disappears from the served HTML. For a similar effect, enable [`prioritize_critical_images`](https://modpagespeed.com/docs/filters/prioritize_critical_images/), which marks up to two of the images visitors' browsers reported in the first view `fetchpriority="high"`; unlike a preload, that does not make the browser find the image earlier. Or keep your hints with [`PreserveSubresourceHints`](https://modpagespeed.com/docs/configuration/#preservesubresourcehints) `on` (the browser may then fetch both the original and the optimized file). Preload hints for fonts and other types are left alone.
+
 ### insert_speculation_rules
 
 [Full guide →](https://modpagespeed.com/docs/filters/insert_speculation_rules/)
@@ -18642,8 +18761,8 @@ effect and the concurrency and eviction gains.
 - [Upgrade](https://modpagespeed.com/docs/upgrade/) — Moving to a new release, per shape
 - [Uninstall and rollback](https://modpagespeed.com/docs/uninstall/) — Removing it, or going back a
   release
-- [Configuration Reference](https://modpagespeed.com/docs/configuration/) — All worker flags and nginx
-  directives
+- [Worker configuration](https://modpagespeed.com/docs/worker-configuration/) — All worker flags
+- [Configuration reference](https://modpagespeed.com/docs/configuration/) — Apache and nginx directives
 - [Troubleshooting](https://modpagespeed.com/docs/troubleshooting/) — Common issues and solutions
 - [API reference](https://modpagespeed.com/docs/api-reference/) — IPC protocol, health endpoint, and
   management socket details
@@ -19044,7 +19163,7 @@ The console opens on the Overview page. It answers three questions at a glance: 
 
 A one-line health summary sits at the top: "No findings", or a count such as "2 findings · 1 needs action" in a color that follows the worst finding currently active. Below it are two cards:
 
-- **Module**: bytes saved by optimization (and the percentage of the original size), how much was served from the optimizer's cache (of the in-place requests it handled), and resource fetch failures (linked to the [Logs page](https://modpagespeed.com/docs/admin-console/#message-history) filtered to warnings and worse). Before any traffic has been optimized, the card says so instead of showing zeros.
+- **Module**: bytes saved at rewrite time (and the percentage of the original size; see [Savings statistics](https://modpagespeed.com/docs/admin-console/#savings-statistics)), how much was served from the optimizer's cache (of the in-place requests it handled), and resource fetch failures (linked to the [Logs page](https://modpagespeed.com/docs/admin-console/#message-history) filtered to warnings and worse). Before any traffic has been optimized, the card says so instead of showing zeros.
 - **Optimizer** (the optimizer worker): its state (Running, Not configured, Not answering, Outdated, or Checking; see [Optimizer status page](https://modpagespeed.com/docs/admin-console/#optimizer-daemon-panels) for what each one means), version, uptime, and bytes saved on responses it served (with the percentage of the original size). A note appears when all of its worker threads are busy, when its version is older than this console supports, or when its version does not report the statistics needed for savings and alerts.
 
 Both cards link to their detail page (All statistics, Optimizer status).
@@ -19134,6 +19253,46 @@ pagespeed Statistics on
 On IIS every site always has its own statistics; `UsePerVHostStatistics` has no effect there (the module logs a warning and ignores it). Whole-server statistics are at `/pagespeed_global_admin/#/statistics`.
 
 `UsePerVHostStatistics` enables per-virtual-host stats while still exposing aggregates at the global admin path.
+
+## Savings statistics
+
+Since 2.11.0 the statistics page (`/pagespeed_admin/statistics`) and the Statistics and Savings pages of the console report byte savings for images, CSS and JavaScript as two kinds of numbers. They answer different questions and are never added together.
+
+**Saved at rewrite time** grows once per resource, when it is optimized. Serving the optimized file afterwards, a thousand times or from the cache after a restart, adds nothing, so on a site with a warm cache these figures stand still. They measure optimization work, not what visitors received.
+
+| Variable | Counts |
+| --- | --- |
+| `image_rewrite_total_bytes_saved`, `image_rewrite_total_original_bytes` | images |
+| `css_filter_total_bytes_saved`, `css_filter_total_original_bytes` | stylesheets |
+| `javascript_total_bytes_saved`, `javascript_total_original_bytes` | script files |
+
+Inline scripts have their own pair, `javascript_inline_total_bytes_saved` and `javascript_inline_total_original_bytes`. An inline script is minified each time its page is rewritten, so that pair grows with every page view.
+
+**Delivered savings** grow each time an optimized response is sent, from the cache as well. Each type has a pair: the size of the originals behind the responses sent, and the size sent. The saving is the first minus the second.
+
+| Variable | Counts |
+| --- | --- |
+| `image_served_original_bytes`, `image_served_optimized_bytes` | images optimized by the web server |
+| `css_served_original_bytes`, `css_served_optimized_bytes` | stylesheets optimized by the web server |
+| `javascript_served_original_bytes`, `javascript_served_optimized_bytes` | scripts minified by the web server |
+| `ipro_daemon_served_image_original_bytes`, `ipro_daemon_served_image_optimized_bytes` | images answered from the optimizer cache |
+| `ipro_daemon_served_css_original_bytes`, `ipro_daemon_served_css_optimized_bytes` | stylesheets answered from the optimizer cache |
+| `ipro_daemon_served_js_original_bytes`, `ipro_daemon_served_js_optimized_bytes` | scripts answered from the optimizer cache |
+
+A response is answered either by the web server's own rewriting or from the optimizer cache, never both. The first family is measured before compression. The second is measured against the original in the same encoding as the response, so with `DaemonServeStoredEncodings` on and a stored compressed copy sent, both sizes are sizes after compression. Envoy does not answer from the optimizer cache, so the second family stays at zero there.
+
+What is counted: a `GET` answered with status 200 and the whole optimized body. Not counted:
+
+- other methods, responses that are not a 200 (such as a 304), and requests with a `Range` header;
+- the module's own fetches of a resource it loads to optimize it;
+- responses that fall back to the unoptimized resource, because the optimized version was not ready or could not be made smaller;
+- combinations of files that were not optimized first, and inlined resources or resources whose URL was only rewritten for longer caching: these save requests, not bytes.
+
+An optimized response that is larger than its original is counted as it is, so a type can show a negative saving. A response answered by a browser cache or a CDN never reaches these counters, so they are a lower bound on what visitors saved.
+
+Every statistics variable starts again from zero when the web server restarts or reloads. The **Delivered savings** card on the Savings page says since when it counts, and shows "warming up" for the first 15 minutes. To keep a history across restarts, set `StatisticsLogging on` and a writable `LogDir`; the card then also shows the same figures over the recorded history. The rewrite-time numbers are in their own card, **Saved at rewrite time**.
+
+Upgrading to 2.11.0 starts the caches cold once: entries stored by earlier versions are not used, in the module's cache and in the optimizer's cache, so every resource is fetched and optimized again the first time it is needed. Nothing needs to be done; update the optimizer and the web server module together.
 
 ## Cache telemetry
 
@@ -19603,7 +19762,7 @@ lightweight built-in charting library.
   endpoints the console uses
 - [Browser Analysis](https://modpagespeed.com/docs/browser-analysis/) — How headless Chrome powers the
   waterfall viewer, visual diff, and critical CSS extraction
-- [Configuration Reference](https://modpagespeed.com/docs/configuration/) — All worker flags and tuning
+- [Worker configuration](https://modpagespeed.com/docs/worker-configuration/) — All worker flags and tuning
   options available through the config panel
 - [Production Deployment](https://modpagespeed.com/docs/production-deployment/) — Put the worker and
   console behind nginx and lock the API port down for production
@@ -20087,7 +20246,7 @@ limitation. The heuristic path optimizes these pages correctly.
   tools powered by browser analysis
 - [HTTP API Reference](https://modpagespeed.com/docs/http-api/) — BROWSER-STATUS management command
   and /v1/stats browser counters
-- [Configuration Reference](https://modpagespeed.com/docs/configuration/) — All browser analysis flags
+- [Worker configuration](https://modpagespeed.com/docs/worker-configuration/) — All browser analysis flags
 - [Troubleshooting](https://modpagespeed.com/docs/troubleshooting/) — Chrome not found, CDP failures,
   and analysis timeout diagnostics
 - [AI readability scanner](https://modpagespeed.com/ai-readability/) — a free hosted tool that renders
@@ -20296,6 +20455,47 @@ are evicted as the cache fills; to get the space back at once, clear the
 module's cache (for the file cache: empty its directory while the server is
 stopped). Servers of the old and the new version that share a cache do not read
 each other's entries.
+
+> **From the next release**
+>
+> ## Agent traffic
+>
+> Apache, nginx, IIS and Envoy count how much of a site's page traffic comes
+> from AI agents. The count is on by default (`AgentClassCounters
+> on`), needs no optimizer, and does not depend on the HTML cache
+> (`DaemonHtmlCache`, an explicit `off` included).
+>
+> - **What is counted.** Each client request counts once, for a `200` HTML page
+>   response or a `200` Markdown answer from the HTML cache, never for a `HEAD`,
+>   and only where PageSpeed is on for the request. A `304` answer, HTML or
+>   Markdown, is not counted, and neither are images, stylesheets, scripts,
+>   errors and redirects.
+> - **The classes.** `daemon_html_agent_class_c1` counts a signed agent (nginx
+>   with [Web Bot Auth](https://modpagespeed.com/docs/web-bot-auth/) only), `daemon_html_agent_class_c3`
+>   a `User-Agent` that names one of the built-in AI agent tokens, and
+>   `daemon_html_agent_class_c4` everything else, search engine crawlers such
+>   as Googlebot included. They are on the Statistics
+>   page, and the console's Overview page shows the counts and shares in its
+>   **Agent traffic** card.
+> - **What it costs.** Measured cost: about 0.55 microseconds per HTML page
+>   uncontended, mostly resolving the agent class from the `User-Agent`, plus
+>   one or two shared-memory counter increments per page. Under heavy
+>   concurrency the shared counters can raise that to about 4 microseconds per
+>   page in a synthetic worst case (8 threads doing nothing but counting).
+>   Counting copies no response and writes no log. Responses that are not
+>   counted are not classified.
+> - **On IIS** the counts are per worker process and start again from zero
+>   when the application pool recycles. IIS counts
+>   only `GET` and `POST` requests.
+> - **After upgrading** from a release where `DaemonHtmlCache` was on, these
+>   counters counted every request the module handled. They now count HTML
+>   pages and Markdown answers only, so their totals drop and the shares move
+>   toward page traffic.
+> - **Turning it off.** `ModPagespeedAgentClassCounters off` on Apache,
+>   `pagespeed AgentClassCounters off;` on nginx,
+>   `pagespeed AgentClassCounters off` in the IIS configuration file, and
+>   `AgentClassCounters: "off"` in a virtual host's `custom_options` in the
+>   Envoy filter configuration.
 
 ## Worker health
 
@@ -21571,7 +21771,7 @@ Verify that the configuration options match between the HTML-serving VHost and t
 
 ## Next steps
 
-- [Configuration Reference](https://modpagespeed.com/docs/configuration/) — All worker flags and tuning
+- [Worker configuration](https://modpagespeed.com/docs/worker-configuration/) — All worker flags and tuning
   options
 - [API reference](https://modpagespeed.com/docs/api-reference/) — Protocol details for management socket
   and IPC
@@ -21854,6 +22054,37 @@ goes to the origin. Pages that a front controller serves, such as WordPress,
 Drupal or Laravel pretty URLs that a `RewriteRule` or `try_files` sends to
 `index.php`, are stored and served under the URL the visitor asked for, with
 one internal redirect only.
+
+> **From the next release**
+>
+> With an optimizer library that publishes C API minor version 18, under
+> `DaemonHtmlCache serve-cached-html` a stored page past its lifetime can still
+> be answered for a while, inside a grace window,
+> while one request per page every 30 seconds in each server process goes to
+> the origin to refresh it. Set the window with `DaemonHtmlCacheGrace` (seconds,
+> 0 to 86400). When you do not set it, the window is 3600 under
+> `DaemonHtmlCacheServeScope agents` (the default scope) and 0 under `all`,
+> capped by `DaemonHtmlCacheMaxAge`, and pages stored through
+> `DaemonHtmlCacheAgentDefaultMaxAge` get none unless you set a value; `auto` is
+> not a value you can write. Other modes, such as `serve-variants`, get no grace
+> window, except Markdown copies on IIS. `DaemonHtmlCacheMaxAge` is a hard ceiling for grace: no page is
+> answered past its lifetime once its age reaches it. Pages whose origin
+> says `must-revalidate`, `proxy-revalidate` or `no-cache`, and requests that
+> send `max-age` or `min-fresh`, never get a stale answer. A stale HTML answer
+> is sent with the same headers as a fresh one and the page's true `Age`; a
+> stale Markdown answer has the fixed Markdown header set. A conditional request
+> whose validator matches a Markdown copy answered under grace gets a `304`. See
+> [the grace window](https://modpagespeed.com/docs/html-cache/#the-grace-window).
+>
+> **Upgrading.** With an optimizer library that publishes C API minor version 18,
+> `DaemonHtmlCache serve-cached-html` with `DaemonHtmlCacheServeScope agents`
+> answers agents a stored page past a shorter origin lifetime, up to
+> `DaemonHtmlCacheMaxAge`. A stored page past its lifetime is also removed when
+> its origin now answers with a `200` the cache refuses for another reason,
+> such as no lifetime, or with a redirect or a `4xx` other than `404`, `410` and
+> `429`. Removal on these answers applies only
+> while the grace window is not 0. Other modes are unchanged. Turn this off
+> with `DaemonHtmlCacheGrace 0`.
 
 By default only anonymous requests are stored and answered. A request with
 credentials, a TLS client certificate, or a cookie outside the built-in list of
@@ -22179,6 +22410,13 @@ On IIS, in the configuration file: `pagespeed DaemonHtmlCache report-only`.
 - **Serving** (`serve-variants`, `serve-cached-html`) needs an optimizer
   library with C API minor version 15 or later; see [What you need](https://modpagespeed.com/docs/html-cache/#what-you-need) below.
 
+> **From the next release**
+>
+> The `daemon_html_agent_class_*` counters are no longer part of the HTML
+> cache's work. They count only `200` HTML pages and Markdown answers, on
+> every server, with or without an optimizer library and whatever
+> `DaemonHtmlCache` says. See [Agent traffic](https://modpagespeed.com/docs/monitoring/#agent-traffic).
+
 ## What you need
 
 The module alone does not produce the Markdown copy. A worker does, and the
@@ -22441,6 +22679,98 @@ Consequences to plan for:
 - A `proxy_hide_header` does not hide a `Set-Cookie`, `Cache-Control`, `Vary`
   or `Pragma` from the store decision.
 
+> **From the next release**
+>
+> ## The grace window
+>
+> With an optimizer library that publishes C API minor version 18, under
+> `DaemonHtmlCache serve-cached-html`, the module can answer a stored page past
+> its lifetime for a while, inside a grace window, while a later request fetches
+> it from the origin again. This is the cache's own `stale-while-revalidate`:
+> nothing in the response says so.
+>
+> ```nginx
+> pagespeed DaemonHtmlCacheGrace 600;
+> ```
+>
+> On Apache the directive is `ModPagespeedDaemonHtmlCacheGrace 600`.
+>
+> - **Default.** When `DaemonHtmlCacheGrace` is not set, the window is 3600
+>   seconds under `DaemonHtmlCacheServeScope agents` (the default scope), 0 under
+>   `all`, and 0 for pages stored through `DaemonHtmlCacheAgentDefaultMaxAge`,
+>   always capped by `DaemonHtmlCacheMaxAge`. `auto` is not a value you can
+>   write; it only names this default. A value you set (0 to 86400) applies to
+>   every page, and takes effect only under `serve-cached-html`: in any other
+>   mode, such as `serve-variants`, no page is answered stale, except Markdown
+>   copies on IIS (see "Servers" below). `DaemonHtmlCacheGrace 0` turns it off
+>   and keeps the earlier behaviour: only fresh pages are answered.
+> - **Ceiling.** `DaemonHtmlCacheMaxAge` is a hard ceiling for grace: no page,
+>   nor its Markdown copy, is answered past its lifetime once its age reaches the
+>   cap. Grace adds time only for pages whose lifetime is shorter than the cap,
+>   or when there is no cap. A Markdown copy is also never answered stale past
+>   its render lifetime. A fresh Markdown copy keeps its earlier bound, which the
+>   cap does not shorten.
+> - **The origin decides first.** There is no grace for a page whose origin sent
+>   `must-revalidate`, `proxy-revalidate` or `no-cache`, for one with `s-maxage`
+>   but no `stale-while-revalidate`, or past the origin's own
+>   `stale-while-revalidate` when it sent one. Grace is never longer than the
+>   origin's `stale-while-revalidate`; without one, a stale page is answered only
+>   within your setting and the cap.
+> - **The client decides too.** A request that sends `max-age` or `min-fresh` in
+>   its `Cache-Control`, or a cookie the cache does not ignore, gets no stale
+>   page.
+> - **Refresh.** Of the requests that would get a page past its lifetime, one per
+>   page every 30 seconds in each server process goes to the origin instead, and
+>   its answer is stored again. That request gets the origin's answer, as it
+>   would without grace. A `HEAD` request and a request that prefers Markdown
+>   never refresh. A request a front controller answers after an internal
+>   redirect counts once. There is no background fetch: a page never sees more
+>   origin requests than it would without grace.
+> - **Markdown.** Under `serve-cached-html` (on IIS, under `serve-variants` too)
+>   a Markdown copy is answered inside the window as well, but a Markdown request
+>   never refreshes the page: a page read only as Markdown is refreshed by its
+>   HTML traffic, or when its window ends. A conditional request whose validator
+>   matches a Markdown copy answered under grace gets a `304`, as it would for a
+>   fresh copy.
+> - **Headers.** A stale HTML page is sent with the same headers as a fresh
+>   answer of that page, `Cache-Control` included; a `stale-*` directive appears
+>   only if the origin sent it. A stale Markdown copy is sent with the same fixed
+>   Markdown header set as a fresh one. `Age` is its true age, which a cache in
+>   front that honours `Age` takes into account. No `Warning` is added. If a
+>   shared cache in front of the server ignores `Age`, an agent's stale answer
+>   under the agents scope may reach other visitors through it.
+> - **Purges and unsafe methods** end the window at once, as they end a fresh
+>   page. The unsafe-method fence lasts the cap plus the grace window, where
+>   grace applies.
+> - **Removal.** While the grace window is not 0, a page past its lifetime is
+>   also removed when its origin now answers a plain `GET` with a `200` the
+>   cache refuses for another reason, such as no lifetime, or with a `3xx` or
+>   `4xx` other than `304`, `404`, `410` and `429`. A `5xx` leaves it. This
+>   applies only while the grace window is not 0 and `DaemonHtmlCache` is
+>   `serve-cached-html` (on IIS, `serve-variants` too). A `404`, a `410`, or a
+>   `200` refused for `private`, `no-store`, `Set-Cookie` or `Vary` removes the
+>   page in every mode, as before. A fresh page, and every page in another mode,
+>   keeps the earlier rule.
+> - **Servers.** Apache and nginx answer HTML and Markdown inside the window
+>   under `serve-cached-html`; IIS answers Markdown only, under `serve-variants`
+>   or `serve-cached-html`; Envoy has no HTML cache.
+> - **Access log.** Apache sets the note `pagespeed-html-cache` (use
+>   `%{pagespeed-html-cache}n` in a `LogFormat`) and nginx the variable
+>   `$pagespeed_html_cache`: `fresh`, `grace` (answered past its lifetime) or
+>   `refresh` (sent to the origin to refresh the page).
+> - **Older libraries.** Below C API minor version 18 the setting has no effect:
+>   only fresh pages are answered.
+>
+> **Upgrading.** With an optimizer library that publishes C API minor version 18,
+> `DaemonHtmlCache serve-cached-html` with `DaemonHtmlCacheServeScope agents`
+> answers agents a stored page past a shorter origin lifetime, up to
+> `DaemonHtmlCacheMaxAge`. A stored page past its lifetime is also removed when
+> its origin now answers with a `200` the cache refuses for another reason,
+> such as no lifetime, or with a redirect or a `4xx` other than `404`, `410` and
+> `429`. Removal on these answers applies only
+> while the grace window is not 0. Other modes are unchanged. Turn this off
+> with `DaemonHtmlCacheGrace 0`.
+
 ## Purging
 
 A URL purge (the purge method or `?purge=`) removes the stored page and its
@@ -22505,6 +22835,15 @@ Only the count at the store is part of `daemon_html_evaluated` and
 | `daemon_markdown_fallthrough_<reason>` | Requests that preferred Markdown and got HTML, by reason, for example `absent`, `stale`, `withheld`, `url_disagree`, `request_header`, `cookie_request`, `range` or `no_acceptable_encoding`. |
 | `daemon_html_sidecar_write_failed`, `daemon_html_epoch_write_failed`, `daemon_html_purge_remove_failed` | Write and purge failures: investigate when they grow. |
 | `daemon_markdown_served_without_preference`, `daemon_markdown_transport_conflict` | Should stay 0. |
+
+> **From the next release**
+>
+> | Counter | Meaning |
+> |---|---|
+> | `daemon_html_served_stale_grace_html`, `daemon_html_served_stale_grace_markdown` | Pages and Markdown copies answered past their lifetime, inside the grace window. Part of `daemon_html_served_html` and `daemon_markdown_served`. |
+> | `daemon_html_grace_refresh` | Requests sent to the origin to refresh a page past its lifetime. |
+> | `daemon_html_grace_vetoed_<cause>` | Lookups of a page past its lifetime that got no grace, by cause: `no_stale` (`must-revalidate` or `proxy-revalidate`; a `no-cache` page falls through as `needs_validation` on the HTML path instead), `s_maxage`, `client` (`max-age` or `min-fresh`), `cookie`, `agent_default`, `unparsed` (a page whose stored header block predates C API minor version 15; it gets grace once stored again). |
+> | `daemon_html_removed_stale_refused`, `daemon_html_removed_stale_status` | Pages past their lifetime removed on an answer that removes them only while a grace window is on: a `200` the store refused for another reason, such as no lifetime (`daemon_html_removed_stale_refused`), or a `3xx` or `4xx` other than `304`, `404`, `410` and `429` (`daemon_html_removed_stale_status`). Removals on a `404`, a `410`, or a `200` refused for `private`, `no-store`, `Set-Cookie` or `Vary` happen in every mode and count only under `daemon_html_removed_on_refusal`. |
 
 ## IIS
 
@@ -24189,7 +24528,7 @@ thread.
 
 ## Next steps
 
-- [Configuration Reference](https://modpagespeed.com/docs/configuration/) — Worker flags including
+- [Worker configuration](https://modpagespeed.com/docs/worker-configuration/) — Worker flags including
   management socket and proactive variant options
 - [HTTP API Reference](https://modpagespeed.com/docs/http-api/) — REST and WebSocket endpoints for
   the worker's HTTP API
@@ -24732,7 +25071,8 @@ curl http://localhost:9880/v1/config
 
 Startup-only settings, such as the socket path, cache path, thread count and
 API flags, are not included. See the
-[Configuration Reference](https://modpagespeed.com/docs/configuration/) for field descriptions.
+[worker configuration reference](https://modpagespeed.com/docs/worker-configuration/) for the settings and their
+keys in `pagespeed.json`.
 
 ### PATCH /v1/config
 
@@ -25622,8 +25962,9 @@ a response, so there is no status code for it.
 
 - [Web Console](https://modpagespeed.com/docs/workbench/) -- The console is built on this API — see it
   in action
-- [Configuration Reference](https://modpagespeed.com/docs/configuration/) -- Worker flags and nginx
-  directives
+- [Worker configuration](https://modpagespeed.com/docs/worker-configuration/) -- Worker flags and
+  `pagespeed.json` keys
+- [Configuration reference](https://modpagespeed.com/docs/configuration/) -- Apache and nginx directives
 - [API reference](https://modpagespeed.com/docs/api-reference/) -- IPC wire format, management socket,
   capability mask encoding, and C API
 - [Browser Analysis](https://modpagespeed.com/docs/browser-analysis/) -- How the capture endpoints
@@ -26175,8 +26516,8 @@ the [Terms of Service](https://modpagespeed.com/terms/) govern a subscription.
 
 ## Next steps
 
-- [Configuration Reference](https://modpagespeed.com/docs/configuration/) -- All worker flags and nginx
-  directives
+- [Worker configuration](https://modpagespeed.com/docs/worker-configuration/) -- All worker flags
+- [Configuration reference](https://modpagespeed.com/docs/configuration/) -- Apache and nginx directives
 - [Deployment Guide](https://modpagespeed.com/docs/deployment/) -- Production setup for Docker, systemd,
   and Kubernetes
 
@@ -33011,7 +33352,7 @@ A PageSpeed filter is one named optimization that mod_pagespeed, the in-process 
 | [`explicit_close_tags`](https://modpagespeed.com/docs/html-filters/#explicit_close_tags) | - | - | Dangerous | Deprecated no-op: accepted for compatibility, does nothing |
 | [`fix_reflows`](https://modpagespeed.com/docs/html-filters/#fix_reflows) | - | - | Dangerous | Experimental reflow fix for deferred JavaScript |
 | [`flush_subresources`](https://modpagespeed.com/docs/html-filters/#flush_subresources) | - | - | Dangerous | Deprecated no-op: accepted for compatibility, does nothing |
-| [`hint_preload_subresources`](https://modpagespeed.com/docs/html-filters/#hint_preload_subresources) | - | - | Generally safe | Adds Link: rel=preload headers |
+| [`hint_preload_subresources`](https://modpagespeed.com/docs/filters/hint_preload_subresources/) | - | - | Generally safe | Adds Link: rel=preload headers |
 | [`insert_amp_link`](https://modpagespeed.com/docs/html-filters/#insert_amp_link) | - | - | - | Adds a `<link rel=amphtml>` from AmpLinkPattern |
 | [`insert_dns_prefetch`](https://modpagespeed.com/docs/filters/insert_dns_prefetch/) | - | - | Generally safe | Adds preconnect hints for the first two third-party domains, dns-prefetch for the rest |
 | [`insert_ga`](https://modpagespeed.com/docs/html-filters/#insert_ga) | - | - | Deprecated | Deprecated no-op: it targeted Universal Analytics, which is discontinued |
@@ -34517,6 +34858,91 @@ Add `ModPagespeedEnableFilters defer_javascript` on Apache or `pagespeed EnableF
 - [`rewrite_javascript_external`](https://modpagespeed.com/docs/filters/rewrite_javascript_external/): Minify external JavaScript
 
 This page is drawn from the [defer_javascript entry on JavaScript filters](https://modpagespeed.com/docs/javascript-filters/#defer_javascript). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
+
+---
+
+# Preload subresources (hint_preload_subresources)
+
+Adds Link: rel=preload headers. The hint_preload_subresources filter: what it does, its risks and the Apache, nginx and IIS directives.
+
+Canonical URL: https://modpagespeed.com/docs/filters/hint_preload_subresources/
+
+- Category: HTML
+- CoreFilters: No
+- OptimizeForBandwidth: No
+- Risk: Generally safe
+
+Adds `Link: rel=preload` HTTP headers for CSS and JavaScript files discovered on previous visits to the same page. The resource list comes from server-side dependency tracking kept in the property cache, not from a beacon, so it becomes effective after the first page view. It covers CSS, JavaScript and fonts, with at most 4 font preloads.
+
+## How it works
+
+Since v1.15.0+r21, `<script type="module">` subresources are hinted with `rel=modulepreload` in the `Link` response header instead of `rel=preload`; modules carrying `integrity` or `crossorigin="use-credentials"` are left unhinted.
+
+By default the module also removes `<link rel="preload">` hints that your own pages carry for scripts, stylesheets and images it can rewrite, because a hint for the original URL would make the browser fetch the original file in addition to the optimized one. A hand-written preload for the LCP image therefore disappears from the served HTML. For a similar effect, enable [`prioritize_critical_images`](https://modpagespeed.com/docs/filters/prioritize_critical_images/), which marks up to two of the images visitors' browsers reported in the first view `fetchpriority="high"`; unlike a preload, that does not make the browser find the image earlier. Or keep your hints with [`PreserveSubresourceHints`](https://modpagespeed.com/docs/configuration/#preservesubresourcehints) `on` (the browser may then fetch both the original and the optimized file). Preload hints for fonts and other types are left alone.
+
+## When to use it
+
+- Not in CoreFilters: it runs only when you enable it by name.
+- Risk rating on these docs: **Generally safe**.
+
+## Risks
+
+The [HTML filters](https://modpagespeed.com/docs/html-filters/#hint_preload_subresources) page lists no specific risks for this filter. If a page misbehaves with it, `DisableFilters hint_preload_subresources` turns it off for the scope you set it in.
+
+## Configuration
+
+Enable it in the module configuration, at server, virtual-host or location scope:
+
+**Apache**
+
+```apache
+ModPagespeedEnableFilters hint_preload_subresources
+```
+
+**nginx**
+
+```nginx
+pagespeed EnableFilters hint_preload_subresources;
+```
+
+**IIS (pagespeed.config)**
+
+```text
+pagespeed EnableFilters hint_preload_subresources
+```
+
+Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
+
+## Live example
+
+See the before and after, with the source diff: [hint_preload_subresources example](https://modpagespeed.com/examples/hint_preload_subresources/).
+
+## Frequently asked questions
+
+**What does the hint_preload_subresources filter do?**
+
+Adds `Link: rel=preload` HTTP headers for CSS and JavaScript files discovered on previous visits to the same page. The resource list comes from server-side dependency tracking kept in the property cache, not from a beacon, so it becomes effective after the first page view. It covers CSS, JavaScript and fonts, with at most 4 font preloads.
+
+**Is hint_preload_subresources enabled by default?**
+
+No. `hint_preload_subresources` is not in CoreFilters, the default RewriteLevel; it runs only when you enable it by name with `EnableFilters`.
+
+**How do I enable hint_preload_subresources on Apache and nginx?**
+
+Add `ModPagespeedEnableFilters hint_preload_subresources` on Apache or `pagespeed EnableFilters hint_preload_subresources;` on nginx. On IIS, add `pagespeed EnableFilters hint_preload_subresources` to pagespeed.config.
+
+## Related filters
+
+- [`add_base_tag`](https://modpagespeed.com/docs/html-filters/#add_base_tag): Add base tag
+- [`add_head`](https://modpagespeed.com/docs/html-filters/#add_head): Add head
+- [`add_ids`](https://modpagespeed.com/docs/html-filters/#add_ids): Add IDs
+- [`add_instrumentation`](https://modpagespeed.com/docs/html-filters/#add_instrumentation): Add instrumentation
+- [`collapse_whitespace`](https://modpagespeed.com/docs/filters/collapse_whitespace/): Collapse whitespace
+- [`combine_heads`](https://modpagespeed.com/docs/filters/combine_heads/): Combine heads
+- [`compute_statistics`](https://modpagespeed.com/docs/html-filters/#compute_statistics): Compute HTML statistics
+- [`convert_meta_tags`](https://modpagespeed.com/docs/html-filters/#convert_meta_tags): Convert meta tags
+
+This page is drawn from the [hint_preload_subresources entry on HTML filters](https://modpagespeed.com/docs/html-filters/#hint_preload_subresources). Every filter in one table: [PageSpeed filters](https://modpagespeed.com/docs/filters/).
 
 ---
 

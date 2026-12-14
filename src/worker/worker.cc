@@ -4906,66 +4906,63 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
             std::string(reinterpret_cast<const char*>(css_span.data()),
                         css_span.size()),
             resolved_href});
+        std::string sheet_css(reinterpret_cast<const char*>(css_span.data()),
+                              css_span.size());
+        bool flattened = false;
         if (import_lookup) {
           // Flatten @imports before combining — each stylesheet uses its
           // own URL as base so relative @import URLs resolve correctly.
-          std::string css_content(
-              reinterpret_cast<const char*>(css_span.data()), css_span.size());
           auto flat =
-              css::FlattenImports(css_content, resolved_href, import_lookup,
+              css::FlattenImports(sheet_css, resolved_href, import_lookup,
                                   /*max_depth=*/5, notification.scheme);
           // imports_resolved > 0 IS the all-or-nothing use-original
-          // path: any skip yields 0 and falls to the raw append
-          // below.  Do not "simplify" this gate away.
+          // path: any skip yields 0 and the sheet is used as read.  Do
+          // not "simplify" this gate away.
           if (flat.imports_resolved > 0) {
-            // Re-check size after flattening expanded the content.
-            if (combined_css.size() +
-                    css::MediaScopedCssSize(*media_scope, flat.css.size()) >
-                kMaxCombinedCssBytes) {
-              if (handler_) {
-                handler_->Warning(
-                    "Flattened CSS exceeds %zu bytes, truncating for %s",
-                    kMaxCombinedCssBytes, notification.url.c_str());
-              }
-              // Remaining sheets are unmeasured — fail safe (see above).
-              external_css_missing = true;
-              break;
-            }
-            const size_t before = combined_css.size();
-            if (!combined_css.empty()) combined_css.append("\n");
-            if (!css::AppendMediaScopedCss(*media_scope, flat.css,
-                                           &combined_css)) {
-              // Cannot be wrapped in its media safely: counts as missing.
-              combined_css.resize(before);
-              external_css_missing = true;
-              continue;
-            }
-            if (handler_) {
-              handler_->Info(
-                  "Gathered external CSS from %s (%zu bytes, %zu after "
-                  "@import flattening)",
-                  resolved_href.c_str(), css_span.size(), flat.css.size());
-            }
-            continue;
+            sheet_css = std::move(flat.css);
+            flattened = true;
           }
         }
-        // No @imports resolved (or flattening disabled) — append raw CSS.
-        const size_t before = combined_css.size();
-        if (!combined_css.empty()) {
-          combined_css.append("\n");
+        // The combined sheet is read against the document base (the critical
+        // block inlined in the page, the analysis render), so the sheet's
+        // relative url()s are rewritten to name from there what they name in
+        // the sheet. A sheet that cannot be rewritten for certain counts as
+        // missing, so it stays render-blocking.
+        std::optional<std::string> rebased =
+            RebaseSheetForDocument(possible_bases, sheet_css, resolved_href);
+        if (!rebased.has_value()) {
+          external_css_missing = true;
+          continue;
         }
-        if (!css::AppendMediaScopedCss(
-                *media_scope,
-                std::string_view(reinterpret_cast<const char*>(css_span.data()),
-                                 css_span.size()),
-                &combined_css)) {
+        sheet_css = std::move(*rebased);
+        // Re-check size: flattening and rewriting may lengthen the sheet.
+        if (combined_css.size() +
+                css::MediaScopedCssSize(*media_scope, sheet_css.size()) >
+            kMaxCombinedCssBytes) {
+          LogWarning("Combined CSS exceeds %zu bytes, truncating for %s",
+                     kMaxCombinedCssBytes, notification.url.c_str());
+          // Remaining sheets are unmeasured — fail safe (see above).
+          external_css_missing = true;
+          break;
+        }
+        const size_t before = combined_css.size();
+        if (!combined_css.empty()) combined_css.append("\n");
+        if (!css::AppendMediaScopedCss(*media_scope, sheet_css,
+                                       &combined_css)) {
           // Cannot be wrapped in its media safely: counts as missing.
           combined_css.resize(before);
           external_css_missing = true;
           continue;
         }
-        LogInfo("Gathered external CSS from %s (%zu bytes)",
-                resolved_href.c_str(), css_span.size());
+        if (flattened) {
+          LogInfo(
+              "Gathered external CSS from %s (%zu bytes, %zu after @import "
+              "flattening)",
+              resolved_href.c_str(), css_span.size(), sheet_css.size());
+        } else {
+          LogInfo("Gathered external CSS from %s (%zu bytes)",
+                  resolved_href.c_str(), css_span.size());
+        }
       } else {
         // Cached and empty: known, and it declares no layer.
         gathered_sheets[sheet_index].emplace(GatheredSheet{{}, resolved_href});

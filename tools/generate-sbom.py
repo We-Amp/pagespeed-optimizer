@@ -24,8 +24,9 @@ import subprocess
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -156,7 +157,9 @@ CPE_PRODUCTS = {
 
 # Bundled C/C++ deps with no CPE and no scanner-matchable purl, each with the
 # reason. A dep listed here is followed by hand: its upstream releases and
-# security advisories are reviewed when the pin moves.
+# security advisories are reviewed when the pin moves. tools/dependency/README.md
+# ("Libraries without a CPE") lists what each one compiles, what covers it
+# (OSV by commit) and how that review is done.
 CPE_EXEMPT = {
     "re2": "NVD has no CPE for re2 and no advisory database covers it by purl",
     "highway": "NVD has no CPE for highway and no advisory database covers it by purl",
@@ -166,6 +169,87 @@ CPE_EXEMPT = {
     "skcms": "NVD has no CPE for skcms; pinned to a commit, not a release",
     "cyclone": "first-party library, scanned in its own repository",
 }
+
+# Components the product ships that the Bazel build does not declare: the
+# nginx dynamic modules the image Dockerfiles build from source
+# (docker/Dockerfile.nginx*, docker/Dockerfile.combined.prebuilt), the brotli
+# copy ngx_brotli builds them with (its deps/brotli submodule), and the Rust
+# standard library, which rustc links statically into the daemon through the
+# VTracer FFI. They stay out of cpp_dep_pins(), which validate-deps.py checks
+# against the Bazel declarations. tools/sbom/check-image-components.py fails
+# when a Dockerfile's pin or the rustc release in THIRD-PARTY-NOTICES
+# differs from the one recorded here.
+#
+# Fields: name, version, license, copyright holder, supplier (default: the
+# holder as an organization), download location, purl, CPE vendor:product
+# list (as CPE_PRODUCTS), the SPDX package comment, and `pin_of`: for a component
+# whose version follows another component's pin (brotli inside ngx_brotli),
+# the (component, pin) the version was verified for. `scan` says what covers
+# a component with no CPE. `toolchain_of` is the (bazel_dep, version) whose
+# default toolchain a version was verified for. `purl_qualifiers` are added
+# to the purl, so a copy of a library the Bazel build also declares (brotli)
+# keeps a purl of its own: no two packages share one, and a VEX statement
+# names exactly one copy.
+IMAGE_COMPONENTS = [
+    {
+        "name": "ngx_brotli",
+        "version": "53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1",
+        "license": "BSD-2-Clause",
+        "holder": "2002-2015 Igor Sysoev, 2011-2015 Nginx, Inc., 2015-2019 Google Inc.",
+        "supplier": "Organization: Google Inc.",
+        "repo": "google/ngx_brotli",
+        "comment": "nginx dynamic module, built from source in the nginx and combined images.",
+        "cpe": [],
+        "scan": "NVD has no CPE for ngx_brotli; the brotli library it builds is "
+        "listed and scanned separately; its upstream is reviewed when the pin moves",
+    },
+    {
+        "name": "brotli",
+        "spdx_suffix": "ngx_brotli",
+        "version": "1.2.1",
+        "license": "MIT",
+        "holder": "Google Inc.",
+        "repo": "google/brotli",
+        "comment": "The copy ngx_brotli builds into its nginx module (its deps/brotli "
+        "submodule), in the nginx and combined images; separate from the brotli the "
+        "Bazel build declares.",
+        "cpe": ["google:brotli"],
+        # ngx_brotli 53e0fb55's deps/brotli submodule is db24a98, the v1.2.1 tag.
+        "pin_of": ("ngx_brotli", "53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1"),
+        "purl_qualifiers": {
+            "download_url": "https://github.com/google/ngx_brotli/tree/"
+            "53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1/deps/brotli",
+        },
+    },
+    {
+        "name": "ngx_http_geoip2_module",
+        "version": "cbaa35461c62a99d2577e6bae3273492502d8769",
+        "license": "BSD-2-Clause",
+        "holder": "2014, Lee Valentine",
+        "supplier": "Person: Lee Valentine",
+        "repo": "leev/ngx_http_geoip2_module",
+        "comment": "nginx dynamic module, built from source in the nginx image "
+        "(docker/Dockerfile.nginx); not loaded by the default configuration.",
+        "cpe": [],
+        "scan": "NVD has no CPE for ngx_http_geoip2_module; its upstream is "
+        "reviewed when the pin moves",
+    },
+    {
+        "name": "rust-std",
+        "version": "1.93.1",
+        "license": "MIT OR Apache-2.0",
+        "holder": "The Rust Project Contributors",
+        "download": "https://github.com/rust-lang/rust/tree/1.93.1/library",
+        "purl": "pkg:generic/rust-std@1.93.1",
+        # The default toolchain of rules_rust 0.69.0 (DEFAULT_RUST_VERSION);
+        # MODULE.bazel's rust.toolchain() does not set versions.
+        "toolchain_of": ("rules_rust", "0.69.0"),
+        "comment": "Linked statically into the optimizer daemon through the VTracer "
+        "FFI static library; comes with the Rust toolchain, not as a declared "
+        "dependency.",
+        "cpe": ["rust-lang:rust"],
+    },
+]
 
 # BCR deps get GitHub PURLs too.
 BCR_GITHUB_OWNERS = {
@@ -896,7 +980,7 @@ def generate_sbom(doc_name=DEFAULT_NAME, version=None):
     passes its own name and version (--name, --version) so the shipped
     document names the release.
     """
-    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     # Root package version: the caller's, else VERSION.txt at repo root.
     version_file = Path(__file__).parent.parent / "VERSION.txt"
@@ -970,6 +1054,39 @@ def generate_sbom(doc_name=DEFAULT_NAME, version=None):
             "relatedSpdxElement": cyclone_pkg["SPDXID"],
         }
     )
+
+    # --- Components of the container images outside the Bazel build ---
+    for comp in IMAGE_COMPONENTS:
+        repo = comp.get("repo")
+        version = comp["version"]
+        pkg = make_package(
+            comp["name"],
+            version,
+            comp["license"],
+            comp["holder"],
+            comp["holder"],
+            comp.get("download")
+            or f"https://github.com/{repo}/tree/{'v' if '.' in version else ''}{version}",
+            purl=(comp.get("purl") or f"pkg:github/{repo}@{version}")
+            + "".join(
+                f"{'?' if i == 0 else '&'}{k}={urllib.parse.quote(v, safe='')}"
+                for i, (k, v) in enumerate(sorted(comp.get("purl_qualifiers", {}).items()))
+            ),
+            cpes=[f"cpe:2.3:a:{product}:{version}:*:*:*:*:*:*:*" for product in comp["cpe"]],
+        )
+        if comp.get("spdx_suffix"):
+            pkg["SPDXID"] += "-" + sanitize_spdx_id(comp["spdx_suffix"])
+        if comp.get("supplier"):
+            pkg["supplier"] = comp["supplier"]
+        pkg["comment"] = comp["comment"]
+        packages.append(pkg)
+        relationships.append(
+            {
+                "spdxElementId": root_id,
+                "relationshipType": "DEPENDS_ON",
+                "relatedSpdxElement": pkg["SPDXID"],
+            }
+        )
 
     # --- Rust dependencies ---
     for name, version, lic_expr, holder, _url in RUST_DEPS:
@@ -1139,7 +1256,8 @@ def main():
         pkg_count = len(doc["packages"]) - 1
         print(
             f"  {pkg_count} dependencies ({len(parse_module_bazel())} C++, "
-            f"1 Cyclone, {len(RUST_DEPS)} Rust, {len(JS_DEPS)} JavaScript, "
+            f"1 Cyclone, {len(IMAGE_COMPONENTS)} image, {len(RUST_DEPS)} Rust, "
+            f"{len(JS_DEPS)} JavaScript, "
             f"{len(DOTNET_DEPS)} .NET)"
         )
 

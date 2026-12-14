@@ -223,8 +223,9 @@ recommended mode while you validate your setup. See
 ## Next steps
 
 - [Is it working?](/docs/is-it-working/): the header table and the first checks
-- [Configuration reference](/docs/configuration/): all directives, worker
-  flags and tuning options
+- [Worker configuration](/docs/worker-configuration/): all worker flags and
+  tuning options
+- [Configuration reference](/docs/configuration/): Apache and nginx directives
 - [Run in production](/docs/deployment/): permissions, logging and cache sizing
   per deployment shape
 - [Configure the cache](/docs/cache-configuration/): the module's cache path and

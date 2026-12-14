@@ -1,8 +1,8 @@
 {
   "files": {
     "tools/dependency/check_snapshot_refresh.py": "b85e6034214d505a817ab6367f3f5b5957b9e83d0d577db55f383dfc295f80b7",
-    "tools/dependency/cve_scan.py": "741eb4922d9334d329685d6ca05276ca9164600679f47afc526811cfeb4c504e"
+    "tools/dependency/cve_scan.py": "9210523c9f54858339ef6c8a7642cd4bc3fe788d6711b9c6d05e6a04837b7a9a"
   },
-  "source_commit": "d13548068797b40ac297ec4cd7576133cebff100",
+  "source_commit": "43d7546297a4fae85a0cd061f1ac0404bf7bb550",
   "source_repo": "We-Amp/mod_pagespeed"
 }
