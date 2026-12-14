@@ -347,6 +347,16 @@ struct AlternateMetadata {
   // lib/cache/html_cache_policy.h does: repeated s-maxage is no sharing
   // mark).  Set alongside kCCOriginSMaxagePresent, never instead of it.
   static constexpr uint16_t kCCOriginSMaxageRepeated = 1 << 14;
+  // Every `no-cache` occurrence on some line named only Set-Cookie or
+  // Set-Cookie2 (RFC 9111 §5.2.2.4), in a form the strict parse in
+  // lib/cache/origin_cache_control.cc accepts.  Set alongside
+  // kCCOriginNoCacheQualified; any other qualified occurrence sets
+  // kCCOriginNoCacheBare instead, and Bare wins under OR.  Set-Cookie is
+  // never stored and never replayed, so such a response may be reused while
+  // fresh.  Read it only through NoCacheIsBlanket()
+  // (lib/cache/cache_control_header.h).  Entries written before this bit
+  // existed lack it and stay blanket.
+  static constexpr uint16_t kCCOriginNoCacheVerified = 1 << 15;
 
   uint8_t version = kCurrentVersion;
   uint32_t full_mask = 0;

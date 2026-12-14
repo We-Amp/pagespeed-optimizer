@@ -333,6 +333,58 @@ TEST_F(AbiHtmlGraceTest, StoredVetoesReachTheVerdict) {
   EXPECT_EQ(Reason(v), "stale_grace");
 }
 
+TEST_F(AbiHtmlGraceTest, SetCookieOnlyNoCacheIsFreshButNeverStale) {
+  // `no-cache="Set-Cookie"` (verified): reusable while fresh, but any
+  // no-cache keeps the entry out of grace.
+  const char* kCc = "max-age=60, no-cache=\"Set-Cookie\"";
+  ps_cache_control_t parsed{};
+  parsed.struct_size = sizeof(parsed);
+  ASSERT_EQ(ps_parse_cache_control(kCc, &parsed), PS_OK);
+  const uint16_t verified = parsed.cc_flags;
+  ASSERT_NE(verified & PS_CC_ORIGIN_NO_CACHE_VERIFIED, 0u);
+  // The parse is accumulating and seeds from the caller's flags: a second
+  // call keeps the bit, and a bare line adds the bit that wins.
+  ASSERT_EQ(ps_parse_cache_control("public", &parsed), PS_OK);
+  EXPECT_NE(parsed.cc_flags & PS_CC_ORIGIN_NO_CACHE_VERIFIED, 0u);
+  ASSERT_EQ(ps_parse_cache_control("no-cache", &parsed), PS_OK);
+  EXPECT_NE(parsed.cc_flags & PS_CC_ORIGIN_NO_CACHE_BARE, 0u);
+
+  url_ = "/nc-fresh.html";
+  StorePage(10, verified);
+  StoreBlock(kCc);
+  {
+    ps_read_result_t* r = Read(PS_SENTINEL_ORIGINAL);
+    ASSERT_NE(r, nullptr);
+    EXPECT_EQ(ps_read_origin_cc_flags(r), verified);
+    ps_read_free(r);
+  }
+  const ps_html_stored_facts_t fresh = Facts(Filler::kEx);
+  EXPECT_EQ(fresh.flags & PS_HTML_FACTS_NEEDS_VALIDATION, 0u);
+  EXPECT_NE(fresh.stale_flags & PS_HTML_STALE_NO_STALE, 0u);
+  const ps_html_serve_verdict_t v = Classify(Request(false), fresh);
+  EXPECT_EQ(v.action, PS_HTML_SERVE_ACTION_SERVE_HTML);
+  EXPECT_EQ(Reason(v), "fresh");
+
+  url_ = "/nc-stale.html";
+  StorePage(100, verified);
+  StoreBlock(kCc);
+  const ps_html_stored_facts_t stale = Facts(Filler::kEx);
+  EXPECT_NE(stale.stale_flags & PS_HTML_STALE_NO_STALE, 0u);
+  const ps_html_serve_verdict_t s = Classify(Request(false), stale);
+  EXPECT_EQ(s.action, PS_HTML_SERVE_ACTION_FALL_THROUGH);
+  EXPECT_EQ(s.serve_flags, 0u);
+
+  // An entry stored before the Verified bit existed still validates.
+  url_ = "/nc-legacy.html";
+  StorePage(10, PS_CC_ORIGIN_HEADER_PRESENT | PS_CC_ORIGIN_NO_CACHE |
+                    PS_CC_ORIGIN_NO_CACHE_QUALIFIED);
+  StoreBlock(kCc);
+  const ps_html_stored_facts_t legacy = Facts(Filler::kEx);
+  EXPECT_NE(legacy.flags & PS_HTML_FACTS_NEEDS_VALIDATION, 0u);
+  EXPECT_NE(Classify(Request(false), legacy).action,
+            PS_HTML_SERVE_ACTION_SERVE_HTML);
+}
+
 TEST_F(AbiHtmlGraceTest, OldAndNewCallersMixedServeFreshOnly) {
   StorePage(100);
   StoreBlock("max-age=60");

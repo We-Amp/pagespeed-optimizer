@@ -23,10 +23,10 @@ const BALANCED: ConfigPreset = {
   values: {
     jpeg_quality: 85,
     webp_quality: 75,
-    avif_quality: 25,
+    avif_quality: 60,
     savedata_jpeg_quality: 65,
     savedata_webp_quality: 55,
-    savedata_avif_quality: 35,
+    savedata_avif_quality: 45,
     target_ssimulacra2: 70,
     ssimulacra2_tolerance: 5,
     mobile_width: 480,
@@ -50,6 +50,7 @@ const BALANCED: ConfigPreset = {
     disable_lcp_preload: false,
     disable_preconnect_injection: false,
     enable_speculation_rules: false,
+    enable_font_preload: false,
     disable_async_css: false,
     disable_css_import_flattening: false,
     disable_script_deferral: false,
@@ -66,7 +67,7 @@ const AGGRESSIVE: ConfigPreset = {
   values: {
     jpeg_quality: 65,
     webp_quality: 55,
-    avif_quality: 35,
+    avif_quality: 50,
     savedata_jpeg_quality: 50,
     savedata_webp_quality: 40,
     savedata_avif_quality: 40,
@@ -96,10 +97,10 @@ const MAX_QUALITY: ConfigPreset = {
   values: {
     jpeg_quality: 95,
     webp_quality: 90,
-    avif_quality: 15,
+    avif_quality: 80,
     savedata_jpeg_quality: 80,
     savedata_webp_quality: 70,
-    savedata_avif_quality: 25,
+    savedata_avif_quality: 65,
     target_ssimulacra2: 85,
     ssimulacra2_tolerance: 3,
     gzip_level: 4,
@@ -129,7 +130,7 @@ const BANDWIDTH_SAVER: ConfigPreset = {
     avif_quality: 40,
     savedata_jpeg_quality: 40,
     savedata_webp_quality: 30,
-    savedata_avif_quality: 45,
+    savedata_avif_quality: 35,
     target_ssimulacra2: 45,
     ssimulacra2_tolerance: 10,
     gzip_level: 9,
@@ -203,13 +204,13 @@ export interface NumberFieldMeta {
 export const IMAGE_QUALITY_FIELDS: QualityFieldMeta[] = [
   { key: 'jpeg_quality', label: 'JPEG Quality', min: 1, max: 100, step: 1, warningBelow: 30, tooltip: 'JPEG compression quality (1-100). Higher = better quality, larger files.' },
   { key: 'webp_quality', label: 'WebP Quality', min: 1, max: 100, step: 1, warningBelow: 30, tooltip: 'WebP compression quality (1-100). Typically achieves same visual quality as JPEG at lower values.' },
-  { key: 'avif_quality', label: 'AVIF Quality', min: 1, max: 63, step: 1, warningBelow: 10, tooltip: 'AVIF compression quality (1-63). Lower = better quality (inverted from JPEG/WebP). Very efficient codec.' },
+  { key: 'avif_quality', label: 'AVIF Quality', min: 0, max: 100, step: 1, warningBelow: 30, tooltip: 'AVIF compression quality (0-100). Higher = better quality, larger files, as for JPEG and WebP. Very efficient codec.' },
 ];
 
 export const SAVEDATA_QUALITY_FIELDS: QualityFieldMeta[] = [
   { key: 'savedata_jpeg_quality', label: 'Save-Data JPEG', min: 1, max: 100, step: 1, warningBelow: 30, tooltip: 'JPEG quality when Save-Data header is present. Lower to save bandwidth for data-constrained users.' },
   { key: 'savedata_webp_quality', label: 'Save-Data WebP', min: 1, max: 100, step: 1, warningBelow: 30, tooltip: 'WebP quality for Save-Data mode. Applied when the browser sends Save-Data: on.' },
-  { key: 'savedata_avif_quality', label: 'Save-Data AVIF', min: 1, max: 63, step: 1, warningBelow: 10, tooltip: 'AVIF quality for Save-Data mode (1-63). Lower values = better quality, larger files.' },
+  { key: 'savedata_avif_quality', label: 'Save-Data AVIF', min: 0, max: 100, step: 1, warningBelow: 30, tooltip: 'AVIF quality for Save-Data mode (0-100). Higher values = better quality, larger files.' },
 ];
 
 export const SSIMULACRA2_FIELDS: QualityFieldMeta[] = [
@@ -251,6 +252,7 @@ export const HTML_FEATURE_TOGGLES: ToggleFieldMeta[] = [
   { key: 'disable_lcp_preload', label: 'LCP Preload', description: 'Inject <link rel=preload> for LCP image', invertDisplay: true },
   { key: 'disable_preconnect_injection', label: 'Preconnect Injection', description: 'Inject <link rel=preconnect> for third-party origins', invertDisplay: true },
   { key: 'enable_speculation_rules', label: 'Speculation Rules', description: 'Inject speculation rules for prefetching' },
+  { key: 'enable_font_preload', label: 'Font Preload (experimental)', description: 'Preload up to two web fonts used by visible text above the fold' },
   { key: 'disable_async_css', label: 'Async CSS Loading', description: 'Load CSS asynchronously to prevent render blocking', invertDisplay: true },
 ];
 
@@ -277,7 +279,7 @@ export const BROWSER_FEATURE_TOGGLES: ToggleFieldMeta[] = [
 ];
 
 export const BROWSER_FIELDS: NumberFieldMeta[] = [
-  { key: 'chrome_recycle_interval', label: 'Chrome Recycle Interval', min: 1, max: 10000, step: 1, tooltip: 'Pages before Chrome process is recycled to prevent memory leaks. Default: 100.' },
+  { key: 'chrome_recycle_interval', label: 'Chrome Recycle Interval', min: 1, max: 10000, step: 1, tooltip: 'Pages before Chrome process is recycled to prevent memory leaks. Default: 100. Set with --chrome-recycle-interval at startup; read-only here.' },
   { key: 'chrome_page_timeout', label: 'Page Timeout', min: 1000, max: 300000, step: 1000, unit: 'ms', tooltip: 'Maximum time for Chrome to load and analyze a page. Default: 60000ms.' },
   { key: 'chrome_max_memory', label: 'Chrome Max Memory', min: 128, max: 4096, step: 64, unit: 'MB', tooltip: 'Maximum RSS memory before Chrome process is killed and restarted. Default: 512MB.' },
   { key: 'browser_queue_size', label: 'Queue Size', min: 1, max: 100000, step: 1, tooltip: 'Maximum pending analysis jobs. Head-drops oldest when full. Default: 1000.' },
@@ -288,13 +290,13 @@ export const BROWSER_FIELDS: NumberFieldMeta[] = [
 
 export const COMPRESSION_FIELDS: NumberFieldMeta[] = [
   { key: 'gzip_level', label: 'Gzip Level', min: 1, max: 9, step: 1, tooltip: 'Gzip compression level (1-9). Higher = better compression, slower. Default: 6.' },
-  { key: 'brotli_level', label: 'Brotli Level', min: 1, max: 11, step: 1, tooltip: 'Brotli compression level (1-11). Higher = better compression, slower. Default: 4.' },
+  { key: 'brotli_level', label: 'Brotli Level', min: 1, max: 11, step: 1, tooltip: 'Brotli compression level (1-11). Higher = better compression, slower. Default: 6.' },
 ];
 
 export const VIEWPORT_FIELDS: NumberFieldMeta[] = [
-  { key: 'mobile_width', label: 'Mobile Width', min: 240, max: 1024, step: 1, unit: 'px', tooltip: 'Maximum viewport width classified as mobile. Images are resized to this width for mobile variants.' },
-  { key: 'tablet_width', label: 'Tablet Width', min: 480, max: 2048, step: 1, unit: 'px', tooltip: 'Maximum viewport width classified as tablet. Between mobile and desktop breakpoints.' },
-  { key: 'desktop_width', label: 'Desktop Width', min: 768, max: 3840, step: 1, unit: 'px', tooltip: 'Target width for desktop viewport class. Images resized to this width for desktop variants.' },
+  { key: 'mobile_width', label: 'Mobile Width', min: 0, max: 10000, step: 1, unit: 'px', tooltip: 'Maximum viewport width classified as mobile (0 = no resizing, otherwise 160-10000; default 480). Images are resized to this width for mobile variants.' },
+  { key: 'tablet_width', label: 'Tablet Width', min: 0, max: 10000, step: 1, unit: 'px', tooltip: 'Maximum viewport width classified as tablet (0 = no resizing, otherwise 160-10000; default 768). Between mobile and desktop breakpoints.' },
+  { key: 'desktop_width', label: 'Desktop Width', min: 0, max: 10000, step: 1, unit: 'px', tooltip: 'Target width for desktop viewport class (0 = no resizing, the default; otherwise 160-10000). Images resized to this width for desktop variants.' },
 ];
 
 export const SVG_FIELDS: NumberFieldMeta[] = [
@@ -311,7 +313,7 @@ export const SVG_FIELDS: NumberFieldMeta[] = [
 export interface SelectFieldMeta {
   key: keyof ConfigResponse;
   label: string;
-  options: { value: string; label: string }[];
+  options: { value: string | number; label: string }[];
   /** Help text shown via HelpIcon tooltip. */
   tooltip?: string;
 }
@@ -324,11 +326,11 @@ export const SVG_PRESET_FIELD: SelectFieldMeta = {
   key: 'svg_preset',
   label: 'SVG Preset',
   options: [
-    { value: 'default', label: 'Default' },
-    { value: 'detailed', label: 'Detailed' },
-    { value: 'simple', label: 'Simple' },
+    { value: 0, label: 'Black and white' },
+    { value: 1, label: 'Poster (default)' },
+    { value: 2, label: 'Photo' },
   ],
-  tooltip: 'VTracer preset controlling vectorization detail level. "Simple" produces smaller SVGs; "Detailed" preserves more visual fidelity.',
+  tooltip: 'VTracer preset: black and white (coarser geometry), poster (balanced, the default) or photo (finer geometry). The worker accepts and saves the value but does not apply it yet.',
 };
 
 export const CACHE_MODE_SELECT: SelectFieldMeta = {
@@ -357,19 +359,19 @@ export const SVG_MODE_FIELD: SelectFieldMeta = {
   key: 'svg_mode',
   label: 'SVG Mode',
   options: [
-    { value: 'detect', label: 'Detect' },
-    { value: 'always', label: 'Always' },
-    { value: 'never', label: 'Never' },
+    { value: 'detect', label: 'Detect (default)' },
+    { value: 'preview', label: 'Preview' },
+    { value: 'auto', label: 'Auto' },
   ],
-  tooltip: 'SVG vectorization mode. "Detect" uses content analysis to select candidates. "Always" vectorizes all eligible images. "Never" disables SVG vectorization.',
+  tooltip: 'SVG vectorization mode. "Detect" evaluates candidates and logs, without vectorizing or serving (default). "Preview" vectorizes and stores the result without serving it. "Auto" runs the full pipeline and serves the SVG.',
 };
 
 export const LIMIT_FIELDS: NumberFieldMeta[] = [
-  { key: 'max_url_length', label: 'Max URL Length', min: 256, max: 65536, step: 1, unit: 'chars', tooltip: 'Maximum URL length to process (64-65536 chars). Longer URLs are passed through unchanged.' },
-  { key: 'max_html_size', label: 'Max HTML Size', min: 1024, max: 104857600, step: 1024, unit: 'bytes', tooltip: 'Maximum HTML document size to process (1KB-64MB). Larger documents are passed through unchanged.' },
-  { key: 'max_css_size', label: 'Max CSS Size', min: 1024, max: 104857600, step: 1024, unit: 'bytes', tooltip: 'Maximum CSS file size to process (1KB-64MB). Larger stylesheets are passed through unchanged.' },
-  { key: 'max_js_size', label: 'Max JS Size', min: 1024, max: 104857600, step: 1024, unit: 'bytes', tooltip: 'Maximum JavaScript file size to process (1KB-64MB). Larger scripts are passed through unchanged.' },
-  { key: 'max_image_size', label: 'Max Image Size', min: 1024, max: 104857600, step: 1024, unit: 'bytes', tooltip: 'Maximum image file size to process (1KB-256MB). Larger images are passed through unchanged.' },
+  { key: 'max_url_length', label: 'Max URL Length', min: 64, max: 65536, step: 1, unit: 'chars', tooltip: 'Maximum URL length to process (64-65536 chars). Longer URLs are passed through unchanged.' },
+  { key: 'max_html_size', label: 'Max HTML Size', min: 1024, max: 67108864, step: 1024, unit: 'bytes', tooltip: 'Maximum HTML document size to process (1KB-64MB). Larger documents are passed through unchanged.' },
+  { key: 'max_css_size', label: 'Max CSS Size', min: 1024, max: 67108864, step: 1024, unit: 'bytes', tooltip: 'Maximum CSS file size to process (1KB-64MB). Larger stylesheets are passed through unchanged.' },
+  { key: 'max_js_size', label: 'Max JS Size', min: 1024, max: 67108864, step: 1024, unit: 'bytes', tooltip: 'Maximum JavaScript file size to process (1KB-64MB). Larger scripts are passed through unchanged.' },
+  { key: 'max_image_size', label: 'Max Image Size', min: 1024, max: 268435456, step: 1024, unit: 'bytes', tooltip: 'Maximum image file size to process (1KB-256MB). Larger images are passed through unchanged.' },
 ];
 
 // ---------------------------------------------------------------------------

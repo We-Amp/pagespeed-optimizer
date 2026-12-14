@@ -423,6 +423,7 @@ DEFAULT_CONFIG = {
     "disable_lcp_preload": False,
     "disable_preconnect_injection": False,
     "enable_speculation_rules": False,
+    "enable_font_preload": False,
     "disable_css_import_flattening": False,
     "disable_css": False,
     "disable_js": False,
