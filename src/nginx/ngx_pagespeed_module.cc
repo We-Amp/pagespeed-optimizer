@@ -4555,6 +4555,11 @@ static ngx_int_t ngx_http_pagespeed_serve_stale_on_error(
   // The upstream error response set its own status line; nginx sends a set
   // status_line verbatim, so clear it or the client sees "500" with a 200.
   ngx_str_null(&r->headers_out.status_line);
+  // As on the revalidated 200: the upstream module turns the not-modified
+  // filter off for responses it does not cache itself, but this one is
+  // served from our own entry, so a client whose If-None-Match matches the
+  // ETag set below gets its 304 (with the validators set below).
+  r->disable_not_modified = 0;
   r->headers_out.content_length_n = static_cast<off_t>(content.size());
 
   if (!smeta.origin_content_type.empty()) {
