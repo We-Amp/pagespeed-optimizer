@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
+#include <vector>
 
 #include "lib/classify/alternate_metadata.h"
 
@@ -65,6 +66,59 @@ bool IsTchar(char c) {
   }
 }
 
+// The quote-aware split of a line that parses as a list of
+// `token [OWS "=" OWS (token / quoted-string)]` elements.  Returns false, with
+// `out` in an unspecified state, when the line does not.
+bool SplitWellFormedList(std::string_view line,
+                         std::vector<std::string_view>* out) {
+  const size_t n = line.size();
+  size_t i = 0;
+  auto skip_ows = [&] {
+    while (i < n && IsOws(line[i])) ++i;
+  };
+  while (true) {
+    skip_ows();
+    if (i == n) return true;
+    if (line[i] == ',') {  // an empty list element
+      ++i;
+      continue;
+    }
+    const size_t start = i;
+    while (i < n && IsTchar(line[i])) ++i;
+    if (i == start) return false;
+    skip_ows();
+    if (i < n && line[i] == '=') {
+      ++i;
+      skip_ows();
+      if (i < n && line[i] == '"') {
+        ++i;
+        bool closed = false;
+        while (i < n) {
+          if (line[i] == '"') {
+            ++i;
+            closed = true;
+            break;
+          }
+          if (line[i] == '\\') {
+            if (i + 1 >= n) return false;  // an escape at the end of the line
+            i += 2;
+            continue;
+          }
+          ++i;
+        }
+        if (!closed) return false;  // an unterminated quoted-string
+      } else {
+        const size_t t = i;
+        while (i < n && IsTchar(line[i])) ++i;
+        if (i == t) return false;  // `=` with no argument
+      }
+      skip_ows();
+    }
+    if (i < n && line[i] != ',') return false;  // junk after the element
+    out->push_back(TrimOws(line.substr(start, i - start)));
+  }
+}
+
 // A field name a `no-cache="..."` list may carry and still let the response
 // be reused while fresh: one that is never stored and never replayed.
 bool IsNeverReplayedFieldName(std::string_view name) {
@@ -74,8 +128,8 @@ bool IsNeverReplayedFieldName(std::string_view name) {
 
 // A strict, quote-aware reading of one Cache-Control line, used only to
 // decide whether its qualified `no-cache` occurrences are safe to treat as
-// not blanket.  It never sets or changes any other bit: the comma split in
-// AccumulateOriginCacheControl stays the reader of record for everything
+// not blanket.  It never sets or changes any other bit:
+// SplitCacheControlDirectives stays the reader of record for everything
 // else.
 struct StrictNoCacheScan {
   // The line parsed as a list of `token [OWS "=" OWS (token /
@@ -182,6 +236,23 @@ StrictNoCacheScan ScanNoCacheStrict(std::string_view line) {
 
 }  // namespace
 
+std::vector<std::string_view> SplitCacheControlDirectives(
+    std::string_view line) {
+  std::vector<std::string_view> elements;
+  if (SplitWellFormedList(line, &elements)) return elements;
+  // Not a well-formed list: split at every comma.
+  elements.clear();
+  while (!line.empty()) {
+    const size_t comma = line.find(',');
+    std::string_view element = line.substr(0, comma);
+    line.remove_prefix(comma == std::string_view::npos ? line.size()
+                                                       : comma + 1);
+    element = TrimOws(element);
+    if (!element.empty()) elements.push_back(element);
+  }
+  return elements;
+}
+
 uint32_t ParseCacheControlSeconds(std::string_view val) {
   // Skip surrounding optional whitespace.
   val = TrimOws(val);
@@ -207,27 +278,14 @@ void AccumulateOriginCacheControl(std::string_view header_value,
   // but empty Cache-Control still answers "the origin sent one".
   out->cc_flags |= AlternateMetadata::kCCOriginHeaderPresent;
 
-  std::string_view val(header_value);
-  // `no-cache` occurrences the comma split sees on this line, and how many of
+  // `no-cache` occurrences the split sees on this line, and how many of
   // them carried an argument; checked against the strict scan below.
   size_t no_cache_seen = 0;
   size_t no_cache_qualified_seen = 0;
 
-  // Split on ',' and parse each directive.
-  while (!val.empty()) {
-    size_t comma = val.find(',');
-    std::string_view token;
-    if (comma == std::string_view::npos) {
-      token = val;
-      val = {};
-    } else {
-      token = val.substr(0, comma);
-      val.remove_prefix(comma + 1);
-    }
-    // Trim optional whitespace.
-    token = TrimOws(token);
-    if (token.empty()) continue;
-
+  // Parse each directive; elements arrive trimmed and non-empty.
+  for (const std::string_view token :
+       SplitCacheControlDirectives(header_value)) {
     // Split name=value.
     std::string_view name = token;
     std::string_view value;
@@ -261,10 +319,10 @@ void AccumulateOriginCacheControl(std::string_view header_value,
     // qualified form that restricts nothing — and must not be mistaken
     // for the blanket directive.
     //
-    // The comma split above is not quoted-string aware, but that cannot
-    // corrupt this classification: `private="A, B"` arrives as
+    // On a malformed line the split is not quoted-string aware, but that
+    // cannot corrupt this classification: `private="A, B` arrives as
     // `private="A` (still has '=', still qualified), and a stranded
-    // fragment like `B"` matches no directive name at all.  Critically,
+    // fragment like `B` matches no directive name at all.  Critically,
     // the split can never manufacture a BARE `private`/`no-cache` token
     // out of a quoted field list, which is what the bare bit relies on.
     const bool has_argument = (eq != std::string_view::npos);
@@ -309,7 +367,7 @@ void AccumulateOriginCacheControl(std::string_view header_value,
   }
 
   // Qualified `no-cache` (RFC 9111 section 5.2.2.4).  The line is marked
-  // Verified only when EVERY `no-cache` the comma split saw on it is matched
+  // Verified only when EVERY `no-cache` the split saw on it is matched
   // by a safe occurrence in the strict scan: a quoted list of, or a single
   // unquoted, Set-Cookie / Set-Cookie2 name, on a line the strict scan reads
   // the same way the split does.  Anything else qualified on the line counts

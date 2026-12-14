@@ -165,13 +165,75 @@ TEST(OriginCacheControl, EmptyQualifierIsStillTheQualifiedForm) {
 }
 
 TEST(OriginCacheControl, QuotedFieldListCannotManufactureABareDirective) {
-  // The comma split is not quoted-string aware: `private="A, B"` arrives as
-  // `private="A` plus a stranded `B"`. The first is still qualified and the
-  // second matches no directive -- what must never happen is the fragment
+  // `private="A, B"` is one qualified element.  On a malformed line the
+  // split is not quoted-string aware and `private="A, B` arrives as
+  // `private="A` plus a stranded `B`: the first is still qualified and the
+  // second matches no directive.  What must never happen is a fragment
   // reading back as a BARE private.
-  const OriginCacheControl cc = Parse("private=\"A, B\"");
-  EXPECT_TRUE(cc.cc_flags & AM::kCCOriginPrivateQualified);
-  EXPECT_FALSE(cc.cc_flags & AM::kCCOriginPrivateBare);
+  for (std::string_view line : {"private=\"A, B\"", "private=\"A, B"}) {
+    const OriginCacheControl cc = Parse(line);
+    EXPECT_TRUE(cc.cc_flags & AM::kCCOriginPrivateQualified) << line;
+    EXPECT_FALSE(cc.cc_flags & AM::kCCOriginPrivateBare) << line;
+  }
+}
+
+// --- commas inside quoted arguments --------------------------------------
+
+TEST(OriginCacheControl, CommaInAQuotedArgumentDoesNotStartADirective) {
+  const OriginCacheControl cc = Parse("max-age=600, ext=\"a, max-age=0\"");
+  EXPECT_EQ(cc.max_age, 600u);
+
+  // Nor does it set a lifetime the origin did not send.
+  const OriginCacheControl unset = Parse("ext=\"x, max-age=99999\"");
+  EXPECT_EQ(unset.max_age, 0u);
+  const OriginCacheControl s = Parse("ext=\"x, s-maxage=99999\"");
+  EXPECT_EQ(s.s_maxage, 0u);
+  EXPECT_EQ(s.cc_flags & AM::kCCOriginSMaxagePresent, 0);
+}
+
+TEST(OriginCacheControl, EscapedQuoteDoesNotEndAQuotedArgument) {
+  const OriginCacheControl cc = Parse("max-age=600, ext=\"a\\\", max-age=0\"");
+  EXPECT_EQ(cc.max_age, 600u);
+}
+
+TEST(OriginCacheControl, QuotedCommaIsHeldOnEachHeaderLine) {
+  OriginCacheControl cc;
+  AccumulateOriginCacheControl("max-age=600", &cc);
+  AccumulateOriginCacheControl("ext=\"a, max-age=0\"", &cc);
+  EXPECT_EQ(cc.max_age, 600u);
+
+  OriginCacheControl later;
+  AccumulateOriginCacheControl("ext=\"a, max-age=0\"", &later);
+  AccumulateOriginCacheControl("public, max-age=300", &later);
+  EXPECT_EQ(later.max_age, 300u);
+  EXPECT_TRUE(later.cc_flags & AM::kCCOriginPublic);
+}
+
+TEST(OriginCacheControl, MalformedLineStillReadsEveryCommaSeparatedPart) {
+  // An unterminated quote is not a list; every comma splits, as before, so a
+  // restrictive directive after it is still read.
+  const OriginCacheControl cc = Parse("ext=\"a, no-store, max-age=0");
+  EXPECT_TRUE(cc.cc_flags & AM::kCCOriginNoStore);
+  EXPECT_EQ(cc.max_age, 0u);
+}
+
+TEST(SplitCacheControlDirectives, SplitsOnCommasOutsideQuotes) {
+  using V = std::vector<std::string_view>;
+  EXPECT_EQ(SplitCacheControlDirectives(""), V{});
+  EXPECT_EQ(SplitCacheControlDirectives(" , ,"), V{});
+  EXPECT_EQ(SplitCacheControlDirectives(" public ,max-age = 60,,"),
+            (V{"public", "max-age = 60"}));
+  EXPECT_EQ(SplitCacheControlDirectives("a=\"x, y\", b"),
+            (V{"a=\"x, y\"", "b"}));
+  EXPECT_EQ(SplitCacheControlDirectives("a=\"x\\\", y\", b"),
+            (V{"a=\"x\\\", y\"", "b"}));
+  // Not a well-formed list: every comma splits.
+  EXPECT_EQ(SplitCacheControlDirectives("a=\"x, y"), (V{"a=\"x", "y"}));
+  EXPECT_EQ(SplitCacheControlDirectives("a=\"x, y\"z, b"),
+            (V{"a=\"x", "y\"z", "b"}));
+  EXPECT_EQ(SplitCacheControlDirectives("a=, b"), (V{"a=", "b"}));
+  EXPECT_EQ(SplitCacheControlDirectives("@x, b=\"1, 2\""),
+            (V{"@x", "b=\"1", "2\""}));
 }
 
 TEST(OriginCacheControl, NoCacheHasTheSameTwoForms) {

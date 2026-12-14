@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <string_view>
+#include <vector>
 
 namespace pagespeed {
 
@@ -62,6 +63,20 @@ struct OriginCacheControl {
 // entries that outlive the code that wrote them.
 void AccumulateOriginCacheControl(std::string_view header_value,
                                   OriginCacheControl* out);
+
+// Split one Cache-Control field line into its list elements, each trimmed of
+// optional whitespace, with empty elements dropped.  A comma inside a
+// quoted-string argument (RFC 9110 section 5.6.4, backslash escapes included)
+// belongs to its element, so `ext="a, max-age=0"` is one element and its
+// contents are never read as a directive.
+//
+// That reading applies when the whole line parses as a list of
+// `token [OWS "=" OWS (token / quoted-string)]` elements.  A line that does
+// not (an unterminated quote, text after a closing quote, an element that
+// does not start with a token) is split at every comma instead, as before,
+// so a directive after the malformed part is still read.
+std::vector<std::string_view> SplitCacheControlDirectives(
+    std::string_view line);
 
 // Parse a Cache-Control delta-seconds argument, saturating at UINT32_MAX.
 // Surrounding optional whitespace and a surrounding pair of double quotes are
