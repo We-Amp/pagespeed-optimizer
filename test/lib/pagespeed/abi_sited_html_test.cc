@@ -10,6 +10,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <ctime>
@@ -25,6 +26,7 @@
 
 #include "gtest/gtest.h"
 #include "lib/cache/cache.h"
+#include "lib/cache/site_purge_epoch.h"
 #include "lib/classify/alternate_id.h"
 #include "lib/classify/alternate_metadata.h"
 #include "lib/pagespeed/pagespeed.h"
@@ -535,6 +537,16 @@ TEST_F(AbiSitedHtmlTest, AFutureEpochAndABadSiteAreRefused) {
 }
 
 TEST_F(AbiSitedHtmlTest, ConcurrentWritersOfDifferentValuesLeaveTheLarger) {
+  // The max-merge, not the lock wait: no writer may give up, however slow
+  // the host, or the outcome depends on its speed.  An hour is past the
+  // test runner's own timeout, so a lock that is never released still fails
+  // the test, as a hang.
+  const auto before =
+      pagespeed::SetSitePurgeEpochLockWaitForTest(std::chrono::hours(1));
+  struct Restore {
+    std::chrono::milliseconds wait;
+    ~Restore() { pagespeed::SetSitePurgeEpochLockWaitForTest(wait); }
+  } restore{before};
   ps_cache_t* other = OpenExtra();
   ASSERT_NE(other, nullptr);
   const uint64_t now = Now();

@@ -524,6 +524,18 @@ have no effect in this release: the library reads `stale_if_error_s` and
 its window are serve-time values and do not enter the policy stamp, so
 turning grace on or retuning it does not re-record any page.
 
+**The decision-log rule key (PS_API 1.19).** 1.19 adds the `rule` decision
+key and the `rule_off` and `rule_noncanonical` reasons to
+`ps_html_decision_format`. `rule` is the 25th key, after `origin_status`, and
+is admitted on serve-side, store-side and report-only lines. Its value is
+`<index>:<id8>`: the index a canonical decimal from 0 to 63, then `:`, then
+exactly 8 lowercase hex digits. Any other value refuses the line (-2), so the
+key cannot carry a rule's pattern or other configuration text. The two
+reasons are front-end reasons, like `url_disagree`: they are admitted where
+the front-end store refusals are, on report-only lines too, and they are not
+added to the store or serve reason enumerations. No struct or symbol
+changes, and no constant other than the minor version.
+
 **Language floor.** The anonymous union makes the header need C11 (or any
 C++) from 1.16; a C99 compiler needs anonymous-union support as an extension.
 `//test/lib/pagespeed:c_header_test` compiles the header as C11 with

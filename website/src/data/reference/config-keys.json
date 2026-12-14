@@ -1,0 +1,457 @@
+{
+  "source": {
+    "repo": "https://github.com/We-Amp/pagespeed-optimizer",
+    "path": "src/worker/config_file.cc"
+  },
+  "generator": "website/scripts/generate-references.mjs",
+  "keys": [
+    {
+      "key": "jpeg_quality",
+      "type": "integer",
+      "accepts": "1 to 100 (out-of-range values are clamped)",
+      "default": "85",
+      "deprecated": false
+    },
+    {
+      "key": "webp_quality",
+      "type": "integer",
+      "accepts": "0 to 100 (out-of-range values are clamped)",
+      "default": "75",
+      "deprecated": false
+    },
+    {
+      "key": "avif_quality",
+      "type": "integer",
+      "accepts": "0 to 100 (out-of-range values are clamped)",
+      "default": "60",
+      "deprecated": false
+    },
+    {
+      "key": "avif_speed",
+      "type": "integer",
+      "accepts": "0 to 10 (out-of-range values are clamped)",
+      "default": "6",
+      "deprecated": false
+    },
+    {
+      "key": "savedata_jpeg_quality",
+      "type": "integer",
+      "accepts": "1 to 100 (out-of-range values are clamped)",
+      "default": "60",
+      "deprecated": false
+    },
+    {
+      "key": "savedata_webp_quality",
+      "type": "integer",
+      "accepts": "0 to 100 (out-of-range values are clamped)",
+      "default": "50",
+      "deprecated": false
+    },
+    {
+      "key": "savedata_avif_quality",
+      "type": "integer",
+      "accepts": "0 to 100 (out-of-range values are clamped)",
+      "default": "45",
+      "deprecated": false
+    },
+    {
+      "key": "mobile_width",
+      "type": "integer",
+      "accepts": "0 or 160-10000",
+      "default": "480",
+      "deprecated": false
+    },
+    {
+      "key": "tablet_width",
+      "type": "integer",
+      "accepts": "0 or 160-10000",
+      "default": "768",
+      "deprecated": false
+    },
+    {
+      "key": "desktop_width",
+      "type": "integer",
+      "accepts": "0 or 160-10000",
+      "default": "0",
+      "deprecated": false
+    },
+    {
+      "key": "proactive_image_variants",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "false",
+      "deprecated": false
+    },
+    {
+      "key": "proactive_viewport_variants",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "true",
+      "deprecated": false
+    },
+    {
+      "key": "proactive_savedata_variants",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "true",
+      "deprecated": false
+    },
+    {
+      "key": "proactive_density_variants",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "true",
+      "deprecated": false
+    },
+    {
+      "key": "content_analysis",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "true",
+      "deprecated": false
+    },
+    {
+      "key": "quality_verify",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "true",
+      "deprecated": false
+    },
+    {
+      "key": "learned_quality",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "true",
+      "deprecated": false
+    },
+    {
+      "key": "learned_quality_jpeg",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "true",
+      "deprecated": false
+    },
+    {
+      "key": "learned_quality_webp",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "true",
+      "deprecated": false
+    },
+    {
+      "key": "learned_quality_avif",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "true",
+      "deprecated": false
+    },
+    {
+      "key": "cache_mode",
+      "type": "string",
+      "accepts": "'safe' or 'aggressive'",
+      "default": "safe",
+      "deprecated": false
+    },
+    {
+      "key": "html_mode",
+      "type": "string",
+      "accepts": null,
+      "default": null,
+      "deprecated": false
+    },
+    {
+      "key": "disable_html",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": null,
+      "deprecated": false
+    },
+    {
+      "key": "disable_css",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "false",
+      "deprecated": false
+    },
+    {
+      "key": "disable_js",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "false",
+      "deprecated": false
+    },
+    {
+      "key": "disable_image",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "false",
+      "deprecated": false
+    },
+    {
+      "key": "disable_lazy_load",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "false",
+      "deprecated": false
+    },
+    {
+      "key": "disable_image_dimensions",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "false",
+      "deprecated": false
+    },
+    {
+      "key": "disable_lcp_preload",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "false",
+      "deprecated": false
+    },
+    {
+      "key": "disable_preconnect_injection",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "false",
+      "deprecated": false
+    },
+    {
+      "key": "enable_speculation_rules",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "false",
+      "deprecated": false
+    },
+    {
+      "key": "enable_font_preload",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "false",
+      "deprecated": false
+    },
+    {
+      "key": "disable_async_css",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "false",
+      "deprecated": false
+    },
+    {
+      "key": "disable_script_deferral",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "false",
+      "deprecated": false
+    },
+    {
+      "key": "disable_css_import_flattening",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "false",
+      "deprecated": false
+    },
+    {
+      "key": "async_css_min_coverage",
+      "type": "number",
+      "accepts": "0.0-1.0",
+      "default": "0.10",
+      "deprecated": false
+    },
+    {
+      "key": "async_css_min_deferred_bytes",
+      "type": "integer",
+      "accepts": ">= 0",
+      "default": "15000",
+      "deprecated": false
+    },
+    {
+      "key": "target_ssimulacra2",
+      "type": "number",
+      "accepts": "0-100",
+      "default": "70.0",
+      "deprecated": false
+    },
+    {
+      "key": "denoise_threshold",
+      "type": "deprecated",
+      "accepts": null,
+      "default": null,
+      "deprecated": true
+    },
+    {
+      "key": "denoise_sigma_spatial",
+      "type": "deprecated",
+      "accepts": null,
+      "default": null,
+      "deprecated": true
+    },
+    {
+      "key": "denoise_sigma_range",
+      "type": "deprecated",
+      "accepts": null,
+      "default": null,
+      "deprecated": true
+    },
+    {
+      "key": "savedata_score_reduction",
+      "type": "number",
+      "accepts": "0-50",
+      "default": "15.0",
+      "deprecated": false
+    },
+    {
+      "key": "enable_warmup",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "false",
+      "deprecated": false
+    },
+    {
+      "key": "ssimulacra2_tolerance",
+      "type": "number",
+      "accepts": "0-50",
+      "default": "5.0",
+      "deprecated": false
+    },
+    {
+      "key": "gzip_level",
+      "type": "integer",
+      "accepts": "0 to 9 (out-of-range values are clamped)",
+      "default": "6",
+      "deprecated": false
+    },
+    {
+      "key": "brotli_level",
+      "type": "integer",
+      "accepts": "0 to 11 (out-of-range values are clamped)",
+      "default": "6",
+      "deprecated": false
+    },
+    {
+      "key": "svg_mode",
+      "type": "string",
+      "accepts": "detect, preview, or auto",
+      "default": "detect",
+      "deprecated": false
+    },
+    {
+      "key": "svg_candidacy_threshold",
+      "type": "integer",
+      "accepts": "0 to 100 (out-of-range values are clamped)",
+      "default": "50",
+      "deprecated": false
+    },
+    {
+      "key": "svg_max_pixels",
+      "type": "integer",
+      "accepts": "1-16777216",
+      "default": "65536",
+      "deprecated": false
+    },
+    {
+      "key": "svg_preset",
+      "type": "integer",
+      "accepts": "0-2",
+      "default": "1",
+      "deprecated": false
+    },
+    {
+      "key": "svg_color_precision",
+      "type": "integer",
+      "accepts": "0-8",
+      "default": "0",
+      "deprecated": false
+    },
+    {
+      "key": "svg_filter_speckle",
+      "type": "integer",
+      "accepts": "0-1000",
+      "default": "4",
+      "deprecated": false
+    },
+    {
+      "key": "svg_max_paths",
+      "type": "integer",
+      "accepts": "1-100000",
+      "default": "500",
+      "deprecated": false
+    },
+    {
+      "key": "svg_max_svg_bytes",
+      "type": "integer",
+      "accepts": "1KB-16MB",
+      "default": "262144",
+      "deprecated": false
+    },
+    {
+      "key": "svg_fidelity_threshold",
+      "type": "number",
+      "accepts": "0-100",
+      "default": "55.0",
+      "deprecated": false
+    },
+    {
+      "key": "svg_exclude_lcp",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "true",
+      "deprecated": false
+    },
+    {
+      "key": "svg_timeout_ms",
+      "type": "integer",
+      "accepts": "10-60000",
+      "default": "500",
+      "deprecated": false
+    },
+    {
+      "key": "quality_cap_margin",
+      "type": "integer",
+      "accepts": "0 to 50 (out-of-range values are clamped)",
+      "default": "10",
+      "deprecated": true
+    },
+    {
+      "key": "no_quality_cap",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "false",
+      "deprecated": false
+    },
+    {
+      "key": "max_url_length",
+      "type": "integer",
+      "accepts": "64-65536",
+      "default": "8192",
+      "deprecated": false
+    },
+    {
+      "key": "max_html_size",
+      "type": "integer",
+      "accepts": "1KB-64MB",
+      "default": "5242880",
+      "deprecated": false
+    },
+    {
+      "key": "max_css_size",
+      "type": "integer",
+      "accepts": "1KB-64MB",
+      "default": "2097152",
+      "deprecated": false
+    },
+    {
+      "key": "max_js_size",
+      "type": "integer",
+      "accepts": "1KB-64MB",
+      "default": "2097152",
+      "deprecated": false
+    },
+    {
+      "key": "max_image_size",
+      "type": "integer",
+      "accepts": "1KB-256MB",
+      "default": "10485760",
+      "deprecated": false
+    }
+  ]
+}

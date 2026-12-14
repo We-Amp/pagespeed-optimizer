@@ -838,10 +838,12 @@ function searchCrawlersWarning(detail: Record<string, unknown>): UngradedWarning
   const total = num(detail.total);
   const all = total !== null && total === unique.length;
   const lead = all
-    ? 'robots.txt blocks all ' + unique.length + ' search-index crawlers we check for this page: '
+    ? 'robots.txt blocks all ' +
+      unique.length +
+      ' search-index crawlers we check for this page (user-triggered fetchers not counted): '
     : 'robots.txt blocks ' +
       (unique.length === 1 ? '1 search-index crawler' : unique.length + ' search-index crawlers') +
-      ' for this page: ';
+      ' for this page (user-triggered fetchers not counted): ';
   return {
     id: 'search-crawlers-blocked',
     label: WARNING_LABEL['search-crawlers-blocked'],

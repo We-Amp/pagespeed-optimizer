@@ -217,8 +217,14 @@ inline constexpr size_t kMaxAboveFoldSelectorTokenBytes = 128;
 // has to be assertable without driving a browser.
 //
 // `result` is CONSUMED (its strings are moved out).
-void PopulateViewportFromPageAnalysis(PageAnalysisResult& result,
-                                      ViewportProfile& vp);
+//
+// Font preload candidates are kept, in rank order, only when the render
+// requested that exact URL as a font (result.font_requests): the walk runs in
+// the page and can name anything, the request list is Chrome's. The URLs of
+// the ones dropped are appended to `dropped_fonts` when it is non-null.
+void PopulateViewportFromPageAnalysis(
+    PageAnalysisResult& result, ViewportProfile& vp,
+    std::vector<std::string>* dropped_fonts = nullptr);
 
 // The documents the analysis renders load, from the page as the origin
 // served it: cached stylesheets inlined (InlineCachedStylesheets) and an

@@ -273,9 +273,10 @@ describe('ConfigResponse', () => {
       disable_lcp_preload: false,
       disable_preconnect_injection: false,
       enable_speculation_rules: false,
+      enable_font_preload: false,
       disable_async_css: false,
       disable_css_import_flattening: false,
-      svg_preset: 'default',
+      svg_preset: 1,
       svg_fidelity_threshold: 70,
       svg_timeout_ms: 5000,
       svg_candidacy_threshold: 50,
@@ -316,7 +317,7 @@ describe('ConfigResponse', () => {
     };
     expect(config.jpeg_quality).toBe(85);
     expect(config.proactive_image_variants).toBe(true);
-    expect(config.svg_preset).toBe('default');
+    expect(config.svg_preset).toBe(1);
     expect(config.enable_browser_analysis).toBe(false);
     expect(config.learned_quality).toBe(true);
   });
@@ -357,9 +358,10 @@ describe('ConfigPatchResponse', () => {
         disable_lcp_preload: false,
         disable_preconnect_injection: false,
         enable_speculation_rules: false,
+        enable_font_preload: false,
         disable_async_css: false,
         disable_css_import_flattening: false,
-        svg_preset: 'default',
+        svg_preset: 1,
         svg_fidelity_threshold: 70,
         svg_timeout_ms: 5000,
         svg_candidacy_threshold: 50,

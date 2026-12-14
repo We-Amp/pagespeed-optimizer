@@ -115,6 +115,7 @@ json ConfigToJsonPersistable(const WorkerConfig& c) {
   j["disable_lcp_preload"] = c.disable_lcp_preload;
   j["disable_preconnect_injection"] = c.disable_preconnect_injection;
   j["enable_speculation_rules"] = c.enable_speculation_rules;
+  j["enable_font_preload"] = c.enable_font_preload;
   j["disable_async_css"] = c.disable_async_css;
   j["async_css_min_coverage"] = c.async_css_min_coverage;
   j["async_css_min_deferred_bytes"] = c.async_css_min_deferred_bytes;
@@ -354,6 +355,9 @@ ConfigApplyResult ApplyConfigJson(const json& body, WorkerConfig* config) {
     } else if (key == "enable_speculation_rules" && value.is_boolean()) {
       config->enable_speculation_rules = value.get<bool>();
       applied[key] = config->enable_speculation_rules;
+    } else if (key == "enable_font_preload" && value.is_boolean()) {
+      config->enable_font_preload = value.get<bool>();
+      applied[key] = config->enable_font_preload;
     } else if (key == "disable_async_css" && value.is_boolean()) {
       config->disable_async_css = value.get<bool>();
       applied[key] = config->disable_async_css;
