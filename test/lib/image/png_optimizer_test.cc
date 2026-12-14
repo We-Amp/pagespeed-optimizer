@@ -30,6 +30,7 @@
 #include "lib/base/basictypes.h"
 #include "lib/base/message_handler.h"
 #include "lib/image/scanline_utils.h"
+#include "test/lib/image/oversized_image_stubs.h"
 
 extern "C" {
 #include "png.h"  // NOLINT
@@ -44,6 +45,7 @@ using net_instaweb::ScanlineWriterInterface;
 using pagespeed::NullMessageHandler;
 using pagespeed::image_compression::GetNumChannelsFromPixelFormat;
 using pagespeed::image_compression::GRAY_8;
+using pagespeed::image_compression::kMaxDecodedImageBytes;
 using pagespeed::image_compression::kScanlineMaxDimension;
 using pagespeed::image_compression::PixelFormat;
 using pagespeed::image_compression::PngCompressParams;
@@ -4089,6 +4091,44 @@ TEST(PngDecodedSizeGuardTest, EnforcesAbsoluteByteCap) {
                                                          &bpr, &total));
   EXPECT_TRUE(
       PngScanlineReaderRaw::ValidateDecodedSize(cap / 4, 1, 4, &bpr, &total));
+}
+
+// The whole-image optimizer allocates every row up front from the IHDR.  An
+// image within the per-side cap whose rows exceed the decode budget (here
+// 16-bit RGBA, whose all-zero IDAT deflates to a small file) is refused
+// before those rows are allocated.
+TEST_F(PngOptimizerTest, RowsBeyondDecodeBudgetRefused) {
+  namespace stubs = pagespeed::image_compression::test_stubs;
+  const std::string in = stubs::MakeZeroFilledPng(4096, 4096, 16, 6);
+  ASSERT_FALSE(in.empty());
+  for (const bool best : {false, true}) {
+    SCOPED_TRACE(best);
+    reader_ = std::make_unique<PngReader>(&message_handler_);
+    std::string out;
+    bool optimized = true;
+    const stubs::CallCost cost = stubs::MeasureCall([&] {
+      optimized = best ? PngOptimizer::OptimizePngBestCompression(
+                             *reader_, in, &out, &message_handler_)
+                       : PngOptimizer::OptimizePng(*reader_, in, &out,
+                                                   &message_handler_);
+    });
+    EXPECT_FALSE(optimized);
+    EXPECT_TRUE(out.empty());
+    EXPECT_LT(cost.seconds, stubs::kHeaderRefusalSeconds);
+    EXPECT_LT(cost.peak_resident_growth, kMaxDecodedImageBytes);
+  }
+}
+
+// Non-vacuity for the test above: the same construction within the budget
+// optimizes.
+TEST_F(PngOptimizerTest, ZeroFilledPngWithinBudgetOptimizes) {
+  namespace stubs = pagespeed::image_compression::test_stubs;
+  const std::string in = stubs::MakeZeroFilledPng(256, 256, 16, 6);
+  ASSERT_FALSE(in.empty());
+  reader_ = std::make_unique<PngReader>(&message_handler_);
+  std::string out;
+  EXPECT_TRUE(PngOptimizer::OptimizePng(*reader_, in, &out, &message_handler_));
+  EXPECT_FALSE(out.empty());
 }
 
 }  // namespace
