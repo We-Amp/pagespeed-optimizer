@@ -8,7 +8,7 @@
 //   src/content/docs/configuration.md
 //     <!-- generated:begin module-directives --> … <!-- generated:end module-directives -->
 //   src/content/docs/worker-configuration.md
-//     nginx-compat, thin-module-directives, worker-flags
+//     nginx-compat, thin-module-directives, worker-flags, config-keys
 //
 // Each directive or flag becomes one fixed block (heading, Syntax, Default,
 // Context, description), in the shape nginx.org uses for its directive
@@ -53,7 +53,12 @@ export const DOCKER_NGINX_VERSION_FILE = resolve(WEBSITE_ROOT, '..', 'docker/ngi
 /** Which regions each page carries. */
 export const PAGE_REGIONS = {
   'configuration.md': ['module-directives'],
-  'worker-configuration.md': ['nginx-compat', 'thin-module-directives', 'worker-flags'],
+  'worker-configuration.md': [
+    'nginx-compat',
+    'thin-module-directives',
+    'worker-flags',
+    'config-keys',
+  ],
 };
 
 const readJson = (name) => JSON.parse(readFileSync(resolve(REFERENCE_DIR, name), 'utf8'));
@@ -259,8 +264,8 @@ function directiveBlock(d) {
   lines.push(`- **Syntax:** ${syn.join(' · ')}`);
   lines.push(
     `- **Default:** ${fmtDefault(d.default)}${
-      d.defaultIis !== undefined ? `; IIS: ${fmtDefault(d.defaultIis)}` : ''
-    }`,
+      d.defaultApache !== undefined ? `; Apache: ${fmtDefault(d.defaultApache)}` : ''
+    }${d.defaultIis !== undefined ? `; IIS: ${fmtDefault(d.defaultIis)}` : ''}`,
   );
   const ctx = [];
   if (d.context.apache) ctx.push(`Apache: ${d.context.apache.join(', ')}`);
@@ -418,10 +423,50 @@ export function renderNginxCompat() {
   return table(['Shape', 'nginx version', 'Configuration surface'], rows);
 }
 
+/**
+ * The pagespeed.json / PATCH /v1/config keys: key, type and accepted values
+ * and default from src/worker/config_file.cc and worker.h, prose and the
+ * matching worker flag from config-keys-overlay.json. A key without prose, a
+ * stale overlay entry and a flag the worker does not list are errors.
+ */
+export function renderConfigKeys() {
+  const data = readJson('config-keys.json');
+  const overlay = readJson('config-keys-overlay.json').keys;
+  const flagNames = new Set(readJson('worker-flags.json').flags.map((f) => f.name));
+  const names = data.keys.map((k) => k.key);
+  const missing = names.filter((n) => !(n in overlay));
+  if (missing.length) {
+    throw new Error(`config-keys-overlay.json has no entry for: ${missing.join(', ')}`);
+  }
+  const stale = Object.keys(overlay).filter((n) => !names.includes(n));
+  if (stale.length) {
+    throw new Error(`config-keys-overlay.json has entries for unknown keys: ${stale.join(', ')}`);
+  }
+  const rows = data.keys.map((k) => {
+    const o = overlay[k.key];
+    if (o.flag && !flagNames.has(o.flag)) {
+      throw new Error(
+        `config-keys-overlay.json: ${k.key} names ${o.flag}, which is not a worker flag`,
+      );
+    }
+    const def = o.default ?? k.default;
+    return [
+      `\`${k.key}\``,
+      k.type === 'deprecated' ? 'any' : k.type,
+      o.accepts ?? k.accepts ?? '-',
+      def === null || def === undefined ? '-' : `\`${def}\``,
+      o.flag ? `\`${o.flag}\`` : 'none',
+      o.description,
+    ];
+  });
+  return table(['Key', 'Type', 'Accepted values', 'Default', 'Worker flag', 'Description'], rows);
+}
+
 export function renderRegions() {
   return {
     'module-directives': renderModuleDirectives(),
     'worker-flags': renderWorkerFlags(),
+    'config-keys': renderConfigKeys(),
     'thin-module-directives': renderThinModuleDirectives(),
     'nginx-compat': renderNginxCompat(),
   };

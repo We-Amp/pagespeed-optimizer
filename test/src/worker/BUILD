@@ -170,6 +170,13 @@ gtest_test(
 )
 
 gtest_test(
+    name = "agent_optimize_flags_test",
+    deps = [
+        "//src/worker:agent_optimize_flags",
+    ],
+)
+
+gtest_test(
     name = "unsafe_force_async_css_test",
     deps = [
         "//src/worker:unsafe_force_async_css",
@@ -227,6 +234,7 @@ gtest_test(
         "//lib/image:quality_verifier",
         "//lib/image:read_image",
         "//src/worker:image_transcoder",
+        "//test/lib/image:oversized_image_stubs",
         "@libavif",
         "@libwebp//:webp_encode",
     ],
@@ -522,6 +530,7 @@ gtest_test(
     shard_count = 16,
     deps = [
         "//lib/base:message_handler",
+        "//lib/base:url_util",
         "//lib/cache:freshness",
         "//lib/cache:html_withheld_marker",
         "//lib/cache:markdown_coding",
@@ -533,6 +542,7 @@ gtest_test(
         "//lib/classify:content_type",
         "//lib/classify:option_context",
         "//lib/classify:url_normalizer",
+        "//lib/image:image_dimensions",
         "//lib/net:upstream_pin",
         "//src/browser:optimization_profile",
         "//src/browser:template_detector",

@@ -120,66 +120,6 @@ On a self-hosted Windows runner the jobs assume the following.
 4. **Bazel output root.** Set `CI_WIN_BAZEL_OUTPUT_ROOT` (see the table above)
    to a short path on a volume with room.
 
-## Runner conformance gate
-
-Every job of the build runner classes in `pipeline-pr.yml`,
-`pipeline-full.yml` and `pipeline-nightly.yml` runs a `Runner conformance`
-step right after its checkout (skipped on hosted runners). It checks that the
-runner offers what that job needs, as listed on this page, and fails in
-seconds when it does not. Each problem is one error annotation and one line in
-the job summary, in this form:
-
-    INFRA: runner nonconformant: <what> (runner <name>, class <class>)
-
-The step reads the repository variable `RUNNER_CONFORMANCE` (passed as
-`env: RUNNER_CONFORMANCE: ${{ vars.RUNNER_CONFORMANCE }}`), matched without
-regard to case or surrounding spaces:
-
-| Value | Effect |
-|---|---|
-| unset, empty or `enforce` | as described here: a failed check fails the step |
-| `warn` | a check that would fail is reported as a warning titled `Runner nonconformant (not enforced)`, with the same `INFRA:` text and summary line; the step never fails |
-| `off` | the step prints one line and checks nothing |
-| anything else | `enforce`, plus a warning that names the accepted values |
-
-A new or changed gate lands with the variable set to `warn`. Once every
-runner of each class has run the step without a would-fail line, the
-variable is deleted, which means `enforce`. `warn` is also the quick way back
-if a check turns out to be wrong for a whole class.
-
-That failure belongs to the host, not to the change under test: repair the
-runner (or take it out of its class) and run the failed jobs again. The checks
-are local, read no network and take well under five seconds; no variable
-value or tool location is printed.
-
-A check fails only where a step of the same job (or a script it runs)
-would fail on the same condition anyway; everything else is a warning
-(`::warning` annotation and a `WARN:` summary line, the job goes on).
-
-| Class | Script | Fails on | Warns on |
-|---|---|---|---|
-| `fleet-heavy`, `fleet-light` | `tools/ci/check-runner-conformance.sh --class heavy\|light [--docker] [--bazel]` | `bash`, `git`, `tar` missing; `zstd` missing when `CI_VENDOR_DIR` or a hub target is set; `ssh` or `rsync` missing when a hub target is set; `CI_SLOT_CPUS` or `CI_SLOT_MEM_GB` set but not a positive integer; with `--docker` no answer from the container daemon within 60 s (attempts about 2 s apart, each limited to 10 s); with `--bazel` none of `bazel`, `bazelisk`, `npm` | free space on the workspace file system below the floor |
-| `fleet-windows` (build and unit-test jobs) | `tools/ci/Check-RunnerConformance.ps1 -Class build` (the full tier's build adds `-ToolchainAdvisory`) | no `bazelisk` or `bazel` after `CI_WIN_TOOLS_DIR`; no `gperf.exe` beside Bazel's bash nor on the job's `PATH` (see below); no `git`; `CI_SLOT_CPUS` set but invalid (the build steps of both tiers fail on it too); no Visual Studio 2022 with `vcvars64.bat` | with `-ToolchainAdvisory` (the full tier's build installs bazelisk through npm and hands Bazel MSYS2's bash from its fixed path): no launcher, or MSYS2's bash without `gperf.exe`; Bazel's bash is not MSYS2's but the job's `PATH` finds `gperf.exe`; `git` `core.longpaths` not true for the account; free space on the workspace or `CI_WIN_BAZEL_OUTPUT_ROOT` drive below the floor |
-
-Bazel's bash on Windows: the build jobs take the first `bash.exe` in
-`CI_WIN_TOOLS_DIR`, then MSYS2's, then Git for Windows' bash, and hand it to
-Bazel as `BAZEL_SH`. The genrules run a plain `gperf`, which only MSYS2
-provides. Bazel passes the job's `PATH` to the genrules (`--action_env=PATH`),
-and the jobs put MSYS2's `usr\bin` and the `CI_WIN_TOOLS_DIR` entries on it, so
-`gperf` resolves when it sits next to that bash or in a directory on that
-`PATH`. The gate fails only when neither holds. A runner whose
-`CI_WIN_TOOLS_DIR` lists Git's `usr\bin` (or any other directory with a
-`bash.exe`) ahead of MSYS2's `usr\bin` while the `PATH` still finds MSYS2's
-`gperf.exe` gets a warning, to be fixed on the host.
-
-| Variable | Meaning | Without it |
-|---|---|---|
-| `CI_MIN_FREE_GB` | free-space floor in GiB below which the gate warns (positive integer) | 10 |
-
-The self-test of the Linux script is `tools/ci/test_check_runner_conformance.sh`
-(hosted, in `pipeline-pr.yml`). To check a runner by hand, run the script for
-its class from a checkout in the runner's own environment (its `.env` loaded).
-
 ## Adding a variable
 
 1. Give it a neutral name that says what it is, not where it lives.

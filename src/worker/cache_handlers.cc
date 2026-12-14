@@ -679,15 +679,17 @@ static HttpResponse HandlePurge(CacheApiContext& ctx,
     // True full purge: stop the cache, delete the volume file, and
     // recreate from scratch.  The shared_mutex in PageSpeedCache
     // ensures all in-flight operations complete before the reset.
-    size_t urls_cleared = ctx.url_registry.ClearAll().size();
-    // The volume goes, and every site's entries with it: drop the known
-    // sites too (ClearAll keeps them, as it keeps the known hostnames).
-    ctx.url_registry.ClearKnownSites();
-
+    // Reset first: if it fails the old volume keeps serving, so the URL
+    // registry and known sites must stay as they are.
     std::string err = ctx.reset_cache();
     if (!err.empty()) {
       return HttpResponse::Error(ApiErrorCode::kInternalError, err);
     }
+
+    size_t urls_cleared = ctx.url_registry.ClearAll().size();
+    // The volume goes, and every site's entries with it: drop the known
+    // sites too (ClearAll keeps them, as it keeps the known hostnames).
+    ctx.url_registry.ClearKnownSites();
 
     json resp;
     resp["scope"] = "all";

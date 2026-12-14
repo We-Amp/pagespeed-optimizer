@@ -64,9 +64,11 @@ RUN apt-get update && apt-get install -y wget gnupg ca-certificates \
        "nginx=${NV}-1~noble" dpkg-dev cmake git libpcre3-dev zlib1g-dev libssl-dev \
     && mkdir -p /nginx-src && cd /nginx-src && apt-get source "nginx=${NV}-1~noble" \
     && rm -rf /var/lib/apt/lists/*
-# ngx_brotli pinned to a71f9312 (2023-10-09) for reproducible builds.
+# ngx_brotli pinned to 53e0fb55 (2026-10-22, brotli submodule at v1.2.1) for
+# reproducible builds; `git submodule update` puts deps/brotli at the pin's commit.
 RUN git clone --recurse-submodules https://github.com/google/ngx_brotli.git /ngx_brotli \
-    && cd /ngx_brotli && git checkout a71f9312c2deb28875acc7bacfdd5695a111aa53
+    && cd /ngx_brotli && git checkout 53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1 \
+    && git submodule update --init
 RUN cd /ngx_brotli/deps/brotli && mkdir -p out && cd out \
     && cmake -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF .. \
     && cmake --build . --config Release -j"$(nproc)"
