@@ -9,10 +9,19 @@ advisory feed. A pkg:github purl matches nothing, so a library with only that
 is invisible to the scan: its advisories are never reported.
 
 The check enumerates every external repository the build declares, straight
-from MODULE.bazel and bazel/*.bzl (comments removed): each bazel_dep, each
-call of a repository rule (http_archive, new_git_repository, any
-*_archive / *_repository rule, http_file) and each repository a use_repo()
-imports from a module extension. It fails when:
+from every tracked MODULE.bazel and .bzl file (comments and strings masked):
+each bazel_dep, each call of a repository rule (http_archive,
+new_git_repository, any *_archive / *_repository rule, http_file, http_jar,
+with or without native. or maybe()) and each repository a use_repo()
+imports from a module extension. The parser fails closed (see
+declared_repos()): a rule used other than as a named call (an alias, a
+tuple, a comprehension), **kwargs, a renamed load(), an external load() or
+an unknown name-taking call in a file the module extension loads, an
+unacknowledged MODULE.bazel extension, repository rule, include or override,
+an override fetching from an unacknowledged source, and an unacknowledged
+repository-rule download/execute are all errors. So is an unacknowledged
+--registry, --override_repository, --override_module, --vendor_dir or
+--distdir flag in a tracked .bazelrc. It fails when:
 
   * a declared repository is neither a package in the SBOM nor listed in
     NOT_BUNDLED below (with the reason it is not a bundled C/C++ library);
@@ -38,6 +47,7 @@ import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -64,12 +74,71 @@ NOT_BUNDLED = {
 
 # A call of a repository rule: bazel_dep, http_file, or any rule named
 # *_archive / *_repository (http_archive, new_git_repository, ...), and
-# maybe(), which calls the rule given as its first argument.
-RULE_NAME = r"(?:bazel_dep|http_file|\w*_archive|\w*_repository)"
-CALL_RE = re.compile(r"\b(" + RULE_NAME + r"|maybe)\s*\(")
+# maybe(), which calls the rule given as its first argument. A native. prefix
+# is read too.
+RULE_NAME = r"(?:bazel_dep|http_file|http_jar|\w*_archive|\w*_repository)"
+CALL_RE = re.compile(r"(?<![\w.])(?:native\.)?(" + RULE_NAME + r"|maybe)\s*\(")
+TOKEN_RE = re.compile(r"(?<![\w.])(?:native\.)?(" + RULE_NAME + r")\b")
 BINDING_RE = re.compile(r"^[ \t]*(\w+)\s*=\s*(?:use_repo_rule|repository_rule)\s*\(", re.M)
 LOAD_RE = re.compile(r"\bload\s*\(")
 USE_REPO_RE = re.compile(r"\buse_repo\s*\(")
+ANY_CALL_RE = re.compile(r"(?<![\w.])([A-Za-z_][\w.]*)\s*\(")
+# The only load() from another repository allowed in a file the module
+# extension loads: Bazel's own repository rules.
+BAZEL_TOOLS_REPO_RULES = "@bazel_tools//tools/build_defs/repo:"
+
+# Top-level MODULE.bazel statements that change where code comes from. Each
+# must be acknowledged here, with the reason, so a new extension, repository
+# rule, include or override fails this check until someone looks at what it
+# brings in. Keys: "use_extension <file> <name>", "use_repo_rule <file>
+# <rule>", "include <label>", "<kind>_override <module>".
+MODULE_ACKNOWLEDGED = {
+    "use_extension @rules_rust//rust:extensions.bzl rust":
+        "the Rust toolchain; its standard library is listed in THIRD-PARTY-NOTICES",
+    "use_extension @rules_rust//crate_universe:extensions.bzl crate":
+        "Rust crates from lib/image/vtracer_ffi/Cargo.lock; in the SBOM as pkg:cargo packages",
+    "use_extension //bazel:extensions.bzl nginx":
+        "our own extension; the files it loads are parsed by this check",
+    "use_repo_rule @bazel_tools//tools/build_defs/repo:http.bzl http_archive":
+        "Bazel's own http_archive; its calls are parsed by this check",
+    "use_repo_rule @bazel_tools//tools/build_defs/repo:git.bzl new_git_repository":
+        "Bazel's own new_git_repository; its calls are parsed by this check",
+    "git_override hedron_compile_commands":
+        "dev-only compile_commands.json generator, pinned to a commit; ships no code",
+}
+# Top-level MODULE.bazel calls that declare nothing by themselves.
+MODULE_PLAIN_CALLS = {"module", "bazel_dep", "use_repo", "override_repo",
+                      "register_toolchains", "register_execution_platforms"}
+OVERRIDE_RE = re.compile(r"\w+_override")
+# Override arguments that change where a module's source comes from, and the
+# acknowledged source of each override that has them: the remote it must
+# fetch from, at a full commit. A different remote, or a tag or branch, fails.
+OVERRIDE_SOURCE_KWARGS = ("url", "urls", "remote", "commit", "tag", "branch",
+                          "registry", "strip_prefix")
+OVERRIDE_REMOTES = {
+    "git_override hedron_compile_commands":
+        "https://github.com/hedronvision/bazel-compile-commands-extractor.git",
+}
+
+# Repository-rule context calls that fetch or run something, in a scanned .bzl
+# file. Each must be acknowledged here with the reason: "<path> <method>
+# <first word>" (the first word is the first string of the command list for
+# execute, else empty).
+CTX_FETCH_RE = re.compile(r"\.(download|download_and_extract|execute|extract)\s*\(")
+CTX_ACKNOWLEDGED = {
+    "bazel/nginx.bzl execute test":
+        "test -d probes of the local nginx source tree; fetches nothing",
+}
+
+# Bazel flags in a tracked .bazelrc that change where sources come from. Each
+# "<command[:config]> --<flag>=<value>" must be acknowledged with the reason.
+BAZELRC_SOURCE_FLAGS = ("registry", "override_repository", "override_module",
+                        "vendor_dir", "distdir")
+BAZELRC_ACKNOWLEDGED = {
+    "build:ci-asan --vendor_dir=vendor": "the vendored copy of the same pinned repositories",
+    "build:ci-tsan --vendor_dir=vendor": "the vendored copy of the same pinned repositories",
+    "build:ci-build --vendor_dir=vendor": "the vendored copy of the same pinned repositories",
+}
 
 
 def load_generator():
@@ -147,73 +216,402 @@ def string_literal(value):
     return m.group(2) if m else None
 
 
+def _literal_args(text, masked, span):
+    """The positional string-literal arguments of a call, in order (None for
+    a positional argument that is not one literal)."""
+    out, depth, arg_start = [], 0, span[0]
+    for k in range(span[0], span[1] + 1):
+        ch = masked[k] if k < span[1] else ","
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            arg = text[arg_start:k].strip()
+            if arg and not re.match(r"\w+\s*=(?!=)", arg):
+                out.append(string_literal(arg))
+            arg_start = k + 1
+    return out
+
+
+def _line(text, pos):
+    return text.count("\n", 0, pos) + 1
+
+
+def _load_closure(texts, roots):
+    """The .bzl files reachable through load() from `roots` (paths)."""
+    seen, todo = set(), [r for r in roots if r in texts]
+    while todo:
+        path = todo.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        text, masked = texts[path], mask(texts[path])
+        for m in LOAD_RE.finditer(masked):  # real load() calls, not comments
+            label = re.match(r'\s*"(//|:)([^"]+)"', text[m.end():])
+            if not label:
+                continue
+            if label.group(1) == "//":
+                pkg, _, f = label.group(2).partition(":")
+                target = os.path.join(pkg, f)
+            else:
+                target = os.path.join(os.path.dirname(path), label.group(2))
+            target = os.path.normpath(target)
+            if target in texts and target not in seen:
+                todo.append(target)
+    return seen
+
+
+def _module_statements(text, masked, errors):
+    """Check every top-level MODULE.bazel statement against the allow-list,
+    and every override that changes a module's source against its
+    acknowledged remote. Returns the acknowledgement keys seen."""
+    acks, bound_ext, pos = set(), set(), 0
+    for m in re.finditer(r"(?m)^(?=\S)", masked):
+        if m.start() < pos:
+            continue
+        where = f"MODULE.bazel:{_line(text, m.start())}"
+        stmt = re.match(r"(?:(\w+)\s*=\s*)?([\w.]+)\s*\(", masked[m.start():])
+        if not stmt:
+            errors.append(f"{where}: unrecognised top-level statement "
+                          f"{text[m.start():m.start() + 40]!r}")
+            pos = masked.find("\n", m.start()) + 1 or len(masked)
+            continue
+        target, func = stmt.group(1), stmt.group(2)
+        span = call_span(masked, m.start() + stmt.end() - 1)
+        if span is None:
+            errors.append(f"{where}: unbalanced {func}(")
+            return acks
+        pos = span[1] + 1
+        args = _literal_args(text, masked, span)
+        kwargs = top_level_kwargs(text, masked, *span)
+        key = None
+        if func in ("use_extension", "use_repo_rule"):
+            if not target or len(args) < 2 or None in args[:2]:
+                errors.append(f"{where}: {func}() must be assigned and name its "
+                              "file and symbol as string literals")
+                continue
+            key = f"{func} {args[0]} {args[1]}"
+            if func == "use_extension":
+                bound_ext.add(target)
+        elif target:
+            errors.append(f"{where}: unrecognised top-level assignment "
+                          f"'{target} = {func}(...)'")
+            continue
+        elif func == "include":
+            key = f"include {args[0] if args else kwargs.get('label')}"
+        elif OVERRIDE_RE.fullmatch(func):
+            module = string_literal(kwargs.get("module_name", ""))
+            if module is None:
+                errors.append(f"{where}: {func}() module_name is not a string literal")
+                continue
+            key = f"{func} {module}"
+            _check_override(key, kwargs, where, errors)
+        elif func in MODULE_PLAIN_CALLS or re.fullmatch(RULE_NAME, func):
+            continue
+        elif "." in func and func.split(".", 1)[0] in bound_ext:
+            continue
+        else:
+            errors.append(f"{where}: unrecognised top-level call {func}()")
+            continue
+        acks.add(key)
+        if key not in MODULE_ACKNOWLEDGED:
+            errors.append(
+                f"{where}: '{key}' is not acknowledged: a new extension, "
+                "repository rule, include or override can bring in code this "
+                "check does not see. Review it, then add it to "
+                "MODULE_ACKNOWLEDGED in tools/sbom/check-cpe-coverage.py with "
+                "the reason.")
+    return acks
+
+
+def _check_override(key, kwargs, where, errors):
+    """An override that changes a module's source must fetch the acknowledged
+    remote at a full commit; a local_path_override must stay in the tree."""
+    if key.startswith("local_path_override "):
+        path = string_literal(kwargs.get("path", ""))
+        if path is None or os.path.isabs(path) or ".." in path.replace("\\", "/").split("/"):
+            errors.append(f"{where}: {key} path must be a literal path inside the source tree")
+        return
+    sources = sorted(k for k in OVERRIDE_SOURCE_KWARGS if k in kwargs)
+    if not sources:
+        return
+    remote = OVERRIDE_REMOTES.get(key)
+    if remote is None:
+        errors.append(
+            f"{where}: '{key}' changes where the module comes from "
+            f"({', '.join(sources)}), but has no acknowledged source in "
+            "OVERRIDE_REMOTES in tools/sbom/check-cpe-coverage.py. Review it, "
+            "then add it there.")
+        return
+    extra = [k for k in sources if k not in ("remote", "commit")]
+    if string_literal(kwargs.get("remote", "")) != remote:
+        errors.append(f"{where}: '{key}' remote must be {remote}")
+    if not re.fullmatch(r"[0-9a-f]{40}", string_literal(kwargs.get("commit", "")) or ""):
+        errors.append(f"{where}: '{key}' must pin a full commit")
+    if extra:
+        errors.append(f"{where}: '{key}' may not set {', '.join(extra)}")
+
+
+def _ctx_fetches(path, text, masked, errors, seen):
+    """Repository-rule context calls that download, extract or run something
+    must be acknowledged in CTX_ACKNOWLEDGED."""
+    for m in CTX_FETCH_RE.finditer(masked):
+        method = m.group(1)
+        where = f"{path}:{_line(text, m.start())}"
+        span = call_span(masked, m.end() - 1)
+        if span is None:
+            errors.append(f"{where}: unbalanced .{method}(")
+            continue
+        word = ""
+        if method == "execute":
+            first = re.match(r"\s*\[\s*(\"[^\"]*\"|'[^']*')", text[span[0]:span[1]])
+            if not first:
+                errors.append(f"{where}: .execute() whose command is not a list "
+                              "starting with a string literal; the check cannot "
+                              "tell what it runs")
+                continue
+            word = string_literal(first.group(1))
+        key = f"{path} {method} {word}".rstrip()
+        seen.add(key)
+        if key not in CTX_ACKNOWLEDGED:
+            errors.append(
+                f"{where}: '{key}' is not acknowledged: a repository rule that "
+                "downloads, extracts or runs something can bring in code this "
+                "check does not see. Review it, then add it to CTX_ACKNOWLEDGED "
+                "in tools/sbom/check-cpe-coverage.py with the reason.")
+
+
 def declared_repos(texts):
-    """(names, errors): every external repository the given build files
-    declare, and every construct the parser could not read. The parser fails
-    closed: a rule call whose name it cannot read is an error, not a skip."""
-    names = set()
-    errors = []
-    for idx, text in enumerate(texts):
-        masked = mask(text)
-        where = f"build file {idx}"
+    """(names, errors) for {path: text} of MODULE.bazel and .bzl files: every
+    external repository they declare, and every construct the parser could
+    not read. The parser fails closed; it is an error when:
+      * a rule call's name is missing or not a string literal, it passes
+        **kwargs, or its parentheses do not balance;
+      * a repository-rule token appears anywhere other than a parsed call,
+        maybe()'s first argument or a def (an alias, a tuple, a
+        comprehension, a reference passed elsewhere);
+      * a repository rule is bound to a name that is not *_archive or
+        *_repository, or a load() renames a rule;
+      * in a file the module extension loads, a load() comes from another
+        repository than Bazel's own repository rules, or a call with a name
+        argument is not a recognised repository rule;
+      * a repository-rule download / download_and_extract / extract /
+        execute is not in CTX_ACKNOWLEDGED;
+      * a top-level MODULE.bazel statement is not allow-listed, a
+        use_extension / use_repo_rule / include / *_override is not in
+        MODULE_ACKNOWLEDGED (or an acknowledged one is gone), or an override
+        fetches from a source OVERRIDE_REMOTES does not acknowledge.
+    """
+    names, errors = set(), []
+    masked_all = {path: mask(text) for path, text in texts.items()}
+    ext_files = _load_closure(texts, [p for p in texts if p.endswith("/extensions.bzl")
+                                      or p == "extensions.bzl"])
+    ctx_seen = set()
+    for path, text in sorted(texts.items()):
+        masked = masked_all[path]
+        accounted = set()
+
+        def where(pos, path=path, text=text):
+            return f"{path}:{_line(text, pos)}"
+
+        for m in BINDING_RE.finditer(masked):
+            accounted.add(m.start(1))
+            if not re.fullmatch(RULE_NAME, m.group(1)):
+                errors.append(
+                    f"{where(m.start())}: repository rule bound to '{m.group(1)}'; "
+                    "name it *_archive or *_repository so its calls are checked"
+                )
+        for m in re.finditer(r"\bdef\s+(\w+)", masked):
+            accounted.add(m.start(1))
         for m in CALL_RE.finditer(masked):
+            func = m.group(1)
             line_start = masked.rfind("\n", 0, m.start()) + 1
             if re.match(r"\s*def\s", masked[line_start : m.start()] + " "):
                 continue  # a function definition, not a call
+            accounted.add(m.start(1))
             span = call_span(masked, m.end() - 1)
-            line = text.count("\n", 0, m.start()) + 1
             if span is None:
-                errors.append(f"{where}:{line}: unbalanced {m.group(1)}(")
+                errors.append(f"{where(m.start())}: unbalanced {func}(")
+                continue
+            if func == "maybe":
+                first = re.match(r"\s*(?:native\.)?(\w+)", masked[span[0] : span[1]])
+                if not first or not re.fullmatch(RULE_NAME, first.group(1)):
+                    errors.append(f"{where(m.start())}: maybe() whose first argument "
+                                  "is not a known repository rule")
+                    continue
+                accounted.add(span[0] + first.start(1))
+            if "**" in masked[span[0] : span[1]]:
+                errors.append(f"{where(m.start())}: {func}() with **kwargs; the "
+                              "check cannot tell what it declares")
                 continue
             kwargs = top_level_kwargs(text, masked, *span)
             if "name" not in kwargs:
-                errors.append(f"{where}:{line}: {m.group(1)}() with no name = argument")
+                errors.append(f"{where(m.start())}: {func}() with no name = argument")
                 continue
             value = string_literal(kwargs["name"])
             if value is None:
                 errors.append(
-                    f"{where}:{line}: {m.group(1)}() name is not a string literal "
+                    f"{where(m.start())}: {func}() name is not a string literal "
                     f"({kwargs['name']}); the check cannot tell what it declares"
                 )
                 continue
             names.add(value)
-        for m in BINDING_RE.finditer(masked):
-            if not re.fullmatch(RULE_NAME, m.group(1)):
-                line = text.count("\n", 0, m.start()) + 1
+        # Every rule token must be one of the occurrences read above.
+        for m in TOKEN_RE.finditer(masked):
+            if re.match(r"\s*=(?!=)", masked[m.end():]) and \
+                    re.search(r"[(,]\s*$", masked[: m.start()]):
+                continue  # a keyword-argument name: f(..., rule = "x")
+            if m.start(1) not in accounted:
                 errors.append(
-                    f"{where}:{line}: repository rule bound to '{m.group(1)}'; "
-                    "name it *_archive or *_repository so its calls are checked"
-                )
+                    f"{where(m.start())}: '{m.group(1)}' used other than as a call "
+                    "with a literal name (an alias, a tuple, a comprehension, a "
+                    "reference passed elsewhere); the check cannot tell what it "
+                    "declares")
         for m in LOAD_RE.finditer(masked):
             span = call_span(masked, m.end() - 1)
             if span is None:
+                errors.append(f"{where(m.start())}: unbalanced load(")
                 continue
+            label = (_literal_args(text, masked, span) or [None])[0]
+            if path in ext_files and label is not None and label.startswith("@") \
+                    and not label.startswith(BAZEL_TOOLS_REPO_RULES):
+                errors.append(
+                    f"{where(m.start())}: load(\"{label}\") in {path}, which the "
+                    f"module extension loads: only the {BAZEL_TOOLS_REPO_RULES} "
+                    "repository rules may come from another repository, because "
+                    "rules from elsewhere are not checked here")
             for key, value in top_level_kwargs(text, masked, *span).items():
                 target = string_literal(value) or ""
                 if re.fullmatch(RULE_NAME + "|maybe", target) and key != target:
-                    line = text.count("\n", 0, m.start()) + 1
                     errors.append(
-                        f"{where}:{line}: load() renames {target} to '{key}'; "
+                        f"{where(m.start())}: load() renames {target} to '{key}'; "
                         "its calls would not be checked"
                     )
+        if path in ext_files:
+            for m in ANY_CALL_RE.finditer(masked):
+                func = m.group(1)
+                if func in ("def", "load", "maybe") or \
+                        re.fullmatch(r"(?:native\.)?" + RULE_NAME, func):
+                    continue
+                line_start = masked.rfind("\n", 0, m.start()) + 1
+                if re.match(r"\s*def\s", masked[line_start : m.start()] + " "):
+                    continue
+                span = call_span(masked, m.end() - 1)
+                if span is None:
+                    continue
+                if "**" in masked[span[0] : span[1]] or \
+                        "name" in top_level_kwargs(text, masked, *span):
+                    errors.append(
+                        f"{where(m.start())}: {func}() with a name argument in "
+                        f"{path}, which the module extension loads, is not a "
+                        "recognised repository rule (bazel_dep, http_file, "
+                        "http_jar, *_archive, *_repository, maybe)")
+        _ctx_fetches(path, text, masked, errors, ctx_seen)
         for m in USE_REPO_RE.finditer(masked):
             span = call_span(masked, m.end() - 1)
             if span is None:
+                errors.append(f"{where(m.start())}: unbalanced use_repo(")
                 continue
             # use_repo(ext, "a", "b", alias = "c"): the string arguments.
             for dq, sq in re.findall(r'"([^"]*)"|\'([^\']*)\'', text[span[0] : span[1]]):
                 names.add(dq or sq)
+    for key in sorted(set(CTX_ACKNOWLEDGED) - ctx_seen):
+        errors.append(f"CTX_ACKNOWLEDGED entry '{key}' matches nothing in the "
+                      "scanned .bzl files (stale). Prune it.")
+    if "MODULE.bazel" in texts:
+        acks = _module_statements(texts["MODULE.bazel"], masked_all["MODULE.bazel"], errors)
+        for key in sorted(set(MODULE_ACKNOWLEDGED) - acks):
+            errors.append(f"MODULE_ACKNOWLEDGED entry '{key}' matches nothing in "
+                          "MODULE.bazel (stale). Prune it.")
+    else:
+        errors.append("MODULE.bazel is not among the scanned build files")
     return names, errors
 
 
-def build_texts(root):
-    paths = [os.path.join(root, "MODULE.bazel")]
-    paths += sorted(glob.glob(os.path.join(root, "bazel", "*.bzl")))
-    texts = []
-    for p in paths:
-        with open(p) as f:
-            texts.append(f.read())
+def check_bazelrc(texts):
+    """Errors for .bazelrc flags that change where sources come from
+    (BAZELRC_SOURCE_FLAGS) and are not in BAZELRC_ACKNOWLEDGED, and for stale
+    acknowledgements. `texts` is {path: text}."""
+    errors, seen = [], set()
+    flag_re = re.compile(r"^--(?:experimental_)?(" + "|".join(BAZELRC_SOURCE_FLAGS)
+                         + r")(?:=(.*))?$")
+    for path, text in sorted(texts.items()):
+        # A backslash continues a line; join it so a flag cannot hide on the
+        # next line (reported at the line the statement starts on).
+        logical, start, buf = [], 1, ""
+        for n, raw in enumerate(text.splitlines(), 1):
+            if not buf:
+                start = n
+            if raw.rstrip().endswith("\\"):
+                buf += raw.rstrip()[:-1] + " "
+                continue
+            logical.append((start, buf + raw))
+            buf = ""
+        if buf:
+            logical.append((start, buf))
+        for n, raw in logical:
+            words = raw.split("#", 1)[0].split()
+            i = 1
+            while i < len(words):
+                m = flag_re.match(words[i])
+                if m:
+                    value = m.group(2)
+                    if value is None and i + 1 < len(words) and \
+                            not words[i + 1].startswith("--"):
+                        value = words[i + 1]
+                        i += 1
+                    key = f"{words[0]} --{m.group(1)}={value or ''}"
+                    seen.add(key)
+                    if key not in BAZELRC_ACKNOWLEDGED:
+                        errors.append(
+                            f"{path}:{n}: '{key}' is not acknowledged: a registry, "
+                            "repository override or vendor directory changes where "
+                            "sources come from. Review it, then add it to "
+                            "BAZELRC_ACKNOWLEDGED in tools/sbom/check-cpe-coverage.py "
+                            "with the reason.")
+                i += 1
+    for key in sorted(set(BAZELRC_ACKNOWLEDGED) - seen):
+        errors.append(f"BAZELRC_ACKNOWLEDGED entry '{key}' matches nothing in the "
+                      "tracked .bazelrc files (stale). Prune it.")
+    return errors
+
+
+def _tracked(root, patterns, fallback):
+    try:
+        out = subprocess.run(["git", "-C", root, "ls-files", *patterns],
+                             capture_output=True, text=True, check=True).stdout.split()
+    except (OSError, subprocess.CalledProcessError):
+        out = fallback()
+    return sorted(set(out))
+
+
+def _read_all(root, rels):
+    texts = {}
+    for rel in rels:
+        with open(os.path.join(root, rel)) as f:
+            texts[rel] = f.read()
     return texts
+
+
+def build_texts(root):
+    """{path: text} of every tracked MODULE.bazel and .bzl file."""
+    def walk():
+        out = []
+        for d, dirs, files in os.walk(root):
+            dirs[:] = [x for x in dirs if not x.startswith((".", "bazel-"))
+                       and x not in ("node_modules", "vendor")]
+            out += [os.path.relpath(os.path.join(d, f), root) for f in files
+                    if f.endswith(".bzl") or f == "MODULE.bazel"]
+        return out
+    return _read_all(root, _tracked(root, ["*.bzl", "MODULE.bazel", "*/MODULE.bazel"], walk))
+
+
+def bazelrc_texts(root):
+    """{path: text} of every tracked .bazelrc file."""
+    return _read_all(root, _tracked(
+        root, [".bazelrc", "*.bazelrc"],
+        lambda: [f for f in os.listdir(root) if f.endswith(".bazelrc")]))
 
 
 def refs(pkg, ref_type):
@@ -282,7 +680,14 @@ def check(doc, decl, exempt, not_bundled=NOT_BUNDLED):
     return errors
 
 
-def self_test(doc, texts, exempt):
+def plus(texts, snippet, path="bazel/selftest_probe.bzl"):
+    """A copy of {path: text} with `snippet` appended to `path`."""
+    out = dict(texts)
+    out[path] = out.get(path, "") + "\n" + snippet
+    return out
+
+
+def self_test(doc, texts, exempt, rc_texts=None):
     failures = []
     decl = declared_repos(texts)
     declared = decl[0]
@@ -334,18 +739,18 @@ def self_test(doc, texts, exempt):
     dropped["packages"] = [p for p in dropped["packages"] if p["name"] != victim]
     expect_fail(f"{victim} missing from the SBOM", d=dropped)
 
-    fake_archive = texts + [
+    fake_archive = plus(texts, 
         'http_archive(\n    name = "fakelib",\n    urls = ["https://example.com/f.tgz"],\n)\n'
-    ]
+    )
     expect_fail("a new http_archive not in the SBOM", decl=declared_repos(fake_archive))
-    fake_dep = texts + ['bazel_dep(name = "fake_cc_dep", version = "1.0")\n']
+    fake_dep = plus(texts, 'bazel_dep(name = "fake_cc_dep", version = "1.0")\n')
     expect_fail("a new bazel_dep not in the SBOM", decl=declared_repos(fake_dep))
-    fake_repo = texts + ['new_git_repository(name = "fakegit", remote = "x")\n']
+    fake_repo = plus(texts, 'new_git_repository(name = "fakegit", remote = "x")\n')
     expect_fail("a new new_git_repository not in the SBOM", decl=declared_repos(fake_repo))
-    if "fake_commented" in declared_repos(texts + ['# http_archive(name = "fake_commented")\n'])[0]:
+    if "fake_commented" in declared_repos(plus(texts, '# http_archive(name = "fake_commented")\n'))[0]:
         failures.append("a commented-out http_archive was counted as declared")
     if "fake_in_string" in declared_repos(
-        texts + ['x = ["bazel_dep(name = \\"fake_in_string\\")"]\n']
+        plus(texts, 'x = ["bazel_dep(name = \\"fake_in_string\\")"]\n')
     )[0]:
         failures.append("a bazel_dep( inside a string literal was counted as declared")
 
@@ -358,7 +763,7 @@ def self_test(doc, texts, exempt):
          'maybe(\n    http_archive,\n    name = "fake_maybe",\n    urls = ["x"],\n)\n',
          "fake_maybe"),
     ):
-        d = declared_repos(texts + [snippet])
+        d = declared_repos(plus(texts, snippet))
         if fake not in d[0]:
             failures.append(f"parser did not read the name: {label}")
         expect_fail(f"a new repository declared with {label}", decl=d)
@@ -374,10 +779,99 @@ def self_test(doc, texts, exempt):
          'load("@bazel_tools//tools/build_defs/repo:http.bzl", fetch = "http_archive")\n'),
         ("unbalanced parentheses", 'http_archive(name = "fake_open",\n'),
     ):
-        d = declared_repos(texts + [snippet])
+        d = declared_repos(plus(texts, snippet))
         if not d[1]:
             failures.append(f"parser did not report: {label}")
         expect_fail(f"a build file with {label}", decl=d)
+
+    # Evasions of a named call: each must be reported, not skipped.
+    for label, snippet in (
+        ("an alias", 'def _x():\n    ha = http_archive\n    ha(name = "fake_alias", urls = ["x"])\n'),
+        ("a tuple of rules", 'RULES = (http_archive,)\n'),
+        ("a list comprehension",
+         'def _x():\n    [http_archive(name = n, urls = ["x"]) for n in ["fake_comp"]]\n'),
+        ("**kwargs", 'def _x():\n    http_archive(**{"name": "fake_kw", "urls": ["x"]})\n'),
+        # A listed name, so only the **kwargs rule can catch it.
+        ("**kwargs next to a listed name", 'def _x():\n    http_archive(name = "brotli", **EXTRA)\n'),
+        ("a rule passed elsewhere", 'def _x():\n    wrap(http_archive, "fake_wrap")\n'),
+        ("maybe() of an unknown rule", 'def _x():\n    maybe(fetch, name = "fake_m")\n'),
+    ):
+        d = declared_repos(plus(texts, snippet))
+        if not d[1]:
+            failures.append(f"parser did not report: {label}")
+        expect_fail(f"a build file with {label}", decl=d)
+    d = declared_repos(plus(texts, 'def _x():\n    native.http_archive(name = "fake_native", urls = ["x"])\n'))
+    if "fake_native" not in d[0]:
+        failures.append("parser did not read a native.http_archive call")
+    expect_fail("a new repository declared with native.", decl=d)
+
+    # A file the module extension loads may only load Bazel's repository rules
+    # from another repository, and may only call recognised repository rules.
+    for label, snippet in (
+        ("an external load() in a file the extension loads",
+         'load("@rules_evil//:fetch.bzl", "fetch")\n'),
+        ("a custom name-taking rule in a file the extension loads",
+         'def _x():\n    evil_fetch(name = "fake_custom", url = "x")\n'),
+    ):
+        expect_fail(label, decl=declared_repos(plus(texts, snippet, "bazel/nginx.bzl")))
+
+    # MODULE.bazel: every extension, repository rule, include and override is
+    # acknowledged, and an override fetches only from its acknowledged source.
+    for label, snippet in (
+        ("a new module extension",
+         'evil = use_extension("@rules_evil//:ext.bzl", "deps")\nuse_repo(evil, "nginx")\n'),
+        ("a new use_repo_rule",
+         'http_jar = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_jar")\n'),
+        ("an include()", 'include("//bazel:more.MODULE.bazel")\n'),
+        ("a new override",
+         'single_version_override(module_name = "rules_cc", registry = "https://x")\n'),
+        ("an unknown top-level call", 'evil(name = "fake_top")\n'),
+    ):
+        expect_fail(label, decl=declared_repos(plus(texts, snippet, "MODULE.bazel")))
+    module = texts["MODULE.bazel"]
+    remote = OVERRIDE_REMOTES["git_override hedron_compile_commands"]
+    for label, old_text, new_text in (
+        ("the hedron override on another remote", remote, "https://example.com/fork.git"),
+        ("the hedron override on a branch", f'remote = "{remote}"',
+         f'remote = "{remote}",\n    branch = "main"'),
+        ("a stale acknowledgement", 'module_name = "hedron_compile_commands"',
+         'module_name = "hedron_renamed"'),
+    ):
+        if old_text not in module:
+            failures.append(f"self-test fixture missing for {label}")
+            continue
+        changed = dict(texts)
+        changed["MODULE.bazel"] = module.replace(old_text, new_text, 1)
+        expect_fail(label, decl=declared_repos(changed))
+
+    # Repository rules that download or run something must be acknowledged.
+    for label, snippet in (
+        ("a download_and_extract()", 'def _i(rctx):\n    rctx.download_and_extract(url = "x")\n'),
+        ("a download()", 'def _i(rctx):\n    rctx.download("x", "y")\n'),
+        ("an execute() of a new command", 'def _i(rctx):\n    rctx.execute(["curl", "x"])\n'),
+        ("an execute() of a non-literal command", 'def _i(rctx):\n    rctx.execute(CMD)\n'),
+    ):
+        expect_fail(label, decl=declared_repos(plus(texts, snippet, "bazel/nginx.bzl")))
+
+    # .bazelrc flags that change where sources come from.
+    if rc_texts is not None:
+        if check_bazelrc(rc_texts):
+            failures.append("the committed .bazelrc files do not pass")
+        for label, line in (
+            ("a new registry", "common --registry=https://example.com\n"),
+            ("a repository override", "build --override_repository=zlib=/tmp/z\n"),
+            ("a space-separated module override", "build --override_module foo=/tmp/f\n"),
+            ("a distdir", "build --distdir=/d\n"),
+            ("a flag on a continued line", "build --jobs=4 \\\n    --registry=https://example.com\n"),
+        ):
+            changed = dict(rc_texts)
+            changed[".bazelrc"] = changed.get(".bazelrc", "") + "\n" + line
+            if not check_bazelrc(changed):
+                failures.append(f"passed when it should fail: .bazelrc with {label}")
+        changed = dict(rc_texts)
+        changed[".bazelrc"] = changed.get(".bazelrc", "") + "\n# common --registry=https://example.com\n"
+        if check_bazelrc(changed):
+            failures.append("a commented-out .bazelrc flag was reported")
 
     expect_fail("an exemption for a library that has a CPE", e={**exempt, victim: "x"})
     expect_fail("an exemption for a library that is not bundled", e={**exempt, "nope": "x"})
@@ -399,10 +893,11 @@ def main():
     with open(args.sbom) as f:
         doc = json.load(f)
     texts = build_texts(REPO_ROOT)
+    rc_texts = bazelrc_texts(REPO_ROOT)
     exempt = dict(gen.CPE_EXEMPT)
 
     if args.self_test:
-        failures = self_test(doc, texts, exempt)
+        failures = self_test(doc, texts, exempt, rc_texts)
         for msg in failures:
             print(f"SELF-TEST FAIL: {msg}", file=sys.stderr)
         if failures:
@@ -410,7 +905,8 @@ def main():
         print("check-cpe-coverage self-test: OK")
         return
 
-    decl = declared_repos(texts)
+    names, parse_errors = declared_repos(texts)
+    decl = (names, parse_errors + check_bazelrc(rc_texts))
     declared = decl[0]
     errors = check(doc, decl, exempt)
     for msg in errors:
