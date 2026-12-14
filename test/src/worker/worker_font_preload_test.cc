@@ -51,6 +51,11 @@ std::string PageHtml() {
 
 class WorkerFontPreloadTest : public WorkerTest {
  protected:
+  // The page, and the stylesheet it links, as stored; tests override them.
+  std::string page_html_ = PageHtml();
+  std::string css_url_ = kCssUrl;
+  std::string css_ = kCss;
+
   // Seeds a profile whose every viewport names `candidates`, runs one HTML
   // notification, and returns the stored variant ("" when the pass changed
   // nothing). `ran`: the HTML pass finished.
@@ -66,9 +71,9 @@ class WorkerFontPreloadTest : public WorkerTest {
     EXPECT_TRUE(worker.Initialize());
     if (worker.TestBrowserManager() == nullptr) return "";
 
-    const std::string html = PageHtml();
+    const std::string html = page_html_;
     CacheOriginal(worker.cache(), kPageUrl, html, kHost);
-    CacheOriginal(worker.cache(), kCssUrl, kCss, kHost);
+    CacheOriginal(worker.cache(), css_url_, css_, kHost);
     if (write_headers) {
       // The page's response headers, as the front end records them: no CSP.
       const HeaderField headers[] = {{"X-Content-Type-Options", "nosniff"}};
@@ -220,6 +225,83 @@ TEST_F(WorkerFontPreloadTest, UnknownResponseHeadersDropTheCandidate) {
   uint64_t dropped = 0;
   const std::string variant = Run(true, {kFontUrl}, &ran, &injected, &dropped,
                                   /*write_headers=*/false);
+  ASSERT_TRUE(ran);
+  EXPECT_EQ(variant.find("as=\"font\""), std::string::npos) << variant;
+  EXPECT_EQ(injected, 0u);
+  EXPECT_EQ(dropped, 1u);
+}
+
+std::string PageLinking(const std::string& sheet_href) {
+  return "<html><head><meta charset=\"utf-8\"><title>T</title>"
+         "<link rel=\"stylesheet\" href=\"" +
+         sheet_href +
+         "\"></head>"
+         "<body><h1>Hello fonts</h1><img src=\"/hero.png\"></body></html>";
+}
+
+// A sheet-relative @font-face source is rebased for the document when the
+// stylesheets are combined, so it is preloaded at the path it resolves to
+// from the sheet, not from the page.
+TEST_F(WorkerFontPreloadTest, SheetRelativeSourceIsPreloadedAtItsResolvedPath) {
+  page_html_ = PageLinking("/css/site.css");
+  css_url_ = "http://example.com/css/site.css";
+  css_ =
+      "@font-face{font-family:Body;src:url(fonts/body.woff2) "
+      "format(\"woff2\")}body{font-family:Body,sans-serif}";
+  bool ran = false;
+  uint64_t injected = 0;
+  uint64_t dropped = 0;
+  const std::string variant =
+      Run(true, {"https://example.com/css/fonts/body.woff2"}, &ran, &injected,
+          &dropped);
+  ASSERT_TRUE(ran);
+  EXPECT_NE(variant.find("as=\"font\" type=\"font/woff2\" crossorigin=\"\" "
+                         "href=\"/css/fonts/body.woff2\""),
+            std::string::npos)
+      << variant;
+  EXPECT_EQ(variant.find("href=\"fonts/body.woff2\""), std::string::npos)
+      << variant;
+  EXPECT_EQ(injected, 1u);
+  EXPECT_EQ(dropped, 0u);
+}
+
+// The same sheet linked by an absolute same-origin URL: the preload names the
+// absolute address the sheet's font is fetched from.
+TEST_F(WorkerFontPreloadTest, SheetRelativeSourceOfAnAbsoluteSheetLink) {
+  page_html_ = PageLinking("https://example.com/css/site.css");
+  css_url_ = "https://example.com/css/site.css";
+  css_ =
+      "@font-face{font-family:Body;src:url(fonts/body.woff2) "
+      "format(\"woff2\")}body{font-family:Body,sans-serif}";
+  bool ran = false;
+  uint64_t injected = 0;
+  uint64_t dropped = 0;
+  const std::string variant =
+      Run(true, {"https://example.com/css/fonts/body.woff2"}, &ran, &injected,
+          &dropped);
+  ASSERT_TRUE(ran);
+  EXPECT_NE(variant.find("as=\"font\" type=\"font/woff2\" crossorigin=\"\" "
+                         "href=\"https://example.com/css/fonts/body.woff2\""),
+            std::string::npos)
+      << variant;
+  EXPECT_EQ(injected, 1u);
+  EXPECT_EQ(dropped, 0u);
+}
+
+// A protocol-relative source in a sheet names another origin: its rebased
+// URL is off the page's origin, so it is not preloaded.
+TEST_F(WorkerFontPreloadTest, OffOriginSheetSourceIsNotPreloaded) {
+  page_html_ = PageLinking("/css/site.css");
+  css_url_ = "http://example.com/css/site.css";
+  css_ =
+      "@font-face{font-family:Body;src:url(//cdn.example.net/fonts/body.woff2) "
+      "format(\"woff2\")}body{font-family:Body,sans-serif}";
+  bool ran = false;
+  uint64_t injected = 0;
+  uint64_t dropped = 0;
+  const std::string variant =
+      Run(true, {"https://cdn.example.net/fonts/body.woff2"}, &ran, &injected,
+          &dropped);
   ASSERT_TRUE(ran);
   EXPECT_EQ(variant.find("as=\"font\""), std::string::npos) << variant;
   EXPECT_EQ(injected, 0u);

@@ -34,7 +34,9 @@
 //      opaque to the analysis document and contribute nothing.
 //   4. Source: the rule's first src entry must be a woff2 url() that is
 //      absolute (http/https) or root-relative, so it names the same address
-//      whichever base it is resolved against. It is resolved against the
+//      whichever base it is resolved against. (A sheet-relative source is
+//      rebased for the document when the stylesheets are combined, so it
+//      reaches here in one of those forms.) It is resolved against the
 //      document base (the honoured <base href>), without its fragment.
 //   5. Rank: by visible text area, then by the earliest top; one entry per
 //      URL; at most kMaxFontCandidates.
@@ -331,7 +333,8 @@ inline constexpr std::string_view kFontCandidateWalkScript = R"JS(function() {
     } catch (e) {}
   }
 
-  // 4. The first src entry: a woff2 url(), absolute or root-relative.
+  // 4. The first src entry: a woff2 url(), absolute or root-relative (a sheet-relative
+  // source was rebased for the document before the analysis).
   function firstSource(src) {
     src = String(src || '').trim();
     if (src.slice(0, 4).toLowerCase() !== 'url(') return null;

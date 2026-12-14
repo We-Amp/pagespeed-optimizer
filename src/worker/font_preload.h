@@ -76,8 +76,9 @@ struct FontPreloadPage {
   // the page's), and the scan read the whole document.
   bool css_complete = false;
   // The woff2 @font-face sources of the combined stylesheet
-  // (ExtractFontUrls, uncapped). Only absolute and root-relative sources are
-  // listed.
+  // (ExtractFontUrls, uncapped). Absolute and root-relative sources are
+  // listed, and so are sheet-relative ones, which the combined-CSS build
+  // (Worker::BuildCombinedCss) has already rebased for the document.
   struct CssFontSource {
     // Resolved to an absolute URL on the page's origin, as the analysis
     // names its candidates.
