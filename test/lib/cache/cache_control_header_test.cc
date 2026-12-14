@@ -609,16 +609,49 @@ TEST_F(CacheControlHeaderTest, RelayOffKeepsNoCacheOut) {
   EXPECT_FALSE(Contains(hdr, "no-cache")) << hdr;
 }
 
-TEST_F(CacheControlHeaderTest, QualifiedNoCacheIsNotRelayedBare) {
-  // `no-cache="Set-Cookie"` restricts one field from being reused without
-  // revalidation; relaying it bare would force revalidation of the whole
-  // response.
+TEST_F(CacheControlHeaderTest, VerifiedSetCookieNoCacheIsNotRelayedBare) {
+  // `no-cache="Set-Cookie"` restricts one field that no cache hit carries;
+  // relaying it bare would force revalidation of the whole response.
   auto input = MakeSafe();
   input.relay_origin_no_cache = true;
   input.origin_cc_flags = AM::kCCOriginHeaderPresent | AM::kCCOriginNoCache |
-                          AM::kCCOriginNoCacheQualified;
+                          AM::kCCOriginNoCacheQualified |
+                          AM::kCCOriginNoCacheVerified;
   auto hdr = Build(input);
   EXPECT_FALSE(Contains(hdr, "no-cache")) << hdr;
+}
+
+TEST_F(CacheControlHeaderTest, UnverifiedQualifiedNoCacheIsRelayedBare) {
+  // A qualified no-cache naming any other field (the parser adds the bare
+  // bit), and one stored before the Verified bit existed, are relayed as the
+  // plain directive: the cache cannot strip a field it replays.
+  for (uint16_t form : {static_cast<uint16_t>(AM::kCCOriginNoCacheQualified),
+                        static_cast<uint16_t>(AM::kCCOriginNoCacheQualified |
+                                              AM::kCCOriginNoCacheBare),
+                        static_cast<uint16_t>(AM::kCCOriginNoCacheQualified |
+                                              AM::kCCOriginNoCacheVerified |
+                                              AM::kCCOriginNoCacheBare)}) {
+    auto input = MakeSafe();
+    input.relay_origin_no_cache = true;
+    input.origin_cc_flags =
+        AM::kCCOriginHeaderPresent | AM::kCCOriginNoCache | form;
+    auto hdr = Build(input);
+    EXPECT_TRUE(Contains(hdr, "no-cache")) << hdr << " form=" << form;
+  }
+}
+
+TEST_F(CacheControlHeaderTest, VerifiedNoCacheStillSuppressesStaleDirectives) {
+  // Only fresh reuse widens: stale-while-revalidate and stale-if-error stay
+  // off for any response that carried no-cache.
+  auto input = MakeAggressive();
+  input.synthesize_swr = true;
+  input.origin_cc_flags = AM::kCCOriginHeaderPresent | AM::kCCOriginNoCache |
+                          AM::kCCOriginNoCacheQualified |
+                          AM::kCCOriginNoCacheVerified;
+  auto hdr = Build(input);
+  EXPECT_FALSE(Contains(hdr, "stale-while-revalidate")) << hdr;
+  EXPECT_FALSE(Contains(hdr, "stale-if-error")) << hdr;
+  EXPECT_TRUE(ComputeSharedRevalidationRequired(input.origin_cc_flags, true));
 }
 
 TEST_F(CacheControlHeaderTest, BareBeatsQualifiedWhenBothOccur) {

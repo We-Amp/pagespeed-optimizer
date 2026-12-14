@@ -66,6 +66,7 @@ function makeConfig(
     disable_lcp_preload: false,
     disable_preconnect_injection: false,
     enable_speculation_rules: false,
+    enable_font_preload: false,
     disable_async_css: false,
     disable_css_import_flattening: false,
     svg_preset: 1,
@@ -372,8 +373,8 @@ describe('field metadata', () => {
     expect(LEARNED_QUALITY_TOGGLES).toHaveLength(4);
   });
 
-  it('HTML_FEATURE_TOGGLES has 6 toggles', () => {
-    expect(HTML_FEATURE_TOGGLES).toHaveLength(6);
+  it('HTML_FEATURE_TOGGLES has 7 toggles', () => {
+    expect(HTML_FEATURE_TOGGLES).toHaveLength(7);
   });
 
   it('HTML processing is the html_mode select, not a disable_html toggle', () => {

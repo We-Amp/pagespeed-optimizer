@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "lib/cache/cache_control_header.h"
 #include "lib/cache/headers_sidecar.h"
 #include "lib/cache/origin_cache_control.h"
 #include "lib/classify/alternate_metadata.h"
@@ -897,7 +898,9 @@ HtmlStoreVerdict ApplyStoreRules(const HtmlStoreRequest& request,
     // Repeated Expires lines cannot be told apart, so none of them is
     // trusted: an invalid value means already expired (RFC 9111 section 5.3).
     const bool single_expires = CountHeader(headers, "expires") == 1;
-    const bool no_cache = (cc.cc_flags & Meta::kCCOriginNoCache) != 0;
+    // `no-cache="Set-Cookie"` (verified) does not force validation: the
+    // response carries no Set-Cookie here (rule 6) and none is ever replayed.
+    const bool no_cache = NoCacheIsBlanket(cc.cc_flags);
     if ((cc.cc_flags & Meta::kCCOriginSMaxagePresent) != 0) {
       v.lifetime_s = cc.s_maxage;
       v.lifetime_explicit = true;

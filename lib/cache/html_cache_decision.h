@@ -52,7 +52,8 @@ namespace pagespeed {
 //                                            transport_conflict,
 //                                            cookie_echo, grace_refresh,
 //                                            removed_stale, swap_refused,
-//                                            error_page, or
+//                                            error_page, rule_off,
+//                                            rule_noncanonical, or
 //                                            `headers:<name>`
 //                                            / `vary:<token>` with an RFC 9110
 //                                            token of at most 128 bytes
@@ -96,10 +97,16 @@ namespace pagespeed {
 //   origin_status                            the origin's HTTP status, three
 //                                            digits from 100 to 599 (written
 //                                            as a number)
+//   rule                                     `<index>:<id8>`: which per-path
+//                                            rule matched, the index a
+//                                            canonical decimal from 0 to 63
+//                                            and the id exactly 8 lowercase
+//                                            hex digits; never the rule's
+//                                            text
 //
 // scope, agent_class and detail (C API 1.15) and origin_status (C API 1.18)
 // are admitted only on a line whose mode is serve-variants or
-// serve-cached-html.
+// serve-cached-html.  rule (C API 1.19) is admitted on every line.
 //
 // Every value is non-empty (a fact that is absent is an absent key, which is
 // how the line says "null") and carries no control byte.  A caller therefore
@@ -119,12 +126,15 @@ struct HtmlCacheDecisionField {
 // The closed key set, in canonical output order:
 //   ts_ms, host, path, mode, action, reason, status, size, lifetime_s,
 //   validators, cc, vary, sidecar, request, personalisation, before, variant,
-//   binding, age_s, vhost_added, scope, agent_class, detail, origin_status
+//   binding, age_s, vhost_added, scope, agent_class, detail, origin_status,
+//   rule
 std::span<const std::string_view> HtmlCacheDecisionKeys();
 
 // Longest `path` value the formatter accepts, in bytes.  The caller truncates.
 inline constexpr size_t kMaxHtmlCacheDecisionPathBytes = 300;
 inline constexpr size_t kMaxHtmlCacheDecisionVaryBytes = 1024;
+// Highest rule index the `rule` value may carry.
+inline constexpr size_t kMaxHtmlCacheDecisionRuleIndex = 63;
 
 // One JSON object on one line, keys in canonical order, only the keys given,
 // values escaped (quote and backslash with a backslash, bytes 0x80 and above
@@ -150,7 +160,8 @@ bool HtmlCacheDecisionIsStoreSide(
 // the store side and the report, as HtmlCacheDecisionIsStoreSide requires,
 // with two widenings: `request` may carry accept_markdown (report-only records
 // whether a request asked for the Markdown copy), and `reason` may carry the
-// front-end store refusals purge_race, budget and url_disagree.
+// front-end store refusals purge_race, budget and url_disagree, and (C API
+// 1.19) rule_off and rule_noncanonical.
 bool HtmlCacheDecisionCApiAdmits(
     std::span<const HtmlCacheDecisionField> fields);
 

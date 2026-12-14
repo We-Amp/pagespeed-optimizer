@@ -5,12 +5,15 @@
 
 #include "src/worker/html_transform_filter.h"
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "absl/strings/ascii.h"
+#include "absl/strings/str_cat.h"
 #include "lib/base/string_util.h"
 #include "lib/cache/cache.h"
 #include "lib/cache/headers_sidecar.h"
@@ -25,6 +28,7 @@
 #include "lib/image/image_dimensions.h"
 #include "src/worker/async_css_loader.h"
 #include "src/worker/cascade_layer_order.h"
+#include "src/worker/font_preload.h"
 #include "src/worker/html_css_injector.h"
 #include "src/worker/html_scanner.h"
 
@@ -189,6 +193,8 @@ void HtmlTransformFilter::StartDocument() {
   lcp_preload_injected_ = false;
   preconnect_injected_ = false;
   font_preload_injected_ = false;
+  font_preloads_injected_ = 0;
+  font_preload_drops_.clear();
   speculation_rules_injected_ = false;
   async_css_loader_injected_ = false;
   deferred_css_links_.clear();
@@ -759,10 +765,44 @@ void HtmlTransformFilter::ApplyLazyLoad(net_instaweb::HtmlElement* element) {
 
 void HtmlTransformFilter::InjectFontPreload(
     net_instaweb::HtmlElement* /*element*/) {
+  font_preload_injected_ = true;
   if (font_urls_.empty()) return;
 
+  const std::string origin =
+      font_preload_origin_.empty()
+          ? absl::StrCat(scheme_.empty() ? "https" : scheme_, "://",
+                         absl::AsciiStrToLower(hostname_))
+          : font_preload_origin_;
+  std::vector<std::string> csps = header_csps_;
+  csps.insert(csps.end(), meta_csps_.begin(), meta_csps_.end());
+  // Headers not read: a header CSP may forbid the font.
+  const bool csp_allows =
+      header_csps_known_ && FontPreloadAllowedByCsps(csps, origin);
+  size_t budget = font_preload_author_count_ >= kMaxFontPreloadsPerPage
+                      ? 0
+                      : kMaxFontPreloadsPerPage - font_preload_author_count_;
+
+  // Before the first stylesheet source, after the head prelude (charset,
+  // <base>, CSP <meta>), as the critical block goes (InjectCriticalCss).
+  const bool before_anchor = critical_css_anchor_ != nullptr &&
+                             parser_->IsRewritable(critical_css_anchor_) &&
+                             !InsideNonDocumentSubtree(critical_css_anchor_);
+
   for (const auto& url : font_urls_) {
-    if (!IsAllowedPreloadUrl(url)) continue;
+    if (!csp_allows) {
+      font_preload_drops_.push_back({url, FontPreloadDrop::kCsp});
+      continue;
+    }
+    // Over the cap the gate is not asked: it may send a request.
+    if (budget == 0) {
+      font_preload_drops_.push_back({url, FontPreloadDrop::kCap});
+      continue;
+    }
+    if (!IsAllowedPreloadUrl(url) || !FontPreloadAdmitted(url)) {
+      font_preload_drops_.push_back({url, FontPreloadDrop::kGate});
+      continue;
+    }
+    --budget;
 
     auto* link_element =
         parser_->NewElement(nullptr, net_instaweb::HtmlName::kLink);
@@ -774,10 +814,35 @@ void HtmlTransformFilter::InjectFontPreload(
     parser_->AddAttribute(link_element, "crossorigin", "");
     parser_->AddAttribute(link_element, net_instaweb::HtmlName::kHref, url);
     parser_->AddAttribute(link_element, "data-pagespeed-hint", "");
-    parser_->InsertNodeBeforeCurrent(link_element);
+    if (before_anchor) {
+      parser_->InsertNodeBeforeNode(critical_css_anchor_, link_element);
+    } else {
+      parser_->InsertNodeBeforeCurrent(link_element);
+    }
+    ++font_preloads_injected_;
     modified_ = true;
   }
-  font_preload_injected_ = true;
+}
+
+bool HtmlTransformFilter::FontPreloadAdmitted(std::string_view url) {
+  // Only a font the server serves to any client is preloaded: the gate asks
+  // the page's host with an anonymous request, as for image dimensions.
+  if (subresource_gate_ == nullptr) return false;
+  std::string_view path = url;
+  const size_t scheme_end = path.find("://");
+  if (scheme_end != std::string_view::npos) {
+    const size_t slash = path.find('/', scheme_end + 3);
+    if (slash == std::string_view::npos) return false;
+    path = path.substr(slash);
+  }
+  SubresourceRead read;
+  read.site = site_;
+  read.scheme = scheme_;
+  read.host = hostname_;
+  read.url = path;
+  read.page_host = hostname_;
+  read.host_fetch_allowed = host_fetch_allowed_;
+  return subresource_gate_->Admitted(read, /*may_fetch=*/true);
 }
 
 void HtmlTransformFilter::InjectPreconnectLinks(
@@ -1324,8 +1389,9 @@ void HtmlTransformFilter::CollectMetaCsp(net_instaweb::HtmlElement* element) {
 // static
 std::vector<std::string> HtmlTransformFilter::ReadHeaderCsps(
     PageSpeedCache* cache, std::string_view url, std::string_view hostname,
-    std::string_view scheme, std::string_view site) {
+    std::string_view scheme, std::string_view site, bool* known) {
   std::vector<std::string> out;
+  if (known != nullptr) *known = false;
   if (cache == nullptr) return out;
   auto read = cache->ReadHeadersSidecar(url, hostname, scheme, site);
   if (!read.has_value()) return out;
@@ -1335,6 +1401,7 @@ std::vector<std::string> HtmlTransformFilter::ReadHeaderCsps(
   auto block =
       ParseHeadersSidecarBlock(PageSpeedCache::HeadersSidecarPayload(*read));
   if (!block.has_value()) return out;
+  if (known != nullptr) *known = true;
   for (const HeaderField& field : block->fields) {
     // Enforcing policy only; Report-Only is not an exact match and is not
     // in the sidecar allowlist anyway.

@@ -228,6 +228,160 @@ std::optional<uint32_t> NamedReferenceCodePoint(std::string_view name,
 
 }  // namespace
 
+void CodePointSet::Add(uint32_t code_point) {
+  if (code_point <= 0xFFFF) {
+    if (bmp_.empty()) bmp_.assign(1024, 0);
+    uint64_t& word = bmp_[code_point >> 6];
+    const uint64_t bit = uint64_t{1} << (code_point & 63);
+    if ((word & bit) == 0) {
+      word |= bit;
+      ++count_;
+    }
+    return;
+  }
+  if (code_point > 0x10FFFF) return;
+  if (std::find(astral_.begin(), astral_.end(), code_point) != astral_.end()) {
+    return;
+  }
+  if (astral_.size() >= kMaxAstral) {
+    uncertain_ = true;
+    return;
+  }
+  astral_.push_back(code_point);
+  ++count_;
+}
+
+bool CodePointSet::Contains(uint32_t code_point) const {
+  if (code_point <= 0xFFFF) {
+    return !bmp_.empty() &&
+           (bmp_[code_point >> 6] & (uint64_t{1} << (code_point & 63))) != 0;
+  }
+  return std::find(astral_.begin(), astral_.end(), code_point) != astral_.end();
+}
+
+bool CodePointSet::MayIntersect(uint32_t lo, uint32_t hi) const {
+  if (uncertain_) return true;
+  if (lo > hi) return false;
+  if (!bmp_.empty() && lo <= 0xFFFF) {
+    const uint32_t end = std::min<uint32_t>(hi, 0xFFFF);
+    for (uint32_t cp = lo; cp <= end;) {
+      const uint64_t word = bmp_[cp >> 6];
+      if ((cp & 63) == 0 && end - cp >= 63) {
+        if (word != 0) return true;
+        cp += 64;
+        continue;
+      }
+      if ((word & (uint64_t{1} << (cp & 63))) != 0) return true;
+      ++cp;
+    }
+  }
+  for (uint32_t cp : astral_) {
+    if (cp >= lo && cp <= hi) return true;
+  }
+  return false;
+}
+
+void AddTextCodePoints(std::string_view escaped, CodePointSet* set) {
+  auto add = [set](uint32_t cp) {
+    // ASCII whitespace and C0 controls need no glyph from a web font.
+    if (cp <= 0x20 || cp == 0x7F) return;
+    set->Add(cp);
+  };
+  for (size_t i = 0; i < escaped.size();) {
+    const auto c = static_cast<unsigned char>(escaped[i]);
+    if (c == '&') {
+      size_t j = i + 1;
+      if (j < escaped.size() && escaped[j] == '#') {
+        ++j;
+        const bool hex =
+            j < escaped.size() && (escaped[j] == 'x' || escaped[j] == 'X');
+        if (hex) ++j;
+        const size_t digits = j;
+        uint32_t value = 0;
+        while (
+            j < escaped.size() &&
+            (hex ? absl::ascii_isxdigit(static_cast<unsigned char>(escaped[j]))
+                 : absl::ascii_isdigit(
+                       static_cast<unsigned char>(escaped[j])))) {
+          const char d =
+              absl::ascii_tolower(static_cast<unsigned char>(escaped[j]));
+          const uint32_t digit = d <= '9' ? d - '0' : d - 'a' + 10;
+          if (value <= 0x10FFFF) value = value * (hex ? 16 : 10) + digit;
+          ++j;
+        }
+        if (j == digits) {
+          add('&');
+          ++i;
+          continue;
+        }
+        if (j < escaped.size() && escaped[j] == ';') ++j;
+        add(NumericReferenceCodePoint(value));
+        i = j;
+        continue;
+      }
+      while (j < escaped.size() &&
+             absl::ascii_isalnum(static_cast<unsigned char>(escaped[j]))) {
+        ++j;
+      }
+      const std::string_view name = escaped.substr(i + 1, j - i - 1);
+      const bool terminated = j < escaped.size() && escaped[j] == ';';
+      const std::optional<uint32_t> code_point =
+          name.empty() ? std::nullopt
+                       : NamedReferenceCodePoint(name, terminated);
+      if (!code_point.has_value()) {
+        // A terminated name neither table knows may be one browsers know.
+        if (terminated && !name.empty()) set->MarkUncertain();
+        add('&');
+        ++i;
+        continue;
+      }
+      add(*code_point);
+      i = terminated ? j + 1 : j;
+      continue;
+    }
+    if (c < 0x80) {
+      add(c);
+      ++i;
+      continue;
+    }
+    // UTF-8: a lead byte, then its continuation bytes; anything else is not
+    // UTF-8, and what the browser reads there is not known.
+    size_t len = 0;
+    uint32_t cp = 0;
+    if ((c & 0xE0) == 0xC0) {
+      len = 2;
+      cp = c & 0x1F;
+    } else if ((c & 0xF0) == 0xE0) {
+      len = 3;
+      cp = c & 0x0F;
+    } else if ((c & 0xF8) == 0xF0) {
+      len = 4;
+      cp = c & 0x07;
+    }
+    bool ok = len != 0 && i + len <= escaped.size();
+    for (size_t k = 1; ok && k < len; ++k) {
+      const auto cc = static_cast<unsigned char>(escaped[i + k]);
+      if ((cc & 0xC0) != 0x80) {
+        ok = false;
+      } else {
+        cp = (cp << 6) | (cc & 0x3F);
+      }
+    }
+    if (ok && ((len == 2 && cp < 0x80) || (len == 3 && cp < 0x800) ||
+               (len == 4 && (cp < 0x10000 || cp > 0x10FFFF)) ||
+               (cp >= 0xD800 && cp <= 0xDFFF))) {
+      ok = false;
+    }
+    if (!ok) {
+      set->MarkUncertain();
+      ++i;
+      continue;
+    }
+    add(cp);
+    i += len;
+  }
+}
+
 std::string StylesheetHrefOf(const net_instaweb::HtmlElement& element,
                              bool* unknown) {
   *unknown = false;
@@ -560,6 +714,10 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
  public:
   explicit ElementCollectorFilter(HtmlScanResult* result) : result_(result) {}
 
+  void set_collect_font_preload_inputs(bool collect) {
+    collect_font_preload_inputs_ = collect;
+  }
+
   [[nodiscard]] const char* Name() const override { return "ElementCollector"; }
 
   void set_page_url(std::string_view url, std::string_view scheme,
@@ -729,6 +887,29 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
                                            std::move(collected.tag_name)});
       } else {
         result_->elements.emplace_back(std::move(collected));
+      }
+    }
+
+    // The author's font preloads (HtmlScanResult::font_preload_hrefs).
+    if (collect_font_preload_inputs_ &&
+        keyword == net_instaweb::HtmlName::kLink) {
+      const char* rel = element->AttributeValue(net_instaweb::HtmlName::kRel);
+      if (rel != nullptr && RelHasToken(rel, "preload") &&
+          AttrValueEquals(element->AttributeValue(net_instaweb::HtmlName::kAs),
+                          "font") &&
+          element->FindAttribute("data-pagespeed-hint") == nullptr &&
+          ScopeAt(element).LinkApplies()) {
+        const net_instaweb::HtmlElement::Attribute* href =
+            element->FindAttribute(net_instaweb::HtmlName::kHref);
+        const char* escaped = href != nullptr ? href->escaped_value() : nullptr;
+        if (escaped != nullptr && escaped[0] != '\0') {
+          ++result_->font_preload_count;
+          if (result_->font_preload_hrefs.size() <
+              HtmlScanResult::kMaxFontPreloadHrefs) {
+            result_->font_preload_hrefs.push_back(
+                PercentEncodedUrlAttribute(escaped));
+          }
+        }
       }
     }
 
@@ -1418,6 +1599,16 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
   }
 
   void Characters(net_instaweb::HtmlCharactersNode* characters) override {
+    // The code points of the text the page renders (body_code_points).
+    if (collect_font_preload_inputs_ && RendersAsBodyText(characters)) {
+      const std::string_view text = characters->contents();
+      if (body_text_bytes_ + text.size() <= HtmlScanResult::kMaxBodyTextBytes) {
+        body_text_bytes_ += text.size();
+        AddTextCodePoints(text, &result_->body_code_points);
+      } else {
+        result_->body_code_points.MarkUncertain();
+      }
+    }
     // Text a no-JS render of a <noscript> shows.
     if (!result_->noscript_affects_render && !noscript_render_.empty() &&
         noscript_render_.back() == NoscriptRender::kVisible &&
@@ -1465,6 +1656,32 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
   }
 
  private:
+  // Text outside <head> and outside the elements whose text a browser
+  // running scripts does not render as page text.
+  static bool RendersAsBodyText(
+      const net_instaweb::HtmlCharactersNode* characters) {
+    using net_instaweb::HtmlName;
+    for (const net_instaweb::HtmlElement* p = characters->parent();
+         p != nullptr; p = p->parent()) {
+      switch (p->keyword()) {
+        case HtmlName::kHead:
+        case HtmlName::kTitle:
+        case HtmlName::kScript:
+        case HtmlName::kStyle:
+        case HtmlName::kNoscript:
+        case HtmlName::kTemplate:
+        case HtmlName::kNoembed:
+        case HtmlName::kNoframes:
+          return false;
+        default:
+          break;
+      }
+    }
+    return true;
+  }
+  size_t body_text_bytes_ = 0;
+  bool collect_font_preload_inputs_ = false;
+
   // The cap on the combined inline CSS.
   static constexpr size_t kMaxInlineCssBytes = size_t{2} * 1024 * 1024;
   // The same cap as the combined inline CSS.
@@ -2409,6 +2626,26 @@ std::optional<std::string> ResolveUnderEveryBase(
   return resolved;
 }
 
+std::optional<std::string> RebaseSheetForDocument(
+    const std::vector<DocumentBase>& bases, std::string_view css,
+    std::string_view sheet_url) {
+  if (bases.empty()) return std::nullopt;
+  bool unrebasable = false;
+  std::string rebased = css::ResolveUrlsForDocument(
+      css, sheet_url, bases.front().url, bases.front().scheme, &unrebasable);
+  if (unrebasable) return std::nullopt;
+  // The base is not known: the sheet must read the same under every base
+  // the page may use.
+  for (size_t i = 1; i < bases.size(); ++i) {
+    if (css::ResolveUrlsForDocument(css, sheet_url, bases[i].url,
+                                    bases[i].scheme, &unrebasable) != rebased ||
+        unrebasable) {
+      return std::nullopt;
+    }
+  }
+  return rebased;
+}
+
 std::string ResolveAgainstBase(const DocumentBase& base,
                                std::string_view href) {
   std::optional<std::string> resolved =
@@ -2742,6 +2979,8 @@ HtmlScanResult HtmlScanner::Scan(std::string_view url, std::string_view html,
   // Create element collector filter
   auto collector = std::make_unique<ElementCollectorFilter>(&result);
   collector->set_page_url(url, page_scheme, page_host);
+  collector->set_collect_font_preload_inputs(collect_font_preload_inputs_);
+  result.font_preload_inputs_collected = collect_font_preload_inputs_;
   parser->AddFilter(collector.get());
 
   // Note: We do NOT add HtmlWriterFilter - scanner doesn't produce output HTML
@@ -2763,6 +3002,10 @@ HtmlScanResult HtmlScanner::Scan(std::string_view url, std::string_view html,
   // the references in that text.
   result.passed_through =
       parser->passing_through() || parser->hidden_end_tag_seen();
+  // Text past that point was not read.
+  if (result.passed_through && result.font_preload_inputs_collected) {
+    result.body_code_points.MarkUncertain();
+  }
   if (result.passed_through && !UnscannedTagSweep(html).Run(&result)) {
     result.success = false;
     result.error_message =

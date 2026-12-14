@@ -12,12 +12,15 @@
 
 #include "lib/cache/origin_cache_control.h"
 
+#include <cstdint>
 #include <cstring>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "lib/cache/cache_control_header.h"
 #include "lib/classify/alternate_metadata.h"
 
 namespace pagespeed {
@@ -406,10 +409,26 @@ TEST(OriginCacheControlEquivalence,
         want.cc_flags |= AM::kCCOriginHeaderPresent;
         legacy::ParseInline(input, &want);
 
-        // The repeated-s-maxage bit postdates the transcription; it is
-        // pinned on its own below.
-        EXPECT_EQ(got.cc_flags & ~AM::kCCOriginSMaxageRepeated, want.cc_flags)
+        // The repeated-s-maxage and no-cache-verified bits postdate the
+        // transcription; they are pinned on their own below.  So does the
+        // strict no-cache scan, whose only other effect is to add the bare
+        // bit to a line whose qualified no-cache it cannot verify.
+        const uint16_t later_bits = AM::kCCOriginSMaxageRepeated |
+                                    AM::kCCOriginNoCacheVerified |
+                                    AM::kCCOriginNoCacheBare;
+        EXPECT_EQ(got.cc_flags & ~later_bits, want.cc_flags & ~later_bits)
             << "flags diverged on: [" << input << "]";
+        if ((want.cc_flags & AM::kCCOriginNoCacheQualified) == 0) {
+          EXPECT_EQ(got.cc_flags & AM::kCCOriginNoCacheBare,
+                    want.cc_flags & AM::kCCOriginNoCacheBare)
+              << "bare no-cache diverged on: [" << input << "]";
+          EXPECT_EQ(got.cc_flags & AM::kCCOriginNoCacheVerified, 0)
+              << "verified without a qualified no-cache: [" << input << "]";
+        }
+        if ((want.cc_flags & AM::kCCOriginNoCacheBare) != 0) {
+          EXPECT_NE(got.cc_flags & AM::kCCOriginNoCacheBare, 0)
+              << "lost a bare no-cache on: [" << input << "]";
+        }
         EXPECT_EQ(got.max_age, want.max_age)
             << "max-age diverged on: [" << input << "]";
         EXPECT_EQ(got.s_maxage, want.s_maxage)
@@ -419,6 +438,145 @@ TEST(OriginCacheControlEquivalence,
     }
   }
   EXPECT_EQ(compared, pieces.size() * pieces.size() * 5);
+}
+
+// --- qualified no-cache: Set-Cookie only -----------------------------------
+//
+// `no-cache="Set-Cookie"` restricts one field that is never stored and never
+// replayed, so the response may be reused while fresh.  Verified is set only
+// when a strict, quote-aware reading of the line agrees that every
+// `no-cache` on it names only Set-Cookie / Set-Cookie2; any other qualified
+// occurrence also sets Bare, and NoCacheIsBlanket reads Bare as blanket.
+
+uint16_t ParseLines(std::initializer_list<std::string_view> lines) {
+  OriginCacheControl cc;
+  for (std::string_view line : lines) AccumulateOriginCacheControl(line, &cc);
+  return cc.cc_flags;
+}
+
+bool Blanket(uint16_t flags) { return NoCacheIsBlanket(flags); }
+
+TEST(OriginCacheControlNoCacheField, SetCookieNamesAreVerified) {
+  for (std::string_view line : {
+           "no-cache=\"Set-Cookie\"",
+           "no-cache=\"set-cookie2\"",
+           "no-cache=\"Set-Cookie, Set-Cookie2\"",
+           "no-cache=\"SET-COOKIE\",max-age=60",
+           "no-cache=Set-Cookie",
+           "no-cache=set-cookie2, max-age=60",
+           "max-age=60, no-cache=\"Set-Cookie\"",
+           "private=\"x\", no-cache=\"Set-Cookie\"",
+           "no-cache = \" Set-Cookie ,Set-Cookie2 \" , max-age=60",
+           "No-Cache=\"Set-Cookie\"",
+           "no-cache=\"Set-Cookie\", no-cache=\"Set-Cookie2\"",
+           "max-age=\"600\", no-cache=\"Set-Cookie\"",
+           ", no-cache=\"Set-Cookie\",,",
+       }) {
+    const uint16_t f = ParseLines({line});
+    EXPECT_NE(f & AM::kCCOriginNoCache, 0) << line;
+    EXPECT_NE(f & AM::kCCOriginNoCacheQualified, 0) << line;
+    EXPECT_NE(f & AM::kCCOriginNoCacheVerified, 0) << line;
+    EXPECT_EQ(f & AM::kCCOriginNoCacheBare, 0) << line;
+    EXPECT_FALSE(Blanket(f)) << line;
+  }
+}
+
+TEST(OriginCacheControlNoCacheField, AnythingElseIsBare) {
+  for (std::string_view line : {
+           "no-cache",
+           "no-cache=\"Link\"",
+           "no-cache=\"ETag\"",
+           "no-cache=\"Set-Cookie, Link\"",
+           "no-cache=\"\"",
+           "no-cache=\" \"",
+           "no-cache=",
+           "no-cache=\"x, max-age=99999\"",
+           "no-cache=\"Set-Cookie\"junk",
+           "no-cache=\"Set-Cookie\" junk",
+           "no-cache=\"Set\\-Cookie\"",
+           "no-cache=\"Set-Cookie,\"",
+           "no-cache=\",Set-Cookie\"",
+           "no-cache=\"Set-Cookie Set-Cookie2\"",
+           "no-cache=Set-Cookie\"",
+           "no-cache=Link",
+           "no-cache=\"Set-Cookie\";x",
+           "no-cache=\"Set-Cookie\", no-cache",
+           "no-cache, no-cache=\"Set-Cookie\"",
+           "no-cache=\"Set-Cookie\", no-cache=\"X-Foo\"",
+           // The comma split reads a second no-cache inside the quoted
+           // extension; the strict scan reads one.  They disagree, so the
+           // line is not trusted.
+           "no-cache=\"Set-Cookie\", ext=\"x, no-cache=Link\"",
+           // A quoted comma anywhere else on the line is where the split
+           // reads a directive the origin did not send.
+           "no-cache=\"Set-Cookie\", ext=\"a, max-age=99999\"",
+           "no-cache=\"Set-Cookie\", ext=\"a\\, max-age=99999\"",
+           "max-age=60, x=\"unterminated, no-cache=\"Set-Cookie\"",
+           "no-cache=\"Set-Cookie\", @bad",
+       }) {
+    const uint16_t f = ParseLines({line});
+    EXPECT_NE(f & AM::kCCOriginNoCache, 0) << line;
+    EXPECT_NE(f & AM::kCCOriginNoCacheBare, 0) << line;
+    EXPECT_TRUE(Blanket(f)) << line;
+  }
+}
+
+TEST(OriginCacheControlNoCacheField, UnterminatedQuoteKeepsTheLaterNoStore) {
+  // The strict scan gives up on the line; the comma split still reads the
+  // no-store that follows, as it always has.
+  const uint16_t f = ParseLines({"no-cache=\"Set-Cookie, no-store"});
+  EXPECT_NE(f & AM::kCCOriginNoStore, 0);
+  EXPECT_NE(f & AM::kCCOriginNoCacheBare, 0);
+  EXPECT_EQ(f & AM::kCCOriginNoCacheVerified, 0);
+  EXPECT_TRUE(Blanket(f));
+}
+
+TEST(OriginCacheControlNoCacheField, LinesCombineAndBareWins) {
+  EXPECT_TRUE(
+      Blanket(ParseLines({"no-cache=\"Set-Cookie\"", "no-cache=\"X-Foo\""})));
+  EXPECT_TRUE(
+      Blanket(ParseLines({"no-cache=\"X-Foo\"", "no-cache=\"Set-Cookie\""})));
+  EXPECT_TRUE(Blanket(ParseLines({"no-cache=\"Set-Cookie\"", "no-cache"})));
+  EXPECT_TRUE(Blanket(ParseLines({"no-cache", "no-cache=\"Set-Cookie\""})));
+  EXPECT_FALSE(
+      Blanket(ParseLines({"no-cache=\"Set-Cookie\"", "max-age=60, public"})));
+  EXPECT_FALSE(Blanket(
+      ParseLines({"no-cache=\"Set-Cookie\"", "no-cache=\"Set-Cookie2\""})));
+}
+
+TEST(OriginCacheControlNoCacheField, NoNoCacheIsNotBlanketAndNotVerified) {
+  const uint16_t f = ParseLines({"max-age=60, ext=\"a, b\""});
+  EXPECT_FALSE(Blanket(f));
+  EXPECT_EQ(f & (AM::kCCOriginNoCache | AM::kCCOriginNoCacheBare |
+                 AM::kCCOriginNoCacheVerified),
+            0);
+}
+
+TEST(OriginCacheControlNoCacheField, OtherBitsAndLifetimesAreUnchanged) {
+  // The strict scan decides only Verified versus Bare.
+  OriginCacheControl cc;
+  AccumulateOriginCacheControl(
+      "public, max-age=600, s-maxage=120, no-cache=\"Set-Cookie\", "
+      "must-revalidate, no-transform",
+      &cc);
+  EXPECT_EQ(cc.max_age, 600u);
+  EXPECT_EQ(cc.s_maxage, 120u);
+  EXPECT_EQ(cc.cc_flags,
+            AM::kCCOriginHeaderPresent | AM::kCCOriginPublic |
+                AM::kCCOriginSMaxagePresent | AM::kCCOriginNoCache |
+                AM::kCCOriginNoCacheQualified | AM::kCCOriginNoCacheVerified |
+                AM::kCCOriginMustRevalidate | AM::kCCOriginNoTransform);
+}
+
+TEST(OriginCacheControlNoCacheField, LegacyQualifiedOnlyFlagsStayBlanket) {
+  // Written before the Verified bit existed.
+  EXPECT_TRUE(Blanket(AM::kCCOriginHeaderPresent | AM::kCCOriginNoCache |
+                      AM::kCCOriginNoCacheQualified));
+  // No form bits at all: older still.
+  EXPECT_TRUE(Blanket(AM::kCCOriginHeaderPresent | AM::kCCOriginNoCache));
+  // Verified alone, without the base or qualified bit, changes nothing.
+  EXPECT_FALSE(Blanket(AM::kCCOriginNoCacheVerified));
+  EXPECT_TRUE(Blanket(AM::kCCOriginNoCache | AM::kCCOriginNoCacheVerified));
 }
 
 TEST(OriginCacheControlTest, RepeatedSMaxageIsMarked) {

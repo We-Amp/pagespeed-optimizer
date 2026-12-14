@@ -37,6 +37,149 @@ std::string_view TrimOws(std::string_view s) {
   return s;
 }
 
+// RFC 9110 section 5.6.2 tchar.
+bool IsTchar(char c) {
+  if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+      (c >= '0' && c <= '9')) {
+    return true;
+  }
+  switch (c) {
+    case '!':
+    case '#':
+    case '$':
+    case '%':
+    case '&':
+    case '\'':
+    case '*':
+    case '+':
+    case '-':
+    case '.':
+    case '^':
+    case '_':
+    case '`':
+    case '|':
+    case '~':
+      return true;
+    default:
+      return false;
+  }
+}
+
+// A field name a `no-cache="..."` list may carry and still let the response
+// be reused while fresh: one that is never stored and never replayed.
+bool IsNeverReplayedFieldName(std::string_view name) {
+  return AsciiEqualsIgnoreCase(name, "set-cookie") ||
+         AsciiEqualsIgnoreCase(name, "set-cookie2");
+}
+
+// A strict, quote-aware reading of one Cache-Control line, used only to
+// decide whether its qualified `no-cache` occurrences are safe to treat as
+// not blanket.  It never sets or changes any other bit: the comma split in
+// AccumulateOriginCacheControl stays the reader of record for everything
+// else.
+struct StrictNoCacheScan {
+  // The line parsed as a list of `token [OWS "=" OWS (token /
+  // quoted-string)]` elements, and no quoted-string outside a safe
+  // `no-cache` list contains a comma.  A comma inside such a string is where
+  // the comma split reads a directive the origin did not send, so the line's
+  // `no-cache` occurrences are not trusted.
+  bool well_formed = false;
+  // `no-cache` elements whose argument is a quoted list of one or more
+  // Set-Cookie / Set-Cookie2 tokens, or one such unquoted token.
+  size_t safe_no_cache = 0;
+};
+
+StrictNoCacheScan ScanNoCacheStrict(std::string_view line) {
+  StrictNoCacheScan scan;
+  size_t i = 0;
+  const size_t n = line.size();
+  auto skip_ows = [&] {
+    while (i < n && IsOws(line[i])) ++i;
+  };
+  while (true) {
+    skip_ows();
+    if (i == n) break;
+    if (line[i] == ',') {  // an empty list element
+      ++i;
+      continue;
+    }
+    const size_t name_start = i;
+    while (i < n && IsTchar(line[i])) ++i;
+    if (i == name_start) return scan;
+    const std::string_view name = line.substr(name_start, i - name_start);
+    const bool is_no_cache = AsciiEqualsIgnoreCase(name, "no-cache");
+    skip_ows();
+    bool safe = false;
+    if (i < n && line[i] == '=') {
+      ++i;
+      skip_ows();
+      if (i < n && line[i] == '"') {
+        ++i;
+        // The quoted-string; record whether it holds only an OWS-separated
+        // comma list of never-replayed field names.
+        bool list_ok = true;
+        bool has_comma = false;
+        size_t tokens = 0;
+        bool expect_token = true;
+        bool closed = false;
+        while (i < n) {
+          const char c = line[i];
+          if (c == '"') {
+            ++i;
+            closed = true;
+            break;
+          }
+          if (c == '\\') {
+            list_ok = false;
+            if (i + 1 >= n) return scan;  // an escape at the end of the line
+            if (line[i + 1] == ',') has_comma = true;  // the split still cuts
+            i += 2;
+            continue;
+          }
+          if (IsOws(c)) {
+            ++i;
+            continue;
+          }
+          if (c == ',') {
+            has_comma = true;
+            if (expect_token) list_ok = false;
+            expect_token = true;
+            ++i;
+            continue;
+          }
+          if (IsTchar(c)) {
+            const size_t t = i;
+            while (i < n && IsTchar(line[i])) ++i;
+            if (!expect_token ||
+                !IsNeverReplayedFieldName(line.substr(t, i - t))) {
+              list_ok = false;
+            }
+            expect_token = false;
+            ++tokens;
+            continue;
+          }
+          list_ok = false;
+          ++i;
+        }
+        if (!closed) return scan;  // an unterminated quoted-string
+        if (tokens == 0 || expect_token) list_ok = false;
+        safe = is_no_cache && list_ok;
+        if (has_comma && !safe) return scan;
+      } else {
+        const size_t t = i;
+        while (i < n && IsTchar(line[i])) ++i;
+        if (i == t) return scan;  // `=` with no argument
+        safe = is_no_cache && IsNeverReplayedFieldName(line.substr(t, i - t));
+      }
+      skip_ows();
+    }
+    if (i < n && line[i] != ',') return scan;  // junk after the element
+    if (safe) ++scan.safe_no_cache;
+  }
+  scan.well_formed = true;
+  return scan;
+}
+
 }  // namespace
 
 uint32_t ParseCacheControlSeconds(std::string_view val) {
@@ -65,6 +208,10 @@ void AccumulateOriginCacheControl(std::string_view header_value,
   out->cc_flags |= AlternateMetadata::kCCOriginHeaderPresent;
 
   std::string_view val(header_value);
+  // `no-cache` occurrences the comma split sees on this line, and how many of
+  // them carried an argument; checked against the strict scan below.
+  size_t no_cache_seen = 0;
+  size_t no_cache_qualified_seen = 0;
 
   // Split on ',' and parse each directive.
   while (!val.empty()) {
@@ -141,6 +288,8 @@ void AccumulateOriginCacheControl(std::string_view header_value,
           out->cc_flags |= has_argument
                                ? AlternateMetadata::kCCOriginNoCacheQualified
                                : AlternateMetadata::kCCOriginNoCacheBare;
+          ++no_cache_seen;
+          if (has_argument) ++no_cache_qualified_seen;
         }
         matched = true;
         break;
@@ -156,6 +305,23 @@ void AccumulateOriginCacheControl(std::string_view header_value,
         }
         out->cc_flags |= AlternateMetadata::kCCOriginSMaxagePresent;
       }
+    }
+  }
+
+  // Qualified `no-cache` (RFC 9111 section 5.2.2.4).  The line is marked
+  // Verified only when EVERY `no-cache` the comma split saw on it is matched
+  // by a safe occurrence in the strict scan: a quoted list of, or a single
+  // unquoted, Set-Cookie / Set-Cookie2 name, on a line the strict scan reads
+  // the same way the split does.  Anything else qualified on the line counts
+  // as bare: the response is revalidated as before, and `no-cache` is relayed
+  // downstream as the plain directive.  Both bits are monotone under the OR
+  // across lines, and Bare wins (NoCacheIsBlanket).
+  if (no_cache_seen > 0) {
+    const StrictNoCacheScan scan = ScanNoCacheStrict(header_value);
+    if (scan.well_formed && scan.safe_no_cache == no_cache_seen) {
+      out->cc_flags |= AlternateMetadata::kCCOriginNoCacheVerified;
+    } else if (no_cache_qualified_seen > 0) {
+      out->cc_flags |= AlternateMetadata::kCCOriginNoCacheBare;
     }
   }
 }
