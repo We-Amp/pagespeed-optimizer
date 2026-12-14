@@ -720,9 +720,9 @@ def requests_get(client, path: str):
     return requests.get(client.base_url + path, headers=IDENTITY, timeout=15)
 
 
-def worker_saw_origin_refresh(name: str, timeout: float = 10.0) -> bool:
-    """Whether the worker logged handling an origin-refreshed notice for a
-    URL whose path contains `name`."""
+def worker_saw_drop_notice(name: str, timeout: float = 10.0) -> bool:
+    """Whether the worker logged handling the entry-dropped notice for a URL
+    whose path contains `name`."""
     deadline = time.time() + timeout
     while True:
         out = subprocess.run(
@@ -735,7 +735,7 @@ def worker_saw_origin_refresh(name: str, timeout: float = 10.0) -> bool:
                 "worker log not readable: " + out.stderr.decode(errors="replace")[:200]
             )
         text = out.stdout.decode(errors="replace")
-        if any("Origin refresh" in line and name in line for line in text.splitlines()):
+        if any("Entry dropped for" in line and name in line for line in text.splitlines()):
             return True
         if time.time() >= deadline:
             return False
@@ -756,7 +756,7 @@ class TestDroppedOnRevalidation:
         path = f"/drop304/{name}.css?on304={on304}"
         client.get(path)
         client.assert_hit(client.poll_for_hit(path, timeout=2.5))
-        assert not worker_saw_origin_refresh(name, timeout=0)
+        assert not worker_saw_drop_notice(name, timeout=0)
         time.sleep(4)  # max-age=3: the next request revalidates
         revalidated = client.get(path)
         assert revalidated.status_code == 200
@@ -766,4 +766,4 @@ class TestDroppedOnRevalidation:
             x_pagespeed(revalidated),
             x_pagespeed(after),
         )
-        assert worker_saw_origin_refresh(name), "the optimizer was not told of the drop"
+        assert worker_saw_drop_notice(name), "the optimizer was not told of the drop"

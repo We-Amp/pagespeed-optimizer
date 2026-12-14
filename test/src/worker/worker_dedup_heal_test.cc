@@ -1567,10 +1567,11 @@ TEST_F(WorkerTest, TwoConcurrentNotificationsHealAUrlOnce) {
 
 // =============================================================================
 // A front end that drops a URL's entries (a 304 whose stored headers no longer
-// apply, or a response that may no longer be stored) tells the worker.  A heal
-// whose write lands just after such a drop must not bring the dropped entry
-// back with the old response's freshness and headers: the drop notice removes
-// what the worker wrote, and it does so even inside the refresh rate limit.
+// apply, or a response that may no longer be stored) tells the worker with the
+// entry-dropped notice.  A write that lands just after such a drop -- a heal of
+// a stylesheet, or an image's variants -- must not bring the dropped entry
+// back with the old response's freshness and headers: the notice removes what
+// the worker wrote, every time, with no rate limit.
 // =============================================================================
 
 class WorkerHealAcrossDropTest : public WorkerTest {
@@ -1588,9 +1589,43 @@ class WorkerHealAcrossDropTest : public WorkerTest {
     return done();
   }
 
+  // Whether the worker holds no entry at all for `path`.
+  static bool KeyEmpty(Worker& worker, const std::string& path) {
+    auto family = worker.cache()->ListAlternates(path, "", "https");
+    return !family.has_value() || family->empty();
+  }
+
+  static CacheNotification DropNotice(const CacheNotification& n) {
+    CacheNotification dropped = n;
+    dropped.capability_mask = kEntryDroppedSentinel;
+    return dropped;
+  }
+
+  // The front end's drop: the whole key, then the notice.
+  void Drop(Worker& worker, const std::string& path,
+            const CacheNotification& notification) {
+    (void)worker.cache()->Remove(path, "", "https");
+    SendNotification(DropNotice(notification));
+  }
+
+  // Waits for the notice to have emptied the key, then asserts it is empty.
+  void ExpectKeyEmptied(Worker& worker, const std::string& path,
+                        bool with_sidecar) {
+    const bool emptied = WaitFor([&]() { return KeyEmpty(worker, path); });
+    WaitForWorkerIdle(worker);
+    auto family = worker.cache()->ListAlternates(path, "", "https");
+    EXPECT_TRUE(emptied && KeyEmpty(worker, path))
+        << (family.has_value() ? family->size() : 0)
+        << " entries outlived the drop (notices rejected as unknown: "
+        << worker.stats().notifications_rejected_sentinel.load() << ")";
+    if (with_sidecar) {
+      EXPECT_FALSE(
+          worker.cache()->ReadHeadersSidecar(path, "", "https").has_value());
+    }
+  }
+
   // `earlier_drop`: the URL is dropped once (and re-recorded) shortly before
-  // the drop the heal straddles, so the second drop notice arrives inside
-  // the refresh rate limit.
+  // the drop the heal straddles.
   void ExpectDropNotUndoneByHeal(const std::string& url, Shape shape,
                                  bool earlier_drop) {
     WorkerConfig config;
@@ -1639,13 +1674,6 @@ class WorkerHealAcrossDropTest : public WorkerTest {
     notification.scheme = "https";
     notification.content_type = ContentType::kCss;
     notification.capability_mask = CapabilityMask().Encode();
-    CacheNotification dropped = notification;
-    dropped.capability_mask = kOriginRefreshedSentinel;
-    // The front end's drop: the whole key, then the notice.
-    auto drop = [&]() {
-      (void)worker.cache()->Remove(path, "", "https");
-      SendNotification(dropped);
-    };
     const auto& stats = worker.stats();
     auto optimize = [&](uint64_t processed) {
       SendNotification(notification);
@@ -1662,12 +1690,8 @@ class WorkerHealAcrossDropTest : public WorkerTest {
     uint64_t processed = 1;
     optimize(processed);
     if (earlier_drop) {
-      drop();
-      ASSERT_TRUE(
-          WaitFor([&]() { return stats.origin_refresh_purges.load() >= 1; }));
-      WaitForWorkerIdle(worker);
-      ASSERT_FALSE(ReadVariantWithMeta(worker.cache(), url, CapabilityMask())
-                       .has_value());
+      Drop(worker, path, notification);
+      ExpectKeyEmptied(worker, path, shape == Shape::kStoredHeaders);
       record();  // the next request records the URL again
       optimize(++processed);
     }
@@ -1677,38 +1701,19 @@ class WorkerHealAcrossDropTest : public WorkerTest {
     // its write.
     record();
     std::atomic<bool> dropped_once{false};
-    worker.SetTextWriteHookForTesting([&]() {
-      if (!dropped_once.exchange(true)) drop();
+    worker.SetVariantWriteHookForTesting([&]() {
+      if (!dropped_once.exchange(true)) Drop(worker, path, notification);
     });
-    const uint64_t notices_before = stats.origin_refresh_purges.load() +
-                                    stats.origin_refresh_rate_limited.load();
     SendNotification(notification);
-    ASSERT_TRUE(WaitFor([&]() {
-      return stats.origin_refresh_purges.load() +
-                 stats.origin_refresh_rate_limited.load() >
-             notices_before;
-    })) << "the drop notice was never handled";
-    WaitForWorkerIdle(worker);
-    worker.SetTextWriteHookForTesting(nullptr);
-
-    ASSERT_TRUE(dropped_once.load()) << "the heal never reached its write";
+    ASSERT_TRUE(WaitFor([&]() { return dropped_once.load(); }))
+        << "the heal never reached its write";
+    ASSERT_TRUE(
+        WaitFor([&]() { return stats.css_processed.load() > processed; }));
+    ExpectKeyEmptied(worker, path, shape == Shape::kStoredHeaders);
+    worker.SetVariantWriteHookForTesting(nullptr);
     EXPECT_EQ(1u, stats.notifications_missing_copy_healed.load());
     EXPECT_EQ(processed + 1, stats.css_processed.load())
         << "the heal must have written its copy after the drop";
-    EXPECT_EQ(earlier_drop ? 1u : 0u, stats.origin_refresh_rate_limited.load());
-
-    EXPECT_FALSE(
-        ReadVariantWithMeta(worker.cache(), url, CapabilityMask()).has_value())
-        << "the heal brought the dropped entry back";
-    auto family = worker.cache()->ListAlternates(path, "", "https");
-    if (family.has_value()) {
-      EXPECT_TRUE(family->empty())
-          << family->size() << " entries outlived the drop";
-    }
-    if (shape == Shape::kStoredHeaders) {
-      EXPECT_FALSE(
-          worker.cache()->ReadHeadersSidecar(path, "", "https").has_value());
-    }
   }
 };
 
@@ -1725,6 +1730,57 @@ TEST_F(WorkerHealAcrossDropTest, EvictedEntryDuringAHeal) {
 TEST_F(WorkerHealAcrossDropTest, SecondDropWithinTheRefreshLimit) {
   ExpectDropNotUndoneByHeal("http://example.com/drop-twice.css",
                             Shape::kStoredHeaders, /*earlier_drop=*/true);
+}
+
+TEST_F(WorkerHealAcrossDropTest, ImageDroppedWhileItsVariantsAreWritten) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  config.proactive_image_variants = false;
+  config.proactive_viewport_variants = false;
+  config.proactive_savedata_variants = false;
+  config.proactive_density_variants = false;
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string url = "http://example.com/drop-image.jpg";
+  const std::string path = StripSchemeAuthority(url);
+  const std::string image_data = ReadTestFile("jpeg/quality100.jpg");
+  ASSERT_FALSE(image_data.empty()) << "Test image not found";
+  CacheOriginal(worker.cache(), url, image_data);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.content_type = ContentType::kImage;
+  notification.capability_mask =
+      CapabilityMask(CapabilityMask::ImageFormat::kWebP,
+                     CapabilityMask::Viewport::kDesktop,
+                     CapabilityMask::PixelDensity::k1x,
+                     CapabilityMask::SaveData::kOff,
+                     CapabilityMask::TransferEncoding::kIdentity)
+          .Encode();
+
+  // The image is read and transcoded; the drop lands before its variants
+  // are written.
+  std::atomic<bool> dropped_once{false};
+  worker.SetVariantWriteHookForTesting([&]() {
+    if (!dropped_once.exchange(true)) Drop(worker, path, notification);
+  });
+  SendNotification(notification);
+  ASSERT_TRUE(WaitFor([&]() { return dropped_once.load(); }))
+      << "the image never reached its write";
+  ASSERT_TRUE(
+      WaitFor([&]() { return worker.stats().images_processed.load() >= 1; }));
+  ExpectKeyEmptied(worker, path, /*with_sidecar=*/false);
+  worker.SetVariantWriteHookForTesting(nullptr);
 }
 
 }  // namespace

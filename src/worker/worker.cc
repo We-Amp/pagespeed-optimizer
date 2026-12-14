@@ -3833,6 +3833,7 @@ Worker::ImageVariantResult Worker::WriteImageVariants(
     const std::function<bool()>& purge_check,
     const std::shared_ptr<const WorkerConfig>& cfg,
     const std::array<std::byte, 32>& origin_hash) {
+  if (variant_write_hook_for_test_) variant_write_hook_for_test_();
   ImageVariantResult result;
   result.smallest_raster_size = image_data.size();
 
@@ -4376,7 +4377,7 @@ void Worker::WriteTextVariant(
     std::atomic<uint64_t>& already_optimal_bytes,
     const std::function<bool()>& purge_check, const PurgeDispatchGen& purge_gen,
     const std::shared_ptr<const WorkerConfig>& cfg, bool record_source_hash) {
-  if (text_write_hook_for_test_) text_write_hook_for_test_();
+  if (variant_write_hook_for_test_) variant_write_hook_for_test_();
   // Only a front end's own recording may seed the change oracle, and not for
   // a sheet that embeds other files (see the CSS caller).
   const bool source_genuine =

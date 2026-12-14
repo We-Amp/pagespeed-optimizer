@@ -899,14 +899,14 @@ class Worker {
 
   // TEST-ONLY seams, never set in production.  The heal-claim hook runs
   // right after a notification has claimed its URL's heal window and before
-  // the cache reads that decide whether to heal.  The text-write hook runs
-  // after a stylesheet or script has been read and optimized and before its
-  // copy is written.
+  // the cache reads that decide whether to heal.  The variant-write hook
+  // runs after a stylesheet, script or image has been read and optimized and
+  // before its copies are written.
   void SetHealClaimHookForTesting(std::function<void()> hook) {
     heal_claim_hook_for_test_ = std::move(hook);
   }
-  void SetTextWriteHookForTesting(std::function<void()> hook) {
-    text_write_hook_for_test_ = std::move(hook);
+  void SetVariantWriteHookForTesting(std::function<void()> hook) {
+    variant_write_hook_for_test_ = std::move(hook);
   }
 
   // TEST-ONLY: handle one notification on the calling thread.  It bypasses
@@ -1790,7 +1790,7 @@ class Worker {
       dedup_heal_last_;
   // Test-only hooks; see SetHealClaimHookForTesting.
   std::function<void()> heal_claim_hook_for_test_;
-  std::function<void()> text_write_hook_for_test_;
+  std::function<void()> variant_write_hook_for_test_;
   // Per-URL window for the recorded-original recheck (RecheckRecordedOriginal):
   // at most one restamp-or-decide per URL per kDedupHealMinIntervalSecs, so a
   // front end that re-records on every request cannot make every request a
