@@ -96,6 +96,13 @@ cc_library(
     ],
 )
 
+# Agent-optimize sub-flags that need --agent-optimize (startup warning)
+cc_library(
+    name = "agent_optimize_flags",
+    hdrs = ["agent_optimize_flags.h"],
+    visibility = ["//visibility:public"],
+)
+
 # Diagnostic-only async-CSS force switch (CLI-only; see the header)
 cc_library(
     name = "unsafe_force_async_css",
@@ -863,6 +870,7 @@ cc_binary(
     # The test that runs this binary as a child process.
     visibility = ["//test/src/worker:__pkg__"],
     deps = [
+        ":agent_optimize_flags",
         ":cache_dir",
         ":config_file",
         ":cpu_budget",

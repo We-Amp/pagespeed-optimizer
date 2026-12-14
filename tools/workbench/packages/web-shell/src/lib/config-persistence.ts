@@ -135,7 +135,7 @@ const CONFIG_KEY_TYPES: Record<string, 'number' | 'boolean' | 'string'> = {
   max_css_size: 'number',
   max_js_size: 'number',
   max_image_size: 'number',
-  svg_preset: 'string',
+  svg_preset: 'number',
   svg_fidelity_threshold: 'number',
   svg_timeout_ms: 'number',
   enable_browser_analysis: 'boolean',
