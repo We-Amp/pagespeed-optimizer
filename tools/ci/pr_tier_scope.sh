@@ -64,6 +64,9 @@ fleet=true
 heavy=true
 reason="event ${event:-none}"
 
+# The vendor cache key's inputs count as the pipeline too: a push that changes
+# one re-vendors and seeds the default branch's actions/cache entry, which
+# hosted jobs of later pull requests restore.
 # pipeline_change: the push touches the PR tier's own definition, or there is
 # no sound range to compare. With BEFORE_SHA set (a push carries up to a few
 # squashed commits), the range is BEFORE_SHA..HEAD; an all-zero or unreachable
@@ -87,7 +90,7 @@ pipeline_change() {
   changed="$(git diff --no-renames --name-only "${base}" HEAD 2>/dev/null)" || return 0
   # A here-string, not a pipe: grep -q exits at the first match, and under
   # pipefail a writer killed by SIGPIPE would turn a match into a miss.
-  grep -qE '^(\.github/workflows/(pipeline-pr|ci)\.yml$|\.github/actions/|tools/ci/)' <<< "${changed}"
+  grep -qE '^(\.github/workflows/(pipeline-pr|ci)\.yml$|\.github/actions/|tools/ci/|MODULE\.bazel$|\.bazelversion$|bazel/|third_party/)' <<< "${changed}"
 }
 
 # pr_status <n>: prints true, false or error for one pull request: true when

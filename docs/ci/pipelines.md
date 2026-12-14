@@ -287,12 +287,14 @@ set the job runs slower, never fails for that reason. In `pipeline-pr.yml`:
   facility, so it runs on a hosted runner (`ubuntu-24.04`) in every run; its
   `runs-on` is the plain hosted label and does not read the route.
 - **Kernel differentials** are short too and run on a hosted runner the same
-  way. They still `need` `vendor`, which restores `vendor/` from, and saves it
-  to, `actions/cache` on every channel, so a hosted job always finds the tree
-  under the manifest key (`fail-on-cache-miss`) while a job on a build runner
-  keeps using the hub channel (`runner.environment` tells the two apart). A run
-  re-started long after `vendor` finished can find the entry evicted; re-run
-  the whole workflow then.
+  way. They still `need` `vendor`, which saves `vendor/` to `actions/cache` on
+  a miss on every channel (on the hub channel it only looks the key up,
+  downloads nothing, vendors fresh and publishes the tarball as before). A
+  hosted job restores the tree under the manifest key (`fail-on-cache-miss`)
+  while a job on a build runner keeps using the hub channel
+  (`runner.environment` tells the two apart). When the entry is missing (for
+  example evicted before a re-run of the failed jobs) the hosted job fails;
+  re-run the whole workflow then.
 - **Linux Build** and **Linux Unit Tests** use the remote Bazel cache only
   when `BAZEL_CACHE_HOST` is set (`--config=ci`); otherwise they build with
   `--config=docker` and no cache. The build bundle always goes to
@@ -678,9 +680,13 @@ full tier run as before.
   subject without a number or a failed lookup counts as no proof, and the full
   tier runs. A change to the PR tier: any path under
   `.github/actions/` or `tools/ci/`, or `.github/workflows/pipeline-pr.yml` or
-  `.github/workflows/ci.yml`, in the pushed commit; a commit without a parent
-  counts as one. The callers grant `checks: read` to the `pr` job for the
-  lookup; the pull request lookup uses the `pull-requests: read` the `changes`
+  `.github/workflows/ci.yml`, or any input of the vendored-tree cache key
+  (`MODULE.bazel`, `.bazelversion`, `bazel/`, `third_party/`), in the pushed
+  commit; a commit without a parent counts as one. The key paths are there so
+  that a push which changes them always runs `vendor`, which saves the new tree
+  to `actions/cache` on the default branch, where the hosted jobs of later pull
+  requests can restore it. The callers grant `checks: read` to the `pr` job for
+  the lookup; the pull request lookup uses the `pull-requests: read` the `changes`
   job already has.
 - **Log lines.** The script writes one line
   `fleet scope: event=<event> scope=<level> fleet=<bool> heavy=<bool> reason=<text>`
